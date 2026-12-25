@@ -8483,12 +8483,43 @@ class BrowserDiary(unittest.TestCase):
             expect(box.locator('.ten-expression')).to_have_text('look forward to')
             expect(box.locator('.diary-record-icon')).to_be_visible()
             fits('speak')
-            press('다 했어요');expect(box).to_contain_text('오늘도 함께해 주셔서 고마워요.')
-            press('닫기')
-            # One expression is still due, so the card returns without the finished steps.
-            expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기','배운 표현으로 말하기'])
-            press('10분 공부하기');press('나중에 하기')
+            # The card closes in place. Nothing else has to be pressed, and it stays closed for the day.
+            press('다 했어요');expect(box.locator('h3')).to_have_text('Finished!')
+            finished=['표현 3개 떠올리기','문장 고쳐 쓰기','배운 표현으로 말하기']
+            expect(box).to_contain_text('오늘의 10분을 다 했어요')
+            expect(box.locator('li>span:first-child')).to_have_text(finished)
+            expect(box.get_by_role('img',name='완료')).to_have_count(3)
+            expect(box.get_by_role('button',name='10분 공부하기')).to_have_count(0)
+            # One expression is still due, so a quiet link remains.
+            expect(box.get_by_role('button',name='조금 더 하기',exact=True)).to_be_visible()
+            expect(box.locator('h3')).to_be_focused()
+            fits('finished');beside('finished')
+            page.reload(wait_until='domcontentloaded')
+            expect(box.locator('h3')).to_have_text('Finished!')
+            expect(box.locator('li>span:first-child')).to_have_text(finished)
+            press('조금 더 하기');expect(box.locator('h3')).to_have_text('영어로 뭐라고 했죠?')
+            press('나중에 하기');expect(box.locator('h3')).to_have_text('Finished!')
+            # Tomorrow starts afresh.
+            with studio.db() as c:c.execute("UPDATE ten_minute_days SET day='2026-01-01'")
+            page.reload(wait_until='domcontentloaded')
             expect(box.locator('h3')).to_have_text('오늘의 10분')
+            expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기','배운 표현으로 말하기'])
+            # Stopping after one step is enough, and nothing says what was left.
+            press('10분 공부하기');press('정답 보기');press('기억났어요');press('오늘은 여기까지 할게요')
+            expect(box.locator('h3')).to_have_text('오늘은 여기까지, 충분해요')
+            expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기'])
+            expect(box).not_to_contain_text('Finished!')
+            fits('enough');beside('enough')
+            # A failed save says so and keeps what was done on the screen.
+            with studio.db() as c:
+                c.execute("UPDATE ten_minute_days SET day='2026-01-02' WHERE day<>'2026-01-01'")
+                c.execute("UPDATE vocab_review_schedule SET next_review='2026-01-01' WHERE item_id='w0'")
+            page.reload(wait_until='domcontentloaded')
+            press('10분 공부하기');press('정답 보기');press('기억났어요')
+            page.route('**/api/learning/ten-minutes',lambda r:r.abort())
+            press('오늘은 여기까지 할게요')
+            expect(box.get_by_role('status')).to_contain_text('완료 기록을 저장하지 못했어요.')
+            expect(box.locator('li')).to_have_count(1)
             self.assertEqual(errors,[])
             # A brand-new member has nothing to review, so the same card offers two first steps.
             with studio.db() as c:
@@ -8539,7 +8570,8 @@ class BrowserDiary(unittest.TestCase):
             page.evaluate("api('learning/homework',{note_id:'n1',action:'complete',text:'I went to Jeju. It was fun.'})")
             # Coming back after the existing homework form was submitted finishes the step.
             page.evaluate('refreshLearningOverview()')
-            expect(box).to_contain_text('오늘도 함께해 주셔서 고마워요.')
+            expect(box.locator('h3')).to_have_text('Finished!')
+            expect(box.locator('li>span:first-child')).to_have_text(['숙제'])
 
     def test_friend_garden_and_conversation(self):
         import os
