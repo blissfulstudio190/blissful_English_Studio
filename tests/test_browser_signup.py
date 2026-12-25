@@ -2920,6 +2920,11 @@ class BrowserSignup(unittest.TestCase):
                         self.assertTrue(page.locator('#studentPassword').is_disabled())
                         self.assertFalse(page.locator('#signupPasswordConfirmLabel').is_visible())
                         self.assertTrue(page.locator('#studentForm [name=consent]').evaluate('x=>x.required&&!x.checked'))
+                        notice=page.locator('#signupGardenNotice')
+                        expect(notice).to_contain_text('누구나 볼 수 있게 시작해요')
+                        for width in (320,390,1366):
+                            page.set_viewport_size(dict(width=width,height=900))
+                            self.assertTrue(notice.evaluate('e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().right<=innerWidth'))
                         page.click('#socialCancel')
                         page.wait_for_selector('#studentPassword')
                         self.assertTrue(page.locator('#studentPassword').evaluate('x=>x.required&&!x.disabled'))
