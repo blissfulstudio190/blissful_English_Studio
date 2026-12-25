@@ -34,7 +34,7 @@ def board_list():
                         studio_authored=not bool(author), attachment=json.loads(post['attachment']) if post['attachment'] else None,
                         scrapped=post['id'] in saved)
             posts.append(post)
-        attach_discussion(c, posts, account, teacher_profile.teacher_identity(c) if member and posts else None)
+        attach_discussion(c, posts, account, teacher_profile.teacher_identity(c) if member and posts else None, real_names=teacher)
         return jsonify(posts=posts)
 
 

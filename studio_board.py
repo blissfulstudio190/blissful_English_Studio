@@ -12,12 +12,14 @@ def thanks_for_posts(db, keys, owner):
     return fields
 
 
-def comments_for_posts(db, keys, owner, teacher):
+def comments_for_posts(db, keys, owner, teacher, *, real_names=False):
+    """real_names adds the registered name beside a nickname. Only the teacher's own requests set it."""
     comments = {key: [] for key in keys}
     marks = ','.join('?' for _ in keys)
     rows = db.execute(f"""
-        SELECT bc.*, s.avatar,
-               COALESCE(NULLIF(english_display_name(s.english_first_name,s.english_last_name,s.english_middle_initial),''),
+        SELECT bc.*, s.avatar, CASE WHEN s.nickname IS NOT NULL THEN s.name END AS nickname_owner,
+               COALESCE(NULLIF(s.nickname,''),
+                        NULLIF(english_display_name(s.english_first_name,s.english_last_name,s.english_middle_initial),''),
                         NULLIF(s.username,''), board_public_id(bc.student_id)) AS public_id,
                (SELECT COUNT(*) FROM board_comment_likes WHERE comment_id=bc.id) AS like_count,
                EXISTS(SELECT 1 FROM board_comment_likes WHERE comment_id=bc.id AND student_id=?) AS liked
@@ -33,17 +35,19 @@ def comments_for_posts(db, keys, owner, teacher):
             teacher=is_teacher, mine=bool(owner and row['student_id'] == owner),
             like_count=row['like_count'], liked=bool(row['liked']),
         ))
+        if real_names and row['nickname_owner']:
+            comments[row['post_id']][-1]['real_name'] = row['nickname_owner']
     return comments
 
 
-def attach_discussion(db, posts, account, teacher, *, prefix=''):
+def attach_discussion(db, posts, account, teacher, *, prefix='', real_names=False):
     """Keep anonymous comments empty. Bound each IN list below SQLite's legacy variable limit."""
     owner = account['id'] if account else None
     for start in range(0, len(posts), 400):
         batch = posts[start:start + 400]
         keys = [prefix + post['id'] for post in batch]
         thanks = thanks_for_posts(db, keys, owner)
-        comments = comments_for_posts(db, keys, owner, teacher) if teacher is not None else {}
+        comments = comments_for_posts(db, keys, owner, teacher, real_names=real_names) if teacher is not None else {}
         for key, post in zip(keys, batch):
             post.update(thanks[key], comments=comments.get(key, []))
 

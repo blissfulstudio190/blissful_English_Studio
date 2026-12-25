@@ -20,7 +20,7 @@ IDENTITY = f"""id,name,phone,enrollment_status,{CONTACT} AS email,
     (SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,
     EXISTS(SELECT 1 FROM student_invitations i
            WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending"""
-PROFILE = f"""({PREVIEW_ELIGIBLE}) AS preview_eligible,created,birth_date,username,
+PROFILE = f"""({PREVIEW_ELIGIBLE}) AS preview_eligible,created,birth_date,username,nickname,
     english_first_name,english_last_name,english_middle_initial,guest_focus,
     COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),
              username,board_public_id(id)) AS public_id,avatar,
