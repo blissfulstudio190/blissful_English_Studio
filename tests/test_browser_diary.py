@@ -4893,7 +4893,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
-                code=learning[learning.index('async function requestAzureSpeech('):learning.index('function azureReadingConsent(')]
+                code=learning[learning.index('const voiceUnavailable='):learning.index('function azureReadingConsent(')]
                 page.add_script_tag(content="""
                     window.requests=[];
                     window.fetch=async (url,options)=>{

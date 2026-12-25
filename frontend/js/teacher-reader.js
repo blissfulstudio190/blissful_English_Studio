@@ -1252,6 +1252,15 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(!ready)selectionActions.classList.remove('reader-selection-room');
   else placeSelectionActions();
  }
+ // The chosen words in either view, found by source position rather than by highlight.
+ function selectedWords(){
+  const chosen=(page,at,length)=>selectedHighlightRanges.some(x=>x.page===page&&at<x.end&&at+length>x.start);
+  if(!pdfPane.hidden)return [...pdfPane.querySelectorAll('[data-original-offset]')].filter(word=>
+   chosen(Number(word.dataset.physical),Number(word.dataset.originalOffset),word.textContent.length));
+  return [...paper.querySelectorAll('[data-offset]')].filter(word=>{
+   const p=pages[word.dataset.section];return p&&chosen(p.page,p.sourceOffset+Number(word.dataset.offset),word.textContent.length);
+  });
+ }
  // The tools unfold over the top right corner of the page, directly below the
  // toolbar, so the text stays still. Make room only when they would hide the
  // selected words or an open panel.
@@ -1259,12 +1268,9 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(selectionActions.classList.contains('reader-selection-room'))return;
   root.style.setProperty('--reader-selection-top',(hero.contains(controls)?hero:controls).offsetHeight+'px');
   root.style.setProperty('--reader-selection-height',selectionActions.offsetHeight+'px');
-  const bar=selectionActions.getBoundingClientRect(),surface=pdfPane.hidden?paper:pdfPane;
-  const spot=word=>pdfPane.hidden?{page:pages[word.dataset.section]?.page,at:pages[word.dataset.section]?.sourceOffset+Number(word.dataset.offset)}
-   :{page:Number(word.dataset.physical),at:Number(word.dataset.originalOffset)};
-  const covered=[...surface.querySelectorAll(pdfPane.hidden?'[data-offset]':'[data-original-offset]')].some(word=>{
-   const r=word.getBoundingClientRect();if(!r.width||r.bottom<=bar.top||r.top>=bar.bottom||r.right<=bar.left||r.left>=bar.right)return false;
-   const {page,at}=spot(word);return selectedHighlightRanges.some(x=>x.page===page&&at<x.end&&at+word.textContent.length>x.start);
+  const bar=selectionActions.getBoundingClientRect();
+  const covered=selectedWords().some(word=>{
+   const r=word.getBoundingClientRect();return r.width&&r.bottom>bar.top&&r.top<bar.bottom&&r.right>bar.left&&r.left<bar.right;
   });
   selectionActions.classList.toggle('reader-selection-room',covered||!$r('readerAnnotations').hidden||!$r('readerShadowPanel').hidden);
  }
@@ -1283,21 +1289,13 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  selectionActions.addEventListener('click',event=>{if(event.detail&&!selectionPress){event.preventDefault();event.stopPropagation()}},true);
  selectionActions.addEventListener('click',event=>{if(event.target.closest('button'))resetSelectionActions()});
  function saveSelection(save){
-  if(visible()&&canUseVocabulary()&&!window.studioStudentPreview&&selectedText)save(selectedText,null,readerNotebookOrigin(),{anchor:selectionAnchor()});
- }
- // Popups beside the text keep these words visible.
- function selectionAnchor(){
-  const selection=window.getSelection();
-  if(pdfPane.hidden)return selection.rangeCount&&!selection.isCollapsed&&paper.contains(selection.anchorNode)?selection.getRangeAt(0).cloneRange():active;
-  return selectedHighlightRanges.flatMap(range=>(originalWords.get(range.page)||[]).filter(word=>{
-   const at=Number(word.dataset.originalOffset);return at>=range.start&&at<range.end;
-  }));
+  if(visible()&&canUseVocabulary()&&!window.studioStudentPreview&&selectedText)save(selectedText,null,readerNotebookOrigin(),{anchor:selectedWords()});
  }
  // Both views keep source offsets, so the original passage supplies the context.
  dictionary.onclick=()=>{
   if(!selectedRange)return;
   const {start,end,section}=selectedRange;
-  openStudioDictionary(selectedText,{anchor:selectionAnchor(),origin:readerNotebookOrigin(),passage:{text:pages[section].text,start,end}});
+  openStudioDictionary(selectedText,{anchor:selectedWords(),origin:readerNotebookOrigin(),passage:{text:pages[section].text,start,end}});
  };
  saveScrap.onclick=()=>saveSelection(openScrapSaveDialog);
  selectionShadow.onclick=()=>{if(selectedRange){const range=selectedRange;if(range.section!==pageIndex)go(range.section);openShadow(range)}};

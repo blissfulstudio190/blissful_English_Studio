@@ -3171,9 +3171,10 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   padding:0!important;margin:0;line-height:1;gap:1px!important;position:relative
  }
  /* The selection toolbars name each action under its icon. */
- body :is(#readerSelectionActions,.notebook-selection-tools)>button:has(>.notebook-caption):not([hidden]){
-  flex-direction:column;height:54px!important;min-height:54px!important;gap:2px!important;padding:3px 0!important
+ body :is(#teacherReaderPage #readerSelectionActions,.notebook-selection-tools)>button:has(>.notebook-caption):not([hidden]){
+  flex-direction:column;justify-content:flex-end;height:54px!important;min-height:54px!important;gap:2px!important;padding:3px 0 4px!important
  }
+ #readerSelectionActions>#readerSelectionShadow{&::before{width:30px!important;height:30px!important}&::after{inset:2px 5px 18px}}
  .notebook-caption{display:block;font:400 12px/1.1 var(--studio-ui-font,Arial,sans-serif)!important;letter-spacing:-.02em;white-space:nowrap;color:inherit}
  :is(#readerSelectionActions,.notebook-selection-tools)>button>svg.notebook-glyph{width:30px;height:30px}
  :is(#readerSelectionActions,.notebook-selection-tools)>button[data-notebook-action="vocab"]{

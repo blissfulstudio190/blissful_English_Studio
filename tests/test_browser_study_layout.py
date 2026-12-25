@@ -1358,19 +1358,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
         expect(page.locator('#readerLibrary')).to_be_visible()
         return page
 
-    def assert_notebook_icons(self, row, kinds):
+    def assert_notebook_icons(self, row, kinds, captions=False):
         icons = row.locator('button[data-notebook-action]:visible').evaluate_all("""buttons => buttons.map(b => {
             const kind=b.dataset.notebookAction,svg=b.querySelector('svg.notebook-glyph');
             const r=b.getBoundingClientRect(),g=svg.getBoundingClientRect(),zoom=r.width/44;
             const dx=(g.left+g.right-r.left-r.right)/(2*zoom),dy=(g.top+g.bottom-r.top-r.bottom)/(2*zoom);
             // The leading + and its gap move the W about six pixels right of the button center.
             const centered=kind==='vocab' ? getComputedStyle(b,'::before').content==='"+"' && dx>=4 && dx<=7 : Math.abs(dx)<=1;
+            // A captioned button keeps its icon above the name.
+            const caption=b.querySelector('.notebook-caption')?.getBoundingClientRect();
+            const placed=caption ? g.bottom<=caption.top+1 && Math.abs(dx)<=6 : centered && Math.abs(dy)<=1;
             return [kind,svg.dataset.glyph,b.innerText.trim(),b.offsetWidth,b.offsetHeight,
-                    g.width/zoom,g.height/zoom,centered && Math.abs(dy)<=1];
+                    g.width/zoom,g.height/zoom,placed];
         })""")
         expected = []
         for kind in kinds:
             size = 28 if kind == 'vocab' else 36
+            if captions:
+                name = dict(vocab='단어장', mistake='오답', dictionary='사전', scrap='스크랩')[kind]
+                expected.append([kind, kind, name, 44, 54, 26 if kind == 'vocab' else 30, 30, True])
+                continue
             expected.append([kind, kind, '', 44, 44, size, size, True])
         self.assertEqual(icons, expected)
 
@@ -1438,7 +1445,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         vocab = page.locator('#readerSelectionVocab')
                         expect(word).to_have_class(re.compile('speech-original-active'))
                         self.assert_reader_selection_idle(bar)
-                        self.assertEqual(vocab.inner_text().strip(), '')
+                        self.assertEqual(vocab.text_content().strip(), '단어장')
                         expect(page.locator('#readerBookmark')).to_have_attribute('data-study-icon', 'bookmark')
                         expect(bar.locator('[data-study-icon="bookmark"]')).to_have_count(0)
                         before = word.bounding_box()
@@ -1451,12 +1458,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(vocab).to_have_accessible_name('단어장에 추가')
                         self.assertEqual(vocab.evaluate("b => getComputedStyle(b, '::before').content"), '"+"')
                         expect(vocab.locator('svg')).to_be_visible()
-                        self.assert_notebook_icons(bar, ['vocab', 'mistake', 'dictionary', 'scrap'])
+                        self.assert_notebook_icons(bar, ['vocab', 'mistake', 'dictionary', 'scrap'], captions=True)
                         self.assertTrue(vocab.evaluate("""button => {
                             const r = button.getBoundingClientRect();
                             const pane = document.querySelector('#readerPdfPane').getBoundingClientRect();
                             const dock = document.querySelector('.document-reader-dock').getBoundingClientRect();
-                            return r.top >= dock.bottom - 1 && r.bottom <= pane.top + 54 &&
+                            return r.top >= dock.bottom - 1 && r.bottom <= pane.top + 64 &&
                                 r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
                                 button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
                         }"""))
@@ -1719,7 +1726,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     if width<=390:
                         expect(page.locator('#readerMobileExpand')).to_have_attribute('aria-expanded','false')
                     expect(tools.locator('button:visible:enabled')).to_have_count(5)
-                    self.assert_notebook_icons(tools, ['vocab', 'mistake', 'dictionary', 'scrap'])
+                    self.assert_notebook_icons(tools, ['vocab', 'mistake', 'dictionary', 'scrap'], captions=True)
                     self.assertTrue(tools.evaluate('''el=>{
                         const rect=el.getBoundingClientRect();
                         const paper=document.querySelector('#readerPaper').getBoundingClientRect();
@@ -1733,9 +1740,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertTrue(tools.evaluate('''el=>new Set([...el.querySelectorAll('button')].map(b=>b.offsetTop)).size===1'''),width)
                     self.assertTrue(tools.evaluate("""el=>[...el.querySelectorAll('button')].every(b=>{
                         const r=b.getBoundingClientRect();
-                        const iconOnly=!b.innerText.trim()||parseFloat(getComputedStyle(b).fontSize)===0;
+                        const named=b.querySelector('.notebook-caption').getBoundingClientRect(),inside=named.left>=r.left&&named.right<=r.right&&named.bottom<=r.bottom;
                         return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&
-                            iconOnly&&b.offsetWidth>=44&&b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1&&
+                            inside&&b.offsetWidth>=44&&b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1&&
                             b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
                     })"""),width)
                     self.assertTrue(tools.locator('#readerSelectionShadow').evaluate(
@@ -1886,6 +1893,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertLess(layout['right'], 32, layout)
                         self.assertEqual((layout['selected'], layout['reading'], layout['scroll']), ('bank', 1, before))
                         saves = popup.locator('.dictionary-save')
+                        more = popup.locator('.dictionary-more')
+                        if width <= 760 or height <= 540:
+                            # Phones start with the first sense. Everything else is one tap away.
+                            expect(saves.nth(0)).to_be_visible()
+                            expect(saves.nth(1)).to_be_hidden()
+                            expect(more).to_have_text('다른 뜻 1개 · 더 보기')
+                            more.click()
+                            expect(popup.locator('select')).to_be_visible()
+                        expect(more).to_have_count(0)
                         expect(saves.nth(0)).to_be_enabled()
                         expect(saves.nth(1)).to_be_disabled()  # This sense is already saved.
                         self.assertTrue(popup.evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
@@ -1939,7 +1955,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 page.screenshot(path=f'{folder}/rest-{width}.png')
                             self.assertGreaterEqual(place['y'], player['y'] + player['height'])
                             self.assertLess(place['y'], height * .4)
-                            self.assertGreaterEqual(place['height'], 200)
+                            self.assertGreaterEqual(place['height'], 190)
                             self.assertLess(width - place['x'] - place['width'], 32)
                             self.assertTrue(place['y'] + place['height'] <= word['y'] or place['x'] >= word['x'] + word['width'], (place, word))
                         page.keyboard.press('Escape')
@@ -1948,6 +1964,63 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.close()
             finally:
                 browser.close()
+
+    def test_saving_forms_open_beside_the_text_and_protect_written_words(self):
+        """The dictionary's place, no dimmed page, and no lost writing."""
+        text = 'We came across a quiet garden. ' * 60
+        item = dict(id='saved-example', name='A walk', filename='Story.txt', size=len(text), accessed=int(time.time()))
+        writes = []
+
+        def on_api(path, request):
+            if request.method != 'POST':
+                return
+            if path == '/api/reader/library' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=1, text=text, source='text')])
+            if path in ('/api/studio/action', '/api/learning/mistakes'):
+                writes.append(request.post_data_json)
+                return dict(saved=1, id='new', ok=True)
+
+        with sync_playwright() as p, p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None) as browser:
+            for width, height in ((1366, 850), (820, 1180), (390, 844), (320, 700), (844, 390)):
+                with self.subTest(width=width):
+                    writes.clear()
+                    page = self.open_reader_page(browser, [item], on_api, has_touch=True, viewport=dict(width=width, height=height))
+                    errors = []; page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.locator('.reader-library-document').click()
+                    words = page.locator('#readerPaper [data-offset]').filter(has_text='came')
+                    expect(words.first).to_be_visible()
+                    words.first.click()
+                    page.locator('#readerSelectionMistake').click()
+                    form = page.locator('.notebook-save-dialog')
+                    expect(form.locator('[name=before]')).to_have_value('came')
+                    expect(form.locator('[name=after]')).to_be_focused()
+                    page.wait_for_timeout(100)
+                    self.assertFalse(form.evaluate("d=>d.matches(':modal')"))
+                    place, word, player = form.bounding_box(), words.first.bounding_box(), page.locator('.document-reader-dock').bounding_box()
+                    self.assertTrue(place['x'] >= word['x'] + word['width'] or place['y'] >= word['y'] + word['height'], (place, word))
+                    self.assertGreaterEqual(place['y'], player['y'] + player['height'])
+                    self.assertLessEqual(place['y'] + place['height'], height + 1)
+                    self.assertLess(width - place['x'] - place['width'], 32)
+                    save = form.get_by_role('button', name='저장', exact=True)
+                    self.assertTrue(save.evaluate("b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"))
+                    # Written words are never replaced by another form.
+                    form.locator('[name=after]').fill('came upon')
+                    page.evaluate("openVocabularySaveDialog('garden')")
+                    expect(form).to_have_count(1)
+                    expect(form.locator('[name=after]')).to_have_value('came upon')
+                    save.click()
+                    expect(form).to_have_count(0)
+                    self.assertEqual((writes[-1]['before'], writes[-1]['after']), ('came', 'came upon'))
+                    # An untouched form gives way, and Escape closes only the form.
+                    page.evaluate("openMistakeSaveDialog('quiet')")
+                    page.evaluate("openVocabularySaveDialog('garden')")
+                    expect(form).to_have_count(1)
+                    expect(form.locator('[name=expression]')).to_have_value('garden')
+                    page.keyboard.press('Escape')
+                    expect(form).to_have_count(0)
+                    expect(page.locator('#readerPaper')).to_be_visible()
+                    self.assertEqual(errors, [])
+                    page.close()
 
     def test_ai_dictionary_lookup_and_save_do_not_interrupt_playback(self):
         text = 'We walked along the river for a while. Then we sat on the bank and watched the boats. ' * 20
