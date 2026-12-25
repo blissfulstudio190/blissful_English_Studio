@@ -427,9 +427,10 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(entry_title.evaluate("""el=>{
                         const row=el.closest('.journal-practice-heading'), a=el.getBoundingClientRect(),
                               b=row.querySelector('.journal-music-player').getBoundingClientRect();
+                        const whole=row.getBoundingClientRect();
                         return b.top>=a.bottom && b.height>=44 &&
-                            Math.abs(a.width-row.getBoundingClientRect().width)<=1 &&
-                            Math.abs(b.right-row.getBoundingClientRect().right)<=1 &&
+                            Math.abs(a.width-whole.width)<=1 &&
+                            (innerWidth<600?Math.abs(b.left+10-whole.left)<=1:b.right<=whole.right+1) &&
                             el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1;
                     }"""),width)
                     expect(page.locator('.diary-rich-editor')).to_have_css('font-size','18px')
@@ -8285,7 +8286,7 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#neighborsNav')).to_be_hidden()
             self.assertEqual(a.locator('#neighborPanel-neighbors').evaluate('e=>e.childElementCount'),0)
 
-    def assert_editor_music_right(self,page):
+    def assert_editor_music_aligned(self,page):
         heading=page.locator('#studentJournalPage .journal-practice-heading')
         player=heading.locator('.journal-music > .journal-music-player')
         expect(player).to_have_count(1)
@@ -8320,14 +8321,18 @@ class BrowserDiary(unittest.TestCase):
             const field=row.querySelector('textarea').getBoundingClientRect();
             const tools=row.querySelector('.journal-format>summary')?.getBoundingClientRect();
             if(field.width&&Math.abs(field.width-row.getBoundingClientRect().width)>1)return false;
-            // Title, tools and music each keep their own row.
-            // Focus mode hides the attachments, so the song may use the formatting row.
-            if(tools?.width&&(tools.top<field.bottom||(row.querySelector('.journal-media-tools').getClientRects().length&&box.top<tools.bottom)))return false;
-            return Math.abs(box.right-row.getBoundingClientRect().right)<=1 &&
+            // The title owns its row. With room, tools, song and formatting share one line.
+            // On a phone the song has its own line and starts at the left edge of the page.
+            const whole=row.getBoundingClientRect(),strip=row.querySelector('.journal-media-tools').getBoundingClientRect(),wide=innerWidth>=600;
+            const lead=music.querySelector('.journal-apple-mini')?.getBoundingClientRect()||box;
+            if(tools?.width&&tools.top<field.bottom)return false;
+            if(tools?.width&&strip.width&&(wide?Math.abs(box.top-tools.top)>1||box.right>tools.left+1||lead.left<strip.right-1||Math.abs(tools.right-whole.right)>1:box.top<tools.bottom))return false;
+            const inset=!wide&&strip.width&&music.querySelector('.journal-song')?10:0;
+            return (wide||(strip.width?Math.abs(lead.left+inset-whole.left)<=1:Math.abs(box.right-whole.right)<=1&&Math.abs(box.top-tools.top)<=1)) && box.left>=0 && box.left+inset>=whole.left-1 && box.right<=whole.right+1 &&
                 box.height>=44 && row.scrollWidth<=row.clientWidth+1 &&
                 [...controls].every(el=>{
                     const r=el.getBoundingClientRect();
-                    return !r.width || r.right<=box.left || r.bottom<=box.top;
+                    return !r.width || r.right<=box.left+1 || r.left>=box.right-1 || r.bottom<=box.top;
                 });
         }"""),page.viewport_size)
 
@@ -8506,7 +8511,7 @@ class BrowserDiary(unittest.TestCase):
                         page.evaluate("s=>document.documentElement.style.setProperty('font-size',s,'important')",scale)
                         for w,h in ((320,740),(360,780),(390,844),(844,390),(1366,900)):
                             page.set_viewport_size(dict(width=w,height=h))
-                            self.assert_editor_music_right(page)
+                            self.assert_editor_music_aligned(page)
                             problems=page.evaluate("""()=>{
                                 const root=document.querySelector('#studentJournalPage'),box=e=>e.getBoundingClientRect(),bad=[];
                                 const row=box(root.querySelector('.journal-practice-heading'));
@@ -9104,16 +9109,16 @@ class BrowserDiary(unittest.TestCase):
                             if i and w>760:
                                 self.assertAlmostEqual(layout['content'],geometry.setdefault(('body',w),layout['content']),delta=1)
                             if i==0:
-                                self.assert_editor_music_right(page)
+                                self.assert_editor_music_aligned(page)
                                 credit=page.locator('.journal-song-credit')
                                 expect(credit).to_contain_text('Kevin MacLeod')
-                                expect(credit).to_have_css('text-align','end')
+                                expect(credit).to_have_css('text-align','start' if page.viewport_size['width']<600 else 'end')
                                 if w in (1366,390):
                                     song=page.locator('.journal-practice-heading .journal-song')
                                     before=song.bounding_box()
                                     tools=page.locator('.journal-practice-heading .journal-format > summary')
                                     tools.click()
-                                    self.assert_editor_music_right(page)
+                                    self.assert_editor_music_aligned(page)
                                     self.assertAlmostEqual(song.bounding_box()['y'],before['y'],delta=1)
                                     self.assertLess(credit.bounding_box()['y'],page.locator('.diary-rich-toolbar').bounding_box()['y'])
                                     tools.click()
@@ -9122,7 +9127,7 @@ class BrowserDiary(unittest.TestCase):
                                 focus.click()
                                 expect(page.locator('body>header')).to_be_hidden()
                                 expect(title).to_be_hidden()
-                                self.assert_editor_music_right(page)
+                                self.assert_editor_music_aligned(page)
                                 expect(page.locator('.diary-editor-heading .community-intro')).to_be_hidden()
                                 editor=page.locator('#studentJournalPage .diary-rich-editor').first
                                 self.assertGreaterEqual(editor.bounding_box()['height'],max(260,h*.6)-1)
@@ -9139,7 +9144,7 @@ class BrowserDiary(unittest.TestCase):
                         }""")
                         self.assertEqual(overflow,[],(teacher,i,overflow))
                         if i==0:
-                            self.assert_editor_music_right(page)
+                            self.assert_editor_music_aligned(page)
                             self.assertTrue(page.locator('.journal-date-picker>span:visible').evaluate("""e=>{
                                 const text=document.createRange();text.selectNodeContents(e);
                                 return text.getClientRects().length===1;
@@ -9478,20 +9483,20 @@ class BrowserDiary(unittest.TestCase):
                 expect(disclosure).to_have_attribute('aria-expanded','false')
                 for width,height in ((320,640),(390,850),(844,390),(1366,850)):
                     page.set_viewport_size(dict(width=width,height=height))
-                    self.assert_editor_music_right(page)
+                    self.assert_editor_music_aligned(page)
                     disclosure.click()
                     expect(disclosure).to_have_attribute('aria-expanded','true')
-                    self.assert_editor_music_right(page)
+                    self.assert_editor_music_aligned(page)
                     disclosure.click()
                     expect(disclosure).to_have_attribute('aria-expanded','false')
-                    self.assert_editor_music_right(page)
+                    self.assert_editor_music_aligned(page)
                 page.set_viewport_size(dict(width=390,height=850))
                 page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
-                self.assert_editor_music_right(page)
+                self.assert_editor_music_aligned(page)
                 disclosure.focus()
                 disclosure.press('Space')
                 expect(disclosure).to_have_attribute('aria-expanded','true')
-                self.assert_editor_music_right(page)
+                self.assert_editor_music_aligned(page)
                 disclosure.press('Space')
                 expect(disclosure).to_have_attribute('aria-expanded','false')
                 page.evaluate("document.documentElement.style.removeProperty('font-size')")
