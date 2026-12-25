@@ -60,7 +60,7 @@
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .friend-strip>:not(button){flex:none;margin-right:auto;padding:2px 10px;border-radius:10px;background:rgb(255 255 252/.8)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{position:relative;isolation:isolate}
 #greenhousePlants,.greenhouse-shelves{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none}
-.greenhouse-shelves i{position:absolute;bottom:179px;left:1%;width:31%;aspect-ratio:7;background:url(/static/garden/greenhouse-shelf.webp) center/100% no-repeat}
+.greenhouse-shelves i{position:absolute;bottom:48.5%;left:1%;width:31%;aspect-ratio:7;background:url(/static/garden/greenhouse-shelf.webp) center/100% no-repeat}
 .greenhouse-shelves i+i{left:auto;right:1%}
 .greenhouse-plant{position:absolute;left:var(--x);bottom:var(--y,64px);width:132px;transform:translateX(-50%)}
 /* Each plant keeps its own hue; only the strength of the colour differs. */
@@ -89,7 +89,7 @@
  .greenhouse-lamp::after{animation:greenhouse-twinkle 4.1s ease-in-out -2.6s infinite}
 }
 /* Rain falls outside, behind the glass and the plants, and ends at the bench. */
-#learningGarden[data-weather="rain"] .greenhouse-shelves::before,#learningGarden[data-weather="rain"] .greenhouse-shelves::after{display:block;inset:0 0 var(--bench,118px);opacity:.75;animation:none;-webkit-mask:linear-gradient(#000 88%,transparent);mask:linear-gradient(#000 88%,transparent)}
+#learningGarden[data-weather="rain"] .greenhouse-shelves::before,#learningGarden[data-weather="rain"] .greenhouse-shelves::after{display:block;inset:0 0 var(--bench,32%);opacity:.75;animation:none;-webkit-mask:linear-gradient(#000 88%,transparent);mask:linear-gradient(#000 88%,transparent)}
 #learningGarden[data-weather="rain"] .greenhouse-shelves::before{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='190' height='240'%3E%3Cpath d='M64 151l-3.4 21M37 94l-3.5 22M125 160l-3.5 22M20 155l-2.1 13M124 66l-3.4 21M63 49l-3.8 24M124 138l-3.4 21M125 101l-3.7 23M42 59l-3.7 23M42 222l-3.4 21M42 -18l-3.4 21M103 189l-2.1 13M175 198l-2.2 14M44 194l-3.5 22M14 77l-2.1 13M72 121l-3.5 22' stroke='%23f4f9fc' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E")}
 #learningGarden[data-weather="rain"] .greenhouse-shelves::after{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='170'%3E%3Cpath d='M33 94l-3.0 19M20 49l-3.8 24M9 21l-2.4 15M35 129l-2.6 16M55 164l-2.1 13M55 -6l-2.1 13M62 124l-3.2 20M53 126l-3.5 22M28 103l-2.2 14M66 59l-2.1 13M93 68l-3.4 21M56 121l-3.0 19' stroke='%23dfeaf1' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E");opacity:.6}
 @media(prefers-reduced-motion:no-preference){
@@ -106,7 +106,7 @@
 .greenhouse-lamp::after{content:"";display:none;position:absolute;inset:0;background:url(/static/garden/greenhouse-stars-1c.webp) top/var(--sky-size,cover) no-repeat}
 #learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-lamp::after{display:block}
 /* Stars stay in the sky, above the bench. */
-#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::before,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::after,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-lamp::after{clip-path:inset(0 0 var(--bench,118px))}
+#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::before,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::after,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-lamp::after{clip-path:inset(0 0 var(--bench,32%))}
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-shelves::before{background-image:url(/static/garden/greenhouse-stars-2a.webp)}
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-shelves::after{background-image:url(/static/garden/greenhouse-stars-2b.webp)}
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-lamp::after{background-image:url(/static/garden/greenhouse-stars-2c.webp)}
@@ -132,7 +132,7 @@
 .greenhouse-plant[data-place="2"]{--x:73%}
 .greenhouse-plant[data-place="3"]{--x:9%;--y:78px;width:118px}
 .greenhouse-plant[data-place="4"]{--x:91%;--y:78px;width:118px}
-.greenhouse-plant:is([data-place="5"],[data-place="6"],[data-place="7"],[data-place="8"]){--y:203px;width:106px}
+.greenhouse-plant:is([data-place="5"],[data-place="6"],[data-place="7"],[data-place="8"]){--y:calc(48.5% + 23px);width:106px}
 .greenhouse-plant[data-place="5"]{--x:24%}
 .greenhouse-plant[data-place="6"]{--x:76%}
 .greenhouse-plant[data-place="7"]{--x:9%}
