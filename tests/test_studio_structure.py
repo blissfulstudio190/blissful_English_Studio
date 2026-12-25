@@ -1296,7 +1296,7 @@ class StudioStructure(unittest.TestCase):
         page=load_studio_page()
         css=page.split('<style id="all-views-compact-footer-gap">',1)[1].split('</style>',1)[0]
         self.assertIn('>main.wrap{padding-bottom:2px!important}',css)
-        self.assertIn('#authPage .auth-page{margin-bottom:0!important}',css)
+        self.assertIn('#authPage .auth-page{margin-bottom:0}',css)
         self.assertIn('body>footer{padding-top:0!important;margin-top:0!important}',css)
         self.assertIn('body>footer .footer-home-brand{margin-top:0!important}',css)
         self.assertNotIn('>main.wrap{padding-top:',css)

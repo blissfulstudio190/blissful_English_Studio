@@ -1,21 +1,19 @@
 <style>
-body{margin:0;background:var(--paper);font:15px/1.55 var(--studio-font);}button,input,select{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.45} .brand{font-size:20px;font-weight:400;letter-spacing:-.6px;display:flex;align-items:center;gap:10px}.logo{display:grid;place-items:center;background:var(--purple);color:white;border-radius:12px;width:37px;height:37px;font-family:var(--studio-font);font-size:24px}.link{background:none;border:0;color:var(--purple);font-weight:400;padding:8px}.wrap{margin:auto;padding:38px 22px 60px}.hero{display:flex;align-items:end;justify-content:space-between;gap:25px;margin-bottom:28px}.eyebrow{text-transform:uppercase;font-size:11px;letter-spacing:2px;font-weight:400;color:var(--purple)}h1,h2,h3,p{margin:0}h1{font:48px/1.08 var(--studio-font);letter-spacing:-2px;margin:9px 0 13px}h2{font-size:19px;letter-spacing:-.4px}h3{font-size:15px}.sub{color:var(--muted)}.tag{border:1px solid #e1d2f3;background:#f1e8fc;padding:8px 12px;border-radius:50px;font-size:12px;white-space:nowrap}.layout{display:grid;grid-template-columns:minmax(0,1fr) 335px;gap:22px;align-items:start}.card{background:#fff;border:1px solid var(--line);border-radius:19px;padding:24px;box-shadow:0 4px 22px #49326609;margin-bottom:18px}.step{display:flex;align-items:center;gap:10px;margin-bottom:16px}.num{width:27px;height:27px;background:var(--accent);color:var(--purple);border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:400}.durations{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.choice{border:1px solid var(--line);border-radius:12px;padding:13px 7px;background:#fff;color:var(--ink);text-align:center}.choice b{display:block;font-size:16px}.choice small{color:var(--muted)}.choice.active,.slot.active{border-color:var(--purple);background:#f0e5fc;box-shadow:inset 0 0 0 1px var(--purple)}.month{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}.arrow{background:white;border:1px solid var(--line);border-radius:9px;width:34px;height:34px;color:var(--ink);font-size:19px}.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}.dow{font-size:11px;color:var(--muted);padding:4px}.day{border:0;background:white;min-height:43px;border-radius:9px;color:var(--ink);position:relative;font-weight:400}.day:disabled{opacity:.3}.day:not(:disabled):hover{background:var(--accent)}.day.active{background:var(--purple)!important;color:white}.day.today:after{content:'';position:absolute;width:4px;height:4px;background:currentColor;border-radius:50%;bottom:5px;left:calc(50% - 2px)}.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.slot{border:1px solid var(--line);border-radius:9px;background:white;padding:10px 4px;color:var(--ink);font-size:13px}.rule{height:1px;background:var(--line);margin:20px 0}.fields{display:grid;grid-template-columns:1fr 1fr;gap:13px}label{display:block;font-size:12px;font-weight:400;color:var(--muted)}input,select{width:100%;padding:11px 12px;border:1px solid #e1d7ed;border-radius:9px;color:var(--ink);background:white;margin-top:5px}input:focus,select:focus{outline:2px solid #c8b2e6;outline-offset:1px}.full{grid-column:1/-1}.primary{width:100%;background:var(--purple);color:white;border:0;border-radius:11px;padding:14px;font-weight:400}.primary:hover:not(:disabled){background:#64458f}.aside{position:sticky;top:20px}.aside h2{margin-bottom:5px}.summary{display:flex;justify-content:space-between;gap:12px;margin:13px 0;font-size:14px}.summary span{color:var(--muted)}.summary b{text-align:right}.total{font-size:23px;letter-spacing:-.6px}.hours{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-top:9px}.notice{padding:11px 13px;border-radius:9px;background:#f3edf9;color:#685478;font-size:12px;margin-bottom:18px}.message{margin-top:12px;font-size:13px;color:#9d3f36}.success{background:#e9f2e6;padding:18px;border-radius:12px;margin-bottom:18px}.tiny{font-size:12px;color:var(--muted)}footer{text-align:center;color:var(--muted);font-size:12px;padding:0 15px 25px}.admin-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.pill{background:var(--accent);padding:4px 9px;border-radius:20px;font-size:11px}.danger{border:1px solid #ddc6c0;color:#9d3f36;background:white;padding:6px 10px;border-radius:8px}.secondary{border:1px solid var(--line);background:white;color:var(--purple);border-radius:9px;padding:10px 13px;font-weight:400}.check{display:flex;align-items:start;gap:9px;font-weight:400;margin-top:13px}.check input{width:15px;margin:3px 0 0;flex:none}.check span{font-size:12px} @media(max-width:780px){.layout{grid-template-columns:1fr}.aside{position:static}.hero{align-items:start;flex-direction:column;gap:10px}h1{font-size:38px}.card{padding:18px}.durations{grid-template-columns:repeat(2,1fr)}.slots{grid-template-columns:repeat(3,1fr)}}@media(max-width:400px){.fields{grid-template-columns:1fr}.slots{grid-template-columns:repeat(2,1fr)}.day{min-height:35px}}
+body{margin:0;background:var(--paper);font:15px/1.55 var(--studio-font);}button,input,select{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.45} .brand{font-size:20px;letter-spacing:-.6px;display:flex;align-items:center;gap:10px}.logo{display:grid;place-items:center;background:var(--purple);color:white;border-radius:12px;width:37px;height:37px;font-family:var(--studio-font);font-size:24px}.link{background:none;border:0;color:var(--purple);padding:8px}.wrap{margin:auto;padding:38px 22px 60px}.hero{display:flex;align-items:end;justify-content:space-between;gap:25px;margin-bottom:28px}.eyebrow{text-transform:uppercase;font-size:11px;letter-spacing:2px;color:var(--purple)}h1,h2,h3,p{margin:0}h1{font:48px/1.08 var(--studio-font);letter-spacing:-2px;margin:9px 0 13px}h2{font-size:19px;letter-spacing:-.4px}h3{font-size:15px}.tag{border:1px solid #e1d2f3;background:#f1e8fc;padding:8px 12px;border-radius:50px;font-size:12px;white-space:nowrap}.layout{display:grid;}.card{background:#fff;border:1px solid var(--line);border-radius:19px;padding:24px;box-shadow:0 4px 22px #49326609;margin-bottom:18px}.step{display:flex;align-items:center;gap:10px;}.num{width:27px;height:27px;background:var(--accent);color:var(--purple);border-radius:50%;display:grid;place-items:center;font-size:12px;}.choice{border:1px solid var(--line);text-align:center}.choice b{display:block;}.choice small{color:var(--muted)}.choice.active,.slot.active{border-color:var(--purple);background:#f0e5fc;box-shadow:inset 0 0 0 1px var(--purple)}.month{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}.arrow{background:white;border:1px solid var(--line);border-radius:9px;width:34px;height:34px;color:var(--ink);font-size:19px}.calendar{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}.dow{font-size:11px;color:var(--muted);padding:4px}.day{border:0;background:white;border-radius:9px;color:var(--ink);position:relative;}.day:disabled{opacity:.3}.day:not(:disabled):hover{background:var(--accent)}.day.active{background:var(--purple)!important;color:white}.day.today:after{content:'';position:absolute;width:4px;height:4px;background:currentColor;border-radius:50%;bottom:5px;left:calc(50% - 2px)}.slots{display:grid;}.slot{border:1px solid var(--line);border-radius:9px;background:white;color:var(--ink);}.rule{height:1px;background:var(--line);margin:20px 0}.fields{display:grid;grid-template-columns:1fr 1fr;gap:13px}label{display:block;}input,select{width:100%;padding:11px 12px;border:1px solid #e1d7ed;border-radius:9px;color:var(--ink);background:white;margin-top:5px}input:focus,select:focus{outline:2px solid #c8b2e6;outline-offset:1px}.full{grid-column:1/-1}.primary{width:100%;background:var(--purple);color:white;border:0;border-radius:11px;padding:14px;}.primary:hover:not(:disabled){background:#64458f}.aside{top:20px}.summary{display:flex;justify-content:space-between;gap:12px;font-size:14px}.summary span{color:var(--muted)}.summary b{text-align:right}.total{letter-spacing:-.6px}.hours{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-top:9px}.notice{padding:11px 13px;border-radius:9px;background:#f3edf9;color:#685478;font-size:12px;margin-bottom:18px}.message{margin-top:12px;font-size:13px;color:#9d3f36}.success{background:#e9f2e6;padding:18px;border-radius:12px;margin-bottom:18px}footer{text-align:center;color:var(--muted);font-size:12px;padding:0 15px 25px}.admin-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.pill{background:var(--accent);padding:4px 9px;border-radius:20px;font-size:11px}.danger{border:1px solid #ddc6c0;color:#9d3f36;background:white;padding:6px 10px;border-radius:8px}.secondary{border:1px solid var(--line);background:white;color:var(--purple);border-radius:9px;padding:10px 13px;}.check{display:flex;align-items:start;gap:9px;margin-top:13px}.check input{width:15px;margin:3px 0 0;flex:none}.check span{font-size:12px} @media(max-width:780px){.hero{align-items:start;flex-direction:column;gap:10px}h1{font-size:38px}.card{padding:18px}}@media(max-width:400px){.fields{grid-template-columns:1fr}}
 
 /* Homepage artwork and student onboarding */
-.welcome-layout{display:grid;margin:0 auto 30px;}.welcome-intro{padding:0 3px;margin-bottom:23px}.welcome-intro h1{font-size:clamp(32px,4vw,46px);line-height:1.1;letter-spacing:-1.5px;margin:12px 0 14px}.welcome-intro h1 span{display:block;color:var(--purple);font-style:italic;margin-top:5px}.welcome-intro .sub{font-size:15px;line-height:1.7}.welcome-intro .primary{margin-top:18px}.welcome-intro .returning{margin-top:10px;text-align:center;font-size:13px}.welcome-intro .link{padding:3px 5px}@media(max-width:780px){.welcome-intro h1{font-size:36px}.welcome-intro{text-align:center}.welcome-intro .sub{text-align:center}}@media(max-width:460px){.brand{font-size:18px}.welcome-intro h1{font-size:32px}}
+.welcome-layout{display:grid;margin:0 auto 30px;}.welcome-intro{padding:0 3px;}.welcome-intro h1{font-size:clamp(32px,4vw,46px);line-height:1.1;letter-spacing:-1.5px;margin:12px 0 14px}.welcome-intro h1 span{display:block;color:var(--purple);font-style:italic;margin-top:5px}.welcome-intro .sub{font-size:15px;line-height:1.7}.welcome-intro .returning{margin-top:10px;text-align:center;font-size:13px}.welcome-intro .link{padding:3px 5px}@media(max-width:780px){.welcome-intro h1{font-size:36px}.welcome-intro .sub{text-align:center}}@media(max-width:460px){.brand{font-size:18px}.welcome-intro h1{font-size:32px}}
 
 /* Student pass dashboard and printable purchase receipts */
-.pass-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:16px}.pass-card{border:1px solid #dfd0f0;border-radius:16px;background:linear-gradient(135deg,#f6effe,#fff);padding:20px;min-width:0}.pass-card.empty{background:#faf8fc}.pass-label{color:#62488e;font-weight:400;font-size:14px}.pass-big{font-size:44px;font-weight:400;line-height:1.1;letter-spacing:-2px;color:#694995;margin:10px 0 4px;font-variant-numeric:tabular-nums}.pass-big small{font-size:15px;letter-spacing:0;font-weight:400;color:var(--muted)}.pass-meter{height:12px;border-radius:20px;background:#e7dfed;overflow:hidden;margin:16px 0 8px}.pass-meter span{display:block;height:100%;background:#9672c8;border-radius:20px}.pass-legend{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);flex-wrap:wrap}.pass-tickets{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin-top:12px}.pass-ticket{height:24px;border:1px solid #d5bee9;border-radius:5px;background:#cbb1eb;color:#513579;text-align:center;font-size:12px;line-height:22px}.pass-ticket.used{background:#eeebf0;color:#77707e;border-color:#e4dfe9}.pass-empty{color:var(--muted);font-size:13px;margin-top:12px}.history-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.history-date{font-size:12px;color:var(--muted)}#printReceipt{display:none}#printReceipt h1{font:28px var(--studio-font);letter-spacing:0}#printReceipt .receipt-line{display:flex;justify-content:space-between;gap:20px;padding:10px 0;border-bottom:1px solid #ddd;overflow-wrap:anywhere}#printReceipt .receipt-total{font-size:22px;font-weight:400}#printReceipt .receipt-notice{margin-top:20px;padding:12px;border:1px solid #ccc;font-size:12px}#printReceipt .receipt-line b{text-align:right;max-width:65%}@media print{body{background:white;color:#111;}body.printing-receipt> :not(#printReceipt){display:none!important}body.printing-receipt #printReceipt{display:block!important;margin:0 auto;max-width:180mm;padding:8mm 0}body.printing-receipt #printReceipt *{color:#111!important} @page{margin:16mm}}
-
-.board-post{border:1px solid #e3d5f0;border-radius:14px;padding:18px;margin-top:12px;background:white;overflow-wrap:anywhere}.board-post.pinned{background:#f8f1ff;border-color:#c9aee5}.board-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.board-post h3{margin:10px 0 8px;font-size:18px}.board-content{white-space:pre-wrap;line-height:1.65;color:#352b48}.board-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.board-editor textarea{width:100%;resize:vertical;min-height:150px;padding:12px;border:1px solid #d9c9e9;border-radius:10px;font:inherit;color:inherit;background:white}.board-editor .board-pin{display:flex;align-items:center;gap:8px;margin-top:12px}.board-pin input{width:auto}.board-meta{font-size:12px;color:#716780}.board-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}.board-tools select{width:auto;max-width:100%}
+.pass-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:16px}.pass-card{border:1px solid #dfd0f0;border-radius:16px;background:linear-gradient(135deg,#f6effe,#fff);padding:20px;min-width:0}.pass-card.empty{background:#faf8fc}.pass-label{color:#62488e;font-weight:400;font-size:14px}.pass-big{font-size:44px;font-weight:400;line-height:1.1;letter-spacing:-2px;color:#694995;margin:10px 0 4px;font-variant-numeric:tabular-nums}.pass-big small{font-size:15px;letter-spacing:0;font-weight:400;color:var(--muted)}.pass-meter{height:12px;border-radius:20px;background:#e7dfed;overflow:hidden;margin:16px 0 8px}.pass-meter span{display:block;height:100%;background:#9672c8;border-radius:20px}.pass-legend{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);flex-wrap:wrap}.pass-tickets{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin-top:12px}.pass-ticket{height:24px;border:1px solid #d5bee9;border-radius:5px;background:#cbb1eb;color:#513579;text-align:center;font-size:12px;line-height:22px}.pass-ticket.used{background:#eeebf0;color:#77707e;border-color:#e4dfe9}.pass-empty{color:var(--muted);font-size:13px;margin-top:12px}.history-actions{align-items:center;flex-wrap:wrap}#printReceipt{display:none}#printReceipt h1{font:28px var(--studio-font);letter-spacing:0}#printReceipt .receipt-line{display:flex;justify-content:space-between;gap:20px;padding:10px 0;border-bottom:1px solid #ddd;overflow-wrap:anywhere}#printReceipt .receipt-total{font-size:22px;font-weight:400}#printReceipt .receipt-notice{margin-top:20px;padding:12px;border:1px solid #ccc;font-size:12px}#printReceipt .receipt-line b{text-align:right;max-width:65%}@media print{body{background:white;}body.printing-receipt> :not(#printReceipt){display:none!important}body.printing-receipt #printReceipt{display:block!important;margin:0 auto;max-width:180mm;padding:8mm 0}body.printing-receipt #printReceipt *{color:#111!important} @page{margin:16mm}}.board-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}.board-content{color:#352b48}.board-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.board-editor textarea{width:100%;resize:vertical;min-height:150px;padding:12px;border:1px solid #d9c9e9;border-radius:10px;font:inherit;background:white}.board-pin input{width:auto}.board-meta{font-size:12px;color:#716780}.board-tools{align-items:center;gap:10px;flex-wrap:wrap;}
 
 /* Shared navigation and discussion */
-header{flex-wrap:wrap;}.brand{background:none;border:0;color:var(--ink);padding:0;text-align:left;cursor:pointer}.brand:hover{color:var(--purple)}.brand:focus-visible,.header-nav button:focus-visible{outline:2px solid var(--purple);outline-offset:3px}.header-nav{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px;margin-left:auto}.header-nav .link{white-space:nowrap;padding:8px 9px}.header-nav #boardNav{border-radius:9px}.header-nav #studentLogout,.header-nav #teacherLogout{border:1px solid var(--line);border-radius:9px}.comment-area{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}.comment-list{display:grid;gap:9px;margin:12px 0}.comment-item{background:#faf7fd;border:1px solid var(--line);border-radius:10px;padding:12px}.comment-head{display:flex;flex-wrap:wrap}.comment-head .tiny{margin-left:auto}.comment-text{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}.comment-form textarea{display:block;width:100%;font:inherit;border:1px solid #e1d7ed;border-radius:9px;padding:10px;margin:6px 0 10px;resize:vertical;color:var(--ink);background:white}.comment-form .secondary{margin-right:10px}.comment-delete{font-size:12px;margin-top:8px}.comment-error{color:#a83050;font-size:13px;margin:6px 0}.hidden{display:none!important}@media(max-width:720px){.brand{font-size:17px}.header-nav{gap:0;width:100%;justify-content:flex-end}.header-nav .link{font-size:12px;padding:7px}.comment-head .tiny{margin-left:0}}
-dialog{width:min(640px,calc(100% - 28px));max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:20px;padding:24px;background:white;color:var(--ink)}dialog::backdrop{background:#352b4888}.policyLinks{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:10px}#recoveryForm label{display:block;margin:16px 0}#recoveryForm label.hidden{display:none}#recoveryForm input{display:block;width:100%}#recoveryForm .fields{margin-top:15px}button.link:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #a98bd5;outline-offset:2px}@media(max-width:600px){dialog{padding:16px}.policyLinks{gap:4px}.policyLinks button{font-size:12px}}
+header{flex-wrap:wrap;}.brand{background:none;border:0;color:var(--ink);padding:0;text-align:left;cursor:pointer}.brand:hover{color:var(--purple)}.brand:focus-visible,.header-nav button:focus-visible{outline:2px solid var(--purple);outline-offset:3px}.header-nav{align-items:center;}.header-nav #boardNav{border-radius:9px}.header-nav #studentLogout,.header-nav #teacherLogout{border:1px solid var(--line);border-radius:9px}.comment-list{display:grid;gap:9px;margin:12px 0}.comment-item{background:#faf7fd;border:1px solid var(--line);border-radius:10px;padding:12px}.comment-head{display:flex;flex-wrap:wrap}.comment-head .tiny{margin-left:auto}.comment-text{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}.comment-form textarea{display:block;width:100%;font:inherit;border:1px solid #e1d7ed;border-radius:9px;resize:vertical;background:white}.comment-delete{font-size:12px;margin-top:8px}.comment-error{color:#a83050;font-size:13px;}.hidden{display:none!important}@media(max-width:720px){.brand{font-size:17px}.comment-head .tiny{margin-left:0}}
+dialog{width:min(640px,calc(100% - 28px));max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:20px;padding:24px;background:white;color:var(--ink)}dialog::backdrop{background:#352b4888}#recoveryForm label{display:block;margin:16px 0}#recoveryForm label.hidden{display:none}#recoveryForm input{display:block;width:100%}#recoveryForm .fields{margin-top:15px}button.link:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #a98bd5;outline-offset:2px}@media(max-width:600px){dialog{padding:16px}.policyLinks button{font-size:12px}}
 
 /* Public availability and bilingual account recovery */
-.recovery-links{text-align:center}.recovery-links .link{display:inline-flex;flex-direction:column;align-items:center;line-height:1.55}#resendVerification{width:100%;margin-top:14px}#resendVerification span{display:block}.home-calendar{max-width:1080px;margin:0 auto 30px}.home-calendar-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:18px}.home-calendar-grid{display:grid;}.home-times{border-left:1px solid var(--line);}.home-times .durations{grid-template-columns:repeat(2,1fr);margin:12px 0 18px}.preview-time{display:block;text-align:center;background:#f5edfc;border:1px solid #e4d6f3;color:#65448c;border-radius:9px;padding:10px 4px;font-size:13px}.home-calendar .primary{margin-top:18px}.home-calendar .tag{white-space:normal}@media(max-width:780px){.home-times{border-left:0;border-top:1px solid var(--line);padding:18px 0 0}}
-.extra-text{white-space:pre-wrap;overflow-wrap:anywhere}.extra-item{box-shadow:none;border:1px solid #e7d9f4;margin:10px 0;padding:16px}.extra-item button{margin:6px 8px 0 0}#extras details{padding:12px 0;border-bottom:1px solid #e7d9f4}#extras summary{cursor:pointer;font-weight:400;color:#795ca7}#extras form{margin-top:12px;display:grid;gap:10px}#extraContent h3{margin:20px 0 8px}#refCode{user-select:all}
+.recovery-links{text-align:center}.recovery-links .link{display:inline-flex;align-items:center;}#resendVerification{width:100%;margin-top:14px}#resendVerification span{display:block}.home-calendar-grid{display:grid;}.home-times .durations{grid-template-columns:repeat(2,1fr);margin:12px 0 18px}.preview-time{display:block;text-align:center;border:1px solid #e4d6f3;color:#65448c;border-radius:9px;}.home-calendar .tag{white-space:normal}@media(max-width:780px){}
+.extra-text{white-space:pre-wrap;overflow-wrap:anywhere}.extra-item{box-shadow:none;border:1px solid #e7d9f4;margin:10px 0;padding:16px}.extra-item button{margin:6px 8px 0 0}#extras details{padding:12px 0;border-bottom:1px solid #e7d9f4}#extras summary{cursor:pointer;color:#795ca7}#extras form{margin-top:12px;display:grid;gap:10px}#extraContent h3{margin:20px 0 8px}#refCode{user-select:all}
 /* Homepage: wide original artwork, aligned login and availability panels. */
 
 .welcome-layout>.welcome-intro{grid-column:1/-1;margin:0;padding:0 4px;text-align:center}
@@ -24,68 +22,58 @@ dialog{width:min(640px,calc(100% - 28px));max-height:85vh;overflow:auto;border:1
 .welcome-layout>.welcome-intro .sub{max-width:760px;margin:auto}
 .welcome-layout>.welcome-intro .primary{width:auto;min-width:190px;margin-top:13px;padding:10px 22px}
 .welcome-layout>.welcome-intro .returning{margin-top:3px}
-.welcome-layout>#studentAuthCard,.welcome-layout>.home-calendar{margin:0;max-width:none;min-width:0;scroll-margin-top:90px}
-
-.home-calendar-grid{gap:15px;align-items:start;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
-.home-times{padding-left:14px}.home-times .slots{grid-template-columns:repeat(2,minmax(0,1fr))}.home-times .choice{font-size:12px;padding:10px 3px}.home-calendar .day{min-height:36px}.home-calendar .calendar{gap:3px}.home-calendar .dow{font-size:10px;padding:3px 0}.home-calendar-head{gap:8px}.home-calendar .tag{padding:5px 8px;font-size:11px}
+.welcome-layout>#studentAuthCard,.welcome-layout>.home-calendar{margin:0;max-width:none;min-width:0;scroll-margin-top:90px}.home-times .choice{font-size:12px;padding:10px 3px}.home-calendar .tag{padding:5px 8px;font-size:11px}
 #studentAuthCard.hidden+.home-calendar .home-times .slots{grid-template-columns:repeat(3,minmax(0,1fr))}
-@media(max-width:1000px) and (min-width:801px){.home-calendar-grid{grid-template-columns:1fr;gap:16px}.home-times{border-left:0;border-top:1px solid var(--line);padding:16px 0 0}.home-times .slots{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:800px){.welcome-layout>.welcome-intro h1 span{display:block;margin:4px 0 0}.home-calendar-grid{grid-template-columns:1fr;gap:16px}.home-times{border-left:0;border-top:1px solid var(--line);padding:16px 0 0}.home-times .slots{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:400px){.home-times .slots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1000px) and (min-width:801px){}
+@media(max-width:800px){.welcome-layout>.welcome-intro h1 span{display:block;margin:4px 0 0}}
+@media(max-width:400px){}
 
 /* Compact homepage */
 .wrap{max-width:1450px;}
-.welcome-layout{max-width:none;margin-bottom:16px}
-
-.welcome-layout>.card{padding:15px;margin:0;min-width:0}.welcome-layout>#studentAuthCard{padding:15px}.welcome-layout #guestIntro{margin:0 0 12px;text-align:left;padding:0}.welcome-layout #guestIntro h2{font:700 21px/1.2 var(--studio-font);letter-spacing:-.3px;margin:0 0 7px}.welcome-layout #guestIntro h2 span{display:block;font-size:20px;margin-top:4px}.welcome-layout #guestIntro .sub{font-size:12px;line-height:1.4}.welcome-layout #guestIntro .primary{margin-top:9px;padding:8px;min-width:0;width:100%;font-size:13px}.welcome-layout #studentAuthCard input{padding:8px}.welcome-layout #studentAuthCard .fields{gap:8px}.welcome-layout #studentAuthCard .rule{margin:9px 0}.welcome-layout #studentAuthCard .message:empty{display:none}.welcome-layout #studentAuthCard .month{margin-bottom:8px}.welcome-layout #studentAuthCard .month button{padding:7px;font-size:12px}.welcome-layout #studentAuthCard #emailHelp{font-size:11px}.welcome-layout .home-times .choice{padding:7px 2px}.welcome-layout .home-times .slots{gap:4px;margin-top:5px;overflow-y:auto}.welcome-layout .home-times .slot{padding:6px 2px;font-size:11px}.welcome-layout .home-calendar-head{margin-bottom:10px;flex-wrap:wrap}.welcome-layout .home-calendar .primary{padding:9px;font-size:12px}.welcome-layout>#studentAuthCard.hidden+.home-calendar{grid-column:1/3}.profile-photo-row{display:flex;align-items:center;gap:20px;margin:14px 0 22px;padding:15px;border:1px solid var(--line);border-radius:14px}.profile-avatar{width:100px;height:100px;flex:none;border-radius:50%;overflow:hidden;background:var(--accent);display:grid;place-items:center;color:var(--purple);font-size:32px;font-weight:400}.profile-avatar img{width:100%;height:100%;object-fit:cover}.profile-photo-row>div:last-child{min-width:0}.profile-photo-row input{max-width:100%}#reviews textarea{display:block;width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:100px;margin:6px 0}#reviews form{margin-top:12px}#reviewQueue .card,#reviewBoardList .card{box-shadow:none;margin-top:10px}
+.welcome-layout{max-width:none;}.welcome-layout>#studentAuthCard{padding:15px}.welcome-layout #guestIntro{margin:0 0 12px;text-align:left;padding:0}.welcome-layout #guestIntro h2{font:700 21px/1.2 var(--studio-font);letter-spacing:-.3px;margin:0 0 7px}.welcome-layout #guestIntro h2 span{display:block;font-size:20px;margin-top:4px}.welcome-layout #guestIntro .sub{font-size:12px;line-height:1.4}.welcome-layout #guestIntro .primary{margin-top:9px;padding:8px;min-width:0;width:100%;font-size:13px}.welcome-layout #studentAuthCard input{padding:8px}.welcome-layout #studentAuthCard .fields{gap:8px}.welcome-layout #studentAuthCard .rule{margin:9px 0}.welcome-layout #studentAuthCard .message:empty{display:none}.welcome-layout #studentAuthCard .month{margin-bottom:8px}.welcome-layout #studentAuthCard .month button{padding:7px;font-size:12px}.welcome-layout #studentAuthCard #emailHelp{font-size:11px}.welcome-layout .home-times .choice{padding:7px 2px}.welcome-layout .home-times .slots{margin-top:5px;overflow-y:auto}.welcome-layout .home-times .slot{padding:6px 2px;font-size:11px}.welcome-layout>#studentAuthCard.hidden+.home-calendar{grid-column:1/3}.profile-photo-row{display:flex;gap:20px;margin:14px 0 22px;padding:15px;border:1px solid var(--line);border-radius:14px}.profile-avatar{width:100px;height:100px;flex:none;border-radius:50%;overflow:hidden;background:var(--accent);display:grid;place-items:center;color:var(--purple);font-size:32px;}.profile-avatar img{width:100%;height:100%;object-fit:cover}.profile-photo-row>div:last-child{min-width:0}.profile-photo-row input{max-width:100%}#reviews textarea{display:block;width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:100px;margin:6px 0}#reviews form{margin-top:12px}#reviewQueue .card,#reviewBoardList .card{box-shadow:none;margin-top:10px}
 @media(max-width:1100px){.welcome-layout>#studentAuthCard.hidden+.home-calendar{grid-column:1/-1}}
-@media(max-width:700px){.welcome-layout .home-times{border-left:1px solid var(--line);}.profile-avatar{width:66px;height:66px}.profile-photo-row{gap:10px;padding:10px}.welcome-layout>#studentAuthCard.hidden+.home-calendar{grid-column:1/-1}}
-@media(max-width:390px){.welcome-layout .home-times{border-left:0;}}
+@media(max-width:700px){.profile-avatar{width:66px;height:66px}.profile-photo-row{gap:10px;padding:10px}.welcome-layout>#studentAuthCard.hidden+.home-calendar{grid-column:1/-1}}
+@media(max-width:390px){}
 
-.home-trial{width:100%;margin-top:7px;border:1px solid #bca1df;background:#f1e7fc;color:#69458f;font-weight:400;padding:8px;font-size:12px}.home-trial span{font-size:11px;font-weight:400}
+.home-trial{width:100%;border:1px solid #bca1df;background:#f1e7fc;color:#69458f;}.home-trial span{font-size:11px;font-weight:400}
 
 /* Compact full-width original artwork, with a tighter crop on mobile. */
 
-.student-tools details{padding:0 0 12px;border-bottom:1px solid var(--line)}.student-tools summary{font-size:18px;font-weight:400;color:var(--purple);cursor:pointer}.student-tools form{margin:14px 0 10px;display:grid;gap:10px}.student-tools #refCode{font-weight:400;overflow-wrap:anywhere}.student-tools .extra-item{margin-bottom:0}
+.student-tools details{padding:0 0 12px;border-bottom:1px solid var(--line)}.student-tools summary{font-size:18px;color:var(--purple);cursor:pointer}.student-tools form{margin:14px 0 10px;display:grid;gap:10px}.student-tools #refCode{overflow-wrap:anywhere}.student-tools .extra-item{margin-bottom:0}
 /* Match motion preferences as navigation states change. */
-.header-nav button.link{border-radius:9px;transition:background-color .16s ease,color .16s ease,border-color .16s ease}
+.header-nav button.link{transition:background-color .16s ease,color .16s ease,border-color .16s ease}
 
 @media(prefers-reduced-motion:reduce){.header-nav button.link{transition:none}}
 
 /* Combined lesson-pass workspace */
-.pass-purchase-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}.pass-purchase-layout>.card{min-width:0;margin-bottom:0}.pass-purchase-layout{margin-bottom:18px}#passHistoryCard .admin-row{align-items:flex-start;overflow-wrap:anywhere}#profileReferralCard{width:100%;margin-top:18px}@media(max-width:780px){.pass-purchase-layout{grid-template-columns:minmax(0,1fr);gap:14px}}
+#passHistoryCard .admin-row{overflow-wrap:anywhere}@media(max-width:780px){}
 
 /* Compact profile: portrait on the left, contact form on the right. */
-#profile .hero{margin-bottom:14px;align-items:center}#profile .hero h1{font-size:32px;}#profile .profile-photo-row{display:flex;flex-direction:column;align-items:center;text-align:center;margin:0;padding:14px;gap:10px;background:#faf7fd}#profile .profile-photo-row>div:last-child{width:100%}#profile .profile-details h2{margin-bottom:10px}#profile .fields{gap:10px}#profile .fields input{padding:9px 10px}#profile .message:empty,#profile #avatarStatus:empty{display:none}#profile .profile-details .primary{padding:10px}#profile .profile-details{min-width:0}@media(max-width:640px){#profile .profile-photo-row{flex-direction:row;text-align:left}#profile .hero h1{font-size:27px}}
+#profile .profile-photo-row{display:flex;flex-direction:column;align-items:center;text-align:center;margin:0;padding:14px;gap:10px;background:#faf7fd}#profile .profile-photo-row>div:last-child{width:100%}#profile .profile-details h2{margin-bottom:10px}#profile .fields input{padding:9px 10px}#profile .message:empty,#profile #avatarStatus:empty{display:none}#profile .profile-details .primary{padding:10px}@media(max-width:640px){#profile .profile-photo-row{flex-direction:row;text-align:left}}
 
-.booking-management-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}.booking-management-grid>.card{min-width:0;margin:0}.booking-management-grid .month{flex-wrap:wrap;gap:8px}.booking-management-grid .admin-row{overflow-wrap:anywhere}.booking-management-grid .extra-item{overflow-wrap:anywhere}@media(max-width:760px){.booking-management-grid{grid-template-columns:minmax(0,1fr);gap:12px}}
+.booking-management-grid{align-items:start}.booking-management-grid>.card{min-width:0;margin:0}.booking-management-grid .admin-row{overflow-wrap:anywhere}.booking-management-grid .extra-item{overflow-wrap:anywhere}@media(max-width:760px){}
 .comment-identity{display:flex;align-items:center;gap:9px;min-width:0}.comment-avatar{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:var(--accent);color:var(--purple);font-weight:400;overflow:hidden}.comment-avatar img{width:100%;height:100%;object-fit:cover}.comment-head{align-items:center;gap:10px}#myLessons .pass-purchase-layout{align-items:start}#passPurchaseCard{scroll-margin-top:95px}
 /* Compact reservation workspace and dated notes. */
-#student>.hero,#myLessons>.hero{margin-bottom:12px;align-items:center}#student>.hero h1,#myLessons>.hero h1{font:700 30px/1.15 var(--studio-font);letter-spacing:-.8px;margin:3px 0}#student>.hero .sub{font-size:13px}#student>.layout{align-items:start}#student .booking-picker,#student .booking-summary{margin:0;min-width:0}#student .aside{position:static;min-width:0}#student .step{margin-bottom:8px}#student .choice{padding:7px 5px}#student .choice b{font-size:14px}#student .rule{margin:10px 0}#student .date-time-grid{display:grid;align-items:start}#student .date-time-grid>div{min-width:0}#student .date-time-grid .month{gap:4px;}#student .arrow{flex:none}#student .slots{gap:4px;margin-top:6px;overflow-y:auto}#student .slot{font-size:11px;padding:7px 2px}#student .booking-summary .summary-grid>.summary:first-child{grid-column:1/-1}#student .summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px}#student .summary{margin:0;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}#student .summary b{overflow-wrap:anywhere}#student .booking-summary h2{font-size:21px}#student .booking-summary .total{font-size:20px}#student #bookingForm input,#student #bookingForm select{padding:7px 9px}#student .booking-summary .message:empty{display:none}#student .booking-management-grid{margin-top:14px;gap:14px}#student .booking-management-grid>.card{padding:14px}#student .booking-management-grid .month{margin-bottom:4px}#student .booking-management-grid h2,#student .booking-management-grid summary{font-size:16px}#student .booking-management-grid #upcomingRecords{overflow:auto}#student .booking-summary .pass-link-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-#myLessons #studentRecords>.admin-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;padding:13px 0}
-@media(max-width:760px){#student>.hero h1,#myLessons>.hero h1{font-size:26px}#student .summary-grid{gap:4px 10px}}@media(max-width:390px){#student .summary-grid{grid-template-columns:1fr}}
+#student>.hero,#myLessons>.hero{align-items:center}#student>.hero .sub{font-size:13px}#student>.layout{align-items:start}#student .booking-picker,#student .booking-summary{margin:0;min-width:0}#student .aside{position:static;min-width:0}#student .date-time-grid{display:grid;align-items:start}#student .date-time-grid>div{min-width:0}#student .date-time-grid .month{gap:4px;}#student .arrow{flex:none}#student .slots{gap:4px;margin-top:6px;overflow-y:auto}#student .slot{padding:7px 2px}#student .booking-summary .summary-grid>.summary:first-child{grid-column:1/-1}#student .summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}#student .summary{margin:0;border-bottom:1px solid var(--line);font-size:14px}#student .summary b{overflow-wrap:anywhere}#student .booking-summary .total{font-size:20px}#student #bookingForm input,#student #bookingForm select{padding:7px 9px}#student .booking-summary .message:empty{display:none}#student .booking-management-grid{margin-top:14px;gap:14px}#student .booking-management-grid>.card{padding:14px}#student .booking-management-grid .month{margin-bottom:4px}#student .booking-management-grid h2,#student .booking-management-grid summary{font-size:16px}#student .booking-management-grid #upcomingRecords{overflow:auto}#student .booking-summary .pass-link-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#myLessons #studentRecords>.admin-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;}
+@media(max-width:760px){}@media(max-width:390px){#student .summary-grid{grid-template-columns:1fr}}
 
 /* Shared banner: appears on every page, between the brand and navigation. */
 header{justify-content:stretch}
 
 header>.brand .logo{border-radius:9px;}
-
-header>.header-nav .link{padding:6px 9px}
 .wrap{padding-top:14px}
 
-@media(max-width:700px){header>.header-nav .link{padding:5px 6px;font-size:12px}.wrap{padding-top:12px}}
+@media(max-width:700px){.wrap{padding-top:12px}}
 
 /* Shared artwork header with translucent navigation over the image. */
 header{position:sticky;top:0;z-index:50;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;align-items:center;gap:0;min-height:clamp(136px,16.36vw,200px);padding:8px max(2vw,12px);overflow:hidden;background:linear-gradient(110deg,#efe1e9,#fff6e9);border-bottom:1px solid var(--line)}
-header>.global-banner{position:absolute;inset:0;z-index:-1;pointer-events:none;margin:0;width:100%;height:100%;max-width:none;border:0;border-radius:0;background:transparent;overflow:hidden}
-header>.global-banner img{display:block;width:100%;height:100%;aspect-ratio:auto;object-fit:contain;object-position:center}
 header>.brand{grid-row:1;justify-self:start;margin:0;padding:5px 10px;min-height:36px;border:1px solid #ffffffa0;border-radius:10px;background:rgba(255,255,255,.84);color:var(--ink);box-shadow:0 2px 8px #352b4810;font-size:17px;transition:background-color .16s ease,color .16s ease}
 
 header>.brand .logo{width:26px;height:26px;font-size:18px}
-header>.header-nav{grid-row:3;justify-self:end;width:auto;max-width:100%;justify-content:flex-end;gap:5px;margin:0;min-height:0}
-header>.header-nav button.link{border-radius:8px;padding:6px 10px;font-size:13px}
+header>.header-nav{justify-self:end;min-height:0}
 
-@media(max-width:700px){header{min-height:146px;grid-template-rows:auto minmax(50px,1fr) auto;padding:6px 8px}header>.global-banner img{object-fit:contain}header>.brand{font-size:14px;padding:4px 7px;min-height:29px}header>.brand .logo{width:21px;height:21px;font-size:15px}header>.header-nav{gap:4px}header>.header-nav button.link{font-size:11px;padding:4px 6px}}
+@media(max-width:700px){header{min-height:146px;grid-template-rows:auto minmax(50px,1fr) auto;padding:6px 8px}header>.brand{font-size:14px;padding:4px 7px;min-height:29px}header>.brand .logo{width:21px;height:21px;font-size:15px}}
 @media(prefers-reduced-motion:reduce){header>.brand{transition:none}}
 /* Enlarge the reservation calendar while preserving the summary and compact controls. */
 #student>.layout{grid-template-columns:minmax(0,60fr) minmax(0,40fr);gap:14px}
@@ -98,7 +86,7 @@ header>.header-nav button.link{border-radius:8px;padding:6px 10px;font-size:13px
 @media(max-width:390px){#student .date-time-grid{grid-template-columns:1fr}#student .day{min-height:36px}}
 
 /* Admin workspace */
-.admin-students-grid{display:grid;grid-template-columns:minmax(220px, .34fr) minmax(0,1fr);gap:14px;align-items:start}.admin-student-list{display:grid;gap:6px;max-height:65vh;overflow:auto}.admin-student-list button{text-align:left;white-space:normal;overflow-wrap:anywhere}.admin-student-list button.selected{background:var(--accent);border-color:var(--purple)}.admin-details-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.admin-details-grid .card{padding:14px;margin:0;min-width:0;overflow-wrap:anywhere}.admin-student-info{white-space:pre-line;overflow-wrap:anywhere}.admin-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.admin-cal-day{min-height:80px;border:1px solid var(--line);border-radius:8px;padding:5px;background:#fff;min-width:0}.admin-cal-day.current{border-color:var(--purple)}.admin-cal-event{display:block;width:100%;border:0;border-radius:5px;background:var(--accent);color:var(--ink);padding:4px;margin-top:4px;text-align:left;font-size:11px;overflow-wrap:anywhere}.admin-cal-event:hover{background:var(--purple);color:white}.admin-cal-event.blocked{background:#eee;color:#666}.admin-day-head{display:flex;justify-content:space-between;font-size:12px;font-weight:400}.admin-day-head button{border:0;background:transparent;color:var(--purple);padding:0 4px}.admin-cal-grid-wrap{overflow:auto}.admin-cal-grid-wrap .admin-calendar-grid{min-width:580px}#adminStudentSearch{margin-bottom:10px}#adminStudentDetails h3{margin-bottom:8px}.admin-cal-event:focus-visible{outline:2px solid var(--purple)}@media(max-width:720px){.admin-students-grid,.admin-details-grid{grid-template-columns:1fr}.admin-student-list{max-height:240px}}
+.admin-students-grid{display:grid;}.admin-student-list button.selected{background:var(--accent);border-color:var(--purple)}.admin-details-grid{display:grid;}.admin-details-grid .card{padding:14px;margin:0;min-width:0;overflow-wrap:anywhere}.admin-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));}.admin-cal-day{border:1px solid var(--line);border-radius:8px;background:#fff;min-width:0}.admin-cal-day.current{border-color:var(--purple)}.admin-cal-event{display:block;width:100%;border:0;border-radius:5px;background:var(--accent);color:var(--ink);text-align:left;overflow-wrap:anywhere}.admin-cal-event:hover{background:var(--purple);color:white}.admin-cal-event.blocked{background:#eee;color:#666}.admin-day-head{display:flex;justify-content:space-between;font-size:12px;}.admin-day-head button{border:0;background:transparent;color:var(--purple);padding:0 4px}.admin-cal-grid-wrap{overflow:auto}.admin-cal-event:focus-visible{outline:2px solid var(--purple)}@media(max-width:720px){}
 
 /* Translucent global navigation */
 header>.brand{background-color:rgba(255,255,255,.62);border-color:rgba(255,255,255,.68);backdrop-filter:blur(1px)}
@@ -108,12 +96,12 @@ header>.brand:hover,header>.brand:focus-visible{background:rgba(121,92,167,.78);
 #extras #extraContent,#extraTeacherForms>details.legacy-note-editor{display:none!important}
 .admin-booking-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.admin-booking-actions button{margin:0!important;font-size:12px}
 /* Student welcome heading */
-#student>.hero h1.student-welcome,#myLessons>.hero h1.student-welcome{font:700 clamp(28px,4vw,46px)/1.15 var(--studio-font);color:var(--ink);overflow-wrap:anywhere}#myLessons>.hero .eyebrow{color:var(--purple);font-size:12px} @media(max-width:700px){#student>.hero h1.student-welcome,#myLessons>.hero h1.student-welcome{font-size:30px}}
+#student>.hero h1.student-welcome,#myLessons>.hero h1.student-welcome{font:700 clamp(28px,4vw,46px)/1.15 var(--studio-font);}#myLessons>.hero .eyebrow{color:var(--purple);font-size:12px} @media(max-width:700px){#student>.hero h1.student-welcome,#myLessons>.hero h1.student-welcome{font-size:30px}}
 
 /* Consistent page introductions — original Admin heading typography. */
 main.wrap > section .hero h1,#student>.hero h1.student-welcome,#myLessons>.hero h1.student-welcome,#profile .hero h1,main.wrap > section .hero h1.student-welcome{
-  line-height:1.15;
-  letter-spacing: -1px;
+  
+  
   color: var(--ink);
   margin: 6px 0 10px;
   overflow-wrap: anywhere;
@@ -133,18 +121,13 @@ body>header>.global-banner:focus-visible::after{background-color:rgba(35,20,50,.
 @media(prefers-reduced-motion:reduce){body>header>.global-banner::after{transition:none;}}
 
 /* Larger public booking calendar — homepage only. */
-.welcome-layout{grid-template-columns:minmax(250px,1fr) minmax(0,3fr);gap:18px;align-items:start}
-.welcome-layout>.home-calendar{padding:20px}
-.welcome-layout .home-calendar-grid{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:20px;align-items:start}
-.welcome-layout .home-calendar .calendar{gap:5px;grid-template-columns:repeat(7,minmax(0,1fr))}
-.welcome-layout .home-calendar .day{min-height:46px;font-size:16px;padding:4px 0}
-.welcome-layout .home-calendar .dow{font-size:12px;padding:6px 0}
-.welcome-layout .home-calendar .month{margin-bottom:12px}
+
+.welcome-layout .home-calendar .calendar{grid-template-columns:repeat(7,minmax(0,1fr))}
 .welcome-layout .home-calendar .month b{font-size:17px}
 .welcome-layout .home-times{border-top:0;border-left:1px solid var(--line);padding:0 0 0 16px;min-width:0}
 .welcome-layout .home-times .slots{max-height:220px}
-@media(max-width:1000px){.welcome-layout{grid-template-columns:minmax(225px,1fr) minmax(0,2.6fr);gap:12px}.welcome-layout>.home-calendar{padding:16px}.welcome-layout .home-calendar-grid{grid-template-columns:minmax(0,1fr);gap:14px}.welcome-layout .home-times{border-left:0;border-top:1px solid var(--line);padding:12px 0 0}.welcome-layout .home-times .slots{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:700px){.welcome-layout{grid-template-columns:minmax(0,1fr);gap:12px}.welcome-layout .home-calendar .day{min-height:43px;font-size:15px}.welcome-layout>.home-calendar{padding:14px}}
+@media(max-width:1000px){.welcome-layout .home-times{border-left:0;border-top:1px solid var(--line);padding:12px 0 0}}
+@media(max-width:700px){}
 
 /* Edge-to-edge banner: preserve the actual 2048 × 256 image aspect ratio. */
 body>header{box-sizing:border-box;gap:0;border:0;}
@@ -160,44 +143,42 @@ body>header{box-sizing:border-box;gap:0;border:0;}
 #editNotice .link{margin-left:8px}
 
 /* Individual remaining lesson passes */
-.pass-blocks{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 5px}
-.pass-block{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;flex:none;border:1px solid;border-radius:9px;padding:6px 4px;font-size:13px;line-height:1.15;max-width:100%;text-align:center}
-.pass-block small{font-size:10px;font-weight:400;margin-top:4px;line-height:1.2}
+.pass-blocks{flex-wrap:wrap;align-items:center;}
+.pass-block{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;flex:none;border:1px solid;line-height:1.15;max-width:100%;text-align:center}
+.pass-block small{margin-top:4px;}
 .pass-block--25{width:86px;height:56px;min-height:56px;background:#fff5df;color:#685633;}
-.pass-block--50{width:86px;height:56px;min-height:56px;background:#dcefe8;color:#285c4a;}
 .pass-block--100{width:86px;height:56px;min-height:56px;}
 .pass-block--other{width:86px;height:56px;min-height:56px;background:#f0eaf7;color:#5c477b;border-color:#d8cbe7}
 .pass-block-legend{margin-top:8px;line-height:1.5}
 
 /* Booking availability and visual bundles */
-#bookingPassCard{margin:0 0 18px} #bookingPassCard .pass-grid{margin-top:12px}
+ #bookingPassCard .pass-grid{margin-top:12px}
 #student .slot.no-credit{cursor:pointer} #student .slot.no-credit:hover,#student .slot.no-credit:focus-visible{background:#b94d5d!important;border-color:#b94d5d!important;color:white!important} #student .slot.no-credit.active{background:#fbe9ec!important;border-color:#b94d5d!important;color:#963b4b!important} #student .slot.no-credit.active:hover{color:white!important;background:#b94d5d!important}
-#pay.buy-first{background:#795ca7;color:white;cursor:pointer} #pay.buy-first:hover:not(:disabled),#pay.buy-first:focus-visible{background:#563784!important;color:white!important}
-.bundle-visuals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.bundle-option{background:#fff;border:1px solid #dfd3ec;border-radius:12px;padding:13px;text-align:left;color:#352b48;cursor:pointer;min-width:0;transition:background .18s,border-color .18s}.bundle-option:hover:not(:disabled){background:#f6effc;border-color:#795ca7}.bundle-option.active{background:#f6effc;border-color:#795ca7;box-shadow:0 0 0 1px #795ca7}.bundle-option:disabled{cursor:default;opacity:.65}.bundle-option strong,.bundle-option .bundle-price{display:block}.bundle-option .bundle-price{font-weight:400;color:#65458c;font-size:17px;margin-top:8px}.bundle-option.trial-option{grid-column:1/-1}.bundle-option .tiny{margin-top:5px}.bundle-choice-native{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media(max-width:550px){.bundle-visuals{grid-template-columns:1fr}}
+#pay.buy-first{background:#795ca7;color:white;cursor:pointer} #pay.buy-first:hover:not(:disabled),#pay.buy-first:focus-visible{background:#563784!important;color:white!important}.bundle-option{background:#fff;border:1px solid #dfd3ec;border-radius:12px;color:#352b48;cursor:pointer;transition:background .18s,border-color .18s}.bundle-option:hover:not(:disabled){background:#f6effc;border-color:#795ca7}.bundle-option.active{background:#f6effc;border-color:#795ca7;box-shadow:0 0 0 1px #795ca7}.bundle-option:disabled{cursor:default;opacity:.65}.bundle-option strong,.bundle-option .bundle-price{display:block}.bundle-option .bundle-price{color:#65458c;}.bundle-choice-native{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:550px){}
 
 /* Booking display refinements */
 
-#student .lesson-date-step{flex-wrap:wrap;column-gap:10px;row-gap:4px}
+#student .lesson-date-step{flex-wrap:wrap;}
 
 #student #noBookingPass,#student #bookingBalance:empty{display:none!important}
 
 /* Learning journey and on-screen receipt */
-#studentProgress .journey-pass-cell{border-radius:8px;padding:5px 2px;background:white;border:1px solid #e6d9f2}#studentProgress .journey-pass-cell b{font-size:23px;line-height:1.2}#studentProgress .journey-pass-cell span{font-size:12px;display:block}.journey-next-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.journey-pager{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:9px}.journey-pager:empty{display:none}.journey-pager button{padding:5px 10px;font-size:12px}.receipt-preview-body{border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}.receipt-preview-body h1{font:24px var(--studio-font);letter-spacing:0}.receipt-preview-body .receipt-line{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.receipt-preview-body .receipt-line b{text-align:right;max-width:65%}.receipt-preview-body .receipt-total{font-size:18px}.receipt-preview-body .receipt-notice{font-size:12px;margin-top:12px;color:var(--muted)}@media(max-width:600px){.receipt-preview-body{padding:10px}}
-@media print{body.printing-receipt #receiptPreviewDialog{display:none!important}}
+#studentProgress .journey-pass-cell{border-radius:8px;padding:5px 2px;background:white;border:1px solid #e6d9f2}#studentProgress .journey-pass-cell b{font-size:23px;line-height:1.2}#studentProgress .journey-pass-cell span{font-size:12px;display:block}.journey-pager{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:9px}.journey-pager:empty{display:none}.journey-pager button{padding:5px 10px;font-size:12px}.receipt-preview-body{border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}.receipt-preview-body h1{font:24px var(--studio-font);letter-spacing:0}.receipt-preview-body .receipt-line{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.receipt-preview-body .receipt-line b{text-align:right;max-width:65%}.receipt-preview-body .receipt-total{font-size:18px}.receipt-preview-body .receipt-notice{font-size:12px;margin-top:12px;color:var(--muted)}@media(max-width:600px){.receipt-preview-body{padding:10px}}
+@media print{body.printing-receipt #receiptPreviewDialog{display:none}}
 
 /* Compact visual balances and lesson-note pages */
 #studentProgress .journey-pass-totals{flex-wrap:wrap;}#studentProgress .journey-bundles{display:grid;text-align:left}#studentProgress .journey-bundle{min-width:0}#studentProgress .journey-bundle-head{display:flex;justify-content:space-between;flex-wrap:wrap;}#studentProgress .journey-bundle-head b{font:700 13px/1.4 var(--studio-font)}#studentProgress .journey-bundle .pass-blocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));}#studentProgress .journey-bundle .pass-block{width:100%;font:700 11px/1.15 var(--studio-font);min-width:0}#studentProgress .journey-bundle .pass-block.unavailable{background:#eeebf0;color:#77707e;border-color:#ded9e2}#lessonNotesPager{margin-top:12px}#lessonNotesCount{font-size:12px;color:var(--muted);margin-left:auto}#myLessons #studentRecords .admin-row{padding:10px 0}
 
-#vocabCard .fields{align-items:start}#vocabCard #vocabForm{margin-top:14px}#vocabCard #vocabForm .primary{width:auto;margin-top:10px}#vocabCard textarea{width:100%;font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:10px;resize:vertical;margin-top:5px}#vocabCard .extra-item{padding:12px;margin-bottom:8px;overflow-wrap:anywhere}
+#vocabCard .fields{align-items:start}#vocabCard #vocabForm .primary{width:auto;}#vocabCard textarea{width:100%;font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:10px;resize:vertical;margin-top:5px}
 
 /* Compact paginated studio board */
 .board-post,.board-post button,.board-post textarea,.board-post input,.board-pagination,.board-tools{font-family:var(--studio-font) !important}
 .board-title-button{display:block;width:100%;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere}.board-title-button:hover{color:var(--purple)}.board-content.board-preview{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-height:4.95em}.board-preview-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}.board-pagination{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px;margin-top:16px}.board-pagination .page-current{background:var(--purple);color:white;border-color:var(--purple)}.board-detail[hidden]{display:none!important}.board-section-label{margin-top:14px;color:var(--muted);font-size:12px}
 
-.pass-cancellation-notice{margin:16px 0 0;padding:15px 16px;border:1px solid var(--line);border-radius:12px;background:#faf7fd;font-family:var(--studio-font);font-size:14px;line-height:1.6;overflow-wrap:anywhere}.pass-cancellation-notice h3{font:600 16px/1.5 var(--studio-font);margin:0 0 8px;color:var(--ink)}.pass-cancellation-rows>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 16px;padding:7px 0;border-top:1px solid var(--line)}.pass-cancellation-rows b{font-weight:400}.pass-cancellation-notice p{margin:8px 0 0;color:var(--muted);font-size:13px}.pass-cancellation-notice a{text-decoration:underline;color:var(--purple)}@media(max-width:560px){.pass-cancellation-rows>div{grid-template-columns:1fr;gap:2px}.pass-cancellation-notice{padding:12px}}
+.pass-cancellation-notice{margin:16px 0 0;padding:15px 16px;border:1px solid var(--line);border-radius:12px;background:#faf7fd;font-size:14px;line-height:1.6;overflow-wrap:anywhere}.pass-cancellation-notice h3{font:600 16px/1.5 var(--studio-font);margin:0 0 8px;}.pass-cancellation-rows>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 16px;padding:7px 0;border-top:1px solid var(--line)}.pass-cancellation-notice p{margin:8px 0 0;color:var(--muted);font-size:13px}.pass-cancellation-notice a{text-decoration:underline;color:var(--purple)}@media(max-width:560px){.pass-cancellation-rows>div{grid-template-columns:1fr;gap:2px}.pass-cancellation-notice{padding:12px}}
 
-#student .booking-management-grid{grid-template-columns:minmax(0,1fr)}#student .booking-management-grid #upcomingRecords{max-height:none}#passes .pass-purchase-layout{margin-bottom:14px}#passes .card{min-width:0}#passes .hero h1{font:400 clamp(28px,3.4vw,36px)/1.15 var(--studio-font);}#passes .pass-purchase-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}@media(max-width:760px){#passes .pass-purchase-layout{grid-template-columns:1fr}}#about .about-intro{margin-bottom:16px}#about .about-intro p{line-height:1.75;margin:10px 0;color:var(--muted,#716780)}#about .about-price-wrap{overflow-x:auto}#about .about-price{border-collapse:collapse;}#about .about-price th,#about .about-price td{text-align:left;border-bottom:1px solid #e6ddee;}#about .about-price th{background:#f6f0fc;color:#65458c}#aboutStart{max-width:270px;margin-top:10px}
+#student .booking-management-grid{grid-template-columns:minmax(0,1fr)}#student .booking-management-grid #upcomingRecords{max-height:none}#passes .card{min-width:0}#passes .hero h1{font:400 clamp(28px,3.4vw,36px)/1.15 var(--studio-font);}#passes .pass-purchase-layout{display:grid;align-items:start}@media(max-width:760px){}#about .about-price-wrap{overflow-x:auto}#about .about-price{border-collapse:collapse;}#about .about-price th,#about .about-price td{text-align:left;border-bottom:1px solid #e6ddee;}#about .about-price th{background:#f6f0fc;color:#65458c}
 
 /* Duration palette and matching hover states. */
 
@@ -208,31 +189,28 @@ body>header{box-sizing:border-box;gap:0;border:0;}
 #student .choice[class*="duration-"] small{color:inherit}
 #student .choice[class*="duration-"].active{box-shadow:inset 0 0 0 1px var(--lesson-ink);border-color:var(--lesson-ink)}
 #student .choice[class*="duration-"]:hover,#student .choice[class*="duration-"]:focus-visible{background:var(--lesson-hover);border-color:var(--lesson-ink)}
-#student .choice.no-credit:hover,#student .choice.no-credit:focus-visible{background:#b94d5d;color:#fff;border-color:#b94d5d;box-shadow:inset 0 0 0 1px #b94d5d}
 
 .bundle-option:has(.pass-block--25):hover:not(:disabled){background:#fffcf5;border-color:#d4bc86}
 .bundle-option:has(.pass-block--50):hover:not(:disabled){background:#f3faf6;border-color:#85bda5}
 .bundle-option:has(.pass-block--100):hover:not(:disabled){background:#fbf3f5;border-color:#c48ba0}
-.bundle-option.trial-option:hover:not(:disabled){background:#fafbe9;border-color:#cbd88a}
 /* Admin access remains independent of the banner home control. */
 
 /* Match the admin login button to the main navigation typography and sizing. */
 
 /* Public availability is interactive, but booking requires student sign-in. */
-#homeSlots button.preview-time{width:100%;font-weight:400;cursor:pointer;transition:background-color .18s,color .18s,border-color .18s}
-#homeSlots button.preview-time:hover,#homeSlots button.preview-time:focus-visible{background:#b94d5d;border-color:#b94d5d;color:#fff}
+#homeSlots button.preview-time{width:100%;cursor:pointer;transition:background-color .18s,color .18s,border-color .18s}
+#homeSlots button.preview-time:hover,#homeSlots button.preview-time:focus-visible{border-color:#b94d5d;color:#fff}
 #homeSlotHint.login-required{color:#a03a4c;font-weight:400}
 
 /* Uniform pass borders and blue 100-minute palette. */
-.pass-block{border-width:2px;font-weight:400}
+.pass-block{border-width:2px;}
 .pass-block--25{border-color:#cbb483}
-.pass-block--50{border-color:#85bda5}
 .pass-block--100{background:#dceafa;color:#315c87;border-color:#9ab9dc}
 #student .choice.duration-100{--lesson-bg:#dceafa;--lesson-ink:#315c87;--lesson-edge:#9ab9dc;--lesson-hover:#b9d4f2}
 .bundle-option:has(.pass-block--25):is(.active,:hover:not(:disabled),:focus-visible){background:#fffcf5;border-color:#d4bc86;box-shadow:0 0 0 1px #d4bc86}
 .bundle-option:has(.pass-block--50):is(.active,:hover:not(:disabled),:focus-visible){background:#f3faf6;border-color:#85bda5;box-shadow:0 0 0 1px #85bda5}
 .bundle-option:has(.pass-block--100):is(.active,:hover:not(:disabled),:focus-visible){background:#eff6ff;border-color:#729fcf;box-shadow:0 0 0 1px #729fcf}
-.bundle-option.trial-option:is(.active,:hover:not(:disabled),:focus-visible){background:#fafbe9;border-color:#cbd88a;box-shadow:0 0 0 1px #cbd88a}
+.bundle-option.trial-option:is(.active,:hover:not(:disabled),:focus-visible){box-shadow:0 0 0 1px #cbd88a}
 body>header>.header-nav button.link{font:650 13px/1.55 var(--studio-font);border-width:1px;border-style:solid;border-radius:8px;}
 
 #slotHint.pass-required{color:#a03a4c;font-weight:400}
@@ -245,8 +223,8 @@ body>header>.header-nav button.link{font:650 13px/1.55 var(--studio-font);border
 /* Guest calendar and unavailable-credit calendar feedback. */
 
 #homeCalendar .day.login-needed:not(:disabled):is(:hover,:focus-visible),#homeSlots button.preview-time:is(:hover,:focus-visible),#calendar .day.no-credit:not(:disabled):is(:hover,:focus-visible){background:#fbe0e3!important;border-color:#d88b96!important;color:#9d3546!important;cursor:pointer}
-#guestCalendarMessage,#bookingCalendarMessage{color:#a03a4c;font-weight:400;margin:8px 0 0}
-#refCode{font-size:22px;letter-spacing:.08em;font-weight:400}
+#guestCalendarMessage,#bookingCalendarMessage{color:#a03a4c;margin:8px 0 0}
+#refCode{letter-spacing:.08em;}
 
 /* Selected lesson duration: matching slot colors and exact covered interval. */
 #student #slots.slot-duration-25{--range-bg:#fff5df;--range-hover:#f5e5c2;--range-ink:#685633;--range-edge:#cbb483}
@@ -259,20 +237,18 @@ body>header>.header-nav button.link{font:650 13px/1.55 var(--studio-font);border
 #student #slots .slot.range-preview{box-shadow:inset 0 0 0 1px var(--range-edge)}
 
 /* Public business details appear on every view, outside the login workspace. */
-.business-footer{max-width:1096px;margin:10px auto 5px;border-top:1px solid var(--line);padding:10px 8px 2px;text-align:left;color:var(--muted)}
-.business-footer h2{font:400 12px/1.4 var(--studio-font);letter-spacing:0;margin:0 0 6px;color:var(--ink)}
-.business-footer dl{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr);gap:4px 18px;margin:0;font-size:11px;line-height:1.55;align-items:start}
+.business-footer{color:var(--muted)}
+.business-footer h2{font:400 12px/1.4 var(--studio-font);}
+.business-footer dl{display:grid;margin:0;line-height:1.55;align-items:start}
 .business-footer dl>div{display:flex;flex-wrap:wrap;gap:0 5px;min-width:0;max-width:100%;align-items:baseline}
-.business-footer dt{font-weight:400;flex:none}.business-footer dt::after{content:":"}.business-footer dd{margin:0;min-width:0;max-width:100%;overflow-wrap:anywhere;flex:1 1 auto}
+.business-footer dt{flex:none}.business-footer dt::after{content:":"}.business-footer dd{margin:0;min-width:0;max-width:100%;overflow-wrap:anywhere;flex:1 1 auto}
 .business-footer dl>[data-field="상호명"]{grid-column:1;grid-row:1}
 .business-footer dl>[data-field="사업자등록번호"]{grid-column:2;grid-row:1}
 .business-footer dl>[data-field="전화번호"]{grid-column:3;grid-row:1}
 .business-footer dl>[data-field="사업장 주소"]{grid-column:1;grid-row:2}
 .business-footer dl>[data-field="대표자명"]{grid-column:2;grid-row:2}
 .business-footer dl>[data-field="이메일"]{grid-column:3;grid-row:2}
-@media(max-width:600px){.business-footer dl{grid-template-columns:minmax(0,1fr);gap:3px}.business-footer dl>[data-field]{grid-column:1;grid-row:auto}}
-
-.auth-page{max-width:490px;margin:28px auto}.auth-page h1{margin-bottom:6px}.auth-switch{margin:18px 0 0;padding-top:15px;border-top:1px solid var(--line,#e4dbe9);text-align:center;font:13px/1.7 var(--studio-font)}.auth-switch .link{font-size:13px;font-weight:400;text-decoration:underline;text-underline-offset:3px}.welcome-layout>#guestAccessCard.hidden+.home-calendar{grid-column:1/-1}.checkout-card{max-width:790px;margin:0 auto}.checkout-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px}.checkout-actions .primary{margin-left:auto}.checkout-line{padding:14px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;align-items:center}.checkout-line h3{margin:0 0 5px}.refund-summary{text-align:left;max-width:790px;margin:18px auto;padding:14px 0;border-top:1px solid var(--line);font-size:12px;line-height:1.65}.refund-summary h2{font-size:16px;margin:0 0 8px}.refund-summary p{margin:6px 0}footer .refund-summary{max-width:none;font-size:11px}footer .refund-summary h2{font-size:13px}@media(max-width:600px){.checkout-actions .primary{margin-left:0;width:100%}.checkout-line{align-items:flex-start}.auth-page{margin:15px auto}}
+@media(max-width:600px){.business-footer dl>[data-field]{grid-column:1;grid-row:auto}}.auth-switch{text-align:center;font:13px/1.7 var(--studio-font)}.auth-switch .link{text-decoration:underline;text-underline-offset:3px}.welcome-layout>#guestAccessCard.hidden+.home-calendar{grid-column:1/-1}.checkout-actions .primary{margin-left:auto}.checkout-line{justify-content:space-between;gap:16px;align-items:center}.refund-summary{text-align:left;border-top:1px solid var(--line);}.refund-summary h2{font-size:16px;margin:0 0 8px}footer .refund-summary{max-width:none;font-size:11px}footer .refund-summary h2{font-size:13px}@media(max-width:600px){.checkout-actions .primary{margin-left:0;width:100%}.checkout-line{align-items:flex-start}}
 
 .policyLinks a,[data-policy]{text-decoration:underline;text-underline-offset:3px;color:#795ca7}
 
@@ -282,27 +258,21 @@ body>header>.header-nav button.link{font:650 13px/1.55 var(--studio-font);border
 #authPage #authHeading{line-height:1.15;margin:0 0 2px;letter-spacing:-.7px}
 #authPage #authSubtitle{margin:0 0 9px;font-size:12px}
 #authPage .fields{gap:7px 10px}
-#authPage .fields label{font-size:12px;line-height:1.35}
-#authPage .fields input{margin-top:3px;padding:7px 10px;min-height:34px;font-size:14px}
+#authPage .fields label{line-height:1.35}
+#authPage .fields input{margin-top:3px;padding:7px 10px;}
 #authPage #studentSubmit{margin-top:9px!important;padding:10px;font-size:14px}
 #authPage .auth-switch{margin:5px 0 0;padding:0;border:0;line-height:1.4}
-#authPage .auth-switch .link{padding:5px 3px}
-#authPage .recovery-links{margin:2px 0 0}
-#authPage .recovery-links .link{padding:3px 6px;flex-direction:row;gap:5px;font-size:12px;line-height:1.4}
-#authPage #passwordHint{margin:5px 0 0!important;font-size:11px;line-height:1.35}
-#authPage #registerConsent{margin-top:6px;font-size:11px;line-height:1.4}
+#authPage .recovery-links .link{flex-direction:row;gap:5px;line-height:1.4}
+#authPage #passwordHint{margin:5px 0 0!important;}
+#authPage #registerConsent{line-height:1.4}
 #authPage #signupHint{margin:4px 0 0!important;font-size:11px;line-height:1.4}
-#authPage #signupSend{padding:7px 9px;font-size:12px}
 #authPage #studentError:empty,#authPage #accountMessage:empty{display:none}
 #authPage :is(#studentError,#accountMessage,#signupHint,#signupUsernameStatus,#signupPhoneStatus,#passwordHint,#emailHelp,#signupUsernameHint,#guestLoginNotice),#recoveryDialog :is(#recoveryError,#recoveryHint){color:var(--purple)!important;background:#fff!important;box-shadow:none}
 #authPage #accountMessage:not(:empty){padding:0;border:0;border-radius:0}
 #authPage #studentError:not(:empty),#authPage #accountMessage:not(:empty){margin:6px 0;font-size:12px}
-#authPage #emailHelp{display:none!important}
+#authPage #emailHelp{display:none}
 
 #account .welcome-layout>.home-calendar{padding:clamp(10px,1.5vh,16px);margin:0}
-#account .home-calendar-head{gap:6px}
-#account .home-calendar-head h2{margin:3px 0;font-size:17px;line-height:1.25}
-#account .home-calendar-head p{margin:3px 0;font-size:11px}
 #account .home-calendar .month{margin:0 0 5px}
 #account .home-calendar .month .arrow{height:var(--studio-ui-control);width:var(--studio-ui-control)}
 #account .home-calendar .calendar{gap:3px}
@@ -310,9 +280,8 @@ body>header>.header-nav button.link{font:650 13px/1.55 var(--studio-font);border
 #account .home-calendar .dow{padding:3px 0;font-size:11px}
 #account .home-calendar .calendar+p{margin:4px 0 0;font-size:11px}
 #account .home-times #homeSlotTitle{margin:4px 0 6px}
-#account #guestPassMessage{color:#a03a4c;font-weight:400;font-size:12px;margin:5px 0;line-height:1.4}
+#account #guestPassMessage{color:#a03a4c;font-size:12px;margin:5px 0;line-height:1.4}
 #account #homeTrial{margin-top:6px}
-#account #guestAccessCard .welcome-intro{margin-bottom:0}
 /* All interactive buttons get a visible hover/focus treatment. Keep specialised booking palettes. */
 button:not(:disabled){transition:background-color .16s ease,color .16s ease,border-color .16s ease,box-shadow .16s ease}
 button:not(:disabled):not(.global-banner):is(:hover,:focus-visible){box-shadow:0 0 0 1px #795ca744}
@@ -324,11 +293,11 @@ button.link:not(:disabled):is(:hover,:focus-visible){background-color:#ede2f6;co
 button.global-banner:hover::after,button.global-banner:focus-visible::after{background-color:rgba(35,20,50,.15)}
 @media(min-width:761px) and (max-height:820px){body:has(#account:not(.hidden)) main.wrap,body:has(#authPage:not(.hidden)) main.wrap{padding-top:8px}}
 @media(min-width:761px){#authPage #newName,#authPage #newPhone{grid-column:auto}#account .home-times{border-top:0;border-left:1px solid var(--line);padding:0 0 0 12px}}
-@media(max-width:760px){#account #guestIntro h2{font-size:18px;}#account #guestIntro h2 span{display:inline;font-size:18px;margin-left:4px}#account #guestIntro #heroRegister,#account #guestIntro #heroSignIn{display:inline-block;width:calc(50% - 4px)!important;min-width:0;padding:7px 4px;margin:4px 0 0!important;font-size:11px}#account .home-calendar-head .eyebrow{display:none}#authPage #studentAuthCard{padding:12px 14px}#authPage .auth-page{margin:3px auto 8px}body:has(#account:not(.hidden)) main.wrap,body:has(#authPage:not(.hidden)) main.wrap{padding-top:6px}}
+@media(max-width:760px){#account #guestIntro h2 span{display:inline;font-size:18px;margin-left:4px}#account #guestIntro #heroRegister,#account #guestIntro #heroSignIn{display:inline-block;width:calc(50% - 4px)!important;min-width:0;padding:7px 4px;margin:4px 0 0!important;font-size:11px}#authPage #studentAuthCard{padding:12px 14px}#authPage .auth-page{margin:3px auto 8px}body:has(#account:not(.hidden)) main.wrap,body:has(#authPage:not(.hidden)) main.wrap{padding-top:6px}}
 
 body:has(#account:not(.hidden)) #demo:not(.hidden),body:has(#authPage:not(.hidden)) #demo:not(.hidden){font-size:11px;line-height:1.35;padding:6px 10px;margin-bottom:7px}
-@media(max-width:760px){#authPage .fields{grid-template-columns:repeat(2,minmax(0,1fr))}#authPage #newName,#authPage #newPhone{grid-column:auto;min-width:0}#authPage .fields input{width:100%;box-sizing:border-box}#account .home-calendar-head .tag{font-size:10px;padding:3px 5px}#account .home-calendar-head p{display:none}#account .home-calendar .month{margin-bottom:3px}}
-@media(max-width:760px) and (max-height:740px){#account .home-calendar .day{font-size:12px}#account .home-calendar .calendar{gap:2px}#account .home-calendar .dow{padding:1px 0}#authPage .fields{gap:5px 8px}#authPage .fields input{padding:5px 8px;min-height:30px}#authPage #studentAuthCard{padding:10px 12px}#authPage #authSubtitle{margin-bottom:5px}}
+@media(max-width:760px){#authPage .fields{grid-template-columns:repeat(2,minmax(0,1fr))}#authPage #newName,#authPage #newPhone{grid-column:auto;min-width:0}#authPage .fields input{width:100%;box-sizing:border-box}#account .home-calendar .month{margin-bottom:3px}}
+@media(max-width:760px) and (max-height:740px){#account .home-calendar .day{font-size:12px}#account .home-calendar .calendar{gap:2px}#account .home-calendar .dow{padding:1px 0}#authPage .fields{gap:5px 8px}#authPage .fields input{padding:5px 8px;}#authPage #studentAuthCard{padding:10px 12px}#authPage #authSubtitle{margin-bottom:5px}}
 
 /* A visible guest reminder, independent of page scroll position. */
 #account #guestPassMessage:not(.hidden){position:fixed;z-index:100;top:12px;left:50%;transform:translateX(-50%);margin:0;padding:11px 22px;border-radius:10px;background:#fff1f3;color:#9d3546;border:1px solid #d88b96;box-shadow:0 4px 16px #49326620;max-width:calc(100vw - 24px);white-space:nowrap;text-align:center;pointer-events:none}
@@ -336,48 +305,39 @@ button:not(:disabled):not(.global-banner):is(:hover,:focus-visible){filter:brigh
 @media(prefers-reduced-motion:reduce){button:not(:disabled){transition:none}}
 
 /* Visual lesson-pass cards in the order summary. */
-.checkout-line.visual-pass-item{display:block;border:1px solid var(--ticket-edge);background:var(--ticket-surface);border-radius:15px;padding:18px 20px;margin:8px 0 18px;color:var(--ticket-ink);min-width:0}
+.checkout-line.visual-pass-item{display:block;border:1px solid var(--ticket-edge);background:var(--ticket-surface);border-radius:15px;color:var(--ticket-ink);min-width:0}
 :is(.visual-pass-item--25,.bundle-duration-choice[data-duration="25"],.bundle-option[data-duration="25"]){--ticket-edge:#dbc89e;--ticket-surface:#fffdf6;--ticket-ink:#685633}
 :is(.visual-pass-item--50,.bundle-duration-choice[data-duration="50"],.bundle-option[data-duration="50"]){--ticket-edge:#b6dbcc;--ticket-surface:#f5fbf8;--ticket-ink:#285c4a}
 :is(.visual-pass-item--100,.bundle-duration-choice[data-duration="100"],.bundle-option[data-duration="100"]){--ticket-edge:#9ab9dc;--ticket-surface:#f4f8ff;--ticket-ink:#315c87}
 :is(.visual-pass-item--trial,.bundle-duration-choice[data-duration="trial"],.bundle-option[data-duration="trial"]){--ticket-edge:#e8a668;--ticket-surface:#fff8f1;--ticket-ink:#8b4919}
 .visual-pass-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .visual-pass-eyebrow{font:600 10px/1.4 var(--studio-font);letter-spacing:1.5px;margin-bottom:5px;opacity:.85}
-.visual-pass-description h3{font-size:19px;line-height:1.45;margin:0;color:inherit}
 .visual-pass-price{font-size:21px;white-space:nowrap;color:inherit}
 .visual-pass-item .visual-pass-blocks small{font:500 9px/1.2 var(--studio-font);letter-spacing:.4px}
-.visual-pass-meta{display:flex;gap:6px 15px;flex-wrap:wrap;font-size:12px;line-height:1.5}
-@media(max-width:480px){.checkout-line.visual-pass-item{padding:13px 12px}.visual-pass-description h3{font-size:17px}.visual-pass-price{font-size:18px}.visual-pass-item .visual-pass-blocks small{font-size:7px;letter-spacing:0}}
+.visual-pass-meta{display:flex;flex-wrap:wrap;line-height:1.5}
+@media(max-width:480px){.visual-pass-price{font-size:18px}.visual-pass-item .visual-pass-blocks small{font-size:7px;letter-spacing:0}}
 
 /* Compact balances on the greeting line; existing booking and purchase logic is unchanged. */
-#student>.hero.booking-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:18px;align-items:center;}
+#student>.hero.booking-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;}
 #student #bookingGreeting{grid-area:greeting;min-width:0;margin:2px 0!important;}
 #student #bookingPassCard.booking-pass-inline{grid-area:passes;display:flex;gap:9px;align-items:center;justify-self:end;margin:0;padding:0;min-width:0;max-width:100%}
-.booking-pass-heading{font-size:12px;font-weight:400;color:var(--muted);white-space:nowrap}.booking-pass-counts{display:flex;flex-wrap:wrap;align-items:center;gap:5px;justify-content:flex-end;min-width:0}
-.booking-pass-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 9px;border:1px solid #dfd0f0;border-radius:9px;background:#f6effe;color:var(--ink);white-space:nowrap;font-size:12px;line-height:1.3}.booking-pass-chip .booking-pass-duration{font-family:var(--studio-font)}.booking-pass-chip .booking-pass-quantity{font-size:14px;font-weight:400;font-variant-numeric:tabular-nums}
-.booking-pass-chip.pass-25{background:#fff5df;border-color:#e8d9b7;color:#685633}.booking-pass-chip.pass-50{background:#dcefe8;border-color:#b6dbcc;color:#285c4a}.booking-pass-chip.pass-100{background:#dceafa;border-color:#bdcfe7;color:#315c87}
+.booking-pass-heading{color:var(--muted);white-space:nowrap}.booking-pass-counts{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;min-width:0}
+.booking-pass-chip{display:inline-flex;align-items:center;border:1px solid #dfd0f0;white-space:nowrap;}.booking-pass-chip .booking-pass-quantity{font-variant-numeric:tabular-nums}.booking-pass-chip.pass-50{background:#dcefe8;border-color:#b6dbcc;color:#285c4a}
 
 @media(max-width:760px){.booking-pass-counts{justify-content:flex-start}}
-@media(max-width:540px){#student #bookingPassCard.booking-pass-inline{align-items:flex-start;flex-direction:column;gap:4px}.booking-pass-chip{padding:5px 7px}}
+@media(max-width:540px){#student #bookingPassCard.booking-pass-inline{align-items:flex-start;flex-direction:column;gap:4px}}
 
 /* Larger pass balance badges and a compact booking selector. */
-#student .booking-pass-heading{font-size:14px;line-height:1.3}
-#student .booking-pass-counts{gap:7px}
-#student .booking-pass-chip{padding:9px 13px;gap:9px;border-radius:10px;font-size:15px;line-height:1.25}
-#student .booking-pass-chip .booking-pass-quantity{font-size:20px;font-weight:400}
-#student>.hero.booking-hero{row-gap:2px;}
+#student .booking-pass-heading{line-height:1.3}
 
-#student .booking-picker .step{gap:7px;margin-bottom:5px}
+#student .booking-picker .step{gap:7px;}
 #student .booking-picker .step h2{font-size:17px;line-height:1.25;margin:0}
 #student .booking-picker .num{width:22px;height:22px;font-size:11px;flex:none}
-#student .durations{grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:5px}
-#student .durations .choice{padding:4px 3px;min-height:0;border-radius:8px;line-height:1.2}
-#student .durations .choice b{font-size:13px;line-height:1.2}
 #student .durations .choice small{display:block;font-size:10px;line-height:1.35;margin-top:2px;overflow-wrap:anywhere}
 #student .booking-picker .rule{margin:7px 0}
 #student .booking-picker .lesson-date-step{margin-bottom:5px}
-@media(max-width:760px){#student .booking-pass-chip{padding:8px 10px;gap:7px;font-size:14px}#student .booking-pass-chip .booking-pass-quantity{font-size:18px}#student .booking-pass-heading{font-size:13px}}
-@media(max-width:360px){#student .booking-pass-chip{padding:7px 8px;gap:5px;font-size:13px}#student .booking-pass-counts{gap:5px}#student .booking-pass-chip .booking-pass-quantity{font-size:17px}}
+@media(max-width:760px){}
+@media(max-width:360px){}
 
 /* Match page headings and mixed Korean/English typography across tabs. */
 main.wrap > section .hero h1,main.wrap > section .hero h1.student-welcome,#student>.hero #bookingGreeting,#myLessons>.hero #historyGreeting,#profile .hero h1,#passes .hero h1{
@@ -394,7 +354,6 @@ main.wrap > section .hero .sub,
 
 /* Larger booking time labels and prominent checkout validation. */
 #student #slots .slot {font-size:15px;line-height:1.25;font-variant-numeric:tabular-nums;}
-#checkout #checkoutError {font-family:var(--studio-font);}
 
 @media(max-width:360px){#student #slots .slot{font-size:14px;}}
 
@@ -403,57 +362,52 @@ main.wrap > section .hero .sub,
 #myLessons>.hero {display:block;min-height:0;height:auto;margin-bottom:10px;padding:0}
 #myLessons>.hero>div:first-child {min-width:0;flex:none;width:100%;height:auto}
 
-#checkout #checkoutError {font-family:var(--studio-font) !important;font-size:18px;font-weight:400;line-height:1.5;color:#9d3f36}
+#checkout #checkoutError {font-family:var(--studio-font) !important;font-size:18px;line-height:1.5;color:#9d3f36}
 
 #student .booking-summary h2,#student .booking-summary .eyebrow,#student .booking-summary .summary,#student .booking-summary .sub{font-family:var(--studio-font)}</style>
 <style id="compact-lesson-final">
-#student #bookingPassCard .booking-pass-heading{font-family:var(--studio-font);font-size:18px;font-weight:400}
+#student #bookingPassCard .booking-pass-heading{font-size:18px;}
 
 #student #bookingPassCard .booking-pass-counts{gap:5px}
 #student #bookingPassCard .booking-pass-chip{border-radius:8px;line-height:1.25}
-#student #bookingPassCard .booking-pass-quantity{font-family:var(--studio-font);}
 
 #passes>.hero{margin-bottom:6px;gap:5px;min-height:0;padding-bottom:0}
 #passes>.hero h1{margin:2px 0 0;font-family:var(--studio-font)}
-#passes .pass-purchase-layout{margin-top:0}
 @media(max-width:760px){#student #bookingPassCard .booking-pass-heading{font-size:17px}}
-</style><style>#student .booking-reserve-step{margin:0 0 8px;align-items:center}#student .booking-reserve-step h2{margin:0;font-family:var(--studio-font);font-size:clamp(20px,2vw,23px)}#student #pay{font-family:var(--studio-font);font-size:16px;white-space:normal;line-height:1.35;word-break:keep-all}</style><style id="main-time-slot-hover">
+</style><style>#student .booking-reserve-step{margin:0 0 8px;align-items:center}#student .booking-reserve-step h2{margin:0;font-size:clamp(20px,2vw,23px)}#student #pay{font-size:16px;white-space:normal;line-height:1.35;word-break:keep-all}</style><style id="main-time-slot-hover">
 #homeSlots .preview-time{transition:background-color .18s ease,border-color .18s ease,color .18s ease}
 #homeSlots .preview-time:not(:disabled):is(:hover,:focus-visible),#homeSlots button.preview-time:not(:disabled):is(:hover,:focus-visible){background:#795ca7!important;border-color:#795ca7!important;color:#fff!important}
 #homeSlots button.preview-time:focus-visible{outline:2px solid #795ca7;outline-offset:2px}
-</style><style id="weekly-booking-style">#student #bookingPassCard .booking-pass-chip{padding:7px 10px;gap:7px;font-size:15px}#student #bookingPassCard .booking-pass-quantity{font-weight:400;font-size:15px}#student .weekly-booking{background:#faf7fc;border:1px solid #e6dceb;border-radius:9px;font-family:var(--studio-font)}#student .weekly-check{font-size:15px;display:flex;align-items:center;gap:8px;margin:0}#student .weekly-check input{width:17px;height:17px;flex:none}#weeklyOptions{margin-top:7px}#weeklyOptions label{display:flex;align-items:center;gap:12px}#weeklyCount{width:auto;min-width:90px}#weeklyDates{white-space:normal;word-break:keep-all;line-height:1.6;margin:5px 0}#student #weeklyOptions .tiny{font-size:12px}@media(max-width:760px){#student #bookingPassCard .booking-pass-chip{padding:6px 9px;font-size:14px}#student #bookingPassCard .booking-pass-quantity{font-size:14px}}</style><style id="weekly-final-style">
+</style><style id="weekly-booking-style">#student #bookingPassCard .booking-pass-chip{padding:7px 10px;gap:7px;font-size:15px}#student #bookingPassCard .booking-pass-quantity{font-size:15px}#student .weekly-booking{background:#faf7fc;border:1px solid #e6dceb;border-radius:9px;}#student .weekly-check{font-size:15px;display:flex;align-items:center;gap:8px;margin:0}#student .weekly-check input{width:17px;height:17px;flex:none}#weeklyOptions{margin-top:7px}#weeklyOptions label{display:flex;align-items:center;gap:12px}#weeklyCount{width:auto;min-width:90px}#weeklyDates{white-space:normal;word-break:keep-all;line-height:1.6;margin:5px 0}#student #weeklyOptions .tiny{font-size:12px}@media(max-width:760px){#student #bookingPassCard .booking-pass-chip{padding:6px 9px;font-size:14px}#student #bookingPassCard .booking-pass-quantity{font-size:14px}}</style><style id="weekly-final-style">
 
-#guestLoginNotice{position:fixed;inset:50% auto auto 50%;z-index:9999;font-family:var(--studio-font);font-weight:400;}
+#guestLoginNotice{position:fixed;inset:50% auto auto 50%;z-index:9999;}
 #guestLoginNotice.hidden{display:none!important}
-#account #homeSlots .preview-time{font-size:15px;line-height:1.2;padding:5px 2px;min-height:0}#account #homeBook,#account #homeTrial{font-family:var(--studio-font);font-size:16px;font-weight:400;line-height:1.3;padding:7px 4px}#account #homeTrial span{font-size:13px}
-#profileReferralCard .referral-label,#profileReferralCard #referralForm label,#profileReferralCard details>p.tiny{font-family:var(--studio-font);font-size:16px;line-height:1.55}#profileReferralCard #refCode{font-size:22px}
+#account #homeSlots .preview-time{font-size:15px;line-height:1.2;padding:5px 2px;min-height:0}#account #homeBook,#account #homeTrial{font-size:16px;line-height:1.3;padding:7px 4px}#account #homeTrial span{font-size:13px}
+#profileReferralCard .referral-label,#profileReferralCard #referralForm label,#profileReferralCard details>p.tiny{font-size:16px;line-height:1.55}#profileReferralCard #refCode{font-size:22px}
 
 #student #weeklyDates{display:grid;gap:3px}#weeklyDates .weekly-available{color:#285c4a}#weeklyDates .weekly-unavailable{color:#a03a4c}
 </style><style id="banner-ratio-notice-final">
 
-@media(max-width:700px){body>header>.global-banner,body>header>.global-banner img,body:has(#account:not(.hidden))>header>.global-banner img,body:has(#authPage:not(.hidden))>header>.global-banner img{height:auto}}
-#guestLoginNotice{box-sizing:border-box;white-space:normal;word-break:keep-all;font-size:24px;line-height:1.4}
-@media(max-width:420px){#guestLoginNotice{font-size:21px;}}
+@media(max-width:700px){}
+#guestLoginNotice{box-sizing:border-box;white-space:normal;word-break:keep-all;}
+@media(max-width:420px){}
 </style><style id="gowun-booking-final">
-#student .lesson-choice-row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;}
-#student .lesson-choice-row>.step{margin:0;white-space:nowrap;align-items:center}
-#student .lesson-choice-row .durations{grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
+#student .lesson-choice-row{align-items:center;}
+#student .lesson-choice-row>.step{white-space:nowrap;align-items:center}
 #student .lesson-choice-row .choice{line-height:1.25}
 
-@media(max-width:420px){#student .lesson-choice-row{grid-template-columns:1fr}}
+@media(max-width:420px){}
 /* Preserve artwork geometry on every page, regardless of banner box dimensions. */
 
 </style><style>
 /* Enlarge signed-in student navigation only. */
-body>header:has(#studentLogout:not(.hidden))>.header-nav :is(#bookNav,#passNav,#studentNav,#studentLogout){font-size:16px;padding:8px 12px;line-height:1.3;}
-@media(max-width:1000px){body>header:has(#studentLogout:not(.hidden))>.header-nav :is(#bookNav,#passNav,#studentNav,#studentLogout){font-size:14px;padding:6px 9px;}}
-@media(max-width:700px){body>header:has(#studentLogout:not(.hidden))>.header-nav :is(#bookNav,#passNav,#studentNav,#studentLogout){font-size:13px;padding:5px 7px;}}
+
+@media(max-width:1000px){}
+@media(max-width:700px){}
 /* Compact lesson-duration tiles, preserving readable labels. */
-#student .lesson-choice-row .durations{max-width:345px;justify-self:start;width:100%;gap:5px;}
-#student .lesson-choice-row .choice{padding:5px 4px;min-height:36px;border-radius:8px;}
-#student .lesson-choice-row .choice b{font-size:15px;line-height:1.2;}
+
 #student .lesson-choice-row .choice small{font-size:10px;line-height:1.2;}
-@media(max-width:420px){#student .lesson-choice-row .durations{max-width:none;}#student .lesson-choice-row .choice{min-height:34px;padding:4px 3px;}}
+@media(max-width:420px){}
 
 #account #guestIntro #heroRegister{white-space:normal;line-height:1.25;}
 </style>

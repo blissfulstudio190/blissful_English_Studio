@@ -28,7 +28,7 @@
    width:100%!important;height:auto!important;min-width:0!important;min-height:62px!important;margin:0!important;padding:6px 2px!important;
    font:400 15px/1.25 var(--studio-ui-font)!important;white-space:normal;word-break:keep-all;text-align:center
   }
-  .learning-actions>button>span{position:static!important;display:block!important;width:auto!important;height:auto!important;clip:auto!important;clip-path:none!important;overflow:visible!important;margin:0!important;font:inherit!important;color:inherit}
+  .learning-actions>button>span{position:static;display:block!important;width:auto!important;height:auto!important;clip:auto;clip-path:none;overflow:visible!important;margin:0!important;font:inherit!important;color:inherit}
   .learning-actions>button>svg{width:22px;height:22px;flex:none}
   .speech-feedback-action::before{
    content:"";flex:none;width:22px;height:22px;background:currentColor;
@@ -43,7 +43,7 @@
   .practice-step-stop:not([hidden])~.reader-dock-settings{margin-inline-start:0}
   .practice-take-label{margin:6px 0 2px;font-size:16px;line-height:1.35;color:var(--studio-ui-ink)}
   .practice-take-label:has(+audio[hidden]){display:none}
-  .practice-take-label+audio{width:100%;margin:0}
+  .practice-take-label+audio{width:100%;}
  }
  /* Recording time reads at body size, with the elapsed part of the limit below it. */
  .message[data-recording=true]{
@@ -73,7 +73,7 @@
  #notesPanel .vocab-meaning-row>.notebook-entry-actions{flex:none;margin:0 0 0 auto!important}
  #notesPanel .vocab-meaning-row>.notebook-entry-actions>button{min-height:var(--studio-ui-control);padding:6px 12px!important;font:400 var(--studio-ui-control-font)/1.35 var(--studio-display-font)!important}
 
- #notesPanel #scrapCard .list-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border-radius:var(--studio-control-radius)}
+ #notesPanel #scrapCard .list-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:var(--studio-control-radius)}
  #notesPanel #scrapCard .list-filters>label{display:block;margin:0;min-width:0}
  #notesPanel #scrapCard .list-filters>.notebook-source-filter{padding:0;background:transparent}
  #notesPanel #scrapCard .list-filters>.search-filter{grid-column:1/-1}
@@ -92,7 +92,7 @@
  }
 }
 @media screen and (max-width:760px),screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
- main.wrap #dailyFeed .daily-filters{display:flex!important;flex-wrap:wrap!important}
+ main.wrap #dailyFeed .daily-filters{display:flex!important;flex-wrap:wrap}
  main.wrap #dailyFeed .daily-filters>label:not([hidden]){position:relative;display:block!important;flex:1 1 90px;width:auto!important}
  main.wrap #dailyFeed .daily-filters>label:has(input[type=search]){flex-basis:100%;order:1}
  main.wrap #dailyFeed .daily-filters select{padding-inline:6px!important;text-overflow:ellipsis}
