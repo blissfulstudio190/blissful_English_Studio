@@ -53,7 +53,7 @@ def start(provider):
     data = context.body()
     target = data.get('target')
     if target not in RETURN_PAGES:
-        target = 'booking'
+        target = 'my-lessons'
     # State travels to the provider. The independent random proof stays in
     # the browser cookie, and only its digest is retained in the database.
     state, proof = secrets.token_urlsafe(32), secrets.token_urlsafe(32)

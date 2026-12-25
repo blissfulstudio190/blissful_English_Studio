@@ -136,6 +136,11 @@ const StudioSpeakingExam = (() => {
   '과거와 현재를 비교하고 예상치 못한 문제를 설명하거나 해결할 수 있다.',
   '다양한 주제에 대해 논리적인 의견을 제시하고 복잡한 상황을 자세히 논의할 수 있다.'
  ];
+ // One-line choices for the prep screen; the full description shows on the selected row.
+ const levelLabels=['단어 위주로 말해요','짧은 문장으로 답해요','경험을 여러 문장으로 말해요','이유와 예시까지 말해요','비교하고 문제를 설명해요','의견을 논리적으로 말해요'];
+ const surveyLabels=['일','공부','거주','여가','취미','운동','휴가'];
+ // Common targets only. Archived sessions may still carry any ten-point score.
+ const goalChoices={toss:['50','80','100','110','120','130','140','150','160','170','180','190','200']};
  const opicDescriptions={
   NL:'단어 위주로 의미 전달',NM:'암기한 표현 중심으로 답변',NH:'짧은 문장으로 기본 질문에 답변',IL:'익숙한 일상 질문에 문장으로 답변',
   IM1:'익숙한 주제에 여러 문장 (IM 하위)',IM2:'익숙한 주제에 여러 문장 (IM 중간)',IM3:'익숙한 주제에 여러 문장 (IM 상위)',
@@ -147,7 +152,7 @@ const StudioSpeakingExam = (() => {
   [50,'NL/NM','암기한 표현·기초 의사소통'],
   [80,'NH','짧은 의견, 근거 설명은 제한적'],
   [100,'IL','간단한 문장, 복잡한 설명은 어려움'],
-  [110,'IM1','기초 정보와 일상 대화'],[120,'IM2','기초 정보와 일상 대화'],[130,'IM3','기초 정보와 일상 대화'],
+  [110,'IM1','기초 정보와 일상 대화 (IM 하위)'],[120,'IM2','기초 정보와 일상 대화 (IM 중간)'],[130,'IM3','기초 정보와 일상 대화 (IM 상위)'],
   [150,'IH','관련 의견과 이유 전달'],[170,'AL','업무 설명·의견을 연결해 전달'],
   [190,'AM','복잡한 요청과 의견을 효과적으로 설명'],[200,'AH','정확하고 명료한 업무 의사소통']
  ];
@@ -157,6 +162,16 @@ const StudioSpeakingExam = (() => {
   const band=tossBands.find(([maximum])=>Number(value)<=maximum);
   return value+'점 '+band[1]+' · '+band[2];
  }
+ goalChoices.opic=goals.opic;
+ // Every level in one short row, shown under the goal buttons.
+ function goalGuide(exam){
+  if(exam==='opic')return goals.opic.map(value=>({name:value,range:'',text:opicDescriptions[value],values:[value]}));
+  return tossBands.map(([maximum,name,text],i)=>{
+   const minimum=i?tossBands[i-1][0]+10:0;
+   return {name,range:(minimum===maximum?'':minimum+'–')+maximum+'점',text,values:goals.toss.filter(v=>Number(v)>=minimum&&Number(v)<=maximum)};
+  });
+ }
+ const goalLabel=(exam,value)=>!value?'정하지 않음':exam==='opic'?value:tossBands.find(([maximum])=>Number(value)<=maximum)[1].split('/')[0]+' '+value;
  const topicKey=topic=>'opic:topic:'+topic+':';
  function surveyTopics(answers,random=Math.random,history=[]){
   const selected=new Set();
@@ -372,6 +387,15 @@ const StudioSpeakingExam = (() => {
  }
  function clock(seconds){const s=Math.max(0,Math.ceil(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
  const voiceProfiles=Object.freeze({opic:Object.freeze({voice:'jenny',tone:'opic-interview'}),toss:Object.freeze({voice:'male',tone:'toss-instructions'})});
+ // The timed exam explains each part once, on screen and aloud, before its first question.
+ // Written for the studio. The text never changes, so each account's speech cache can reuse it.
+ const tossDirections=Object.freeze({
+  0:['Questions 1–2','Questions 1 and 2. Read a text aloud. You will read the text on your screen aloud. You have 45 seconds to get ready and 45 seconds to read each text.'],
+  2:['Questions 3–4','Questions 3 and 4. Describe a picture. You will describe the picture on your screen in as much detail as you can. You have 45 seconds to get ready and 30 seconds to speak about each picture.'],
+  4:['Questions 5–7','Questions 5 to 7. Respond to questions. Imagine that you are taking part in a telephone interview. You have 3 seconds to get ready after each question. Speak for 15 seconds on questions 5 and 6, and for 30 seconds on question 7.'],
+  7:['Questions 8–10','Questions 8 to 10. Respond to questions using the information provided. First, you have 45 seconds to read the information. Then listen to three questions. You have 3 seconds to get ready after each question. Speak for 15 seconds on questions 8 and 9, and for 30 seconds on question 10. You will hear question 10 twice.'],
+  10:['Question 11','Question 11. Express an opinion. You will give your opinion about a topic and explain your reasons. You have 45 seconds to get ready and 60 seconds to speak.']
+ });
  // Budget by complete linked tasks. Practice feedback and re-recording are untimed.
  function quickPractice(items,minutes,weak=[]){
   const groups=new Map();
@@ -389,5 +413,5 @@ const StudioSpeakingExam = (() => {
   }
   return chosen.length?chosen:weighted[0];
  }
- return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,goals,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
+ return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,levelLabels,surveyLabels,goals,goalChoices,goalLabel,goalOption,goalGuide,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles,tossDirections});
 })();

@@ -3,9 +3,11 @@ import os
 import re
 from datetime import date
 
+import studio_mock_limits as mock_guests
 import studio_request_context as context
 import studio_settings as settings
-from studio_ai_budget import learning_intro_active, warn_tts_budget
+import studio_paid_services as paid
+from studio_ai_budget import learning_intro_active
 from studio_learning_rules import tts_word_positions
 from studio_reader_usage import daily_speech_usage, ensure_speech_usage, monthly_speech_usage
 from studio_speech_config import TTS_VOICES, plain_speech, speech_wave_duration, tts_ssml
@@ -17,7 +19,7 @@ SPEECH_REGION=os.environ.get('AZURE_SPEECH_REGION','').strip().lower()
 SPEECH_READY=bool(SPEECH_KEY and re.fullmatch(r'[a-z0-9-]{2,40}',SPEECH_REGION))
 TTS_DAILY_TOTAL=306000
 TTS_DAILY_STUDENT=10000
-TTS_MONTHLY_TOTAL=2400000
+TTS_MONTHLY_TOTAL=paid.SERVICES['azure_voice']['default']*paid.NANO//100//paid.VOICE_CHARACTER  # 2,400,000 until changed.
 
 
 # Confirm paid-tier commercial output rights and processing region before public use.
@@ -55,6 +57,12 @@ READER_DAILY_DOCUMENTS=5
 READER_DAILY_ALL_DOCUMENTS=150
 
 
+def tts_monthly_total(c):
+    """Characters allowed this month under the administrator's limit."""
+    top = paid.ceiling(c, 'azure_voice')
+    return 10**12 if top is None else top//paid.VOICE_CHARACTER
+
+
 def tts_reserve(owner, chars):
     # Combined app-wide daily character ceiling; counts attempted requests too.
     with context.db() as c:
@@ -63,13 +71,18 @@ def tts_reserve(owner, chars):
         day = context.now().date().isoformat()
         own, total = daily_speech_usage(c, owner, day)
         monthly = monthly_speech_usage(c, day)
-        if monthly+chars>TTS_MONTHLY_TOTAL:
-            warn_tts_budget(c,day,monthly,TTS_MONTHLY_TOTAL)
+        if monthly+chars>tts_monthly_total(c):
+            paid.warn(c,'azure_voice',day)
             c.commit()
             raise ValueError('이번 달 새 음성 생성 한도에 도달했습니다. 저장된 음성이나 기기 음성을 이용해 주세요.')
+        if mock_guests.is_guest(owner):
+            used = c.execute('SELECT COALESCE(SUM(chars),0) FROM tts_usage WHERE day=? AND substr(owner,1,?)=?',
+                             (day, len(mock_guests.PREFIX), mock_guests.PREFIX)).fetchone()[0]
+            if used+chars>mock_guests.DAILY_SPEECH_CHARS:
+                raise ValueError('오늘의 비회원 음성 한도에 도달했습니다. 화면의 문제를 보고 진행해 주세요.')
         if not learning_intro_active(date.fromisoformat(day)) and (total+chars>TTS_DAILY_TOTAL or own+chars>(TTS_DAILY_TEACHER if owner=='teacher' else TTS_DAILY_STUDENT)): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
         c.execute('INSERT INTO tts_usage VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET chars=chars+excluded.chars',(owner,day,chars))
-        warn_tts_budget(c,day,monthly+chars,TTS_MONTHLY_TOTAL)
+        paid.warn(c,'azure_voice',day)
         c.commit()
 
 

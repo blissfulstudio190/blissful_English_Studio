@@ -130,8 +130,9 @@ def register_routes(app):
             own,total=reader_usage(c,owner,day)
             docs,all_docs=reader_document_count(c,owner,day)
             monthly = monthly_speech_usage(c, day)
+            voice_total = speech_service.tts_monthly_total(c)
         introductory=learning_intro_active(date.fromisoformat(day))
-        return private_json(day=day,introductory_unlimited=introductory,introductory_until=INTRO_END.isoformat() if introductory else None,voice_limit=speech_service.TTS_MONTHLY_TOTAL if introductory else speech_service.TTS_DAILY_STUDENT,voice_remaining=max(0,speech_service.TTS_MONTHLY_TOTAL-monthly) if introductory else max(0,min(speech_service.TTS_DAILY_STUDENT-own,speech_service.TTS_DAILY_TOTAL-total,speech_service.TTS_MONTHLY_TOTAL-monthly)),document_limit=None if introductory else speech_service.READER_DAILY_DOCUMENTS,document_remaining=None if introductory else max(0,min(speech_service.READER_DAILY_DOCUMENTS-docs,speech_service.READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),document_enabled=True)
+        return private_json(day=day,introductory_unlimited=introductory,introductory_until=INTRO_END.isoformat() if introductory else None,voice_limit=voice_total if introductory else speech_service.TTS_DAILY_STUDENT,voice_remaining=max(0,voice_total-monthly) if introductory else max(0,min(speech_service.TTS_DAILY_STUDENT-own,speech_service.TTS_DAILY_TOTAL-total,voice_total-monthly)),document_limit=None if introductory else speech_service.READER_DAILY_DOCUMENTS,document_remaining=None if introductory else max(0,min(speech_service.READER_DAILY_DOCUMENTS-docs,speech_service.READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),document_enabled=True)
 
     @app.post('/api/admin/reader/document')
     @app.post('/api/student/reader/document')

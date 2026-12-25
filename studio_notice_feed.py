@@ -73,10 +73,10 @@ def append_member_content(c, rows, owner, reads):
 def member_content_row(r, reads, gift, post_id):
     kind, obj = r['kind'], r['object_id']
     title,detail=garden_routes.garden_notice_text(obj) if kind=='garden_growth_notice' else notice_visibility.CONTENT_NOTIFICATION_TEXT[kind]
-    target={'lesson_note_notice':'note','student_board_notice':'board','beatitudes_notice':'daily','promotion_notice':'daily','payment_notice':'profile','refund_notice':'profile','review_gift_notice':'reviews','review_gift_select_notice':'gift_selection','garden_growth_notice':'garden'}.get(kind,'board')
+    target={'lesson_note_notice':'note','student_board_notice':'board','beatitudes_notice':'daily','promotion_notice':'daily','payment_notice':'profile','refund_notice':'profile','review_gift_notice':'reviews','review_gift_select_notice':'gift_selection','garden_growth_notice':'garden','exam_comment_notice':'exam_report'}.get(kind,'board')
     if kind=='comment_reply_notice':
         if post_id.startswith('daily:'): target='daily'
-    row=dict(id=r['event_key'],title=title,detail=detail,created=r['created'],read=r['event_key'] in reads,target=target,note_id=obj if target=='note' else '')
+    row=dict(id=r['event_key'],title=title,detail=detail,created=r['created'],read=r['event_key'] in reads,target=target,note_id=obj if target in ('note','exam_report') else '')
     if post_id: row['post_id'] = post_id[6:] if target=='daily' else post_id
     if kind=='review_gift_select_notice':
         row.update(gift_id=obj,selection_expires=gift['selection_expires'])
@@ -94,7 +94,9 @@ def append_studio_messages(c, rows, teacher, owner, names, reads):
         for r in studio_read(c,'customer_enquiry',limit=100):
             key='contact:'+r['id']; rows.append(dict(id=key,title='고객센터 문의',detail=r['title'],created=r['created'],read=key in reads,target='contact',note_id=''))
     else:
-        for r in studio_read(c,'lesson_material',owner,limit=100):
+        # Titles only: this runs on every notice poll and materials carry attachments.
+        for r in c.execute("""SELECT id,created,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.title') END AS title FROM studio_items
+                              WHERE kind='lesson_material' AND owner=? ORDER BY created DESC LIMIT 100""", (owner,)):
             key='material:'+r['id']; rows.append(dict(id=key,title='새로운 수업 자료',detail=r['title'],created=r['created'],read=key in reads,target='materials',note_id=r['id']))
         for r in studio_read(c,'customer_enquiry',owner,limit=100):
             for reply in r.get('replies',[]):

@@ -12,12 +12,23 @@ def public_cache_policy(status):
     if request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon','studio_push_badge','studio_footer_wordmark','studio_footer_wordmark_mobile'):
         return 'public, max-age=86400'
     if request.endpoint == 'static' and request.view_args.get('filename') in (
-        'home-banner-1900x140.webp', 'top-banner.webp', 'top-banner-1024.webp', 'top-banner-1536.webp', 'teacher-karen.webp', 'blissful-icon-192.png', 'blissful-icon-512.png',
+        'home-banner-1900x140.webp', 'top-banner.webp', 'top-banner-1024.webp', 'top-banner-1536.webp', 'teacher-karen.webp', 'teacher-karen-240.webp', 'garden-growth-preview.webp', 'blissful-icon-192.png', 'blissful-icon-512.png',
         'blissful-home-v3-180.png', 'blissful-home-v3-192.png', 'blissful-home-v3-512.png',
         'blissful-home-v3-512-maskable.png'
     ):
         return 'public, max-age=86400'
+    if request.endpoint == 'static':
+        return static_cache_policy(request.view_args.get('filename') or '')
     return 'no-store'
+
+
+def static_cache_policy(filename):
+    """Shipped, account-independent files only; index.html embeds session data."""
+    suffix = filename.rpartition('.')[2].lower()
+    if suffix in ('webp', 'png', 'jpg', 'jpeg', 'svg', 'mp3'):
+        return 'public, max-age=86400'
+    # Unversioned code must match the page: keep a copy, but revalidate every use.
+    return 'no-cache' if suffix in ('js', 'css') else 'no-store'
 
 
 def robots_policy(status):

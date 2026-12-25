@@ -140,7 +140,7 @@ function paintUnreadQuestions(unread){
  const count=Number(unread)||0,badge=$('#teacherMessageBadge'),today=$('#teacherTodayUnread');
  badge.textContent=String(count);badge.hidden=!count;
  if(today)today.textContent=String(count);
- $('#teacherMessagesNav').setAttribute('aria-label','Messages · 읽지 않은 질문 '+count+'개');
+ $('#teacherMessagesNav').setAttribute('aria-label','Messages · '+count+' unread');
 }
 async function refreshQuestionBadge(){if(qaIdentity()!=='teacher'||qaPollBusy)return;qaPollBusy=true;const epoch=qaEpoch,listEpoch=teacherMsgListEpoch;try{const d=await qaRequest('note-inbox');if(qaIdentity()!=='teacher'||epoch!==qaEpoch||listEpoch!==teacherMsgListEpoch)return;paintUnreadQuestions(d.unread);if(teacherMessagesActive()){const rows=d.threads||[];if(JSON.stringify(rows)!==JSON.stringify(teacherMsgRows)){teacherMsgRows=rows;paintTeacherMessageThreads()}}if(qaMode==='inbox'&&$('#noteQuestionDialog').open&&epoch===qaEpoch){qaInboxRows=d.threads;paintQuestionInbox()}}catch{}finally{qaPollBusy=false}}
 function paintQuestionInbox(){const el=$('#qaInboxList');el.replaceChildren();const batch=studioListPage(qaInboxRows,qaInboxPage,6);qaInboxPage=batch.page;if(!qaInboxRows.length)el.append(make('p','tiny','아직 학생의 질문이 없습니다.'));for(const r of batch.items){const b=button('','qa-thread'+(r.unread?' unread':''),()=>openQuestionConversation(r.note_id));const name=make('b','',r.student_name+(r.needs_reply?' · 답변 대기':'')+(r.unread?' · 새 질문 '+r.unread+'개':''));b.append(name,make('div','',r.title),make('div','tiny',r.preview),make('div','tiny',qaTimestamp(r.latest)));el.append(b)}studioPager($('#qaInboxPager'),batch,p=>{qaInboxPage=p;paintQuestionInbox()})}
@@ -209,11 +209,11 @@ function lessonChangeBody(base,current){
     }
     return body;
 }
-function renderStudentLessonEdit(parent,n,saved,editable=false){
+function renderStudentLessonEdit(parent,n,saved,view='changes'){
     const section=make('section','card student-lesson-edit'),content=make('div'),status=make('p','message');
     status.setAttribute('role','status');
-    section.append(make('h3','',editable?'내 수정본':'학생 수정본'),content,status);parent.append(section);
-    let current=saved,view='changes';
+    section.append(make('h3','','내 수정본'),content,status);parent.append(section);
+    let current=saved;
     const paint=()=>{
         disposeInlineStudy(content);content.replaceChildren();setStudioNotice(status);
         if(current){
@@ -233,10 +233,10 @@ function renderStudentLessonEdit(parent,n,saved,editable=false){
                 content.append(body.querySelector('ins,del')?key:make('p','tiny','원본과 다른 부분이 없어요.'),body);
             }else{
                 const body=make('div','extra-text');renderLessonBody(body,current);content.append(body);
-                if(editable)mountLessonNoteSpeech(content,{...current,id:n.id},'My Edits',body);
+                mountLessonNoteSpeech(content,{...current,id:n.id},'My Edits',body);
             }
         }else content.append(make('p','tiny','일지를 내 방식대로 고쳐 보세요. 원본은 그대로 남고, 내 수정본은 따로 저장돼요.'));
-        if(editable)content.append(button(current?'이어서 수정하기':'일지 수정하기','secondary lesson-edit-open',edit));
+        content.append(button(current?'이어서 수정하기':'일지 수정하기','secondary lesson-edit-open',edit));
     };
     function edit(){
         if(!canUseVocabulary())return;const owner=student.id;disposeInlineStudy(content);content.replaceChildren();
@@ -257,29 +257,6 @@ function renderStudentLessonEdit(parent,n,saved,editable=false){
     }
     paint();
 }
-// Text the teacher sized by hand follows the reader's size, keeping its proportion
-// to the editor's 16px default. Oversized words stop growing before they overflow.
-function scaleLessonText(root){
-    const legacy=[10,13,16,18,24,32,48];
-    for(const el of root?.querySelectorAll('[style*="font-size"],font[size]')||[]){
-        const px=parseFloat(el.style.fontSize)||legacy[Number(el.getAttribute('size'))-1];
-        if(!px||(el.style.fontSize&&!/px$/.test(el.style.fontSize)))continue;
-        el.removeAttribute('size');
-        el.style.fontSize='clamp(14px, calc(var(--study-reading-size, 22px) * '+px/16+'), '+Math.max(px,64)+'px)';
-    }
-}
-// Keep the answer beside the note, or above it on a phone, and within the space left by the keyboard.
-function fitLessonHomework(section){
-    const viewport=window.visualViewport;
-    const stop=()=>{window.removeEventListener('resize',fit);viewport?.removeEventListener('resize',fit)};
-    function fit(){
-        if(!section.isConnected){stop();return}
-        const header=document.querySelector('body>header'),sticky=header&&['sticky','fixed'].includes(getComputedStyle(header).position);
-        section.style.setProperty('--homework-top',(sticky?Math.round(header.getBoundingClientRect().height):0)+'px');
-        section.style.setProperty('--homework-view',Math.round(viewport?.height||innerHeight)+'px');
-    }
-    window.addEventListener('resize',fit);viewport?.addEventListener('resize',fit);queueMicrotask(fit);
-}
 // The shared account preference sizes the note, both versions and the homework together.
 function lessonTextSize(workspace){
     const size=studyReadingSizeControl(()=>[],{label:'수업 일지 글자 크기'}),select=size.element.querySelector('select');
@@ -287,88 +264,11 @@ function lessonTextSize(workspace){
     select.addEventListener('change',apply);size.refresh();apply();
     return size.element;
 }
-// The response belongs to this exact lesson note; it never replaces the teacher's assignment.
-function mountLessonHomework(parent,n,{teacher=false,homework=false,beside=false}={}){
-    if(!n.id||!n.hw_today?.trim()||local||config.review||(!teacher&&!canUseVocabulary()))return;
-    const identity=qaIdentity(),valid=()=>section.isConnected&&identity===qaIdentity();
-    const section=make('details','lesson-homework'),summary=make('summary','','숙제하기');
-    summary.dataset.actionIcon='edit'; section.append(summary);
-    if(teacher){section.hidden=true;summary.textContent='학생 숙제';}
-    const content=make('div','lesson-homework-content'),status=make('p','tiny');
-    status.setAttribute('role','status');
-    if(!teacher){
-        const assignment=make('div','lesson-homework-assignment'),head=make('div','lesson-homework-assignment-head');
-        head.append(make('span','','이번 숙제'));
-        assignment.append(head,make('div','lesson-hw-text',n.hw_today));content.append(assignment);fitLessonHomework(section);
-    }
-    section.append(content,status);parent.append(section);
-    let loaded=false,busy=false;
-    const endpoint='learning/homework?note_id='+encodeURIComponent(n.id);
-    async function load(){
-        if(loaded||busy||!valid())return;busy=true;status.textContent='불러오는 중…';
-        try{
-            const data=await api(endpoint);
-            if(!valid())return;
-            loaded=true;status.textContent='';
-            if(teacher){
-                if(data.completed){const text=make('div','lesson-homework-answer',data.text);content.append(text);section.hidden=false;}
-                return;
-            }
-            const form=make('form','lesson-homework-form'),label=make('label','','나의 숙제'),field=make('textarea');field.rows=5;field.maxLength=12000;field.value=data.text||'';field.placeholder='숙제를 작성하세요.';label.append(field);
-            const controls=make('div','lesson-homework-actions'),save=button(data.completed?'수정 저장':'저장','secondary',()=>persist('save')),complete=button('숙제 완료','primary',()=>persist('complete'));
-            save.dataset.actionIcon='save';complete.dataset.actionIcon='check';controls.append(save,complete);form.append(label,controls);form.onsubmit=e=>e.preventDefault();content.append(form,homeworkAcceptControl(n.id,data.accepted));
-            let completed=data.completed,submitted=data.submitted_text||'',revision=data.updated??null,submitting=false;
-            const note=activeStudentNote;
-            const labels={not_started:'시작 전',in_progress:'작성 중',completed:'완료'};
-            const paint=()=>{
-                const state=completed?'completed':field.value.trim()?'in_progress':'not_started';
-                summary.textContent='숙제 · '+labels[state];
-                complete.hidden=completed&&field.value.trim()===submitted;complete.textContent=completed?'수정 제출':'숙제 완료';
-                complete.disabled=!field.value.trim()||submitting||autosave.state().saving;
-                save.disabled=submitting||autosave.state().saving||!autosave.dirty();
-            };
-            const send=async(action,value)=>{
-                const result=await api('learning/homework',{action,note_id:n.id,text:value,expected_updated:revision});
-                revision=result.updated;completed=result.completed;submitted=result.submitted_text||'';
-                return result;
-            };
-            const autosave=StudioAutosave.create({initial:field.value,snapshot:()=>field.value,valid,write:value=>send('save',value),
-                onState:state=>{if(!valid())return;status.textContent=state.error?'저장 실패 · '+state.error.message:state.failed?status.textContent:state.saving?'자동 저장 중…':state.dirty?'':'자동 저장됨';paint()}});
-            async function persist(action){
-                if(!valid()||submitting)return;
-                if(action==='save'){await autosave.settle();return}
-                if(!field.value.trim())return;
-                submitting=true;field.readOnly=true;paint();status.textContent='';
-                try{
-                    if(!await autosave.settle()||!valid())return;
-                    const value=field.value,result=await send('complete',value);
-                    if(!valid())return;autosave.acknowledge(value);
-                    status.textContent=result.awarded?'완료 · 정원 +1 pt':'숙제를 완료했습니다.';
-                    void refreshGarden();void refreshLearningOverview();refreshSiteNotices();
-                }catch(e){if(valid())status.textContent=e.message}
-                finally{submitting=false;if(valid()){field.readOnly=false;paint()}}
-            }
-            field.addEventListener('input',()=>{autosave.schedule();paint()});
-            const retryOnline=()=>{if(valid()&&autosave.dirty())void autosave.flush()};
-            window.addEventListener('online',retryOnline);
-            note.writer={
-                pending:()=>submitting||autosave.dirty()||autosave.state().saving,
-                busy:()=>submitting,settle:async()=>{if(autosave.state().saving&&!await autosave.flush())return false;return autosave.settle()},
-                dispose(){window.removeEventListener('online',retryOnline);autosave.dispose()}
-            };
-            busy=false;paint();
-            if(homework&&section.open){section.scrollIntoView({block:'nearest'});field.focus({preventScroll:true});}
-        }catch(e){if(valid()){status.textContent=e.message;const retry=button('다시 시도','secondary',()=>{retry.remove();void load()});content.append(retry)}}
-        finally{busy=false}
-    }
-    section.addEventListener('toggle',()=>{if(section.open)void load()});
-    if(homework||beside||teacher){section.open=homework||beside;queueMicrotask(load)}
-}
-function noteWithQuestions(n,fallback,annotation,studentEdit,options={}){const workspace=make('div','lesson-homework-workspace');if(canUseVocabulary())mountLessonHomework(workspace,n,{...options,beside:n.homework_status!=='completed'&&matchMedia('(min-width:1240px)').matches});const card=make('div','card extra-item'),learner=canUseVocabulary();card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));const original=make('div','lesson-original-heading');original.append(make('h3','','원본'));if(learner)original.append(lessonTextSize(workspace.children.length?workspace:card));card.append(original);const body=make('div','extra-text');card.append(body);renderLessonBody(body,n);if(learner){scaleLessonText(body);mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);mountLessonNoteSpeech(card,n,'Lesson Note',body);renderStudentLessonEdit(card,n,studentEdit,true)}if(n.attachment){
+function noteWithQuestions(n,fallback,annotation,studentEdit,options={}){const card=make('div','card extra-item'),learner=canUseVocabulary();card.append(make('div','lesson-auto-heading',n.student_name&&n.lesson_date?defaultNoteTitle(n.student_name,n.lesson_date):fallback));if(n.title&&n.title!==card.firstChild.textContent)card.append(make('div','lesson-topic',n.title));const original=make('div','lesson-original-heading');original.append(make('h3','','원본'));const homework=homeworkAvailable(n)?()=>homeworkOpenButton(n):null;if(homework)original.append(homework());if(learner)original.append(lessonTextSize(card));card.append(original);const body=make('div','extra-text');card.append(body);renderLessonBody(body,n);if(homework){const end=make('div','lesson-homework-next');end.append(homework());card.append(end)}if(learner){mountLessonAnnotation(card,body.querySelector('.lesson-note-main'),n,annotation);mountLessonNoteSpeech(card,n,'Lesson Note',body);renderStudentLessonEdit(card,n,studentEdit,options.studentEdit&&studentEdit?'final':'changes')}if(n.attachment){
  const source={title:n.title,origin:notebookOrigin('lesson_note',n.id),targetPage:options.targetPage};
  card.append(lessonAttachmentActions(n.attachment,'lesson_note',source));
  if(Number.isInteger(options.targetPage)&&isReaderAttachment(n.attachment)&&canUseVocabulary())void openLessonAttachment(n.attachment,null,source);
-}if(canUseVocabulary()){if(n.booking)card.append(button('수업 자료 보기','secondary',async()=>{if(!canUseVocabulary())return;if(await finishStudentHomework())await openMaterials('', '',null,n.booking)}))}if(qaAllowed())card.append(questionButton(n));if(!workspace.children.length)return card;workspace.append(card);return workspace}
+}if(canUseVocabulary()){if(n.booking)card.append(button('수업 자료 보기','secondary',async()=>{if(!canUseVocabulary())return;await openMaterials('', '',null,n.booking)}))}if(qaAllowed())card.append(questionButton(n));return card}
 $('#teacherMessagesNav').onclick=openQuestionInbox;$('#qaBack').onclick=openQuestionInbox;$('#qaClose').onclick=()=>$('#noteQuestionDialog').close();$('#qaRefresh').onclick=()=>qaMode==='inbox'?openQuestionInbox():qaNoteId&&openQuestionConversation(qaNoteId,true);$('#noteQuestionDialog').addEventListener('close',()=>{qaEpoch++;qaMode='';qaNoteId=null;$('#qaForm').reset();$('#qaMessages').replaceChildren();$('#qaNoteContent').replaceChildren();$('#qaAttachment').replaceChildren();$('#qaInboxList').replaceChildren();refreshQuestionBadge()});
 $('#qaForm').onsubmit=async e=>{e.preventDefault();const id=qaNoteId,identity=qaIdentity(),epoch=qaEpoch,text=e.target.elements.text.value.trim();if(!id||!identity||!text)return;$('#qaSend').disabled=true;try{await qaRequest('note-conversation',{action:'send',note_id:id,text});notifyTeacherAttentionChanged();if(epoch!==qaEpoch||identity!==qaIdentity())return;e.target.reset();await openQuestionConversation(id);setStudioNotice($('#qaStatus'),identity==='teacher'?'답변을 보냈습니다.':'질문을 보냈습니다.','success')}catch(err){if(epoch===qaEpoch){setStudioNotice($('#qaStatus'),err.message,'error');$('#qaSend').disabled=false}}};
 
@@ -540,6 +440,11 @@ async function openSiteNotice(row) {
     await refreshGarden();
     return;
    case 'note': await openQuestionConversation(row.note_id); return;
+   case 'exam_report':
+    window.requestSavedExam?.(row.note_id);
+    view('myLessons');
+    selectMyLessonTab('journey');
+    return;
   }
   if (identity === 'teacher' && target === 'teacher_health') {
    view('teacherProfile',false,{settingsTab:'system'});
@@ -651,7 +556,7 @@ function initializeOptionalStudioUi(){
   ['demo notice',()=>{$('#demo').classList.toggle('hidden',!config.demo&&!config.test);if(config.test)$('#demo').textContent='Payment provider test mode · No real money is collected. Use sample details.';}]
  ]){try{init()}catch(e){console.error('Optional '+label+' initialization failed',e)}}
 }
-async function startStudio(){if(publicPage){initializePublicPage();return;}try{if(!local){const embedded=document.getElementById('studioBootstrap');let boot=null;if(embedded){try{boot=JSON.parse(embedded.textContent)}catch{}embedded.remove();}if(!boot||!boot.config||!boot.me||!Object.hasOwn(boot.me,'student')){sessionStatus('로그인 상태를 확인하고 있습니다.');const [settings,identity]=await Promise.all([api('config'),api('student/me')]);boot={config:settings,me:identity};}config=boot.config;let me=boot.me;if(!me||!Object.hasOwn(me,'student'))throw Error('로그인 상태를 확인할 수 없습니다.');student=me.student;admin=!!me.teacher&&!student;studentSocial.restore(me);teacherSpeechVoice=admin?readingVoicePreference(me.teacher_speech_voice):DEFAULT_READING_VOICE;sessionReady=true;syncSessionActions();sessionStatus('');await ensureStudioScripts(me);try{renderBusinessFooter(config.business);$('#footerContact').textContent=Array.isArray(config.business)&&config.business.some(x=>x.label==='이메일'&&x.value===config.contact)?'':(config.contact||'');$('#emailHelp').textContent=config.emailEnabled?'가입하신 이메일로 인증 링크를 요청해 주세요.':'이메일 발송을 이용할 수 없습니다.';}catch(e){console.error('Optional footer initialization failed',e)}$('#authStartupStatus').hidden=true;if(admin){$('#login').classList.add('hidden');$('#dashboard').classList.remove('hidden');}}}catch(e){console.error('Studio account initialization failed',e);throw e}const signupIntent=!student&&!admin&&!config.review&&(new URLSearchParams(location.search).get('page')==='signup'||new URLSearchParams(location.hash.slice(1)).has('signup'));let dateParts=today().split('-').map(Number);year=dateParts[0];month=dateParts[1]-1;selected=today();window.addEventListener('hashchange',()=>{handleAccountLink().catch(e=>console.error('Account link failed',e))});if(signupIntent){if(new URLSearchParams(location.hash.slice(1)).has('signup'))await handleAccountLink();else{openSignupLinkPage();await refreshSignupStatus();}$('#authStartupStatus').hidden=true;}else $('#authStartupStatus').hidden=true;if(signupIntent){initializeOptionalStudioUi();return;}const initialQuery=new URLSearchParams(location.search),requestedView=viewForRoute(initialQuery.get('page')),returnView=viewForRoute(initialQuery.get('returnPage')),expired=!student&&!admin&&(sessionWasSigned()||initialQuery.get('expired')==='1');if(student){if(!restorePolicyCart())restoreStoredCart();markSessionSigned(true)}else if(admin)markSessionSigned(false);if(studentPrivateViews.has(returnView))pendingStudentView=returnView;if(initialPublicPage){sharedTarget.page=initialPublicPage.section==='beatitudes'?'daily-beatitudes':initialPublicPage.section==='student-board'?'board':'about';sharedTarget.post=initialPublicPage.post||'';publicInitializing=true;try{view(initialPublicPage.view)}finally{publicInitializing=false}}else {let target=adminLoginIntent&&!config.review?'teacher':requestedView||(admin?'teacher':student?'student':config.review?'loginPage':'account');if(student&&!cartItem&&target==='checkout')target='passes';if(expired&&target==='account'&&!requestedView)target='loginPage';view(target,true);if(!student&&!admin&&currentStudioView==='loginPage'&&(expired||studentPrivateViews.has(target)))showAccountMessage(expired?'로그인 세션이 만료되었습니다. 다시 로그인해 주세요.':'로그인 후 이용할 수 있습니다.');}initializeOptionalStudioUi();if(trialIntent&&!admin&&!adminLoginIntent)setTrialIntent(true);summary();let q=new URLSearchParams(location.search);if(q.has('result')&&student&&!local){view('student');await openPassManager();let record=studentOrderById(q.get('ref'));if(q.get('result')==='paid'&&!config.review&&!config.test&&!config.demo&&record?.status==='paid')window.blissfulAnalytics?.purchase(record);$('#passReceipt').textContent=record?.status==='paid'?'결제가 확인되어 수강권이 지급되었습니다.':'Payment not confirmed. Check purchase history and contact the studio before paying again.';$('#passReceipt').classList.remove('hidden');if(student?.guest_trial&&record?.status==='paid'){view('student');$('#receipt').textContent='결제 완료! 체험 수업을 예약해 주세요.';$('#receipt').classList.remove('hidden')}}if(q.has('result')){clearStoredCart();const u=new URL(location.href);u.searchParams.delete('result');u.searchParams.delete('ref');history.replaceState({},'',u.href)}if(q.get('account')==='closed'&&!student&&!admin){history.replaceState({},'',location.pathname);mode(false);showAccountMessage('Your account has been closed. / 회원탈퇴가 완료되었습니다.')}await handleAccountLink();openTeacherMessageLink()}
+async function startStudio(){if(publicPage){initializePublicPage();return;}try{if(!local){const embedded=document.getElementById('studioBootstrap');let boot=null;if(embedded){try{boot=JSON.parse(embedded.textContent)}catch{}embedded.remove();}if(!boot||!boot.config||!boot.me||!Object.hasOwn(boot.me,'student')){sessionStatus('로그인 상태를 확인하고 있습니다.');const [settings,identity]=await Promise.all([api('config'),api('student/me')]);boot={config:settings,me:identity};}config=boot.config;let me=boot.me;if(!me||!Object.hasOwn(me,'student'))throw Error('로그인 상태를 확인할 수 없습니다.');student=me.student;admin=!!me.teacher&&!student;studentSocial.restore(me);teacherSpeechVoice=admin?readingVoicePreference(me.teacher_speech_voice):DEFAULT_READING_VOICE;sessionReady=true;syncSessionActions();sessionStatus('');await ensureStudioScripts(me,false,!opensLightView());try{renderBusinessFooter(config.business);$('#footerContact').textContent=Array.isArray(config.business)&&config.business.some(x=>x.label==='이메일'&&x.value===config.contact)?'':(config.contact||'');$('#emailHelp').textContent=config.emailEnabled?'가입하신 이메일로 인증 링크를 요청해 주세요.':'이메일 발송을 이용할 수 없습니다.';}catch(e){console.error('Optional footer initialization failed',e)}$('#authStartupStatus').hidden=true;if(admin){$('#login').classList.add('hidden');$('#dashboard').classList.remove('hidden');}}}catch(e){console.error('Studio account initialization failed',e);throw e}const signupIntent=!student&&!admin&&!config.review&&(new URLSearchParams(location.search).get('page')==='signup'||new URLSearchParams(location.hash.slice(1)).has('signup'));let dateParts=today().split('-').map(Number);year=dateParts[0];month=dateParts[1]-1;selected=today();window.addEventListener('hashchange',()=>{handleAccountLink().catch(e=>console.error('Account link failed',e))});if(signupIntent){if(new URLSearchParams(location.hash.slice(1)).has('signup'))await handleAccountLink();else{openSignupLinkPage();await refreshSignupStatus();}$('#authStartupStatus').hidden=true;}else $('#authStartupStatus').hidden=true;if(signupIntent){initializeOptionalStudioUi();return;}const initialQuery=new URLSearchParams(location.search),requestedView=viewForRoute(initialQuery.get('page')),returnView=viewForRoute(initialQuery.get('returnPage')),expired=!student&&!admin&&(sessionWasSigned()||initialQuery.get('expired')==='1');if(student){if(!restorePolicyCart())restoreStoredCart();markSessionSigned(true)}else if(admin)markSessionSigned(false);if(studentPrivateViews.has(returnView))pendingStudentView=returnView;if(initialPublicPage){sharedTarget.page=initialPublicPage.section==='beatitudes'?'daily-beatitudes':initialPublicPage.section==='student-board'?'board':'about';sharedTarget.post=initialPublicPage.post||'';publicInitializing=true;try{view(initialPublicPage.view)}finally{publicInitializing=false}}else {let target=adminLoginIntent&&!config.review?'teacher':requestedView||(admin?'teacher':student?studentHomeView():config.review?'loginPage':'account');if(student&&!cartItem&&target==='checkout')target='passes';if(expired&&target==='account'&&!requestedView)target='loginPage';if(window.studioMockExam)view('myLessons',true,{learningTab:'speaking'});else if(student&&takeClaimedMockResult())view('myLessons',true,{learningTab:'journey'});else view(target,true);if(!student&&!admin&&currentStudioView==='loginPage'&&(expired||studentPrivateViews.has(target)))showAccountMessage(expired?'로그인 세션이 만료되었습니다. 다시 로그인해 주세요.':'로그인 후 이용할 수 있습니다.');}loadStudyAfterFirstView();initializeOptionalStudioUi();if(trialIntent&&!admin&&!adminLoginIntent)setTrialIntent(true);summary();let q=new URLSearchParams(location.search);if(q.has('result')&&student&&!local){view('student');await openPassManager();let record=studentOrderById(q.get('ref'));if(q.get('result')==='paid'&&!config.review&&!config.test&&!config.demo&&record?.status==='paid')window.blissfulAnalytics?.purchase(record);$('#passReceipt').textContent=record?.status==='paid'?'결제가 확인되어 수강권이 지급되었습니다.':'Payment not confirmed. Check purchase history and contact the studio before paying again.';$('#passReceipt').classList.remove('hidden');if(student?.guest_trial&&record?.status==='paid'){view('student');$('#receipt').textContent='결제 완료! 체험 수업을 예약해 주세요.';$('#receipt').classList.remove('hidden')}}if(q.has('result')){clearStoredCart();const u=new URL(location.href);u.searchParams.delete('result');u.searchParams.delete('ref');history.replaceState({},'',u.href)}if(q.get('account')==='closed'&&!student&&!admin){history.replaceState({},'',location.pathname);mode(false);showAccountMessage('Your account has been closed. / 회원탈퇴가 완료되었습니다.')}await handleAccountLink();openTeacherMessageLink()}
 function reportStudioStartupFailure(e){console.error('Studio startup failed',e);if(!sessionReady){sessionStatus('서버에 연결하지 못해 로그인 상태를 확인할 수 없습니다. 다시 연결해 주세요.',true);$('#studentSubmit').disabled=!(window.studioIndependentAuth&&$('#authHeading').textContent.trim()==='로그인')||!!window.studioAuthActionPending;$('#signupSend').disabled=true;$('#loginForm').querySelector('button[type=submit],button')?.setAttribute('disabled','');return}sessionStatus('일부 정보를 불러오지 못했습니다. 다시 연결해 주세요.',true);const directAuth=['signup','login'].includes(new URLSearchParams(location.search).get('page'))||new URLSearchParams(location.hash.slice(1)).has('signup');if(directAuth&&!student&&!admin&&!config.review){$('#account').classList.add('hidden');$('#authPage').classList.remove('hidden');const status=$('#authStartupStatus');status.hidden=false;status.textContent=window.studioIndependentAuth&&$('#authHeading').textContent.trim()==='로그인'?'일부 정보를 불러오지 못했습니다. 로그인은 계속할 수 있습니다.':'회원 정보를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.';$('#studentSubmit').disabled=!(window.studioIndependentAuth&&$('#authHeading').textContent.trim()==='로그인')||!!window.studioAuthActionPending;$('#signupSend').disabled=true;return}if(adminLoginIntent){const status=$('#loginError');status.hidden=false;status.textContent='서버에 연결하지 못했습니다. 새로고침 후 다시 시도해 주세요.';return}const home=$('#account');const visible=[...studioSections()].some(el=>el!==home&&!el.classList.contains('hidden')&&!el.hidden&&el.getClientRects().length>0);
  if(!visible){home?.classList.remove('hidden');const status=$('#homeStartupStatus');if(status){status.hidden=false;status.textContent='일부 화면을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.';}}}
 // Replay only an allowlisted ordinary guest navigation after the full shell
@@ -661,7 +566,7 @@ async function startStudioWithEntry(){
  await startStudio();
  window.studioFriends?.link();
  if(!sessionReady||student||admin||publicPage||config.review||currentStudioView!=='account')return;
- if(['reviewNav','guestTrialOpen','guestTrialNav','mobileTrialShortcut','guestRecover','homePrices','homeFaq','contactCenterOpen'].includes(guestHomeEntry)){
+ if(['reviewNav','guestTrialOpen','guestTrialNav','guestRecover','homePrices','homeFaq','contactCenterOpen'].includes(guestHomeEntry)){
   const url=new URL(location.href);url.searchParams.delete('entry');history.replaceState(history.state,'',url);
   document.getElementById(guestHomeEntry==='guestTrialNav'?'guestTrialOpen':guestHomeEntry)?.click();
  }

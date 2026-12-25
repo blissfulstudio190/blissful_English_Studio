@@ -2,13 +2,14 @@ import gzip
 
 from flask import Response, abort, redirect, request, session
 
+import studio_lesson_reviews as lesson_reviews
 import studio_member_sessions as member_sessions
 import studio_request_context as context
 import studio_review_pages as review_pages
 import studio_search_pages as search_pages
 import studio_settings as settings
 import studio_site_content as site_content
-from studio_assets import public_scripts, startup_shell
+from studio_assets import public_scripts, public_styles, startup_shell
 from studio_page import select_initial_studio_view
 from studio_public_home import guest_home, home_assets
 from studio_request_context import auth
@@ -53,6 +54,8 @@ def register_routes(app):
     def studio_asset(group, digest, extension):
         if group == 'home':
             asset = home_assets()[1 if extension == 'css' else 2]
+        elif group == 'styles':
+            asset = public_styles() if extension == 'css' else None
         else:
             asset = public_scripts().get(group) if extension == 'js' else None
         if not asset or asset[0] != digest:
@@ -75,6 +78,8 @@ def register_routes(app):
         page = choose_home_shell(role, fields)
         admin_entry=request.path=='/admin-login' or request.args.get('page')=='admin'
         page=home_head(page, admin_entry)
+        # Only published reviews reach the page, escaped, after the shared cache.
+        page=page.replace('<!-- HOME_REVIEWS -->', '' if admin_entry or role!='guest' else lesson_reviews.home_reviews(), 1)
         response=Response(member_sessions.add_studio_bootstrap(page,initial_member_route=True),mimetype='text/html')
         response.vary.add('Cookie')
         response.vary.add('User-Agent')

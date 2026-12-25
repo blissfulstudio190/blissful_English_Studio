@@ -12,12 +12,36 @@ from studio_page import ROOT, compose_studio_page, public_page_shell
 PRELOAD = '<!-- PRELOAD_STUDIO_SCRIPTS -->'
 CORE = '<!-- CORE_STUDIO_SCRIPTS -->'
 STUDY = '<!-- STUDY_SCRIPTS -->'
+STYLE = re.compile(r'<style\b[^>]*>(.*?)</style>', re.S)
+CSS_BRACE = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]', re.S)
 
 
 def fingerprint(body: str):
     """Build one deterministic version for raw and gzip representations."""
     raw = body.encode('utf-8')
     return hashlib.sha256(raw).hexdigest(), raw, gzip.compress(raw, compresslevel=5, mtime=0)
+
+
+def external_styles(page: str):
+    """Move the head's style blocks, in cascade order, into one cacheable stylesheet.
+
+    Separate style elements recover independently from a syntax error, a joined
+    file does not. Refuse an unbalanced block instead of losing the rules after it.
+    """
+    end = page.index('</head>')
+    head, blocks = page[:end], STYLE.findall(page[:end])
+    for css in blocks:
+        depth = 0
+        for token in CSS_BRACE.finditer(css):
+            depth += (token.group() == '{') - (token.group() == '}')
+            if depth < 0:
+                break
+        if depth or re.search(r'@(?:import|charset|namespace)\b', css):
+            raise ValueError('Unsafe studio style block: ' + css.strip()[:80])
+    asset = fingerprint('\n'.join(blocks))
+    link = f'<link id="studioStyles" rel="stylesheet" href="/studio-assets/styles-{asset[0]}.css">'
+    head = STYLE.sub(lambda _: PRELOAD + link, head, count=1)
+    return STYLE.sub('', head) + page[end:], asset
 
 
 @lru_cache(maxsize=1)
@@ -32,7 +56,7 @@ def startup_assets():
     # Collect journal dependencies with the lazy study bundle, even when the
     # standalone template loads them before the Reader scripts.
     study = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
-             for name in ('teacher-reader.js', 'journal-tools.js', 'journal-audio.js', 'journal-music.js', 'journal-card.js', 'diary-topics.js', 'student-diary.js')]
+             for name in ('teacher-reader.js', 'journal-tools.js', 'journal-audio.js', 'journal-music.js', 'journal-card.js', 'diary-topics.js', 'student-diary.js', 'student-notes.js')]
     if any(main.count(code) != 1 for code in [accounting, *speaking]):
         raise ValueError('Unexpected studio script layout')
     template = template.replace('<script>' + main + '</script>', CORE, 1)
@@ -48,7 +72,8 @@ def startup_assets():
               'study': '\n;\n'.join(study), 'speaking': '\n;\n'.join(speaking)}
     assets = {group: fingerprint(compose_studio_page(ROOT, source))
               for group, source in groups.items()}
-    return compose_studio_page(ROOT, template).replace('<style>', PRELOAD + '<style>', 1), assets
+    page, styles = external_styles(compose_studio_page(ROOT, template))
+    return page, assets, styles
 
 
 def startup_template():
@@ -59,6 +84,10 @@ def public_scripts():
     return startup_assets()[1]
 
 
+def public_styles():
+    return startup_assets()[2]
+
+
 @lru_cache(maxsize=3)
 def script_tags(role):
     urls = {group: f'/studio-assets/{group}-{digest}.js'
@@ -66,10 +95,13 @@ def script_tags(role):
     core = f'<script id="studioCore" src="{urls["core"]}" data-study="{urls["study"]}" data-accounting="{urls["accounting"]}" data-speaking="{urls["speaking"]}"></script>'
     if role == 'teacher':
         core += f'<script src="{urls["accounting"]}"></script>'
-    study = f'<script src="{urls["study"]}"></script>' if role != 'guest' else ''
     preload = ''.join(f'<link rel="preload" as="script" href="{url}">'
-                      for url in re.findall(r' src="([^"]+)"', core + study))
-    return core, study, preload
+                      for url in re.findall(r' src="([^"]+)"', core))
+    # The Reader and journal run after the first page is up (ensureStudioScripts).
+    # Fetch them early, but behind everything that page needs.
+    if role != 'guest':
+        preload += f'<link rel="preload" as="script" fetchpriority="low" href="{urls["study"]}">'
+    return core, preload
 
 
 @lru_cache(maxsize=1)
@@ -83,5 +115,5 @@ def shell_sections(day, fields):
 
 def startup_shell(day, fields, role):
     head, body, middle, footer = shell_sections(day, fields)
-    core, study, preload = script_tags(role)
-    return ''.join((head, preload, body, core, middle, study, footer))
+    core, preload = script_tags(role)
+    return ''.join((head, preload, body, core, middle, footer))

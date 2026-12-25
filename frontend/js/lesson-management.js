@@ -5,11 +5,13 @@ const noteEmailTargets=new WeakMap();
 document.addEventListener('mousedown',event=>{
  if(event.button===0&&event.target.closest('.lesson-note-actions button')&&document.activeElement?.closest('.rich-editor'))event.preventDefault();
 });
+// The button can sit in the page heading and still belong to its form.
+function noteEmailButton(f){return [...f.elements].find(el=>el.matches('[data-note-email]'))}
 function refreshLessonNoteEmailButton(f){
- const b=f.querySelector('[data-note-email]');if(b)b.disabled=!!f.dataset.saving||!noteEmailTargets.get(f)?.()?.booking;
+ const b=noteEmailButton(f);if(b)b.disabled=!!f.dataset.saving||!noteEmailTargets.get(f)?.()?.booking;
 }
 function setLessonNoteEmailTarget(f,target){
- noteEmailTargets.set(f,target);const b=f.querySelector('[data-note-email]');if(!b)return;f.querySelector('[data-email-status]')?.remove();
+ noteEmailTargets.set(f,target);const b=noteEmailButton(f);if(!b)return;b.parentElement.querySelector('[data-email-status]')?.remove();
  b.onclick=()=>sendLessonNoteEmail(b,target);
  refreshLessonNoteEmailButton(f);
 }
@@ -24,7 +26,7 @@ function lessonNoteEmailButton(target){
  const b=button('Send email','secondary',()=>sendLessonNoteEmail(b,target));return b;
 }
 function lockLessonNoteActions(f){
- f.dataset.saving='1';f.inert=true;
+ f.dataset.saving='1';f.inert=true;refreshLessonNoteEmailButton(f);
  return ()=>{delete f.dataset.saving;f.inert=false};
 }
 
@@ -52,7 +54,7 @@ function previousHomeworkSource(data,bookings,owner,booking,nowMs=Date.now(),dra
  return {value:typeof n.hw_today==='string'?n.hw_today:'',date:r.date,start:r.historical?r.recordedStart:r.start};
 }
 // Focus mode temporarily hides chrome; the two independent panel choices survive its exit.
-let noteWritingFocusController;
+let noteWritingFocusController,closeNoteMenu=null;
 function setNoteWritingFocus(active){noteWritingFocusController?.set(active);}
 function setNoteWorkspaceCollapsed(collapsed){
  const page=$('#adminAllNotesPage'),toggle=page.querySelector('[data-note-workspace-toggle]');
@@ -65,6 +67,11 @@ function syncNoteWritingSummaries(f){
  const value=name=>f.elements[name]?.value.trim()||'';
  f.querySelector('[data-note-summary="lesson"]').textContent=[value('title'),value('lesson_date'),value('lesson_start')].filter(Boolean).join(' · ');
  f.querySelector('[data-note-summary="materials"]').textContent=value('teaching_materials');
+ $('#noteWritingDate').textContent=[value('lesson_date'),value('lesson_start')].filter(Boolean).join(' · ');
+}
+function paintNotesHeading(){
+ const person=allNotesData&&rosterStudent(allNotesData,allNotesOwner);
+ if(person)$('#adminAllNotesHeading').textContent=teacherStudentName(person,allNotesData.students)+($('#adminAllNotesPage').classList.contains('note-writing-active')?'':' · All lesson notes');
 }
 function resetNoteWritingLayout(editing=false,newNote=false){
  const page=$('#adminAllNotesPage'),f=$('#inlineNoteForm');
@@ -72,10 +79,16 @@ function resetNoteWritingLayout(editing=false,newNote=false){
  setNoteWorkspaceCollapsed(editing);
  setLearningListCollapsed(page,editing);
  page.classList.toggle('note-writing-active',editing);
+ paintNotesHeading();
+ const more=page.querySelector('.note-more-menu');
+ closeNoteMenu??=bindStudioDropdown(more,more.querySelector('div'));
  if(editing){
+  // A new record needs its date first; otherwise writing comes first.
+  const lesson=f.querySelector('[data-note-details=lesson]');
+  if(newNote)f.querySelector('.note-main-writing').before(lesson);else f.querySelector('[data-note-details=attachment]').before(lesson);
   for(const section of f.querySelectorAll('[data-note-details]')){
    const key=section.dataset.noteDetails;
-   section.open=(key==='lesson'&&newNote)||(key==='materials'&&!f.elements.teaching_materials.value.trim());
+   section.open=(key==='lesson'&&newNote)||(key==='materials'&&!f.elements.teaching_materials.value.trim())||key==='today';
   }
   syncNoteWritingSummaries(f);
  }
@@ -87,8 +100,10 @@ function installNoteWritingLayout(){
  if(heading&&typeof ResizeObserver==='function'){
   new ResizeObserver(()=>f.style.setProperty('--note-heading-height',heading.offsetHeight+'px')).observe(heading);
  }
+ const more=page.querySelector('.note-more-menu');
+ studioMoreControl(more.querySelector('summary'),'더보기');
  noteWritingFocusController=bindStudioWritingFocus(page,page.querySelector('[data-inline-focus]'),'note-editor-focus');
- page.querySelector('[data-note-workspace-toggle]').onclick=()=>setNoteWorkspaceCollapsed(!page.classList.contains('note-nav-collapsed'));
+ page.querySelector('[data-note-workspace-toggle]').onclick=()=>{closeNoteMenu?.(true);setNoteWorkspaceCollapsed(!page.classList.contains('note-nav-collapsed'))};
  f.addEventListener('input',()=>syncNoteWritingSummaries(f));
  f.addEventListener('change',()=>syncNoteWritingSummaries(f));
  f.addEventListener('invalid',event=>{const section=event.target.closest('[data-note-details]');if(section)section.open=true},true);
@@ -99,7 +114,7 @@ let noteContextSerial=0;
 function showNoteStudentContext(f,data,owner){
  if(!admin||student||!f||!owner)return;
  const person=rosterStudent(data,owner);if(!person)return;
- const compact=f.id==='inlineNoteForm';let box=f.querySelector('.note-student-context');if(!box){box=make(compact?'details':'section','note-student-context'+(compact?' note-compact-context':''));f.prepend(box)}
+ const compact=f.id==='inlineNoteForm';let box=f.querySelector('.note-student-context');if(!box){box=make(compact?'details':'section','note-student-context'+(compact?' note-compact-context':''));if(compact)f.querySelector('.lesson-note-actions').before(box);else f.prepend(box)}
  const seq=String(++noteContextSerial);box.dataset.seq=seq;const meta=make('div','note-student-meta'),level=currentStudentLevel(data,owner),art=make('div','note-context-plant');meta.append(make('h3','',teacherStudentName(person,data.students)),make('p','tiny','Date of Birth · '+studentBirthAge(person.birth_date)));const line=make('div','level-summary');line.append(make('span','tiny','Level'),levelChip(level),make('span','tiny',levelName(level)));meta.append(line,make('p','tiny','Private'));art.textContent='Loading plant…';if(compact){const summary=make('summary','','Student profile · '+teacherStudentName(person,data.students)),body=make('div','note-student-context-body');body.append(meta,art);box.replaceChildren(summary,body);box.open=false}else box.replaceChildren(meta,art);
  teacherStudentLearning(owner,true).then(d=>{
   if(!admin||student||box.dataset.seq!==seq||!box.isConnected)return;
@@ -117,7 +132,7 @@ function mountNoteMaterialUpload(f,row,{owner,lesson,attached}){
  if(!owner||local||config.review)return;
  const box=make('div','note-material-upload'),file=make('input'),share=make('label','check'),send=make('input'),status=make('p','tiny');
  file.type='file';file.accept='.pdf,.png,.jpg,.jpeg,.txt,.docx,.xlsx,.pptx';file.hidden=true;file.setAttribute('aria-label','새 수업 자료 파일');
- send.type='checkbox';send.checked=true;share.append(send,document.createTextNode('학생의 수업 자료에도 바로 올리기 (학생에게 알림이 가요)'));
+ send.type='checkbox';send.checked=true;share.append(send,document.createTextNode('학생 수업 자료에도 올리기 · 알림 발송'));
  status.setAttribute('role','status');
  const pick=button('새 자료 올리기','primary',()=>file.click());
  // File choices and the share option are not lesson-note fields or draft edits.
@@ -152,7 +167,7 @@ function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
  f.elements.library_material_id.value=n?.library_material_id||'';
  f.querySelector('.note-library-picker')?.remove();const libraryRow=make('div','board-actions note-library-picker'),libraryStatus=make('span','tiny',n?.library_material_id?'Library material selected':'');libraryStatus.dataset.noteLibraryStatus='';const clear=button('Clear selection','secondary',()=>{f.elements.library_material_id.value='';libraryStatus.textContent='';clear.hidden=true;f.dispatchEvent(new Event('input',{bubbles:true}))});
  clear.hidden=!f.elements.library_material_id.value;clear.dataset.noteLibraryClear='';
- libraryRow.append(button('Choose from Material Library','secondary',()=>openTeacherMaterialLibrary({owner,lesson:booking,form:f})),clear,libraryStatus);f.elements.teaching_materials.closest('label').after(libraryRow);mountNoteMaterialUpload(f,libraryRow,{owner,lesson:n&&!n.unwritten||bookings.some(r=>r.id===booking)?booking:'',attached:!!n?.attachment});
+ libraryRow.append(button('자료실에서 선택','secondary',()=>openTeacherMaterialLibrary({owner,lesson:booking,form:f})),clear,libraryStatus);f.elements.teaching_materials.closest('label').after(libraryRow);mountNoteMaterialUpload(f,libraryRow,{owner,lesson:n&&!n.unwritten||bookings.some(r=>r.id===booking)?booking:'',attached:!!n?.attachment});
  f.elements.hw_goal.value=n?.hw_goal||'';f.elements.hw_deadline.value=n?.hw_deadline||'';options.open=!!(n?.hw_goal||n?.hw_deadline);
  f.querySelector('.previous-lesson-context')?.remove();
  const current=bookings.find(r=>r.id===booking)||{date:n?.lesson_date||f.elements.lesson_date?.value||today(),start:n?.lesson_start||f.elements.lesson_start?.value||'00:00'};
@@ -166,23 +181,30 @@ function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
   if(prior.hw_today)body.append(homeworkBlock('Previous homework',prior.hw_today));
   body.append(button('Reuse lesson content','secondary',()=>{if(f.elements.text.value.trim()&&!confirm('Replace current lesson content with the previous lesson?'))return;setRichEditor(f,prior.text,prior.rich);if(!f.elements.teaching_materials.value)f.elements.teaching_materials.value=prior.teaching_materials||'';f.dispatchEvent(new Event('input',{bubbles:true}));}));context.append(body);if(f.id==='inlineNoteForm')f.elements.hw_previous.closest('label').before(context);else f.elements.title.closest('label').before(context);
  }
- if(f.id==='inlineNoteForm'){
-  f.querySelector('[data-inline-private]')?.remove();
-  if(!booking&&!n){
-   const block=make('div','teacher-private-editor');block.dataset.inlinePrivate='';
-   const source=make('textarea');source.name='teacher_private';source.maxLength=8000;
-   block.append(source);f.querySelector('.lesson-note-actions').before(block);installPrivateNotePopup(f);
-  }
-  if(booking&&n){const privateNote=(data.items||[]).find(x=>x.kind==='teacher_lesson_note'&&x.owner===owner&&x.booking===booking);const privateButton=button('Private note','secondary',()=>openPrivateLessonMemo({id:booking,student_id:owner,date:n.lesson_date,name:n.student_name||''},privateNote));privateButton.dataset.inlinePrivate='';f.querySelector('.note-save-actions').before(privateButton)}
- }
- if(!f.querySelector('[data-preview-note]')){
-  const preview=button('Student preview','secondary',()=>{
-   const dialog=managementDialog('lessonStudentPreview','Student preview'),body=dialog.querySelector('[id$="Body"]');
-   const draft=noteDraftSnapshot(f);body.append(make('h3','',draft.title||'Lesson Note'));const content=make('div','extra-text');renderLessonBody(content,draft,{learner:true});body.append(content);
-   if(draft.hw_goal||draft.hw_deadline)body.append(make('p','tiny',[homeworkGoalNames[draft.hw_goal],draft.hw_deadline].filter(Boolean).join(' · ')));
-   showTemporaryDialog(dialog);
-  });preview.dataset.previewNote='';f.querySelector('.lesson-note-actions').prepend(preview);
- }
+ fillPrivateNote(f,data,owner,booking);
+}
+// The teacher-only note is part of the editor and is saved by the same Save buttons.
+// Only an unsaved change enters the private draft or the save request.
+function fillPrivateNote(f,data,owner,booking){
+ const text=(data?.items||[]).find(x=>x.kind==='teacher_lesson_note'&&x.owner===owner&&x.booking===booking)?.text||'';
+ const field=f.elements.teacher_private,unavailable=!booking&&f.id!=='inlineNoteForm';
+ // Folded for every note; saving the open note keeps it open.
+ if(field.value!==text||!text)field.closest('details').open=false;
+ field.value=unavailable?'':text;field.disabled=unavailable;
+ f.dataset.privateSaved=text;syncPrivateNote(f);
+}
+// The folded row says only that a note exists, never what it says.
+function syncPrivateNote(f){f.querySelector('[data-note-summary="private"]').textContent=f.elements.teacher_private.value.trim()?'작성됨':''}
+function clearPrivateNote(f){f.elements.teacher_private.value='';f.elements.teacher_private.closest('details').open=false;f.dataset.privateSaved='';syncPrivateNote(f)}
+for(const id of ['noteForm','inlineNoteForm']){
+ const field=$('#'+id).elements.teacher_private,fold=field.closest('details');
+ field.addEventListener('input',()=>syncPrivateNote(field.form));
+ // Unfolding is the only step before writing, like opening a notepad.
+ fold.addEventListener('toggle',()=>{if(fold.open&&!field.disabled)field.focus({preventScroll:true})});
+}
+function privateNoteChange(f){
+ const text=f.elements.teacher_private.value;
+ return text===(f.dataset.privateSaved||'')?{}:{teacher_private:text};
 }
 function fillLessonFields(f,n,data,owner,booking,name,date,bookings=[]){
  StudioLessonNoteFields.fillMaterials(f,n,data,owner);
@@ -193,8 +215,6 @@ function fillLessonFields(f,n,data,owner,booking,name,date,bookings=[]){
  f.elements.hw_previous.value=n?(n.hw_previous||''):(source?.value||'');f.elements.hw_today.value=n?.hw_today||'';
  const hint=f.querySelector('[data-hw-source]');
  if(hint)hint.textContent=source?.value?'Auto-filled from '+source.date+(source.start?' · '+source.start:'')+' (editable)':'';
- const p=data?.items.find(x=>x.kind==='teacher_lesson_note'&&x.owner===owner&&x.booking===booking);f.elements.teacher_private.value=p?.text||'';f.dataset.privateSaved=p?.text||'';f.querySelector('[data-private-status]').textContent=p?.updated?'Last saved · '+lessonTimestamp(p.updated):'';
- f.querySelector('[data-save-private]').disabled=!booking;f.dataset.privateOwner=owner||'';f.dataset.privateBooking=booking||'';
 }
 function lessonTimestamp(t){return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'}).format(new Date(Number(t)*1000))}
 function hasLessonHomework(value){return typeof value==='string'&&!!value.trim()}
@@ -214,7 +234,6 @@ function lessonHomeworkSummary(n,failed=false){
  }
  return box;
 }
-const lessonHomeworkActions={in_progress:'이어서 작성',completed:'숙제 보기'};
 function lessonRecordBody(r,n,{failed=false,canAnswer=false}={}){
  const body=make('div','lesson-record-body');
  if(!n&&!failed){body.append(make('p','tiny','아직 등록된 수업 일지가 없어요.'));return body}
@@ -222,7 +241,7 @@ function lessonRecordBody(r,n,{failed=false,canAnswer=false}={}){
  const open=button('수업 일지 보기','secondary lesson-note-link',()=>showLessonNote(r.id,r.date));
  open.setAttribute('aria-label',when+' 수업 일지 보기');actions.append(open);
  if(canAnswer&&hasLessonHomework(n?.hw_today)){
-  const label=lessonHomeworkActions[n.homework_status]||'숙제하기';
+  const label=homeworkActionLabel(n.homework_status);
   const answer=button(label,(n.homework_status==='completed'?'secondary':'primary')+' lesson-homework-link',()=>showLessonNote(r.id,r.date,{homework:true}));
   answer.setAttribute('aria-label',when+' '+label);actions.append(answer);
  }
@@ -230,26 +249,6 @@ function lessonRecordBody(r,n,{failed=false,canAnswer=false}={}){
  return body;
 }
 function renderLessonBody(el,n,{learner=qaIdentity().startsWith('student:')}={}){el.replaceChildren();if(n.student_name&&n.lesson_date&&!el.closest('.extra-item'))el.append(make('div','lesson-auto-heading',defaultNoteTitle(n.student_name,n.lesson_date)));const content=make('div','lesson-note-main');renderRich(content,n.text,n.rich);if(n.teaching_materials)el.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));const previous=homeworkBlock('HW from previous class:',n.hw_previous),today=homeworkBlock("HW from today's class:",n.hw_today,learner?studioLearningPrompts.homework:undefined);if(hasLessonHomework(n.hw_previous))previous.querySelector('.lesson-hw-text').dataset.lessonSpeech='';content.dataset.lessonSpeech='';if(hasLessonHomework(n.hw_today)){today.querySelector('.lesson-hw-text').dataset.lessonSpeech='';if(n.hw_goal||n.hw_deadline)today.append(make('p','tiny',[homeworkGoalNames[n.hw_goal],n.hw_deadline?'Due '+n.hw_deadline:''].filter(Boolean).join(' · ')))}el.append(previous,content,today);return el}
-{
- const form=$('#noteForm'),save=form.querySelector('[data-save-private]');
- save.onclick=async()=>{
-  const {privateOwner:owner,privateBooking:booking}=form.dataset;
-  const message=form.querySelector('[data-private-status]'),text=form.elements.teacher_private.value;
-  const current=()=>isManagedStudent(owner)&&form.dataset.privateOwner===owner&&form.dataset.privateBooking===booking;
-  if(save.disabled||!booking||!current())return;
-  save.disabled=true;
-  try{
-   await extraAction({action:'teacher_lesson_note',owner,booking,text});
-   if(!current())return;
-   form.dataset.privateSaved=text;
-   message.textContent='Saved · '+lessonTimestamp(Date.now()/1000);
-   if($('#lessonOverviewDialog').open)await refreshLessonOverview();
-   if(!current())return;
-   await refreshInlineLessonOverview(owner);
-  }catch(error){if(current())message.textContent=error.message}
-  finally{if(current())save.disabled=false}
- };
-}
 function managementDialog(id,title){
  const dialog=make('dialog'),head=make('div','month'),heading=make('h2','',title),body=make('div');
  dialog.id=id;
@@ -262,14 +261,10 @@ function managementDialog(id,title){
  return dialog;
 }
 const inviteStudentDialog=managementDialog('inviteStudentDialog','Invite student');
-$('#inviteStudentOpen').onclick=()=>{if(!admin||student)return;const el=$('#inviteStudentDialogBody'),form=make('form'),name=make('input'),email=make('input'),nl=make('label','','Name (optional)'),em=make('label','','Email'),status=make('p','message'),send=submitButton('Send invitation', 'secondary');name.maxLength=100;email.type='email';email.required=true;email.maxLength=200;nl.append(name);em.append(email);status.setAttribute('role','status');form.append(nl,em,send,status);el.replaceChildren(form);form.onsubmit=async e=>{e.preventDefault();if(!admin||student||send.disabled)return;if(local){status.textContent='Email invitations are available on the live server only.';return}const recipient=email.value.trim();if(!confirm('Send account invitation to '+recipient+'?'))return;send.disabled=true;try{await api('admin/account-invitation',{name:name.value.trim(),email:recipient,confirmed:true});if(admin&&!student&&inviteStudentDialog.open){status.textContent='Invitation accepted by the email service.';form.reset();invitedStudentDirectory=true;studentDirectoryPage=1;await loadExtras()}}catch(err){status.textContent=err.message}finally{send.disabled=false}};inviteStudentDialog.showModal()};
+$('#inviteStudentOpen').onclick=()=>{if(!admin||student)return;const el=$('#inviteStudentDialogBody'),form=make('form'),name=make('input'),email=make('input'),nl=make('label','','Name (optional)'),em=make('label','','Email'),status=make('p','message'),send=submitButton('Send invitation', 'secondary');name.maxLength=100;email.type='email';email.required=true;email.maxLength=200;nl.append(name);em.append(email);status.setAttribute('role','status');form.append(nl,em,send,status);el.replaceChildren(form);form.onsubmit=async e=>{e.preventDefault();if(!admin||student||send.disabled)return;if(local){status.textContent='Email invitations are available on the live server only.';return}const recipient=email.value.trim();send.disabled=true;try{await api('admin/account-invitation',{name:name.value.trim(),email:recipient,confirmed:true});if(admin&&!student&&inviteStudentDialog.open){status.textContent='Invitation accepted by the email service.';form.reset();invitedStudentDirectory=true;studentDirectoryPage=1;await loadExtras()}}catch(err){status.textContent=err.message}finally{send.disabled=false}};openInlineForm(inviteStudentDialog,$('#inviteStudentOpen').closest('.student-directory-heading'))};
 inviteStudentDialog.addEventListener('close',()=>$('#inviteStudentDialogBody').replaceChildren());
 inviteStudentDialog.classList.add('studio-compact-dialog');
 $('#teacherLogout').addEventListener('click',()=>{if(inviteStudentDialog.open)inviteStudentDialog.close();$('#inviteStudentDialogBody').replaceChildren()});
-const overviewDialog=managementDialog('lessonOverviewDialog','Lesson Overview');
-const goalsDialog=managementDialog('learningGoalsDialog','Learning Goals');
-let overviewOwner=null,goalOwner=null,overviewEpoch=0,goalEpoch=0;
-async function openLessonOverview(owner){if(!admin)return;overviewOwner=owner;if(!overviewDialog.open)overviewDialog.showModal();await refreshLessonOverview()}
 function lessonOverviewRows(data,bookings,owner){
  const upcoming=[],completed=[];
  for(const r of bookings){
@@ -280,7 +275,7 @@ function lessonOverviewRows(data,bookings,owner){
  for(const r of historicalRows(data,owner))(lessonHasEnded(r)?completed:upcoming).push(r);
  return {upcoming:upcoming.sort(compareLessonStart),completed:completed.sort(latestLessonFirst)};
 }
-function paintLessonOverview(el,data,bookings,owner,inline=false){const heading=make('div','inline-overview-heading');heading.append(make('h3','','Lesson Overview'),button('Add date note','secondary',()=>{if(overviewDialog.open)overviewDialog.close();void openAllStudentNotes(owner,true)}));el.replaceChildren(heading);const notes=new Map(),priv=new Map();for(const n of data.items){if(n.owner!==owner)continue;if(n.kind==='note')notes.set(n.booking,n);else if(n.kind==='teacher_lesson_note')priv.set(n.booking,n)}const {upcoming,completed}=lessonOverviewRows(data,bookings,owner);for(const [title,rows] of [['Upcoming reservations · 예약된 수업',upcoming],['Lesson history · 지난 수업',completed]]){el.append(make('h3','',title));const list=make('div','lesson-overview-table');if(!rows.length)list.append(make('p','tiny','No lessons yet.'));const pager=make('div','journey-pager'),size=inline?2:Math.max(1,rows.length);function paint(page){const batch=studioListPage(rows,page,size);list.replaceChildren();if(!rows.length)list.append(make('p','tiny','No lessons yet.'));for(const r of batch.items){const n=notes.get(r.id),p=priv.get(r.id),row=make('div','lesson-overview-row');const date=homeworkBlock('Lesson date · 수업 날짜',r.historical?r.date+(r.recordedStart?'\n'+r.recordedStart:''):r.date+'\n'+r.start+'–'+r.end+' · '+r.duration+' min');date.append(r.status==='no_show'?studentNoShowLabel():make('p','tiny',r.historical?(lessonHasEnded(r)?'Previous lesson · 과거 기록':'Planned note · 예정 기록'):r.status==='cancelled'?'Cancelled':lessonHasEnded(r)?'Completed':r.status));const topic=homeworkBlock('Lesson content · 가르친 내용',n?.title,'Not recorded · 미작성');topic.classList.add('overview-content');if(n?.teaching_materials)topic.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));if(n?.text||n?.rich){const content=make('div','overview-taught-content');renderRich(content,n.text,n.rich);topic.append(content)}const prev=homeworkBlock('HW from previous class:',n?.hw_previous),today=homeworkBlock("HW from today's class:",n?.hw_today),privateCell=make('div','lesson-hw-block overview-private');date.classList.add('overview-date');prev.classList.add('overview-previous');today.classList.add('overview-today');privateCell.append(make('div','lesson-hw-label','Private note · 비공개'));if(p?.text?.trim())privateCell.append(make('div','lesson-hw-text',p.text));if(r.historical||['paid','demo','no_show','cancelled'].includes(r.status)){privateCell.append(button(p?.text?.trim()?'Edit private note':'Private note 쓰기','secondary overview-private-button',()=>openPrivateLessonMemo(r,p)))}else if(!p?.text?.trim()){privateCell.append(make('p','tiny','수업 확정 후 작성 가능'))}row.append(date,prev,topic,today,privateCell);const actions=make('div','lesson-overview-actions');if(isConfirmedLesson(r)||n)actions.append(button('Write / edit lesson notes','secondary',()=>openCalendarNote(r)));if(canMarkStudentNoShow(r))actions.append(studentNoShowButton(r));date.append(actions);list.append(row)}studioPager(pager,batch,paint)}paint(1);el.append(list,pager)}}
+function paintLessonOverview(el,data,bookings,owner,inline=false){const heading=make('div','inline-overview-heading');heading.append(make('h3','','Lesson Overview'),button('Add date note','secondary',()=>{void openAllStudentNotes(owner,true)}));el.replaceChildren(heading);const notes=new Map(),priv=new Map();for(const n of data.items){if(n.owner!==owner)continue;if(n.kind==='note')notes.set(n.booking,n);else if(n.kind==='teacher_lesson_note')priv.set(n.booking,n)}const {upcoming,completed}=lessonOverviewRows(data,bookings,owner);for(const [title,rows] of [['Upcoming reservations · 예약된 수업',upcoming],['Lesson history · 지난 수업',completed]]){el.append(make('h3','',title));const list=make('div','lesson-overview-table');if(!rows.length)list.append(make('p','tiny','No lessons yet.'));const pager=make('div','journey-pager'),size=inline?2:Math.max(1,rows.length);function paint(page){const batch=studioListPage(rows,page,size);list.replaceChildren();if(!rows.length)list.append(make('p','tiny','No lessons yet.'));for(const r of batch.items){const n=notes.get(r.id),p=priv.get(r.id),row=make('div','lesson-overview-row');const date=homeworkBlock('Lesson date · 수업 날짜',r.historical?r.date+(r.recordedStart?' · '+r.recordedStart:''):r.date+' · '+r.start+'–'+r.end+' · '+r.duration+' min');date.append(r.status==='no_show'?studentNoShowLabel():make('p','tiny',r.historical?(lessonHasEnded(r)?'Previous lesson · 과거 기록':'Planned note · 예정 기록'):r.status==='cancelled'?'Cancelled':lessonHasEnded(r)?'Completed':r.status));const topic=homeworkBlock('Lesson content · 가르친 내용',n?.title,'Not recorded · 미작성');topic.classList.add('overview-content');if(n?.teaching_materials)topic.append(homeworkBlock('교재 (Teaching Materials)',n.teaching_materials));if(n?.text||n?.rich){const content=make('div','overview-taught-content');renderRich(content,n.text,n.rich);topic.append(content)}const prev=homeworkBlock('HW from previous class:',n?.hw_previous),today=homeworkBlock("HW from today's class:",n?.hw_today),privateCell=make('div','lesson-hw-block overview-private');date.classList.add('overview-date');prev.classList.add('overview-previous');today.classList.add('overview-today');privateCell.append(make('div','lesson-hw-label','Private note · 비공개'));if(p?.text?.trim())privateCell.append(make('div','lesson-hw-text',p.text));if(r.historical||['paid','demo','no_show','cancelled'].includes(r.status)){privateCell.append(button(p?.text?.trim()?'Edit private note':'Private note 쓰기','secondary overview-private-button',()=>editOverviewPrivateNote(privateCell,r,p)))}else if(!p?.text?.trim()){privateCell.append(make('p','tiny','수업 확정 후 작성 가능'))}row.append(date,prev,topic,today,privateCell);const actions=make('div','lesson-overview-actions');if(isConfirmedLesson(r)||n)actions.append(button('Write / edit lesson notes','secondary',()=>openCalendarNote(r)));if(canMarkStudentNoShow(r))actions.append(studentNoShowButton(r));date.append(actions);list.append(row)}studioPager(pager,batch,paint)}paint(1);el.append(list,pager)}}
 async function refreshInlineLessonOverview(owner){
  const el=$('#adminStudentDetails .student-inline-overview'),epoch=studentDirectoryEpoch;
  const current=()=>isManagedStudent(owner,epoch)&&el?.isConnected&&el.dataset.owner===owner;
@@ -292,107 +287,86 @@ async function refreshInlineLessonOverview(owner){
   paintLessonOverview(el,data,bookings,owner,true);
  }catch(error){if(current())el.textContent=error.message}
 }
-async function refreshLessonOverview(){const owner=overviewOwner,epoch=++overviewEpoch,el=$('#lessonOverviewDialogBody');if(!admin||!owner||!overviewDialog.open)return;el.textContent='Loading…';try{const [data,bookings]=await loadTeacherLessonData();if(!admin||owner!==overviewOwner||epoch!==overviewEpoch||!overviewDialog.open)return;const person=rosterStudent(data,owner);if(!person)throw Error('Student not found.');$('#lessonOverviewDialogTitle').textContent=teacherStudentName(person,data.students)+' · Lesson overview';paintLessonOverview(el,data,bookings,owner)}catch(e){if(epoch===overviewEpoch&&overviewDialog.open)el.textContent=e.message}}
-function inlineStudentGoal(data,owner){
- const form=make('form','student-goal-inline'),label=make('label','','Learning goal · Private'),field=make('textarea'),status=make('p','tiny'),save=submitButton('', 'secondary'),latest=make('p','tiny');
+function inlineStudentGoal(data,owner,open=false){
+ const root=make('div','student-goal-block'),form=make('form','student-goal-inline'),label=make('label','','Learning goal · Private'),field=make('textarea'),status=make('p','tiny'),save=submitButton('', 'secondary'),latest=make('p','tiny');
  field.rows=2;field.maxLength=4000;field.required=true;field.placeholder='Learning goal / next steps';label.append(field);status.setAttribute('role','status');
  const rows=data.items.filter(r=>r.kind==='learning_goal'&&r.owner===owner).sort((a,b)=>b.created-a.created);
  const current=rows[0];field.value=current?.text||'';save.textContent=current?'Save changes':'Save goal';
  latest.textContent=current?'Last updated: '+lessonTimestamp(current.updated||current.created):'No goals recorded.';
- form.append(label,save,button('History / Add goal','link',()=>openLearningGoals(owner)),latest,status);
+ form.append(label,save,latest,status);root.append(form,teacherRecords(data,owner,{
+  kind:'learning_goal',title:'Goal history · 학습 목표 기록',add:'learning_goal_add',edit:'learning_goal_edit',remove:'learning_goal_delete',max:4000,open,
+  question:'이 목표 기록을 삭제할까요?',changed:next=>root.replaceWith(inlineStudentGoal(next,owner,true))}));
  form.onsubmit=async e=>{e.preventDefault();if(save.disabled||!isManagedStudent(owner)||!field.value.trim())return;const text=field.value.trim();if(current&&text===current.text){status.textContent='No changes';return}save.disabled=true;try{
   await extraAction({action:current?'learning_goal_edit':'learning_goal_add',owner,...(current?{id:current.id}:{}),text});
   if(form.isConnected&&isManagedStudent(owner)){if(current){current.text=text;current.updated=Date.now()/1000;latest.textContent='Last updated: '+lessonTimestamp(current.updated);status.textContent='Saved'}else{status.textContent='Saved';try{await loadExtras()}catch(_){save.disabled=true;status.textContent='Saved. Refresh the student record before editing again.';return}}}
  }catch(e){if(form.isConnected)status.textContent=e.message}finally{if(form.isConnected&&!status.textContent.startsWith('Saved. Refresh'))save.disabled=false}};
- return form;
+ return root;
 }
 
-// Expand note dialogs within the viewport without losing the current draft.
-function addNoteFullscreen(dialog){
- const head=dialog.firstElementChild,close=head.lastElementChild;
- if(head.querySelector('[data-note-fullscreen]'))return;
- const toggle=button('Full screen','secondary');
- toggle.dataset.noteFullscreen='1';
- close.before(toggle);dialog.classList.add('expandable-note-dialog');
- bindStudioWritingFocus(dialog,toggle,'note-fullscreen');
+// Lesson Overview keeps its private notes in the row: the same cell opens for writing.
+function editOverviewPrivateNote(cell,r,p){
+ if(!admin||cell.querySelector('form'))return;
+ const shown=[...cell.children].slice(1),f=make('form','overview-private-form'),field=make('textarea'),message=make('p','message'),save=submitButton('Save'),actions=make('div','board-actions');
+ field.rows=4;field.maxLength=8000;field.value=p?.text||'';field.setAttribute('aria-label','Private note · 비공개 메모');message.setAttribute('role','status');
+ actions.append(save,button('Cancel','secondary',()=>{f.remove();for(const el of shown)el.hidden=false}));
+ f.append(field,actions,message);for(const el of shown)el.hidden=true;cell.append(f);field.focus();
+ f.onsubmit=async e=>{
+  e.preventDefault();if(!admin||save.disabled)return;save.disabled=true;
+  try{
+   await extraAction({action:'teacher_lesson_note',owner:r.student_id,booking:r.id,text:field.value});
+   if(!admin)return;
+   studioToast('저장했어요');
+   await refreshInlineLessonOverview(r.student_id);
+  }catch(err){setStudioNotice(message,err.message,'error')}finally{save.disabled=false}
+ };
 }
-const privateDraftDialog=managementDialog('privateDraftDialog',"Private note");
-addNoteFullscreen(privateDraftDialog);
-let privateDraftSource=null;
-function installPrivateNotePopup(form){
- const source=form.elements.teacher_private,wrapper=source?.closest('.teacher-private-editor');
- if(!wrapper||wrapper.querySelector('[data-open-private-note]'))return;
- const opener=button('Open private note','secondary',()=>{
-  if(!admin||student||!form.isConnected||privateDraftDialog.open)return;
-  if(form.dataset.privateOwner!==undefined&&(!form.dataset.privateOwner||!form.dataset.privateBooking))return;
-  privateDraftSource={form,source,owner:form.dataset.privateOwner,booking:form.dataset.privateBooking};
-  const body=privateDraftDialog.querySelector('[id$="Body"]'),field=make('textarea');
-  field.rows=12;field.maxLength=source.maxLength;field.value=source.value;field.setAttribute('aria-label','Private note');
-  const status=make('p','message');status.setAttribute('role','status');
-  const save=button('Save private note','primary',async()=>{
-   const target=privateDraftSource;
-   if(!admin||student||!target||target.form!==form||!form.isConnected||target.owner!==form.dataset.privateOwner||target.booking!==form.dataset.privateBooking){privateDraftDialog.close();return}
-   source.value=field.value;source.dispatchEvent(new Event('input',{bubbles:true}));
-   const existing=form.querySelector('[data-save-private]');
-   if(!existing){privateDraftDialog.close();return}
-   if(existing.disabled){status.textContent='Choose a lesson first.';return}
-   save.disabled=true;
-   try{await existing.onclick();if(privateDraftSource!==target||!privateDraftDialog.open)return;if(source.value===(form.dataset.privateSaved||''))privateDraftDialog.close();else status.textContent=form.querySelector('[data-private-status]')?.textContent||'Could not save private note.'}finally{save.disabled=false}
-  });
-  if(!form.querySelector('[data-save-private]'))save.textContent='Apply to lesson draft';
-  body.replaceChildren(make('p','tiny','학생에게 공개되지 않습니다.'),field,save,status);privateDraftDialog.showModal();field.focus();
- });
- opener.dataset.openPrivateNote='1';source.hidden=true;source.classList.add('private-note-source');source.after(opener);
-}
-privateDraftDialog.addEventListener('close',()=>{privateDraftSource=null;privateDraftDialog.querySelector('[id$="Body"]').replaceChildren()});
-$('#teacherLogout').addEventListener('click',()=>{if(privateDraftDialog.open)privateDraftDialog.close();privateDraftSource=null;privateDraftDialog.querySelector('[id$="Body"]').replaceChildren()});
-for(const id of ['noteForm'])installPrivateNotePopup($('#'+id));
-const memoDialog=managementDialog('privateLessonMemoDialog',"Private note");
-addNoteFullscreen(memoDialog);
-function openPrivateLessonMemo(r,p){if(!admin)return;const el=$('#privateLessonMemoDialogBody');el.replaceChildren(make('p','lesson-auto-heading',defaultNoteTitle(teacherBookingName(r),r.date)),make('p','tiny','학생에게 공개되지 않습니다.'));const f=make('form'),ta=make('textarea','');ta.rows=7;ta.maxLength=8000;ta.value=p?.text||'';ta.setAttribute('aria-label','Private note');const save=submitButton('Save private note');const msg=make('p','message');f.append(ta,save,msg);el.append(f);f.onsubmit=async e=>{e.preventDefault();if(!admin)return;save.disabled=true;try{await extraAction({action:'teacher_lesson_note',owner:r.student_id,booking:r.id,text:ta.value});memoDialog.close();await refreshLessonOverview();await refreshInlineLessonOverview(r.student_id)}catch(err){msg.textContent=err.message}finally{save.disabled=false}};memoDialog.showModal()}
-async function openLearningGoals(owner){if(!admin)return;goalOwner=owner;if(!goalsDialog.open)goalsDialog.showModal();await refreshLearningGoals()}
-async function refreshLearningGoals(){
- const owner=goalOwner,epoch=++goalEpoch,el=$('#learningGoalsDialogBody');
- const valid=()=>admin&&!student&&goalOwner===owner&&epoch===goalEpoch&&goalsDialog.open;
- if(!valid()||!owner)return;el.textContent='Loading…';
- try{
-  const d=await workspace();if(!valid())return;const person=rosterStudent(d,owner);if(!person)throw Error('Student not found.');
-  $('#learningGoalsDialogTitle').textContent=teacherStudentName(person,d.students)+' · Learning goals';
-  el.replaceChildren(studioFeatureDescription('관리자만 볼 수 있는 학습 목표 기록입니다.'));
-  const form=make('form'),ta=make('textarea');ta.rows=3;ta.maxLength=4000;ta.required=true;ta.placeholder='Learning goal / progress / next steps';ta.setAttribute('aria-label','New learning goal');
-  const submit=submitButton('Add learning goal · 목표 기록 추가');const msg=make('p','message');msg.setAttribute('role','status');form.append(ta,submit,msg);el.append(form,make('h3','','Goal history · 학습 목표 기록'));
-  async function refreshAfterSave(){if(isManagedStudent(owner)){try{await loadExtras()}catch(_){}}if(valid())await refreshLearningGoals()}
-  form.onsubmit=async e=>{e.preventDefault();if(!valid()||!ta.value.trim())return;submit.disabled=true;try{await extraAction({action:'learning_goal_add',owner,text:ta.value});await refreshAfterSave()}catch(err){if(valid())msg.textContent=err.message}finally{submit.disabled=false}};
-  const goals=d.items.filter(x=>x.kind==='learning_goal'&&x.owner===owner).sort((a,b)=>b.created-a.created);
-  if(!goals.length)el.append(make('p','tiny','No learning goals recorded yet.'));
-  for(const g of goals){
-   const card=make('div','learning-goal-entry'),head=make('div','goal-stamp'),body=make('p','goal-text',g.text);
-   const stamp=make('span','tiny',lessonTimestamp(g.created)+(g.updated?' · Edited '+lessonTimestamp(g.updated):''));
-   const controls=make('div','board-actions'),edit=button('Edit · 수정','secondary',()=>{
-    if(!valid()||card.querySelector('form'))return;
-    const f=make('form'),field=make('textarea'),notice=make('p','message'),save=submitButton('Save changes');
-    field.value=g.text;field.rows=3;field.required=true;field.maxLength=4000;field.setAttribute('aria-label','Edit learning goal');notice.setAttribute('role','status');
-    const actions=make('div','board-actions');actions.append(save,button('Cancel','secondary',()=>{f.remove();body.hidden=false;edit.disabled=false}));f.append(field,actions,notice);body.hidden=true;edit.disabled=true;card.append(f);field.focus();
-    f.onsubmit=async e=>{e.preventDefault();if(!valid()||!field.value.trim())return;save.disabled=true;try{await extraAction({action:'learning_goal_edit',owner,id:g.id,text:field.value});await refreshAfterSave()}catch(err){if(valid())notice.textContent=err.message}finally{save.disabled=false}};
-   });
-   controls.append(edit,button('Delete · 삭제','danger',async()=>{if(!valid()||!confirm('이 목표 기록을 삭제할까요?'))return;try{await extraAction({action:'learning_goal_delete',owner,id:g.id});await refreshAfterSave()}catch(e){if(valid())msg.textContent=e.message}}));head.append(stamp,controls);card.append(head,body);el.append(card);
+// Teacher-only history kept in the student's record: unfold, then add, edit or delete in place.
+function teacherRecords(data,owner,{kind,title,add,edit,remove,max,question,open=false,changed=null}){
+ const root=make('details','teacher-records'),summary=make('summary','',title+' '),count=make('span','tiny'),form=make('form'),field=make('textarea'),message=make('p','message'),save=submitButton('Add'),list=make('div','teacher-record-list');
+ const valid=()=>admin&&!student&&root.isConnected&&isManagedStudent(owner);
+ summary.append(count);root.open=open;
+ field.rows=3;field.maxLength=max;field.required=true;field.setAttribute('aria-label',title);message.setAttribute('role','status');
+ form.append(field,save,message);root.append(summary,form,list);
+ async function run(change,control,text){
+  control.disabled=true;setStudioNotice(message);
+  try{
+   await extraAction({owner,...change});
+   const next=await workspace();
+   if(!valid())return true;
+   extraData=next;studioToast(text);
+   if(changed)changed(next);else paint(next);
+   return true;
+  }catch(e){if(valid())setStudioNotice(message,e.message,'error');return false}
+  finally{control.disabled=false}
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault();const text=field.value.trim();
+  if(!valid()||!text||save.disabled)return;
+  if(await run({action:add,text},save,'저장했어요'))field.value='';
+ };
+ function editRecord(row,card,body,controls){
+  const f=make('form'),input=make('textarea'),apply=submitButton('Save'),actions=make('div','board-actions');
+  input.value=row.text;input.rows=3;input.required=true;input.maxLength=max;input.setAttribute('aria-label',title);
+  actions.append(apply,button('Cancel','secondary',()=>{f.remove();body.hidden=controls.hidden=false}));
+  f.append(input,actions);body.hidden=controls.hidden=true;card.append(f);input.focus();
+  f.onsubmit=e=>{e.preventDefault();const text=input.value.trim();if(valid()&&text&&!apply.disabled)void run({action:edit,id:row.id,text},apply,'저장했어요')};
+ }
+ function paint(source){
+  const rows=source.items.filter(x=>x.kind===kind&&x.owner===owner).sort((a,b)=>b.created-a.created);
+  count.textContent=rows.length?String(rows.length):'';list.replaceChildren();
+  for(const row of rows){
+   const card=make('div','learning-goal-entry'),head=make('div','goal-stamp'),body=make('p','goal-text',row.text),controls=make('div','board-actions');
+   if(edit)controls.append(button('수정','secondary',()=>editRecord(row,card,body,controls)));
+   const del=button('삭제','danger',()=>{if(valid()&&!del.disabled&&confirm(question))void run({action:remove,id:row.id},del,'삭제했어요')});
+   controls.append(del);
+   head.append(make('span','tiny',lessonTimestamp(row.created)+(row.updated?' · Edited '+lessonTimestamp(row.updated):'')),controls);
+   card.append(head,body);list.append(card);
   }
- }catch(e){if(valid())el.textContent=e.message}
+ }
+ paint(data);return root;
 }
-const studentLevelDialog=managementDialog('studentLevelDialog','Assign level · 레벨 평가');
-let levelOwner=null,levelEpoch=0;
-async function openStudentLevel(owner){if(!admin||student)return;levelOwner=owner;if(!studentLevelDialog.open)studentLevelDialog.showModal();await refreshStudentLevel();}
-async function refreshStudentLevel(){const owner=levelOwner,epoch=++levelEpoch,el=$('#studentLevelDialogBody');if(!admin||student||!owner||!studentLevelDialog.open)return;el.textContent='Loading…';try{const d=await workspace();if(!admin||student||owner!==levelOwner||epoch!==levelEpoch||!studentLevelDialog.open)return;const person=rosterStudent(d,owner);if(!person)throw Error('Student not found.');$('#studentLevelDialogTitle').textContent=teacherStudentName(person,d.students)+' · Level assessment';const current=currentStudentLevel(d,owner);el.replaceChildren(make('p','tiny','Private · 학생에게 공개되지 않는 내부 회화 평가입니다.'),make('p','tiny','CEFR A1–C2 기준을 참고하며 A0는 자체 입문 단계입니다.'));const summary=make('div','level-summary');summary.append(make('span','tiny','Current level'),levelChip(current),make('span','',levelName(current)));el.append(summary);const form=make('form'),label=make('label','','Level'),sel=make('select');sel.setAttribute('aria-label','Assign level');for(const [l,n] of LEVELS){const opt=make('option','',l==='unassessed'?n:l+' – '+n);opt.value=l;sel.append(opt)}sel.value=current;label.append(sel);const nl=make('label','','Assessment notes (optional)'),ta=make('textarea');ta.rows=3;ta.maxLength=4000;ta.spellcheck=true;ta.placeholder='Reason for this assessment / observations';nl.append(ta);const save=submitButton('Save assessment');const msg=make('p','message');form.append(label,nl,save,msg);el.append(form,make('h3','','Level history'));form.onsubmit=async e=>{e.preventDefault();if(!admin||student||owner!==levelOwner)return;save.disabled=true;try{await extraAction({action:'student_level_set',owner,level:sel.value,text:ta.value});await loadExtras();if(levelOwner===owner&&studentLevelDialog.open)await refreshStudentLevel()}catch(err){msg.textContent=err.message;save.disabled=false}};const rows=studentLevelHistory(d,owner);if(!rows.length)el.append(make('p','tiny','No assessments recorded yet.'));for(const r of rows){const card=make('div','learning-goal-entry'),transition=make('div','level-history-transition');transition.append(levelChip(r.previous_level||'unassessed'),make('span','','→'),levelChip(r.level),make('span','tiny',levelName(r.level)));card.append(make('p','tiny',lessonTimestamp(r.created)),transition);if(r.text)card.append(make('div','extra-text',r.text));el.append(card)}}catch(e){if(admin&&levelOwner===owner&&epoch===levelEpoch)el.textContent=e.message}}
-studentLevelDialog.addEventListener('close',()=>{levelOwner=null;levelEpoch++;$('#studentLevelDialogBody').replaceChildren()});
-$('#teacherLogout').addEventListener('click',()=>{if(studentLevelDialog.open)studentLevelDialog.close();levelOwner=null;levelEpoch++;$('#studentLevelDialogBody').replaceChildren();$('#adminStudentList').replaceChildren();$('#adminStudentDetails').replaceChildren()});
-const profileNotesDialog=managementDialog('profileNotesDialog','Private notes · 학생 비공개 메모');
-addNoteFullscreen(profileNotesDialog);
-let profileNoteOwner=null,profileNoteEpoch=0;
-async function openProfileNotes(owner){if(!admin)return;profileNoteOwner=owner;if(!profileNotesDialog.open)profileNotesDialog.showModal();await refreshProfileNotes()}
-async function refreshProfileNotes(){const owner=profileNoteOwner,epoch=++profileNoteEpoch,el=$('#profileNotesDialogBody');if(!admin||!owner||!profileNotesDialog.open)return;el.textContent='Loading…';try{const d=await workspace();if(!admin||profileNoteOwner!==owner||epoch!==profileNoteEpoch||!profileNotesDialog.open)return;const person=rosterStudent(d,owner);if(!person)throw Error('Student not found.');$('#profileNotesDialogTitle').textContent=teacherStudentName(person,d.students)+' · Private notes';const form=make('form'),field=make('textarea'),save=submitButton('Save private note'),status=make('p','message');field.rows=8;field.maxLength=8000;field.required=true;field.setAttribute('aria-label','Private student note');status.setAttribute('role','status');form.append(field,save,status);form.onsubmit=async e=>{e.preventDefault();if(!admin||student||profileNoteOwner!==owner||epoch!==profileNoteEpoch||!profileNotesDialog.open||!field.value.trim())return;save.disabled=true;try{await extraAction({action:'profile_note_add',owner,text:field.value.trim()});if(admin&&profileNoteOwner===owner&&epoch===profileNoteEpoch&&profileNotesDialog.open)await refreshProfileNotes()}catch(err){status.textContent=err.message}finally{save.disabled=false}};el.replaceChildren(form,make('h3','','Private note history · 비공개 메모 기록'));const goals=d.items.filter(x=>x.kind==='teacher_profile_note'&&x.owner===owner).sort((a,b)=>b.created-a.created);if(!goals.length)el.append(make('p','tiny','No private notes recorded yet.'));for(const g of goals){const card=make('div','learning-goal-entry'),head=make('div','goal-stamp');head.append(make('span','tiny',lessonTimestamp(g.created)),button('Delete · 삭제','danger',async()=>{if(!admin||profileNoteOwner!==owner||!confirm('이 비공개 메모를 삭제할까요?'))return;try{await extraAction({action:'profile_note_delete',owner,id:g.id});await refreshProfileNotes()}catch(e){alert(e.message)}}));card.append(head,make('p','goal-text',g.text));el.append(card)}}catch(e){if(epoch===profileNoteEpoch&&profileNotesDialog.open)el.textContent=e.message}}
-for(const [d,clear] of [[overviewDialog,()=>{overviewOwner=null;overviewEpoch++}],[goalsDialog,()=>{goalOwner=null;goalEpoch++}],[profileNotesDialog,()=>{profileNoteOwner=null;profileNoteEpoch++}],[memoDialog,()=>{}]])d.addEventListener('close',()=>{clear();d.querySelector('[id$="Body"]').replaceChildren()});
 // Clear all private DOM and cached teacher data when leaving the teacher account.
-$('#teacherLogout').addEventListener('click',()=>{clearNoteStudentContexts();for(const d of [memoDialog,goalsDialog,overviewDialog,profileNotesDialog]){if(d.open)d.close();d.querySelector('[id$="Body"]').replaceChildren()}for(const id of ['noteForm']){const f=$('#'+id);f.elements.teacher_private.value='';f.dataset.privateOwner='';f.dataset.privateBooking='';f.dataset.privateSaved='';f.querySelector('[data-private-status]').textContent=''}extraData=null;});
+$('#teacherLogout').addEventListener('click',()=>{clearNoteStudentContexts();$('#adminStudentList').replaceChildren();$('#adminStudentDetails').replaceChildren();for(const id of ['noteForm','inlineNoteForm'])clearPrivateNote($('#'+id));extraData=null;});
 
 // Native browser spelling suggestions for lesson editors, boards, comments, reviews and notes.
 // No external proofreading API or transmission of private notes is introduced by this code.

@@ -24,7 +24,7 @@ function notifyTeacherAttentionChanged(){
  if(qaIdentity()==='teacher')window.dispatchEvent(new CustomEvent('studio-attention-changed'));
 }
 
-// One display vocabulary for the journal, archive, and the approved My Learning
+// One display vocabulary for the journal, archive, and the approved 나의 학습
 // shortcut. These are UI labels only; route IDs, saved source kinds, and data
 // contracts must never depend on their wording.
 const studioJournalLabels=Object.freeze({
@@ -90,6 +90,9 @@ const studioTaskAddLabel='+ To-do List';
 // Use the same paths for menu labels and compact actions. Shadowing keeps
 // the existing shared playback glyph and its separate selected-range outline.
 const notebookShapes=Object.freeze({
+ note:
+  `<path d="M5.2 2.6h9.6l4.4 4.4v14.4H5.2Z" fill="var(--notebook-tint)"/>
+   <path d="M14.6 2.8v4.4H19M8.2 11h8M8.2 14.4h8M8.2 17.8h5" fill="none"/>`,
  vocab:
   `<rect x="5.1" y="3.5" width="17.35" height="13.5" rx="2.3" fill="var(--notebook-tint)"/>
    <rect x="1.55" y="7.15" width="17.35" height="13.5" rx="2.3" fill="white"/>
@@ -136,11 +139,40 @@ function notebookAction(control,kind,label,dialog=false){
  control.replaceChildren(notebookGlyph(kind));
  return control;
 }
+// Short visible names for the selection toolbars. The full name stays the accessible one.
+const notebookCaptions=Object.freeze({vocab:'단어장',mistake:'오답',dictionary:'사전',scrap:'스크랩',shadowing:'쉐도잉'});
+function notebookCaption(control,kind){
+ const caption=make('span','notebook-caption',notebookCaptions[kind]);
+ caption.setAttribute('aria-hidden','true');control.append(caption);
+ return control;
+}
 function notebookDialogButton(kind,onClick){
  const label={vocab:'단어장에 추가',mistake:'오답노트에 추가',dictionary:'사전',scrap:'스크랩에 추가'}[kind];
- return notebookAction(button('','secondary',onClick),kind,label,true);
+ return notebookAction(button('','secondary',onClick),kind,label,kind!=='dictionary');
 }
 
+// A form that opens where it was asked for, instead of over the page. It stays a
+// <dialog>, so its owner keeps the same open, close and cancel handling.
+const inlineFormHomes=new WeakMap();
+function openInlineForm(dialog,anchor,{before=false}={}){
+ if(!inlineFormHomes.has(dialog)){
+  inlineFormHomes.set(dialog,dialog.parentElement);dialog.classList.add('studio-inline-form');
+  dialog.addEventListener('keydown',e=>{
+   if(e.key!=='Escape'||e.isComposing)return;
+   e.preventDefault();e.stopPropagation();
+   if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
+  });
+ }
+ if(before)anchor.before(dialog);else anchor.after(dialog);
+ dialog.show();dialog.scrollIntoView({block:'nearest'});
+}
+// Call before repainting a list that may hold the form.
+function parkInlineForm(dialog){
+ const home=inlineFormHomes.get(dialog);
+ if(!home||dialog.parentElement===home)return;
+ if(dialog.open)dialog.close();home.append(dialog);
+}
+function topModalDialog(){return [...document.querySelectorAll('dialog[open]')].filter(d=>d.matches(':modal')).at(-1)}
 // Shared icon-only overflow action for buttons and native disclosure summaries.
 // The same graphic rotates on compact screens; keep the control's original
 // event handlers and a readable accessible name even when there is no text.

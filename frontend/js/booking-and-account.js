@@ -17,7 +17,7 @@ const {prices,bundlePrices,grantExpiryWeeks,bundleExpiryWeeks,trialPrice}=JSON.p
 const $=s=>document.querySelector(s), fmt=n=>'₩'+Number(n).toLocaleString('en-US'), local=location.protocol==='file:';let config={demo:true,checkoutEnabled:false},duration=50,selected='',start='',month,year,admin=false,student=null,registerMode=false,requestNo=0, busy=false,passOrders=[],editing=null,bundleBusy=false;
 const previewStore=(()=>{try{const s=window.localStorage;s.setItem('__studio_probe','1');s.removeItem('__studio_probe');return s}catch{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}}})();
 const bookingPrettyDayFormatter=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric'});
-const dateKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`, today=()=>seoulDayKey(), mins=s=>{let [h,m]=s.split(':').map(Number);return h*60+m}, hm=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`, hours=d=>studioSchedule.overrides[d]?.hours||studioSchedule.weekly[(new Date(d+'T12:00:00').getDay()+6)%7], pretty=d=>{const date=new Date(d+'T12:00:00');return Number.isNaN(date.getTime())?'Invalid Date':bookingPrettyDayFormatter.format(date)}, labelTime=t=>{let [h,m]=t.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`};
+const dateKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`, today=()=>seoulDayKey(), mins=s=>{let [h,m]=s.split(':').map(Number);return h*60+m}, hm=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`, openRanges=d=>studioSchedule.days[d]?.ranges||studioSchedule.weekly[(new Date(d+'T12:00:00').getDay()+6)%7], pretty=d=>{const date=new Date(d+'T12:00:00');return Number.isNaN(date.getTime())?'Invalid Date':bookingPrettyDayFormatter.format(date)}, labelTime=t=>{let [h,m]=t.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`};
 function legacyBookingEventFields(r){return {action:r.status==='cancelled'?'legacy_cancelled':r.status==='no_show'?'legacy_no_show':'legacy_booked',actor:'legacy',created:Number(r.created)||0,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration}}
 function load(){try{return JSON.parse(previewStore.getItem('karen-bookings-v1')||'[]')}catch{return []}}function save(a){const old=load();let events=readLocalBookingEvents();for(const r of old){if(r.student_id&&['paid','demo','cancelled','no_show'].includes(r.status)&&!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,student_id:r.student_id,...legacyBookingEventFields(r)})}for(const r of a){if(!r.student_id||!['paid','demo','cancelled','no_show'].includes(r.status))continue;const before=old.find(x=>x.id===r.id);let action=!before?(['paid','demo'].includes(r.status)?'booked':r.status):before.status!==r.status&&['cancelled','no_show'].includes(r.status)?r.status:before.date!==r.date||before.start!==r.start?'rescheduled':null;if(action)events.push({id:String(Date.now())+Math.random(),booking_id:r.id,student_id:r.student_id,action,actor:admin?'admin':'student',created:Date.now()/1000,old_date:before?.date,old_start:before?.start,old_end:before?.end,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}previewStore.setItem('blissful-booking-events-v2',JSON.stringify(events));previewStore.setItem('karen-bookings-v1',JSON.stringify(a))}
 function readLocalBookingEvents(){try{return JSON.parse(previewStore.getItem('blissful-booking-events-v2')||'[]')}catch{return []}}
@@ -92,7 +92,7 @@ function bookingEventMonth(e){const t=Number(e.created);return e.actor!=='legacy
 function renderStudentBookingEvents(){const month=$('#bookingHistoryMonth').value,status=$('#bookingHistoryStatus').value;let rows=bookingHistoryItems.filter(e=>(month==='recent'||bookingEventMonth(e)===month)&&(status==='all'||String(e.action).replace(/^legacy_/,'')===status));if(month==='recent'&&status==='all')rows=rows.slice(0,5);displayBookingEvents($('#bookingEventList'),$('#bookingEventPager'),rows)}
 function setStudentBookingEvents(owner,rows){const month=$('#bookingHistoryMonth'),status=$('#bookingHistoryStatus'),prior=bookingHistoryOwner===owner?month.value:'recent';if(bookingHistoryOwner!==owner)status.value='all';bookingHistoryOwner=owner;bookingHistoryItems=rows;const keys=[...new Set(rows.map(bookingEventMonth).filter(k=>/^\d{4}-\d{2}$/.test(k)))].sort().reverse();month.replaceChildren(new Option('최신 5개','recent'));for(const k of keys)month.add(new Option(studioMonthLabel(k),k));month.value=keys.includes(prior)?prior:'recent';renderStudentBookingEvents()}
 $('#bookingHistoryMonth').onchange=$('#bookingHistoryStatus').onchange=renderStudentBookingEvents;
-function available(d,len,rows,lead=5){let [a,b]=hours(d),out=[];for(let t=a;t+len<=b;t+=30){if((studioSchedule.blockedTimes[d]||[]).some(([lo,hi])=>lo<t+len&&hi>t))continue;if(seoulLessonMillis(d,hm(t))<Date.now()+lead*3600000)continue;if(!rows.some(r=>r.date===d&&occupiesCalendarSlot(r)&&mins(r.start)<t+len&&mins(r.end)>t))out.push(hm(t))}return out}
+function available(d,len,rows,lead=5){const out=[];for(const [a,b] of openRanges(d))for(let t=a;t+len<=b;t+=30){if(seoulLessonMillis(d,hm(t))<Date.now()+lead*3600000)continue;if(!rows.some(r=>r.date===d&&occupiesCalendarSlot(r)&&mins(r.start)<t+len&&mins(r.end)>t))out.push(hm(t))}return out}
 function openBusinessAdminLogin(){if(admin||config.review||publicPage?.review)return;if(globalThis.studioStudentPreview)return;if(!local){location.assign('/admin-login');return;}adminLoginIntent=true;$('#login').classList.remove('hidden');$('#dashboard').classList.add('hidden');$('#loginError').textContent='';view('teacher')}
 function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=button('Blissful Studio','business-name-admin',openBusinessAdminLogin);trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
 function acctRow(title,subtitle,amount){const row=make('div','acct-row'),left=make('div');left.append(make('p','acct-row-title',title));if(subtitle)left.append(make('p','tiny',subtitle));row.append(left,make('span','acct-row-amount',amount));return row}
@@ -117,11 +117,49 @@ const loadStudioScript = (() => {
  }
  return load;
 })();
-async function ensureStudioScripts(identity,publicFeed=false){
+async function ensureStudioScripts(identity,publicFeed=false,study=true){
   const core = document.getElementById('studioCore');
   if (!core || !(publicFeed || identity?.student || identity?.teacher)) return;
   if (identity?.teacher && typeof loadAccounting !== 'function') await loadStudioScript(core.dataset.accounting);
-  if (!window.studentJournal) await loadStudioScript(core.dataset.study);
+  if (study && !window.studentJournal) await loadStudioScript(core.dataset.study);
+}
+// These landing pages work without the Reader and journal. Show them first, then load
+// that code. A press made in between starts the load at once and runs when it is ready.
+const studioLightViews=new Set(['account','student','teacher']);
+function opensLightView(){
+ if(initialPublicPage||window.studioMockExam||location.hash)return false;
+ // A mock test saved before signing up opens its result first (takeClaimedMockResult).
+ try{if(localStorage.getItem('studio-mock-claim'))return false}catch{}
+ const query=new URLSearchParams(location.search),page=viewForRoute(query.get('page'));
+ // A signed-in member without a specific page opens the learning overview, which needs the study code.
+ const first=student&&(!page||page==='loginPage'||page==='signupPage')?studentHomeView():page;
+ return [...query.keys()].every(key=>key==='page')&&(!first||studioLightViews.has(first));
+}
+function loadStudyAfterFirstView(){
+ if(!document.getElementById('studioCore')||window.studentJournal||!(student||admin))return;
+ const identity={student,teacher:admin};let running=null,queued=null,failed=false,moved=false;
+ const move=()=>{moved=true};window.addEventListener('popstate',move);
+ const load=()=>running??=ensureStudioScripts(identity).then(()=>{
+  document.removeEventListener('click',hold,true);
+  if(failed)sessionStatus('');
+  if(!(student||admin))return;
+  syncNav();
+  // Back or Forward may have opened a page that needed this code.
+  window.removeEventListener('popstate',move);
+  if(moved&&!studioLightViews.has(currentStudioView))view(currentStudioView,true);
+ }).catch(error=>{running=null;throw error});
+ function hold(event){
+  // Plain links, fields and the reload button do not depend on this code.
+  const target=event.target.closest?.('button,summary,[role=button]');
+  if(!event.isTrusted||!target||target.closest('#studioSessionStatus'))return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const first=!queued;queued=target;
+  if(first)load().then(()=>{const next=queued;queued=null;if(next.isConnected)next.click()},
+   error=>{queued=null;failed=true;sessionStatus(error.message,true)});
+ }
+ document.addEventListener('click',hold,true);
+ const start=()=>{const run=()=>load().catch(()=>{});window.requestIdleCallback?requestIdleCallback(run,{timeout:1000}):setTimeout(run,200)};
+ if(document.readyState==='complete')start();else window.addEventListener('load',start,{once:true});
 }
 // Only an authorized student's selected mock-test screen needs the speaking bundle.
 let speakingLoadPending=null;
@@ -155,9 +193,26 @@ document.getElementById('sevenBeatitudesNav')?.addEventListener('click',()=>view
 async function api(path,data,method,options={}){if(publicPage){if(data||(method&&method!=='GET'))throw Error('로그인 후 이용해 주세요.');if(path==='board'||path==='daily-beatitudes')return {posts:publicPage.rows};throw Error('로그인 후 이용해 주세요.');}
 return studioJsonRequest(path,data,method,{sessionCheck:true,bookingMessage:true,...options});
 }
-// A single JSON transport; access policy and binary responses remain in their callers.
+// Panels opening together ask for the same list. Share only a read that is still in
+// flight, and never across a write, so nothing is served from a stale copy.
 async function studioJsonRequest(path,data,method,options={}){
-if(window.studioStudentPreview)return window.studioPreviewRequest(path,data,method);
+ if(window.studioStudentPreview)return window.studioPreviewRequest(path,data,method);
+ // The public exam link has no account pages. The server also rejects these requests.
+ if(window.studioMockExam&&!/^studio\/(speaking-|opic-survey|(?:tts|pronunciation)$)|^mock\/claim$/.test(path))throw Error('모의고사 링크에서는 이용할 수 없는 기능이에요.');
+ if((method||(data?'POST':'GET')).toUpperCase()!=='GET'){
+  studioSharedReads.clear();
+  try{return await studioJsonFetch(path,data,method,options)}finally{studioSharedReads.clear()}
+ }
+ if(options.signal||path!=='studio/workspace'&&!path.startsWith('slots?'))return studioJsonFetch(path,data,method,options);
+ const running=studioSharedReads.get(path);
+ if(running)return structuredClone(await running);
+ const read=studioJsonFetch(path,data,method,options);
+ studioSharedReads.set(path,read);
+ try{return await read}finally{if(studioSharedReads.get(path)===read)studioSharedReads.delete(path)}
+}
+const studioSharedReads=new Map();
+// A single JSON transport; access policy and binary responses remain in their callers.
+async function studioJsonFetch(path,data,method,options={}){
 const verb=method||(data?'POST':'GET'),isRead=verb.toUpperCase()==='GET',startup=isRead&&['config','student/me'].includes(path);
 const attempts=startup?2:1,external=options.signal;
 for(let attempt=0;attempt<attempts;attempt++){
@@ -165,7 +220,7 @@ for(let attempt=0;attempt<attempts;attempt++){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),startup?5000:isRead?60000:120000);
  const cancel=()=>controller.abort();external?.addEventListener('abort',cancel,{once:true});
  try{
-  let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1'},signal:controller.signal,credentials:'same-origin',...(options.keepalive?{keepalive:true}:{}),...(options.noStore||isRead&&['config','policies','student/me','student/passes'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
+  let res=await fetch('/api/'+path,{method:verb,headers:{'Content-Type':'application/json','X-Booking-Request':'1',...options.headers},signal:controller.signal,credentials:'same-origin',...(options.keepalive?{keepalive:true}:{}),...(options.noStore||isRead&&['config','policies','student/me','student/passes'].includes(path)?{cache:'no-store'}:{}),...(data?{body:JSON.stringify(data)}:{})});
   if(startup&&attempt+1<attempts&&[408,500,502,503,504].includes(res.status)){await new Promise(resolve=>setTimeout(resolve,700));continue}
   let obj;try{obj=await res.json()}catch(e){if(controller.signal.aborted)throw e;let err=Error('서버 응답을 읽을 수 없습니다 (HTTP '+res.status+'). '+(isRead?'잠시 후 다시 시도해 주세요.':'다시 요청하기 전에 처리 내역을 확인해 주세요.'));err.httpStatus=res.status;throw err}
   if(!res.ok){let err=Error(obj?.error||options.failureMessage||'요청을 처리하지 못했습니다.');err.response=obj;err.httpStatus=res.status;if(options.sessionCheck&&student&&![ 'student/me','student/login','student/register','student/logout'].includes(path)&&[401,403].includes(res.status))checkStudentSession();throw err}return obj
@@ -235,7 +290,7 @@ async function persistMemberNotificationPreferences(owner,x){
  else{const result=await api('student/notification-preferences',x);if(student?.id!==owner)return false;Object.assign(student,result.preferences)}
  return student?.id===owner;
 }
-async function saveSlotWatch(remove=false){if(!slotWatchAllowed()||slotWatchSaving||(!remove&&(!slotWatchMode||!slotWatchChoice||!($('#slotWatchEmail').checked||$('#slotWatchPush').checked||$('#slotWatchWeb').checked))))return;const owner=student.id,choice=slotWatchChoice,x={scope:'slot',slot_notice_email:!remove&&$('#slotWatchEmail').checked,slot_notice_push:!remove&&$('#slotWatchPush').checked,slot_notice_web:!remove&&$('#slotWatchWeb').checked,watch_date:remove?'':choice.date,watch_start:remove?'':choice.start,watch_duration:remove?'':String(choice.duration)};slotWatchSaving=true;syncSlotWatch();setStudioNotice($('#slotWatchStatus'));try{if(!await persistMemberNotificationPreferences(owner,x))return;if(student?.id!==owner)return;slotWatchMode=false;slotWatchChoice=null;setStudioNotice($('#slotWatchStatus'),remove?'빈자리 알림을 취소했습니다.':'빈자리 알림을 저장했습니다. 자동 예약되지는 않습니다.'+(x.slot_notice_push&&!local?' My Profile에서 이 기기의 휴대폰 알림 연결을 확인해 주세요.':''),'success');renderSlots();summary()}catch(e){if(student?.id===owner)setStudioNotice($('#slotWatchStatus'),e.message,'error')}finally{slotWatchSaving=false;syncSlotWatch()}}
+async function saveSlotWatch(remove=false){if(!slotWatchAllowed()||slotWatchSaving||(!remove&&(!slotWatchMode||!slotWatchChoice||!($('#slotWatchEmail').checked||$('#slotWatchPush').checked||$('#slotWatchWeb').checked))))return;const owner=student.id,choice=slotWatchChoice,x={scope:'slot',slot_notice_email:!remove&&$('#slotWatchEmail').checked,slot_notice_push:!remove&&$('#slotWatchPush').checked,slot_notice_web:!remove&&$('#slotWatchWeb').checked,watch_date:remove?'':choice.date,watch_start:remove?'':choice.start,watch_duration:remove?'':String(choice.duration)};slotWatchSaving=true;syncSlotWatch();setStudioNotice($('#slotWatchStatus'));try{if(!await persistMemberNotificationPreferences(owner,x))return;if(student?.id!==owner)return;slotWatchMode=false;slotWatchChoice=null;setStudioNotice($('#slotWatchStatus'),remove?'빈자리 알림을 취소했습니다.':'빈자리 알림을 저장했습니다. 자동 예약되지는 않습니다.'+(x.slot_notice_push&&!local?' 내 정보에서 이 기기의 휴대폰 알림 연결을 확인해 주세요.':''),'success');renderSlots();summary()}catch(e){if(student?.id===owner)setStudioNotice($('#slotWatchStatus'),e.message,'error')}finally{slotWatchSaving=false;syncSlotWatch()}}
 $('#slotWatchSave').onclick=()=>saveSlotWatch();$('#slotWatchRemove').onclick=()=>saveSlotWatch(true);
 async function renderSlots(){
   syncSlotWatch();
@@ -249,8 +304,8 @@ async function renderSlots(){
     let list=local?available(d,len,load().filter(r=>r.id!==editing?.id)):(await api('slots?date='+d+'&duration='+len+(editing?'&reschedule='+encodeURIComponent(editing.id):''))).slots;
     if(seq!==requestNo)return;
     if(slotWatchMode&&slotWatchAllowed()){
-      const [lo,hi]=hours(d),open=new Set(list);let blocked=0;
-      const candidates=[];for(let m=lo;m+len<=hi;m+=30){const t=hm(m);if(seoulLessonMillis(d,t)<Date.now()+5*3600000)continue;candidates.push(t)}
+      const open=new Set(list);let blocked=0;
+      const candidates=[];for(const [lo,hi] of openRanges(d))for(let m=lo;m+len<=hi;m+=30){const t=hm(m);if(seoulLessonMillis(d,t)<Date.now()+5*3600000)continue;candidates.push(t)}
       if(slotWatchChoice&&(open.has(slotWatchChoice.start)||!candidates.includes(slotWatchChoice.start)))slotWatchChoice=null;
       for(const t of candidates){const free=open.has(t);if(!free)blocked++;const b=button(labelTime(t),'slot '+(free?'watch-open':'watch-busy')+(!free&&slotWatchChoice?.start===t?' watch-selected':''),()=>{if(free)return;slotWatchChoice={date:d,start:t,duration:len};for(const child of el.children){const active=child.dataset.time===t;child.classList.toggle('watch-selected',active);child.setAttribute('aria-pressed',String(active))}syncSlotWatch()});
         if(free)b.append(make('span','slot-availability',' 예약 가능'));
@@ -346,7 +401,7 @@ function showNextPaymentApproval(){
  const dismiss=()=>{if(paymentNoticeActive!==surface)return;clearTimeout(paymentNoticeTimer);if(surface.open)surface.close();surface.remove();paymentNoticeActive=null;showNextPaymentApproval()};
  const close=button('닫기','secondary',dismiss);close.setAttribute('aria-label','결제 완료 알림 닫기');surface.append(close);
  paymentNoticeActive=surface;
- const topDialog=[...document.querySelectorAll('dialog[open]')].at(-1);
+ const topDialog=[...document.querySelectorAll('dialog:modal')].at(-1);
  if(topDialog||currentStudioView==='orderReceived')surface.classList.add('studio-payment-inline');
  const host=topDialog||document.querySelector('main.wrap')||document.body;
  host.prepend(surface);
@@ -414,7 +469,7 @@ function ensureWeeklyAvailability(plan){const key=weeklyKey();if(!key){weeklyAva
 function weeklyMax(){let plan=weeklyPlan();if(!plan.length){if(!weeklyKey())weeklyAvailability={key:'',state:'idle',days:{}};return 0;}ensureWeeklyAvailability(plan);let max=0;for(let x of plan){if(x.status!=='eligible'||(weeklyAvailability.state==='ready'&&!weeklyAvailability.days[x.d]))break; if(weeklyAvailability.state!=='ready'&&max>=1)break;max++}return max}
 function syncWeekly(){let box=$('#weeklyBooking'),check=$('#weeklyRepeat'),sel=$('#weeklyCount'),plan=weeklyPlan(),max=weeklyMax(),prev=Number(sel.value)||2;box.classList.toggle('hidden',!!editing);if(editing||max<2)check.checked=false;check.disabled=!!editing||max<2||busy;sel.replaceChildren();for(let i=2;i<=max;i++){let opt=make('option','',i+'회');opt.value=i;sel.append(opt)}if(max>=2)sel.value=String(Math.min(max,Math.max(2,prev)));sel.disabled=busy;let remaining=Math.floor(balance(duration));const hint=$('#weeklyLimitHint');hint.textContent=!student||editing?'':remaining<2?'잔여 수강권 '+balance(duration)+'회 · 반복 예약은 2회 이상부터 가능합니다.':!selected||!start?'날짜와 시간을 먼저 선택해 주세요.':weeklyAvailability.state==='loading'?'반복 예약 가능 날짜 확인 중…':weeklyAvailability.state==='error'?'반복 예약 가능 날짜를 확인하지 못했습니다. 날짜를 다시 선택해 주세요.':'잔여 수강권 '+balance(duration)+'회 · 최대 '+max+'회 예약 가능 (첫 수업 포함)';$('#weeklyOptions').classList.toggle('hidden',!check.checked);const list=$('#weeklyDates');list.replaceChildren();if(check.checked){plan.slice(0,weeklyCount()).forEach(x=>list.append(make('span','weekly-available',studentDateLabel(x.d)+' '+start+' · 예약 가능')))}let issues=$('#weeklyIssues');issues.replaceChildren();if(student&&!editing&&start&&selected&&remaining>=2)for(let x of plan){let reason=x.status==='eligible'?(weeklyAvailability.state==='ready'&&weeklyAvailability.days[x.d]===false?'예약 불가 (이미 예약되었거나 운영시간 제한)':''):x.status;if(reason)issues.append(make('p','tiny weekly-unavailable',x.d+' '+start+' · '+reason))}return weeklyCount()}
 $('#weeklyRepeat').onchange=summary;$('#weeklyCount').onchange=summary;
-function summary(){let valid=lessonDurations().includes(duration),need=!editing&&valid&&(start&&selected?!slotCredit(selected,start,duration):balance(duration)<1);$('#sumDuration').textContent=valid?duration+'분':'미선택';$('#sumDate').textContent=valid&&selected?studentDateLabel(selected):'미선택';$('#sumTime').textContent=valid&&start?start+' – '+hm(mins(start)+duration):'미선택';const repeats=syncWeekly();$('#sumPrice').textContent=valid?(editing?'추가 차감 없음':repeats+'회'):'—';$('#bookingBalance').textContent=editing?'기존 예약 · 추가 차감 없음':'';const pay=$('#pay');pay.type='submit';pay.classList.remove('buy-first');pay.onclick=null;pay.disabled=slotWatchMode||!student||!valid||busy||need||!start;const buy=$('#bookingBuyPass');buy.classList.toggle('hidden',!student||admin||!need||slotWatchMode);buy.onclick=async()=>{await openPassManager();if(student&&!admin&&!editing)purchasePassNotice()};const dateLabel=valid&&selected?studentDateLabel(selected):'';const timeLabel=valid&&start?start:'';pay.textContent=busy?'예약 처리 중…':editing?'예약 변경하기':repeats>1?'매주 '+repeats+'회 예약하기':'예약하기'}
+function summary(){let valid=lessonDurations().includes(duration),need=!editing&&valid&&(start&&selected?!slotCredit(selected,start,duration):balance(duration)<1);$('#sumDuration').textContent=valid?duration+'분':'미선택';$('#sumDate').textContent=valid&&selected?studentDateLabel(selected):'미선택';$('#sumTime').textContent=valid&&start?start+' – '+hm(mins(start)+duration):'미선택';const repeats=syncWeekly();$('#sumPrice').textContent=valid?(editing?'추가 차감 없음':repeats+'회'):'—';$('#bookingBalance').textContent=editing?'기존 예약 · 추가 차감 없음':'';const pay=$('#pay');pay.type='submit';pay.classList.remove('buy-first');pay.onclick=null;pay.disabled=slotWatchMode||!student||!valid||busy||need||!start;const buy=$('#bookingBuyPass');const buying=!!student&&!admin&&need&&!slotWatchMode;buy.classList.toggle('hidden',!buying);pay.classList.toggle('hidden',buying);buy.onclick=async()=>{await openPassManager();if(student&&!admin&&!editing)purchasePassNotice()};const dateLabel=valid&&selected?studentDateLabel(selected):'';const timeLabel=valid&&start?start:'';pay.textContent=busy?'예약 처리 중…':editing?'예약 변경하기':repeats>1?'매주 '+repeats+'회 예약하기':'예약하기'}
 let bookingSuccessOwner=null;
 function showBookingSuccess(payload,count,wasEdit){
  const dialog=$('#bookingSuccessDialog');
@@ -1074,14 +1129,23 @@ function renderBundleOptions(){
 }
 $('#bundleDuration').onchange=bundleTotal;$('#bundleQuantity').onchange=bundleTotal;
 let cartItem=null, activeWindow=null, requesting=false;
-const studioRoutes={account:'home',student:'booking',myLessons:'my-lessons',studentJournalPage:'my-journal',profile:'profile',passes:'passes',checkout:'order',orderReceived:'order-received',studentMaterialsPage:'materials',studentNotePage:'lesson-note',loginPage:'login',signupPage:'signup',teacher:'admin',dailyBeatitudes:'daily-beatitudes',sevenBeatitudes:'seven-days-beatitudes',neighborsPage:'neighbors',about:'about',reviews:'reviews',guestTrialPage:'trial',teacherNotesPage:'teacher-lesson-notes',teacherLibraryPage:'teacher-lesson-materials',adminAllNotesPage:'teacher-note',adminMaterialsPage:'teacher-material',teacherProfile:'teacher-profile',teacherMessagesPage:'teacher-messages',accountingPage:'accounting',teacherReaderPage:'reader',extras:'students'};
-const studentPrivateViews=new Set(['student','myLessons','profile','passes','checkout','orderReceived','studentMaterialsPage','studentNotePage','studentJournalPage','neighborsPage']);
+// Members start with learning. Trial guests and payment reviewers start with booking.
+function studentHomeView(){return student?.guest_trial||config.review?'student':'myLessons'}
+const studioRoutes={account:'home',student:'booking',myLessons:'my-lessons',studentJournalPage:'my-journal',profile:'profile',passes:'passes',checkout:'order',orderReceived:'order-received',studentMaterialsPage:'materials',studentNotePage:'lesson-note',studentHomeworkPage:'homework',loginPage:'login',signupPage:'signup',teacher:'admin',dailyBeatitudes:'daily-beatitudes',sevenBeatitudes:'seven-days-beatitudes',neighborsPage:'neighbors',about:'about',reviews:'reviews',guestTrialPage:'trial',teacherNotesPage:'teacher-lesson-notes',teacherLibraryPage:'teacher-lesson-materials',adminAllNotesPage:'teacher-note',adminMaterialsPage:'teacher-material',teacherProfile:'teacher-profile',teacherMessagesPage:'teacher-messages',accountingPage:'accounting',teacherReaderPage:'reader',extras:'students'};
+const studentPrivateViews=new Set(['student','myLessons','profile','passes','checkout','orderReceived','studentMaterialsPage','studentNotePage','studentHomeworkPage','studentJournalPage','neighborsPage']);
 const viewForRoute=route=>route==='cart'?'checkout':route==='board'?'sevenBeatitudes':Object.keys(studioRoutes).find(id=>studioRoutes[id]===route)||(route==='content-studio'?'dailyBeatitudes':null);
 let sessionReady=local||!!publicPage,sessionCheckBusy=false,pendingStudentView=null;
 function sessionStorageKey(name){return 'blissful.'+name+'.v1.'+(location.pathname.startsWith('/review')?'review':'studio')}
 function sessionWasSigned(){try{return sessionStorage.getItem(sessionStorageKey('signed'))==='1'}catch{return false}}
-function markSessionSigned(signed){try{if(signed)sessionStorage.setItem(sessionStorageKey('signed'),'1');else sessionStorage.removeItem(sessionStorageKey('signed'))}catch{}}
+function markSessionSigned(signed){if(window.studioMockExam)return;try{if(signed)sessionStorage.setItem(sessionStorageKey('signed'),'1');else sessionStorage.removeItem(sessionStorageKey('signed'))}catch{}}
 function sessionStatus(message,retry=false){let el=document.getElementById('studioSessionStatus');if(!el){el=make('div','notice');el.id='studioSessionStatus';el.setAttribute('role','status');$('main.wrap').prepend(el)}el.replaceChildren();el.hidden=!message;if(message){el.append(document.createTextNode(message));if(retry)el.append(button('다시 연결','secondary',()=>location.reload()))}}
+// A visitor chose to sign up from a mock exam result. The server moves the exam; this only opens it once.
+function takeClaimedMockResult(){
+ if(window.studioMockExam)return false;
+ let started=0;
+ try{started=Number(localStorage.getItem('studio-mock-claim'));localStorage.removeItem('studio-mock-claim')}catch{}
+ return window.studioOpenMockResult=started>Date.now()-7200000;
+}
 function clearStoredCart(){try{sessionStorage.removeItem(sessionStorageKey('cart'));sessionStorage.removeItem('blissful-policy-return')}catch{}}
 function saveStoredCart(){if(!student||!cartItem){clearStoredCart();return}try{sessionStorage.setItem(sessionStorageKey('cart'),JSON.stringify({owner:student.id,n:cartItem.n,q:cartItem.q,bankTest:!!cartItem.bankTest,at:Date.now()}))}catch{}}
 function trialNeedsPhone(){
@@ -1103,7 +1167,7 @@ function restoreCheckoutSelection(item){
 }
 function restoreStoredCart(){cartItem=null;try{const x=JSON.parse(sessionStorage.getItem(sessionStorageKey('cart'))||'null');if(!student||!x||x.owner!==student.id||!Number.isFinite(x.at)||Date.now()-x.at>86400000||x.at>Date.now()||!restoreCheckoutSelection(x)){clearStoredCart();return false}return true}catch{clearStoredCart();return false}}
 
-async function checkStudentSession(){if(local||publicPage||!student||sessionCheckBusy)return;const owner=student.id;sessionCheckBusy=true;try{const me=await api('student/me');if(student?.id!==owner)return;if(!me||!Object.hasOwn(me,'student'))throw Error('Invalid session response');if(me.student?.id===owner){sessionStatus('');return;}const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('page','login');if(studentPrivateViews.has(currentStudioView))u.searchParams.set('returnPage',studioRoutes[currentStudioView]);u.searchParams.set('expired','1');location.replace(u.href)}catch{sessionStatus('서버 연결이 일시적으로 원활하지 않습니다. 로그아웃된 것은 아닙니다. 다시 연결해 주세요.',true)}finally{sessionCheckBusy=false}}
+async function checkStudentSession(){if(window.studioMockExam||local||publicPage||!student||sessionCheckBusy)return;const owner=student.id;sessionCheckBusy=true;try{const me=await api('student/me');if(student?.id!==owner)return;if(!me||!Object.hasOwn(me,'student'))throw Error('Invalid session response');if(me.student?.id===owner){sessionStatus('');return;}const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('page','login');if(studentPrivateViews.has(currentStudioView))u.searchParams.set('returnPage',studioRoutes[currentStudioView]);u.searchParams.set('expired','1');location.replace(u.href)}catch{sessionStatus('서버 연결이 일시적으로 원활하지 않습니다. 로그아웃된 것은 아닙니다. 다시 연결해 주세요.',true)}finally{sessionCheckBusy=false}}
 
 let receivedBankOrder=null;
 function openReceivedOrder(order){

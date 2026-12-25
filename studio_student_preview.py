@@ -2,6 +2,7 @@ from pathlib import Path
 
 from flask import Response, jsonify, request
 
+from studio_time_blocks import embed_schedule
 from studio_http import private_response
 import studio_settings as settings
 import studio_site_content as site_content
@@ -13,7 +14,7 @@ from studio_student_preview_data import preview_options, selected_snapshot
 def sample_speaking_kit():
     """Reuse the public speaking widgets without cross-origin ES module requests in a sandbox."""
     static = Path(__file__).resolve().parent / 'static'
-    files = ('speaking-kit/insights.js', 'speaking-kit/ui.js',
+    files = ('speaking-kit/insights.js', 'speaking-kit/ui.js', 'speaking-kit/exam-report.js',
              'speaking-kit/bridge.js', 'speaking-review.js')
     # These four local modules only use named imports and single-line re-exports.
     body = '\n'.join(line.removeprefix('export ') for file in files
@@ -72,7 +73,7 @@ def register_routes(app):
             # The sample student shows the owner's saved lines, never learner data.
             with db() as c:
                 payload['encouragements'] = encouragements(c)
-        page=site_content.studio_page_with_business().replace('<script src="/analytics-client.js"></script>','',1)
+        page=embed_schedule(site_content.studio_page_with_business()).replace('<script src="/analytics-client.js"></script>','',1)
         # Inject before all page scripts so even early authentication code sees the mock identity.
         scripts = Path(__file__).resolve().parent / 'frontend' / 'js'
         modules = [] if snapshot is not None else [

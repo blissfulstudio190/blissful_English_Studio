@@ -5,6 +5,39 @@ function setStudioNotice(el,text='',state='info'){
  el.textContent=text;
 }
 
+// Brief confirmation for a finished action. Errors stay inline beside their form.
+let studioToastTimer=0;
+function studioToast(text,action=null){
+ let el=document.getElementById('studioToast');
+ if(!el){el=document.createElement('div');el.id='studioToast';el.setAttribute('role','status')}
+ const host=topModalDialog()||document.body;
+ if(el.parentElement!==host)host.append(el);
+ el.replaceChildren(text);if(action)el.append(action);
+ el.classList.add('show');
+ clearTimeout(studioToastTimer);studioToastTimer=setTimeout(()=>el.classList.remove('show'),action?studioUndoDelay:4000);
+}
+// Small saved items leave the list at once and can be put back from the toast.
+// The server delete runs only after that, so an interrupted page keeps the item.
+const studioUndoDelay=6000,studioPendingDeletes=new Map();
+function studioDeletePending(id){return studioPendingDeletes.has(id)}
+function studioUndoableDelete(id,{text='삭제했어요',paint,commit,failed}){
+ if(studioDeletePending(id))return;
+ for(const entry of studioPendingDeletes.values())void entry.finish();
+ let timer=0,started=false;
+ const entry={async finish(){
+  if(started)return;started=true;clearTimeout(timer);
+  try{await commit()}catch(error){failed(error)}
+  finally{studioPendingDeletes.delete(id);paint()}
+ }};
+ studioPendingDeletes.set(id,entry);timer=setTimeout(entry.finish,studioUndoDelay);paint();
+ const undo=document.createElement('button');undo.type='button';undo.textContent='되돌리기';
+ undo.onclick=()=>{
+  if(started)return;started=true;clearTimeout(timer);studioPendingDeletes.delete(id);paint();
+  document.getElementById('studioToast').classList.remove('show');
+ };
+ studioToast(text,undo);undo.focus({preventScroll:true});
+}
+
 // Shared error presentation; existing inline messages and request handling remain authoritative.
 (function(){
  const selector='[role="alert"],[aria-invalid="true"][data-error],.message,.comment-error,[role="status"],#error,#readerStatus';
@@ -42,10 +75,15 @@ function setStudioNotice(el,text='',state='info'){
   if(activeScope!==host||identity!==who){for(const rec of notices.values()){rec.entries.clear();render(rec)}activeScope=host;identity=who}
   for(const [h,rec] of notices){if(!h.isConnected){notices.delete(h);continue}for(const [source] of rec.entries)if(!eligible(source)||!source.textContent.trim()||!isError(source,source.textContent.trim()))rec.entries.delete(source);render(rec)}
   for(const el of host.querySelectorAll(selector)){
-   if(!eligible(el)||el.matches('input,select,textarea'))continue;
+   if(el.matches('input,select,textarea'))continue;
    if(host===document.body&&el.closest('dialog'))continue;
-   const msg=el.textContent.trim();if(!msg||msg.length>600||!isError(el,msg)){seen.delete(el);continue}
-   if(seen.get(el)===msg)continue;seen.set(el,msg);
+   // Visibility needs the page's layout. Ask only when the answer matters, not for
+   // every empty or informational message on every page change.
+   const msg=el.textContent.trim(),error=msg&&msg.length<=600&&isError(el,msg);
+   if(error?seen.get(el)===msg:!seen.has(el))continue;
+   if(!eligible(el))continue;
+   if(!error){seen.delete(el);continue}
+   seen.set(el,msg);
    const rec=panel(host);rec.entries.set(el,msg);render(rec);
   }
  }

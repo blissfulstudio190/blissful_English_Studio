@@ -418,3 +418,71 @@ a flaky single-run external-font/network score. Continue to measure field
 performance and signed-in routes after deployment; do not treat lab scores as
 a production guarantee. The previous full app remains available at
 `/?page=home` for regression checks and entry from the lightweight home.
+
+## Site-wide loading and response time (2026-12-25)
+
+- **Stylesheet.** `studio_assets.external_styles` joins the head's style blocks, in cascade order, into one fingerprinted `/studio-assets/styles-<sha256>.css`. It was 1.1 MB of inline CSS in every no-store member and teacher page. The server refuses to start on an unbalanced block, because a joined file cannot recover as separate style elements do. `load_studio_page` still returns the inline source for tests and review pages.
+- **Shipped files.** Images and music under `/static` are public for one day. Unversioned JS and CSS revalidate on each use. `index.html`, missing files and staging stay no-store. A replaced image can take up to a day to reach a returning browser; rename it if that matters.
+- **Lesson-note files.** The current client sends `X-Studio-Attachments: deferred`, and `studio/workspace` then returns only each file's name and `note_id`. `studio/note-attachment` returns the file under the same owner and teacher rule. Without the header the response is unchanged, so tabs opened before a deployment keep working.
+- **Indexes.** `studio_items_note_booking` and `studio_items_material_title` are additive and can be dropped. Queries must repeat the indexed `json_valid` expression to use them. First startup builds them once.
+- **Browser.** Page changes scroll once, before paint, instead of forcing a second style and layout pass. Simultaneous reads of the workspace or the same slots share one request, never across a write.
+
+Lab medians on synthetic data (60 members, 1,800 notes with 300 300-KB files, 600 700-KB materials), not production measurements. Browser: Chromium, 390 px, 4x CPU slowdown, 20 Mbps, 40 ms, median of three runs, external fonts unavailable; ranges are two separate measurements.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Member repeat load, transfer | 2.6 s, 1,580 KB | 1.6-2.1 s, 482 KB |
+| Teacher repeat load, transfer | 2.5 s, 1,642 KB | 1.7-2.4 s, 544 KB |
+| Teacher workspace response | 564 ms, 93 MB | 109 ms, 3 MB |
+| Navigation badge query | 236 ms | 7 ms |
+| Member notice poll | 13 ms | 4 ms |
+
+Next: style recalculation dominates what remains (about 1.1 MB of CSS, 418 `:has()` uses). Production CPU, memory, database size and field performance are unmeasured.
+
+### Fewer style and layout passes (2026-12-25)
+
+Style recalculation on this stylesheet costs about the same whether one or many elements changed, because `html` and `body` carry `:has()` rules. The gain comes from asking for layout less often:
+
+- Adaptive menus take their width from the resize observer, skip notices that change no input, and reuse a measurement taken with the same items and width, checking only that it still fits. Fonts, text size and window changes clear it.
+- The error summary checks a message's text before its visibility. The study dock checks ownership and hidden ancestors before geometry. A hidden Reader reads no width.
+- Page changes scroll only when the page has scrolled since the last one.
+- `#records`, the month grid and upcoming bookings use `content-visibility:auto`, so they are drawn when near the viewport. Full-page screenshots leave them blank. They clip at the edge, so `#records` keeps room for focus rings.
+- The Studio Workspace rail remembers only the teacher's own press, not a resize.
+- The guest script drops whole-line comments at build time.
+
+Lab results on the same synthetic data, 390 px, 4x CPU slowdown, 20 Mbps and 180 ms latency; not field data. Each figure is the median of three runs, and the range is two rounds, alternating with main at 87a92f3 ("before"). The machine's speed varies.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Member first load | 3.2-3.5 s | 2.4-3.0 s |
+| Member repeat load | 2.2-2.5 s | 1.6-2.4 s |
+| Teacher first load | 2.9-3.8 s | 2.7-2.8 s |
+| Teacher repeat load | 2.8-3.3 s | 1.8-2.2 s |
+| Member opens Reader | 654-790 ms | 242-364 ms |
+| Teacher opens Reader | 947-1,186 ms | 445-540 ms |
+| Teacher opens Students | 618-691 ms | 236-374 ms |
+| Teacher first opens the calendar | 512-533 ms | 492-612 ms |
+
+First content paints at about 1.1 s in both. The calendar holds more than 200 upcoming bookings here, which is what keeps it near 0.5 s. Median member menu click to paint fell from about 285 ms to 210 ms, and member pages scrolled at 57-60 fps. Menus showed the same destinations as before in 420 combinations of role, page and width.
+Production runs in Oregon, so each request from Korea also pays the ocean round trip.
+
+### First load, server threads and timing (2026-12-25)
+
+- **Study code after the first page.** Home, Booking and the teacher calendar open without the Reader and journal bundle. It is fetched early at low priority and runs once the page has loaded (`loadStudyAfterFirstView`). Until then a button press is held, starts the load at once and then runs. Other pages still wait for the bundle, and so does a mock-test result saved before signing up. A new landing page belongs in `studioLightViews` only if it works without that bundle.
+- **Header.** Menus ask for fonts after loading, and read their width again when the page's class changes instead of measuring once with the old width.
+- **Footer logo.** Signed-in pages use the 34 KB WebP that guests already had, not also the 114 KB PNG.
+- **Threads.** `studio_request_timing.widen_server` raises Waitress's default from 4 to 8 on Render. One AI answer can hold a thread for up to 28 seconds. `--threads` in the start command still wins.
+- **Timing logs.** Logger `studio.timing` writes `Slow API request` at 300 ms or more, `API timing` every 10 minutes while requests arrive (count, p50, p95, max and the three slowest endpoints), and `AI call` with the kind, model, seconds, output tokens and outcome. They hold no member, query, body or answer. Queue wait and network time are not included.
+
+Lab results against main at ec4bed05: same synthetic data, cold cache, HTTP/2, 20 Mbps, median of five loads. Not field data.
+
+| First load | Before | After |
+| --- | --- | --- |
+| Member, phone (4x slower CPU), 180 ms | 2.9 s | 1.9 s |
+| Teacher, phone (4x slower CPU), 180 ms | 3.0 s | 2.2 s |
+| Member, phone (4x slower CPU), 80 ms | 2.6 s | 2.0 s |
+| Teacher, phone (4x slower CPU), 80 ms | 2.7 s | 2.3 s |
+| Member, desktop, 180 ms | 1.1 s | 1.0 s |
+| Teacher, desktop, 180 ms | 1.2 s | 1.1 s |
+
+Single teacher phone loads ranged from 2.1 to 2.6 s. Teacher pages scrolled at 56-60 fps with the CPU slowed four times. Correction prompts already ask only for the text and short tips, so most AI time is the provider writing.

@@ -51,6 +51,19 @@ test('homework completion checks an accepted task and awards only once',()=>{
  assert.ok(hw.completed);assert.equal(hw.accepted,false);
 });
 
+test('sample dictionary marks saved words and keeps their details and folder',()=>{
+ const {request,action,state}=preview();
+ const lookup=text=>request('learning/dictionary',{text,sentence:'A quiet joy.',consent:true});
+ const entry=lookup('Joy'),{expression,meaning,pronunciation}=entry.senses[0];
+ assert.equal(entry.context_meaning,meaning);assert.equal(entry.saved.length,0);
+ action('vocab_add',{expression,meaning,pronunciation,folder:'Travel'});
+ assert.equal(state.notes[0].pronunciation,pronunciation);
+ assert.equal(lookup('joy').saved[0].meaning,meaning);
+ assert.equal(request('learning/dictionary').folders[0],'Travel');
+ assert.equal(lookup('감사').senses[0].expression,'gratitude');
+ assert.throws(()=>lookup('unknown'));
+});
+
 test('priority, deadlines, reopening, recurring journal and practice tasks update independently',()=>{
  const {state,request,task,overview}=preview();
  const [{id,expired}]=task('add',{text:'Read',deadline:state.dateAt(-1)});

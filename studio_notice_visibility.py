@@ -25,7 +25,8 @@ CONTENT_NOTIFICATION_TEXT={
     'review_available_notice':('수업 후기를 작성할 수 있어요','수강후기에서 완료한 수업의 후기를 남겨주세요.'),
     'review_gift_select_notice':('Coffee on us. · 음료 선택 가능','홈페이지 오른쪽 상단 알림함에서 승인일로부터 7일 이내에 음료를 선택해 주세요.'),
     'review_gift_notice':('컴포즈커피 기프티콘 발송이 완료됐어요','수강후기에서 지급 내역을 확인해 주세요.'),
-    'garden_growth_notice':('식물이 자랐어요!','Garden에서 확인해 보세요.'), 'material_notice':('새 수업 자료','받은 수업 자료에서 확인해 주세요.'), 'contact_reply_notice':('고객센터 답변','고객센터에서 확인해 주세요.'),'direct_message_notice':('새 개인 메시지가 도착했어요','로그인 후 개인 메시지에서 확인해 주세요.')}
+    'garden_growth_notice':('식물이 자랐어요!','Garden에서 확인해 보세요.'), 'material_notice':('새 수업 자료','받은 수업 자료에서 확인해 주세요.'), 'contact_reply_notice':('고객센터 답변','고객센터에서 확인해 주세요.'),'direct_message_notice':('새 개인 메시지가 도착했어요','로그인 후 개인 메시지에서 확인해 주세요.'),
+    'exam_comment_notice':('모의고사 리포트에 코멘트가 도착했어요','My Progress의 모의고사 결과에서 확인해 주세요.')}
 
 
 def queue_content_notification(c,kind,object_id,owner=None,exclude=None):
@@ -73,7 +74,15 @@ def visible_reply_post(c, reply, owner):
     return post if allowed else None
 
 
+def exam_comment_saved(c, attempt, owner):
+    # Deleting the comment or its exam also withdraws an undelivered notice.
+    table = c.execute("SELECT 1 FROM sqlite_master WHERE name='speaking_comments'").fetchone()
+    return bool(table and c.execute('SELECT 1 FROM speaking_comments WHERE owner=? AND attempt=?',
+                                    (owner, attempt)).fetchone())
+
+
 def account_notice_allowed(c, kind, obj, owner):
+    if kind=='exam_comment_notice': return exam_comment_saved(c, obj, owner)
     if kind=='garden_growth_notice': return bool(re.fullmatch(r'(?:0|[1-9][0-9]*)-(?:5|15|35|43|51|60|70|80|90|100)',obj) and c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone())
     if kind=='review_available_notice': return any(b['id']==obj for b,_ in lesson_reviews.available_review_bookings(c,owner,context.now(),True))
     if kind in ('review_gift_notice','review_gift_select_notice'):
