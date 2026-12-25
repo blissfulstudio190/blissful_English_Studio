@@ -27,7 +27,7 @@ def staging_access():
         return None
     if settings.REVIEW_MODE and request.method in ('GET','HEAD') and request.endpoint in search_pages.SEO_ENDPOINTS:
         return None
-    if settings.REVIEW_MODE and request.method in ('GET','HEAD') and request.path in ('/','/analytics-client.js','/analytics-frame','/static/top-banner.webp','/static/teacher-karen.webp','/static/blissful-icon-192.png','/review-policy/privacy','/review-policy/terms','/review-policy/refund','/policy/privacy','/policy/terms','/policy/refund'):
+    if settings.REVIEW_MODE and request.method in ('GET','HEAD') and request.path in ('/','/analytics-client.js','/analytics-frame','/static/top-banner.webp','/static/teacher-karen.webp','/static/fonts/gelasio.css','/static/fonts/gelasio.woff2','/static/fonts/gelasio-italic.woff2','/static/blissful-icon-192.png','/review-policy/privacy','/review-policy/terms','/review-policy/refund','/policy/privacy','/policy/terms','/policy/refund'):
         return None
     # Only the existing public landing alias and fixed branding assets are public.
     # Keep the real studio, private APIs, test checkout and service worker protected.

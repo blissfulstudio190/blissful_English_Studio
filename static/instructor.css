@@ -1,3 +1,4 @@
+@import url("/static/fonts/gelasio.css?v=1");
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:#f9f8f3;color:#253e37;font:17px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}

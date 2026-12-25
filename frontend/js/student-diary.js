@@ -246,7 +246,7 @@
   }
   const rows=richToolRows(bar);
   function tool(row,label,aria,fn){const btn=b(label,fn);btn.title=aria;btn.setAttribute('aria-label',aria);btn.onmousedown=e=>{saveSelection();e.preventDefault()};row.append(btn);return btn}
-  const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of richFonts.slice(0,7))font.add(new Option(name,name));for(const [name,label] of Object.entries(handwritingFonts))font.add(new Option(label,name));font.value='Georgia';font.onmousedown=saveSelection;font.onchange=()=>{loadHandwriting(font.value);command('fontName',font.value)};
+  const font=node('select');font.setAttribute('aria-label','글꼴');font.title='글꼴';for(const name of richFonts.slice(0,7))font.add(new Option(richFontLabel(name),name));for(const [name,label] of Object.entries(handwritingFonts))font.add(new Option(label,name));font.value='Georgia';font.onmousedown=saveSelection;font.onchange=()=>{loadHandwriting(font.value);command('fontName',font.value)};
   const size=node('select');size.setAttribute('aria-label','글자 크기');size.title='글자 크기';size.add(new Option('기본 18px','default'));size.options[0].disabled=true;richSizes.forEach((n,i)=>size.add(new Option(n+'px',String(i+1))));size.value='default';size.onmousedown=saveSelection;size.onchange=()=>{if(size.value!=='default')command('fontSize',size.value)};
   rows.primary.append(font,size);
   for(const [label,cmd,aria] of [['↶','undo','실행 취소'],['↷','redo','다시 실행']])tool(rows.primary,label,aria,()=>{if(!travelMedia(cmd))command(cmd)}).dataset.studyIcon=cmd;

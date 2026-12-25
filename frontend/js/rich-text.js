@@ -1,6 +1,8 @@
 // Rich text editor: sanitized DOM reconstruction, never render arbitrary stored HTML.
 const sharedTarget={page:new URLSearchParams(location.search).get('page'),post:new URLSearchParams(location.search).get('post')};
 const richFonts=['Gowun Dodum','Georgia','Arial','Times New Roman','Verdana','Tahoma','Courier New','sans-serif','serif','Gaegu','Nanum Pen Script','Gamja Flower'];
+// Stored text keeps the value Georgia, which the site draws with Gelasio.
+const richFontLabel=name=>name==='Georgia'?'Gelasio':name;
 // Handwriting for journals. Each font is fetched only when an entry or its editor uses it.
 const handwritingFonts={'Gaegu':'손글씨 · 개구','Nanum Pen Script':'손글씨 · 나눔펜','Gamja Flower':'손글씨 · 감자꽃'};
 function loadHandwriting(font){
@@ -278,7 +280,7 @@ function installRich(id,name){
  }
  const fonts=make('select');fonts.setAttribute('aria-label','글꼴');
  const defaultFont=new Option('기본 글꼴 · 고운돋움','',true,true);defaultFont.disabled=true;fonts.add(defaultFont);
- for(const font of richFonts.slice(0,7))fonts.add(new Option(font,font));
+ for(const font of richFonts.slice(0,7))fonts.add(new Option(richFontLabel(font),font));
  fonts.onmousedown=saveSelection;fonts.onchange=()=>format('fontName',fonts.value);rows.primary.append(fonts);
  const presets=lesson?noteFontSizes:richSizes,sizes=make('select');
  sizes.setAttribute('aria-label','글씨 크기');sizes.classList.add('note-font-preset');

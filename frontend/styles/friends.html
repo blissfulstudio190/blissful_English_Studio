@@ -74,7 +74,7 @@
  @media(prefers-reduced-motion:no-preference){
   .garden-water-scene .water-spout{animation:garden-pour 2.8s ease-in-out}
   .garden-water-scene .water-drop{animation:garden-drop .7s linear 4 forwards}
-  .garden-water-scene .garden-crown{animation:garden-breeze 1.45s .35s ease-in-out}
+  .garden-water-scene :is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){animation:garden-breeze 1.5s calc(.35s + var(--beat,0s)) ease-in-out}
  }
  /* A short, wide screen has room beside the picture, not below it. */
  @media(orientation:landscape) and (max-height:540px){

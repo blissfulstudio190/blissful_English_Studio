@@ -39,6 +39,22 @@ function gardenLabel(plant,id){
 }
 // The illustration and its name activate a single native control. A collected
 // flower and its mature form share the same English / Korean disclosure.
+// A tap lets one breeze through the leaves and flowers.
+function breezeOnTouch(picture){
+ // A touch press can end before a hover animation is painted.
+ picture.onpointerup=event=>{
+  if(event.pointerType==='touch'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   picture.classList.add('garden-sway');
+  }
+ };
+ picture.onanimationend=picture.onanimationcancel=event=>{
+  if(event.animationName!=='garden-breeze'||!picture.classList.contains('garden-sway'))return;
+  // Leaves and flowers finish one after another, and blurring a focused flower can deliver
+  // animationcancel after the next touch. Clear the touch state only when all of them rest.
+  if(picture.getAnimations({subtree:true}).some(a=>a.animationName===event.animationName&&a.playState==='running'))return;
+  picture.classList.remove('garden-sway');
+ };
+}
 function gardenPicture(host,svg,label,description,mature=false){
  host.classList.add('garden-picture');
  const meaning=label?.querySelector('.garden-meaning');
@@ -46,19 +62,7 @@ function gardenPicture(host,svg,label,description,mature=false){
  let picture=host.firstElementChild;
  if(picture?.localName!==tag){
   picture=meaning?button('','garden-illustration'):make('div','garden-illustration');
-  // A touch press can end before a hover animation is painted.
-  picture.onpointerup=event=>{
-   if(event.pointerType==='touch'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-    picture.classList.add('garden-sway');
-   }
-  };
-  picture.onanimationend=picture.onanimationcancel=event=>{
-   if(event.animationName!=='garden-breeze'||!picture.classList.contains('garden-sway'))return;
-   // Blurring the focused flower can deliver animationcancel after the next touch.
-   // Only clear the touch state when no newer breeze is playing on this crown.
-   if(event.target.getAnimations().some(a=>a.animationName===event.animationName&&a.playState==='running'))return;
-   picture.classList.remove('garden-sway');
-  };
+  breezeOnTouch(picture);
   host.replaceChildren(picture);
  }
  picture.innerHTML=svg;
@@ -375,6 +379,7 @@ function paintGreenhouse(count){
    plant.style.setProperty('--height',[1,.88,1.08,.94,1.12,.9,1.04][cycle%7]);
    plant.style.setProperty('--tone',plantTone(v.index,cycle));
    movablePot(plant,()=>cycle);
+   breezeOnTouch(plant);
   }
   plant.dataset.place=place;
   return [plant];

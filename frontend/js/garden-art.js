@@ -331,12 +331,14 @@ const fraction=(n,start,end)=>Math.min(1,Math.max(0,(n-start)/(end-start)));
 const leafTint=(x,y)=>{const c=chance(x,y);return c>.9?.95:Math.max(0,Math.min(1,.5*(1-fraction(y,70,200))+.62*c-.04))};
 // No two leaves are drawn alike: each differs in width, bend and angle, and some turn
 // partly edge-on. The leaf itself lies on the diagonal of its cell.
+// A breeze crosses the plant from left to right and moves every leaf and flower on its own joint.
+const breeze=(x,y,reach)=>`--beat:${near(Math.max(0,Math.min(1,x/280))*.4+.3*chance(y,x))}s;--reach-angle:${near(reach*(.7+.6*chance(x,y+7)))}deg`;
 function blade(shape,x,y,side,angle,size){
  // Folded, tip rolled over, seen from the side or weathered; most face the viewer.
  const c=chance(x*1.7+shape,y+11),pose=shape>29||c>.52?0:c<.17?1:c<.27?2:c<.45?3:4;
  const a=chance(x+3,y),b=chance(y,x+5),turned=!pose&&a>.8,width=near((turned?.6:.84)+.26*b)||1;
  const hand=`rotate(${near(angle+(a-.5)*13)}) rotate(45) skewX(${near((b-.5)*16)}) scale(${width} ${near(.94+.12*a)}) rotate(-45)`;
- return `<g transform="translate(${x} ${y}) scale(${side} 1) ${hand}">${pose?tile('species-'+shape,pose,-size*.08,-size*.95,size):shape>29?tile('leaves',shape,-size*.08,-size*.95,size):tinted('leaves',shape,-size*.08,-size*.95,size,leafTint(x,y))}</g>`;
+ return `<g transform="translate(${x} ${y}) scale(${side} 1)"><g class="garden-blade" style="${breeze(x,y,6)}"><g transform="${hand}">${pose?tile('species-'+shape,pose,-size*.08,-size*.95,size):shape>29?tile('leaves',shape,-size*.08,-size*.95,size):tinted('leaves',shape,-size*.08,-size*.95,size,leafTint(x,y))}</g></g></g>`;
 }
 // Leaf at an angle from upright: negative leans left, positive leans right.
 function leafAt(shape,x,y,angle,size){
@@ -509,9 +511,9 @@ function harvest(plant,n,scale=1){
 }
 // Fruit hangs from several points along the branches; seed heads replace the flowers.
 function harvests(plant,n){
- if(!plant.fruit)return heads(plant).slice(0,plant.leaf==='arching'?10:plant.crowded?6:5).map(([x,y,tilt,scale])=>`<g transform="translate(${x} ${y}) rotate(${tilt})">${harvest(plant,n,Math.min(1,scale*(plant.leaf==='arching'?1.2:1.12)))}</g>`).join('');
+ if(!plant.fruit)return heads(plant).slice(0,plant.leaf==='arching'?10:plant.crowded?6:5).map(([x,y,tilt,scale])=>`<g style="${breeze(x,y,4.5)}" transform="translate(${x} ${y}) rotate(${tilt})">${harvest(plant,n,Math.min(1,scale*(plant.leaf==='arching'?1.2:1.12)))}</g>`).join('');
  const spots=plant.leaf==='vine'?[[1,.8,.62],[2,.8,.66],[0,.56,.5]]:plant.leaf==='cane'?[[1,.86,.56],[2,.86,.6],[0,.8,.54]]:[[1,.8,.64],[2,.76,.58],[0,.84,.5]];
- return spots.map(([b,t,scale])=>{const [x,y]=pointOn(branches(plant)[b][0],t);return `<g transform="translate(${near(x)} ${near(y)})">${harvest(plant,n,scale)}</g>`}).join('');
+ return spots.map(([b,t,scale])=>{const [x,y]=pointOn(branches(plant)[b][0],t);return `<g style="${breeze(x,y,4.5)}" transform="translate(${near(x)} ${near(y)})">${harvest(plant,n,scale)}</g>`}).join('');
 }
 function flowers(plant,n){
  const nodding=['arbutus','akebia'].includes(plant.key);
@@ -524,7 +526,7 @@ function flowers(plant,n){
   const turn=hanging?0:near(tilt+(chance(i,plant.index)-.5)*22),flat=i%4===3?.86:1,flip=!hanging&&i%2?-1:1;
   // One bloom faces us; its companions are half open, tilted, in profile or simply different.
   const view=i?[4,2,3,1][(i-1+plant.index)%4]:0;
-  return `<g class="garden-head" transform="translate(${x} ${y}) rotate(${turn}) scale(${near(scale*100*flip)/100} ${near(scale*(hanging||n<bloomAt?1:flat)*100)/100})">${blossom(plant,later,hanging,.05+.85*chance(i*3.1+plant.index,7),view)}</g>`;
+  return `<g class="garden-head" style="${breeze(x,y,4.5)}" transform="translate(${x} ${y}) rotate(${turn}) scale(${near(scale*100*flip)/100} ${near(scale*(hanging||n<bloomAt?1:flat)*100)/100})">${blossom(plant,later,hanging,.05+.85*chance(i*3.1+plant.index,7),view)}</g>`;
  }).reverse().join('');
 }
 function shoot(plant,n){
@@ -564,7 +566,7 @@ function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,current
  const droop=stage>0?Math.min(2,Math.max(0,Number(wilt)||0)):0;
  const lean=droop?`rotate(${6*droop}) scale(1 ${1-.13*droop})`:'';
  const top=n<5?127:n<15?Math.floor(205-scale*145):n<35?Math.max(0,Math.floor(205-scale*205)):0;
- return whenPainted(`<svg class="garden-watercolor" viewBox="0 ${top} 280 ${288-top}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ return whenPainted(`<svg class="garden-watercolor" style="--garden-top:${top}px" viewBox="0 ${top} 280 ${288-top}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <g class="garden-ground">${tile('growth',1,14,79,246)}</g>
   <g class="garden-pot">${tile('growth',0,75,188.5,130)}</g>
   <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>

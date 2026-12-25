@@ -291,7 +291,7 @@
  const layoutFields=make('div','reader-layout-tools reader-text-layout-fields');layoutFields.setAttribute('role','group');layoutFields.setAttribute('aria-label','텍스트 레이아웃 설정');
  const flow=setting('텍스트 배치',[['flow','연속 텍스트'],['original','추출된 배치']],'flow',()=>{savePreferences();if(page()){const at=position;stop();renderPage();setPosition(at,true)}});
  const width=setting('읽기 폭',[['narrow','좁게'],['standard','보통'],['wide','넓게']],'wide',applyPreferences);
- const font=setting('글꼴',[['serif','Georgia'],['sans','고딕체']],'serif',applyPreferences);
+ const font=setting('글꼴',[['serif','Gelasio'],['sans','고딕체']],'serif',applyPreferences);
  const spacing=setting('줄 간격',[['1.4','좁게'],['1.6','보통'],['1.9','넓게']],'1.6',applyPreferences);
  const theme=setting('용지 색상',[['ivory','아이보리'],['white','흰색'],['dark','어둡게']],'ivory',applyPreferences);
  const layoutSize=setting('글자 크기',Array.from(fontSize.options,o=>[o.value,o.textContent]),fontSize.value,value=>{
@@ -1973,7 +1973,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   const rows=richToolRows(bar);
   function control(label,name,values){const s=make('select');s.setAttribute('aria-label',label);s.title=label;for(const [v,t] of values)s.append(new Option(t,v));s.onpointerdown=selection.save;s.onchange=()=>cmd(name,s.value);rows.primary.append(s)}
   function action(label,name,aria,row){const b=button(label,'secondary',()=>cmd(name));b.setAttribute('aria-label',aria);b.title=aria;b.onmousedown=e=>{selection.save();e.preventDefault()};row.append(b);return b}
-  control('글꼴','fontName',richFonts.slice(0,7).map(v=>[v,v]));control('글자 크기','fontSize',richSizes.map((v,i)=>[String(i+1),v+' px']));
+  control('글꼴','fontName',richFonts.slice(0,7).map(v=>[v,richFontLabel(v)]));control('글자 크기','fontSize',richSizes.map((v,i)=>[String(i+1),v+' px']));
   for(const [label,name,aria] of [['↶','undo','실행 취소'],['↷','redo','다시 실행']])studyIcon(action(label,name,aria,rows.primary),name,aria);
   for(const [label,name,aria] of [['B','bold','굵게'],['I','italic','기울임'],['U','underline','밑줄']])action(label,name,aria,rows.format).dataset.richMark=name;
   for(const [label,command,initial] of [['글자색','foreColor','#26242f'],['형광펜 색','hiliteColor','#fff1a8']])rows.format.append(richColorTool({label,command,initial,save:selection.save,apply:value=>cmd(command,value)}));

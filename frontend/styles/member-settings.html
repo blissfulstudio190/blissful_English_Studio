@@ -69,9 +69,10 @@
 .greenhouse-shelves::after{background:radial-gradient(circle at 14% 3%,#fffbe6 0 1.4px,#fff3 2.2px,transparent 3.6px),radial-gradient(circle at 31% 16%,#fff 0 1px,transparent 1.9px),radial-gradient(circle at 50% 3%,#fff 0 1px,transparent 1.9px),radial-gradient(circle at 70% 7%,#fff 0 1.2px,#fff3 1.9px,transparent 3px),radial-gradient(circle at 86% 24%,#fff 0 1px,transparent 1.9px),radial-gradient(circle at 97% 20%,#fffbe6 0 1.3px,#fff3 2px,transparent 3.4px),radial-gradient(circle at 44% 58%,#fffc 0 1px,transparent 1.9px),radial-gradient(circle at 10% 44%,#fff 0 1px,transparent 1.9px)}
 #learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::before,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::after{display:block}
 @media(prefers-reduced-motion:no-preference){
- @keyframes greenhouse-twinkle{from{opacity:1}to{opacity:.22}}
- .greenhouse-shelves::before{animation:greenhouse-twinkle 2.6s ease-in-out infinite alternate}
- .greenhouse-shelves::after{animation:greenhouse-twinkle 3.7s ease-in-out -2s infinite alternate-reverse}
+ @keyframes greenhouse-twinkle{0%,100%{opacity:.18}45%{opacity:.85}55%{opacity:1}}
+ .greenhouse-shelves::before{animation:greenhouse-twinkle 2.4s ease-in-out infinite}
+ .greenhouse-shelves::after{animation:greenhouse-twinkle 3.3s ease-in-out -1.3s infinite}
+ .greenhouse-lamp::after{animation:greenhouse-twinkle 4.1s ease-in-out -2.6s infinite}
 }
 /* Rain falls outside, behind the glass and the plants, and ends at the bench. */
 #learningGarden[data-weather="rain"] .greenhouse-shelves::before,#learningGarden[data-weather="rain"] .greenhouse-shelves::after{display:block;inset:0 0 var(--bench,118px);opacity:.75;animation:none;-webkit-mask:linear-gradient(#000 88%,transparent);mask:linear-gradient(#000 88%,transparent)}
@@ -88,6 +89,8 @@
 .greenhouse-lamp::before{content:"";position:absolute;left:65%;top:178px;width:760px;height:560px;transform:translate(-50%,-48%);
  background:radial-gradient(closest-side,rgb(255 228 156/.78),rgb(255 206 124/.40) 26%,rgb(240 176 104/.16) 60%,transparent)}
 #learningGarden[data-sky="night"] #gardenArt svg{filter:brightness(.98) sepia(.16)}
+.greenhouse-lamp::after{content:"";display:none;position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fffbe6' d='M12 1Q12.8 11.200 23 12Q12.800 12.800 12 23Q11.200 12.800 1 12Q11.200 11.200 12 1Z'/%3E%3C/svg%3E") 4% 38%/13px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fffbe6' d='M12 1Q12.8 11.200 23 12Q12.800 12.800 12 23Q11.200 12.800 1 12Q11.200 11.200 12 1Z'/%3E%3C/svg%3E") 34% 1%/13px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fffbe6' d='M12 1Q12.8 11.200 23 12Q12.800 12.800 12 23Q11.200 12.800 1 12Q11.200 11.200 12 1Z'/%3E%3C/svg%3E") 62% 2%/11px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fffbe6' d='M12 1Q12.8 11.200 23 12Q12.800 12.800 12 23Q11.200 12.800 1 12Q11.200 11.200 12 1Z'/%3E%3C/svg%3E") 75% 5%/16px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fffbe6' d='M12 1Q12.8 11.200 23 12Q12.800 12.800 12 23Q11.200 12.800 1 12Q11.200 11.200 12 1Z'/%3E%3C/svg%3E") 88% 13%/11px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fffbe6' d='M12 1Q12.8 11.200 23 12Q12.800 12.800 12 23Q11.200 12.800 1 12Q11.200 11.200 12 1Z'/%3E%3C/svg%3E") 97% 47%/13px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fffbe6' d='M12 1Q12.8 11.200 23 12Q12.800 12.800 12 23Q11.200 12.800 1 12Q11.200 11.200 12 1Z'/%3E%3C/svg%3E") 36% 60%/10px no-repeat}
+#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-lamp::after{display:block}
 #learningGarden[data-sky="night"] .greenhouse-lamp{display:block}
 #learningGarden[data-sky="night"] #gardenArt::before{opacity:.55}
 .greenhouse-plant svg{display:block;width:100%;height:auto;pointer-events:none}

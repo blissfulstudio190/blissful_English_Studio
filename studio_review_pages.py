@@ -22,10 +22,7 @@ def shortcut_launcher_icon(page):
 REVIEW_TYPOGRAPHY = r'''<style id="blissful-unified-typography">
 /* Site-wide typography. Preserve sizes, spacing, italic and underline, but never bold. */
 /* Restrict serif fonts to English letters; Hangul, digits and symbols use Gowun Dodum. */
-@font-face{font-family:"Studio Georgia Latin";src:local("Georgia"),local("Georgia Regular"),local("Libre Baskerville Regular"),local("Libre Baskerville"),local("Noto Serif Regular"),local("Noto Serif"),local("NotoSerif-Regular"),local("Droid Serif"),local("Droid Serif Regular"),local("DroidSerif-Regular"),local("Times New Roman"),local("Liberation Serif");font-style:normal;font-weight:400;unicode-range:U+0041-005A,U+0061-007A,U+00C0-00D6,U+00D8-00F6,U+00F8-024F,U+1E00-1EFF}
-@font-face{font-family:"Studio Georgia Latin";src:local("Georgia Italic"),local("Libre Baskerville Italic"),local("Noto Serif Italic"),local("NotoSerif-Italic"),local("Droid Serif Italic"),local("DroidSerif-Italic"),local("Times New Roman Italic"),local("Liberation Serif Italic");font-style:italic;font-weight:400;unicode-range:U+0041-005A,U+0061-007A,U+00C0-00D6,U+00D8-00F6,U+00F8-024F,U+1E00-1EFF}
-@font-face{font-family:"Studio Georgia Digits";src:local("Georgia"),local("Georgia Regular"),local("Libre Baskerville Regular"),local("Libre Baskerville"),local("Noto Serif Regular"),local("Noto Serif"),local("NotoSerif-Regular"),local("Droid Serif"),local("Droid Serif Regular"),local("DroidSerif-Regular"),local("Times New Roman"),local("Liberation Serif");font-style:normal;font-weight:400;unicode-range:U+0030-0039}
-@font-face{font-family:"Studio Georgia Digits";src:local("Georgia Italic"),local("Libre Baskerville Italic"),local("Noto Serif Italic"),local("NotoSerif-Italic"),local("Droid Serif Italic"),local("DroidSerif-Italic"),local("Times New Roman Italic"),local("Liberation Serif Italic");font-style:italic;font-weight:400;unicode-range:U+0030-0039}
+@import url("/static/fonts/gelasio.css?v=1");
 [data-studio-number-font="english"]{--studio-font:"Studio Georgia Digits","Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
 :root { --studio-font: "Studio Georgia Latin","Gowun Dodum","Nanum Gothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
 html, body, body *, body *::before, body *::after,
