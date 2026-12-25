@@ -32,5 +32,7 @@
  @media(hover:hover){:is(body,main.wrap,dialog) button.studio-fold.studio-fold:not([hidden],.hidden):hover{color:var(--studio-fold-hover)!important}}
  :is(body,main.wrap,dialog) button.studio-fold.studio-fold:focus-visible{outline:2px solid var(--studio-fold-hover);outline-offset:-2px}
  #studentProgress #myProgressMore>summary{width:44px;margin-inline:auto}
+ /* A shaded arrow says the figures are open. The clear border keeps the shade off the rows above and below. */
+ #studentProgress #myProgressMore[open]>summary{box-sizing:border-box;height:44px;border:6px solid transparent;border-inline-width:0;border-radius:14px;background:#dcd8e4 padding-box}
 }
 </style>
