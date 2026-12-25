@@ -869,7 +869,7 @@
    const chosen=getSelection(),inside=chosen?.rangeCount&&dialog.contains(chosen.anchorNode);
    openStudioDictionary(inside?chosen.toString():'',{anchor:inside?chosen.getRangeAt(0).cloneRange():null,origin:notebookOrigin('journal')});
   });
-  journalMediaLabel(dictionary,'dictionary','사전');dictionary.title='영한 · 한영 사전';dictionary.setAttribute('aria-haspopup','dialog');
+  journalMediaLabel(dictionary,'dictionary','사전');dictionary.title='사전';
   dictionary.onmousedown=event=>event.preventDefault();
   attachments.append(picture.choose,decorations.music.toggle,decorations.toggle,dictionary);
   mediaTools.append(decorations.mood,attachments);

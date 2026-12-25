@@ -1228,7 +1228,7 @@ svg.garden-waiting{opacity:0}
 /* Lesson-note actions stay readable at narrow viewport widths. */
 .student-detail-actions,.lesson-note-actions{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:var(--studio-control-gap)}
 :is(.student-detail-actions,.lesson-note-actions)>button{font-size:var(--studio-ui-control-font);line-height:1.35;text-align:center}
-.lesson-note-actions>[data-email-status]{flex:1 1 100%;margin:0}
+[data-note-email]~[data-email-status]{flex:1 1 100%;margin:0}
 
 /* File drop uses the existing upload path without changing the reading layout. */
 #teacherReaderPage.reader-file-drop-active .reader-workspace{outline:2px dashed var(--studio-ui-accent,#9781c1);outline-offset:-3px}
@@ -1484,7 +1484,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-dictionary,.lesson-annotation-toolbar,.pdf-study-toolbar) button:not(.pdf-annotation-marker){
   min-height:var(--studio-ui-control)!important;max-width:100%;white-space:normal
  }
- :is(#inlineNoteForm,#materialNoteForm,#studentNotePage,#lessonNotesPanel) :is(input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select){
+ :is(#inlineNoteForm,#materialNoteForm,#studentNotePage,#studentHomeworkPage,#lessonNotesPanel) :is(input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select){
   box-sizing:border-box;max-width:100%;min-width:0;font-size:16px!important
  }
  :is(#inlineNoteForm,#materialNoteForm) .fields{grid-template-columns:minmax(0,1fr)}
@@ -2170,12 +2170,29 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .speaking-task{border:1px solid var(--line,#dce0d8);border-radius:12px;min-height:180px;padding:clamp(14px,3vw,28px);display:grid;align-content:center;min-width:0;background:var(--studio-reading-surface)}
  .speaking-task .speaking-prompt{margin:0}
  .speaking-interview{display:none}
- .speaking-exam-active[data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{display:grid;justify-items:center;text-align:center;gap:8px;padding:20px 0}
+ [data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{display:grid;justify-items:center;text-align:center;gap:8px;padding:20px 0}
  .speaking-interview strong{font-size:21px;font-weight:600}
  .speaking-interview span{font-size:16px;color:var(--muted,#626866)}
- .speaking-interview-mark{width:94px;height:94px;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:5px;color:var(--studio-lavender-ink,#463360);background:var(--studio-lavender-surface,#eee8fa);margin-bottom:8px}
- .speaking-interview-mark i{width:5px;height:18px;border-radius:6px;background:currentColor}
- .speaking-interview-mark i:nth-child(2n){height:31px}.speaking-interview-mark i:nth-child(3){height:42px}
+ .speaking-interviewer{position:relative;width:min(220px,52vw);aspect-ratio:1;margin-bottom:4px}
+ .speaking-interviewer :is(img,svg,.speaking-interviewer-head){position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:0}
+ .speaking-interviewer-mouth,[data-speaking] .speaking-interviewer-smile{visibility:hidden}
+ [data-speaking] .speaking-interviewer-mouth{visibility:visible}
+ .speaking-interviewer-mouth>:not(:first-child){opacity:0}
+ .speaking-interviewer :is(.speaking-interviewer-head,.speaking-interviewer-eyes){transform-box:fill-box;transform-origin:center}
+ @media(prefers-reduced-motion:no-preference){
+  .speaking-interviewer-eyes{animation:speaking-blink 4.6s infinite}
+  [data-speaking] .speaking-interviewer-mouth>*{animation:speaking-talk-small 1.9s infinite step-end}
+  [data-speaking] .speaking-interviewer-mouth>:nth-child(2){animation-name:speaking-talk-open}
+  [data-speaking] .speaking-interviewer-mouth>:nth-child(3){animation-name:speaking-talk-round}
+  [data-speaking] .speaking-interviewer-mouth>:nth-child(4){animation-name:speaking-talk-closed}
+  [data-recording] .speaking-interviewer-head{animation:speaking-nod 3.4s infinite ease-in-out}
+ }
+ @keyframes speaking-blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+ @keyframes speaking-talk-small{0%{opacity:1}7.1%{opacity:0}14.3%{opacity:1}21.4%{opacity:0}28.6%{opacity:1}35.7%{opacity:0}42.9%{opacity:1}50%{opacity:0}64.3%{opacity:1}71.4%{opacity:0}85.7%{opacity:1}92.9%{opacity:0}}
+ @keyframes speaking-talk-open{0%{opacity:0}7.1%{opacity:1}14.3%{opacity:0}50%{opacity:1}57.1%{opacity:0}71.4%{opacity:1}78.6%{opacity:0}}
+ @keyframes speaking-talk-round{0%{opacity:0}35.7%{opacity:1}42.9%{opacity:0}78.6%{opacity:1}85.7%{opacity:0}}
+ @keyframes speaking-talk-closed{0%{opacity:0}21.4%{opacity:1}28.6%{opacity:0}57.1%{opacity:1}64.3%{opacity:0}92.9%{opacity:1}}
+ @keyframes speaking-nod{0%,70%,100%{transform:translateY(0)}80%{transform:translateY(3px)}}
  /* The main action is always at the bottom right. Everything else starts from the left. */
  .speaking-actions:not(#speakingSetup *)>:is(.primary,#speakingFinish){order:1;margin-left:auto}
  .speaking-feedback-bar{position:sticky;bottom:0;z-index:2;margin-bottom:0;background:var(--studio-page-bg);border-top:1px solid var(--line,#ddd);padding:8px 0 max(8px,env(safe-area-inset-bottom))}
@@ -2466,36 +2483,68 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 <style id="studio-homework-form">
 .lesson-homework{margin:8px 0;padding:8px;border:1px solid var(--studio-surface-border);border-radius:var(--studio-control-radius);min-width:0}
 .lesson-homework>summary{font-size:15px;font-weight:600;cursor:pointer}
-.lesson-homework-form{display:grid;gap:6px;margin-top:6px}
-.lesson-homework-form label{display:grid;gap:4px}
-.lesson-homework-form textarea{width:100%;resize:vertical;min-height:120px;font-size:16px;box-sizing:border-box}
-.lesson-homework-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.lesson-homework-actions>button{flex:0 0 auto;width:auto}
 .lesson-homework-answer{white-space:pre-wrap;overflow-wrap:anywhere;padding-top:6px}
 .lesson-homework>p:empty{display:none}
-@keyframes lesson-homework-unfold{from{opacity:0;transform:translateX(-24px)}}
 @media screen{
- /* Read the note and write the answer in one view. */
- .lesson-homework-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
- .lesson-homework-workspace>.card{margin:0;min-width:0}
- .lesson-homework-workspace>.lesson-homework{
-  position:sticky;top:calc(var(--homework-top,0px) + 6px);z-index:6;margin:0;padding:0 14px;box-sizing:border-box;
-  max-height:max(180px,calc((var(--homework-view,100vh) - var(--homework-top,0px)) * .56));overflow:auto;overscroll-behavior:contain;
-  background:var(--studio-surface,#fff);border:1px solid #d9cfe6;border-radius:14px;box-shadow:0 6px 20px #35234c1f
+/* One page for one task: the assignment stays in view above the answer. */
+ .homework-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+ .homework-workspace>*{min-width:0;margin:0;box-sizing:border-box}
+ .homework-task{
+  position:sticky;top:calc(var(--homework-top,0px) + 6px);z-index:6;padding:10px 14px;border:1px solid #c9d8cd;border-radius:12px;
+  max-height:calc((var(--homework-view,100vh) - var(--homework-top,0px))*.34);overflow:auto;overscroll-behavior:contain;background:#e9f0eb
  }
- .lesson-homework-workspace>.lesson-homework[open]{padding-bottom:12px}
- .lesson-homework-workspace>.lesson-homework>summary{
-  position:sticky;top:0;z-index:1;min-height:48px;padding:11px 0;box-sizing:border-box;background:inherit;
-  font-size:18px;font-weight:600;line-height:26px;color:var(--studio-lavender-ink,#463360)
+ .homework-task-head{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+ .homework-task-head>h3{display:flex;align-items:baseline;gap:8px;margin:0;font-size:18px!important;font-weight:600;color:#2b4337}
+ .homework-task .homework-state{font-size:15px}
+ .homework-task .homework-state:empty{display:none}
+ .homework-task .study-reading-size select{min-height:44px;margin:0}
+ .homework-note{padding:14px!important;overflow:auto;overscroll-behavior:contain;max-height:calc((var(--homework-view,100vh) - var(--homework-top,0px))*.4)}
+ .homework-note[hidden]{display:none!important}
+ .homework-answer{padding:14px;border:1px solid var(--studio-surface-border);border-radius:12px;background:#fff}
+ .lesson-homework-form{display:grid;gap:12px;margin:0}
+ .lesson-homework-form label{display:grid;gap:6px;margin:0;font-size:18px!important;font-weight:600}
+ .lesson-homework-form textarea{
+  width:100%;min-height:clamp(180px,calc(var(--homework-view,100vh) - var(--homework-top,0px) - 400px),520px);field-sizing:content;resize:vertical;
+  box-sizing:border-box;margin:0;padding:12px;border-radius:10px;line-height:1.6;font-weight:400
  }
- .lesson-homework-content{display:grid;gap:10px}
- .lesson-homework-assignment{padding:4px 12px 10px;border-radius:10px;background:var(--studio-filter-bg,#e9f0eb)}
- .lesson-homework-assignment-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:18px;font-weight:600;color:#2b4337}
- .lesson-homework-workspace .lesson-homework-form{margin:0;gap:10px}
- .lesson-homework-workspace .lesson-homework-form textarea{
-  height:112px;min-height:112px;margin:0;padding:10px 12px;border-radius:10px;line-height:1.5
+ /* Finished homework is for reading, so the box takes the height of its text. */
+ .lesson-homework-form.homework-finished textarea{min-height:120px}
+ .lesson-homework-form textarea::placeholder{color:#545b63;opacity:1}
+ .lesson-homework-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+ .homework-save-status{flex:1 1 9em;margin:0;font-size:16px;color:var(--studio-ui-ink)}
+ .lesson-homework-actions>button{flex:none;width:auto!important;min-height:48px;margin:0;padding-inline:16px!important;font-size:18px!important;border-radius:10px}
+ .lesson-homework-actions>.primary{min-width:180px}
+ .lesson-homework-actions>button:disabled{opacity:1}
+ .lesson-homework-actions>.primary:disabled{background:#ded6e8!important;border-color:#ded6e8!important;color:#4d4559!important}
+ @media(max-width:599px){
+  .lesson-homework-form textarea{min-height:clamp(150px,calc(var(--homework-view,100vh) - var(--homework-top,0px) - 500px),420px)}
+  .homework-save-status:not(:empty){flex-basis:100%}
+  .homework-save-status:empty{display:none}
+  .lesson-homework-actions>.primary{flex:1 1 0;min-width:0}
  }
- #studentNotePage #lessonNoteBody :is(.lesson-note-main,.lesson-hw-text,.lesson-change-text,.lesson-edit-form textarea,.lesson-homework-form textarea){font-size:var(--study-reading-size,22px)!important}
+ /* A landscape phone or an open keyboard needs the room for writing. */
+ @media(max-height:520px){.homework-task{position:static;max-height:none}}
+ @media(min-width:1000px){
+  .homework-workspace.homework-note-open{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr}
+  .homework-note-open>.homework-note{
+   grid-area:1/2/span 2;position:sticky;top:calc(var(--homework-top,0px) + 6px);max-height:calc(var(--homework-view,100vh) - var(--homework-top,0px) - 12px)
+  }
+  .homework-note-open>.homework-answer{grid-column:1}
+ }
+ #studentHomeworkPage>.teacher-page-heading>button{width:auto!important;margin:0;min-height:44px;flex:0 0 auto}
+ #studentHomeworkPage>.teacher-page-heading>#homeworkNoteToggle{margin-inline-start:auto}
+ #studentHomeworkPage .teacher-page-heading>h2{margin:0}
+ #studentHomeworkPage :is(.lesson-topic,.lesson-auto-heading,.lesson-hw-label){font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+ #studentHomeworkPage #studentHomeworkBody :is(.lesson-note-main,.lesson-hw-text,.lesson-homework-form textarea){font-size:var(--study-reading-size,22px)!important}
+ /* The way to the homework, above the note and where reading ends. */
+ .lesson-homework-open{width:auto!important;min-height:44px;margin:0!important;padding-inline:16px!important;font-size:17px!important}
+ .lesson-original-heading>.lesson-homework-open{margin-inline-start:auto!important}
+ .lesson-homework-next{width:max-content;max-width:100%;margin:12px 0}
+ /* One row: homework on the left, shadowing on the right. The player opens below both. */
+ .lesson-homework-next:has(~.lesson-note-speech){position:relative;z-index:1;margin-bottom:-46px}
+ .student-lesson-edit>.message:empty{display:none}
+ #lessonNoteBody .card>.note-question-button{font-size:16px!important}
+ #studentNotePage #lessonNoteBody :is(.lesson-note-main,.lesson-hw-text,.lesson-change-text,.lesson-edit-form textarea){font-size:var(--study-reading-size,22px)!important}
  .lesson-original-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
  .lesson-original-heading>h3{margin:0}
  :is(#lessonNoteBody,#adminNotePreview) .card.student-lesson-edit{margin:12px 0;padding:14px;border:1px solid #bcd6c6;border-inline-start:5px solid #3f7a5a;background:#f6fbf8}
@@ -2511,27 +2560,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .student-lesson-edit del{background:#fde3e3;color:#8a2b2e;text-decoration:line-through;border-radius:3px}
  .student-lesson-edit .lesson-edit-open{width:auto;min-height:44px;margin:10px 0 0;font-size:17px}
  .lesson-edit-form textarea{width:100%;box-sizing:border-box;line-height:1.6}
- #lessonNoteBody .lesson-homework-workspace .homework-accept-control button{width:auto;min-height:44px!important;margin:0;font-size:18px!important}
- #lessonNoteBody .lesson-homework :is(.lesson-homework-form label,.lesson-homework-actions>button,.lesson-homework-assignment-head>span){font-size:18px!important}
- .lesson-homework-workspace .lesson-homework-form textarea::placeholder{color:#545b63;opacity:1}
- .lesson-homework-workspace .lesson-homework-actions>button:disabled{opacity:1;color:#525960}
- .lesson-homework-workspace .lesson-homework-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px}
- .lesson-homework-workspace .lesson-homework-actions>button{width:100%;min-height:48px;margin:0;font-size:18px;border-radius:10px}
- .lesson-homework-workspace .lesson-homework>p,.lesson-homework-workspace .homework-accept-control .tiny{margin:8px 0 0;font-size:18px!important;color:var(--studio-ui-ink)}
- /* The open answer sits beside the note inside the same page width. */
- @media(min-width:700px) and (max-width:1239px){
-  .lesson-homework-workspace .lesson-homework-content:has(.lesson-homework-form){grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:start}
-  .lesson-homework-workspace .lesson-homework-form{grid-area:1/2/span 2}
- }
- @media(min-width:1240px){
-  .lesson-homework-workspace:has(>.lesson-homework[open]){grid-template-columns:minmax(0,1fr) clamp(400px,40%,520px)}
-  .lesson-homework-workspace>.lesson-homework[open]{grid-area:1/2;max-height:calc(var(--homework-view,100vh) - var(--homework-top,0px) - 12px)}
-  .lesson-homework-workspace>.lesson-homework[open]+.card{grid-area:1/1}
-  @media(prefers-reduced-motion:no-preference){
-   .lesson-homework-workspace>.lesson-homework[open]{animation:lesson-homework-unfold .24s ease-out}
-  }
-  .lesson-homework-workspace .lesson-homework-form textarea{height:clamp(160px,calc(var(--homework-view,100vh) - 460px),420px)}
- }}
+}
 </style>
 
 <style id="studio-adaptive-navigation">
@@ -2646,6 +2675,32 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress #todayLearningList>.today-learning-row>.homework-accept-control{grid-column:2;grid-row:3;justify-content:flex-start}
  #studentProgress #todayLearningList .homework-accept-control>.tiny:not(:empty){
   width:calc(4.5 * var(--studio-ui-control-font) + 2 * var(--studio-action-padding-compact) + 2px);max-width:100%;text-align:center
+ }
+ /* Unfinished homework is the first and largest card. The other cards share the next row. */
+ #studentProgress #todayLearningList>.today-learning-row.today-homework-lead{
+  grid-column:1/-1;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto;gap:8px;padding:14px 16px;border:1px solid #cdbfe0
+ }
+ #studentProgress #todayLearningList>.today-homework-lead .today-learning-label{font-size:20px}
+ #studentProgress #todayLearningList>.today-homework-lead .homework-state{font-size:14px}
+ #studentProgress #todayLearningList>.today-homework-lead>.today-learning-detail{
+  font-size:17px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4
+ }
+ #studentProgress #todayLearningList>.today-homework-lead>button.primary{
+  grid-column:1;grid-row:3;justify-self:stretch;width:auto!important;min-height:48px!important;font-size:17px!important;background:var(--studio-lavender-ink)!important;color:#fff!important
+ }
+ #studentProgress #todayLearningList>.today-homework-lead>.homework-accept-control{grid-column:2;grid-row:3}
+ #studentProgress #todayLearningList>.today-homework-lead>.homework-accept-control>button{min-height:48px!important}
+ @container today-learning (min-width:43rem){
+  #studentProgress #todayLearningList:has(>.today-homework-lead){grid-template-columns:repeat(2,minmax(0,1fr))}
+  /* Two cards leave room for the action beside its text, so no row is spent on a lone button. */
+  #studentProgress #todayLearningList:has(>.today-homework-lead)>.today-learning-row:not(.today-homework-lead){grid-row:2;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;align-items:center;padding:8px 16px}
+  #studentProgress #todayLearningList:has(>.today-homework-lead)>.today-learning-row:not(.today-homework-lead)>:is(.today-learning-info,.today-learning-detail){grid-column:1}
+  #studentProgress #todayLearningList:has(>.today-homework-lead)>.today-learning-row:not(.today-homework-lead)>:is(button,.today-journal-actions){grid-column:2;grid-row:1/span 2;align-self:center;justify-self:end}
+  #studentProgress #todayLearningList>.today-learning-row.today-homework-lead{grid-row:1;grid-template-columns:minmax(0,1fr) auto auto;align-items:center}
+  #studentProgress #todayLearningList>.today-homework-lead>.today-learning-info{grid-column:1}
+  #studentProgress #todayLearningList>.today-homework-lead>.today-learning-detail{grid-column:1;grid-row:2}
+  #studentProgress #todayLearningList>.today-homework-lead>button.primary{grid-column:2;grid-row:1/span 2;align-self:center;width:160px!important}
+  #studentProgress #todayLearningList>.today-homework-lead>.homework-accept-control{grid-column:3;grid-row:1/span 2}
  }
  #studentProgress .homework-accept-control>.tiny:empty{display:none}
  #studentProgress .homework-accept-control>.tiny{font-size:14px;line-height:1.35;color:var(--studio-ui-ink)}
@@ -3488,7 +3543,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .note-material-upload>p{margin:0 0 6px;font-size:15px}
  .note-material-upload>p:empty{display:none}
  #teacherStudentPicker{max-width:min(560px,calc(100vw - 24px))}
- :is(#teacherNotesPage,#studentNotePage,#teacherLibraryPage)>.teacher-page-heading{min-height:44px}
+ :is(#teacherNotesPage,#studentNotePage,#studentHomeworkPage,#teacherLibraryPage)>.teacher-page-heading{min-height:44px}
  #studentNotePage>.teacher-page-heading>button{width:auto!important;margin:0;min-height:44px;flex:0 0 auto}
  #studentNotePage .teacher-page-heading>h2{margin:0;overflow-wrap:anywhere}
  #studentNotePage :is(.lesson-topic,.lesson-auto-heading,.lesson-hw-label){font-size:16px;line-height:1.5;overflow-wrap:anywhere}
@@ -3586,10 +3641,10 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 <style id="teacher-shared-workspace-layout">
 /* Shared teacher shell; preserves full-width calendar, Reader/Focus Mode, and print. */
 @media screen{
- :is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#adminAllNotesPage,#adminMaterialsPage,#moderator,#dailyModerator){--teacher-section-gap:16px;--teacher-settings-width:960px}
- main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading,
+ :is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#studentHomeworkPage,#adminAllNotesPage,#adminMaterialsPage,#moderator,#dailyModerator){--teacher-section-gap:16px;--teacher-settings-width:960px}
+ main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#studentHomeworkPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading,
  main.wrap>#extras>.hero{margin-block:0 var(--teacher-section-gap);align-items:center;gap:8px}
- main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading>:is(h1,h2),
+ main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#studentHomeworkPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading>:is(h1,h2),
  main.wrap>#extras>.hero h1{flex:1 1 auto;min-width:0;line-height:1.3;font-family:var(--studio-display-font)!important}
  :is(#acctAdd,#addPrivateStudent,#directTeacherOpen,#adminAddPast,#adminNewMaterial){background:#e6dff0!important;color:#514164!important;border-color:#cbbdde!important}
  .teacher-calendar-toolbar{flex-wrap:wrap;gap:var(--studio-control-gap);justify-content:flex-start}
@@ -3850,7 +3905,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 <style id="teacher-note-writing-workspace">
 /* Lesson-note writing: compact context, persistent controls and independent view zoom. */
 @media screen {
- #adminAllNotesPage:not(.note-writing-active) :is([data-inline-focus],[data-note-workspace-toggle]){display:none}
+ #adminAllNotesPage:not(.note-writing-active) :is([data-inline-focus],.note-more-menu,#inlineNoteCancel,#noteWritingDate){display:none}
+ #adminAllNotesPage.note-writing-active .teacher-page-heading>:is(#adminAllNotesClose,#adminAddPast,[data-learning-list-toggle]){display:none!important}
  #adminAllNotesPage:is(.learning-list-collapsed,.note-editor-focus)>.teacher-split{grid-template-columns:minmax(0,1fr)}
  #adminAllNotesPage:is(.learning-list-collapsed,.note-editor-focus) .teacher-list-pane{display:none!important}
  main.wrap#studioMain>#adminAllNotesPage.note-editor-focus{max-width:none}
@@ -3858,9 +3914,17 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  body:has(#adminAllNotesPage.note-editor-focus:not(.hidden)) #studioMain{width:100%!important;max-width:none!important;margin-inline:auto!important;padding-inline:clamp(10px,2vw,28px)}
  body:has(#adminAllNotesPage.note-editor-focus:not(.hidden)) > :is(header,footer){display:none!important}
  body:has(#adminAllNotesPage.note-editor-focus:not(.hidden)) #studioMain{padding-top:8px!important}
- #adminAllNotesPage.note-editor-focus .teacher-page-heading>:is(#adminAllNotesClose,#adminAddPast,[data-learning-list-toggle],[data-note-workspace-toggle]){display:none!important}
+ #adminAllNotesPage.note-editor-focus .teacher-page-heading>.note-more-menu{display:none!important}
  #adminAllNotesPage.note-writing-active .teacher-page-heading{gap:var(--studio-control-gap);margin-bottom:10px;justify-content:flex-start}
- main.wrap>#adminAllNotesPage.note-writing-active:not(.note-editor-focus)>.teacher-page-heading h2{flex-basis:100%}
+ #adminAllNotesPage.note-writing-active .teacher-page-heading{align-items:center}
+ #adminAllNotesPage.note-writing-active .teacher-page-heading #inlineNoteCancel{order:-3!important;margin:0!important}
+ #adminAllNotesPage.note-writing-active .teacher-page-heading>h2{flex:0 1 auto!important;width:auto;min-width:0;margin-inline-end:4px;overflow-wrap:anywhere}
+ #adminAllNotesPage.note-writing-active #noteWritingDate{flex:1 1 auto;margin:0}
+ .note-more-menu{flex:none;margin:0}
+ .note-more-menu>summary{list-style:none;display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:#fff}
+ .note-more-menu>summary::-webkit-details-marker{display:none}
+ .note-more-menu>div{display:grid;gap:6px;padding:8px}
+ .note-more-menu button{min-height:44px;margin:0;justify-content:flex-start}
  #adminAllNotesPage.note-writing-active .teacher-page-heading [data-inline-focus]{
   min-inline-size:var(--studio-ui-control)!important;min-block-size:var(--studio-ui-control)!important
  }
@@ -3893,28 +3957,20 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #inlineNoteForm .spelling-help{display:none}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar{gap:var(--studio-menu-gap);align-items:center;flex-wrap:wrap}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar :is(button:not([data-study-icon]),select,input:not([type=file])){width:auto!important;min-width:0;max-width:100%;min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)!important;margin:0;font-size:14px!important}
- :is(#noteForm,#inlineNoteForm) .note-writing-toolbar input.note-font-custom{width:58px!important;text-align:center}
- :is(#noteForm,#inlineNoteForm) .rich-editor{zoom:var(--note-editor-zoom,1);overflow-wrap:anywhere}
+ /* Students read notes at 22px; the 16px editor is shown at that scale, so the
+    writing looks and wraps like their page. Saved sizes are unchanged. */
+ :is(#noteForm,#inlineNoteForm) .rich-editor{--note-view:calc(1.375*var(--note-editor-zoom,1));zoom:var(--note-view);line-height:1.75;overflow-wrap:anywhere}
  #adminAllNotesPage .teacher-page-heading>button:not([data-study-icon]){flex:0 1 auto;width:auto!important;max-width:100%;white-space:normal}
  #adminAllNotesPage .teacher-page-heading{justify-content:flex-start}
  #adminAllNotesPage.note-writing-active #adminAddPast{display:none}
- #inlineNoteForm .rich-editor{box-sizing:border-box;max-width:100%;width:100%;min-height:calc(max(300px,55dvh) / var(--note-editor-zoom,1))!important;max-height:none!important;resize:vertical;padding:14px;scroll-margin-top:145px;scroll-margin-bottom:110px}
+ #inlineNoteForm .rich-editor{box-sizing:border-box;max-width:100%;width:100%;min-height:calc(max(300px,55dvh) / var(--note-view,1))!important;max-height:none!important;resize:vertical;padding:14px;scroll-margin-top:145px;scroll-margin-bottom:110px}
  #inlineNoteForm .lesson-note-actions{position:sticky;bottom:0;z-index:5;background:var(--studio-ui-card,#fff);padding:8px 0;border-top:1px solid var(--line);justify-content:flex-start;align-items:center}
  .lesson-note-actions .note-save-actions:not([hidden]){
   margin-inline-start:auto;order:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));inline-size:min(100%,14rem)
  }
  .lesson-note-actions .note-save-actions>button{min-inline-size:0;overflow-wrap:anywhere}
- #inlineNoteForm .lesson-note-actions>button{font-size:var(--studio-ui-control-font);white-space:normal}
  #inlineNoteForm #inlineNoteStatus{margin:0;order:1;flex:1 1 100%}
  #inlineNoteForm #inlineNoteStatus:empty{display:none}
- @media(max-width:465px){
-  /* Keep list/focus together when the workspace controls require two rows. */
-  #adminAllNotesPage.note-writing-active:not(.note-editor-focus)>.teacher-page-heading{
-   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);justify-items:stretch
-  }
-  #adminAllNotesPage.note-writing-active>.teacher-page-heading h2{grid-column:1/-1}
-  #adminAllNotesPage.note-writing-active>.teacher-page-heading [data-inline-focus]{justify-self:center}
- }
  #inlineNoteForm .note-draft-panel{margin:0;padding:4px 0;gap:6px}
 }
 @media screen and (max-width:359px){
@@ -3924,14 +3980,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #inlineNoteForm .note-lesson-fields{grid-template-columns:minmax(0,1fr)}
  #inlineNoteForm .note-writing-toolbar{gap:4px}
  #inlineNoteForm .note-writing-toolbar :is(button,select,input:not([type=file])){min-height:var(--studio-ui-control)}
- #inlineNoteForm .lesson-note-actions{position:static;align-items:stretch}
- #inlineNoteForm .lesson-note-actions>button{flex:1 1 40%;padding-inline:var(--studio-action-padding-compact)}
- #inlineNoteForm .lesson-note-actions>button:is(#inlineNoteCancel,[data-inline-private]){flex-basis:auto}
- #inlineNoteForm #inlineNoteCancel:not(:has(~[data-inline-private])){flex-basis:100%}
+ #inlineNoteForm .lesson-note-actions{align-items:stretch}
  .lesson-note-actions .note-save-actions:not([hidden]){flex:1 1 100%;margin:0}
- @media(max-width:350px){
-  #inlineNoteForm .lesson-note-actions>button{font-size:14px}
- }
 }
 @media screen and (max-height:540px) and (orientation:landscape){
  #inlineNoteForm .lesson-note-actions,#inlineNoteForm .note-writing-toolbar{position:static}
@@ -4652,8 +4702,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   #speakingQuestion{margin-top:8px}
   .speaking-clock{padding:6px 8px}
   .speaking-question-actions{margin-top:6px;padding-top:6px}
-  .speaking-interview-mark{width:48px;height:48px;margin:0}
-  .speaking-exam-active[data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{padding:4px 0}
+  .speaking-interviewer{width:72px;margin:0}
+  [data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{padding:4px 0}
   .speaking-interview strong{font-size:18px}
  }
 
@@ -5202,13 +5252,9 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  dialog:is(.studio-compact-dialog,.notebook-save-dialog)::backdrop {
   background:var(--studio-dialog-backdrop,rgb(40 36 53 / 30%));
  }
- :is(#privateDraftDialog,#privateLessonMemoDialog,#profileNotesDialog)>.month>button[data-note-fullscreen][data-study-icon] {
-  min-inline-size:var(--studio-ui-control)!important;min-block-size:var(--studio-ui-control)!important
- }
- :is(#lessonOverviewDialog,#studentLevelDialog,#learningGoalsDialog,#profileNotesDialog,#privateLessonMemoDialog,#privateDraftDialog)>.month>button {
+ :is(#inviteStudentDialog)>.month>button {
   flex:none;white-space:nowrap
  }
- :is(#lessonOverviewDialog,#studentLevelDialog,#learningGoalsDialog)>.month>h2 { min-width:0 }
  dialog.diary-compact-dialog .topic-actions {
   display:flex;flex-wrap:wrap;gap:var(--studio-control-gap);margin-top:var(--studio-control-gap)
  }
@@ -5505,7 +5551,7 @@ details.studio-feature-description[hidden]{display:none!important}
   margin:4px 0!important;padding:8px!important;border:0!important;border-radius:10px;background:var(--studio-toolbar-bg,#f8f9fa)
  }
  .rich-tools-row{display:flex;flex:0 1 auto;flex-wrap:nowrap;align-items:center;gap:4px;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
- :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools :where(.rich-tools-row>:is(button,select,.note-font-custom),.rich-tools-row>details>summary){
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools :where(.rich-tools-row>:is(button,select),.rich-tools-row>details>summary){
   display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;flex:0 0 auto;
   min-width:44px!important;min-height:44px!important;height:44px!important;margin:0!important;
   border:0!important;border-radius:8px;background-color:transparent;color:#332b3e;box-shadow:none!important;
@@ -5514,7 +5560,6 @@ details.studio-feature-description[hidden]{display:none!important}
  :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>button{padding:0 8px!important}
  :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>select{display:block;width:auto!important;padding-inline:6px!important;min-width:72px!important;font-size:16px!important;padding-block:0!important;text-overflow:ellipsis}
  :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-primary>select:first-child{flex:0 1 auto;min-width:56px!important;max-width:170px!important}
- :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>.note-font-custom{width:52px!important;font-size:16px!important;padding:0 4px!important;text-align:center}
  :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>details{flex:0 0 auto;margin:0;padding:0;border:0;background:none}
  :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>details>summary{width:44px!important;padding:0!important;list-style:none;cursor:pointer}
  .rich-tools-row>details>summary::-webkit-details-marker{display:none}

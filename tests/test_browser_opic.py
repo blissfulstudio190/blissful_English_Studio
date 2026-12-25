@@ -137,8 +137,8 @@ const activateMyLessonTab=()=>{};
                 expect(ui('AutoSave')).to_be_checked()
                 expect(ui('TossGoal').locator('input[value="150"]')).to_be_checked()
                 ui('OrientationBack').click()
-                # OPIc hides the question while it is read aloud. It can always be shown, and it
-                # appears by itself when the sound does not start.
+                # The timed OPIc is heard only, with no text button. The text appears by itself
+                # when the sound does not start.
                 page.locator('[data-speaking-exam=opic]').click()
                 page.locator('[data-speaking-mode=exam]').click()
                 ui('Start').click()
@@ -149,10 +149,9 @@ const activateMyLessonTab=()=>{};
                 ui('BeginExam').click()
                 expect(ui('Question')).to_be_visible(timeout=9000)
                 expect(ui('Prompt')).to_be_hidden()
-                ui('ShowText').click()
-                expect(ui('Prompt')).to_be_visible()
                 expect(ui('ShowText')).to_be_hidden()
                 expect(ui('Advance')).to_be_enabled(timeout=12000)
+                expect(ui('Prompt')).to_be_visible()
                 ui('Skip').click()
                 expect(ui('Prompt')).to_be_hidden()
                 expect(ui('Prompt')).to_be_visible(timeout=12000)
