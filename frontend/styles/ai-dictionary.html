@@ -22,10 +22,14 @@
  .studio-dictionary .dictionary-top h3{flex:1;display:flex;align-items:center;gap:6px;font-size:16px!important;color:var(--studio-lavender-ink)}
  .studio-dictionary .dictionary-top h3 svg{width:24px;height:24px}
  .studio-dictionary button{margin:0;min-height:44px}
- .studio-dictionary .dictionary-top button{width:44px;min-width:44px;padding:0;border:0;background:none;box-shadow:none;color:#5d5868;display:grid;place-items:center}
- .studio-dictionary .dictionary-top button::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--dictionary-icon) center/18px no-repeat;mask:var(--dictionary-icon) center/18px no-repeat}
+ .studio-dictionary .dictionary-top>button{width:44px;min-width:44px;padding:0;border:0;background:none;box-shadow:none;color:#5d5868;display:grid;place-items:center}
+ .studio-dictionary .dictionary-top>button::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--dictionary-icon) center/18px no-repeat;mask:var(--dictionary-icon) center/18px no-repeat}
  .studio-dictionary .dictionary-move{cursor:move;touch-action:none;--dictionary-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cg fill='%23000'%3E%3Ccircle cx='6' cy='4' r='1.5'/%3E%3Ccircle cx='12' cy='4' r='1.5'/%3E%3Ccircle cx='6' cy='9' r='1.5'/%3E%3Ccircle cx='12' cy='9' r='1.5'/%3E%3Ccircle cx='6' cy='14' r='1.5'/%3E%3Ccircle cx='12' cy='14' r='1.5'/%3E%3C/g%3E%3C/svg%3E")}
  .studio-dictionary .dictionary-close{--dictionary-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='m4 4 10 10M14 4 4 14'/%3E%3C/svg%3E")}
+ .studio-dictionary .dictionary-top h3{white-space:nowrap}
+ .studio-dictionary .dictionary-mode{display:flex;flex:none;cursor:default}
+ .studio-dictionary .dictionary-mode button{width:auto;min-width:48px;padding:0 8px;border:0;border-radius:10px;background:none;box-shadow:none;color:var(--studio-ui-muted);font-size:15px;white-space:nowrap}
+ .studio-dictionary .dictionary-mode button[aria-pressed=true]{color:var(--studio-lavender-ink);font-weight:600}
  .studio-dictionary .dictionary-search{display:flex;gap:6px;flex:none;margin:0}
  .studio-dictionary .dictionary-search input{flex:1;width:auto;min-width:0;min-height:44px;margin:0;box-sizing:border-box;font-size:16px}
  .studio-dictionary .dictionary-search button{width:auto;flex:none}

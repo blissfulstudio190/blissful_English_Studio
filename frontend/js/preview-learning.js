@@ -84,6 +84,7 @@ function studioSampleLearning(state){
  }
  const postFor=(daily,id)=>(daily?state.daily:state.board)?.find(p=>p.id===id);
  const folders=()=>[...new Set(byKind('vocab').map(r=>r.folder).filter(Boolean))].sort();
+ let dictionaryMode='ko';
  // A small fixed dictionary. The sample screen never contacts a provider.
  function lookup(data){
    const samples={
@@ -94,9 +95,16 @@ function studioSampleLearning(state){
      walk:['walk','/wɔk/','동사','걷다, 산책하다','We walk in the park every day.','우리는 매일 공원에서 걷는다.'],
      감사:['gratitude','/ˈɡrætɪtud/','명사','감사, 고마움','He expressed his gratitude.','그는 감사를 표했다.']
    };
+   const english={
+     joy:['noun','a feeling of great happiness'],letter:['noun','a written message that you send to someone'],
+     'look forward to':['phrasal verb','to feel happy about something that is going to happen'],
+     kindness:['noun','behavior that is friendly, caring and helpful'],walk:['verb','to move forward on foot at a normal speed'],
+     감사:['noun','the feeling of wanting to thank someone']
+   };
    const word=text(data.text),row=samples[word.toLowerCase()];
    if(!row)throw Error('샘플 사전에서 joy, letter, kindness, look forward to 등을 찾아볼 수 있어요.');
-   const [expression,pronunciation,part_of_speech,meaning,example,example_translation]=row,has=!!text(data.sentence);
+   let [expression,pronunciation,part_of_speech,meaning,example,example_translation]=row;const has=!!text(data.sentence);
+   if(data.mode==='en'){[part_of_speech,meaning]=english[word.toLowerCase()];example_translation=''}
    return {text:word,context_meaning:has?meaning:'',context_note:'',
      senses:[{expression,pronunciation,part_of_speech,meaning,example,example_translation,fits_context:has}],
      saved:byKind('vocab').filter(r=>r.expression.toLowerCase()===expression.toLowerCase()).map(r=>fields(r,['expression','meaning']))};
@@ -320,7 +328,8 @@ function studioSampleLearning(state){
     case 'learning/tasks':if(write)changeTask(data);return {items:taskList()};
     case 'learning/homework':return homeworkRequest(input,write);
     case 'learning/search':if(!write)return search(input.q);break;
-    case 'learning/dictionary':return write?lookup(data):{enabled:true,folders:folders()};
+    case 'learning/dictionary':return write?lookup(data):{enabled:true,mode:dictionaryMode,folders:folders()};
+    case 'learning/dictionary/mode':if(write&&['ko','en'].includes(data.mode))return {mode:dictionaryMode=data.mode};break;
     case 'learning/vocab-practice':return writing(input,write);
     case 'learning/vocab-review':return reviewItems('vocab',q,data,write);
     case 'learning/mistakes':{
