@@ -2974,8 +2974,11 @@ class StudentLanding(unittest.TestCase):
                             # An icon, not the word, with a name and a full tap target.
                             gear=page.locator('#learningGarden').get_by_role('button',name='정원 설정')
                             expect(gear).to_have_text('')
-                            self.assertNotEqual(gear.locator('span').evaluate("e=>getComputedStyle(e,'::before').content"),'none')
-                            self.assertNotEqual(gear.locator('span').evaluate("e=>getComputedStyle(e,'::before').maskImage"),'none')
+                            expect(gear.locator('.studio-more-icon circle')).to_have_count(3)
+                            self.assertGreaterEqual(gear.locator('.studio-more-icon').bounding_box()['width'],14)
+                            # One of the paintings for this sky is shown, and its picture really loads.
+                            self.assertRegex(page.locator('#learningGarden').get_attribute('data-painting'),r'^[1-6]$')
+                            self.assertEqual(page.locator('#learningGarden').evaluate('''async e=>{const bad=[];for(const u of getComputedStyle(e).backgroundImage.matchAll(/url\\("([^"]+)/g)){const r=await fetch(u[1]);if(!r.ok)bad.push(u[1])}return bad}'''),[])
                             self.assertGreaterEqual(min(gear.bounding_box()['width'],gear.bounding_box()['height']),44)
                             # Growth steps sit under the garden name; the pot stands at the bottom of the card.
                             expect(page.locator('#gardenArt svg, #gardenArt img').first).to_be_visible()

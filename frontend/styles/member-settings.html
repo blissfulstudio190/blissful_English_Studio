@@ -122,7 +122,11 @@
 .greenhouse-plant:focus-visible{outline:2px solid #305d4f;outline-offset:-2px;border-radius:12px}
 .greenhouse-moving{cursor:grabbing!important;z-index:3;filter:drop-shadow(0 8px 6px rgb(70 60 40/.28))}
 #learningGarden .garden-main{pointer-events:none;position:relative;z-index:1}
-#learningGarden :is(.garden-current,#gardenArt,#gardenBloom){pointer-events:auto}
+#learningGarden :is(.garden-current,#gardenBloom){pointer-events:auto}
+/* The drawing is wider than the pot. Only its middle can be held, so the pots beside it stay within reach. */
+#learningGarden #gardenArt,#learningGarden #gardenArt .garden-illustration{pointer-events:none}
+#learningGarden #gardenArt .garden-illustration{position:relative}
+#learningGarden #gardenArt .garden-illustration::after{content:"";position:absolute;inset:0 27%;pointer-events:auto}
 #learningGarden>:not(.garden-main,.greenhouse-shelves,#greenhousePlants,.greenhouse-lamp){position:relative;z-index:2}
 #learningGarden #gardenArt{position:relative;left:0}
 #learningGarden #gardenArt[data-place="1"]{left:-23%}
