@@ -59,6 +59,16 @@ class AccountingImportPage(unittest.TestCase):
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto('https://studio.test/?page=accounting', wait_until='domcontentloaded')
             expect(page.locator('#acctUpload')).to_be_visible()
+            for width in (320, 390, 600):
+                page.set_viewport_size({'width': width, 'height': 844})
+                # One reading: the header above may still be settling after the resize.
+                template, upload, add = page.evaluate("""()=>['Template','Upload','Add'].map(k=>{
+                    const {x,y,width}=document.querySelector('#acct'+k).getBoundingClientRect();return {x,y,width}})""")
+                self.assertLess(template['y'], upload['y'])
+                self.assertEqual(upload['y'], add['y'])
+                self.assertLess(abs(upload['width']-add['width']), 2)
+                self.assertLessEqual(add['x']+add['width'], width)
+            page.set_viewport_size({'width': 1460, 'height': 900})
             # A drop outside the Accounting section still opens the review, never the raw file.
             handled = page.evaluate("""()=>{const d=new DataTransfer();d.items.add(new File(['x'],'december.xlsx'));
                 return !document.body.dispatchEvent(new DragEvent('drop',{dataTransfer:d,bubbles:true,cancelable:true}))}""")
