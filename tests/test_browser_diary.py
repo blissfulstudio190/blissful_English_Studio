@@ -9025,7 +9025,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.locator('.notebook-navigation>button').evaluate_all("b=>new Set(b.map(x=>x.offsetTop)).size"),1,width)
                     entry.locator('.vocab-pronunciation .study-shadow-toggle').click()
                     steps=entry.locator('.practice-steps .learning-actions>button')
-                    self.assertEqual([t.replace('\n',' ') for t in steps.all_inner_texts()],['원어민 듣기','녹음','발음 피드백'])
+                    self.assertEqual([t.replace('\n',' ') for t in steps.all_inner_texts()],['모범 예시 듣기','녹음','발음 피드백'])
                     self.assertTrue(steps.evaluate_all("b=>new Set(b.map(x=>x.offsetTop)).size===1&&b.every(x=>x.scrollWidth<=x.clientWidth+1)"),width)
                     # The meaning stays between the word and its player.
                     self.assertTrue(entry.evaluate("""e=>{const y=s=>e.querySelector(s).getBoundingClientRect();
