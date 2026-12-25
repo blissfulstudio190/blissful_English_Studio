@@ -1,6 +1,7 @@
 """Name-only mock exam links: access limits, expiry, teacher results and the real guest screen.
 
 Uses a disposable database and synthetic recordings; no provider is called."""
+from array import array
 import base64
 from datetime import datetime, timedelta
 import importlib.util
@@ -127,7 +128,7 @@ class MockExams(unittest.TestCase):
         for path in ('student/passes', 'student/history', 'studio/workspace', 'studio/materials',
                      'learning/overview'):
             self.assertIn(client.get('/api/' + path).status_code, (401, 403), path)
-        # Pronunciation is open to guests for a whole exam only, never for single practice answers.
+        # Pronunciation is open to guests, for practice answers and for a whole exam.
         import studio_pronunciation_routes as speech
         clip = io.BytesIO()
         with wave.open(clip, 'wb') as out:
@@ -139,7 +140,9 @@ class MockExams(unittest.TestCase):
                 patch.object(speech, 'request_unscripted_assessment', lambda audio: dict(metrics={})):
             def check(**extra):
                 return client.post('/api/studio/pronunciation', json=dict(ask, **extra), headers=HEADERS).status_code
-            self.assertEqual((check(), check(exam='sample-take-1')), (403, 200))
+            self.assertEqual((check(), check(exam='sample-take-1')), (200, 200))
+            with patch.object(self.limits, 'DAILY_PRONUNCIATION_CHECKS', 2):
+                self.assertEqual((check(), check(exam='sample-take-1')), (429, 429))
             # While both slots are taken the clip is neither sent nor counted.
             with patch.object(speech, 'EXAM_SLOTS', threading.BoundedSemaphore(1)) as slots:
                 slots.acquire()
@@ -315,13 +318,19 @@ class MockExams(unittest.TestCase):
         base = f'http://127.0.0.1:{server.server_port}'
         import studio_pronunciation_routes as speech
         import studio_speaking_routes as speaking
-        heard = []
+        heard, loudness = [], []
+        def transcribe(audio):
+            samples = array('h', audio[44:])
+            loudness.append(max(map(abs, samples)) / 32768)
+            return dict(transcript='Synthetic answer.')
         def assess(audio):
             heard.append(len(audio))
             return dict(metrics=dict(accuracy=85, fluency=70, completeness=None), words=[], tips=[], sounds=[])
         ready = SimpleNamespace(SPEECH_READY=True, pronunciation_allowed=lambda: True, speech_processing_location=lambda: 'Test')
-        with patch.multiple(speech, speech_service=ready, request_unscripted_assessment=assess), \
-                patch.multiple(speaking, enabled=lambda: True, transcribe=lambda audio: dict(transcript='Synthetic answer.'),
+        with patch.multiple(speech, speech_service=ready, request_unscripted_assessment=assess,
+                            request_assessment=lambda reference, audio, partial: dict(
+                                metrics=dict(accuracy=85, fluency=70, completeness=None), words=[], tips=[], sounds=[])), \
+                patch.multiple(speaking, enabled=lambda: True, transcribe=transcribe,
                             suggest=lambda fields, day: dict(
                                 corrected_answer='Corrected.', suggested_answer='A model answer.', feedback=['근거를 더하세요.'],
                                 diagnostics=[dict(category='detail', before='', after='', note='근거를 더하세요.')])), \
@@ -355,7 +364,6 @@ class MockExams(unittest.TestCase):
                 shot('toss-setup')
                 page.locator('[data-speaking-mode=practice]').click()
                 start.click()
-                page.locator('#speakingTossGoal input[value="150"]').check()
                 expect(page.locator('#speakingAutoSaveRow')).to_be_hidden()
                 page.locator('#speakingAutoTranscribe').check()
                 # The row stays inside the card when the voice choice above it is unavailable.
@@ -364,26 +372,54 @@ class MockExams(unittest.TestCase):
                 shot('toss-guide')
                 page.locator('#speakingBeginExam').click()
                 advance = page.locator('#speakingAdvance')
+                expect(page.locator('#speakingQuestion').get_by_text('문항 오류 신고')).to_be_hidden()
+                page.locator('#speakingQuestion').get_by_label('문항 메뉴').click()
+                expect(page.locator('#speakingQuestion').get_by_text('문항 오류 신고')).to_be_visible()
+                shot('toss-menu')
+                page.locator('#speakingPrompt').click()
+                expect(page.locator('#speakingQuestion').get_by_text('문항 오류 신고')).to_be_hidden()
                 advance.click()
                 expect(advance).to_have_text('답변 시작')
                 advance.click()
                 expect(advance).to_have_text('녹음 완료')
                 page.wait_for_timeout(1200)
                 shot('toss-question')
+                # The main action keeps one place: the bottom right corner.
+                corner = lambda name: page.locator('#speaking' + name).evaluate(
+                    'el=>{const r=el.getBoundingClientRect();return [Math.round(r.right),Math.round(innerHeight-r.bottom)]}')
+                asked = corner('Advance')
                 advance.click()
                 expect(page.locator('#speakingPracticeReview')).to_be_visible()
+                # Read aloud: pronunciation only, no transcript or AI edits.
+                expect(page.locator('#speakingPracticeContent textarea')).to_be_hidden()
+                expect(page.locator('#speakingPracticeContent').get_by_role('button', name='AI 다듬기')).to_have_count(0)
+                page.locator('#speakingPracticeContent').get_by_role('button', name='발음 피드백').click()
+                page.get_by_role('button', name='동의하고 평가하기').click()
+                expect(page.locator('.speaking-pronunciation-feedback')).to_contain_text('Very good!')
                 shot('toss-feedback')
+                moved = [abs(a - b) for a, b in zip(asked, corner('PracticeNext'))]
+                self.assertLessEqual(max(moved), 16, moved)
+                page.locator('#speakingPracticeNext').click()
+                page.locator('#speakingSkip').click()
+                expect(page.locator('#speakingQuestionNumber')).to_contain_text('3 /')
+                advance.click()
+                expect(advance).to_have_text('답변 시작', timeout=10000)
+                advance.click()
+                expect(advance).to_have_text('녹음 완료')
+                page.wait_for_timeout(1200)
+                advance.click()
+                expect(page.locator('#speakingPracticeReview')).to_be_visible()
                 page.locator('#speakingExit').click()
                 expect(page.locator('.speaking-report')).to_contain_text('스튜디오에 결과를 전달했어요.')
                 shot('toss-review')
-                answer = page.locator('#speakingRecordings textarea').first
+                answer = page.locator('#speakingRecordings textarea').nth(1)
                 expect(answer).to_have_value('Synthetic answer.')
-                page.locator('#speakingRecordings > details > summary').first.click()
+                page.locator('#speakingRecordings > details > summary').nth(2).click()
                 answer.fill('Edited by the guest.')
                 # The same attempt is delivered again after the edit settles.
                 for _ in range(40):
                     with self.studio.db() as c:
-                        saved = [r[0] for r in c.execute('SELECT details FROM speaking_answers WHERE position=0')]
+                        saved = [r[0] for r in c.execute('SELECT details FROM speaking_answers WHERE position=2')]
                     if 'Edited by the guest.' in saved[0]:
                         break
                     page.wait_for_timeout(250)
@@ -400,8 +436,9 @@ class MockExams(unittest.TestCase):
                     page.locator('#speakingSurveyNext').click()
                 page.locator('#speakingAssessmentOptions input').nth(2).check()
                 page.locator('#speakingOpicGoal input[value="IM2"]').check()
-                # The full report also sends recordings to Azure, so it needs its own agreement.
-                expect(page.locator('#speakingAutoTranscribe')).not_to_be_checked()
+                # On by default. Pressing the named start button is the agreement.
+                expect(page.locator('#speakingAutoTranscribe')).to_be_checked()
+                expect(page.locator('#speakingBeginExam')).to_have_text('동의하고 시작')
                 expect(page.locator('#speakingAutoGuide')).to_contain_text('Azure')
                 expect(page.locator('#speakingAutoInfo')).to_contain_text('관리자가 확인할 수 있습니다')
                 page.locator('#speakingAutoTranscribe').check()
@@ -419,6 +456,9 @@ class MockExams(unittest.TestCase):
                 expect(page.locator('.speaking-report-heading')).to_contain_text('Mock Exam Report')
                 expect(page.locator('#speakingReport')).to_contain_text('답변 1개를 처음부터 끝까지 확인했어요.')
                 self.assertEqual(len(heard), 1)
+                # The microphone stays open between answers. Later recordings must still carry sound.
+                self.assertGreaterEqual(len(loudness), 2)
+                self.assertGreater(min(loudness), .1, loudness)
                 shot('opic-review')
                 self.assertEqual(problems, [])
 

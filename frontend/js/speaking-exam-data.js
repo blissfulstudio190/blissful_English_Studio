@@ -152,7 +152,7 @@ const StudioSpeakingExam = (() => {
   [50,'NL/NM','암기한 표현·기초 의사소통'],
   [80,'NH','짧은 의견, 근거 설명은 제한적'],
   [100,'IL','간단한 문장, 복잡한 설명은 어려움'],
-  [110,'IM1','기초 정보와 일상 대화'],[120,'IM2','기초 정보와 일상 대화'],[130,'IM3','기초 정보와 일상 대화'],
+  [110,'IM1','기초 정보와 일상 대화 (IM 하위)'],[120,'IM2','기초 정보와 일상 대화 (IM 중간)'],[130,'IM3','기초 정보와 일상 대화 (IM 상위)'],
   [150,'IH','관련 의견과 이유 전달'],[170,'AL','업무 설명·의견을 연결해 전달'],
   [190,'AM','복잡한 요청과 의견을 효과적으로 설명'],[200,'AH','정확하고 명료한 업무 의사소통']
  ];
@@ -163,7 +163,15 @@ const StudioSpeakingExam = (() => {
   return value+'점 '+band[1]+' · '+band[2];
  }
  goalChoices.opic=goals.opic;
- const goalLabel=(exam,value)=>exam==='opic'?value:tossBands.find(([maximum])=>Number(value)<=maximum)[1].split('/')[0]+' '+value;
+ // Every level in one short row, shown under the goal buttons.
+ function goalGuide(exam){
+  if(exam==='opic')return goals.opic.map(value=>({name:value,range:'',text:opicDescriptions[value],values:[value]}));
+  return tossBands.map(([maximum,name,text],i)=>{
+   const minimum=i?tossBands[i-1][0]+10:0;
+   return {name,range:(minimum===maximum?'':minimum+'–')+maximum+'점',text,values:goals.toss.filter(v=>Number(v)>=minimum&&Number(v)<=maximum)};
+  });
+ }
+ const goalLabel=(exam,value)=>!value?'정하지 않음':exam==='opic'?value:tossBands.find(([maximum])=>Number(value)<=maximum)[1].split('/')[0]+' '+value;
  const topicKey=topic=>'opic:topic:'+topic+':';
  function surveyTopics(answers,random=Math.random,history=[]){
   const selected=new Set();
@@ -396,5 +404,5 @@ const StudioSpeakingExam = (() => {
   }
   return chosen.length?chosen:weighted[0];
  }
- return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,levelLabels,surveyLabels,goals,goalChoices,goalLabel,goalOption,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
+ return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,levelLabels,surveyLabels,goals,goalChoices,goalLabel,goalOption,goalGuide,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles});
 })();

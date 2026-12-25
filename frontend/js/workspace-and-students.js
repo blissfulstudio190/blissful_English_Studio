@@ -1190,7 +1190,7 @@ function speakingProgress(owner,teacher=false){
     const row=make('details','insight-detail'),date=new Date(r.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
     const n=r.tasks.filter(t=>t.recorded).length;
     row.append(make('summary','',date+' · '+(r.mode==='practice'?'연습':'실전')+' · '+n+'/'+r.tasks.length+'문항'+(r.band?' · '+r.band:'')));
-    row.append(make('p','','목표 '+r.goal+' · 문항당 평균 녹음 '+Math.round(r.seconds/Math.max(1,n))+'초'));
+    row.append(make('p','','목표 '+(r.goal||'미정')+' · 문항당 평균 녹음 '+Math.round(r.seconds/Math.max(1,n))+'초'));
     if(r.samples)row.append(make('p','','텍스트 '+r.samples+'문항 · 분당 약 '+r.wpm+'단어 · 서로 다른 단어 '+r.distinct+'/'+r.words+'개 · 추임새 '+r.fillers+'회'));
     if(r.audioSamples)row.append(make('p','','녹음 '+r.audioSamples+'문항 · 2초 이상 내부 묵음 약 '+r.pauses+'회'));
     const points=r.tasks.flatMap((t,i)=>t.issues.length?[(i+1)+'번 '+t.task+' · '+t.issues.map(k=>labels[k]).join(', ')]:[]);
@@ -1214,7 +1214,7 @@ function speakingProgress(owner,teacher=false){
        void saved.open().then(()=>{if(row.isConnected)row.scrollIntoView({block:'start'});});
       }).catch(()=>{answers.textContent='답변을 불러올 수 없습니다.';});
      }else row.append(make('p','tiny','요약만 저장된 기록입니다.'));
-     if(r.guest&&r.archived&&r.tasks.some(t=>t.recorded&&!t.assessed))tools.append(finishGuestFeedback(r,row));
+     if(r.guest&&r.archived&&r.tasks.some(t=>t.recorded&&!t.assessed&&t.task!=='Read aloud'))tools.append(finishGuestFeedback(r,row));
      tools.append(button('삭제','secondary',()=>{
       if(valid()&&confirm('이 결과와 저장한 녹음, 답변, 피드백을 삭제할까요? 수업 기록에서도 사라집니다.'))void load({action:'delete',attempt:r.attempt,account:owner});
      }));
@@ -1236,7 +1236,7 @@ function speakingProgress(owner,teacher=false){
    try{
     if(!await requestStudyNotice('speaking',{preferRemember:true,current})||!current())return;
     const kit=await studioSpeakingKit(true),answers=await kit.bridge(owner,current).answers(r);
-    const waiting=answers.flatMap((a,i)=>a.recorded&&a.transcript&&!a.suggested?[i]:[]);
+    const waiting=answers.flatMap((a,i)=>a.recorded&&a.transcript&&!a.suggested&&r.tasks[i].task!=='Read aloud'?[i]:[]);
     if(!waiting.length)message='텍스트로 변환된 답변이 없어요.';
     for(const position of waiting){
      if(!current())return;

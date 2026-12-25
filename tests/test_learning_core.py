@@ -187,6 +187,13 @@ class SpeakingFeedbackTests(unittest.TestCase):
             question='What do you do on weekends?', context='', transcript='I go park.',
             answer_seconds=120 if exam=='opic' else 30))
 
+    def test_no_goal_keeps_the_learners_own_level(self):
+        from studio_speaking_feedback import suggestion_payload
+        for exam, task in (('opic', 'Routine'), ('toss', 'Express an opinion')):
+            payload = json.loads(suggestion_payload(self.fields(exam=exam, goal='', task=task), 'test')['input'])
+            self.assertEqual(payload['goal'], '')
+            self.assertIn('No target selected', payload['target_guidance'])
+
     def test_goal_specific_payload_and_no_student_metadata(self):
         from studio_speaking_feedback import suggestion_payload
         low = suggestion_payload(self.fields(goal='IM1'), 'test')
