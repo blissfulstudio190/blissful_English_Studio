@@ -305,9 +305,28 @@ function paintGardenSeeds(seeds){
  }
  host.replaceChildren(title,row,status);
 }
+// The greenhouse starts empty; every finished plant takes a place, the newest nearest the current pot.
+const greenhousePlaces=8;
+function paintGreenhouse(g){
+ const host=$('#greenhousePlants');
+ if(!host)return;
+ const key=gardenOwner+':'+g.cycle+':'+(gardenOrder||[]).join();
+ if(host.dataset.key===key)return;
+ host.dataset.key=key;
+ const plants=[];
+ for(let place=0;place<Math.min(g.cycle,greenhousePlaces);place++){
+  const cycle=g.cycle>greenhousePlaces?g.cycle-1-place:place;
+  const plant=make('div','greenhouse-plant');
+  plant.dataset.place=place+1;
+  plant.innerHTML=StudioGardenArt.plant(3,57,cycle,gardenOwner,'greenhouse'+cycle,0,gardenOrder);
+  plants.push(plant);
+ }
+ host.replaceChildren(...plants);
+}
 function paintGarden(d){
  gardenOrder=d.variety_order;
  const {g,show}=gardenView(d,gardenOwner,'garden');
+ paintGreenhouse(g);
  window.studioFriends?.mount(d);
  const newMaster=gardenSeenMaster!==null&&g.cycle>gardenSeenMaster;
  if(gardenSeenMaster!==g.cycle){

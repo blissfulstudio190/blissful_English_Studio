@@ -2971,12 +2971,19 @@ class StudentLanding(unittest.TestCase):
                             expect(page.locator('#journeyTab')).to_have_attribute('aria-selected','true')
                             # A lesson-free member still has a direct way to book.
                             expect(page.locator('#myLessons').get_by_role('button',name='수업 예약하기')).to_be_visible()
-                            if size['width']>=650:
-                                # The pot rests at the bottom of a tall garden card, just above the watering row.
-                                expect(page.locator('#gardenArt svg, #gardenArt img').first).to_be_visible()
-                                plant=page.locator('#learningGarden .garden-main').bounding_box()
-                                stage=page.locator('#learningGarden .garden-current').bounding_box()
-                                self.assertLessEqual(plant['y']+plant['height']-stage['y']-stage['height'],12)
+                            # An icon, not the word, with a name and a full tap target.
+                            gear=page.locator('#learningGarden').get_by_role('button',name='정원 설정')
+                            expect(gear).to_have_text('')
+                            self.assertNotEqual(gear.locator('span').evaluate("e=>getComputedStyle(e,'::before').content"),'none')
+                            self.assertNotEqual(gear.locator('span').evaluate("e=>getComputedStyle(e,'::before').maskImage"),'none')
+                            self.assertGreaterEqual(min(gear.bounding_box()['width'],gear.bounding_box()['height']),44)
+                            # Growth steps sit under the garden name; the pot stands at the bottom of the card.
+                            expect(page.locator('#gardenArt svg, #gardenArt img').first).to_be_visible()
+                            scene=page.locator('#learningGarden .garden-main').bounding_box()
+                            steps=page.locator('#learningGarden .garden-current').bounding_box()
+                            pot=page.locator('#gardenArt').bounding_box()
+                            self.assertLessEqual(steps['y']+steps['height'],pot['y']+1)
+                            self.assertLessEqual(scene['y']+scene['height']-pot['y']-pot['height'],12)
                             if os.environ.get('LANDING_SHOTS'):
                                 page.wait_for_timeout(1000)
                                 page.screenshot(path=os.environ['LANDING_SHOTS']+f"/landing-{size['width']}.png")
