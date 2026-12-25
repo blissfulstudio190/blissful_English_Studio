@@ -8,6 +8,38 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_gelasio_is_served_by_the_studio_in_place_of_georgia(self):
+        fonts = ROOT / 'static/fonts'
+        for name in ('gelasio.woff2', 'gelasio-italic.woff2'):
+            self.assertEqual((fonts / name).read_bytes()[:4], b'wOF2')
+        self.assertTrue((fonts / 'gelasio-OFL.txt').is_file())
+        # Saved journals keep the family name Georgia, so the page maps that name to Gelasio.
+        for source in (load_studio_page(), (fonts / 'gelasio.css').read_text(encoding='utf-8')):
+            faces = re.findall(r'@font-face\{font-family:Georgia;src:url\(/static/fonts/(gelasio(?:-italic)?)\.woff2\?v=\d+\)', source)
+            self.assertEqual(sorted(faces), ['gelasio', 'gelasio-italic'])
+
+    def test_gowun_dodum_is_served_by_the_studio_with_every_character(self):
+        fonts = ROOT / 'static/fonts'
+        css = (fonts / 'gowun-dodum.css').read_text(encoding='utf-8')
+        faces = re.findall(r'src:url\("/static/fonts/([\w.-]+)"\) format\("woff2"\);unicode-range:([^}]+)}', css)
+        self.assertEqual(css.count('@font-face'), len(faces))
+        self.assertEqual({name for name, _ in faces}, {path.name for path in fonts.glob('gowun-dodum-*.woff2')})
+        covered = set()
+        for name, ranges in faces:
+            self.assertEqual((fonts / name).read_bytes()[:4], b'wOF2')
+            for part in ranges.split(','):
+                first, _, last = part[2:].partition('-')
+                codes = set(range(int(first, 16), int(last or first, 16) + 1))
+                self.assertFalse(covered & codes)
+                covered |= codes
+        self.assertLessEqual(set(range(0xAC00, 0xD7A4)) | set(range(0x20, 0x7F)), covered)
+        self.assertTrue((fonts / 'gowun-dodum-OFL.txt').is_file())
+        link = '<link rel="stylesheet" href="/static/fonts/gowun-dodum.css">'
+        for path in ('static/index.html', 'static/service-worker.js', 'templates/instructor.html', 'studio_review_pages.py'):
+            source = (ROOT / path).read_text(encoding='utf-8')
+            self.assertEqual(source.count(link), 1, path)
+            self.assertNotIn('family=Gowun+Dodum', source, path)
+
     def test_contextual_action_copy_keeps_distinct_controls_and_policy_details(self):
         pages=ROOT/'frontend/pages'
         booking=(pages/'student-booking.html').read_text(encoding='utf-8')

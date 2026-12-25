@@ -26,8 +26,10 @@ def public_cache_policy(status):
 def static_cache_policy(filename):
     """Shipped, account-independent files only; index.html embeds session data."""
     suffix = filename.rpartition('.')[2].lower()
-    if suffix in ('webp', 'png', 'jpg', 'jpeg', 'svg', 'mp3', 'woff2'):
+    if suffix in ('webp', 'png', 'jpg', 'jpeg', 'svg', 'mp3'):
         return 'public, max-age=86400'
+    if suffix == 'woff2':
+        return 'public, max-age=31536000, immutable'  # a new file gets a new name or ?v=
     # Unversioned code must match the page: keep a copy, but revalidate every use.
     return 'no-cache' if suffix in ('js', 'css') else 'no-store'
 
@@ -55,8 +57,8 @@ def headers(resp):
     resp.headers['Permissions-Policy']='camera=(), geolocation=(), microphone=(self)'
     resp.headers['Cache-Control'] = public_cache_policy(resp.status_code)
     if request.endpoint in ('analytics_frame',): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
-    if request.endpoint == 'static' and (request.view_args.get('filename') or '').endswith('.woff2'):
-        # The sandboxed student preview has no origin of its own; fonts hold nothing private.
+    if request.endpoint == 'static' and request.path.endswith('.woff2'):
+        # The sandboxed student preview has an opaque origin; fonts always need CORS there.
         resp.headers['Access-Control-Allow-Origin'] = '*'
     robots = robots_policy(resp.status_code)
     if robots:

@@ -116,7 +116,7 @@ GUEST_TRIAL_ENABLED=os.environ.get('GUEST_TRIAL_ENABLED')=='1' and bool(SOLAPI_R
 GUEST_TRIAL_NO_SMS_ENABLED=os.environ.get('GUEST_TRIAL_NO_SMS_ENABLED','0' if PUBLIC else '1')=='1'
 
 
-# Require SMS possession verification during production signup.
+# Signup needs only a verified email. The phone is verified only for a trial pass.
 # Never treat an unverified phone as verified or claim a guest's records.
-SIGNUP_PHONE_VERIFICATION_REQUIRED=os.environ.get('SIGNUP_PHONE_VERIFICATION_REQUIRED','1' if PUBLIC else '0')=='1'
+SIGNUP_PHONE_VERIFICATION_REQUIRED=os.environ.get('SIGNUP_PHONE_VERIFICATION_REQUIRED','0')=='1'
 ATTEMPTS=defaultdict(deque)

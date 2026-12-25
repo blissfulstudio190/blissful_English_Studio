@@ -3317,5 +3317,94 @@ class GuestBooking(unittest.TestCase):
                     thread.join()
                     server.server_close()
 
+class TrialPhone(unittest.TestCase):
+    def test_only_a_trial_asks_for_the_phone_then_continues_to_the_order(self):
+        """A member who joined by email verifies the phone only for a trial pass. No texts are sent."""
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+                'BOOKING_DB':str(Path(tmp)/'booking.sqlite3'), 'PUBLIC_DEPLOYMENT':'0',
+                'STAGING_MODE':'0','RENDER':'false','REVIEW_MODE':'0',
+                'SESSION_SECRET':'synthetic-browser-session-secret-for-purchase'}):
+            import app as studio
+            import studio_settings as settings
+            database=str(Path(tmp)/'purchase.sqlite3')
+            studio.init_schema(database)
+            studio.init_workspace(database)
+            codes=[];shots=os.environ.get('STUDY_SCREENSHOTS')
+            with patch.multiple(settings, DB=database, PUBLIC=True, STAGING=False, REVIEW_MODE=False,
+                                GUEST_TRIAL_ENABLED=True, SIGNUP_PHONE_VERIFICATION_REQUIRED=False,
+                                BANK_ENABLED=True,
+                                BANK_ACCOUNT={'bank':'Test','account':'000','holder':'Test'}), \
+                    patch('studio_checkout_policy.bank_enabled',return_value=True), \
+                    patch('studio_sms_delivery.send_solapi_sms',side_effect=lambda number,code:codes.append(code) or True):
+                with studio.db() as c:
+                    c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,phone_verified,policy_version)
+                                 VALUES(?,?,?,?,?,?,?,?,?)""",
+                              ('buyer','Sample','buyer@example.invalid','+821000000251','unused',1,1,0,settings.POLICY_VERSION))
+                signer=studio.app.test_client()
+                with signer.session_transaction() as sess:
+                    sess.update(student_id='buyer',student_version=0,review_scope=False)
+                cookie=signer.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                server=make_server('127.0.0.1',0,studio.app,threaded=True)
+                thread=threading.Thread(target=server.serve_forever,daemon=True)
+                thread.start()
+                origin=f'http://127.0.0.1:{server.server_port}'
+                try:
+                    with sync_playwright() as p, p.chromium.launch(headless=True,args=['--no-sandbox']) as browser:
+                        guest=browser.new_page(viewport={'width':390,'height':844},service_workers='block')
+                        guest.goto(origin+'/?page=signup')
+                        guest.locator('#signupPhoneInput').wait_for()
+                        expect(guest.locator('#signupPhoneSend')).to_be_hidden()
+                        expect(guest.locator('#signupPhoneTools')).to_be_hidden()
+                        if shots:guest.screenshot(path=str(Path(shots)/'signup-no-sms.png'),full_page=True)
+                        context=browser.new_context(viewport={'width':390,'height':844},service_workers='block')
+                        context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                        page=context.new_page()
+                        page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                        errors=[]
+                        page.on('pageerror',lambda e:errors.append(str(e)))
+                        page.goto(origin+'/?page=passes')
+                        # Regular passes go straight to the order page.
+                        page.locator('#bundleDurationChoices button').filter(has_text='25').click()
+                        page.locator('#bundleVisuals button').filter(has_text='8회').click()
+                        expect(page.locator('#memberPhoneTools')).to_be_hidden()
+                        page.locator('#buyBundle').click()
+                        expect(page.locator('#orderItem')).to_contain_text('25분 영어회화 8회권')
+                        page.locator('#checkoutBack').click()
+                        page.locator('#bundleDurationChoices button').filter(has_text='체험').click()
+                        expect(page.locator('#memberPhoneTools')).to_be_visible()
+                        expect(page.locator('#memberPhone')).to_have_value('01000000251')
+                        for width in (320,390,1280):
+                            page.set_viewport_size(dict(width=width,height=844))
+                            self.assertTrue(page.evaluate("""()=>{
+                                const box=document.querySelector('#memberPhoneTools').getBoundingClientRect(),
+                                 buy=document.querySelector('#buyBundle').getBoundingClientRect(),
+                                 rules=document.querySelector('#passCancellationNotice').getBoundingClientRect();
+                                const [send,verify]=['Send','Verify'].map(x=>document.querySelector('#memberPhone'+x).getBoundingClientRect());
+                                return Math.abs(send.width-verify.width)<1&&Math.abs(send.height-verify.height)<1&&send.height>=44&&box.top>=buy.bottom&&box.bottom<=rules.top&&box.right<=innerWidth+1&&
+                                 document.documentElement.scrollWidth<=innerWidth+1}"""),width)
+                            if shots:page.locator('#passes').screenshot(path=str(Path(shots)/f'purchase-phone-{width}.png'))
+                        page.set_viewport_size(dict(width=390,height=844))
+                        page.locator('#buyBundle').click()
+                        expect(page.locator('#memberPhone')).to_be_focused()
+                        expect(page.locator('#memberPhoneStatus')).to_contain_text('주문 화면으로 이어집니다')
+                        expect(page.locator('#checkout')).to_be_hidden()
+                        page.locator('#memberPhoneConsent').check()
+                        page.locator('#memberPhoneSend').click()
+                        expect(page.locator('#memberPhoneStatus')).to_contain_text('발송했습니다')
+                        page.locator('#memberPhoneCode').fill('000000' if codes[-1]!='000000' else '111111')
+                        page.locator('#memberPhoneVerify').click()
+                        expect(page.locator('#memberPhoneStatus')).to_contain_text('올바르지 않습니다')
+                        expect(page.locator('#checkout')).to_be_hidden()
+                        page.locator('#memberPhoneCode').fill(codes[-1])
+                        page.locator('#memberPhoneVerify').click()
+                        expect(page.locator('#checkout')).to_be_visible()
+                        expect(page.locator('#orderItem')).to_contain_text('체험')
+                        if shots:page.screenshot(path=str(Path(shots)/'purchase-after-phone.png'))
+                        self.assertEqual((len(codes),errors),(1,[]))
+                finally:
+                    server.shutdown()
+                    thread.join()
+                    server.server_close()
+
 if __name__=='__main__':
     unittest.main()

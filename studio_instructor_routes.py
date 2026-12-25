@@ -111,7 +111,7 @@ def register_instructors(app, context, reply, pass_mode=production_passes):
             return context.error('관리자 로그인이 필요합니다.',403)
         response = make_response(render_template('instructor.html', managing=managing))
         private_response(response)
-        response.headers['Content-Security-Policy'] = "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        response.headers['Content-Security-Policy'] = "default-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         return response
 
     @app.route('/api/admin/instructors', methods=['GET','POST'])

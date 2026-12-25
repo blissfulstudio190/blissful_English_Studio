@@ -2,11 +2,13 @@
 import os
 from pathlib import Path
 import tempfile
+from threading import Thread
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+from werkzeug.serving import make_server
 
 
 class BrowserFirstLoad(unittest.TestCase):
@@ -48,6 +50,28 @@ class BrowserFirstLoad(unittest.TestCase):
         page.route('**/*', serve)
         page.goto('https://studio.test' + path, wait_until='commit')
         return page
+
+    def test_gowun_dodum_needs_no_installed_font_or_google(self):
+        # A real local server, so the font's own headers reach the sandboxed preview.
+        server = make_server('127.0.0.1', 0, self.studio.app, threaded=True)
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        origin = f'http://127.0.0.1:{server.server_port}'
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            context = browser.new_context(service_workers='block')
+            context.route(lambda url: not url.startswith(origin), lambda route: route.abort())
+            page = context.new_page()
+            # "\ubdc1" is a rare syllable outside the everyday set.
+            for path in ('/', '/?page=login', '/policy/privacy'):
+                page.goto(origin + path, wait_until='load')
+                loaded = page.evaluate("""async()=>{
+                  const faces=await Promise.all(['\uace0\uc6b4\ub3cb\uc6c0','\ubdc1','Aa1'].map(t=>document.fonts.load('400 16px "Gowun Dodum"',t)));
+                  return faces.map(f=>f.length===1&&f[0].status==='loaded')}""")
+                self.assertEqual(loaded, [True] * 3, path)
+            font = next((Path(self.studio.app.static_folder) / 'fonts').glob('gowun-dodum-common-*.woff2'))
+            reply = page.request.get(origin + '/static/fonts/' + font.name)
+            self.assertEqual(reply.headers['access-control-allow-origin'], '*')
+            self.assertIn('immutable', reply.headers['cache-control'])
 
     def test_early_press_waits_for_the_code_and_runs_once(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
