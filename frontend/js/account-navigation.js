@@ -359,24 +359,26 @@ function writeStudioRoute(id,replaceRoute,options,fromLearning,lookup){
  else if(id!=='myLessons')query.delete('tab');
  else if(['journey','vocab','lessons','speaking'].includes(options.learningTab))query.set('tab',options.learningTab);
  else if(!replaceRoute&&!['journey','vocab','lessons','speaking'].includes(query.get('tab')))query.set('tab',navigationPreferences().learning);
+ const lessonState=studentNoteViews.has(id)&&options.lesson?rememberLesson(options.lesson):null;
  if(url.href!==location.href){
   const journalMode=dailyJournalMode(id,options.journalPane?.mode);
-  history[replaceRoute||!route?'replaceState':'pushState'](journalMode?{journalMode}:{},'',url.href);
- }
+  history[replaceRoute||!route?'replaceState':'pushState'](journalMode?{journalMode}:lessonState||{},'',url.href);
+ }else if(lessonState&&!replaceRoute)history.replaceState(lessonState,'',url.href);
 }
 function view(id,replaceRoute=false,options={}){
  if(id!==currentStudioView)closeSidePanel();
  // Generic routes never include a student's name, query, note or material.
- if(id==='studentNotePage'&&(!options.lesson||!canViewMyNotes())){
+ if(replaceRoute&&studentNoteViews.has(id)&&!options.lesson)options={...options,lesson:recallLesson()};
+ if(studentNoteViews.has(id)&&(!options.lesson||!canViewMyNotes())){
   id='myLessons';options={learningTab:'lessons'};
  }
- if(currentStudioView==='studentNotePage'&&activeStudentNote){
+ if(studentNoteViews.has(currentStudioView)&&activeStudentNote){
   const note=activeStudentNote;
   if(canViewMyNotes()&&note.owner===student.id&&note.writer?.pending()){
    void finishStudentHomework().then(ok=>{
     if(note!==activeStudentNote)return;
     if(ok)view(id,replaceRoute,options);
-    else if(replaceRoute&&location.href!==note.url)history.pushState({},'',note.url);
+    else if(replaceRoute&&location.href!==note.url)history.pushState(note.state,'',note.url);
    });
    return false;
   }
@@ -432,7 +434,7 @@ function view(id,replaceRoute=false,options={}){
  displayStudioSection(auth?'authPage':id);
  if(id==='account'){$('#guestCalendarMessage').classList.add('hidden');$('#guestPassMessage').classList.add('hidden');renderHomeCalendar()}syncNav();if(id==='reviews'){syncReviewForm();loadReviews().catch(e=>setStudioNotice($('#reviewStatus'),e.message,'error'))}if(id==='extras'){if(admin){resetStudentDirectory(!options.studentOwner);if(options.studentOwner){extraOwner=options.studentOwner;setStudentDirectoryMode();}}if(student||admin)loadExtras().catch(e=>setStudioNotice($('#extraStatus'),e.message,'error'))}if(id==='dailyBeatitudes')loadDaily();if(id==='sevenBeatitudes')openCommunityFeed();if(id==='dailyModerator'&&admin)loadDailyAdmin();
  if(id==='neighborsPage')void window.studioFriends?.openPage();
- if(id==='studentNotePage')void loadStudentNote(options.lesson);
+ if(studentNoteViews.has(id))void loadStudentNote(options.lesson,id==='studentHomeworkPage');
  if(id==='teacherNotesPage')void loadTeacherNotesPage();
  if(id==='teacherLibraryPage')mountTeacherLibrary($('#teacherLibraryPage'),options.library);
  if(id==='accountingPage'&&admin)loadAccounting().catch(e=>$('#accountingStatus').textContent=e.message);if(id==='teacher'&&admin)refresh().catch(e=>$('#adminError').textContent=e.message);if(id==='student'){placeReservationCard('booking');selectBookingPane(options.bookingPane==='upcoming'?'upcoming':'new');if(student?.guest_trial&&student.guest_focus&&!editing){const topic=$('#lessonFocus');const match=Array.from(topic.options).some(o=>o.value===student.guest_focus);topic.value=match?student.guest_focus:'기타 (직접입력)';$('#customFocus').value=match?'':student.guest_focus;syncCustomFocus()}$('#bookingCalendarMessage').classList.add('hidden');renderBalances($('#passBalances'));renderDur();renderSlots();summary();loadHistory().catch(e=>{$('#upcomingRecords').textContent=e.message;$('#bookingEventList').textContent='예약 기록을 불러오지 못했습니다. '+e.message;$('#bookingEventPager').replaceChildren()})}if(student)loadPasses().catch(e=>{$('#passError').textContent=e.message;$('#error').textContent=e.message});if(id==='studentMaterialsPage'){selectMyLessonTab('materials');if(replaceRoute)refreshStudentMaterials();}if(id==='myLessons'){refreshGarden();void refreshLearningOverview();const tab=['journey','vocab','lessons','speaking'].includes(options.learningTab)?options.learningTab:preferredLearningTab();selectMyLessonTab(tab,!!options.focusTab);loadHistory().catch(e=>$('#studentRecords').textContent=e.message).then(()=>{if(currentStudioView==='myLessons'&&canViewMyNotes())return loadVocabulary()}).catch(e=>setStudioNotice($('#vocabStatus'),e.message,'error'))}if(id==='profile'){
