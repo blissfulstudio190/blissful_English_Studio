@@ -3465,6 +3465,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreaterEqual(prep.locator('summary').bounding_box()['height'], 44)
                     note = rows.nth(1).get_by_role('button', name='Lesson Note').or_(rows.nth(1).get_by_role('button', name='Review note'))
                     self.assertLess(note.bounding_box()['y'], prep.bounding_box()['y'])
+                    # Time and name share one line; the lesson type and the brief start under the name.
+                    for row in rows.all():
+                        time, name = row.locator(':scope > strong').bounding_box(), row.locator(':scope > div > strong').bounding_box()
+                        kind = row.locator(':scope > div > span').bounding_box()
+                        self.assertAlmostEqual(time['y'] + time['height'] / 2, name['y'] + name['height'] / 2, delta=1)
+                        self.assertAlmostEqual(kind['x'], name['x'], delta=1)
+                        self.assertLess(kind['height'], 30)
+                    self.assertAlmostEqual(prep.locator('summary').bounding_box()['x'], name['x'], delta=1)
                     if os.environ.get('NOTE_SHOTS'):
                         page.screenshot(path='/tmp/prep-%s.png' % width)
                 expect(prep.get_by_role('button', name='View homework')).to_be_visible()
