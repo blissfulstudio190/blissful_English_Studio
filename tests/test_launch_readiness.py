@@ -3801,13 +3801,23 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('noindex',response.headers.get('X-Robots-Tag',''))
 
     def test_bilingual_search_site_name(self):
+        import json, re
         s=self.studio
         name='블리스풀 영어 스튜디오 Blissful English Studio'
         with patch('studio_search_pages.seo_enabled', return_value=True):
             page=s.seo_apply_head('<html><head><title>Old</title></head><body></body></html>',s.SEO_TITLE,s.SEO_DESCRIPTION,'/',kind='home')
         self.assertIn('<meta property="og:site_name" content="'+name+'">',page)
         self.assertIn('"@type":"WebSite","@id":"'+s.seo_origin()+'/#website","name":"'+name+'"',page)
-        self.assertIn('"alternateName":["Blissful English Studio","블리스풀 영어 스튜디오","블리스풀 스튜디오"]',page)
+        self.assertIn('"alternateName":["Blissful English Studio","블리스풀 영어 스튜디오","블리스풀 스튜디오","Blissful Studio","블리스풀 영어","Blissful English"]',page)
+        with patch('studio_search_pages.seo_enabled', return_value=True):
+            home=s.app.test_client().get('/').get_data(as_text=True)
+        data=json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',home,re.S).group(1))
+        studio=next(x for x in data['@graph'] if x['@id'].endswith('/#studio'))
+        visible=re.sub(r'<(script|style)\b.*?</\1>','',home[home.index('<body'):],flags=re.S)
+        for searched in ('블리스풀 스튜디오','블리스풀 영어','블리스풀 영어 스튜디오','Blissful Studio','Blissful English Studio','Blissful English'):
+            with self.subTest(searched=searched):
+                self.assertIn(searched,[studio['name'],*studio['alternateName']])
+                self.assertIn(searched,visible)
         self.assertIn('<title>'+s.SEO_TITLE+'</title>',page)
 
     def test_brand_first_home_description_and_about_credentials(self):
@@ -6765,7 +6775,7 @@ class LaunchReadiness(unittest.TestCase):
                           '93f2ee8e3f5c473a3f549068199b8c0d641fd4d4','7e6d68b220ffb42035e6d8a9a0acb516f84991d2'):
                 self.assertEqual(home.count('content="'+token+'"'),1)
 
-    def test_original_address_moves_visitors_but_keeps_sessions_and_callers(self):
+    def test_original_address_moves_everyone_but_keeps_callers_and_unfinished_returns(self):
         s=self.studio
         new,old='https://blissful-english-studio.com','https://blissful-english.onrender.com'
         with patch.object(s.settings,'BASE_URL',new):
@@ -6793,7 +6803,11 @@ class LaunchReadiness(unittest.TestCase):
                 with self.subTest(role=role):
                     member=s.app.test_client()
                     with member.session_transaction(base_url=old) as state: state.update(role)
-                    self.assertEqual(member.get('/',base_url=old).status_code,200)
+                    r=member.get('/?page=my-lessons',base_url=old)
+                    self.assertEqual((r.status_code,r.headers['Location']),(301,new+'/?page=my-lessons'))
+                    for returning in ('/?result=failed','/?page=signup&social=continue'):
+                        self.assertEqual(member.get(returning,base_url=old).status_code,200)
+                        self.assertEqual(guest.get(returning,base_url=old).status_code,301)
         # Without a different configured address there is nowhere to move, and never a loop.
         for base in (old,'','http://blissful-english-studio.com'):
             with patch.object(s.settings,'BASE_URL',base):
