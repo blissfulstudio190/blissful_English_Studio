@@ -9878,6 +9878,58 @@ class BrowserDiary(unittest.TestCase):
             page.evaluate("view('student')")
             expect(page.locator('#bookingBuyPass')).to_be_visible()
 
+    def test_store_app_shows_every_learning_screen_the_website_has(self):
+        """The app may leave out purchases only. Learning screens keep every control."""
+        def controls(page):
+            return page.evaluate("""()=>[...document.querySelectorAll('main.wrap :is(button,summary,select,input,textarea,[role=tab])')]
+                .filter(e=>e.checkVisibility({visibilityProperty:true})).map(e=>e.tagName+'|'+(e.id||e.getAttribute('aria-label')||e.innerText.trim()))""")
+        views=('studentJournalPage','teacherReaderPage','studentMaterialsPage','neighborsPage',
+               'sevenBeatitudes','dailyBeatitudes')
+        seen={}
+        for app in (False,True):
+            with self.shared_journal_people(app_marker=app) as (studio,visit):
+                page=visit('reader','/?page=my-lessons')
+                errors=[]
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                expect(page.locator('#gardenArt')).to_be_visible()
+                screens=seen[app]={}
+                for tab in ('#journeyTab','#vocabTab','[data-notebook-pane=notes]','[data-notebook-pane=vocab]',
+                            '[data-notebook-pane=scrap]','#myMistakesOpen','#lessonNotesOpen','#speakingSimulationTab'):
+                    page.evaluate("view('myLessons')")
+                    if tab.startswith('['):
+                        page.locator('#vocabTab').dispatch_event('click')
+                    page.locator(tab).dispatch_event('click')
+                    page.wait_for_timeout(600)
+                    screens[tab]=controls(page)
+                    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
+                self.capture(page,'app-learning' if app else 'web-learning')
+                for name in views:
+                    page.evaluate("id=>view(id)",name)
+                    self.assertEqual(page.evaluate('currentStudioView'),name)
+                    page.wait_for_timeout(600)
+                    screens[name]=controls(page)
+                    self.assertTrue(screens[name],name)
+                    self.capture(page,('app-' if app else 'web-')+name)
+                self.assertFalse(errors)
+        for name,web in seen[False].items():
+            with self.subTest(screen=name):
+                self.assertEqual(seen[True][name],web)
+
+    def test_store_app_points_social_members_to_an_app_password(self):
+        with self.shared_journal_people(app_marker=True) as (studio,visit):
+            page=visit('','/?page=login')
+            page.evaluate("config.socialProviders=['google','kakao','naver'];studentSocial.render()")
+            expect(page.locator('#socialChoices')).to_be_hidden()
+            expect(page.locator('#socialAppNote')).to_be_visible()
+            expect(page.get_by_role('button',name='비밀번호 찾기')).to_be_visible()
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+            self.capture(page,'app-login')
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('','/?page=login')
+            page.evaluate("config.socialProviders=['google','kakao','naver'];studentSocial.render()")
+            expect(page.locator('#socialChoices')).to_be_visible()
+            expect(page.locator('#socialAppNote')).to_be_hidden()
+
     def test_community_topic_translation_uses_the_full_width_below_the_question(self):
         from datetime import datetime, timedelta
         topic='When an unexpected chaos strikes your day, what is your reaction? How do you choose gratefulness in times of hardship?'

@@ -344,7 +344,7 @@ async function renderSlots(){
       });
       b.dataset.time=t;
       if(!isStart){b.disabled=true;b.setAttribute('aria-label',labelTime(t)+' · 수업 구간, 시작 시간 선택 불가');}
-      else if(blocked)b.setAttribute('aria-label',labelTime(t)+' · 수강권 충전 필요');
+      else if(blocked)b.setAttribute('aria-label',labelTime(t)+(isStudioNativeApp()?' · 수강권 필요':' · 수강권 충전 필요'));
       else {b.setAttribute('aria-label',labelTime(t)+' 시작 · '+labelTime(hm(mins(t)+len))+' 종료');
 
       }

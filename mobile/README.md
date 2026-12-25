@@ -31,6 +31,8 @@ The application identifiers (proposed `com.blissfulstudio.english`) should be ch
 ## Purchases and member reports
 
 - The app does not sell passes. `isStudioNativeApp` marks the page `studio-app`, `[data-web-purchase]` elements are hidden and `studioAppView` sends checkout, order and new-trial routes to the member's own records. Remaining passes, purchase history, booking and trial lookup stay available. The website is unchanged. This is presentation only; server rules do not depend on the user agent.
+- Google, Kakao and Naver sign-in leave the app for the system browser and cannot return to its session, so the app hides them. Those members set a password through account recovery. Returning them natively needs a one-time server handoff and is not implemented.
+- Every learning screen comes from the website. `test_store_app_shows_every_learning_screen_the_website_has` compares the visible controls of both.
 - Members report a shared journal or comment in place. The teacher sees open reports above Favbread and in the notice bell, then keeps the item or takes it down. Reports are removed with their target.
 
 ## Safety and compatibility
