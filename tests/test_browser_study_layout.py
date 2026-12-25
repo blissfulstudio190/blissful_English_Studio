@@ -2031,6 +2031,78 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_ai_dictionary_switches_definitions_and_remembers_the_choice(self):
+        folder = os.environ.get('DICTIONARY_SCREENSHOTS')
+        item = dict(id='saved-example', name='A walk', filename='Story.txt', size=40, accessed=int(time.time()))
+        asked, chosen, account = [], [], dict(mode='ko')
+
+        def on_api(path, request):
+            data = request.post_data_json if request.method == 'POST' else None
+            if path == '/api/learning/dictionary/mode':
+                chosen.append(data['mode'])
+                account['mode'] = data['mode']
+                return dict(mode=data['mode'])
+            if path == '/api/learning/dictionary':
+                if not data:
+                    return dict(enabled=True, folders=[], mode=account['mode'])
+                asked.append(data['mode'])
+                english = data['mode'] == 'en'
+                return dict(context_meaning='', context_note='', saved=[], senses=[dict(
+                    expression='bank', pronunciation='/bæŋk/', part_of_speech='noun' if english else '명사', fits_context=False,
+                    meaning='the land along the side of a river' if english else '강둑, 둑', example='They sat on the bank.',
+                    example_translation='' if english else '그들은 강둑에 앉았다.')])
+
+        with sync_playwright() as p, p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None) as browser:
+            for width, height, zoom in ((1366, 850, 1), (820, 1180, 1), (390, 844, 1), (320, 700, 1), (844, 390, 1), (1366, 850, 1.5)):
+                with self.subTest(width=width, zoom=zoom):
+                    asked.clear(); chosen.clear(); account['mode'] = 'ko'
+                    page = self.open_reader_page(browser, [item], on_api, has_touch=True, viewport=dict(width=width, height=height))
+                    errors = []; page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.evaluate('z=>document.body.style.zoom=z', zoom)
+                    popup = page.locator('.studio-dictionary')
+                    korean = popup.get_by_role('button', name='영한사전')
+                    english = popup.get_by_role('button', name='영영사전')
+                    page.evaluate("openStudioDictionary('bank')")
+                    page.get_by_role('button', name='동의하고 찾기').click()
+                    expect(popup.locator('.dictionary-meaning')).to_have_text('강둑, 둑')
+                    expect(korean).to_have_attribute('aria-pressed', 'true')
+                    english.click()
+                    expect(popup.locator('.dictionary-meaning')).to_have_text('the land along the side of a river')
+                    expect(english).to_have_attribute('aria-pressed', 'true')
+                    expect(korean).to_have_attribute('aria-pressed', 'false')
+                    if folder:
+                        os.makedirs(folder, exist_ok=True)
+                        page.screenshot(path=f'{folder}/mode-{width}-{zoom}.png')
+                    layout = popup.evaluate('''p=>{
+                        const row=[...p.querySelectorAll('.dictionary-top>*,.dictionary-mode>button')].map(e=>e.getBoundingClientRect());
+                        const box=p.getBoundingClientRect(),scale=p.currentCSSZoom||1,title=p.querySelector('.dictionary-top h3'),r=title.getBoundingClientRect();
+                        const modes=[...p.querySelectorAll('.dictionary-mode>button')];
+                        return {inside:row.every(b=>b.left>=box.left-1&&b.right<=box.right+1),
+                            fits:[title,...modes].every(e=>e.scrollWidth<=e.clientWidth+1),
+                            clear:r.right<=modes[0].getBoundingClientRect().left+1,
+                            tall:modes.every(b=>b.getBoundingClientRect().height>=43*scale),
+                            row:p.querySelector('.dictionary-top').getBoundingClientRect().height<=48*scale}}''')
+                    self.assertEqual(layout, dict(inside=True, fits=True, clear=True, tall=True, row=True))
+                    # Going back is not paid for twice.
+                    korean.click()
+                    expect(popup.locator('.dictionary-meaning')).to_have_text('강둑, 둑')
+                    english.click()
+                    expect(popup.locator('.dictionary-meaning')).to_have_text('the land along the side of a river')
+                    self.assertEqual((asked, chosen), (['ko', 'en'], ['en', 'ko', 'en']))
+                    page.evaluate("openStudioDictionary('bank')")
+                    expect(english).to_have_attribute('aria-pressed', 'true')
+                    expect(popup.locator('.dictionary-meaning')).to_have_text('the land along the side of a river')
+                    self.assertEqual(errors, [])
+                    page.close()
+            # Another device starts with the account's choice.
+            page = self.open_reader_page(browser, [item], on_api, viewport=dict(width=390, height=844))
+            asked.clear(); chosen.clear()
+            page.evaluate("openStudioDictionary('bank')")
+            page.get_by_role('button', name='동의하고 찾기').click()
+            expect(page.get_by_role('button', name='영영사전')).to_have_attribute('aria-pressed', 'true')
+            expect(page.locator('.dictionary-meaning')).to_have_text('the land along the side of a river')
+            self.assertEqual((asked, chosen), (['en'], []))
+
     def test_saving_forms_open_beside_the_text_and_protect_written_words(self):
         """The dictionary's place, no dimmed page, and no lost writing."""
         text = 'We came across a quiet garden. ' * 60
