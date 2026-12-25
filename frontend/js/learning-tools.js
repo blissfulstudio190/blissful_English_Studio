@@ -347,6 +347,9 @@ const paintSky=()=>{
  const card=$('#learningGarden'),sky=greenhouseSky();
  card.dataset.sky=skyWeather!=='clear'&&sky!=='night'?skyWeather:sky;
  card.dataset.weather=skyWeather;
+ // Where a sky has several paintings, each day of the year shows the next one.
+ const now=new Date(),day=Math.round((new Date(now.getFullYear(),now.getMonth(),now.getDate())-new Date(now.getFullYear(),0,1))/864e5);
+ card.dataset.painting=day%({day:2,cloudy:3,sunset:6,night:3}[card.dataset.sky]||1)+1;
  if(!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
  skyChecked=Date.now();
@@ -387,7 +390,7 @@ function paintGreenhouse(count){
 }
 // Finished plants stand in five plain glazes; the striped pot belongs to the one still growing.
 function glazedPlant(svg,glaze){
- return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=1"/>');
+ return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=2"/>');
 }
 function movePot(pot,to){
  const view=greenhouseView(),places=greenhousePlaces(gardenSeenMaster||0),from=places.indexOf(pot);
