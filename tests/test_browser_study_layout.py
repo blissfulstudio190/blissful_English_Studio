@@ -1130,19 +1130,20 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             toggle.click()
                         box = page.locator('.journal-practice-heading').evaluate("""row=>{
                             const box=e=>{const r=e.getBoundingClientRect();return {x:r.left,y:r.top,right:r.right,bottom:r.bottom,w:r.width}};
-                            return {row:box(row),title:box(row.querySelector('textarea')),edit:box(row.querySelector('summary')),
+                            return {row:box(row),title:box(row.querySelector('textarea')),edit:box(row.querySelector('.journal-format>summary')),
                                 song:box(row.querySelector('.journal-apple-toggle')),overflow:row.scrollWidth>row.clientWidth+1};
                         }""")
                         context = (bool(title), width, expanded, box)
                         self.assertFalse(box['overflow'], context)
-                        self.assertAlmostEqual(box['song']['right'], box['row']['right'], delta=1, msg=context)
-                        # Beside a short title, an opened player may move below the edit button.
-                        self.assertTrue(box['edit']['right'] <= box['song']['x'] + 1 or
-                                        box['edit']['bottom'] <= box['song']['y'] + 1, context)
-                        # The title, the tool row and the song each keep their own row.
+                        # The title owns its row. The song shares the tool row where it fits,
+                        # and otherwise starts a row of its own at the left edge.
                         self.assertAlmostEqual(box['title']['w'], box['row']['w'], delta=1, msg=context)
                         self.assertGreaterEqual(box['edit']['y'], box['title']['bottom'] - 1, context)
-                        self.assertGreaterEqual(box['song']['y'], box['edit']['bottom'] - 1, context)
+                        if width >= 600:
+                            self.assertAlmostEqual(box['song']['y'], box['edit']['y'], delta=1, msg=context)
+                            self.assertLessEqual(box['song']['right'], box['edit']['x'] + 1, context)
+                        else:
+                            self.assertGreaterEqual(box['song']['y'], box['edit']['bottom'] - 1, context)
                 page.close()
 
     def test_journal_version_tabs_stay_in_place(self):
