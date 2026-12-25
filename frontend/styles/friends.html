@@ -154,5 +154,6 @@
  .garden-post .garden-post-actions{flex-wrap:nowrap}
  .garden-post .garden-post-actions>button{flex:1 1 0;min-width:0;padding-inline:4px!important;white-space:nowrap}
  @media(max-width:560px){.garden-post .garden-post-actions{flex-direction:column;align-items:stretch;justify-content:flex-end}.garden-post .garden-post-actions>button{flex:none;width:100%}}
- @media(max-width:400px){.neighbor-surface .friend-line.person{flex-wrap:wrap;gap:4px}.neighbor-surface .friend-line.person>strong{flex:1 1 40px;min-width:0}.neighbor-surface .friend-line.person>button:not([data-studio-more]){padding-inline:6px!important;font-size:15px}}
+ /* A neighbor with up to three buttons stays on one line on the narrowest phones; a long name wraps beside them. */
+ @media(max-width:400px){.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4))){flex-wrap:nowrap;gap:4px}.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4)))>strong{flex:1 1 0;min-width:0}.neighbor-surface .friend-line.person>button:not([data-studio-more]){flex:0 1 auto;min-width:0;padding-inline:5px!important;font-size:14px;white-space:nowrap}}
 </style>

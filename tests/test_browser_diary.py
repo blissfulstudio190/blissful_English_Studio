@@ -8935,6 +8935,11 @@ class BrowserDiary(unittest.TestCase):
                 row=board.locator('.person:visible')
                 self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                 self.assertLess(row.bounding_box()['height'],80)
+                # Other systems draw these letters wider. The row must still hold.
+                row.evaluate("e=>e.style.letterSpacing='.6px'")
+                self.assertLess(row.bounding_box()['height'],80)
+                self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                row.evaluate("e=>e.style.letterSpacing=''")
             a.set_viewport_size(dict(width=780,height=800))
             a.evaluate("document.documentElement.style.zoom='2'")
             self.assertTrue(a.locator('#neighborsBoard').evaluate(
