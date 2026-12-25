@@ -4926,6 +4926,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.clock.install()
                 page.route('https://preview.invalid/static/toss-picture-*.webp', lambda route:
                     route.fulfill(path=str(ROOT / 'static' / route.request.url.rsplit('/', 1)[-1])))
+                page.route('https://preview.invalid/static/speaking-interviewer/*.webp', lambda route:
+                    route.fulfill(path=str(ROOT / 'static/speaking-interviewer' / route.request.url.rsplit('/', 1)[-1])))
                 page.route('https://preview.invalid/static/toss-pictures/*.webp', lambda route:
                     route.fulfill(path=str(ROOT / 'static/toss-pictures' / route.request.url.rsplit('/', 1)[-1])))
                 page.set_content('<base href="https://preview.invalid/">' + styles + '<main class="wrap">' + pages.read_text() + '</main>')
@@ -5224,8 +5226,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#speakingListen').click()
                 expect(page.locator('#speakingListen')).to_be_disabled()
                 self.assertEqual(page.evaluate("spoken.filter(x=>x.text.includes('introduce yourself')).length"),1)
-                page.locator('#speakingAdvance').click()
+                # After the second listen the answer starts by itself.
+                expect(page.locator('#speakingInterviewNote')).to_contain_text('뒤 녹음이 시작돼요')
+                page.clock.run_for(1300)
                 expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
+                expect(page.locator('#speakingInterviewNote')).to_contain_text('듣고 있어요')
                 expect(page.locator('#speakingAdvance')).to_have_text('다음')
                 expect(page.locator('#speakingAdvance')).to_be_enabled()
                 expect(page.locator('#speakingSkip')).to_be_hidden()
@@ -5242,6 +5247,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#speakingSimulationPanel')).to_have_class(re.compile('speaking-exam-active'))
                     expect(page.locator('#myLessonTabs')).to_be_hidden()
                     expect(page.locator('.speaking-interview')).to_be_visible()
+                    if number==2:
+                        # Without a replay, recording starts five seconds after the question.
+                        expect(page.locator('#speakingInterviewNote')).to_contain_text('다시 들으려면')
+                        page.clock.run_for(5300)
+                        expect(page.locator('#speakingPhase')).to_contain_text('답변 중')
+                        page.locator('#speakingAdvance').click()
+                        page.clock.run_for(100)
+                        continue
+                    if number==3:
+                        # Reading the question stops the countdown.
+                        page.locator('#speakingShowText').click()
+                        page.clock.run_for(8000)
+                        expect(page.locator('#speakingPhase')).not_to_contain_text('답변 중')
                     page.locator('#speakingSkip').click()
                 expect(page.locator('#speakingAdjustment')).to_be_visible()
                 expect(page.locator('#speakingAdjustment')).to_contain_text('1차 7문항')
