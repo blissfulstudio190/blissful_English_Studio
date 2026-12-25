@@ -1,7 +1,15 @@
 // Rich text editor: sanitized DOM reconstruction, never render arbitrary stored HTML.
 const sharedTarget={page:new URLSearchParams(location.search).get('page'),post:new URLSearchParams(location.search).get('post')};
-const richFonts=['Gowun Dodum','Georgia','Arial','Times New Roman','Verdana','Tahoma','Courier New','sans-serif','serif'];
-function richFragment(html,journal=false,note=false){const input=document.createElement('template');input.innerHTML=String(html||'');const out=document.createDocumentFragment(),tags=new Set('B STRONG I EM U S STRIKE DIV P BR SPAN FONT UL OL LI IMG H1 H2 H3 H4 BLOCKQUOTE SUB SUP'.split(' '));if(note)for(const tag of ['TABLE','TBODY','TR','TD','TH'])tags.add(tag);let imgs=0;function walk(src,dst){for(const node of src.childNodes){if(node.nodeType===3){dst.append(document.createTextNode(node.data));continue}if(node.nodeType!==1)continue;const tag=node.tagName;if(['SCRIPT','STYLE','IFRAME','OBJECT','SVG','MATH','TEMPLATE'].includes(tag))continue;if(!tags.has(tag)){walk(node,dst);continue}const el=document.createElement(tag.toLowerCase());if(journal&&tag==='SPAN'&&node.hasAttribute('data-journal-sticker')){const sticker=journalSticker(node.dataset.journalSticker,node.dataset.journalPlacement);if(sticker)dst.append(sticker);continue}if(tag==='IMG'){const u=node.getAttribute('src')||'';if(!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(u)||u.length>900000||++imgs>6)continue;if(journal){const layout=node.getAttribute('data-journal-photo');if(!/^(left|right|wide)$/.test(layout)||u.length>145000||imgs>3)continue;el.dataset.journalPhoto=layout;if(/^(polaroid|tape|rounded)$/.test(node.dataset.journalFrame||''))el.dataset.journalFrame=node.dataset.journalFrame;journalPlacement(el,node.dataset.journalPlacement);el.draggable=false;el.contentEditable='false'}el.src=u;el.alt=journal?'일기 사진':'첨부 이미지'}if(tag==='FONT'){const face=(node.getAttribute('face')||'').replace(/["']/g,'');if(richFonts.includes(face))el.setAttribute('face',face);const size=node.getAttribute('size')||'';if(/^[1-7]$/.test(size))el.style.fontSize=[10,13,16,18,24,32,48][Number(size)-1]+'px';const c=node.getAttribute('color')||'';if(/^#[0-9a-f]{3,6}$/i.test(c))el.setAttribute('color',c)}const font=node.style.fontFamily.replace(/["']/g,'');if(richFonts.includes(font))el.style.fontFamily=font;const size=node.style.fontSize;if(/^(?:[8-9]|[1-9][0-9]|1[0-3][0-9]|14[0-4])px$|^(small|medium|large|x-large|xx-large)$/.test(size))el.style.fontSize=size;const color=node.style.color;if(/^#[0-9a-f]{3,6}$|^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(color))el.style.color=color;const bg=node.style.backgroundColor;if(/^#[0-9a-f]{3,6}$|^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(bg))el.style.backgroundColor=bg;if(['bold','normal','400','700'].includes(node.style.fontWeight))el.style.fontWeight=node.style.fontWeight;if(['italic','normal'].includes(node.style.fontStyle))el.style.fontStyle=node.style.fontStyle;if(tag!=='IMG'&&tag!=='BR')walk(node,el);dst.append(el)}}walk(input.content,out);return out}
+const richFonts=['Gowun Dodum','Georgia','Arial','Times New Roman','Verdana','Tahoma','Courier New','sans-serif','serif','Gaegu','Nanum Pen Script','Gamja Flower'];
+// Handwriting for journals. Each font is fetched only when an entry or its editor uses it.
+const handwritingFonts={'Gaegu':'손글씨 · 개구','Nanum Pen Script':'손글씨 · 나눔펜','Gamja Flower':'손글씨 · 감자꽃'};
+function loadHandwriting(font){
+ if(!Object.hasOwn(handwritingFonts,font))return;
+ const id='handwriting-'+font.replaceAll(' ','-');if(document.getElementById(id))return;
+ const link=document.createElement('link');link.id=id;link.rel='stylesheet';
+ link.href='https://fonts.googleapis.com/css2?family='+font.replaceAll(' ','+')+'&display=swap';document.head.append(link);
+}
+function richFragment(html,journal=false,note=false){const input=document.createElement('template');input.innerHTML=String(html||'');const out=document.createDocumentFragment(),tags=new Set('B STRONG I EM U S STRIKE DIV P BR SPAN FONT UL OL LI IMG H1 H2 H3 H4 BLOCKQUOTE SUB SUP'.split(' '));if(note)for(const tag of ['TABLE','TBODY','TR','TD','TH'])tags.add(tag);let imgs=0;function walk(src,dst){for(const node of src.childNodes){if(node.nodeType===3){dst.append(document.createTextNode(node.data));continue}if(node.nodeType!==1)continue;const tag=node.tagName;if(['SCRIPT','STYLE','IFRAME','OBJECT','SVG','MATH','TEMPLATE'].includes(tag))continue;if(!tags.has(tag)){walk(node,dst);continue}const el=document.createElement(tag.toLowerCase());if(journal&&tag==='SPAN'&&node.hasAttribute('data-journal-sticker')){const sticker=journalSticker(node.dataset.journalSticker,node.dataset.journalPlacement,node);if(sticker)dst.append(sticker);continue}if(tag==='IMG'){const u=node.getAttribute('src')||'';if(!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(u)||u.length>900000||++imgs>6)continue;if(journal){const layout=node.getAttribute('data-journal-photo');if(!/^(left|right|wide)$/.test(layout)||u.length>145000||imgs>3)continue;el.dataset.journalPhoto=layout;if(/^(polaroid|tape|rounded)$/.test(node.dataset.journalFrame||''))el.dataset.journalFrame=node.dataset.journalFrame;journalPlacement(el,node.dataset.journalPlacement);el.draggable=false;el.contentEditable='false'}el.src=u;el.alt=journal?'일기 사진':'첨부 이미지'}if(tag==='FONT'){const face=(node.getAttribute('face')||'').replace(/["']/g,'');if(richFonts.includes(face)){el.setAttribute('face',face);loadHandwriting(face)};const size=node.getAttribute('size')||'';if(/^[1-7]$/.test(size))el.style.fontSize=[10,13,16,18,24,32,48][Number(size)-1]+'px';const c=node.getAttribute('color')||'';if(/^#[0-9a-f]{3,6}$/i.test(c))el.setAttribute('color',c)}const font=node.style.fontFamily.replace(/["']/g,'');if(richFonts.includes(font)){el.style.fontFamily=font;loadHandwriting(font)};const size=node.style.fontSize;if(/^(?:[8-9]|[1-9][0-9]|1[0-3][0-9]|14[0-4])px$|^(small|medium|large|x-large|xx-large)$/.test(size))el.style.fontSize=size;const color=node.style.color;if(/^#[0-9a-f]{3,6}$|^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(color))el.style.color=color;const bg=node.style.backgroundColor;if(/^#[0-9a-f]{3,6}$|^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(bg))el.style.backgroundColor=bg;if(['bold','normal','400','700'].includes(node.style.fontWeight))el.style.fontWeight=node.style.fontWeight;if(['italic','normal'].includes(node.style.fontStyle))el.style.fontStyle=node.style.fontStyle;if(tag!=='IMG'&&tag!=='BR')walk(node,el);dst.append(el)}}walk(input.content,out);return out}
 // Shared by the journal, lesson-note, board and document editors: type and history
 // stay on the first row, formatting on the second. Wide screens join the rows.
 function richToolRows(bar){
@@ -296,7 +304,7 @@ function installRich(id,name){
    // Phone photos exceed the inline budget, so notes compress them on the device.
    const url=id==='studentNoteForm'?await StudioPhoto.journalImage(blob):await StudioPhoto.read(blob,'rich');
    if(version===photoVersion&&ed.isConnected)command('insertImage',url);
-  }catch(err){if(version===photoVersion&&ed.isConnected)alert(err.message)}
+  }catch(err){if(version===photoVersion&&ed.isConnected)studioProblem(err.message)}
  }
  file.onchange=()=>{const [photo]=StudioPhoto.takeFiles(file);if(photo)void insertImage(photo)};
  // Office apps also put a picture of copied text on the clipboard; prefer the text.
@@ -325,7 +333,7 @@ function installRich(id,name){
     if(window.ClipboardItem&&navigator.clipboard?.write)await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([text],{type:'text/plain'}),'text/html':new Blob([html],{type:'text/html'})})]);
     else await copyStudioText(text);
     copy.textContent='복사됨';setTimeout(()=>{copy.textContent='복사'},1500);
-   }catch{alert('복사하지 못했어요. 본문을 길게 눌러 복사해 주세요.')}
+   }catch{studioProblem('복사하지 못했어요. 본문을 길게 눌러 복사해 주세요.')}
   });
   const paste=button('붙여넣기','secondary',async()=>{
    try{
@@ -337,7 +345,7 @@ function installRich(id,name){
      }
     }else data.text=await navigator.clipboard.readText();
     insertClipboard(data);
-   }catch{alert('브라우저가 붙여넣기를 허용하지 않았어요. 본문을 길게 누르고 붙여넣기를 선택해 주세요.')}
+   }catch{studioProblem('브라우저가 붙여넣기를 허용하지 않았어요. 본문을 길게 누르고 붙여넣기를 선택해 주세요.')}
   });
   copy.title='선택한 글 복사 (선택하지 않으면 전체)';paste.title='커서 위치에 붙여넣기';
   for(const control of [copy,paste]){control.onmousedown=e=>{saveSelection();e.preventDefault()};control.setAttribute('aria-live','polite');bar.append(control)}
@@ -363,7 +371,7 @@ function socialShareable(p,page){return !config.review&&!location.pathname.start
 async function socialCopy(text){try{await copyStudioText(text);return true}catch{prompt('복사해 주세요 / Copy this text',text);return false}}
 function socialOpen(url){window.open(url,'_blank','noopener,noreferrer')}
 let socialKakaoPromise;
-async function socialKakao(p,page){const url=socialURL(p,page,'kakao');try{if(!socialKakaoPromise)socialKakaoPromise=(async()=>{const cfg=await fetch('/api/social-share/config').then(r=>r.json());if(!cfg.kakao_key)return false;if(!window.Kakao){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js';s.integrity='sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj';s.crossOrigin='anonymous';s.onload=resolve;s.onerror=reject;document.head.append(s)})}if(!Kakao.isInitialized())Kakao.init(cfg.kakao_key);return true})();if(await socialKakaoPromise){Kakao.Share.sendScrap({requestUrl:url});return}}catch{socialKakaoPromise=null}try{if(navigator.share){await navigator.share({title:p.title,url});return}}catch(e){if(e.name==='AbortError')return}await socialCopy(url);alert('카카오톡 채팅창에 복사한 링크를 붙여넣어 주세요.');}
+async function socialKakao(p,page){const url=socialURL(p,page,'kakao');try{if(!socialKakaoPromise)socialKakaoPromise=(async()=>{const cfg=await fetch('/api/social-share/config').then(r=>r.json());if(!cfg.kakao_key)return false;if(!window.Kakao){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js';s.integrity='sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj';s.crossOrigin='anonymous';s.onload=resolve;s.onerror=reject;document.head.append(s)})}if(!Kakao.isInitialized())Kakao.init(cfg.kakao_key);return true})();if(await socialKakaoPromise){Kakao.Share.sendScrap({requestUrl:url});return}}catch{socialKakaoPromise=null}try{if(navigator.share){await navigator.share({title:p.title,url});return}}catch(e){if(e.name==='AbortError')return}await socialCopy(url);studioToast('카카오톡 채팅창에 복사한 링크를 붙여넣어 주세요.');}
 function socialDialog(title){
  document.getElementById('socialStudioDialog')?.remove();
  const d=make('dialog'),top=make('div','month'),heading=make('h2','',title);
@@ -376,7 +384,7 @@ function socialDialog(title){
  showTemporaryDialog(d);
  return d;
 }
-function shareControls(p,page){if(!socialShareable(p,page))return [];if(window.studioSampleSession)return [button('SNS 공유','secondary',()=>alert('샘플 공유를 완료했어요. 외부로 전송되지 않아요.'))];return [button('링크 복사','secondary',()=>socialCopy(socialURL(p,page))),button('공유 · Share','secondary',()=>{const d=socialDialog('공유하기');d.append(make('p','sub',p.title));const actions=make('div','social-share-grid');d.append(actions);const add=(name,fn)=>actions.append(button(name,'secondary',fn));add('카카오톡',()=>socialKakao(p,page));add('네이버 블로그',()=>socialOpen('https://share.naver.com/web/shareView?url='+encodeURIComponent(socialURL(p,page,'naver'))+'&title='+encodeURIComponent(p.title)));add('Threads',()=>socialOpen('https://www.threads.com/intent/post?text='+encodeURIComponent(p.title+'\n'+socialURL(p,page,'threads'))));add('Facebook',()=>socialOpen('https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(socialURL(p,page,'facebook'))));add('X',()=>socialOpen('https://twitter.com/intent/tweet?text='+encodeURIComponent(p.title)+'&url='+encodeURIComponent(socialURL(p,page,'x'))));add('Instagram · 링크 복사',async()=>{await socialCopy(socialURL(p,page,'instagram'));d.querySelector('.social-share-status').textContent='인스타그램 스토리 링크 스티커 또는 메시지에 붙여넣어 주세요.'});add('기타 앱 · 더보기',async()=>{try{if(navigator.share){await navigator.share({title:p.title,url:socialURL(p,page)});return}}catch(e){if(e.name==='AbortError')return}await socialCopy(socialURL(p,page))});add('제목 + 링크 복사',()=>socialCopy(p.title+'\n'+socialURL(p,page)));d.append(make('p','tiny social-share-status','공개 게시글의 제목과 원문 링크만 공유합니다.'))})]}
+function shareControls(p,page){if(!socialShareable(p,page))return [];if(window.studioSampleSession)return [button('SNS 공유','secondary',()=>studioToast('샘플 공유를 완료했어요. 외부로 전송되지 않아요.'))];return [button('링크 복사','secondary',()=>socialCopy(socialURL(p,page))),button('공유 · Share','secondary',()=>{const d=socialDialog('공유하기');d.append(make('p','sub',p.title));const actions=make('div','social-share-grid');d.append(actions);const add=(name,fn)=>actions.append(button(name,'secondary',fn));add('카카오톡',()=>socialKakao(p,page));add('네이버 블로그',()=>socialOpen('https://share.naver.com/web/shareView?url='+encodeURIComponent(socialURL(p,page,'naver'))+'&title='+encodeURIComponent(p.title)));add('Threads',()=>socialOpen('https://www.threads.com/intent/post?text='+encodeURIComponent(p.title+'\n'+socialURL(p,page,'threads'))));add('Facebook',()=>socialOpen('https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(socialURL(p,page,'facebook'))));add('X',()=>socialOpen('https://twitter.com/intent/tweet?text='+encodeURIComponent(p.title)+'&url='+encodeURIComponent(socialURL(p,page,'x'))));add('Instagram · 링크 복사',async()=>{await socialCopy(socialURL(p,page,'instagram'));d.querySelector('.social-share-status').textContent='인스타그램 스토리 링크 스티커 또는 메시지에 붙여넣어 주세요.'});add('기타 앱 · 더보기',async()=>{try{if(navigator.share){await navigator.share({title:p.title,url:socialURL(p,page)});return}}catch(e){if(e.name==='AbortError')return}await socialCopy(socialURL(p,page))});add('제목 + 링크 복사',()=>socialCopy(p.title+'\n'+socialURL(p,page)));d.append(make('p','tiny social-share-status','공개 게시글의 제목과 원문 링크만 공유합니다.'))})]}
 function socialB64(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(blob)})}
 function previewImages(p){const images=[];if(p.rich){const fragment=richFragment(p.rich);for(const img of fragment.querySelectorAll('img'))images.push(img.src)}const a=p.attachment,ext=a?.name?.match(/\.(png|jpe?g)$/i)?.[1]?.toLowerCase();if(ext&&typeof a.data==='string'&&a.data.length<=STUDIO_UPLOAD_ENCODED&&/^[A-Za-z0-9+/=]+$/.test(a.data))images.push('data:image/'+(ext==='png'?'png':'jpeg')+';base64,'+a.data);return [...new Set(images)]}
 function mediaPreviewFrame(media,p,source,playNow=false){const iframe=make('iframe',media.vertical?'daily-vertical':'');const url=new URL(media.embed);if(source==='TikTok')url.searchParams.set('autoplay','0');if(source==='YouTube')url.searchParams.set('autoplay',playNow?'1':'0');iframe.src=url.href;iframe.title=(p.title||source)+' · '+source+' 미리보기';iframe.loading='lazy';iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.allow=(playNow?'autoplay; ':'')+'encrypted-media; fullscreen; picture-in-picture; clipboard-write';iframe.allowFullscreen=true;if(media.vertical){const frame=make('div','media-frame-compact');frame.append(iframe);return frame}return iframe}
@@ -410,8 +418,8 @@ function renderManualCalendar(){
  });
 }
 // A student with no usable pass at all is booked without one; otherwise the pass is used.
-function manualWithoutPass(target){
- return !!target&&!target.invited_pending&&![25,50,100].some(n=>manualPassCount(target,n)>=1);
+function manualWithoutPass(target,orders=manualOrderRows){
+ return !!target&&!target.invited_pending&&![25,50,100].some(n=>manualPassCount(target,n,0,orders)>=1);
 }
 function renderManualDurations(){
  const f=$('#manualForm'),el=$('#manualDurations'),target=currentManagedStudent();
@@ -438,8 +446,8 @@ function renderManualDurations(){
 function manualPassBalance(target,duration,until=0){
  return target.invited_pending||manualWithoutPass(target)?1:manualPassCount(target,duration,until);
 }
-function manualPassCount(target,duration,until=0){
- return manualOrderRows.filter(o=>o.student_id===target.id&&Number(o.duration)===duration&&activePass(o)&&expiryMillis(o)>=until)
+function manualPassCount(target,duration,until=0,orders=manualOrderRows){
+ return orders.filter(o=>o.student_id===target.id&&Number(o.duration)===duration&&activePass(o)&&expiryMillis(o)>=until)
   .reduce((sum,o)=>sum+Number(o.remaining),0);
 }
 

@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from flask import request, Response
 from studio_http import PRIVATE_CACHE, private_json
 from studio_journal_music import register_music_catalog
-from studio_diary_design import public_card, valid_design, store_design
+from studio_diary_design import current_design, public_card, valid_design, store_design
 from studio_diary_entries import journal_entries
 from studio_diary_sharing import FEED_SCOPES, set_visibility, unpublish
 from studio_journal_tracks import music_clip, valid_music
@@ -457,6 +457,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             return reply(display_name=diary_display_names(c,teacher_display_name,TEACHER_DIARY_OWNER).get(owner, 'Member'))
         if action == 'publish':
             return publish_diary(c, owner, day, data)
+        if 'design' in data:
+            data['design'] = current_design(data['design'])
         if 'design' in data and not valid_design(data['design']):
             return reply(400, error='일기 디자인을 확인해 주세요.')
         if not valid_comparison(data.get('comparison')):

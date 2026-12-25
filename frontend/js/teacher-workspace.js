@@ -53,7 +53,7 @@ $('#inlineNoteForm').onsubmit=async e=>{
   if(!exit&&inlineNoteTarget===t&&created){
    enhanceTeacherNoteForm(f,t.n,allNotesData,t.owner,key,allNoteBookings);
   }
- }catch(err){resumeNoteDraft(f);if(t===inlineNoteTarget)setStudioNotice(status,err.message,'error')}
+ }catch(err){resumeNoteDraft(f);if(t===inlineNoteTarget){if(err.draftConflict)setStudioNotice(status);else setStudioNotice(status,err.message,'error')}}
  finally{unlock();refreshLessonNoteEmailButton(f)}
 };
 
@@ -369,8 +369,12 @@ function setNoteLibrarySelection(form,r){
  field.value=r.id;
  const clear=form.querySelector('[data-note-library-clear]');if(clear)clear.hidden=false;
  if(!form.elements.teaching_materials.value)form.elements.teaching_materials.value=r.title;
- if(!r.attachment&&r.text&&confirm('Insert this material’s text into Today’s Lesson?')){const editor=form.querySelector('.rich-editor');if(editor){editor.append(make('p','',r.title),richFragment(r.rich||''));if(!r.rich)editor.append(make('p','',r.text));editor.dispatchEvent(new Event('input',{bubbles:true}))}else form.elements.text.value=[form.elements.text.value,r.text].filter(Boolean).join('\n\n');}
- const status=form.querySelector('[data-note-library-status]');if(status)status.textContent=r.attachment?'Selected: '+r.attachment.name:'Selected: '+r.title;
+ const insert=()=>{const editor=form.querySelector('.rich-editor');if(editor){editor.append(make('p','',r.title),richFragment(r.rich||''));if(!r.rich)editor.append(make('p','',r.text));editor.dispatchEvent(new Event('input',{bubbles:true}))}else form.elements.text.value=[form.elements.text.value,r.text].filter(Boolean).join('\n\n');form.dispatchEvent(new Event('input',{bubbles:true}))};
+ const status=form.querySelector('[data-note-library-status]');
+ if(status){
+  status.textContent=r.attachment?'Selected: '+r.attachment.name:'Selected: '+r.title;
+  if(!r.attachment&&r.text){const add=button('Insert text into Today’s Lesson','secondary compact-action',()=>{insert();add.remove()});status.append(' ',add)}
+ }
  form.dispatchEvent(new Event('input',{bubbles:true}));
 }
 $('#adminMaterialLibrary').onclick=()=>openTeacherMaterialLibrary({owner:materialPageOwner});

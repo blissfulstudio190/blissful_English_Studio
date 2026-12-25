@@ -92,7 +92,7 @@ $('#certificatePreview').onclick=async()=>{
 $('#certificateClose').onclick=clearCertificatePreview;
 $('#certificateDialog').addEventListener('close',()=>{certificateData=null;certificateOwner=null;$('#certificatePreviewBody').replaceChildren();});
 $('#certificatePrint').onclick=async()=>{
- if(window.studioSampleSession)return alert('샘플 확인증은 인쇄하거나 제출할 수 없어요.');
+ if(window.studioSampleSession)return studioToast('샘플 확인증은 인쇄하거나 제출할 수 없어요.');
  if(!certificateData||!student||student.id!==certificateOwner||admin)return;
  const data=certificateData,owner=certificateOwner,btn=$('#certificatePrint'),el=$('#printReceipt');
  if(btn.disabled)return;

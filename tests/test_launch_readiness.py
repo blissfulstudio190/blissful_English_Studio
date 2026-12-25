@@ -2090,6 +2090,34 @@ class LaunchReadiness(unittest.TestCase):
             with studio.db() as c:
                 c.execute("DELETE FROM studio_items WHERE id=? OR (kind='learning_position' AND json_extract(payload,'$.source_id')=?)",(ident,ident))
 
+    def test_note_draft_accepts_own_lost_save_but_not_another_window(self):
+        s = self.studio
+        teacher, path = self.teacher(), '/api/admin/lesson-note-draft'
+        def save(text, expected, editor=None, number=None):
+            data = dict(owner='student_a',booking='new-date-note',action='save',expected=expected,draft=dict(text=text))
+            if editor:data.update(editor=editor,save_number=number)
+            return self.post(teacher,path,data)
+        try:
+            first = save('One',0,'window-a',1)
+            self.assertEqual(first.status_code,200,first.json)
+            self.assertNotIn('_writer',first.json['draft'])
+            # The answer to the first save never arrived.
+            second = save('One, two',0,'window-a',3)
+            self.assertEqual(second.status_code,200,second.json)
+            self.assertEqual(second.json['draft']['text'],'One, two')
+            # A late earlier request, another window and an older page cannot overwrite it.
+            for args in (('window-a',2),('window-b',9),()):
+                self.assertEqual(save('Stale',0,*args).status_code,409)
+            # The same content is not a conflict.
+            same = save('One, two',0,'window-b',1)
+            self.assertEqual((same.status_code,same.json['version']),(200,second.json['version']))
+            self.assertEqual(save('Bad',second.json['version'],'window-a','4').status_code,400)
+            old = self.post(teacher,path,dict(owner='student_a',booking='new-date-note',action='version',version=first.json['version']))
+            self.assertNotIn('_writer',old.json['draft'])
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM lesson_note_drafts WHERE booking='new-date-note' AND owner='student_a'")
+
     def test_new_date_note_draft_is_private_until_published(self):
         s = self.studio
         teacher, member = self.teacher(), self.member()
