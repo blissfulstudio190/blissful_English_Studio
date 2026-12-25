@@ -382,7 +382,10 @@ window.studioFriends=(()=>{
        document.getElementById('todayLearning')?.hidden===false?visitTodayLearning:null)
     }
    }catch(e){if(who===qaIdentity()&&b.isConnected)b.previousSibling.textContent=e.message}
-  },'primary');water.disabled=!!d.watered;water.classList.add('garden-water-button');
+  },'primary');water.disabled=!!d.watered;water.classList.add('garden-water-button','garden-water-icon');
+  // A picture instead of words; the name stays for assistive technology and as a tooltip.
+  water.setAttribute('aria-label',water.textContent);water.title=water.textContent;
+  water.replaceChildren(teacherActionIcon('water-drop'),...(d.watered?[teacherActionIcon('check')]:[]));
   strip.dataset.owner=qaIdentity();
   strip.replaceChildren(make('span','',d.wilt?'시들었어요':''),water)
  }
