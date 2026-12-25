@@ -1541,12 +1541,12 @@ test('each goal has a concise description and Korea TOEIC scores map to the publ
 
 test('long speaking answers are encoded in bounded sequential chunks and cancel on identity change', async () => {
   const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
-  const start=source.indexOf('async function* speakingRecordingWavs(');
-  const end=source.indexOf('\n}',start)+2;
-  const calls=[];let active=true;
+  const start=source.indexOf('function recordingLevel(');
+  const end=source.indexOf('\n}',source.indexOf('async function* speakingRecordingWavs('))+2;
+  const calls=[];let active=true,duration=241,level=.5,volume=0;
   const stream=vm.runInNewContext(source.slice(start,end)+';speakingRecordingWavs',{
-    decodeStudyRecording:async()=>({duration:241}),
-    renderRecordingWav:async(_decoded,offset,length)=>{calls.push([offset,length]);return 'wave-'+offset;}
+    decodeStudyRecording:async()=>({duration,getChannelData:()=>new Float32Array(16000).fill(level)}),
+    renderRecordingWav:async(_decoded,offset,length,gain)=>{volume=gain;calls.push([offset,length]);return 'wave-'+offset;}
   });
   const chunks=[];
   for await(const chunk of stream({},()=>active))chunks.push(chunk);
@@ -1557,6 +1557,16 @@ test('long speaking answers are encoded in bounded sequential chunks and cancel 
   calls.length=0;
   for await(const chunk of stream({},()=>active)){assert.equal(chunk.part,1);active=false;}
   assert.equal(calls.length,1);
+  assert.equal(volume,1);
+  // A quiet microphone is raised. Silence and accidental taps are never sent.
+  active=true;level=.1;duration=20;
+  for await(const chunk of stream({},()=>active))assert.equal(chunk.total,1);
+  assert.ok(volume>7.9&&volume<=8);
+  calls.length=0;
+  const send=async()=>{for await(const chunk of stream({},()=>active))void chunk;};
+  level=.001;await assert.rejects(send,error=>error.httpStatus===422&&/소리가 거의 없어요/.test(error.message));
+  level=.5;duration=.3;await assert.rejects(send,error=>error.httpStatus===422&&/너무 짧아요/.test(error.message));
+  assert.equal(calls.length,0);
 });
 
 test('OPIc always begins with a self introduction and the two exams have distinct exam-style Azure voice presets', () => {
@@ -1888,7 +1898,7 @@ test('shared Reader preserves the source word on voice and speed changes and exp
  assert.equal(player.state,'playing');assert.equal(positions.at(-1),6);
  clips[1].currentTime=3;clips[1].ontimeupdate();assert.equal(player.position,11);
  clips[1].onerror();assert.equal(player.state,'paused');assert.equal(player.position,11);
- assert.match(f.status.textContent,/읽던 위치/);assert.equal(requests.length,2);assert.deepEqual(devices,[]);
+ assert.match(f.status.textContent,/읽던 곳/);assert.equal(requests.length,2);assert.deepEqual(devices,[]);
  player.resume();await flush();assert.equal(requests[2].text,'Gamma.');
  resolve(requests[2],[{offset:0,time:0}]);await flush();assert.equal(player.state,'playing');assert.equal(player.position,11);
  player.pause();change(voice,'azure:andrew');await flush();
@@ -1990,6 +2000,23 @@ test('TTS transport forwards an explicit cancellation signal while retaining a t
  controller.abort();assert.equal(signal.aborted,true);
 });
 
+
+test('voice requests outlast a server restart but accept a final answer at once',async()=>{
+ const code=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+ const slice=code.slice(code.indexOf("const voiceUnavailable="),code.indexOf('async function requestAzureAudio('))+';requestAzureSpeech';
+ const run=answers=>{
+  const waits=[];let sent=0;
+  const request=vm.runInNewContext(slice,{AbortController,AbortSignal,DOMException,
+   setTimeout:(done,ms)=>{waits.push(ms);queueMicrotask(done);return 1},clearTimeout(){},
+   fetch:async()=>{const next=answers[Math.min(sent++,answers.length-1)];if(next instanceof Error)throw next;return next}});
+  return {request,waits,sent:()=>sent};
+ };
+ const gateway={ok:false,status:502,json:async()=>{throw Error('HTML')}},limit={ok:false,status:400,json:async()=>({error:'한도'})};
+ const restart=run([gateway,new TypeError('Failed to fetch'),{ok:true}]);
+ assert.equal((await restart.request('Hello','ava')).ok,true);assert.equal(restart.sent(),3);assert.deepEqual(restart.waits,[1500,3000]);
+ const final=run([limit]);await assert.rejects(final.request('Hello','ava'),/한도/);assert.equal(final.sent(),1);
+ const down=run([gateway]);await assert.rejects(down.request('Hello','ava'),/음성을 불러오지 못했어요/);assert.equal(down.sent(),5);
+});
 
 test('natural speech uses sentence boundaries, avoids orphan tails and retains exact offsets',()=>{
  const sentence='The preference shareholders receive a dividend. ';

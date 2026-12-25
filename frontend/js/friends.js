@@ -30,7 +30,7 @@ window.studioFriends=(()=>{
   popup.style.overflowWrap='';
  }
  // Use the same scene for an administrator's local preview, without consuming a watering.
- // `invite` adds one quiet link to today's learning on the member's own dashboard.
+ // `invite` adds one quiet link to 오늘의 10분, or today's learning when nothing is due.
  function presentWaterMessage(plant,[english,korean],invite){
   const en=make('div','garden-water-en',english),ko=make('div','garden-water-ko',korean);
   en.lang='en';ko.lang='ko';en.id='gardenWaterEnglish';ko.id='gardenWaterKorean';
@@ -373,7 +373,8 @@ window.studioFriends=(()=>{
     if(b.isConnected&&r.watered)paintGarden({...d,watered:true,drops:r.drops,wilt:r.wilt});
     if(!document.querySelector('dialog[open]')&&strip?.getClientRects().length){
      showWaterMessage(r,document.querySelector('#gardenArt .garden-watercolor'),
-      document.getElementById('todayLearning')?.hidden===false?visitTodayLearning:null)
+      window.StudioTenMinutes?.available()?window.StudioTenMinutes.start:
+       document.getElementById('todayLearning')?.hidden===false?visitTodayLearning:null)
     }
    }catch(e){if(who===qaIdentity()&&b.isConnected)b.previousSibling.textContent=e.message}
   },'primary');water.disabled=!!d.watered;

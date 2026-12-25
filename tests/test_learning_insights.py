@@ -18,13 +18,15 @@ class LearningInsightsTests(unittest.TestCase):
           CREATE TABLE students(id TEXT PRIMARY KEY);
           CREATE TABLE studio_items(id TEXT PRIMARY KEY, kind TEXT,owner TEXT,payload TEXT,created REAL);
           CREATE TABLE bookings(id TEXT PRIMARY KEY,student_id TEXT,date TEXT,start TEXT,end TEXT,duration INTEGER,status TEXT);
-          CREATE TABLE learning_garden(owner TEXT,day TEXT,activity TEXT,item_hash TEXT);
+          CREATE TABLE learning_garden(owner TEXT,day TEXT,activity TEXT,item_hash TEXT,created REAL,PRIMARY KEY(owner,day,activity,item_hash));
+          CREATE TABLE learning_garden_cycles(owner TEXT PRIMARY KEY,completed INTEGER NOT NULL DEFAULT 0);
+          CREATE TABLE content_notification_events(id TEXT PRIMARY KEY,kind TEXT,student_id TEXT,object_id TEXT,created REAL);
           INSERT INTO students VALUES('a'),('b');
           INSERT INTO bookings VALUES('past','a','2026-12-16','12:00','12:50',50,'paid'),
           ('next','a','2026-12-18','12:00','12:50',50,'paid'),
           ('cancelled','a','2026-12-17','15:00','15:50',50,'cancelled'),
           ('other','b','2026-12-17','13:00','13:50',50,'paid');
-          INSERT INTO learning_garden VALUES('a','2026-12-17','read','one'),('a','2026-12-17','listen','two'),('b','2026-12-17','read','three');
+          INSERT INTO learning_garden(owner,day,activity,item_hash) VALUES('a','2026-12-17','read','one'),('a','2026-12-17','listen','two'),('b','2026-12-17','read','three');
         """)
         ensure_diary_schema(self.c);reader_library_init(self.c);init_learning_insights(self.c)
         self.now=datetime.fromisoformat('2026-12-17T12:00:00+09:00')
@@ -208,7 +210,7 @@ class LearningInsightsTests(unittest.TestCase):
           INSERT INTO bookings VALUES('previous-year','a','2025-12-20','12:00','12:50',50,'paid'),
             ('previous-month','a','2026-11-10','12:00','12:50',50,'paid'),
             ('future','a','2027-01-01','12:00','12:50',50,'paid');
-          INSERT INTO learning_garden VALUES('a','2026-11-10','shadow','same-day'),
+          INSERT INTO learning_garden(owner,day,activity,item_hash) VALUES('a','2026-11-10','shadow','same-day'),
             ('a','2027-01-01','read','future'),('b','2025-10-01','read','not-owner');
         """)
         values=progress_periods(self.c,'a',self.now)
@@ -230,7 +232,7 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertEqual(rolling_month_start(date(2026,12,17),1),'2026-11-18')
         self.assertEqual(rolling_month_start(date(2026,3,31),1),'2026-03-01')
         self.assertEqual(rolling_month_start(date(2024,2,29),12),'2023-03-01')
-        self.c.execute("INSERT INTO learning_garden VALUES('a','2026-12-10','read','before-week'),('a','2026-12-11','read','first-week'),('a','2026-11-17','read','before-month'),('a','2026-11-18','read','first-month')")
+        self.c.execute("INSERT INTO learning_garden(owner,day,activity,item_hash) VALUES('a','2026-12-10','read','before-week'),('a','2026-12-11','read','first-week'),('a','2026-11-17','read','before-month'),('a','2026-11-18','read','first-month')")
         values=progress_periods(self.c,'a',self.now)
         self.assertEqual(values['week']['read'],2)
         self.assertEqual(values['months_1']['read'],4)

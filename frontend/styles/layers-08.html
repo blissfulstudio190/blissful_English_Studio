@@ -1100,10 +1100,6 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
  #learningTaskDeadlineDialog.studio-inline-form .board-actions{order:2;margin:0;justify-content:flex-end;flex-wrap:nowrap;gap:6px}
  #learningTaskDeadlineDialog.studio-inline-form .board-actions button{white-space:nowrap}
  #learningTaskDeadlineDialog.studio-inline-form label:first-of-type>select{min-width:0}
- .notebook-save-dialog.studio-side-panel label{font-family:var(--studio-ui-font)!important;font-size:15px!important;margin:0}
- .notebook-save-dialog.studio-side-panel h2{font-size:18px!important;line-height:1.35}
- .notebook-save-dialog.studio-side-panel form{gap:8px}
- .notebook-save-dialog.studio-side-panel textarea{min-height:64px!important;height:64px;field-sizing:content;max-height:30dvh}
 }
 @media screen and (max-width:850px){
  #learningTaskDeadlineDialog.studio-inline-form :is(.check,.board-actions){grid-column:1/-1}
@@ -1122,25 +1118,7 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 }
 @media screen{
  dialog.studio-inline-form[open]:not(:modal){position:static!important;inset:auto!important;z-index:auto;width:auto!important;max-width:none!important;max-height:none!important;box-sizing:border-box;margin:8px 0!important;padding:12px!important;overflow:visible;border:1px solid var(--line)!important;border-radius:12px;background:#fff;box-shadow:none;scroll-margin:90px 0 16px}
- /* Above full-screen reading and writing, below notices and the toast. */
- .studio-side-panel{position:fixed!important;z-index:9000;box-sizing:border-box;margin:0!important;overflow:auto;overscroll-behavior:contain;background:#fff;color:var(--studio-ui-ink);border:1px solid var(--line)!important}
 }
-@media screen and (min-width:1000px) and (min-height:541px){
- .studio-side-panel{inset:calc(var(--panel-top,0px) + 12px) 12px auto auto!important;width:320px!important;max-height:calc(var(--panel-view,100dvh) - var(--panel-top,0px) - 24px);padding:12px!important;border-radius:12px;box-shadow:0 4px 18px #332b3e1f}
- /* The page moves over; the panel never lies on the passage. */
- body.side-panel-open main.wrap{margin-inline:12px 344px!important;width:auto!important;max-width:none!important}
- body.side-panel-open main.wrap>section{max-width:100%!important}
- body.side-panel-open .reader-focus-mode{padding-inline-end:344px!important}
- dialog.side-panel-open:modal:not([class*=fullscreen],.writing-focus,.practice-focus){margin-inline:auto 344px!important;max-width:calc(100vw - 368px)!important}
- dialog.side-panel-open:is([class*=fullscreen],.writing-focus,.practice-focus){padding-inline-end:344px!important}
-}
-@media screen and (max-width:999px),screen and (max-height:540px){
- .studio-side-panel{inset:auto 0 var(--panel-lift,0px) 0!important;width:auto!important;max-width:none!important;max-height:min(calc(var(--panel-view,100dvh)*.7),calc(var(--panel-view,100dvh) - 12px));padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))!important;border-width:1px 0 0!important;border-radius:14px 14px 0 0;box-shadow:0 -4px 18px #332b3e1f}
- .side-panel-open{padding-bottom:var(--side-panel-height,200px)!important}
- .studio-dictionary{max-height:calc(var(--panel-view,100dvh)*.55)}
- body.side-panel-open #studioToast{bottom:calc(var(--side-panel-height,200px) + 8px)}
-}
-@media print{.studio-side-panel{display:none!important}}
 @media print{#studioToast{display:none}}
 @media(max-width:600px){:is(#noteForm,#inlineNoteForm) .rich-editor{min-height:340px!important}}
 </style>

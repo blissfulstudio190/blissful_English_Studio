@@ -1,12 +1,12 @@
-/* One AI dictionary for the whole site. It uses the shared side panel: top right on
-   wide screens, a bottom sheet on phones. Reading and playback continue. Callers pass the selected text, the
+/* One AI dictionary for the whole site. It is a non-modal popup, so reading,
+   scrolling and playback continue behind it. Callers pass the selected text, the
    Range or elements that hold it, its notebook origin and, if known, the passage. */
 const StudioDictionary=(()=>{
  const externalRoots={ko:'https://en.dict.naver.com/#/search?query=',en:'https://dictionary.cambridge.org/dictionary/english/'};
  const readingMarks='.speech-word-active,.speech-original-active';
  const limits={text:200,sentence:600,around:700};
  const cache=new Map();
- let open=null;
+ let open=null,form=null;
 
  const flat=text=>String(text||'').replace(/\s+/g,' ').trim();
  const korean=text=>/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(text);
@@ -50,6 +50,7 @@ const StudioDictionary=(()=>{
   return union((Array.isArray(anchor)?anchor:[anchor]).filter(node=>node.isConnected).map(node=>node.getBoundingClientRect()));
  }
  // The spoken word moves along its line, so keep that whole line and the next one clear.
+ // At rest the Reader still marks its position, but only that word needs to stay visible.
  function readingRect(){
   const mark=[...document.querySelectorAll(readingMarks)].find(node=>node.getClientRects().length);
   let word=mark&&union([mark.getBoundingClientRect()]),host=mark?.parentElement;
@@ -59,65 +60,99 @@ const StudioDictionary=(()=>{
    host=word&&range.startContainer.parentElement;
   }
   if(!word)return null;
+  const reader=host.closest('#teacherReaderPage');
+  if(reader&&!reader.classList.contains('reader-playback-active'))return word;
   const line=(host.closest('p,li')||host).getBoundingClientRect(),height=word.bottom-word.top;
   return {left:Math.min(word.left,line.left),right:Math.max(word.right,line.right),top:word.top-height*.3,bottom:word.bottom+height*1.6};
  }
- const isNode=value=>value?.nodeType===1;
- function passageElement(anchor){
-  if(anchor instanceof Range){const node=anchor.startContainer;return isNode(node)?node:node.parentElement}
-  return (Array.isArray(anchor)?anchor:[anchor]).find(node=>isNode(node)&&node.isConnected)||null;
+ function screenArea(){
+  const view=window.visualViewport,pad=innerWidth<600?8:12;
+  const left=view?.offsetLeft||0,top=view?.offsetTop||0;
+  return {left:left+pad,top:top+pad,right:left+Math.min(document.documentElement.getBoundingClientRect().right,view?.width||innerWidth)-pad,
+   bottom:top+(view?.height||innerHeight)-pad};
  }
- // Text that fits now can need scrolling once the page narrows, so its size is not checked.
- function scrollersOf(anchor){
-  const found=[];
-  for(let node=passageElement(anchor);node&&node!==document.body&&node!==document.documentElement;node=node.parentElement)
-   if(/auto|scroll/.test(getComputedStyle(node).overflowY))found.push(node);
-  return [...found,document.scrollingElement];
+ const clear=(box,rect)=>box.right<=rect.left||box.left>=rect.right||box.bottom<=rect.top||box.top>=rect.bottom;
+ // Open below the site header and Reader toolbars, so playback stays within reach.
+ function openingArea(state){
+  const area=screenArea();if(state.host!==document.body)return area;
+  const bars=[...document.querySelectorAll('body>header,.document-reader-dock,.reader-paper-tools')].map(bar=>bar.getBoundingClientRect())
+   .filter(r=>r.width&&r.height&&r.bottom>area.top&&r.bottom<area.top+(area.bottom-area.top)*.4);
+  return {...area,top:Math.max(area.top,...bars.map(r=>r.bottom+4))};
  }
- // The innermost scroller moves first. The page takes the rest.
- function scrollPassage(state,distance){
-  for(const node of state.scrollers){
-   if(Math.abs(distance)<1)return;
-   const from=node.scrollTop,zoom=node===document.scrollingElement?1:node.currentCSSZoom||1;
-   node.scrollTo({top:from+distance/zoom,behavior:'instant'});distance-=(node.scrollTop-from)*zoom;
+ // Prefer the top right. Try the other corners, then take the free strip above or below the text.
+ function chooseSpot(size,area,avoid,gap=8){
+  const width=Math.min(size.width,area.right-area.left),height=Math.min(size.height,area.bottom-area.top);
+  const rects=avoid.filter(r=>r.bottom>area.top&&r.top<area.bottom&&r.right>area.left&&r.left<area.right)
+   .map(r=>({left:r.left-gap,right:r.right+gap,top:r.top-gap,bottom:r.bottom+gap}));
+  for(const [x,y] of [[1,0],[1,1],[0,0],[0,1]]){
+   const left=x?area.right-width:area.left,top=y?area.bottom-height:area.top;
+   const box={left,top,right:left+width,bottom:top+height};
+   if(rects.every(rect=>clear(box,rect)))return {left,top,width,height,separate:false};
   }
+  const edges=[area.top,...rects.flatMap(r=>[r.top,r.bottom]),area.bottom].map(y=>Math.min(area.bottom,Math.max(area.top,y))).sort((a,b)=>a-b);
+  let best={top:area.top,height:0};
+  for(let i=1;i<edges.length;i++){
+   const top=edges[i-1],free=edges[i]-top;
+   if(rects.some(r=>r.top<edges[i]&&r.bottom>top))continue;
+   // Upper strips win ties, close to where the popup normally opens.
+   if(free>best.height)best={top,height:free};
+  }
+  const usable=Math.min(height,best.height);
+  return {left:area.right-width,top:best.top+best.height/2>(area.top+area.bottom)/2?best.top+best.height-usable:best.top,width,height:usable,separate:true};
  }
- const positions=state=>state.scrollers.map(node=>node.scrollTop);
- const unmoved=state=>!state.left||positions(state).every((top,i)=>Math.abs(top-state.left[i])<2);
- // A bottom sheet can lie on the words. Scroll them clear, or shorten the sheet at the end of a text.
- function clearSheet(state,rect){
-  const {el}=sidePanel,zoom=el.currentCSSZoom||1;
-  const covered=()=>{const now=rect();return now?now.bottom+12-el.getBoundingClientRect().top:0};
-  if(covered()<=0)return;
-  scrollPassage(state,covered());
-  const over=covered();
-  if(over>0){el.style.maxHeight=Math.max(150,(el.getBoundingClientRect().height-over)/zoom)+'px';fitSidePanel()}
+ function apply(state,box){
+  const zoom=state.panel.currentCSSZoom||1,style=state.panel.style;
+  state.box=box;
+  style.left=box.left/zoom+'px';style.top=box.top/zoom+'px';style.maxHeight=box.height/zoom+'px';style.width=box.width/zoom+'px';
+  state.panel.classList.toggle('dictionary-separate',!!box.separate);
+ }
+ function naturalSize(state){
+  const {panel}=state,previous=panel.style.maxHeight,scroll=state.body.scrollTop;
+  const area=screenArea(),zoom=panel.currentCSSZoom||1;
+  panel.style.maxHeight=panel.style.width='';
+  // A page scrollbar can leave less room than the stylesheet expects.
+  const width=Math.min(panel.getBoundingClientRect().width,area.right-area.left);
+  panel.style.width=width/zoom+'px';
+  const size={width,height:panel.getBoundingClientRect().height};
+  panel.style.maxHeight=previous;state.body.scrollTop=scroll;
+  return size;
+ }
+ function moveTo(state,left,top){
+  const area=screenArea(),size=naturalSize(state),height=Math.min(size.height,area.bottom-area.top);
+  apply(state,{left:Math.max(area.left,Math.min(left,area.right-size.width)),top:Math.max(area.top,Math.min(top,area.bottom-height)),width:size.width,height});
  }
  function place(state,force=false){
-  if(open!==state||sidePanel?.el!==state.panel)return;
-  fitSidePanel();
-  if(sidePanelBeside()){
-   state.panel.style.maxHeight='';
-   // A reading pane can settle a moment after the page narrows.
-   if(force)state.settle=Date.now()+1000;
-   if(!state.scrolled&&Date.now()<state.settle){holdPassage(state);state.left=positions(state)}
-   return;
+  if(open!==state&&form!==state||!state.panel.isConnected)return;
+  if(state.dragged)return moveTo(state,state.box.left,state.box.top);
+  const avoid=[anchorRect(state.anchor),readingRect(),form&&form!==state&&anchorRect(form.panel)].filter(Boolean);
+  // Stay put while the text is visible. Moving for every spoken word would distract.
+  if(!force&&state.box){
+   const rect=state.panel.getBoundingClientRect();
+   if(avoid.every(item=>clear(rect,item)))return;
   }
-  if(force){
-   state.panel.style.maxHeight='';fitSidePanel();
-   clearSheet(state,()=>anchorRect(state.anchor));state.left=positions(state);
-  }
-  // Follow the spoken line only when it runs under the sheet, not when the learner scrolls away.
-  const line=readingRect(),top=state.panel.getBoundingClientRect().top;
-  if(line&&line.top<innerHeight&&line.bottom>top&&line.top!==state.line){
-   scrollPassage(state,line.bottom-top+12);state.left=positions(state);
-  }
-  state.line=readingRect()?.top;
+  const size=naturalSize(state),spot=chooseSpot(size,openingArea(state),avoid);
+  // A short screen may need the space over the toolbars to stay readable.
+  apply(state,spot.height<Math.min(size.height,200)?chooseSpot(size,screenArea(),avoid):spot);
  }
- // The page narrows for the panel. Keep the chosen words at the same height on the screen.
- function holdPassage(state){
-  const now=anchorRect(state.anchor)?.top;
-  if(now!==undefined&&state.hold!==undefined)scrollPassage(state,now-state.hold);
+ function bindDrag(state,handle){
+  let drag=null;
+  handle.addEventListener('pointerdown',event=>{
+   if(event.button||event.target.closest('button:not(.dictionary-move)'))return;
+   event.preventDefault();
+   const rect=state.panel.getBoundingClientRect();
+   drag={id:event.pointerId,x:event.clientX-rect.left,y:event.clientY-rect.top};handle.setPointerCapture(event.pointerId);
+  });
+  handle.addEventListener('pointermove',event=>{
+   if(drag?.id!==event.pointerId)return;
+   state.dragged=true;moveTo(state,event.clientX-drag.x,event.clientY-drag.y);
+  });
+  for(const type of ['pointerup','pointercancel'])handle.addEventListener(type,()=>{drag=null});
+  handle.addEventListener('keydown',event=>{
+   const step={ArrowLeft:[-24,0],ArrowRight:[24,0],ArrowUp:[0,-24],ArrowDown:[0,24]}[event.key];
+   if(!step||!event.target.matches('.dictionary-move'))return;
+   event.preventDefault();event.stopPropagation();state.dragged=true;
+   moveTo(state,state.box.left+step[0],state.box.top+step[1]);
+  });
  }
 
  // Folders -----------------------------------------------------------------
@@ -157,7 +192,7 @@ const StudioDictionary=(()=>{
    if(open!==state)return;
    rememberFolder(folder);
    entry.saved=[...(entry.saved||[]),{expression:sense.expression,meaning:sense.meaning}];
-   finish();notebookSavedNotice('vocab',!!result?.already_saved);
+   close();notebookSavedNotice('vocab',!!result?.already_saved);
   }catch(error){
    if(open!==state)return;
    setStudioNotice(state.status,error.message||'저장하지 못했어요. 다시 눌러 주세요.','error');
@@ -205,11 +240,20 @@ const StudioDictionary=(()=>{
    state.body.append(context);
   }
   const list=make('ul','dictionary-senses');
-  for(const sense of entry.senses)list.append(senseRow(state,entry,sense));
+  // Phones start with the first sense, so more of the text stays visible.
+  const short=compactStudyMedia.matches,rest=short?make('div','dictionary-rest'):state.body,others=short?make('ul','dictionary-senses'):list;
+  entry.senses.forEach((sense,i)=>(i?others:list).append(senseRow(state,entry,sense)));
   if(entry.context_meaning)state.body.append(make('h4','','사전 뜻'));
   state.body.append(list);
-  if(canUseVocabulary()&&studioLearningInteractive())state.body.append(folderPicker(state));
-  const links=externalLinks(state,state.query);if(links)state.body.append(links);
+  if(short&&others.children.length)rest.append(others);
+  if(canUseVocabulary()&&studioLearningInteractive())rest.append(folderPicker(state));
+  const links=externalLinks(state,state.query);if(links)rest.append(links);
+  if(short&&rest.children.length){
+   const count=others.children.length,more=button(count?'다른 뜻 '+count+'개 · 더 보기':'더 보기','secondary dictionary-more',()=>{
+    more.remove();rest.hidden=false;place(state,true);rest.querySelector('button:enabled,select,a')?.focus({preventScroll:true});
+   });
+   more.setAttribute('aria-expanded','false');rest.hidden=true;state.body.append(more,rest);
+  }
   state.body.scrollTop=0;
  }
  // The outside dictionaries and manual entry stay available without the AI service.
@@ -258,57 +302,40 @@ const StudioDictionary=(()=>{
   finally{if(current())place(state,true)}
  }
 
- // Panel -------------------------------------------------------------------
+ // Popup -------------------------------------------------------------------
  function watch(state){
-  // The host dialog, account or page can change without telling this panel.
-  if(!state.panel.isConnected||state.identity!==qaIdentity()||state.view!==currentStudioView||state.host.matches('dialog:not([open])')){
-   const form=state.form;close();form?.close();return;
-  }
+  // The host dialog, account or page can change without telling this popup.
+  if(!state.panel.isConnected||state.identity!==qaIdentity()||state.view!==currentStudioView||state.host.matches('dialog:not([open])'))return close();
   place(state);
  }
- // Returns the unfinished save form that was open before the dictionary, if any.
  function close(){
-  const state=open;if(!state)return null;
-  open=null;state.request++;clearInterval(state.timer);state.events.abort();
-  const still=state.left&&unmoved(state);
-  closeSidePanel(state.panel);state.panel.remove();
-  // Return to the earlier position unless the learner has scrolled since.
-  if(still&&!state.scrolled){
-   const back=()=>state.scrollers.forEach((node,i)=>node.scrollTo({top:state.before[i],behavior:'instant'}));
-   // A reading pane sets its own position once more in the frame after it widens.
-   back();requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!open)back()}));
-  }
-  return state.form;
- }
- function finish(){
-  const form=close();
-  if(form?.open&&!sidePanel)mountSidePanel(form);
+  const state=open;if(!state)return;
+  open=null;state.request++;clearInterval(state.timer);state.events.abort();state.panel.remove();
  }
  // The words are still selected, so offer their other actions again.
- function dismissPopup(){finish();updateNotebookSelection()}
+ function dismissPopup(){close();updateNotebookSelection()}
  function show(query,{anchor=null,origin={},passage=null}={}){
-  let form=close();
-  if(!form&&sidePanel?.el.matches('dialog'))form=releaseSidePanel();
-  const panel=make('section','studio-dictionary'),top=make('div','dictionary-top'),search=make('form','dictionary-search');
+  close();
+  const panel=make('section','studio-dictionary'),top=make('div','dictionary-top'),form=make('form','dictionary-search');
   const field=make('input'),status=make('p','message'),body=make('div','dictionary-body');
-  const host=topModalDialog()||document.body;
+  const host=[...document.querySelectorAll('dialog:modal')].at(-1)||document.body;
   const source=anchorRect(anchor)?passage||anchorPassage(anchor):passage;
   const context=source&&source.end>source.start?passageContext(source):{sentence:'',paragraph:''};
   const state={panel,body,status,anchor,host,origin:{...origin},...context,query:'',request:0,folders:[],capability:null,
-   identity:qaIdentity(),account:typeof student==='undefined'?undefined:student?.id,view:currentStudioView,form,line:null,settle:0,scrolled:false,left:null,scrollers:scrollersOf(anchor),events:new AbortController()};
+   identity:qaIdentity(),account:typeof student==='undefined'?undefined:student?.id,view:currentStudioView,dragged:false,box:null,events:new AbortController()};
   // A saved source is always one of the coordinates the notebook understands.
   delete state.origin.source_prompt;
   panel.setAttribute('role','dialog');panel.setAttribute('aria-label','AI 사전');panel.tabIndex=-1;
-  const dismiss=button('','dictionary-close',dismissPopup);
-  dismiss.setAttribute('aria-label','사전 닫기');dismiss.title='닫기';
-  top.append(notebookLabel(make('h3','','AI 사전'),'dictionary'),dismiss);
+  const move=button('','dictionary-move',()=>{}),dismiss=button('','dictionary-close',dismissPopup);
+  move.setAttribute('aria-label','사전 위치 이동');move.title='끌어서 이동';dismiss.setAttribute('aria-label','사전 닫기');dismiss.title='닫기';
+  top.append(move,notebookLabel(make('h3','','AI 사전'),'dictionary'),dismiss);
   field.type='search';field.maxLength=limits.text;field.autocomplete='off';field.placeholder='영어 또는 한국어';field.value=flat(query).slice(0,limits.text);
   field.setAttribute('aria-label','사전 검색어');
-  search.setAttribute('role','search');search.append(field,submitButton('찾기','secondary'));
-  search.onsubmit=event=>{event.preventDefault();void lookup(state,field.value)};
+  form.setAttribute('role','search');form.append(field,submitButton('찾기','secondary'));
+  form.onsubmit=event=>{event.preventDefault();void lookup(state,field.value)};
   status.setAttribute('role','status');
-  panel.append(top,search,status,body);
-  // Buttons must not clear the text selected beside the panel.
+  panel.append(top,form,status,body);
+  // Buttons must not clear the text selected behind the popup.
   panel.addEventListener('mousedown',event=>{if(!event.target.closest('input,select,.dictionary-copy,.dictionary-context'))event.preventDefault()});
   const {signal}=state.events;
   document.addEventListener('keydown',event=>{
@@ -316,20 +343,48 @@ const StudioDictionary=(()=>{
    if(document.querySelector('#studioSelectMenu:popover-open'))return;
    event.preventDefault();event.stopImmediatePropagation();dismissPopup();
   },{capture:true,signal});
-  // Never pull the page back once the learner scrolls.
-  for(const type of ['wheel','touchmove','pointerdown'])document.addEventListener(type,event=>{
-   // Answering the consent notice is not scrolling.
-   if(!panel.contains(event.target)&&(topModalDialog()||document.body)===host)state.scrolled=true;
-  },{capture:true,passive:true,signal});
   const again=()=>place(state,true);
   addEventListener('resize',again,{signal});window.visualViewport?.addEventListener('resize',again,{signal});
-  open=state;state.before=positions(state);
-  state.hold=anchorRect(anchor)?.top;
-  mountSidePanel(panel);place(state,true);
+  open=state;host.append(panel);
+  if(panel.showPopover){panel.popover='manual';panel.showPopover()}
+  bindDrag(state,top);place(state,true);
   state.timer=setInterval(()=>watch(state),400);
   (field.value?panel:field).focus({preventScroll:true});
   if(field.value)void lookup(state,field.value);
  }
- return Object.freeze({show,close,passageContext,isFor:text=>!!open&&flat(text)===open.query});
+ // A saving form opens in the dictionary's place, so the text stays readable while typing.
+ // It is a non-modal dialog that keeps its own submit, cancel and account checks.
+ function showForm(dialog,{anchor=null}={}){
+  if(form){
+   if(form.changed()){
+    form.fields[0].focus({preventScroll:true});centerNotice('작성 중인 내용을 먼저 저장하거나 취소해 주세요.');return false;
+   }
+   form.panel.close();
+  }
+  const selection=getSelection(),host=[...document.querySelectorAll('dialog:modal')].at(-1)||document.body;
+  if(!anchor&&selection.rangeCount&&!selection.isCollapsed)anchor=selection.getRangeAt(0).cloneRange();
+  close();
+  const fields=[...dialog.querySelectorAll('input,textarea')],before=fields.map(field=>field.value),events=new AbortController(),{signal}=events;
+  const state={panel:dialog,body:dialog,anchor,host,dragged:false,box:null,identity:qaIdentity(),view:currentStudioView,fields,
+   changed:()=>fields.some((field,i)=>field.value!==before[i])};
+  const cancel=()=>{if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close()};
+  dialog.classList.add('studio-beside-form');
+  document.addEventListener('keydown',event=>{
+   if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||open||!dialog.contains(document.activeElement)&&document.querySelector('dialog:modal')&&host===document.body)return;
+   event.preventDefault();event.stopImmediatePropagation();cancel();
+  },{capture:true,signal});
+  const again=()=>place(state,true);
+  addEventListener('resize',again,{signal});window.visualViewport?.addEventListener('resize',again,{signal});
+  // Leaving the page closes an untouched form. Written words stay until saved or cancelled.
+  const timer=setInterval(()=>{
+   if(!dialog.isConnected||state.identity!==qaIdentity()||host.matches('dialog:not([open])')||state.view!==currentStudioView&&!state.changed())dialog.close();
+  },400);
+  dialog.addEventListener('close',()=>{clearInterval(timer);events.abort();if(form===state)form=null;dialog.remove()},{once:true});
+  form=state;host.append(dialog);dialog.show();
+  bindDrag(state,dialog.querySelector('h2'));place(state,true);
+  return true;
+ }
+ return Object.freeze({show,close,chooseSpot,passageContext,showForm});
 })();
 function openStudioDictionary(query,options){StudioDictionary.show(query,options)}
+function openBesideText(dialog,options){return StudioDictionary.showForm(dialog,options)}
