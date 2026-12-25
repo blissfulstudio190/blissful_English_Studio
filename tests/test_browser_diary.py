@@ -7817,6 +7817,129 @@ class BrowserDiary(unittest.TestCase):
             with studio.db() as c:
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_water').fetchone()[0],1)
 
+    def test_ten_minute_practice_connects_reviews_speaking_and_the_garden(self):
+        """The real member flow: watering, recall, a correction, speaking, and growth earned once a day."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch(
+                args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']) as browser:
+            import studio_request_context
+            day=studio_request_context.now().date().isoformat()
+            with studio.db() as c:
+                for key in ('walker','resting'):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                              (key,'Sam',key+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                for n,(expression,meaning) in enumerate([('look forward to','기대하고 있다'),('run out of time','시간이 모자라다'),
+                                                         ('check in for a flight','탑승 수속을 하다'),('follow up','후속 조치를 하다')]):
+                    studio.studio_save(c,'vocab','walker',dict(expression=expression,meaning=meaning),'w%d'%n)
+                studio.studio_save(c,'mistake','walker',dict(before='I was waiting since two hours.',after='I was waiting for two hours.',
+                    explanation='길이를 말할 때는 for를 써요.',source_day='2026-12-01',next_review='2026-12-02',review_stage=0,review_cycle=5),'m1')
+                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                              [('walker','2026-11-%02d'%(n%28+1),'read','%064d'%n,time.time()) for n in range(20)])
+            def member(key):
+                client=studio.app.test_client()
+                with client.session_transaction() as sess:sess.update(student_id=key,student_version=0,review_scope=False)
+                cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                context=browser.new_context(viewport=dict(width=390,height=844),service_workers='block',reduced_motion='reduce')
+                context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
+                expect(page.locator('#todayLearning')).to_be_visible()
+                return page
+            errors=[]
+            def points(activity):
+                with studio.db() as c:
+                    return c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND activity=? AND day=?',('walker',activity,day)).fetchone()[0]
+            page=member('walker');box=page.locator('#tenMinutes')
+            press=lambda name:box.get_by_role('button',name=name,exact=True).click()
+            def fits(state):
+                for width,height,zoom in ((320,640,1),(844,390,1),(1366,900,1),(780,800,2),(390,844,1)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    page.evaluate('zoom=>document.documentElement.style.zoom=zoom',zoom)
+                    page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+                    self.assertTrue(box.evaluate("""e=>{const edge=e.getBoundingClientRect();
+                        return e.scrollWidth<=e.clientWidth+1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1&&
+                        [...e.querySelectorAll('.ten-bar button,.ten-actions button,.ten-start')].every(b=>{const r=b.getBoundingClientRect();
+                         return r.height>=43.5&&r.left>=edge.left-1&&r.right<=edge.right+1&&b.scrollWidth<=b.clientWidth+2})}"""),(state,width))
+                page.evaluate("document.documentElement.style.zoom=''")
+            expect(box.locator('h3')).to_have_text('오늘의 10분')
+            expect(box.locator('li>span:first-child')).to_have_text(['표현 3개 떠올리기','문장 고쳐 쓰기','배운 표현으로 말하기'])
+            fits('card')
+            # The watering message leads here. Nothing opens over the page.
+            page.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
+            page.locator('.garden-water-popup').get_by_role('button',name='물주러 가기',exact=True).click()
+            expect(page.locator('dialog[open]')).to_have_count(0)
+            expect(box.locator('h3')).to_have_text('영어로 뭐라고 했죠?')
+            expect(box).to_be_in_viewport()
+            expect(box).to_contain_text('기대하고 있다')
+            expect(box).not_to_contain_text('look forward to')
+            fits('recall')
+            press('정답 보기');expect(box.locator('.ten-shown')).to_have_text('look forward to')
+            fits('answer')
+            press('기억났어요');expect(box).to_contain_text('시간이 모자라다')
+            press('정답 보기');press('아직 어려워요');expect(box).to_contain_text('탑승 수속을 하다')
+            self.assertEqual(points('recall'),1)
+            press('정답 보기');press('기억났어요')
+            expect(box.locator('h3')).to_have_text('정원이 조금 자랐어요')
+            expect(box.locator('.ten-garden .garden-watercolor')).to_be_visible()
+            expect(box).not_to_contain_text('남았어요')
+            self.assertEqual(points('recall'),1)
+            with studio.db() as c:
+                self.assertEqual({r['item_id']:r['stage'] for r in c.execute('SELECT * FROM vocab_review_schedule')},{'w0':1,'w1':0,'w2':1})
+            fits('between')
+            # A refresh of the overview keeps the member's place.
+            page.evaluate('refreshLearningOverview()')
+            expect(page.locator('#todayLearning')).to_be_visible()
+            press('조금 더 하기')
+            field=box.get_by_label('다시 써 보면?')
+            field.fill('I was waiting during two hours');press('확인하기')
+            expect(box.locator('.ten-note')).to_have_text('길이를 말할 때는 for를 써요.')
+            fits('hint')
+            field.fill('i was waiting for two hours');press('확인하기')
+            expect(box.locator('.ten-note')).to_contain_text('스스로 고쳤어요')
+            press('다음');expect(box.locator('.ten-garden .garden-watercolor')).to_be_visible()
+            self.assertEqual(points('correct'),1)
+            press('조금 더 하기')
+            expect(box.locator('h3')).to_have_text('소리 내어 말해 볼까요?')
+            expect(box.locator('.ten-expression')).to_have_text('look forward to')
+            expect(box.locator('.diary-record-icon')).to_be_visible()
+            fits('speak')
+            press('다 했어요');expect(box).to_contain_text('오늘도 함께해 주셔서 고마워요.')
+            press('닫기')
+            # One expression is still due, so the card returns without the finished steps.
+            expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기','배운 표현으로 말하기'])
+            press('10분 공부하기');press('나중에 하기')
+            expect(box.locator('h3')).to_have_text('오늘의 10분')
+            self.assertEqual(errors,[])
+            # With nothing due there is no card, and watering still leads to Today's Learning.
+            quiet=member('resting')
+            expect(quiet.locator('#tenMinutes')).to_be_hidden()
+            self.assertEqual(errors,[])
+
+    def test_ten_minute_practice_opens_real_homework_and_continues(self):
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('writer','Sam','writer@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'note','writer',dict(title='Travel',date='2026-12-22',lesson_date='2026-12-22',historical=True,
+                    text='Travel notes',hw_today='Write two sentences about your trip.'),'n1')
+            client=studio.app.test_client()
+            with client.session_transaction() as sess:sess.update(student_id='writer',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            page=browser.new_page(viewport=dict(width=390,height=844),service_workers='block')
+            page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
+            box=page.locator('#tenMinutes')
+            expect(box.locator('li>span:first-child')).to_have_text(['숙제'])
+            box.get_by_role('button',name='10분 공부하기',exact=True).click()
+            expect(box.locator('.ten-homework')).to_have_text('Write two sentences about your trip.')
+            page.evaluate("api('learning/homework',{note_id:'n1',action:'complete',text:'I went to Jeju. It was fun.'})")
+            # Coming back after the existing homework form was submitted finishes the step.
+            page.evaluate('refreshLearningOverview()')
+            expect(box).to_contain_text('오늘도 함께해 주셔서 고마워요.')
+
     def test_friend_garden_and_conversation(self):
         import os
         import re
