@@ -42,6 +42,9 @@ class DictionaryTests(unittest.TestCase):
         self.db = db
         with db() as c:
             c.execute('CREATE TABLE studio_items(id TEXT PRIMARY KEY,kind TEXT,owner TEXT,payload TEXT,created REAL)')
+            for table, ident in (('students', "'alice'),('bob'"), ('teacher_identity', '1')):
+                c.execute(f"CREATE TABLE {table}(id PRIMARY KEY,dictionary_mode TEXT NOT NULL DEFAULT 'ko')")
+                c.execute(f'INSERT INTO {table}(id) VALUES({ident})')
             studio_save(c, 'vocab', 'alice', dict(expression='Bank', meaning='은행', folder='여행'))
             studio_save(c, 'vocab', 'bob', dict(expression='bank', meaning='강둑', folder='비밀'))
         app = Flask(__name__)
@@ -79,6 +82,36 @@ class DictionaryTests(unittest.TestCase):
         self.assertEqual(json.loads(json.loads(call.call_args.args[0].data)['input'])['direction'], 'ko-en')
         self.assertEqual((entry['direction'], entry['context_meaning'], entry['senses'][0]['fits_context']), ('ko-en', '', False))
 
+    def test_english_definitions_use_their_own_instructions(self):
+        english = sense(meaning='the land beside a river', part_of_speech='noun', example_translation='', fits=True)
+        with patch.object(dictionary, 'urlopen', side_effect=lambda *a, **k: provider([english])) as call:
+            entry = self.ask(mode='en').json
+            self.ask(mode='en', text='강둑')
+            self.ask()
+            self.assertEqual(self.ask(mode='fr').status_code, 400)
+            self.assertEqual(self.ask(mode=['en']).status_code, 400)
+        self.assertEqual((entry['mode'], entry['senses'][0]['meaning']), ('en', 'the land beside a river'))
+        sent = [json.loads(row.args[0].data) for row in call.call_args_list]
+        self.assertEqual([row['instructions'] for row in sent],
+                         [dictionary.ENGLISH_INSTRUCTIONS] * 2 + [dictionary.INSTRUCTIONS])
+        self.assertEqual([json.loads(row['input'])['direction'] for row in sent], ['en-en', 'ko-en', 'en-ko'])
+
+    def test_each_account_keeps_its_own_dictionary_choice(self):
+        url, alice, bob, teacher = '/api/learning/dictionary', {'X-Member': 'alice'}, {'X-Member': 'bob'}, {'X-Teacher': '1'}
+
+        def choose(mode, headers):
+            return self.client.post(url + '/mode', json=dict(mode=mode), headers=headers).status_code
+
+        def modes():
+            return [self.client.get(url, headers=who).json['mode'] for who in (alice, bob, teacher)]
+        self.assertEqual(modes(), ['ko'] * 3)
+        self.assertEqual(choose('en', alice), 200)
+        self.assertEqual(modes(), ['en', 'ko', 'ko'])
+        self.assertEqual((choose('en', teacher), choose('ko', alice)), (200, 200))
+        self.assertEqual(modes(), ['ko', 'ko', 'en'])
+        self.assertEqual((choose('fr', bob), choose(None, bob), choose('en', {})), (400, 400, 403))
+        self.assertEqual(modes(), ['ko', 'ko', 'en'])
+
     def test_access_consent_and_approval_come_before_any_paid_request(self):
         with patch.object(dictionary, 'urlopen') as call:
             self.assertEqual(self.client.get('/api/learning/dictionary').status_code, 403)
@@ -87,7 +120,7 @@ class DictionaryTests(unittest.TestCase):
                 self.assertEqual(self.ask(**invalid).status_code, 400, invalid)
             with patch.dict(os.environ, DICTIONARY_AI_APPROVED='0'):
                 state = self.client.get('/api/learning/dictionary', headers={'X-Member': 'alice'}).json
-                self.assertEqual(state, dict(enabled=False, folders=['여행']))
+                self.assertEqual(state, dict(enabled=False, mode='ko', folders=['여행']))
                 self.assertEqual(self.ask().status_code, 503)
             call.assert_not_called()
 

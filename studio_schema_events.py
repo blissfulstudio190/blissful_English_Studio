@@ -56,6 +56,8 @@ def teacher_notifications(c):
     c.execute("INSERT OR IGNORE INTO teacher_identity(id,username,speech_voice) VALUES(1,'Blissful',?)",(DEFAULT_READING_VOICE,))
     # The studio owner requested Emma in place of the previous Google default.
     # Apply once; any later Google or other voice selection persists.
+    if 'dictionary_mode' not in cols:
+        c.execute("ALTER TABLE teacher_identity ADD COLUMN dictionary_mode TEXT NOT NULL DEFAULT 'ko'")
     if 'speech_voice_default_v3' not in cols:
         c.execute("ALTER TABLE teacher_identity ADD COLUMN speech_voice_default_v3 INTEGER NOT NULL DEFAULT 1")
         c.execute("UPDATE teacher_identity SET speech_voice=? WHERE id=1 AND speech_voice='device:google'",(DEFAULT_READING_VOICE,))

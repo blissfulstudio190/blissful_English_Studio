@@ -8386,13 +8386,13 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("document.documentElement.style.zoom=''")
             expect(box.locator('h3')).to_have_text('오늘의 10분')
             expect(box.locator('li>span:first-child')).to_have_text(['표현 3개 떠올리기','문장 고쳐 쓰기','배운 표현으로 말하기'])
-            # Garden settings is three dots, a visible symbol without words, with its name kept for assistive technology.
-            gear=page.locator('#learningGarden').get_by_role('button',name='정원 설정',exact=True)
-            expect(gear).to_have_text('')
-            shape=gear.evaluate('''e=>{const r=e.getBoundingClientRect(),i=e.querySelector('[data-action-icon=more]'),g=getComputedStyle(i,'::before'),c=i.getBoundingClientRect();
-                return {w:r.width,h:r.height,icon:g.width,mask:g.maskImage!=='none',dx:c.x+c.width/2-r.x-r.width/2,dy:c.y+c.height/2-r.y-r.height/2}}''')
-            self.assertTrue(shape['mask'] and shape['icon']=='22px',shape)
+            # Garden settings is the site's shared three-dot button, with its name kept for assistive technology.
+            dots=page.locator('#learningGarden').get_by_role('button',name='정원 설정',exact=True)
+            expect(dots).to_have_text('')
+            shape=dots.evaluate('''e=>{const r=e.getBoundingClientRect(),c=e.querySelector('.studio-more-icon').getBoundingClientRect();
+                return {w:r.width,h:r.height,icon:c.width,dx:c.x+c.width/2-r.x-r.width/2,dy:c.y+c.height/2-r.y-r.height/2}}''')
             self.assertGreaterEqual(min(shape['w'],shape['h']),43.5,shape)
+            self.assertGreaterEqual(shape['icon'],14,shape)
             self.assertLess(max(abs(shape['dx']),abs(shape['dy'])),1,shape)
             # The stage and its meter are above the plant; steps still to fill are plain grey.
             for width in (320,390,844,1366):
