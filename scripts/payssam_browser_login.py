@@ -37,6 +37,12 @@ def _screen(url):
     return "/" + "/".join(parts[:3])
 
 
+def similar_labels(page):
+    """Count near matches, to tell renamed text from a missing list. Never selects."""
+    return tuple(page.get_by_text(text).filter(visible=True).count()
+                 for text in ("관리 사업장", MERCHANT.split(" (", 1)[0]))
+
+
 def _card_after_heading(headings, names):
     """Return the one exact business name listed below the management heading.
 

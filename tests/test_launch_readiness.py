@@ -4701,6 +4701,12 @@ class LaunchReadiness(unittest.TestCase):
             self.assertFalse(run(400+7200))
             self.assertEqual(len(warnings()), 1)
             self.assertIn('전용폰', warnings()[0]['detail'])
+            check.side_effect = browser.DeliveryBlocked('fixture step')
+            self.assertEqual(len(run(400+2*7200)), 1)
+            self.assertFalse(run(400+3*7200))
+            self.assertEqual(len(warnings()), 1)
+            self.assertIn('fixture step', warnings()[0]['detail'])
+            check.side_effect = expired
             self.assertEqual(len(run(400+86400)), 1)
             check.side_effect = None
             run(400+2*86400)

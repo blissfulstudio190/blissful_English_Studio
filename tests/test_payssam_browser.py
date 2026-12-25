@@ -327,7 +327,7 @@ class BrowserTest(unittest.TestCase):
         self._management_routes(
             '<a href="/dashboard">다른 스튜디오</a>',
             returned_label="다른 스튜디오")
-        with self.assertRaisesRegex(provider.DeliveryBlocked, "사업장 연결"):
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "전체 사업장명 일치: 0개"):
             self.run_invoice()
         self.assertFalse(self.grants)
         self.assertEqual(self.page.url, MERCHANTS)
@@ -365,6 +365,40 @@ class BrowserTest(unittest.TestCase):
                     self.run_invoice()
                 self.assertEqual(str(failure.exception), provider.LOGIN_REQUIRED)
                 self.assertFalse(self.grants)
+
+    def test_stalled_merchant_check_names_the_step_without_page_content(self):
+        full = provider.MERCHANT
+        cases = (
+            ("renamed title", f"<h1>내 관리 사업장</h1><p>{full} SECRET_TEXT</p>",
+             "사업장 관리 화면 확인", "1/1개"),
+            ("missing name", "<h1>관리 사업장</h1><p>SECRET_TEXT</p>", "전체 사업장명 일치: 0개", "1/0개"),
+            ("inert card", f"<h1>관리 사업장</h1><p>{full}</p><p>SECRET_TEXT</p>",
+             "확인된 사업장 카드 선택", "1/1개"),
+        )
+        for label, body, step, counts in cases:
+            with self.subTest(label):
+                self.page.unroute("**/*")
+                self.page.route("**/*", lambda route, _request, body=body: route.fulfill(
+                    content_type="text/html; charset=utf-8", body='<meta charset="utf-8">' + body))
+                self.page.goto(MERCHANTS)
+                with self.assertRaises(provider.DeliveryBlocked) as failure:
+                    self.run_invoice()
+                message = str(failure.exception)
+                for part in (step, counts, "시간 초과", "/myinfo/merchants"):
+                    self.assertIn(part, message)
+                self.assertNotIn("SECRET_TEXT", message)
+                self.assertLessEqual(len(message), 200)
+                self.assertFalse(self.grants)
+                # Payment lookups and voids keep their bounded retries.
+                with patch.object(provider, "verify_merchant", side_effect=RuntimeError("SECRET_TEXT")), \
+                        self.assertRaises(provider.DeliveryRetryable) as stalled:
+                    provider._merchant(self.page)
+                self.assertNotIn("SECRET_TEXT", str(stalled.exception))
+
+    def test_login_check_reports_a_stalled_step(self):
+        with patch.object(provider, "manager_page", side_effect=provider.MerchantStalled("fixture step")):
+            with self.assertRaisesRegex(provider.DeliveryBlocked, "fixture step"):
+                provider.check_session()
 
     def test_wrong_receipt_count_never_returns_success(self):
         self.page.get_by_text("1 건", exact=True).evaluate("(el) => el.textContent = '2 건'")
