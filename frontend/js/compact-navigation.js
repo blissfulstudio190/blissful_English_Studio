@@ -6,7 +6,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
  const baseLabel=trigger.getAttribute('aria-label')||'더보기';
  const events=new AbortController(),signal=events.signal;
- let frame=0,layoutKey='',overflow=[],disposed=false,width=null,settled='';
+ let frame=0,layoutKey='',overflow=[],disposed=false,width=null,pageClass=null,settled='';
  const measured=new Map();
  const close=()=>{trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-label',trigger.dataset.menuLabel||baseLabel);menu.hidden=true;menu.replaceChildren()};
  function cloneDestination(source){
@@ -49,6 +49,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  function layout(){
   frame=0;if(root.hidden||root.classList.contains('hidden'))return;
   // The resize observer supplies the width. Reading it here restyles the whole page.
+  // A page change can switch the header's layout, so the last width no longer counts.
+  if(pageClass!==document.body.className){pageClass=document.body.className;width=null}
   if(!(width??=root.clientWidth))return;
   const all=sources(),items=all.filter(el=>!el.hidden&&!el.classList.contains('hidden'));
   // Several notices can follow one change. Measure again only if an input differs.
@@ -140,8 +142,9 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-selected','aria-current','aria-pressed']});
  const resize=typeof ResizeObserver==='function'?new ResizeObserver(sized):null;resize?.observe(root);
  window.addEventListener('resize',()=>{width=null;remeasure()},{signal});
- // Asking for this promise restyles the page, so all strips share one.
- (window.studioFontsReady??=document.fonts?.ready)?.then(remeasure);
+ // Asking for this promise restyles the page. All strips share one, taken after loading.
+ const fonts=()=>(window.studioFontsReady??=document.fonts?.ready)?.then(remeasure);
+ if(document.readyState==='complete')fonts();else window.addEventListener('load',fonts,{once:true,signal});
  schedule();
  return {schedule,close,dispose(){disposed=true;events.abort();resize?.disconnect();observer.disconnect();if(frame)cancelAnimationFrame(frame);sources().forEach(el=>el.removeAttribute('data-adaptive-overflow'));root.removeAttribute('data-adaptive-nav');root.removeAttribute('data-adaptive-fixed');root.removeAttribute('data-adaptive-narrow');close();menu.remove()}};
 }

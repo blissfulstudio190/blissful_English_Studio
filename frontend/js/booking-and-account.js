@@ -117,11 +117,42 @@ const loadStudioScript = (() => {
  }
  return load;
 })();
-async function ensureStudioScripts(identity,publicFeed=false){
+async function ensureStudioScripts(identity,publicFeed=false,study=true){
   const core = document.getElementById('studioCore');
   if (!core || !(publicFeed || identity?.student || identity?.teacher)) return;
   if (identity?.teacher && typeof loadAccounting !== 'function') await loadStudioScript(core.dataset.accounting);
-  if (!window.studentJournal) await loadStudioScript(core.dataset.study);
+  if (study && !window.studentJournal) await loadStudioScript(core.dataset.study);
+}
+// These landing pages work without the Reader and journal. Show them first, then load
+// that code. A press made in between starts the load at once and runs when it is ready.
+const studioLightViews=new Set(['account','student','teacher']);
+function opensLightView(){
+ if(initialPublicPage||window.studioMockExam||location.hash)return false;
+ const query=new URLSearchParams(location.search),page=viewForRoute(query.get('page'));
+ return [...query.keys()].every(key=>key==='page')&&(!page||studioLightViews.has(page));
+}
+function loadStudyAfterFirstView(){
+ if(!document.getElementById('studioCore')||window.studentJournal||!(student||admin))return;
+ const identity={student,teacher:admin};let running=null,queued=null;
+ const load=()=>running??=ensureStudioScripts(identity).then(()=>{
+  document.removeEventListener('click',hold,true);
+  if(!(student||admin))return;
+  syncNav();
+  // Back or Forward may have changed the page while the code was loading.
+  if(!studioLightViews.has(currentStudioView))view(currentStudioView,true);
+ }).catch(error=>{running=null;throw error});
+ function hold(event){
+  // Plain links and fields do not depend on this code.
+  const target=event.target.closest?.('button,summary,[role=button]');
+  if(!event.isTrusted||!target)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const first=!queued;queued=target;
+  if(first)load().then(()=>{const next=queued;queued=null;if(next.isConnected)next.click()},
+   error=>{queued=null;sessionStatus(error.message,true)});
+ }
+ document.addEventListener('click',hold,true);
+ const start=()=>{const run=()=>load().catch(()=>{});window.requestIdleCallback?requestIdleCallback(run,{timeout:1000}):setTimeout(run,200)};
+ if(document.readyState==='complete')start();else window.addEventListener('load',start,{once:true});
 }
 // Only an authorized student's selected mock-test screen needs the speaking bundle.
 let speakingLoadPending=null;
