@@ -25,11 +25,11 @@ class BrowserFirstLoad(unittest.TestCase):
         cls.studio = app
         app.app.config.update(TESTING=True)
 
-    def open(self, browser, path, held):
+    def open(self, browser, path, held, student=None):
         """Open a teacher page. Study-code requests wait in `held` until the test answers them."""
         client = self.studio.app.test_client()
         with client.session_transaction() as sess:
-            sess['teacher'] = True
+            sess.update(dict(student_id=student, student_version=0, review_scope=False) if student else dict(teacher=True))
         page = browser.new_page(viewport={'width': 1460, 'height': 1000}, service_workers='block')
         self.errors = []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
@@ -64,6 +64,28 @@ class BrowserFirstLoad(unittest.TestCase):
             page.wait_for_function("window.teacherReader&&currentStudioView==='teacherReaderPage'")
             expect(page.locator('#teacherReaderPage')).to_be_visible()
             self.assertEqual(page.locator('script[src^="/studio-assets/study-"]').count(), 1)
+            self.assertEqual(self.errors, [])
+
+    def test_learning_overview_opens_before_the_study_code(self):
+        with self.studio.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                      ('first', 'Sam', 'first@example.invalid', '', 'unused', 1, 1, self.studio.POLICY_VERSION))
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            held = []
+            page = self.open(browser, '/', held, 'first')
+            expect(page.locator('#todayLearning')).to_be_visible()
+            self.assertEqual(page.evaluate('[typeof window.studentJournal,currentStudioView]'), ['undefined', 'myLessons'])
+            page.locator('#vocabTab').click()
+            self.assertTrue(page.locator('#notesPanel').is_hidden())
+            for route, answer in held:
+                route.fulfill(**answer)
+            held.clear()
+            expect(page.locator('#notesPanel')).to_be_visible()
+            self.assertEqual(self.errors, [])
+            # A tab that needs the code still waits for it.
+            page = self.open(browser, '/?page=my-lessons&tab=vocab', None, 'first')
+            expect(page.locator('#notesPanel')).to_be_visible()
+            page.wait_for_function("!!window.studioNotes&&currentStudioView==='myLessons'")
             self.assertEqual(self.errors, [])
 
     def test_failed_download_can_be_tried_again(self):

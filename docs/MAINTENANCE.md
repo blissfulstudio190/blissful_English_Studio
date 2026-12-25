@@ -468,7 +468,7 @@ Production runs in Oregon, so each request from Korea also pays the ocean round 
 
 ### First load, server threads and timing (2026-12-25)
 
-- **Study code after the first page.** Home, Booking and the teacher calendar open without the Reader and journal bundle. It is fetched early at low priority and runs once the page has loaded (`loadStudyAfterFirstView`). Until then a button press is held, starts the load at once and then runs. Other pages still wait for the bundle, and so does a mock-test result saved before signing up. A new landing page belongs in `studioLightViews` only if it works without that bundle.
+- **Study code after the first page.** Home, Booking and the teacher calendar open without the Reader and journal bundle. It is fetched early at low priority and runs once the page has loaded (`loadStudyAfterFirstView`). Until then a button press is held, starts the load at once and then runs. Other pages still wait for the bundle, and so does a mock-test result saved before signing up. A new landing page belongs in `studioLightViews` only if it works without that bundle. The learning overview, where members land, also opens first; its other tabs still wait.
 - **Header.** Menus ask for fonts after loading, and read their width again when the page's class changes instead of measuring once with the old width.
 - **Footer logo.** Signed-in pages use the 34 KB WebP that guests already had, not also the 114 KB PNG.
 - **Threads.** `studio_request_timing.widen_server` raises Waitress's default from 4 to 8 on Render. One AI answer can hold a thread for up to 28 seconds. `--threads` in the start command still wins.

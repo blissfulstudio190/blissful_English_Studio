@@ -8178,9 +8178,23 @@ class BrowserDiary(unittest.TestCase):
             press('10분 공부하기');press('나중에 하기')
             expect(box.locator('h3')).to_have_text('오늘의 10분')
             self.assertEqual(errors,[])
-            # With nothing due there is no card, and watering still leads to Today's Learning.
-            quiet=member('resting')
-            expect(quiet.locator('#tenMinutes')).to_be_hidden()
+            # A brand-new member has nothing to review, so the same card offers two first steps.
+            with studio.db() as c:
+                c.execute('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',('resting',day,'listen','f'*64,time.time()))
+            quiet=member('resting');start=quiet.locator('#tenMinutes')
+            expect(start.locator('h3')).to_have_text('처음이라면 하나씩')
+            expect(start.locator('li')).to_have_text(['영어로 한 문장 써 보기써 보기','오늘의 표현 들어 보기했어요 ✓'])
+            for width in (320,390,1366):
+                quiet.set_viewport_size(dict(width=width,height=844))
+                self.assertTrue(quiet.evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"))
+                self.assertGreaterEqual(start.get_by_role('button').bounding_box()['height'],43.5)
+            start.get_by_role('button',name='써 보기',exact=True).click()
+            expect(quiet.locator('#studentJournalPage')).to_be_visible()
+            # Once both are done there is no card, and watering still leads to Today's Learning.
+            quiet.evaluate("api('student/diary',{action:'save',day:'%s',original:'Hello.'})"%day)
+            quiet.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
+            expect(quiet.locator('#todayLearning')).to_be_visible()
+            expect(start).to_be_hidden()
             self.assertEqual(errors,[])
 
     def test_ten_minute_practice_opens_real_homework_and_continues(self):
