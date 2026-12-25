@@ -20,12 +20,21 @@ npm run check:android
 
 CI는 서명 없이 AAB를 빌드하고 패키지, 대상 SDK, 권한, 백업 설정과 번들 구성을 검사한다. 이 파일은 배포하지 않는다.
 
+## 새 도메인 연결 (서명 빌드 전)
+
+앱은 `https://blissful-english-studio.com` 한 곳에만 연결된다. 아래를 마치기 전에 서명 빌드를 만들지 않는다.
+
+- [ ] 도메인을 구입하고 Render `blissful_English` 서비스에 연결한다. www 없는 주소를 기본으로 두고 HTTPS 접속을 확인한다.
+- [ ] Render의 `PUBLIC_BASE_URL`을 새 주소로 바꾼다. 이메일 링크, 캘린더 구독, 검색 주소에 쓰인다.
+- [ ] 카카오, 네이버, Google 로그인 콘솔에 새 주소의 콜백을 추가한다. 목록은 docs/STUDENT_SOCIAL_LOGIN.md에 있다.
+- [ ] 기존 onrender.com 주소는 계속 열어 둔다. 입금 확인 연동(integrations/bankapi)이 이 주소를 사용한다.
+
 ## 계정 및 심사
 
 - [ ] D-U-N-S 발급 후 조직명과 주소를 대조한다. 개발자 표시명 Blissful KP, 연락처, 조직 인증 및 등록비를 계정 소유자가 확인한다.
 - [ ] 패키지 com.blissfulstudio.english 사용 가능 여부와 첫 버전 1.0.0 (1)을 확인한다. 소유자 승인 후 EAS production과 Play 앱 서명을 설정한다. 업로드 키는 별도 보관하고 다음 업로드부터 versionCode를 올린다. preview APK는 내부 확인용이다.
 - [ ] 심사 전용 계정에는 가상 수업과 복습 자료를 넣는다. 비밀번호는 Play Console 앱 액세스에만 입력하고 추가 인증이나 결제 없이 접근 가능한지 확인한다.
-- [ ] 대상 연령, 콘텐츠 등급, 광고 여부, 공개 게시물 신고·차단·관리 절차와 각 수업 및 디지털 상품의 결제 정책 적용 여부를 확인한다.
+- [ ] 대상 연령, 콘텐츠 등급, 광고 여부, 공유 일기장의 신고·차단·관리 절차를 확인한다. 앱에는 구매 화면이 없으므로 스토어 문구에도 앱 안에서 구매할 수 있다고 적지 않는다.
 - [ ] 배포 승인 후 운영 도메인에서 /policy/privacy 및 /static/account-deletion.html 공개 접근을 확인한다. 테스트 계정으로 웹과 앱 양쪽에서 탈퇴 및 보관 예외를 검증한다.
 
 **App access 안내 초안**

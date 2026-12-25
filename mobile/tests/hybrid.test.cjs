@@ -4,12 +4,12 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
 const {readBridgeMessage,validOfflineDocument,routeMessage}=require('../bridge.cjs');
-const origin='https://blissful-english.onrender.com',capability='ab'.repeat(32);
+const origin='https://blissful-english-studio.com',capability='ab'.repeat(32);
 const state={type:'state',role:'member',owner:'student:alice',tab:'learning',hideTabs:false,reader:true,pushEnabled:false};
 const message=(x,cap=capability)=>JSON.stringify({v:1,capability:cap,...x});
 test('bridge requires the exact origin, handshake and matching account role',()=>{
  assert.deepEqual(readBridgeMessage(message(state),origin+'/?page=reader',origin,capability),{v:1,capability,...state});
- for(const url of ['https://example.com','https://blissful-english.onrender.com.evil.test','http://blissful-english.onrender.com'])assert.equal(readBridgeMessage(message(state),url,origin,capability),null);
+ for(const url of ['https://example.com','https://blissful-english-studio.com.evil.test','http://blissful-english-studio.com'])assert.equal(readBridgeMessage(message(state),url,origin,capability),null);
  assert.equal(readBridgeMessage(message(state,'wrong'),origin,origin,capability),null);
  for(const bad of [{role:'teacher'},{role:'guest'},{role:'member',owner:'teacher'},{tab:'checkout'},{reader:'true'}])assert.equal(readBridgeMessage(message({...state,...bad}),origin,origin,capability),null);
  assert.equal(routeMessage('checkout'),null);assert.equal(routeMessage('booking').tab,'booking');

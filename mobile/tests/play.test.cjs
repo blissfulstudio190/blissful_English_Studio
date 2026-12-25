@@ -58,6 +58,6 @@ test('the Play graphic and both introduction pages share the banner and headline
   // The homepage's primary task is availability; keep its introduction under H2.
   assert.ok(home.includes('<h2>영어로 소통하는 즐거움</h2>'));
   assert.match(home, /<h1 id="homeCalendarTitle">[\s\S]*?<span>예약 가능 시간<\/span><\/h1>/);
-  assert.match(home, /id="guestIntro"><div class="studio-heading-caption"><h2>영어로 소통하는 즐거움<\/h2><p class="tiny">[^<]+<\/p><\/div>/);
+  assert.match(home, /id="guestIntro">(?:<img[^>]+>)?<div class="guest-intro-copy"><div class="studio-heading-caption"><h2>영어로 소통하는 즐거움<\/h2><p class="tiny">[^<]+<\/p><\/div>/);
   assert.equal((home.match(/<h1(?:\s|>)/g) || []).length, 1);
 });

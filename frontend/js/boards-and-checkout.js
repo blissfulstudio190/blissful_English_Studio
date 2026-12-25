@@ -73,7 +73,7 @@ let guestPassTimer;
 function centerNotice(message){
  const login=message==='반가워요! 로그인해주세요.';
  const pass=/수강권을 (충전|준비)해 주세요/.test(message);
- const text=login?'로그인 후 이용할 수 있어요.':pass?(message.includes('충전')?'수강권이 부족해요. 수강권을 충전해 주세요.':'수업을 예약하려면 수강권이 필요해요.'):message;
+ const text=login?'로그인 후 이용할 수 있어요.':pass?(isStudioNativeApp()?'예약에 사용할 수 있는 수강권이 없습니다.':message.includes('충전')?'수강권이 부족해요. 수강권을 충전해 주세요.':'수업을 예약하려면 수강권이 필요해요.'):message;
  const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
  const home=currentStudioView==='account'&&!dialog;
  if(home&&(login||pass)){

@@ -13,6 +13,7 @@
  }else reader.after(entry);
  const canParticipate=id=>id==='teacher'||id.startsWith('student:');
  const isTeacher=()=>qaIdentity()==='teacher';
+ const diaryReportReasons=[['abuse','욕설·비방'],['sexual','음란·불쾌한 내용'],['privacy','개인정보 노출'],['spam','광고·도배'],['other','기타']];
  const eligible=()=>!local&&canParticipate(qaIdentity())&&!student?.guest_trial&&!config.review;
  const visibilityLabels=Object.freeze({private:'나만 보기',member_only:'회원만 공개',public:'전체 공개'});
  // Older direct shares retain their real audience until the owner changes it.
@@ -1991,7 +1992,7 @@
   editTopic.dataset.studyIcon='edit';editTopic.hidden=true;
   editTopic.title='일기 주제 관리';editTopic.setAttribute('aria-label',editTopic.title);
   filters.replaceChildren(dateField.wrapper,resetDate,editTopic,sound,feedModes);
-  const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();readings.length=0;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;more.hidden=true;status.textContent=''};
+  const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();readings.length=0;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;reports.replaceChildren();reports.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
   function reactionIcon(path){
    const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),shape=document.createElementNS(ns,'path');
@@ -2047,6 +2048,10 @@
       like.setAttribute('aria-label',comment.liked?'좋아요 취소':'댓글 좋아요');like.setAttribute('aria-pressed',String(comment.liked));actions.append(like);
      }else if(comment.likes)actions.append(node('span','♡ '+comment.likes,'tiny'));
      if(comment.can_delete)actions.append(b('삭제',()=>{if(confirm('댓글을 삭제할까요?'))requestComments({action:'delete',id:comment.id})}));
+     else if(owner.startsWith('student:')){
+      const report=b('신고',()=>openReport(entry,item,comment.id));
+      report.setAttribute('aria-label',comment.display_name+' 댓글 신고');actions.append(report);
+     }
      if(actions.children.length)entry.append(actions);list.append(entry);
     }
    }
@@ -2059,6 +2064,58 @@
    }
   }
   let openedActions=null,actionsId=0;
+  // Reporting opens in place under the entry or comment it names.
+  function openReport(anchor,item,commentId=''){
+   const form=node('form','','diary-report-form'),message=node('p','','diary-report-status'),label=node('label','신고 이유'),reason=node('select'),identity=qaIdentity();
+   const previous=anchor.parentElement.querySelector(':scope > .diary-report-form');
+   if(previous){previous.querySelector('select')?.focus();return}
+   reason.required=true;reason.append(new Option('선택해 주세요',''),...diaryReportReasons.map(([value,name])=>new Option(name,value)));
+   const send=submitButton('신고하기','primary'),cancel=b('취소',()=>form.remove());
+   message.setAttribute('role','status');label.append(reason);form.append(label,send,cancel,message);
+   form.onsubmit=async event=>{
+    event.preventDefault();if(send.disabled||!reason.value||identity!==qaIdentity())return;
+    send.disabled=true;message.textContent='';
+    try{
+     await studioJsonRequest('diary/community/report',{post:item.post_key,comment:commentId,reason:reason.value},undefined,{failureMessage:'신고를 접수하지 못했습니다.'});
+     if(!form.isConnected||identity!==qaIdentity())return;
+     form.replaceChildren(message);message.textContent='신고가 접수되었어요. 확인 후 처리할게요.';
+    }catch(err){if(form.isConnected)message.textContent=err.message}
+    finally{send.disabled=false}
+   };
+   anchor.after(form);reason.focus({preventScroll:true});form.scrollIntoView({block:'nearest'});
+  }
+  // Open reports stay above the board until each one is kept or taken down.
+  const reports=node('section','','diary-reports');reports.hidden=true;reports.setAttribute('aria-label','신고된 글');topic.before(reports);
+  function paintReports(items){
+   reports.hidden=!items.length;reports.replaceChildren();if(!items.length)return;
+   const note=node('p','','tiny');note.setAttribute('role','alert');
+   reports.append(node('h2','신고된 글 '+items.length));
+   for(const report of items){
+    const row=node('div','','diary-report-row'),copy=node('div','','diary-report-copy'),actions=node('div','','diary-report-actions');
+    copy.append(node('strong',(report.comment?'댓글':'게시글')+' · '+report.display_name+' · '+report.day),
+     node('p',report.text,'diary-report-text'),node('p','신고 '+report.count+'건 · '+report.reasons.join(', '),'tiny'));
+    const decide=async action=>{
+     const buttons=reports.querySelectorAll('button');for(const button of buttons)button.disabled=true;note.textContent='';
+     try{
+      const result=await studioJsonRequest('diary/community/reports',{post:report.post,comment:report.comment,action},undefined,{failureMessage:'처리하지 못했습니다.'});
+      if(!isTeacher())return;
+      if(action==='remove')await loadCommunity();else paintReports(result.items);
+     }catch(err){note.textContent=err.message;for(const button of buttons)button.disabled=false}
+    };
+    const remove=b(report.comment?'댓글 삭제':'게시판에서 내리기',()=>{
+     if(confirm(report.comment?'댓글을 삭제할까요?':'게시판에서 내릴까요? 학생의 개인 일기는 그대로 남습니다.'))decide('remove');
+    },'secondary diary-report-remove');
+    actions.append(b('유지',()=>decide('keep')),remove);row.append(copy,actions);reports.append(row);
+   }
+   reports.append(note);
+  }
+  async function loadReports(token){
+   if(!isTeacher())return;
+   try{
+    const data=await studioJsonRequest('diary/community/reports',undefined,undefined,{noStore:true,failureMessage:'신고 목록을 불러오지 못했습니다.'});
+    if(token===communityEpoch&&isTeacher())paintReports(data.items||[]);
+   }catch(err){if(token===communityEpoch&&isTeacher())status.textContent=err.message}
+  }
   function closeActions(restore=false){
    if(!openedActions)return;
    const {trigger,panel}=openedActions;
@@ -2119,7 +2176,13 @@
     },'diary-feed-share');
     buttons.push(share);
    }
-   if(!item.can_delete)return buttons.length?postOptions(buttons):null;
+   if(!item.can_delete){
+    if(identity.startsWith('student:')){
+     const report=b('신고',()=>{if(active())openReport(card.querySelector('.diary-feed-heading'),item)});
+     report.setAttribute('aria-label','게시글 신고');buttons.push(report);
+    }
+    return buttons.length?postOptions(buttons):null;
+   }
    if(item.edit_entry_id){
     const edit=b('수정',()=>{
      if(active()&&eligible())view('studentJournalPage',false,{journalPane:'community-entry:'+item.edit_entry_id});
@@ -2184,7 +2247,7 @@
    try{
     const data=await studioJsonRequest('diary/community?page='+pageNumber+(dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),undefined,undefined,{noStore:true,failureMessage:'게시판을 불러오지 못했습니다.'});
     if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
-    if(!append)showTopic(data.topic);
+    if(!append){showTopic(data.topic);void loadReports(token)}
     for(const item of data.items){
      if(seenPosts.has(item.post_key))continue;seenPosts.add(item.post_key);
      const card=node('article','','journal-card diary-feed-post'),heading=node('div','','journal-card-heading diary-feed-heading');

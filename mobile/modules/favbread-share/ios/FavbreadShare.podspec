@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary = 'Share rendered Favbread images from the journal feed.'
   s.description = s.summary
   s.author = 'Blissful Studio'
-  s.homepage = 'https://blissful-english.onrender.com'
+  s.homepage = 'https://blissful-english-studio.com'
   s.license = { :type => 'Proprietary' }
   s.platforms = { :ios => '15.1' }
   s.source = { :git => 'https://github.com/blissfulstudio190/blissful_English_Studio.git' }

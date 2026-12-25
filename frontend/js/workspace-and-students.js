@@ -375,6 +375,7 @@ function setGuestTrialMode(lookup){
  $('#guestSmsVerify').textContent=recover?'인증 후 확인하기'
   :verify?'인증 후 신청하기':'신청하기';
  $('#guestHistoryPrompt').textContent=recover?'새로운 체험 수업을 신청하시나요?':'이미 체험 수업을 구매하셨나요?';
+ $('#guestTrialPage .guest-trial-history-option').toggleAttribute('data-web-purchase',recover);
  $('#guestHistoryOpen').textContent=recover?'체험 수업 신청하기':'비회원 충전 내역 확인';
  $('#guestSmsStatus').textContent=local?'':recover
   ?(config.guestTrialSmsRecovery?'':'문자 인증 조회는 고객센터로 문의해 주세요.')

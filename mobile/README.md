@@ -18,7 +18,7 @@ npm run check:bundle
 npm start
 ```
 
-Use a development/test deployment with fictional accounts for testing account changes, payments and learning. The default address is the previously used studio production address, `https://blissful-english.onrender.com`; the public HTTPS homepage returned HTTP 200 during development. Confirm that this remains the canonical origin before signing or distributing binaries. The launcher icon uses the current public PWA icon. For a test deployment, set `BLISSFUL_STUDIO_ORIGIN` in the build environment to the exact HTTPS origin (no path). Run only public/guest smoke checks against production, and do not make live AI or payment requests. Expo Go can be used for basic interface smoke tests, but is not a substitute for a signed, standalone build.
+Use a development/test deployment with fictional accounts for testing account changes, payments and learning. The default address is `https://blissful-english-studio.com`. The owner has chosen this domain but it must be purchased, connected to Render and serving HTTPS before a build is signed or distributed. Until then set `BLISSFUL_STUDIO_ORIGIN=https://blissful-english.onrender.com` for test builds. The launcher icon uses the current public PWA icon. For a test deployment, set `BLISSFUL_STUDIO_ORIGIN` in the build environment to the exact HTTPS origin (no path). Run only public/guest smoke checks against production, and do not make live AI or payment requests. Expo Go can be used for basic interface smoke tests, but is not a substitute for a signed, standalone build.
 
 ### Build locally or with EAS (after owner approval)
 
@@ -27,6 +27,11 @@ Use a development/test deployment with fictional accounts for testing account ch
 - Optional EAS: sign in to your own Expo account, run `npx eas-cli build:configure` in this directory if a project has not been linked, verify the linked project and app IDs, then `npx eas-cli build --profile preview --platform android` for a test APK or `npx eas-cli build --profile preview --platform ios` for a registered iOS test device. After device sign-off, the production profile targets Android AAB and iOS store builds. The project has not been registered with Expo or a store, and no billed build or submission is authorized by this PR.
 
 The application identifiers (proposed `com.blissfulstudio.english`) should be checked for availability and finalized before the first store registration. Never put signing credentials or private provider keys in GitHub.
+
+## Purchases and member reports
+
+- The app does not sell passes. `isStudioNativeApp` marks the page `studio-app`, `[data-web-purchase]` elements are hidden and `studioAppView` sends checkout, order and new-trial routes to the member's own records. Remaining passes, purchase history, booking and trial lookup stay available. The website is unchanged. This is presentation only; server rules do not depend on the user agent.
+- Members report a shared journal or comment in place. The teacher sees open reports above Favbread and in the notice bell, then keeps the item or takes it down. Reports are removed with their target.
 
 ## Safety and compatibility
 
