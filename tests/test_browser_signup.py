@@ -2979,7 +2979,10 @@ class StudentLanding(unittest.TestCase):
                             # One of the paintings for this sky is shown, and its picture really loads.
                             self.assertRegex(page.locator('#learningGarden').get_attribute('data-painting'),r'^[1-6]$')
                             self.assertEqual(page.locator('#learningGarden').evaluate('''async e=>{const bad=[];for(const u of getComputedStyle(e).backgroundImage.matchAll(/url\\("([^"]+)/g)){const r=await fetch(u[1]);if(!r.ok)bad.push(u[1])}return bad}'''),[])
-                            self.assertGreaterEqual(min(gear.bounding_box()['width'],gear.bounding_box()['height']),44)
+                            # It is drawn slim; the area that answers a finger is still 44px.
+                            for control in (gear,page.locator('#learningGarden .garden-water-icon')):
+                                area=control.evaluate('''e=>{e.scrollIntoView({block:'center'});const s=getComputedStyle(e,'::after'),r=e.getBoundingClientRect(),n=k=>parseFloat(s[k]),x=r.x+r.width/2,y=r.y+r.height/2;return {w:r.width-n('left')-n('right'),h:r.height-n('top')-n('bottom'),up:document.elementFromPoint(x,r.y-7)===e,down:document.elementFromPoint(x,r.bottom+7)===e}}''')
+                                self.assertGreaterEqual(min(area['w'],area['h']),43.5,area); self.assertTrue(area['up'] and area['down'],area)
                             expect(page.locator('#learningGarden').get_by_role('button',name='물주기',exact=True)).to_have_text('')
                             # The watering button is drawn small but still answers a finger 44px tall, and never hides a pot.
                             page.locator('#learningGarden .garden-water-button').evaluate("e=>e.scrollIntoView({block:'center'})")

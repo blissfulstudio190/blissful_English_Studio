@@ -8390,8 +8390,9 @@ class BrowserDiary(unittest.TestCase):
             dots=page.locator('#learningGarden').get_by_role('button',name='정원 설정',exact=True)
             expect(dots).to_have_text('')
             shape=dots.evaluate('''e=>{const r=e.getBoundingClientRect(),c=e.querySelector('.studio-more-icon').getBoundingClientRect();
-                return {w:r.width,h:r.height,icon:c.width,dx:c.x+c.width/2-r.x-r.width/2,dy:c.y+c.height/2-r.y-r.height/2}}''')
-            self.assertGreaterEqual(min(shape['w'],shape['h']),43.5,shape)
+                const a=getComputedStyle(e,'::after'),n=k=>parseFloat(a[k]);
+                return {w:r.width-n('left')-n('right'),h:r.height-n('top')-n('bottom'),icon:c.width,dx:c.x+c.width/2-r.x-r.width/2,dy:c.y+c.height/2-r.y-r.height/2}}''')
+            self.assertGreaterEqual(min(shape['w'],shape['h']),43.5,shape)  # drawn slim, touched at 44px
             self.assertGreaterEqual(shape['icon'],14,shape)
             self.assertLess(max(abs(shape['dx']),abs(shape['dy'])),1,shape)
             # The stage and its meter are above the plant; steps still to fill are plain grey.
