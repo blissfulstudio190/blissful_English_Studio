@@ -3,8 +3,10 @@ import os
 import tempfile
 import threading
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 from werkzeug.serving import make_server
 from playwright.sync_api import expect, sync_playwright
 
@@ -2651,7 +2653,11 @@ class BrowserSignup(unittest.TestCase):
                     page.locator('#homeCalendar .day').first.wait_for()
                     self.assertEqual(page.locator('script[src*="/studio-assets/core-"]').count(),0)
                     self.assertEqual(page.locator('#teacherReaderPage').count(),0)
-                    cell=page.locator('#homeCalendar button[data-home-date]:enabled').first
+                    # Today can have no lesson times left in the evening, so use the next open day.
+                    today=datetime.now(ZoneInfo('Asia/Seoul')).date().isoformat()
+                    cell=page.locator(f'#homeCalendar button[data-home-date]:enabled:not([data-home-date="{today}"])').first
+                    if not cell.count():
+                        page.locator('#homeNext').click()
                     cell.wait_for()
                     cell.evaluate('element=>window.initialCalendarCell=element')
                     cell.click()
