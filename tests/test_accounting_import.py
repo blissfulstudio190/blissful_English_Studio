@@ -1,0 +1,121 @@
+"""Accounting Excel upload: synthetic rows in a disposable database only."""
+import base64
+import sqlite3
+import unittest
+from datetime import date, datetime
+from io import BytesIO
+from pathlib import Path
+from xml.sax.saxutils import escape
+from zipfile import ZipFile
+from zoneinfo import ZoneInfo
+
+import studio_accounting as a
+import studio_accounting_import as imports
+
+HEAD = ['Date', 'Withdrawal', 'Deposit', 'Details', '결제수단', 'Note']
+
+
+def workbook(rows, head=HEAD):
+    def cell(value, ref):
+        if isinstance(value, date):
+            value = (value - date(1899, 12, 30)).days
+        if isinstance(value, (int, float)):
+            return f'<c r="{ref}"><v>{value}</v></c>'
+        return f'<c r="{ref}" t="inlineStr"><is><t>{escape(value)}</t></is></c>'
+    body = ''.join(f'<row r="{n}">' + ''.join(cell(v, 'ABCDEFGHIJKL'[i]+str(n)) for i, v in enumerate(row) if v is not None)
+                   + '</row>' for n, row in enumerate([head, *rows], 1))
+    main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    out = BytesIO()
+    with ZipFile(out, 'w') as z:
+        z.writestr('xl/workbook.xml', f'<workbook {main} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="내역" sheetId="1" r:id="r1"/></sheets></workbook>')
+        z.writestr('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr('xl/worksheets/sheet1.xml', f'<worksheet {main}><sheetData>{body}</sheetData></worksheet>')
+    return dict(file=base64.b64encode(out.getvalue()).decode())
+
+
+class AccountingImport(unittest.TestCase):
+    def setUp(self):
+        self.c = sqlite3.connect(':memory:')
+        self.addCleanup(self.c.close)
+        self.c.row_factory = sqlite3.Row
+        a.init(self.c)
+        self.now = datetime(2026, 12, 26, 12, tzinfo=ZoneInfo('Asia/Seoul'))
+        self.c.executescript("""
+        CREATE TABLE students(id TEXT, name TEXT);
+        CREATE TABLE pass_orders(id TEXT, student_id TEXT,duration INTEGER,quantity INTEGER,remaining REAL,amount INTEGER,status TEXT,created REAL,expires_at REAL,paymentKey TEXT,payment_method TEXT,bank_reference TEXT);
+        CREATE TABLE pass_refund_events(order_id TEXT,action TEXT,amount INTEGER,created REAL,prior_status TEXT,id INTEGER);
+        CREATE TABLE bookings(id TEXT,student_id TEXT,date TEXT,end TEXT,duration INTEGER,status TEXT,pass_order TEXT,pass_allocations TEXT);
+        INSERT INTO students VALUES ('s','Kim Sample');
+        """)
+        stamp = datetime(2026, 12, 8, 12, tzinfo=self.now.tzinfo).timestamp()
+        self.c.execute("INSERT INTO pass_orders VALUES('o','s',50,4,4,190000,'paid',?,?,'key',NULL,NULL)", (stamp, stamp+9e6))
+        self.c.execute("INSERT INTO accounting_payments VALUES('o',?,'Card',1)", (stamp,))
+        self.c.commit()
+
+    def rows(self, *rows):
+        return imports.preview(self.c, workbook(rows), self.now)['rows']
+
+    def save(self, rows, ident='a'*32):
+        imports.save(self.c, dict(import_id=ident, entries=rows), self.now)
+
+    def test_template_file_has_the_expected_columns_and_no_entries(self):
+        raw = (Path(__file__).parents[1]/'static/accounting-upload-template.xlsx').read_bytes()
+        with self.assertRaisesRegex(ValueError, 'no entries'):
+            imports.read_template(dict(file=base64.b64encode(raw).decode()))
+
+    def test_reads_values_and_leaves_unclear_ones_for_review(self):
+        good, bad, both = self.rows([date(2026, 12, 1), '500,000원', None, '월세', '계좌이체', '12월'],
+                                    ['someday', -5, None, '한솔상사'], [date(2026, 12, 1), 10, 10, '확인'])
+        self.assertEqual((good['day'], good['amount'], good['kind'], good['method'], good['category'], good['description']),
+                         ('2026-12-01', 500000, 'expense', 'Bank transfer', 'Rent', '월세 · 12월'))
+        self.assertEqual((bad['day'], bad['kind'], bad['amount'], bad['category']), ('', 'expense', None, ''))
+        self.assertEqual((both['kind'], both['amount']), ('', None))
+
+    def test_type_follows_the_column_and_wording_and_links_one_member(self):
+        rows = self.rows([date(2026, 12, 20), None, 7000, 'Kim Sample 특강'], [date(2026, 12, 21), 7000, None, 'Kim Sample', None, '환불'],
+                         [date(2026, 12, 22), None, 970000, '카드사 정산 입금'], [date(2026, 12, 22), None, 1000, '이자'])
+        self.assertEqual([(r['kind'], r['student_id']) for r in rows],
+                         [('sale', 's'), ('refund', 's'), ('settlement', ''), ('sale', '')])
+        self.assertTrue(rows[2]['reference'])
+
+    def test_category_choice_is_remembered_for_the_same_merchant(self):
+        first = self.rows([date(2026, 12, 9), 42000, None, '한솔상사'])[0]
+        self.assertEqual(first['category'], '')
+        self.save([dict(first, category='Equipment')])
+        again = self.rows([date(2026, 12, 20), 9000, None, '한솔 상사', None, '의자'])[0]
+        self.assertEqual((again['category'], again['suggested']), ('Equipment', True))
+
+    def test_pass_payments_and_repeated_uploads_are_not_counted_twice(self):
+        deposit = [date(2026, 12, 9), None, 190000, 'Kim Sample 입금']
+        named = self.rows(deposit, deposit)
+        self.assertTrue(named[0]['recorded'])
+        self.assertFalse(named[1]['recorded'])
+        self.assertTrue(self.rows([date(2026, 12, 9), None, 190000, '입금'])[0]['possible'])
+        self.assertFalse(self.rows([date(2026, 12, 13), *deposit[1:]])[0]['recorded'])
+        book = [date(2026, 12, 3), 5000, None, '교보문고']
+        self.save(self.rows(book))
+        self.assertEqual([bool(r['recorded']) for r in self.rows(book, book)], [True, False])
+
+    def test_save_is_all_or_nothing_idempotent_and_undoable(self):
+        rows = self.rows([date(2026, 12, 1), 500000, None, '월세'], [date(2026, 12, 15), None, 970000, '카드사 정산'])
+        with self.assertRaisesRegex(ValueError, 'Row 3'):
+            with self.c:
+                self.save([rows[0], dict(rows[1], amount=-1)])
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM accounting_entries').fetchone()[0], 0)
+        self.save(rows)
+        self.save(rows)
+        totals = lambda: a.snapshot(self.c, '2026-12-01', '2026-12-31', self.now)['totals']
+        # The payout is kept as a settlement and is not added to income again.
+        self.assertEqual((totals()['expenses'], totals()['settlements'], totals()['net_receipts']), (500000, 970000, 190000))
+        self.assertEqual(imports.undo(self.c, dict(import_id='a'*32), self.now), 2)
+        self.assertEqual((totals()['expenses'], totals()['settlements']), (0, 0))
+
+    def test_unusable_files_are_refused(self):
+        for data in ({}, dict(file='!!'), dict(file=base64.b64encode(b'not a workbook').decode()),
+                     workbook([['x']], ['Date', 'Withdrawal'])):
+            with self.subTest(data=str(data)[:30]), self.assertRaises(ValueError):
+                imports.preview(self.c, data, self.now)
+
+
+if __name__ == '__main__':
+    unittest.main()
