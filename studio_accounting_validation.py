@@ -29,7 +29,8 @@ def entry_details(x, today):
     day=field(x,'day',10) or today.isoformat()
     if date.fromisoformat(day).isoformat()!=day or day>today.isoformat(): raise ValueError('Choose a valid date up to today.')
     category=field(x,'category',60) or 'Other'
-    if kind=='expense' and category not in CATEGORIES: raise ValueError('Choose an expense category.')
+    # The teacher's own words are a category too; the listed names keep one spelling.
+    category=next((name for name in CATEGORIES if name.lower()==category.lower()),category)
     if kind!='expense': category={'sale':'Manual revenue','refund':'Manual refund','settlement':'Bank settlement'}[kind]
     student_id=field(x,'student_id',200)
     if student_id and kind not in ('sale','refund'): raise ValueError('Only receipts and refunds can be linked to a student.')

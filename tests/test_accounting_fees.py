@@ -96,15 +96,27 @@ class CardFees(unittest.TestCase):
         self.assertEqual([(r['kind'], r['method']) for r in rows],
                          [('sale', m) for m in ('Card', 'Debit card', 'Bank transfer', 'Card', 'Card')])
         imports.save(self.c, dict(import_id='b'*32, entries=rows), self.now)
+        # Each deposit is what the bank received: income is the sale before the fee, and the cash is the deposit.
+        stored = [tuple(r) for r in self.c.execute('SELECT amount,deposit FROM accounting_entries ORDER BY description')]
+        self.assertEqual(stored, [(102354, 100000), (102354, 100000), (101523, 100000), (100000, None), (100000, None)])
         totals = self.totals()
-        self.assertEqual((totals['manual_sales'], totals['fees']), (500000, 2300 + 1500 + 2300))
-        # A refund by card takes its fee back, and a blank debit rate follows the credit rate.
+        self.assertEqual((totals['manual_sales'], totals['fees'], totals['cash_surplus']), (506231, 6231, 500000))
+        # A later rate change never moves money the bank already received.
         fees.change_rate(self.c, dict(start='2026-12-14', rate=200))
-        a.record_entry(self.c, 'back', a.entry(dict(kind='refund', day='2026-12-21', amount=100000, method='Debit card'),
-                                               self.now.date()), self.now)
-        self.assertEqual(self.totals()['fees'], 2000 * 3 - 2000)
+        self.assertEqual(self.totals()['cash_surplus'], 500000)
+        # Income typed by hand is the price paid; a refund by card takes its fee back.
+        for ident, kind in (('typed', 'sale'), ('back', 'refund')):
+            a.record_entry(self.c, ident, a.entry(dict(kind=kind, day='2026-12-21', amount=100000, method='Debit card'),
+                                                  self.now.date()), self.now)
+            self.assertEqual(self.totals()['fees'], 6231 + (2000 if kind == 'sale' else 0))
         with self.assertRaises(ValueError):
             fees.change_rate(self.c, dict(start='2026-12-14', rate=200, debit=1001))
+
+    def test_every_deposit_has_an_exact_price_before_the_fee(self):
+        for rate in (15, 40, 151, 230, 1000):
+            for deposit in range(1, 3000):
+                amount = fees.before_fee(deposit, rate)
+                self.assertEqual(amount - fees.fee_at(amount, rate), deposit)
 
     def test_card_deposit_near_an_open_card_payment_asks_and_repeats_are_recognized(self):
         self.pay('one', '2026-12-16', 360000)
@@ -119,7 +131,7 @@ class CardFees(unittest.TestCase):
         old.execute('CREATE TABLE accounting_card_rates(start TEXT PRIMARY KEY, rate INTEGER NOT NULL)')
         old.execute("INSERT INTO accounting_card_rates VALUES('2026-12-14',230)")
         a.init(old)
-        self.assertEqual(fees.rates(old), [dict(start='2026-12-14', rate=230, debit=None)])
+        self.assertEqual(fees.rates(old), [dict(start='2026-12-14', rate=230, debit=151)])
 
     def test_upload_shows_and_saves_the_real_fee(self):
         self.pay('one', '2026-12-16', 360000)

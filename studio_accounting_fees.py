@@ -7,8 +7,9 @@ from decimal import Decimal
 
 from studio_accounting_validation import field, won
 
-# The regular new-merchant rate from the card companies' joining notices.
-FIRST_RATE = ('2026-12-14', 230)
+# The regular new-merchant rates from the card companies' joining notices.
+# BC: credit 2.28%, debit 1.35 to 1.52%. Hana: credit 2.30%, debit 1.51%.
+FIRST_RATE = ('2026-12-14', 230, 151)
 CARD_METHODS = ('Card', 'Debit card')
 MAX_RATE = 1000
 # Card payouts arrive within a few business days; holidays can stretch that.
@@ -26,8 +27,9 @@ def init(c):
       payment_id TEXT NOT NULL, entry_id TEXT NOT NULL, PRIMARY KEY(payment_id,entry_id))""")
     if 'debit' not in {row[1] for row in c.execute('PRAGMA table_info(accounting_card_rates)')}:
         c.execute('ALTER TABLE accounting_card_rates ADD COLUMN debit INTEGER')
+        c.execute('UPDATE accounting_card_rates SET debit=? WHERE start=? AND rate=?', (FIRST_RATE[2], *FIRST_RATE[:2]))
     if fresh:
-        c.execute('INSERT INTO accounting_card_rates(start,rate) VALUES(?,?)', FIRST_RATE)
+        c.execute('INSERT INTO accounting_card_rates(start,rate,debit) VALUES(?,?,?)', FIRST_RATE)
 
 
 def rates(c):
@@ -67,6 +69,16 @@ def fee_at(amount, rate):
     return won(Decimal(amount) * rate / 10000)
 
 
+def before_fee(deposit, rate):
+    """Return the card sale whose amount less its fee is exactly this deposit."""
+    amount = won(Decimal(deposit) * 10000 / (10000 - rate))
+    while amount - fee_at(amount, rate) < deposit:
+        amount += 1
+    while amount - fee_at(amount, rate) > deposit:
+        amount -= 1
+    return amount
+
+
 def mark_payments(payments, table, settled):
     """Give each card payment its estimate, or note that its payout is recorded."""
     for payment in payments:
@@ -81,6 +93,9 @@ def mark_entries(entries, table):
     for entry in entries:
         rate = rate_on(entry['day'], table, entry['method'])
         fee = fee_at(entry['amount'], rate) if rate is not None else 0
+        # An uploaded deposit is what the bank received, so a later rate change must not move it.
+        if entry['deposit'] is not None and entry['method'] in CARD_METHODS:
+            fee = entry['amount'] - entry['deposit']
         entry['fee_estimate'] = {'sale': fee, 'refund': -fee}.get(entry['kind'], 0)
 
 

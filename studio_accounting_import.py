@@ -14,17 +14,19 @@ from studio_accounting_xlsx import open_rows, read_day, read_text, read_won
 
 MAX_ROWS = 1000
 IMPORT_ID = re.compile(r'[0-9a-f]{32}')
-HEADINGS = {'date': 'day', '날짜': 'day', 'withdrawal': 'withdrawal', '출금': 'withdrawal',
+HEADINGS = {'date': 'day', 'bank date': 'stamp', '날짜': 'day', 'withdrawal': 'withdrawal', '출금': 'withdrawal',
             'deposit': 'deposit', '입금': 'deposit', 'details': 'details', '내용': 'details',
             '결제수단': 'method', 'payment method': 'method', 'note': 'note', '메모': 'note'}
+TOTAL_ROWS = {'subtotal', 'total', '소계', '합계'}
 REQUIRED = {'day', 'withdrawal', 'deposit', 'details'}
 METHOD_NAMES = {'카드': 'Card', '신용카드': 'Card', 'credit card': 'Card', '체크카드': 'Debit card',
                 '직불카드': 'Debit card', 'check card': 'Debit card', 'cheque card': 'Debit card', '계좌이체': 'Bank transfer', '현금': 'Cash', '기타': 'Other',
                 **{method.lower(): method for method in accounting.METHODS}}
 REFUND_WORDS = ('환불', 'refund')
 # These deposits may pay out card sales the studio already counted. The rest are plain income.
-SETTLEMENT_WORDS = ('정산', '카드사', 'settlement', 'payout', '비씨카드', 'bc카드', '현대카드', '삼성카드', '신한카드',
+CARD_COMPANY_WORDS = ('카드사', '비씨카드', 'bc카드', '현대카드', '삼성카드', '신한카드',
                     '국민카드', 'kb카드', '롯데카드', '하나카드', '우리카드', '농협카드', 'nh카드')
+SETTLEMENT_WORDS = ('정산', 'settlement', 'payout', *CARD_COMPANY_WORDS)
 # Only plain merchant words. An unknown merchant is left for the teacher to choose.
 CATEGORY_WORDS = (
     ('OpenAI', ('openai', 'chatgpt')), ('Azure Speech', ('azure',)),
@@ -37,28 +39,34 @@ CATEGORY_WORDS = (
 )
 
 
-def entry_kind(withdrawal, deposit, text):
+def entry_kind(withdrawal, deposit, text, card=False):
     """Money out is an expense and money in is income unless the wording says otherwise."""
     if bool(withdrawal) == bool(deposit):
         return ''
     text = text.lower()
     if withdrawal:
         return 'refund' if any(word in text for word in REFUND_WORDS) else 'expense'
-    payout = card_fees.is_fee_refund(text) or any(word in text for word in SETTLEMENT_WORDS)
+    payout = card or card_fees.is_fee_refund(text) or any(word in text for word in SETTLEMENT_WORDS)
     return 'settlement' if payout else 'sale'
 
 
 def read_row(number, cells):
     details, note = read_text(cells.get('details'), 200), read_text(cells.get('note'), 200)
     description = ' · '.join(filter(None, (details, note)))[:200]
-    day = read_day(cells.get('day'))
+    # The Date column only shows the pasted bank date without its time.
+    day = read_day(cells.get('day')) or read_day(cells.get('stamp'))
     sides = [cells.get(key) for key in ('withdrawal', 'deposit')]
     # An unreadable amount still shows which way the money went.
     filled = [side not in (None, '', 0) for side in sides]
-    kind = entry_kind(*filled, description)
+    method = METHOD_NAMES.get(read_text(cells.get('method'), 40).lower(), 'Other')
+    # The note is the category, unless the bank only repeated the details there.
+    category = note[:60].strip() if plain(note) != plain(details) else ''
+    kind = entry_kind(*filled, description, method in card_fees.CARD_METHODS)
+    if kind == 'settlement' and method == 'Other' and any(word in description.lower() for word in CARD_COMPANY_WORDS):
+        method = 'Card'
     return dict(row=number, kind=kind, day=day, merchant=details, description=description,
                 amount=read_won(sides[filled.index(True)]) if kind else None,
-                method=METHOD_NAMES.get(read_text(cells.get('method'), 40).lower(), 'Other'), category='', student_id='',
+                method=method, category=category if kind == 'expense' else '', student_id='',
                 # The ledger needs a reference to recognize the same payout again.
                 reference=f'{day} {details}'[:160] if kind == 'settlement' and day else '',
                 fees=0, covers='', suggested=False, recorded='', possible='')
@@ -73,7 +81,7 @@ def read_template(data):
     entries = []
     for number, values in rows[1:]:
         cells = {columns[k]: v for k, v in values.items() if k in columns}
-        if cells:
+        if cells and str(cells.get('day', '')).lower() not in TOTAL_ROWS:
             entries.append(read_row(number, cells))
     if not entries:
         raise ValueError('This file has no entries yet.')
@@ -87,7 +95,7 @@ def plain(text):
 
 
 def suggest_categories(c, rows):
-    """Prefer what the teacher last chose for the same merchant, then plain merchant words.
+    """Without a note, prefer what the teacher last chose for the same merchant, then plain merchant words.
 
     A blank category is saved as Other, so Other is not a choice to repeat.
     """
@@ -96,7 +104,7 @@ def suggest_categories(c, rows):
             WHERE kind='expense' AND category<>'Other' AND voided IS NULL ORDER BY created"""):
         learned[plain(old['description'].split(' · ')[0])] = old['category']
     for row in rows:
-        if row['kind'] != 'expense':
+        if row['kind'] != 'expense' or row['category']:
             continue
         name = plain(row['merchant'])
         row['category'] = learned.get(name) or next(
@@ -122,7 +130,7 @@ def mark_recorded(c, rows, current):
     near = lambda day, gap: (date.fromisoformat(day) + timedelta(days=gap)).isoformat()
     report = accounting.snapshot(c, near(min(days), -card_fees.PAYOUT_DAYS), near(max(days), 3), current)
     active = [e for e in report['entries'] if e['voided'] is None]
-    same = Counter((e['kind'], e['day'], e['amount'], plain(e['description'])) for e in active)
+    same = Counter((e['kind'], e['day'], e['amount'] if e['deposit'] is None else e['deposit'], plain(e['description'])) for e in active)
     references = {r[0] for r in c.execute(
         "SELECT reference FROM accounting_entries WHERE kind='settlement' AND voided IS NULL")}
     payments = [dict(p, used=False) for p in report['payments']]
@@ -209,10 +217,16 @@ def save(c, data, current):
         return
     if not isinstance(rows, list) or not 0 < len(rows) <= MAX_ROWS or not all(isinstance(r, dict) for r in rows):
         raise ValueError('Choose at least one entry to save.')
+    table = card_fees.rates(c)
     keys = ('kind', 'day', 'description', 'category', 'amount', 'method', 'reference', 'student_id')
     for row in rows:
         try:
             entry = accounting.entry({k: row[k] for k in keys if k in row}, current.date())
+            deposit, rate = None, card_fees.rate_on(entry['day'], table, entry['method'])
+            if entry['kind'] in ('sale', 'refund') and rate:
+                # The file lists what the bank received after the card company took its fee.
+                deposit = entry['amount']
+                entry['amount'] = card_fees.before_fee(deposit, rate)
             if entry['kind'] != 'settlement':
                 entry['vat'] = included_vat(entry['amount'])
             if entry['student_id'] and not c.execute(
@@ -222,7 +236,7 @@ def save(c, data, current):
             raise ValueError(f"Row {row.get('row', '?')}: {exc}") from None
         key = 'acct_' + secrets.token_hex(16)
         accounting.record_entry(c, key, entry, current)
-        c.execute('UPDATE accounting_entries SET import_id=? WHERE id=?', (ident, key))
+        c.execute('UPDATE accounting_entries SET import_id=?,deposit=? WHERE id=?', (ident, deposit, key))
 
 
 def undo(c, data, current):

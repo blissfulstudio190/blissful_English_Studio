@@ -226,7 +226,7 @@ async function acctOpen(k='expense',entry=null,owner=''){
  acctForm.reset();
  $('#acctFormTitle').textContent=entry?'Edit entry':'Add entry';
  fields.kind.disabled=!!entry||!!context.owner;
- fields.category.replaceChildren(...(acctReport?.categories||['Rent','Utilities','Software','Marketing','Supplies','Other']).map(c=>new Option(c,c)));
+ fields.category.replaceChildren(...(acctReport?.categories||['Rent','Utilities','Software','Marketing','Supplies','Other']).concat([...new Set([entry,...acctReport?.entries||[]].filter(e=>e?.kind==='expense'&&!acctReport?.categories.includes(e.category)).map(e=>e.category))]).map(c=>new Option(c,c)));
  fields.kind.value=k;
  // Only the general ledger allows unlinked entries or moving an entry between members.
  const students=roster.students||[];

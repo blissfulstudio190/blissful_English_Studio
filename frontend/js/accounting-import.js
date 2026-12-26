@@ -8,7 +8,13 @@ function acctImportFee(r){
  if(r.kind==='settlement')return r.fees||0;
  const card=['Card','Debit card'].includes(r.method)&&['sale','refund'].includes(r.kind)&&acctImport.rates.find(x=>x.start<=r.day);
  const rate=!card?0:r.method==='Debit card'?card.debit??card.rate:card.rate;
- return rate?Math.round((r.amount||0)*rate/10000)*(r.kind==='sale'?1:-1):0;
+ if(!rate||!r.amount)return 0;
+ // The file lists the deposit after the fee; find the sale it came from, as Save does.
+ const fee=amount=>Math.floor((amount*rate+5000)/10000);
+ let amount=Math.round(r.amount*10000/(10000-rate));
+ while(amount-fee(amount)<r.amount)amount++;
+ while(amount-fee(amount)>r.amount)amount--;
+ return fee(amount)*(r.kind==='sale'?1:-1);
 }
 function acctImportId(){return [...crypto.getRandomValues(new Uint8Array(16))].map(n=>n.toString(16).padStart(2,'0')).join('')}
 function closeAcctImport(){
@@ -45,7 +51,7 @@ async function openAcctUpload(file){
   const [result,roster]=await Promise.all([api('admin/accounting/import/preview',{file:encoded}),api('studio/workspace')]);
   if(request!==acctImportRequest||!admin||student)return;
   acctImport={id:acctImportId(),
-   saved:[],count:0,name:file.name,categories:result.categories,rates:result.card_rates||[],students:roster.students||[],saving:false,open:false,
+   saved:[],count:0,name:file.name,rates:result.card_rates||[],students:roster.students||[],saving:false,open:false,
    rows:result.rows.map(r=>({...r,out:!!r.recorded,fields:new Set()}))};
   setStudioNotice(status);
   $('#acctImport').hidden=false;$('#accountingPage').classList.add('acct-importing');
@@ -61,13 +67,11 @@ function setAcctImportValue(r,key,value){
 function acctImportField(r,key){
  const labels={day:'Date',kind:'Type',description:'Description',amount:'Amount',category:'Category',reference:'Reference',method:'Payment method',student_id:'Member'};
  let input;
- if(['kind','category','student_id','method'].includes(key)){
+ if(['kind','student_id','method'].includes(key)){
   input=document.createElement('select');
-  const options=key==='kind'?acctImportKinds(r):key==='method'?acctImportMethods:key==='category'?acctImport.categories.map(c=>[c,c])
-   :[['','No member'],...studentRoster(acctImport.students,undefined,r.student_id).map(s=>[s.id,teacherStudentName(s,acctImport.students)])];
-  // An expense without a category is saved as Other.
-  if(key==='category')input.append(new Option('Category (optional)',''));
-  else if(key==='kind'&&!r.kind)input.append(new Option('Choose type',''));
+  const options=key==='kind'?acctImportKinds(r):key==='method'?acctImportMethods:
+   [['','No member'],...studentRoster(acctImport.students,undefined,r.student_id).map(s=>[s.id,teacherStudentName(s,acctImport.students)])];
+  if(key==='kind'&&!r.kind)input.append(new Option('Choose type',''));
   input.append(...options.map(([value,label])=>new Option(label,value)));
   input.value=r[key];
  }else{
@@ -75,13 +79,15 @@ function acctImportField(r,key){
   input.type=key==='day'?'date':key==='amount'?'number':'text';
   if(key==='day')input.max=today();
   if(input.type==='number'){input.min=0;input.step=1;input.placeholder=labels[key]}
-  if(input.type==='text'){input.maxLength=key==='reference'?160:200;input.placeholder=labels[key]}
+  if(input.type==='text'){input.maxLength={category:60,reference:160}[key]||200;input.placeholder=key==='category'?'Category (optional)':labels[key]}
   input.value=r[key]??'';
  }
  input.setAttribute('aria-label',labels[key]+', row '+r.row);
  input.dataset.importField=r.row+':'+key;
  input.onchange=()=>{
   if(!acctImport||acctImport.saving)return;
+  // A category changes nothing else on screen, so the list stays still.
+  if(key==='category'){setAcctImportValue(r,key,input.value.trim());input.parentElement.querySelector('.acct-import-suggested')?.remove();return}
   setAcctImportValue(r,key,key==='amount'?(input.value===''||!input.checkValidity()?null:Number(input.value)):input.value.trim());
   paintAcctImport(r.row);
  };
@@ -114,12 +120,18 @@ function acctImportPickBar(){
   const input=document.createElement('select');
   input.append(new Option(title,''),...options.map(([value,label])=>new Option(label,value)));
   input.setAttribute('aria-label',title+' for selected entries');input.dataset.pickField=key;
-  input.onchange=()=>{const value=input.value;if(value)applyAcctImportPicks(r=>{if(key!=='category'||r.kind==='expense')setAcctImportValue(r,key,value)})};
+  input.onchange=()=>{const value=input.value;if(value)applyAcctImportPicks(r=>setAcctImportValue(r,key,value))};
   return input;
  };
+ const category=document.createElement('input');
+ category.maxLength=60;category.placeholder='Set category';category.dataset.pickField='category';
+ category.setAttribute('aria-label','Set category for selected entries');
+ const applyCategory=()=>{const value=category.value.trim();if(value&&category.isConnected)applyAcctImportPicks(r=>{if(r.kind==='expense')setAcctImportValue(r,'category',value)})};
+ category.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();applyCategory()}};
+ category.onblur=e=>{if(!bar.contains(e.relatedTarget))applyCategory()};
  const count=make('b','acct-import-picked');count.setAttribute('role','status');
  bar.append(count,choose('kind','Set type',acctImportKinds({})),choose('method','Set method',acctImportMethods),
-  choose('category','Set category',acctImport.categories.map(c=>[c,c])),
+  category,
   button('Leave out','secondary',()=>applyAcctImportPicks(r=>{r.out=true;r.possible=''})),
   button('Clear','secondary',()=>applyAcctImportPicks(()=>{})));
  return bar;
@@ -204,7 +216,7 @@ function paintAcctImport(changedRow=null){
   list.setAttribute('role','list');list.append(...out.map(acctImportRow));
   details.append(make('summary','','Already recorded or left out ('+out.length+')'),list);groups.push(details);
  }
- const sum=kind=>ready.filter(r=>r.kind===kind).reduce((n,r)=>n+r.amount,0);
+ const sum=kind=>ready.filter(r=>r.kind===kind).reduce((n,r)=>n+r.amount+(kind==='expense'?0:Math.abs(acctImportFee(r))),0);
  const bar=make('div','acct-import-bar'),totals=make('div','acct-import-totals');
  for(const [label,value] of [['Income',sum('sale')],['Refunds',sum('refund')],['Expenses + fees',sum('expense')+ready.reduce((n,r)=>n+acctImportFee(r),0)]]){
   const item=make('span','',label+' ');item.append(make('b','',fmt(value)));totals.append(item);
