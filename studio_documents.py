@@ -48,17 +48,17 @@ def teacher_reader_document(raw, extension, scan_page=None):
             pages=[]; used=0
             with closing(pdfium.PdfDocument(raw)) as doc:
                 count=len(doc)
-                if not 1<=count<=100: raise ValueError('Choose a PDF with 1–100 pages.')
+                if not count: raise ValueError('Choose a PDF with at least one page.')
                 if scan_page is not None and not 1<=scan_page<=count: raise ValueError('Page not found.')
                 for index in ([scan_page-1] if scan_page is not None else range(count)):
                     with closing(doc[index]) as page:
                         text, source = pdf_page_text(page, scan_page is not None)
                         used+=len(text)
-                        if used>100000: raise ValueError('Document exceeds 100,000 characters. Split it into smaller files.')
+                        if used>100000: raise ValueError('글자 수가 10만 자를 넘는 문서예요. 파일을 나눠 주세요.')
                         pages.append({'page':index+1,'text':text,'source':source})
         finally: PDF_RENDER_LOCK.release()
     else: raise ValueError('Supported files: PDF, DOCX and TXT.')
-    if sum(len(p['text']) for p in pages)>100000: raise ValueError('Document exceeds 100,000 characters.')
+    if sum(len(p['text']) for p in pages)>100000: raise ValueError('글자 수가 10만 자를 넘는 문서예요. 파일을 나눠 주세요.')
     for p in pages:
         p['text']=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]','',p['text'])
     return pages

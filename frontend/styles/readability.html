@@ -1349,6 +1349,7 @@ svg.garden-waiting{opacity:0}
 .reader-area-bounds{border:2px solid #507c62}
 .reader-area-outside{background:#6b728052}
 .reader-area-skip{background:#7775;border:1px dashed #444}
+.reader-type-draft{border:1px solid #655087;background:#fff8}
 .reader-area-draft{border:2px dashed #655087;background:#d9c4f44d}
 .reader-area-drawing .reader-pdf-overlay,.reader-area-drawing .reader-pdf-word{touch-action:none;cursor:crosshair;user-select:none}
 .reader-library-thumbnail{grid-row:span 3;display:grid;place-items:center;width:52px;height:68px;background:#fff;overflow:hidden;border:1px solid #d6d6df;border-radius:4px}
@@ -1356,6 +1357,15 @@ svg.garden-waiting{opacity:0}
 .reader-library-excerpt{align-self:start;font-size:4px;line-height:1.25;white-space:pre-wrap;overflow:hidden;padding:4px;color:#333;overflow-wrap:anywhere}
 .pdf-typewriter-editor{position:absolute;z-index:12;pointer-events:auto;box-sizing:border-box;min-width:0;max-width:100%;color:#214061}
 .pdf-typewriter-editor textarea{display:block;box-sizing:border-box;min-height:1.3em;max-height:40cqw;resize:none;width:100%;padding:0;margin:0;background:#ffffffd9;border:0;border-bottom:1px dashed #655087;color:inherit;line-height:1.3;font-size:clamp(12px,1.9cqw,30px);user-select:text;cursor:text;overflow:auto}
+.pdf-typewriter-field{position:relative}
+.pdf-typewriter-width{position:absolute;top:0;bottom:0;width:12px;min-height:16px;touch-action:none;cursor:ew-resize}
+.pdf-typewriter-width[data-edge=e]{right:-12px}
+.pdf-typewriter-width[data-edge=w]{left:-12px}
+.pdf-typewriter-width::before{content:"";position:absolute;top:0;bottom:0;width:4px;border-radius:2px;background:#655087}
+.pdf-typewriter-width[data-edge=e]::before{left:0}
+.pdf-typewriter-width[data-edge=w]::before{right:0}
+.pdf-typewriter-width:focus-visible{outline:2px solid #655087;outline-offset:1px}
+@media(pointer:coarse){.pdf-typewriter-width{width:28px;min-height:28px}.pdf-typewriter-width[data-edge=e]{right:-28px}.pdf-typewriter-width[data-edge=w]{left:-28px}}
 .pdf-typewriter-actions{display:flex;gap:3px;flex-wrap:wrap;background:#fff;position:relative;width:max-content;max-width:min(260px,70cqw)}
 .pdf-typewriter-actions :is(button,select){font-size:11px;min-height:27px;padding:2px 4px;margin:0;width:auto;max-width:100%}
 .pdf-typewriter-status:not(:empty){display:block;background:white;color:#a33131;font-size:12px}

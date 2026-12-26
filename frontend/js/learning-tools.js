@@ -1,5 +1,37 @@
-function showStudentMaterial(r,{targetPage=null}={}){releaseMaterialPreview();const p=$('#studentMaterialPreview');if(!r){p.replaceChildren();return}const heading=make('div','material-top-heading');if(r.lesson_date)heading.append(make('span','material-lesson-date',r.lesson_date));heading.append(make('h3','material-detail-title',r.title));if(r.lesson_id)heading.append(button('수업 일지','secondary',()=>showLessonNote(r.lesson_id,r.lesson_date||'')));p.append(heading);const body=make('div','learning-passage material-reading-text');renderRich(body,r.text,r.rich);if(body.textContent.trim()||body.querySelector('img'))p.append(body);const text=body.textContent.trim();if(text){mountMaterialPractice(r,r.title,body,'text');mountLessonAnnotation(p,body,{...r,material_id:r.id},(studentMaterialData.annotations||[]).find(a=>a.note_id===r.id))}if(r.attachment){
- const a=r.attachment,ext=a.name.split('.').pop().toLowerCase();
+async function appendMaterialImage(parent,file){
+ const type={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg'}[file.name.split('.').pop().toLowerCase()];
+ if(!type)return;
+ const box=make('div'),epoch=studentMaterialDetailEpoch;parent.append(box);
+ try{
+  const bytes=await attachmentBytes(file);
+  if(epoch!==studentMaterialDetailEpoch||!box.isConnected)return;
+  const img=make('img','material-file-preview'),url=URL.createObjectURL(new Blob([bytes],{type}));
+  studentMaterialURLs.push(url);img.src=url;img.alt=file.name;box.replaceWith(img);
+ }catch{if(box.isConnected)box.append(make('p','tiny','첨부 이미지를 표시할 수 없습니다.'))}
+}
+// A student's own name for a material. The teacher keeps seeing the original title.
+function materialRenameButton(r,heading){
+ const open=button('이름 수정','secondary compact-action',()=>{
+  const form=make('form','material-rename'),name=make('input'),save=submitButton('저장','primary'),status=make('p','message');
+  name.maxLength=160;name.value=r.title;name.placeholder=r.original_title||r.title;name.setAttribute('aria-label','자료 이름');status.setAttribute('role','status');
+  const close=()=>{form.remove();heading.hidden=false;open.focus({preventScroll:true})};
+  form.append(name,save,button('취소','secondary',close),status);
+  form.onkeydown=event=>{if(event.key==='Escape'&&!event.isComposing){event.preventDefault();close()}};
+  form.onsubmit=async event=>{
+   event.preventDefault();if(save.disabled)return;
+   const identity=qaIdentity();save.disabled=true;
+   try{
+    await learningApi('materials',{action:'rename',id:r.id,title:name.value.trim()});
+    if(identity!==qaIdentity()||!form.isConnected)return;
+    studioToast('이름을 바꿨어요.');await refreshStudentMaterials(true);
+   }catch(e){if(form.isConnected){save.disabled=false;setStudioNotice(status,e.message,'error')}}
+  };
+  heading.hidden=true;heading.after(form);name.focus();name.select();
+ });
+ open.hidden=!studioLearningInteractive();return open;
+}
+function showStudentMaterial(r,{targetPage=null}={}){releaseMaterialPreview();const p=$('#studentMaterialPreview');if(!r){p.replaceChildren();return}const heading=make('div','material-top-heading');if(r.lesson_date)heading.append(make('span','material-lesson-date',r.lesson_date));heading.append(make('h3','material-detail-title',r.title),materialRenameButton(r,heading));if(r.lesson_id)heading.append(button('수업 일지','secondary',()=>showLessonNote(r.lesson_id,r.lesson_date||'')));p.append(heading);const body=make('div','learning-passage material-reading-text');renderRich(body,r.text,r.rich);if(body.textContent.trim()||body.querySelector('img'))p.append(body);const text=body.textContent.trim();if(text){mountMaterialPractice(r,r.title,body,'text');mountLessonAnnotation(p,body,{...r,material_id:r.id},(studentMaterialData.annotations||[]).find(a=>a.note_id===r.id))}if(r.attachment){
+ const a=r.attachment;
  p.append(lessonAttachmentActions(a,'lesson_material',{targetPage,materialId:r.id,title:r.title}));
  // The old material PDF annotation records remain downloadable with the original.
  if(r.legacy_pdf_annotations){
@@ -10,12 +42,7 @@ function showStudentMaterial(r,{targetPage=null}={}){releaseMaterialPreview();co
    finally{exportButton.disabled=false}
   });p.append(exportButton);
  }
- const mime={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg'}[ext];
- if(mime)try{
-  const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));
-  studentMaterialURL=URL.createObjectURL(new Blob([bytes],{type:mime}));
-  const img=make('img','material-file-preview');img.src=studentMaterialURL;img.alt=a.name;p.append(img);
- }catch(e){p.append(make('p','tiny','첨부 이미지를 표시할 수 없습니다.'))}
+ for(const file of attachmentList(a))void appendMaterialImage(p,file);
 }
 
  if(text){

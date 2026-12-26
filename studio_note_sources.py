@@ -13,7 +13,8 @@ def studio_sources(c, owner, kind, ident):
     columns = """i.id,COALESCE(json_extract(i.payload,'$.title'),'') title,
         COALESCE(json_extract(i.payload,'$.text'),'') text,
         COALESCE(json_extract(i.payload,'$.hw_today'),'') homework,
-        COALESCE(json_extract(i.payload,'$.attachment.name'),'') file,
+        COALESCE(json_extract(i.payload,'$.attachment.name')||CASE WHEN json_array_length(i.payload,'$.attachment.more')>0
+            THEN ' 외 '||json_array_length(i.payload,'$.attachment.more')||'개' ELSE '' END,'') file,
         COALESCE(b.date,json_extract(i.payload,'$.lesson_date'),'') day"""
     if ident:
         columns += ",COALESCE(json_extract(i.payload,'$.rich'),'') rich"
