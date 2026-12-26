@@ -12,6 +12,7 @@ from flask import request, session
 from studio_upload_limits import UPLOAD_MAX_ENCODED
 from studio_http import private_json
 import studio_request_context as context
+import studio_pro
 import studio_speech_service as speech_service
 from studio_ai_budget import INTRO_END, learning_intro_active
 from studio_documents import (
@@ -32,7 +33,7 @@ def reserve_reader_document(owner):
         c.execute('BEGIN IMMEDIATE')
         own,total=reader_document_count(c,owner,day)
         c.execute('DELETE FROM reader_document_usage WHERE day<>?',(day,))
-        if not learning_intro_active(date.fromisoformat(day)) and (own>=speech_service.READER_DAILY_DOCUMENTS or total>=speech_service.READER_DAILY_ALL_DOCUMENTS): return False
+        if not learning_intro_active(date.fromisoformat(day)) and not studio_pro.pro_status(c,owner) and (own>=speech_service.READER_DAILY_DOCUMENTS or total>=speech_service.READER_DAILY_ALL_DOCUMENTS): return False
         c.execute('INSERT INTO reader_document_usage VALUES(?,?,1) ON CONFLICT(owner,day) DO UPDATE SET requests=requests+1',(owner,day))
         c.commit()
     return True
@@ -142,8 +143,21 @@ def register_routes(app):
             docs,all_docs=reader_document_count(c,owner,day)
             monthly = monthly_speech_usage(c, day)
             voice_total = speech_service.tts_monthly_total(c)
+            monthly -= studio_pro.pro_voice_used(c, day[:7]+'-%')
+            account = studio_pro.member_overview(c, owner, day)
         introductory=learning_intro_active(date.fromisoformat(day))
-        return private_json(day=day,introductory_unlimited=introductory,introductory_until=INTRO_END.isoformat() if introductory else None,voice_limit=voice_total if introductory else speech_service.TTS_DAILY_STUDENT,voice_remaining=max(0,voice_total-monthly) if introductory else max(0,min(speech_service.TTS_DAILY_STUDENT-own,speech_service.TTS_DAILY_TOTAL-total,voice_total-monthly)),document_limit=None if introductory else speech_service.READER_DAILY_DOCUMENTS,document_remaining=None if introductory else max(0,min(speech_service.READER_DAILY_DOCUMENTS-docs,speech_service.READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),document_enabled=True)
+        pro, free_left = account['pro'], account['free_voice_remaining']
+        # Browsers that predate Pro read this field as "no daily limits".
+        unlimited = introductory or pro
+        voice_limit = voice_total if unlimited else account['free_voice_limit'] if free_left is not None else speech_service.TTS_DAILY_STUDENT
+        if pro:
+            voice_remaining = voice_total
+        elif introductory:
+            voice_remaining = max(0, voice_total-monthly)
+        else:
+            voice_remaining = max(0, min(speech_service.TTS_DAILY_STUDENT-own if free_left is None else free_left,
+                                         speech_service.TTS_DAILY_TOTAL-total, voice_total-monthly))
+        return private_json(day=day,pro=pro,pro_until=account['until'],free_voice_remaining=free_left,introductory_unlimited=unlimited,introductory_until=INTRO_END.isoformat() if introductory else None,voice_limit=voice_limit,voice_remaining=voice_remaining,document_limit=None if unlimited else speech_service.READER_DAILY_DOCUMENTS,document_remaining=None if unlimited else max(0,min(speech_service.READER_DAILY_DOCUMENTS-docs,speech_service.READER_DAILY_ALL_DOCUMENTS-all_docs)),voice_enabled=bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),document_enabled=True)
 
     @app.post('/api/admin/reader/document')
     @app.post('/api/student/reader/document')

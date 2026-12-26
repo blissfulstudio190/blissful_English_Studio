@@ -24,6 +24,23 @@
 }
 #profile #profileSpeechSettings .compact-voice-row{gap:var(--studio-control-gap);flex-wrap:wrap}
 #profile .profile-details #profileSpeechSettings .compact-voice-row label select{width:100%;max-width:100%}
+#profileProAccount[hidden],#profileProAccount details[hidden],#proCodesAdmin[hidden],#profileProAccount .message:empty,#proCodesStatus:empty{display:none!important}
+#profileProAccount p{margin:0!important}
+#profileProAccount .pro-account-summary{font-size:1rem;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+#profileProAccount summary{display:inline-flex;align-items:center;min-height:44px;width:fit-content;color:var(--studio-ui-secondary);cursor:pointer}
+#profileProAccount form,#proCodesForm{display:flex;align-items:end;gap:8px;margin:0}
+#profileProAccount label,#proCodesForm label{flex:1 1 0;max-width:18rem;min-width:0;margin:0}
+#profile #profileProAccount input,#teacherProfile #proCodesForm select{width:100%;box-sizing:border-box;margin:4px 0 0!important;height:44px!important;min-height:44px!important}
+#profile #profileProAccount form>button,#teacherProfile #proCodesForm>button{flex:none;width:auto;margin:0!important;height:44px!important;min-height:44px!important}
+.student-pro-switch label{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0;cursor:pointer}
+.student-pro-switch input{width:20px;height:20px;margin:0}
+#proCodesList{display:grid;grid-template-columns:minmax(0,1fr)}
+.pro-code-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 0;border-top:1px solid var(--studio-surface-border)}
+#proCodesList:not(:empty){margin-top:10px}
+.pro-code-copy{flex:1 1 8rem;display:grid;gap:2px;min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+.pro-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1rem;letter-spacing:.04em;user-select:all}
+.pro-code-row .studio-action-group{display:flex;flex:none;gap:8px;margin:0}
+#teacherProfile .pro-code-row button{width:auto!important;white-space:nowrap!important;flex:none!important;margin:0;min-height:44px}
 /* The student's garden is a greenhouse: growth steps under the name, the pot on the bench. */
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse-room-stone.webp?v=2);--sky:linear-gradient(#bcd9ed,#e6f1f4 68%);--shade:transparent;
  background:var(--veil),linear-gradient(var(--shade),var(--shade)),var(--scene) center bottom/cover no-repeat,var(--sky);border-color:#dcdfd9;--ink:#26352f;--ink-soft:#4b5a53;--veil:linear-gradient(rgb(255 255 253/.5),transparent 52%)}

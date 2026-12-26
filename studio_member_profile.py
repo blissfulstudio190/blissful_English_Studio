@@ -154,6 +154,7 @@ def register_routes(app):
             c.execute('DELETE FROM lesson_note_drafts WHERE owner=?',(ident,))
             c.execute('DELETE FROM student_calendar_subscriptions WHERE owner=?',(ident,))
             c.execute('DELETE FROM site_notification_dismissals WHERE owner=?',(ident,))
+            c.execute('UPDATE pro_codes SET revoked=? WHERE owner=? AND revoked IS NULL',(withdrawn_at,ident))
             c.execute('DELETE FROM students WHERE id=?',(ident,))
             c.commit()
         try: SpeechCache(settings.DB,settings.SESSION_KEY or app.secret_key).delete_owner(ident)

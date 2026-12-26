@@ -9,6 +9,7 @@ import studio_mock_limits as mock_guests
 import studio_request_context as context
 import studio_settings as settings
 import studio_paid_services as paid
+import studio_pro
 from studio_ai_budget import learning_intro_active
 from studio_learning_rules import tts_word_positions
 from studio_request_timing import ai_call
@@ -74,7 +75,10 @@ def tts_reserve(owner, chars):
         day = context.now().date().isoformat()
         own, total = daily_speech_usage(c, owner, day)
         monthly = monthly_speech_usage(c, day)
-        if monthly+chars>tts_monthly_total(c):
+        pro = bool(studio_pro.pro_status(c, owner))
+        ceiling = tts_monthly_total(c)
+        # The monthly limit covers everyone except Pro members. A limit of 0 pauses the service for all.
+        if ceiling==0 or not pro and monthly-studio_pro.pro_voice_used(c, day[:7]+'-%')+chars>ceiling:
             paid.warn(c,'azure_voice',day)
             c.commit()
             raise ValueError('이번 달 새 음성 생성 한도에 도달했습니다. 저장된 음성이나 기기 음성을 이용해 주세요.')
@@ -83,7 +87,15 @@ def tts_reserve(owner, chars):
                              (day, len(mock_guests.PREFIX), mock_guests.PREFIX)).fetchone()[0]
             if used+chars>mock_guests.DAILY_SPEECH_CHARS:
                 raise ValueError('오늘의 비회원 음성 한도에 도달했습니다. 화면의 문제를 보고 진행해 주세요.')
-        if not learning_intro_active(date.fromisoformat(day)) and (total+chars>TTS_DAILY_TOTAL or own+chars>(TTS_DAILY_TEACHER if owner=='teacher' else TTS_DAILY_STUDENT)): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
+        if pro:
+            studio_pro.record_pro_voice(c, owner, day, chars)
+        elif studio_pro.has_free_voice(c, owner, day):
+            # The last clip may pass the allowance, so a short remainder is never stuck.
+            if studio_pro.free_voice_remaining(c, owner)<=0:
+                raise studio_pro.FreeVoiceUsed()
+            if total-studio_pro.pro_voice_used(c, day)+chars>TTS_DAILY_TOTAL:
+                raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
+        elif not learning_intro_active(date.fromisoformat(day)) and (total+chars>TTS_DAILY_TOTAL or own+chars>(TTS_DAILY_TEACHER if owner=='teacher' else TTS_DAILY_STUDENT)): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
         c.execute('INSERT INTO tts_usage VALUES(?,?,?) ON CONFLICT(owner,day) DO UPDATE SET chars=chars+excluded.chars',(owner,day,chars))
         paid.warn(c,'azure_voice',day)
         c.commit()

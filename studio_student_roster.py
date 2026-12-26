@@ -8,6 +8,7 @@ from flask import request
 
 import studio_request_context as context
 from studio_http import private_json
+from studio_pro import pro_members
 from studio_student_preview_data import ELIGIBLE as PREVIEW_ELIGIBLE
 
 PLACEHOLDER = '@invite.blissful.invalid'
@@ -58,7 +59,8 @@ def mark_duplicates(rows):
 
 
 def student_rows(c):
-    return mark_duplicates([dict(r) for r in c.execute(
+    pro = pro_members(c)
+    return mark_duplicates([dict(r, pro=pro.get(r['id'])) for r in c.execute(
         f'SELECT {IDENTITY},{PROFILE} FROM students ORDER BY name')])
 
 
