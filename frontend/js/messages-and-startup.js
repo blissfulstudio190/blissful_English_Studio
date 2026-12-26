@@ -433,6 +433,8 @@ async function openSiteNotice(row) {
     return;
    case 'direct_message': await window.openDirectMessage(row.note_id || ''); return;
    case 'neighbor_requests': studioFriends.openTab('neighbors'); return;
+   case 'stories': await studioStories.openMine(); return;
+   case 'daily_question': studioDailyQuestion.reveal(); return;
    case 'garden_reports': view('neighborsPage'); return;
    case 'waterers': await studioFriends.waterers(); return;
    case 'neighbor_message': await studioFriends.openChat(row.note_id); return;

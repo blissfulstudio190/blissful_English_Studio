@@ -30,7 +30,7 @@ def notice_rows(c, me, reads):
         if row['latest']:
             add(f"neighbor_message:{row['latest']}", '새 메시지', name, row['latest_at'], 'neighbor_message', row['code'])
     for row in waters:
-        givers = [names.get(owner, 'Member') for owner, _, _ in waterers(c, me, row['day']) if owner != me]
+        givers = [names.get(owner, 'Member') for owner, _, _ in waterers(c, me, row['day']) if owner not in (me, '~question')]
         if givers:
             add(f"garden_water:{row['day']}:{len(givers)}", '내 Greenhouse에 물을 줬어요',
                 ', '.join(givers[:3]) + (f' 외 {len(givers) - 3}명' if len(givers) > 3 else ''), row['created'], 'waterers')

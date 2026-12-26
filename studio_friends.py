@@ -9,7 +9,7 @@ from studio_friend_directory import SCOPES, directory, member_names, profile, se
 from studio_friend_messages import can_message, change, messages
 from studio_friend_rules import news_count, permitted, person_view, relation
 from studio_garden_care import water_schema
-from studio_garden_comments import change_comment, comment_list, comment_schema
+from studio_garden_comments import change_comment, comment_list, comment_schema, mark_comment
 from studio_garden_feed import feed, garden_visit, taggable, waterer_list
 from studio_garden_messages import message_schema
 from studio_garden_reports import decide, report_comment, report_list, report_messages, report_schema
@@ -56,10 +56,10 @@ def comment_action(c, me, target, action, data, teacher):
         start = data.get('query').casefold() if isinstance(data.get('query'), str) else ''
         found = sorted((rank, name, row['code']) for row, name, rank in taggable(c, me, other) if name.casefold().startswith(start))
         return private_json(people=[dict(name=name, code=code) for _, name, code in found[:6]])
-    if action in ('comments','comment','uncomment'):
+    if action in ('comments','comment','uncomment','like','pin'):
         codes = data.get('tags') if action == 'comment' and me and isinstance(data.get('tags'), list) else []
         tagged = [(row['owner'], name) for row, name, _ in taggable(c, me, other) if row['code'] in codes] if codes else []
-        failure = None if action == 'comments' else change_comment(c, other, me, data, teacher, tagged)
+        failure = None if action == 'comments' else mark_comment(c, other, me, data) if action in ('like','pin') else change_comment(c, other, me, data, teacher, tagged)
         return failure or private_json(comments=comment_list(c, other, me, member_names(c), teacher), can_comment=bool(me))
 
 
@@ -67,7 +67,7 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','count','feed','search','discoverability','scope','author','visit','water','comments','comment','uncomment','tag','waterers','report','report_messages','reports','decide','request','accept','decline','cancel','remove','block','unblock','chat','send'):
+    if action not in ('list','count','feed','search','discoverability','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','report','report_messages','reports','decide','request','accept','decline','cancel','remove','block','unblock','chat','send'):
         return context.error('요청을 확인해 주세요.')
     teacher = context.auth()
     if not me and action not in ('visit','feed') and not (teacher and action in ('comments','uncomment','reports','decide')):
@@ -119,7 +119,7 @@ def handle(c, me, data, today):
     state = relation(pair,me)
     if state == 'unavailable':
         return context.error('찾을 수 없어요.',404)
-    if action in ('visit','water','comments','comment','uncomment','tag','report'):
+    if action in ('visit','water','comments','comment','uncomment','like','pin','tag','report'):
         if not permitted(target['audience'],me,other,state):
             return context.error('이 Greenhouse는 볼 수 없어요.',403)
         if action not in ('visit','water'):

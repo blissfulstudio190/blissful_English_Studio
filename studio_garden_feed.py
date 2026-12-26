@@ -4,7 +4,7 @@ import re
 import time
 
 import studio_request_context as context
-from studio_diary_community import latest_shared
+from studio_diary_community import latest_shared, recent_shared
 from studio_friend_directory import member_names, person, profile
 from studio_friend_rules import permitted, relation
 from studio_garden_care import appearance, art_seed, care, garden_order, greenhouse
@@ -12,6 +12,7 @@ from studio_garden_comments import comment_count
 from studio_garden_messages import next_water_message
 from studio_garden_progress import garden_level_progress
 from studio_http import private_json
+from studio_shared_notes import shared_by
 
 FEED_PAGE = 12
 
@@ -27,6 +28,9 @@ def waterers(c, me, day=''):
 def waterer_list(c, me):
     names, people = member_names(c), []
     for owner, times, day in waterers(c, me)[:200]:
+        if owner == '~question':
+            people.append(dict(name='오늘의 질문', question=True, times=times, day=day))
+            continue
         if owner == me:
             people.append(dict(name=names.get(me, 'Member'), mine=True, times=times, day=day))
             continue
@@ -48,6 +52,12 @@ def taggable(c, me, garden):
             yield row, names.get(row['owner'], 'Member'), (state != 'friends', row['owner'] not in here)
 
 
+def together(c, me, other):
+    """Days on which two members watered each other. It only grows: a missed day takes nothing away."""
+    return c.execute("""SELECT COUNT(*) FROM garden_water x JOIN garden_water y ON y.day=x.day AND y.owner=x.visitor AND y.visitor=x.owner
+        WHERE x.owner=? AND x.visitor=?""", (other, me)).fetchone()[0]
+
+
 def garden_view(c, me, target, today, names=None, journals=None):
     """The one garden projection an authorized visitor sees, in a visit or in the feed."""
     other = target['owner']
@@ -61,6 +71,7 @@ def garden_view(c, me, target, today, names=None, journals=None):
                 **(dict(comments=comment_count(c, other, me),
                         journal=(latest_shared(c, [other], me, today) if journals is None else journals).get(other))
                    if me or context.auth() else {}),
+                **(dict(together=together(c, me, other)) if me and not mine else {}),
                 **appearance(growth, order, own=mine), **greenhouse(c, other, growth, order),
                 **care(c, other, today, me))
 
@@ -110,4 +121,6 @@ def garden_visit(c, me, target, today, water):
             if other != me:
                 c.execute('INSERT OR REPLACE INTO garden_water_news VALUES(?,?,?)', (other, today, time.time()))
             result['water_message'] = next_water_message(c, me)
-    return private_json(**result, **garden_view(c, me, target, today))
+    # A visit is also the member's page: what they share, together in one place. A watering keeps what is on screen.
+    shared = dict(journals=recent_shared(c, other, me, today), notes=shared_by(c, me, other)) if me and not water else {}
+    return private_json(**result, **shared, **garden_view(c, me, target, today))

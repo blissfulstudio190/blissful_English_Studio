@@ -29,6 +29,16 @@ def comment_schema(c):
     c.execute("""CREATE TRIGGER IF NOT EXISTS remove_garden_tagged_member AFTER DELETE ON students BEGIN
         DELETE FROM garden_comment_tags WHERE member=OLD.id;
     END""")
+    c.execute('CREATE TABLE IF NOT EXISTS garden_comment_likes(comment TEXT NOT NULL, member TEXT NOT NULL, PRIMARY KEY(comment,member))')
+    c.execute('CREATE TABLE IF NOT EXISTS garden_comment_pins(garden TEXT PRIMARY KEY NOT NULL, comment TEXT NOT NULL)')
+    c.execute("""CREATE TRIGGER IF NOT EXISTS remove_garden_comment_likes AFTER DELETE ON garden_comments BEGIN
+        DELETE FROM garden_comment_likes WHERE comment=OLD.id;
+        DELETE FROM garden_comment_pins WHERE comment=OLD.id;
+    END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS remove_garden_liker AFTER DELETE ON students BEGIN
+        DELETE FROM garden_comment_likes WHERE member=OLD.id;
+        DELETE FROM garden_comment_pins WHERE garden=OLD.id;
+    END""")
     c.execute("""CREATE TRIGGER IF NOT EXISTS remove_garden_comments AFTER DELETE ON students BEGIN
         DELETE FROM garden_comments WHERE garden=OLD.id OR author=OLD.id;
     END""")
@@ -40,15 +50,19 @@ def comment_count(c, garden, me):
 
 
 def comment_list(c, garden, me, names, teacher=False):
-    rows = c.execute('SELECT * FROM garden_comments gc WHERE gc.garden=:garden AND ' + _NOT_BLOCKED
-                     + ' ORDER BY gc.created,gc.rowid', dict(garden=garden, me=me or '')).fetchall()
+    rows = c.execute("""SELECT gc.*,(SELECT COUNT(*) FROM garden_comment_likes l WHERE l.comment=gc.id) AS likes,
+        EXISTS(SELECT 1 FROM garden_comment_likes l WHERE l.comment=gc.id AND l.member=:me) AS liked,
+        EXISTS(SELECT 1 FROM garden_comment_pins p WHERE p.comment=gc.id) AS pinned
+        FROM garden_comments gc WHERE gc.garden=:garden AND """ + _NOT_BLOCKED
+                     + ' ORDER BY pinned DESC,gc.created,gc.rowid', dict(garden=garden, me=me or '')).fetchall()
     tags = {}
     for tag in c.execute("""SELECT t.comment,t.label,p.code FROM garden_comment_tags t
             JOIN garden_comments gc ON gc.id=t.comment JOIN friend_profiles p ON p.owner=t.member
             WHERE gc.garden=?""", (garden,)):
         tags.setdefault(tag['comment'], []).append(dict(name=tag['label'], code=tag['code']))
-    return [dict(id=r['id'], name=names.get(r['author'], 'Member'), text=r['text'], created=r['created'], tags=tags.get(r['id'], []),
-                 mine=r['author'] == me, owner=r['author'] == garden,
+    codes = dict(tuple(r) for r in c.execute('SELECT owner,code FROM friend_profiles'))
+    return [dict(id=r['id'], code=codes.get(r['author'], ''), name=names.get(r['author'], 'Member'), text=r['text'], created=r['created'], tags=tags.get(r['id'], []),
+                 likes=r['likes'], liked=bool(r['liked']), pinned=bool(r['pinned']), mine=r['author'] == me, owner=r['author'] == garden,
                  can_delete=bool(teacher or me in (r['author'], garden))) for r in rows]
 
 
@@ -76,6 +90,26 @@ def change_comment(c, garden, me, data, teacher=False, tagged=()):
     c.execute('INSERT INTO garden_comments VALUES(?,?,?,?,?)', (ident, garden, me, text.strip(), now))
     c.executemany('INSERT OR IGNORE INTO garden_comment_tags VALUES(?,?,?)',
                   [(ident, member, name) for member, name in tagged if '@' + name in text][:TAG_LIMIT])
+    return None
+
+
+def mark_comment(c, garden, me, data):
+    """Like a comment, or keep one at the top of one's own Greenhouse."""
+    ident, on = data.get('id'), data.get('on')
+    if type(on) is not bool or not isinstance(ident, str) or not c.execute(
+            'SELECT 1 FROM garden_comments gc WHERE gc.id=:id AND gc.garden=:garden AND ' + _NOT_BLOCKED,
+            dict(id=ident, garden=garden, me=me)).fetchone():
+        return context.error('이미 삭제된 댓글이에요.', 404)
+    if data['action'] == 'pin':
+        if me != garden:
+            return context.error('내 Greenhouse의 댓글만 고정할 수 있어요.', 403)
+        c.execute('DELETE FROM garden_comment_pins WHERE garden=?', (garden,))
+        if on:
+            c.execute('INSERT INTO garden_comment_pins VALUES(?,?)', (garden, ident))
+    elif on:
+        c.execute('INSERT OR IGNORE INTO garden_comment_likes VALUES(?,?)', (ident, me))
+    else:
+        c.execute('DELETE FROM garden_comment_likes WHERE comment=? AND member=?', (ident, me))
     return None
 
 
