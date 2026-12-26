@@ -21,7 +21,7 @@
 `studio_accounting_fees.py` estimates the fee of every card pass payment from dated rates in `accounting_card_rates`. A recorded card payout is matched to the payments it covers (`accounting_payout_payments`), takes the real fee as payment minus deposit, and removes their estimate; voiding the payout restores it. `totals.fees` includes `totals.estimated_fees`.
 
 ### Accounting Excel upload
-`accounting-import.js` reviews one uploaded template in place of the Accounting tabs; nothing is written before Save. `studio_accounting_import.py` reads the .xlsx with the standard library, sorts rows by column and wording, and saves through the existing ledger validation in one transaction. Rows of one upload share `accounting_entries.import_id`, which makes a repeated save harmless and Undo complete. The template is `static/accounting-upload-template.xlsx`; keep its titles in step with `HEADINGS`.
+`accounting-import.js` reviews one uploaded template in place of the Accounting tabs; nothing is written before Save. `studio_accounting_import.py` sorts the rows read by `studio_accounting_xlsx.py` (standard library only) by column and wording, and saves through the existing ledger validation in one transaction. Rows of one upload share `accounting_entries.import_id`, which makes a repeated save harmless and Undo complete. The template is `static/accounting-upload-template.xlsx`; keep its titles in step with `HEADINGS`.
 
 ## Maintenance rules
 - Consolidate and refactor existing shared Reader, Shadowing, learning records, accounting, notification and note-editor logic before adding another component, route, or storage model. Preserve established API contracts and data migrations.
