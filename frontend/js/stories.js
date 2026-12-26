@@ -37,14 +37,14 @@ window.studioStories=(()=>{
  }
  // The row stands at the top of Greenhouses, for members and the teacher.
  function mount(host){
-  if(!bar){bar=make('div','story-bar');bar.setAttribute('role','group');bar.setAttribute('aria-label','스토리');panel=make('section','story-composer');panel.hidden=true;panel.setAttribute('aria-label','스토리 올리기')}
+  if(!bar){bar=make('div','story-bar neighbor-surface');bar.setAttribute('role','group');bar.setAttribute('aria-label','스토리');panel=make('section','story-composer neighbor-surface');panel.hidden=true;panel.setAttribute('aria-label','스토리 올리기')}
   if(owner!==qaIdentity()){owner=qaIdentity();groups=[];run++;bar.replaceChildren();panel.replaceChildren();panel.hidden=true}
   if(!usable()){bar.remove();panel.remove();return}
   bar.hidden=false;if(bar.parentElement!==host)host.prepend(bar,panel);
   paint();void load()
  }
  const kinds=()=>teacher()?[['note','✏️ 한 문장'],['weather','☀️ 기분 날씨'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸']]:
-  [['garden','🪴 내 Greenhouse'],['weather','☀️ 기분 날씨'],['word','📒 단어 하나'],['sentence','📖 좋았던 문장'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸'],['answer','💬 오늘의 답']];
+  [...(config.gardenBrowsing?[['garden','🪴 내 Greenhouse']]:[]),['weather','☀️ 기분 날씨'],['word','📒 단어 하나'],['sentence','📖 좋았던 문장'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸'],['answer','💬 오늘의 답']];
  // Composing opens in place under the row. One tap picks a card, one more shares it.
  async function compose(start=''){
   if(!usable())return;
@@ -124,6 +124,13 @@ window.studioStories=(()=>{
   card.dataset.kind=story.kind;
   const sky=key=>card.style.setProperty('--story-sky',greenhouseSkyArt(greenhouseBackground(key)));
   if(story.kind==='garden')card.append(window.studioFriends.scene(p));
+  else if(story.kind==='journal'){
+   // The entry on its own paper, and the way to the whole of it.
+   const page=make('div','journal-shared-text story-journal',p.text);page.dataset.journalLayout=p.layout;page.lang='en';
+   text('story-small',p.title);card.append(page,button('일기 읽기','primary',async()=>{
+    viewer?.close();if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);window.studioSevenBeatitudes.openPost(p.post)
+   }))
+  }
   else if(story.kind==='weather'){const [,emoji,en,ko,art]=weather(p.weather);sky(art);card.append(make('span','story-emoji',emoji));text('story-big',en);text('story-small',ko,'ko')}
   else if(story.kind==='photo'){const photo=make('img');photo.src='/api/stories/photo?id='+encodeURIComponent(story.id);photo.alt='사진 · '+p.word;card.append(photo);text('story-word',p.word)}
   else{
@@ -198,9 +205,11 @@ window.studioStories=(()=>{
    render(action==='react'&&extra.emoji?'마음을 전했어요.':'')
   }catch(e){if(dialog?.open){const said=dialog.querySelector(':scope>[role=status]');setStudioNotice(said,e.message,'error')}}
  }
+ // Stories stand above the shared journals, or above Greenhouses where those are open.
+ const home=()=>view(config.gardenBrowsing||teacher()?'neighborsPage':'sevenBeatitudes');
  // From the watering message or the day's answer: straight to a ready card.
- function share(kind){view('neighborsPage');if(bar?.isConnected)void compose(kind)}
- async function openMine(){view('neighborsPage');await load();const mine=groups.find(g=>g.mine);if(mine)open(mine)}
+ function share(kind){home();if(bar?.isConnected)void compose(kind)}
+ async function openMine(){home();await load();const mine=groups.find(g=>g.mine);if(mine)open(mine)}
  function sync(){if(viewer&&owner!==qaIdentity())viewer.close()}
  return {mount,share,openMine,sync}
 })();

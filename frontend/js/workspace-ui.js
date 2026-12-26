@@ -37,7 +37,7 @@
   ['folder',/^폴더로 이동$/],['check',/^여러 개 선택$/],
   ['mistakes',/^(?:오답노트|my mistakes)(?:\s*·\s*\d+)?$/i],
   ['repeat',/^단어장 복습(?:\s*·\s*\d+)?$/i],
-  ['journal-shared',/^Greenhouses 구경하기$/],['expression',/^새로운 표현 배워보기$/],['book-resume',/^책 마저 읽기$/],
+  ['journal-shared',/^(?:공유 일기 읽기|Greenhouses 구경하기)$/],['expression',/^새로운 표현 배워보기$/],['book-resume',/^책 마저 읽기$/],
   ['vocab',/^(?:단어장(?: 복습|에 추가)?|나의 단어장|my notebook|saved expressions|뜻 확인)(?:\s*·\s*\d+)?$/i],
   ['search',/^(?:search|검색(?:하기)?|통합 검색|(?:내 )?학습 검색|일기 검색|찾기|다음 찾기)$/i],
   ['urgent',/^urgent$/i],['star',/^important$/i],

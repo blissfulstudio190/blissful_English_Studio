@@ -35,9 +35,9 @@ def home_head(page, admin_entry):
     if not shortcut:
         page = search_pages.seo_apply_head(page, search_pages.SEO_TITLE, search_pages.SEO_DESCRIPTION, '/', kind='home')
         initial_view = 'teacher' if admin_entry else {
-            'board':'neighborsPage', 'seven-days-beatitudes':'neighborsPage',
+            'board':'sevenBeatitudes', 'seven-days-beatitudes':'sevenBeatitudes',
             'daily-beatitudes':'dailyBeatitudes', 'content-studio':'dailyBeatitudes',
-            'about':'about', 'signup':'signupPage', 'login':'loginPage', 'reviews':'reviews', 'neighbors':'neighborsPage', 'favbread':'favbreadPage', 'shared-notes':'sharedNotesPage'
+            'about':'about', 'signup':'signupPage', 'login':'loginPage', 'reviews':'reviews', 'neighbors':'neighborsPage' if settings.GARDEN_BROWSING else 'sevenBeatitudes', 'favbread':'sevenBeatitudes', 'following':'favbreadPage', 'shared-notes':'sharedNotesPage'
         }.get(request.args.get('page'))
         return select_initial_studio_view(page, initial_view)
     # Preserve launcher branding, canonical URL and metadata before styles/scripts.

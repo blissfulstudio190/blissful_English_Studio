@@ -189,15 +189,14 @@ function notebookPractice(title,expression,examples=[]){
 // A single deliberate expansion for long text. Study tools expand the same
 // DOM source before reading it; folding closes any active embedded player.
 function expandableStudyText(root,container,{minLength=420,close=()=>{},card}={}){
- // Only the view is folded. The full text stays in the page. A shared journal shows short
- // writing whole, with its photos and stickers. Longer writing folds to five lines, with the
- // first photo kept visible on the right.
+ // Only the view is folded. The full text stays in the page. A shared journal folds to the
+ // page size that every journal card shares, with its decorations and first photo in view.
  if(!root||(!card&&(root.textContent.trim().length<=minLength||root.querySelector('img,video,table'))))return ()=>{};
- let open=false,whole=false,measured='';
+ let open=false,measured='';
  const toggle=button('','study-text-expand',()=>open?fold():expand());
- const first=card&&root.querySelector('img:not([data-journal-sticker],[data-journal-sticker] img)');
- const photo=first?make('img','community-photo-preview'):null;
- if(photo){photo.src=first.src;photo.alt=first.alt;root.before(photo)}
+ const photo=card?journalPagePhoto(root):null;
+ if(card)journalCardPage(root);
+ if(photo)root.after(photo);
  const preview=on=>{root.classList.toggle('community-text-preview',on);if(photo)photo.hidden=!on};
  function show(){
   preview(!open);
@@ -206,20 +205,13 @@ function expandableStudyText(root,container,{minLength=420,close=()=>{},card}={}
  function fold(){close();open=false;measured='';show();measure()}
  function expand(){if(!toggle.hidden){open=true;show()}}
  function measure(){
-  if(!card||whole||open||!root.clientWidth)return;
+  if(!card||open||!root.clientWidth)return;
   // Measure again only when the available width or the text size changes.
   const size=root.clientWidth+'/'+getComputedStyle(root).fontSize;
   if(size===measured)return;
   measured=size;preview(true);
-  toggle.hidden=root.scrollHeight<=root.clientHeight+1;
-  preview(!toggle.hidden);
+  toggle.hidden=!journalPageCut(root)&&!photo;
  }
- // The gallery shows each entry whole, as in the writer's own journal.
- expand.showWhole=on=>{
-  whole=on;
-  if(on){preview(false);toggle.hidden=true}
-  else{toggle.hidden=false;fold()}
- };
  container.append(toggle);fold();
  if(card){
   new ResizeObserver(measure).observe(root);
