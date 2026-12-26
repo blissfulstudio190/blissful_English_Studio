@@ -4440,7 +4440,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage #readerLibrary>summary svg{width:1.1em;height:1.1em;flex:none;margin-inline-start:-.12em}
  #teacherReaderPage .reader-dropdown{flex:none;margin:0;padding:0;border:0;background:none}
  #teacherReaderPage .reader-dropdown>summary::-webkit-details-marker{display:none}
- #teacherReaderPage .reader-dropdown>summary,#teacherReaderPage .reader-library-filters>button:not([hidden]){
+ #teacherReaderPage .reader-dropdown>summary,#teacherReaderPage .reader-folder-back:not([hidden]){
   display:flex;align-items:center;justify-content:center;gap:4px;width:auto;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control);box-sizing:border-box;
   list-style:none;cursor:pointer;white-space:nowrap;margin:0;padding:4px 10px;border:1px solid var(--studio-ui-control-border);
   border-radius:var(--studio-control-radius);background:#fff;color:var(--studio-ui-ink);font:500 16px/1.35 var(--studio-ui-font,Arial,sans-serif)
@@ -4463,15 +4463,12 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage .reader-library-search{flex:1 1 92px;min-width:0;max-width:300px;margin:0;font-size:16px;line-height:1.4}
  #teacherReaderPage #readerFilterMenu label{font-size:16px;line-height:1.4;min-width:0;max-width:100%;margin:0}
  #teacherReaderPage :is(.reader-library-search input,#readerFilterMenu select){width:100%;min-width:0;font-size:16px;min-height:var(--studio-ui-control);margin:0;padding:6px 8px;max-width:100%}
- /* With room, search and filter sit beside 추가 and the title row ends with 이어서 읽기. */
+ /* With room, 폴더 나가기, search and filter sit beside 추가 and the title row ends with 이어서 읽기. */
  #teacherReaderPage.reader-library-tools-up{
   & .reader-document-actions{flex:1 1 0;flex-wrap:nowrap;justify-content:flex-end;gap:var(--studio-control-gap)}
   & .reader-library-search{flex:0 1 300px}
   & #readerInfoMenu{left:172px;right:auto}
   & #readerContinue:not([hidden]){position:absolute;top:12px;right:12px;margin:0;max-width:calc(100% - 248px)}
-  & .reader-library-filters{position:absolute;top:12px;left:224px;right:12px;flex-wrap:nowrap}
-  /* A dragged document keeps the way out of its folder in reach. */
-  & .reader-folders-pinned>.reader-library-filters:has(>.reader-folder-back:not([hidden])){position:static}
  }
  #teacherReaderPage #readerFilterMenu>div{display:grid;grid-template-columns:minmax(0,1fr);width:168px;gap:2px;padding:3px}
  #teacherReaderPage #readerFilterMenu .reader-library-favorite-filter{display:flex;align-items:center;gap:6px;padding-inline:5px;min-height:var(--studio-ui-control)}
@@ -4626,7 +4623,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage .reader-library-expiring{font-size:16px;line-height:1.4;color:#8c3b30}
  #teacherReaderPage :is(.reader-library-star,.reader-library-menu>summary){width:44px;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control)}
  #teacherReaderPage :is(.reader-library-star:not([aria-pressed=true]),.reader-library-menu>summary){background:#fff;color:var(--studio-ui-ink);border-color:var(--studio-ui-control-border)}
- #teacherReaderPage :is(.reader-dropdown:not([open])>summary,.reader-library-filters>button,#readerContinue,.reader-library-star:not([aria-pressed=true]),.reader-library-menu:not([open])>summary):hover{border-color:var(--studio-ui-muted)}
+ #teacherReaderPage :is(.reader-dropdown:not([open])>summary,.reader-folder-back,#readerContinue,.reader-library-star:not([aria-pressed=true]),.reader-library-menu:not([open])>summary):hover{border-color:var(--studio-ui-muted)}
  #teacherReaderPage .reader-library-menu>summary{line-height:1}
  #teacherReaderPage .reader-library-menu[open]>summary{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink);border-color:var(--studio-nav-selected-edge)}
  /* Compact navigation menus share the Reader menu spacing without resizing the header controls. */

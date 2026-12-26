@@ -377,9 +377,9 @@
   const up=!pages.length&&library.open&&!library.hidden&&library.clientWidth>=760,search=library.querySelector('.reader-library-search')||documentActions.querySelector('.reader-library-search');
   root.classList.toggle('reader-library-tools-up',up);
   if(up===documentActions.contains(search))return;
-  const focused=document.activeElement,filter=$r('readerFilterMenu');
-  if(up)$r('readerAddMenu').before(search,filter);else library.querySelector('.reader-folder-back').after(search,filter);
-  if(search.contains(focused)||filter.contains(focused))focused.focus({preventScroll:true});
+  const focused=document.activeElement,tools=[root.querySelector('.reader-folder-back'),search,$r('readerFilterMenu')];
+  if(up)$r('readerAddMenu').before(...tools);else library.querySelector('.reader-library-filters').append(...tools);
+  if(tools.some(tool=>tool.contains(focused)))focused.focus({preventScroll:true});
  }
  function syncReaderHeader(mode=studyLayoutMode(root)){
   syncOneRow();placeLibraryTools();
@@ -1079,7 +1079,11 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   }));
   return menu;
  }
- folderBack.onclick=()=>{activeFolder='';paintLibrary();$r('readerLibrarySearch').focus({preventScroll:true})};
+ function closeFolder(name){
+  activeFolder='';paintLibrary();
+  (name&&[...folderShelf.querySelectorAll('.reader-folder')].find(el=>el.title===name)||$r('readerLibrarySearch')).focus({preventScroll:true});
+ }
+ folderBack.onclick=()=>closeFolder();
  // Moving keeps tags. Several documents move together or not at all.
  const documentDragType='application/x-studio-document';
  let draggedDocuments=[];
@@ -1159,6 +1163,8 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    setTimeout(()=>{
     ghost?.remove();
     if(draggedDocuments!==docs)return;
+    // The way out of the folder follows the list with the folders.
+    if(!folderBack.hidden)folderBar.querySelector('.reader-library-filters').prepend(folderBack);
     folderBar.classList.toggle('reader-folders-pinned',folderBar.offsetHeight<innerHeight/2);
     folderBar.style.top=Math.max(0,document.querySelector('header')?.getBoundingClientRect().bottom||0)+'px';
    });
@@ -1167,6 +1173,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  function endDocumentDrag(){
   draggedDocuments=[];folderBar.classList.remove('reader-folders-pinned');folderBar.style.top='';
+  root.querySelector('.reader-library-search').before(folderBack);
   folderBar.querySelectorAll('.reader-folder-target').forEach(el=>el.classList.remove('reader-folder-target'));
  }
  function acceptDocument(el,folder){
@@ -1188,6 +1195,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   folderBack.hidden=!activeFolder;
   const folders=names.map(name=>{
    const el=button('','reader-folder',()=>{
+    if(name===activeFolder){closeFolder(name);return}
     activeFolder=name;paintLibrary();
     folderShelf.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
    });
