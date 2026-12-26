@@ -8750,7 +8750,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(100)
                 spare=page.evaluate("""()=>document.querySelector('.learning-study-grid').getBoundingClientRect().bottom-document.querySelector('#myProgressMore').getBoundingClientRect().bottom""")
                 self.assertLessEqual(spare,20,width)
-                # The menu, the drop and 둘러보기 are drawn at full finger size.
+                # The menu and the drop are drawn at full finger size.
                 for part in ('.garden-settings','.garden-water-icon'):
                     spot=page.locator('#learningGarden '+part).first.bounding_box()
                     self.assertGreaterEqual(min(spot['width'],spot['height']),43.5,part)
