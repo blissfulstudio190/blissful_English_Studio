@@ -121,6 +121,8 @@
   #studentJournalPage:not(.writing-focus) .journal-practice-heading>.journal-music>.journal-song-editor>.journal-song{justify-content:flex-start;padding:0 0 0 12px}
   #studentJournalPage:not(.writing-focus) .journal-practice-heading .journal-apple-toggle{margin-inline:0 auto;padding-inline-start:2px;max-width:100%}
   #studentJournalPage:not(.writing-focus) .journal-practice-heading .journal-apple-mini{margin:0}
+  /* A long title shortens beside the play button instead of moving below it. */
+  #studentJournalPage:not(.writing-focus) .journal-practice-heading:has(.journal-apple-mini) .journal-apple-toggle{max-width:calc(100% - var(--studio-ui-control,44px) - var(--studio-control-gap,8px))}
   #studentJournalPage:not(.writing-focus) .journal-practice-heading .journal-music>:is(.journal-song-credit,p){text-align:start}
  }
  .diary-music-consent:not([hidden]){

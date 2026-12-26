@@ -3960,6 +3960,8 @@ class BrowserDiary(unittest.TestCase):
                         editor.click()
                         page.keyboard.type('Body')
                         page.keyboard.press('Enter')
+                        if width<660:  # Phones open the full set of tools with Aa, keeping the caret.
+                            f.locator('.note-more-tools').click()
                         # Several choices made before typing must all survive, even after tapping the editor again.
                         size.select_option('32')
                         f.get_by_role('button',name='Bold · 굵게').click()

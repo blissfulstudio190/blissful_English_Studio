@@ -16,7 +16,7 @@ header{justify-content:space-between}
  section:has(#filter) .actions button{padding-inline:4px}
 }
 header span{font:400 20px Georgia,serif;color:#52695c}
-h1,h2,summary{font-family:'Gowun Dodum',sans-serif;font-weight:400}
+h1,h2,h3,summary,legend{font-family:'Studio Georgia Latin','Gowun Dodum',sans-serif;font-weight:400;font-synthesis:none}
 h1{font-size:1.65rem;margin:.25rem 0}
 h2{font-size:1.25rem}
 form,section,details{padding:16px;margin:12px 0;background:#fff;border:1px solid #ced9d2;border-radius:14px;min-width:0}
@@ -28,7 +28,7 @@ input,button,select,textarea{font:inherit;max-width:100%;border:1px solid #79958
 input:not([type=checkbox]),select,textarea{display:block;width:100%;margin-top:4px}input[type=checkbox]{width:21px;min-height:21px}
 button,header a,#login a{
  display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;
- font:400 1rem/1.35 'Gowun Dodum',system-ui,sans-serif;padding:6px 8px;
+ font:400 1rem/1.35 'Studio Georgia Latin','Gowun Dodum',system-ui,sans-serif;padding:6px 8px;
  margin:0;border-radius:8px;word-break:keep-all;overflow-wrap:anywhere;vertical-align:middle
 }
 button{cursor:pointer;background:#655087;color:white;border:1px solid transparent}

@@ -124,3 +124,9 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 - The store app shows no purchase path (see mobile/README.md). The website keeps every purchase screen.
 - Not covered: reports on Toofish comments, reviews and neighbor messages. Not verified: a signed build on a real phone.
 - Next: buy and connect the domain, then follow mobile/play/README.md.
+
+### Site-wide layout and type
+- Titles and buttons share Georgia (Gelasio) and Gowun Dodum at weight 400 from the rules in `studio-ui-readability`; body text, labels and fields keep the UI font.
+- `tests/test_browser_layout_consistency.py` opens every student and teacher page at five sizes in the real app and checks type, page edges and sideways scrolling. It also checks that every admin route refuses visitors, students and instructors.
+- Limits: Chromium at 683 × 425 stands in for 200% zoom. Real iPhone and Galaxy screens and Safari are not measured by this file.
+- Next: owner review of the lighter button type on a real phone.

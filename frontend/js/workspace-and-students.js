@@ -996,11 +996,12 @@ function drawAdminCalendar(){
    const lesson=isConfirmedLesson(row)&&row.student_id,blocked=row.status==='blocked';
    const name=blocked?'Blocked':teacherBookingName(row);
    const place=row.lesson_mode==='online'?'온라인':row.lesson_location==='bangbae'?'서초':'영등포';
-   const event=button(row.start+' '+name+(lesson?' · '+place:''),'admin-cal-event'+(blocked?' blocked':''),()=>{
+   const event=button(row.start+' '+name,'admin-cal-event'+(blocked?' blocked':''),()=>{
     if(lesson)openCalendarNote(row);
     else if(blocked)openWeekAt(row.date);
     else $('#records').scrollIntoView({block:'start'});
    });
+   if(lesson)event.append(make('span','admin-cal-place',' · '+place));
    event.title=row.start+'–'+row.end+' · '+(blocked?blockSourceLabel(row)+(row.reason?' · '+row.reason:''):name+' · '+lessonModeLabel(row));
    cell.append(event);
   }
@@ -1152,11 +1153,11 @@ async function writeNoteDraft(s){
  if(s.conflict)throw noteDraftConflictError(s);
  const draft=s.pending,key=noteDraftKey(draft);
  s.pending=null;
- if(key===s.last){noteDraftStatus(s,'✓ 초안 저장됨');return true}
+ if(key===s.last){noteDraftStatus(s,'✓ 초안 저장됨 · 학생에게는 아직 안 보임');return true}
  try{
   const d=await sendNoteDraft(s,draft);
   s.published=false;s.version=d.version;s.last=key;noteDraftHistory(s,d.history);
-  noteDraftStatus(s,s.pending?'저장 중…':'✓ 초안 저장됨');
+  noteDraftStatus(s,s.pending?'저장 중…':'✓ 초안 저장됨 · 학생에게는 아직 안 보임');
   return true;
  }catch(e){
   if(!s.pending)s.pending=draft;
@@ -1173,7 +1174,7 @@ function forgetNoteDraft(f){const s=activeNoteDrafts.get(f);if(!s)return;stopDra
 async function pauseNoteDraft(f){const s=activeNoteDrafts.get(f);if(!s)return;queueNoteDraft(s);stopDraftWatch(s);try{await flushNoteDraft(s)}catch(e){if(s.conflict)s.panel.scrollIntoView({block:'center'});throw e}s.published=s.booking!=='new-date-note';}
 function resumeNoteDraft(f){const s=activeNoteDrafts.get(f);if(!s||!s.paused)return;watchNoteDraft(s);}
 function beginNoteDraft(f,owner,booking){const active=activeNoteDrafts.get(f),prior=[...pendingNoteDrafts].find(s=>s.owner===owner&&s.booking===booking)||active;if(active)detachNoteDraft(f);f.querySelector('.note-draft-panel')?.remove();if(!admin||student||local||config.review||!owner||!booking)return;
- const panel=make('div','note-draft-panel'),status=make('span','tiny','초안 불러오는 중…'),history=make('details','note-draft-history'),summary=make('summary','tiny','수정 기록'),versions=make('select');versions.setAttribute('aria-label','저장된 초안 수정 기록');const restore=button('복원','secondary compact-action',async()=>{if(activeNoteDrafts.get(f)!==s||!versions.value)return;try{stopDraftWatch(s);await flushNoteDraft(s);const latest=await api('admin/lesson-note-draft',{action:'get',owner,booking});const d=await api('admin/lesson-note-draft',{action:'version',owner,booking,version:Number(versions.value)});if(activeNoteDrafts.get(f)!==s)return;s.version=latest.version;applyNoteDraft(s,d.draft);s.last='';watchNoteDraft(s);queueNoteDraft(s);history.open=false;}catch(e){noteDraftStatus(s,e.message);resumeNoteDraft(f);}});history.append(summary,versions,restore);history.hidden=true;const retry=button('다시 저장','secondary compact-action',()=>flushNoteDraft(s).catch(e=>noteDraftStatus(s,'저장 실패 · '+e.message))),copy=button('복구용 복사','secondary compact-action',async()=>{if(!admin||student||activeNoteDrafts.get(f)!==s)return;const draft=noteDraftSnapshot(f);try{await copyStudioText([draft.title,draft.teaching_materials,draft.hw_previous,draft.text,draft.hw_today].filter(Boolean).join('\n\n'));noteDraftStatus(s,'복사했습니다. 저장 실패 상태라면 편집창을 유지해 주세요.')}catch(e){noteDraftStatus(s,'저장 실패 · 복사할 수 없습니다. 편집창을 유지해 주세요.')}});const keep=button('이 창 내용 사용','secondary compact-action',()=>resolveNoteDraftConflict(s,false)),load=button('다른 창 내용 사용','secondary compact-action',()=>resolveNoteDraftConflict(s,true));retry.hidden=copy.hidden=keep.hidden=load.hidden=true;panel.append(status,keep,load,retry,copy,history);(f.id==='inlineNoteForm'?f.querySelector('.note-main-writing'):f).prepend(panel);
+ const panel=make('div','note-draft-panel'),status=make('span','tiny','초안 불러오는 중…'),history=make('details','note-draft-history'),summary=make('summary','tiny','수정 기록'),versions=make('select');versions.setAttribute('aria-label','저장된 초안 수정 기록');const restore=button('복원','secondary compact-action',async()=>{if(activeNoteDrafts.get(f)!==s||!versions.value)return;try{stopDraftWatch(s);await flushNoteDraft(s);const latest=await api('admin/lesson-note-draft',{action:'get',owner,booking});const d=await api('admin/lesson-note-draft',{action:'version',owner,booking,version:Number(versions.value)});if(activeNoteDrafts.get(f)!==s)return;s.version=latest.version;applyNoteDraft(s,d.draft);s.last='';watchNoteDraft(s);queueNoteDraft(s);history.open=false;}catch(e){noteDraftStatus(s,e.message);resumeNoteDraft(f);}});history.append(summary,versions,restore);history.hidden=true;const retry=button('다시 저장','secondary compact-action',()=>flushNoteDraft(s).catch(e=>noteDraftStatus(s,'저장 실패 · '+e.message))),copy=button('복구용 복사','secondary compact-action',async()=>{if(!admin||student||activeNoteDrafts.get(f)!==s)return;const draft=noteDraftSnapshot(f);try{await copyStudioText([draft.title,draft.teaching_materials,draft.hw_previous,draft.text,draft.hw_today].filter(Boolean).join('\n\n'));noteDraftStatus(s,'복사했습니다. 저장 실패 상태라면 편집창을 유지해 주세요.')}catch(e){noteDraftStatus(s,'저장 실패 · 복사할 수 없습니다. 편집창을 유지해 주세요.')}});const keep=button('이 창 내용 사용','secondary compact-action',()=>resolveNoteDraftConflict(s,false)),load=button('다른 창 내용 사용','secondary compact-action',()=>resolveNoteDraftConflict(s,true));retry.hidden=copy.hidden=keep.hidden=load.hidden=true;panel.append(status,keep,load,retry,copy,history);(f.id==='inlineNoteForm'?f.querySelector('.lesson-note-actions'):f).prepend(panel);
  const s={form:f,owner,booking,panel,status,history,versions,retry,copy,keep,load,conflict:null,published:false,editor:crypto.randomUUID(),saveNumber:0,version:0,last:noteDraftKey(noteDraftSnapshot(f)),pending:null,loaded:false,paused:false};
  s.saves=StudioAutosave.createQueue({
   delay:1800,drain:true,valid:()=>!!admin&&!student,pending:()=>!!s.pending,
@@ -1183,7 +1184,7 @@ function beginNoteDraft(f,owner,booking){const active=activeNoteDrafts.get(f),pr
  s.ready=(async()=>{try{if(prior&&(prior.saves.flight||prior.pending)){try{await flushNoteDraft(prior)}catch(e){if(prior.owner===owner&&prior.booking===booking&&!prior.conflict)throw e;}}const d=await api('admin/lesson-note-draft',{action:'get',owner,booking});s.version=d.version;s.loaded=true;if(activeNoteDrafts.get(f)!==s)return;const edited=noteDraftKey(noteDraftSnapshot(f))!==s.last;if(!edited&&prior?.conflict&&prior.pending&&prior.owner===owner&&prior.booking===booking){
   // Reopened with the choice still open: bring back the text this window had.
   applyNoteDraft(s,prior.pending);s.last='';s.pending=prior.pending;pendingNoteDrafts.delete(prior);pendingNoteDrafts.add(s);showNoteDraftConflict(s,d);return;
- }if(edited&&!s.pending)queueNoteDraft(s);if(d.draft&&!s.pending&&!edited){applyNoteDraft(s,draftWithHomework(s,d));noteDraftStatus(s,'✓ 저장된 초안 복원됨');}else noteDraftStatus(s,s.pending?'저장 중…':'자동저장 준비됨');noteDraftHistory(s,d.history);if(s.pending)queueNoteDraft(s);}catch(e){s.loaded=true;s.loadFailed=true;noteDraftStatus(s,'자동저장 사용 불가 · '+e.message);}})();
+ }if(edited&&!s.pending)queueNoteDraft(s);if(d.draft&&!s.pending&&!edited){applyNoteDraft(s,draftWithHomework(s,d));noteDraftStatus(s,'✓ 저장된 초안 복원됨 · 학생에게는 아직 안 보임');}else noteDraftStatus(s,s.pending?'저장 중…':'자동저장 준비됨');noteDraftHistory(s,d.history);if(s.pending)queueNoteDraft(s);}catch(e){s.loaded=true;s.loadFailed=true;noteDraftStatus(s,'자동저장 사용 불가 · '+e.message);}})();
 }
 window.addEventListener('online',()=>{for(const s of pendingNoteDrafts)if(s.pending)flushNoteDraft(s).catch(()=>{});});
 window.addEventListener('beforeunload',e=>{if([...pendingNoteDrafts].some(s=>s.pending||s.saves.flight)){e.preventDefault();e.returnValue='';}});

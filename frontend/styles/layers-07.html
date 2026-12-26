@@ -5,13 +5,14 @@
 #teacher .calendar-main .month{margin:0 0 4px;min-height:0}
 #teacher .calendar-main h2,#teacher .calendar-upcoming h2{font-size:16px;margin:0}
 #teacher .admin-cal-grid-wrap .admin-calendar-grid{min-width:0;gap:3px}
-#teacher .admin-cal-day{min-height:0;height:clamp(42px,calc((100dvh - 390px)/6),110px);overflow:auto;padding:3px}
+/* A day grows with its bookings; a month row follows its tallest day. No scroll box inside a day. */
+#teacher .admin-cal-day{min-height:clamp(42px,calc((100dvh - 390px)/6),110px);padding:3px}
 #teacher .admin-cal-event{margin-top:2px;padding:2px;font-size:11px}
 #teacher .calendar-upcoming #calendarUpcoming{max-height:clamp(250px,calc(100dvh - 350px),700px);overflow:auto}
 .upcoming-compact{padding:6px 0;border-bottom:1px solid var(--line)}.upcoming-compact p{margin:2px 0}.upcoming-compact button{padding:4px 8px}
 #teacher:has(#dashboard:not(.hidden))>.hero{margin:6px 0;padding:0}#teacher:has(#dashboard:not(.hidden))>.hero h1{font-size:24px;margin:0}
 #teacher #dashboard{padding:8px}#teacher #databaseBackupPanel{margin:0 0 6px;padding:6px 10px}
-@media(max-width:760px){#teacher .admin-cal-day{height:65px}#teacher .calendar-upcoming #calendarUpcoming{max-height:320px}}
+@media(max-width:760px){#teacher .admin-cal-day{min-height:65px}#teacher .calendar-upcoming #calendarUpcoming{max-height:none;overflow:visible}#teacher .admin-cal-place{display:none}}
 </style><style>
 
 /* Private messaging: desktop split, mobile directory or conversation. */
