@@ -7,20 +7,24 @@
  /* What others see comes first: the photo beside the nickname, then the English name. */
  #profile .profile-identity{
   --studio-ui-focus:var(--studio-nav-accent);
-  display:flex;align-items:center;gap:14px;margin:0 0 10px;min-width:0;position:relative;z-index:3
+  --profile-photo:122px;
+  display:grid;grid-template-columns:var(--profile-photo) repeat(3,minmax(0,1fr));align-items:end;
+  gap:8px 10px;min-width:0;position:relative;z-index:3
  }
- #profile .profile-identity>label{flex:1;margin:0}
+ #profile .profile-identity>label{margin:0}
+ #profile .profile-identity>.profile-public-actions{grid-column:2/-1}
  #profile #profilePhotoEdit {
-  position:relative;display:grid;place-items:center;flex:none;width:64px;height:64px;min-height:var(--studio-ui-control);
-  border:0;border-radius:50%;margin:0;padding:0;background:transparent;box-shadow:none;overflow:visible
+  grid-column:1;grid-row:1/span 2;align-self:stretch;
+  position:relative;display:block;width:100%;height:auto;min-height:var(--studio-ui-control);
+  border:0;border-radius:14px;margin:0;padding:0;background:transparent;box-shadow:none;overflow:visible
  }
  #profile #profilePhotoEdit #profileAvatar {
-  display:grid;place-items:center;width:100%!important;height:100%!important;margin:0;
-  border-radius:50%;overflow:hidden;font-size:26px;line-height:1;background:#f0ebd1;color:#685a34
+  position:absolute;inset:0;display:grid;place-items:center;width:100%!important;height:100%!important;margin:0;
+  border-radius:14px;overflow:hidden;font-size:42px;line-height:1;background:#f0ebd1;color:#685a34
  }
  #profileAvatar img{width:100%;height:100%;object-fit:cover}
  #profile #profilePhotoEdit>svg {
-  position:absolute;right:-2px;bottom:-1px;width:25px;height:25px;padding:3px;
+  position:absolute;right:6px;bottom:6px;width:30px;height:30px;padding:5px;
   border:1px solid var(--studio-ivory);border-radius:50%;background:var(--studio-nav-accent);color:var(--studio-surface)
  }
  #profileMainMenu {
@@ -36,7 +40,7 @@
  }
  #profile #profilePhotoEditor[hidden],#profile #profilePhotoEditor [hidden]{display:none!important}
  #profile #profilePhotoEditor::before{
-  content:"";position:absolute;top:-7px;left:27px;width:12px;height:12px;transform:rotate(45deg);
+  content:"";position:absolute;top:-7px;left:calc(var(--profile-photo)/2 - 6px);width:12px;height:12px;transform:rotate(45deg);
   background:inherit;border:inherit;border-width:1px 0 0 1px
  }
  #profilePhotoEditor :is(.avatar-heading,.avatar-actions){display:flex;align-items:center;gap:var(--studio-control-gap);flex-wrap:wrap}
@@ -69,10 +73,17 @@
  #profile #avatarError:empty{display:none}
  #profile #avatarStatus{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
+@media screen and (max-width:740px){
+ /* Photo beside two rows of fields; the note and 저장 use the full width below. */
+ #profile .profile-identity{--profile-photo:clamp(92px,35%,150px);grid-template-columns:var(--profile-photo) repeat(2,minmax(0,1fr));column-gap:8px}
+ #profile .profile-identity>label:has(#profileNickname){grid-column:2/-1}
+ #profile .profile-identity>:is(#profileMiddleField,.profile-public-actions){grid-column:1/-1}
+}
 @media screen and (max-width:420px){
  #profile #profilePhotoEditor{width:100%}
 }
 @media screen and (max-width:369px){
+ #profile .profile-identity{--profile-photo:84px;grid-template-columns:var(--profile-photo) minmax(0,1.3fr) minmax(0,1fr)}
  #profile #profilePhotoEditor{padding-inline:12px}
  #profile #avatarSample{width:54px;height:54px}
  #profile #profilePhotoEditor button{padding-inline:8px}
@@ -117,9 +128,15 @@
  #profile .studio-settings-section+.studio-settings-section{border-top:1px solid var(--studio-surface-border);padding-top:12px}
  #profile .studio-settings-section h3{margin:0 0 8px;color:#473862;font-size:18px;font-weight:600}
  #profile #profileForm h3{color:#344f42}
- #profile #profileForm .studio-account-heading{margin-top:12px}
+ /* Fields take the width their content needs, and 저장 closes the last row. */
+ #profile #profileForm{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px}
+ #profile #profileForm>:is(h3,.profile-form-status){flex:1 0 100%;margin:0}
+ #profile #profileForm>.fields{display:contents}
+ #profile #profileForm .fields>label{flex:1 1 128px;margin:0}
+ #profile #profileForm .fields>label:has([name=email]){flex:2 1 170px}
+ #profile #profileForm #profileEmailPassword{flex:1 1 170px}
+ #profile .profile-form-status:not(:has(>:not(:empty,.hidden))){display:none}
  #profile .profile-details .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
- #profile .profile-details .fields>.full:only-child,#profile .profile-details .fields>.full:has(+[hidden]){grid-column:1/-1}
  #profile :is(.studio-settings-section,#profileCertificates) label{min-width:0;font-size:15px!important}
  #profile :is(.studio-settings-section,#profileCertificates,#withdrawForm) :is(input:not([type=checkbox]),select,textarea) {
   box-sizing:border-box;min-width:0;max-width:100%;min-height:var(--studio-ui-control);margin:3px 0 0;padding:6px 9px;
@@ -132,8 +149,8 @@
  #profile :is(.studio-settings-section,#profileCertificates,#withdrawForm) :is(input:not([type=checkbox]),select,textarea):focus:not([aria-invalid=true]){
   --profile-field-bg:var(--studio-surface);border-color:var(--studio-ui-focus);outline:2px solid var(--studio-ui-focus);outline-offset:1px
  }
- #profile .profile-public-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px;flex-wrap:wrap}
- #profile #publicIdHint{margin:0;overflow-wrap:anywhere;color:var(--studio-ui-muted)}
+ #profile .profile-public-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+ #profile #publicIdHint{flex:1;margin:0;word-break:keep-all;overflow-wrap:anywhere;color:var(--studio-ui-muted)}
  #profile :is(#profileSave,#savePublicId,#notificationSave,#pushConnect,#certificatePreview){
   width:auto;min-height:var(--studio-ui-control);margin:0 0 0 auto;padding:4px 8px;line-height:1.4;font-size:15px
  }
@@ -142,6 +159,8 @@
   display:flex;align-items:center;gap:6px;min-height:var(--studio-ui-control);list-style:none;cursor:pointer;color:#413450;font-size:16px
  }
  #profile summary::-webkit-details-marker{display:none}
+ /* These two carry their own arrow, so the shared one would be a second. */
+ #profile :is(#withdrawDetails,#certificateDetails)>summary::after{content:none!important}
  #profile summary svg{flex:none;width:18px;height:18px}
  #profile summary svg:last-child{margin-left:auto}
  #profile details[open]>summary svg:last-child{transform:rotate(180deg)}

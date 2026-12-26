@@ -8860,8 +8860,11 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
                 box=page.locator('.public-id-box').bounding_box();nick=field.bounding_box();first=page.locator('#profileEnglishFirst').bounding_box();last=page.locator('#profileEnglishLast').bounding_box()
                 face=page.locator('#profilePhotoEdit').bounding_box()
-                self.assertAlmostEqual(face['x'],first['x'],delta=1);self.assertLess(face['x']+face['width'],nick['x']);self.assertAlmostEqual(nick['x']+nick['width'],last['x']+last['width'],delta=1)
-                self.assertLess(nick['y'],first['y']);self.assertGreaterEqual(nick['height'],43.5);self.assertLessEqual(nick['x']+nick['width'],box['x']+box['width']+1)
+                self.assertLess(face['x']+face['width'],nick['x']);self.assertAlmostEqual(last['x']+last['width'],box['x']+box['width'],delta=1)
+                if width<=740:
+                    self.assertAlmostEqual(nick['x'],first['x'],delta=1);self.assertAlmostEqual(nick['x']+nick['width'],last['x']+last['width'],delta=1);self.assertLess(nick['y'],first['y'])
+                else:self.assertAlmostEqual(nick['y'],first['y'],delta=1)
+                self.assertGreaterEqual(nick['height'],43.5);self.assertLessEqual(nick['x']+nick['width'],box['x']+box['width']+1)
                 if preview:page.locator('.public-id-box').scroll_into_view_if_needed();page.screenshot(path=f'{preview}/profile-{width}.png')
             page.reload(wait_until='domcontentloaded')
             expect(field).to_have_value('햇살 미나')
