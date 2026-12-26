@@ -320,21 +320,23 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
       const link=node('a',headingTitle.textContent);link.href=item.search_path;link.style.color='inherit';headingTitle.replaceChildren(link);
      }
      const author=node('div','','journal-card-meta diary-feed-identity'),written=node('div','','diary-feed-written'),byline=node('div','','diary-feed-byline');
+     const initial=node('span',Array.from(name)[0].toUpperCase(),'diary-feed-initial');initial.setAttribute('aria-hidden','true');
      if(/^\/api\/diary\/community\/photo\?post=[0-9a-f]{64}$/.test(item.author_photo||'')){
-      const photo=node('img','','diary-feed-photo');photo.src=item.author_photo;photo.alt='';photo.width=photo.height=24;photo.loading='lazy';
-      photo.onerror=()=>photo.remove();byline.append(photo);
-     }
+      const photo=node('img','','diary-feed-photo');photo.src=item.author_photo;photo.alt='';photo.width=photo.height=32;photo.loading='lazy';
+      photo.onerror=()=>photo.replaceWith(initial);byline.append(photo);
+     }else byline.append(initial);
      byline.append(node('strong',name));
      if(item.real_name)byline.append(node('span',item.real_name,'tiny diary-real-name'));
      if(identity.startsWith('student:')&&!item.can_delete&&!item.studio_author&&window.studioFriends)
       window.studioFriends.author(byline,item.post_key,name);
      const date=node('time',item.day,'diary-feed-date');date.dateTime=item.day;
-     written.append(byline,date);author.append(written);
-     if(item.visibility==='member_only')written.append(node('span',visibilityLabel(item.visibility),'diary-feed-visibility'));
+     written.append(byline);author.append(written);
+     const caption=node('div','','diary-feed-caption');caption.append(headingTitle,date);
+     if(item.visibility==='member_only')caption.append(node('span',visibilityLabel(item.visibility),'diary-feed-visibility'));
      // The mood sits on the name's line, just left of ⋮.
      const mood=journalMoodBadge(item.card_design?.mood);
      if(mood)author.append(mood);
-     heading.append(author,headingTitle);
+     heading.append(author);
      const body=node('div','','journal-card-body diary-feed-body'),tools=node('div','','diary-feed-tools'),main=node('div','','diary-feed-main');
      main.append(body);card.append(heading,main);
      renderSharedEntry(body,item);
@@ -363,6 +365,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      const arrow=body.querySelector(':scope > .study-text-expand'),reactions=main.querySelector('.diary-feed-reactions');
      if(tools.childElementCount)reactions.append(tools);
      if(arrow)reactions.append(arrow);
+     reactions.after(caption);
      feed.append(card);
      if(showComments&&onlyPost===item.post_key)reactions.querySelector('[aria-controls]').click();
     }
