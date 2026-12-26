@@ -9104,8 +9104,17 @@ class BrowserDiary(unittest.TestCase):
             expect(card).to_have_value('public',timeout=7000)
             decorate=garden.get_by_role('button',name='배경');panel=me.locator('#gardenDecorate')
             expect(panel).to_be_hidden();decorate.click();expect(panel).to_be_visible()
-            expect(panel.get_by_role('button',name='배경 시간에 따라')).to_have_attribute('aria-pressed','true')
+            expect(panel.get_by_role('button',name='배경 기본',exact=True)).to_have_attribute('aria-pressed','true')
             art=lambda:garden.evaluate('e=>getComputedStyle(e).backgroundImage')
+            # Until a member chooses, the sky is the first soft gradient at any hour, on the card and in the feed.
+            expect(garden).to_have_attribute('data-sky','soft')
+            self.assertIn('rgb(226, 239, 241)',art());self.assertNotIn('greenhouse-sky',art())
+            self.assertEqual(me.evaluate("[7,13,23].map(h=>greenhouseBackground(undefined,new Date(2026,5,21,h)).sky)"),['soft']*3)
+            if preview:
+                for width in (390,1366):
+                    me.set_viewport_size(dict(width=width,height=900));me.wait_for_timeout(400);garden.screenshot(path=f'{preview}/default-{width}.png')
+            by_day=panel.get_by_role('button',name='배경 낮 1',exact=True);by_day.click()
+            expect(by_day).to_have_attribute('aria-pressed','true');self.assertIn('sky-day-1',art())
             choice=panel.get_by_role('button',name='배경 노을 5',exact=True);choice.click()
             expect(choice).to_have_attribute('aria-pressed','true')
             expect(panel.locator('[aria-pressed=true]')).to_have_count(1)
@@ -9130,7 +9139,7 @@ class BrowserDiary(unittest.TestCase):
             me.reload(wait_until='domcontentloaded')
             expect(garden).to_have_attribute('data-sky','sunset',timeout=9000)
             self.assertIn('sky-sunset-5',art())
-            # The usual background is morning, afternoon or night by the clock, whatever the weather.
+            # 시간에 따라 is morning, afternoon or night by the clock, whatever the weather.
             self.assertEqual(me.evaluate("[7,11,13,17,23].map(h=>greenhouseBackground('auto',new Date(2026,5,21,h)).sky)"),['dawn','dawn','day','day','night'])
             card.select_option('members');expect(me.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
             expect(card).to_have_value('members')

@@ -96,9 +96,13 @@ class StudioStructure(unittest.TestCase):
         skies=json.loads((ROOT/'frontend/shared/greenhouse-look.json').read_text(encoding='utf-8'))['sky']
         self.assertEqual((len({k for k,_ in skies}),len({name for _,name in skies})),(len(skies),len(skies)))
         self.assertTrue((art/'greenhouse-pick-sky.webp').is_file())
+        # The usual sky comes first, and its one gradient is the same on the card and in the feed.
+        self.assertEqual(skies[0],['soft','기본'])
+        for part in ('js/student-garden.js','styles/member-settings.html'):
+            self.assertEqual((ROOT/'frontend'/part).read_text(encoding='utf-8').count('linear-gradient(#e2eff1,#f6f9eb 68%)'),1,part)
         for key,_ in skies:
             name={'dawn-1':'dawn','rain-1':'rain','rainbow-1':'rainbow'}.get(key,key)
-            self.assertTrue(key in ('auto','weather') or (art/f'greenhouse-sky-{name}.webp').is_file(),name)
+            self.assertTrue(key in ('soft','auto','weather') or (art/f'greenhouse-sky-{name}.webp').is_file(),name)
 
     def test_pass_catalog_renders_the_checkout_and_every_public_offer(self):
         import json

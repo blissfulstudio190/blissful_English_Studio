@@ -333,9 +333,11 @@ function greenhouseSky(now=new Date()){
 }
 let skyWeather='clear',skyChecked=0;
 const skyPaintings={dawn:2,day:4,cloudy:3,sunset:6,night:3};
-// The usual sky is morning, afternoon or night by the viewer's clock. 오늘 날씨 also follows the studio's
-// weather and shows another painting each day; any other choice stays as the member left it.
-function greenhouseBackground(choice='auto',now=new Date()){
+// The usual sky is the first soft one, at any hour. 시간에 따라 is morning, afternoon or night by the viewer's
+// clock; 오늘 날씨 also follows the studio's weather and shows another painting each day; any other choice
+// stays as the member left it.
+function greenhouseBackground(choice='soft',now=new Date()){
+ if(choice==='soft')return {sky:'soft',painting:1,weather:'clear'};
  const hour=greenhouseSky(now);
  if(choice==='auto')return {sky:hour==='night'?'night':now.getHours()<12?'dawn':'day',painting:1,weather:'clear'};
  if(choice==='weather'){
@@ -349,7 +351,7 @@ function greenhouseBackground(choice='auto',now=new Date()){
 }
 const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp)';
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
-const greenhouseSkyArt=({sky,painting})=>greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
+const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#e2eff1,#f6f9eb 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
 let gardenLook={},gardenLookSave=Promise.resolve();
 const paintSky=()=>{
  const card=$('#learningGarden'),view=greenhouseBackground(gardenLook.sky);
@@ -363,7 +365,7 @@ const paintSky=()=>{
 const gardenDecorate=(()=>{
  const panel=$('#gardenDecorate'),choices=$('#gardenDecorateChoices'),now=$('#gardenDecorateNow');
  let skies;
- const chosen=()=>gardenLook.sky||'auto';
+ const chosen=()=>gardenLook.sky||'soft';
  function say(){
   now.textContent='배경: '+(skies.find(([key])=>key===chosen())||skies[0])[1];
   for(const b of choices.children)b.setAttribute('aria-pressed',String(b.dataset.key===chosen()));

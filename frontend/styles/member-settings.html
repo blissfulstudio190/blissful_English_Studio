@@ -25,12 +25,13 @@
 #profile #profileSpeechSettings .compact-voice-row{gap:var(--studio-control-gap);flex-wrap:wrap}
 #profile .profile-details #profileSpeechSettings .compact-voice-row label select{width:100%;max-width:100%}
 /* The student's garden is a greenhouse: growth steps under the name, the pot on the bench. */
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse.webp);--sky:url(/static/garden/greenhouse-sky-day-1.webp) var(--sky-x,50%) 0/cover no-repeat #ebefe6;--shade:transparent;
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse.webp);--sky:linear-gradient(#e2eff1,#f6f9eb 68%);--shade:transparent;
  background:linear-gradient(var(--shade),var(--shade)),var(--scene) center bottom/cover no-repeat,var(--sky);border-color:#cfdfca}
 /* A narrow, tall card shows a part of the sky farther right, which keeps the sun and moon beside the name. */
 @media(min-width:561px) and (max-width:1039.98px){#learningGarden{--sky-x:65%}}
-/* The sky follows the time on the student's own device. Bench and light are painted like the
+/* The usual sky is a plain soft gradient; the others are the member's choice. Bench and light are painted like the
    site banner; the skies are brush paintings, several after Monet (public domain), with no computed ramps. */
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="day"]{--sky:url(/static/garden/greenhouse-sky-day-1.webp) var(--sky-x,50%) 0/cover no-repeat #ebefe6}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="dawn"]{--sky:url(/static/garden/greenhouse-sky-dawn.webp) var(--sky-x,50%) 0/cover no-repeat #f1e6e2;--shade:rgb(120 120 170/.07)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"]{--sky:url(/static/garden/greenhouse-sky-sunset-1.webp) var(--sky-x,50%) 0/cover no-repeat #c79a6c;--shade:rgb(214 120 70/.06)}
 /* Skies with several paintings show a different one each day. */
