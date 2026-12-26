@@ -1,0 +1,85 @@
+<style id="studio-stories-style">
+ .story-bar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 10px;margin-bottom:8px}
+ .story-bar[hidden],.story-composer[hidden]{display:none}
+ .neighbor-surface .story-circle{flex:none;display:grid;justify-items:center;gap:4px;width:74px;min-height:88px;padding:2px;border:0;background:none;border-radius:12px;font-size:13px}
+ .story-face{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #d5ddd2;background:hsl(var(--hue,140) 38% 84%);color:#294b41;font:400 24px/1 Georgia,"Gowun Dodum",serif;overflow:hidden}
+ .story-face.studio{background:#fff}.story-face img{width:70%;height:70%;object-fit:contain}
+ .story-circle.fresh .story-face{box-shadow:0 0 0 3px #7a5aa6}
+ .story-add .story-face{background:#e4ede3;font-family:system-ui,sans-serif}
+ .story-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
+ .story-composer{margin:0 0 14px;padding:12px;border:1px solid #d5dfd3;border-radius:16px;background:#fffefa}
+ .story-kinds,.story-options,.story-foot{display:flex;flex-wrap:wrap;gap:8px}
+ .story-body{margin:12px 0}.story-body:empty{display:none}.story-body>*+*{margin-top:8px}.story-body p{margin:0}
+ .story-body>input:not([type=file]){width:100%}.story-body [hidden]{display:none}
+ .story-options{max-height:240px;overflow:auto}.neighbor-surface .story-options button{text-align:start;font-weight:400}
+ .story-foot select{flex:0 1 150px}.story-shot{display:block;max-width:180px;max-height:180px;border-radius:12px}
+ .story-quote{font:400 20px/1.4 Georgia,"Gowun Dodum",serif}
+ dialog.story-viewer{box-sizing:border-box;width:min(430px,100%);max-width:100%;height:min(780px,100dvh);max-height:100dvh;margin:auto;padding:12px;border:0;border-radius:20px;background:#fffefa;color:#253e35;font:16px/1.5 system-ui,sans-serif;overflow:auto}
+ dialog.story-viewer[open]{display:flex;flex-direction:column;gap:10px}
+ dialog.story-viewer::backdrop{background:#1a302e99}
+ @media(max-width:460px){dialog.story-viewer{height:100dvh;border-radius:0}}
+ .story-dots{display:flex;gap:4px}.story-dots i{flex:1;height:4px;border-radius:3px;background:#dfe5dc}.story-dots i.on{background:#7a5aa6}
+ .story-who{display:flex;align-items:center;gap:8px;margin-top:8px}.story-who .story-face{width:36px;height:36px;font-size:16px;border-width:2px;flex:none}
+ .story-who :is(strong,button.link){font-size:16px;font-weight:600;overflow-wrap:anywhere}.story-who time{font-size:13px;color:#536057}
+ .neighbor-surface .story-who button.link{border:0;background:none;padding:0;text-align:start}
+ .neighbor-surface button.story-close{margin-left:auto;flex:none;display:grid;place-items:center;width:44px;padding:0;border:0;background:none}
+ .story-close>span[data-action-icon]::before{width:22px;height:22px;margin:0}
+ .story-stage{position:relative;flex:1 1 260px;min-height:220px;display:grid}
+ .story-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-width:0;padding:24px 34px;border-radius:18px;overflow:hidden;text-align:center;color:#24453a;background:linear-gradient(#fffffcb8,#fffffcb8),var(--story-sky,none) center/cover #eef3ea}
+ .story-card p{margin:0;max-width:100%;overflow-wrap:anywhere}.story-emoji{font-size:84px;line-height:1.1}
+ .story-big{font:400 clamp(24px,7vw,32px)/1.3 Georgia,"Gowun Dodum",serif}.story-small{font-size:17px;color:#3d5748}
+ .story-card[data-kind=garden]{padding:0;background:#dfe9ea;justify-content:center}.story-card[data-kind=garden] .garden-scene{width:100%}
+ .story-card[data-kind=photo]{position:relative;padding:0;background:#24312c}.story-card[data-kind=photo] img{width:100%;height:100%;object-fit:contain}
+ .story-card[data-kind=photo] .story-word{position:absolute;left:12px;right:12px;bottom:14px;padding:8px;border-radius:12px;background:#fffffce6;font:400 26px/1.25 Georgia,serif}
+ .neighbor-surface button.story-step{position:absolute;top:50%;translate:0 -50%;width:44px;min-height:64px;padding:0;border:0;background:none;color:#24453a;font-size:34px;line-height:1}
+ .story-step.back{left:0}.story-step.next{right:0}.story-step:disabled{visibility:hidden}[data-kind=photo]~.story-step{text-shadow:0 0 6px #fff}
+ .story-card[data-kind=choice]{padding-inline:50px}
+ .story-vote{display:grid;gap:10px;width:100%}
+ .neighbor-surface .story-vote button{position:relative;isolation:isolate;overflow:hidden;display:flex;justify-content:space-between;gap:10px;width:100%;min-height:60px;font-size:20px;opacity:1}
+ .story-vote button::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--w,0);background:#dfeadd;z-index:-1}.story-vote .mine{border:2px solid #315f50}
+ .story-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.story-reactions{display:flex;flex:1 1 230px;gap:2px}
+ .neighbor-surface .story-reactions button{flex:1;padding:0;min-width:44px;border-color:transparent;background:none;font-size:26px}.neighbor-surface .story-reactions button[aria-pressed=true]{background:#e4ede3;border-color:#315f50}
+ .story-people{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 200px;align-items:center}
+ .story-viewer [role=status]:empty{display:none}
+
+ #dailyQuestion{padding:14px;border:1px solid var(--studio-surface-border,#e2e5e0);border-radius:10px;background:#fff;color:#24453a;scroll-margin-top:90px}
+ #dailyQuestion[hidden]{display:none}
+ .daily-head{display:grid;gap:2px}.daily-head small,.daily-goal small,.daily-answer small{font-size:14px;color:#51655b}
+ :is(#dailyQuestion,.daily-teacher) h3{margin:0;font-family:var(--studio-display-font)!important;font-weight:400!important;font-size:1.4rem;line-height:1.3;color:#1f2937;outline:0}
+ .daily-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;margin:10px 0}
+ :is(#dailyQuestion,.daily-teacher) button.daily-pick{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:8px;width:100%;min-height:48px;margin:0;padding:6px 12px;border:1px solid #ccdad0;border-radius:12px;background:#fff;color:#24453a;font-weight:400;font-size:16px;text-align:start;opacity:1;box-shadow:none}
+ @media(max-width:649px){#dailyQuestion .daily-picks{grid-template-columns:repeat(2,minmax(0,1fr))}#dailyQuestion button.daily-pick{padding:6px 8px;font-size:15px;line-height:1.3}}
+ .daily-pick::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--w,0);background:#e4ede3;z-index:-1}
+ .daily-pick i{font-style:normal;font-size:22px}.daily-pick span{min-width:0;overflow-wrap:anywhere}.daily-pick b{margin-left:auto;font-weight:600;white-space:nowrap}
+ #dailyQuestion .daily-pick.mine{border:2px solid #315f50}
+ :is(#dailyQuestion,.daily-teacher) details>summary{display:flex;align-items:center;min-height:44px;cursor:pointer;color:#315f50;font-size:16px}
+ .daily-line{display:flex;flex-wrap:wrap;gap:8px}.daily-line input{flex:1 1 200px;min-width:0;min-height:44px;margin:0}.daily-line select{flex:0 1 210px;min-height:44px;margin:0;width:auto}
+ .daily-line button{flex:none;width:auto;min-height:44px;margin:0}
+ .daily-answer{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #e6ece4}.daily-answer>div:first-child{flex:1;min-width:0}.daily-answer p{margin:0;overflow-wrap:anywhere}
+ .daily-answer-actions{display:flex;flex:none}
+ .daily-answer-actions button{width:auto;min-width:44px;min-height:44px;margin:0;padding:0 6px;border:0!important;background:none!important;box-shadow:none;color:#51655b}.daily-answer-actions .daily-heart[aria-pressed=true]{color:#b3344f}
+ .daily-erase>span[data-action-icon]::before{width:18px;height:18px;margin:0}
+ .daily-goal{margin-top:8px}.daily-bar{height:8px;margin-top:4px;border-radius:5px;background:#eee8f4;overflow:hidden}.daily-bar i{display:block;height:100%;border-radius:5px;background:#7a5aa6}
+ #dailyQuestion [role=status]:empty{display:none}
+ .daily-teacher{margin-bottom:14px;padding:4px 14px 12px;border:1px solid #d5dfd3;border-radius:16px;background:#fff}
+ .daily-week{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px;margin-top:16px}
+ .daily-week fieldset{min-width:0;margin:0;padding:8px 10px 10px;border:1px solid #dae2d8;border-radius:12px;display:grid;gap:6px}.daily-week input{width:100%;margin:0}
+ .daily-choice{display:grid;grid-template-columns:52px minmax(0,1fr);gap:6px}.neighbor-surface .daily-choice input:first-child{padding-inline:4px;text-align:center}
+ .daily-goal-edit{display:flex;align-items:center;gap:8px;grid-column:1/-1}.neighbor-surface .daily-goal-edit input{flex:0 0 90px}.daily-week>p,.daily-week>button{grid-column:1/-1;justify-self:start;margin:0}
+
+ .garden-comment-foot{display:flex;gap:4px}.garden-comment-foot:empty{display:none}
+ .neighbor-surface button.garden-comment-like{min-width:44px;min-height:44px;margin:-6px 0;padding:0 6px;border:0;background:none;color:#51655b;font-size:14px}.neighbor-surface .garden-comment-like[aria-pressed=true]{color:#b3344f;background:none}
+ .neighbor-surface button.garden-comment-name{min-height:44px;margin:-8px 0;padding:0;border:0;background:none;font-size:15px;font-weight:600;overflow-wrap:anywhere;text-align:start}
+ .garden-comment-head .garden-pin{flex:none;color:#604684}
+ .neighbor-surface button.garden-post-name{flex:1;min-width:0;padding:0;border:0;background:none;text-align:start;font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+ .garden-visit>span.garden-received{display:block;font-size:15px}
+ .garden-visit .garden-together{color:#604684}
+ .profile-shelf details{border-top:1px solid #dae2d8}.profile-shelf summary{display:flex;align-items:center;min-height:44px;cursor:pointer}
+ .profile-shelf p{margin:0;padding:6px 0;overflow-wrap:anywhere}.profile-shelf s{color:#7a5148}
+ .neighbor-surface button.profile-journal{display:flex;gap:8px;width:100%;margin:0 0 6px;text-align:start}.profile-journal span{flex:1;min-width:0;overflow-wrap:anywhere}.profile-journal small{flex:none}
+ .garden-butterflies{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit}
+ .garden-butterflies svg{position:absolute;width:34px;left:14%;top:34%}.garden-butterflies svg:nth-child(2){left:76%;top:28%}.garden-butterflies svg:nth-child(3){left:66%;top:52%}
+ #learningGarden:has(.garden-butterflies){position:relative}
+ @keyframes butterfly-drift{to{translate:18px -22px;rotate:12deg}}@keyframes butterfly-wing{to{transform:scaleX(.5)}}
+ @media(prefers-reduced-motion:no-preference){.garden-butterflies svg{animation:butterfly-drift 5s ease-in-out infinite alternate}.garden-butterflies svg:nth-child(2){animation-duration:6.5s;animation-direction:alternate-reverse}.garden-butterflies g{transform-origin:20px 18px;animation:butterfly-wing .5s ease-in-out infinite alternate}}
+</style>

@@ -334,7 +334,7 @@ class LaunchReadiness(unittest.TestCase):
             return response.json
         one,two=call(a,'list')['code'],call(b,'list')['code']
         with self.studio.db() as c:
-            for table in ('friend_messages','member_follows','friend_pairs','garden_comments','garden_reports'):c.execute('DELETE FROM '+table)
+            for table in ('friend_messages','member_follows','friend_pairs','garden_comments','community_reports'):c.execute('DELETE FROM '+table)
         for client in (a,b):call(client,'scope',audience='public')
         rude=call(b,'comment',one,text='Rude words')['comments'][0]['id']
         call(a,'report',one,400,id=rude,reason='bad');call(a,'report',one,400,id=rude,reason=[])
@@ -365,9 +365,9 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(call(a,'comments',one)['comments'],[])
         self.assertNotIn(note,[r['id'] for r in call(a,'feed',path='/api/shared-notes',kind='vocab')['items']])
         with self.studio.db() as c:
-            self.assertEqual(c.execute("SELECT COUNT(*) FROM garden_reports WHERE excerpt<>''").fetchone()[0],0)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM community_reports WHERE excerpt<>''").fetchone()[0],0)
             c.execute('DELETE FROM studio_items WHERE id=?',(note,));c.execute('DELETE FROM shared_notes')
-            for table in ('friend_messages','member_follows','friend_pairs','garden_reports'):c.execute('DELETE FROM '+table)
+            for table in ('friend_messages','member_follows','friend_pairs','community_reports'):c.execute('DELETE FROM '+table)
 
     def test_greenhouse_comments_and_follow_notices(self):
         a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
@@ -2471,7 +2471,7 @@ class LaunchReadiness(unittest.TestCase):
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
             teacher_garden=self.teacher().get(teacher_path).json['garden']
             self.assertNotIn('garden_name',growth)
-            private_fields={'awarded','wilt','watered','drops','seeds','layouts','audience','look','code','comments'}
+            private_fields={'awarded','wilt','watered','drops','seeds','layouts','audience','look','code','comments','party'}
             expected={key:value for key,value in growth.items() if key not in private_fields}
             self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))
