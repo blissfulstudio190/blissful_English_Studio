@@ -11,6 +11,7 @@ from studio_garden_care import appearance, art_seed, care, garden_order, greenho
 from studio_garden_comments import comment_count
 from studio_garden_messages import next_water_message
 from studio_garden_progress import garden_level_progress
+from studio_garden_writing import dressed
 from studio_http import private_json
 from studio_shared_notes import shared_by
 
@@ -66,14 +67,15 @@ def garden_view(c, me, target, today, names=None, journals=None):
     order = garden_order(c, other, growth)
     # Members see whose garden it is. Visitors without an account get no name at all.
     names = (names or member_names(c)) if me else {}
-    return dict(name=names.get(other), seed=art_seed(other), mine=mine, can_water=bool(me),
-                # A nameless garden must not lead a visitor to a journal that carries its writer's name.
-                **(dict(comments=comment_count(c, other, me),
-                        journal=(latest_shared(c, [other], me, today) if journals is None else journals).get(other))
-                   if me or context.auth() else {}),
-                **(dict(together=together(c, me, other)) if me and not mine else {}),
-                **appearance(growth, order, own=mine), **greenhouse(c, other, growth, order),
-                **care(c, other, today, me))
+    # A nameless garden must not lead a visitor to a journal that carries its writer's name.
+    reader = bool(me or context.auth())
+    journal = (latest_shared(c, [other], me, today) if journals is None else journals).get(other) if reader else None
+    house = greenhouse(c, other, growth, order)
+    return {**dict(name=names.get(other), seed=art_seed(other), mine=mine, can_water=bool(me)),
+            **(dict(comments=comment_count(c, other, me), journal=None) if reader else {}),
+            **(dict(together=together(c, me, other)) if me and not mine else {}),
+            **appearance(growth, order, own=mine), **house, **dressed(c, other, house['look'], journal),
+            **care(c, other, today, me)}
 
 
 def feed(c, me, data, today):

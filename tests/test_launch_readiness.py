@@ -2473,7 +2473,7 @@ class LaunchReadiness(unittest.TestCase):
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
             teacher_garden=self.teacher().get(teacher_path).json['garden']
             self.assertNotIn('garden_name',growth)
-            private_fields={'awarded','wilt','watered','drops','seeds','layouts','audience','look','code','comments','party'}
+            private_fields={'awarded','wilt','watered','drops','seeds','layouts','audience','look','writing_sky','code','comments','party'}
             expected={key:value for key,value in growth.items() if key not in private_fields}
             self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))
