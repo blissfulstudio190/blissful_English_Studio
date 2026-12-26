@@ -13,6 +13,14 @@ function journalMediaLabel(button,kind,label){
  path.setAttribute('d',paths[kind]);icon.append(path);button.replaceChildren(icon,document.createTextNode(label));
 }
 
+// A pencil in the card's heading: this part opens the entry for editing.
+function journalEditMark(){
+ const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('class','journal-edit-mark');
+ path.setAttribute('d','M4 20l1-5L16 4l4 4L9 19ZM13.500 6.500l4 4');icon.append(path);
+ return icon;
+}
+
 // The shared dropdown keeps keyboard focus and closes when the user clicks elsewhere.
 function journalDropdown(node,label,panel,align='end'){
  const menu=node('details','','journal-picker'),trigger=node('summary',label,'journal-media-action');

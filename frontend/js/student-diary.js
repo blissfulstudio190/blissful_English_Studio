@@ -192,18 +192,24 @@
    const batch=studioListPage(filtered,page,6);
    page=batch.page;
    for(const item of batch.items){
-    const row=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-row journal-card');
-    const heading=node('span','','journal-card-heading'),meta=node('span','','journal-card-meta');
+    // The heading opens the entry for editing. The writing is read, and unfolds, right here.
+    const row=node('article','','journal-row journal-card');
+    const heading=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-card-heading'),meta=node('span','','journal-card-meta');
     const date=node('time',item.day,'journal-entry-date');date.dateTime=item.day;
     const topic=node('span',item.topic_title||studioJournalLabels.diary,'journal-topic journal-entry-topic');topic.title=topic.textContent;
     topic.classList.toggle('journal-topic-title',!!item.topic_title&&!item.custom_title&&!item.free_topic);
     const vis=node('span',visibilityLabel(item.visibility),'journal-visibility');
-    const body=node('span','','journal-card-body'),mood=journalMoodBadge(item.design?.mood);
-    body.append(mode==='gallery'?journalOriginal(node,item):node('span',item.original,'journal-preview'));
+    const body=node('div','','journal-card-body'),mood=journalMoodBadge(item.design?.mood);
+    const text=journalOriginal(node,item);
+    body.append(text);
     meta.append(date);
     if(mood)meta.append(mood);
-    meta.append(vis);heading.append(meta,topic);
+    meta.append(vis,journalEditMark());heading.title='일기 수정';heading.append(meta,topic);
     row.append(heading,body);list.append(row);
+    if(mode!=='gallery'&&typeof expandableStudyText==='function')expandableStudyText(text,body,{card:row,close:()=>{
+     // Folding a long entry from its end returns to its title.
+     if(row.getBoundingClientRect().top<0)requestAnimationFrame(()=>row.scrollIntoView({block:'start',behavior:'instant'}));
+    }});
    }
    studioPager(pager,batch,n=>{page=n;paint()},'journal');
   }

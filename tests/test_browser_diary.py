@@ -10310,11 +10310,23 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.locator('.journal-row .journal-entry-topic').evaluate_all(titles),[topic_title,own_title])
                 measure="""root=>{const title=root.querySelector('.journal-entry-topic,.diary-feed-heading h3'),text=root.querySelector('.journal-preview,.journal-shared-text');
                     const lines=e=>Math.round(e.clientHeight/parseFloat(getComputedStyle(e).lineHeight));return [lines(title),lines(text)]}"""
+                whole="e=>{const t=e.querySelector('.journal-preview');return Math.round(t.scrollHeight/parseFloat(getComputedStyle(t).lineHeight))}"
                 for w in (320,360,1366):
                     page.set_viewport_size(dict(width=w,height=780))
-                    self.assertEqual(row.evaluate(measure)[1],5,w)
+                    self.assertEqual(row.evaluate(measure)[1],min(12,row.evaluate(whole)),w)
                 page.set_viewport_size(dict(width=360,height=780))
-                row.click()
+                # Longer writing unfolds in the list itself; only the heading opens the entry.
+                short=page.locator('.journal-row').nth(1)
+                expect(short.locator('.study-text-expand')).to_be_hidden()
+                row.locator('.journal-preview').click()
+                self.assertGreater(row.evaluate(measure)[1],12)
+                self.assertTrue(row.locator('.journal-preview').evaluate('e=>e.scrollHeight<=e.clientHeight+1'))
+                expect(page.get_by_role('textbox',name='영어 일기')).to_have_count(0)
+                row.get_by_role('button',name='접기',exact=True).click()
+                self.assertEqual(row.evaluate(measure)[1],12)
+                row.get_by_role('button',name='펼치기',exact=True).click()
+                self.assertGreater(row.evaluate(measure)[1],12)
+                row.locator('.journal-card-heading').click()
                 expect(page.get_by_role('textbox',name='영어 일기')).to_contain_text(long_text.strip()[-40:])
                 toggle.click()
                 expect(frame).to_have_count(1)
@@ -10356,7 +10368,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(post.evaluate(measure)[1],5)
                 # Without a song the row also holds 음악, and still fits a 360px phone.
                 page.evaluate("view('studentJournalPage')")
-                page.locator('.journal-row').nth(1).click() if page.locator('.journal-row').count() else page.get_by_label('일기 날짜',exact=True).fill('2026-12-17')
+                page.locator('.journal-row').nth(1).locator('.journal-card-heading').click() if page.locator('.journal-row').count() else page.get_by_label('일기 날짜',exact=True).fill('2026-12-17')
                 strip=page.locator('.journal-media-tools')
                 expect(strip.get_by_role('button',name='음악',exact=True)).to_be_visible()
                 self.assertTrue(strip.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),strip.evaluate('e=>[e.scrollWidth,e.clientWidth]'))
@@ -11238,7 +11250,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("document.querySelector('.journal-list').style.paddingTop='1200px'")
                 last.scroll_into_view_if_needed()
                 self.assertGreater(page.evaluate('scrollY'),300)
-                last.click()
+                last.locator('.journal-card-heading').click()
                 expect(title).to_have_value(topic+' My garden.')
                 expect(modes).to_be_hidden()
                 page.wait_for_function('scrollY===0')
@@ -11380,7 +11392,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertNotIn('music',public)
                 self.assertEqual(public['card_design']['layout'],'wildflower')
                 self.assertEqual(public['card_design']['mood'],'acoustic')
-                page.locator('.journal-row').click()
+                page.locator('.journal-row .journal-card-heading').click()
                 expect(scope).to_have_value('public')
                 expect(disclosure).to_have_text(song['title'])
                 expect(disclosure).to_have_attribute('aria-expanded','false')
