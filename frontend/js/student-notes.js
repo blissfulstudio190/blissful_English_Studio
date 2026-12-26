@@ -131,7 +131,7 @@
  form.before(head);titleField.closest('label').after(settings);
  const actions=make('div','student-note-actions'),playerHost=make('div','student-note-player'),panel=make('section','student-note-panel'),files=make('div','student-note-files');
  panel.hidden=true;panel.setAttribute('aria-live','polite');
- const fileInput=make('input');fileInput.type='file';fileInput.accept=fileTypes;fileInput.hidden=true;fileInput.setAttribute('aria-label','문서 선택');
+ const fileInput=make('input');fileInput.type='file';fileInput.multiple=true;fileInput.accept=fileTypes;fileInput.hidden=true;fileInput.setAttribute('aria-label','문서 선택');
  const attach=button('문서 첨부','secondary',()=>fileInput.click());attach.dataset.actionIcon='upload';
  const bring=button('자료 가져오기','secondary',()=>panel.dataset.kind==='import'&&!panel.hidden?closePanel():openImport());bring.dataset.actionIcon='folder';
  const polish=button('AI 다듬기','secondary',()=>void askCorrection());
@@ -432,19 +432,30 @@
  /* Attached documents */
  const fileUrl=file=>'/api/student/notes/file?id='+encodeURIComponent(file.id);
  fileInput.onchange=async()=>{
-  const [picked]=StudioPhoto.takeFiles(fileInput),target=note;if(!picked||!target)return;
+  const files=StudioPhoto.takeFiles(fileInput),target=note;if(!files.length||!target)return;
+  const failed=[];
+  for(const picked of files){
+   if(target!==note)return;
+   const problem=await attachFile(picked,target,failed.length?'':files.length>1?(files.indexOf(picked)+1)+'/'+files.length:'');
+   if(problem)failed.push(files.length>1?picked.name+' · '+problem:problem);
+  }
+  if(failed.length&&target===note){paintState(target,failed.join('\n'),true);retry.hidden=true}
+ };
+ async function attachFile(picked,target,progress){
   try{
    if(!fileTypes.split(',').some(type=>picked.name.toLowerCase().endsWith(type)))throw Error('PDF, Word, 한글, PPT, Excel, TXT, 사진 파일을 첨부할 수 있어요.');
    if(picked.size>STUDIO_UPLOAD_MAX)throw Error('파일은 3MB 이하로 첨부해 주세요.');
    if(target.files.length>=MAX_FILES)throw Error('노트 하나에 파일을 '+MAX_FILES+'개까지 첨부할 수 있어요.');
    // A document alone is enough to start a note; its name becomes the title.
    if(!hasContent()){titleField.value=picked.name.replace(/\.[^.]+$/,'').slice(0,200);touched()}
-   if(!await flush()||target!==note)return;
-   paintState(target,'첨부 중…');
+   if(!await flush())return '본문을 저장한 뒤 다시 첨부해 주세요.';
+   if(target!==note)return '';
+   paintState(target,'첨부 중… '+progress);
    const data=await call({action:'file_add',id:target.id,name:picked.name.slice(-120),data:await socialB64(picked)});
    target.files=data.files;if(target===note){paintFiles();paintState(target,'저장됨')}
-  }catch(err){paintState(target,err.message,true);retry.hidden=true}
- };
+   return '';
+  }catch(err){return err.message}
+ }
  function paintFiles(){
   files.replaceChildren();
   for(const file of note?.files||[]){

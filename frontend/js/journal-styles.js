@@ -68,7 +68,7 @@ const studioJournalStyles=`
  .journal-shared-card canvas{display:block;width:100%;height:auto;border-radius:10px;box-shadow:0 0 0 1px #e2deea}
  .journal-card-pager{justify-content:center;font-size:14px}
  .journal-card-pager[hidden]{display:none}
- .diary-scope-options button[aria-pressed='true']{background:#e3ebdd!important;color:#52664c!important;border:1px solid #829479!important}
+ .diary-scope-options button[aria-pressed='true']{background:var(--studio-nav-selected)!important;color:var(--studio-nav-selected-ink)!important;border:1px solid var(--studio-nav-selected-edge)!important}
  .diary-publish-panel[hidden]{display:none!important}
  .journal-list{display:grid;gap:0;margin:3px 0}
  .diary-compact-dialog .journal-row{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;text-align:left;width:100%;background:transparent;border:0;border-bottom:1px solid #ddd;padding:6px 2px;border-radius:0;box-shadow:none;min-width:0;color:inherit}

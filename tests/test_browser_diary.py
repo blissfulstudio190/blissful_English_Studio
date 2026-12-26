@@ -1968,7 +1968,7 @@ class BrowserDiary(unittest.TestCase):
                     upload_button.press('Escape')
                     expect(add_toggle).to_be_focused()
                     expect(upload_button).to_be_hidden()
-                    # Drop routes one local file through the same import/validation path.
+                    # A drop never opens a document. This signed-out fixture has no library to store it in.
                     page.evaluate("""()=>{
                         const data=new DataTransfer();data.items.add(new File(['%PDF-synthetic'],'Dropped.pdf',{type:'application/pdf'}));
                         window.readerDropFixture=data;
@@ -1978,8 +1978,10 @@ class BrowserDiary(unittest.TestCase):
                     }""")
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-file-drop-active'))
                     page.evaluate("""()=>document.querySelector('#teacherReaderPage').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:readerDropFixture}))""")
-                    expect(page.locator('#readerTitle')).to_have_text('Dropped.pdf')
                     expect(page.locator('#teacherReaderPage')).not_to_have_class(re.compile('reader-file-drop-active'))
+                    expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
+                    page.evaluate("teacherReader.importFile(readerDropFixture.files[0]||new File(['%PDF-synthetic'],'Dropped.pdf',{type:'application/pdf'}))")
+                    expect(page.locator('#readerTitle')).to_have_text('Dropped.pdf')
                     expect(upload_button).to_be_enabled()
                     if width<=760:
                         expand=page.locator('#readerMobileExpand')
@@ -3102,6 +3104,26 @@ class BrowserDiary(unittest.TestCase):
                     set_tools(True)
                     page.get_by_role('button',name='다시 실행',exact=True).click()
                     expect(typed_marker).to_be_visible()
+                    if width>760:
+                        # Drawing a box with the mouse sets the typewriter width.
+                        set_tools(True)
+                        page.get_by_role('button',name='Typewriter').click()
+                        sheet=overlay.bounding_box();x,y=sheet['x']+sheet['width']*.1,sheet['y']+sheet['height']*.5
+                        page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+sheet['width']*.7,y+60,steps=5)
+                        expect(page.locator('.reader-type-draft')).to_be_visible()
+                        page.mouse.up()
+                        expect(page.locator('.reader-type-draft')).to_have_count(0)
+                        expect(editor).to_have_count(1)
+                        self.assertAlmostEqual(editor.bounding_box()['width']/sheet['width'],.7,delta=.01)
+                        self.assertAlmostEqual(editor.bounding_box()['x'],x,delta=3)
+                        editor.get_by_role('textbox',name='PDF에 직접 글자 입력').fill('Wide box')
+                        editor.get_by_role('button',name='저장',exact=True).click()
+                        wide_marker=page.get_by_role('button',name='입력한 글자: Wide box')
+                        expect(wide_marker).to_be_visible()
+                        self.assertAlmostEqual(wide_marker.bounding_box()['width']/sheet['width'],.7,delta=.01)
+                        wide_marker.click()
+                        editor.get_by_role('button',name='삭제',exact=True).click()
+                        expect(wide_marker).to_have_count(0)
                     set_tools(False)
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,3);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     before_count=page.evaluate('heard.length')
@@ -9653,6 +9675,56 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(seen['feet'],(key,width))
                     for foot in seen['feet']:self.assertTrue(8<foot<seen['bench']-6,(key,width,seen))
                 page.close()
+
+    def test_member_connects_the_app_from_the_profile(self):
+        import os
+        import time
+        preview=os.environ.get('GARDEN_FEED_PREVIEW')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            self.enterContext(patch.object(studio.settings,'FAVBREAD_APP_LINK',True))
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,nickname,nickname_key) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                          ('linker','Kim Mina','linker@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION,'minabread','minabread'))
+            client=studio.app.test_client()
+            with client.session_transaction() as sess:sess.update(student_id='linker',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            page=browser.new_page(service_workers='block',viewport=dict(width=390,height=844));errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            page.goto(origin+'/?page=profile&tab=personal',wait_until='domcontentloaded')
+            card=page.locator('#appSettings');expect(card).to_be_visible(timeout=15000);expect(page.locator('#appConsent')).to_be_hidden()
+            # The app opened the site: one press agrees, and the way back carries a code only that app can use.
+            import hashlib
+            secret='v'*43;challenge=hashlib.sha256(secret.encode()).hexdigest()
+            page.goto(origin+'/?page=profile&app='+challenge,wait_until='domcontentloaded')
+            ask=page.locator('#appConsent');expect(ask).to_be_visible(timeout=15000);expect(page.locator('#passHistoryCard')).to_be_hidden();expect(page.locator('#profileMainMenu')).to_be_hidden();self.assertNotIn(challenge,page.url)
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                page.set_viewport_size(dict(width=width,height=height));self.assertTrue(ask.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
+                if preview:page.screenshot(path=f'{preview}/ask-{width}.png')
+            ask.get_by_role('button',name='연동하기').click()
+            back=ask.get_by_role('link',name='앱으로 돌아가기');expect(back).to_have_attribute('href',re.compile('^favbread://link'))
+            if preview:page.set_viewport_size(dict(width=390,height=844));page.screenshot(path=preview+'/asked.png')
+            code=back.get_attribute('href').split('code=')[1]
+            made=studio.app.test_client().post('/api/app/v1/connect',json=dict(code=code,verifier=secret,device='Galaxy S26'),headers={'X-Booking-Request':'1'})
+            self.assertEqual(made.status_code,200)
+            ask.get_by_role('button',name='닫기').click();expect(ask).to_be_hidden();expect(page.locator('#profileMainMenu')).to_be_visible()
+            page.goto(origin+'/?page=profile&tab=personal',wait_until='domcontentloaded');expect(card).to_contain_text('Galaxy S26',timeout=15000);expect(ask).to_be_hidden()
+            card.get_by_role('button',name='Galaxy S26 연결 끊기').click();expect(card.locator('#appDevices button')).to_have_count(0)
+            card.get_by_role('button',name='연결 코드 만들기').click()
+            code=card.locator('#appCode strong');expect(code).to_have_text(re.compile(r'^[2-9A-Z]{4}-[2-9A-Z]{4}$'))
+            made=studio.app.test_client().post('/api/app/v1/connect',json=dict(code=code.inner_text(),device='Galaxy S26'),headers={'X-Booking-Request':'1'})
+            self.assertEqual(made.json['member']['name'],'minabread')
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(card.locator('#appDevices')).to_contain_text('Galaxy S26')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                page.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(card.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
+                for item in card.locator('button:visible').all():self.assertGreaterEqual(item.bounding_box()['height'],43.5)
+                if preview:card.scroll_into_view_if_needed();card.screenshot(path=f'{preview}/app-{width}.png')
+            card.get_by_role('button',name='Galaxy S26 연결 끊기').click()
+            expect(card).to_contain_text('Galaxy S26 연결을 끊었어요.');expect(card.locator('#appDevices button')).to_have_count(0)
+            self.assertEqual(studio.app.test_client().get('/api/app/v1/me',headers={'Authorization':'Bearer '+made.json['key']}).status_code,401)
+            self.assertEqual(errors,[])
 
     def test_garden_feed_is_open_and_each_member_chooses_who_sees_it(self):
         import os

@@ -12,6 +12,7 @@
 - Use the Flask server for local preview; opening the template directly with file:// is no longer supported. Restart the local server after source changes.
 - This is source modularization, not a migration to independent browser modules or smaller network payloads.
 
+- `attachment-field.js`: the one file list for teacher document fields. Use `attachmentField(input)` with `set(saved)`, `await collect()` and `snapshot()`; read files with `attachmentList`. The server side is `studio_attachment_files.py`: the first file stays inline in `attachment`, further files are `more` entries stored in `attachment_files`.
 - `accounting.js`: existing financial UI and student transaction controls; `teacher-calendar-records.js`: teacher calendar refresh and block controls. These were separated from SMS/authentication source without changing the composed script.
 
 ## Backend
@@ -92,6 +93,7 @@ The existing shared speech engine, profile voice defaults and draggable mini-doc
 - `daily-question.js` and `studio_daily_question.py` own 오늘의 질문 on My Learning. Thirty questions in `frontend/shared/daily-questions.json` rotate by date; `daily_questions` keeps a day once it is edited or answered. Others' answers open after one's own. A written line goes to the teacher only unless its writer opens it. The weekly goal is last week's total (at least 5) unless the teacher sets one, and meeting it brings butterflies to those who took part. No ranking, streak or list of absentees.
 - An answer waters the member's own garden once, stored as the visitor `~question`.
 - `studio_garden_writing.py` ties a Greenhouse to the journal behind it (owner decision, December 26, 2026: people skip boards of text; the garden makes them curious about the writing). A feed card shows one sentence up to its verb, then `…`; a tap opens the entry in place. The writer can pick the sentence (`garden_lines`). Only a journal the viewer may read is used, and visitors without an account get neither line nor matched sky. `writing` (내 글 따라) is the sky until a member chooses another. It matches scenes in the words, never feelings, so nobody is labelled. Flowers stay what the member grew.
+- `app-devices.js` and `studio_app_devices.py` connect the separate Favbread app (owner decision, December 26, 2026: the website is for studying, the app is for social life, and the two are linked). The app opens `?page=profile&app=<hash>`, the member presses 연동하기 once, and the code goes back to `favbread://link`; it works only with the secret behind that hash. A code to type stays for another device. No password enters the app. Each device gets its own key, stored hashed. A key opens only `/api/app/v1/…` and never becomes a website session. A new password or email, 연결 끊기, 180 idle days or leaving the studio ends it. Hidden until `FAVBREAD_APP_LINK=1`; before that, add the app to the privacy policy.
 - A visit is the member's page: Greenhouse, shared journals and shared notebooks. `together` counts days two members watered each other; it never resets.
 - `community_reports` replaces `garden_reports`, whose kinds were fixed. Open reports move once at start.
 

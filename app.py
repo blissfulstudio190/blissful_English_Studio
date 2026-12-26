@@ -13,6 +13,7 @@ import studio_accounting as accounting
 import studio_instructor_routes as instructor_routes
 import studio_admin_session as admin_session
 import studio_ai_dictionary as ai_dictionary
+import studio_app_devices as app_devices
 import studio_analytics as analytics
 import studio_bank_orders as bank_orders
 import studio_bank_reconciliation as bank_reconciliation
@@ -186,6 +187,7 @@ member_phone.register_routes(app)
 member_names.register_routes(app)
 member_signup.register_routes(app)
 member_sessions.register_routes(app)
+app_devices.register_routes(app)
 social_auth.register_routes(app, member_sessions.sign_in)
 member_profile.register_routes(app)
 booking_history.register_routes(app)
@@ -236,6 +238,8 @@ material_previews.register_routes(app)
 materials.register_routes(app)
 import studio_attachment_sources
 studio_attachment_sources.register_routes(app)
+import studio_attachment_files
+studio_attachment_files.register_routes(app)
 import studio_teacher_material_library
 studio_teacher_material_library.register_routes(app)
 shared_recordings.register_routes(app)

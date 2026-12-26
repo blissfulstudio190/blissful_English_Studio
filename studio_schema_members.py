@@ -1,6 +1,7 @@
 """Member, booking base tables and legacy preference migrations."""
 import time
 
+from studio_app_devices import device_schema
 from studio_documents import reader_library_init, reader_library_prune
 from studio_nicknames import nickname_column
 from studio_notification_state import NOTIFICATION_KINDS
@@ -114,6 +115,7 @@ def member_tokens(c):
         subject TEXT, email TEXT, verified INTEGER NOT NULL DEFAULT 0,
         code_hash TEXT, sent REAL, attempts INTEGER NOT NULL DEFAULT 0)""")
     c.execute('CREATE INDEX IF NOT EXISTS social_expiry ON student_social_flows(expires)')
+    device_schema(c)
     signup_cols={r['name'] for r in c.execute('PRAGMA table_info(signup_tokens)')}
     if 'code_digest' not in signup_cols: c.execute('ALTER TABLE signup_tokens ADD COLUMN code_digest TEXT')
     if 'code_attempts' not in signup_cols: c.execute('ALTER TABLE signup_tokens ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0')
