@@ -13,7 +13,9 @@
  /* A neighbour's watering button keeps its words; in the student's own garden it is only a drop. */
  .neighbor-surface button.primary.garden-water-button{background:#14284b;border-color:#8fd0f7;color:#a5dcff}
  .neighbor-surface button.primary.garden-water-button:hover:enabled{background:#1f3b69}
- #learningGarden .friend-strip{min-height:44px;align-items:flex-end}
+ /* The row shares the bench with the pot and the arrow, so only its own buttons take a tap. */
+ #learningGarden .friend-strip{min-height:44px;align-items:flex-end;pointer-events:none}
+ #learningGarden .friend-strip>*{pointer-events:auto}
  #learningGarden .friend-strip .garden-explore{position:relative;min-height:44px;padding:4px 14px;border:0;border-radius:10px;background:rgb(255 255 252/.82);font-size:16px}
  #learningGarden .friend-strip>.garden-explore:not(.garden-explore~.garden-explore){margin-left:auto}
  /* These lines lie over a painting, so they carry their own paper. */
@@ -23,18 +25,54 @@
  #learningGarden .garden-menu>summary::-webkit-details-marker{display:none}
  .garden-menu-items:not(.studio-dropdown-panel){display:none}
  #learningGarden .garden-menu-items.studio-dropdown-panel>button{display:flex;align-items:center;width:100%;min-height:44px;margin:0;padding:8px 14px;border:0;background:transparent;color:#294b41;font-weight:400;font-size:16px;white-space:nowrap;box-shadow:none}
+ /* Three plain lines, so their words start at one edge. */
+ #learningGarden .garden-menu-items.studio-dropdown-panel>button::before{display:none}
  #learningGarden .garden-menu-items>button:hover{background:#eaf2eb}
  /* Every background is in view under the garden. */
- #gardenDecorate{grid-column:1/-1;box-sizing:border-box;padding:12px;border:1px solid #dae3d5;border-radius:16px;background:#fffef9}
- #gardenDecorate[hidden]{display:none}
- .garden-decorate-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
- #gardenDecorateClose{flex:none;margin:0;min-height:44px}
- #gardenDecorateNow{margin:0;font-size:16px;color:#344f42}
+ /* What the card's menu opens: choices and settings, in place under the card. */
+ .garden-panel{position:relative;grid-column:1/-1;box-sizing:border-box;min-width:0;padding:8px 10px 10px;border:1px solid #dae3d5;border-radius:16px;background:#fffef9}
+ .garden-panel[hidden]{display:none}
+ .garden-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .garden-panel-head>.secondary{flex:none;margin:0;min-height:44px}
+ .garden-panel h4{margin:0;font-size:16px;line-height:1.3;color:#344f42}
+ .garden-panel>h4,.garden-panel-pair>div+div>h4{margin:10px 0 6px}
+ .garden-panel-pair>div:first-child>h4{display:flex;align-items:center;min-height:40px;padding-right:90px}
+ #gardenDecorateClose{position:absolute;right:10px;top:6px;margin:0;min-height:44px}
+ .garden-panel-pair>div:first-child .garden-choice-row{margin-top:4px}
+ @media(min-width:1040px){
+  .garden-panel-pair{display:grid;grid-template-columns:8fr 5fr;gap:18px}
+  .garden-panel-pair>div+div>h4{display:flex;align-items:center;min-height:40px;margin:0 0 4px}
+ }
+ .garden-panel p{margin:0;font-size:14px;line-height:1.45;color:#40574a;word-break:keep-all}
  .garden-choice-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px}
- button.garden-choice.garden-choice{position:relative;width:100%;min-width:0;min-height:44px;aspect-ratio:3/2;margin:0;padding:0;border:1px solid #c9d3c8;border-radius:10px;background-color:#e2ecf0;background-repeat:no-repeat;background-position-y:0;box-shadow:none}
- .garden-choice[aria-pressed=true]{outline:3px solid #315f50;outline-offset:1px}
- .garden-choice[aria-pressed=true]::after{content:"";position:absolute;right:4px;bottom:4px;width:20px;height:20px;border-radius:50%;background:#315f50 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4L18 8'/%3E%3C/svg%3E") center/16px no-repeat}
+ .garden-choice-row>p{grid-column:3/-1;align-self:center;padding-left:4px}
+ .garden-panel .garden-choice-row small{display:block;font-size:13px!important;color:#5d6b63}
+ .garden-choice-row small a{color:inherit}
+ @media(max-width:359px){.garden-choice-row>p{grid-column:1/-1;padding:0}}
+ button.garden-choice.garden-choice,button.garden-choice.garden-choice:is(:hover,:active,[aria-pressed]){position:relative;display:flex;flex-direction:column;gap:2px;width:100%;min-width:0;min-height:44px;margin:0;padding:0 0 1px;border:0;border-radius:10px;background:none;box-shadow:none;color:#344f42;font-size:14px;font-weight:400;line-height:1.3}
+ .garden-choice-picture{display:block;width:100%;aspect-ratio:3/2;border-radius:9px;background-color:#e2ecf0;background-repeat:no-repeat;box-shadow:inset 0 0 0 1px rgb(60 80 66/.16)}
+ .garden-choice-pot .garden-choice-picture{aspect-ratio:4/3;background-color:#eef0e6;background-position-y:31%}
+ .garden-choice-name{display:block;width:100%;text-align:center;white-space:nowrap}
+ .garden-choice[aria-pressed=true] .garden-choice-picture{outline:2.5px solid #315f50;outline-offset:1px}
+ .garden-choice[aria-pressed=true]::after{content:"";position:absolute;right:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#315f50 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4L18 8'/%3E%3C/svg%3E") center/13px no-repeat}
  .garden-choice:focus-visible{outline:3px solid #71559a;outline-offset:2px}
+ /* The real card stays in view while the choices scroll under it, where the screen is tall enough. */
+ @media(max-width:1039.98px) and (min-height:700px){
+  #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden.garden-decorating{position:sticky;top:var(--garden-pin,0px);z-index:2}
+  /* Only the scene itself is needed for choosing; the notes and seeds come back with 닫기. */
+  #learningGarden.garden-decorating :is(#gardenSeeds,#gardenMasterMessage,#gardenToggle){display:none!important}
+  /* The row keeps its height, because the pot stands on it. */
+  #learningGarden.garden-decorating .friend-strip{visibility:hidden}
+ }
+ #gardenSearchable{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;margin:0;padding:0;border:0;background:none;box-shadow:none;color:#253e35;font-size:16px;font-weight:400;line-height:1.3;text-align:left}
+ #gardenSearchable>i{flex:none;position:relative;width:44px;height:26px;border-radius:13px;background:#8b958e;transition:background .15s}
+ #gardenSearchable>i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+ #gardenSearchable[aria-checked=true]>i{background:#315f50}
+ #gardenSearchable[aria-checked=true]>i::after{transform:translateX(18px)}
+ #gardenSearchable:focus-visible{outline:3px solid #71559a;outline-offset:2px}
+ #gardenSettingsStatus:empty{display:none}
+ #gardenSettingsStatus .copy-field{box-sizing:border-box;width:100%;min-height:44px;margin-top:8px;font-size:16px}
+ @media(prefers-reduced-motion:reduce){#gardenSearchable>i,#gardenSearchable>i::after{transition:none}}
  /* Beside the menu: no box, a small outline, and 44px for a finger. Deep blue on light skies, sky blue on dark ones. */
  #learningGarden .garden-heading button.garden-water-icon.garden-water-icon{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;width:auto;min-width:44px!important;min-height:44px!important;margin:0;padding:2px!important;background:transparent;border:0;border-radius:8px;box-shadow:none;color:#1e5f9b}
  #learningGarden:is([data-sky="night"],[data-sky="rain"],[data-sky="cloudy"][data-painting="3"]) .garden-heading button.garden-water-icon.garden-water-icon{color:#a5dcff}
@@ -62,10 +100,6 @@
  .neighbor-surface .person strong{flex-basis:52px}
  .neighbor-surface section>strong{display:block;margin-top:14px}
  .neighbor-surface .person button{min-width:var(--studio-ui-control)}
- @media(max-width:400px){
-  .neighbor-surface .friend-sharing>button{padding-inline:var(--studio-action-padding-compact)}
-  .neighbor-surface .friend-sharing>button[data-action-icon]::before{display:none}
- }
  @media(max-width:359px){
   dialog.friend-sheet{padding:12px}
   .neighbor-surface .person button{padding-inline:var(--studio-action-padding-compact)}
@@ -193,8 +227,8 @@
  .garden-post-head>strong{flex:1;min-width:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
  .neighbor-surface .garden-post-head>button[data-studio-more]{flex:none;width:var(--studio-ui-control);display:inline-flex;align-items:center;justify-content:center;padding:0;border-color:transparent;background:none}
  /* The student greenhouse in small: the same glasshouse, bench and places as the phone card. */
- .garden-scene{position:relative;aspect-ratio:13/10;overflow:hidden;background:url(/static/garden/greenhouse-wide.webp?v=3) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #dfe9ea}
- .garden-scene[data-sky=night]{background:linear-gradient(rgb(62 40 52/.2),rgb(62 40 52/.2)),url(/static/garden/greenhouse-wide.webp?v=3) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #1f3868}
+ .garden-scene{position:relative;aspect-ratio:13/10;overflow:hidden;background:url(/static/garden/greenhouse-wide.webp?v=5) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #dfe9ea}
+ .garden-scene[data-sky=night]{background:linear-gradient(rgb(62 40 52/.2),rgb(62 40 52/.2)),url(/static/garden/greenhouse-wide.webp?v=5) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #1f3868}
  .garden-scene-lamp{position:absolute;right:4%;top:-30%;width:15%;aspect-ratio:240/840;background:url(/static/garden/greenhouse-lamp.webp?v=1) center/100% 100% no-repeat}
  .garden-scene-pot{position:absolute;left:var(--x);bottom:9%;width:27%;transform:translateX(-50%)}
  .garden-scene-pot>svg{display:block;width:100%;height:auto;overflow:visible}
@@ -208,7 +242,7 @@
  .neighbor-surface .garden-post-water{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--studio-ui-control);padding:0;border-color:transparent;background:none;color:#1e5f9b}
  .neighbor-surface .garden-post-water>span[data-action-icon]::before{width:28px;height:28px;margin:0}
  .neighbor-surface .garden-post-water:disabled{opacity:1}
- .garden-post-water:disabled [data-action-icon="water-drop"]{--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.8C10.2 7.76 6.7 11.34 6.7 16.7a5.3 5.3 0 0 0 10.6 0C17.3 11.34 13.8 7.76 12 1.8z'/%3E%3C/svg%3E")}
+ :is(.garden-post-water:disabled [data-action-icon="water-drop"],.water-drop-filled[data-action-icon]){--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.8C10.2 7.76 6.7 11.34 6.7 16.7a5.3 5.3 0 0 0 10.6 0C17.3 11.34 13.8 7.76 12 1.8z'/%3E%3C/svg%3E")}
  .neighbor-surface .garden-journal-link{margin-left:auto;padding:4px 8px;border-color:transparent;background:none;color:#315f50;font-size:15px;white-space:nowrap}
  .garden-journal-link::after{content:"›";margin-inline-start:4px}
  .neighbor-surface .garden-visit .garden-journal-link{display:block;margin:4px auto 0}
@@ -238,7 +272,8 @@
  .neighbor-surface .garden-post-send>span[data-action-icon]::before{width:24px;height:24px;margin:0}
  .garden-scene{touch-action:manipulation}
  .garden-post-head>.garden-post-friend{flex:none;padding-inline:8px}
- .neighbor-surface button.garden-received{min-height:44px;padding:4px 12px;border-color:transparent;background:none;color:#1e5f9b;font-size:15px;text-decoration:underline;text-underline-offset:4px}
+ .neighbor-surface .water-drop-filled[data-action-icon]::before{width:20px;height:20px;margin:0 3px 0 0;vertical-align:-4px;color:#1e5f9b}
+ .neighbor-surface button.garden-received{min-height:44px;padding:4px 12px;border-color:transparent;background:none;color:#1e5f9b;font-size:15px}
  .neighbor-surface .person>small{flex:none;margin:0}
  .emoji-row{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin-top:8px}
  .neighbor-surface .emoji-row button{flex:1 0 36px;min-width:36px;min-height:44px;padding:0;border-color:transparent;background:none;font-size:22px;line-height:1}
