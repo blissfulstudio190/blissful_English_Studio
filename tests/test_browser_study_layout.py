@@ -7427,6 +7427,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual({(round(e[5]), round(e[4])) for e in row if e[0] != 'slider'}, {(44, 44)}, row)
                 page.set_viewport_size(dict(width=413, height=800))
                 # The words start on the toolbar's own edge, without a second frame around them.
+                # In the feed they stand on the entry's own paper.
                 self.assertEqual(page.locator(selector).evaluate("""dock => {
                     const text = [...dock.closest('main').querySelectorAll('.material-reading-text,.lesson-note-main,.journal-shared-text')]
                         .find(e => e.offsetWidth), box = text.getBoundingClientRect(), edge = dock.getBoundingClientRect(), css = getComputedStyle(text);
@@ -8653,7 +8654,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('.diary-writing-heading .journal-switch>button', 3)
             page.evaluate(OPEN_SHARED_JOURNAL)
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
-            # One opened entry leaves only its sound here. The way back is in the menu beside the feed.
+            # An entry opened by itself keeps only the sound here. The way back is in the menu.
             expect(page.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
             check('#sevenBeatitudesFilters>:not([hidden],.journal-modes)', 1)
             # Reproduce the wider fallback glyphs on Linux and keep the volume
