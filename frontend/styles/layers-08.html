@@ -199,7 +199,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passPurchaseCard .pass-purchase-action .summary{grid-column:1;grid-row:1;margin:0;padding:0;border:0;gap:6px;align-items:center;min-width:0}
 #passPurchaseCard .pass-purchase-action .total{font-size:clamp(17px,2vw,22px);white-space:nowrap}
 #passPurchaseCard #bundleValidity{grid-column:1;grid-row:2;margin:0;font-size:13px;line-height:1.5}
-#passPurchaseCard #buyBundle{grid-column:2;grid-row:1/span 2;width:100%;min-height:var(--studio-ui-control);margin:0;padding:8px;line-height:1.3;white-space:normal}
+#passPurchaseCard #buyBundle{grid-column:2;grid-row:1/span 2;width:100%;min-height:52px;margin:0;padding:8px;font-size:18px;line-height:1.3;white-space:normal}
 #passPurchaseCard #passError:empty{display:none}
 #passPurchaseCard #paymentUnavailable:not(.hidden),#passPurchaseCard #passError:not(:empty){margin:6px 0 0}
 #passPurchaseCard :is(#resumeBankOrder,#buyBankTestPass):not([hidden]){max-width:100%;min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);margin:var(--studio-control-gap) 0 0;white-space:normal}
@@ -207,7 +207,6 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 @media(max-width:780px){
  #passPurchaseCard .bundle-option{padding:8px}
  #passPurchaseCard .pass-purchase-action .total{font-size:16px}
- #passPurchaseCard #buyBundle{font-size:13px}
  #passPurchaseCard .pass-cancellation-rows>div{grid-template-columns:minmax(0,1fr);gap:1px}
 }
 @media(max-width:360px){
@@ -276,6 +275,7 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 #profile:not([data-active-pane=personal]) .withdrawal-card,
 #profile:not([data-active-pane=voice]) #profileSpeechSettings,
 #profile:not([data-active-pane=messages]) #profileDirectPanel,
+#profile:not([data-active-pane=follow]) #profileFollows,
 #profile[data-active-pane]:not([data-active-pane=history]):not([data-active-pane=certificates]) .profile-history-notifications,
 #profile:not([data-active-pane=certificates]) #profileCertificates,
 #profile[data-active-pane]:not([data-active-pane=history]) #profileHistorySlot,
@@ -610,8 +610,8 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 #student .booking-summary .summary{padding:3px 0}
 #student .booking-summary .rule{margin:3px 0}
 #student #bookingForm{margin-top:3px}
-#student #bookingForm>label{margin:3px 0;gap:3px;font-size:12px}
-#student #bookingForm select,#student #bookingForm input:not([type=checkbox]){min-height:32px;padding:4px 8px;font-size:12px}
+#student #bookingForm>label{margin:6px 0;gap:4px;font-size:var(--studio-ui-control-font)}
+#student #bookingForm select,#student #bookingForm input:not([type=checkbox]){min-height:var(--studio-ui-control);padding:6px 8px;font-size:var(--studio-ui-control-font)}
 #student .weekly-booking{margin-top:4px;padding:5px 8px}
 #student #bookingBalance:empty,#student #error:empty,#student #weeklyIssues:empty,#student #weeklyLimitHint:empty{display:none}
 #student .booking-summary .pass-link-row:has(#bookingBalance:empty){display:none}

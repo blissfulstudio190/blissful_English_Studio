@@ -6,13 +6,13 @@
  }
  /* Like a social profile: a round photo beside the nickname, then the name. */
  #profile .profile-identity{
-  --studio-ui-focus:var(--studio-nav-accent);
   --profile-photo:122px;
   display:grid;grid-template-columns:var(--profile-photo) repeat(2,minmax(0,1fr));align-items:end;
   gap:8px 10px;min-width:0;position:relative;z-index:3
  }
  #profile .profile-identity>label{margin:0}
  #profile .profile-identity>.profile-public-actions{grid-column:2/-1}
+ #profile :is(#profilePhotoEdit,#profilePhotoEditor){--studio-ui-focus:var(--studio-nav-accent)}
  #profile #profilePhotoEdit {
   grid-column:1;grid-row:1/span 2;align-self:center;aspect-ratio:1;
   position:relative;display:block;width:100%;height:auto;min-height:var(--studio-ui-control);

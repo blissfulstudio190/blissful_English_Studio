@@ -837,7 +837,6 @@
  /* Garden matches the left column. Its plant takes the spare height, and My Progress opens over the cards below without changing either column. */
  #studentProgress .journey-top-grid>#learningGarden{grid-column:2;grid-row:1/span 2;display:flex;flex-direction:column}
  #studentProgress .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
- #studentProgress #learningGarden #gardenArt{width:min(56%,176px)}
  #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>:is(.progress-next,.learning-study-grid){grid-column:1/-1}
  /* Phones open the collection under its garden; two columns keep it below both. */
  #studentProgress .journey-top-grid>:is(#gardenDecorate,#gardenCollection){grid-column:1/-1;order:1}
@@ -5384,10 +5383,10 @@ details.studio-feature-description[hidden]{display:none!important}
 .studio-heading-caption:has(>details.studio-feature-description)>:first-child,.studio-heading-caption>:only-child{max-width:100%}
 .studio-heading-caption>details.studio-feature-description{flex:0 0 auto;min-width:0;margin:0}
 @media screen and (max-width:480px){
- /* In a phone dialog a sentence beside the title becomes a thin column, so it takes the row below. */
- dialog .studio-heading-caption:has(>:nth-child(2):not(:empty,[hidden],.hidden,.studio-feature-description)){flex-wrap:wrap;row-gap:2px}
- :is(dialog,#manualReceiptDialog) .studio-heading-caption:has(>:nth-child(2))>:first-child{max-width:100%!important}
- dialog .studio-heading-caption>:nth-child(2):not(.studio-feature-description){flex-basis:min(100%,16em)}
+ /* In a phone dialog or in Accounting a sentence beside the title becomes a thin column, so it takes the row below. */
+ :is(dialog,#accountingPage) .studio-heading-caption:has(>:nth-child(2):not(:empty,[hidden],.hidden,.studio-feature-description)){flex-wrap:wrap;row-gap:2px}
+ :is(dialog,#manualReceiptDialog,#accountingPage) .studio-heading-caption:has(>:nth-child(2))>:first-child{max-width:100%!important}
+ :is(dialog,#accountingPage) .studio-heading-caption>:nth-child(2):not(.studio-feature-description){flex-basis:min(100%,16em)}
 }
 .studio-heading-caption>details.studio-feature-description[open]{flex:1 0 100%;max-width:100%}
 </style>

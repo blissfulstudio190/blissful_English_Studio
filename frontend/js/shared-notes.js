@@ -2,7 +2,7 @@
 window.studioNoteBoards=(()=>{
  'use strict';
  const kinds={mistake:'오답노트',vocab:'단어장'};
- const scopes={private:'나만 보기',friends:'이웃만',members:'회원 전체',public:'전체 공개 (비회원 포함)'};
+ const scopes={private:'나만 보기',friends:'팔로워만',members:'회원 전체',public:'전체 공개 (비회원 포함)'};
  const host=document.getElementById('sharedNotesBoard'),nav=document.getElementById('sharedNotesNav');
  const rpc=(action,data={})=>studioJsonRequest('shared-notes',{action,...data},undefined,{noStore:true});
  const open=()=>!local&&!config.review;

@@ -516,8 +516,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for width, height in ((320, 740), (390, 844), (844, 390), (1280, 900)):
                     page.set_viewport_size({'width': width, 'height': height})
                     for selector in selectors:
-                        if selector == '#guestIntro h2' and width <= 480:
-                            # Beside the picture there is room for the whole title, so its caption goes below.
+                        if selector in ('#guestIntro h2', '.acct-ledger-section h3') and width <= 480:
+                            # On a phone these captions would be a thin column beside the title, so they go below it.
                             self.assertTrue(page.locator(selector).evaluate("""heading=>{
                                 const caption=heading.nextElementSibling, text=document.createRange();text.selectNodeContents(heading);
                                 const lines=new Set([...text.getClientRects()].map(r=>Math.round(r.top))).size;
@@ -3630,19 +3630,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 accent='rgb(82, 108, 90)'
                 expect(page.locator('#profilePhotoEdit')).to_be_hidden()
                 buttons=menu.locator('button:visible')
-                order=['personal','history','certificates','reservations','messages','settings']
+                order=['personal','history','certificates','reservations','messages','follow','settings']
                 for width,height in ((1920,900),(820,900),(740,900),(390,844),(320,640),(844,390),(1280,900)):
                     with self.subTest(width=width,height=height):
                         page.set_viewport_size({'width':width,'height':height})
                         # Every destination stays visible on phones instead of behind a menu.
-                        expect(buttons).to_have_count(6)
+                        expect(buttons).to_have_count(7)
                         self.assertEqual(buttons.evaluate_all('es=>es.map(e=>e.dataset.profilePane)'),order)
-                        self.assertEqual(buttons.all_inner_texts(),['프로필','구매내역','수강내역','예약','메시지','설정'])
+                        self.assertEqual(buttons.all_inner_texts(),['프로필','구매내역','수강내역','예약','메시지','팔로우','설정'])
                         nav=menu.bounding_box()
                         page_box=page.locator('#profile .profile-top-menu').bounding_box()
                         self.assertAlmostEqual(nav['width'],page_box['width'],delta=1)
                         boxes=[b.bounding_box() for b in buttons.all()]
-                        rows=[boxes[:3],boxes[3:]] if width<=740 else [boxes]
+                        rows=[boxes[:4],boxes[4:]] if width<=740 else [boxes]
                         for row in rows:
                             self.assertAlmostEqual(row[0]['x'],nav['x'],delta=1)
                             self.assertAlmostEqual(row[-1]['x']+row[-1]['width'],nav['x']+nav['width'],delta=1)
@@ -5034,7 +5034,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 show('profile')
                 page.evaluate("selectProfilePane('history',false)")
                 menu_buttons=page.locator('#profileMainMenu button[data-profile-pane]:visible')
-                expect(menu_buttons).to_have_count(6)
+                expect(menu_buttons).to_have_count(7)
                 expect(page.locator('#profileMainMenu > button[aria-pressed="true"]')).to_have_css('box-shadow', 'none')
                 menu_rows=menu_buttons.evaluate_all("es=>es.map(e=>Math.round(e.getBoundingClientRect().top))")
                 self.assertEqual(len(set(menu_rows)),1)
@@ -5290,18 +5290,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
-                page.set_content(styles+'<main class="wrap">'+(ROOT/'frontend/pages/neighbors.html').read_text().replace('class="hidden"','')+'</main>')
+                page.set_content(styles+'<main class="wrap">'+'<section id="profile" data-active-pane="follow"><section id="profileFollows" class="neighbor-surface"></section></section>'+'</main>')
                 page.add_script_tag(content=UI_CONTROLS+"""
-                  const student={},local=false,config={},currentStudioView='neighborsPage';
+                  const student={},local=false,config={},currentStudioView='profile';
                   function qaIdentity(){return 'student:example'}
                   function setStudioNotice(node,text=''){node.textContent=text}
                   async function studioJsonRequest(){return {code:'example',audience:'private',people:[
-                    {name:'Example Friend',code:'example-friend',state:'friends',visit:true,message:true}
+                    {name:'Example Friend',code:'example-friend',state:'following',follower:'following',visit:true,message:true}
                   ]}}
                 """+(ROOT/'frontend/js/friends.js').read_text())
-                page.evaluate('studioFriends.openPage()')
-                page.get_by_role('tab',name='내 이웃').click()
-                row = page.locator('#neighborsBoard .person')
+                page.evaluate('studioFriends.openPane()')
+                row = page.locator('#followPanel-followers .person')
                 more = row.get_by_role('button',name='Example Friend 관리')
                 expect(more).to_be_visible()
                 expect(more.locator('svg.studio-more-icon')).to_have_css('transform','matrix(0, 1, -1, 0, 0, 0)')
@@ -5309,7 +5308,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertAlmostEqual(more.bounding_box()['height'],44,delta=1)
                 more.click()
                 expect(more).to_have_count(0)
-                expect(row.get_by_role('button',name='이웃 해제')).to_be_visible()
+                expect(row.get_by_role('button',name='팔로워 삭제')).to_be_visible()
                 expect(row.get_by_role('button',name='차단',exact=True)).to_be_visible()
                 self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
             finally:
@@ -5397,7 +5396,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     # Every destination, Reader included, is visible without opening a menu.
                     expect(tabs.locator('button:visible')).to_have_count(6)
                     self.assertEqual(rows_of(tabs),[3,3] if phone else [6])
-                    self.assertEqual(rows_of(page.locator('#profileMainMenu')),[3,3] if phone else [6])
+                    self.assertEqual(rows_of(page.locator('#profileMainMenu')),[4,3] if phone else [7])
                     for nav in ('#profileMainMenu', '#myLessonTabs'):
                         selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
                         expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')

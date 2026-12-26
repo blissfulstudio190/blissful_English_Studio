@@ -50,6 +50,7 @@
  /* Each destination keeps one icon color on every screen. The sage button
     surface alone marks the current one, so labels stay in the shared ink. */
  #journeyTab,#profileMainMenu [data-profile-pane=personal]{--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
+  #profileMainMenu [data-profile-pane=follow]{--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
  #todayBlessingOpen,#profileMainMenu [data-profile-pane=messages]{--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
  #vocabTab,#profileMainMenu [data-profile-pane=history]{--menu-tint:var(--studio-tint-ivory);--menu-tint-ink:var(--studio-tint-ivory-ink)}
  #lessonNotesOpen,#profileMainMenu [data-profile-pane=certificates]{--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
@@ -71,5 +72,7 @@
   flex:1 1 calc((100% - 2*var(--student-tab-gap))/3 - .1px);flex-direction:column;gap:2px;
   min-width:min-content;max-width:100%;overflow-wrap:normal;padding:4px 0
  }
+ /* Seven destinations: four and three. */
+ #profile #profileMainMenu:has(>[data-profile-pane=follow]:not([hidden]))>button{flex-basis:calc((100% - 3*var(--student-tab-gap))/4 - .1px)}
 }
 </style>

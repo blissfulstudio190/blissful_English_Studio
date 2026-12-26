@@ -1,4 +1,4 @@
-"""Community routes: neighbors, member messages and audience-checked Greenhouses."""
+"""Community routes: follows, member messages and audience-checked Greenhouses."""
 import re
 
 from flask import request
@@ -7,7 +7,7 @@ import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
 from studio_friend_directory import SCOPES, directory, member_names, profile, search
 from studio_friend_messages import can_message, change, messages
-from studio_friend_rules import news_count, permitted, person_view, relation
+from studio_friend_rules import follow_schema, follow_state, news_count, permitted, person_view, standing
 from studio_garden_care import water_schema
 from studio_garden_comments import change_comment, comment_list, comment_schema
 from studio_garden_feed import feed, garden_visit, taggable, waterer_list
@@ -30,6 +30,7 @@ def schema(c):
         PRIMARY KEY(a,b))""")
     c.execute("""CREATE TABLE IF NOT EXISTS friend_messages(
         id INTEGER PRIMARY KEY, thread TEXT, sender TEXT, body TEXT, created REAL, seen INTEGER DEFAULT 0)""")
+    follow_schema(c)
     comment_schema(c)
     report_schema(c)
     c.execute('CREATE INDEX IF NOT EXISTS friend_history ON friend_messages(thread,id)')
@@ -67,7 +68,7 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','count','feed','search','discoverability','scope','author','visit','water','comments','comment','uncomment','tag','waterers','report','report_messages','reports','decide','request','accept','decline','cancel','remove','block','unblock','chat','send'):
+    if action not in ('list','count','feed','search','discoverability','scope','author','visit','water','comments','comment','uncomment','tag','waterers','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send'):
         return context.error('요청을 확인해 주세요.')
     teacher = context.auth()
     if not me and action not in ('visit','feed') and not (teacher and action in ('comments','uncomment','reports','decide')):
@@ -114,9 +115,7 @@ def handle(c, me, data, today):
     other = target['owner']
     if action in ('request','block'):
         profile(c,me)
-    pair = c.execute('SELECT * FROM friend_pairs WHERE a=? AND b=?',
-                     tuple(sorted((me,other)))).fetchone() if me else None
-    state = relation(pair,me)
+    pair, state = standing(c, me, other)
     if state == 'unavailable':
         return context.error('찾을 수 없어요.',404)
     if action in ('visit','water','comments','comment','uncomment','tag','report'):
@@ -128,14 +127,14 @@ def handle(c, me, data, today):
     if me == other:
         return context.error('내 Greenhouse예요.')
     if action == 'author':
-        return private_json(**person_view(target, me, state, member_names(c)))
+        return private_json(**person_view(target, me, state, member_names(c), follow_state(c, other, me)))
     if action == 'report_messages':
         return report_messages(c, me, other, pair, data)
     if action in ('chat','send'):
         if not can_message(c, me, target, pair, state):
-            return context.error('이웃에게만 메시지를 받는 회원이에요.',403)
-        return messages(c,me,other,pair,state,data)
-    return change(c,me,other,pair,state,action)
+            return context.error('팔로우한 회원의 메시지만 받는 회원이에요.',403)
+        return messages(c,me,other,pair,data)
+    return change(c,me,target,state,action)
 
 
 def register_routes(app):
