@@ -81,7 +81,7 @@ class WorkspaceNavigation(unittest.TestCase):
                 expect(group.get_by_text(label, exact=True)).to_be_visible()
                 self.assertEqual(group.locator('button').evaluate_all(
                     'buttons=>buttons.map(b=>b.dataset.navView)'), actions)
-            expect(nav('extras')).to_have_css('background-color', 'rgb(228, 237, 227)')
+            expect(nav('extras')).to_have_css('background-color', 'rgb(238, 232, 245)')
             expect(nav('content').locator('.teacher-task-count')).to_have_text('1')
             expect(nav('teacherNotesPage').locator('.teacher-task-count')).to_have_text('2')
             expect(nav('teacherMessagesPage').locator('.teacher-task-count')).to_have_text('5')

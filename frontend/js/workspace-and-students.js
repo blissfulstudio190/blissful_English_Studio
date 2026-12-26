@@ -27,7 +27,13 @@ function loadTeacherLessonData(){
  return Promise.all([workspace(),loadTeacherBookings()]);
 }
 async function workspace(){if(!local)return api('studio/workspace',null,'GET',{headers:{'X-Studio-Attachments':'deferred'}});let items=extraRows().filter(r=>!['message','wait','note_question'].includes(r.kind)&&(admin?!['vocab','scrap','lesson_annotation'].includes(r.kind):r.owner===student?.id&&!['teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'].includes(r.kind)));return {items,students:admin?localStudents().map(s=>({id:s.id,name:s.name,email:s.email,phone:s.phone,created:s.created,birth_date:s.birth_date,username:s.username,nickname:s.nickname,english_first_name:s.english_first_name,english_last_name:s.english_last_name,english_middle_initial:s.english_middle_initial,public_id:localPublicId(s.id),avatar:s.avatar,enrollment_status:s.enrollment_status||'active'})):[],adjustments:items.filter(r=>r.kind==='adjust'),code:previewReferralCode(student?.id)}}
-function attachButton(a,area='other'){return button('Download '+a.name,'secondary',async e=>{
+// One download button per file.
+function attachButton(attachment,area='other',reference=null){
+ const buttons=attachmentList(attachment,reference).map(file=>downloadAttachmentButton(file,area));
+ if(buttons.length===1)return buttons[0];
+ const row=make('div','board-actions attachment-downloads');row.append(...buttons);return row;
+}
+function downloadAttachmentButton(a,area){return button('Download '+a.name,'secondary',async e=>{
  const control=e.currentTarget,identity=qaIdentity();control.disabled=true;
  let bytes;
  try{bytes=await attachmentBytes(a)}
@@ -37,7 +43,6 @@ function attachButton(a,area='other'){return button('Download '+a.name,'secondar
  downloadStudioBlob(new Blob([bytes],{type:'application/octet-stream'}),a.name);
  if(!local&&!admin&&!config.review)window.blissfulAnalytics?.download(a.name,area);
 })}
-async function readAttachment(input){let f=input?.files?.[0];if(!f)return null;if(f.size>STUDIO_UPLOAD_MAX||!(/\.(pdf|png|jpe?g|txt|docx|xlsx|pptx)$/i.test(f.name)))throw Error('Supported files only, up to 3 MB.');return {name:f.name,data:await new Promise((res,rej)=>{let r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(f)})}}
 function formData(f){return Object.fromEntries(new FormData(f).entries())}
 // A roster lookup is independent of the active page. Only the student directory
 // should rely on its selection; lesson editors have their own explicit owner.
@@ -114,13 +119,14 @@ function wireExtraForm(id,action,after){
     current=()=>isManagedStudent(x.owner,epoch)&&f.dataset.owner===x.owner&&
      (action!=='note'||f.elements.booking.value===x.booking);
    }
-   if(f.elements.attachment)x.attachment=await readAttachment(f.elements.attachment);
+   delete x.attachment;
+   const files=f.elements.attachment?attachmentField(f.elements.attachment):null;
+   if(files)Object.assign(x,await files.collect());
    if(!current())return;
    if(action==='note'){
     delete x.teacher_private;
     Object.assign(x,noteDraftSnapshot(f));
-    const existing=extraData.items.some(r=>r.kind==='note'&&r.owner===x.owner&&r.booking===x.booking&&r.attachment);
-    if(!StudioLessonNoteFields.hasContent(x)&&!existing&&x.booking&&'teacher_private' in x){
+    if(!StudioLessonNoteFields.hasContent(x)&&!files.count()&&!('attachment_files' in x)&&x.booking&&'teacher_private' in x){
      await savePrivateNoteOnly(f,x.owner,x.booking,x.teacher_private);
      if(!current())return;
      setStudioNotice(status);studioToast('Private note를 저장했어요');
@@ -128,17 +134,17 @@ function wireExtraForm(id,action,after){
      if(e.submitter?.value==='exit'&&current())await openAllStudentNotes(x.owner);
      return;
     }
-    if(!StudioLessonNoteFields.hasContent(x))throw Error('수업 내용, 교재 또는 숙제를 입력해 주세요.');
+    if(!StudioLessonNoteFields.hasContent(x)&&!files.count())throw Error('수업 내용, 교재 또는 숙제를 입력해 주세요.');
     await pauseNoteDraft(f);
     if(!current())return;
    }
    if(adjusting)setStudioNotice(status,'수강권 조정 결과를 확인하고 있습니다.');
-   await extraAction(x);
+   const saved=await extraAction(x);
    if(!current())return;
    if(action==='note'){
     forgetNoteDraft(f);
     if('teacher_private' in x)f.dataset.privateSaved=x.teacher_private;
-    f.elements.attachment.value='';
+    files.set(saved&&'attachment' in saved?saved.attachment:x.attachment);
     setLessonNoteEmailTarget(f,()=>({owner:x.owner,booking:x.booking}));
     setStudioNotice(status);studioToast('저장했어요');
     if(e.submitter?.value==='exit'){await openAllStudentNotes(x.owner);return}
@@ -296,7 +302,7 @@ function fillNoteEditor(){
  const f=$('#noteForm'),name=target.name,choice=$('#noteBooking'),date=choice.selectedOptions[0]?.textContent||'';
  const n=extraData.items.find(r=>r.kind==='note'&&r.owner===target.id&&r.booking===choice.value);
  f.dataset.owner=target.id;
- detachNoteDraft(f);f.elements.title.value=n?.title||defaultNoteTitle(name,date);setRichEditor(f,n?.text||'',n?.rich);fillLessonFields(f,n,extraData,target.id,choice.value,name,date,extraLessonBookings);$('#noteAttachmentStatus').textContent=n?.attachment?'Existing attachment: '+n.attachment.name+' (retained unless replaced)':'';setLessonNoteEmailTarget(f,()=>n?{owner:n.owner,booking:n.booking}:null);f.querySelector('[data-note-list]').onclick=()=>openAllStudentNotes(target.id);beginNoteDraft(f,target.id,choice.value);}
+ detachNoteDraft(f);f.elements.title.value=n?.title||defaultNoteTitle(name,date);setRichEditor(f,n?.text||'',n?.rich);fillLessonFields(f,n,extraData,target.id,choice.value,name,date,extraLessonBookings);attachmentField(f.elements.attachment).set(n?.attachment);setLessonNoteEmailTarget(f,()=>n?{owner:n.owner,booking:n.booking}:null);f.querySelector('[data-note-list]').onclick=()=>openAllStudentNotes(target.id);beginNoteDraft(f,target.id,choice.value);}
 // Note identifiers stay in the signed-in page. A cold link opens the list.
 // History keeps only a random key, so Back returns from the homework to its note.
 const studentNoteViews=new Set(['studentNotePage','studentHomeworkPage']),lessonVisits=new Map();
@@ -682,7 +688,7 @@ function configurePreviousHomework(f,n){
  sync();
  if(n&&!n.unwritten&&!hasLessonHomework(previous.value))previous.value=lateHomework(previousHomeworkSource(allNotesData,allNoteBookings,allNotesOwner,n.booking),n.created);
 }
-function editInlineNote(n=null){if(!admin||!allNotesOwner||!allNotesData)return;const f=$('#inlineNoteForm'),historical=!n||!!n.historical,r=n&&allNoteBookings.find(x=>x.id===n.booking);detachNoteDraft(f);inlineNoteTarget={n,owner:allNotesOwner,historical};f.reset();setLessonNoteEmailTarget(f,()=>inlineNoteTarget?.n&&!inlineNoteTarget.n.unwritten?{owner:inlineNoteTarget.owner,booking:inlineNoteTarget.n.booking}:null);$('#adminNotePreview').replaceChildren();$('#inlinePastFields').classList.toggle('hidden',!historical);f.elements.lesson_date.required=historical;f.elements.lesson_date.removeAttribute('max');f.elements.lesson_date.value=n?.lesson_date||r?.date||today();f.elements.lesson_start.value=n?.lesson_start||'';f.elements.title.value=n?.title||'';setRichEditor(f,n?.text||'',n?.rich);f.elements.hw_previous.value=n?.hw_previous||'';f.elements.hw_today.value=n?.hw_today||'';StudioLessonNoteFields.fillMaterials(f,n,allNotesData,allNotesOwner);enhanceTeacherNoteForm(f,n,allNotesData,allNotesOwner,n?.booking||"",allNoteBookings);configurePreviousHomework(f,n);$('#inlineNoteAttachment').textContent=n?.attachment?'Existing attachment: '+n.attachment.name:'';setStudioNotice($('#inlineNoteStatus'));f.classList.remove('hidden');showNoteStudentContext(f,allNotesData,allNotesOwner);resetNoteWritingLayout(true,!n);beginNoteDraft(f,allNotesOwner,n?.booking||'new-date-note');}
+function editInlineNote(n=null){if(!admin||!allNotesOwner||!allNotesData)return;const f=$('#inlineNoteForm'),historical=!n||!!n.historical,r=n&&allNoteBookings.find(x=>x.id===n.booking);detachNoteDraft(f);inlineNoteTarget={n,owner:allNotesOwner,historical};f.reset();setLessonNoteEmailTarget(f,()=>inlineNoteTarget?.n&&!inlineNoteTarget.n.unwritten?{owner:inlineNoteTarget.owner,booking:inlineNoteTarget.n.booking}:null);$('#adminNotePreview').replaceChildren();$('#inlinePastFields').classList.toggle('hidden',!historical);f.elements.lesson_date.required=historical;f.elements.lesson_date.removeAttribute('max');f.elements.lesson_date.value=n?.lesson_date||r?.date||today();f.elements.lesson_start.value=n?.lesson_start||'';f.elements.title.value=n?.title||'';setRichEditor(f,n?.text||'',n?.rich);f.elements.hw_previous.value=n?.hw_previous||'';f.elements.hw_today.value=n?.hw_today||'';StudioLessonNoteFields.fillMaterials(f,n,allNotesData,allNotesOwner);enhanceTeacherNoteForm(f,n,allNotesData,allNotesOwner,n?.booking||"",allNoteBookings);configurePreviousHomework(f,n);attachmentField(f.elements.attachment).set(n?.attachment);setStudioNotice($('#inlineNoteStatus'));f.classList.remove('hidden');showNoteStudentContext(f,allNotesData,allNotesOwner);resetNoteWritingLayout(true,!n);beginNoteDraft(f,allNotesOwner,n?.booking||'new-date-note');}
 const studentNameCollator=new Intl.Collator('en',{sensitivity:'base',numeric:true});
 function compareStudentNames(a,b){return studentNameCollator.compare(String(a.name||'').trim().normalize('NFC'),String(b.name||'').trim().normalize('NFC'))||String(a.id).localeCompare(String(b.id));}
 const LEVELS=[['unassessed','Not assessed'],['A0','Absolute Beginner'],['A1','Beginner'],['A2','Elementary'],['B1','Intermediate'],['B2','Upper Intermediate'],['C1','Advanced'],['C2','Proficient']];

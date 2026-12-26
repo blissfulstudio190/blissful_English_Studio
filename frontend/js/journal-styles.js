@@ -64,7 +64,7 @@ const studioJournalStyles=`
  .journal-audience-content{padding:8px 0}
  .journal-shared-text{max-width:68ch;overflow-wrap:anywhere;font-size:16px;line-height:1.75;text-align:left}
  .journal-shared-text p{margin:0}
- .diary-scope-options button[aria-pressed='true']{background:#e3ebdd!important;color:#52664c!important;border:1px solid #829479!important}
+ .diary-scope-options button[aria-pressed='true']{background:var(--studio-nav-selected)!important;color:var(--studio-nav-selected-ink)!important;border:1px solid var(--studio-nav-selected-edge)!important}
  .diary-publish-panel[hidden]{display:none!important}
  .journal-list{display:grid;gap:0;margin:3px 0}
  .diary-compact-dialog .journal-row{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;text-align:left;width:100%;background:transparent;border:0;border-bottom:1px solid #ddd;padding:6px 2px;border-radius:0;box-shadow:none;min-width:0;color:inherit}

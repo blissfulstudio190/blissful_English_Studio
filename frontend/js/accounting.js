@@ -12,7 +12,7 @@ function clearAccounting(){
   if(dialog.open)dialog.close();
   form.reset();
   form.onsubmit=null;
-  setStudioNotice(form.querySelector('[role=status]'));
+  setStudioNotice(form.querySelector('[role=status]:not(.attachment-status)'));
  }
  acctForm.elements.student_id.replaceChildren();
  for(const el of $('#accountingPage').querySelectorAll('.acct-kpis,.acct-list'))el.replaceChildren();
@@ -57,10 +57,13 @@ function acctRemovalButton(id,action,confirmation,noun,description=null,owner=''
 function acctDeleteButton(r,recurring=false){
  return acctRemovalButton(r.id,'void',recurring?'Delete this recurring expense entry? Future repeats will be disabled; previously repeated expenses remain. The original record is retained for audit.':'Delete this entry? It will be removed from active accounting totals. The original record is retained for audit. Member payments and lesson passes are not changed.','Entry',r.description,r.student_id);
 }
+function acctReceipts(entry){
+ return entry?.receipt_name?[{name:entry.receipt_name},...JSON.parse(entry.receipt_more||'[]')]:[];
+}
 function acctEntryRow(r){
  const row=acctRow(r.day+' · '+r.description,(r.student_name?r.student_name+' · ':'')+r.category+' · '+acctMethodName(r.method)+(r.vat===null?' · VAT not entered':' · VAT '+fmt(r.vat))+(r.kind==='settlement'?' · Fee '+fmt(r.fees):r.fee_estimate?' · Card fee '+fmt(r.fee_estimate):''),fmt(manualEntryAmount(r)));
  if(r.voided!=null){row.firstElementChild.append(make('p','tiny',r.void_reason==='superseded'?'Replaced · audit record':'Deleted · audit record'));return row}
- if(r.reference||r.receipt_name){const details=make('details','acct-note');details.append(make('summary','','Details'));if(r.reference)details.append(make('p','tiny',r.reference));if(r.receipt_name){const link=make('a','secondary','Receipt');link.href='/api/admin/accounting/receipt/'+encodeURIComponent(r.id);link.setAttribute('download','');details.append(link)}row.firstElementChild.append(details)}
+ if(r.reference||r.receipt_name){const details=make('details','acct-note');details.append(make('summary','','Details'));if(r.reference)details.append(make('p','tiny',r.reference));for(const [index,file] of acctReceipts(r).entries()){const link=make('a','secondary',index?'Receipt '+(index+1):'Receipt');link.title=file.name;link.href='/api/admin/accounting/receipt/'+encodeURIComponent(r.id)+(file.id?'?file='+file.id:'');link.setAttribute('download','');details.append(link)}row.firstElementChild.append(details)}
  row.classList.add('acct-editable-row');const actions=make('div','acct-entry-actions');actions.append(button('Edit','secondary',()=>acctOpen(r.kind,r,r.student_id)),acctDeleteButton(r,!!r.recurring));row.append(actions);return row;
 }
 // Both editors are shared by the student detail screen and the general ledger.
@@ -80,7 +83,7 @@ function accountingContext(owner){
 }
 
 function showAccountingEditor(form,context,readEntry){
- const dialog=form.closest('dialog'),save=form.querySelector('[type=submit]'),status=form.querySelector('[role=status]');
+ const dialog=form.closest('dialog'),save=form.querySelector('[type=submit]'),status=form.querySelector('[role=status]:not(.attachment-status)');
  setStudioNotice(status);
  form.onsubmit=async event=>{
   event.preventDefault();
@@ -241,6 +244,8 @@ async function acctOpen(k='expense',entry=null,owner=''){
   for(const key of ['day','description','amount','vat','method','reference','category','fees'])fields[key].value=entry[key]??'';
   fields.recurring.checked=!!entry.recurring;
  }
+ const receipts=acctReceipts(entry);
+ attachmentField(fields.receipt,/\.(pdf|png|jpe?g)$/i).set(receipts[0]&&{name:receipts[0].name,more:receipts.slice(1)});
  acctFormType();
  showAccountingEditor(acctForm,context,()=>readAccountingEntry(fields,entry));
 }
@@ -255,17 +260,8 @@ async function readAccountingEntry(f,entry){
   method:f.method.value,reference:f.reference.value,fees:k==='settlement'?Number(f.fees.value||0):0,
   recurring:k==='expense'&&f.recurring.checked
  };
- const file=f.receipt.files[0];
- if(file){
-  if(file.size>STUDIO_UPLOAD_MAX)throw Error('Receipt max. 3 MB.');
-  data.receipt_name=file.name;
-  data.receipt=await new Promise((resolve,reject)=>{
-   const rd=new FileReader();
-   rd.onload=()=>resolve(String(rd.result).split(',')[1]);
-   rd.onerror=()=>reject(rd.error);
-   rd.readAsDataURL(file);
-  });
- }
+ const {attachment_files}=await attachmentField(f.receipt,/\.(pdf|png|jpe?g)$/i).collect();
+ if(attachment_files)data.attachment_files=attachment_files;
  return data;
 }
 for(const id of ['accountingBasis','accountingFilter','acctMethodFilter','acctSourceFilter'])$('#'+id).onchange=paintAccounting;$('#acctOrderSearch').oninput=paintAccounting;for(const id of ['accountingMonth','acctPeriod'])$('#'+id).onchange=()=>loadAccounting().catch(e=>$('#accountingStatus').textContent=e.message);

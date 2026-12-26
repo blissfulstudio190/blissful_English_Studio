@@ -1,7 +1,8 @@
 """Store booked and historical lesson notes, including separate teacher-only notes."""
 import secrets
 from datetime import date
-from studio_items import studio_attachment, studio_save, studio_text
+from studio_attachment_files import chosen_attachment
+from studio_items import studio_save, studio_text
 from studio_lesson_note_store import attach_note_metadata, saved_note, save_private_note, teacher_note_allowed
 from studio_learning_rules import default_lesson_note_title
 from studio_markup import clean_rich
@@ -16,13 +17,13 @@ def lesson_note_materials(data, prior):
     return (prior or {}).get('teaching_materials','')
 
 
-def note_payload(data, prior, booking, name, day, *, historical=False):
+def note_payload(db, data, prior, booking, name, day, *, historical=False):
     title = studio_text(data, 'title', 160, required=False)
     if not title and not historical:
         title = prior.get('title')
     payload = dict(booking=booking, student_name=name, lesson_date=day, title=title or default_lesson_note_title(name, day),
                    text=studio_text(data, 'text', 8000, required=False), rich=clean_rich(data.get('rich')),
-                   attachment=studio_attachment(data) or prior.get('attachment'),
+                   attachment=chosen_attachment(db, data, prior.get('attachment')),
                    teaching_materials=lesson_note_materials(data, prior))
     for field in ('hw_previous', 'hw_today'):
         payload[field] = (studio_text(data, field, 4000, required=False)
@@ -49,7 +50,7 @@ def save_historical_note(db, owner, name, data):
             raise ValueError('Historical lesson not found.')
     else:
         booking = 'historical_' + secrets.token_hex(16)
-    payload = note_payload(data, prior, booking, name, day.isoformat(), historical=True)
+    payload = note_payload(db, data, prior, booking, name, day.isoformat(), historical=True)
     apply_library_attachment(db, payload, prior, data)
     if not any(payload[key] for key in ('text','hw_previous','hw_today','teaching_materials','attachment')):
         raise ValueError('Enter lesson content or homework.')
@@ -66,7 +67,7 @@ def save_booked_note(db, owner, name, data):
     prior = saved_note(db, owner, booking)
     if not row or (row['status'] not in ('paid','demo') and not prior):
         raise ValueError('Choose a valid lesson.')
-    payload = note_payload(data, prior, booking, name, row['date'])
+    payload = note_payload(db, data, prior, booking, name, row['date'])
     apply_library_attachment(db, payload, prior, data)
     note_id = studio_save(db, 'note', owner, payload, prior.get('id'))
     if 'teacher_private' in data:

@@ -14,7 +14,7 @@ def init(c):
       receipt_name TEXT NOT NULL DEFAULT '', receipt_type TEXT NOT NULL DEFAULT '', receipt BLOB,
       created REAL NOT NULL, voided REAL)""")
     columns = {row[1] for row in c.execute('PRAGMA table_info(accounting_entries)')}
-    for name in ('student_id', 'void_reason', 'import_id'):
+    for name in ('student_id', 'void_reason', 'import_id', 'receipt_more'):
         if name not in columns:
             c.execute("ALTER TABLE accounting_entries ADD COLUMN " + name + " TEXT NOT NULL DEFAULT ''")
     if 'deposit' not in columns:
@@ -37,9 +37,9 @@ def init(c):
 
 
 def insert(c,ident,data,stamp,template_id=''):
-    c.execute("""INSERT INTO accounting_entries(id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,receipt_type,receipt,created,student_id)
-      VALUES(:id,:kind,:day,:category,:description,:amount,:vat,:method,:reference,:fees,:recurring,:template_id,:receipt_name,:receipt_type,:receipt,:created,:student_id)""",
-      dict({'student_id':'',**data},id=ident,created=stamp,template_id=template_id))
+    c.execute("""INSERT INTO accounting_entries(id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,receipt_type,receipt,created,student_id,receipt_more)
+      VALUES(:id,:kind,:day,:category,:description,:amount,:vat,:method,:reference,:fees,:recurring,:template_id,:receipt_name,:receipt_type,:receipt,:created,:student_id,:receipt_more)""",
+      dict({'student_id':'','receipt_more':'',**data},id=ident,created=stamp,template_id=template_id))
 
 
 def archive_unpaid_order(c,ident,current):
@@ -65,7 +65,7 @@ def student_manual_entries(c,owner,include_voided=False):
 
 
 def ledger_entries(c,start,end,owner=None):
-    entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,deposit,vat,method,reference,fees,recurring,template_id,receipt_name,voided,void_reason,student_id,(SELECT name FROM students WHERE id=accounting_entries.student_id) AS student_name
+    entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,deposit,vat,method,reference,fees,recurring,template_id,receipt_name,receipt_more,voided,void_reason,student_id,(SELECT name FROM students WHERE id=accounting_entries.student_id) AS student_name
       FROM accounting_entries WHERE day BETWEEN ? AND ?""" +
       (" AND student_id=?" if owner is not None else "") + " ORDER BY day DESC,created DESC",
       (start,end,owner) if owner is not None else (start,end))]
