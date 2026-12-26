@@ -145,7 +145,7 @@ class WeeklyTopicsUI(unittest.TestCase):
         expect(page.locator('#sevenBeatitudesFilters [data-study-icon=edit]')).to_be_hidden()
         self.assertEqual(self.errors, [])
 
-    def test_close_stays_visible_at_every_date(self):
+    def test_close_and_save_stay_visible_at_every_date(self):
         page, dialog = self.page, self.dialog
         page.evaluate('window.openDiaryTopics()')
         expect(dialog.locator('.topic-date')).to_have_count(31)
@@ -157,13 +157,13 @@ class WeeklyTopicsUI(unittest.TestCase):
                 state = dialog.evaluate("""(d,index)=>{
                     const box=e=>e.getBoundingClientRect(),header=d.querySelector('.topic-header'),
                           button=header.querySelector('button'),b=box(button);
+                    const save=d.querySelector('.topic-save button'),v=box(save);
                     return {offset:Math.round(box(header).top-box(d).top-d.clientTop),
                             hit:button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),
+                            save:save.contains(document.elementFromPoint(v.x+v.width/2,v.y+v.height/2)),
                             clear:box(d.querySelectorAll('.topic-date')[index]).top>=box(header).bottom-1};
                 }""", index)
-                self.assertEqual(state, dict(offset=0, hit=True, clear=True), (w, h, index))
-            if os.environ.get('SHOT_DIR'):
-                page.screenshot(path=f"{os.environ['SHOT_DIR']}/{w}.png")
+                self.assertEqual(state, dict(offset=0, hit=True, save=True, clear=True), (w, h, index))
         close.click()
         expect(dialog).not_to_be_visible()
         self.assertEqual(self.errors, [])
@@ -295,6 +295,7 @@ class WeeklyTopicsUI(unittest.TestCase):
             expect(row(day)).to_contain_text('삭제 예정')
         dialog.get_by_role('button', name='2026-12-22 변경 되돌리기').click()
         expect(field('2026-12-22', '제목')).to_have_value('A kind word')
+        self.fits()
         dialog.get_by_role('button', name='4개 저장 (1개 삭제)').click()
         expect(dialog.locator('.topic-status')).to_have_text('4개 날짜를 저장했어요. 1개 날짜를 삭제했어요.')
         rows = {row[0]: tuple(row)[1:] for row in self.db.execute('SELECT day,topic,hint,example FROM diary_topics')}
