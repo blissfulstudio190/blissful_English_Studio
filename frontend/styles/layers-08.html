@@ -989,7 +989,8 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
  #inlineNoteForm .note-writing-section>:is(label,textarea){margin:0}
  #inlineNoteForm .note-writing-section :is(textarea,input[name=teaching_materials]){margin:0}
  #inlineNoteForm :is(.homework-note-options,.previous-lesson-context){margin:8px 0 0}
- #inlineNoteForm .previous-lesson-context{margin:0 0 8px}
+ /* Last homework leads the page at the height of its own text. */
+ #inlineNoteForm textarea[name=hw_previous]{min-height:var(--studio-ui-control)!important;height:auto;field-sizing:content;max-height:30dvh}
  #inlineNoteForm .note-library-picker{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
  #inlineNoteForm .note-library-picker>button{margin:0}
  #inlineNoteForm .note-material-upload{margin:0}
