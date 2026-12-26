@@ -2,6 +2,7 @@
 import json
 from flask import request, session, render_template, make_response
 from studio_http import private_response
+from studio_attachment_files import load_file, more_files
 import studio_instructors as accounts
 from studio_speaking_results import list_results
 from studio_passes import usable_orders, lesson_end
@@ -51,7 +52,7 @@ def lessons(db, owner, now, real):
     for ident,kind,raw in rows:
         payload = json.loads(raw)
         item = {key:payload.get(key,'') for key in ('title','text','lesson_date','hw_previous','hw_today','booking')}
-        items.append(dict(item,id=ident,kind=kind,attached=bool(payload.get('attachment'))))
+        items.append(dict(item,id=ident,kind=kind,attached=bool(payload.get('attachment')),more=more_files(payload.get('attachment'))))
     return dict(meetings=schedule(db,owner,now), profile=learning_profile(db,owner,real), items=items,
                 rows=list_results(db,owner))
 
@@ -172,6 +173,8 @@ def register_instructors(app, context, reply, pass_mode=production_passes):
             attachment = json.loads(row[0]).get('attachment') if row else None
             if not attachment:
                 return context.error('첨부 파일을 확인할 수 없습니다.',404)
+            try: attachment = load_file(db,attachment,request.args.get('file',''))
+            except LookupError as exc: return context.error(str(exc),404)
             response = send_file(BytesIO(b64decode(attachment['data'],validate=True)),
                                  mimetype='application/octet-stream', as_attachment=True,
                                  download_name=attachment['name'])

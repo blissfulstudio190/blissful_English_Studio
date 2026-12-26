@@ -1,4 +1,5 @@
 """Operations, community, booking audit and notification tables."""
+from studio_attachment_files import init_attachment_files
 from studio_native_push import native_push_init
 from studio_notification_state import TEACHER_NOTICE_LABELS, init_dismissals
 from studio_speech_config import DEFAULT_READING_VOICE
@@ -15,6 +16,7 @@ def operations_and_trial(c):
 
 def community(c):
     """Maintain board visibility, comments, and like cleanup triggers."""
+    init_attachment_files(c)
     c.execute("CREATE TABLE IF NOT EXISTS board_posts(id TEXT PRIMARY KEY,title TEXT NOT NULL,content TEXT NOT NULL,category TEXT NOT NULL,pinned INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL,updated REAL NOT NULL)")
 
     c.execute('CREATE TABLE IF NOT EXISTS studio_post_videos(post_id TEXT PRIMARY KEY, media BLOB NOT NULL)')

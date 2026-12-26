@@ -109,8 +109,12 @@
     if(r.text)item.append(node('p',r.text));
     if(r.hw_today)item.append(node('p','오늘 과제 · '+r.hw_today));
     if(r.attached){
-     const link=node('a','첨부 파일 받기');link.href='/api/instructor/attachment?'+new URLSearchParams({owner,id:r.id});
-     link.download='';item.append(link);
+     const files=[{id:''},...(r.more||[])];
+     for(const [index,file] of files.entries()){
+      const link=node('a','첨부 파일 받기'+(files.length>1?' '+(index+1):''));
+      link.href='/api/instructor/attachment?'+new URLSearchParams({owner,id:r.id,...(file.id?{file:file.id}:{})});
+      link.download='';if(index)item.append(' · ');item.append(link);
+     }
     }
     box.append(item);
    }

@@ -4,10 +4,11 @@ import time
 
 from flask import request
 
+from studio_attachment_files import chosen_attachment
 from studio_attachment_sources import deferred_attachment, deferred_request
 from studio_http import private_json
 import studio_request_context as context
-from studio_items import studio_attachment, studio_save, studio_text
+from studio_items import StudioActionError, studio_save, studio_text
 from studio_markup import clean_rich
 from studio_materials import material_lesson_link
 from studio_notice_visibility import queue_content_notification
@@ -34,7 +35,8 @@ def list_items(c, args):
     for word in query.split()[:10]:
         where += """ AND instr(lower(coalesce(json_extract(payload,'$.title'),'')||' '||
             coalesce(json_extract(payload,'$.text'),'')||' '||coalesce(json_extract(payload,'$.tags'),'')||' '||
-            coalesce(json_extract(payload,'$.attachment.name'),'')),lower(?))>0"""
+            coalesce(json_extract(payload,'$.attachment.name'),'')||' '||
+            coalesce((SELECT group_concat(json_extract(f.value,'$.name'),' ') FROM json_each(payload,'$.attachment.more') f),'')),lower(?))>0"""
         params.append(word)
     page = max(1, int(args.get('page', '1')))
     total = c.execute('SELECT count(*) FROM studio_items WHERE ' + where, params).fetchone()[0]
@@ -42,7 +44,8 @@ def list_items(c, args):
     page = min(page, pages)
     rows = c.execute("""SELECT id, created, json_extract(payload,'$.title') title,
         json_extract(payload,'$.tags') tags, json_extract(payload,'$.favorite') favorite,
-        json_extract(payload,'$.attachment.name') filename FROM studio_items WHERE """ + where +
+        json_extract(payload,'$.attachment.name') filename,
+        1+COALESCE(json_array_length(payload,'$.attachment.more'),0) files FROM studio_items WHERE """ + where +
         """ ORDER BY COALESCE(json_extract(payload,'$.favorite'),0) DESC,
         COALESCE(json_extract(payload,'$.last_used'),created) DESC,id DESC LIMIT 20 OFFSET ?""",
         (*params, 20*(page-1))).fetchall()
@@ -54,7 +57,7 @@ def save_template(c, data):
     prior = item(c, ident) if ident else {}
     title = studio_text(data, 'title', 160, required=False)
     text = studio_text(data, 'text', 12000, required=False)
-    attachment = studio_attachment(data) or (None if data.get('remove_attachment') else prior.get('attachment'))
+    attachment = chosen_attachment(c, data, prior.get('attachment'))
     rich = clean_rich(data.get('rich'))
     if not (text or attachment or (rich and '<img ' in rich)):
         raise ValueError('Enter content or attach a document.')
@@ -192,5 +195,7 @@ def register_routes(app):
                 return private_json(**result)
         except LookupError as exc:
             return context.error(str(exc), 404)
+        except StudioActionError as exc:
+            return context.error(str(exc), exc.status)
         except (ValueError, TypeError, KeyError):
             return context.error('Check the material and student selection.', 400)

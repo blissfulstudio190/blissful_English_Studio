@@ -25,6 +25,7 @@ on:
       - 'frontend/js/student-notes.js'
       - 'tests/test_student_notes.py'
       - 'tests/test_browser_student_notes.py'
+      - 'tests/test_browser_attachments.py'
       - 'tests/test_vocab_practice.py'
       - 'studio_ai_dictionary.py'
       - 'studio_vocab_details.py'
@@ -134,6 +135,7 @@ on:
       - 'frontend/js/student-notes.js'
       - 'tests/test_student_notes.py'
       - 'tests/test_browser_student_notes.py'
+      - 'tests/test_browser_attachments.py'
       - 'tests/test_vocab_practice.py'
       - 'studio_ai_dictionary.py'
       - 'studio_vocab_details.py'
@@ -252,6 +254,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_browser_action_icons.py -k test_feedback_actions_and_old_notes -v
       - run: python -m playwright install --with-deps webkit
       - run: python -m unittest discover -s tests -p test_browser_study_layout.py -v
+      - run: python -m unittest discover -s tests -p test_browser_attachments.py -v
         env:
           STUDY_ENGINES: chromium,webkit
           STUDY_SCREENSHOTS: study-layout-screenshots
