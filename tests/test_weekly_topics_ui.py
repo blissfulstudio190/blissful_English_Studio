@@ -138,7 +138,7 @@ class WeeklyTopicsUI(unittest.TestCase):
         dialog.get_by_role('button', name='돌아가기').click()
         dialog.get_by_role('button', name='초안 저장').click()
         expect(dialog.locator('[data-day="2026-12-27"]')).to_contain_text('초안')
-        page.evaluate("admin=false;student={id:'a'};window.studioSevenBeatitudes.sync();window.openDiaryTopics()")
+        page.evaluate("window.paintAvatar=()=>{};window.englishDisplayName=()=>'A';admin=false;student={id:'a'};window.studioSevenBeatitudes.sync();window.openDiaryTopics()")
         expect(dialog).to_be_hidden()
         expect(dialog.locator('.topic-row')).to_have_count(0)
         expect(page.locator('#sevenBeatitudesFilters [data-study-icon=edit]')).to_be_hidden()
