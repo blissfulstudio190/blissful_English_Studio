@@ -188,6 +188,18 @@ class LayoutConsistency(unittest.TestCase):
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
                 page.close()
 
+    def test_phone_home_times_are_all_visible(self):
+        browser = self.browse()
+        times = [f'{hour}:{minute:02d}' for hour in range(12, 22) for minute in (0, 30)]
+        for width, height in ((390, 844), (320, 700)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=home')
+                slots = page.locator('#homeSlots')
+                expect(slots.locator('button').first).to_be_visible()
+                slots.evaluate("(e,times)=>e.replaceChildren(...times.map(t=>make('button','preview-time',t)))", times)
+                self.assertLessEqual(slots.evaluate('e=>e.scrollHeight-e.clientHeight'), 1)
+                page.close()
+
     def test_a_saved_title_is_never_taken_for_an_action(self):
         browser = self.browse()
         for width, height in ((1366, 850), (390, 844), (320, 700)):
