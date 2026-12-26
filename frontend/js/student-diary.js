@@ -409,7 +409,7 @@
   const wordCount=node('span','','tiny journal-word-count'),visibilityState=node('span','','tiny journal-current-visibility');
   const editorMeta=node('div','','journal-editor-meta');editorMeta.append(wordCount,status,visibilityState);
   const corrected=node('div','','learning-passage diary-corrected-card');corrected.append(node('h3','After Edit'));const correctedText=node('div');corrected.append(correctedText);
-  const versions=node('div','','journal-switch'),comparison=node('div','','journal-comparison');
+  const versions=node('div','','journal-switch'),comparison=node('div','','journal-comparison'),compareTexts=node('div','','journal-compare-texts');comparison.append(compareTexts);
   function markedText(text,ranges,tag,cls=''){
    const line=node('span','',cls);
    let pos=0;
@@ -427,7 +427,7 @@
   }
   function comparePane(word,cls){
    const pane=node('section','',cls),line=node('span','','journal-diff');
-   pane.append(comparisonTitle(word),line);comparison.append(pane);
+   pane.append(comparisonTitle(word),line);compareTexts.append(pane);
    return {pane,line};
   }
   const beforePane=comparePane('Before','journal-compare-original'),afterPane=comparePane('After','journal-compare-changes');
@@ -450,6 +450,7 @@
   // Show where a correction sits in Before, which stays on screen beside the list.
   function showFix(fix){
    currentFix=fix;
+   for(const item of fixRows)item.root.classList.toggle('journal-fix-current',item===fix);
    const line=beforePane.line,state=fix&&version==='compare'&&!editingBefore?fixState(line.textContent)[fixRows.indexOf(fix)]:null;
    if(cssHighlights)cssHighlights.delete('journal-current-fix');
    if(!state)return;
@@ -465,10 +466,45 @@
    // Only the text inside Before moves, never the page.
    if(word.top<box.top||word.bottom>box.bottom)line.scrollTop+=(word.top+word.bottom-box.top-box.bottom)/2;
   }
+  // A marked word in Before or After brings its correction level with it, ready to accept.
+  let followTouch=true,still=null;
+  const canHover=matchMedia('(hover:hover)').matches;
+  // Scrolling slides other words under a resting pointer. Only a real move changes the current one.
+  function hoverFix(fix,event){
+   if(!canHover||event.pointerType!=='mouse'||still&&event.screenX===still[0]&&event.screenY===still[1])return;
+   still=null;if(currentFix!==fix)showFix(fix);
+  }
+  function openMark(fix,mark,event){
+   const button=[fix.apply,fix.undo].find(x=>!x.hidden),area=dialog.classList.contains('practice-focus')?dialog:window;
+   followTouch=false;still=[event.screenX,event.screenY];
+   // The pinned text settles while the page scrolls, so measure again until the row has arrived.
+   for(let i=0,last=Infinity,moved=0;i<4;i++){
+    const word=mark.getBoundingClientRect(),row=fix.root.getBoundingClientRect(),pane=beforePane.pane.getBoundingClientRect();
+    const target=row.left>=word.right-1?word.top+(word.height-row.height)/2:pane.bottom+16;
+    const by=row.top-Math.max(0,Math.min(target,innerHeight-row.height-12));
+    if(Math.abs(by)<1)break;
+    // Before the text is pinned, word and row move together and cannot come closer.
+    if(Math.abs(by)>=last-1){area.scrollBy({top:-moved,behavior:'instant'});break}
+    last=Math.abs(by);moved=by;area.scrollBy({top:by,behavior:'instant'});
+   }
+   const row=fix.root.getBoundingClientRect();
+   if(row.top<0||row.bottom>innerHeight)fix.root.scrollIntoView({block:'center',behavior:'instant'});
+   showFix(fix);button?.focus({preventScroll:true});
+  }
+  function linkMarks(line,parts,find){
+   line.querySelectorAll('del,ins').forEach((mark,i)=>{
+    const fix=find(parts[i]);if(!fix)return;
+    mark.classList.add('journal-mark');
+    // A shortcut for pointer and touch. The same buttons are in the list for the keyboard.
+    mark.onclick=event=>{if(!busy&&getSelection().isCollapsed)openMark(fix,mark,event)};
+    mark.onpointermove=event=>hoverFix(fix,event);
+   });
+  }
+  comparison.addEventListener('touchmove',()=>{followTouch=true},{passive:true});
   // Touch has no hover, so Before follows the correction in the middle of the screen.
-  const fixWatcher=typeof IntersectionObserver==='function'&&!matchMedia('(hover:hover)').matches?new IntersectionObserver(entries=>{
+  const fixWatcher=typeof IntersectionObserver==='function'&&!canHover?new IntersectionObserver(entries=>{
    const seen=entries.findLast(entry=>entry.isIntersecting),fix=seen&&fixRows.find(item=>item.root===seen.target);
-   if(fix)showFix(fix);
+   if(fix&&followTouch)showFix(fix);
   },{rootMargin:'-60% 0px -39% 0px'}):null;
   // Edit the editor's own text, one correction at a time.
   function acceptFixes(chosen){
@@ -517,8 +553,8 @@
     }else if(note)root.classList.add('journal-fix-continued');
     lastNote=note||null;
     buttons.append(result,fix.undo,fix.keep,fix.apply);root.append(buttons);
-    root.onpointerenter=()=>{if(currentFix!==fix)showFix(fix)};
-    root.addEventListener('focusin',root.onpointerenter);
+    root.onpointermove=event=>hoverFix(fix,event);
+    root.addEventListener('focusin',()=>{if(currentFix!==fix)showFix(fix)});
     return fix;
    });
    // Advice that matches no single change still belongs in the same list.
@@ -535,6 +571,7 @@
    currentFix=null;fixWatcher?.disconnect();for(const fix of fixRows)fixWatcher?.observe(fix.root);
    fixes.replaceChildren(...general,...fixRows.map(fix=>fix.root),...advice);
    points.hidden=!fixes.childElementCount;
+   comparison.classList.toggle('journal-many-fixes',fixes.childElementCount>5);
   }
   function setBeforeEditing(on){
    if(on===editingBefore||on&&(busy||version!=='compare'))return;
@@ -561,8 +598,11 @@
     // A correction the writer decided against is no longer marked on either side.
     const quiet=fixRows.map((fix,i)=>({fix,state:states[i]})).filter(({fix,state})=>!state.accepted&&compared.kept.has(fix.item.key));
     const inKept=(part,range)=>quiet.some(entry=>{const [start,end]=range(entry);return part.start>=start&&part.end<=end});
-    beforePane.line.replaceChildren(...markedText(original,removed.filter(part=>!inKept(part,({state})=>[state.start,state.end])),'del').childNodes);
-    afterPane.line.replaceChildren(...markedText(target,added.filter(part=>!inKept(part,({fix})=>[fix.item.afterStart,fix.item.afterEnd])),'ins').childNodes);
+    const wrong=removed.filter(part=>!inKept(part,({state})=>[state.start,state.end])),better=added.filter(part=>!inKept(part,({fix})=>[fix.item.afterStart,fix.item.afterEnd]));
+    beforePane.line.replaceChildren(...markedText(original,wrong,'del').childNodes);
+    afterPane.line.replaceChildren(...markedText(target,better,'ins').childNodes);
+    linkMarks(beforePane.line,wrong,part=>fixRows.find((fix,i)=>part.start<states[i].end&&part.end>states[i].start));
+    linkMarks(afterPane.line,better,part=>fixRows.find(({item})=>part.start<item.afterEnd&&part.end>item.afterStart));
     fixRows.forEach((fix,i)=>{
      const {accepted,shown}=states[i],{after,previous,key:id}=fix.item,keeping=!accepted&&compared.kept.has(id);
      const from=shown?node('del',shown):node('span',previous||'처음'),to=after?node('ins',after):node('span','빼기');

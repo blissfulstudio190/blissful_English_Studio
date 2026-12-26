@@ -8064,7 +8064,7 @@ class BrowserDiary(unittest.TestCase):
                             const after=box(find('.journal-compare-changes')),points=find('.journal-learning-points');
                             const cards=[...points.querySelectorAll('.journal-fix')],paint=e=>getComputedStyle(e).backgroundColor;
                             return box(points).top>=after.bottom&&Math.abs(box(points).right-after.right)<=1
-                                &&cards.every(card=>paint(card)!==paint(points))&&box(cards[1]).top-box(cards[0]).bottom>=8;
+                                &&cards.every(card=>paint(card)!==paint(points))&&Math.abs(box(cards[1]).top-box(cards[0]).bottom)<=1;
                         }'''),width)
                         for tab in ('내가 쓴 글','다듬은 글'):
                             button(tab).click()
@@ -8174,7 +8174,11 @@ class BrowserDiary(unittest.TestCase):
                         page.get_by_role('button',name='달라진 부분',exact=True).click()
                         rows=page.locator('.journal-fix');count=rows.count()
                         self.assertGreater(count,30)
-                        for index in (count//2,count-4):
+                        # One tidy list: no gaps between rows, and no row taller than its buttons need.
+                        self.assertTrue(page.evaluate('''()=>{const rows=[...document.querySelectorAll('.journal-fix')].map(e=>e.getBoundingClientRect());
+                            return rows.every((r,i)=>!i||Math.abs(r.top-rows[i-1].bottom)<=1)&&rows.filter(r=>r.height<=60).length>=rows.length*.8
+                                &&(innerWidth<761||Math.abs(document.querySelector('.journal-learning-points').getBoundingClientRect().top-document.querySelector('.journal-compare-original').getBoundingClientRect().top)<=1)}'''),width)
+                        for index in (count//3,count//2):
                             row=rows.nth(index)
                             row.evaluate("(e,y)=>scrollBy({top:e.getBoundingClientRect().top+e.offsetHeight/2-innerHeight*y,behavior:'instant'})",.605)
                             if not touch:row.hover()
@@ -8183,9 +8187,29 @@ class BrowserDiary(unittest.TestCase):
                             apply.click()
                             expect(row.locator('.journal-fix-result')).to_have_text('적용했어요')
                             self.assertTrue(page.evaluate(visible),(width,index))
+                        # A red word opens its own correction beside it, and a green word covers missing ones.
+                        for selector in ('.journal-compare-original del','.journal-compare-changes ins'):
+                            marks=page.locator(selector);mark=marks.nth(marks.count()//3)
+                            word=mark.inner_text()
+                            (mark.tap if touch else mark.click)()
+                            current=page.locator('.journal-fix-current')
+                            expect(current).to_have_count(1)
+                            expect(current.locator('.journal-fix-change')).to_contain_text(word)
+                            expect(current.locator('.journal-fix-apply')).to_be_focused()
+                            page.wait_for_timeout(150)
+                            self.assertTrue(page.evaluate('''()=>{
+                                const row=document.querySelector('.journal-fix-current').getBoundingClientRect(),button=document.activeElement.getBoundingClientRect();
+                                const hit=document.elementFromPoint(button.left+button.width/2,button.top+button.height/2);
+                                const spot=[...CSS.highlights.get('journal-current-fix')][0].getBoundingClientRect(),pane=document.querySelector('.journal-compare-original').getBoundingClientRect();
+                                const near=innerWidth<761?row.top>=pane.bottom&&row.top<=pane.bottom+40:!document.activeElement.closest('.journal-many-fixes')||spot.top>=pane.top;
+                                return near&&row.top>=0&&row.bottom<=innerHeight&&document.activeElement.contains(hit);
+                            }'''),(width,selector))
+                            if width>=761:
+                                row,box=current.bounding_box(),mark.bounding_box()
+                                self.assertLessEqual(abs(row['y']+row['height']/2-box['y']-box['height']/2),90,(width,selector))
                         # Typing in Before needs the whole pane, so it is no longer pinned.
                         page.get_by_role('button',name='원문 수정',exact=True).click()
-                        expect(page.locator('.journal-compare-original')).to_have_css('position','relative')
+                        self.assertFalse(page.evaluate("()=>['.journal-compare-original','.journal-compare-texts'].some(s=>getComputedStyle(document.querySelector(s)).position==='sticky')"))
                         self.assertEqual(errors,[])
                         context.close()
 

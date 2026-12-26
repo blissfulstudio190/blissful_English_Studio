@@ -2977,34 +2977,47 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-topic{display:flex;align-items:baseline;gap:8px;min-width:0}
  #studentJournalPage .journal-entry-topic{min-width:0;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
  #studentJournalPage .journal-preview{margin-top:3px;color:#46514f}
- #studentJournalPage .journal-comparison:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr;gap:12px;align-items:start}
- #studentJournalPage .journal-comparison>section{min-width:0;padding:12px;border:1px solid var(--studio-surface-border,#d5d5d5);border-radius:8px;background:#fff;overflow-wrap:anywhere}
- #studentJournalPage :is(.journal-comparison>section,.diary-corrected-card,.journal-learning-points)>h3{
+ #studentJournalPage .journal-comparison:not([hidden]){display:grid;gap:12px;align-items:start}
+ #studentJournalPage .journal-compare-texts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+ #studentJournalPage .journal-compare-texts>section{min-width:0;padding:12px;border:1px solid var(--studio-surface-border,#d5d5d5);border-radius:8px;background:#fff;overflow-wrap:anywhere}
+ #studentJournalPage :is(.journal-compare-texts>section,.diary-corrected-card,.journal-learning-points)>h3{
   font-family:var(--studio-display-font,Georgia,serif)!important;font-weight:400!important;font-synthesis:none!important;line-height:1.4
  }
- #studentJournalPage .journal-comparison>section>h3{margin:0 0 8px;font-size:20px}
- #studentJournalPage .journal-comparison>section{position:relative}
- /* Before stays on screen beside the corrections, however many there are. A long entry scrolls inside it. */
- #studentJournalPage .journal-comparison>.journal-compare-original{grid-row:1/span 2}
- #studentJournalPage .journal-comparison:not(.journal-before-editing):not(:has(>.journal-points-reading))>.journal-compare-original{--compare-top:calc(var(--journal-sticky-top,64px) + 8px);position:sticky;top:var(--compare-top);z-index:2;display:flex;flex-direction:column;max-height:calc(100dvh - var(--compare-top) - 12px)}
- #studentJournalPage .journal-compare-original>.journal-diff{min-height:0;overflow-y:auto;overscroll-behavior:auto}
+ #studentJournalPage .journal-compare-texts>section>h3{margin:0 0 8px;font-size:20px}
+ #studentJournalPage .journal-compare-texts>section{position:relative}
+ /* With many corrections both texts stay on screen beside the list. Long ones scroll inside their own box. */
+ @media(min-width:761px){
+  #studentJournalPage .journal-many-fixes:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #studentJournalPage .journal-many-fixes>.journal-compare-texts{grid-template-columns:minmax(0,1fr)}
+  #studentJournalPage .journal-many-fixes:not(.journal-before-editing):not(:has(>.journal-points-reading))>.journal-compare-texts{--compare-top:calc(var(--journal-sticky-top,64px) + 8px);position:sticky;top:var(--compare-top);display:flex;flex-direction:column;max-height:calc(100dvh - var(--compare-top) - 12px)}
+  #studentJournalPage .journal-many-fixes:not(.journal-before-editing):not(:has(>.journal-points-reading))>.journal-compare-texts>section{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
+ }
+ #studentJournalPage .journal-comparison .journal-diff:not([hidden]){min-height:0;margin-top:6px;overflow-y:auto}
+ #studentJournalPage .journal-compare-texts>section>:not(.journal-diff){flex-shrink:0}
  /* The header scrolls away on a phone held sideways. */
- @media(orientation:landscape) and (max-height:540px) and (max-width:1100px){#studentJournalPage .journal-comparison>.journal-compare-original{--compare-top:8px!important}}
+ @media(orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  #studentJournalPage .journal-many-fixes>.journal-compare-texts{--compare-top:8px!important}
+ }
  main.wrap #studentJournalPage .journal-compare-edit:not([hidden]){position:absolute;top:4px;right:4px;width:var(--studio-ui-control)!important;min-width:var(--studio-ui-control)!important;height:var(--studio-ui-control)!important;min-height:var(--studio-ui-control)!important;margin:0;border:0;background:transparent!important;box-shadow:none;color:#893638!important}
  #studentJournalPage .journal-compare-actions:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--studio-ui-control);margin-top:8px}
  #studentJournalPage .journal-fix-status{color:#154f28;font-size:16px}
  #studentJournalPage .journal-compare-apply[hidden],#studentJournalPage .journal-fix button[hidden]{display:none!important}
- #studentJournalPage .journal-fixes{display:grid;gap:10px}
- #studentJournalPage .journal-fix{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-width:0;padding:8px 12px;border:1px solid #d5dbe3;border-radius:8px;background:#fff}
- #studentJournalPage .journal-fix:has(+.journal-fix-continued){border-bottom:0;border-radius:8px 8px 0 0}
- #studentJournalPage .journal-fix-continued{margin-top:-10px;border-top:1px dashed #d5dbe3;border-radius:0 0 8px 8px}
- #studentJournalPage .journal-fix-continued:has(+.journal-fix-continued){border-radius:0}
+ #studentJournalPage .journal-fixes{border:1px solid #d5dbe3;border-radius:8px;background:#fff;overflow:clip}
+ #studentJournalPage .journal-fixes>:not(.journal-fix){padding:8px 12px}
+ #studentJournalPage .journal-fix{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0;padding:6px 8px 6px 12px;background:#fff}
+ #studentJournalPage .journal-fixes>*+.journal-fix{border-top:1px solid #cdd5de}
+ #studentJournalPage .journal-fixes>*+.journal-fix-continued{border-top-style:dashed}
  #studentJournalPage .journal-fix-done{background:#f4f5f6}
- #studentJournalPage .journal-fix-copy{flex:1 1 0;min-width:min(100%,8rem)}
- #studentJournalPage .journal-fix-copy:has(>.journal-fix-reason){flex-basis:100%}
- #studentJournalPage .journal-fix-change{--studio-font:Georgia,"Gowun Dodum",serif;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:20px;line-height:1.5;overflow-wrap:anywhere}
+ #studentJournalPage .journal-fix-current{background:#fff6dc}
+ #studentJournalPage .journal-diff .journal-mark{cursor:pointer;-webkit-tap-highlight-color:transparent}
+ @media(hover:hover){#studentJournalPage .journal-diff .journal-mark:hover{text-decoration:underline}}
+ /* Words and buttons share the first line; an explanation takes the full width below. */
+ #studentJournalPage .journal-fix-copy{display:contents}
+ #studentJournalPage .journal-fix-copy>.journal-fix-change{flex:1 1 0;min-width:min(100%,7.5rem)}
+ #studentJournalPage .journal-fix-copy>.journal-fix-reason{order:1;flex:1 1 100%;margin:0 0 4px!important}
+ #studentJournalPage .journal-fix-change{--studio-font:Georgia,"Gowun Dodum",serif;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:20px;line-height:1.5;overflow-wrap:anywhere}
  #studentJournalPage .journal-fix-reason{font-family:"Gowun Dodum",system-ui,sans-serif;font-size:16px;line-height:1.6;white-space:pre-wrap;color:#3f4754;margin:6px 0 0!important}
- #studentJournalPage .journal-fix-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto}
+ #studentJournalPage .journal-fix-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;margin-left:auto}
  #studentJournalPage .journal-fix-result{color:#56505f;font-size:15px}
  #studentJournalPage .journal-fix-result:empty{display:none}
  main.wrap #studentJournalPage .journal-fix-actions>button{width:auto;min-height:var(--studio-ui-control)!important;margin:0!important;background:#fff!important}
@@ -3037,8 +3050,11 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 }
 @media screen and (max-width:760px){
  #studentJournalPage .journal-comparison:not([hidden]){display:block}
- #studentJournalPage .journal-comparison>*+*{margin-top:12px!important}
- #studentJournalPage .journal-comparison:not(.journal-before-editing):not(:has(>.journal-points-reading))>.journal-compare-original{max-height:34dvh;padding-block:8px;box-shadow:0 4px 10px rgb(40 50 60/.12)}
+ #studentJournalPage .journal-compare-texts{display:contents}
+ #studentJournalPage .journal-fix-change{font-size:18px}
+ #studentJournalPage .journal-fix:has(>.journal-fix-copy>.journal-fix-reason)>.journal-fix-actions{order:2}
+ #studentJournalPage .journal-compare-changes,#studentJournalPage .journal-comparison:not([hidden])>.journal-learning-points:not([hidden]){margin-top:12px!important}
+ #studentJournalPage .journal-comparison:not(.journal-before-editing):not(:has(>.journal-points-reading)) .journal-compare-original{position:sticky;top:calc(var(--journal-sticky-top,64px) + 8px);z-index:2;display:flex;flex-direction:column;max-height:34dvh;padding-block:8px;box-shadow:0 4px 10px rgb(40 50 60/.12)}
  #studentJournalPage .journal-fix button{scroll-margin-top:calc(var(--journal-sticky-top,64px) + 34dvh + 20px)}
  #studentJournalPage .journal-topic{flex-wrap:wrap;gap:2px 6px}
  #studentMaterialsPage:not(.learning-list-collapsed) .student-material-list,
@@ -4253,8 +4269,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-editor-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  #studentJournalPage .journal-editor-meta .diary-ai-correction{min-height:var(--studio-ui-control);margin-left:auto;color:#624886;background:#f2edf7;border:1px solid #bdaece;}
  #studentJournalPage .journal-editor-meta .diary-ai-correction:disabled{opacity:.65;cursor:not-allowed}
- #studentJournalPage .journal-comparison>.journal-learning-points:not([hidden]){display:block;grid-column:2;padding:12px;margin:0;border:1px solid #cfdcea;border-radius:8px;background:#eaf1f9}
- #studentJournalPage .journal-learning-points>h3{font-size:20px;margin:0 0 10px!important;padding:0;border:0}
+ #studentJournalPage .journal-comparison>.journal-learning-points:not([hidden]){display:block;min-width:0;padding:8px;margin:0!important;border:1px solid #cfdcea;border-radius:8px;background:#eaf1f9}
+ #studentJournalPage .journal-learning-points>h3{font-size:20px;margin:0 0 6px!important;padding:0;border:0}
  #studentJournalPage .journal-points-reading .journal-fix-actions>:not(.journal-issue-save){display:none!important}
  #studentJournalPage .journal-fix-actions:empty{display:none}
  #studentJournalPage :is(.journal-fix-change,.journal-diff){--studio-font:Georgia,"Gowun Dodum",serif}
