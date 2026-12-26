@@ -286,7 +286,7 @@ function gardenVariety(identity='',cycle=0,order){
 
 // All cutouts have transparent gutters. Flowers and leaves are bottom aligned,
 // fruit clusters are registered at their top stalk, and the pot never moves.
-const sheets={growth:[3,3],flowers:[6,6],leaves:[6,6],buds:[6,5],kernels:[6,6],fruit:[4,3],seeds:[6,3]};
+const sheets={growth:[3,3],'greenhouse-pot-designs':[8,1],flowers:[6,6],leaves:[6,6],buds:[6,5],kernels:[6,6],fruit:[4,3],seeds:[6,3]};
 // species-N.webp holds one plant's own twelve drawings, so a page never loads the other species:
 // leaf second tint, folded, tip rolled, side, weathered; flower second tint, other petals,
 // three-quarter, profile, half open; one bud, one petal.
@@ -345,16 +345,19 @@ const leafTint=(x,y)=>{const c=chance(x,y);return c>.9?.95:Math.max(0,Math.min(1
 // partly edge-on. The leaf itself lies on the diagonal of its cell.
 // A breeze crosses the plant from left to right and moves every leaf and flower on its own joint.
 const breeze=(x,y,reach)=>`--beat:${near(Math.max(0,Math.min(1,x/280))*.4+.3*chance(y,x))}s;--reach-angle:${near(reach*(.7+.6*chance(x,y+7)))}deg`;
-function blade(shape,x,y,side,angle,size){
+// `stalk` is the length of the leaf's own stalk, drawn from the stem to the foot of the leaf.
+function blade(shape,x,y,side,angle,size,stalk=0,open=false){
  // Folded, tip rolled over, seen from the side or weathered; most face the viewer.
- const c=chance(x*1.7+shape,y+11),pose=shape>29||c>.52?0:c<.17?1:c<.27?2:c<.45?3:4;
+ const c=chance(x*1.7+shape,y+11),pose=shape>29||c>.36||open?0:c<.13?1:c<.22?2:c<.31?3:4;
  const a=chance(x+3,y),b=chance(y,x+5),turned=!pose&&a>.8,width=near((turned?.6:.84)+.26*b)||1;
+ const lift=near(stalk*.72),px=near(lift-size*.08),py=near(-lift-size*.95);
+ const stem=stalk?`<path d="M0 0Q${near(lift*.75)} ${near(-lift*.35)} ${near(lift*1.15)} ${near(-lift*1.15)}" fill="none" stroke="${toneOf(leafTones,{index:Math.min(shape,29)},1)}" stroke-width="${near(Math.max(1.1,size*.034))}" stroke-linecap="round"/>`:'';
  const hand=`rotate(${near(angle+(a-.5)*13)}) rotate(45) skewX(${near((b-.5)*16)}) scale(${width} ${near(.94+.12*a)}) rotate(-45)`;
- return `<g transform="translate(${x} ${y}) scale(${side} 1)"><g class="garden-blade" style="${breeze(x,y,6)}"><g transform="${hand}">${pose?tile('species-'+shape,pose,-size*.08,-size*.95,size):shape>29?tile('leaves',shape,-size*.08,-size*.95,size):tinted('leaves',shape,-size*.08,-size*.95,size,leafTint(x,y))}</g></g></g>`;
+ return `<g transform="translate(${x} ${y}) scale(${side} 1)"><g class="garden-blade" style="${breeze(x,y,6)}"><g transform="${hand}">${stem}${pose?tile('species-'+shape,pose,px,py,size):shape>29?tile('leaves',shape,px,py,size):tinted('leaves',shape,px,py,size,leafTint(x,y))}</g></g></g>`;
 }
 // Leaf at an angle from upright: negative leans left, positive leans right.
-function leafAt(shape,x,y,angle,size){
- return blade(shape,near(x),near(y),angle<0?-1:1,near(Math.abs(angle)-45),near(size));
+function leafAt(shape,x,y,angle,size,stalk=0,open=false){
+ return blade(shape,near(x),near(y),angle<0?-1:1,near(Math.abs(angle)-45),near(size),near(stalk),open);
 }
 // The pot and the meter share the same five watercolor frames.
 // Real seedlings are never mirror images: each species leans its own way, one seed leaf is
@@ -421,7 +424,7 @@ function reach(plant,b,n){
  const grown=fraction(n,15,34);
  return n>=35||!b&&plant.leaf==='tree'?1:.62+.38*grown-late[b]*(1-grown);
 }
-// Loose touches of the brush. Foliage is massed first in deep green, blue and violet, then
+// Loose touches of the brush. Foliage is massed first in the plant's own deeper greens, then
 // leaves are laid over it; around each flower a few petals are only suggested.
 // Four leaf tones and three petal tones for each species, sampled from its own sheets.
 const leafTones='466b60547f5d608e687da070 53724f64874674984c957d49 5876506b8e487ca04e99b05f 506e5561824e709256899454 44734651893b5c9a3e90823f 2b544331613834683a578448 31594539673a3e703c628641 3f66474b793d548640789a4f 4e70415e86356c963695ad46 5d6f6c71846d84947cabb7a4 2f544736613d3a6840785d43 54794766913d76a44093845a 4f6f4b6084426e944693a552 3b604746713d4e7c40709251 57706a69866a7a967898ae93 34574c3c6643426e485d6369 5d7b5571944e84a856a2b968 557479688a7d789c9096b4a9 446b4b517f425c8e467ba054 2e5046345c3b38623e695040 627a5278924b8ca652ab934b 4b6b525b7f4b688e52859f60 5c7652708e4b82a052a0a557 3b61564672504e7e58698f70 46704f54864660964c818674 35574f3e6646446e4c735f4d 627e4b7897428cac46aab952 69825c819c5898b262b5a75e 62786c788f6d8ca27cb1bea2 6485587ba15390b85caec770'.split(' ');
@@ -430,17 +433,23 @@ const toneOf=(tones,plant,i)=>'#'+tones[plant.index].slice(i*6,i*6+6);
 function dab(x,y,long,thick,turn,fill,opacity){
  return `<ellipse cx="${near(x)}" cy="${near(y)}" rx="${near(long)}" ry="${near(thick)}" transform="rotate(${near(turn)} ${near(x)} ${near(y)})" fill="${fill}" opacity="${opacity}"/>`;
 }
+// A far leaf in one touch: pointed at both ends, so it belongs with the painted leaves in front of it.
+// It starts on the branch and points the way the branch grows.
+function leafDab(x,y,long,thick,turn,fill,opacity){
+ const l=near(long),t=near(thick);
+ return `<path d="M0 0Q${near(l*.42)} ${-t} ${l} 0Q${near(l*.42)} ${t} 0 0Z" transform="translate(${near(x)} ${near(y)}) rotate(${near(turn)})" fill="${fill}" opacity="${opacity}"/>`;
+}
 function foliageMass(plant,n){
- if(n<22)return '';
- const grown=fraction(n,22,40),marks=[];
+ if(n<28)return '';
+ const grown=fraction(n,28,42),marks=[];
  const lines=plant.leaf==='rosette'?[]:branches(plant);
  lines.forEach(([points],b)=>{
-  const count=Math.round((b?20:34)*grown),length=reach(plant,b,n);
+  const count=Math.round((b?11:15)*grown),length=reach(plant,b,n);
   for(let i=0;i<count;i++){
    const a=chance(i*3.7+b*11,plant.index+2),c=chance(i*5.3+b*7,plant.index+9),d=chance(i+b*13,plant.index*3+1);
    const [x,y,direction]=pointOn(points,Math.min(length,(plant.leaf==='tree'&&!b?.52:.22)+(.76-(plant.leaf==='tree'&&!b?.30:0))*(i+a)/count));
-   const wide=(plant.leaf==='slim'?6:15)*(.15+1.05*c),side=i%2?1:-1,tone=i%5===4?null:i%4;
-   marks.push(dab(x+side*wide,y+(d-.5)*17,5+5.5*a,2.2+2.2*d,direction-90+side*(28+44*c),tone===null?'#6a6a9c':toneOf(leafTones,plant,tone===3?1:tone),near((tone===null?.42:.62)*(.75+.25*d))));
+   const side=i%2?1:-1,tone=i%4,slim=plant.leaf==='slim';
+   marks.push(leafDab(x,y,(slim?9:13)+(slim?6:13)*c,(slim?2:4.4)+3*d,leafAngle(direction,side,34+22*c,y)-90,toneOf(leafTones,plant,tone===3?1:tone),near(.58*(.7+.3*d))));
   }
  });
  return `<g class="garden-mass">${marks.join('')}</g>`;
@@ -467,6 +476,17 @@ function petalMass(plant,n){
  });
  return `<g class="garden-petals">${marks.join('')}</g>`;
 }
+// The direction of a leaf, from upright. It leaves its branch at an angle but points the way the branch
+// grows. On a leaning branch the upper leaves lie closer to it, instead of standing up straight. Young leaves
+// near the top reach for the light; old ones below sink under their own weight.
+function leafAngle(direction,side,spread,y){
+ const age=fraction(y,64,184),lean=Math.min(1,Math.abs(direction)/60),upper=side*direction<0;
+ let angle=direction+side*spread*(.78+.34*age)*(upper?1-.34*lean:1-.12*lean);
+ angle+=Math.sign(angle)*11*age*age*(Math.abs(angle)>30?1:0);
+ // Daylight comes from the upper left.
+ angle-=3.5*(1-age);
+ return Math.max(-108,Math.min(108,angle));
+}
 // Leaves follow their branch and appear from the lower stem upward.
 function foliageBlades(plant,n){
  const grown=fraction(n,15,34);
@@ -486,18 +506,22 @@ function foliageBlades(plant,n){
   sites.forEach((t,i)=>{
    if(t>length&&!tuft)return;
    const [x,y,direction]=pointOn(points,t),tip=!tuft&&(t>.95||t===near(length-.01));
-   const spread=plant.leaf==='slim'?26:plant.leaf==='herb'?(main?68-34*t:50):54;
+   const spread=plant.leaf==='slim'?26:plant.leaf==='herb'?52:plant.leaf==='vine'?58:48;
+   const stalk=size=>plant.leaf==='slim'?0:size*(plant.leaf==='vine'?.2:plant.leaf==='herb'?.07:.12);
    for(const side of pairs&&!tip?[1,-1]:[(i+b)%2?1:-1]){
-    let angle=direction+(tuft?[-96,96,-58,62,-20][i]:tip?side*8:side*spread);
-    angle=Math.max(-128,Math.min(128,angle));
+    // A shoot ends in one leaf that carries its line on; leaves at the tip of an azalea open like a fan.
+    const angle=tuft?direction+[-80,76,-44,48,-7][i]:tip?direction+side*6:leafAngle(direction,side,spread,y);
     // Old leaves near the soil are the largest; each younger leaf above is smaller.
     const age=(tuft?.86:1)*(.5+.78*fraction(y,58,188));
     const full=fraction(n,26,42);
     if(full>0&&plant.leaf!=='slim'&&!tip){
      const c=chance(x+i,y+b);
-     leaves.push([y+3,leafAt(plant.index,x-side*(1+3*c),y+5*c,Math.max(-132,Math.min(132,direction-side*(spread*(.7+.6*c)))),base*full*(.60+.30*c)*(.55+.62*fraction(y,58,188)))]);
+     // The next leaf sits across from this one, a little further down the branch.
+     const [fx,fy,along]=pointOn(points,Math.max(.12,t-.07-.05*c)),size=base*full*(.60+.30*c)*(.55+.62*fraction(y,58,188));
+     leaves.push([fy+3,leafAt(plant.index,fx,fy,leafAngle(along,-side,spread*(.82+.3*c),fy),size,stalk(size))]);
     }
-    leaves.push([y,leafAt(plant.index,x+side*.01,y,angle,(1+.12*full)*(plant.leaf==='slim'?48:base*1.08)*age*(tip&&t<.95?.8:pairs&&side<0?.84:1)*(.78+.22*grown))]);
+    const size=(1+.12*full)*(plant.leaf==='slim'?48:base*1.08)*age*(tip&&t<.95?.8:pairs&&side<0?.84:1)*(.78+.22*grown);
+    leaves.push([y,leafAt(plant.index,x+side*.01,y,angle,size,tip||tuft?0:stalk(size),tip)]);
    }
   });
  });
@@ -621,9 +645,22 @@ function wateringCan(){
   </g>
  </svg>`;
 }
-function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,currentCycle=false){
+// The pots a member can choose for the growing plant, in the order of greenhouse-look.json. Every cell
+// holds the pot at the same place as the growth sheet, whose own striped pot is the usual one.
+const potDesigns=['stripe','terracotta','sage','sky','pink','dots','flowers','leaves'];
+function growingPot(pot,x,y,size){
+ const design=potDesigns.indexOf(pot);
+ return design>0?tile('greenhouse-pot-designs',design,x,y,size):tile('growth',0,x,y,size);
+}
+// A plant that waits for its new seed is one painting with the usual pot in it; a chosen pot covers that one.
+const wateredPot=pot=>potDesigns.indexOf(pot)>0?growingPot(pot,13.5,125.8,180):'';
+// Another choice changes the pot alone, so the plant and its motion stay as they are.
+function repot(host,pot){
+ for(const layer of host.querySelectorAll('.garden-pot'))layer.innerHTML='watering' in layer.dataset?wateredPot(pot):growingPot(pot,75,188.5,130);
+}
+function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,currentCycle=false,pot=''){
  // Keep collection specimens at full ripeness; current views prepare a fresh pot.
- if(currentCycle&&n>=ripeAt)return whenPainted(`<svg class="garden-watercolor" viewBox="0 0 280 280" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g class="garden-watering-pot">${wateringPot(280)}</g></svg>`);
+ if(currentCycle&&n>=ripeAt)return whenPainted(`<svg class="garden-watercolor" viewBox="0 0 280 280" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g class="garden-watering-pot">${wateringPot(280)}</g><g class="garden-pot" data-watering>${wateredPot(pot)}</g></svg>`);
  const plant=gardenVariety(identity,cycle,order);
  const scale=n<5 ? .70:n<15 ? .54+.45*fraction(n,5,14):n<35 ? .65+.35*fraction(n,15,34):1;
  const droop=stage>0?Math.min(2,Math.max(0,Number(wilt)||0)):0;
@@ -631,10 +668,10 @@ function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,current
  const top=n<5?127:n<15?Math.floor(205-scale*145):n<35?Math.max(0,Math.floor(205-scale*205)):0;
  return whenPainted(`<svg class="garden-watercolor" style="--garden-top:${top}px" viewBox="0 ${top} 280 ${288-top}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <g class="garden-ground">${tile('growth',1,14,79,246)}</g>
-  <g class="garden-pot">${tile('growth',0,75,188.5,130)}</g>
+  <g class="garden-pot">${growingPot(pot,75,188.5,130)}</g>
   <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>
  </svg>`);
 }
-return Object.freeze({speciesCount:species.length, growth:gardenGrowth, gain:gardenGain, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter, wateringCan, ready:paintingsReady, common:['growth','leaves'].map(sheet=>`/static/garden/${sheet}.webp?v=${artVersion}`).join(' '),
+return Object.freeze({speciesCount:species.length, growth:gardenGrowth, gain:gardenGain, plant:gardenPlant, repot, potSheet:`/static/garden/greenhouse-pot-designs.webp?v=${artVersion}`, variety:gardenVariety, meter:gardenMeter, wateringCan, ready:paintingsReady, common:['growth','leaves'].map(sheet=>`/static/garden/${sheet}.webp?v=${artVersion}`).join(' '),
  seed:plant=>`<svg viewBox="0 0 30 30" aria-hidden="true">${tile('kernels',plant.index,0,0,30)}</svg>`});
 })();
