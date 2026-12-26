@@ -2524,29 +2524,38 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = self.open_reader_page(browser, items)
                 for width in (1440, 390):
                     page.set_viewport_size(dict(width=width, height=844))
-                    for selector in ('#readerAddToggle', '#readerFilterToggle',
+                    for selector in ('#readerAddToggle', '#readerFilterToggle', '#readerContinue',
                                      '.reader-library-star[aria-pressed=false]', '.reader-library-menu > summary'):
                         with self.subTest(width=width, selector=selector):
                             surface, text, edge = page.locator(selector).first.evaluate(colors)
                             self.assertNotIn(surface, ('rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'))
                             self.assertGreaterEqual(text, 4.5)
                             self.assertGreaterEqual(edge, 3)
-                    # Only the words are highlighted; the way back in never fills the row.
+                            # Lavender is kept for pressed and open buttons.
+                            red, green, blue = map(int, re.findall(r'\d+', surface)[:3])
+                            self.assertGreater(green, max(red, blue))
                     resume = page.locator('#readerContinue')
-                    expect(resume).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
-                    for mark in (resume.locator('.title-mark'), page.locator('#readerLibrary > summary > .title-mark')):
-                        self.assertNotEqual(mark.evaluate('el => getComputedStyle(el).backgroundColor'), 'rgba(0, 0, 0, 0)')
+                    # The library title is plain; only the books in its icon are colored.
+                    title = page.locator('#readerLibrary > summary > .reader-library-title')
+                    expect(title).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+                    fills = title.locator('path').evaluate_all('els => els.map(el => getComputedStyle(el).fill)')
+                    self.assertEqual(len(set(fills) - {'none'}), 3)
                     self.assertLessEqual(page.locator('#readerLibrarySearch').bounding_box()['width'], 300)
                     self.assertLess(resume.bounding_box()['width'], page.locator('#readerLibrary').bounding_box()['width'] * .75)
                 expect(page.locator('#readerLibrarySearch')).to_have_css('background-color', 'rgb(255, 255, 255)')
                 page.set_viewport_size(dict(width=1440, height=844))
+                for name in ('Add', 'Filter'):
+                    toggle = page.locator(f'#reader{name}Toggle')
+                    toggle.click()
+                    expect(toggle).to_have_css('background-color', 'rgb(229, 218, 244)')
+                    page.keyboard.press('Escape')
                 title, search = (page.locator(s).bounding_box() for s in ('#readerLibrary > summary', '#readerLibrarySearch'))
                 self.assertAlmostEqual(title['y'], search['y'], delta=2)
                 self.assertGreater(search['x'], title['x'] + title['width'])
                 for width in (1440, 844, 390):
                     page.set_viewport_size(dict(width=width, height=844))
                     edge = lambda s, side: page.locator(s).first.evaluate('(el, side) => el.getBoundingClientRect()[side]', side)
-                    for side, names in (('left', ('#readerLibrary > summary > .title-mark', '#readerContinue > .title-mark',
+                    for side, names in (('left', ('#readerLibrary > summary > .reader-library-title', '#readerContinue',
                                                   '.reader-folder-cover', '.reader-library-row', '.reader-library-thumbnail')),
                                         ('right', ('#readerInfoToggle', '.reader-library-menu > summary', '.reader-library-row'))):
                         with self.subTest(width=width, side=side):
