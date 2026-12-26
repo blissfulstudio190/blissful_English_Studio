@@ -479,6 +479,8 @@ window.studioFriends=(()=>{
   };
   findQuery.clear=()=>{request++;found=new Set();input.value='';input.readOnly=find.disabled=false;results.replaceChildren()};
   form.onsubmit=e=>{e.preventDefault();if(form.reportValidity())void findQuery()}
+  // An emptied box ends the search, so its last answer never hides someone in the list.
+  input.addEventListener('input',()=>{if(!input.value.trim())void findQuery(true)});
  }
  // One conversation per line, the latest first.
  function talkRow(p){
