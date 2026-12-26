@@ -107,6 +107,6 @@ def register_routes(app):
             progress.update(care(c,owner,day,owner))
             progress['seeds']=garden_seeds(c,owner,progress)
             progress['layouts']=garden_layouts(c,owner)
-            profile(c,owner)
+            progress['audience']=profile(c,owner)['audience']
             c.commit()
             return private_json(awarded=awarded,**progress)

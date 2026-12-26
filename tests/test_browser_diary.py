@@ -8784,6 +8784,28 @@ class BrowserDiary(unittest.TestCase):
                 return page
             a=member('Alice')
             b=member('May')
+            # The card itself always shows who can see the Greenhouse. New ones start as 전체 공개, and it changes in place.
+            btn_close=lambda page:page.locator('.friend-sheet[open]').get_by_role('button',name='닫기',exact=True).click()
+            btn_close(b)
+            shown=b.locator('#learningGarden .garden-heading select')
+            expect(shown).to_have_value('public');expect(shown).to_have_attribute('aria-label','내 Greenhouse 공개 범위')
+            for width,height in ((320,740),(390,844),(844,390),(1366,900)):
+                b.set_viewport_size(dict(width=width,height=height));shown.scroll_into_view_if_needed()
+                self.assertTrue(b.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                seen,water,menu=(b.locator('#learningGarden .garden-heading '+s).bounding_box() for s in ('select','.garden-water-icon','.garden-settings'))
+                self.assertGreaterEqual(seen['height'],43.5)
+                self.assertLessEqual(seen['x']+seen['width'],water['x']+1);self.assertLess(water['x'],menu['x'])
+                self.assertTrue(shown.evaluate('e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}'))
+                if preview_path:b.screenshot(path=os.path.join(preview_path,f'audience-{width}.png'))
+            shown.select_option('private')
+            expect(b.locator('#studioToast')).to_have_text('공개 범위를 저장했어요.')
+            expect(b.locator('.garden-audience-notice')).to_be_empty()
+            b.get_by_role('button',name='Greenhouse 설정').click()
+            dialog=b.get_by_role('combobox',name='Greenhouse 공개 범위',exact=True)
+            expect(dialog).to_have_value('private');dialog.select_option('friends')
+            expect(shown).to_have_value('friends')
+            with studio.db() as c:self.assertEqual(c.execute("SELECT audience FROM friend_profiles WHERE owner='May'").fetchone()[0],'friends')
+            a.evaluate("async()=>studioJsonRequest('friends',{action:'scope',audience:'friends'})")
             # The open dialog, or the Neighbors page behind it.
             surface='.friend-sheet[open], body:not(:has(.friend-sheet[open])) #neighborsBoard'
             def btn(page,name):
@@ -8813,7 +8835,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(popup).to_have_count(0)
                 return message
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
-            expect(a.get_by_role('combobox',name='Greenhouse 공개 범위',exact=True)).to_have_value('friends')
+            expect(a.get_by_role('combobox',name='Greenhouse 공개 범위',exact=True)).to_have_value('public')
             expect(a.get_by_placeholder('이름 (예: Jiyoung)',exact=True)).to_have_count(0)
             btn(a,'닫기').click()
             # Neighbors has one entry, in the community menu.
@@ -8831,7 +8853,7 @@ class BrowserDiary(unittest.TestCase):
             field=a.get_by_placeholder('이름 (예: Jiyoung)',exact=True)
             # No separate garden name anywhere: members appear under their own names.
             expect(b.locator('.friend-sheet[open] input')).to_have_count(0)
-            expect(b.locator('#learningGarden .garden-heading>span')).to_have_text('')
+            expect(b.locator('#learningGarden .garden-heading')).not_to_contain_text(re.compile('May|Garden|Greenhouse'))
             field.fill('May')
             btn(a,'찾기').click()
             expect(a.locator('.friend-results')).to_contain_text('검색 결과가 없어요')

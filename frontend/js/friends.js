@@ -146,14 +146,20 @@ window.studioFriends=(()=>{
    }
   })
  }
- // Garden settings and 내 정보 edit the same saved audience through this one control.
- function audienceSelect(d,notice,current,saved=()=>{}){
+ // The Greenhouse card, its settings, the feed and 내 정보 edit the same saved audience through this one control.
+ let mounted=null;
+ function audienceSelect(d,notice,current,saved=()=>{},toast=false){
   const select=make('select');select.setAttribute('aria-label','Greenhouse 공개 범위');select.dataset.menuIcons='lock people people globe';
   for(const [value,title] of Object.entries({private:'나만 보기',friends:'이웃만',members:'회원 전체',public:'전체 공개 (비회원 포함)'}))select.add(new Option(title,value));
-  select.value=d.audience;
+  select.value=d.audience;select.dataset.gardenAudience='';
   select.onchange=async()=>{
    select.disabled=true;
-   try{const changed=await rpc('scope',{audience:select.value});if(current()){d.audience=changed.audience;saved();setStudioNotice(notice,'공개 범위를 저장했어요.','success')}}
+   try{const changed=await rpc('scope',{audience:select.value});if(current()){
+    d.audience=changed.audience;if(mounted&&strip?.dataset.owner===qaIdentity())mounted.audience=changed.audience;
+    for(const other of document.querySelectorAll('select[data-garden-audience]'))other.value=changed.audience;
+    saved();if(toast){setStudioNotice(notice);studioToast('공개 범위를 저장했어요.')}
+    else setStudioNotice(notice,'공개 범위를 저장했어요.','success')
+   }}
    catch(e){if(current()){select.value=d.audience;setStudioNotice(notice,e.message,'error')}}
    finally{select.disabled=false}
   };
@@ -474,8 +480,17 @@ window.studioFriends=(()=>{
   // A picture instead of words; the name stays for assistive technology and as a tooltip.
   water.setAttribute('aria-label',water.textContent);water.title=water.textContent;
   water.replaceChildren(teacherActionIcon('water-drop'),...(d.watered?[teacherActionIcon('check')]:[]));
-  strip.dataset.owner=qaIdentity();
+  strip.dataset.owner=qaIdentity();mounted=d;
   strip.replaceChildren(make('span','',d.wilt?'시들었어요':''));
+  // Who can see this Greenhouse is always in view here, and changes in place.
+  const seen=settingsButton.parentElement?.querySelector('span:first-child');
+  if(seen&&d.audience){
+   const who=qaIdentity(),notice=make('span','garden-audience-notice');notice.setAttribute('role','status');
+   const select=audienceSelect(d,notice,()=>who===qaIdentity()&&select.isConnected,undefined,true);
+   select.setAttribute('aria-label','내 Greenhouse 공개 범위');select.lang='ko';
+   select.addEventListener('change',()=>setStudioNotice(notice));
+   seen.replaceChildren(select,notice)
+  }
   // The drop stands just left of the garden's menu.
   settingsButton.parentElement?.querySelector('.garden-water-icon')?.remove();settingsButton.before(water)
  }
@@ -488,7 +503,7 @@ window.studioFriends=(()=>{
   if(profileOwner&&profileOwner!==qaIdentity())clearProfile();
   if(waterPopup&&waterOwner!==qaIdentity())waterPopup.close();
   if(dialog.open&&owner!==qaIdentity())dialog.close();
-  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;settingsButton.remove();settingsButton=null}
+  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=mounted=null;settingsButton.parentElement?.querySelector('span:first-child')?.replaceChildren();settingsButton.remove();settingsButton=null}
  }
  return {open,openPage:loadPage,openProfile,author,mount,link,sync,presentWaterMessage}
 })();

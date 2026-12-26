@@ -165,7 +165,7 @@ function studioSampleCommunity(state){
  }
  const mine=state.gardenPreferences={watered:false,drops:0,wilt:0};
  const own='0101010101010101';
- let audience='friends',discoverable=false;
+ let audience='public',discoverable=false;
  const people=[
   {name:'Mina',code:'0202020202020202',state:'friends',unread:1},
   {name:'June',code:'0303030303030303',state:'received'},
