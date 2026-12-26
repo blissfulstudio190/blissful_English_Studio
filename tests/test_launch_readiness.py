@@ -634,15 +634,24 @@ class LaunchReadiness(unittest.TestCase):
                     c.execute('DELETE FROM '+table+' WHERE owner=?',(owner,))
                 c.execute('DELETE FROM students WHERE id=?',(owner,))
 
-    def test_a_plant_takes_a_hundred_learning_days_without_shrinking_old_gardens(self):
+    def test_a_plant_takes_forty_learning_days_without_changing_old_gardens(self):
         import sqlite3
         import studio_garden_progress as progress
         c=sqlite3.connect(':memory:'); self.addCleanup(c.close)
         c.execute('CREATE TABLE learning_garden(owner,day)')
         c.executemany('INSERT INTO learning_garden VALUES(?,?)',
                       [('a','2026-12-31')]*12+[('a','2027-01-01')]*12+[('a','2027-01-02')]*3)
-        self.assertEqual(progress.growth_steps(c,'a'),14)
+        # Twelve earlier activities stay twelve steps; two learning days add 2.5 each.
+        self.assertEqual(progress.growth_steps(c,'a'),17)
         self.assertEqual(progress.growth_steps(c,'nobody'),0)
+        from datetime import date, timedelta
+        from studio_learning_rules import garden_growth_state
+        seen=[]
+        for n in range(81):
+            seen.append(garden_growth_state('A1',progress.growth_steps(c,'new')))
+            c.execute('INSERT INTO learning_garden VALUES(?,?)',('new',(date(2027,1,1)+timedelta(n)).isoformat()))
+        self.assertEqual([n for n in range(1,81) if seen[n]['master_count']>seen[n-1]['master_count']],[40,80])
+        self.assertTrue(all(b['growth_points']>a['growth_points'] for a,b in zip(seen[:40],seen[1:40])))
 
     def test_level_picks_the_plant_and_never_swaps_one_already_growing(self):
         import sqlite3

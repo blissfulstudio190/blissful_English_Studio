@@ -5,17 +5,20 @@ Callers must authorize the owner first. Only trusted learning/assessment writes
 """
 from studio_garden_care import garden_order
 from studio_items import studio_read
-from studio_learning_rules import garden_growth_state
+from studio_learning_rules import GARDEN_PLANT_STEPS, garden_growth_state
 
 GARDEN_LIMIT = 12
-# From this day a plant grows one step per learning day, however many times it is watered.
-# Earlier activities keep the step they already earned, so no garden shrinks.
+# From this day a plant grows once per learning day, however many times it is watered:
+# 100 steps in 40 learning days. Earlier activities keep the single step they already
+# earned, so no garden shrinks and no half-grown plant changes.
+GARDEN_PLANT_DAYS = 40
 GARDEN_DAILY_FROM = '2027-01-01'
 
 
 def growth_steps(c, owner):
-    return c.execute('''SELECT COUNT(CASE WHEN day<? THEN 1 END)+COUNT(DISTINCT CASE WHEN day>=? THEN day END)
-                        FROM learning_garden WHERE owner=?''', (GARDEN_DAILY_FROM, GARDEN_DAILY_FROM, owner)).fetchone()[0]
+    earlier, days = c.execute('''SELECT COUNT(CASE WHEN day<? THEN 1 END),COUNT(DISTINCT CASE WHEN day>=? THEN day END)
+                        FROM learning_garden WHERE owner=?''', (GARDEN_DAILY_FROM, GARDEN_DAILY_FROM, owner)).fetchone()
+    return earlier + days * GARDEN_PLANT_STEPS // GARDEN_PLANT_DAYS
 
 
 def garden_level_progress(c, owner, *, persist=True):
