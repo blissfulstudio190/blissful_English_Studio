@@ -127,19 +127,20 @@ function preferredLearningTab(){
 function selectProfilePane(pane,refreshHistory=true){
  const profile=$('#profile');
  const tabs=[...profile.querySelectorAll('[data-profile-submenu=settings] button')];
- const settingsTab=tabs.find(b=>b.dataset.profilePane===pane);
- if(!settingsTab&&!['history','certificates','messages','reservations','bookingHistory'].includes(pane))return;
- if(settingsTab?.hidden)pane='personal';
- // Keep a direct URL for Settings tabs. Never put student data in the address.
+ // 설정 opens its first available choice. A choice this account lacks falls back to 프로필.
+ if(pane==='settings')pane=tabs.find(b=>!b.hidden)?.dataset.profilePane||'personal';
+ let settingsTab=tabs.find(b=>b.dataset.profilePane===pane);
+ if(!settingsTab&&!['personal','history','certificates','messages','reservations','bookingHistory'].includes(pane))return;
+ if(settingsTab?.hidden){pane='personal';settingsTab=null}
+ // Keep a direct URL for 프로필 and Settings tabs. Never put student data in the address.
  const url=new URL(location.href);
  if(!window.studioStudentPreview&&url.searchParams.get('page')==='profile'){
-  if(settingsTab)url.searchParams.set('tab',pane);else url.searchParams.delete('tab');
+  if(settingsTab||pane==='personal')url.searchParams.set('tab',pane);else url.searchParams.delete('tab');
   if(location.href!==url.href)history.replaceState(history.state,'',url.href);
  }
  const previous=profile.dataset.activePane;
  rememberNavigationChoice('profile',pane);
  profile.dataset.activePane=pane;
- closeProfileMenu();
  placeReservationCard(pane==='reservations'?'profile':'booking');
  const group=['reservations','bookingHistory'].includes(pane)?'reservations':settingsTab?'settings':pane;
  for(const button of profile.querySelectorAll('[data-profile-pane]')){
@@ -168,59 +169,6 @@ function selectProfilePane(pane,refreshHistory=true){
 }
 
 // The same destinations stay mounted across desktop and compact layouts.
-function bindStudentMenu(toggle){
- const more=document.getElementById(toggle.getAttribute('aria-controls')),root=toggle.parentElement;
- const expanded=()=>toggle.getAttribute('aria-expanded')==='true';
- const items=()=>Array.from(more.querySelectorAll('button:not(.hidden,[hidden],:disabled)'));
- function close(returnFocus=false){
-  if(!expanded())return;
-  toggle.setAttribute('aria-expanded','false');
-  if(returnFocus)toggle.focus({preventScroll:true});
- }
- function dismiss(event){
-  if(!toggle.contains(event.target)&&!more.contains(event.target))close();
- }
- toggle.addEventListener('click',()=>toggle.setAttribute('aria-expanded',String(!expanded())));
- toggle.addEventListener('keydown',event=>{
-  if(event.key!=='ArrowDown'&&!(expanded()&&event.key==='Tab'&&!event.shiftKey))return;
-  event.preventDefault();
-  toggle.setAttribute('aria-expanded','true');
-  items()[0]?.focus();
- });
- more.addEventListener('click',event=>{
-  if(event.target.closest('button'))close(more.contains(document.activeElement));
- },true);
- more.addEventListener('keydown',event=>{
-  if(!expanded())return;
-  const list=items(),i=list.indexOf(event.target);
-  if(event.key==='Tab'){
-   const next=event.shiftKey?(list[i-1]||toggle):list[i+1];
-   if(next){event.preventDefault();next.focus()}
-   return;
-  }
-  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
-  event.preventDefault();event.stopPropagation();
-  const next=event.key==='Home'?0:event.key==='End'?list.length-1:i+(event.key==='ArrowDown'?1:-1);
-  list[(next+list.length)%list.length]?.focus();
- });
- document.addEventListener('pointerdown',dismiss);
- document.addEventListener('focusin',dismiss);
- document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&expanded()){event.preventDefault();close(true)}
- });
- // A breakpoint can hide the focused control before the resize event.
- root.addEventListener('focusout',event=>{
-  if(event.relatedTarget||event.target.getClientRects().length||!root.getClientRects().length)return;
-  if(event.target===toggle){
-   const destination=more.querySelector('[aria-pressed=true],[aria-selected=true]')||items()[0];
-   destination?.focus({preventScroll:true});
-  }else if(more.contains(event.target))toggle.focus({preventScroll:true});
- });
- window.addEventListener('resize',()=>{if(!toggle.getClientRects().length)close()});
- return close;
-}
-const closeProfileMenu=bindStudentMenu($('#profileMenuToggle'));
-if($('#learningMenuToggle'))bindStudentMenu($('#learningMenuToggle'));
 for(const button of document.querySelectorAll('#profile [data-profile-pane]')){
  button.addEventListener('click',()=>{
   selectProfilePane(button.dataset.profilePane);
@@ -445,8 +393,9 @@ function view(id,replaceRoute=false,options={}){
  profile.querySelector('[data-profile-pane=voice]').hidden=!canUseVocabulary();
  profile.querySelector('[data-profile-pane=learning]').hidden=!studyNoticeOwner();
  renderNotificationSettings();
- const explicit=[...profile.querySelectorAll('[data-profile-submenu=settings] button')].find(b=>b.dataset.profilePane===tab);
- selectProfilePane(explicit?.dataset.profilePane||navigationPreferences().profile,false);
+ const settingsTabs=[...profile.querySelectorAll('[data-profile-submenu=settings] button')];
+ const explicit=tab==='personal'||settingsTabs.some(b=>b.dataset.profilePane===tab);
+ selectProfilePane(explicit?tab:navigationPreferences().profile,false);
  profilePhotos.close();if(student){renderAvatar();renderProfileVoice();const f=$('#profileForm');for(const n of ['name','email','phone'])f.elements[n].value=student[n]||'';f.elements.password.value='';syncProfileEmailPassword();}renderPublicId();}
  if(id==='teacherProfile'){window.selectTeacherSettingsTab?.(options.settingsTab||new URLSearchParams(location.search).get('tab')||'profile');renderTeacherProfileVoice();loadTeacherQaPrefs();StudioTeacherIdentity.load();void window.teacherReader?.loadPolicy();}if(id==='teacherReaderPage'){window.teacherReader?.open();if(options.resumeReader)void window.teacherReader?.resumeLatest();}if(id==='studentJournalPage')window.studentJournal?.open(options.journalPane);if(id==='passes'&&student&&!student.guest_trial&&!admin){loadStudentTools().catch(e=>$('#referralStatus').textContent=e.message);}resetPageScroll()}
 // Localize native required-field prompts on the student account form.

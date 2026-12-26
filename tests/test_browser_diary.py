@@ -6653,7 +6653,7 @@ class BrowserDiary(unittest.TestCase):
             result.click()
             expect(content).to_have_text('My own story.')
             preview.locator('#profileNav').click()
-            preview.locator('[data-profile-group="settings"]').first.click()
+            preview.locator('[data-profile-group="personal"]').click()
             preview.get_by_role('button',name='Google 연결 해제',exact=True).click()
             expect(preview.locator('#socialUnlink input')).to_be_hidden()
             preview.locator('#socialUnlink [type=submit]').click()
@@ -8637,7 +8637,7 @@ class BrowserDiary(unittest.TestCase):
                 .filter(([,css])=>!css.fontFamily.startsWith('"Studio Georgia Latin", "Gowun Dodum"')||css.fontWeight!=='400').map(([text])=>text)''')
             self.assertEqual(plain,[])
             page.set_viewport_size(dict(width=320,height=844))
-            self.assertTrue(page.locator('#myLessonTabs [data-compact-label]').first.evaluate("e=>getComputedStyle(e,'::after').fontFamily.startsWith('\"Studio Georgia Latin\"')"))
+            self.assertTrue(page.locator('#vocabTab span').evaluate("e=>getComputedStyle(e).fontFamily.startsWith('\"Studio Georgia Latin\"')"))
             # Booking stands at the right edge, centered beside the title and its message.
             for width in (320,390,700,1366):
                 page.set_viewport_size(dict(width=width,height=844))
@@ -8851,7 +8851,7 @@ class BrowserDiary(unittest.TestCase):
                 page.goto(origin+path,wait_until='domcontentloaded');return page
             page=signed('/?page=profile',student_id='mina',student_version=0)
             field,save,status,hint=(page.locator(s) for s in ('#profileNickname','#savePublicId','#publicIdStatus','#publicIdHint'))
-            page.locator('[data-profile-pane=personal][data-profile-group=settings]').click()
+            page.locator('[data-profile-pane=personal]').click()
             expect(field).to_be_visible();expect(field).to_have_value('')
             expect(hint).to_contain_text('댓글 표시 이름: Mina H')
             field.fill('Jiyoung');save.click()

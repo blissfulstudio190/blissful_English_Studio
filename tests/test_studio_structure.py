@@ -174,9 +174,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
         self.assertIn("if(!r){p.replaceChildren();return}",tools)
         tabs=page[page.index('id="myLessonTabs"'):page.index('id="journeyPanel"')]
-        order=['journeyTab','vocabTab','lessonNotesOpen','studentReaderOpen','speakingSimulationTab']
+        # My Journal is inserted right after Overview, so Reader stands directly to its right.
+        order=['journeyTab','studentReaderOpen','lessonNotesOpen','vocabTab','speakingSimulationTab']
         self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
-        self.assertIn('<span data-compact-label="Notebook">My Notebook</span>',tabs)
+        self.assertIn('<span>My Notebook</span>',tabs)
         self.assertIn('aria-label="My Notebook"',tabs)
         self.assertIn('<span>Overview</span>',tabs)
         self.assertIn('<span>My Lessons</span>',tabs)
@@ -536,7 +537,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("view('myLessons',false,{learningTab:tab,focusTab:focus});return;",page)
         self.assertIn("view('extras',false,{studentOwner:owner})",page)
         self.assertIn("resetStudentDirectory(!options.studentOwner)",page)
-        self.assertIn("selectProfilePane(explicit?.dataset.profilePane||navigationPreferences().profile,false)",page)
+        self.assertIn("selectProfilePane(explicit?tab:navigationPreferences().profile,false)",page)
         self.assertIn("if(owner!==navigationStudent)",page)
         self.assertIn("navigationChoices={learning:'journey',profile:'history'}",page)
 
@@ -955,10 +956,8 @@ class StudioStructure(unittest.TestCase):
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
         menu=page.split('id="profileMainMenu"',1)[1].split('</nav>',1)[0]
-        primary,overflow=menu.split('id="profileMoreMenu"',1)
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',primary),['history','certificates','reservations'])
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',overflow),['messages','personal'])
-        self.assertIn('aria-controls="profileMoreMenu"',primary)
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['personal','history','certificates','reservations','messages','settings'])
+        self.assertNotIn('aria-expanded',menu)
         for pane in ('bookingHistory','voice'):
             self.assertIn('data-profile-pane="'+pane+'"',page)
         self.assertIn('data-profile-submenu="reservations"',page)
@@ -967,7 +966,7 @@ class StudioStructure(unittest.TestCase):
         profile=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8')
         settings=profile.split('data-profile-submenu="settings"',1)[1].split('</nav>',1)[0]
         self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',settings),
-                         ['personal','voice','learning','notifications'])
+                         ['voice','learning','notifications'])
         self.assertIn('aria-controls="profileStudyNoticeSettings"',settings)
         self.assertIn('aria-controls="profileNotifications"',settings)
         notifications=profile.split('id="profileNotifications"',1)[1].split('id="withdrawDetails"',1)[0]
@@ -978,7 +977,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("String(person?.english_first_name||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)
         self.assertIn("paintAvatar(avatar,s.avatar,studentAvatarName(s))",page)
-        self.assertIn("selectProfilePane(explicit?.dataset.profilePane||navigationPreferences().profile,false)",page)
+        self.assertIn("selectProfilePane(explicit?tab:navigationPreferences().profile,false)",page)
         self.assertIn("navigationChoices={learning:'journey',profile:'history'}",page)
         self.assertIn("rememberNavigationChoice('profile',pane)",page)
         self.assertIn('<section class="hidden" id="profile">',page)
