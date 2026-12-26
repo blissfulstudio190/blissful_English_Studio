@@ -20,6 +20,15 @@ STATE_FILE = Path("/etc/secrets/payssam-browser.json")
 _CONFIRM = re.compile(r"^1건의 청구서를\s*발송하시겠습니까\?$")
 _TOTAL = re.compile(r"^내 관리 사업장\s*([0-9]{1,3})$")
 _SUCCESS = re.compile(r"^청구서를\s*발송했습니다\.$")
+# The 512MB service shares its memory with this browser. Skip what an invoice never
+# needs: images, the chat and tracking widgets, and a process per embedded site.
+_LIGHT_BROWSER = [
+    "--blink-settings=imagesEnabled=false", "--renderer-process-limit=1",
+    "--disable-site-isolation-trials", "--disable-gpu", "--disable-dev-shm-usage",
+    "--host-resolver-rules=" + ", ".join(f"MAP {host} ~NOTFOUND" for host in (
+        "channel.io", "*.channel.io", "*.google-analytics.com", "*.googletagmanager.com",
+        "*.doubleclick.net", "*.facebook.net")),
+]
 LOGIN_REQUIRED = "결제선생 로그인이 만료되었습니다. 결제선생 로그인을 다시 연결해 주세요."
 MERCHANT_UNCONFIRMED = "결제선생 사업장 확인 화면이 예상과 다릅니다."
 # The phone sends from the same prepaid balance, so it cannot recover this one.
@@ -37,9 +46,10 @@ class DeliveryRetryable(Exception):
 class MerchantStalled(DeliveryRetryable):
     """The business check stopped midway. The message names the fixed-text step.
 
-    Read-only lookups and voids may retry it. Sending hands over to the phone at
-    once, and the idle login check reports it instead of assuming an outage.
+    The provider shows an empty business list until its data arrives, so every
+    worker may retry before authorization. The idle login check reports it.
     """
+    missing = False
 
 
 def _transport_error(exc):
@@ -255,7 +265,9 @@ def _merchant(page):
         if problems.refused:
             # The page opens but its data does not: only a new login can help.
             raise DeliveryBlocked(f"{LOGIN_REQUIRED} (데이터 요청 {problems})") from None
-        raise MerchantStalled(_stalled_step(page, stages, exc, problems)) from None
+        stalled = MerchantStalled(_stalled_step(page, stages, exc, problems))
+        stalled.missing = bool(stages) and stages[-1] == "전체 사업장명 일치: 0개"
+        raise stalled from None
     if not verified:
         if _signed_out(page):
             raise DeliveryBlocked(LOGIN_REQUIRED)
@@ -280,8 +292,10 @@ def _check_form(page, name, phone, item, amount):
                 "#reason": "청구서 품목 불일치로 발송을 중단했습니다.",
             }[selector])
     rows = page.get_by_role("table").get_by_role("row")
-    item_row = rows.filter(has=page.get_by_role("cell", name="품목", exact=True))
-    amount_row = rows.filter(has=page.get_by_role("cell", name="금액", exact=True))
+    # The real preview labels its rows with <th>, which is a row header, not a cell.
+    def labelled(text):
+        return rows.filter(has=page.locator("th, td").filter(has_text=re.compile(rf"^\s*{text}\s*$")))
+    item_row, amount_row = labelled("품목"), labelled("금액")
     if not _unique_visible(item_row).get_by_role("cell", name=item, exact=True).is_visible():
         raise DeliveryBlocked("청구서 미리보기 품목이 일치하지 않습니다.")
     if _digits(_unique_visible(amount_row).inner_text()) != str(amount):
@@ -295,7 +309,10 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
     except DeliveryBlocked:
         raise
     except MerchantStalled as exc:
-        raise DeliveryBlocked(str(exc)) from None
+        if exc.missing:
+            # A loaded list without this business will not change on a retry.
+            raise DeliveryBlocked(str(exc)) from None
+        raise
     except Exception as exc:
         _blocked_or_disconnected(exc, "결제선생 로그인 또는 사업장 연결 확인이 필요합니다.")
     if not (isinstance(name, str) and 1 <= len(name) <= 15 and name.isprintable()
@@ -307,7 +324,7 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
     # The business label can render before the rest of a just-opened dashboard.
     compose = page.get_by_text("청구서 발송", exact=True)
     try:
-        compose.filter(visible=True).first.wait_for(state="visible")
+        compose.filter(visible=True).first.wait_for(state="visible", timeout=12_000)
     except Exception as exc:
         _blocked_or_disconnected(exc, "결제선생 화면 구성이 달라 발송을 중단했습니다.")
     _unique_visible(compose).click()
@@ -381,7 +398,7 @@ def manager_page(*, verify=True):
     from playwright.sync_api import sync_playwright
     # Only start a browser while a queue job is leased; always release it.
     with sync_playwright() as runtime:
-        browser = runtime.chromium.launch(headless=True, timeout=15_000)
+        browser = runtime.chromium.launch(headless=True, timeout=15_000, args=_LIGHT_BROWSER)
         try:
             context = browser.new_context(storage_state=state, viewport={"width": 1366, "height": 900},
                                           accept_downloads=False)

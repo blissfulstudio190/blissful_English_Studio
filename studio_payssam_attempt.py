@@ -17,6 +17,8 @@ from studio_invoice_timing import BROWSER_ATTEMPT_SECONDS, BROWSER_RESULT_SECOND
 from studio_payssam_browser import DeliveryBlocked, DeliveryRetryable
 
 _LIMIT = 4096
+_MEMORY_RESERVE = 48 * 1024 * 1024
+_MEMORY = '서버 메모리가 부족해 결제선생 브라우저를 중단했습니다.'
 _TEMPORARY = '결제선생 브라우저 응답이 중단되어 새 브라우저로 복구합니다.'
 _PROTOCOL = '결제선생 브라우저 제어 응답을 확인할 수 없습니다.'
 _ENV = ('PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'TMP', 'TEMP',
@@ -42,6 +44,20 @@ def _decode(line):
     return message
 
 
+def _memory_low():
+    """True when the shared service is close to its limit, ignoring reclaimable cache."""
+    try:
+        root = Path('/sys/fs/cgroup')
+        maximum = (root / 'memory.max').read_text().strip()
+        if maximum == 'max':
+            return False
+        cache = re.search(r'^inactive_file ([0-9]+)$', (root / 'memory.stat').read_text(), re.M)
+        used = int((root / 'memory.current').read_text()) - int(cache.group(1) if cache else 0)
+        return int(maximum) - used < _MEMORY_RESERVE
+    except (OSError, ValueError):
+        return False
+
+
 class _Channel:
     def __init__(self, process):
         self.process = process
@@ -53,7 +69,7 @@ class _Channel:
         except OSError:
             raise DeliveryRetryable(_TEMPORARY) from None
 
-    def receive(self, deadline):
+    def receive(self, deadline, *, guard=False):
         while time.monotonic() < deadline:
             if b'\n' in self.buffer:
                 line, self.buffer = self.buffer.split(b'\n', 1)
@@ -62,8 +78,12 @@ class _Channel:
                 raise DeliveryBlocked(_PROTOCOL)
             remaining = max(0, deadline - time.monotonic())
             try:
-                if not select.select([self.process.stdout], [], [], remaining)[0]:
-                    break
+                wait = min(remaining, .25) if guard else remaining
+                if not select.select([self.process.stdout], [], [], wait)[0]:
+                    # Losing one attempt is recoverable; losing the website is not.
+                    if guard and _memory_low():
+                        raise DeliveryRetryable(_MEMORY)
+                    continue
                 chunk = os.read(self.process.stdout.fileno(), _LIMIT - len(self.buffer))
             except OSError:
                 raise DeliveryRetryable(_TEMPORARY) from None
@@ -96,7 +116,7 @@ def _exchange(channel, payload, authorize, capacity, attempt_seconds, result_sec
     authorized = False
     channel.send(payload)
     while True:
-        message = channel.receive(deadline)
+        message = channel.receive(deadline, guard=not authorized)
         event = message.get('event')
         if payload.get('operation') == 'payment':
             # Read-only queries never get a capacity or final-click grant.
