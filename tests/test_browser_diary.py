@@ -1958,7 +1958,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.reader-information')).to_have_count(0)
                     expect(page.locator('#readerBookmark')).to_be_hidden()
                     expect(add_toggle).to_have_css('background-color','rgb(255, 255, 255)')
-                    expect(add_toggle).to_have_css('color','rgb(87, 64, 117)')
+                    expect(add_toggle).to_have_css('color','rgb(31, 41, 55)')
                     add_toggle.click()
                     expect(page.locator('#readerFolderNew')).to_be_hidden()
                     expect(upload_button).to_be_visible()
