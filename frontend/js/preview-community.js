@@ -115,7 +115,7 @@ function studioSampleCommunity(state){
  }
  function community(route,q,d,write){
   if(route==='diary/community'&&!write){
-   const day=q.get('day'),rows=favbread.filter(item=>!day||item.day===day);
+   const day=q.get('day'),only=q.get('post'),rows=favbread.filter(item=>(!day||item.day===day)&&(!only||item.post_key===only));
    const page=Math.max(1,Number(q.get('page'))||1),pages=Math.max(1,Math.ceil(rows.length/10));
    return {items:rows.slice(10*(page-1),10*page),topic:!day||day===today?{day:today,topic:topic().topic}:null,
     page,pages,total:rows.length,has_more:page<pages};
@@ -171,15 +171,19 @@ function studioSampleCommunity(state){
   {name:'June',code:'0303030303030303',state:'received'},
   {name:'Alex',code:'0404040404040404',state:'none'}
  ];
+ const talks=new Map();
+ const remarks=code=>talks.get(code)||[];
  const garden=(item,code)=>({name:item===mine?name():item.name,seed:code,phase:5,wilt:0,mine:item===mine,
-  can_water:true,watered:!!item.watered,drops:item.drops||0,
+  journal:item!==mine&&favbread.find(row=>!row.can_delete)&&code===people[0].code?{post:favbread.find(row=>!row.can_delete).post_key,day:today}:null,
+  comments:remarks(code).length,can_water:true,watered:!!item.watered,drops:item.drops||0,
   growing_place:0,pots:[{place:1,slot:12,glaze:1},{place:2,slot:7,glaze:3}]});
  threads.set(people[0].code,[{id:sequence++,text:'How was your day?',mine:false,created:ts-600}]);
- const person=p=>({code:p.code,name:p.name,state:p.state,visit:p.state!=='blocked',unread:p.unread||0});
+ const person=p=>({code:p.code,name:p.name,state:p.state,visit:p.state!=='blocked',message:p.state!=='blocked',unread:p.unread||0,
+  ...(threads.get(p.code)?.length?{last:{text:threads.get(p.code).at(-1).text,mine:threads.get(p.code).at(-1).mine,created:threads.get(p.code).at(-1).created}}:{})});
  function friends(d){
   const {code,action}=d;
   switch(action){
-   case 'list':return {...mine,code:own,discoverable,people:people.filter(p=>p.state!=='none').map(person)};
+   case 'list':return {...mine,code:own,discoverable,people:people.filter(p=>p.state!=='none'||threads.get(p.code)?.length).map(person)};
    case 'count':return {count:people.reduce((n,p)=>n+(p.state==='received')+(p.unread||0),0)};
    case 'feed':return {more:false,after:'',items:people.filter(p=>p.state!=='blocked').map(p=>({code:p.code,state:p.state,...garden(p,p.code)}))};
    case 'search':{
@@ -193,15 +197,27 @@ function studioSampleCommunity(state){
    case 'discoverability':discoverable=!!d.enabled;return {discoverable};
   }
   const p=people.find(item=>item.code===code);
+  if(action==='waterers')return {people:mine.watered?[{name:name(),mine:true,times:1,day:today}]:[]};
+  if(action==='tag')return {people:people.filter(q=>q.state!=='blocked'&&q.name.toLowerCase().startsWith((d.query||'').toLowerCase())).map(q=>({name:q.name,code:q.code}))};
   if(action==='visit'||action==='water'){
    const item=code===own?mine:p;
    if(!item||item.state==='blocked')return unavailable();
    if(action==='water'&&!item.watered){item.watered=true;item.drops=(item.drops||0)+1}
    return garden(item,code);
   }
+  if(['comments','comment','uncomment'].includes(action)){
+   if(code!==own&&(!p||p.state==='blocked'))return unavailable();
+   if(action==='comment'){
+    if(!d.text?.trim()||d.text.length>500)return unavailable();
+    talks.set(code,[...remarks(code),{id:String(sequence++),name:name(),text:d.text.trim(),created:stamp(),mine:true,owner:code===own,can_delete:true,
+     tags:people.filter(q=>d.tags?.includes(q.code)).map(q=>({name:q.name,code:q.code}))}])
+   }
+   if(action==='uncomment')talks.set(code,remarks(code).filter(item=>item.id!==d.id));
+   return {comments:remarks(code),can_comment:true};
+  }
   if(!p)return unavailable();
   if(action==='chat'||action==='send'){
-   if(p.state!=='friends')return unavailable();
+   if(p.state==='blocked')return unavailable();
    const items=threads.get(code)||[];
    if(action==='send'){
     if(!d.text?.trim()||d.text.length>2000)return unavailable();
@@ -215,7 +231,6 @@ function studioSampleCommunity(state){
    friends:{remove:'none'},blocked:{unblock:'none'}};
   const next=action==='block'?'blocked':transitions[p.state]?.[action];
   if(typeof next!=='string')return unavailable();
-  if(p.state==='friends'){threads.delete(code);p.unread=0}
   p.state=next;return {ok:true};
  }
  const tracks=['Quiet Garden','A Letter of Joy','On the Bus','Sunday Morning'].map((title,n)=>

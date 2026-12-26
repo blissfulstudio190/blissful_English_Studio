@@ -76,6 +76,21 @@ def visible_post(c, key, today, teacher_owner, *, viewer, owner=None):
     return next((r for r in rows if post_key(r['owner'],r['day'])==key),None)
 
 
+def latest_shared(c, owners, viewer, today):
+    """Each writer's newest journal this viewer may read, as the board would show it."""
+    owners = list(owners)
+    if not owners or not c.execute("SELECT 1 FROM sqlite_master WHERE name='diary_member_publications'").fetchone():
+        return {}
+    found = {}
+    for row in c.execute(f"""SELECT d.owner,d.day FROM private_diary d
+            JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
+            LEFT JOIN students u ON u.id=d.owner
+            WHERE {feed_filter(viewer)} AND d.owner IN ({','.join('?' * len(owners))})
+            ORDER BY s.shared_at DESC,d.day DESC""", (TEACHER_DIARY_OWNER, today, *owners)):
+        found.setdefault(row['owner'], dict(post=post_key(row['owner'], row['day']), day=row['day'][:10]))
+    return found
+
+
 def set_post_like(c, post, owner, liked):
     if liked:
         c.execute('INSERT OR IGNORE INTO diary_post_likes VALUES(?,?,?)', (post['owner'], post['day'], owner))
@@ -147,8 +162,14 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
             return reply(400,error='날짜를 확인해 주세요.')
         viewer=diary_owner()
         member=bool(viewer)
+        wanted=request.args.get('post','')
+        if wanted and not re.fullmatch(r'[0-9a-f]{64}',wanted):
+            return reply(400,error='게시글을 확인해 주세요.')
         with db() as c:
             schema(c)
+            only=visible_post(c,wanted,today,teacher_owner,viewer=viewer) if wanted else None
+            if wanted and not only:
+                return reply(404,error='이 일기는 더 이상 공유되지 않아요.')
             rows=c.execute(f"""SELECT d.owner,d.day,{PUBLIC_DIARY_TEXT} AS corrected,s.visibility,s.shared_at,
                 CASE WHEN style.share_music=1 THEN style.track END AS music_id,
                 CASE WHEN style.share_music=1 THEN style.clip_start END AS music_start,
@@ -172,8 +193,9 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                 LEFT JOIN diary_search_publications search ON search.owner=d.owner AND search.day=d.day AND search.policy_revision=?
                 LEFT JOIN diary_images image ON image.scope='student' AND image.owner=d.owner AND image.day=d.day
                 WHERE {feed_filter(viewer)} AND (?='' OR substr(d.day,1,10)=?)
+                AND (? IS NULL OR (d.owner=? AND d.day=?))
                 ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
-                (viewer or '',member,SEARCH_POLICY,teacher_owner,today,day,day,(int(page)-1)*20)).fetchall()
+                (viewer or '',member,SEARCH_POLICY,teacher_owner,today,day,day,only and only['owner'],only and only['owner'],only and only['day'],(int(page)-1)*20)).fetchall()
             labels=diary_display_names(c, teacher_display_name, teacher_owner)
             photos=author_photos(c, {row['owner'] for row in rows[:20]}) if viewer else {}
             real_names=nickname_owners(c) if viewer==teacher_owner else {}

@@ -15,7 +15,7 @@ async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
  const archiveButton=button('Archive','secondary',()=>switchList(true));
  filters.setAttribute('role','group');filters.setAttribute('aria-label','오답노트 목록');
  filters.append(reviewButton,archiveButton,reset);filters.hidden=true;reset.hidden=true;
- status.setAttribute('role','status');host.append(filters,period,tracker,status,list);
+ status.setAttribute('role','status');host.append(window.studioNoteBoards?.audience('mistake')||'',filters,period,tracker,status,list);
  function switchList(next){
   if(!current()||(archive===next&&!onlyId&&stage==='all'))return;
   onlyId='';archive=next;stage='all';

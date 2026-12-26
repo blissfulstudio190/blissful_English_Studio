@@ -132,7 +132,8 @@ class LaunchReadiness(unittest.TestCase):
         call(b,'visit',one,403)
         call(b,'water',one,403)
         call(a,'remove',two)
-        call(b,'chat',one,403)
+        # Their conversation stays, and either side can still end it with a block.
+        self.assertEqual(call(b,'chat',one)['items'][0]['text'],'Hello')
         call(a,'scope',audience='members')
         call(b,'water',one)
         call(guest,'visit',one,403)
@@ -147,6 +148,252 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'unblock',two)
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
+
+    def test_received_water_adds_up_across_days(self):
+        a,b=self.member(),self.member('student_b')
+        call=lambda client,**data:self.post(client,'/api/friends',data).json
+        call(a,action='scope',audience='public')
+        code=call(a,action='list')['code']
+        with self.studio.db() as c:
+            c.execute("DELETE FROM garden_water WHERE owner='student_a'")
+            c.execute('DELETE FROM friend_pairs')
+            c.execute("INSERT INTO garden_water VALUES('student_a','2020-01-01','student_b')")
+        self.assertFalse(call(b,action='visit',code=code)['watered'])
+        self.assertEqual(call(b,action='water',code=code)['drops'],2)
+        self.assertEqual(call(a,action='water',code=code)['drops'],3)
+
+    def test_members_write_before_they_are_neighbors(self):
+        a,b=self.member(),self.member('student_b')
+        def call(client,action,code='',status=200,**extra):
+            response=self.post(client,'/api/friends',dict(action=action,code=code,**extra))
+            self.assertEqual(response.status_code,status,response.data)
+            return response.json
+        one,two=call(a,'list')['code'],call(b,'list')['code']
+        with self.studio.db() as c:
+            for table in ('friend_messages','friend_pairs'):c.execute('DELETE FROM '+table)
+        # Someone who keeps the garden closed hears from neighbors only.
+        for client in (a,b):call(client,'scope',audience='private')
+        call(b,'send',one,403,text='Hi')
+        call(a,'scope',audience='public')
+        self.assertEqual(call(b,'chat',one)['items'],[])
+        self.assertEqual(call(b,'list')['people'],[])
+        for text in ('Hi 👋','🌱','Are you there?'):call(b,'send',one,text=text)
+        call(b,'send',one,429,text='Hello??')
+        row=call(a,'list')['people'][0]
+        self.assertEqual((row['state'],row['unread'],row['last']['text'],row['last']['mine']),('none',3,'Are you there?',False))
+        self.assertEqual(call(a,'count')['count'],3)
+        # An answer opens the conversation, even toward a closed account.
+        self.assertEqual(call(a,'send',two,text='❤️')['items'][-1]['text'],'❤️')
+        call(b,'send',one,text='Great!')
+        # Asking to be neighbors and taking it back leaves the conversation as it was.
+        call(b,'request',one);call(b,'cancel',one)
+        self.assertEqual(len(call(b,'chat',one)['items']),5)
+        call(a,'block',two)
+        call(b,'send',one,404,text='Hi');call(a,'chat',two,403)
+        self.assertEqual(call(a,'count')['count'],0)
+
+    def test_owner_sees_who_watered_and_tags_reach_members(self):
+        a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
+        def call(client,action,code='',status=200,**extra):
+            response=self.post(client,'/api/friends',dict(action=action,code=code,**extra))
+            self.assertEqual(response.status_code,status,response.data)
+            return response.json
+        def notice(client,target):
+            return next((r for r in client.get('/api/studio/notification-center').json['items'] if r['target']==target),None)
+        one,two=call(a,'list')['code'],call(b,'list')['code']
+        with self.studio.db() as c:
+            for table in ('friend_pairs','garden_water','garden_water_news','garden_comments'):c.execute('DELETE FROM '+table)
+            c.execute("INSERT INTO garden_water VALUES('student_a','2026-01-02','student_b')")
+            names={r['id']:r for r in c.execute("SELECT id FROM students WHERE id IN ('student_a','student_b')")}
+            self.assertEqual(len(names),2)
+        for client in (a,b):call(client,'scope',audience='public')
+        call(b,'water',one);call(a,'water',one)
+        mine,other=call(a,'waterers')['people'] if call(a,'waterers')['people'][0].get('mine') else call(a,'waterers')['people'][::-1]
+        self.assertTrue(mine['mine'])
+        self.assertEqual((other['code'],other['times']),(two,2))
+        self.assertEqual(call(b,'waterers')['people'],[])
+        call(guest,'waterers',status=403)
+        self.assertEqual(notice(a,'waterers')['detail'],other['name'])
+        self.assertIsNone(notice(b,'waterers'))
+        # A tag counts only for someone who can be picked, by the name in the text.
+        self.assertIn(two,[p['code'] for p in call(a,'tag',one,query=other['name'][:2])['people']])
+        call(guest,'tag',one,403,query='')
+        self.assertEqual(call(a,'comment',one,text='No name here',tags=[two])['comments'][-1]['tags'],[])
+        self.assertEqual(call(a,'comment',one,text='@Nobody',tags=['f'*16,5,None])['comments'][-1]['tags'],[])
+        said=call(a,'comment',one,text='@'+other['name']+' 고마워요!',tags=[two])['comments'][-1]
+        self.assertEqual(said['tags'],[dict(name=other['name'],code=two)])
+        self.assertEqual(notice(b,'greenhouse')['title'],'댓글에서 나를 태그했어요')
+        call(a,'uncomment',one,id=said['id'])
+        self.assertIsNone(notice(b,'greenhouse'))
+        with self.studio.db() as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_comment_tags').fetchone()[0],0)
+        # A block takes the name off the list, and nobody can call the other.
+        call(a,'block',two)
+        self.assertEqual([p.get('mine') for p in call(a,'waterers')['people']],[True])
+        self.assertNotIn(two,[p['code'] for p in call(a,'tag',one,query='')['people']])
+
+    def test_notebooks_stay_private_until_their_owner_shares_them(self):
+        from studio_items import studio_save
+        a,b,guest,teacher=self.member(),self.member('student_b'),self.studio.app.test_client(),self.teacher()
+        def call(client,action,status=200,**extra):
+            response=self.post(client,'/api/shared-notes',dict(action=action,**extra))
+            self.assertEqual(response.status_code,status,response.data)
+            return response.json
+        def seen(client,kind='mistake'):
+            return [r['id'] for r in call(client,'feed',kind=kind)['items']]
+        with self.studio.db() as c:
+            for table in ('friend_pairs','shared_notes'):c.execute('DELETE FROM '+table)
+            c.execute("DELETE FROM studio_items WHERE owner IN ('student_a','student_b') AND kind IN ('mistake','vocab')")
+            first=studio_save(c,'mistake','student_a',dict(before='I go yesterday.',after='I went yesterday.',explanation='과거형',
+                source_kind='reader',source_id='secret-doc',source_prompt='Private prompt',source_day='2026-12-01',review_stage=2))
+            for i in range(23):studio_save(c,'vocab','student_a',dict(expression=f'word {i}',meaning='뜻',folder='My folder'))
+            c.commit()
+        self.assertEqual(call(a,'settings'),dict(mistake='private',vocab='private'))
+        for client in (a,b,guest,teacher):self.assertEqual(seen(client),[])
+        call(guest,'settings',403);call(guest,'audience',403,kind='mistake',audience='public');call(teacher,'audience',403,kind='mistake',audience='public')
+        for bad in (dict(kind='scrap',audience='public'),dict(kind='mistake',audience='all'),dict(kind=[],audience={})):
+            call(a,'audience',400,**bad)
+        # Each notebook opens on its own, to exactly the chosen readers.
+        self.assertEqual(call(a,'audience',kind='mistake',audience='members'),dict(mistake='members',vocab='private'))
+        self.assertEqual([seen(x) for x in (a,b,guest,teacher)],[[first],[first],[],[first]])
+        self.assertEqual(seen(b,'vocab'),[])
+        call(a,'audience',kind='mistake',audience='friends')
+        self.assertEqual([seen(x) for x in (a,b,guest,teacher)],[[first],[],[],[]])
+        with self.studio.db() as c:c.execute("INSERT INTO friend_pairs VALUES('student_a','student_b','student_a','friends','notes-thread',0)")
+        self.assertEqual(seen(b),[first])
+        call(a,'audience',kind='mistake',audience='public')
+        item=call(guest,'feed',kind='mistake')['items'][0]
+        self.assertEqual(set(item),{'id','name','mine','hidden','removed','before','after','explanation'})
+        self.assertIsNone(item['name'])
+        self.assertTrue(call(b,'feed',kind='mistake')['items'][0]['name'])
+        with self.studio.db() as c:c.execute("UPDATE friend_pairs SET state='blocked'")
+        self.assertEqual((seen(b),seen(a)),([],[first]))
+        with self.studio.db() as c:c.execute('DELETE FROM friend_pairs')
+        # One entry can stay off the board. Only the teacher puts back what the teacher took down.
+        call(b,'hide',404,id=first,hidden=True);call(guest,'hide',403,id=first,hidden=True)
+        call(a,'hide',id=first,hidden=True)
+        self.assertEqual((seen(b),seen(a)),([],[first]))
+        call(a,'hide',id=first,hidden=False)
+        call(teacher,'hide',id=first,hidden=True)
+        call(a,'hide',403,id=first,hidden=False)
+        self.assertEqual(seen(b),[])
+        call(teacher,'hide',id=first,hidden=False)
+        # Pages neither skip nor repeat an entry.
+        call(a,'audience',kind='vocab',audience='members')
+        page=call(b,'feed',kind='vocab');rest=call(b,'feed',kind='vocab',after=page['after'])
+        self.assertTrue(page['more']);self.assertFalse(rest['more'])
+        self.assertEqual(len({r['id'] for r in page['items']+rest['items']}),23)
+        self.assertNotIn('folder',page['items'][0])
+        for bad in (['x','y'],[1,2],'1',['1']):call(b,'feed',400,kind='vocab',after=bad)
+        call(a,'audience',kind='vocab',audience='private');call(a,'audience',kind='mistake',audience='private')
+        self.assertEqual((seen(b),seen(b,'vocab')),([],[]))
+        with self.studio.db() as c:c.execute("DELETE FROM studio_items WHERE owner='student_a' AND kind IN ('mistake','vocab')")
+
+    def test_community_reports_reach_only_the_teacher_and_end_when_settled(self):
+        from studio_items import studio_save
+        a,b,guest,teacher=self.member(),self.member('student_b'),self.studio.app.test_client(),self.teacher()
+        def call(client,action,code='',status=200,path='/api/friends',**extra):
+            response=self.post(client,path,dict(action=action,code=code,**extra))
+            self.assertEqual(response.status_code,status,response.data)
+            return response.json
+        one,two=call(a,'list')['code'],call(b,'list')['code']
+        with self.studio.db() as c:
+            for table in ('friend_messages','friend_pairs','garden_comments','garden_reports'):c.execute('DELETE FROM '+table)
+        for client in (a,b):call(client,'scope',audience='public')
+        rude=call(b,'comment',one,text='Rude words')['comments'][0]['id']
+        call(a,'report',one,400,id=rude,reason='bad');call(a,'report',one,400,id=rude,reason=[])
+        call(b,'report',one,400,id=rude,reason='abuse')
+        call(guest,'report',one,403,id=rude,reason='abuse');call(a,'report',two,404,id=rude,reason='abuse')
+        for _ in range(2):call(a,'report',one,id=rude,reason='abuse')
+        call(a,'report_messages',two,404,reason='spam')
+        for text in ('Buy this','And this'):call(b,'send',one,text=text)
+        call(a,'send',two,text='My own private reply')
+        call(a,'report_messages',two,reason='spam')
+        with self.studio.db() as c:
+            note=studio_save(c,'vocab','student_b',dict(expression='nasty',meaning='뜻'));c.commit()
+        call(a,'report',status=404,path='/api/shared-notes',kind='vocab',id=note,reason='other')
+        call(b,'audience',path='/api/shared-notes',kind='vocab',audience='members')
+        call(a,'report',path='/api/shared-notes',kind='vocab',id=note,reason='other')
+        for client in (a,b,guest):
+            call(client,'reports',status=403);call(client,'decide',status=403,kind='comment',target=rude,remove=True)
+        items={r['kind']:r for r in call(teacher,'reports')['items']}
+        self.assertEqual((items['comment']['text'],items['comment']['count']),('Rude words',1))
+        self.assertEqual(items['message']['text'],'Buy this\nAnd this')
+        self.assertNotIn('student_a',str(items))
+        bell=[r for r in teacher.get('/api/studio/notification-center').json['items'] if r['target']=='garden_reports']
+        self.assertEqual(len(bell),3)
+        call(teacher,'decide',status=400,kind='message',target=items['message']['target'],remove=True)
+        for kind,remove in (('message',False),('comment',True),('note',True)):
+            call(teacher,'decide',kind=kind,target=items[kind]['target'],remove=remove)
+        self.assertEqual(call(teacher,'reports')['items'],[])
+        self.assertEqual(call(a,'comments',one)['comments'],[])
+        self.assertNotIn(note,[r['id'] for r in call(a,'feed',path='/api/shared-notes',kind='vocab')['items']])
+        with self.studio.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM garden_reports WHERE excerpt<>''").fetchone()[0],0)
+            c.execute('DELETE FROM studio_items WHERE id=?',(note,));c.execute('DELETE FROM shared_notes')
+            for table in ('friend_messages','friend_pairs','garden_reports'):c.execute('DELETE FROM '+table)
+
+    def test_greenhouse_comments_and_neighbor_notices(self):
+        a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
+        def call(client,action,code='',status=200,**extra):
+            response=self.post(client,'/api/friends',dict(action=action,code=code,**extra))
+            self.assertEqual(response.status_code,status,response.data)
+            return response.json
+        def notices(client):
+            return {r['target']:r for r in client.get('/api/studio/notification-center').json['items']
+                    if r['target'] in ('neighbor_requests','neighbor_message','greenhouse')}
+        one,two=call(a,'list')['code'],call(b,'list')['code']
+        with self.studio.db() as c:
+            for table in ('friend_messages','friend_pairs','garden_comments'):c.execute('DELETE FROM '+table)
+        call(a,'scope',audience='public')
+        self.assertEqual(notices(a),{})
+        # A request waits in the panel until it is answered.
+        call(b,'request',one)
+        waiting=notices(a)['neighbor_requests']
+        self.assertEqual((waiting['title'],waiting['read']),('새 이웃 신청',False))
+        self.assertEqual(notices(b),{})
+        call(a,'accept',two)
+        self.assertEqual(notices(a),{})
+        # One notice per conversation, gone once it is read.
+        call(b,'send',one,text='Hello');call(b,'send',one,text='Again')
+        self.assertEqual(notices(a)['neighbor_message']['note_id'],two)
+        self.assertNotIn('Again',str(notices(a)))
+        call(a,'chat',two)
+        self.assertEqual(notices(a),{})
+        # Comments follow the audience of the garden.
+        call(guest,'comments',one,403);call(guest,'comment',one,403,text='Hi')
+        self.assertNotIn('comments',call(guest,'visit',one))
+        for bad in ('','   ','x'*501,None,3):call(b,'comment',one,400,text=bad)
+        first=call(b,'comment',one,text=' Lovely tree! ')['comments'][0]
+        self.assertEqual((first['text'],first['mine'],first['can_delete']),('Lovely tree!',True,True))
+        self.assertEqual(call(a,'visit',one)['comments'],1)
+        self.assertEqual(notices(a)['greenhouse']['note_id'],one)
+        call(a,'comment',one,text='Thank you')
+        self.assertEqual(notices(b)['greenhouse']['title'],'Greenhouse 댓글에 답글')
+        thanks=call(b,'comments',one)['comments'][1]
+        self.assertFalse(thanks['can_delete'])
+        call(b,'uncomment',one,404,id=thanks['id'])
+        # A garden closed to this member closes its comments and its notices too.
+        call(a,'scope',audience='private')
+        call(b,'comments',one,403);call(b,'comment',one,403,text='Hi')
+        self.assertEqual(notices(b),{})
+        call(a,'scope',audience='public')
+        # A block hides both sides' comments, also in the owner's own view.
+        call(a,'block',two)
+        call(b,'comments',one,404)
+        self.assertEqual([r['text'] for r in call(a,'comments',one)['comments']],['Thank you'])
+        call(a,'unblock',two)
+        # The teacher can remove one but not write as a member. The owner can remove any.
+        teacher=self.teacher()
+        call(teacher,'comment',one,403,text='Hi')
+        self.assertEqual(len(call(teacher,'uncomment',one,id=thanks['id'])['comments']),1)
+        self.assertEqual(call(a,'uncomment',one,id=first['id'])['comments'],[])
+        call(b,'comment',one,text='Bye')
+        with self.studio.db() as c:
+            # Leaving the studio takes a member's comments along. The fixture member stays for the other tests.
+            c.execute('SAVEPOINT leaving')
+            c.execute("DELETE FROM students WHERE id='student_b'")
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_comments').fetchone()[0],0)
+            c.execute('ROLLBACK TO leaving')
 
     def test_visitors_see_the_greenhouse_as_the_owner_arranged_and_decorated_it(self):
         from studio_garden_care import greenhouse, water_schema
@@ -458,7 +705,8 @@ class LaunchReadiness(unittest.TestCase):
 
     def test_friend_profiles_keep_tokens_and_ignore_retired_garden_names(self):
         import sqlite3
-        from studio_friends import schema, profile
+        from studio_friends import schema
+        from studio_friend_directory import profile
         with sqlite3.connect(':memory:') as db:
             db.row_factory=sqlite3.Row
             db.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')
@@ -500,7 +748,7 @@ class LaunchReadiness(unittest.TestCase):
             call(b,'discoverability',enabled=True)
             match=results('  mAybelle ')
             self.assertEqual(len(match),1)
-            self.assertEqual(set(match[0]),{'name','code','state','visit'})
+            self.assertEqual(set(match[0]),{'name','code','state','visit','message'})
             # The same name shared journals show. Only the initial of a family name tells two apart.
             self.assertEqual((match[0]['name'],match[0]['code']),('Maybelle B',other['code']))
             call(c,'discoverability',enabled=True)
@@ -767,6 +1015,10 @@ class LaunchReadiness(unittest.TestCase):
         c.executemany("INSERT INTO garden_water VALUES('a','2026-12-08',?)",[('b',),('c',)])
         self.assertEqual(care(c,'a','2026-12-08','c')['wilt'],1)
         self.assertEqual(care(c,'a','2026-12-09','c')['wilt'],2)
+        # Received water keeps adding up, while only today's water counts as watered.
+        c.execute("INSERT INTO garden_water VALUES('a','2026-12-09','b')")
+        self.assertEqual(care(c,'a','2026-12-09','c'),dict(wilt=1,watered=False,drops=3))
+        c.execute("DELETE FROM garden_water WHERE day='2026-12-09'")
         c.execute("INSERT INTO learning_garden VALUES('a','2026-12-09')")
         self.assertEqual(care(c,'a','2026-12-09','c')['wilt'],0)
 
@@ -2174,7 +2426,7 @@ class LaunchReadiness(unittest.TestCase):
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
             teacher_garden=self.teacher().get(teacher_path).json['garden']
             self.assertNotIn('garden_name',growth)
-            private_fields={'awarded','wilt','watered','drops','seeds','layouts','audience','look'}
+            private_fields={'awarded','wilt','watered','drops','seeds','layouts','audience','look','code','comments'}
             expected={key:value for key,value in growth.items() if key not in private_fields}
             self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))

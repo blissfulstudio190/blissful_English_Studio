@@ -5160,11 +5160,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                   function qaIdentity(){return 'student:example'}
                   function setStudioNotice(node,text=''){node.textContent=text}
                   async function studioJsonRequest(){return {code:'example',audience:'private',people:[
-                    {name:'Example Friend',code:'example-friend',state:'friends',visit:true}
+                    {name:'Example Friend',code:'example-friend',state:'friends',visit:true,message:true}
                   ]}}
                 """+(ROOT/'frontend/js/friends.js').read_text())
                 page.evaluate('studioFriends.openPage()')
-                page.get_by_role('tab',name='My Neighbors').click()
+                page.get_by_role('tab',name='내 이웃').click()
                 row = page.locator('#neighborsBoard .person')
                 more = row.get_by_role('button',name='Example Friend 관리')
                 expect(more).to_be_visible()

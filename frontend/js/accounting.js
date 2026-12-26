@@ -58,7 +58,7 @@ function acctDeleteButton(r,recurring=false){
  return acctRemovalButton(r.id,'void',recurring?'Delete this recurring expense entry? Future repeats will be disabled; previously repeated expenses remain. The original record is retained for audit.':'Delete this entry? It will be removed from active accounting totals. The original record is retained for audit. Member payments and lesson passes are not changed.','Entry',r.description,r.student_id);
 }
 function acctEntryRow(r){
- const row=acctRow(r.day+' · '+r.description,(r.student_name?r.student_name+' · ':'')+r.category+' · '+r.method+(r.vat===null?' · VAT not entered':' · VAT '+fmt(r.vat))+(r.kind==='settlement'?' · Fee '+fmt(r.fees):''),fmt(manualEntryAmount(r)));
+ const row=acctRow(r.day+' · '+r.description,(r.student_name?r.student_name+' · ':'')+r.category+' · '+acctMethodName(r.method)+(r.vat===null?' · VAT not entered':' · VAT '+fmt(r.vat))+(r.kind==='settlement'?' · Fee '+fmt(r.fees):r.fee_estimate?' · Card fee '+fmt(r.fee_estimate):''),fmt(manualEntryAmount(r)));
  if(r.voided!=null){row.firstElementChild.append(make('p','tiny',r.void_reason==='superseded'?'Replaced · audit record':'Deleted · audit record'));return row}
  if(r.reference||r.receipt_name){const details=make('details','acct-note');details.append(make('summary','','Details'));if(r.reference)details.append(make('p','tiny',r.reference));if(r.receipt_name){const link=make('a','secondary','Receipt');link.href='/api/admin/accounting/receipt/'+encodeURIComponent(r.id);link.setAttribute('download','');details.append(link)}row.firstElementChild.append(details)}
  row.classList.add('acct-editable-row');const actions=make('div','acct-entry-actions');actions.append(button('Edit','secondary',()=>acctOpen(r.kind,r,r.student_id)),acctDeleteButton(r,!!r.recurring));row.append(actions);return row;
@@ -182,12 +182,13 @@ $('#accountingCSV').onclick=()=>{if(!admin||student)return;acctCSV('studio-order
 function acctExport(tax=false){if(!admin||student||!acctReport)return;const r=acctReport,rows=[['Period',r.start,r.end],['Management records only; verify legacy payments and tax treatment'],['Metric','KRW / count'],...Object.entries(r.totals).filter(([key])=>!key.startsWith('real_test_')),[],['Management metrics'],...Object.entries(r.performance||{}),[],['Outstanding local exceptions'],...Object.entries(r.exceptions||{}),[],['Date','Kind','Category / Order','Description','Gross KRW','VAT entered','Fee','Reference','Status'],...r.entries.map(e=>[e.day,e.kind,e.category,e.description,manualEntryAmount(e),e.vat??'',e.fees,e.reference,e.voided===null?'active':'voided']),...r.payments.map(p=>[p.day,p.kind,p.order,p.method,p.amount,'','','',p.adjusted?'adjusted':p.source]),...(r.excluded_payments||[]).map(p=>[p.day,p.kind,p.order,p.method,p.amount,'','','','excluded'])];if(!tax)rows.push([],['Pass order','Member','Minutes','Quantity','Remaining','Unbooked','Reserved','Ended','Unallocated'],...r.passes.map(p=>[p.id,p.name,p.duration,p.quantity,p.remaining,p.unbooked,p.reserved,p.ended,p.gap]));acctCSV('studio-'+(tax?'tax-records':'management-report')+'-'+$('#accountingMonth').value,rows)}
 $('#acctReportCSV').onclick=()=>acctExport();
 $('#acctStudentCSV').onclick=async()=>{if(!admin||student||local)return;const identity=qaIdentity(),month=$('#accountingMonth').value;try{const r=await api('admin/accounting?month='+encodeURIComponent(month)+'&basis=month');if(identity!==qaIdentity())return;const grouped=new Map();const add=(id,name,amount)=>{const k=id||'unlinked',v=grouped.get(k)||{name:name||'Unlinked',sale:0,refund:0};v[amount>=0?'sale':'refund']+=Math.abs(amount);grouped.set(k,v)};for(const p of r.payments)add(p.student_id,p.name,p.amount);for(const e of r.entries)if(activeManualTransaction(e))add(e.student_id,e.student_name,manualEntryAmount(e));acctCSV('student-payments-'+month,[['Month','Member ID','Member','Receipts','Refunds','Net'],...Array.from(grouped,([id,v])=>[month,id==='unlinked'?'':id,v.name,v.sale,v.refund,v.sale-v.refund])])}catch(e){if(identity===qaIdentity())$('#accountingStatus').textContent=e.message}};
+function acctMethodName(method){return method==='Card'?'Credit card':method}
 function paintAcctCardRates(rates){
  $('#acctCardRateStart').value||=today();
  acctRows('acctCardRates',rates,r=>{
   const row=make('div','acct-card-rate'),remove=button('Delete','secondary',()=>saveAcctCardRate({start:r.start,remove:true},remove));
   remove.setAttribute('aria-label','Delete the rate from '+r.start);
-  row.append(make('b','',(r.rate/100).toFixed(2)+'%'),make('span','','from '+r.start),remove);return row;
+  row.append(make('b','','Credit '+(r.rate/100).toFixed(2)+'%'),make('b','','Debit '+((r.debit??r.rate)/100).toFixed(2)+'%'),make('span','','from '+r.start),remove);return row;
  });
 }
 async function saveAcctCardRate(data,control){
@@ -196,13 +197,14 @@ async function saveAcctCardRate(data,control){
  try{
   await api('admin/accounting/card-rate',data);
   if(!admin||student)return;
-  if(!data.remove)$('#acctCardRate').value='';
+  if(!data.remove)for(const id of ['acctCardRate','acctDebitRate'])$('#'+id).value='';
   setStudioNotice(status);await loadAccounting();
  }catch(e){setStudioNotice(status,e.message,'error')}finally{control.disabled=false}
 }
 $('#acctCardRateForm').onsubmit=e=>{
  e.preventDefault();
- void saveAcctCardRate({start:$('#acctCardRateStart').value,rate:Math.round(Number($('#acctCardRate').value)*100)},e.submitter||$('#acctCardRateForm button'));
+ const hundredths=id=>$('#'+id).value===''?null:Math.round(Number($('#'+id).value)*100);
+ void saveAcctCardRate({start:$('#acctCardRateStart').value,rate:hundredths('acctCardRate'),debit:hundredths('acctDebitRate')},e.submitter||$('#acctCardRateForm button'));
 };
 $('#acctTaxCSV').onclick=()=>acctExport(true);$('#acctPrint').onclick=()=>window.print();
 const acctForm=$('#acctForm'),acctDialog=$('#acctDialog');function acctFormType(){const k=acctForm.elements.kind.value;$('#acctStudentLabel').hidden=!['sale','refund'].includes(k);$('#acctCategoryLabel').hidden=k!=='expense';$('#acctRecurringLabel').hidden=k!=='expense';$('#acctVatLabel').hidden=k==='settlement';$('#acctFeesLabel').hidden=k!=='settlement';acctForm.elements.amount.min=k==='settlement'?'0':'1';acctForm.elements.reference.required=k==='settlement'}
@@ -224,7 +226,7 @@ async function acctOpen(k='expense',entry=null,owner=''){
  acctForm.reset();
  $('#acctFormTitle').textContent=entry?'Edit entry':'Add entry';
  fields.kind.disabled=!!entry||!!context.owner;
- fields.category.replaceChildren(...(acctReport?.categories||['Rent','Utilities','Software','Marketing','Supplies','Other']).map(c=>new Option(c,c)));
+ fields.category.replaceChildren(...(acctReport?.categories||['Rent','Utilities','Software','Marketing','Supplies','Other']).concat([...new Set([entry,...acctReport?.entries||[]].filter(e=>e?.kind==='expense'&&!acctReport?.categories.includes(e.category)).map(e=>e.category))]).map(c=>new Option(c,c)));
  fields.kind.value=k;
  // Only the general ledger allows unlinked entries or moving an entry between members.
  const students=roster.students||[];

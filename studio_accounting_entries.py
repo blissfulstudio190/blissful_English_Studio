@@ -17,6 +17,8 @@ def init(c):
     for name in ('student_id', 'void_reason', 'import_id'):
         if name not in columns:
             c.execute("ALTER TABLE accounting_entries ADD COLUMN " + name + " TEXT NOT NULL DEFAULT ''")
+    if 'deposit' not in columns:
+        c.execute('ALTER TABLE accounting_entries ADD COLUMN deposit INTEGER')
     c.execute("CREATE INDEX IF NOT EXISTS accounting_entries_student ON accounting_entries(student_id,day)")
     c.execute("CREATE INDEX IF NOT EXISTS accounting_entries_import ON accounting_entries(import_id) WHERE import_id<>''")
     c.execute("CREATE INDEX IF NOT EXISTS accounting_entries_day ON accounting_entries(day,kind)")
@@ -63,7 +65,7 @@ def student_manual_entries(c,owner,include_voided=False):
 
 
 def ledger_entries(c,start,end,owner=None):
-    entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,voided,void_reason,student_id,(SELECT name FROM students WHERE id=accounting_entries.student_id) AS student_name
+    entries=[dict(r) for r in c.execute("""SELECT id,kind,day,category,description,amount,deposit,vat,method,reference,fees,recurring,template_id,receipt_name,voided,void_reason,student_id,(SELECT name FROM students WHERE id=accounting_entries.student_id) AS student_name
       FROM accounting_entries WHERE day BETWEEN ? AND ?""" +
       (" AND student_id=?" if owner is not None else "") + " ORDER BY day DESC,created DESC",
       (start,end,owner) if owner is not None else (start,end))]

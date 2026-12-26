@@ -15,7 +15,7 @@
  .neighbor-surface button.primary.garden-water-button:hover:enabled{background:#1f3b69}
  #learningGarden .friend-strip{min-height:44px;align-items:flex-end}
  #learningGarden .friend-strip .garden-explore{position:relative;min-height:32px;padding:2px 12px;border:0;border-radius:10px;background:rgb(255 255 252/.82);font-size:14px}
- #learningGarden .friend-strip .garden-explore{margin-left:auto}
+ #learningGarden .friend-strip>.garden-explore:not(.garden-explore~.garden-explore){margin-left:auto}
  /* These lines lie over a painting, so they carry their own paper. */
  #learningGarden :is(#gardenSeeds,#gardenMasterMessage):not([hidden]){margin-top:6px;padding:8px 10px;border:0;border-radius:12px;background:rgb(255 255 252/.86)}
  #learningGarden .garden-menu{flex:none;margin:0;padding:0;border:0;background:none}
@@ -41,6 +41,9 @@
  #learningGarden:is([data-sky="night"],[data-sky="rain"],[data-sky="cloudy"][data-painting="3"]) .garden-heading button.garden-water-icon.garden-water-icon{color:#a5dcff}
  #learningGarden .garden-water-icon::after{content:"";position:absolute;inset:-9px 0 -9px -20px;border-radius:inherit}
  #learningGarden .garden-water-icon:disabled{opacity:.8}
+ #learningGarden .garden-heading button.garden-received.garden-received{position:relative;flex:none;width:auto;min-width:18px!important;min-height:26px!important;margin:0;padding:2px!important;border:0;background:none;box-shadow:none;color:#1e5f9b;font-size:15px;line-height:1}
+ #learningGarden .garden-received::after{content:"";position:absolute;inset:-9px -4px}
+ #learningGarden:is([data-sky="night"],[data-sky="rain"],[data-sky="cloudy"][data-painting="3"]) .garden-heading button.garden-received.garden-received{color:#a5dcff}
  #learningGarden .garden-water-icon>span{display:inline-flex;flex:none;color:inherit}
  #learningGarden .garden-water-icon>span::before{width:20px;height:20px;margin:0}
  #learningGarden .garden-water-icon>[data-action-icon="check"]::before{width:11px;height:11px}
@@ -82,6 +85,12 @@
  }
  .garden-water-popup:focus-visible{outline:2px solid #79947c;outline-offset:1px}
  .garden-water-popup::backdrop{backdrop-filter:blur(2px)}
+ .garden-water-popup button.garden-water-close{
+  position:absolute;top:4px;right:4px;z-index:1;display:grid;place-items:center;width:44px;height:44px;min-height:44px;margin:0;padding:0;
+  border:0;border-radius:50%;background:none;color:#355941;box-shadow:none
+ }
+ .garden-water-popup button.garden-water-close:hover{background:#eaf2eb}
+ .garden-water-popup .garden-water-close>span[data-action-icon]::before{width:22px;height:22px;margin:0}
  .garden-water-scene{
   width:calc(100% * var(--water-picture,1));aspect-ratio:300/206;margin:0 auto 10px;position:relative;overflow:hidden;
   }
@@ -117,6 +126,7 @@
   dialog.garden-water-popup{--studio-dialog-limit:720px}
   dialog.garden-water-popup[open]{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px}
   .garden-water-scene{width:calc(min(44vw,360px,(100dvh - 72px) * 1.456) * var(--water-picture,1));margin:0}
+  .garden-water-text{padding-inline-end:32px}
   .garden-water-en{font-size:calc(1.9rem * var(--water-text,1))}
   .garden-water-ko{font-size:calc(1.5rem * var(--water-text,1))}
  }
@@ -164,8 +174,61 @@
  .neighbor-surface .garden-post-water>span[data-action-icon]::before{width:28px;height:28px;margin:0}
  .neighbor-surface .garden-post-water:disabled{opacity:1}
  .garden-post-water:disabled [data-action-icon="water-drop"]{--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.8C10.2 7.76 6.7 11.34 6.7 16.7a5.3 5.3 0 0 0 10.6 0C17.3 11.34 13.8 7.76 12 1.8z'/%3E%3C/svg%3E")}
- .neighbor-surface .garden-post-neighbor{margin-left:auto;padding:4px 8px;border-color:transparent;background:none;color:#315f50;font-weight:400;font-size:15px}
- .garden-post-actions>small{margin-left:auto;padding-right:2px}
+ .neighbor-surface .garden-journal-link{margin-left:auto;padding:4px 8px;border-color:transparent;background:none;color:#315f50;font-size:15px;white-space:nowrap}
+ .garden-journal-link::after{content:"›";margin-inline-start:4px}
+ .neighbor-surface .garden-visit .garden-journal-link{display:block;margin:4px auto 0}
+ .neighbor-surface .garden-post-neighbor{flex:none;padding:4px 8px;border-color:transparent;background:none;color:#315f50;font-weight:400;font-size:15px}
+ .neighbor-surface .garden-post-comment{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:var(--studio-ui-control);padding:0 6px;border-color:transparent;background:none;color:#40574a;font-size:14px}
+ .neighbor-surface .garden-post-comment>span[data-action-icon]::before{width:25px;height:25px;margin:0}
+ .garden-feed{align-items:start}
+ .garden-post-water+.garden-post-count{margin:0 4px 0 -6px}
+ .garden-post-comment>span:empty:not([data-action-icon]){display:none}
+ .garden-comments{padding:4px 12px 12px;text-align:start}
+ .garden-comments[hidden]{display:none}
+ .garden-comments [role=status]{margin:6px 0 0;color:#754328}
+ .garden-comments [role=status]:empty{display:none}
+ .garden-comment-list{max-height:min(320px,45dvh);overflow:auto}
+ .garden-comment{padding:6px 0;border-top:1px solid #e6ece4}
+ .garden-comment:first-child{border-top:0}
+ .garden-comment-head{display:flex;align-items:center;gap:8px;min-height:28px}
+ .garden-comment-head strong{font-size:15px;overflow-wrap:anywhere}
+ .garden-comment-head time{font-size:13px;color:#536057}
+ .garden-comment p{margin:0;font-size:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+ .neighbor-surface button.garden-comment-delete{flex:none;display:inline-grid;place-items:center;width:44px;min-height:44px;margin:-8px -8px -8px auto;padding:0;border-color:transparent;background:none;color:#6b5a52}
+ .neighbor-surface .garden-comment-delete>span[data-action-icon]::before{width:18px;height:18px;margin:0}
+ .garden-comment-composer{display:flex;align-items:flex-end;gap:var(--studio-control-gap);margin-top:8px}
+ .garden-comment-composer textarea{flex:1;min-width:0;box-sizing:border-box;height:44px;min-height:44px;max-height:140px;margin:0;padding:9px 11px;border:1px solid #ccdad0;border-radius:12px;background:#fff;color:#234939;font:inherit;font-size:16px;line-height:1.5;resize:vertical;field-sizing:content}
+ .garden-comment-composer button{flex:none}
+ .neighbor-surface .garden-post-send{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--studio-ui-control);padding:0;border-color:transparent;background:none;color:#40574a}
+ .neighbor-surface .garden-post-send>span[data-action-icon]::before{width:24px;height:24px;margin:0}
+ .garden-scene{touch-action:manipulation}
+ .garden-post-head>.garden-post-friend{flex:none;padding-inline:8px}
+ .neighbor-surface button.garden-received{min-height:44px;padding:4px 12px;border-color:transparent;background:none;color:#1e5f9b;font-size:15px;text-decoration:underline;text-underline-offset:4px}
+ .neighbor-surface .person>small{flex:none;margin:0}
+ .emoji-row{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin-top:8px}
+ .neighbor-surface .emoji-row button{flex:1 0 36px;min-width:36px;min-height:44px;padding:0;border-color:transparent;background:none;font-size:22px;line-height:1}
+ .tag-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+ .tag-list[hidden]{display:none}
+ .neighbor-surface .tag-list button{padding:4px 12px;border-radius:22px;background:#edf5ee;font-size:15px}
+ .neighbor-surface button.garden-tag{display:inline;min-height:0;padding:0;border:0;background:none;color:#1e5f9b;font-size:inherit;font-weight:600;line-height:inherit}
+ .friend-sheet .bubble.emoji{padding:2px 4px;background:none;font-size:40px;line-height:1.25}
+ .neighbor-surface .talk-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;width:100%;margin:0;padding:10px 4px;border:0;border-top:1px solid #dae2d8;border-radius:0;background:none;text-align:start}
+ .neighbor-surface .talk-row:first-child{border-top:0}
+ .talk-row>strong{font-size:16px;overflow-wrap:anywhere}
+ .talk-row>time{font-size:13px;color:#536057}
+ .talk-last{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;color:#51655b}
+ .talk-row.unread :is(strong,.talk-last){font-weight:700;color:#1f3a30}
+ .neighbor-surface button.garden-comment-report{flex:none;width:auto;min-width:44px;min-height:44px;margin:-8px 0 -8px auto;padding:0 4px;border:0;background:none;color:#6b5a52;font-size:14px}
+ .neighbor-surface :is(.garden-comment-delete,.shared-note-head>button)+button.garden-comment-report{margin-left:0}
+ .friend-sheet.neighbor-surface section>button.garden-comment-report{display:block;margin:0 0 0 auto}
+ .garden-report{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0;padding:8px;border:1px solid #e2deea;border-radius:12px;background:#fff}
+ .neighbor-surface .garden-report select{flex:1 1 140px;margin:0}
+ .garden-report p{flex:1 1 100%;margin:0}
+ .garden-report p:empty{display:none}
+ .garden-reports:empty{display:none}
+ .garden-reports{margin-bottom:14px;padding:12px;border:1px solid #e2c9c0;border-radius:14px;background:#fff}
+ .garden-report-row{padding:10px 0;border-top:1px solid #eadfda}
+ .garden-report-row p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
  .garden-post>[role=status]{padding:0 12px 10px;margin:0;color:#754328}
  .garden-post>[role=status]:empty,#neighborPanel-feed>[role=status]:empty{display:none}
  .neighbor-surface .garden-feed-more{display:block;margin:12px auto 0}
@@ -184,4 +247,20 @@
  #neighborsNav>.neighbor-count{margin-inline-start:auto}
  /* A neighbor with up to three buttons stays on one line on the narrowest phones; a long name wraps beside them. */
  @media(max-width:400px){.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4))){flex-wrap:nowrap;gap:4px}.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4)))>strong{flex:1 1 0;min-width:0}.neighbor-surface .friend-line.person>button:not([data-studio-more]){flex:0 1 auto;min-width:0;padding-inline:5px!important;font-size:14px;white-space:nowrap}}
+ .shared-notes-tabs.neighbor-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .shared-notes-scope{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:15px}
+ .shared-notes-scope>span{flex:none}
+ .shared-notes-scope select{flex:0 1 260px;min-width:0;width:auto;margin:0}
+ .shared-notes-list{display:grid;gap:10px;margin-top:10px}
+ .shared-note{padding:10px 14px 12px;border:1px solid #dae2d8;border-radius:14px;background:#fff}
+ .shared-note.is-hidden>p{opacity:.55}
+ .shared-note p{margin:4px 0 0;font-size:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+ .shared-note p.tiny{font-size:14px;color:#51655b}
+ .shared-note [role=status]:empty{display:none}
+ .shared-note-head{display:flex;align-items:center;gap:8px;min-height:var(--studio-ui-control)}
+ .shared-note-head strong{font-size:15px;overflow-wrap:anywhere}
+ .shared-note-head>:is(button,small){margin-left:auto}
+ .shared-note .shared-note-word{font-size:19px;font-weight:600;color:#294b41}
+ .shared-note .shared-note-before{color:#7a5148;text-decoration:line-through;text-decoration-color:#c9958a}
+ .shared-note .shared-note-after{font-weight:600;color:#294b41}
 </style>

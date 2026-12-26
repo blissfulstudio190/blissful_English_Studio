@@ -12,7 +12,20 @@
 .acct-import .acct-import-title{margin-bottom:12px;font-weight:400;color:var(--studio-ui-muted);overflow-wrap:anywhere;outline:none}
 .acct-import-group,.acct-import-out{margin:0 0 20px}
 .acct-import-list{border:1px solid #e5e1ea;border-radius:8px;background:#fff}
-.acct-import-row{display:grid;grid-template-columns:132px 132px minmax(0,1fr) 270px 128px 96px;align-items:center;gap:4px 12px;padding:6px 12px;min-height:56px;box-sizing:border-box}
+.acct-import-row{display:grid;grid-template-columns:24px 104px 116px minmax(0,1fr) 144px 230px 112px 96px;align-items:center;gap:4px 12px;padding:6px 12px;min-height:56px;box-sizing:border-box}
+.acct-import-row>.acct-import-day{grid-column:2}
+.acct-import-row.is-picked{background:#f6f2fa}
+.acct-import-row:first-child{border-radius:7px 7px 0 0}
+.acct-import-row:last-child{border-radius:0 0 7px 7px}
+.acct-import-row:only-child{border-radius:7px}
+.acct-import .acct-import-pick{display:grid;place-items:center;width:44px;height:44px;margin:0 -10px;cursor:pointer}
+.acct-import .acct-import-pick input{appearance:auto;width:20px;height:20px;min-width:20px;min-height:0;margin:0;padding:0;box-shadow:none;accent-color:var(--studio-ui-accent,#655087);cursor:pointer}
+.acct-import-group>h3{display:flex;align-items:center;gap:12px;margin:0;padding-left:13px}
+.acct-import-picks{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid #ece9f0}
+.acct-import-picks[hidden]{display:none}
+.acct-import-picked{min-width:96px;font-weight:600;font-variant-numeric:tabular-nums}
+.acct-import-picks>:is(select,input,.studio-select){box-sizing:border-box;flex:0 1 170px;width:170px;min-width:0;min-height:44px;margin:0;font-size:16px}
+.acct-import-picks>button{width:auto;min-height:44px;margin:0;padding:8px 18px}
 .acct-import-row+.acct-import-row{border-top:1px solid #ece9f0}
 .acct-import-row>div{min-width:0;overflow-wrap:anywhere}
 .acct-import-row :is(input,select){box-sizing:border-box;width:100%;min-width:0;min-height:44px;margin:0;font-size:16px}
@@ -24,6 +37,7 @@
 .acct-import-detail{display:flex;align-items:center;gap:8px}
 .acct-import-detail>:is(select,input,.studio-select){flex:1 1 0}
 .acct-import-suggested,.acct-import-match{font-size:14px;color:var(--studio-ui-muted)}
+.acct-import-fee{white-space:nowrap}
 .acct-import-match{display:block}
 .acct-import-question{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .acct-import-question>span{color:#7a4d08}
@@ -38,23 +52,34 @@
 #acctCardRateTitle{margin:24px 0 4px}
 .acct-card-rate{display:flex;align-items:center;gap:16px;padding:6px 0}
 .acct-card-rate>button{width:auto;min-height:44px;margin:0 0 0 auto}
-.acct-card-rate-form{display:grid;grid-template-columns:minmax(0,140px) minmax(0,200px) auto;justify-content:start;align-items:end;gap:12px;margin-top:8px}
+.acct-card-rate-form{display:grid;grid-template-columns:repeat(2,minmax(0,150px)) minmax(0,200px) auto;justify-content:start;align-items:end;gap:12px;margin-top:8px}
 .acct-card-rate-form>button{width:auto;min-height:44px;margin:0}
 .acct-card-rate-form input{margin-bottom:0}
-@media(max-width:900px){
- .acct-import-row{grid-template-columns:auto minmax(0,1fr) auto 44px;gap:4px 8px;padding:8px 12px}
- .acct-import-description{grid-column:1/3;grid-row:1}
- .acct-import-amount{grid-column:3/5;grid-row:1}
- .acct-import-day{grid-column:1;grid-row:2}
+@media(max-width:1200px){
+ .acct-import-row{grid-template-columns:24px auto minmax(0,1fr) auto 44px;gap:4px 8px;padding:8px 12px}
+ .acct-import-row>.acct-import-pick{grid-column:1;grid-row:1/3}
+ .acct-import-description{grid-column:2/4;grid-row:1}
+ .acct-import-amount{grid-column:4/6;grid-row:1}
+ .acct-import-row>.acct-import-day{grid-column:2;grid-row:2}
  .acct-import-day:has(input){width:150px}
- .acct-import-detail{grid-column:2/4;grid-row:2}
- .acct-import-row>.acct-import-more{display:grid;place-items:center;grid-column:4;grid-row:2;padding:0;border:0;background:transparent}
+ .acct-import-detail{grid-column:3/5;grid-row:2}
+ .acct-import-row>.acct-import-more{display:grid;place-items:center;grid-column:5;grid-row:2;padding:0;border:0;background:transparent}
  .acct-import-more::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
  .show-more>.acct-import-more::after{transform:translateY(2px) rotate(225deg)}
- .acct-import-kind{grid-column:1/3;grid-row:3}
- .acct-import-row>.acct-import-toggle{grid-column:3/5;grid-row:3;padding:6px 14px}
- .acct-import-row:not(.show-more)>:is(.acct-import-toggle,.acct-import-kind:not(.field-check)){display:none}
+ .acct-import-kind{grid-column:2/6;grid-row:3;width:116px}
+ .acct-import-method{grid-column:2/6;grid-row:3;margin-left:122px;max-width:160px}
+ .acct-import-question{grid-row:5}
+ .acct-import-row>.acct-import-toggle{grid-column:2/6;grid-row:4;justify-self:start;width:auto;padding:6px 14px}
+ .acct-import-row:not(.show-more)>:is(.acct-import-toggle,.acct-import-method,.acct-import-kind:not(.field-check)){display:none}
  .acct-import-amount:has(input){width:128px}
+}
+@media(max-width:900px){
+ /* Small screens show one set of actions at a time, so the list stays visible. */
+ .acct-import-picks:not([hidden])~:not(.acct-import-error){display:none}
+ .acct-import-picks{padding:0;border:0}
+}
+@media(min-width:601px) and (max-width:1200px){
+ .acct-import-row>.acct-import-toggle{grid-row:3;justify-self:end}
 }
 @media(max-width:600px){
  .acct-card-rate-form{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -66,6 +91,12 @@
  #accountingPage #acctUpload{order:2;flex:1 1 calc(100% - 110px);min-width:0}
  .acct-template-link{order:3}
  .acct-import-bar>button{flex:1 1 0}
+ .acct-import-picked{flex:1 0 100%}
+ .acct-import-picks>:is(select,input,.studio-select){flex:1 1 calc(50% - 4px);width:auto}
+ .acct-import-picks>[data-pick-field=category]{flex:1 1 90px}
+ .acct-import-detail{flex-wrap:wrap;gap:0 8px}
+ .acct-import-detail>:is(select,input,.studio-select){flex-basis:88px}
+ .acct-import-picks>button{flex:0 0 auto;padding:8px 10px;white-space:nowrap}
  .acct-import-totals{flex-basis:100%;gap:2px 14px;font-size:15px}
 }
 </style>
