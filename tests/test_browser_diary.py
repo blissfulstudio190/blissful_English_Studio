@@ -8168,10 +8168,15 @@ class BrowserDiary(unittest.TestCase):
                         page=context.new_page()
                         page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
                         errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+                        page.route('**/api/student/diary/topic?*',lambda r:r.fulfill(json=dict(topic=dict(day=day,topic='What do you love about your city?',example='',korean=''))))
                         page.goto(origin,wait_until='domcontentloaded')
                         page.wait_for_function("!!window.studentJournal && qaIdentity()==='student:many'")
                         page.evaluate("view('studentJournalPage')")
+                        expect(page.locator('.diary-topic-box')).to_be_visible()
                         page.get_by_role('button',name='달라진 부분',exact=True).click()
+                        expect(page.locator('.journal-writing-modes')).to_be_hidden()
+                        expect(page.locator('.diary-topic-box')).to_be_hidden()
+                        if width>=761:self.assertTrue(page.evaluate("()=>document.querySelector('.journal-compare-original').offsetWidth>document.querySelector('.journal-learning-points').offsetWidth"))
                         rows=page.locator('.journal-fix');count=rows.count()
                         self.assertGreater(count,30)
                         # One tidy list: no gaps between rows, and no row taller than its buttons need.
@@ -8207,6 +8212,9 @@ class BrowserDiary(unittest.TestCase):
                             if width>=761:
                                 row,box=current.bounding_box(),mark.bounding_box()
                                 self.assertLessEqual(abs(row['y']+row['height']/2-box['y']-box['height']/2),90,(width,selector))
+                        page.get_by_role('button',name='내가 쓴 글',exact=True).click()
+                        expect(page.locator('.diary-topic-box')).to_be_visible()
+                        page.get_by_role('button',name='달라진 부분',exact=True).click()
                         # Typing in Before needs the whole pane, so it is no longer pinned.
                         page.get_by_role('button',name='원문 수정',exact=True).click()
                         self.assertFalse(page.evaluate("()=>['.journal-compare-original','.journal-compare-texts'].some(s=>getComputedStyle(document.querySelector(s)).position==='sticky')"))
@@ -11298,9 +11306,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(title).to_have_value(named)
                 rows=client.get('/api/student/diary').json['items']
                 self.assertCountEqual([(r['custom_title'],bool(r.get('free_topic'))) for r in rows],[(topic+' My garden.',False),(named,True)])
-                # A day without a topic offers free writing only.
+                # A day without a topic has nothing to choose, so the paper takes the full width.
                 page.get_by_label('일기 날짜',exact=True).fill('2026-01-05')
-                expect(modes.get_by_role('button')).to_have_text(['자유 주제'])
+                expect(modes).to_be_hidden()
                 write('An old memory.')
                 expect(title).to_have_value('January 5, 2026 Reflection')
                 # Reopening keeps the saved title, hides the choice and starts at the top.

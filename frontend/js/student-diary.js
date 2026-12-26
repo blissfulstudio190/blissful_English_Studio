@@ -276,7 +276,13 @@
   for(const [id,label] of Object.entries(journalWritingModes)){
    const choice=b(label,()=>chooseWriting(id));choice.dataset.mode=id;writingModes.append(choice);
   }
+  // One choice is no choice. While a correction is open, the topic steps aside too and the text gets its width.
+  let topicLoaded=false,reviewing=false;
   function paintWriting(){
+   topicBox.hidden=reviewing||!topicTitle;
+   writingModes.hidden=finished||reviewing||topicLoaded&&!topicTitle;
+   // Keep their place while the topic loads, so the page doesn't jump on a day that has one.
+   writingModes.style.visibility=topicLoaded?'':'hidden';
    // Free writing folds the topic to its Today's Reflection line. One tap opens it again.
    topicBox.classList.toggle('journal-topic-folded',writingMode==='free');
    for(const choice of writingModes.children){
@@ -295,7 +301,7 @@
   }
   function showTopic(t){
    if(!current(e))return;
-   topicTitle=journalTopicTitle(t?.topic);topicBox.hidden=!topicTitle;
+   topicLoaded=true;topicTitle=journalTopicTitle(t?.topic);
    if(topicTitle)renderJournalPrompt(topicBox,t);
    // The example sentence starts the title. A devotional's example is its reading, so the question stays.
    defaultTitle=topicTitle&&!t.reflection&&journalTopicTitle(t.example)||topicTitle;
@@ -307,7 +313,7 @@
   titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
   titleField.setAttribute('aria-label','Title (Topic)');
   titleField.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)event.preventDefault()};
-  titleLine.append(titleField);guide.append(writingModes);
+  titleLine.append(titleField);guide.append(writingModes);paintWriting();
   if(guided)showTopic(approvedTopic);
   else loadTopic(day).then(({topic})=>showTopic(topic)).catch(()=>showTopic(null));
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
@@ -622,7 +628,7 @@
   function switchVersion(id){
    if(id!=='compare')setBeforeEditing(false);
    if(id!=='original'&&!compared&&row?.corrected)compared={original:row.original,corrected:row.corrected,feedback:row.feedback,kept:new Set()};
-   version=id;
+   version=id;reviewing=id!=='original';paintWriting();
    picture.formatting.hidden=id!=='original';
    corrected.hidden=id!=='corrected';comparison.hidden=id!=='compare';
    picture.root.hidden=id!=='original'&&!editingBefore;
