@@ -6350,6 +6350,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             return {fill:s.backgroundColor, border:[s.borderTopColor,s.borderBottomStyle,s.borderBottomWidth]};
                         }""")
 
+                    def check_colors(current):
+                        # Every tab has its own readable icon tint. Only the current page is solid green.
+                        page.mouse.move(2, page.viewport_size['height']-2)
+                        selectors = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav','#passNav','#profileNav']
+                        fills = {}
+                        for selector in selectors:
+                            control = nav.locator(selector)
+                            control.evaluate("e=>e.blur()")
+                            fills[selector] = surface(control)['fill']
+                        self.assertEqual(fills, {s: 'rgb(47, 93, 70)' if s=='#'+current else 'rgba(0, 0, 0, 0)'
+                                                 for s in selectors})
+                        expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(255, 255, 255)')
+                        icons = nav.evaluate('''(nav,selectors)=>{
+                            const light=c=>{const v=c.match(/\\d+/g).slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
+                                return .2126*v[0]+.7152*v[1]+.0722*v[2]};
+                            return selectors.map(s=>{const c=getComputedStyle(nav.querySelector(s+'>svg'));
+                                return [c.backgroundColor,(light(c.backgroundColor)+.05)/(light(c.color)+.05)]})}''', selectors)
+                        self.assertEqual(len({tint for tint,_ in icons}), 6, icons)
+                        self.assertTrue(all(contrast>=4.5 for _,contrast in icons), icons)
+
                     def check_display_labels(container):
                         styles = container.locator('.header-menu-label:visible').evaluate_all("""labels =>
                             labels.map(label => {
@@ -6465,13 +6485,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             target = min(44, (available - 6*action_gap - 6)/8)
                             for button in row:
                                 self.assertAlmostEqual(button['w'],target,delta=.2,msg=str(button))
-                            self.assertTrue(all(16.5<=b['icon']<=22 for b in labels),row)
+                            self.assertEqual({b['icon'] for b in labels},{26},row)
                             if width<=540:
                                 # Each button extends into its own half of the adjacent gaps.
                                 self.assertTrue(all(b['expanded'] for b in row),row)
                         else:
                             self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
-                            self.assertEqual({b['icon'] for b in labels}, {18*scale}, row)
+                            self.assertEqual({b['icon'] for b in labels}, {26*scale}, row)
                             self.assertTrue(all(44 <= b['w'] < 140 for b in labels),row)
                             for selector in ('#studentNav','#bookNav','#passNav'):
                                 control = nav.locator(selector)
@@ -6535,7 +6555,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if width in (390,844):
                             profile = nav.locator('#profileNav')
                             profile.hover()
-                            expect(profile.locator('svg')).to_have_css('color', 'rgb(48, 79, 59)')
+                            expect(profile.locator('.header-menu-label')).to_have_css('color', 'rgb(48, 79, 59)')
                         if width in (320,1280):
                             profile = nav.locator('#profileNav')
                             page.evaluate("""() => {
@@ -6559,7 +6579,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('box-shadow', 'none')
                             expect(control).to_have_css('opacity','1')
                             face = surface(control)
-                            self.assertEqual(face['border'], ['rgba(82, 108, 90, 0.25)', 'solid', '1px'])
+                            edge = 'rgba(0, 0, 0, 0)' if selector in tabs else 'rgba(82, 108, 90, 0.25)'
+                            self.assertEqual(face['border'], [edge, 'solid', '1px'])
+                        check_colors('passNav')
                     for width, scale in ((844,2), (1280,2), (1280,1)):
                         page.set_viewport_size(dict(width=width,height=800))
                         page.evaluate("s=>document.documentElement.style.fontSize=(16*s)+'px'", scale)
