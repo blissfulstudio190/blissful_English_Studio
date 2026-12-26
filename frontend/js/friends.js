@@ -333,7 +333,7 @@ window.studioFriends=(()=>{
   if(d.name&&!d.mine)header.querySelector('strong').textContent=d.name;
   const box=make('div','garden-visit');
   const g=StudioGardenArt.growth('',d.phase,d.variety_offset||(d.new_seed?30:0),null,d.seed);
-  box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,d.seed,'visit',d.wilt,undefined,true,d.look?.pot);
+  box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,d.seed,'visit',d.wilt,undefined,true,d.look?.pot||greenhousePot);
   box.append(make('strong','',g.phase+' · '+['생기 가득','조금 시들었어요','시들었어요'][d.wilt]),received(d,'garden-received',()=>visit(key,back)));
   body.replaceChildren(box);
   if(d.can_water){
@@ -580,7 +580,7 @@ window.studioFriends=(()=>{
   // One greenhouse per card, under the background its owner chose.
   function scene(item){
    const box=make('div','garden-scene greenhouse-loading'),view=greenhouseBackground(item.look?.sky);
-   box.dataset.sky=view.sky;box.style.setProperty('--sky',greenhouseSkyArt(view));
+   box.dataset.room=greenhouseRoom(item.look);box.dataset.sky=view.sky;box.style.setProperty('--sky',greenhouseSkyArt(view));
    if(view.sky==='night'){
     box.append(make('div','garden-scene-lamp'))
    }
@@ -589,7 +589,7 @@ window.studioFriends=(()=>{
    };
    for(const p of item.pots)pot(p.place,glazedPlant(StudioGardenArt.plant(3,57,p.slot,item.seed,'feed'+p.place),p.glaze));
    const g=StudioGardenArt.growth('',item.phase,item.variety_offset||(item.new_seed?30:0),null,item.seed);
-   pot(item.growing_place,StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true,item.look?.pot),true);
+   pot(item.growing_place,StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true,item.look?.pot||greenhousePot),true);
    box.setAttribute('role','img');
    box.setAttribute('aria-label',g.phase+(item.wilt?', 시들었어요':'')+(item.pots.length?', 다 키운 화분 '+item.pots.length+'개':''));
    // The styles are known once the card is on the page.
@@ -846,9 +846,8 @@ window.studioFriends=(()=>{
    seen.replaceChildren(select,notice)
   }
   const said=make('span','',d.wilt?'시들었어요':'');said.setAttribute('role','status');
-  const around=button('둘러보기','garden-explore',explore);around.setAttribute('aria-label','다른 Greenhouse 둘러보기');
-  const talk=d.comments?button('댓글 '+d.comments,'garden-explore garden-strip-comments',()=>void visit(d.code)):'';
-  strip.replaceChildren(said,talk,around);
+  const talk=d.comments?button('댓글 '+d.comments,'garden-strip-comments',()=>void visit(d.code)):'';
+  strip.replaceChildren(said,talk);
   // The drop stands just left of the garden's menu.
   gardenMenu.parentElement?.querySelector('.garden-water-icon')?.remove();gardenMenu.parentElement?.querySelector('.garden-received')?.remove();
   const total=received({...d,mine:true},'garden-received',null,false);
