@@ -523,6 +523,7 @@ About 60 KB of the 1.19 MB style source was removed. A rule went only if it need
 
 - **By reference.** Material and library details send a file's name and a reference (`X-Studio-Attachments: deferred`), not its contents. `POST .../reader/document` accepts `source` (`material_id`, `note_id` or teacher-only `library_id`) and reads the file on the server through `studio_attachment_sources.stored_attachment`, under the same ownership rule. Before, the browser downloaded the file and uploaded it again. Responses without the header, and uploads with `data`, are unchanged.
 - **Drawn pages.** `studio_reader_layouts.ReaderLayoutCache` keeps up to 12 MB of recent PDF pages in memory, keyed by file digest. Every request checks access first. Failed or busy OCR is not kept.
+- **First page with the document.** Opening a file or saved document sends `layout_page` (0 resumes) and gets that page drawn in `layout`. Pages that need text recognition, and any failure, return null and load separately as before. Page images are JPEG quality 82 (was 88).
 - **Older page position.** It loads beside the document instead of before it, and never moves a reader who has started.
 
 Lab result, median of three, synthetic PDFs, local server, 150 ms latency, 20 Mbps down and 10 Mbps up, click to first page image. Not field data.
@@ -531,3 +532,5 @@ Lab result, median of three, synthetic PDFs, local server, 150 ms latency, 20 Mb
 |---|---|---|
 | 1.6 MB scanned PDF | 4.78 s | 1.44 s |
 | 60 KB text PDF | 1.63 s | 1.40 s |
+
+Clicking a material in the list to first page image, same conditions: 1.6 MB scan 4.08 s originally, 1.10 s by reference, 0.82 s with the first page included; 60 KB text PDF 1.31 s, 1.05 s, 0.83 s.

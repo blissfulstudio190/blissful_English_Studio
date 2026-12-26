@@ -1760,7 +1760,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
         def on_api(path, request):
             if '/reader/' in path or 'attachment' in path or path == '/api/studio/materials':
-                calls.append((path, request.method, request.headers.get('x-studio-attachments'), request.post_data or ''))
+                calls.append((path, request.method, request.headers.get('x-studio-attachments'), request.post_data or '', request.url))
             if path == '/api/studio/materials':
                 return dict(item=item) if 'id=' in request.url else dict(items=[item], page=1, pages=1)
             if path == '/api/learning/position':
@@ -1768,7 +1768,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
             if path == '/api/studio/attachment':
                 return dict(attachment=dict(name='Sample.pdf', data='YWJj'))
             if path == '/api/student/reader/document':
-                return dict(id='saved-file', name='Sample.pdf', pages=pages)
+                return dict(id='saved-file', name='Sample.pdf', pages=pages,
+                            layout=dict(page=1, width=600, height=800, image='', words=[]))
             if path.endswith('/layout'):
                 return dict(width=600, height=800, image='', words=[])
 
@@ -1790,6 +1791,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual([(o['source'], 'data' in o) for o in opened], [({'material_id': 'm1'}, False)])
                     # Only a student with an older saved page needs the file, to confirm it is unchanged.
                     self.assertEqual(sum(c[0] == '/api/studio/attachment' for c in calls), int(bool(older_page)))
+                    # The first page came with the document. Only a later page is asked for.
+                    expect(page.locator('#readerPdfImages [data-page="1"] img')).to_have_count(1)
+                    self.assertFalse([c for c in calls if c[0].endswith('/layout') and 'page=1' in c[4]])
                     self.assertFalse(errors)
                     page.close()
             finally:
@@ -3933,6 +3937,71 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(result, [None, ['now', 'soon'], ['now', 'live'], ['now', 'live'], ['now', 'ended'], None,
                                           ['later', 'soon'], ['later', 'live'], None])
                 self.assertEqual(errors, [])
+            finally:
+                browser.close()
+
+    def test_previous_homework_leads_the_note_and_fills_itself(self):
+        from datetime import datetime, timezone, timedelta
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        people = [dict(id='one', name='Example One', enrollment_status='active')]
+        lessons = [dict(id=ident, student_id='one', name='one', date=day, start='14:00', end='14:50', duration=50,
+                        amount=1, status='paid', focus='Daily conversation')
+                   for ident, day in (('past', '2025-05-09'), ('next', '2025-05-16'))]
+        homework = dict(id='n-past', kind='note', owner='one', booking='past', title='', text='x',
+                        hw_today='Read chapter 3.', lesson_date='2025-05-09', created=2000)
+        draft = dict(title='T', text='Warm up', hw_previous='', hw_today='', rich='')
+        def saved(created):
+            return dict(id='n-next', kind='note', owner='one', booking='next', title='T', text='Plan', hw_previous='',
+                        hw_today='', lesson_date='2025-05-16', created=created)
+        # name, clock, extra notes, draft save time, expected homework
+        cases = [('new note', (16, 15, 0), [], None, 'Read chapter 3.'),
+                 ('earlier lesson still running', (9, 14, 40), [], None, 'Read chapter 3.'),
+                 ('draft saved before the homework', (16, 15, 0), [], 1000, 'Read chapter 3.'),
+                 ('homework cleared in the draft', (16, 15, 0), [], 3000, ''),
+                 ('note saved before the homework', (16, 15, 0), [saved(1000)], None, 'Read chapter 3.'),
+                 ('homework cleared in the note', (16, 15, 0), [saved(3000)], None, '')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                for name, now, extra, drafted, expected in cases:
+                    with self.subTest(name):
+                        def serve(route):
+                            path = urlsplit(route.request.url).path
+                            if route.request.resource_type == 'document':
+                                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+                            if path == '/api/student/me':
+                                return route.fulfill(json=dict(student=None, teacher=True))
+                            if path == '/api/studio/workspace':
+                                return route.fulfill(json=dict(items=[homework, *extra], students=people))
+                            if path == '/api/admin/lesson-note-draft':
+                                return route.fulfill(json=dict(version=1, draft=draft, history=[dict(id=1, updated=drafted)])
+                                                     if drafted else dict(version=0, draft=None, history=[]))
+                            if path.startswith('/api/'):
+                                return route.fulfill(json=dict(items=[], students=people, records=lessons, bookings=lessons, slots=[], voices=[]))
+                            return route.abort()
+
+                        page = browser.new_page(viewport=dict(width=1440, height=900), service_workers='block')
+                        page.clock.install(time=datetime(2025, 5, *now, tzinfo=timezone(timedelta(hours=9))))
+                        page.route('**/*', serve)
+                        page.goto('https://studio.test/?page=teacher')
+                        page.wait_for_function("typeof openCalendarNote==='function' && admin")
+                        page.evaluate('row => openCalendarNote(row)', lessons[1])
+                        form = page.locator('#inlineNoteForm')
+                        expect(form.locator('.note-draft-panel')).to_contain_text('복원됨' if drafted else '준비됨')
+                        field, section = form.locator('[name=hw_previous]'), form.locator('[data-note-details=previous]')
+                        expect(field).to_have_value(expected)
+                        self.assertEqual(section.evaluate('e => e.open'), bool(expected))
+                        for width in (320, 390, 1440):
+                            page.set_viewport_size(dict(width=width, height=900))
+                            box, writing = section.bounding_box(), form.locator('.note-main-writing').bounding_box()
+                            self.assertLessEqual(box['y'] + box['height'], writing['y'])
+                            if expected:  # One line of homework takes one line, not an empty box.
+                                self.assertLess(field.bounding_box()['height'], 60)
+                            page.wait_for_function('() => document.documentElement.scrollWidth <= innerWidth + 1', timeout=6000)
+                        page.close()
             finally:
                 browser.close()
 

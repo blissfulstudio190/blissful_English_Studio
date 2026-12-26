@@ -20,6 +20,7 @@ from studio_documents import (
 )
 from studio_items import StudioActionError
 from studio_attachment_sources import stored_attachment
+from studio_reader_layouts import opening_layout
 from studio_reader_library import check_reader_upload_folder, reader_document_title
 from studio_reader_usage import monthly_speech_usage, reader_document_count, reader_usage
 from studio_request_context import auth, body, error, review_request
@@ -79,7 +80,7 @@ def cached_reader_upload(library_owner, digest, raw_size, scan_page, folder=''):
             cached=json.loads(saved['pages'])
             selected=cached if scan_page is None else [p for p in cached if p['page']==scan_page and p['text'].strip()]
             if selected:
-                return private_json(
+                return dict(
                     pages=selected,id=saved['id'],name=saved['name'],folder=saved['folder'],position_page=saved['position_page'],
                     position_offset=saved['position_offset'],annotations=json.loads(saved['annotations']),
                     bookmarks=json.loads(saved['bookmarks']),expires=saved['expires'],
@@ -154,18 +155,23 @@ def register_routes(app):
         if context.throttled('student-reader-document' if student_route else 'teacher-reader-document'):
             return error('Too many document requests. Try again shortly.',429)
         try:
-            name, raw, extension, scan_page, save, title, folder = reader_upload_payload(with_stored_file(body(),owner))
+            x=body()
+            name, raw, extension, scan_page, save, title, folder = reader_upload_payload(with_stored_file(x,owner))
+            def opened(result):
+                if save and scan_page is None and 'layout_page' in x:
+                    result['layout']=opening_layout(context.db,library_owner,result,x['layout_page'],time.time())
+                return private_json(**result)
             library_owner=owner
             digest=hashlib.sha256(raw).hexdigest()
             if save:
                 cached=cached_reader_upload(library_owner,digest,len(raw),scan_page,folder)
                 if cached is not None:
-                    return cached
+                    return opened(cached) if isinstance(cached,dict) else cached
             if student_route and not reserve_reader_document(owner):
                 return error('오늘의 문서 읽기 한도에 도달했습니다. 내일 다시 이용해 주세요.',429)
             pages=teacher_reader_document(raw,extension,scan_page)
             saved=persist_reader_upload(library_owner,digest,name,raw,scan_page,pages,title,folder) if save else dict(id=None)
-            return private_json(pages=pages,**saved)
+            return opened(dict(pages=pages,**saved))
         except StudioActionError as exc:
             return error(str(exc),exc.status)
         except LookupError as exc:

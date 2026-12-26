@@ -989,7 +989,8 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
  #inlineNoteForm .note-writing-section>:is(label,textarea){margin:0}
  #inlineNoteForm .note-writing-section :is(textarea,input[name=teaching_materials]){margin:0}
  #inlineNoteForm :is(.homework-note-options,.previous-lesson-context){margin:8px 0 0}
- #inlineNoteForm .previous-lesson-context{margin:0 0 8px}
+ /* Last homework leads the page at the height of its own text. */
+ #inlineNoteForm textarea[name=hw_previous]{min-height:var(--studio-ui-control)!important;height:auto;field-sizing:content;max-height:30dvh}
  #inlineNoteForm .note-library-picker{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
  #inlineNoteForm .note-library-picker>button{margin:0}
  #inlineNoteForm .note-material-upload{margin:0}
@@ -1076,12 +1077,15 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 @media screen and (max-width:850px){
  #learningTaskDeadlineDialog.studio-inline-form :is(.check,.board-actions){grid-column:1/-1}
 }
+@media screen and (max-width:374px){
+ #learningTaskDeadlineDialog.studio-inline-form :is(label[for=learningTaskDeadlineEdit],.learning-task-date){grid-column:1/-1}
+}
 @media screen and (min-width:851px){
  #studentProgress #learningTasks .learning-task-row{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;column-gap:8px}
  #studentProgress #learningTasks .learning-task-row .learning-task-label{grid-area:1/1}
  #studentProgress #learningTasks .learning-task-row .learning-task-actions{grid-area:1/3;flex-wrap:nowrap}
  #studentProgress #learningTasks .learning-task-row>:not(.learning-task-label,.learning-task-actions,.learning-task-deadline){grid-row:1}
- #learningTaskDeadlineDialog.studio-inline-form #learningTaskDeadlineEditForm{grid-template-columns:auto 150px auto 180px auto minmax(0,1fr);column-gap:10px}
+ #learningTaskDeadlineDialog.studio-inline-form #learningTaskDeadlineEditForm{grid-template-columns:auto 150px auto 212px auto minmax(0,1fr);column-gap:10px}
  #teacherReaderPage :is(#readerFolderDialog,#readerTitleDialog).studio-inline-form form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px}
  #readerFolderDialog.studio-inline-form :is(h2,p){flex:1 1 100%}
  :is(#readerFolderDialog,#readerTitleDialog).studio-inline-form label:not([hidden]){flex:1 1 220px}

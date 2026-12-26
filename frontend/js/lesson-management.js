@@ -30,8 +30,8 @@ function lockLessonNoteActions(f){
  return ()=>{delete f.dataset.saving;f.inert=false};
 }
 
-// Copy the latest earlier completed lesson's saved assignment, never a future,
-// cancelled, no-show or different student's lesson. Saved notes are immutable defaults.
+// Copy the latest earlier lesson's saved assignment, never a later, cancelled,
+// no-show or different student's lesson. Homework saved before that lesson ends counts too.
 function historicalRows(data,owner){
  const students=data?.students||[],person=rosterStudent(data,owner);
  return (data?.items||[]).filter(n=>n.kind==='note'&&n.owner===owner&&n.historical===true).map(n=>({
@@ -48,11 +48,14 @@ function previousHomeworkSource(data,bookings,owner,booking,nowMs=Date.now(),dra
  if(!current)return null;
  const notes=new Map();
  for(const n of (data?.items||[]))if(n.kind==='note'&&n.owner===owner&&!notes.has(n.booking))notes.set(n.booking,n);
- const earlier=all.filter(r=>r.student_id===owner&&r.id!==booking&&(r.historical||isConfirmedLesson(r))&&notes.has(r.id)&&r.date+'T'+r.start<current.date+'T'+current.start&&r.date+'T'+r.end<=current.date+'T'+current.start&&lessonHasEnded(r,nowMs)).sort(latestLessonFirst);
+ const earlier=all.filter(r=>r.student_id===owner&&r.id!==booking&&(r.historical||isConfirmedLesson(r))&&notes.has(r.id)&&r.date+'T'+r.start<current.date+'T'+current.start&&r.date+'T'+r.end<=current.date+'T'+current.start&&(lessonHasEnded(r,nowMs)||hasLessonHomework(notes.get(r.id).hw_today))).sort(latestLessonFirst);
  if(!earlier.length)return null;
  const r=earlier[0],n=notes.get(r.id);
- return {value:typeof n.hw_today==='string'?n.hw_today:'',date:r.date,start:r.historical?r.recordedStart:r.start};
+ return {value:typeof n.hw_today==='string'?n.hw_today:'',date:r.date,start:r.historical?r.recordedStart:r.start,created:Number(n.created)||0};
 }
+// A blank saved before the assignment existed was never a choice, so it may still be filled.
+// A later blank is left alone: the teacher cleared it.
+function lateHomework(source,savedAt){return hasLessonHomework(source?.value)&&source.created>Number(savedAt)?source.value:''}
 // Focus mode temporarily hides chrome; the two independent panel choices survive its exit.
 let noteWritingFocusController,closeNoteMenu=null;
 function setNoteWritingFocus(active){noteWritingFocusController?.set(active);}
@@ -73,6 +76,11 @@ function paintNotesHeading(){
  const person=allNotesData&&rosterStudent(allNotesData,allNotesOwner);
  if(person)$('#adminAllNotesHeading').textContent=teacherStudentName(person,allNotesData.students)+($('#adminAllNotesPage').classList.contains('note-writing-active')?'':' · All lesson notes');
 }
+// Last homework is in view whenever there is any; an empty field stays one row.
+function showPreviousHomework(f){
+ const section=f.querySelector('[data-note-details=previous]');
+ if(section)section.open=!!f.elements.hw_previous.value.trim();
+}
 function resetNoteWritingLayout(editing=false,newNote=false){
  const page=$('#adminAllNotesPage'),f=$('#inlineNoteForm');
  setNoteWritingFocus(false);
@@ -90,6 +98,7 @@ function resetNoteWritingLayout(editing=false,newNote=false){
    const key=section.dataset.noteDetails;
    section.open=(key==='lesson'&&newNote)||(key==='materials'&&!f.elements.teaching_materials.value.trim())||key==='today';
   }
+  showPreviousHomework(f);
   syncNoteWritingSummaries(f);
  }
 }
@@ -179,7 +188,7 @@ function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
   const body=make('div','lesson-context-copy');body.append(make('strong','',prior.title||'Lesson Note'));if(prior.teaching_materials)body.append(make('p','tiny',prior.teaching_materials));
   const text=make('div','extra-text');renderRich(text,prior.text,prior.rich);body.append(text);
   if(prior.hw_today)body.append(homeworkBlock('Previous homework',prior.hw_today));
-  body.append(button('Reuse lesson content','secondary',()=>{if(f.elements.text.value.trim()&&!confirm('Replace current lesson content with the previous lesson?'))return;setRichEditor(f,prior.text,prior.rich);if(!f.elements.teaching_materials.value)f.elements.teaching_materials.value=prior.teaching_materials||'';f.dispatchEvent(new Event('input',{bubbles:true}));}));context.append(body);if(f.id==='inlineNoteForm')f.elements.hw_previous.closest('label').before(context);else f.elements.title.closest('label').before(context);
+  body.append(button('Reuse lesson content','secondary',()=>{if(f.elements.text.value.trim()&&!confirm('Replace current lesson content with the previous lesson?'))return;setRichEditor(f,prior.text,prior.rich);if(!f.elements.teaching_materials.value)f.elements.teaching_materials.value=prior.teaching_materials||'';f.dispatchEvent(new Event('input',{bubbles:true}));}));context.append(body);if(f.id==='inlineNoteForm')f.elements.hw_previous.closest('label').after(context);else f.elements.title.closest('label').before(context);
  }
  fillPrivateNote(f,data,owner,booking);
 }

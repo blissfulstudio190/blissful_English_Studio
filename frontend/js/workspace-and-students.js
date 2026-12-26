@@ -677,8 +677,9 @@ function configurePreviousHomework(f,n){
   last=previousHomeworkSource(allNotesData,allNoteBookings,allNotesOwner,n?.booking||'',Date.now(),date)?.value||'';
   previous.value=last;
  }
- fields.lesson_date.onchange=fields.lesson_start.onchange=sync;
+ fields.lesson_date.onchange=fields.lesson_start.onchange=()=>{const before=previous.value;sync();if(previous.value!==before)showPreviousHomework(f)};
  sync();
+ if(n&&!n.unwritten&&!hasLessonHomework(previous.value))previous.value=lateHomework(previousHomeworkSource(allNotesData,allNoteBookings,allNotesOwner,n.booking),n.created);
 }
 function editInlineNote(n=null){if(!admin||!allNotesOwner||!allNotesData)return;const f=$('#inlineNoteForm'),historical=!n||!!n.historical,r=n&&allNoteBookings.find(x=>x.id===n.booking);detachNoteDraft(f);inlineNoteTarget={n,owner:allNotesOwner,historical};f.reset();setLessonNoteEmailTarget(f,()=>inlineNoteTarget?.n&&!inlineNoteTarget.n.unwritten?{owner:inlineNoteTarget.owner,booking:inlineNoteTarget.n.booking}:null);$('#adminNotePreview').replaceChildren();$('#inlinePastFields').classList.toggle('hidden',!historical);f.elements.lesson_date.required=historical;f.elements.lesson_date.removeAttribute('max');f.elements.lesson_date.value=n?.lesson_date||r?.date||today();f.elements.lesson_start.value=n?.lesson_start||'';f.elements.title.value=n?.title||'';setRichEditor(f,n?.text||'',n?.rich);f.elements.hw_previous.value=n?.hw_previous||'';f.elements.hw_today.value=n?.hw_today||'';StudioLessonNoteFields.fillMaterials(f,n,allNotesData,allNotesOwner);enhanceTeacherNoteForm(f,n,allNotesData,allNotesOwner,n?.booking||"",allNoteBookings);configurePreviousHomework(f,n);$('#inlineNoteAttachment').textContent=n?.attachment?'Existing attachment: '+n.attachment.name:'';setStudioNotice($('#inlineNoteStatus'));f.classList.remove('hidden');showNoteStudentContext(f,allNotesData,allNotesOwner);resetNoteWritingLayout(true,!n);beginNoteDraft(f,allNotesOwner,n?.booking||'new-date-note');}
 const studentNameCollator=new Intl.Collator('en',{sensitivity:'base',numeric:true});
@@ -899,6 +900,7 @@ async function openLiveLessonNote(r){
  if(qaIdentity()!=='teacher'||currentStudioView!=='adminAllNotesPage'||f.classList.contains('hidden')||inlineNoteTarget?.n?.booking!==r.id)return;
  // Class has begun: fold the optional details and start on the writing line.
  for(const section of f.querySelectorAll('[data-note-details]'))section.open=false;
+ showPreviousHomework(f);
  setNoteWritingFocus(true);
  const editor=f.querySelector('.rich-editor'),range=document.createRange();
  range.selectNodeContents(editor);range.collapse(false);editor.focus({preventScroll:true});
@@ -1100,7 +1102,15 @@ async function savePrivateNoteOnly(f,owner,booking,text){
 }
 function noteDraftKey(x){return JSON.stringify(x)}
 function noteDraftStatus(s,message){if(activeNoteDrafts.get(s.form)===s){s.status.textContent=message;const failed=/실패|사용 불가/.test(message);if(s.retry)s.retry.hidden=!failed||!!s.loadFailed;if(s.copy)s.copy.hidden=!failed;s.keep.hidden=!s.conflict;s.load.hidden=!s.conflict?.draft;}}
-function applyNoteDraft(s,d){StudioLessonNoteFields.applyDraft(s.form,d);s.form.elements.teacher_private.value=Object.hasOwn(d,'teacher_private')?d.teacher_private:s.form.dataset.privateSaved||'';syncPrivateNote(s.form);setRichEditor(s.form,d.text||'',d.rich);syncNoteWritingSummaries(s.form);s.last=noteDraftKey(noteDraftSnapshot(s.form));}
+function applyNoteDraft(s,d){StudioLessonNoteFields.applyDraft(s.form,d);s.form.elements.teacher_private.value=Object.hasOwn(d,'teacher_private')?d.teacher_private:s.form.dataset.privateSaved||'';syncPrivateNote(s.form);setRichEditor(s.form,d.text||'',d.rich);syncNoteWritingSummaries(s.form);showPreviousHomework(s.form);s.last=noteDraftKey(noteDraftSnapshot(s.form));}
+// Homework saved after this draft fills the draft's empty field.
+function draftWithHomework(s,d){
+ const draft=d.draft;
+ if(s.form.id!=='inlineNoteForm'||hasLessonHomework(draft.hw_previous))return draft;
+ const when=s.booking==='new-date-note'&&draft.lesson_date?{date:draft.lesson_date,start:draft.lesson_start||'00:00'}:null;
+ const value=lateHomework(previousHomeworkSource(allNotesData,allNoteBookings,s.owner,s.booking,Date.now(),when),d.history?.[0]?.updated);
+ return value?{...draft,hw_previous:value}:draft;
+}
 function noteDraftHistory(s,history){if(activeNoteDrafts.get(s.form)!==s)return;s.versions.replaceChildren();for(const v of history||[])s.versions.add(new Option(seoulTimestamp(v.updated),String(v.id)));s.history.hidden=!s.versions.options.length;}
 function stopDraftWatch(s){s.saves.cancel();s.observer?.disconnect();s.form.removeEventListener('input',s.onInput);s.paused=true;}
 function watchNoteDraft(s){s.paused=false;s.form.addEventListener('input',s.onInput);const editor=s.form.querySelector('.rich-editor');if(editor){s.observer=new MutationObserver(s.onInput);s.observer.observe(editor,{childList:true,subtree:true,characterData:true,attributes:true});}}
@@ -1174,7 +1184,7 @@ function beginNoteDraft(f,owner,booking){const active=activeNoteDrafts.get(f),pr
  s.ready=(async()=>{try{if(prior&&(prior.saves.flight||prior.pending)){try{await flushNoteDraft(prior)}catch(e){if(prior.owner===owner&&prior.booking===booking&&!prior.conflict)throw e;}}const d=await api('admin/lesson-note-draft',{action:'get',owner,booking});s.version=d.version;s.loaded=true;if(activeNoteDrafts.get(f)!==s)return;const edited=noteDraftKey(noteDraftSnapshot(f))!==s.last;if(!edited&&prior?.conflict&&prior.pending&&prior.owner===owner&&prior.booking===booking){
   // Reopened with the choice still open: bring back the text this window had.
   applyNoteDraft(s,prior.pending);s.last='';s.pending=prior.pending;pendingNoteDrafts.delete(prior);pendingNoteDrafts.add(s);showNoteDraftConflict(s,d);return;
- }if(edited&&!s.pending)queueNoteDraft(s);if(d.draft&&!s.pending&&!edited){applyNoteDraft(s,d.draft);noteDraftStatus(s,'✓ 저장된 초안 복원됨');}else noteDraftStatus(s,s.pending?'저장 중…':'자동저장 준비됨');noteDraftHistory(s,d.history);if(s.pending)queueNoteDraft(s);}catch(e){s.loaded=true;s.loadFailed=true;noteDraftStatus(s,'자동저장 사용 불가 · '+e.message);}})();
+ }if(edited&&!s.pending)queueNoteDraft(s);if(d.draft&&!s.pending&&!edited){applyNoteDraft(s,draftWithHomework(s,d));noteDraftStatus(s,'✓ 저장된 초안 복원됨');}else noteDraftStatus(s,s.pending?'저장 중…':'자동저장 준비됨');noteDraftHistory(s,d.history);if(s.pending)queueNoteDraft(s);}catch(e){s.loaded=true;s.loadFailed=true;noteDraftStatus(s,'자동저장 사용 불가 · '+e.message);}})();
 }
 window.addEventListener('online',()=>{for(const s of pendingNoteDrafts)if(s.pending)flushNoteDraft(s).catch(()=>{});});
 window.addEventListener('beforeunload',e=>{if([...pendingNoteDrafts].some(s=>s.pending||s.saves.flight)){e.preventDefault();e.returnValue='';}});

@@ -22,7 +22,7 @@ from studio_reader_library import (
 from studio_reader_reading_area import change_reading_area
 from studio_reader_edit import save_study_copy
 from studio_documents import pdf_document_outline
-from studio_reader_layouts import ReaderLayoutCache
+from studio_reader_layouts import layouts, opening_layout
 
 
 def organize_library_item(c, key, x):
@@ -124,7 +124,6 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
 
     busy=lambda: error('Document viewer busy. Retry shortly.',503)
     thumbnails = ReaderThumbnailCache()
-    layouts = ReaderLayoutCache()
 
     @app.route('/api/reader/library',methods=['GET','POST'])
     @reader_payload.limit(busy)
@@ -132,6 +131,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
         owner=reader_library_owner()
         if not owner: return error('Sign in first.',403)
         try:
+            opened=None
             with db() as c:
                 c.execute('BEGIN IMMEDIATE')
                 stamp=time.time(); reader_library_prune(c,stamp)
@@ -150,9 +150,13 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
                         response=jsonify(ok=True)
                     else:
                         if not isinstance(ident,str) or len(ident)!=32: return error('Document not found.',404)
-                        response=jsonify(**apply_library_action(c,owner,ident,x,stamp))
+                        result=apply_library_action(c,owner,ident,x,stamp)
+                        if x.get('action')=='open' and 'layout_page' in x: opened=result
+                        else: response=jsonify(**result)
                 c.commit()
-                return private_response(response)
+            # Draw after the write transaction, so it never holds up other saves.
+            if opened is not None: response=jsonify(**opened,layout=opening_layout(db,owner,opened,x['layout_page'],stamp))
+            return private_response(response)
         except LookupError as exc: return error(str(exc),404)
         except (ValueError,TypeError) as exc: return error(str(exc),400)
 

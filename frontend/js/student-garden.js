@@ -211,7 +211,7 @@ const gardenMotion=(()=>{
   });
  }
  async function play(){
-  if(running||!steps.length||!visible||document.hidden||document.querySelector('dialog[open]')||gardenOwner!==qaIdentity())return;
+  if(running||!steps.length||!visible||document.hidden||$('#learningGarden').classList.contains('greenhouse-loading')||document.querySelector('dialog[open]')||gardenOwner!==qaIdentity())return;
   if(reduced.matches){settle();return}
   const id=run,wilt=latest.wilt,goalTime=520;
   running=true;
@@ -249,6 +249,7 @@ const gardenMotion=(()=>{
  document.addEventListener('close',play,true);
  return {
   show:(g,wilt)=>show({g,wilt,total:g.cycle*100+g.n}),
+  play,
   reset(){stop();shown=latest=null}
  };
 })();
@@ -332,7 +333,7 @@ function greenhouseSky(now=new Date()){
  if(time<rise-40||time>=set+40)return 'night';
  return time<rise+40?'dawn':time<set-60?'day':'sunset';
 }
-let skyWeather='clear',skyChecked=0;
+let skyWeather='clear',skyChecked=0,skyAnswer;
 const skyPaintings={dawn:2,day:4,cloudy:3,sunset:6,night:3};
 // The usual sky is the first soft one, at any hour. 시간에 따라 is morning, afternoon or night by the viewer's
 // clock; 오늘 날씨 also follows the studio's weather and shows another painting each day; any other choice
@@ -360,7 +361,7 @@ const paintSky=()=>{
  if(gardenLook.sky!=='weather'||!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
  skyChecked=Date.now();
- learningApi('sky').then(r=>{skyWeather=['cloudy','rain','rainbow'].includes(r.weather)?r.weather:'clear';paintSky()}).catch(()=>{});
+ skyAnswer=learningApi('sky').then(r=>{skyWeather=['cloudy','rain','rainbow'].includes(r.weather)?r.weather:'clear';paintSky()}).catch(()=>{});
 };
 // The choices open under the garden, so each background shows on the real thing at once.
 const gardenDecorate=(()=>{
@@ -443,7 +444,7 @@ function paintGreenhouse(count){
 }
 // Finished plants stand in five plain glazes; the striped pot belongs to the one still growing.
 function glazedPlant(svg,glaze){
- return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=3"/>');
+ return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=4"/>');
 }
 function movePot(pot,to){
  const view=greenhouseView(),places=greenhousePlaces(gardenSeenMaster||0),from=places.indexOf(pot);
@@ -547,7 +548,42 @@ function paintGarden(d){
  $('#gardenMasterMessage').hidden=!(g.master||newMaster);
  $('#learningGarden').classList.remove('hidden');
 }
+// A Greenhouse stays out of sight until its scene, lights, pots and plants can all appear in one step.
+function greenhousePaintings(card){
+ let found=card.innerHTML;
+ for(const part of [card,...card.querySelectorAll('.greenhouse-shelves,.greenhouse-shelves i,.greenhouse-lamp,#gardenArt,.garden-scene-lamp')]){
+  if(getComputedStyle(part).display==='none')continue;
+  for(const layer of [null,'::before','::after']){
+   const style=getComputedStyle(part,layer);
+   if(style.display!=='none')found+=' '+style.backgroundImage+' '+(style.maskImage||style.webkitMaskImage||'');
+  }
+ }
+ return found;
+}
+// static/index.html fetches the paintings this device showed last while the rest of the page is still loading.
+const greenhouseSeenKey='blissful-greenhouse-paintings';
+function rememberPaintings(found){
+ if(window.studioStudentPreview)return;
+ try{localStorage.setItem(greenhouseSeenKey,[...new Set(found.match(/\/static\/garden\/[\w-]+\.webp(?:\?v=\d+)?/g))].join(' '))}catch{}
+}
+async function revealGreenhouse(card,current=()=>true){
+ const painted=(async()=>{
+  // The weather decides which sky is painted.
+  if(card.id==='learningGarden'&&gardenLook.sky==='weather')await skyAnswer;
+  // Read the styles when the frame works them out anyway; asking sooner makes a slow phone do it twice.
+  await new Promise(requestAnimationFrame);
+  const found=greenhousePaintings(card);
+  if(card.id==='learningGarden')rememberPaintings(found);
+  await StudioGardenArt.ready(found);
+ })();
+ // One stuck image must not hide the Greenhouse for good.
+ await Promise.race([painted,new Promise(done=>setTimeout(done,10000))]);
+ if(!current())return;
+ card.classList.remove('greenhouse-loading');
+ if(card.id==='learningGarden')gardenMotion.play();
+}
 function gardenLoading(message,retry=false){
+ if(message)$('#learningGarden').classList.toggle('greenhouse-loading',!retry);
  $('#learningGarden').classList.remove('hidden');
  $('#gardenLoadStatus').hidden=!message;
  $('#gardenLoadStatus').textContent=message;
@@ -557,7 +593,11 @@ async function refreshGarden(){
  const id=qaIdentity(),seq=++gardenRequest;
  if(!id.startsWith('student:')){resetGarden();return}
  if(gardenOwner!==id)resetGarden(id);
- if(gardenSeenMaster===null)gardenLoading('Loading your Greenhouse…');
+ if(gardenSeenMaster===null){
+  gardenLoading('Loading your Greenhouse…');
+  // Nearly every Greenhouse needs these, so they need not wait for the member's own data.
+  void StudioGardenArt.ready(StudioGardenArt.common);
+ }
  const current=()=>id===qaIdentity()&&seq===gardenRequest;
  try{
   const d=await learningApi('garden');
@@ -565,6 +605,7 @@ async function refreshGarden(){
   if(!Number.isFinite(d.points)||!Number.isFinite(d.growth_points))throw Error('Invalid garden data');
   paintGarden(d);
   gardenLoading('');
+  void revealGreenhouse($('#learningGarden'),()=>gardenOwner===id);
  }catch(err){
   if(current())gardenLoading('Could not load your Greenhouse.',true);
  }
