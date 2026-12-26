@@ -1005,7 +1005,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         };
                         openVocabularySaveDialog('A morning walk');
                     }""")
-                    dialog = page.locator('.notebook-save-dialog')
+                    # A form replaced by a new one stays in the page, closed, for a moment.
+                    dialog = page.locator('.notebook-save-dialog[open]')
                     notice = dialog.locator('[role=status]')
                     save = dialog.locator('button[type=submit]')
                     dialog.locator('textarea').fill('아침 산책')
