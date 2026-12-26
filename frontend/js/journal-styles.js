@@ -218,6 +218,15 @@ const studioJournalStyles=`
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-save-status:empty{display:none!important}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions{display:flex;align-items:center;gap:8px;flex:1 0 100%;margin:0}
  #studentJournalPage.diary-compact-dialog .journal-correction-actions:not(:has(button:not([hidden]))){display:none}
+ /* One row under the paper: Delete at the far left, the count and saved state, then every other button together. */
+ @media(min-width:761px){
+  #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-correction-actions:has(button:not([hidden])){display:contents}
+  #studentJournalPage.diary-compact-dialog .journal-correction-actions>*{order:2}
+  #studentJournalPage.diary-compact-dialog .journal-correction-actions>.journal-delete-action{order:-1;margin-right:0!important}
+  #studentJournalPage.diary-compact-dialog .journal-correction-actions>.diary-ai-correction{margin-left:0!important}
+  #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-editor-meta{column-gap:8px}
+  #studentJournalPage.diary-compact-dialog .journal-editor-meta::after{content:"";order:1;flex:1 1 0}
+ }
  #studentJournalPage.diary-compact-dialog .journal-editor-meta button[data-study-icon=refresh]{min-width:44px!important;padding:0!important}
  #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:var(--studio-control-gap,8px);flex-wrap:wrap;max-width:100%;justify-content:flex-end}
  #studentJournalPage.diary-compact-dialog .journal-save-controls .journal-delete-action{margin-right:0!important}
