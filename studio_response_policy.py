@@ -18,6 +18,8 @@ def public_cache_policy(status):
         'blissful-home-v3-512-maskable.png'
     ):
         return 'public, max-age=86400'
+    if request.endpoint == 'static' and request.args.get('v') and (request.view_args.get('filename') or '').startswith('garden/'):
+        return 'public, max-age=2592000'  # a repainted Greenhouse picture gets a new ?v=
     if request.endpoint == 'static':
         return static_cache_policy(request.view_args.get('filename') or '')
     return 'no-store'

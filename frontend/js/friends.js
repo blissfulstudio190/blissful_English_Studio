@@ -323,7 +323,7 @@ window.studioFriends=(()=>{
   }
   // One greenhouse per card, under the background its owner chose.
   function scene(item){
-   const box=make('div','garden-scene'),view=greenhouseBackground(item.look?.sky);
+   const box=make('div','garden-scene greenhouse-loading'),view=greenhouseBackground(item.look?.sky);
    box.dataset.sky=view.sky;box.style.setProperty('--sky',greenhouseSkyArt(view));
    if(view.sky==='night'){
     box.append(make('div','garden-scene-lamp'))
@@ -336,6 +336,8 @@ window.studioFriends=(()=>{
    pot(item.growing_place,StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true),true);
    box.setAttribute('role','img');
    box.setAttribute('aria-label',g.phase+(item.wilt?', 시들었어요':'')+(item.pots.length?', 다 키운 화분 '+item.pots.length+'개':''));
+   // The styles are known once the card is on the page.
+   queueMicrotask(()=>revealGreenhouse(box));
    return box
   }
   function card(item){
@@ -354,7 +356,7 @@ window.studioFriends=(()=>{
     const water=control('물주기',async()=>{
      const id=run,r=await rpc('water',{code:item.code});if(!surface.valid(id))return;
      const {water_message,water_added,...garden}=r;Object.assign(item,garden);
-     const fresh=scene(item);picture.replaceWith(fresh);picture=fresh;paint();
+     const fresh=scene(item);fresh.classList.remove('greenhouse-loading');picture.replaceWith(fresh);picture=fresh;paint();
      actions.querySelector('button:enabled')?.focus({preventScroll:true});
      showWaterMessage(r,picture.querySelector('.growing>svg'))
     },'garden-post-water');

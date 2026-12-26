@@ -20,6 +20,10 @@
     <article class="card teacher-detail-pane">
       <div id="adminNotePreview"></div>
       <form id="inlineNoteForm" class="hidden">
+        <details class="note-writing-section" data-note-details="previous">
+          <summary>HW from previous class · 이전 숙제</summary>
+          <label><textarea name="hw_previous" rows="2" maxlength="4000" aria-label="이전 숙제"></textarea></label>
+        </details>
         <label class="note-main-writing">Notes &amp; feedback<textarea name="text" rows="10" maxlength="8000"></textarea></label>
         <details class="note-writing-section" data-note-details="today">
           <summary>HW from today's class · 이번 숙제</summary>
@@ -30,10 +34,6 @@
           <label><input name="teaching_materials" aria-label="교재명" maxlength="500" placeholder="교재명, 챕터, 페이지 (선택)" autocomplete="off" data-note-materials></label>
         </details>
         <details class="note-writing-section teacher-private-editor" data-note-details="private"><summary>Private note · 비공개 메모 <span data-note-summary="private"></span></summary><textarea name="teacher_private" maxlength="8000" rows="3" aria-label="Private note · 비공개 메모"></textarea></details>
-        <details class="note-writing-section" data-note-details="previous">
-          <summary>HW from previous class · 이전 숙제</summary>
-          <label><textarea name="hw_previous" rows="3" maxlength="4000" aria-label="이전 숙제"></textarea></label>
-        </details>
         <details class="note-writing-section" data-note-details="lesson">
           <summary>Lesson details <span data-note-summary="lesson"></span></summary>
           <div class="note-lesson-fields">
