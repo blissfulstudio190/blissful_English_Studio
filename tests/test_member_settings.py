@@ -84,7 +84,7 @@ class MemberSettings(unittest.TestCase):
             expect(page.locator('#profileGarden')).to_have_count(0)
             page.evaluate("()=>window.studioFriends.mount({audience:'friends'})")
             audience = page.locator('#learningGarden .garden-heading select')
-            expect(audience.locator('option')).to_have_text(['나만 보기','이웃만','회원 전체','전체 공개 (비회원 포함)'])
+            expect(audience.locator('option')).to_have_text(['나만 보기','팔로워만','회원 전체','전체 공개 (비회원 포함)'])
             for scope in ['private','members','public','friends','private']:
                 audience.select_option(scope,force=True)
                 expect(audience).to_be_enabled()
@@ -143,7 +143,7 @@ class MemberSettings(unittest.TestCase):
             expect(page.locator('#profileMainMenu [data-profile-pane=settings]')).to_be_visible()
             expect(page.locator('#profile')).to_have_attribute('data-active-pane','learning')
             page.evaluate("view('profile',false,{settingsTab:'notifications'})")
-            # Neighbors tabs match the My Profile destination buttons at rest, hover and selected.
+            # 팔로우 tabs match the My Profile destination buttons at rest, hover and selected.
             page.evaluate("()=>{document.documentElement.style.zoom=''}")
             look = '''e=>{const s=getComputedStyle(e);return Object.fromEntries(
                 ['backgroundColor','color','borderTopColor','borderBottomColor','borderBottomWidth',
@@ -160,7 +160,7 @@ class MemberSettings(unittest.TestCase):
                 page.evaluate("view('profile');selectProfilePane('history')")
                 menu = page.locator('#profileMainMenu')
                 expected = states(menu.locator('[data-profile-pane=history]'),menu.locator('[data-profile-pane=certificates]'))
-                page.evaluate("view('neighborsPage')")
+                page.evaluate("studioFriends.openTab('followers')")
                 tabs = page.locator('.neighbor-tabs>button')
                 actual = states(tabs.nth(0),tabs.nth(1))
                 self.assertEqual(actual,expected,width)

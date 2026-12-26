@@ -956,7 +956,7 @@ class StudioStructure(unittest.TestCase):
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
         menu=page.split('id="profileMainMenu"',1)[1].split('</nav>',1)[0]
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['personal','history','certificates','reservations','messages','settings'])
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['personal','history','certificates','reservations','messages','follow','settings'])
         self.assertNotIn('aria-expanded',menu)
         for pane in ('bookingHistory','voice'):
             self.assertIn('data-profile-pane="'+pane+'"',page)

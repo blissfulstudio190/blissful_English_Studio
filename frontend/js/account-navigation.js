@@ -130,12 +130,12 @@ function selectProfilePane(pane,refreshHistory=true){
  // 설정 opens its first available choice. A choice this account lacks falls back to 프로필.
  if(pane==='settings')pane=tabs.find(b=>!b.hidden)?.dataset.profilePane||'personal';
  let settingsTab=tabs.find(b=>b.dataset.profilePane===pane);
- if(!settingsTab&&!['personal','history','certificates','messages','reservations','bookingHistory'].includes(pane))return;
+ if(!settingsTab&&!['personal','history','certificates','messages','follow','reservations','bookingHistory'].includes(pane))return;
  if(settingsTab?.hidden){pane='personal';settingsTab=null}
  // Keep a direct URL for 프로필 and Settings tabs. Never put student data in the address.
  const url=new URL(location.href);
  if(!window.studioStudentPreview&&url.searchParams.get('page')==='profile'){
-  if(settingsTab||pane==='personal')url.searchParams.set('tab',pane);else url.searchParams.delete('tab');
+  if(settingsTab||['personal','follow'].includes(pane))url.searchParams.set('tab',pane);else url.searchParams.delete('tab');
   if(location.href!==url.href)history.replaceState(history.state,'',url.href);
  }
  const previous=profile.dataset.activePane;
@@ -165,6 +165,7 @@ function selectProfilePane(pane,refreshHistory=true){
  if(pane==='learning')renderStudyNoticeSettings($('#profileStudyNoticeSettings'));
  if(previous==='messages'&&pane!=='messages')window.clearProfileDirectMessages?.();
  if(pane==='messages'&&student&&!admin&&!student.guest_trial)window.loadProfileDirectMessages?.();
+ if(pane==='follow')void window.studioFriends?.openPane();
  if(refreshHistory&&pane==='history'&&student&&!admin)loadPasses().catch(e=>{$('#passOrders').textContent=e.message});
 }
 
@@ -394,7 +395,7 @@ function view(id,replaceRoute=false,options={}){
  profile.querySelector('[data-profile-pane=learning]').hidden=!studyNoticeOwner();
  renderNotificationSettings();
  const settingsTabs=[...profile.querySelectorAll('[data-profile-submenu=settings] button')];
- const explicit=tab==='personal'||settingsTabs.some(b=>b.dataset.profilePane===tab);
+ const explicit=['personal','follow'].includes(tab)||settingsTabs.some(b=>b.dataset.profilePane===tab);
  selectProfilePane(explicit?tab:navigationPreferences().profile,false);
  profilePhotos.close();if(student){renderAvatar();renderProfileVoice();const f=$('#profileForm');for(const n of ['name','email','phone'])f.elements[n].value=student[n]||'';f.elements.password.value='';syncProfileEmailPassword();}renderPublicId();}
  if(id==='teacherProfile'){window.selectTeacherSettingsTab?.(options.settingsTab||new URLSearchParams(location.search).get('tab')||'profile');renderTeacherProfileVoice();loadTeacherQaPrefs();StudioTeacherIdentity.load();void window.teacherReader?.loadPolicy();}if(id==='teacherReaderPage'){window.teacherReader?.open();if(options.resumeReader)void window.teacherReader?.resumeLatest();}if(id==='studentJournalPage')window.studentJournal?.open(options.journalPane);if(id==='passes'&&student&&!student.guest_trial&&!admin){loadStudentTools().catch(e=>$('#referralStatus').textContent=e.message);}resetPageScroll()}
