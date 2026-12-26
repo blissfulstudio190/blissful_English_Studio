@@ -993,6 +993,87 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_greenhouse_appears_in_one_step_when_every_painting_is_ready(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        body=(ROOT/'frontend/pages/student-learning.html').read_text()
+        body=body[body.index('<div id="journeyPanel"'):body.index('<div id="notesPanel"')]
+        look=(ROOT/'frontend/shared/greenhouse-look.json').read_text()
+        body=body.replace('<!-- STUDIO_INCLUDE:frontend/shared/greenhouse-look.json -->',look)
+        tools=learning_tools_source()
+        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
+        def serve(route):
+            route.fulfill(path=ROOT/'static/garden'/route.request.url.split('/')[-1].split('?')[0],content_type='image/webp')
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+            try:
+                for width,sky,late in ((390,'soft','greenhouse-wide'),(1366,'soft','greenhouse-shelf'),(1366,'night-1','greenhouse-lamp'),
+                                       (390,'weather','greenhouse-sky-rainbow'),(390,'soft',None),(390,'soft','offline')):
+                    with self.subTest(width=width,sky=sky,late=late):
+                        page=browser.new_page(viewport={'width':width,'height':900})
+                        page.clock.install(time='2026-12-26T12:00:00')
+                        held,asked=[],[]
+                        def paint(route):
+                            asked.append(route.request.url)
+                            if late=='offline':route.abort()
+                            elif late and '/'+late+'.webp' in route.request.url:held.append(route)
+                            else:serve(route)
+                        page.route('https://garden.test/static/garden/*',paint)
+                        page.set_content('<base href="https://garden.test/">'+styles+'<main class="wrap"><section id="studentProgress"><section id="myLessons">'+body+'</section></section></main>')
+                        page.add_script_tag(content="""
+                            const $=s=>document.querySelector(s),local=false;
+                            let qaIdentity=()=>'student:example26',answer;
+                            """+UI_CONTROLS+"""
+                            const sample={points:800,growth_points:55,master_count:4,level:'',counts:{},look:{sky:'%s'}};
+                            let learningApi=path=>path==='sky'?Promise.resolve({weather:'rainbow'}):new Promise(done=>answer=()=>done(sample));
+                            """%sky+art+controls+';void refreshGarden();')
+                        card=page.locator('#learningGarden')
+                        # Nothing at all while the data is on its way.
+                        expect(card).to_have_css('opacity','0')
+                        # The shared paintings do not wait for the member's data.
+                        self.assertEqual({name for name in ('leaves','growth') if any('/'+name+'.webp' in url for url in asked)},{'leaves','growth'})
+                        page.evaluate('answer()')
+                        if late and late!='offline':
+                            for _ in range(50):
+                                if held:break
+                                page.wait_for_timeout(50)
+                            self.assertTrue(held,late)
+                            page.wait_for_timeout(500)
+                            self.assertEqual(card.evaluate('e=>getComputedStyle(e).opacity'),'0','Nothing may appear while one painting is missing.')
+                            card.scroll_into_view_if_needed()
+                            self.assertFalse(card.evaluate("e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,Math.min(innerHeight-5,r.y+r.height*.7)))}"),'An unseen pot takes no taps.')
+                            self.assertGreater(card.bounding_box()['height'],200,'The space is kept while loading.')
+                            for route in held:serve(route)
+                        # A missing image never hides the Greenhouse for good.
+                        page.wait_for_function("!document.querySelector('#learningGarden').classList.contains('greenhouse-loading')")
+                        self.assertEqual(page.locator('#learningGarden .garden-waiting').count(),0)
+                        page.clock.run_for(400)
+                        expect(card).to_have_css('opacity','1')
+                        expect(page.locator('#gardenArt')).to_be_visible()
+                        expect(page.locator('.greenhouse-plant')).to_have_count(4)
+                        page.close()
+                # An image that never answers gives way after ten seconds, and a failed load shows its message at once.
+                page=browser.new_page(viewport={'width':390,'height':900})
+                page.clock.install()
+                page.route('https://garden.test/static/garden/*',lambda route:None)
+                page.set_content('<base href="https://garden.test/">'+styles+'<main class="wrap"><section id="studentProgress"><section id="myLessons">'+body+'</section></section></main>')
+                page.add_script_tag(content="""
+                    const $=s=>document.querySelector(s),local=false;
+                    let qaIdentity=()=>'student:example26',learningApi=async()=>{throw Error()};
+                    """+UI_CONTROLS+art+controls+';void refreshGarden();')
+                expect(page.locator('#gardenRetry')).to_be_visible()
+                expect(page.locator('#learningGarden')).to_have_css('opacity','1')
+                page.evaluate("learningApi=async()=>({points:800,growth_points:55,master_count:4,level:'',counts:{}})")
+                page.locator('#gardenRetry').click()
+                expect(page.locator('.greenhouse-plant')).to_have_count(4)
+                expect(page.locator('#learningGarden')).to_have_class(re.compile('greenhouse-loading'))
+                page.clock.run_for(10500)
+                expect(page.locator('#learningGarden')).not_to_have_class(re.compile('greenhouse-loading'))
+            finally:
+                browser.close()
+
     def test_garden_hover_plain_pot_meanings_and_collection(self):
         import re
         from studio_page import load_studio_page
@@ -9175,6 +9256,9 @@ class BrowserDiary(unittest.TestCase):
                 for item in me.locator('.garden-post').first.locator('button').all():
                     self.assertGreaterEqual(item.bounding_box()['height'],43.5)
                 centre=lambda e:(lambda b:(b['x']+b['width']/2,b['y']+b['height']/2))(e.bounding_box())
+                # Every card appears whole once its own paintings are ready.
+                expect(me.locator('.garden-scene.greenhouse-loading')).to_have_count(0)
+                expect(me.locator('.garden-scene .garden-waiting')).to_have_count(0)
                 for picture in me.locator('.garden-scene').all():
                     size=picture.bounding_box();self.assertAlmostEqual(size['width']/size['height'],1.3,delta=.02)
                 columns=me.locator('.garden-post').evaluate_all('es=>new Set(es.map(e=>Math.round(e.getBoundingClientRect().left))).size')

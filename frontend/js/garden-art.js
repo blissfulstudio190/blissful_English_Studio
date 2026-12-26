@@ -3,7 +3,7 @@ const StudioGardenArt = (() => {
 const bloomAt=43, formAt=60, fruitAt=80, ripeAt=90;
 const meterSteps=5;
 // Browsers keep these images for a day. Raise this whenever a sheet is repainted.
-const artVersion=4;
+const artVersion=5;
 // Keep the stored growth thresholds and species paths intact. Each next milestone
 // has its own label, illustration and five progress illustrations.
 function gardenGoal(n,dry){
@@ -125,20 +125,30 @@ function revealReady(){
   if([...sheetsOf(svg.outerHTML)].every(url=>settledSheets.get(url)?.done!==false))svg.classList.remove('garden-waiting');
  }
 }
+function loadSheet(url){
+ let entry=settledSheets.get(url);
+ if(entry)return entry;
+ // Keep the decoded image so later drawings paint at once.
+ const image=new Image();
+ // A mask is fetched with CORS; asking the same way lets it reuse this download.
+ if(url.includes('greenhouse-glow'))image.crossOrigin='anonymous';
+ entry={image,done:false};
+ settledSheets.set(url,entry);
+ image.src=url;
+ // A failed image must not hide the rest of the plant. A later drawing retries it.
+ entry.settled=image.decode().then(()=>{entry.done=true;revealReady()},()=>{
+  entry.done=true;revealReady();settledSheets.delete(url);
+ });
+ return entry;
+}
+// Resolves once every garden painting named in the markup or styles has arrived or failed.
+function paintingsReady(text){
+ return Promise.all([...new Set(text.match(/\/static\/garden\/[\w-]+\.webp(?:\?v=\d+)?/g))].map(url=>loadSheet(url).settled));
+}
 function whenPainted(svg){
  if(typeof document==='undefined'||typeof Image==='undefined')return svg;
  const urls=[...sheetsOf(svg)];
- for(const url of urls){
-  if(settledSheets.has(url))continue;
-  // Keep the decoded image so later drawings paint at once.
-  const image=new Image(),entry={image,done:false};
-  settledSheets.set(url,entry);
-  image.src=url;
-  // A failed image must not hide the rest of the plant. A later drawing retries it.
-  image.decode().then(()=>{entry.done=true;revealReady()},()=>{
-   entry.done=true;revealReady();settledSheets.delete(url);
-  });
- }
+ urls.forEach(loadSheet);
  if(urls.every(url=>settledSheets.get(url).done))return svg;
  return svg.replace(/^<svg(?: class="([^"]*)")?/,(_,names)=>`<svg class="${names?names+' ':''}garden-waiting"`);
 }
@@ -625,6 +635,6 @@ function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,current
   <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>
  </svg>`);
 }
-return Object.freeze({speciesCount:species.length, growth:gardenGrowth, gain:gardenGain, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter, wateringCan,
+return Object.freeze({speciesCount:species.length, growth:gardenGrowth, gain:gardenGain, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter, wateringCan, ready:paintingsReady, common:['growth','leaves'].map(sheet=>`/static/garden/${sheet}.webp?v=${artVersion}`).join(' '),
  seed:plant=>`<svg viewBox="0 0 30 30" aria-hidden="true">${tile('kernels',plant.index,0,0,30)}</svg>`});
 })();
