@@ -7408,7 +7408,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(trigger).to_be_focused()
                 expect(panel).to_be_hidden()
 
-            def small_reader(selector):
+            def small_reader(selector, inset=(0, 0, '0px', '0px')):
                 """The Reader beside a text keeps one even row and the full Reader's order."""
                 for width, height in ((320, 640), (413, 800), (813, 325), (1280, 800)):
                     page.set_viewport_size(dict(width=width, height=height))
@@ -7432,7 +7432,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     const text = [...dock.closest('main').querySelectorAll('.material-reading-text,.lesson-note-main,.journal-shared-text')]
                         .find(e => e.offsetWidth), box = text.getBoundingClientRect(), edge = dock.getBoundingClientRect(), css = getComputedStyle(text);
                     return [Math.round(box.left - edge.left), Math.round(box.right - edge.right), css.borderLeftWidth, css.paddingLeft]
-                }"""), [-4, 4, '0px', '16px'] if 'sevenBeatitudesFeed' in selector else [0, 0, '0px', '0px'], selector)
+                }"""), list(inset), selector)
                 target = page.locator(selector + ' .reader-follow-position')
                 expect(target).to_be_disabled()
                 page.locator(selector + ' .learning-actions button').first.click()
@@ -7494,7 +7494,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
             row.locator('.reader-dock-settings>summary').click()
             row.locator('.study-mode-switch').click()
             check('#sevenBeatitudesFeed .study-read-dock', 1440, 900)
-            small_reader('#sevenBeatitudesFeed .study-read-dock')
+            # A shared entry stands on its paper, so its words keep the paper's margin.
+            small_reader('#sevenBeatitudesFeed .study-read-dock', (-4, 4, '0px', '16px'))
 
     def test_playback_landscape_and_focus(self):
         source = (ROOT / 'static/index.html').read_text()

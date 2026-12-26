@@ -172,6 +172,11 @@ class LayoutConsistency(unittest.TestCase):
         page = self.open(browser, self.client(**accounts['member']), 1366, 850)
         page.locator('#favbreadNav').click()
         expect(page.locator('#sevenBeatitudes')).to_be_visible()
+        # After one day was chosen, the menu brings the whole list back.
+        day = page.get_by_label('일기 날짜 검색')
+        day.fill('2026-12-01')
+        page.locator('#favbreadNav').click()
+        expect(day).to_have_value('')
 
     def test_form_fields_and_body_text_keep_the_interface_font(self):
         page = self.open(self.browse(), self.client(teacher=True), 1366, 850, '?page=teacher-lesson-materials')
