@@ -11003,7 +11003,7 @@ class BrowserDiary(unittest.TestCase):
             with pw.chromium.launch(headless=True,args=['--no-sandbox']) as browser:
                 page=browser.new_page(service_workers='block')
                 page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
-                # Only the studio still reads the board. 
+                # Only the studio still reads the board.
                 client=studio.app.test_client()
                 with client.session_transaction() as session:session.update(teacher=True,review_scope=False)
                 cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
