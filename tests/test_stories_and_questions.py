@@ -132,7 +132,7 @@ class StoriesAndQuestions(Fixture):
         self.call(self.b, 'stories', 'react', 404, id=ident, emoji='👏')
         self.call(self.t, 'stories', 'post', kind='weather', weather='sunny')
         with self.studio.db() as c:
-            self.assertEqual(c.execute("SELECT (SELECT COUNT(*) FROM stories WHERE owner='student_b')+(SELECT COUNT(*) FROM story_reactions)').fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT (SELECT COUNT(*) FROM stories WHERE owner='student_b')+(SELECT COUNT(*) FROM story_reactions)").fetchone()[0], 0)
 
     def test_photo_story_drops_location_and_stays_with_its_viewers(self):
         from PIL import Image
