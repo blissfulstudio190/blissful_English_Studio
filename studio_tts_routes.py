@@ -1,6 +1,5 @@
 """Serve timed speech from the consenting account’s cache or reserve and generate new audio."""
 import base64
-import wave
 
 from flask import Response, jsonify, request
 
@@ -10,37 +9,52 @@ import studio_settings as settings
 import studio_speech_service as speech_service
 from studio_items import StudioActionError, studio_text
 from studio_request_context import body, error
-from studio_speech_cache import SpeechCache, SpeechCacheBusy, compress_speech
+from studio_media_budget import WorkBudget
+from studio_speech_cache import BUSY_MESSAGE, SpeechCache, SpeechCacheBusy
 from studio_speech_config import billable_speech_chars, tts_options
 from studio_web import app
 
 
+# Voices are made by Azure, so a few can run together. The rest of the server's threads stay free.
+VOICE_SLOTS=WorkBudget(4)
+
+
 def cached_speech(owner, teacher, text, options):
     cache=SpeechCache(settings.DB,settings.SESSION_KEY or app.secret_key)
-    with cache.lock():
-        # Hits only validate their own TTL/format. Full eviction happens on
-        # insert and the scheduled backup maintenance job.
-        key=cache.path(owner,text,options)
+    # Hits only validate their own TTL/format. Full eviction happens on
+    # insert and the scheduled backup maintenance job.
+    key=cache.path(owner,text,options)
+    hit=cache.read(key)
+    if hit is not None:
+        return hit, True
+    if not speech_service.SPEECH_READY:
+        raise StudioActionError('Azure 음성 서비스 준비 중입니다.',503)
+    with cache.generating(key):
         hit=cache.read(key)
         if hit is not None:
             return hit, True
-        if not speech_service.SPEECH_READY:
-            raise StudioActionError('Azure 음성 서비스 준비 중입니다.',503)
-        if context.throttled('tts'):
-            raise StudioActionError('잠시 후 다시 시도해 주세요.',429)
-        speech_service.tts_reserve(owner,billable_speech_chars(text))
-        raw,words=speech_service.tts_audio_timed(text,options)
-        raw,mime=compress_speech(raw)
-        # A concurrent withdrawal must not leave a new private audio file.
-        with context.db() as c:
+        with VOICE_SLOTS.lease(timeout=3) as acquired:
+            if not acquired:
+                raise SpeechCacheBusy(BUSY_MESSAGE)
+            if context.throttled('tts'):
+                raise StudioActionError('잠시 후 다시 시도해 주세요.',429)
+            speech_service.tts_reserve(owner,billable_speech_chars(text))
+            clip=speech_service.tts_audio_timed(text,options)
+        store_speech(cache,key,owner,teacher,clip)
+        return clip, False
+
+
+def store_speech(cache, key, owner, teacher, clip):
+    """Keep a paid clip. A full or busy cache never withholds it from the listener."""
+    try:
+        with cache.lock(wait=2), context.db() as c:
+            # A concurrent withdrawal must not leave a new private audio file.
             c.execute('BEGIN IMMEDIATE')
             if teacher or c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone():
-                try:
-                    cache.store(key,raw,words,mime)
-                except OSError:
-                    app.logger.warning('Speech cache write unavailable.')
+                cache.store(key,*clip)
             c.commit()
-        return (raw,words,mime), False
+    except (OSError,SpeechCacheBusy):
+        app.logger.warning('Speech cache write unavailable.')
 
 
 def register_routes(app):
@@ -74,6 +88,6 @@ def register_routes(app):
         except RuntimeError as e:
             app.logger.warning('Azure TTS runtime failure: %s',type(e).__name__)
             return error('음성을 불러오지 못했어요.',502)
-        except (OSError,wave.Error,EOFError) as e:
+        except OSError as e:
             app.logger.warning('Azure TTS audio failure: %s',type(e).__name__)
             return error('음성을 불러오지 못했어요.',502)
