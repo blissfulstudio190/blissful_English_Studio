@@ -8760,6 +8760,76 @@ class BrowserDiary(unittest.TestCase):
             expect(box.locator('h3')).to_have_text('Finished!')
             expect(box.locator('li>span:first-child')).to_have_text(['숙제'])
 
+    def test_typos_get_a_red_line_in_topics_and_notes_without_changing_text(self):
+        import os
+        import time
+        shots=os.environ.get('TYPO_SHOTS')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                          ('typo-user','Sample','typo@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION,'Mina','Lee'))
+            errors=[]
+            def visit(session,width=1366,height=900):
+                client=studio.app.test_client()
+                with client.session_transaction() as sess:sess.update(session)
+                if session.get('teacher'):
+                    client.post('/api/studio/action',json=dict(action='historical_note',owner='typo-user',lesson_date='2026-12-01',title='Lesson',text='She goed home.'),headers={'X-Booking-Request':'1'})
+                cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                page=browser.new_page(service_workers='block',viewport=dict(width=width,height=height))
+                page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin+('/?page=admin' if session.get('teacher') else '/'),wait_until='domcontentloaded')
+                page.wait_for_function('sessionReady&&!!window.studentJournal')
+                return page
+            def marked(page,expected):
+                page.wait_for_function("want=>[...(CSS.highlights.get('studio-typo')||[])].map(String).sort().join()===want",arg=','.join(sorted(expected)),timeout=9000)
+            teacher=visit(dict(teacher=True,review_scope=False))
+            teacher.evaluate('window.openDiaryTopics()')
+            fields=teacher.locator('#diaryTopicManager .topic-date textarea:visible')
+            fields.first.fill('What motivates you to preservere? Karen met Jiyoung. See www.exampel.com/abcd')
+            fields.nth(1).fill("It isn't easy after deep preserverance.\n오늘 english 수업, colour and color, OPIc IH")
+            marked(teacher,['preservere','preserverance','english'])
+            # The line lies exactly under the word in the field, also after the page changes size.
+            for width in (1366,390):
+                teacher.set_viewport_size(dict(width=width,height=844))
+                teacher.wait_for_timeout(300)
+                for field in (fields.first,fields.nth(1)):
+                    self.assertEqual(field.evaluate("""e=>{const c=e.nextElementSibling,a=e.getBoundingClientRect(),b=c.getBoundingClientRect();
+                        return [c.className,Math.max(...['left','top','width','height'].map(k=>Math.abs(a[k]-b[k])))<1,c.scrollHeight<=c.clientHeight+1,getComputedStyle(c).pointerEvents]}"""),
+                        ['typo-copy',True,True,'none'])
+                if shots:teacher.screenshot(path=f'{shots}/topics-{width}.png')
+            # The word being typed is left alone until a pause, and a corrected word loses its line.
+            fields.first.fill('')
+            fields.first.press_sequentially('Do you persevere now')
+            marked(teacher,['preserverance','english'])
+            teacher.close()
+            teacher=visit(dict(teacher=True,review_scope=False))
+            teacher.evaluate("openAllStudentNotes('typo-user')")
+            teacher.locator('#adminNotePreview').get_by_role('button',name='Edit').click()
+            editor=teacher.locator('#inlineNoteForm .rich-editor')
+            # A saved note shows its typos as soon as it opens.
+            marked(teacher,['goed'])
+            before=editor.evaluate('e=>e.innerHTML')
+            editor.evaluate("e=>{e.innerHTML='<p>He <b>per</b>severe and pre<i>serve</i>re.</p><p>She goed home.</p>'}")
+            marked(teacher,['preservere','goed'])
+            self.assertEqual(editor.evaluate('e=>e.innerHTML'),'<p>He <b>per</b>severe and pre<i>serve</i>re.</p><p>She goed home.</p>')
+            self.assertNotIn('typo',before)
+            teacher.locator('#inlineNoteForm [name=hw_today]').fill('Read chaptor 2')
+            marked(teacher,['preservere','goed','chaptor'])
+            for width,height in ((1366,900),(390,844)):
+                teacher.set_viewport_size(dict(width=width,height=height));teacher.wait_for_timeout(300)
+                self.assertTrue(teacher.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+                if shots:teacher.screenshot(path=f'{shots}/note-{width}.png')
+            teacher.close()
+            student=visit(dict(student_id='typo-user',student_version=0,review_scope=False))
+            student.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+            student.get_by_role('button',name='새 노트').click()
+            student.locator('#studentNoteForm .rich-editor').press_sequentially('I recieved a letter. ')
+            marked(student,['recieved'])
+            if shots:student.screenshot(path=f'{shots}/student.png')
+            self.assertEqual(errors,[])
+
     def test_friend_garden_and_conversation(self):
         import os
         import re

@@ -36,6 +36,9 @@ Student transaction history reuses the management ledger projection, filters ord
 ### Shared reading preferences
 Teacher session bootstrap and the private speech-voice endpoint reuse one preference lookup. Reader and Shadowing retain their existing shared playback and voice controls; the unused inline-dock no-op and its call sites are removed.
 
+### Typo lines
+`typo-marks.js` draws a red line under English typos in the topic manager, lesson notes and My Notebook notes. The browser's spelling check stays on for its suggestions, but it depends on the device's dictionaries. The word list (American and British) is `static/spelling`, fetched once when such an editor is first seen; rebuild it with `scripts/build-spelling-words.py`. Rich editors use a CSS highlight and fields use an invisible copy on top, so the text and what is saved never change, and no text is sent anywhere. Capitalized words count only when they are one letter away from a real word, so names stay clean. Browsers without CSS highlights keep the built-in check.
+
 ### Garden feed
 Neighbors opens on 둘러보기, a feed of gardens (`feed` in `studio_friends.py`). Visitors without an account and the teacher see gardens set to 전체 공개; members also see 회원 전체 and their neighbors' 이웃만 gardens. The audience each member chose is the only way in, and it is checked on every page and every watering. New gardens stay 이웃만 until the member changes it. Gardens have no name of their own (owner decision, December 2026): members see the owner as in shared journals (`diary_display_names`), visitors without an account get no name, and a member's own card shows no title. Screens call it Greenhouse in English, never 정원 or 온실. `seed` keeps one shuffled order while scrolling; `after` is the last garden's place in it. `garden_view` is the one projection for visits and the feed.
 

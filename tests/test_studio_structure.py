@@ -19,6 +19,21 @@ class StudioStructure(unittest.TestCase):
             faces = re.findall(r'@font-face\{font-family:Georgia;src:url\(/static/fonts/(gelasio(?:-italic)?)\.woff2\?v=\d+\)', source)
             self.assertEqual(sorted(faces), ['gelasio', 'gelasio-italic'])
 
+    def test_typo_word_list_matches_its_content_hash_and_holds_everyday_english(self):
+        from hashlib import sha256
+        script = (ROOT / 'frontend/js/typo-marks.js').read_text(encoding='utf-8')
+        name = re.search(r"'/static/spelling/(en-([0-9a-f]{12})\.txt)'", script)
+        self.assertEqual([p.name for p in (ROOT / 'static/spelling').glob('en-*.txt')], [name[1]])
+        body = (ROOT / 'static/spelling' / name[1]).read_bytes()
+        self.assertEqual(sha256(body).hexdigest()[:12], name[2])
+        words, previous = set(), ''
+        for line in body.decode('utf-8').split('\n'):
+            previous = previous[:int(line[0], 36)] + line[1:]
+            words.add(previous)
+        self.assertLessEqual({'persevere', 'perseverance', 'colour', 'color', "don't", 'studied', 'English', 'Monday'}, words)
+        self.assertFalse({'preservere', 'preserverance', 'recieved', 'goed', 'english'} & words)
+        self.assertTrue((ROOT / 'static/spelling/LICENSE.txt').is_file())
+
     def test_gowun_dodum_is_served_by_the_studio_with_every_character(self):
         fonts = ROOT / 'static/fonts'
         css = (fonts / 'gowun-dodum.css').read_text(encoding='utf-8')
