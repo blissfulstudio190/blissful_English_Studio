@@ -6748,6 +6748,7 @@ class LaunchReadiness(unittest.TestCase):
     def test_static_media_is_cached_and_unversioned_code_revalidates(self):
         guest = self.studio.app.test_client()
         for path, policy in (('garden/leaves.webp', 'public, max-age=86400'),
+                             ('garden/leaves.webp?v=4', 'public, max-age=2592000'),
                              ('journal/rain.mp3', 'public, max-age=86400'),
                              ('studio-select-menu.js', 'no-cache'), ('index.html', 'no-store'),
                              ('missing.webp', 'no-store')):
