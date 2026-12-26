@@ -651,14 +651,17 @@ window.studioFriends=(()=>{
   try{searchable.setAttribute('aria-checked',String(!!(await ownProfile()).discoverable));searchable.disabled=false}
   catch(e){setStudioNotice(settingsStatus,e.message,'error')}
  }
- document.getElementById('gardenSettingsClose').onclick=()=>{void toggleSettings(false);gardenMenu?.querySelector('summary')?.focus({preventScroll:true})};
- searchable.onclick=async()=>{
-  const who=qaIdentity(),next=searchable.getAttribute('aria-checked')!=='true';
-  searchable.setAttribute('aria-checked',String(next));searchable.disabled=true;setStudioNotice(settingsStatus);
-  try{const r=await rpc('discoverability',{enabled:next});if(who!==qaIdentity())return;if(profile)profile.discoverable=r.discoverable;searchable.setAttribute('aria-checked',String(!!r.discoverable))}
-  catch(e){if(who===qaIdentity()){searchable.setAttribute('aria-checked',String(!next));setStudioNotice(settingsStatus,e.message,'error')}}
-  finally{searchable.disabled=false}
- };
+ // The community page can open without the Greenhouse card, so its settings may be absent.
+ if(settingsPanel){
+  document.getElementById('gardenSettingsClose').onclick=()=>{void toggleSettings(false);gardenMenu?.querySelector('summary')?.focus({preventScroll:true})};
+  searchable.onclick=async()=>{
+   const who=qaIdentity(),next=searchable.getAttribute('aria-checked')!=='true';
+   searchable.setAttribute('aria-checked',String(next));searchable.disabled=true;setStudioNotice(settingsStatus);
+   try{const r=await rpc('discoverability',{enabled:next});if(who!==qaIdentity())return;if(profile)profile.discoverable=r.discoverable;searchable.setAttribute('aria-checked',String(!!r.discoverable))}
+   catch(e){if(who===qaIdentity()){searchable.setAttribute('aria-checked',String(!next));setStudioNotice(settingsStatus,e.message,'error')}}
+   finally{searchable.disabled=false}
+  };
+ }
  function mount(d){
   if(!strip){
    const host=document.getElementById('learningGarden');
