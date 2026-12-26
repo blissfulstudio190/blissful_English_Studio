@@ -2509,7 +2509,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
     def test_reader_library_colors_only_selected_buttons_and_title_icons(self):
         items = [dict(id=name, name=name, filename=name, size=50, accessed=100-i, created=1, favorite=i == 0,
                       progress=.1, position_page=2, folder='') for i, name in enumerate(('Zebra.pdf', 'Apple.txt'))]
-        items.append(dict(items[0], id='Filed.pdf', name='Filed.pdf', folder='BLP', accessed=90))
+        items += [dict(items[0], id=f'Filed {folder}', name='Filed.pdf', folder=folder, accessed=90) for folder in ('Accounts for solicitors', 'BLP', '묵상')]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:
@@ -2554,16 +2554,21 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.set_viewport_size(dict(width=width, height=844))
                     edge = lambda s, side: page.locator(s).first.evaluate('(el, side) => el.getBoundingClientRect()[side]', side)
                     for side, names in (('left', ('#readerLibrary > summary > .reader-library-title',
-                                                  '.reader-folder-cover', '.reader-library-row', '.reader-library-thumbnail')),
+                                                  '.reader-folder' if width > 390 else '.reader-folder-cover', '.reader-library-row', '.reader-library-thumbnail')),
                                         ('right', ('#readerContinue' if width > 390 else '#readerInfoToggle', '.reader-library-menu > summary', '.reader-library-row'))):
                         with self.subTest(width=width, side=side):
                             edges = [edge(name, side) for name in names]
                             self.assertLessEqual(max(edges) - min(edges), 1, dict(zip(names, edges)))
                     # One 8px rhythm between the title, the way back in, the folders and the list.
+                    if width > 390:
+                        # Folders fill the row to the same right edge as the list, with their names in full.
+                        self.assertAlmostEqual(page.locator('.reader-folder').last.evaluate('el => el.getBoundingClientRect().right'),
+                                               edge('.reader-library-row', 'right'), delta=1)
+                        self.assertTrue(page.locator('.reader-folder-label').first.evaluate('el => el.scrollWidth <= el.clientWidth + 1') or width < 1000)
                     stack = ['#readerInfoToggle', '#readerContinue', '#readerLibrarySearch'] if width == 390 else []
                     for above, below in zip(stack, stack[1:]):
                         self.assertAlmostEqual(edge(below, 'top') - edge(above, 'bottom'), 8, delta=1)
-                    self.assertAlmostEqual(edge('#readerLibraryList', 'top') - edge('.reader-folder-caption', 'bottom'), 8, delta=1)
+                    self.assertAlmostEqual(edge('#readerLibraryList', 'top') - edge('.reader-folder' if width > 390 else '.reader-folder-caption', 'bottom'), 8, delta=1)
                     self.assertAlmostEqual(edge('.reader-library-menu > summary', 'left') - edge('.reader-library-star', 'right'), 8, delta=1)
             finally:
                 browser.close()
