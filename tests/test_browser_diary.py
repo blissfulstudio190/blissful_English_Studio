@@ -8863,7 +8863,7 @@ class BrowserDiary(unittest.TestCase):
             expect(status).to_contain_text('닉네임은 한글이나 영문으로')
             with studio.db() as c:self.assertEqual(tuple(c.execute("SELECT name,nickname FROM students WHERE id='mina'").fetchone()),('한미나',None))
             page.locator('#profileName').fill('한미나');field.fill('햇살 미나');save.click()
-            expect(status).to_have_text('프로필이 저장되었습니다.');expect(hint).to_have_text('표시 이름: 햇살_미나 · 이름은 다른 학생에게 안 보여요.')
+            expect(status).to_have_text('프로필이 저장되었습니다.');expect(hint).to_have_text('표시 이름: 햇살_미나 · 이름은 비공개')
             # A typed space becomes an underscore, as on Instagram.
             expect(field).to_have_value('햇살_미나')
             # The registered name saves with the same button and keeps the contact details.

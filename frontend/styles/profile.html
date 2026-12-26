@@ -75,7 +75,7 @@
 }
 @media screen and (max-width:740px){
  /* Phones stack the two fields to the photo's height, and the note and 저장 follow below. */
- #profile .profile-identity{--profile-photo:clamp(110px,38%,150px);grid-template-columns:var(--profile-photo) minmax(0,1fr);column-gap:14px}
+ #profile .profile-identity{--profile-photo:clamp(110px,42%,147px);grid-template-columns:var(--profile-photo) minmax(0,1fr);column-gap:14px}
  #profile .profile-identity>.profile-public-actions{grid-column:1/-1}
  /* The long email takes a row; the short phone number shares one with 저장. */
  #profile #profileForm .fields>label:is(:has([name=email]),#profileEmailPassword){flex-basis:100%}
@@ -125,6 +125,8 @@
 
  #profile .profile-details{display:grid;gap:0;min-width:0;padding:0;background:transparent}
  #profile .profile-details .studio-settings-section{padding:6px 0 10px}
+ /* 회원탈퇴 follows 개인정보 with the same gap as the sections above it. */
+ #profile[data-active-pane=personal]>.profile-grid.card{margin-bottom:7px}
  #profile .studio-settings-section+.studio-settings-section{border-top:1px solid var(--studio-surface-border);padding-top:12px}
  #profile .studio-settings-section h3{margin:0 0 8px;color:#473862;font-size:18px;font-weight:600}
  #profile #profileForm h3{color:#344f42}

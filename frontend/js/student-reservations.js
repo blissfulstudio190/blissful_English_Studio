@@ -112,8 +112,8 @@ function renderPublicId(){
  $('#savePublicId').classList.toggle('hidden',disabled);
  setStudioNotice($('#publicIdStatus'));
  const display=englishDisplayName(student.english_first_name,student.english_last_name,student.english_middle_initial);
- $('#publicIdHint').textContent=student.nickname?'표시 이름: '+student.nickname+' · 이름은 다른 학생에게 안 보여요.':
-  '표시 이름: '+(display||student.public_id||student.username||localPublicId(student.id))+' · 닉네임을 정하면 닉네임으로 보여요.';
+ $('#publicIdHint').textContent=student.nickname?'표시 이름: '+student.nickname+' · 이름은 비공개':
+  '표시 이름: '+(display||student.public_id||student.username||localPublicId(student.id))+' · 닉네임을 정하면 바뀌어요';
 }
 // The registered name shares this form with the nickname. Contact details keep their saved values.
 async function saveRegisteredName(name,owner){

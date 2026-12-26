@@ -3688,6 +3688,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertAlmostEqual(face['y']+face['height']/2,(label['y']+second['y']+second['height'])/2,delta=2)
                     self.assertAlmostEqual(face['width'],face['height'],delta=1)
                     self.assertGreaterEqual(face['width'],110)
+                    # Section dividers keep one rhythm, 회원탈퇴 included.
+                    form,leave,phone_row=(page.locator(s).bounding_box() for s in ('#profileForm','.withdrawal-card','#profileSave'))
+                    note=page.locator('#savePublicId').bounding_box()
+                    self.assertAlmostEqual(form['y']-note['y']-note['height'],leave['y']-phone_row['y']-phone_row['height'],delta=3)
                     self.assertAlmostEqual(names[0]['width'],names[1]['width'],delta=1)
                     # Phones stack the two fields; wider pages keep them on one row.
                     self.assertEqual(round(names[0]['y'])==round(names[1]['y']),width>740)
