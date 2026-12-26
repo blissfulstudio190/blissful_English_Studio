@@ -165,6 +165,12 @@
   if(items.length){tools.append(search,modes,summary);dialog.append(tools)}
   dialog.append(list,pager);
   let page=1,mode='list';
+  const pageSizes=new ResizeObserver(rows=>{for(const {target} of rows)journalPageCut(target)});
+  // The comments themselves open with the shared entry.
+  async function openShared(post){
+   if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);
+   if(current(e))window.studioSevenBeatitudes.openPost(post,true);
+  }
   for(const [id,name] of journalViewModes){
    const button=b(name,()=>{mode=id;reset()});
    button.dataset.mode=id;modes.append(button);
@@ -180,7 +186,7 @@
     summary.append(past);
    }
    list.classList.toggle('journal-gallery',mode==='gallery');
-   list.replaceChildren();pager.replaceChildren();
+   pageSizes.disconnect();list.replaceChildren();pager.replaceChildren();
    const terms=search.value.normalize('NFKC').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
    const filtered=items.filter(x=>{
     if(month.value&&!x.day.startsWith(month.value))return false;
@@ -192,18 +198,28 @@
    const batch=studioListPage(filtered,page,6);
    page=batch.page;
    for(const item of batch.items){
-    const row=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-row journal-card');
+    // The whole card opens the entry. Hearts and comments sit above that layer.
+    const row=node('article','','journal-row journal-card'),open=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-row-open');
+    open.setAttribute('aria-label',item.day+' '+(item.topic_title||studioJournalLabels.diary)+' 열기');
     const heading=node('span','','journal-card-heading'),meta=node('span','','journal-card-meta');
     const date=node('time',item.day,'journal-entry-date');date.dateTime=item.day;
     const topic=node('span',item.topic_title||studioJournalLabels.diary,'journal-topic journal-entry-topic');topic.title=topic.textContent;
     topic.classList.toggle('journal-topic-title',!!item.topic_title&&!item.custom_title&&!item.free_topic);
     const vis=node('span',visibilityLabel(item.visibility),'journal-visibility');
     const body=node('span','','journal-card-body'),mood=journalMoodBadge(item.design?.mood);
-    body.append(mode==='gallery'?journalOriginal(node,item):node('span',item.original,'journal-preview'));
+    const page=journalOriginal(node,item),photo=journalPagePhoto(page);
+    journalCardPage(page);body.append(page);if(photo)body.append(photo);
     meta.append(date);
     if(mood)meta.append(mood);
     meta.append(vis);heading.append(meta,topic);
-    row.append(heading,body);list.append(row);
+    row.append(open,heading,body);
+    if(item.post_key){
+     const received=b('',()=>{if(current(e))void openShared(item.post_key)},'journal-row-reactions');
+     received.setAttribute('aria-label','하트 '+(item.likes||0)+'개, 댓글 '+(item.comments||0)+'개 보기');
+     received.append(journalReactionIcon(journalReactionPaths.like),node('span',String(item.likes||0)),journalReactionIcon(journalReactionPaths.comment),node('span',String(item.comments||0)));
+     row.append(received);
+    }
+    list.append(row);pageSizes.observe(page);
    }
    studioPager(pager,batch,n=>{page=n;paint()},'journal');
   }
