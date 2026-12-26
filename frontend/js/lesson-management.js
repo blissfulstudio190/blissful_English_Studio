@@ -68,7 +68,7 @@ function setNoteWorkspaceCollapsed(collapsed){
 function syncNoteWritingSummaries(f){
  if(f?.id!=='inlineNoteForm')return;
  const value=name=>f.elements[name]?.value.trim()||'';
- f.querySelector('[data-note-summary="lesson"]').textContent=[value('title'),value('lesson_date'),value('lesson_start')].filter(Boolean).join(' · ');
+ f.querySelector('[data-note-summary="lesson"]').textContent=value('title');
  f.querySelector('[data-note-summary="materials"]').textContent=value('teaching_materials');
  $('#noteWritingDate').textContent=[value('lesson_date'),value('lesson_start')].filter(Boolean).join(' · ');
 }
@@ -93,7 +93,7 @@ function resetNoteWritingLayout(editing=false,newNote=false){
  if(editing){
   // A new record needs its date first; otherwise writing comes first.
   const lesson=f.querySelector('[data-note-details=lesson]');
-  if(newNote)f.querySelector('.note-main-writing').before(lesson);else f.querySelector('[data-note-details=attachment]').before(lesson);
+  if(newNote)f.querySelector('.note-main-writing').before(lesson);else f.querySelector('[data-note-details=private]').after(lesson);
   for(const section of f.querySelectorAll('[data-note-details]')){
    const key=section.dataset.noteDetails;
    section.open=(key==='lesson'&&newNote)||(key==='materials'&&!f.elements.teaching_materials.value.trim())||key==='today';
@@ -143,7 +143,7 @@ function mountNoteMaterialUpload(f,row,{owner,lesson,attached}){
  file.type='file';file.accept='.pdf,.png,.jpg,.jpeg,.txt,.docx,.xlsx,.pptx';file.hidden=true;file.setAttribute('aria-label','새 수업 자료 파일');
  send.type='checkbox';send.checked=true;share.append(send,document.createTextNode('학생 수업 자료에도 올리기 · 알림 발송'));
  status.setAttribute('role','status');
- const pick=button('새 자료 올리기','primary',()=>file.click());
+ const pick=button('새 자료 올리기','secondary',()=>file.click());
  // File choices and the share option are not lesson-note fields or draft edits.
  for(const type of ['input','change'])box.addEventListener(type,e=>e.stopPropagation());
  file.addEventListener('change',async()=>{
@@ -184,11 +184,15 @@ function enhanceTeacherNoteForm(f,n,data,owner,booking,bookings=[]){
   .filter(r=>{const b=bookings.find(b=>b.id===r.booking);return (b?r.lesson_date+(b.start||'00:00'):r.lesson_date+(r.lesson_start||'00:00'))<current.date+(current.start||'00:00')})
   .sort((a,b)=>b.lesson_date.localeCompare(a.lesson_date)||Number(b.created||0)-Number(a.created||0))[0];
  if(prior){
-  const context=make('details','previous-lesson-context');context.append(make('summary','','Previous lesson · '+prior.lesson_date));
+  const context=make('details','previous-lesson-context');const when=make('summary','','Previous lesson · '+prior.lesson_date);when.title=when.textContent;context.append(when);
   const body=make('div','lesson-context-copy');body.append(make('strong','',prior.title||'Lesson Note'));if(prior.teaching_materials)body.append(make('p','tiny',prior.teaching_materials));
   const text=make('div','extra-text');renderRich(text,prior.text,prior.rich);body.append(text);
   if(prior.hw_today)body.append(homeworkBlock('Previous homework',prior.hw_today));
-  body.append(button('Reuse lesson content','secondary',()=>{if(f.elements.text.value.trim()&&!confirm('Replace current lesson content with the previous lesson?'))return;setRichEditor(f,prior.text,prior.rich);if(!f.elements.teaching_materials.value)f.elements.teaching_materials.value=prior.teaching_materials||'';f.dispatchEvent(new Event('input',{bubbles:true}));}));context.append(body);if(f.id==='inlineNoteForm')f.elements.hw_previous.closest('label').after(context);else f.elements.title.closest('label').before(context);
+  body.append(button('Reuse lesson content','secondary',()=>{if(f.elements.text.value.trim()&&!confirm('Replace current lesson content with the previous lesson?'))return;setRichEditor(f,prior.text,prior.rich);if(!f.elements.teaching_materials.value)f.elements.teaching_materials.value=prior.teaching_materials||'';f.dispatchEvent(new Event('input',{bubbles:true}));}));context.append(body);if(f.id==='inlineNoteForm'){
+   // The date sits on the heading row; phones show its month and day only.
+   when.setAttribute('aria-label',when.textContent);when.replaceChildren(make('span','note-heading-long','Previous lesson · '+prior.lesson_date.slice(0,5)),prior.lesson_date.slice(5));
+   f.elements.hw_previous.closest('label').after(context);
+  }else f.elements.title.closest('label').before(context);
  }
  fillPrivateNote(f,data,owner,booking);
 }

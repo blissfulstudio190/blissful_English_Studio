@@ -347,6 +347,11 @@ function installRich(id,name){
   for(const n of [75,100,125,150,175,200])zoom.add(new Option('화면 '+n+'%',String(n)));
   zoom.value='100';zoom.selectedOptions[0].defaultSelected=true;zoom.onchange=()=>{for(const opt of zoom.options)opt.defaultSelected=opt.value===zoom.value;ed.style.setProperty('--note-editor-zoom',String(Number(zoom.value)/100));};
   rows.format.append(zoom);
+  // Phones keep one row of everyday tools; this button opens the rest.
+  const allTools=make('button','note-more-tools','Aa');allTools.type='button';allTools.title='글자 도구 더보기';allTools.setAttribute('aria-label',allTools.title);
+  allTools.setAttribute('aria-expanded','false');allTools.onmousedown=e=>e.preventDefault();
+  allTools.onclick=()=>allTools.setAttribute('aria-expanded',String(bar.toggleAttribute('data-all-tools')));
+  rows.format.append(allTools);
   bar.classList.add('note-writing-toolbar');bar.setAttribute('role','group');bar.setAttribute('aria-label','Text formatting');
  }
  for(const event of ['input','keyup','mouseup','touchend'])ed.addEventListener(event,sync);
