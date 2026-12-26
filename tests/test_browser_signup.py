@@ -2747,6 +2747,9 @@ class BrowserSignup(unittest.TestCase):
                     # Guest trial entry goes through the original application handler.
                     page.goto(origin+'/',wait_until='load')
                     page.locator('#guestTrialOpen').evaluate('button=>button.click()')
+                    # Until the stylesheet arrives the hidden trial section counts as visible,
+                    # so wait for the application to open it before looking.
+                    page.wait_for_url('**/?page=trial')
                     page.locator('#guestTrialPage').wait_for(state='visible')
                     self.assertEqual(page.locator('script[src*="/studio-assets/core-"]').count(),1)
                     # Guests intentionally do not load the study bundle. An element
