@@ -127,10 +127,9 @@ window.studioStories=(()=>{
   else if(story.kind==='weather'){const [,emoji,en,ko,art]=weather(p.weather);sky(art);card.append(make('span','story-emoji',emoji));text('story-big',en);text('story-small',ko,'ko')}
   else if(story.kind==='photo'){const photo=make('img');photo.src='/api/stories/photo?id='+encodeURIComponent(story.id);photo.alt='사진 · '+p.word;card.append(photo);text('story-word',p.word)}
   else{
-   sky({word:'day-4',sentence:'dawn-1',choice:'sunset-5',blank:'day-2',answer:'dawn-2',question:'sunset-3',note:'day-1'}[story.kind]||'day-1');
+   sky({word:'day-4',sentence:'dawn-1',choice:'sunset-5',blank:'day-2',answer:'dawn-2',note:'day-1'}[story.kind]||'day-1');
    if(story.kind==='word'){text('story-big',p.expression);text('story-small',p.meaning,'ko')}
    else if(story.kind==='choice'){text('story-small','This or that?');card.append(vote(story))}
-   else if(story.kind==='question'){text('story-small','오늘의 질문','ko');text('story-big',p.q);text('story-small',p.ko,'ko')}
    else if(story.kind==='answer'){text('story-small',p.q);text('story-big',p.text)}
    else{text('story-big',p.text);text('story-small',p.title)}
   }
@@ -168,12 +167,11 @@ window.studioStories=(()=>{
   said.setAttribute('role','status');
   dots.append(...group.stories.map((_,n)=>make('i',n<=index?'on':'')));dots.setAttribute('role','img');dots.setAttribute('aria-label',(index+1)+' / '+group.stories.length);
   const name=make('div','story-who'),who=group.code&&group.visit?button(group.name,'link',()=>{viewer.close();void studioFriends.visit(group.code)}):make('strong','',group.name);
-  name.append(avatar(group),who,...(s.created?[make('time','',seoulConversationTime(s.created,true))]:[]));
+  name.append(avatar(group),who,make('time','',seoulConversationTime(s.created,true)));
   const close=button('','story-close',()=>viewer.close());close.setAttribute('aria-label','닫기');close.append(teacherActionIcon('close'));name.append(close);top.append(dots,name);
   const back=button('','story-step back',()=>step(-1)),next=button('','story-step next',()=>step(1));back.append('‹');next.append('›');back.setAttribute('aria-label','이전 스토리');next.setAttribute('aria-label','다음 스토리');
   back.disabled=!index&&groups[0]===group;stage.append(face(s),back,next);
-  if(s.kind==='question')foot.append(button('답하러 가기','primary',()=>{viewer.close();window.studioDailyQuestion?.reveal()}));
-  else if(s.mine){
+  if(s.mine){
    const people=make('div','story-people');people.append(...(s.reactions||[]).map(r=>{const chip=r.code?button(r.emoji+' '+r.name,'',()=>{viewer.close();void studioFriends.openChat(r.code)}):make('span','',r.emoji+' '+r.name);return chip}));
    if(!people.childElementCount)people.append(make('small','',s.audience==='friends'?'팔로워에게 보이는 중이에요.':'회원에게 보이는 중이에요.'));
    foot.append(people,button('삭제','',()=>{if(confirm('스토리를 삭제할까요?'))void act('delete')}))

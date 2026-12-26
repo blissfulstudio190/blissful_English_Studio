@@ -97,8 +97,9 @@ class StoriesAndQuestions(Fixture):
     def test_stories_follow_their_audience_and_end_after_a_day(self):
         from studio_items import studio_save
         self.call(self.guest, 'stories', 'list', 403)
-        groups = self.call(self.a, 'stories', 'list')['groups']
-        self.assertEqual([(g['name'], g['stories'][0]['kind']) for g in groups], [('스튜디오', 'question')])
+        # The studio keeps no circle of its own: nothing shared means an empty row, for the teacher too.
+        for client in (self.a, self.t):
+            self.assertEqual(self.call(client, 'stories', 'list')['groups'], [])
         with self.studio.db() as c:
             word = studio_save(c, 'vocab', 'student_b', dict(expression='bloom', meaning='꽃이 피다', folder='secret'))
             c.commit()

@@ -6,7 +6,7 @@ import uuid
 from flask import Response, request
 
 import studio_request_context as context
-from studio_daily_question import STUDIO, question
+from studio_daily_question import STUDIO
 from studio_friend_directory import member_names, person
 from studio_garden_care import art_seed
 from studio_garden_reports import save_report
@@ -81,16 +81,11 @@ def shared_profile(c, me, owner):
     return row and person(c, me, row) or {}
 
 
-def story_list(c, me, teacher, today):
+def story_list(c, me, teacher):
     viewer, names, groups = STUDIO if teacher else me, member_names(c), {}
     for row in visible(c, me, teacher):
         groups.setdefault(row['owner'], []).append(story_view(c, row, viewer, names))
     items = []
-    if STUDIO not in groups:
-        # The first circle is never empty: the studio's place holds today's question.
-        asked = question(c, today)
-        groups[STUDIO] = [dict(id='studio:' + today, kind='question', payload=dict(q=asked['q'], ko=asked['ko']), created=0, expires=0,
-                               mine=False, audience='members', reaction='')]
     for owner, stories in groups.items():
         if owner == STUDIO:
             items.append(dict(name='스튜디오', studio=True, mine=teacher and stories[0]['mine'], stories=stories))
@@ -192,7 +187,7 @@ def register_routes(app):
                 result = post(c, me, teacher, data, today)
             elif action != 'list':
                 result = respond(c, me, teacher, action, data)
-            result = result or story_list(c, me, teacher, today)
+            result = result or story_list(c, me, teacher)
             if not isinstance(result, tuple):
                 c.commit()
             return result

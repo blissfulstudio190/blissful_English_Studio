@@ -9364,14 +9364,12 @@ class BrowserDiary(unittest.TestCase):
             card.locator('.daily-heart').click()
             expect(card.locator('.daily-heart')).to_have_attribute('aria-pressed','true')
             fits(me,'#dailyQuestion');me.set_viewport_size(dict(width=390,height=844))
-            # Stories: Greenhouses opens with the row. The studio's circle is there even on a quiet day.
+            # Stories: Greenhouses opens with the row. The studio has no circle of its own.
             me.evaluate("view('neighborsPage')")
             bar=me.locator('.story-bar')
-            expect(bar.locator('.story-circle')).to_have_count(2)
-            bar.get_by_role('button',name='스튜디오 스토리 보기').click()
+            expect(bar.locator('.story-circle')).to_have_count(1)
+            expect(bar).not_to_contain_text('스튜디오')
             viewer=me.locator('.story-viewer')
-            expect(viewer).to_contain_text('오늘의 질문')
-            viewer.get_by_role('button',name='닫기').click()
             bar.get_by_role('button',name='스토리 올리기').click()
             composer=me.locator('.story-composer')
             composer.get_by_role('button',name='단어 하나').click()
@@ -9379,7 +9377,7 @@ class BrowserDiary(unittest.TestCase):
             fits(me,'.story-composer');me.set_viewport_size(dict(width=390,height=844))
             composer.get_by_role('button',name='스토리에 올리기').click()
             expect(composer).to_be_hidden()
-            expect(bar.locator('.story-circle')).to_have_count(3)
+            expect(bar.locator('.story-circle')).to_have_count(2)
             for name,option in (('내 Greenhouse',None),('기분 날씨','I feel better now.'),('This or That','Coffee')):
                 bar.get_by_role('button',name='스토리 올리기').click()
                 composer.get_by_role('button',name=name).click()
