@@ -31,7 +31,8 @@ def default_lesson_note_title(name, lesson_date):
     return f'{name or "Member"} · {months[d.month-1]} {d.day}, {d.year}'[:160]
 
 GARDEN_LEVELS=('unassessed','A0','A1','A2','B1','B2','C1','C2')
-# One plant takes 100 growth steps at every English level: about six months at four learning days a week.
+# One plant takes 100 growth steps at every English level. A learning day is worth 2.5 of them,
+# so a plant takes 40 learning days: about ten weeks at four learning days a week.
 GARDEN_PLANT_STEPS=100
 def garden_growth_state(level,total,completed=0):
     level=level if level in GARDEN_LEVELS else 'unassessed'
