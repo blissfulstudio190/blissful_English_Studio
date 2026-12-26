@@ -3274,7 +3274,7 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#readerInfoToggle').click()
                     expect(page.locator('#readerLibraryPolicy')).to_be_visible()
                     expect(page.locator('#readerLibraryPolicy')).to_contain_text('비공개')
-                    expect(page.locator('#readerLibraryPolicy')).to_contain_text('180일간' if role.startswith('student:') else '무기한')
+                    expect(page.locator('#readerLibraryPolicy')).to_contain_text('90일간' if role.startswith('student:') else '기간 제한 없이')
                     expect(page.locator('#readerLibraryPolicy')).not_to_contain_text('닫아도')
                     expect(page.locator('#readerLibraryUsage')).to_be_visible()
                     page.keyboard.press('Escape')
@@ -8346,6 +8346,80 @@ class BrowserDiary(unittest.TestCase):
                 page.wait_for_function("()=>{const d=document.querySelector('.garden-water-popup');return d.scrollHeight<=d.clientHeight&&d.scrollWidth<=d.clientWidth}")
             popup.press('Escape')
             expect(popup).to_have_count(0)
+
+    def test_pro_code_from_teacher_to_member(self):
+        import os, time
+        preview=os.environ.get('STUDENT_UX_SCREENSHOTS')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('pro-member','Sample Learner','pro@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+            def new_page(**session):
+                client=studio.app.test_client()
+                with client.session_transaction() as data:data.update(review_scope=False,**session)
+                cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                page=browser.new_page(viewport=dict(width=1366,height=900),service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function('()=>!!window.studentJournal && !!qaIdentity()')
+                return page
+            def check(page,card,name):
+                for w,h,zoom in ((1366,900,1),(320,740,1),(390,844,1),(844,390,1),(780,800,2)):
+                    page.set_viewport_size(dict(width=w,height=h))
+                    page.evaluate('zoom=>document.documentElement.style.zoom=zoom',zoom)
+                    self.assertTrue(card.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),(name,w))
+                    for control in card.locator('button:visible,input:visible,select:visible').all():
+                        self.assertGreaterEqual(control.bounding_box()['height'],43,(name,w))
+                    if preview and zoom==1:card.screenshot(path=str(Path(preview)/f'{name}-{w}.png'),animations='disabled')
+                page.evaluate('document.documentElement.style.zoom=1')
+                page.set_viewport_size(dict(width=1366,height=900))
+            admin=new_page(teacher=True)
+            admin.evaluate("view('teacherProfile')")
+            admin.locator('[data-teacher-settings-tab=learning]').click()
+            codes=admin.locator('#proCodesAdmin')
+            codes.locator('summary').click()
+            rows=codes.locator('.pro-code-row')
+            codes.get_by_role('button',name='코드 만들기').click()
+            expect(rows).to_have_count(1)
+            codes.get_by_label('기간').select_option('')
+            codes.get_by_role('button',name='코드 만들기').click()
+            expect(rows).to_have_count(2)
+            expect(rows.first).to_contain_text('기간 제한 없음 · 사용 전')
+            member=new_page(student_id='pro-member',student_version=0)
+            member.evaluate("view('profile')")
+            member.evaluate("selectProfilePane('voice')")
+            card=member.locator('#profileProAccount')
+            expect(card).to_contain_text('무료')
+            card.get_by_label('Pro 코드').fill('AAAA-AAAA-AAAA')
+            card.get_by_role('button',name='등록').click()
+            expect(card.locator('[role=status]')).to_contain_text('사용할 수 없는 코드예요')
+            check(member,card,'pro-member-free')
+            card.get_by_label('Pro 코드').fill(rows.last.locator('.pro-code').inner_text())
+            card.get_by_role('button',name='등록').click()
+            expect(card).to_contain_text('음성과 문서 무제한')
+            expect(card).to_contain_text('까지')
+            expect(card.locator('[role=status]')).to_be_empty()
+            check(member,card,'pro-member-pro')
+            card.get_by_label('Pro 코드').fill(rows.first.locator('.pro-code').inner_text())
+            card.get_by_role('button',name='등록').click()
+            expect(card).to_contain_text('기간 제한 없음')
+            expect(card.locator('form')).to_be_hidden()
+            member.evaluate("selectProfilePane('personal')")
+            expect(card).to_be_hidden()
+            codes.locator('summary').click();codes.locator('summary').click()
+            expect(rows.first).to_contain_text('Sample Learner · 기간 제한 없음 사용 중')
+            check(admin,codes,'pro-codes-admin')
+            admin.once('dialog',lambda d:d.accept())
+            rows.first.get_by_role('button',name='중지').click()
+            expect(rows.first).to_contain_text('중지됨')
+            for left,shown in ((0,'무료 음성을 모두 사용했어요'),(12000,'무료 음성 12,000자 남음'),(90000,'')):
+                member.route('**/api/student/reader/usage',lambda r,*,left=left:r.fulfill(json=dict(pro=False,free_voice_remaining=left,voice_limit=100000,
+                    voice_remaining=left,voice_enabled=True,document_enabled=True,document_limit=5,document_remaining=5,introductory_unlimited=False)))
+                member.evaluate("view('teacherReaderPage')")
+                member.evaluate("window.dispatchEvent(new Event('focus'))")
+                member.wait_for_timeout(300)
+                self.assertIn(shown,member.locator('body').evaluate("()=>[...document.querySelectorAll('#teacherReaderPage *')].filter(e=>!e.children.length&&e.textContent.includes('무료 음성')).map(e=>e.textContent).join('')"))
 
     def test_garden_admin_atlas_meanings_and_water_messages(self):
         import time

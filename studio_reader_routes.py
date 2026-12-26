@@ -108,6 +108,7 @@ def update_library_metadata(c, key, action, x, stamp):
 
 
 from studio_media_budget import reader_payload
+from studio_pro import pro_status
 
 
 def register_reader_library_routes(app, *, db, auth, review_request, body, error, reader_library_owner):
@@ -139,7 +140,8 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
                     rows=reader_library_list(c,owner)
                     limit=reader_library_limit(owner,c)
                     response=jsonify(items=rows,folders=reader_library_folders(c,owner),limit=limit,
-                                     max_bytes=limit*READER_FILE_MAX,expiring=reader_library_expiring(c,owner,stamp))
+                                     max_bytes=limit*READER_FILE_MAX,expiring=reader_library_expiring(c,owner,stamp),
+                                     pro=bool(pro_status(c,owner)))
                 else:
                     x=body(); ident=x.get('id')
                     if x.get('action') in ('create_folder','rename_folder','delete_folder'):

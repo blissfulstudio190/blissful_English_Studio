@@ -21,6 +21,7 @@ on:
       - 'tests/test_browser_accounting_import.py'
       - 'tests/test_launch_readiness.py'
       - 'tests/test_stories_and_questions.py'
+      - 'tests/test_pro_accounts.py'
       - 'tests/test_mock_exams.py'
       - 'static/mock-exam.css'
       - 'templates/mock_exam.html'
@@ -79,6 +80,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_accounting_fees.py -v
       - run: python -m unittest discover -s tests -p test_launch_readiness.py -v
       - run: python -m unittest discover -s tests -p test_stories_and_questions.py -v
+      - run: python -m unittest discover -s tests -p test_pro_accounts.py -v
       - run: python -m unittest discover -s tests -p test_mock_exams.py -v
       - run: python -m unittest discover -s tests -p test_invoice_provider_queue.py -v
       - run: python -m unittest discover -s tests -p test_invoice_voids.py -v

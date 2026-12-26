@@ -77,7 +77,10 @@
   if(local){el.hidden=true;voiceQuota.hidden=true;return}
   try{const d=await api('student/reader/usage');if(token!==usageEpoch||identity!==qaIdentity()||!visible())return;quota=d;
    const voiceMessages=[];if(sample)voiceMessages.push('샘플 · 기기 음성으로 듣기');else if(!d.voice_enabled)voiceMessages.push('Azure 준비 중 · 선택한 음성 유지');
-   if(!d.introductory_unlimited&&d.voice_remaining<=Math.min(2000,d.voice_limit*.1))voiceMessages.push('오늘 새 음성 '+d.voice_remaining.toLocaleString()+'자 남음');
+   const freeLeft=d.pro?null:d.free_voice_remaining??null;
+   if(freeLeft===0)voiceMessages.push('무료 음성을 모두 사용했어요 · 저장된 음성과 기기 음성은 계속 들을 수 있어요');
+   else if(freeLeft!==null&&freeLeft<=d.voice_limit*.2)voiceMessages.push('무료 음성 '+freeLeft.toLocaleString()+'자 남음');
+   else if(!d.introductory_unlimited&&d.voice_remaining<=Math.min(2000,d.voice_limit*.1))voiceMessages.push('오늘 새 음성 '+d.voice_remaining.toLocaleString()+'자 남음');
    voiceQuota.textContent=voiceMessages.join(' · ');voiceQuota.hidden=!voiceMessages.length;
    const documentLow=!d.introductory_unlimited&&d.document_remaining<=1;
    el.textContent=documentLow?'오늘 문서 및 OCR '+d.document_remaining+'회 남음':'';el.hidden=!documentLow;paintButtons();
@@ -946,12 +949,13 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function checkpointPosition(){if(documentId&&Date.now()-positionSaveAt>=5000){positionSaveAt=Date.now();void savePosition()}}
  document.addEventListener('visibilitychange',()=>{if(document.hidden)void savePosition()});
  window.addEventListener('pagehide',()=>void savePosition());
+ let libraryPro=false;
  function syncLibraryControls(){
   const open=library.open&&!library.hidden,privateLibrary=open&&libraryAvailable();
   $r('readerLibraryOpen').hidden=open;addMenu.hidden=!open;
   $r('readerLibraryOpen').setAttribute('aria-expanded',String(open));
   $r('readerInfoMenu').hidden=$r('readerFolderNew').hidden=!privateLibrary;
-  $r('readerLibraryPolicy').textContent=sample?'샘플 문서와 메모는 미리보기를 닫으면 사라져요.':privateLibrary?(member()?'180일간':'무기한')+' 비공개 보관':'';
+  $r('readerLibraryPolicy').textContent=sample?'샘플 문서와 메모는 미리보기를 닫으면 사라져요.':privateLibrary?(member()&&!libraryPro?'90일간':'기간 제한 없이')+' 비공개 보관':'';
  }
  function setLibraryOpen(open){
   if(open)resetSelectionActions();else closeReaderMenus();
@@ -962,7 +966,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   const token=++libraryEpoch,identity=qaIdentity();libraryStatus.textContent='문서를 불러오는 중…';
   try{
    const r=await api('reader/library');if(token!==libraryEpoch||identity!==qaIdentity()||!visible())return;
-   libraryFolders=r.folders||[];libraryRows=r.items;$r('readerLibraryUsage').textContent=r.items.length+'/'+r.limit+'개 · '+(r.items.reduce((n,x)=>n+x.size,0)/1048576).toFixed(1)+' MB';
+   libraryPro=!!r.pro;syncLibraryControls();libraryFolders=r.folders||[];libraryRows=r.items;$r('readerLibraryUsage').textContent=r.items.length+'/'+r.limit+'개 · '+(r.items.reduce((n,x)=>n+x.size,0)/1048576).toFixed(1)+' MB';
    const expiry=$r('readerLibraryExpiry');expiry.hidden=!r.expiring?.length;expiry.textContent=r.expiring?.length?'7일 이내 만료 예정 문서 '+r.expiring.length+'개 · 필요한 문서를 미리 다운로드해 주세요.':'';
    libraryStatus.textContent='';paintLibrary();
   }catch(e){if(token===libraryEpoch&&identity===qaIdentity()&&visible())libraryStatus.textContent=e.message}

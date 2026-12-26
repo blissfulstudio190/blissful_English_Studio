@@ -35,6 +35,7 @@ import studio_garden_routes as garden_routes
 import studio_friends
 import studio_daily_question_routes
 import studio_shared_notes
+import studio_pro_routes
 import studio_stories
 import studio_guest_trials as guest_trials
 import studio_health_routes as health_routes
@@ -255,6 +256,7 @@ register_reader_library_routes(
     body=body, error=error, reader_library_owner=reader_uploads.reader_library_owner,
 )
 tts_routes.register_routes(app)
+studio_pro_routes.register_routes(app)
 pronunciation_routes.register_routes(app)
 speaking_routes.register_routes(app)
 ai_dictionary.register_routes(app)

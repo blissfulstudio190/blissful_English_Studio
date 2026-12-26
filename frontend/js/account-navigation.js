@@ -162,6 +162,7 @@ function selectProfilePane(pane,refreshHistory=true){
   syncProfileEmailPassword();studentSocial.profile();
  }
  if(previous==='voice'&&pane!=='voice')stopProfileVoice();
+ if(pane==='voice')window.studioProAccount?.open();
  if(pane==='learning')renderStudyNoticeSettings($('#profileStudyNoticeSettings'));
  if(previous==='messages'&&pane!=='messages')window.clearProfileDirectMessages?.();
  if(pane==='messages'&&student&&!admin&&!student.guest_trial)window.loadProfileDirectMessages?.();

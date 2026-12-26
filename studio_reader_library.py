@@ -3,6 +3,7 @@ import hashlib
 import json
 import secrets
 from unicodedata import normalize
+from studio_pro import keep_pro_documents, pro_status
 from studio_upload_limits import UPLOAD_MAX_BYTES
 
 READER_FILE_MAX=UPLOAD_MAX_BYTES
@@ -10,7 +11,7 @@ READER_STUDENT_LIMIT=30
 READER_TEACHER_LIMIT=200
 
 # Private document library. Original files and extracted text share one owner-scoped row.
-READER_RETENTION_SECONDS=180*86400
+READER_RETENTION_SECONDS=90*86400  # Free accounts. Documents saved earlier keep their own date.
 READER_WARNING_SECONDS=7*86400
 def reader_library_init(c):
     c.execute("""CREATE TABLE IF NOT EXISTS reader_library(
@@ -48,9 +49,11 @@ def reader_library_limit(owner,c=None):
     return reader_library_policy(c)['teacher_limit' if owner=='teacher' else 'student_limit']
 
 def reader_library_expiring(c,owner,stamp):
+    if pro_status(c,owner,stamp): return []
     return [dict(r) for r in c.execute("SELECT id,name,expires FROM reader_library WHERE owner=? AND expires>? AND expires<=? ORDER BY expires",(owner,stamp,stamp+READER_WARNING_SECONDS))]
 
 def reader_library_prune(c,stamp):
+    keep_pro_documents(c,stamp,READER_RETENTION_SECONDS)
     c.execute("DELETE FROM reader_library WHERE expires IS NOT NULL AND expires<=?",(stamp,))
 
 def reader_library_meta(row):
@@ -102,7 +105,7 @@ def reader_library_store(c,owner,name,raw,pages,stamp,*,title=None,folder=''):
         raise ValueError('Saved documents limit reached. Delete an old document first.')
     ident=secrets.token_hex(16)
     c.execute("INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed,expires,folder) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-        (ident,owner,title or name,name,digest,raw,json.dumps(pages,ensure_ascii=False),stamp,stamp,None if owner=='teacher' else stamp+READER_RETENTION_SECONDS,folder))
+        (ident,owner,title or name,name,digest,raw,json.dumps(pages,ensure_ascii=False),stamp,stamp,None if owner=='teacher' or pro_status(c,owner,stamp) else stamp+READER_RETENTION_SECONDS,folder))
     return ident
 
 def reader_library_folders(c, owner):
