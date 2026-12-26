@@ -129,6 +129,8 @@
 #learningGarden[data-sky="night"] #gardenArt::before{opacity:.55}
 /* A painted shadow under each pot: deep where clay meets wood, softer and longer away from the light. */
 :is(.greenhouse-plant,.garden-scene-pot,#learningGarden #gardenArt .garden-illustration)::before{content:"";position:absolute;z-index:-1;left:0;width:100%;aspect-ratio:560/180;bottom:-17.5%;transform-origin:50.5% 50%;pointer-events:none;background:url(/static/garden/greenhouse-pot-shadow.webp?v=1) center/100% 100% no-repeat}
+/* The pot under the watering can is larger and stands left of the middle, a little higher in its picture. */
+#learningGarden #gardenArt .garden-illustration:has(.garden-watering-pot)::before{left:-32.5%;width:138%;bottom:-18.2%}
 /* The evening sun and the night lamp stand on the right. */
 :is(#learningGarden,.garden-scene):is([data-sky="sunset"],[data-sky="night"]) :is(.greenhouse-plant,.garden-scene-pot,#gardenArt .garden-illustration)::before{transform:scaleX(-1)}
 /* Under a grey sky the light is even and shadows are faint. */
