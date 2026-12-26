@@ -146,37 +146,24 @@ window.studioFriends=(()=>{
    }
   })
  }
- // Garden settings and 내 정보 edit the same saved audience through this one control.
- function audienceSelect(d,notice,current,saved=()=>{}){
-  const select=make('select');select.setAttribute('aria-label','Greenhouse 공개 범위');select.dataset.menuIcons='lock people people globe';
+ // The Greenhouse card and the feed edit the same saved audience through this one control.
+ let mounted=null;
+ function audienceSelect(d,notice,current,saved=()=>{},toast=false){
+  const select=make('select');select.setAttribute('aria-label','내 Greenhouse 공개 범위');select.dataset.menuIcons='lock people people globe';
   for(const [value,title] of Object.entries({private:'나만 보기',friends:'이웃만',members:'회원 전체',public:'전체 공개 (비회원 포함)'}))select.add(new Option(title,value));
-  select.value=d.audience;
+  select.value=d.audience;select.dataset.gardenAudience='';
   select.onchange=async()=>{
    select.disabled=true;
-   try{const changed=await rpc('scope',{audience:select.value});if(current()){d.audience=changed.audience;saved();setStudioNotice(notice,'공개 범위를 저장했어요.','success')}}
+   try{const changed=await rpc('scope',{audience:select.value});if(current()){
+    d.audience=changed.audience;if(mounted&&strip?.dataset.owner===qaIdentity())mounted.audience=changed.audience;
+    for(const other of document.querySelectorAll('select[data-garden-audience]'))other.value=changed.audience;
+    saved();if(toast){setStudioNotice(notice);studioToast('공개 범위를 저장했어요.')}
+    else setStudioNotice(notice,'공개 범위를 저장했어요.','success')
+   }}
    catch(e){if(current()){select.value=d.audience;setStudioNotice(notice,e.message,'error')}}
    finally{select.disabled=false}
   };
   return select
- }
- const profileGarden=document.getElementById('profileGarden');
- let profileEpoch=0,profileOwner='';
- function clearProfile(){
-  profileEpoch++;profileOwner='';if(!profileGarden)return;
-  profileGarden.hidden=true;profileGarden.querySelector('#profileGardenAudience').replaceChildren();
-  setStudioNotice(profileGarden.querySelector('[role=status]'))
- }
- async function openProfile(){
-  clearProfile();
-  if(!profileGarden||!member()||!studioLearningInteractive())return;
-  const id=profileEpoch,identity=profileOwner=qaIdentity(),notice=profileGarden.querySelector('[role=status]');
-  const current=()=>id===profileEpoch&&identity===qaIdentity();
-  profileGarden.hidden=false;setStudioNotice(notice,'불러오는 중…');
-  try{
-   const d=await rpc('list');if(!current())return;
-   setStudioNotice(notice);
-   profileGarden.querySelector('#profileGardenAudience').replaceChildren(audienceSelect(d,notice,current))
-  }catch(e){if(current())setStudioNotice(notice,e.message,'error')}
  }
  // The licence of the weather data asks for this credit.
  function weatherCredit(){
@@ -192,15 +179,13 @@ window.studioFriends=(()=>{
    sharing.replaceChildren(asyncButton('내 Greenhouse',()=>visit(code,openSettings)));
    if(d.audience!=='private')sharing.append(copy('링크 복사',location.origin+'/?page=home#garden='+code));
   }
-  const select=audienceSelect(d,status,()=>valid(id),syncSharing);
   const discover=asyncButton(d.discoverable?'검색 허용':'검색 비공개',async()=>{
    const id=epoch,r=await rpc('discoverability',{enabled:discover.getAttribute('aria-pressed')!=='true'});
    if(valid(id)){discover.setAttribute('aria-pressed',String(r.discoverable));discover.textContent=r.discoverable?'검색 허용':'검색 비공개';setStudioNotice(status,r.discoverable?'이름으로 나를 찾을 수 있어요.':'이름 검색을 비공개로 설정했어요.','success')}
   });
   discover.setAttribute('aria-pressed',String(!!d.discoverable));discover.setAttribute('aria-label','이름 검색 허용');
-  const settings=line(select,discover);settings.classList.add('garden-privacy');
   syncSharing();
-  body.replaceChildren(make('strong','','Greenhouse 공개 범위'),settings,sharing,weatherCredit());
+  body.replaceChildren(sharing,line(discover),weatherCredit());
  }
  // Neighbors page: everyone can browse the garden feed. For members, one list request fills
  // the other tabs and the menu count.
@@ -310,12 +295,11 @@ window.studioFriends=(()=>{
    }
    if(!shown.size&&!ended)return load()
   }
-  // Each member decides here who sees their garden. It is the same saved setting as Greenhouse 설정.
+  // Each member decides here who sees their garden. It is the same saved setting as the icon on their own Greenhouse.
   function audience(d){
    if(!host||ownScope===d.audience&&own.childElementCount)return;
    ownScope=d.audience;const identity=qaIdentity();
    const select=audienceSelect(d,notice,()=>identity===qaIdentity()&&onPage(),()=>{ownScope=d.audience});
-   select.setAttribute('aria-label','내 Greenhouse 공개 범위');
    own.classList.add('garden-feed-scope');own.replaceChildren(make('span','','공개 범위'),select)
   }
   async function load(){
@@ -337,40 +321,61 @@ window.studioFriends=(()=>{
     }
    }
   }
+  // One greenhouse per card, under the background its owner chose.
+  function scene(item){
+   const box=make('div','garden-scene'),view=greenhouseBackground(item.look?.sky);
+   box.dataset.sky=view.sky;box.style.setProperty('--sky',greenhouseSkyArt(view));
+   if(view.sky==='night'){
+    box.append(make('div','garden-scene-lamp'))
+   }
+   const pot=(place,svg,growing)=>{
+    const plant=make('div','garden-scene-pot'+(growing?' growing':''));plant.dataset.place=place;plant.innerHTML=svg;box.append(plant)
+   };
+   for(const p of item.pots)pot(p.place,glazedPlant(StudioGardenArt.plant(3,57,p.slot,item.seed,'feed'+p.place),p.glaze));
+   const g=StudioGardenArt.growth('',item.phase,item.variety_offset||(item.new_seed?30:0),null,item.seed);
+   pot(item.growing_place,StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true),true);
+   box.setAttribute('role','img');
+   box.setAttribute('aria-label',g.phase+(item.wilt?', 시들었어요':'')+(item.pots.length?', 다 키운 화분 '+item.pots.length+'개':''));
+   return box
+  }
   function card(item){
-   const box=make('article','garden-post'),picture=make('div','garden-post-picture'),name=item.name?make('strong','',item.name):'',
-    top=make('div','garden-post-top'),phase=make('small'),actions=make('div','garden-post-actions'),said=make('p','tiny');
+   const box=make('article','garden-post'),head=make('div','garden-post-head'),name=item.name?make('strong','',item.name):'',
+    actions=make('div','garden-post-actions'),said=make('p','tiny');
+   let picture=scene(item);
    said.setAttribute('role','status');box.setAttribute('aria-label',item.name?item.name+'의 Greenhouse':'Greenhouse');
    const identity=qaIdentity(),surface={status:said,token:()=>run,valid:id=>id===run&&identity===qaIdentity()&&onPage()&&box.isConnected};
    const control=(label,fn,cls='')=>asyncButton(label,fn,cls,surface);
    function paint(){
-    const g=StudioGardenArt.growth('',item.phase,item.variety_offset||(item.new_seed?30:0),null,item.seed);
-    picture.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true);
-    phase.replaceChildren(make('span','',g.phase),...(item.drops?[' ',make('span','','오늘 받은 물 '+item.drops+'회')]:[]));
-    actions.replaceChildren();
+    const count=item.drops?make('span','garden-post-count','오늘 받은 물 '+item.drops):'';
+    actions.replaceChildren(count);
+    head.replaceChildren(name);
     if(!item.can_water)return;
-    const water=control(item.watered?'물주기 완료':'물주기',async()=>{
+    // Watering is the one main action, like a heart. It sits first and fills in once done.
+    const water=control('물주기',async()=>{
      const id=run,r=await rpc('water',{code:item.code});if(!surface.valid(id))return;
-     const {water_message,water_added,...garden}=r;Object.assign(item,garden);paint();
+     const {water_message,water_added,...garden}=r;Object.assign(item,garden);
+     const fresh=scene(item);picture.replaceWith(fresh);picture=fresh;paint();
      actions.querySelector('button:enabled')?.focus({preventScroll:true});
-     showWaterMessage(r,picture.querySelector('svg'))
-    },'primary');water.disabled=item.watered;actions.append(water);
+     showWaterMessage(r,picture.querySelector('.growing>svg'))
+    },'garden-post-water');
+    water.setAttribute('aria-label',item.watered?'물주기 완료':'물주기');water.title=water.getAttribute('aria-label');
+    water.replaceChildren(teacherActionIcon('water-drop'));water.disabled=item.watered;
+    actions.replaceChildren(water,count);
     const step={none:['이웃 신청','request','sent'],sent:['신청 취소','cancel','none'],received:['수락','accept','friends']}[item.state];
-    if(step)actions.append(control(step[0],()=>change(step[1],step[2])));
-    else if(item.state==='friends')actions.append(make('small','','이웃'));
+    actions.append(step?control(step[0],()=>change(step[1],step[2]),'garden-post-neighbor'):make('small','','이웃'));
     const manage=studioMoreControl(control('',async()=>{
      manage.replaceWith(control('차단',async()=>{
       if(confirm(item.name+'님을 차단할까요? 서로의 Greenhouse를 볼 수 없어요.'))await change('block','blocked')
      }))
     }),item.name+' 관리');
-    top.replaceChildren(name,manage)
+    head.append(manage)
    }
    async function change(kind,state){
     const id=run;await rpc(kind,{code:item.code});if(!surface.valid(id))return;
     if(state==='blocked')box.remove();else{item.state=state;paint()}
     void loadPage()
    }
-   if(name)top.append(name);paint();box.append(picture,top,phase,actions,said);return box
+   paint();box.append(head,picture,actions,said);return box
   }
   return {build,clear,fill,audience}
  })();
@@ -403,7 +408,8 @@ window.studioFriends=(()=>{
   if(tabs&&pageOwner!==null&&pageOwner!==qaIdentity()){pageEpoch++;pageOwner=null;clearPage();if(onPage())void loadPage()}
   if(identity)void refreshCount()
  }
- if(navButton)navButton.onclick=()=>{if(tabs){feed.clear();selectTab('feed')}view('neighborsPage')};
+ const explore=()=>{if(tabs){feed.clear();selectTab('feed')}view('neighborsPage')};
+ if(navButton)navButton.onclick=explore;
  document.getElementById('headerCommunity')?.addEventListener('toggle',e=>{if(e.target.open&&member())void refreshCount()});
  function author(row,post,name){
   row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',name+' 이웃 및 Greenhouse');
@@ -474,8 +480,21 @@ window.studioFriends=(()=>{
   // A picture instead of words; the name stays for assistive technology and as a tooltip.
   water.setAttribute('aria-label',water.textContent);water.title=water.textContent;
   water.replaceChildren(teacherActionIcon('water-drop'),...(d.watered?[teacherActionIcon('check')]:[]));
-  strip.dataset.owner=qaIdentity();
-  strip.replaceChildren(make('span','',d.wilt?'시들었어요':''));
+  strip.dataset.owner=qaIdentity();mounted=d;
+  // Who can see this Greenhouse is always in view here, and changes in place.
+  const seen=settingsButton.parentElement?.querySelector('span:first-child');
+  if(seen&&d.audience){
+   const who=qaIdentity(),notice=make('span','garden-audience-notice');notice.setAttribute('role','status');
+   const select=audienceSelect(d,notice,()=>who===qaIdentity()&&select.isConnected,undefined,true);
+   select.lang='ko';
+   select.addEventListener('change',()=>setStudioNotice(notice));
+   seen.replaceChildren(select,notice)
+  }
+  const said=make('span','',d.wilt?'시들었어요':'');said.setAttribute('role','status');
+  const decorate=button('배경','garden-explore garden-decorate',()=>gardenDecorate.toggle());
+  decorate.setAttribute('aria-controls','gardenDecorate');decorate.setAttribute('aria-expanded',String(gardenDecorate.shown()));
+  const around=button('둘러보기','garden-explore',explore);around.setAttribute('aria-label','다른 Greenhouse 둘러보기');
+  strip.replaceChildren(said,decorate,around);
   // The drop stands just left of the garden's menu.
   settingsButton.parentElement?.querySelector('.garden-water-icon')?.remove();settingsButton.before(water)
  }
@@ -485,10 +504,9 @@ window.studioFriends=(()=>{
  }
  function sync(){
   syncPage();
-  if(profileOwner&&profileOwner!==qaIdentity())clearProfile();
   if(waterPopup&&waterOwner!==qaIdentity())waterPopup.close();
   if(dialog.open&&owner!==qaIdentity())dialog.close();
-  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;settingsButton.remove();settingsButton=null}
+  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=mounted=null;settingsButton.parentElement?.querySelector('span:first-child')?.replaceChildren();settingsButton.remove();settingsButton=null}
  }
- return {open,openPage:loadPage,openProfile,author,mount,link,sync,presentWaterMessage}
+ return {open,openPage:loadPage,author,mount,link,sync,presentWaterMessage}
 })();

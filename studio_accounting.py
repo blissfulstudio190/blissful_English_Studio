@@ -2,6 +2,8 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
+import studio_accounting_fees as card_fees
+
 from studio_accounting_closing import CLOSE_CHECKS, monthly_closes, save_month_close as persist_month_close
 from studio_accounting_entries import (
     init, insert, archive_unpaid_order, student_manual_entries, ledger_entries,
@@ -16,6 +18,16 @@ from studio_accounting_passes import prepare_passes, lesson_totals, pass_balance
 
 def save_month_close(c, month, current, checks):
     return persist_month_close(c, month, current, checks, snapshot)
+
+
+def record_entry(c, ident, entry, current, template_id=''):
+    """Insert one manual entry; a card payout also takes its fee from the payments it covers."""
+    covered = []
+    if entry['kind'] == 'settlement':
+        first = (date.fromisoformat(entry['day']) - timedelta(days=card_fees.PAYOUT_DAYS)).isoformat()
+        covered = card_fees.settle(entry, snapshot(c, first, entry['day'], current)['payments'], card_fees.rates(c))
+    insert(c, ident, entry, current.timestamp(), template_id)
+    card_fees.link(c, ident, covered)
 
 
 def student_transactions(c,owner,current):
@@ -57,7 +69,7 @@ def adjustable_payment(c, ident, current):
     return payments[0] if payments else None
 
 
-def monthly_cash_flow(payments, entries):
+def monthly_cash_flow(payments, entries, estimates=None):
     """Report the signed cash balance and its four chart categories for the same months."""
     flow = {}
     net = {}
@@ -79,6 +91,9 @@ def monthly_cash_flow(payments, entries):
         bucket = month_bucket(entry['day'])
         if category:
             bucket[category] += amount
+    for month, fee in (estimates or {}).items():
+        net[month] = net.get(month, 0) - fee
+        month_bucket(month)['fees'] += fee
     return net, flow
 
 
@@ -103,6 +118,8 @@ def snapshot(c, start, end, current, *, student_owner=None, compare_month=None):
     events = cash_events(c, orders, by_id, student_owner)
     payments, excluded_payments, real_test_receipts, real_test_refunds = project_payments(
         events, adjustments, start, end, current, comparison)
+    table, settled, linked = card_fees.rates(c), card_fees.paid_out(c), card_fees.linked_entries(c)
+    card_fees.mark_payments(payments, table, settled)
     if student_owner is not None:
         return dict(payments=payments, excluded_payments=excluded_payments,
                     entries=ledger_entries(c, start, end, student_owner), categories=CATEGORIES)
@@ -110,7 +127,8 @@ def snapshot(c, start, end, current, *, student_owner=None, compare_month=None):
     pending = prepare_passes(orders)
     earned, noshow, minutes, students = lesson_totals(c, by_id, current, start, end, comparison)
     if comparison:
-        finish_comparison(comparison, entries)
+        card_fees.mark_payments(comparison['payments'], table, settled)
+        finish_comparison(comparison, entries, linked)
         entries = [entry for entry in entries if entry['day'] >= start]
     gross, refund, legacy_gross, legacy_refund, buyers, bundles = payment_totals(payments, by_id)
     pass_rows, unused, reserved, expired, outstanding_minutes, expiring_minutes, expiring_value = pass_balances(orders, current)
@@ -118,15 +136,19 @@ def snapshot(c, start, end, current, *, student_owner=None, compare_month=None):
     cash = operating_cash(expenses, sales, settlements, manual_refunds)
     refund += cash['refund']
     manual, cost, fees = cash['manual_sales'], cash['expenses'], cash['fees']
+    estimates = card_fees.monthly_estimates(payments, active, linked)
+    estimated_fees = sum(estimates.values())
+    fees += estimated_fees
     expense_categories = expense_totals(expenses)
-    monthly,flow = monthly_cash_flow(payments,active)
+    monthly,flow = monthly_cash_flow(payments,active,estimates)
     templates=[dict(r) for r in c.execute("SELECT id,day,category,description,amount,vat,method FROM accounting_entries WHERE kind='expense' AND recurring=1 AND voided IS NULL ORDER BY day DESC")]
     performance = management_performance(gross,refund,manual,cost,fees,buyers,earned,noshow,minutes,
                                          outstanding_minutes,expiring_minutes,expiring_value)
     attention = review_flags(pass_rows, expenses, payments, pending)
     totals = dict(real_test_receipts=real_test_receipts, real_test_refunds=real_test_refunds,
                   gross=gross, refund=refund, legacy_gross=legacy_gross, legacy_refund=legacy_refund,
-                  manual_sales=manual, expenses=cost, fees=fees, net_receipts=gross-refund+manual,
+                  manual_sales=manual, expenses=cost, fees=fees, estimated_fees=estimated_fees,
+                  net_receipts=gross-refund+manual,
                   cash_surplus=gross-refund+manual-cost-fees, settlements=cash['settlements'],
                   pending_refunds=pending, unused=won(unused), reserved=won(reserved), expired=won(expired),
                   ended=won(earned), noshow=won(noshow), teaching_minutes=minutes, students=len(students),
@@ -137,7 +159,7 @@ def snapshot(c, start, end, current, *, student_owner=None, compare_month=None):
                   flow=flow, start=start, end=end, as_of=current.date().isoformat(), payments=payments,
                   excluded_payments=excluded_payments, entries=entries, passes=pass_rows, templates=templates,
                   categories=CATEGORIES, methods=METHODS, totals=totals, bundles=bundles,
-                  expense_categories=expense_categories, monthly=monthly)
+                  expense_categories=expense_categories, monthly=monthly, card_rates=table)
     if compare_month:
         report['comparison'] = comparison
     return report
@@ -208,11 +230,12 @@ def comparison_period(month, current):
     partial=selected==current.date().replace(day=1)
     end=prior.replace(day=min(current.day,prior.day)) if partial else prior
     return dict(start=prior_start.isoformat(), end=end.isoformat(), partial=partial,
-                totals=dict(net_receipts=0, refund=0, ended=0))
+                payments=[], totals=dict(net_receipts=0, refund=0, ended=0))
 
 
-def finish_comparison(comparison, entries):
-    period_entries = (row for row in entries if comparison['start'] <= row['day'] <= comparison['end'])
+def finish_comparison(comparison, entries, linked):
+    period_entries = [row for row in entries if comparison['start'] <= row['day'] <= comparison['end']]
+    estimates = card_fees.monthly_estimates(comparison.pop('payments'), period_entries, linked)
     _, expenses, sales, settlements, refunds = operating_entries(period_entries)
     totals = comparison['totals']
     cash = operating_cash(expenses, sales, settlements, refunds)
@@ -220,7 +243,7 @@ def finish_comparison(comparison, entries):
     totals['refund'] += cash['refund']
     totals['net_receipts'] += cash['manual_sales'] - cash['refund']
     totals['expenses'] = cash['expenses']
-    totals['fees'] = cash['fees']
+    totals['fees'] = cash['fees'] + sum(estimates.values())
     totals['cash_surplus'] = totals['net_receipts'] - totals['expenses'] - totals['fees']
 
 
@@ -229,6 +252,7 @@ def monthly_comparison(c, month, current, report):
     comparison = comparison_period(month, current)
     if not comparison:
         return None
+    comparison.pop('payments')
     previous = snapshot(c, comparison['start'], comparison['end'], current)
     keys = ('net_receipts', 'cash_surplus', 'expenses', 'fees', 'ended', 'refund')
     comparison['totals'] = {key: previous['totals'][key] for key in keys}

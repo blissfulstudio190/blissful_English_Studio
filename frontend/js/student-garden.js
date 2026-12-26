@@ -257,6 +257,8 @@ function resetGarden(owner=''){
  gardenOrder=undefined;
  gardenSeenMaster=null;
  gardenLayouts={};
+ gardenLook={};
+ gardenDecorate.open(false);
  $('#greenhousePlants').replaceChildren();
  delete $('#greenhousePlants').dataset.key;
  $('#learningGarden').classList.toggle('hidden',!owner);
@@ -330,20 +332,75 @@ function greenhouseSky(now=new Date()){
  return time<rise+40?'dawn':time<set-60?'day':'sunset';
 }
 let skyWeather='clear',skyChecked=0;
+const skyPaintings={dawn:2,day:4,cloudy:3,sunset:6,night:3};
+// The usual sky is the first soft one, at any hour. 시간에 따라 is morning, afternoon or night by the viewer's
+// clock; 오늘 날씨 also follows the studio's weather and shows another painting each day; any other choice
+// stays as the member left it.
+function greenhouseBackground(choice='soft',now=new Date()){
+ if(choice==='soft')return {sky:'soft',painting:1,weather:'clear'};
+ const hour=greenhouseSky(now);
+ if(choice==='auto')return {sky:hour==='night'?'night':now.getHours()<12?'dawn':'day',painting:1,weather:'clear'};
+ if(choice==='weather'){
+  // A rainbow needs daylight; after dark the sky is simply clear again.
+  const weather=skyWeather==='rainbow'&&hour==='night'?'clear':skyWeather,sky=weather!=='clear'&&hour!=='night'?weather:hour;
+  const day=Math.round((new Date(now.getFullYear(),now.getMonth(),now.getDate())-new Date(now.getFullYear(),0,1))/864e5);
+  return {sky,painting:day%(skyPaintings[sky]||1)+1,weather};
+ }
+ const [sky,n]=choice.split('-');
+ return {sky,painting:Number(n),weather:['cloudy','rain','rainbow'].includes(sky)?sky:'clear'};
+}
+const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp)';
+// Files keep their first names: the first dawn, the rain and the rainbow have no number.
+const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#e2eff1,#f6f9eb 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
+let gardenLook={},gardenLookSave=Promise.resolve();
 const paintSky=()=>{
- const card=$('#learningGarden'),sky=greenhouseSky();
- // A rainbow needs daylight; after dark the sky is simply clear again.
- const weather=skyWeather==='rainbow'&&sky==='night'?'clear':skyWeather;
- card.dataset.sky=weather!=='clear'&&sky!=='night'?weather:sky;
- card.dataset.weather=weather;
- // Where a sky has several paintings, each day of the year shows the next one.
- const now=new Date(),day=Math.round((new Date(now.getFullYear(),now.getMonth(),now.getDate())-new Date(now.getFullYear(),0,1))/864e5);
- card.dataset.painting=day%({dawn:2,day:4,cloudy:3,sunset:6,night:3}[card.dataset.sky]||1)+1;
- if(!gardenOwner||Date.now()-skyChecked<1800000)return;
+ const card=$('#learningGarden'),view=greenhouseBackground(gardenLook.sky);
+ card.dataset.sky=view.sky;card.dataset.weather=view.weather;card.dataset.painting=view.painting;
+ if(gardenLook.sky!=='weather'||!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
  skyChecked=Date.now();
  learningApi('sky').then(r=>{skyWeather=['cloudy','rain','rainbow'].includes(r.weather)?r.weather:'clear';paintSky()}).catch(()=>{});
 };
+// The choices open under the garden, so each background shows on the real thing at once.
+const gardenDecorate=(()=>{
+ const panel=$('#gardenDecorate'),choices=$('#gardenDecorateChoices'),now=$('#gardenDecorateNow');
+ let skies;
+ const chosen=()=>gardenLook.sky||'soft';
+ function say(){
+  now.textContent='배경: '+(skies.find(([key])=>key===chosen())||skies[0])[1];
+  for(const b of choices.children)b.setAttribute('aria-pressed',String(b.dataset.key===chosen()));
+ }
+ function choose(key){
+  if(key===chosen())return;
+  const owner=gardenOwner,before=gardenLook;
+  gardenLook={...before,sky:key};paintSky();say();
+  gardenLookSave=gardenLookSave.then(async()=>{
+   if(owner!==gardenOwner)return;
+   try{await learningApi('garden',{look:{sky:key}})}
+   catch(e){
+    if(owner!==gardenOwner)return;
+    if(gardenLook.sky===key){gardenLook=before;paintSky();say()}
+    studioToast(e.message)
+   }
+  });
+ }
+ function open(on){
+  if(on&&!skies){
+   skies=JSON.parse($('#greenhouseLook').textContent).sky;
+   choices.append(...skies.map(([key,label],i)=>{
+    const b=button('','garden-choice',()=>choose(key));
+    b.dataset.key=key;b.title=label;b.setAttribute('aria-label','배경 '+label);
+    b.style.backgroundImage=greenhouseArt('pick-sky');b.style.backgroundSize=skies.length*100+'% 100%';
+    b.style.backgroundPositionX=i/(skies.length-1)*100+'%';
+    return b
+   }))
+  }
+  panel.hidden=!on;
+  if(on)say();
+  $('#learningGarden .garden-decorate')?.setAttribute('aria-expanded',String(on));
+ }
+ return {open,toggle:()=>open(panel.hidden),shown:()=>!panel.hidden};
+})();
 setInterval(()=>{if(!document.hidden)paintSky()},300000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)paintSky()});
 function paintGreenhouse(count){
@@ -459,6 +516,8 @@ function paintGarden(d){
  gardenOrder=d.variety_order;
  const {g,show}=gardenView(d,gardenOwner,'garden');
  if(d.layouts)gardenLayouts=d.layouts;
+ // A repaint while a choice is still being saved must not bring the old one back.
+ if(d.look&&!gardenDecorate.shown())gardenLook=d.look;
  paintGreenhouse(g.cycle);
  window.studioFriends?.mount(d);
  const newMaster=gardenSeenMaster!==null&&g.cycle>gardenSeenMaster;

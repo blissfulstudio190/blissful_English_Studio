@@ -28,7 +28,7 @@ def static_cache_policy(filename):
     suffix = filename.rpartition('.')[2].lower()
     if suffix in ('webp', 'png', 'jpg', 'jpeg', 'svg', 'mp3'):
         return 'public, max-age=86400'
-    if suffix == 'woff2':
+    if suffix == 'woff2' or filename.startswith('spelling/en-'):
         return 'public, max-age=31536000, immutable'  # a new file gets a new name or ?v=
     # Unversioned code must match the page: keep a copy, but revalidate every use.
     return 'no-cache' if suffix in ('js', 'css') else 'no-store'

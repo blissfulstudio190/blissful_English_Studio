@@ -19,6 +19,21 @@ class StudioStructure(unittest.TestCase):
             faces = re.findall(r'@font-face\{font-family:Georgia;src:url\(/static/fonts/(gelasio(?:-italic)?)\.woff2\?v=\d+\)', source)
             self.assertEqual(sorted(faces), ['gelasio', 'gelasio-italic'])
 
+    def test_typo_word_list_matches_its_content_hash_and_holds_everyday_english(self):
+        from hashlib import sha256
+        script = (ROOT / 'frontend/js/typo-marks.js').read_text(encoding='utf-8')
+        name = re.search(r"'/static/spelling/(en-([0-9a-f]{12})\.txt)'", script)
+        self.assertEqual([p.name for p in (ROOT / 'static/spelling').glob('en-*.txt')], [name[1]])
+        body = (ROOT / 'static/spelling' / name[1]).read_bytes()
+        self.assertEqual(sha256(body).hexdigest()[:12], name[2])
+        words, previous = set(), ''
+        for line in body.decode('utf-8').split('\n'):
+            previous = previous[:int(line[0], 36)] + line[1:]
+            words.add(previous)
+        self.assertLessEqual({'persevere', 'perseverance', 'colour', 'color', "don't", 'studied', 'English', 'Monday'}, words)
+        self.assertFalse({'preservere', 'preserverance', 'recieved', 'goed', 'english'} & words)
+        self.assertTrue((ROOT / 'static/spelling/LICENSE.txt').is_file())
+
     def test_gowun_dodum_is_served_by_the_studio_with_every_character(self):
         fonts = ROOT / 'static/fonts'
         css = (fonts / 'gowun-dodum.css').read_text(encoding='utf-8')
@@ -86,8 +101,23 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('name="withdraw_detail"',profile)
         privacy=(ROOT/'policies/privacy.txt').read_text(encoding='utf-8')
         self.assertIn('탈퇴 시 별도로 동의한 경우에만',privacy)
+        self.assertIn('Greenhouse의 기본 설정은 ‘전체 공개’이며',privacy)
         management=(pages/'student-management.html').read_text(encoding='utf-8')
         self.assertIn('보관에 동의한 이름만 최대 1년간 보관합니다.',management)
+
+    def test_every_greenhouse_background_is_painted(self):
+        import json
+        art=ROOT/'static/garden'
+        skies=json.loads((ROOT/'frontend/shared/greenhouse-look.json').read_text(encoding='utf-8'))['sky']
+        self.assertEqual((len({k for k,_ in skies}),len({name for _,name in skies})),(len(skies),len(skies)))
+        self.assertTrue((art/'greenhouse-pick-sky.webp').is_file())
+        # The usual sky comes first, and its one gradient is the same on the card and in the feed.
+        self.assertEqual(skies[0],['soft','기본'])
+        for part in ('js/student-garden.js','styles/member-settings.html'):
+            self.assertEqual((ROOT/'frontend'/part).read_text(encoding='utf-8').count('linear-gradient(#e2eff1,#f6f9eb 68%)'),1,part)
+        for key,_ in skies:
+            name={'dawn-1':'dawn','rain-1':'rain','rainbow-1':'rainbow'}.get(key,key)
+            self.assertTrue(key in ('soft','auto','weather') or (art/f'greenhouse-sky-{name}.webp').is_file(),name)
 
     def test_pass_catalog_renders_the_checkout_and_every_public_offer(self):
         import json

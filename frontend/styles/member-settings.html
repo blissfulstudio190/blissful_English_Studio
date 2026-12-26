@@ -24,15 +24,14 @@
 }
 #profile #profileSpeechSettings .compact-voice-row{gap:var(--studio-control-gap);flex-wrap:wrap}
 #profile .profile-details #profileSpeechSettings .compact-voice-row label select{width:100%;max-width:100%}
-#profile #profileGarden[hidden],#profile #profileGarden [role=status]:empty{display:none}
-#profile #profileGardenAudience select{width:auto;min-width:min(100%,15rem);max-width:100%;min-height:var(--studio-ui-control)}
 /* The student's garden is a greenhouse: growth steps under the name, the pot on the bench. */
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse.webp);--sky:url(/static/garden/greenhouse-sky-day-1.webp) var(--sky-x,50%) 0/cover no-repeat #ebefe6;--shade:transparent;
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse.webp);--sky:linear-gradient(#e2eff1,#f6f9eb 68%);--shade:transparent;
  background:linear-gradient(var(--shade),var(--shade)),var(--scene) center bottom/cover no-repeat,var(--sky);border-color:#cfdfca}
 /* A narrow, tall card shows a part of the sky farther right, which keeps the sun and moon beside the name. */
 @media(min-width:561px) and (max-width:1039.98px){#learningGarden{--sky-x:65%}}
-/* The sky follows the time on the student's own device. Bench and light are painted like the
+/* The usual sky is a plain soft gradient; the others are the member's choice. Bench and light are painted like the
    site banner; the skies are brush paintings, several after Monet (public domain), with no computed ramps. */
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="day"]{--sky:url(/static/garden/greenhouse-sky-day-1.webp) var(--sky-x,50%) 0/cover no-repeat #ebefe6}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="dawn"]{--sky:url(/static/garden/greenhouse-sky-dawn.webp) var(--sky-x,50%) 0/cover no-repeat #f1e6e2;--shade:rgb(120 120 170/.07)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"]{--sky:url(/static/garden/greenhouse-sky-sunset-1.webp) var(--sky-x,50%) 0/cover no-repeat #c79a6c;--shade:rgb(214 120 70/.06)}
 /* Skies with several paintings show a different one each day. */
@@ -158,6 +157,10 @@
  #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenArt{width:150px}
 }
 #learningGarden .garden-heading>span:first-child{flex:1;min-width:0}
+/* The current audience, readable on every sky. */
+#studentProgress #learningGarden .garden-heading>span:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+#studentProgress #learningGarden .garden-heading select{width:auto!important;max-width:100%;min-height:44px;margin:0;padding-block:4px;font-size:.875rem!important;background-color:rgba(255,255,255,.9);color:#234939;border:1px solid #ccdad0;border-radius:var(--studio-control-radius)}
+#studentProgress #learningGarden .garden-audience-notice:not(:empty){padding:2px 8px;border-radius:6px;background:rgba(255,255,255,.9);font-size:.875rem}
 #learningGarden .garden-heading .garden-settings{
  flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;
  width:auto;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control);
@@ -173,8 +176,6 @@
 }
 #studentProgress #learningGarden .garden-heading>.garden-settings::after{content:"";position:absolute;inset:-9px -15px -9px -8px}
 #studentProgress #learningGarden .garden-heading>.garden-settings>.studio-more-icon{width:16px!important;height:16px!important;transform:rotate(90deg)!important}
-#studioFriendsDialog .garden-privacy select{flex:1 1 auto}
-#studioFriendsDialog .garden-privacy button{white-space:nowrap}
 @container member-tabs (max-width:28rem){
  #profile .profile-submenu[data-profile-submenu=settings]>button{padding-inline:2px}
  #profile .profile-submenu[data-profile-submenu=settings]>button svg{display:none}

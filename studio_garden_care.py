@@ -3,6 +3,7 @@ import json
 import random
 from collections import Counter
 from datetime import date, datetime
+from pathlib import Path
 
 VARIETIES = 30
 # Species indexes in garden-art.js: garden flowers, then flowering shrubs, then fruit trees.
@@ -135,6 +136,7 @@ def water_schema(c):
         owner TEXT NOT NULL, cycle INTEGER NOT NULL, variety INTEGER NOT NULL, PRIMARY KEY(owner,cycle))""")
     c.execute("""CREATE TABLE IF NOT EXISTS garden_layouts(
         owner TEXT NOT NULL, view TEXT NOT NULL, places TEXT NOT NULL, PRIMARY KEY(owner,view))""")
+    c.execute('CREATE TABLE IF NOT EXISTS garden_looks(owner TEXT PRIMARY KEY, look TEXT NOT NULL)')
 
 
 # Places a pot can stand: the middle of the bench first, then both sides, then the shelves.
@@ -156,6 +158,49 @@ def save_garden_layout(c, owner, growth, data):
     c.execute("""INSERT INTO garden_layouts(owner,view,places) VALUES(?,?,?)
         ON CONFLICT(owner,view) DO UPDATE SET places=excluded.places""", (owner, view, json.dumps(places)))
     return True
+
+
+# The backgrounds a member can choose. The page reads the same file.
+LOOKS = {part: frozenset(key for key, _ in choices) for part, choices in json.loads(
+    (Path(__file__).resolve().parent / 'frontend/shared/greenhouse-look.json').read_text(encoding='utf-8')).items()}
+
+
+def garden_look(c, owner):
+    """Only what the member chose. A choice that is no longer offered falls back to the usual one."""
+    row = c.execute('SELECT look FROM garden_looks WHERE owner=?', (owner,)).fetchone()
+    return {part: key for part, key in json.loads(row[0]).items() if key in LOOKS.get(part, ())} if row else {}
+
+
+def save_garden_look(c, owner, data):
+    if not isinstance(data, dict) or not data or any(
+            part not in LOOKS or not isinstance(key, str) or key not in LOOKS[part] for part, key in data.items()):
+        return False
+    c.execute('INSERT INTO garden_looks(owner,look) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET look=excluded.look',
+              (owner, json.dumps({**garden_look(c, owner), **data})))
+    return True
+
+
+def greenhouse(c, owner, growth, order):
+    """The finished pots a visitor sees, where the owner placed them on a small screen.
+
+    The same rules as greenhousePlaces in learning-tools.js. Only the pots on view are sent,
+    never how many plants the member has grown.
+    """
+    size, count, growing = LAYOUT_PLACES['phone'], growth['master_count'], -1
+    recent = [count - 1 - i for i in range(min(count, size - 1))]
+    places = [None] * size
+    for place, pot in enumerate(garden_layouts(c, owner).get('phone', [])[:size]):
+        if (pot == growing and place < 3 or pot in recent) and pot not in places:
+            places[place] = pot
+    if growing not in places:
+        places[0 if places[0] is None else next(i for i in range(3) if places[i] is None)] = growing
+    for cycle in reversed(recent):
+        if cycle not in places:
+            usual = cycle % (size - 1) + 1
+            places[usual if places[usual] is None else places.index(None)] = cycle
+    return dict(look=garden_look(c, owner), growing_place=places.index(growing),
+                pots=[dict(place=place, slot=order[pot % len(order)], glaze=pot % 5)
+                      for place, pot in enumerate(places) if pot is not None and pot != growing])
 
 
 def care(c, owner, today, visitor):
