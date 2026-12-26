@@ -145,6 +145,7 @@ def register_routes(app):
             c.execute('DELETE FROM garden_seed_choices WHERE owner=?',(ident,))
             c.execute('DELETE FROM garden_layouts WHERE owner=?',(ident,))
             c.execute('DELETE FROM garden_looks WHERE owner=?',(ident,))
+            c.execute('DELETE FROM garden_lines WHERE owner=?',(ident,))
             for item in studio_read(c,'referral'):
                 if item.get('referrer')==ident: c.execute('DELETE FROM studio_items WHERE id=?',(item['id'],))
             c.execute("UPDATE pass_adjustments SET reason='Account closed' WHERE student_id=?",(ident,))

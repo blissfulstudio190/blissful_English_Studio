@@ -357,8 +357,10 @@ const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp?v=2)';
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
 const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#bcd9ed,#e6f1f4 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
 let gardenLook={},gardenLookSave=Promise.resolve();
+// Until the member picks a background, the sky suits what they last shared.
+let writingSky='soft';
 const paintSky=()=>{
- const card=$('#learningGarden'),view=greenhouseBackground(gardenLook.sky);
+ const card=$('#learningGarden'),view=greenhouseBackground((gardenLook.sky||'writing')==='writing'?writingSky:gardenLook.sky);
  card.dataset.sky=view.sky;card.dataset.weather=view.weather;card.dataset.painting=view.painting;
  if(gardenLook.sky!=='weather'||!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
@@ -367,7 +369,7 @@ const paintSky=()=>{
 };
 // The choices open under the garden, so each one shows on the real thing at once.
 const gardenDecorate=(()=>{
- const panel=$('#gardenDecorate'),usual={pot:'stripe',sky:'soft'},names={pot:'화분',sky:'배경'};
+ const panel=$('#gardenDecorate'),usual={pot:'stripe',sky:'writing'},names={pot:'화분',sky:'배경'};
  let looks;
  const chosen=part=>gardenLook[part]||usual[part];
  function say(){
@@ -394,7 +396,7 @@ const gardenDecorate=(()=>{
  function choice(part,[key,label],i,all){
   const b=button('','garden-choice garden-choice-'+part,()=>choose(part,key)),picture=make('span','garden-choice-picture');
   b.dataset.part=part;b.dataset.key=key;b.setAttribute('aria-label',names[part]+' '+label);
-  picture.style.backgroundImage=part==='pot'?'url('+StudioGardenArt.potSheet+')':'url(/static/garden/greenhouse-pick-sky.webp?v=3)';
+  picture.style.backgroundImage=part==='pot'?'url('+StudioGardenArt.potSheet+')':'url(/static/garden/greenhouse-pick-sky.webp?v=4)';
   picture.style.backgroundSize=all.length*100+'% auto';picture.style.backgroundPositionX=i/(all.length-1)*100+'%';
   b.append(picture,make('span','garden-choice-name',label));
   return b
@@ -402,7 +404,7 @@ const gardenDecorate=(()=>{
  function open(on){
   if(on&&!looks){
    looks=JSON.parse($('#greenhouseLook').textContent);
-   const skies=looks.sky.map((sky,i,all)=>choice('sky',sky,i,all)),changing=b=>['auto','weather'].includes(b.dataset.key);
+   const skies=looks.sky.map((sky,i,all)=>choice('sky',sky,i,all)),changing=b=>['auto','weather','writing'].includes(b.dataset.key);
    $('#gardenPotChoices').append(...looks.pot.map((pot,i,all)=>choice('pot',pot,i,all)));
    $('#gardenAutoChoices').prepend(...skies.filter(changing));
    $('#gardenSkyChoices').append(...skies.filter(b=>!changing(b)))
@@ -547,6 +549,7 @@ function paintGarden(d){
  gardenOrder=d.variety_order;
  // A repaint while a choice is still being saved must not bring the old one back.
  if(d.look&&!gardenDecorate.shown())gardenLook=d.look;
+ if(d.writing_sky)writingSky=d.writing_sky;
  const {g,show}=gardenView({...d,look:gardenLook},gardenOwner,'garden');
  if(d.layouts)gardenLayouts=d.layouts;
  paintGreenhouse(g.cycle);

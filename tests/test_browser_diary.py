@@ -9623,7 +9623,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(me.locator('.garden-scene.greenhouse-loading')).to_have_count(0)
                 expect(me.locator('.garden-scene .garden-waiting')).to_have_count(0)
                 for picture in me.locator('.garden-scene').all():
-                    size=picture.bounding_box();self.assertAlmostEqual(size['width']/size['height'],1.3,delta=.02)
+                    size=picture.bounding_box();self.assertAlmostEqual(size['width']/size['height'],1 if picture.locator('xpath=..').locator('.garden-line').count() else 1.3,delta=.02)
                 columns=me.locator('.garden-post').evaluate_all('es=>new Set(es.map(e=>Math.round(e.getBoundingClientRect().left))).size')
                 self.assertEqual(columns,1 if width<=560 else 2)
                 own=me.locator('.garden-feed-own>span')
@@ -9665,7 +9665,18 @@ class BrowserDiary(unittest.TestCase):
                 for item in box.locator('button').all():self.assertGreaterEqual(item.bounding_box()['height'],43.5)
                 if preview:box.scroll_into_view_if_needed();me.wait_for_timeout(400);me.screenshot(path=f'{preview}/comments-{width}.png')
             # The newest shared entry is one press away, and the way back is the reader's own page.
-            expect(me.locator('.garden-journal-link')).to_have_count(1)
+            # The garden comes first: one line up to its verb, and the rest only after a tap.
+            expect(me.locator('.garden-line')).to_have_count(1)
+            line=box.locator('.garden-line');expect(line).to_have_text('I watered my plants and read…')
+            expect(box).not_to_contain_text('a poem');expect(me.locator('.garden-journal-link')).to_have_count(0)
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                me.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(line.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&a.bottom<e.parentNode.querySelector(".growing svg").getBoundingClientRect().top+b.height*.2}'),width)
+                if preview:line.scroll_into_view_if_needed();me.wait_for_timeout(300);me.screenshot(path=f'{preview}/line-{width}.png')
+            line.click()
+            expect(line).to_have_attribute('aria-expanded','true');expect(box.locator('.garden-writing-text')).to_have_text('I watered my plants and read a poem.')
+            expect(box.locator('.garden-lines')).to_have_count(0)
+            if preview:me.set_viewport_size(dict(width=390,height=844));box.scroll_into_view_if_needed();me.wait_for_timeout(300);me.screenshot(path=preview+'/open-390.png');me.set_viewport_size(dict(width=1366,height=900))
             box.get_by_role('button',name='Minty의 최근 일기 읽기').click()
             posts=me.locator('#sevenBeatitudesFeed .diary-feed-post')
             expect(posts).to_have_count(1)
@@ -9791,14 +9802,14 @@ class BrowserDiary(unittest.TestCase):
             expect(panel).to_be_hidden();dots.click();decorate.click();expect(panel).to_be_visible();expect(decorate).to_be_hidden()
             panel.get_by_role('button',name='닫기').click();expect(panel).to_be_hidden()
             dots.click();decorate.click();expect(panel).to_be_visible()
-            expect(panel.get_by_role('button',name='배경 기본',exact=True)).to_have_attribute('aria-pressed','true')
+            expect(panel.get_by_role('button',name='배경 내 글 따라',exact=True)).to_have_attribute('aria-pressed','true')
             art=lambda:garden.evaluate('e=>getComputedStyle(e).backgroundImage')
             # The card names neither the level nor a collection; the arrow alone opens every finished plant.
             expect(garden).not_to_contain_text('C2');expect(garden).not_to_contain_text('collection')
             every=garden.get_by_role('button',name='키운 식물 모두 보기');every.click()
             expect(me.locator('#gardenList .garden-specimen').first).to_be_visible()
             self.assertGreaterEqual(every.bounding_box()['height'],43.5);every.click()
-            # Until a member chooses, the sky is the first soft gradient at any hour, on the card and in the feed.
+            # Until a member chooses or shares a journal, the sky is the first soft gradient at any hour, on the card and in the feed.
             expect(garden).to_have_attribute('data-sky','soft')
             self.assertIn('rgb(188, 217, 237)',art());self.assertNotIn('greenhouse-sky',art())
             self.assertEqual(me.evaluate("[7,13,23].map(h=>greenhouseBackground(undefined,new Date(2026,5,21,h)).sky)"),['soft']*3)
@@ -9811,7 +9822,7 @@ class BrowserDiary(unittest.TestCase):
             expect(choice).to_have_attribute('aria-pressed','true')
             # One background and one pot are chosen. Skies that change by themselves stand apart from single paintings.
             expect(panel.locator('[aria-pressed=true]')).to_have_count(2)
-            self.assertEqual(panel.get_by_role('group',name='배경 · 자동').get_by_role('button').all_inner_texts(),['시간에 따라','오늘 날씨'])
+            self.assertEqual(panel.get_by_role('group',name='배경 · 자동').get_by_role('button').all_inner_texts(),['시간에 따라','오늘 날씨','내 글 따라'])
             self.assertEqual(panel.get_by_role('group',name='배경 · 직접 고르기').get_by_role('button').count(),21)
             expect(panel.get_by_role('link',name='MET Norway')).to_be_visible()
             # Another pot changes the growing plant alone, at once and without redrawing it.
@@ -9883,7 +9894,7 @@ class BrowserDiary(unittest.TestCase):
             # The teacher browses the same public feed, without member actions.
             teacher=visit(teacher=True)
             expect(teacher.locator('.garden-feed-own')).to_be_empty()
-            expect(teacher.locator('.garden-post button:not(.garden-post-comment,.garden-journal-link):visible')).to_have_count(0)
+            expect(teacher.locator('.garden-post button:not(.garden-post-comment,.garden-line):visible')).to_have_count(0)
             reported=teacher.locator('.garden-reports')
             expect(reported).to_contain_text('Your plants are growing so well.')
             if preview:teacher.wait_for_timeout(300);teacher.screenshot(path=preview+'/reports.png')
@@ -9898,6 +9909,20 @@ class BrowserDiary(unittest.TestCase):
             minty.get_by_role('button',name='Mina 댓글 삭제').first.click()
             expect(teacher.locator('.garden-comment')).to_have_count(1)
             if preview:teacher.wait_for_timeout(500);teacher.screenshot(path=preview+'/teacher.png')
+            # The writer picks which line shows, and it is what everyone sees from then on.
+            with studio.db() as c:
+                c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)',('me',day,'I walked alone at night. I turned my phone off for the first time. Nobody knew where I was.',day,day))
+                c.execute('INSERT INTO diary_sharing VALUES(?,?,?,?)',('me',day,'public',day))
+            writer=visit('me');writer.set_viewport_size(dict(width=390,height=844));mine=writer.locator('.garden-post').first;line=mine.locator('.garden-line')
+            expect(line).to_have_text('I turned my phone…');line.click()
+            mine.get_by_text('보여줄 문장 고르기').click();mine.get_by_role('button',name='Nobody knew where I…').click()
+            expect(line).to_have_text('Nobody knew where I…');expect(mine.locator('.garden-line-choice[aria-pressed=true]')).to_have_text('Nobody knew where I…')
+            expect(mine.locator('.garden-lines')).to_have_attribute('open','')
+            for width,height in [(320,740),(390,844)]:
+                writer.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(mine.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
+                for item in mine.locator('button:visible').all():self.assertGreaterEqual(item.bounding_box()['height'],43.5)
+            if preview:mine.screenshot(path=preview+'/choose-390.png')
             # A failed page keeps the gardens on screen and offers a retry.
             again.evaluate("rpc=>{window.realFetch=fetch;window.fetch=(...a)=>String(a[0]?.url||a[0]).includes('friends')?Promise.reject(new TypeError('offline')):realFetch(...a)}")
             again.locator('#neighborsNav').evaluate('e=>e.click()')
@@ -11365,7 +11390,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-published')).to_contain_text('음악과 함께 게시했어요.')
                 button('Favbread에서 보기').click()
                 expect(page.locator('#favbreadPage')).to_be_visible()
-                page.locator('#favbreadBoard .garden-journal-link').click()
+                page.locator('#favbreadBoard .garden-line').click()
+                page.locator('#favbreadBoard .garden-writing .garden-journal-link').click()
                 title='Apple Music · '+song['title']+' · '+song['artist']
                 published=page.locator('#sevenBeatitudesFeed .journal-apple-toggle')
                 expect(published).to_have_attribute('aria-expanded','false')
@@ -11428,7 +11454,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(scope).to_have_value('public')
                 publish.click()
                 expect(page.locator('#favbreadPage')).to_be_visible()
-                page.locator('#favbreadBoard .garden-journal-link').click()
+                page.locator('#favbreadBoard .garden-line').click()
+                page.locator('#favbreadBoard .garden-writing .garden-journal-link').click()
                 expect(page.locator('.diary-feed-post')).to_contain_text('Updated garden journal')
                 self.assertEqual(len(client.get('/api/student/diary').json['items']),1)
                 owner_post.get_by_role('button',name='게시글 더보기').click()

@@ -274,6 +274,43 @@ window.studioFriends=(()=>{
   link.title=Number(d.journal.day.slice(5,7))+'월 '+Number(d.journal.day.slice(8,10))+'일 일기';
   return link
  }
+ // The garden is seen first. One line of the journal behind it stops at its verb, and a tap opens the rest.
+ function journalLine(d,active){
+  if(!d.journal?.hook)return null;
+  const english=text=>/[가-힣]/.test(text)?'ko':'en',line=button('','garden-line',()=>void toggle()),panel=make('section','garden-writing');
+  let read=null,busy=false;
+  panel.hidden=true;panel.setAttribute('aria-label',(d.name?d.name+'의 ':'')+'일기');line.setAttribute('aria-expanded','false');
+  const say=hook=>{line.textContent=hook;line.lang=english(hook);line.setAttribute('aria-label',hook+' '+(d.name?d.name+'의 ':'')+'일기 읽기')};
+  async function choose(text){
+   if(busy)return;busy=true;
+   try{const r=await rpc('line',{code:d.code,line:text});if(active()){d.journal.hook=r.hook;say(r.hook);read=r;render()}}
+   catch(e){if(active())setStudioNotice(said,e.message,'error')}finally{busy=false}
+  }
+  const said=make('p','tiny');said.setAttribute('role','status');
+  function render(){
+   const words=make('p','garden-writing-text',read.text),date=make('small','',Number(read.day.slice(5,7))+'월 '+Number(read.day.slice(8,10))+'일 일기');
+   words.lang=english(read.text);panel.replaceChildren(date);
+   if(read.title){const title=make('strong','',read.title);title.lang=english(read.title);panel.append(title)}
+   panel.append(words,journalLink(d));
+   if(read.lines?.length>1){
+    const pick=make('details','garden-lines'),list=make('div');
+    pick.open=panel.dataset.picking==='1';pick.ontoggle=()=>{panel.dataset.picking=pick.open?'1':''};
+    list.append(...read.lines.map(x=>{const b=button(x.hook,'garden-line-choice',()=>void choose(x.text));b.lang=english(x.hook);b.setAttribute('aria-pressed',String(x.text===read.line));return b}));
+    pick.append(make('summary','','보여줄 문장 고르기'),list);panel.append(pick)
+   }
+   panel.append(said)
+  }
+  async function toggle(){
+   if(busy)return;
+   if(!panel.hidden){panel.hidden=true;line.setAttribute('aria-expanded','false');return}
+   busy=true;setStudioNotice(said);
+   try{if(!read){const r=await rpc('read',{code:d.code});if(!active())return;read=r;render()}}
+   catch(e){if(!active())return;setStudioNotice(said,e.message,'error');panel.replaceChildren(said)}
+   finally{busy=false}
+   panel.hidden=false;line.setAttribute('aria-expanded','true');panel.scrollIntoView({block:'nearest'})
+  }
+  say(d.journal.hook);return {line,panel}
+ }
  const visit=(key,back=null)=>load('Greenhouse','visit',{code:key},d=>garden(d,key,back),back);
  // What a member shares, folded under their Greenhouse. Empty parts stay out.
  function shelf(d){
@@ -373,6 +410,7 @@ window.studioFriends=(()=>{
  const tabNames={garden:'Greenhouse',followers:'Followers',following:'Following',messages:'Messages'};
  const tabIcons={garden:'M12 21V11M12 14C5 14 3 10 3 5c6 0 9 3 9 9Zm0-3c0-5 3-8 9-8 0 5-3 8-9 8Z',followers:'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.2a6.5 6.5 0 0 1 3 4.8v1',
   following:'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20M16 11l2 2 4-4',messages:'M4 5h16v11H9l-5 4z'};
+ let found=new Set();
  // One small news number on a tab: requests to answer, or unread messages.
  const tabNews=(key,count)=>{tabs[key].querySelector('.neighbor-count')?.remove();if(count){const badge=make('span','neighbor-count',count>9?'9+':count);badge.setAttribute('aria-label','새 소식 '+count+'개');tabs[key].append(badge)}};
  const pageHost=document.getElementById('neighborsPage'),navButton=document.getElementById('neighborsNav'),paneHost=document.getElementById('favbreadBoard'),paneNav=document.getElementById('favbreadNav');
@@ -424,18 +462,20 @@ window.studioFriends=(()=>{
   input.maxLength=32;input.required=true;input.minLength=2;input.autocomplete='off';
   form.append(input,find);panels.following.append(form,results);
   let request=0;
+  // Someone found by name stands in the results only, not a second time in the list below.
+  const show=rows=>{found=new Set(rows.map(p=>p.code));paintPane()};
   findQuery=async(quiet=false)=>{
-   const query=input.value.trim(),current=++request,id=paneEpoch;if(query.length<2){results.replaceChildren();return}
+   const query=input.value.trim(),current=++request,id=paneEpoch;if(query.length<2){results.replaceChildren();if(found.size)show([]);return}
    find.disabled=true;input.readOnly=true;if(!quiet){results.replaceChildren();setStudioNotice(pane.status,'찾는 중…')}
    try{
     const r=await rpc('search',{query});
     if(!pane.valid(id)||current!==request)return;
-    setStudioNotice(pane.status);
+    setStudioNotice(pane.status);show(r.people);
     results.replaceChildren(...(r.people.length?r.people.map(p=>person(p,pane)):[make('small','','검색 결과가 없어요. 이름을 확인해 주세요.')]))
    }catch(e){if(pane.valid(id)&&current===request)setStudioNotice(pane.status,e.message,'error')}
    finally{if(current===request){find.disabled=false;input.readOnly=false}}
   };
-  findQuery.clear=()=>{request++;input.value='';input.readOnly=find.disabled=false;results.replaceChildren()};
+  findQuery.clear=()=>{request++;found=new Set();input.value='';input.readOnly=find.disabled=false;results.replaceChildren()};
   form.onsubmit=e=>{e.preventDefault();if(form.reportValidity())void findQuery()}
  }
  // One conversation per line, the latest first.
@@ -453,7 +493,8 @@ window.studioFriends=(()=>{
   lists.followers.replaceChildren(...named('받은 요청',asked),...(asked.length&&followers.length?named('Followers',followers):rows(followers)));
   if(!asked.length&&!followers.length)lists.followers.append(empty('아직 팔로워가 없어요.'));
   if(blocked.length){const box=make('details','neighbor-blocked');box.append(make('summary','','차단 목록 '+blocked.length),...rows(blocked));lists.followers.append(box)}
-  lists.following.replaceChildren(...named('보낸 요청',sent),...(sent.length&&following.length?named('Following',following):rows(following)));
+  const waiting=sent.filter(p=>!found.has(p.code)),listed=following.filter(p=>!found.has(p.code));
+  lists.following.replaceChildren(...named('보낸 요청',waiting),...(waiting.length&&listed.length?named('Following',listed):rows(listed)));
   if(!sent.length&&!following.length)lists.following.append(empty('아직 팔로우하는 회원이 없어요. Greenhouses에서 Follow를 눌러 보세요.'));
   const talks=people.filter(p=>p.last).sort((a,b)=>b.last.created-a.last.created);
   lists.messages.replaceChildren(...(talks.length?talks.map(talkRow):[empty('아직 메시지가 없어요. Greenhouses에서 말을 걸어 보세요.')]));
@@ -559,13 +600,15 @@ window.studioFriends=(()=>{
    const box=make('article','garden-post'),head=make('div','garden-post-head'),name=item.name?button(item.name,'garden-post-name',()=>void visit(item.code)):'',
     actions=make('div','garden-post-actions'),said=make('p','tiny');
    let picture=scene(item);
+   const writing=journalLine(item,()=>shownHere()&&box.isConnected),frame=make('div','garden-frame'+(writing?' has-line':''));
+   frame.append(picture,writing?.line||'');
    said.setAttribute('role','status');box.setAttribute('aria-label',item.name?item.name+'의 Greenhouse':'Greenhouse');
    const talk=typeof item.comments==='number'?comments(item,item.code,()=>shownHere()&&box.isConnected):null;
    const identity=qaIdentity(),surface={status:said,token:()=>run,valid:id=>id===run&&identity===qaIdentity()&&shownHere()&&box.isConnected};
    const control=(label,fn,cls='')=>asyncButton(label,fn,cls,surface);
    function paint(){
     const count=received(item,'garden-post-count',null,!item.can_water);
-    actions.replaceChildren(count,talk?.toggle||'',journalLink(item));
+    actions.replaceChildren(count,talk?.toggle||'',writing?'':journalLink(item));
     box.ondblclick=null;
     head.replaceChildren(name);
     if(!item.can_water)return;
@@ -581,12 +624,12 @@ window.studioFriends=(()=>{
     water.setAttribute('aria-label',item.watered?'물주기 완료':'물주기');water.title=water.getAttribute('aria-label');
     water.replaceChildren(teacherActionIcon('water-drop'));water.disabled=item.watered;
     if(item.mine){
-     actions.replaceChildren(water,count,talk?.toggle||'',journalLink(item));head.append(make('small','garden-post-friend','내 Greenhouse'));
+     actions.replaceChildren(water,count,talk?.toggle||'',writing?'':journalLink(item));head.append(make('small','garden-post-friend','내 Greenhouse'));
      box.ondblclick=e=>{if(e.target.closest('.garden-scene')&&!water.disabled)water.click()};return
     }
     const write=control('',()=>chat(item),'garden-post-send');
     write.append(teacherActionIcon('send'));write.setAttribute('aria-label','메시지 보내기');write.title='메시지';
-    actions.replaceChildren(water,count,talk?.toggle||'',write,journalLink(item));
+    actions.replaceChildren(water,count,talk?.toggle||'',write,writing?'':journalLink(item));
     // Two quick taps on the picture water it, as hearts work elsewhere. The drop stays the plain way.
     box.ondblclick=e=>{if(e.target.closest('.garden-scene')&&!water.disabled)water.click()};
     // What concerns the person sits beside the name, what concerns the garden under it.
@@ -601,7 +644,7 @@ window.studioFriends=(()=>{
    async function block(){
     const id=run;await rpc('block',{code:item.code});if(surface.valid(id))box.remove()
    }
-   paint();box.append(head,picture,actions,said,talk?.panel||'');return box
+   paint();box.append(head,frame,actions,writing?.panel||'',said,talk?.panel||'');return box
   }
   return {build,clear,fill,audience,scene,card}
  })();
