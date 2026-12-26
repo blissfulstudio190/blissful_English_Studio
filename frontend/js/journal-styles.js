@@ -280,7 +280,7 @@ const studioJournalStyles=`
  :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout="dotted"]:not([data-journal-layout="plain"]){
   background-image:radial-gradient(circle,#c3cad8 1.2px,transparent 1.4px);background-size:18px 18px
  }
- [data-journal-layout="lined"] :is(.diary-rich-editor,.journal-rich-fragment),:is(.journal-shared-text,.journal-original,.diary-corrected-card)[data-journal-layout="lined"]>p{
+ [data-journal-layout="lined"] :is(.diary-rich-editor,.journal-rich-fragment),:is(.journal-shared-text,.journal-original,.diary-corrected-card)[data-journal-layout="lined"]>p,[data-journal-layout="lined"] .journal-pages-track>p{
   background-image:linear-gradient(transparent calc(100% - 1px),#dcdfeb 0)!important;background-size:100% 1lh!important;background-origin:content-box!important;background-repeat:repeat!important
  }
  /* Painted papers. The artwork stays in the border, so writing always sits on a calm page. */

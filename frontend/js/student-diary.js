@@ -150,6 +150,7 @@
   dialog.append(blessingTabs(pane,leave),header);
   return {header,actions};
  }
+ const openFavbread=()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openBoard():view('sevenBeatitudes');
  function journal(){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
   const {actions:headingActions}=journalHeading('archive',next=>next());
@@ -164,8 +165,7 @@
   modes.setAttribute('role','group');modes.setAttribute('aria-label','일기 보기 방식');
   if(items.length){tools.append(search,modes,summary);dialog.append(tools)}
   dialog.append(list,pager);
-  let page=1,mode='list';
-  const pageSizes=new ResizeObserver(rows=>{for(const {target} of rows)journalPageCut(target)});
+  let page=1,mode='gallery';
   // The comments themselves open with the shared entry.
   async function openShared(post){
    if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);
@@ -186,7 +186,7 @@
     summary.append(past);
    }
    list.classList.toggle('journal-gallery',mode==='gallery');
-   pageSizes.disconnect();list.replaceChildren();pager.replaceChildren();
+   list.replaceChildren();pager.replaceChildren();
    const terms=search.value.normalize('NFKC').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
    const filtered=items.filter(x=>{
     if(month.value&&!x.day.startsWith(month.value))return false;
@@ -198,29 +198,28 @@
    const batch=studioListPage(filtered,page,6);
    page=batch.page;
    for(const item of batch.items){
-    // The whole card opens the entry. Hearts and comments sit above that layer.
-    const row=node('article','','journal-row journal-card'),open=b('',()=>{},'journal-row-open');
-    row.onclick=event=>{if(current(e)&&!event.target.closest('.journal-row-reactions'))editor(item.day,entryKey(item))};
-    open.setAttribute('aria-label',item.day+' '+(item.topic_title||studioJournalLabels.diary)+' 열기');
-    const heading=node('span','','journal-card-heading'),meta=node('span','','journal-card-meta');
+    // The heading opens the entry for editing. The writing is read right here.
+    const row=node('article','','journal-row journal-card');
+    const heading=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-card-heading'),meta=node('span','','journal-card-meta');
     const date=node('time',item.day,'journal-entry-date');date.dateTime=item.day;
     const topic=node('span',item.topic_title||studioJournalLabels.diary,'journal-topic journal-entry-topic');topic.title=topic.textContent;
     topic.classList.toggle('journal-topic-title',!!item.topic_title&&!item.custom_title&&!item.free_topic);
     const vis=node('span',visibilityLabel(item.visibility),'journal-visibility');
-    const body=node('span','','journal-card-body'),mood=journalMoodBadge(item.design?.mood);
-    const page=journalOriginal(node,item),photo=journalPagePhoto(page);
-    journalCardPage(page);body.append(page);if(photo)body.append(photo);
+    const body=node('div','','journal-card-body'),mood=journalMoodBadge(item.design?.mood);
+    const text=journalOriginal(node,item);
+    journalCardPage(text);body.append(text);
     meta.append(date);
     if(mood)meta.append(mood);
-    meta.append(vis);heading.append(meta,topic);
-    row.append(open,heading,body);
+    meta.append(vis,journalEditMark());heading.title='일기 수정';heading.append(meta,topic);
+    row.append(heading,body,journalFullView(node,b,{title:topic.textContent,meta:item.day,render:host=>host.append(journalOriginal(node,item))}));
     if(item.post_key){
      const received=b('',()=>{if(current(e))void openShared(item.post_key)},'journal-row-reactions');
      received.setAttribute('aria-label','하트 '+(item.likes||0)+'개, 댓글 '+(item.comments||0)+'개 보기');
      received.append(journalReactionIcon(journalReactionPaths.like),node('span',String(item.likes||0)),journalReactionIcon(journalReactionPaths.comment),node('span',String(item.comments||0)));
-     row.append(received);
+     body.append(received);
     }
-    list.append(row);pageSizes.observe(page);
+    list.append(row);
+    journalReading(node,b,text,{gallery:mode==='gallery'});
    }
    studioPager(pager,batch,n=>{page=n;paint()},'journal');
   }
@@ -853,9 +852,9 @@
    row={...row,completed:true,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;
    if(scope==='private'){setStudioNotice(status,'저장되었습니다.','success');return}
    journal();
-   if(fromCommunity){view('sevenBeatitudes');return}
+   if(fromCommunity){openFavbread();return}
    const result=node('div','','journal-published'),notice=node('p',music?'음악과 함께 게시했어요.':visibilityLabel(scope)+'로 게시했어요.');
-   notice.setAttribute('role','status');result.append(notice,b('Favbread에서 보기',()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes')));
+   notice.setAttribute('role','status');result.append(notice,b('Favbread에서 보기',openFavbread));
    dialog.querySelector('.journal-heading').after(result);
    window.scrollTo(0,0);
   }),'primary diary-publish-button');

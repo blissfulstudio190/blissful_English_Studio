@@ -100,7 +100,7 @@ function passagePractice(title,roots,options={}){
  const current=()=>wrap.isConnected&&!wrap.hidden&&owner===qaIdentity()&&(owner==='teacher'||canUseVocabulary())&&(!options.isCurrent||options.isCurrent());
  function reset(){
   disposeInlineStudy(tools);tools.replaceChildren();panel=null;
-  options.group?.release(wrap);
+  options.group?.release(wrap);options.onClose?.();
  }
  function render(next,selected,previous){
   if(!next){reset();return}
@@ -110,7 +110,7 @@ function passagePractice(title,roots,options={}){
   const visible=source.map(root=>root.matches('textarea,input')?root.value:root.innerText||root.textContent).join('\n\n').trim();
   const passage=options.text?.()??visible;
   if(!passage.trim())return false;
-  if(previous)reset();
+  if(previous){reset();options.prepare?.()}
   options.group?.activate(wrap);
   if(next==='Reader'){
    openReadAloud(title,passage,tools,null,{liveSource:source,diaryReader:true,hideHeading:true,isCurrent:current,...options.reader});
@@ -188,38 +188,15 @@ function notebookPractice(title,expression,examples=[]){
 }
 // A single deliberate expansion for long text. Study tools expand the same
 // DOM source before reading it; folding closes any active embedded player.
-function expandableStudyText(root,container,{minLength=420,close=()=>{},card}={}){
- // Only the view is folded. The full text stays in the page. A shared journal folds to the
- // page size that every journal card shares, with its decorations and first photo in view.
- if(!root||(!card&&(root.textContent.trim().length<=minLength||root.querySelector('img,video,table'))))return ()=>{};
- let open=false,measured='';
+function expandableStudyText(root,container,{minLength=420,close=()=>{}}={}){
+ // Only the view is folded. The full text stays in the page.
+ if(!root||root.textContent.trim().length<=minLength||root.querySelector('img,video,table'))return ()=>{};
+ let open=false;
  const toggle=button('','study-text-expand',()=>open?fold():expand());
- const photo=card?journalPagePhoto(root):null;
- if(card)journalCardPage(root);
- if(photo)root.after(photo);
- const preview=on=>{root.classList.toggle('community-text-preview',on);if(photo)photo.hidden=!on};
- function show(){
-  preview(!open);
-  studioFoldControl(toggle,open);
- }
- function fold(){close();open=false;measured='';show();measure()}
- function expand(){if(!toggle.hidden){open=true;show()}}
- function measure(){
-  if(!card||open||!root.clientWidth)return;
-  // Measure again only when the available width or the text size changes.
-  const size=root.clientWidth+'/'+getComputedStyle(root).fontSize;
-  if(size===measured)return;
-  measured=size;preview(true);
-  toggle.hidden=!journalPageCut(root)&&!photo;
- }
+ function show(){root.classList.toggle('community-text-preview',!open);studioFoldControl(toggle,open)}
+ function fold(){close();open=false;show()}
+ function expand(){open=true;show()}
  container.append(toggle);fold();
- if(card){
-  new ResizeObserver(measure).observe(root);
-  root.addEventListener('click',event=>{
-   if(toggle.hidden||!root.classList.contains('community-text-preview')||getSelection()?.toString()||event.target.closest('a,button,input,select'))return;
-   expand();
-  });
- }
  return expand;
 }
 function startRecordingClock(status,seconds=30){const started=performance.now();const format=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');const update=()=>{const s=Math.min(seconds||Infinity,Math.floor((performance.now()-started)/1000));status.textContent='녹음 중 · '+format(s)+(seconds?' / '+format(seconds):'');if(seconds)status.style?.setProperty('--recorded',s/seconds);};update();return setInterval(update,200);}
