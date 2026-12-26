@@ -219,7 +219,7 @@ h1,h2{font-family:'Studio Georgia Latin','Gowun Dodum',sans-serif;font-weight:40
 h1{font-size:clamp(24px,5vw,36px);line-height:1.3;margin:0 0 8px;overflow-wrap:anywhere}
 time{color:#6b6571;font-size:14px}.journal-text{white-space:pre-wrap;overflow-wrap:anywhere;font:18px/1.8 Georgia,serif}
 </style></head><body><nav aria-label="Studio"><a href="/">Blissful English Studio</a>
-<a href="/?page=seven-days-beatitudes">Favbread · 공개 게시판</a></nav><main><article>
+<a href="/?page=neighbors">Greenhouses</a></nav><main><article>
 <h1>{{ title }}</h1><time datetime="{{ post.day }}">{{ post.day }}</time>
 <p class="journal-text">{{ post.content }}</p></article></main></body></html>""",
         title=title, post=post)
@@ -236,7 +236,7 @@ def register_routes(app):
     @app.get('/public/<section>')
     def seo_archive(section):
         if not seo_enabled(): abort(404)
-        if section == 'student-board': return redirect('/?page=seven-days-beatitudes', code=302)
+        if section == 'student-board': return redirect('/?page=neighbors', code=302)
         if section not in SEO_SECTIONS: abort(404)
         name=SEO_SECTIONS[section]
         descriptions={'beatitudes':'일상 영어회화 표현, 비즈니스 영어, 영화 영어, 영어 원서 추천 등 블리스풀 스튜디오의 공개 영어 학습 콘텐츠.'}
@@ -255,7 +255,7 @@ def register_routes(app):
     @app.get('/public/<section>/<ident>')
     def seo_article(section,ident):
         if not seo_enabled(): abort(404)
-        if section == 'student-board': return redirect('/?page=seven-days-beatitudes', code=302)
+        if section == 'student-board': return redirect('/?page=neighbors', code=302)
         if section not in SEO_SECTIONS: abort(404)
         rows = seo_shared_rows(section, ident)
         if not rows: abort(404)

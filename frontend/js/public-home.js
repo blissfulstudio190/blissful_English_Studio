@@ -38,7 +38,6 @@
  assign('headerStudentSignIn',()=>route('login'));
  assign('aboutNav',()=>route('about'));
  assign('dailyNav',()=>route('daily-beatitudes'));
- assign('sevenBeatitudesNav',()=>route('seven-days-beatitudes'));
  assign('reviewNav',()=>route('reviews'));
  assign('guestRecover',()=>route('trial',{lookup:'booking'}));
  for(const id of ['guestTrialOpen','homePrices','homeFaq','contactCenterOpen'])

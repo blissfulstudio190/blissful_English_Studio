@@ -806,7 +806,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual({p['name'] for p in results('Maybelle')},{'Maybelle S'})
                 self.assertEqual(results('Maybelle B'),[])
                 for query in ('book worm','BookWorm','book-worm'):
-                    self.assertEqual([(p['name'],p['code']) for p in results(query)],[('Book Worm',other['code'])])
+                    self.assertEqual([(p['name'],p['code']) for p in results(query)],[('book_worm',other['code'])])
                 self.assertEqual(self.post(b,'/api/student/nickname',dict(nickname='')).status_code,200)
             for private in ('Private Korean name','1990-01-01','01012345678','Maybelle Brown','Brown','May',other['code']):
                 self.assertEqual(results(private),[])
@@ -1670,7 +1670,7 @@ class LaunchReadiness(unittest.TestCase):
                 for ident in ids[:3]:
                     retired=client.get('/public/student-board/' + ident)
                     self.assertEqual(retired.status_code,302)
-                    self.assertEqual(retired.headers['Location'],'/?page=seven-days-beatitudes')
+                    self.assertEqual(retired.headers['Location'],'/?page=neighbors')
                 read_posts.assert_not_called()
             self.assertNotIn(ids[1], guest)
             self.assertEqual(guest[ids[0]]['comments'], [])
@@ -4045,10 +4045,10 @@ class LaunchReadiness(unittest.TestCase):
         with patch('studio_search_pages.seo_enabled', return_value=True), patch('studio_search_pages.seo_shared_rows', return_value=[]):
             retired=client.get('/public/student-board')
             self.assertEqual(retired.status_code,302)
-            self.assertEqual(retired.headers['Location'],'/?page=seven-days-beatitudes')
+            self.assertEqual(retired.headers['Location'],'/?page=neighbors')
             self.assertNotIn('/public/student-board',client.get('/sitemap.xml').get_data(as_text=True))
-            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/?page=seven-days-beatitudes','sevenBeatitudes'),
-                             ('/public/about','about'),('/?page=board','sevenBeatitudes'),('/?page=daily-beatitudes','dailyBeatitudes')):
+            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/?page=seven-days-beatitudes','neighborsPage'),
+                             ('/public/about','about'),('/?page=board','neighborsPage'),('/?page=daily-beatitudes','dailyBeatitudes')):
                 with self.subTest(url=url):
                     response=client.get(url)
                     self.assertEqual(response.status_code,200)
@@ -6355,20 +6355,25 @@ class LaunchReadiness(unittest.TestCase):
                     c.execute("INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES('nick-comment','nick-post','nick_a','x','Hello',?)",(time.time(),))
                 self.assertEqual([x['name'] for x in comment(b)],['Mina H'])
                 # Unclear, look-alike and staff-like names are refused with a field the form can focus.
-                for value in ('a','x'*21,'12345','<b>hi</b>','Мina','Teacher Kim','블리스풀 짱','ji young','Jiyoung L','Blissful',7,['Sunny']):
+                for value in ('a','x'*31,'.mina.k','minak.','mi..nak','mina-k','mina!k','12345','<b>hi</b>','Мina','Teacher Kim','블리스풀 짱','ji young','Jiyoung L','Blissful',7,['Sunny']):
                     result=save(a,value)
                     self.assertEqual((result.status_code,result.json.get('field')),(409,'nickname'),value)
                 result=save(a,'  햇살   Mina ')
                 self.assertEqual(result.status_code,200,result.json)
-                self.assertEqual(result.json['student']['nickname'],'햇살 Mina')
+                self.assertEqual(result.json['student']['nickname'],'햇살_mina')
+                # A nickname from earlier rules may stay as it is, and changing it follows the new ones.
+                with s.db() as c:c.execute("UPDATE students SET nickname='햇살 Mina' WHERE id='nick_a'")
+                self.assertEqual(save(a,'햇살 Mina').json['student']['nickname'],'햇살 Mina')
+                self.assertEqual(save(a,'Mina.Reads_2').json['student']['nickname'],'mina.reads_2')
+                self.assertEqual(save(a,'햇살 Mina').json['student']['nickname'],'햇살_mina')
                 # Another member cannot take it, however it is spaced or cased.
-                for value in ('햇살mina','햇살-MINA','mina'):self.assertEqual(save(b,value).status_code,409,value)
+                for value in ('햇살mina','햇살.MINA','mina'):self.assertEqual(save(b,value).status_code,409,value)
                 # Members see only the nickname. The teacher also sees the registered name.
                 seen=comment(b)[0]
-                self.assertEqual(seen['name'],'햇살 Mina');self.assertNotIn('real_name',seen);self.assertNotIn('본명',str(comment(b)))
-                self.assertEqual((comment(self.teacher())[0]['name'],comment(self.teacher())[0]['real_name']),('햇살 Mina','본명 nick_a'))
+                self.assertEqual(seen['name'],'햇살_mina');self.assertNotIn('real_name',seen);self.assertNotIn('본명',str(comment(b)))
+                self.assertEqual((comment(self.teacher())[0]['name'],comment(self.teacher())[0]['real_name']),('햇살_mina','본명 nick_a'))
                 roster=self.teacher().get('/api/admin/student-roster').json['students']
-                self.assertEqual({r['id']:r['nickname'] for r in roster if r['id'] in keys},{'nick_a':'햇살 Mina','nick_b':None,'nick_c':None})
+                self.assertEqual({r['id']:r['nickname'] for r in roster if r['id'] in keys},{'nick_a':'햇살_mina','nick_b':None,'nick_c':None})
                 # A member without an English name can use a nickname alone.
                 self.assertEqual(save(plain,'Bookworm').status_code,200)
                 # Clearing the nickname restores the English name.
@@ -6382,10 +6387,10 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(save(plain,value).status_code,200,value)
                 # Only the teacher can remove a nickname, and only the one they saw. Nobody can take it again.
                 remove=lambda client,value:self.post(client,'/api/admin/student-nickname/remove',dict(student_id='nick_c',nickname=value))
-                self.assertEqual(remove(b,'Lee 2026').status_code,403)
-                self.assertEqual(remove(self.teacher(),'Yoshitaka').status_code,409)
-                self.assertEqual(remove(self.teacher(),'Lee 2026').status_code,200)
-                self.assertEqual(remove(self.teacher(),'Lee 2026').status_code,409)
+                self.assertEqual(remove(b,'lee_2026').status_code,403)
+                self.assertEqual(remove(self.teacher(),'yoshitaka').status_code,409)
+                self.assertEqual(remove(self.teacher(),'lee_2026').status_code,200)
+                self.assertEqual(remove(self.teacher(),'lee_2026').status_code,409)
                 for client in (plain,b):
                     refused=save(client,'lee2026');self.assertEqual(refused.status_code,409);self.assertIn('사용할 수 없게 한',refused.json['error'])
                 self.assertEqual(save(plain,'Bookworm').status_code,200)
