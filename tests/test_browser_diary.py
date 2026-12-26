@@ -5113,6 +5113,8 @@ class BrowserDiary(unittest.TestCase):
                         check_music_position(row)
                         folded=cards.locator('.journal-pages')
                         leaf=lambda:12*cards.locator('.journal-pages-track').evaluate('e=>parseFloat(getComputedStyle(e).lineHeight)')
+                        # Folding follows the first layout, a frame after the entry arrives.
+                        expect(cards.locator('.journal-folded')).to_have_count(1)
                         self.assertAlmostEqual(folded.bounding_box()['height'],leaf(),delta=2)
                         # A long title wraps instead of being cut off.
                         self.assertTrue(cards.locator('.diary-feed-caption h3').evaluate('''e=>{
@@ -5134,10 +5136,13 @@ class BrowserDiary(unittest.TestCase):
                         modes.get_by_role('button',name='갤러리',exact=True).click()
                         expect(toggle).to_be_hidden()
                         expect(cards.locator('.journal-pager')).to_be_visible()
+                        expect(cards.locator('.journal-paged')).to_have_count(1)
                         self.assertAlmostEqual(folded.bounding_box()['height'],leaf(),delta=16)
                         cards.get_by_role('button',name='다음 장',exact=True).click()
                         page.wait_for_function("()=>{const v=document.querySelector('#sevenBeatitudesFeed .journal-pages');return Math.abs(v.scrollLeft-v.querySelectorAll('.journal-page-mark')[1].offsetLeft)<=1}")
                         modes.get_by_role('button',name='목록',exact=True).click()
+                        # Folding follows the first layout, a frame after the entry arrives.
+                        expect(cards.locator('.journal-folded')).to_have_count(1)
                         self.assertAlmostEqual(folded.bounding_box()['height'],leaf(),delta=2)
                         page.evaluate("()=>{qaWho='student:alice';studioSevenBeatitudes.openPost('mine')}")
                         expect(modes).to_be_hidden()
@@ -9242,10 +9247,17 @@ class BrowserDiary(unittest.TestCase):
             dashboard=a.locator('#learningGarden')
             first_message=water_and_dismiss(dashboard.get_by_role('button',name='물주기',exact=True),'#gardenArt .garden-watercolor')
             expect(dashboard.get_by_role('button',name='물주기 완료',exact=True)).to_be_disabled()
-            follows(a);tab(a,'Following');field.fill('')  # A finished search does not stay above the list.
-            # Old links to the community board reach the shared journals.
+            # Links to the community board open the shared journals; the member's own page is one step away.
             a.evaluate("view('sevenBeatitudes')")
             expect(a.locator('#sevenBeatitudes')).to_be_visible(timeout=7000)
+            a.evaluate("view('favbreadPage')")
+            expect(a.locator('#favbreadPage')).to_be_visible(timeout=7000)
+            # The page repeats the last search as it opens. Clearing the name then brings the whole list back.
+            expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(1)
+            a.wait_for_load_state('networkidle')
+            expect(field).to_be_editable()
+            field.fill('')
+            expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(0)
             follows(a);tab(a,'Following')
             # Reading the unread message clears it from the list and the menu.
             expect(a.locator('#favbreadNav .neighbor-count')).to_have_text('1')
