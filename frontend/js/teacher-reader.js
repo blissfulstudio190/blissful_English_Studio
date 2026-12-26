@@ -378,7 +378,7 @@
   root.classList.toggle('reader-library-tools-up',up);
   if(up===documentActions.contains(search))return;
   const focused=document.activeElement,filter=$r('readerFilterMenu');
-  (up?$r('readerAddMenu'):library.querySelector('.reader-folder-edit')).before(search,filter);
+  if(up)$r('readerAddMenu').before(search,filter);else library.querySelector('.reader-folder-back').after(search,filter);
   if(search.contains(focused)||filter.contains(focused))focused.focus({preventScroll:true});
  }
  function syncReaderHeader(mode=studyLayoutMode(root)){
@@ -1064,16 +1064,21 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function folderNames(){
   return [...new Set([...libraryFolders,...libraryRows.map(r=>r.folder)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
  }
- const folderShelf=folderBar.querySelector('.reader-folder-shelf'),folderBack=folderBar.querySelector('.reader-folder-back'),folderEdit=folderBar.querySelector('.reader-folder-edit');
+ const folderShelf=folderBar.querySelector('.reader-folder-shelf'),folderBack=folderBar.querySelector('.reader-folder-back');
  $r('readerFolderNew').onclick=()=>{closeAddMenu(true);folderEditor('create')};
- studioMoreControl(folderEdit.querySelector('summary'),'폴더 관리');
- const closeFolderMenu=bindStudioDropdown(folderEdit,folderEdit.querySelector('.reader-add-actions')),[folderRename,folderDelete]=folderEdit.querySelectorAll('button');
- folderRename.onclick=()=>{closeFolderMenu(true);folderEditor('rename')};
- folderDelete.onclick=async()=>{
-  const folder=activeFolder;closeFolderMenu(true);
-  if(!confirm('“'+folder+'” 폴더를 삭제할까요? 문서는 문서함에 그대로 남아요.'))return;
-  if(await libraryAction('delete_folder',{},{folder}))studioToast('“'+folder+'” 폴더를 삭제했어요.');
- };
+ // Every folder carries its own menu, so it can be renamed or deleted without opening it.
+ function folderMenu(name){
+  const menu=make('details','reader-dropdown reader-folder-menu'),actions=make('div','reader-add-actions');
+  menu.append(studioMoreControl(make('summary'),name+' 폴더 관리','폴더 관리'),actions);
+  const close=bindStudioDropdown(menu,actions),rename=button('이름 변경','secondary',()=>{close(true);folderEditor('rename',[],name)});
+  rename.insertAdjacentHTML('afterbegin','<svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="m5 15 12-12 4 4-12 12-5 1zM14 6l4 4"/></svg>');
+  actions.append(rename,button('폴더 삭제','danger',async()=>{
+   close(true);
+   if(!confirm('“'+name+'” 폴더를 삭제할까요? 문서는 문서함에 그대로 남아요.'))return;
+   if(await libraryAction('delete_folder',{},{folder:name}))studioToast('“'+name+'” 폴더를 삭제했어요.');
+  }));
+  return menu;
+ }
  folderBack.onclick=()=>{activeFolder='';paintLibrary();$r('readerLibrarySearch').focus({preventScroll:true})};
  // Moving keeps tags. Several documents move together or not at all.
  const documentDragType='application/x-studio-document';
@@ -1180,7 +1185,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function paintFolders(){
   const names=folderNames();
   if(!names.includes(activeFolder))activeFolder='';
-  folderBack.hidden=folderEdit.hidden=!activeFolder;
+  folderBack.hidden=!activeFolder;
   const folders=names.map(name=>{
    const el=button('','reader-folder',()=>{
     activeFolder=name;paintLibrary();
@@ -1200,13 +1205,14 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    caption.append(make('span','reader-folder-label',name),make('span','reader-folder-count',String(docs.length)));
    el.append(cover,caption);el.setAttribute('aria-label',name+', 문서 '+docs.length+'개');
    acceptDocument(el,name);
-   return el;
+   const item=make('div','reader-folder-item');item.append(el,folderMenu(name));
+   return item;
   });
   folderShelf.replaceChildren(...folders);
  }
- function folderEditor(mode,docs=[]){
+ function folderEditor(mode,docs=[],currentFolder=activeFolder){
   if(!visible()||busy||libraryBusy||folderDialog.open)return;
-  const identity=qaIdentity(),currentFolder=activeFolder,moving=mode==='move',renaming=mode==='rename',doc=docs[0],many=docs.length>1;
+  const identity=qaIdentity(),moving=mode==='move',renaming=mode==='rename',doc=docs[0],many=docs.length>1;
   const current=()=>folderDialog.open&&visible()&&identity===qaIdentity();
   function pending(on){for(const el of folderForm.elements)el.disabled=on}
   function error(message){folderError.textContent=message;folderError.hidden=false}
@@ -1241,7 +1247,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
     }else if(renaming)await api('reader/library',{action:'rename_folder',folder:currentFolder,name:value});
     else await api('reader/library',{action:'create_folder',folder:value});
     if(!current())return;
-    if(!moving)activeFolder=value;
+    if(!moving&&(!renaming||currentFolder===activeFolder))activeFolder=value;
     if(moving)clearPicked();
     folderDialog.close();await refreshLibrary();
     const moved=moving?docs.filter(d=>(d.folder||'')!==target):[];
@@ -1284,7 +1290,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    else downloadStudioBlob(fileFromSaved(result),result.filename);
   }catch(e){if(identity===qaIdentity()&&visible()){if(library.open)libraryStatus.textContent=e.message;else report(e.message)}}
  }
- function closeLibraryMenu(){const menu=library.querySelector(':is(.reader-library-menu,.reader-folder-edit)[open]');if(menu)menu.open=false}
+ function closeLibraryMenu(){const menu=library.querySelector(':is(.reader-library-menu,.reader-folder-menu)[open]');if(menu)menu.open=false}
  function documentManagement(r){
   const menu=make('details','reader-library-menu'),summary=studioMoreControl(make('summary'),r.name+' 관리','문서 관리'),actions=make('div','reader-library-menu-actions');
   menu.append(summary,actions);
