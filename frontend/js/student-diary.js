@@ -52,7 +52,7 @@
   return row;
  }
  const b=(text,fn,cls='secondary')=>button(text,cls,fn);
- function stop(){rememberCursor();rememberCursor=()=>{};window.CSS?.highlights?.delete('journal-correction');practiceHeaderObserver?.disconnect();practiceHeaderObserver=null;dialog.onkeydown=null;dialog.classList.remove('writing-focus','practice-focus');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const player of dialog.querySelectorAll('.journal-apple-attachment'))player.dispatchEvent(new Event('journal-stop'));for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
+ function stop(){rememberCursor();rememberCursor=()=>{};window.CSS?.highlights?.delete('journal-correction');window.CSS?.highlights?.delete('journal-current-fix');practiceHeaderObserver?.disconnect();practiceHeaderObserver=null;dialog.onkeydown=null;dialog.classList.remove('writing-focus','practice-focus');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const player of dialog.querySelectorAll('.journal-apple-attachment'))player.dispatchEvent(new Event('journal-stop'));for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
  function clear(){epoch++;stop();dialog.replaceChildren();items=[];aiAvailable=false;dirty=false}
  function activePage(){return currentStudioView==='studentJournalPage'&&!dialog.classList.contains('hidden')}
  function current(e){return e===epoch&&activePage()&&eligible()&&identity===qaIdentity()}
@@ -444,9 +444,32 @@
   const points=studioLearningPoint('Learning Points','h3');points.classList.add('journal-learning-points');
   const fixes=node('div','','journal-fixes'),fixStatus=node('span','','journal-fix-status');
   fixStatus.setAttribute('role','status');
-  let fixRows=[],fixBase=null;
+  let fixRows=[],fixBase=null,currentFix=null;
   const fixState=text=>journalCorrectionStates(fixRows.map(fix=>fix.item),text,correctionText());
   const openFix=(fix,state)=>!state.accepted&&!compared?.kept.has(fix.item.key);
+  // Show where a correction sits in Before, which stays on screen beside the list.
+  function showFix(fix){
+   currentFix=fix;
+   const line=beforePane.line,state=fix&&version==='compare'&&!editingBefore?fixState(line.textContent)[fixRows.indexOf(fix)]:null;
+   if(cssHighlights)cssHighlights.delete('journal-current-fix');
+   if(!state)return;
+   const map=journalTextMap([line]),{start,end}=state.start>=0?state:state.edit;
+   const missing=state.start<0&&!state.accepted||start===end;
+   // A missing word has no text of its own. Point at the word before it, or the first word.
+   const before=map.text.slice(0,start).match(/\S+\s*$/),next=map.text.slice(start).match(/^\s*\S+/);
+   const spot=!missing?{start,end}:before?{start:start-before[0].length,end:start-before[0].length+before[0].trimEnd().length}:next?{start,end:start+next[0].length}:null;
+   const range=spot&&journalMapRange(map,spot);
+   if(!range)return;
+   if(cssHighlights)cssHighlights.set('journal-current-fix',new Highlight(range));
+   const word=range.getBoundingClientRect(),box=line.getBoundingClientRect();
+   // Only the text inside Before moves, never the page.
+   if(word.top<box.top||word.bottom>box.bottom)line.scrollTop+=(word.top+word.bottom-box.top-box.bottom)/2;
+  }
+  // Touch has no hover, so Before follows the correction in the middle of the screen.
+  const fixWatcher=typeof IntersectionObserver==='function'&&!matchMedia('(hover:hover)').matches?new IntersectionObserver(entries=>{
+   const seen=entries.findLast(entry=>entry.isIntersecting),fix=seen&&fixRows.find(item=>item.root===seen.target);
+   if(fix)showFix(fix);
+  },{rootMargin:'-60% 0px -39% 0px'}):null;
   // Edit the editor's own text, one correction at a time.
   function acceptFixes(chosen){
    let text=picture.textMap().text;
@@ -494,6 +517,8 @@
     }else if(note)root.classList.add('journal-fix-continued');
     lastNote=note||null;
     buttons.append(result,fix.undo,fix.keep,fix.apply);root.append(buttons);
+    root.onpointerenter=()=>{if(currentFix!==fix)showFix(fix)};
+    root.addEventListener('focusin',root.onpointerenter);
     return fix;
    });
    // Advice that matches no single change still belongs in the same list.
@@ -507,6 +532,7 @@
    });
    for(const issue of review.explained)issue.saveHost||=fixRows.find(fix=>fix.note===issue&&fix.saveHost).saveHost;
    const general=!review.explained.length&&review.feedback.trim()?[studioFeedbackNote(review.feedback,'journal-fix-reason',{learning:true})]:[];
+   currentFix=null;fixWatcher?.disconnect();for(const fix of fixRows)fixWatcher?.observe(fix.root);
    fixes.replaceChildren(...general,...fixRows.map(fix=>fix.root),...advice);
    points.hidden=!fixes.childElementCount;
   }
@@ -520,7 +546,7 @@
    if(on)picture.readingRoots.find(root=>!root.hidden).focus({preventScroll:true});
   }
   function paintComparison(){
-   beforePane.line.hidden=editingBefore;
+   beforePane.line.hidden=editingBefore;comparison.classList.toggle('journal-before-editing',editingBefore);
    studyIcon(editBefore,editingBefore?'check':'edit',editingBefore?'원문 수정 완료':'원문 수정');
    editBefore.setAttribute('aria-pressed',String(editingBefore));
    if(version!=='compare')return;
@@ -549,6 +575,7 @@
     });
     fixStatus.textContent=!fixRows.length?'고칠 부분이 없어요':left?left+'개 남음':'모두 확인했어요';
     applyRow.dataset.left=left;
+    showFix(currentFix);
    }
    applyCorrection.hidden=!revert&&!Number(applyRow.dataset.left);
   }

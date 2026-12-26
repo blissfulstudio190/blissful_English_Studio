@@ -8131,6 +8131,64 @@ class BrowserDiary(unittest.TestCase):
                         client.post('/api/student/diary',json=dict(action='save',day=day,entry_id=stored()['entry_id'],original=original,rich=[rich,'']),headers=headers)
                         self.assertEqual(stored()['corrected'],corrected)
 
+    def test_the_original_stays_visible_beside_many_corrections(self):
+        """A long list of corrections used to push Before off the screen."""
+        import time
+        wrong='She have a old book about history of the city number %d.'
+        right='She has an old book about the history of the city number %d.'
+        original='\n'.join(wrong%i for i in range(1,13));corrected='\n'.join(right%i for i in range(1,13))
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('many','Writer','many@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='many',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            day=client.get('/api/student/diary').json['today']
+            headers={'X-Booking-Request':'1'}
+            visible='''()=>{
+                const pane=document.querySelector('.journal-compare-original'),line=pane.querySelector('.journal-diff');
+                const box=pane.getBoundingClientRect(),text=line.getBoundingClientRect(),top=document.querySelector('body>header').getBoundingClientRect().bottom;
+                const mark=[...CSS.highlights.get('journal-current-fix')||[]][0]?.getBoundingClientRect();
+                return box.top>=Math.max(0,top)-1&&box.bottom<=innerHeight+1&&text.height>=80
+                    &&!!mark&&mark.top>=text.top-1&&mark.bottom<=text.bottom+1&&document.documentElement.scrollWidth<=innerWidth+1;
+            }'''
+            with pw.chromium.launch(headless=True) as browser:
+                for width,height,touch in ((390,844,True),(844,390,True),(820,1180,False),(1366,900,False)):
+                    with self.subTest(width=width):
+                        entry=client.get('/api/student/diary').json['items']
+                        body=dict(action='save',day=day,original=original)
+                        if entry:body['entry_id']=entry[0]['entry_id']
+                        self.assertEqual(client.post('/api/student/diary',json=body,headers=headers).status_code,200)
+                        with studio.db() as c:
+                            c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=?',(corrected,'','many'))
+                        context=browser.new_context(viewport=dict(width=width,height=height),service_workers='block',has_touch=touch,is_mobile=touch)
+                        context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                        page=context.new_page()
+                        page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                        errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+                        page.goto(origin,wait_until='domcontentloaded')
+                        page.wait_for_function("!!window.studentJournal && qaIdentity()==='student:many'")
+                        page.evaluate("view('studentJournalPage')")
+                        page.get_by_role('button',name='달라진 부분',exact=True).click()
+                        rows=page.locator('.journal-fix');count=rows.count()
+                        self.assertGreater(count,30)
+                        for index in (count//2,count-4):
+                            row=rows.nth(index)
+                            row.evaluate("(e,y)=>scrollBy({top:e.getBoundingClientRect().top+e.offsetHeight/2-innerHeight*y,behavior:'instant'})",.605)
+                            if not touch:row.hover()
+                            page.wait_for_function(visible)
+                            apply=row.locator('.journal-fix-apply')
+                            apply.click()
+                            expect(row.locator('.journal-fix-result')).to_have_text('적용했어요')
+                            self.assertTrue(page.evaluate(visible),(width,index))
+                        # Typing in Before needs the whole pane, so it is no longer pinned.
+                        page.get_by_role('button',name='원문 수정',exact=True).click()
+                        expect(page.locator('.journal-compare-original')).to_have_css('position','relative')
+                        self.assertEqual(errors,[])
+                        context.close()
+
     @contextmanager
     def garden_member(self,points=3,level=None,**context):
         """Open My Learning as a synthetic member with this many garden points."""
