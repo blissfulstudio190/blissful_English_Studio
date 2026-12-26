@@ -8473,7 +8473,7 @@ class BrowserDiary(unittest.TestCase):
                 .filter(([,css])=>!css.fontFamily.startsWith('"Studio Georgia Latin", "Gowun Dodum"')||css.fontWeight!=='400').map(([text])=>text)''')
             self.assertEqual(plain,[])
             page.set_viewport_size(dict(width=320,height=844))
-            self.assertTrue(page.locator('#myLessonTabs [data-compact-label]').first.evaluate("e=>getComputedStyle(e,'::after').fontFamily.startsWith('\"Studio Georgia Latin\"')"))
+            self.assertTrue(page.locator('#vocabTab span').evaluate("e=>getComputedStyle(e).fontFamily.startsWith('\"Studio Georgia Latin\"')"))
             # Booking stands at the right edge, centered beside the title and its message.
             for width in (320,390,700,1366):
                 page.set_viewport_size(dict(width=width,height=844))

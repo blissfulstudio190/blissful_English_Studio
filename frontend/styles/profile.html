@@ -72,11 +72,6 @@
  #profile #profilePhotoEdit{width:44px;height:44px}
  #profile #profilePhotoEditor::before{left:15px}
  #profile #profileDisplayName{display:none}
- #profileMainMenu{grid-template-columns:auto auto auto max-content}
- #profile #profileMainMenu button{gap:3px;padding:2px 4px;min-width:var(--studio-ui-control)}
- #profile #profileMainMenu button svg{width:18px;height:18px}
- #profile #profileMainMenu [data-profile-pane=history] svg{width:20px;height:20px}
-
 }
 @media screen and (max-width:420px){
  #profile #profilePhotoEditor{width:100%}
@@ -87,15 +82,6 @@
  #profile #profilePhotoEditor button{padding-inline:8px}
  #profile #avatarSave{min-width:64px}
 }
-@media screen and (max-width:395px){
- #profile #profileMainMenu>button{gap:2px;padding-inline:2px}
-}
-@media screen and (max-width:369px){
- #profileMainMenu{grid-template-columns:auto auto auto 44px}
- #profile #profileMainMenu>button{flex-direction:column;gap:1px}
- #profile #profileMainMenu #profileMenuToggle{flex-direction:column-reverse}
-}
-@media screen and (max-width:310px){#profileMainMenu{grid-template-columns:1fr 1fr}}
 
 @media screen {
  #profile :is(#bookingHistorySection,#upcomingCard,#passHistoryCard,#profileCertificates,#notificationCard),#profile .studio-settings-section {

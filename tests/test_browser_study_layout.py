@@ -360,8 +360,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     page.locator('.bundle-duration-choice[data-duration="50"]').click()
                                 elif view_id=='myLessons':
                                     selector='#myLessonTabs button:visible'
-                                    boxes=same_row(selector,4 if width<=740 or height<=490 and width<=960 else 6)
-                                    self.assertTrue(all(b['h']<=48 for b in boxes),boxes)
+                                    if width<=740:
+                                        boxes=measure(selector)
+                                        self.assertEqual(len(boxes),6,boxes)
+                                        self.assertTrue(all(b['fits'] and b['h']>=43.9 for b in boxes),boxes)
+                                        self.assertEqual([round(b['y']) for b in boxes],
+                                                         [round(boxes[0]['y'])]*3+[round(boxes[3]['y'])]*3)
+                                    else:
+                                        boxes=same_row(selector,6)
+                                    self.assertTrue(all(b['h']<=(64 if width<=740 else 48) for b in boxes),boxes)
                                     expect(page.locator('#todayBlessingOpen')).to_have_accessible_name('My Journal')
                                     expect(page.locator('#vocabTab')).to_have_accessible_name('My Notebook')
                                 elif view_id in ('extras','teacherMessagesPage'):
@@ -3586,7 +3593,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_profile_navigation_photo_alignment_and_compact_mobile_dropdown(self):
+    def test_profile_navigation_photo_alignment_and_open_phone_rows(self):
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
@@ -3612,88 +3619,41 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     $('#profileDisplayName').textContent='Alex';
                 """ + navigation + photos + "selectProfilePane('history',false);")
                 menu=page.locator('#profileMainMenu')
-                toggle=menu.locator('#profileMenuToggle')
-                popup=menu.locator('#profileMoreMenu')
                 sage='rgb(228, 237, 227)'
                 accent='rgb(82, 108, 90)'
                 expect(page.locator('#profilePhotoEdit > svg')).to_have_css('background-color',accent)
                 buttons=menu.locator('button:visible')
-                primary=['history','certificates','reservations']
-                more=['messages','personal']
-                for width,height,mobile in ((1920,900,False),(820,900,False),(740,900,True),
-                                            (390,844,True),(320,640,True),(844,390,True),(1280,900,False)):
+                order=['history','certificates','reservations','messages','personal']
+                for width,height in ((1920,900),(820,900),(740,900),(390,844),(320,640),(844,390),(1280,900)):
                     with self.subTest(width=width,height=height):
                         page.set_viewport_size({'width':width,'height':height})
-                        expect(buttons).to_have_count(4 if mobile else 5)
-                        panes=menu.locator('button[data-profile-pane]:visible')
-                        self.assertEqual(panes.evaluate_all('es=>es.map(e=>e.dataset.profilePane)'),primary if mobile else primary+more)
-                        self.assertEqual(buttons.all_inner_texts(),['구매내역','수강내역','예약']+(['메뉴'] if mobile else ['메시지','설정']))
+                        # Messages and Settings stay visible on phones instead of behind a menu.
+                        expect(buttons).to_have_count(5)
+                        self.assertEqual(buttons.evaluate_all('es=>es.map(e=>e.dataset.profilePane)'),order)
+                        self.assertEqual(buttons.all_inner_texts(),['구매내역','수강내역','예약','메시지','설정'])
                         photo=page.locator('#profileAvatar').bounding_box()
-                        edge=photo['x']+photo['width']
-                        for index,button in enumerate(buttons.all()):
-                            box=button.bounding_box()
-                            self.assertAlmostEqual(box['y']+box['height']/2,photo['y']+photo['height']/2,delta=2)
-                            self.assertGreaterEqual(box['height'],44)
-                            self.assertGreaterEqual(box['x'],edge-1)
-                            if index:
-                                self.assertAlmostEqual(box['x']-edge,4,delta=1)
-                            edge=box['x']+box['width']
-                            self.assertTrue(button.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                        self.assertLessEqual(edge,width)
-                        if not mobile:
-                            expect(toggle).to_be_hidden()
-                            continue
-                        expect(toggle).to_have_attribute('aria-expanded','false')
-                        before=page.locator('#passHistoryCard').bounding_box()
-                        toggle.click()
-                        expect(toggle).to_have_attribute('aria-expanded','true')
-                        expect(popup).to_be_visible()
-                        expect(popup).to_have_css('background-color','rgb(255, 255, 255)')
-                        self.assertEqual(page.locator('#passHistoryCard').bounding_box(),before)
-                        box=toggle.bounding_box()
-                        flyout=popup.bounding_box()
-                        self.assertAlmostEqual(flyout['x']+flyout['width'],box['x']+box['width'],delta=1)
-                        self.assertGreaterEqual(flyout['y'],box['y']+box['height']-1)
-                        self.assertLessEqual(flyout['y']-box['y']-box['height'],4)
-                        self.assertGreaterEqual(flyout['x'],0)
-                        self.assertLessEqual(flyout['y']+flyout['height'],height)
-                        actions=popup.locator('button:visible')
-                        self.assertEqual(actions.evaluate_all('es=>es.map(e=>e.dataset.profilePane)'),more)
-                        self.assertEqual(actions.all_inner_texts(),['메시지','설정'])
-                        rows=[b.bounding_box() for b in actions.all()]
-                        self.assertTrue(all(row['height']>=44 for row in rows))
-                        self.assertAlmostEqual(rows[1]['y'],rows[0]['y']+rows[0]['height'],delta=1)
-                        self.assertLessEqual(flyout['height']-sum(row['height'] for row in rows),2)
-                        self.assertTrue(actions.evaluate_all('''buttons=>buttons.every(button=>{
-                            const style=getComputedStyle(button);
-                            return parseFloat(style.paddingLeft)<=8&&parseFloat(style.paddingRight)<=8;
-                        })'''))
-                        toggle.press('ArrowDown')
-                        expect(actions.first).to_be_focused()
-                        expect(actions.first).to_have_css('outline-color',accent)
-                        expect(toggle).to_have_css('background-color',sage)
-                        page.keyboard.press('Escape')
-                        expect(toggle).to_be_focused()
-                        expect(popup).to_be_hidden()
-                        toggle.click()
-                        page.locator('#profile h1').click()
-                        expect(popup).to_be_hidden()
-                        # A collapsed overflow menu still represents the selected pane.
-                        toggle.click()
-                        actions.first.click()
-                        expect(popup).to_be_hidden()
-                        expect(toggle).to_have_css('background-color',sage)
-                        toggle.click()
-                        expect(actions.first).to_have_css('background-color',sage)
-                        page.keyboard.press('Escape')
-                        expect(toggle).to_have_css('outline-offset','2px')
-                        page.evaluate("selectProfilePane('history',false)")
+                        nav=menu.bounding_box()
+                        self.assertAlmostEqual(nav['y']+nav['height']/2,photo['y']+photo['height']/2,delta=2)
+                        boxes=[b.bounding_box() for b in buttons.all()]
+                        rows=[boxes[:3],boxes[3:]] if width<=740 else [boxes]
+                        for row in rows:
+                            self.assertGreaterEqual(row[0]['x'],photo['x']+photo['width']-1)
+                            self.assertAlmostEqual(row[-1]['x']+row[-1]['width'],nav['x']+nav['width'],delta=1)
+                            for box in row:
+                                self.assertAlmostEqual(box['y'],row[0]['y'],delta=1)
+                                self.assertAlmostEqual(box['width'],row[0]['width'],delta=1)
+                                self.assertGreaterEqual(box['height'],44)
+                            for left,right in zip(row,row[1:]):
+                                self.assertAlmostEqual(right['x']-left['x']-left['width'],4,delta=1)
+                        self.assertTrue(buttons.evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)'))
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
-                popup.locator('button').first.focus()
-                page.set_viewport_size({'width':390,'height':844})
-                expect(toggle).to_be_focused()
-                page.set_viewport_size({'width':1280,'height':900})
-                expect(popup.locator('button').first).to_be_focused()
+                        messages=menu.locator('[data-profile-pane=messages]')
+                        messages.focus()
+                        expect(messages).to_have_css('outline-color',accent)
+                        messages.click()
+                        expect(messages).to_have_attribute('aria-pressed','true')
+                        expect(messages).to_have_css('background-color',sage)
+                        page.evaluate("selectProfilePane('history',false)")
                 for width,height in ((320,640),(844,390)):
                     page.set_viewport_size({'width':width,'height':height})
                     page.evaluate('''() => {
@@ -4858,7 +4818,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("document.getElementById('student').dataset.bookingPane='new'")
                 self.assertEqual(page.locator('#student .date-time-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 show('myLessons')
-                tiles=page.locator('#myLessonTabs button:not(#learningMenuToggle):visible')
+                tiles=page.locator('#myLessonTabs button:visible')
                 self.assertEqual(tiles.count(),6)
                 expect(page.locator('#myLessonTabs > button[aria-selected="true"]')).to_have_css('box-shadow', 'none')
                 tile_geometry=tiles.evaluate_all("""es=>es.map(e=>({id:e.id,direction:getComputedStyle(e).flexDirection,
@@ -4971,9 +4931,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(page.locator('#student .booking-tab-menu .studio-adaptive-trigger')).to_have_count(0)
                         self.assertEqual(page.locator('#student .booking-tab-menu button[data-booking-pane]:visible').count(),2)
                 show('profile')
-                page.locator('#profileMenuToggle').click()
-                page.locator('#profileMoreMenu [data-profile-pane=messages]').click()
-                expect(page.locator('#profileMoreMenu')).to_be_hidden()
+                page.locator('#profileMainMenu [data-profile-pane=messages]').click()
                 expect(page.locator('#profile')).to_have_attribute('data-active-pane','messages')
                 page.evaluate("document.getElementById('profileDirectPanel').hidden=false; document.getElementById('profileDirectForm').hidden=false")
                 for width in (390,1920):
@@ -5184,11 +5142,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 browser.close()
 
     def test_learning_navigation_matches_profile_spacing(self):
+        def rows_of(nav):
+            tops=nav.locator('button:visible').evaluate_all('es=>es.map(e=>Math.round(e.getBoundingClientRect().top))')
+            return [tops.count(top) for top in sorted(set(tops))]
         shell = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         pages = ''.join((ROOT / 'frontend/pages' / file).read_text() for file in
                         ('student-profile.html', 'student-learning.html'))
+        pages = pages.replace('<!-- STUDIO_INCLUDE:frontend/shared/calendar-icon.html -->',
+                              (ROOT / 'frontend/shared/calendar-icon.html').read_text())
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
@@ -5208,7 +5171,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     journal.id = 'todayBlessingOpen';
                     journal.querySelector('span').textContent = 'My Journal';
                     $('#journeyTab').after(journal);
-                    for (const el of document.querySelectorAll('#myLessonTabs button:not(#learningMenuToggle)')) {
+                    for (const el of document.querySelectorAll('#myLessonTabs button')) {
                         el.hidden = false;
                         el.classList.remove('hidden');
                         el.setAttribute('aria-selected', String(el.id === 'lessonNotesOpen'));
@@ -5219,40 +5182,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     $('#studentMaterialsList').textContent = 'Listening practice';
                 }""")
                 page.add_script_tag(content=UI_CONTROLS+(ROOT / 'frontend/js/workspace-ui.js').read_text())
-                source=(ROOT/'frontend/js/account-navigation.js').read_text()
-                page.add_script_tag(content=source[source.index('function bindStudentMenu('):source.index('const closeProfileMenu=')]+
-                    "bindStudentMenu(document.getElementById('learningMenuToggle'));")
                 for width, height in ((1366, 820), (320, 700), (390, 844), (844, 390), (768, 1024)):
                     page.set_viewport_size({'width': width, 'height': height})
-                    compact=width<=740 or (width<=960 and height<=490)
+                    phone=width<=740
                     tabs=page.locator('#myLessonTabs')
-                    self.assertEqual(tabs.locator('button:visible').count(),4 if compact else 6)
-                    self.assertEqual(len(set(tabs.locator('button:visible').evaluate_all('es=>es.map(b=>b.offsetTop)'))),1)
-                    if compact:
-                        menu=tabs.locator('#learningMenuToggle')
-                        expect(menu).to_have_css('background-color','rgb(228, 237, 227)')
-                        menu.press('ArrowDown')
-                        expect(tabs.locator('#lessonNotesOpen')).to_be_focused()
-                        expect(tabs.locator('#learningMoreMenu button:visible')).to_have_count(3)
-                        page.keyboard.press('ArrowDown')
-                        expect(tabs.locator('#studentReaderOpen')).to_be_focused()
-                        page.keyboard.press('Escape')
-                        expect(menu).to_be_focused()
-                        expect(tabs.locator('#learningMoreMenu')).to_be_hidden()
-                        menu.click()
-                        page.keyboard.press('Tab')
-                        expect(tabs.locator('#lessonNotesOpen')).to_be_focused()
-                        page.keyboard.press('Tab')
-                        expect(tabs.locator('#studentReaderOpen')).to_be_focused()
-                        page.keyboard.press('Tab')
-                        expect(tabs.locator('#speakingSimulationTab')).to_be_focused()
-                        page.keyboard.press('Enter')
-                        expect(menu).to_have_attribute('aria-expanded','false')
+                    # Every destination, Reader included, is visible without opening a menu.
+                    expect(tabs.locator('button:visible')).to_have_count(6)
+                    self.assertEqual(rows_of(tabs),[3,3] if phone else [6])
+                    self.assertEqual(rows_of(page.locator('#profileMainMenu')),[3,2] if phone else [5])
                     for nav in ('#profileMainMenu', '#myLessonTabs'):
                         selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
                         expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
-                        edge=menu if nav=='#myLessonTabs' and compact else selected
-                        expect(edge).to_have_css('border-top-color', 'rgb(105, 131, 109)')
+                        expect(selected).to_have_css('border-top-color', 'rgb(105, 131, 109)')
                         expect(selected).to_have_css('color', 'rgb(48, 79, 59)')
                         expect(selected).to_have_css('font-weight', '400')
                         expect(selected.locator('span')).to_have_css('font-family', re.compile('Studio Georgia Latin.*Gowun Dodum'))
@@ -5301,6 +5242,30 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     document.querySelector('#lessonNotesTabPanel').classList.remove('hidden');
                 }""")
                 self.assertTrue(page.locator('#myLessons').evaluate('e => e.scrollWidth <= e.clientWidth + 1'))
+                # Enlarged words stay whole; buttons move to another row instead.
+                for nav in ('#myLessonTabs','#profileMainMenu'):
+                    self.assertEqual(page.locator(nav+' button:visible').evaluate_all('''es=>es.filter(e=>{
+                        const text=e.querySelector('span').firstChild,range=document.createRange();
+                        return [...text.data.matchAll(/\\S+/g)].some(word=>{
+                            range.setStart(text,word.index);range.setEnd(text,word.index+word[0].length);
+                            return new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size>1;
+                        })||e.scrollWidth>e.clientWidth+1}).map(e=>e.textContent)'''),[],nav)
+                page.evaluate("document.documentElement.style.fontSize=''")
+                # A student without one destination gets a filled last row, not a hole.
+                page.locator('#speakingSimulationTab').evaluate('e=>{e.hidden=true}')
+                self.assertEqual(rows_of(page.locator('#myLessonTabs')),[3,2])
+                self.assertTrue(page.locator('#myLessonTabs').evaluate('''e=>{
+                    const last=[...e.querySelectorAll('button')].filter(b=>b.getClientRects().length).at(-1);
+                    return Math.abs(last.getBoundingClientRect().right-e.getBoundingClientRect().right)<1}'''))
+                # Distinct icon colors identify destinations, with readable artwork on each tint.
+                for nav,count in (('#myLessonTabs',6),('#profileMainMenu',5)):
+                    icons=page.locator(nav+' button svg').evaluate_all('''es=>{
+                        const light=c=>{const v=c.match(/\\d+/g).slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
+                            return .2126*v[0]+.7152*v[1]+.0722*v[2]};
+                        return es.map(e=>{const s=getComputedStyle(e);
+                            return [s.backgroundColor,(light(s.backgroundColor)+.05)/(light(s.color)+.05)]})}''')
+                    self.assertEqual(len({tint for tint,_ in icons}),count,icons)
+                    self.assertTrue(all(contrast>=4.5 for _,contrast in icons),icons)
             finally:
                 browser.close()
 
@@ -6454,9 +6419,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             counts.append(result['shown'])
                             tabs=page.locator('#myLessonTabs')
                             expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
-                            tab_counts.append(tabs.locator('button:not(#learningMenuToggle,.hidden,[hidden])').count())
+                            tab_counts.append(tabs.locator('button:not(.hidden,[hidden])').count())
                             self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                            self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),4 if width<=740 or (width<=960 and height<=490) else 6)
+                            tops=tabs.locator('button:visible').evaluate_all('es=>es.map(e=>Math.round(e.getBoundingClientRect().top))')
+                            self.assertLessEqual(max(tops.count(top) for top in tops),3 if width<=740 else 6)
                             expect(tabs.locator('.studio-adaptive-trigger')).to_have_count(0)
                             self.assertTrue(result['fits'],(role,width,result))
                             self.assertTrue(result['oneLine'],(role,width,result))
@@ -6533,7 +6499,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.set_viewport_size({'width':320,'height':740})
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         tabs=page.locator('#myLessonTabs')
-                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'grid')
+                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'flex')
                         self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                         expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
                         expect(tabs.locator('button[data-adaptive-overflow]')).to_have_count(0)

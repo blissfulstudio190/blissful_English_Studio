@@ -176,7 +176,7 @@ class StudioStructure(unittest.TestCase):
         tabs=page[page.index('id="myLessonTabs"'):page.index('id="journeyPanel"')]
         order=['journeyTab','vocabTab','lessonNotesOpen','studentReaderOpen','speakingSimulationTab']
         self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
-        self.assertIn('<span data-compact-label="Notebook">My Notebook</span>',tabs)
+        self.assertIn('<span>My Notebook</span>',tabs)
         self.assertIn('aria-label="My Notebook"',tabs)
         self.assertIn('<span>Overview</span>',tabs)
         self.assertIn('<span>My Lessons</span>',tabs)
@@ -955,10 +955,8 @@ class StudioStructure(unittest.TestCase):
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
         menu=page.split('id="profileMainMenu"',1)[1].split('</nav>',1)[0]
-        primary,overflow=menu.split('id="profileMoreMenu"',1)
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',primary),['history','certificates','reservations'])
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',overflow),['messages','personal'])
-        self.assertIn('aria-controls="profileMoreMenu"',primary)
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['history','certificates','reservations','messages','personal'])
+        self.assertNotIn('aria-expanded',menu)
         for pane in ('bookingHistory','voice'):
             self.assertIn('data-profile-pane="'+pane+'"',page)
         self.assertIn('data-profile-submenu="reservations"',page)

@@ -1038,7 +1038,7 @@ function paintLearningTabs(tabs,active,focus=false){
   setStudioPanelVisible($('#'+panelId),selected);
   tab.setAttribute('aria-selected',String(selected));
   tab.tabIndex=selected?0:-1;
-  if(selected&&focus)(tab.getClientRects().length?tab:$('#learningMenuToggle'))?.focus();
+  if(selected&&focus)tab.focus();
  }
 }
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();
