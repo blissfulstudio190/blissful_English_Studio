@@ -349,7 +349,7 @@ function greenhouseBackground(choice='soft',now=new Date()){
  const [sky,n]=choice.split('-');
  return {sky,painting:Number(n),weather:['cloudy','rain','rainbow'].includes(sky)?sky:'clear'};
 }
-const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp)';
+const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp?v=2)';
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
 const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#e2eff1,#f6f9eb 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
 let gardenLook={},gardenLookSave=Promise.resolve();
@@ -436,7 +436,7 @@ function paintGreenhouse(count){
 }
 // Finished plants stand in five plain glazes; the striped pot belongs to the one still growing.
 function glazedPlant(svg,glaze){
- return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=2"/>');
+ return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=3"/>');
 }
 function movePot(pot,to){
  const view=greenhouseView(),places=greenhousePlaces(gardenSeenMaster||0),from=places.indexOf(pot);
