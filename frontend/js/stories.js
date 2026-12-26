@@ -124,6 +124,13 @@ window.studioStories=(()=>{
   card.dataset.kind=story.kind;
   const sky=key=>card.style.setProperty('--story-sky',greenhouseSkyArt(greenhouseBackground(key)));
   if(story.kind==='garden')card.append(window.studioFriends.scene(p));
+  else if(story.kind==='journal'){
+   // The entry on its own paper, and the way to the whole of it.
+   const page=make('div','journal-shared-text story-journal',p.text);page.dataset.journalLayout=p.layout;page.lang='en';
+   text('story-small',p.title);card.append(page,button('일기 읽기','primary',async()=>{
+    viewer?.close();if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);window.studioSevenBeatitudes.openPost(p.post)
+   }))
+  }
   else if(story.kind==='weather'){const [,emoji,en,ko,art]=weather(p.weather);sky(art);card.append(make('span','story-emoji',emoji));text('story-big',en);text('story-small',ko,'ko')}
   else if(story.kind==='photo'){const photo=make('img');photo.src='/api/stories/photo?id='+encodeURIComponent(story.id);photo.alt='사진 · '+p.word;card.append(photo);text('story-word',p.word)}
   else{

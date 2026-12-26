@@ -720,8 +720,8 @@ window.studioFriends=(()=>{
   const rows=found.flatMap(({value})=>{
    if(!value||value.p.state!=='none'||seen.has(value.p.code))return [];
    seen.add(value.p.code);
-   const {post,p}=value,row=make('div','suggest-row'),photo=make('span','diary-feed-initial',Array.from(p.name)[0].toUpperCase());photo.setAttribute('aria-hidden','true');
-   if(/^\/api\/diary\/community\/photo\?post=[0-9a-f]{64}$/.test(post.author_photo||'')){const img=make('img');img.src=post.author_photo;img.alt='';img.onerror=()=>{photo.textContent=Array.from(p.name)[0].toUpperCase()};photo.replaceChildren(img)}
+   const {post,p}=value,row=make('div','suggest-row'),photo=make('span','diary-feed-initial');photo.dataset.initial=Array.from(p.name)[0].toUpperCase();photo.setAttribute('aria-hidden','true');
+   if(/^\/api\/diary\/community\/photo\?post=[0-9a-f]{64}$/.test(post.author_photo||'')){const img=make('img');img.src=post.author_photo;img.alt='';img.onerror=()=>{photo.dataset.initial=Array.from(p.name)[0].toUpperCase();img.remove()};delete photo.dataset.initial;photo.append(img)}
    const paint=()=>row.replaceChildren(photo,make('strong','',p.name),followButton(p,(label,fn,cls)=>asyncButton(label,fn,cls,surface),state=>{p.state=state;if(current())paint()}));
    paint();return [row]
   });

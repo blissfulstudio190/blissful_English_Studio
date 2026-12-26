@@ -4047,8 +4047,8 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(retired.status_code,302)
             self.assertEqual(retired.headers['Location'],'/?page=neighbors')
             self.assertNotIn('/public/student-board',client.get('/sitemap.xml').get_data(as_text=True))
-            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/?page=seven-days-beatitudes','neighborsPage'),
-                             ('/public/about','about'),('/?page=board','neighborsPage'),('/?page=daily-beatitudes','dailyBeatitudes')):
+            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/?page=seven-days-beatitudes','sevenBeatitudes'),('/?page=neighbors','sevenBeatitudes'),('/?page=favbread','sevenBeatitudes'),
+                             ('/public/about','about'),('/?page=board','sevenBeatitudes'),('/?page=daily-beatitudes','dailyBeatitudes')):
                 with self.subTest(url=url):
                     response=client.get(url)
                     self.assertEqual(response.status_code,200)

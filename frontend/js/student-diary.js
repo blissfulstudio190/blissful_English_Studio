@@ -199,7 +199,8 @@
    page=batch.page;
    for(const item of batch.items){
     // The whole card opens the entry. Hearts and comments sit above that layer.
-    const row=node('article','','journal-row journal-card'),open=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-row-open');
+    const row=node('article','','journal-row journal-card'),open=b('',()=>{},'journal-row-open');
+    row.onclick=event=>{if(current(e)&&!event.target.closest('.journal-row-reactions'))editor(item.day,entryKey(item))};
     open.setAttribute('aria-label',item.day+' '+(item.topic_title||studioJournalLabels.diary)+' 열기');
     const heading=node('span','','journal-card-heading'),meta=node('span','','journal-card-meta');
     const date=node('time',item.day,'journal-entry-date');date.dateTime=item.day;
