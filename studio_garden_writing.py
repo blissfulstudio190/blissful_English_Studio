@@ -1,4 +1,4 @@
-"""A Greenhouse and the journal behind it: a sky that suits the writing, and one line that stops at its verb.
+"""A Greenhouse and the journal behind it: a sky that suits the writing, and a few lines that stop at a verb.
 
 Only the journal this viewer may already read is used, so a private entry never colours a garden others see.
 The rules read the scene in the words (night, rain, a dinner together). They never name or judge the writer.
@@ -35,17 +35,28 @@ VERBS = frozenset("""said told went came knew thought felt found left lost made 
     struck stuck swept tore wept""".split())
 WEAK_END = frozenset('a an the my your his her our their at in on to for about with of and but so or from by'.split())
 HOOK_LIMIT = 90
+# About three lines under a garden on a phone.
+PREVIEW_LIMIT = 110
+
+
+def spans(text):
+    """Where each sentence starts and ends. The text itself is never rewritten."""
+    start, found = 0, []
+    for gap in [*re.finditer(r'(?<=[.!?。])["”’)]*(\s+)|(\n+)', text), None]:
+        end = (gap.start(1) if gap[1] else gap.start()) if gap else len(text)
+        if re.search(r'\w', text[start:end]):
+            found.append((start, end))
+        start = gap.end() if gap else end
+    return found
 
 
 def sentences(text):
-    return [part for part in re.split(r'(?<=[.!?。])["”’)]*\s+|\n+', (text or '').strip()) if re.search(r'\w', part)]
+    text = text or ''
+    return [text[start:end].strip() for start, end in spans(text)]
 
 
-def hook(sentence):
-    """The sentence up to its verb, then …; what follows waits inside the garden. Korean ends in its verb, so only that is held back."""
-    words = sentence.split()
-    if len(words) < 2:
-        return ''
+def stops(words):
+    """Word counts after which this sentence can stop: its verbs, the first of them with enough said to make sense."""
     keys = [re.sub(r"[^a-z']", '', word.lower().replace('’', "'")) for word in words]
     verb = lambda key: key in BE or key in VERBS or len(key) > 4 and key.endswith('ed')
     ends, i = [], 0
@@ -57,24 +68,55 @@ def hook(sentence):
             ends.append(i)
         i += 1
     first = ends[0] if ends else 0
-    end = next((e for e in ends if 2 <= e < len(words) - 1), None)
-    if end is None:
-        # An early verb alone says too little (I turned…), so up to two more words follow it.
-        end = max(first, min(len(words) - 2, first + 2 if ends else len(words)))
-        while end > first and keys[end] in WEAK_END:
-            end -= 1
-    shown = ' '.join(words[:end + 1])
+    later = [e for e in ends if 2 <= e < len(words) - 1]
+    if later:
+        return [e + 1 for e in later]
+    # An early verb alone says too little (I turned…), so up to two more words follow it. Korean ends in its verb.
+    end = max(first, min(len(words) - 2, first + 2 if ends else len(words)))
+    while end > first and keys[end] in WEAK_END:
+        end -= 1
+    return [end + 1]
+
+
+def shorten(words, count):
+    shown = ' '.join(words[:count])
     if len(shown) > HOOK_LIMIT:
         shown = shown[:HOOK_LIMIT].rsplit(' ', 1)[0]
     return shown.rstrip('.,!?;:。') + '…'
 
 
-def chosen_line(text, saved=''):
-    """The writer's own choice while it is still in the text. Otherwise the fullest sentence that is easy to take in."""
-    lines = sentences(text)
-    if saved in lines:
-        return saved
-    return max([line for line in lines if len(line.split()) <= 16] or lines, key=len, default='')
+def hook(sentence):
+    """One sentence up to its verb, then …; the choice its writer sees."""
+    words = sentence.split()
+    return shorten(words, stops(words)[0]) if len(words) > 1 else ''
+
+
+def preview(text, saved=''):
+    """A few lines of the journal that stop at a verb, and where they sit in it.
+
+    The writer's own choice of last sentence comes first. Otherwise the lines run on as far as about three lines allow.
+    Places are counted in letters without spaces, so the decorated page can be cut at the same letter.
+    """
+    text = text or ''
+    parts = [(start, end) for start, end in spans(text) if len(text[start:end].split()) > 1]
+    if not parts:
+        return None
+    letters = lambda value: len(re.sub(r'\s', '', value))
+    cut = lambda start, end, count: start + list(re.finditer(r'\S+', text[start:end]))[count - 1].end()
+    picked = next((i for i, (start, end) in enumerate(parts) if saved and text[start:end].strip() == saved), None)
+    if picked is not None:
+        begin, end = parts[picked]
+        words = text[begin:end].split()
+        stop = cut(begin, end, len(shorten(words, stops(words)[0]).split()))
+        begin = next((start for start, _ in parts[:picked + 1] if stop - start <= PREVIEW_LIMIT), begin)
+    else:
+        begin = parts[0][0]
+        places = [cut(start, end, count) for start, end in parts for count in stops(text[start:end].split())]
+        words = text[slice(*parts[0])].split()
+        stop = max([place for place in places if place - begin <= PREVIEW_LIMIT],
+                   default=cut(*parts[0], len(shorten(words, stops(words)[0]).split())))
+    shown = text[begin:stop].rstrip('.,!?;:。 ')
+    return dict(text=' '.join(shown.split()) + '…', start=letters(text[:begin]), end=letters(text[:begin] + shown), size=letters(text))
 
 
 def matching_sky(text, post):
@@ -105,8 +147,8 @@ def dressed(c, owner, look, journal):
         look = {**look, 'sky': matching_sky(journal['text'], journal['post']) if journal else 'soft'}
     if not journal:
         return dict(look=look)
-    line = chosen_line(journal['text'], saved_line(c, owner, journal['post']))
-    return dict(look=look, journal=dict(post=journal['post'], day=journal['day'], hook=hook(line)))
+    lines = preview(journal['text'], saved_line(c, owner, journal['post']))
+    return dict(look=look, journal={**{key: journal[key] for key in ('post', 'day', 'title', 'decorated')}, 'preview': lines})
 
 
 def own_sky(c, owner, today):
@@ -125,6 +167,6 @@ def open_writing(c, me, owner, today, action, data):
         if me != owner or data.get('line') not in lines:
             return context.error('문장을 다시 골라 주세요.')
         c.execute('INSERT OR REPLACE INTO garden_lines VALUES(?,?,?)', (owner, journal['post'], data['line']))
-    line = chosen_line(journal['text'], saved_line(c, owner, journal['post']))
+    line = saved_line(c, owner, journal['post'])
     mine = dict(lines=[dict(text=x, hook=hook(x)) for x in lines[:40] if hook(x)], line=line) if me == owner else {}
-    return private_json(**journal, hook=hook(line), **mine)
+    return private_json(**journal, preview=preview(journal['text'], line), **mine)

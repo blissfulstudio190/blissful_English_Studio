@@ -9575,6 +9575,13 @@ class BrowserDiary(unittest.TestCase):
                 for when,text,shared in ((day,'I watered my plants and read a poem.','public'),('2026-01-01','An older day.','public'),('2026-01-02','Only mine.',None)):
                     c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)',(writer,when,text,when,when))
                     if shared:c.execute('INSERT INTO diary_sharing VALUES(?,?,?,?)',(writer,when,shared,when))
+                ride='I take the same bus every day. The bus driver remembered my name. I told him only once, two years ago. I smiled all the way home.'
+                c.execute("INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES('grower0',?,?,?,?)",(day,ride,day,day))
+                c.execute("INSERT INTO diary_sharing VALUES('grower0',?,'public',?)",(day,'2026-01-01'))
+                c.execute("INSERT INTO diary_titles(owner,day,title) VALUES('grower0',?,'On the bus')",(day,))
+                c.execute("INSERT INTO diary_rich_text VALUES('grower0',?,?,'')",(day,ride.replace('The bus driver','<span data-journal-sticker="wc-poppy"></span><b>The bus driver</b>')))
+                c.execute("INSERT INTO diary_rich_publications VALUES('grower0',?)",(day,))
+                c.execute("INSERT INTO diary_designs(owner,day,published_card) VALUES('grower0',?,?)",(day,json.dumps(dict(layout='wildflower',font='serif',ratio='post',photo='fit'))))
             errors=[]
             def visit(key=None,teacher=False):
                 page=browser.new_page(service_workers='block',viewport=dict(width=1366,height=900))
@@ -9622,7 +9629,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(me.locator('.garden-scene.greenhouse-loading')).to_have_count(0)
                 expect(me.locator('.garden-scene .garden-waiting')).to_have_count(0)
                 for picture in me.locator('.garden-scene').all():
-                    size=picture.bounding_box();self.assertAlmostEqual(size['width']/size['height'],1 if picture.locator('xpath=..').locator('.garden-line').count() else 1.3,delta=.02)
+                    size=picture.bounding_box();self.assertAlmostEqual(size['width']/size['height'],1.3,delta=.02)
                 columns=me.locator('.garden-post').evaluate_all('es=>new Set(es.map(e=>Math.round(e.getBoundingClientRect().left))).size')
                 self.assertEqual(columns,1 if width<=560 else 2)
                 own=me.locator('.garden-feed-own>span')
@@ -9664,24 +9671,32 @@ class BrowserDiary(unittest.TestCase):
                 for item in box.locator('button').all():self.assertGreaterEqual(item.bounding_box()['height'],43.5)
                 if preview:box.scroll_into_view_if_needed();me.wait_for_timeout(400);me.screenshot(path=f'{preview}/comments-{width}.png')
             # The newest shared entry is one press away, and 전체 보기 leads on to everyone's.
-            # The garden comes first: one line up to its verb, and the rest only after a tap.
-            expect(me.locator('.garden-line')).to_have_count(1)
-            line=box.locator('.garden-line');expect(line).to_have_text('I watered my plants and read…')
+            # A few lines of the journal stop at a verb. The rest opens in place.
+            expect(me.locator('.garden-page')).to_have_count(2)
+            page=box.locator('.garden-page');expect(page.locator('.garden-page-text')).to_have_text('I watered my plants and read…')
             expect(box).not_to_contain_text('a poem');expect(me.locator('.garden-journal-link')).to_have_count(0)
+            # A decorated entry keeps its paper, sticker and title, cut at the same place in its own markup.
+            rose=me.get_by_role('article',name='Rose의');rose.scroll_into_view_if_needed()
+            expect(rose.locator('.garden-page.decorated .journal-shared-text[data-journal-layout=wildflower]')).to_be_visible(timeout=15000)
+            expect(rose.locator('.garden-page-sheet')).to_contain_text('I told him only…');expect(rose.locator('.garden-page-sheet')).not_to_contain_text('two years')
+            expect(rose.locator('.garden-page strong').first).to_have_text('On the bus');expect(rose.locator('.garden-page [data-journal-sticker]')).to_have_count(1)
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height))
-                self.assertTrue(line.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&a.bottom<e.parentNode.querySelector(".growing svg").getBoundingClientRect().top+b.height*.2}'),width)
-                if preview:line.scroll_into_view_if_needed();me.wait_for_timeout(300);me.screenshot(path=f'{preview}/line-{width}.png')
-            line.click()
-            expect(line).to_have_attribute('aria-expanded','true');expect(box.locator('.garden-writing-text')).to_have_text('I watered my plants and read a poem.')
+                if preview:rose.scroll_into_view_if_needed();me.wait_for_timeout(500);rose.screenshot(path=f'{preview}/rose-{width}.png');box.screenshot(path=f'{preview}/plain-{width}.png')
+                for card in (box,rose):self.assertTrue(card.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
+                self.assertTrue(rose.locator('.garden-page-sheet').evaluate('e=>e.scrollHeight<=e.clientHeight+1'),width)
+            rose.locator('.garden-page').click();expect(rose.locator('.garden-page-full')).to_contain_text('two years ago')
+            expect(rose.locator('.garden-page-full .journal-shared-text[data-journal-layout=wildflower]')).to_be_visible()
+            if preview:me.set_viewport_size(dict(width=390,height=844));rose.screenshot(path=preview+'/rose-open.png');me.set_viewport_size(dict(width=1366,height=900))
+            rose.get_by_role('button',name='접기').click();expect(rose.locator('.garden-page')).to_be_focused()
+            page.click();expect(box.locator('.garden-page-full .garden-page-text')).to_have_text('I watered my plants and read a poem.')
             expect(box.locator('.garden-lines')).to_have_count(0)
-            if preview:me.set_viewport_size(dict(width=390,height=844));box.scroll_into_view_if_needed();me.wait_for_timeout(300);me.screenshot(path=preview+'/open-390.png');me.set_viewport_size(dict(width=1366,height=900))
             box.get_by_role('button',name='Minty의 최근 일기 읽기').click()
             posts=me.locator('#sevenBeatitudesFeed .diary-feed-post')
             expect(posts).to_have_count(1)
             expect(posts).to_contain_text('I watered my plants and read a poem.')
             me.get_by_role('button',name='전체 보기',exact=True).click()
-            expect(posts).to_have_count(2)
+            expect(posts).to_have_count(3)
             me.evaluate("view('neighborsPage')")
             expect(box).to_be_visible()
             # A follow request, message and comment arrive in the bell panel and lead to their place.
@@ -9901,7 +9916,7 @@ class BrowserDiary(unittest.TestCase):
             # The teacher browses the same public feed, without member actions.
             teacher=visit(teacher=True)
             expect(teacher.locator('.garden-feed-own')).to_be_empty()
-            expect(teacher.locator('.garden-post button:not(.garden-post-comment,.garden-line):visible')).to_have_count(0)
+            expect(teacher.locator('.garden-post button:not(.garden-post-comment,.garden-page,.garden-journal-link):visible')).to_have_count(0)
             reported=teacher.locator('.garden-reports')
             expect(reported).to_contain_text('Your plants are growing so well.')
             if preview:teacher.wait_for_timeout(300);teacher.screenshot(path=preview+'/reports.png')
@@ -9920,10 +9935,10 @@ class BrowserDiary(unittest.TestCase):
             with studio.db() as c:
                 c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)',('me',day,'I walked alone at night. I turned my phone off for the first time. Nobody knew where I was.',day,day))
                 c.execute('INSERT INTO diary_sharing VALUES(?,?,?,?)',('me',day,'public',day))
-            writer=visit('me');writer.set_viewport_size(dict(width=390,height=844));mine=writer.locator('.garden-post').first;line=mine.locator('.garden-line')
-            expect(line).to_have_text('I turned my phone…');line.click()
-            mine.get_by_text('보여줄 문장 고르기').click();mine.get_by_role('button',name='Nobody knew where I…').click()
-            expect(line).to_have_text('Nobody knew where I…');expect(mine.locator('.garden-line-choice[aria-pressed=true]')).to_have_text('Nobody knew where I…')
+            writer=visit('me');writer.set_viewport_size(dict(width=390,height=844));mine=writer.locator('.garden-post').first;line=mine.locator('.garden-page .garden-page-text')
+            expect(line).to_have_text('I walked alone at night. I turned my phone off for the first time. Nobody knew where I…');line.click()
+            mine.get_by_text('미리보기를 멈출 문장 고르기').click();mine.get_by_role('button',name='I turned my phone…').click()
+            expect(line).to_have_text('I walked alone at night. I turned my phone…');expect(mine.locator('.garden-line-choice[aria-pressed=true]')).to_have_text('I turned my phone…')
             expect(mine.locator('.garden-lines')).to_have_attribute('open','')
             for width,height in [(320,740),(390,844)]:
                 writer.set_viewport_size(dict(width=width,height=height))

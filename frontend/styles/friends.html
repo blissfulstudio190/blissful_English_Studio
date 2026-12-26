@@ -243,21 +243,25 @@
  .neighbor-surface .garden-post-send{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--studio-ui-control);padding:0;border-color:transparent;background:none;color:#40574a}
  .neighbor-surface .garden-post-send>span[data-action-icon]::before{width:24px;height:24px;margin:0}
  .garden-scene{touch-action:manipulation}
- /* With a line to show, the sky grows taller, so the words stand above the glasshouse and never over a flower. */
- .garden-frame{position:relative}
- .has-line>.garden-scene{aspect-ratio:1;background-size:100% 76.9%,cover;background-position:bottom,center}
- .has-line>.garden-scene[data-sky=night]{background-size:auto,100% 76.9%,cover;background-position:0 0,bottom,center}
- .has-line>.garden-scene>.garden-scene-pot{bottom:6.9%}
- .has-line>.garden-scene>.garden-scene-pot.growing{bottom:4.6%}
- .has-line .garden-scene-lamp{top:0;height:46%;aspect-ratio:auto;background-position:bottom;background-size:100% auto}
- .neighbor-surface button.garden-line{position:absolute;top:4%;left:50%;z-index:2;width:max-content;max-width:88%;min-height:44px;padding:9px 18px;transform:translateX(-50%);border:0!important;border-radius:22px;background:#fff!important;color:#1d2a24!important;font-size:19px;font-weight:700;line-height:1.25;text-align:center;text-wrap:balance;overflow-wrap:anywhere;box-shadow:0 6px 20px rgb(16 19 18/.16)!important}
- .garden-line::after{content:"";position:absolute;left:50%;bottom:-6px;width:14px;height:14px;margin-left:-7px;border-radius:2px;background:#fff;transform:rotate(45deg)}
- .garden-writing{padding:6px 14px 12px;text-align:start}
- .garden-writing[hidden]{display:none}
- .garden-writing>small{color:#315f50}
- .garden-writing>strong{display:block;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
- .garden-writing-text{margin:4px 0 0;font-size:17px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
- .garden-writing>.garden-journal-link{display:block;margin-left:auto}
+ /* The journal page under a garden. A decorated page keeps its own paper; plain writing sits on the card. */
+ .garden-journal>[role=status]:empty{display:none}
+ .garden-journal>[role=status]{margin:0;padding:0 14px 8px;color:#754328}
+ .garden-journal [hidden]{display:none!important}
+ .neighbor-surface button.garden-page{display:block;width:100%;min-height:44px;margin:0;padding:4px 14px 10px;border:0!important;border-radius:0;background:none!important;box-shadow:none!important;color:#1d2a24!important;font-weight:400;text-align:start;white-space:normal;filter:none!important}
+ .neighbor-surface button.garden-page:hover .garden-page-more{text-decoration:underline}
+ .neighbor-surface button.garden-page:focus-visible{outline:3px solid #71559a;outline-offset:-3px}
+ .garden-page-sheet{display:block;overflow:hidden;overflow-wrap:anywhere}
+ .garden-page-title{display:block;margin-bottom:2px;font-size:19px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+ .garden-page-text{display:block;margin:0;font:400 17px/1.6 Georgia,'Gowun Dodum',serif;white-space:pre-wrap;overflow-wrap:anywhere}
+ .garden-page-more{display:block;margin-top:2px;color:#315f50;font-size:15px}
+ .decorated .garden-page-sheet{max-height:420px;pointer-events:none}
+ .garden-journal .journal-shared-text,.garden-journal .journal-shared-text>:is(p,.journal-rich-fragment){font:400 17px/1.6 Georgia,'Gowun Dodum',serif!important;color:#2b3036}
+ .garden-journal .journal-shared-text[data-journal-layout]:not([data-journal-layout=plain]){padding:6px 12px}
+ .garden-journal .journal-shared-text p{margin:0;white-space:pre-wrap}
+ .decorated .journal-shared-text img{max-width:100%;max-height:150px!important;object-fit:cover}
+ .garden-page-full{padding:4px 14px 10px;text-align:start}
+ .garden-page-full>small{color:#315f50}
+ .garden-page-foot{display:flex;align-items:center;justify-content:space-between}
  .garden-lines>summary{min-height:44px;align-content:center;cursor:pointer;color:#315f50}
  .neighbor-surface button.garden-line-choice{display:block;width:100%;min-height:44px;margin:0 0 6px;padding:8px 14px;border-color:transparent;border-radius:14px;background:#f1f4f2;text-align:start;font-weight:400;overflow-wrap:anywhere}
  .neighbor-surface button.garden-line-choice[aria-pressed=true]{border-color:transparent;background:#dfeee3;color:#1d2a24;font-weight:700}

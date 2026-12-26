@@ -215,7 +215,7 @@ class StoriesAndQuestions(Fixture):
 
     def test_a_garden_wears_the_sky_of_the_writing_it_may_show(self):
         from studio_diary_schema import ensure_diary_schema
-        from studio_garden_writing import chosen_line, hook, matching_sky
+        from studio_garden_writing import hook, matching_sky, preview
         for text, shown in (('The bus driver remembered my name.', 'The bus driver remembered…'),
                             ('I said no, and nobody was angry.', 'I said no, and nobody was…'),
                             ('She doesn’t like coffee.', 'She doesn’t like…'), ('It was quiet.', 'It was…'),
@@ -224,7 +224,14 @@ class StoriesAndQuestions(Fixture):
                             ('오늘은 친구를 만나서 정말 즐거웠다.', '오늘은 친구를 만나서 정말…')):
             self.assertEqual(hook(text), shown)
         self.assertLess(len(hook('word ' * 200)), 92)
-        self.assertEqual(chosen_line('One here now. A longer second sentence.', 'Gone.'), 'A longer second sentence.')
+        ride = 'I take the same bus every day.\n\nThe bus driver remembered my name. I told him only once, two years ago. I smiled all the way home and forgot my umbrella.'
+        lines = preview(ride)
+        self.assertEqual(lines['text'], 'I take the same bus every day. The bus driver remembered my name. I told him only…')
+        self.assertEqual((lines['start'], lines['size'] > lines['end']), (0, True))
+        self.assertEqual(preview(ride, 'The bus driver remembered my name.')['text'], 'I take the same bus every day. The bus driver remembered…')
+        late = preview(ride, 'I smiled all the way home and forgot my umbrella.')
+        self.assertTrue(late['text'].startswith('The bus driver') and late['text'].endswith('home and forgot…') and late['start'] == 24)
+        self.assertEqual((preview('Hi'), preview('')), (None, None))
         self.assertTrue(matching_sky('We had dinner together.', 'x').startswith('sunset'))
         for plain in ('It was not night.', 'I felt so sad and lonely.', ''):
             self.assertTrue(matching_sky(plain, 'x').startswith('day'), plain)
@@ -253,7 +260,7 @@ class StoriesAndQuestions(Fixture):
         write('student_a', '2026-01-02', 'We cooked dinner together. Nobody burned the rice.', 'public')
         seen = visit(self.b)
         self.assertTrue(seen['look']['sky'].startswith('sunset'))
-        self.assertEqual(seen['journal']['hook'], 'We cooked dinner…')
+        self.assertEqual((seen['journal']['preview']['text'], seen['journal']['decorated']), ('We cooked dinner together. Nobody burned…', False))
         self.assertNotIn('text', seen['journal'])
         self.assertEqual(self.a.get('/api/studio/garden').json['writing_sky'], seen['look']['sky'])
         # Without an account there is no name, no journal, and no colour that comes from one.
@@ -267,8 +274,8 @@ class StoriesAndQuestions(Fixture):
         self.assertNotIn('lines', read)
         visit(self.b, status=400, action='line', line='Nobody burned the rice.')
         visit(self.a, status=400, action='line', line='Not in my journal.')
-        self.assertEqual(visit(self.a, action='line', line='Nobody burned the rice.')['hook'], 'Nobody burned…')
-        self.assertEqual(visit(self.b)['journal']['hook'], 'Nobody burned…')
+        self.assertEqual(visit(self.a, action='line', line='We cooked dinner together.')['preview']['text'], 'We cooked dinner…')
+        self.assertEqual(visit(self.b)['journal']['preview']['text'], 'We cooked dinner…')
         # A background the member chose stays. Following the writing is one of the choices.
         for sky in ('soft', 'day-1'):
             self.post(self.a, '/api/studio/garden', {'look': {'sky': sky}})

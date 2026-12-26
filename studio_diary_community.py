@@ -90,9 +90,15 @@ def latest_shared(c, owners, viewer, today):
         found.setdefault(row['owner'], row['day'])
     result = {}
     for owner, day in found.items():
-        text, title = c.execute(f"""SELECT {PUBLIC_DIARY_TEXT},dt.title FROM private_diary d
-            LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day WHERE d.owner=? AND d.day=?""", (owner, day)).fetchone()
-        result[owner] = dict(post=post_key(owner, day), day=day[:10], title=title or '', text=text or '')
+        text, title, card, rich, photo = c.execute(f"""SELECT {PUBLIC_DIARY_TEXT},dt.title,style.published_card,
+              EXISTS(SELECT 1 FROM diary_rich_publications rp WHERE rp.owner=d.owner AND rp.day=d.day),
+              EXISTS(SELECT 1 FROM diary_images i WHERE i.scope='student' AND i.owner=d.owner AND i.day=d.day)
+            FROM private_diary d LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
+            LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
+            WHERE d.owner=? AND d.day=?""", (owner, day)).fetchone()
+        paper = (read_published_card(card) or {}).get('layout', 'plain')
+        result[owner] = dict(post=post_key(owner, day), day=day[:10], title=title or '', text=text or '',
+                             decorated=bool(rich or photo or paper != 'plain'))
     return result
 
 
