@@ -400,28 +400,12 @@ function journalReactionIcon(path){
  icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');
  shape.setAttribute('d',path);icon.append(shape);return icon;
 }
-// Every card shows its writing on a page of one size. Short writing is centered on it. Longer
-// writing keeps its left edge and stops at the foot of the page.
+// Short writing is centered on its page and longer writing keeps its left edge.
 function journalCardPage(page){
  page.classList.add('journal-card-page');
  const length=page.textContent.trim().length;
  page.classList.toggle('journal-page-long',length>420);
  page.classList.toggle('journal-page-brief',length<=130);
-}
-// Whether the writing goes on past the foot of the page.
-function journalPageCut(page){
- // Placed stickers may stand past the writing. Only the writing decides.
- page.classList.add('journal-page-measure');page.classList.remove('journal-page-cut');
- const cut=page.scrollHeight>page.clientHeight+1||[...page.children].some(part=>part.scrollHeight>part.clientHeight+1);
- page.classList.remove('journal-page-measure');
- page.classList.toggle('journal-page-cut',cut);return cut;
-}
-// A photo in the writing stands beside the page, where the page can't cut it.
-function journalPagePhoto(page){
- const first=page.querySelector('img:not([data-journal-placement],[data-journal-sticker],[data-journal-sticker] img)');
- if(!first)return null;
- const photo=document.createElement('img');photo.className='community-photo-preview';photo.src=first.src;photo.alt=first.alt;
- return photo;
 }
 
 // The private archive and editor share the two original fragments around an optional photo.
