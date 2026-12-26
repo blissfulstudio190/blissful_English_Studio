@@ -10,7 +10,8 @@ import studio_request_context as context
 import studio_social_media as social_media
 import studio_teacher_profile as teacher_profile
 from studio_board import attach_discussion, comments_for_posts, saved_post_ids, thanks_for_posts
-from studio_items import studio_attachment, studio_text
+from studio_attachment_files import chosen_attachment
+from studio_items import studio_text
 from studio_markup import clean_rich
 from studio_request_context import auth, body, error, review_request, teacher_required
 
@@ -157,14 +158,16 @@ def register_routes(app):
         visibility=x.get('visibility','public'); shareable=x.get('shareable',True)
         if visibility not in ('public','members','private') or type(shareable) is not bool: return error('Invalid visibility or sharing setting.')
         if visibility=='private': shareable=False
-        try: rich=clean_rich(x.get('rich')); attachment=studio_attachment(x)
+        try: rich=clean_rich(x.get('rich'))
         except (ValueError,TypeError) as e: return error(str(e))
         t=context.now().timestamp()
         with context.db() as c:
             c.execute('BEGIN IMMEDIATE')
+            old=c.execute('SELECT visibility,attachment FROM board_posts WHERE id=?',(ident,)).fetchone() if ident else None
+            try: attachment=chosen_attachment(c,x,json.loads(old['attachment']) if old and old['attachment'] else None)
+            except (ValueError,TypeError) as e: return error(str(e))
             if ident:
-                old=c.execute('SELECT visibility FROM board_posts WHERE id=?',(ident,)).fetchone()
-                r=c.execute('UPDATE board_posts SET title=?,content=?,category=?,pinned=?,updated=?,visibility=?,shareable=?,rich=?,attachment=COALESCE(?,attachment) WHERE id=?',(title,content,category,int(pinned),t,visibility,int(shareable),rich,json.dumps(attachment) if attachment else None,ident))
+                r=c.execute('UPDATE board_posts SET title=?,content=?,category=?,pinned=?,updated=?,visibility=?,shareable=?,rich=?,attachment=? WHERE id=?',(title,content,category,int(pinned),t,visibility,int(shareable),rich,json.dumps(attachment) if attachment else None,ident))
                 if not r.rowcount: return error('Post not found.',404)
                 if old and old['visibility']=='private' and visibility!='private': notice_visibility.queue_content_notification(c,'student_board_notice',ident)
             else:

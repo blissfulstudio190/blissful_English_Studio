@@ -10,6 +10,7 @@ import json
 import re
 import secrets
 
+from studio_attachment_files import load_file, more_files
 from studio_items import StudioActionError
 from studio_markup import RichCleaner
 from studio_settings import KST
@@ -269,15 +270,17 @@ def add_file(c, owner, data, stamp):
         attachment = json.loads(row['payload']).get('attachment') if row else None
         if not attachment:
             raise StudioActionError('첨부할 자료를 찾을 수 없어요.', 404)
-        name, encoded = attachment.get('name'), attachment.get('data')
+        files = [load_file(c, attachment, f['id']) for f in [dict(id=''), *more_files(attachment)]]
     else:
-        name, encoded = data.get('name'), data.get('data')
-    raw = decode_file(name, encoded)
-    if len(note_files(c, owner, ident)) >= MAX_NOTE_FILES:
-        raise StudioActionError(f'노트 하나에 파일을 {MAX_NOTE_FILES}개까지 첨부할 수 있어요.', 409)
-    check_space(c, owner, len(raw))
-    c.execute('INSERT INTO student_note_files VALUES(?,?,?,?,?,?)',
-              (secrets.token_hex(16), owner, ident, name, raw, stamp))
+        files = [data]
+    for file in files:
+        name = file.get('name')
+        raw = decode_file(name, file.get('data'))
+        if len(note_files(c, owner, ident)) >= MAX_NOTE_FILES:
+            raise StudioActionError(f'노트 하나에 파일을 {MAX_NOTE_FILES}개까지 첨부할 수 있어요.', 409)
+        check_space(c, owner, len(raw))
+        c.execute('INSERT INTO student_note_files VALUES(?,?,?,?,?,?)',
+                  (secrets.token_hex(16), owner, ident, name, raw, stamp))
 
 
 def update_notes(c, owner, action, data, stamp):

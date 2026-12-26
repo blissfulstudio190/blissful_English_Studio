@@ -91,6 +91,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_speech_connections.py -v
       - run: python -m unittest discover -s tests -p test_pdf_local_ocr.py -v
       - run: python -m unittest discover -s tests -p test_pdf_annotation_export.py -v
+      - run: python -m unittest discover -s tests -p test_attachment_files.py -v
   browser-layout:
     runs-on: ubuntu-latest
     timeout-minutes: 10

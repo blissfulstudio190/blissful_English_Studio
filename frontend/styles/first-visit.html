@@ -197,7 +197,7 @@
 
 <style id="student-header-colors">
 /* Student header tabs: a tinted icon names each destination, as in My Learning
-   and My Profile, and a solid green surface marks the current page alone. */
+   and My Profile, and a lavender surface with a purple edge marks the current page alone. */
 @media screen{
  body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
   & #studentNav{--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
@@ -210,7 +210,7 @@
    --header-border:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;
    &:not(:hover,:focus-visible,[aria-expanded="true"],#headerCommunity[open]>summary){--header-fill:transparent}
    &:is([aria-current="page"],#headerCommunity:has([aria-current="page"])>summary){
-    --header-fill:var(--studio-nav-current);color:#fff!important
+    --header-fill:var(--studio-nav-selected);--header-border:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)!important
    }
    &>svg.header-menu-icon{
     box-sizing:border-box;width:1.625rem!important;max-width:100%;height:auto!important;aspect-ratio:1;flex:0 0 auto!important;
@@ -229,10 +229,10 @@
    }
   }
  }
- /* The Reader's phone row is too small for a surface around the icon, so the icon itself turns green. */
+ /* The Reader's phone row is too small for a surface around the icon, so the icon itself is outlined. */
  @media(max-width:540px){
   body[data-studio-session-role="student"]:has(#teacherReaderPage:not(.hidden,[hidden]))>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) [aria-current="page"]>svg.header-menu-icon{
-   background:var(--studio-nav-current)!important;color:#fff!important
+   background:var(--studio-nav-selected)!important;color:var(--studio-nav-selected-ink)!important;box-shadow:0 0 0 2px var(--studio-nav-selected-edge)
   }
  }
 }

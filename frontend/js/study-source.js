@@ -614,13 +614,20 @@ function paintPdfTypeStyle(node,note){
  const style=pdfTypeStyle(note);node.style.fontFamily=pdfTypeFonts[style.font_family];node.style.color=pdfTypeColors[style.font_color];
  node.style.fontSize='clamp(5px,'+(style.font_size/6)+'cqw,60px)';
 }
-function pdfNoteExtent(note,aspect){
+const PDF_TYPE_MIN_WIDTH=.08;
+// A chosen width is any stored width that the text would not take by itself.
+function pdfTypeWidth(note,aspect){
+ if(note.kind!=='type'||!note.width)return null;
+ const {width,height,...draft}=note;
+ return !height||Math.abs(width-pdfNoteExtent(draft,aspect).w)>.002?Math.max(PDF_TYPE_MIN_WIDTH,Math.min(1,width)):null;
+}
+function pdfNoteExtent(note,aspect,chosenWidth=null){
  const safeAspect=Math.max(.05,Math.min(20,Number(aspect)||.75));
  if(note.width&&note.height)return {w:note.width,h:note.height};
  if(note.kind!=='type')return {w:.035,h:Math.min(.1,.035*safeAspect)};
  const font=pdfTypeStyle(note),ratio=font.font_size/600;
  const advance=t=>Array.from(t).reduce((n,c)=>n+(/[\u1100-\uffff]/.test(c)?1:font.font_family==='mono'?.68:.65),0)*ratio;
- const raw=String(note.text||'').split('\n'),w=Math.min(.46,Math.max(.08,...raw.map(line=>advance(line)+.01)));
+ const raw=String(note.text||'').split('\n'),w=chosenWidth||Math.min(.46,Math.max(PDF_TYPE_MIN_WIDTH,...raw.map(line=>advance(line)+.01)));
  const lines=raw.reduce((n,line)=>n+Math.max(1,Math.ceil(advance(line)/Math.max(.01,w-.01))),0);
  return {w,h:Math.max(ratio*1.25*safeAspect,lines*ratio*1.4*safeAspect)};
 }
@@ -698,8 +705,8 @@ function pdfNearestVacancy(occupied,x,y,w,h,aspect,pad){
  }
  return best;
 }
-function pdfNotePlacement(note,words,aspect,otherNotes=[]){
- const {width:oldWidth,height:oldHeight,...draft}=note,{w,h}=pdfNoteExtent(draft,aspect);
+function pdfNotePlacement(note,words,aspect,otherNotes=[],chosen=null){
+ const {width:oldWidth,height:oldHeight,...draft}=note,{w,h:needed}=pdfNoteExtent(draft,aspect,chosen?.width),h=Math.max(needed,chosen?.height||0);
  if(w>1||h>1)return null;
  const x=pdfClamp(note.x,1-w),y=pdfClamp(note.y,1-h),pad=.003;
  const occupied=pdfOccupiedRects(words,otherNotes,aspect);
@@ -856,8 +863,10 @@ function openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onRea
  onOpen?.();
  const editor=make('div','pdf-typewriter-editor'),field=make('textarea'),actions=make('div','pdf-typewriter-actions'),message=make('span','pdf-typewriter-status');
  const aspect=surface.pdfAspect||.75,initial=pdfNoteExtent(note,aspect);
- const width=Math.max(.12,Math.min(.46,Math.max(initial.w,.20)));
- editor.style.left=pdfClamp(note.x,1-width)*100+'%';editor.style.top=pdfClamp(note.y,1-initial.h)*100+'%';editor.style.width=width*100+'%';
+ let chosenWidth=pdfTypeWidth(note,aspect),width=chosenWidth||Math.max(.12,Math.min(.46,Math.max(initial.w,.20))),left=pdfClamp(note.x,1-width);
+ const initialWidth=chosenWidth,initialLeft=left,box=make('div','pdf-typewriter-field');
+ const placeEditor=()=>{editor.style.left=left*100+'%';editor.style.width=width*100+'%'};
+ placeEditor();editor.style.top=pdfClamp(note.y,1-initial.h)*100+'%';
  field.value=note.text||'';field.maxLength=1000;field.rows=1;
  const initialStyle=pdfTypeStyle(note),style={...initialStyle};
  function styleSelect(key,label,choices){const select=make('select');select.setAttribute('aria-label',label);for(const [value,text] of choices)select.append(new Option(text,value));select.value=String(style[key]);select.onchange=()=>{style[key]=key==='font_size'?Number(select.value):select.value;paintPdfTypeStyle(field,style);resize()};return select}
@@ -879,14 +888,43 @@ function openPdfTypewriter({note,surface,words,otherNotes,isCurrent,onOpen,onRea
  function commit(){
   if(closed||busy)return;
   const value=field.value.trim();
-  if(!value||value===String(note.text||'').trim()&&JSON.stringify(style)===JSON.stringify(initialStyle)){close();return}
-  const position=pdfNotePlacement({...note,text:value,...style},words(),aspect,otherNotes());
-  if(!position){message.textContent='원문을 가리지 않을 공간이 없습니다. 내용을 줄여 주세요.';return}
+  const resized=chosenWidth!==initialWidth||left!==initialLeft;
+  if(!value||!resized&&value===String(note.text||'').trim()&&JSON.stringify(style)===JSON.stringify(initialStyle)){close();return}
+  // Lines wrap in a chosen width, so keep the height they really take on the page.
+  const chosen=chosenWidth?{width:chosenWidth,height:Math.min(1,field.scrollHeight/Math.max(1,surface.clientHeight))}:null;
+  const position=pdfNotePlacement({...note,...(resized?{x:left}:{}),text:value,...style},words(),aspect,otherNotes(),chosen);
+  if(!position){message.textContent='원문을 가리지 않을 공간이 없습니다. 내용이나 폭을 줄여 주세요.';return}
   void persist(()=>onSave(position));
  }
  const save=button('저장','secondary',commit),cancel=button('취소','secondary',close);
  actions.append(font,size,color,save,cancel);if(onDelete)actions.append(button('삭제','danger',()=>persist(onDelete)));
- editor.append(field,actions,message);surface.append(editor);
+ // Drag either side to set the width. The other side stays where it is.
+ function setWidth(edge,start,delta){
+  const right=start.left+start.width;
+  if(edge==='e')width=Math.max(PDF_TYPE_MIN_WIDTH,Math.min(1-start.left,start.width+delta));
+  else{left=Math.max(0,Math.min(right-PDF_TYPE_MIN_WIDTH,start.left+delta));width=right-left}
+  chosenWidth=width;placeEditor();resize();
+ }
+ function widthHandle(edge,label){
+  const handle=make('span','pdf-typewriter-width');let drag=null;
+  handle.dataset.edge=edge;handle.tabIndex=0;handle.title='드래그해서 폭 조절';
+  handle.setAttribute('role','separator');handle.setAttribute('aria-orientation','vertical');handle.setAttribute('aria-label',label);
+  handle.onpointerdown=e=>{
+   // Keep the text focused: losing focus saves the note.
+   e.preventDefault();
+   if(busy||!e.isPrimary||e.button!==0)return;
+   drag={id:e.pointerId,x:e.clientX,left,width};handle.setPointerCapture(e.pointerId);
+  };
+  handle.onpointermove=e=>{if(drag?.id===e.pointerId)setWidth(edge,drag,(e.clientX-drag.x)/Math.max(1,surface.getBoundingClientRect().width))};
+  handle.onpointerup=handle.onpointercancel=()=>{drag=null};
+  handle.onkeydown=e=>{
+   if(busy||e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+   e.preventDefault();e.stopPropagation();setWidth(edge,{left,width},e.key==='ArrowLeft'?-.02:.02);
+  };
+  return handle;
+ }
+ box.append(field,widthHandle('w','왼쪽 폭 조절'),widthHandle('e','오른쪽 폭 조절'));
+ editor.append(box,actions,message);surface.append(editor);
  const observer=new MutationObserver(()=>{if(!editor.isConnected||!isCurrent())close()});
  observer.observe(document.body,{childList:true,subtree:true});
  field.addEventListener('input',resize);

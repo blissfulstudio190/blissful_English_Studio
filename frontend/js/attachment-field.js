@@ -1,0 +1,110 @@
+// One file list for every teacher form that takes documents. The server keeps the first
+// file with the item and the others beside it; see studio_attachment_files.py.
+const STUDIO_ATTACHMENT_MAX=10,STUDIO_ATTACHMENT_TYPES=/\.(pdf|png|jpe?g|txt|docx|xlsx|pptx)$/i;
+function readFileData(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');
+  reader.onerror=()=>reject(Error(file.name+' · 파일을 읽지 못했어요.'));
+  reader.readAsDataURL(file);
+ });
+}
+function attachmentProblem(file,types=STUDIO_ATTACHMENT_TYPES){
+ if(!types.test(file.name))return '지원하지 않는 파일이에요.';
+ if(!file.size)return '빈 파일이에요.';
+ return file.size>STUDIO_UPLOAD_MAX?'3MB 이하 파일만 첨부할 수 있어요.':'';
+}
+// Keep the extension when a long name has to be shortened.
+function attachmentFileName(name){
+ const dot=name.lastIndexOf('.'),extension=dot>0?name.slice(dot):'';
+ return name.length<=120?name:name.slice(0,120-extension.length)+extension;
+}
+async function uploadAttachmentFile(file){
+ return (await api('admin/attachment-file',{name:attachmentFileName(file.name),data:await readFileData(file)})).id;
+}
+function attachmentSummary(attachment){
+ const more=attachment?.more?.length||0;
+ return attachment?attachment.name+(more?' 외 '+more+'개':''):'';
+}
+const attachmentFields=new WeakMap();
+function attachmentField(input,types=STUDIO_ATTACHMENT_TYPES){
+ if(attachmentFields.has(input))return attachmentFields.get(input);
+ // `current` is the saved first file, other saved files have an id, and new ones hold a File.
+ let items=[],original='',source=null,busy=false;
+ const list=make('ul','attachment-files'),status=make('p','message attachment-status');
+ list.setAttribute('aria-label','첨부한 파일');status.setAttribute('role','status');
+ input.multiple=true;(input.closest('label')||input).after(list,status);
+ const key=item=>item.id||[item.file.name,item.file.size,item.file.lastModified].join('/');
+ const snapshot=()=>JSON.stringify(items.map(key));
+ const changed=()=>snapshot()!==original;
+ function notify(){input.dispatchEvent(new Event('input',{bubbles:true}))}
+ function paint(){
+  list.hidden=!items.length;
+  list.replaceChildren(...items.map(item=>{
+   const row=make('li','attachment-file'),remove=button('삭제','secondary',()=>{
+    if(busy)return;
+    const at=items.indexOf(item);items.splice(at,1);status.textContent='';paint();
+    (list.querySelectorAll('button')[Math.min(at,items.length-1)]||input).focus({preventScroll:true});notify();
+   });
+   remove.disabled=busy;remove.setAttribute('aria-label',item.name+' 삭제');
+   row.append(make('span','attachment-file-name',item.name),remove);return row;
+  }));
+ }
+ function set(attachment){
+  source=attachment||null;
+  items=attachment?[{id:'current',name:attachment.name},...(attachment.more||[]).map(({id,name})=>({id,name}))]:[];
+  original=snapshot();input.value='';status.textContent='';paint();
+ }
+ function add(files){
+  const problems=[];
+  for(const file of files){
+   const problem=attachmentProblem(file,types)||(items.length>=STUDIO_ATTACHMENT_MAX?'파일은 '+STUDIO_ATTACHMENT_MAX+'개까지 첨부할 수 있어요.':'');
+   if(problem){problems.push(file.name+' · '+problem);continue}
+   const item={name:file.name,file};
+   if(!items.some(other=>other.file&&key(other)===key(item)))items.push(item);
+  }
+  // Shown beside the list only; the accepted files are still added.
+  status.textContent=problems.join('\n');paint();
+ }
+ input.addEventListener('change',()=>{
+  // Copy first: clearing the input empties its live list, and lets the same file be picked again.
+  const files=Array.from(input.files||[]);input.value='';
+  if(!busy&&files.length){add(files);notify()}
+ });
+ input.form?.addEventListener('reset',()=>set(null));
+ async function collect(){
+  if(!changed())return {};
+  busy=true;paint();
+  try{
+   if(local){
+    const files=[];
+    for(const item of items){
+     const saved=item.id==='current'?source:source?.more?.find(f=>f.id===item.id);
+     files.push({id:crypto.randomUUID(),name:item.name,data:item.file?await readFileData(item.file):saved?.data});
+    }
+    const [first,...more]=files;
+    return {attachment:first?{name:first.name,data:first.data,...(more.length?{more}:{})}:null};
+   }
+   const waiting=items.filter(item=>!item.id);
+   for(const [index,item] of waiting.entries()){
+    status.textContent='파일을 올리는 중… '+(index+1)+'/'+waiting.length;
+    // A finished upload keeps its id, so trying again sends only the rest.
+    try{item.id=await uploadAttachmentFile(item.file)}
+    catch(e){e.message=item.name+' · '+e.message;throw e}
+   }
+   return {attachment_files:items.map(item=>item.id)};
+  }finally{busy=false;status.textContent='';paint()}
+ }
+ // The first file with its contents, for a preview made before the page reloads.
+ async function first(){
+  const item=items[0];
+  return !item?null:item.file?{name:item.name,data:await readFileData(item.file)}:item.id==='current'?source:null;
+ }
+ const field={set,collect,first,snapshot,count:()=>items.length};
+ attachmentFields.set(input,field);paint();return field;
+}
+// A new post opens its form as it is, so these lists must exist before the first edit.
+for(const form of ['boardForm','dailyAdminForm','noteForm','inlineNoteForm','materialNoteForm']){
+ const input=document.getElementById(form)?.elements.attachment;
+ if(input)attachmentField(input);
+}

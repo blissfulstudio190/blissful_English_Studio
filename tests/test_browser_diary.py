@@ -1968,7 +1968,7 @@ class BrowserDiary(unittest.TestCase):
                     upload_button.press('Escape')
                     expect(add_toggle).to_be_focused()
                     expect(upload_button).to_be_hidden()
-                    # Drop routes one local file through the same import/validation path.
+                    # A drop never opens a document. This signed-out fixture has no library to store it in.
                     page.evaluate("""()=>{
                         const data=new DataTransfer();data.items.add(new File(['%PDF-synthetic'],'Dropped.pdf',{type:'application/pdf'}));
                         window.readerDropFixture=data;
@@ -1978,8 +1978,10 @@ class BrowserDiary(unittest.TestCase):
                     }""")
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-file-drop-active'))
                     page.evaluate("""()=>document.querySelector('#teacherReaderPage').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:readerDropFixture}))""")
-                    expect(page.locator('#readerTitle')).to_have_text('Dropped.pdf')
                     expect(page.locator('#teacherReaderPage')).not_to_have_class(re.compile('reader-file-drop-active'))
+                    expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
+                    page.evaluate("teacherReader.importFile(readerDropFixture.files[0]||new File(['%PDF-synthetic'],'Dropped.pdf',{type:'application/pdf'}))")
+                    expect(page.locator('#readerTitle')).to_have_text('Dropped.pdf')
                     expect(upload_button).to_be_enabled()
                     if width<=760:
                         expand=page.locator('#readerMobileExpand')
@@ -3102,6 +3104,26 @@ class BrowserDiary(unittest.TestCase):
                     set_tools(True)
                     page.get_by_role('button',name='다시 실행',exact=True).click()
                     expect(typed_marker).to_be_visible()
+                    if width>760:
+                        # Drawing a box with the mouse sets the typewriter width.
+                        set_tools(True)
+                        page.get_by_role('button',name='Typewriter').click()
+                        sheet=overlay.bounding_box();x,y=sheet['x']+sheet['width']*.1,sheet['y']+sheet['height']*.5
+                        page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+sheet['width']*.7,y+60,steps=5)
+                        expect(page.locator('.reader-type-draft')).to_be_visible()
+                        page.mouse.up()
+                        expect(page.locator('.reader-type-draft')).to_have_count(0)
+                        expect(editor).to_have_count(1)
+                        self.assertAlmostEqual(editor.bounding_box()['width']/sheet['width'],.7,delta=.01)
+                        self.assertAlmostEqual(editor.bounding_box()['x'],x,delta=3)
+                        editor.get_by_role('textbox',name='PDF에 직접 글자 입력').fill('Wide box')
+                        editor.get_by_role('button',name='저장',exact=True).click()
+                        wide_marker=page.get_by_role('button',name='입력한 글자: Wide box')
+                        expect(wide_marker).to_be_visible()
+                        self.assertAlmostEqual(wide_marker.bounding_box()['width']/sheet['width'],.7,delta=.01)
+                        wide_marker.click()
+                        editor.get_by_role('button',name='삭제',exact=True).click()
+                        expect(wide_marker).to_have_count(0)
                     set_tools(False)
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPdfImages [data-page="1"] .reader-pdf-word'),r=document.createRange();r.setStart(words[0].firstChild,0);r.setEnd(words[2].firstChild,3);getSelection().removeAllRanges();getSelection().addRange(r)}""")
                     before_count=page.evaluate('heard.length')
