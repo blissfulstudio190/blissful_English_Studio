@@ -5087,58 +5087,51 @@ class BrowserDiary(unittest.TestCase):
                     }"""),width)
                     check_music_position(row)
                     if width==375:
-                        helpers=learning_tools_source()
-                        page.add_script_tag(content=helpers[helpers.index('function expandableStudyText('):helpers.index('function startRecordingClock(')])
                         page.evaluate("""async()=>{
                             communityRows[0].topic_title='A quiet walk on the last morning of winter, just before the first train arrived';
                             communityRows[0].corrected='I woke up before my alarm today. For once, I had time to sit by the window. '.repeat(10);
                             await studioSevenBeatitudes.load();
                         }""")
                         check_music_position(row)
-                        folded=cards.locator('.journal-shared-text')
-                        self.assertAlmostEqual(folded.bounding_box()['height'],5*18*1.7,delta=1)
+                        folded=cards.locator('.journal-pages')
+                        self.assertAlmostEqual(folded.bounding_box()['height'],12*18*1.7,delta=1)
                         # A long title wraps instead of being cut off.
                         self.assertTrue(cards.locator('.diary-feed-heading h3').evaluate('''e=>{
                             const css=getComputedStyle(e);
                             return css.whiteSpace==='normal'&&e.scrollWidth<=e.clientWidth+1&&e.clientHeight>parseFloat(css.lineHeight)+1;
                         }'''))
 
-                        toggle=cards.locator('.study-text-expand')
+                        toggle=cards.locator('.journal-unfold')
                         expect(toggle).to_have_text('')
                         expect(toggle).to_have_attribute('aria-label','펼치기')
                         self.assertEqual(toggle.evaluate("e=>{const s=getComputedStyle(e),i=getComputedStyle(e,'::after');return [s.borderTopWidth,s.boxShadow,s.textDecorationLine,i.width,i.height]}"),['0px','none','none','18px','18px'])
                         toggle.click()
                         expect(toggle).to_have_attribute('aria-label','접기')
-                        self.assertGreater(folded.bounding_box()['height'],6*18*1.7)
+                        self.assertGreater(folded.bounding_box()['height'],13*18*1.7)
                         toggle.click()
-                        # The gallery shows the whole entry; the list folds it again. The studio chooses between them.
+                        # The gallery turns pages instead; the list folds again. The studio chooses between them.
                         page.evaluate("()=>{qaWho='teacher';return studioSevenBeatitudes.load()}")
                         modes=page.locator('#sevenBeatitudesFilters .journal-modes')
                         modes.get_by_role('button',name='갤러리',exact=True).click()
                         expect(toggle).to_be_hidden()
-                        self.assertGreater(folded.bounding_box()['height'],6*18*1.7)
+                        expect(cards.locator('.journal-pager')).to_be_visible()
+                        self.assertAlmostEqual(folded.bounding_box()['height'],20.5*18,delta=1)
+                        cards.get_by_role('button',name='다음 장',exact=True).click()
+                        page.wait_for_function("()=>{const v=document.querySelector('#sevenBeatitudesFeed .journal-pages');return Math.abs(v.scrollLeft-v.querySelectorAll('.journal-page-mark')[1].offsetLeft)<=1}")
                         modes.get_by_role('button',name='목록',exact=True).click()
-                        self.assertAlmostEqual(folded.bounding_box()['height'],5*18*1.7,delta=1)
+                        self.assertAlmostEqual(folded.bounding_box()['height'],12*18*1.7,delta=1)
                         page.evaluate("()=>{qaWho='student:alice';studioSevenBeatitudes.openPost('mine')}")
                         expect(modes).to_be_hidden()
                         expect(folded).to_be_visible()
                         check_music_position(row)
-                        # The first photo stays visible on the right of a folded entry.
+                        # A photo at the fold is never cut.
                         page.evaluate("""async()=>{
                             const canvas=document.createElement('canvas');canvas.width=400;canvas.height=300;
                             communityRows[0].image_url=canvas.toDataURL();communityRows[0].image_position=0;
                             await studioSevenBeatitudes.load();
                         }""")
-                        preview=cards.locator('.community-photo-preview')
-                        expect(preview).to_be_visible()
-                        shown,text,edge=preview.bounding_box(),folded.bounding_box(),cards.locator('.diary-feed-body').bounding_box()
-                        self.assertAlmostEqual(shown['x']+shown['width'],edge['x']+edge['width']-16,delta=1)
-                        self.assertLessEqual(text['x']+text['width'],shown['x'])
-                        self.assertAlmostEqual(text['height'],5*18*1.7,delta=1)
-                        toggle.click()
-                        expect(preview).to_be_hidden()
-                        expect(folded.locator('img')).to_be_visible()
-                        toggle.click()
+                        expect(toggle).to_be_visible()
+                        self.assertTrue(cards.locator('.journal-shared-text img').evaluate("e=>e.getBoundingClientRect().bottom<=e.closest('.journal-pages').getBoundingClientRect().bottom+1"))
                         page.evaluate("communityRows[0].corrected='Members only';delete communityRows[0].image_url")
                     # Enlarged linked titles wrap below the author without overlapping.
                     page.evaluate("""async()=>{
@@ -7578,15 +7571,15 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate(OPEN_SHARED_JOURNAL)
                 post=page.locator('#sevenBeatitudesFeed .diary-feed-post').first
                 expect(post).to_be_visible()
-                expect(post.locator('.community-text-preview')).to_have_count(1)
+                expect(post.locator('.journal-folded')).to_have_count(1)
                 expect(post.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 expect(post.locator('.notebook-selection-tools')).to_be_hidden()
                 expect(post.locator('.notebook-bookmark')).to_be_hidden()
                 post.get_by_role('button',name='게시글 더보기').click()
                 expect(post.locator('.post-options .notebook-bookmark')).to_have_text('스크랩')
-                expect(post.locator('.study-text-expand')).to_have_css('border-top-width','0px')
+                expect(post.locator('.journal-unfold')).to_have_css('border-top-width','0px')
                 post.get_by_role('button',name='Shadowing',exact=True).click()
-                expect(post.locator('.community-text-preview')).to_have_count(0)
+                expect(post.locator('.journal-folded')).to_have_count(0)
                 expect(post.locator('.source-study-player .shadow-inline')).to_be_visible()
                 expect(post.locator('.post-options')).to_be_hidden()
                 post.get_by_role('button',name='게시글 더보기').click()
@@ -10272,18 +10265,20 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("view('studentJournalPage')")
                     page.get_by_role('button',name='내 일기장').first.click()
                     expect(page.locator('.journal-row')).to_have_count(len(items))
-                    for width in (320,390,1366):
-                        page.set_viewport_size(dict(width=width,height=900))
-                        page.wait_for_timeout(100)
-                        found=page.locator('.journal-row').evaluate_all("""rows=>rows.map(row=>{
-                            const paper=row.querySelector('.journal-original'),box=paper.getBoundingClientRect(),css=getComputedStyle(paper),range=document.createRange();
-                            range.selectNodeContents(paper);const text=range.getClientRects()[0],line=parseFloat(css.lineHeight);
-                            const view=paper.querySelector('.journal-pages'),marks=view.querySelectorAll('.journal-page-mark').length,frame=paper.dataset.journalLayout;
-                            const placed=[...view.querySelectorAll('[data-journal-placement]')].every(el=>{const a=el.getBoundingClientRect(),b=view.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1&&el.getClientRects().length===1&&a.width<b.width});
-                            return [frame,Math.abs(box.width-row.clientWidth)<=1,text.left-box.left>=14,
-                                paper.classList.contains('journal-paged')===(row.innerText.length>400)&&(marks>1)===paper.classList.contains('journal-paged')&&placed]})""")
-                        self.assertEqual(found,[[x['design']['layout'],True,True,True] for x in items],width)
-                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+                    for gallery in (False,True):
+                        page.locator('.journal-modes [data-mode=%s]'%('gallery' if gallery else 'list')).click()
+                        for width in (320,390,1366):
+                            page.set_viewport_size(dict(width=width,height=900))
+                            page.wait_for_timeout(100)
+                            found=page.locator('.journal-row').evaluate_all("""(rows,gallery)=>rows.map(row=>{
+                                const paper=row.querySelector('.journal-original'),box=paper.getBoundingClientRect(),css=getComputedStyle(paper),range=document.createRange();
+                                range.selectNodeContents(paper);const text=range.getClientRects()[0],line=parseFloat(css.lineHeight);
+                                const view=paper.querySelector('.journal-pages'),marks=view.querySelectorAll('.journal-page-mark').length,frame=paper.dataset.journalLayout;
+                                const placed=[...view.querySelectorAll('[data-journal-placement]')].every(el=>{const a=el.getBoundingClientRect(),b=view.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1&&el.getClientRects().length===1&&a.width<b.width});
+                                return [frame,Math.abs(box.width-row.clientWidth)<=1,text.left-box.left>=14,
+                                    paper.classList.contains(gallery?'journal-paged':'journal-folded')===(row.innerText.length>400)&&(marks>1)===(gallery&&row.innerText.length>400)&&(!gallery||placed)]})""",gallery)
+                            self.assertEqual(found,[[x['design']['layout'],True,True,True] for x in items],width)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
 
     def test_journal_lists_shared_prompt_and_folded_apple_player(self):
         import re, time
@@ -10352,15 +10347,25 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.locator('.journal-row .journal-entry-topic').evaluate_all(titles),[topic_title,own_title])
                 measure="""root=>{const title=root.querySelector('.journal-entry-topic,.diary-feed-heading h3'),text=root.querySelector('.journal-preview,.journal-shared-text');
                     const lines=e=>Math.round(e.clientHeight/parseFloat(getComputedStyle(e).lineHeight));return [lines(title),lines(text)]}"""
-                lines="e=>{const t=e.querySelector('.journal-pages-track');return Math.floor(t.clientHeight/parseFloat(getComputedStyle(t).lineHeight))}"
+                lines="e=>{const t=e.querySelector('.journal-pages');return Math.floor(t.clientHeight/parseFloat(getComputedStyle(t).lineHeight))}"
                 for w in (320,360,1366):
                     page.set_viewport_size(dict(width=w,height=780))
                     self.assertEqual(row.evaluate(lines),12 if w<1366 else 10,w)
                 page.set_viewport_size(dict(width=360,height=780))
-                # Longer writing turns sideways inside its card; only the heading opens the entry.
+                # Longer writing unfolds in the list itself; only the heading opens the entry.
                 short=page.locator('.journal-row').nth(1)
+                expect(short.locator('.journal-unfold')).to_be_hidden()
+                row.locator('.journal-pages').click()
+                self.assertGreater(row.evaluate(lines),12)
+                row.get_by_role('button',name='접기',exact=True).click()
+                self.assertEqual(row.evaluate(lines),12)
+                row.get_by_role('button',name='펼치기',exact=True).click()
+                self.assertGreater(row.evaluate(lines),12)
+                expect(row.locator('.journal-pager')).to_be_hidden()
+                # In the gallery it turns sideways inside its card.
+                page.locator('.journal-archive-tools').get_by_role('button',name='갤러리',exact=True).click()
+                expect(row.locator('.journal-unfold')).to_be_hidden()
                 expect(short.locator('.journal-pager')).to_be_hidden()
-                self.assertFalse(short.locator('.journal-pages').evaluate("e=>e.hasAttribute('tabindex')"))
                 height=row.evaluate('e=>e.offsetHeight')
                 place,view=row.locator('.journal-pager-place'),row.locator('.journal-pages')
                 pages=row.locator('.journal-page-mark').count()
@@ -10391,7 +10396,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(post).to_be_visible()
                 for w in (320,360,1366):
                     page.set_viewport_size(dict(width=w,height=780))
-                    self.assertEqual(post.evaluate(measure)[1],5,w)
+                    self.assertEqual(post.evaluate(lines),12 if w<1366 else 10,w)
                 page.set_viewport_size(dict(width=360,height=780))
                 # The studio still reads the whole board, with the topic of the day above it.
                 staff=studio.app.test_client()
@@ -10415,12 +10420,12 @@ class BrowserDiary(unittest.TestCase):
                 strips=board.locator('.diary-feed-heading').evaluate_all('n=>n.map(e=>getComputedStyle(e).backgroundColor)')
                 self.assertEqual(strips,['rgb(239, 244, 236)']*3)
                 self.assertEqual(len(set(board.locator('.diary-feed-post').evaluate_all('n=>n.map(e=>getComputedStyle(e).backgroundColor+getComputedStyle(e).borderColor)'))),1)
-                expect(board.locator('.diary-feed-post').nth(1).locator('.study-text-expand')).to_be_hidden()
-                self.assertLessEqual(board.locator('.diary-feed-post').nth(2).evaluate(measure)[1],5)
+                expect(board.locator('.diary-feed-post').nth(1).locator('.journal-unfold')).to_be_hidden()
+                self.assertEqual(board.locator('.diary-feed-post').nth(2).evaluate(lines),12)
                 post.locator('.journal-shared-text').click()
-                self.assertGreater(post.evaluate(measure)[1],5)
+                self.assertGreater(post.evaluate(lines),12)
                 post.get_by_role('button',name='접기',exact=True).click()
-                self.assertEqual(post.evaluate(measure)[1],5)
+                self.assertEqual(post.evaluate(lines),12)
                 # Without a song the row also holds 음악, and still fits a 360px phone.
                 page.evaluate("view('studentJournalPage')")
                 page.locator('.journal-row').nth(1).locator('.journal-card-heading').click() if page.locator('.journal-row').count() else page.get_by_label('일기 날짜',exact=True).fill('2026-12-17')

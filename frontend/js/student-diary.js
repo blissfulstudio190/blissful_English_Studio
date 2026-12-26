@@ -206,7 +206,7 @@
     if(mood)meta.append(mood);
     meta.append(vis,journalEditMark());heading.title='일기 수정';heading.append(meta,topic);
     row.append(heading,body);list.append(row);
-    if(mode!=='gallery')journalPages(node,b,text,body);
+    journalReading(node,b,text,{gallery:mode==='gallery'});
    }
    studioPager(pager,batch,n=>{page=n;paint()},'journal');
   }

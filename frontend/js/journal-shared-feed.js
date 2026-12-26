@@ -54,7 +54,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    closeActions();
    for(const button of feedModes.children)button.setAttribute('aria-pressed',String(button.dataset.mode===feedMode));
    feed.classList.toggle('journal-gallery',feedMode==='gallery');
-   for(const {card,expand} of readings)if(card.isConnected)expand.showWhole?.(feedMode==='gallery');
+   for(const {card,writing} of readings)if(card.isConnected)writing?.setGallery(feedMode==='gallery');
   }
   const editTopic=b('',()=>window.openDiaryTopics(dateFilter.value||seoulDayKey()));
   editTopic.dataset.studyIcon='edit';editTopic.hidden=true;
@@ -351,9 +351,8 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      renderSharedEntry(body,item);
      const reading=body.querySelector('.journal-shared-text'),study=[];
      let postStudy;
-     const expandReading=typeof expandableStudyText==='function'?expandableStudyText(reading,body,{close:()=>postStudy?.closePractice(),card}):()=>{};
-     readings.push({card,expand:expandReading});
-     if(feedMode==='gallery')expandReading.showWhole?.(true);
+     const writing=reading?journalReading(node,b,reading,{gallery:feedMode==='gallery',onFold:()=>postStudy?.closePractice()}):null;
+     readings.push({card,writing});
      if(item.visibility!=='member_only'&&reading&&typeof notebookSelectionTools==='function'&&typeof canUseVocabulary==='function'&&canUseVocabulary()){
       const host=node('div');
       main.append(notebookSelectionTools([reading],{source_kind:'community'},{bookmarkHost:host,wholePost:String(item.corrected||'').trim()}));
@@ -361,7 +360,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
       if(scrap){scrap.append(node('span','스크랩'));study.push(scrap)}
      }
      if(reading&&String(item.corrected||'').trim()&&typeof passagePractice==='function'&&(canUseVocabulary()||qaIdentity()==='teacher')){
-      postStudy=passagePractice(headingTitle.textContent,[reading],{prepare:expandReading});main.append(postStudy);
+      postStudy=passagePractice(headingTitle.textContent,[reading],{prepare:()=>writing.setPractising(true),onClose:()=>writing.setPractising(false)});main.append(postStudy);
       const launcher=postStudy.querySelector('.study-shadow-toggle,.study-practice-toggle');
       if(launcher)study.push(launcher);
      }
@@ -375,8 +374,8 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      if(tools.childElementCount)body.append(tools);
      addReactions(main,item);
      // The fold arrow shares the reactions' row, in the card's bottom right corner.
-     const arrow=body.querySelector(':scope > .study-text-expand');
-     if(arrow)main.querySelector('.diary-feed-reactions').append(arrow);feed.append(card);
+     if(writing)main.querySelector('.diary-feed-reactions').append(writing.fold);
+     feed.append(card);
     }
     soundtrack.resolve(data.items);
     sound.hidden=!feed.querySelector('.feed-music');

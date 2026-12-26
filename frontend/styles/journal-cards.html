@@ -51,27 +51,40 @@
  @media(hover:hover){
   #studentJournalPage button.journal-card-heading:hover :is(.journal-entry-topic,.journal-edit-mark){color:var(--studio-fold-hover)!important}
  }
- /* Long writing turns sideways, twelve lines at a time. Only the text moves; the paper stays. */
- #studentJournalPage :is(.journal-pages,.journal-pages-track){display:block;min-width:0}
- #studentJournalPage .journal-paged .journal-pages{
+ /* Lists fold after twelve lines and unfold in place. Gallery cards turn sideways, twelve lines
+    at a time: only the text moves, the paper stays. */
+ .journal-card .journal-folded .journal-pages{
+  overflow:hidden;cursor:pointer;-webkit-mask-image:linear-gradient(#000 calc(100% - 2.2em),#0004);mask-image:linear-gradient(#000 calc(100% - 2.2em),#0004)
+ }
+ main.wrap .journal-card-body>button.journal-unfold.studio-fold:not([hidden]){display:flex!important;margin:0 -12px -8px auto!important}
+ #sevenBeatitudesFeed .diary-feed-reactions>button.journal-unfold.studio-fold{margin-inline-start:auto!important}
+ #sevenBeatitudesFeed.journal-gallery .diary-feed-main>.diary-feed-body{flex:1 0 auto}
+ .journal-gallery .journal-card-body{display:flex!important;flex-direction:column}
+ .journal-gallery .journal-card-body>*{flex:none}
+ .journal-gallery .journal-card-body>:is(.journal-original,.journal-shared-text){flex:1 0 auto;min-width:0}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) :is(.journal-pages,.journal-pages-track){display:block;min-width:0}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-paged .journal-pages{
   position:relative;isolation:isolate;overflow:auto hidden;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:4px;
   &::-webkit-scrollbar{display:none}
   &:focus-visible{outline:2px solid var(--studio-fold-hover);outline-offset:2px}
  }
- #studentJournalPage .journal-paged .journal-pages-track{height:20.5em;column-count:1;column-gap:32px;column-fill:auto;orphans:1;widows:1}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-paged .journal-pages-track{height:20.5em;column-count:1;column-gap:32px;column-fill:auto;orphans:1;widows:1}
  /* A size container can't be split into columns, so the pages hold that role for note sizes. */
- #studentJournalPage .journal-pages{container-type:inline-size}
- #studentJournalPage .journal-paged .journal-rich-fragment{display:block;position:static;container-type:normal;isolation:auto;overflow:visible}
- #studentJournalPage .journal-paged .journal-pages-track img:not([data-journal-sticker] img){break-inside:avoid;max-height:18em}
- #studentJournalPage .journal-original img:is([data-journal-photo=left],[data-journal-photo=right]):not([data-journal-placement]){max-width:43%}
- #studentJournalPage .journal-original [data-journal-placement]{margin:0!important}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-pages{container-type:inline-size}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-paged .journal-rich-fragment{display:block;position:static;container-type:normal;isolation:auto;overflow:visible}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-paged .journal-pages-track img:not([data-journal-sticker] img){break-inside:avoid;max-height:18em}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) :is(.journal-original,.journal-shared-text) img:is([data-journal-photo=left],[data-journal-photo=right]):not([data-journal-placement]){max-width:43%}
+ :is(#studentJournalPage,#sevenBeatitudesFeed) :is(.journal-original,.journal-shared-text) [data-journal-placement]{margin:0!important}
+ /* Formatted lines keep the card's typeface unless the writer chose another. */
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-card :is(.journal-pages,.journal-pages-track,.journal-rich-fragment :is(div,p,b,strong,i,em,u,s,span,ul,ol,li,blockquote):not([style*=font-family],[data-journal-sticker])){font-family:inherit}
  .journal-page-mark{position:absolute;top:0;width:100%;height:1px;scroll-snap-align:start;scroll-snap-stop:always;pointer-events:none}
  .journal-pager{display:flex;align-items:center;justify-content:center;gap:4px;margin-block-end:-8px}
  .journal-pager[hidden]{display:none}
+ #sevenBeatitudesFeed .journal-pager{margin-block-end:0}
  .journal-pager-place{display:flex;align-items:center;justify-content:center;gap:6px;min-width:56px;font:400 max(14px,.875rem)/1 'Gowun Dodum',sans-serif;font-variant-numeric:tabular-nums;color:#5d5868}
  .journal-pager-dot{width:7px;height:7px;border-radius:50%;background:#cfcbd8}
  .journal-pager-dot.on{background:var(--studio-fold-hover)}
- main.wrap #studentJournalPage button.journal-pager-turn{
+ main.wrap :is(#studentJournalPage,#sevenBeatitudesFeed) button.journal-pager-turn{
   display:grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;margin:0;padding:0!important;border:0;border-radius:8px;background:none;box-shadow:none;color:#5d5868;
   &::before{display:none}
   &::after{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--studio-fold-icon) center/18px no-repeat;mask:var(--studio-fold-icon) center/18px no-repeat;transform:rotate(90deg)}
@@ -79,28 +92,19 @@
   &:disabled{opacity:.3}
   &:focus-visible{outline:2px solid var(--studio-fold-hover);outline-offset:-2px}
  }
- @media(hover:hover){main.wrap #studentJournalPage button.journal-pager-turn:enabled:hover{color:var(--studio-fold-hover)}}
+ @media(hover:hover){main.wrap :is(#studentJournalPage,#sevenBeatitudesFeed) button.journal-pager-turn:enabled:hover{color:var(--studio-fold-hover)}}
 
- /* Writing: 18px at 1.7, in lines short enough to follow on a wide page. The shared list shows five lines, 내 일기장 twelve to a page. */
+ /* Writing: 18px at 1.7, in lines short enough to follow on a wide page. Twelve lines show at first. */
  :is(#studentJournalPage .journal-card,#sevenBeatitudes #sevenBeatitudesFeed .journal-card) :is(.journal-preview,.journal-shared-text,.journal-shared-text p,.journal-rich-fragment){
   max-width:var(--journal-measure,72ch)!important;font:400 var(--journal-body-size)/1.7 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#2b3036!important
  }
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-preview{display:block!important;-webkit-line-clamp:unset;overflow:visible;white-space:pre-wrap}
- #sevenBeatitudesFeed .community-text-preview{
-  display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;max-height:none;min-height:0;white-space:pre-line
- }
- #sevenBeatitudesFeed .community-text-preview{padding:0!important;cursor:pointer}
- #sevenBeatitudesFeed .community-text-preview:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft]){padding:12px 12px 0!important}
- #sevenBeatitudes :is(.community-topic-photo,.community-photo-preview):not([hidden]){
+ #sevenBeatitudes .community-topic-photo:not([hidden]){
   display:block;float:right;width:auto;height:auto;max-width:min(40%,240px);max-height:150px!important;margin:0 0 4px 12px!important;border-radius:10px
  }
- #sevenBeatitudesFeed .community-text-preview :is(img,video,table,[data-journal-sticker]){display:none!important}
- /* A flow root would count as one line for the clamp. */
- #sevenBeatitudesFeed .community-text-preview .journal-rich-fragment{display:contents!important}
- #sevenBeatitudesFeed .community-text-preview p{margin-block:0}
- /* 다꾸 in 내 일기장: the paper fills the card, so there is one frame and one inset. Its art is
+ /* 다꾸: the paper fills the card, so there is one frame and one inset. Its art is
     drawn a little smaller here and takes only the room it needs. */
- #studentJournalPage .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain])){
+ :is(#studentJournalPage,#sevenBeatitudesFeed) .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain])){
   --paper-top:0px;position:relative;padding:0;border-radius:0 0 11px 11px;overflow:hidden;
   &:has(>:is([data-journal-layout=wildflower],[data-journal-layout=eucalyptus])){--paper-top:56px}
   &:has(>:is([data-journal-layout=sunset],[data-journal-layout=night])){--paper-top:58px}
@@ -109,30 +113,31 @@
   &:has(>[data-journal-layout=craft]){--paper-top:26px}
   &:has(>[data-journal-layout=ringnote]){--paper-top:12px}
   &>.journal-pager{margin:0}
-  &>.journal-original.journal-original{
+  &>button.journal-unfold.studio-fold.studio-fold:not([hidden]){margin:0 4px 0 auto!important}
+  #sevenBeatitudesFeed &{border-radius:0;overflow:visible}
+  &>:not(.journal-original,.journal-shared-text,.journal-pager,.journal-unfold){margin-inline:16px}
+  &>:is(.journal-original,.journal-shared-text):is(.journal-original,.journal-shared-text){
    box-sizing:border-box;--journal-measure:none;width:100%;padding:12px 16px!important;border-radius:0!important;box-shadow:none!important
   }
-  &>.journal-original:is([data-journal-layout=wildflower],[data-journal-layout=eucalyptus]){border-width:var(--paper-top) 0 44px;padding-block:4px!important;background-size:144px 60px,144px 60px,auto}
-  &>.journal-original:is([data-journal-layout=sunset],[data-journal-layout=night]){border-width:var(--paper-top) 0 0;padding-block:8px 12px!important}
-  &>.journal-original[data-journal-layout=sunset]{background-size:max(100%,560px) 80px,auto}
-  &>.journal-original[data-journal-layout=night]{background-size:28px 28px,max(100%,560px) 80px,auto}
-  &>.journal-original[data-journal-layout=airmail]{border-width:var(--paper-top) 8px 8px;padding:4px 8px 8px!important;background-size:84px 40px,calc(100% - 12px) calc(100% - 12px),auto;background-position:right 18px top 12px,center,0 0}
-  &>.journal-original[data-journal-layout=news]{border-width:18px 12px;padding:8px 12px!important}
-  &>.journal-original[data-journal-layout=craft]{border-width:var(--paper-top) 12px 12px;padding:8px 12px!important}
-  &>.journal-original[data-journal-layout=ringnote]{padding:8px 12px 8px 6px!important}
+  &>:is(.journal-original,.journal-shared-text):is([data-journal-layout=wildflower],[data-journal-layout=eucalyptus]){border-width:var(--paper-top) 0 44px;padding-block:4px!important;background-size:144px 60px,144px 60px,auto}
+  &>:is(.journal-original,.journal-shared-text):is([data-journal-layout=sunset],[data-journal-layout=night]){border-width:var(--paper-top) 0 0;padding-block:8px 12px!important}
+  &>:is(.journal-original,.journal-shared-text)[data-journal-layout=sunset]{background-size:max(100%,560px) 80px,auto}
+  &>:is(.journal-original,.journal-shared-text)[data-journal-layout=night]{background-size:28px 28px,max(100%,560px) 80px,auto}
+  &>:is(.journal-original,.journal-shared-text)[data-journal-layout=airmail]{border-width:var(--paper-top) 8px 8px;padding:4px 8px 8px!important;background-size:84px 40px,calc(100% - 12px) calc(100% - 12px),auto;background-position:right 18px top 12px,center,0 0}
+  &>:is(.journal-original,.journal-shared-text)[data-journal-layout=news]{border-width:18px 12px;padding:8px 12px!important}
+  &>:is(.journal-original,.journal-shared-text)[data-journal-layout=craft]{border-width:var(--paper-top) 12px 12px;padding:8px 12px!important}
+  &>:is(.journal-original,.journal-shared-text)[data-journal-layout=ringnote]{padding:8px 12px 8px 6px!important}
  }
  /* The paper is as wide as the card while its lines stay short. */
  @media(min-width:701px){
-  #studentJournalPage .journal-list:not(.journal-gallery) .journal-card-body>.journal-original.journal-original[data-journal-layout]:not([data-journal-layout=plain]){padding-inline-end:max(16px,100% - 72ch - 60px)!important}
+  main.wrap :is(#studentJournalPage,#sevenBeatitudesFeed) :is(.journal-list,#sevenBeatitudesFeed):not(.journal-gallery) .journal-card-body>:is(.journal-original,.journal-shared-text)[data-journal-layout]:not([data-journal-layout=plain]){padding-inline-end:max(16px,100% - 72ch - 60px)!important}
  }
- /* In the gallery a short paper reaches the bottom of its row. */
- #studentJournalPage .journal-gallery .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain])){display:grid}
  /* The card already carries the writer's border color. Notebook papers keep their pattern. */
  #sevenBeatitudesFeed .journal-card .journal-shared-text[data-journal-layout]:not(:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])),
  #studentJournalPage .journal-card .journal-original[data-journal-layout]:not(:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])){border:0;border-radius:0;padding:0!important;box-shadow:none}
  #sevenBeatitudesFeed .journal-card .journal-shared-text:not(:is([data-journal-layout=grid],[data-journal-layout=dotted],[data-journal-layout=lined],[data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])),
  #studentJournalPage .journal-card .journal-original:not(:is([data-journal-layout=grid],[data-journal-layout=dotted],[data-journal-layout=lined],[data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])){background:none!important}
- :is(#sevenBeatitudesFeed .journal-shared-text,#studentJournalPage .journal-original):is([data-journal-layout=grid],[data-journal-layout=dotted]):not(.community-text-preview){padding:10px!important;border-radius:8px!important}
+ :is(#sevenBeatitudesFeed .journal-shared-text,#studentJournalPage .journal-original):is([data-journal-layout=grid],[data-journal-layout=dotted]){padding:10px!important;border-radius:8px!important}
 
  /* Below 700px the view buttons take their own row, leaving room for the date and volume. */
  @media(max-width:700px){
@@ -180,7 +185,6 @@
  #sevenBeatitudesFeed .diary-feed-body.diary-feed-body{container:post-body / inline-size;padding-bottom:4px}
  #sevenBeatitudesFeed .diary-feed-tools{display:flex;flex-wrap:wrap;min-width:0;max-width:100%;margin:8px 0 0}
  #sevenBeatitudesFeed .diary-feed-tools :is(.journal-apple-attachment,.feed-music){max-width:100%;min-width:0;flex:0 1 auto}
- #sevenBeatitudesFeed .diary-feed-reactions>button.study-text-expand.studio-fold{margin-inline-start:auto!important;padding:0!important}
  #sevenBeatitudesFeed .diary-feed-main>.source-study-tools{padding-inline:var(--card-inset)}
  #sevenBeatitudesFeed .diary-feed-main>.source-study-tools>.source-study-actions:empty{display:none}
  #sevenBeatitudesFeed .diary-feed-reactions{display:flex;gap:4px;margin-top:auto;padding:0 8px 4px}
