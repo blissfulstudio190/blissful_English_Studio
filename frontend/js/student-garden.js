@@ -94,6 +94,7 @@ function gardenLeaves(g,live=false){
  row.innerHTML=StudioGardenArt.meter(g,live);
  return row;
 }
+// Teachers only: a student's own card never names the level.
 function gardenLevel(g){
  const level=g.level&&g.level!=='unassessed'?g.level:'';
  return [level,g.lockedLevel?g.lockedLevel+' required':''].filter(Boolean).join(' · ');
@@ -262,7 +263,7 @@ function resetGarden(owner=''){
  $('#greenhousePlants').replaceChildren();
  delete $('#greenhousePlants').dataset.key;
  $('#learningGarden').classList.toggle('hidden',!owner);
- for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenSeeds','gardenHomework','gardenLevel','gardenBloom','gardenList','gardenSource','gardenToggle']){
+ for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenSeeds','gardenHomework','gardenBloom','gardenList','gardenSource']){
   $('#'+sel).replaceChildren();
  }
  $('#gardenMasterMessage').hidden=$('#gardenToggle').hidden=$('#gardenSeeds').hidden=true;
@@ -302,7 +303,7 @@ function paintGardenSeeds(seeds){
  host.replaceChildren(title,row,status);
 }
 // The greenhouse starts empty. Place 0 is the middle of the bench, 1-4 its sides and 5-8 the shelves.
-// The student can move any pot. My collection still holds every plant once the places are full.
+// The student can move any pot. The list under the arrow still holds every plant once the places are full.
 // Two dashboard columns are still narrow on a tablet, so it uses the phone places.
 const greenhousePhone=matchMedia('(max-width:1039.98px)');
 const plantTone=(index,cycle)=>(.8+((index*7+cycle*3)%10)*.055).toFixed(2);
@@ -399,7 +400,13 @@ const gardenDecorate=(()=>{
   if(on)say();
   $('#learningGarden .garden-decorate')?.setAttribute('aria-expanded',String(on));
  }
- return {open,toggle:()=>open(panel.hidden),shown:()=>!panel.hidden};
+ $('#gardenDecorateClose').onclick=()=>{open(false);$('#learningGarden .garden-settings')?.focus({preventScroll:true})};
+ function toggle(){
+  open(panel.hidden);
+  // The menu is at the top of the card and the choices are under it.
+  if(!panel.hidden)panel.scrollIntoView({block:'nearest'});
+ }
+ return {open,toggle,shown:()=>!panel.hidden};
 })();
 setInterval(()=>{if(!document.hidden)paintSky()},300000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)paintSky()});
@@ -526,10 +533,8 @@ function paintGarden(d){
   $('#gardenBloom').replaceChildren();
   gardenSeenMaster=g.cycle;
   $('#gardenToggle').hidden=!g.cycle;
-  $('#gardenToggle').textContent='My collection ('+g.cycle+')';
   setGardenOpen(!!g.cycle&&!$('#gardenCollection').hidden);
  }
- $('#gardenLevel').textContent=gardenLevel(g);
  $('#gardenHomework').textContent=d.counts?.homework?'Homework '+d.counts.homework:'';
  const bloom=$('#gardenBloom');
  const label=show($('#gardenArt'),'gardenCurrentMeaning',bloom.firstElementChild);
