@@ -155,6 +155,76 @@ class DiaryTests(unittest.TestCase):
         with self.db() as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_post_likes').fetchone()[0], 0)
 
+    def test_reports_reach_the_teacher_and_end_with_their_target(self):
+        from studio_diary_reports_schema import report_notices
+        alice, bob, teacher = {'X-Test-Member':'alice'}, {'X-Test-Member':'bob'}, {'X-Test-Teacher':'1'}
+        feed = '/api/diary/community'
+        url, queue, thread = feed+'/report', feed+'/reports', feed+'/comments'
+        def send(path, data, headers, status=200):
+            response = self.client.post(path, json=data, headers=headers)
+            self.assertEqual(response.status_code, status, response.json)
+            return response.json
+        def notices():
+            with self.db() as c:
+                return list(report_notices(c, set()))
+        self.assertEqual(notices(), [])
+        self.post(action='save', original='A small joy.')
+        self.publish(visibility='member_only')
+        key = self.client.get(feed, headers=bob).json['items'][0]['post_key']
+        report = dict(post=key, reason='spam')
+        send(url, report, {}, 403)
+        send(url, report, teacher, 403)
+        send(url, report, alice, 400)
+        for bad in ([key], dict(post=key), dict(report, reason='x'), dict(report, reason=[]), dict(report, comment=1)):
+            send(url, bad, bob, 400)
+        send(url, dict(report, comment='missing'), bob, 404)
+        for _ in range(2):
+            self.assertEqual(send(url, report, bob), {'ok':True})
+        for headers in ({}, alice, bob):
+            self.assertEqual(self.client.get(queue, headers=headers).status_code, 403)
+            send(queue, dict(post=key, action='remove'), headers, 403)
+        item, = self.client.get(queue, headers=teacher).json['items']
+        self.assertEqual((item['post'], item['comment'], item['text'], item['count'], item['reasons']),
+                         (key, '', 'A small joy.', 1, ['광고·도배']))
+        self.assertNotIn('bob', json.dumps(item))
+        notice, = notices()
+        self.assertEqual((notice['target'], notice['read']), ('board', False))
+        self.assertGreater(notice['created'], 0)
+        send(queue, dict(post=key, action='x'), teacher, 400)
+        self.assertEqual(send(queue, dict(post=key, action='keep'), teacher)['items'], [])
+        self.assertEqual(notices(), [])
+        # A new report reopens a kept post. A comment is reported and deleted on its own.
+        send(url, dict(report, reason='abuse'), bob)
+        comment = send(thread, dict(post=key, text='Buy this.'), bob)['comments'][0]['id']
+        send(url, dict(report, comment=comment), bob, 400)
+        send(url, dict(report, comment=comment), alice)
+        self.assertEqual(len(self.client.get(queue, headers=teacher).json['items']), 2)
+        left, = send(queue, dict(post=key, comment=comment, action='remove'), teacher)['items']
+        self.assertEqual((left['comment'], left['reasons']), ('', ['욕설·비방']))
+        self.assertEqual(self.client.get(thread+'?post='+key, headers=alice).json['comments'], [])
+        # Taking a post down leaves the writer's private journal in place.
+        self.assertEqual(send(queue, dict(post=key, action='remove'), teacher)['items'], [])
+        self.assertEqual(self.client.get(feed, headers=bob).json['items'], [])
+        entry, = self.get().json['items']
+        self.assertEqual((entry['original'], entry['visibility']), ('A small joy.', 'private'))
+        with self.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_reports').fetchone()[0], 0)
+
+    def test_report_limit_and_account_deletion(self):
+        bob = {'X-Test-Member':'bob'}
+        self.post(action='save', original='A small joy.')
+        self.publish()
+        key = self.client.get('/api/diary/community', headers=bob).json['items'][0]['post_key']
+        send = lambda: self.client.post('/api/diary/community/report', headers=bob, json=dict(post=key, reason='other')).status_code
+        self.assertEqual(send(), 200)
+        with self.db() as c:
+            c.executemany("INSERT INTO diary_reports VALUES('alice','old',?,'bob','other','2026-12-15T09:00:00','x')",
+                          [(str(n),) for n in range(19)])
+        self.assertEqual(send(), 429)
+        with self.db() as c:
+            c.execute("DELETE FROM students WHERE id='bob'")
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_reports').fetchone()[0], 0)
+
     def test_author_photos_are_for_signed_in_members_only(self):
         import base64
         photo = 'data:image/jpeg;base64,'+base64.b64encode(b'jpeg').decode()

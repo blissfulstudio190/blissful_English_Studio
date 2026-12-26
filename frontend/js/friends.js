@@ -146,7 +146,8 @@ window.studioFriends=(()=>{
    }
   })
  }
- // Who sees the garden. The garden card and the feed edit the same saved choice through this one control.
+ // The Greenhouse card and the feed edit the same saved audience through this one control.
+ let mounted=null;
  function audienceSelect(d,notice,current,saved=()=>{},toast=false){
   const select=make('select');select.setAttribute('aria-label','내 Greenhouse 공개 범위');select.dataset.menuIcons='lock people people globe';
   for(const [value,title] of Object.entries({private:'나만 보기',friends:'이웃만',members:'회원 전체',public:'전체 공개 (비회원 포함)'}))select.add(new Option(title,value));
@@ -154,25 +155,15 @@ window.studioFriends=(()=>{
   select.onchange=async()=>{
    select.disabled=true;
    try{const changed=await rpc('scope',{audience:select.value});if(current()){
-    d.audience=changed.audience;saved();
-    for(const other of document.querySelectorAll('select[data-garden-audience]')){other.value=d.audience;showAudience(other)}
-    if(toast){setStudioNotice(notice);studioToast('공개 범위를 저장했어요.')}
+    d.audience=changed.audience;if(mounted&&strip?.dataset.owner===qaIdentity())mounted.audience=changed.audience;
+    for(const other of document.querySelectorAll('select[data-garden-audience]'))other.value=changed.audience;
+    saved();if(toast){setStudioNotice(notice);studioToast('공개 범위를 저장했어요.')}
     else setStudioNotice(notice,'공개 범위를 저장했어요.','success')
    }}
    catch(e){if(current()){select.value=d.audience;setStudioNotice(notice,e.message,'error')}}
-   finally{select.disabled=false;showAudience(select)}
+   finally{select.disabled=false}
   };
   return select
- }
- // On the garden card the choice is one icon beside the name. The select lies over it, so it stays the real control.
- const audienceIcons={private:'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
-  friends:'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19v-1a5 5 0 0 1 5-4h2a5 5 0 0 1 5 4v1M16 5.3a3 3 0 0 1 0 5.4M18 14.4a5 5 0 0 1 3 3.6v1',
-  public:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18'};
- audienceIcons.members=audienceIcons.friends;
- function showAudience(select){
-  const picture=select.parentElement?.querySelector('.garden-audience-icon');if(!picture)return;
-  picture.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+audienceIcons[select.value]+'"/></svg>';
-  select.title='내 Greenhouse 공개 범위: '+select.selectedOptions[0].text
  }
  // The licence of the weather data asks for this credit.
  function weatherCredit(){
@@ -489,15 +480,17 @@ window.studioFriends=(()=>{
   // A picture instead of words; the name stays for assistive technology and as a tooltip.
   water.setAttribute('aria-label',water.textContent);water.title=water.textContent;
   water.replaceChildren(teacherActionIcon('water-drop'),...(d.watered?[teacherActionIcon('check')]:[]));
-  const heading=settingsButton.parentElement,identity=qaIdentity(),said=make('span');said.setAttribute('role','status');
-  heading.querySelector('.garden-audience')?.remove();
-  if(d.audience){
-   const scope=audienceSelect(d,said,()=>identity===qaIdentity()&&said.isConnected,undefined,true);
-   const holder=make('div','garden-audience');
-   holder.append(make('span','garden-audience-icon'),scope);heading.querySelector('span').after(holder);showAudience(scope)
+  strip.dataset.owner=qaIdentity();mounted=d;
+  // Who can see this Greenhouse is always in view here, and changes in place.
+  const seen=settingsButton.parentElement?.querySelector('span:first-child');
+  if(seen&&d.audience){
+   const who=qaIdentity(),notice=make('span','garden-audience-notice');notice.setAttribute('role','status');
+   const select=audienceSelect(d,notice,()=>who===qaIdentity()&&select.isConnected,undefined,true);
+   select.lang='ko';
+   select.addEventListener('change',()=>setStudioNotice(notice));
+   seen.replaceChildren(select,notice)
   }
-  strip.dataset.owner=qaIdentity();
-  said.textContent=d.wilt?'시들었어요':'';
+  const said=make('span','',d.wilt?'시들었어요':'');said.setAttribute('role','status');
   const decorate=button('배경','garden-explore garden-decorate',()=>gardenDecorate.toggle());
   decorate.setAttribute('aria-controls','gardenDecorate');decorate.setAttribute('aria-expanded',String(gardenDecorate.shown()));
   const around=button('둘러보기','garden-explore',explore);around.setAttribute('aria-label','다른 Greenhouse 둘러보기');
@@ -513,7 +506,7 @@ window.studioFriends=(()=>{
   syncPage();
   if(waterPopup&&waterOwner!==qaIdentity())waterPopup.close();
   if(dialog.open&&owner!==qaIdentity())dialog.close();
-  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=null;settingsButton.parentElement.querySelector('.garden-audience')?.remove();settingsButton.remove();settingsButton=null}
+  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=mounted=null;settingsButton.parentElement?.querySelector('span:first-child')?.replaceChildren();settingsButton.remove();settingsButton=null}
  }
  return {open,openPage:loadPage,author,mount,link,sync,presentWaterMessage}
 })();

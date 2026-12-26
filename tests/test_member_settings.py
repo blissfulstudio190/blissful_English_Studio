@@ -80,7 +80,7 @@ class MemberSettings(unittest.TestCase):
             # The Greenhouse audience is edited on the Greenhouse, never a second time here.
             expect(page.locator('#profileGarden')).to_have_count(0)
             page.evaluate("()=>window.studioFriends.mount({audience:'friends'})")
-            audience = page.locator('#learningGarden .garden-audience select')
+            audience = page.locator('#learningGarden .garden-heading select')
             expect(audience.locator('option')).to_have_text(['나만 보기','이웃만','회원 전체','전체 공개 (비회원 포함)'])
             for scope in ['private','members','public','friends','private']:
                 audience.select_option(scope,force=True)
@@ -89,7 +89,7 @@ class MemberSettings(unittest.TestCase):
             # A failed save must show the audience that is still in effect.
             garden['fail'] = True
             audience.select_option('public',force=True)
-            expect(page.locator('#learningGarden .friend-strip [role=status]')).to_contain_text('다시 시도')
+            expect(page.locator('#learningGarden .garden-audience-notice')).to_contain_text('다시 시도')
             expect(audience).to_have_value('private')
             garden['fail'] = False
             expect(name).to_have_value('Pending name')

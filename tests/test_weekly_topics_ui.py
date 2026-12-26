@@ -70,7 +70,8 @@ class WeeklyTopicsUI(unittest.TestCase):
                      transport[transport.index('async function studioJsonRequest('):transport.index('function renderDur(')]]
             parts.extend((js / (name+'.js')).read_text() for name in
                          ['ui-controls', 'studio-dates', 'studio-browser', 'studio-autosave', 'study-notices',
-                          'journal-tools', 'journal-audio', 'journal-music', 'workspace-ui', 'diary-topics', 'student-diary'])
+                          'journal-tools', 'journal-audio', 'journal-music', 'workspace-ui', 'diary-topics', 'journal-editor', 'journal-styles',
+                          'journal-shared-feed', 'student-diary'])
             return route.fulfill(content_type='text/html; charset=utf-8',
                                  body=shell+'<script>'+'\n;\n'.join(parts)+'</script>')
         if url.path.startswith('/api/'):

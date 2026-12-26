@@ -6,6 +6,7 @@ function clearAccounting(){
  clearTimeout(acctReceiptSearchTimer);
  acctReceiptSearchEpoch++;
  $('#bankPendingPanel').classList.add('hidden');
+ closeAcctImport();
  for(const form of [acctForm,$('#acctCorrectionForm')]){
   const dialog=form.closest('dialog');
   if(dialog.open)dialog.close();

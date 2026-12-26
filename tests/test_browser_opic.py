@@ -3,6 +3,7 @@ import os
 import re
 import unittest
 from pathlib import Path
+from studio_sources import learning_tools_source
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -61,7 +62,7 @@ function startRecordingClock(status){status.textContent='녹음 중 · 00:00';re
 class OpicFlow(unittest.TestCase):
     def test_slow_voice_leave_guard_and_auto_save(self):
         """A stalled voice service can be skipped; recordings survive navigation and can save themselves."""
-        learning = (ROOT / 'frontend/js/learning-tools.js').read_text()
+        learning = learning_tools_source()
         recorder = learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')]
         fixture = FIXTURE.replace("return {enabled:false};", '''
  if(path==='studio/tts')return {enabled:true};

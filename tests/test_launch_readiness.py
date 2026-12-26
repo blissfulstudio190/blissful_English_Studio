@@ -103,7 +103,8 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.status_code,status,response.data)
             return response.json
         first=call(a,'list')
-        self.assertEqual(first['audience'],'friends')
+        self.assertEqual(first['audience'],'public')
+        call(a,'scope',audience='friends')
         one=first['code']
         two=call(b,'list')['code']
         call(guest,'list',status=403)
@@ -181,6 +182,7 @@ class LaunchReadiness(unittest.TestCase):
             for key in ('student_c','student_d'):
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,1)',(key,key,key+'@example.invalid','','x',1))
             c.execute('UPDATE students SET verified=1')
+            c.execute('DELETE FROM friend_profiles')
         def clean():
             with self.studio.db() as c:
                 c.execute("DELETE FROM students WHERE id IN ('student_c','student_d') OR id LIKE 'feed\\_%' ESCAPE '\\'")
@@ -202,7 +204,9 @@ class LaunchReadiness(unittest.TestCase):
                 if not page['more']:return found
         code={key:call(client,'list')['code'] for key,client in clients.items()}
         a,b=clients['student_a'],clients['student_b']
-        # Nobody appears until they open their garden.
+        # Everyone starts open. Closing a garden takes it out of the feed at once.
+        self.assertEqual(set(codes(guest)),set(code.values()))
+        for client in clients.values():call(client,'scope',audience='friends')
         self.assertEqual((codes(guest),codes(a)),([],[]))
         call(clients['student_b'],'scope',audience='public')
         call(clients['student_c'],'scope',audience='members')
@@ -464,7 +468,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual((kept['code'],kept['audience'],kept['discoverable'],kept['garden_name']),('a'*16,'public',0,'JK-Garden'))
             for owner in ('two','three'):
                 made=profile(db,owner)
-                self.assertEqual((made['audience'],made['garden_name'],profile(db,owner)['code']),('friends',None,made['code']))
+                self.assertEqual((made['audience'],made['garden_name'],profile(db,owner)['code']),('public',None,made['code']))
 
     def test_friend_discovery_requires_consent_and_never_exposes_private_profile(self):
         keys = ('discovery-a', 'discovery-b', 'discovery-c')
@@ -1488,12 +1492,13 @@ class LaunchReadiness(unittest.TestCase):
             'admin_student_accounting':('/api/admin/accounting/student','GET'),
             'admin_accounting_entry':('/api/admin/accounting/entry','POST'),
             'admin_accounting_receipt':('/api/admin/accounting/receipt/<ident>','GET'),
+            'admin_accounting_import':('/api/admin/accounting/import/<action>','POST'),
         }
         rules={rule.endpoint:rule for rule in s.app.url_map.iter_rules()}
         for endpoint,(url,method) in expected.items():
             self.assertEqual(rules[endpoint].rule,url)
             self.assertIn(method,rules[endpoint].methods)
-            target=url.replace('<ident>','not-found')
+            target=url.replace('<ident>','not-found').replace('<action>','preview')
             response=member.get(target) if method=='GET' else self.post(member,target,{})
             self.assertEqual(response.status_code,403)
         response=teacher.get('/api/admin/accounting/student?owner=student_a')
@@ -4016,6 +4021,10 @@ class LaunchReadiness(unittest.TestCase):
             page=client.get(path).get_data(as_text=True)
             self.assertIn('<meta name="description" content="'+expected+'">',page)
             self.assertIn('<meta property="og:description" content="'+expected+'">',page)
+            # Education credentials belong on the introduction page, not the home card.
+            guest_card=page.split('id="guestIntro"',1)[1].split('id="homeLearning"',1)[0]
+            for credential in ('토론토대학','런던대학','LLB','TESOL'):
+                self.assertNotIn(credential,guest_card)
         with patch('studio_search_pages.seo_enabled', return_value=True):
             response=client.get('/public/about')
             self.assertEqual(response.status_code,200)
@@ -6193,13 +6202,15 @@ class LaunchReadiness(unittest.TestCase):
             created=self.post(client,'/api/student/register',reg)
             self.assertEqual(created.status_code,200,created.get_data(as_text=True))
             self.assertEqual(created.json['student']['id'],owner)
-            # A new garden starts as 이웃만 and joins the public feed only when its owner opens it.
+            # A new garden starts as 전체 공개, its owner is shown that, and a later choice always stays.
             garden=self.post(client,'/api/friends',dict(action='list')).json
-            self.assertEqual(garden['audience'],'friends')
+            self.assertEqual(garden['audience'],'public')
+            self.assertEqual(client.get('/api/studio/garden').json['audience'],'public')
             feed=lambda:[g['code'] for g in self.post(self.studio.app.test_client(),'/api/friends',dict(action='feed',seed=1)).json['items']]
-            self.assertNotIn(garden['code'],feed())
-            self.post(client,'/api/friends',dict(action='scope',audience='public'))
             self.assertIn(garden['code'],feed())
+            self.post(client,'/api/friends',dict(action='scope',audience='friends'))
+            self.assertNotIn(garden['code'],feed())
+            self.assertEqual(client.get('/api/studio/garden').json['audience'],'friends')
             self.post(client,'/api/friends',dict(action='scope',audience='private'))
             self.assertNotIn(garden['code'],feed())
             items=client.get('/api/studio/workspace').json

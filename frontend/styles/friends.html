@@ -14,12 +14,6 @@
  .neighbor-surface button.primary.garden-water-button{background:#14284b;border-color:#8fd0f7;color:#a5dcff}
  .neighbor-surface button.primary.garden-water-button:hover:enabled{background:#1f3b69}
  #learningGarden .friend-strip{min-height:44px;align-items:flex-end}
- /* Who can see the garden: one icon at the top left, 44px for a finger, readable on every painted sky. */
- #learningGarden .garden-audience{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin-right:auto;color:#234939}
- #learningGarden .garden-audience-icon{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:rgb(255 255 252/.82)}
- #learningGarden .garden-audience-icon>svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
- #learningGarden .garden-audience>select{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px}
- #learningGarden .garden-audience:has(>select:focus-visible)>.garden-audience-icon{outline:2px solid #305d4f;outline-offset:2px}
  #learningGarden .friend-strip .garden-explore{position:relative;min-height:32px;padding:2px 12px;border:0;border-radius:10px;background:rgb(255 255 252/.82);font-size:14px}
  #learningGarden .friend-strip .garden-decorate{margin-right:auto}
  #learningGarden .friend-strip:has(>:first-child:not(:empty)) .garden-decorate{margin-right:0}
@@ -77,15 +71,14 @@
  .garden-visit>svg{width:min(180px,52vw);max-height:36dvh;display:block;margin:auto}
  dialog.garden-water-popup{
   --studio-dialog-limit:400px;--studio-dialog-backdrop:rgb(39 61 47 / 20%);--studio-font:var(--studio-display-font);
-  background:#fffef9;border:1px solid #d9e1d6;border-radius:22px;text-align:center;
+  border:1px solid #d9e1d6;border-radius:22px;text-align:center;
   color:#355941;cursor:pointer;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance
  }
  .garden-water-popup:focus-visible{outline:2px solid #79947c;outline-offset:1px}
  .garden-water-popup::backdrop{backdrop-filter:blur(2px)}
  .garden-water-scene{
   width:calc(100% * var(--water-picture,1));aspect-ratio:300/206;margin:0 auto 10px;position:relative;overflow:hidden;
-  background:radial-gradient(ellipse,#f2f6e8,transparent 70%)
- }
+  }
  .garden-water-scene>svg{position:absolute;inset:0;width:100%;height:100%}
  /* Trim the empty edges of the drawing so the plant and can use the whole width. */
  .garden-water-scene>svg.garden-water-can{inset:auto auto 0 -7%;width:114%;height:auto}
@@ -183,5 +176,6 @@
  #headerCommunity>summary{position:relative}
  #headerCommunity>summary>.neighbor-count{position:absolute;top:-6px;right:-6px}
  #neighborsNav>.neighbor-count{margin-inline-start:auto}
- @media(max-width:400px){.neighbor-surface .friend-line.person{flex-wrap:wrap;gap:4px}.neighbor-surface .friend-line.person>strong{flex:1 1 40px;min-width:0}.neighbor-surface .friend-line.person>button:not([data-studio-more]){padding-inline:6px!important;font-size:15px}}
+ /* A neighbor with up to three buttons stays on one line on the narrowest phones; a long name wraps beside them. */
+ @media(max-width:400px){.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4))){flex-wrap:nowrap;gap:4px}.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4)))>strong{flex:1 1 0;min-width:0}.neighbor-surface .friend-line.person>button:not([data-studio-more]){flex:0 1 auto;min-width:0;padding-inline:5px!important;font-size:14px;white-space:nowrap}}
 </style>

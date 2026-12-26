@@ -28,10 +28,10 @@
  }
  :is(main,dialog) .reader-toolbar{background-color:#f8f9fa;border:1px solid var(--studio-surface-border);border-radius:var(--studio-control-radius);padding:7px 9px;gap:var(--studio-control-gap);margin-block:4px}
  #teacherReaderPage .reader-workspace .reader-main{border-color:var(--studio-surface-border)}
- #studentJournalPage .diary-study-flow:not([hidden]){grid-template-columns:minmax(0,1fr)!important;gap:var(--studio-card-gap)!important;max-width:none;margin:5px 0!important}
- #studentJournalPage .diary-study-flow> :is(.diary-reading-section,.diary-shadowing-section){width:100%;min-width:0;box-sizing:border-box;margin:0!important;padding:9px 12px!important;border:1px solid;border-radius:var(--studio-card-radius)}
+ #studentJournalPage .diary-study-flow:not([hidden]){grid-template-columns:minmax(0,1fr);gap:var(--studio-card-gap)!important;max-width:none;margin:5px 0!important}
+ #studentJournalPage .diary-study-flow> :is(.diary-reading-section,.diary-shadowing-section){width:100%;min-width:0;box-sizing:border-box;margin:0;padding:9px 12px!important;border:1px solid;border-radius:var(--studio-card-radius)}
  #studentJournalPage .diary-study-flow> :is(.diary-reading-section,.diary-shadowing-section){background-color:var(--studio-surface);border-color:var(--studio-surface-border)}
- #studentJournalPage .diary-study-flow>.diary-shadowing-section::before{display:none!important}
+ #studentJournalPage .diary-study-flow>.diary-shadowing-section::before{display:none}
  #studentJournalPage .diary-study-flow>section .diary-speech-compact{padding:0!important;gap:5px!important}
  #studentJournalPage .diary-study-flow>section .diary-speech-compact>h3{text-align:left;font-size:16px;line-height:1.4;margin:0 0 2px!important}
  #studentJournalPage .diary-study-flow>.diary-reading-section .diary-speech-compact>h3{color:var(--studio-ui-accent)}
@@ -196,8 +196,6 @@
  #teacherReaderPage #readerLibrary{padding:12px;margin:0 0 10px;background:#fff;border-color:var(--studio-surface-border)}
  #teacherReaderPage #readerLibrary>summary{color:var(--studio-text,#282b32);}
  #readerLibraryUsage{margin:4px 0 10px}
-
- #teacherReaderPage .reader-library-filters input[type=search],#teacherReaderPage .reader-library-filters select{margin-top:4px;min-height:40px}
  #teacherReaderPage .reader-library-search{flex:1 1 220px;max-width:420px;min-width:0}
  #teacherReaderPage .reader-library-favorite-filter{display:flex;align-items:center;gap:6px;min-height:40px}
  #teacherReaderPage .reader-library-favorite-filter input{margin:0}
@@ -212,10 +210,8 @@
  #teacherReaderPage .reader-library-type[data-file-type=pdf]{color:#8c3040;background:#fbe7e9;border-color:#deb0b9}
  #teacherReaderPage .reader-library-type[data-file-type=docx]{color:#244e83;background:#e3edf9;border-color:#a3bbdc}
  #teacherReaderPage .reader-library-type[data-file-type=txt]{color:#355d43;background:#e5efe5;border-color:#a7c3a8}
- #teacherReaderPage .reader-library-name{overflow-wrap:anywhere;}
- #teacherReaderPage .reader-library-meta{font-size:13px;line-height:1.45;color:#4b5563;overflow-wrap:anywhere}
  #teacherReaderPage .reader-library-current{display:inline-block;margin-inline-start:6px;padding:1px 6px;border-radius:4px;background:var(--studio-ui-accent);color:#fff;font-weight:400;}
- #teacherReaderPage .reader-library-star{width:40px;min-width:40px;min-height:40px;padding:4px;margin:0;font-size:21px;color:#625174}
+ #teacherReaderPage .reader-library-star{padding:4px;margin:0;font-size:21px;color:#625174}
  #teacherReaderPage .reader-library-star[aria-pressed=true]{color:#795b00;background:#fff5d2}
  #teacherReaderPage .reader-library-menu{margin:0;align-self:center}
  #teacherReaderPage .reader-library-menu>summary{display:grid;place-items:center;list-style:none;min-width:40px;min-height:40px;border:1px solid var(--studio-surface-border);border-radius:8px;font-size:21px;cursor:pointer}
@@ -226,7 +222,7 @@
  #teacherReaderPage .reader-highlight-palette button[aria-pressed="true"]{outline:2px solid #514365;outline-offset:1px}
  #teacherReaderPage .reader-highlight-palette button:focus-visible{outline:3px solid #42395b;outline-offset:2px}
  #teacherReaderPage .reader-highlight-palette:disabled button{opacity:.55;cursor:not-allowed}
- @media(max-width:540px){#teacherReaderPage .reader-library-type{min-width:38px;}#teacherReaderPage .reader-library-meta{font-size:12px}}
+ @media(max-width:540px){#teacherReaderPage .reader-library-type{min-width:38px;}}
 
  #teacherReaderPage .reader-paper-tools button{box-sizing:border-box;flex:0 0 auto;width:auto;min-height:34px;height:auto;margin:0;padding:4px 8px;font-size:13px;white-space:nowrap}
  #teacherReaderPage .reader-progress{flex-wrap:wrap;gap:6px;padding:2px 0}
@@ -275,7 +271,7 @@
  #teacherReaderPage.reader-focus-mode .reader-shadow-panel:not([hidden]){flex:none;max-height:35dvh;overflow:auto}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-grid,.teacher-split){grid-template-columns:minmax(165px,240px) minmax(0,1fr)!important;gap:8px!important;align-items:start}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage).learning-list-collapsed :is(.student-material-grid,.teacher-split){grid-template-columns:minmax(0,1fr)!important}
- :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage).learning-list-collapsed :is(.student-material-list,.teacher-list-pane){display:none!important}
+ :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage).learning-list-collapsed :is(.student-material-list,.teacher-list-pane){display:none}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-list,.teacher-list-pane){min-width:0;max-width:100%;padding:8px!important}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-preview,.teacher-detail-pane){min-width:0;padding:12px 16px!important;overflow-wrap:anywhere}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-page-heading{gap:6px;flex-wrap:wrap}
@@ -311,7 +307,7 @@
  }
  #profile .profile-menu>.profile-menu-button:not([hidden]):not(.hidden),
  #extras .student-management-tabs>button:not([hidden]):not(.hidden){
-  height:auto!important;min-height:52px!important;max-height:none!important;
+  height:auto!important;min-height:52px!important;max-height:none;
   padding:7px 5px!important;line-height:1.35!important;
  }
  #profile .profile-menu>.profile-menu-button>span,
@@ -327,7 +323,6 @@
  #studentJournalPage .journal-list .journal-row{
   display:grid;align-items:start;text-align:left;width:100%;box-sizing:border-box;min-width:0;
  }
- #studentJournalPage .journal-row .journal-copy{display:block;min-width:0;max-width:100%}
  #studentJournalPage .journal-row .journal-topic{display:block;overflow-wrap:anywhere;white-space:normal}
  #studentJournalPage .journal-row .journal-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:normal}
  #studentJournalPage .journal-row .journal-visibility{align-self:start;justify-self:end;white-space:nowrap}
@@ -376,13 +371,13 @@
  main.wrap>#extras #adminSelectedStudent #studentManagementName{grid-column:2;grid-row:1;min-width:0;max-width:100%;margin:0;overflow-wrap:anywhere}
  main.wrap>#extras #adminSelectedStudent #studentManagementAvatar{grid-column:1;grid-row:1;width:44px;height:44px;margin:0}
  main.wrap>#extras #adminSelectedStudent .student-management-tabs{
-  grid-column:1/-1;grid-row:2;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch!important;
+  grid-column:1/-1;grid-row:2;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;
   gap:4px!important;width:100%;min-width:0;max-width:100%;margin:0 0 8px!important;box-sizing:border-box
  }
  main.wrap>#extras #adminSelectedStudent .student-management-tabs>button[data-student-tab]:not([hidden]):not(.hidden){
-  display:flex!important;flex-direction:column!important;align-items:center;justify-content:center;gap:3px!important;
+  display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px!important;
   width:100%!important;min-width:0!important;max-width:100%!important;min-height:54px!important;height:auto!important;
-  max-height:none!important;margin:0!important;padding:5px 3px!important;box-sizing:border-box;
+  max-height:none;margin:0!important;padding:5px 3px!important;box-sizing:border-box;
   white-space:normal!important;overflow-wrap:anywhere;font-size:12px!important;line-height:1.25!important
  }
  main.wrap>#extras #adminSelectedStudent .student-management-tabs>button[data-student-tab]>span{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:keep-all;text-align:center}
@@ -431,7 +426,7 @@
 <style id="accounting-financial-control-layout">
 @media screen{
  #accountingPage .acct-control-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;margin:12px 0;align-items:start}
- #accountingPage .acct-control-grid>section{min-width:0;background:#fff;border-radius:9px;padding:10px 12px}
+ #accountingPage .acct-control-grid>section{min-width:0;border-radius:9px;padding:10px 12px}
  #accountingPage .acct-control-grid h3{margin:0 0 5px}
  #accountingPage .acct-control-grid .acct-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0 0}
  #accountingPage .acct-attention-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}
@@ -479,7 +474,6 @@
 #teacherReaderPage .reader-inline-controls{position:sticky;top:0;z-index:22;width:auto;max-height:none;overflow:visible;transform:none;margin-bottom:8px;background:#fff;box-shadow:0 2px 8px #282b3212}
 #teacherReaderPage.reader-focus-mode .reader-inline-controls{position:relative;inset:auto;box-shadow:none}
 #teacherReaderPage .reader-workspace:has(.reader-inline-controls){padding-bottom:12px}
-#teacherReaderPage .reader-mobile-tools[hidden]{display:none}
 #teacherReaderPage .reader-return-position{font-size:13px;white-space:nowrap;min-height:36px;width:auto;margin:0;padding:4px 8px}
 #teacherReaderPage .reader-mobile-tool-fields{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
 #teacherReaderPage .reader-mobile-tool-fields .reader-view-actions{display:contents}
@@ -518,6 +512,7 @@
 <style id="student-social-auth">
 #studentAuthCard [id^=social][hidden],#socialSettings[hidden],#socialSettings [hidden],#socialButtons button[hidden],#studentForm[hidden]{display:none!important}
 #studentAuthCard:has(#socialChoices:not([hidden]),#socialPending:not([hidden])) :is(#authSubtitle,#emailHelp){display:none}
+#socialAppNote:not([hidden]){margin:10px 0;font-size:16px;line-height:1.5;word-break:keep-all}
 #socialChoices{margin:14px 0 10px;container-type:inline-size}
 #socialButtons{display:flex;gap:var(--studio-control-gap)}
 #studentAuthCard #socialButtons button{display:flex;align-items:center;justify-content:center;gap:7px;flex:1 1 0;min-width:0;min-height:50px;height:auto;padding:6px;border:1px solid transparent;border-radius:10px;font:400 1.0625rem/1.4 var(--studio-font,sans-serif);box-shadow:none;white-space:normal;word-break:keep-all}
@@ -555,7 +550,7 @@
 #authPage #studentAuthCard #studentForm #registerConsent:not(.hidden){margin-top:10px}
 #authPage #studentAuthCard #studentForm .social-email-verified>div{flex-wrap:wrap}
 #socialVerifiedEmail{overflow-wrap:anywhere;max-width:100%;font-size:1rem}
-#authPage #studentEmail[hidden]{display:none!important}
+#authPage #studentEmail[hidden]{display:none}
 #authPage:has(#socialVerify:not([hidden]))>.auth-page{max-width:490px}
 #socialVerify p.tiny,#socialStatus{margin:12px 0;line-height:1.5}
 #studentAuthCard #socialButtons button span{font:inherit}
@@ -581,7 +576,7 @@
 #loginDeviceHint{position:absolute;inset-inline:0;bottom:100%;z-index:2;margin:0;background:#393343;color:white;padding:10px 14px;border-radius:9px}
 #loginToSignup:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 12px}
 #authPage #loginToSignup .recovery-links{display:flex;align-items:center;margin:0}
-#authPage #loginToSignup .link{min-height:var(--studio-ui-control);font-size:1rem;padding:4px}
+#authPage #loginToSignup .link{min-height:var(--studio-ui-control);padding:4px}
 #authPage #loginToSignup #registerTab{display:inline-flex;align-items:center;gap:16px}
 #loginToSignup #registerTab::before{content:"";height:1em;border-left:1px solid var(--line)}
 #authPage #studentAuthCard #signupEmailTools:has(#signupEmailCode:disabled):has(#signupExistingCode.hidden):has(#signupHint:empty){display:none}

@@ -126,6 +126,7 @@ function studioSampleCommunity(state){
    unpublish(entries.find(row=>key(row)===post.edit_entry_id));return {ok:true};
   }
   if(route==='diary/community/like'&&write){react(post,'likes',d.liked);return {liked:post.liked,likes:post.likes}}
+  if(route==='diary/community/report'&&write)return {ok:true};
   if(route!=='diary/community/comments')return unavailable();
   const comments=notes.get(post.post_key)||[];
   if(write){
@@ -162,7 +163,7 @@ function studioSampleCommunity(state){
   }
   return unavailable();
  }
- const mine=state.gardenPreferences={watered:false,drops:0,wilt:0,audience:'friends'};
+ const mine=state.gardenPreferences={watered:false,drops:0,wilt:0,audience:'public'};
  const own='0101010101010101';
  let discoverable=false;
  const people=[

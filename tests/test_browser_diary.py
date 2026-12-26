@@ -6,9 +6,12 @@ import re
 from contextlib import contextmanager
 from unittest.mock import patch
 from pathlib import Path
+from studio_sources import journal_style_blocks, learning_tools_source, student_diary_source
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
+# Optional folder for review pictures of the disposable studio.
+SCREENSHOTS = os.environ.get('STUDIO_SCREENSHOTS')
 UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
 INLINE_FORMS = UI_CONTROLS[UI_CONTROLS.index('const inlineFormHomes='):UI_CONTROLS.index('function topModalDialog(')]
 
@@ -129,11 +132,11 @@ class BrowserDiary(unittest.TestCase):
         """Run the real rich editor with synthetic writing, no account or provider calls."""
         import base64
         import re
-        diary=(ROOT/'frontend/js/student-diary.js').read_text()
+        diary=student_diary_source()
         rich=(ROOT/'frontend/js/rich-text.js').read_text()
         card=(ROOT/'frontend/js/journal-card.js').read_text()
-        style=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
-        editor=diary[diary.index(' function appendPicture('):diary.index(' function renderIllustrated(')]+diary[diary.index(' function pictureField('):diary.index(' function blessingTabs(')]
+        style=journal_style_blocks()
+        editor=diary[diary.index(' function appendPicture('):diary.index(' function renderIllustrated(')]+diary[diary.index(' function pictureField('):diary.index(' return Object.freeze({appendPicture,')]
         picture_png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAALUlEQVR4nO3NIQEAMAgAsPPmeBKRjgo4zFZgUZ3vwj9ZxWKxWCwWi8VisVi8MulXAgPqgkL0AAAAAElFTkSuQmCC')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -398,8 +401,8 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
-        diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
-        styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        diary=student_diary_source()
+        styles+=journal_style_blocks()
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
             <div class="journal-heading month diary-editor-heading"><div class="community-page-heading"><h2>Daily Blessing</h2><span class="community-intro">일상과 생각을 영어로</span></div><div class="journal-heading-actions diary-date-row"><span class="journal-date-picker"><input type="date" value="2026-12-18"><span>2026-12-18</span></span><button class="primary">새 일기</button></div><button class="secondary journal-writing-focus" data-study-icon="maximize" aria-pressed="false" aria-label="집중 모드">⛶</button></div>
             <div class="journal-media-tools"><label class="check"><input type="checkbox"><span>자유 주제</span></label><details class="journal-picker journal-mood"><summary class="journal-media-action">🙂 Mood</summary></details><button class="secondary">사진</button><button class="secondary">다꾸</button></div>
@@ -487,8 +490,8 @@ class BrowserDiary(unittest.TestCase):
         import re
         shell=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
-        diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
-        styles+=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        diary=student_diary_source()
+        styles+=journal_style_blocks()
         markup="""<main class="wrap"><section id="studentJournalPage" class="diary-compact-dialog">
         <div class="diary-editor-heading">Daily Blessing</div>
         <div class="journal-practice-workspace"><section class="journal-lesson">
@@ -881,7 +884,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10].replace(' hidden>','>',1)
-        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        code=learning_tools_source()
         painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -984,7 +987,7 @@ class BrowserDiary(unittest.TestCase):
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         body=(ROOT/'frontend/pages/student-learning.html').read_text()
         body=body[body.index('<div id="journeyPanel"'):body.index('<div id="notesPanel"')]
-        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        tools=learning_tools_source()
         art=(ROOT/'frontend/js/garden-art.js').read_text()
         controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
         teacher=(ROOT/'frontend/js/teacher-workspace.js').read_text()
@@ -1200,7 +1203,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
         start=markup.index('<div id="journeyPanel"')
         end=markup.index('<div id="notesPanel"',start)
-        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        tools=learning_tools_source()
         painter=tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
         insights=(ROOT/'frontend/js/learning-insights.js').read_text()
         progress=tools[tools.index('const progressPeriods='):tools.index('async function refreshLearningOverview()')]
@@ -1463,7 +1466,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
-        source=(ROOT/'frontend/js/learning-tools.js').read_text()
+        source=learning_tools_source()
         state=source[source.index('function learningContentState('):source.index('async function refreshStudentMaterials(')]
         lessons=(ROOT/'frontend/js/lesson-management.js').read_text()
         homework=lessons[lessons.index('function hasLessonHomework('):lessons.index("\nfunction managementDialog(",lessons.index('function hasLessonHomework('))]
@@ -1495,7 +1498,7 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_homework_accept_control_is_explicit_and_disables_repeat_click(self):
-        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        tools=learning_tools_source()
         control=tools[tools.index('const homeworkGoalNames='):tools.index('let learningTaskBusy=')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1526,7 +1529,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
-        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        code=learning_tools_source()
         painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1580,7 +1583,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
-        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        code=learning_tools_source()
         painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1630,7 +1633,7 @@ class BrowserDiary(unittest.TestCase):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
         start=markup.index('<section class="learning-overview-section" id="learningTasks"')
         tasks=markup[start:markup.index('</section>',start)+10]
-        code=(ROOT/'frontend/js/learning-tools.js').read_text()
+        code=learning_tools_source()
         painter=INLINE_FORMS+code[code.index('function paintLearningTasks('):code.index('async function changeLearningTask(')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -1697,7 +1700,7 @@ class BrowserDiary(unittest.TestCase):
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
         markup=(ROOT/'frontend/pages/teacher-reader.html').read_text(encoding='utf-8').replace('class="hidden" id="teacherReaderPage"','id="teacherReaderPage"',1)
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        learning=learning_tools_source()
         fragments=[
             learning[learning.index('// Floating notebook selection'):learning.index('// Route selection changes')],
             learning[:learning.index('let gardenOwner=')],
@@ -3292,7 +3295,7 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_shadowing_navigation_preserves_original_text(self):
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        learning=learning_tools_source()
         helper=study_source_from('function shadowSegmentNavigation(')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -3330,7 +3333,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        learning=learning_tools_source()
         helpers='let floatingReader=null;'+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8').split('let floatingReader=null;',1)[1]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -3438,7 +3441,7 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_live_journal_highlight_preserves_rich_text_and_ignores_hidden_tail(self):
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        learning=learning_tools_source()
         helper=study_source_from('function visibleSpeechHighlighter(')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -3603,7 +3606,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+        learning=learning_tools_source()
         helper=next(line for line in learning.splitlines() if line.startswith('function paintRecordButton('))
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -4321,7 +4324,7 @@ class BrowserDiary(unittest.TestCase):
                     const openReadAloud=(title,text,parent)=>parent.append(make('div','read-inline','Reader: '+text));
                     const openPractice=(title,text,ex,paragraph,shadow,parent)=>{if(shadow)parent.append(make('div','shadow-inline','Shadowing: '+text))};
                     const api=async(path,payload)=>({pages:[{page:1,text:'Practice this transcript.',source:'text'}]});""")
-                    reader=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+                    reader=learning_tools_source()
                     page.add_script_tag(content=reader[reader.index('function isReaderAttachment('):reader.index('function showStudentMaterial(')])
                     page.add_script_tag(content=study_layout_helpers()+reader[reader.index('let passagePlayerId='):reader.index('function notebookPractice(')])
                     page.add_script_tag(content=helpers)
@@ -4413,7 +4416,7 @@ class BrowserDiary(unittest.TestCase):
                   <p id="hiddenError" role="alert" hidden>Hidden private error</p>
                 </main>""")
                 page.add_script_tag(content=script)
-                content=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+                content=learning_tools_source()
                 helper=content[content.index('function learningContentState('):content.index('async function refreshStudentMaterials(')]
                 page.add_script_tag(content="""function make(tag,cls='',txt=''){const el=document.createElement(tag);el.className=cls;el.textContent=txt;return el}"""+helper)
                 page.evaluate("""()=>document.querySelector('main').prepend(learningContentState('empty','자료 없음','자료를 선택해 주세요.'))""")
@@ -4640,7 +4643,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content=study_layout_helpers())
                     page.add_script_tag(content=(ROOT/'frontend/js/compact-navigation.js').read_text())
                     page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
-                    page.add_script_tag(content=STUDIO_DATES+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
+                    page.add_script_tag(content=STUDIO_DATES+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+student_diary_source())
                     nav=page.locator('#sevenBeatitudes .blessing-community-navigation')
                     expect(nav).to_be_hidden()
                     page.evaluate("window.studioSevenBeatitudes.setLearningContext(true)")
@@ -4780,7 +4783,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(field).to_have_value('')
                     expect(mine.get_by_role('button',name='댓글 · 1',exact=True)).to_have_attribute('aria-expanded','true')
                     expect(menu).to_have_attribute('aria-expanded','false')
-                    expect(other.locator('.post-more,.diary-feed-edit,.diary-feed-delete')).to_have_count(0)
+                    # Another member's entry offers a report, never editing or deletion.
+                    expect(other.locator('.diary-feed-edit,.diary-feed-delete')).to_have_count(0)
+                    expect(other.locator('.post-options-item')).to_have_text(['신고'])
                     expect(edit).to_be_hidden()
                     expect(delete).to_be_hidden()
                     self.assertGreaterEqual(menu.bounding_box()['width'],44)
@@ -4816,7 +4821,7 @@ class BrowserDiary(unittest.TestCase):
                     delete.click()
                     expect(mine.locator('.community-delete-error')).to_have_text('삭제 요청 실패')
                     expect(mine.locator('.community-delete-error')).to_be_visible()
-                    expect(cards.filter(has_text='Other public text').locator('.community-delete-error')).to_have_count(0)
+                    expect(cards.filter(has_text='Other public text').locator('.community-delete-error')).to_have_text('')
                     expect(cards).to_have_count(2)
                     menu.click()
                     expect(delete).to_be_enabled()
@@ -4970,13 +4975,13 @@ class BrowserDiary(unittest.TestCase):
                         expect(disclosure).to_have_text(re.compile('A Very Long Song Title '))
                         check_apple_position()
                         expect(frame).to_have_attribute('title',re.compile('A Very Long Song Title .*Example Orchestra'))
-                    # Without actions, the disclosure remains aligned with the right edge.
+                    # On another member's entry only the report remains, and the disclosure stays aligned.
                     page.evaluate("""async()=>{
                         document.documentElement.style.removeProperty('font-size');
                         communityRows[0].can_delete=false;
                         await studioSevenBeatitudes.load();
                     }""")
-                    expect(actions).to_have_count(0)
+                    expect(cards.locator('.post-options-item')).to_have_text(['신고'])
                     check_apple_position()
                     page.mouse.click(2,2)
                     expect(frame).to_be_visible()
@@ -5014,7 +5019,7 @@ class BrowserDiary(unittest.TestCase):
                     }"""),width)
                     check_music_position(row)
                     if width==375:
-                        helpers=(ROOT/'frontend/js/learning-tools.js').read_text()
+                        helpers=learning_tools_source()
                         page.add_script_tag(content=helpers[helpers.index('function expandableStudyText('):helpers.index('function startRecordingClock(')])
                         page.evaluate("""async()=>{
                             communityRows[0].topic_title='A quiet walk on the last morning of winter, just before the first train arrived';
@@ -5127,7 +5132,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<select id="voice"><option value="azure:female2">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 code=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function speechControlIcon(')]
                 page.add_script_tag(content="""
                   let student={id:'alice'},config={},heard=[],requests=[];
@@ -5149,7 +5154,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<select id="voice"><option value="azure:ava">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 code=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function speechControlIcon(')]
                 page.add_script_tag(content=(ROOT/'frontend/js/speech-engine.js').read_text()+"""
                   let student={id:'alice'},config={},requests=[],clips=[],plays=[],owner='student:alice',following='Second page.';
@@ -5199,7 +5204,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<select id="voice"><option value="azure:female2">Azure</option></select><input id="speed" value="1"><input id="volume" value="80"><p id="status"></p>')
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 code=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function speechControlIcon(')]
                 page.add_script_tag(content="""
                   let student={id:'alice'},config={},heard=[],requests=[],positions=[];
@@ -5227,7 +5232,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<select id="voice"></select>')
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 code=learning[learning.index('const AZURE_ENGLISH_VOICES='):learning.index('function createProfileVoiceSettings(')]
                 page.add_script_tag(content="""
                     let student={speech_voice:'device:google'},admin=false,config={};
@@ -5278,7 +5283,7 @@ class BrowserDiary(unittest.TestCase):
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
                 page=browser.new_page()
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text(encoding='utf-8')
+                learning=learning_tools_source()
                 code=learning[learning.index('const voiceUnavailable='):learning.index('function azureReadingConsent(')]
                 page.add_script_tag(content="""
                     window.requests=[];
@@ -5312,7 +5317,7 @@ class BrowserDiary(unittest.TestCase):
             try:
                 page=browser.new_page()
                 page.set_content('<div id="toolbar"></div>')
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 page.add_script_tag(content=UI_CONTROLS + "let sought=null;")
                 page.add_script_tag(content=learning[learning.index('const studyPlaybackRateMemory='):learning.index('function createSelectableSpeech(')])
                 page.evaluate("window.seekControl=diarySeekControl(document.querySelector('#toolbar'));window.skips=[];seekControl.bind({state:'playing',seek(n){sought=n},skip(n){skips.push(n)}})")
@@ -5435,7 +5440,7 @@ class BrowserDiary(unittest.TestCase):
                     };
                     window.confirm=message=>{if(message.includes('OpenAI'))aiConsentPrompts++;return true};
                 """)
-                learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+                learning=learning_tools_source()
                 bands=learning[learning.index('function pronunciationBand('):learning.index('function groupedPronunciationTips(')]
                 page.add_script_tag(content=bands)
                 rich=(ROOT/'frontend/js/rich-text.js').read_text()
@@ -5451,7 +5456,7 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                 page.add_script_tag(content=study_layout_helpers())
                 page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
-                page.add_script_tag(content=STUDIO_DATES+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+(ROOT/'frontend/js/student-diary.js').read_text())
+                page.add_script_tag(content=STUDIO_DATES+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+student_diary_source())
                 scoped=(ROOT/'frontend/styles/readability.html').read_text().split('<style id="journal-inline-review-workspace">',1)[1].split('</style>',1)[0]
                 page.add_style_tag(content=(ROOT/'frontend/styles/journal-music.html').read_text().split('>',1)[1].split('</style>',1)[0])
                 page.add_style_tag(content=scoped)
@@ -8779,6 +8784,27 @@ class BrowserDiary(unittest.TestCase):
                 return page
             a=member('Alice')
             b=member('May')
+            # The card itself always shows who can see the Greenhouse. New ones start as 전체 공개, and it changes in place.
+            btn_close=lambda page:page.locator('.friend-sheet[open]').get_by_role('button',name='닫기',exact=True).click()
+            btn_close(b)
+            shown=b.locator('#learningGarden .garden-heading select')
+            expect(shown).to_have_value('public');expect(shown).to_have_attribute('aria-label','내 Greenhouse 공개 범위')
+            for width,height in ((320,740),(390,844),(844,390),(1366,900)):
+                b.set_viewport_size(dict(width=width,height=height));shown.scroll_into_view_if_needed()
+                self.assertTrue(b.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                seen,water,menu=(b.locator('#learningGarden .garden-heading '+s).bounding_box() for s in ('select','.garden-water-icon','.garden-settings'))
+                self.assertGreaterEqual(seen['height'],43.5)
+                self.assertLessEqual(seen['x']+seen['width'],water['x']+1);self.assertLess(water['x'],menu['x'])
+                self.assertTrue(shown.evaluate('e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}'))
+                if preview_path:b.screenshot(path=os.path.join(preview_path,f'audience-{width}.png'))
+            shown.select_option('private')
+            expect(b.locator('#studioToast')).to_have_text('공개 범위를 저장했어요.')
+            expect(b.locator('.garden-audience-notice')).to_be_empty()
+            expect(shown).to_be_enabled();shown.select_option('friends');expect(shown).to_be_enabled()
+            expect(shown).to_have_value('friends')
+            with studio.db() as c:self.assertEqual(c.execute("SELECT audience FROM friend_profiles WHERE owner='May'").fetchone()[0],'friends')
+            b.get_by_role('button',name='Greenhouse 설정').click()
+            a.evaluate("async()=>studioJsonRequest('friends',{action:'scope',audience:'friends'})")
             # The open dialog, or the Neighbors page behind it.
             surface='.friend-sheet[open], body:not(:has(.friend-sheet[open])) #neighborsBoard'
             def btn(page,name):
@@ -8808,7 +8834,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(popup).to_have_count(0)
                 return message
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
-            expect(a.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위')).to_have_value('friends')
+            expect(a.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위')).to_have_value('public')
             expect(a.locator('.friend-sheet select')).to_have_count(0)
             expect(a.get_by_placeholder('이름 (예: Jiyoung)',exact=True)).to_have_count(0)
             btn(a,'닫기').click()
@@ -8827,7 +8853,7 @@ class BrowserDiary(unittest.TestCase):
             field=a.get_by_placeholder('이름 (예: Jiyoung)',exact=True)
             # No separate garden name anywhere: members appear under their own names.
             expect(b.locator('.friend-sheet[open] input')).to_have_count(0)
-            expect(b.locator('#learningGarden .garden-heading>span')).to_have_text('')
+            expect(b.locator('#learningGarden .garden-heading')).not_to_contain_text(re.compile('May|Garden|Greenhouse'))
             field.fill('May')
             btn(a,'찾기').click()
             expect(a.locator('.friend-results')).to_contain_text('검색 결과가 없어요')
@@ -8937,6 +8963,11 @@ class BrowserDiary(unittest.TestCase):
                 row=board.locator('.person:visible')
                 self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                 self.assertLess(row.bounding_box()['height'],80)
+                # Other systems draw these letters wider. The row must still hold.
+                row.evaluate("e=>e.style.letterSpacing='.6px'")
+                self.assertLess(row.bounding_box()['height'],80)
+                self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                row.evaluate("e=>e.style.letterSpacing=''")
             a.set_viewport_size(dict(width=780,height=800))
             a.evaluate("document.documentElement.style.zoom='2'")
             self.assertTrue(a.locator('#neighborsBoard').evaluate(
@@ -9083,7 +9114,7 @@ class BrowserDiary(unittest.TestCase):
                 me.set_viewport_size(dict(width=width,height=height))
                 self.assertTrue(me.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
                 # The menu's finger area reaches past its row on purpose; the controls themselves stay inside the card.
-                self.assertTrue(garden.evaluate('''e=>{const r=e.getBoundingClientRect();return [...e.querySelectorAll('.garden-heading button,.garden-audience')]
+                self.assertTrue(garden.evaluate('''e=>{const r=e.getBoundingClientRect();return [...e.querySelectorAll('.garden-heading button,.garden-heading select')]
                     .every(b=>{const q=b.getBoundingClientRect();return q.left>=r.left&&q.right<=r.right})}'''))
                 for part in (garden.locator('.friend-strip'),panel):
                     self.assertTrue(part.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
@@ -9101,9 +9132,8 @@ class BrowserDiary(unittest.TestCase):
             self.assertIn('sky-sunset-5',art())
             # The usual background is morning, afternoon or night by the clock, whatever the weather.
             self.assertEqual(me.evaluate("[7,11,13,17,23].map(h=>greenhouseBackground('auto',new Date(2026,5,21,h)).sky)"),['dawn','dawn','day','day','night'])
-            icon=garden.locator('.garden-audience-icon path');world=icon.get_attribute('d')
             card.select_option('members');expect(me.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
-            self.assertNotEqual(icon.get_attribute('d'),world)
+            expect(card).to_have_value('members')
             card.select_option('public');expect(card).to_be_enabled()
             garden.get_by_role('button',name='다른 Greenhouse 둘러보기').click()
             expect(me.locator('.garden-post').first).to_be_visible()
@@ -10102,6 +10132,175 @@ class BrowserDiary(unittest.TestCase):
             expect(page.get_by_role('button',name='음악',exact=True)).to_be_focused()
             self.assertEqual(page.evaluate('picker.selection'),{})
 
+    @contextmanager
+    def shared_journal_people(self, app_marker=False):
+        """Two members and the teacher on a disposable studio with one shared entry."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            studio.app.test_client().get('/api/diary/community?page=1')
+            day=studio.now().date().isoformat()
+            with studio.db() as c:
+                for ident,name in (('writer','Mina'),('reader','June')):
+                    c.execute('INSERT INTO students(id,name,english_first_name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?,?)',
+                              (ident,name,name,ident+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                c.execute("INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES('writer',?,'A stranger held the door for me today.',?,?)",(day,day,day))
+                c.execute("INSERT INTO diary_sharing VALUES('writer',?,'member_only',?)",(day,day))
+                c.execute("INSERT INTO diary_member_publications VALUES('writer',?)",(day,))
+                c.execute("INSERT INTO diary_comments VALUES('c1','writer',?,'writer','Thank you for reading!',?)",(day,day))
+            with pw.chromium.launch(headless=True,args=['--no-sandbox']) as browser:
+                def visit(person,path='/?page=seven-days-beatitudes',width=390):
+                    client=studio.app.test_client()
+                    extra={'user_agent':'Mozilla/5.0 (Linux; Android 16) BlissfulStudioApp/1.0'} if app_marker else {}
+                    context=browser.new_context(service_workers='block',viewport=dict(width=width,height=844),**extra)
+                    if person:
+                        with client.session_transaction() as session:
+                            session.update(dict(teacher=True,review_scope=False) if person=='teacher' else dict(student_id=person,student_version=0,review_scope=False))
+                        cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                        context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page=context.new_page()
+                    page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                    page.goto(origin+path,wait_until='domcontentloaded')
+                    page.wait_for_function("()=>typeof sessionReady!=='undefined'&&sessionReady")
+                    return page
+                yield studio,visit
+
+    def capture(self,page,name):
+        if SCREENSHOTS:
+            page.screenshot(path=str(Path(SCREENSHOTS)/(name+'.png')))
+
+    def test_members_report_in_place_and_the_teacher_decides(self):
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('reader')
+            post=page.locator('.diary-feed-post')
+            post.get_by_role('button',name='게시글 더보기').click()
+            self.capture(page,'report-menu')
+            post.get_by_role('button',name='게시글 신고').click()
+            form=post.locator('.diary-report-form')
+            expect(form.get_by_label('신고 이유')).to_be_focused()
+            for width in (320,390,1366):
+                page.set_viewport_size(dict(width=width,height=844))
+                self.assertTrue(form.evaluate("""f=>{
+                    const r=f.getBoundingClientRect(),p=f.closest('article').getBoundingClientRect();
+                    return r.left>=p.left&&r.right<=p.right+1&&f.scrollWidth<=f.clientWidth+1&&
+                        [...f.querySelectorAll('button')].every(b=>b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1);
+                }"""),width)
+            page.set_viewport_size(dict(width=390,height=844))
+            form.locator('select').evaluate("s=>{s.value='abuse';s.dispatchEvent(new Event('change',{bubbles:true}))}")
+            self.capture(page,'report-form')
+            form.get_by_role('button',name='신고하기').click()
+            expect(form).to_have_text('신고가 접수되었어요. 확인 후 처리할게요.')
+            post.locator('.diary-feed-reaction').nth(1).click()
+            post.get_by_role('button',name='Mina 댓글 신고').click()
+            comment=post.locator('.diary-comments .diary-report-form')
+            comment.locator('select').evaluate("s=>{s.value='spam';s.dispatchEvent(new Event('change',{bubbles:true}))}")
+            comment.get_by_role('button',name='신고하기').click()
+            expect(comment).to_have_text('신고가 접수되었어요. 확인 후 처리할게요.')
+            self.capture(page,'report-done')
+            # The writer sees no report control on their own entry and no report list.
+            own=visit('writer')
+            expect(own.locator('.diary-feed-post')).to_be_visible()
+            own.get_by_role('button',name='게시글 더보기').click()
+            expect(own.get_by_role('button',name='게시글 신고')).to_have_count(0)
+            expect(own.locator('.diary-reports')).to_be_hidden()
+            for width in (390,1366):
+                teacher=visit('teacher',width=width)
+                reports=teacher.locator('.diary-reports')
+                expect(reports.locator('.diary-report-row')).to_have_count(2)
+                self.assertTrue(reports.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&[...e.querySelectorAll('button')].every(b=>b.offsetHeight>=44)"))
+                self.capture(teacher,'report-teacher-'+str(width))
+            teacher.on('dialog',lambda d:d.accept())
+            reports.get_by_role('button',name='유지').last.click()
+            expect(reports.locator('.diary-report-row')).to_have_count(1)
+            reports.locator('.diary-report-remove').click()
+            expect(reports).to_be_hidden()
+            with studio.db() as c:
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_reports WHERE resolved_at IS NULL').fetchone()[0],0)
+
+    def test_store_app_has_no_purchase_path_and_the_website_keeps_it(self):
+        with self.shared_journal_people(app_marker=True) as (studio,visit):
+            page=visit('reader','/?page=passes')
+            expect(page.locator('#passes')).to_be_visible()
+            expect(page.locator('#passes .pass-page-title')).to_have_text('수강권')
+            expect(page.locator('[data-web-purchase]:visible')).to_have_count(0)
+            expect(page.locator('#buyBundle')).to_be_hidden()
+            self.capture(page,'app-passes')
+            page.evaluate("beginPassCheckout({n:50,q:4})")
+            self.assertEqual(page.evaluate('currentStudioView'),'passes')
+            page.evaluate("view('orderReceived')")
+            self.assertEqual(page.evaluate('currentStudioView'),'profile')
+            page.evaluate("view('student')")
+            expect(page.locator('#bookingBuyPass')).to_be_hidden()
+            expect(page.locator('#pay')).to_be_disabled()
+            self.assertNotIn('충전',page.locator('#student').inner_text())
+            self.capture(page,'app-booking')
+            guest=visit('','/')
+            expect(guest.locator('#guestIntro')).to_be_visible()
+            expect(guest.locator('#guestTrialOpen')).to_be_hidden()
+            guest.evaluate('openGuestTrial()')
+            self.assertEqual(guest.evaluate('currentStudioView'),'account')
+            guest.evaluate("openGuestTrial('booking')")
+            expect(guest.locator('#guestTrialPage')).to_be_visible()
+            expect(guest.locator('#guestHistoryOpen')).to_be_hidden()
+            self.capture(guest,'app-guest')
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('reader','/?page=passes')
+            expect(page.locator('#passes .pass-page-title')).to_have_text('수강권 충전')
+            expect(page.locator('#buyBundle')).to_be_visible()
+            page.evaluate("view('student')")
+            expect(page.locator('#bookingBuyPass')).to_be_visible()
+
+    def test_store_app_shows_every_learning_screen_the_website_has(self):
+        """The app may leave out purchases only. Learning screens keep every control."""
+        def controls(page):
+            return page.evaluate("""()=>[...document.querySelectorAll('main.wrap :is(button,summary,select,input,textarea,[role=tab])')]
+                .filter(e=>e.checkVisibility({visibilityProperty:true})).map(e=>e.tagName+'|'+(e.id||e.getAttribute('aria-label')||e.innerText.trim()))""")
+        views=('studentJournalPage','teacherReaderPage','studentMaterialsPage','neighborsPage',
+               'sevenBeatitudes','dailyBeatitudes')
+        seen={}
+        for app in (False,True):
+            with self.shared_journal_people(app_marker=app) as (studio,visit):
+                page=visit('reader','/?page=my-lessons')
+                errors=[]
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                expect(page.locator('#gardenArt')).to_be_visible()
+                screens=seen[app]={}
+                for tab in ('#journeyTab','#vocabTab','[data-notebook-pane=notes]','[data-notebook-pane=vocab]',
+                            '[data-notebook-pane=scrap]','#myMistakesOpen','#lessonNotesOpen','#speakingSimulationTab'):
+                    page.evaluate("view('myLessons')")
+                    if tab.startswith('['):
+                        page.locator('#vocabTab').dispatch_event('click')
+                    page.locator(tab).dispatch_event('click')
+                    page.wait_for_timeout(600)
+                    screens[tab]=controls(page)
+                    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
+                self.capture(page,'app-learning' if app else 'web-learning')
+                for name in views:
+                    page.evaluate("id=>view(id)",name)
+                    self.assertEqual(page.evaluate('currentStudioView'),name)
+                    page.wait_for_timeout(600)
+                    screens[name]=controls(page)
+                    self.assertTrue(screens[name],name)
+                    self.capture(page,('app-' if app else 'web-')+name)
+                self.assertFalse(errors)
+        for name,web in seen[False].items():
+            with self.subTest(screen=name):
+                self.assertEqual(seen[True][name],web)
+
+    def test_store_app_points_social_members_to_an_app_password(self):
+        with self.shared_journal_people(app_marker=True) as (studio,visit):
+            page=visit('','/?page=login')
+            page.evaluate("config.socialProviders=['google','kakao','naver'];studentSocial.render()")
+            expect(page.locator('#socialChoices')).to_be_hidden()
+            expect(page.locator('#socialAppNote')).to_be_visible()
+            expect(page.get_by_role('button',name='비밀번호 찾기')).to_be_visible()
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+            self.capture(page,'app-login')
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('','/?page=login')
+            page.evaluate("config.socialProviders=['google','kakao','naver'];studentSocial.render()")
+            expect(page.locator('#socialChoices')).to_be_visible()
+            expect(page.locator('#socialAppNote')).to_be_hidden()
+
     def test_community_topic_translation_uses_the_full_width_below_the_question(self):
         from datetime import datetime, timedelta
         topic='When an unexpected chaos strikes your day, what is your reaction? How do you choose gratefulness in times of hardship?'
@@ -10590,7 +10789,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         shell=(ROOT/'static/index.html').read_text()
         styles=''.join((ROOT/path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',shell))
-        tools=(ROOT/'frontend/js/learning-tools.js').read_text()
+        tools=learning_tools_source()
         dialog=tools[tools.index('function learningOpen('):tools.index('function learningField(')]
         notices=tools[tools.index('function setStudioSummaryCaption('):tools.index('// Account-scoped playback speed.')]
         with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
@@ -10672,7 +10871,7 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     def test_feedback_available_when_readiness_check_fails(self):
-        learning=(ROOT/'frontend/js/learning-tools.js').read_text()
+        learning=learning_tools_source()
         practice=learning[learning.index('function createStudyRecorder('):learning.index('function paintRecordButton(')] + learning[learning.index('function openPractice('):learning.index('\nlet studentMaterialOpenRequested=')]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -10738,8 +10937,8 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source))
-        diary=(ROOT/'frontend/js/student-diary.js').read_text(encoding='utf-8')
-        dynamic_styles=''.join('<style>'+m+'</style>' for m in re.findall(r"node\('style',`([\s\S]*?)`\)",diary))
+        diary=student_diary_source()
+        dynamic_styles=journal_style_blocks()
         materials=(ROOT/'frontend/pages/student-learning.html').read_text().replace('class="hidden" id="myLessons"','id="myLessons"',1).replace('id="lessonWorkspace" class="hidden"','id="lessonWorkspace"',1).replace('class="hidden" id="studentMaterialsPage"','id="studentMaterialsPage"',1)
         notes=(ROOT/'frontend/pages/teacher-lesson-notes.html').read_text().replace('class="hidden" id="adminAllNotesPage"','id="adminAllNotesPage"',1)
         teacher_materials=(ROOT/'frontend/pages/teacher-materials.html').read_text().replace('class="hidden" id="adminMaterialsPage"','id="adminMaterialsPage"',1)

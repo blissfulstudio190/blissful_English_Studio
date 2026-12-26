@@ -45,10 +45,11 @@ def schema(c):
     END""")
 
 
-def profile(c, owner):
+def profile(c, owner, audience='public'):
+    # A new Greenhouse is 전체 공개 (owner decision, December 26, 2026). A saved audience is never changed here.
     # Opaque stable token is internal only: existing links and in-flight actions survive renames.
-    c.execute("INSERT OR IGNORE INTO friend_profiles(owner,code,audience) VALUES(?,?,'friends')",
-              (owner, secrets.token_hex(8)))
+    c.execute("INSERT OR IGNORE INTO friend_profiles(owner,code,audience) VALUES(?,?,?)",
+              (owner, secrets.token_hex(8), audience))
     return c.execute('SELECT * FROM friend_profiles WHERE owner=?', (owner,)).fetchone()
 
 
@@ -252,7 +253,8 @@ def handle(c, me, data, today):
             return context.error('찾을 수 없어요.',404)
         post = visible_post(c,data['post'],today,TEACHER_DIARY_OWNER,viewer=me)
         if post and post['owner'] != TEACHER_DIARY_OWNER:
-            target = profile(c,post['owner'])
+            # Another member's tap never opens a Greenhouse its owner has not seen yet.
+            target = profile(c,post['owner'],'friends')
     elif isinstance(data.get('code'),str) and re.fullmatch('[a-f0-9]{16}',data['code']):
         target = c.execute('SELECT * FROM friend_profiles WHERE code=?',(data['code'],)).fetchone()
     if not target:

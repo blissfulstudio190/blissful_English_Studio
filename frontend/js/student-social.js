@@ -50,7 +50,10 @@ const studentSocial = (() => {
  function render(){
   const providers=!student&&!admin&&!local&&!config.review&&sessionReady ? config.socialProviders||[] : [];
   const continuing=!!active(), checking=continuing&&!pending.verified;
-  choices.hidden=continuing||!providers.length;
+  // Providers open in the phone's browser, so their sign-in cannot return to the store app's own session.
+  const inApp=isStudioNativeApp();
+  choices.hidden=inApp||continuing||!providers.length;
+  $('#socialAppNote').hidden=!inApp||continuing||!providers.length||registerMode;
   for(const button of buttons){
    const provider=button.dataset.social;
    button.hidden=!providers.includes(provider);

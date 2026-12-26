@@ -21,6 +21,7 @@ from studio_diary_images import image_from_payload, image_position
 from studio_diary_community import TEACHER_DIARY_OWNER, diary_display_names, visible_post, register_diary_community
 from studio_diary_search import record_search_publication
 from studio_diary_comments import register_diary_comments
+from studio_diary_reports import register_diary_reports
 from studio_diary_topic_months import register_diary_topic_months
 from studio_diary_topics import register_diary_topics
 from studio_diary_correction_store import (
@@ -214,6 +215,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     register_diary_topic_months(app, db, teacher_allowed, now, reply, valid_day, DIARY_MAX_CHARS)
     register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_display_name,
                             TEACHER_DIARY_OWNER, now, reply)
+    register_diary_reports(app, db, diary_owner, teacher_allowed, teacher_display_name,
+                           TEACHER_DIARY_OWNER, now, reply)
     register_diary_community(app, db, diary_owner, teacher_display_name,
                              TEACHER_DIARY_OWNER, now, reply, valid_day, author_photos)
 

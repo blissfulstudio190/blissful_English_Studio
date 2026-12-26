@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import {learningToolsSource} from './studio-sources.mjs';
 
 const studioDates = readFileSync(new URL('../frontend/js/studio-dates.js', import.meta.url),'utf8');
 const source = readFileSync(new URL('../frontend/js/speech-engine.js', import.meta.url), 'utf8');
@@ -152,7 +153,7 @@ test('reader and shadowing agree on UTF-16 word edges, gaps and bounded lookup',
 });
 
 test('a late mic grant and a late stop cannot replace or release a newer recording', async () => {
-  const code = readFileSync(new URL('../frontend/js/learning-tools.js', import.meta.url), 'utf8');
+  const code = learningToolsSource();
   const pending=[],recorders=[],released=[],finished=[];
   const mediaDevices = {getUserMedia:()=>new Promise(resolve=>pending.push(resolve))};
   function grant(id){pending.shift()({getTracks:()=>[{stop(){released.push(id)}}]})}
@@ -534,7 +535,7 @@ test('shared action icons preserve labels and skip existing and authored control
 });
 
 test('mistake review names keep one shared five-R sequence for the progress filter and item', () => {
-  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const source=learningToolsSource();
   const script=source.slice(source.indexOf('const reviewStages='),source.indexOf('// The review lists filter the same cohorts'));
   const label=vm.runInNewContext(script+';mistakeReviewStageName');
   assert.deepEqual([0,1,2,3,4].map(stage=>label({review_stage:stage,mastered:stage===4})),['① Review','② Reiterate','③ Retain','④ Reconsolidate','⑤ Remembered']);
@@ -560,7 +561,7 @@ const homeworkLabels=(source=>source.slice(source.indexOf('const homeworkActionL
   readFileSync(new URL('../frontend/js/student-homework.js',import.meta.url),'utf8'));
 
 test('Today’s Learning leads with unfinished homework and keeps direct owner-scoped actions, with references separate', () => {
-  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const source=learningToolsSource();
   const script=source.slice(source.indexOf('function paintTodayLearning('),source.indexOf('async function refreshLearningOverview()'));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...items){this.children.push(...items)},prepend(item){this.children=[item,...this.children.filter(child=>child!==item)]},classList:{add(){}},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}});
   const ids=Object.fromEntries(['todayLearningList','learningReferenceList','learningReferences','todayLearning'].map(id=>['#'+id,make('div')]));
@@ -706,7 +707,7 @@ test('review starts with a question, distinguishes filters and only confirms act
 });
 
 test('progress periods show their dates and only the encouragement the owner wrote', () => {
-  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const source=learningToolsSource();
   const script=source.slice(source.indexOf('const progressPeriods='),source.indexOf('// Shared 5R tracker and labels;'));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,children:[],hidden:false,
     get childElementCount(){return this.children.length},
@@ -1550,7 +1551,7 @@ test('each goal has a concise description and Korea TOEIC scores map to the publ
 });
 
 test('long speaking answers are encoded in bounded sequential chunks and cancel on identity change', async () => {
-  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const source=learningToolsSource();
   const start=source.indexOf('function recordingLevel(');
   const end=source.indexOf('\n}',source.indexOf('async function* speakingRecordingWavs('))+2;
   const calls=[];let active=true,duration=241,level=.5,volume=0;
@@ -1593,7 +1594,7 @@ test('OPIc always begins with a self introduction and the two exams have distinc
 
 
 test('speaking pronunciation only encodes the first 30 seconds and rejects empty audio',async()=>{
-  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const source=learningToolsSource();
   const start=source.indexOf('async function speakingPronunciationWav('),end=source.indexOf('async function* speakingPronunciationClips(',start);
   let duration=121,rendered=[];
   const encode=vm.runInNewContext(source.slice(start,end)+';speakingPronunciationWav',{
@@ -1606,7 +1607,7 @@ test('speaking pronunciation only encodes the first 30 seconds and rejects empty
 
 
 test('exam pronunciation clips cover a whole answer and cut long ones where the speaker is quiet',async()=>{
-  const source=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+  const source=learningToolsSource();
   const start=source.indexOf('async function* speakingPronunciationClips('),end=source.indexOf('async function* speakingRecordingWavs(',start);
   let seconds=70;
   const clips=vm.runInNewContext(source.slice(start,end)+';speakingPronunciationClips',{
@@ -1807,7 +1808,7 @@ test('Reader word navigation only continues an already playing session', () => {
 });
 
 test('Azure stop invalidates deferred consent, audio and ended callbacks; pause never auto-advances', async () => {
- const code=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+ const code=learningToolsSource();
  const requests=[],clips=[],plays=[],consents=[],states=[];
  let completed=0;
  class Audio {
@@ -1866,7 +1867,7 @@ test('Azure stop invalidates deferred consent, audio and ended callbacks; pause 
 // Exercise the actual shared Reader controller without a browser, network, or
 // paid voice provider. All five learning surfaces use this same controller.
 function playbackFixture(options={},fixture={}){
- const code=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+ const code=learningToolsSource();
  const requests=[],clips=[],states=[],positions=[],plays=[],devices=[];
  class Audio{
   constructor(){this.duration=60;this.currentTime=0;this.paused=true;clips.push(this)}
@@ -2000,7 +2001,7 @@ test('an Azure network failure during initial loading preserves the selected voi
 });
 
 test('TTS transport forwards an explicit cancellation signal while retaining a timeout',async()=>{
- const code=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+ const code=learningToolsSource();
  let signal,body;
  const request=vm.runInNewContext(code.slice(code.indexOf('async function requestAzureSpeech('),code.indexOf('async function requestAzureAudio('))+';requestAzureSpeech',{
   AbortController,AbortSignal,fetch:async(url,options)=>{signal=options.signal;body=JSON.parse(options.body);return {ok:true}}
@@ -2012,7 +2013,7 @@ test('TTS transport forwards an explicit cancellation signal while retaining a t
 
 
 test('voice requests outlast a server restart but accept a final answer at once',async()=>{
- const code=readFileSync(new URL('../frontend/js/learning-tools.js',import.meta.url),'utf8');
+ const code=learningToolsSource();
  const slice=code.slice(code.indexOf("const voiceUnavailable="),code.indexOf('async function requestAzureAudio('))+';requestAzureSpeech';
  const run=answers=>{
   const waits=[];let sent=0;
@@ -2209,7 +2210,7 @@ test('member directory uses the Seoul date at a birthday boundary',()=>{
 
 test('pass expiry and receipts use the same Seoul minute for seconds and milliseconds', () => {
   const read=name=>readFileSync(new URL('../frontend/js/'+name+'.js',import.meta.url),'utf8');
-  const booking=read('booking-and-account'),learning=read('learning-tools'),receipts=read('booking-receipts');
+  const booking=read('booking-and-account'),learning=learningToolsSource(),receipts=read('booking-receipts');
   const code=studioDates+booking.slice(booking.indexOf('const expiryMillis='),booking.indexOf('function allOrders('))
     +learning.slice(learning.indexOf('const progressExpiryLabel='),learning.indexOf('function renderProgressPasses('))
     +receipts.slice(receipts.indexOf('function receiptOrderDate('),receipts.indexOf('function receiptDisplayNumber('));
@@ -2464,7 +2465,7 @@ test('image-only upload controls offer the native photo picker without forcing a
     assert.equal(photos.length,1,path);
     assert.doesNotMatch(photos[0],/\bcapture\b/);
   }
-  for(const [path,count] of [['frontend/js/student-diary.js',2],['frontend/js/rich-text.js',1]]){
+  for(const [path,count] of [['frontend/js/journal-editor.js',2],['frontend/js/rich-text.js',1]]){
     const js=source(path);
     assert.equal((js.match(/StudioPhoto\.createInput\(/g)||[]).length,count,path);
     assert.doesNotMatch(js,/file\.(?:accept|capture|setAttribute\(['"]capture)/);
