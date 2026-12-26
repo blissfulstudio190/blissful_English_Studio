@@ -1381,6 +1381,12 @@ class DiaryTests(unittest.TestCase):
         placed='data-journal-placement="500,1000,180,0,1000,2" data-journal-set data-journal-big'
         self.assertIn('data-journal-big="" data-journal-set=""',clean('bear',placed))
         self.assertNotIn('data-journal-set',clean('bear','data-journal-set'))
+        # A sticker beside the writing keeps only a bounded share of the page.
+        self.assertIn('data-journal-wrap=""',clean('bear','data-journal-wrap'))
+        self.assertIn('data-journal-wrap="410"',clean('bear','data-journal-wrap="410"'))
+        for bad in ('49','901','9999','1;color:red'):
+            self.assertIn('data-journal-wrap=""',clean('bear',f'data-journal-wrap="{bad}"'))
+        self.assertNotIn('data-journal-wrap',clean('bear','data-journal-wrap="410" data-journal-placement="500,300,200,0,1000,2"'))
         source=(Path(__file__).resolve().parents[1]/'frontend/js/journal-placement.js').read_text(encoding='utf-8')
         memos=source[source.index('const journalMemos={'):].split('}')[0]
         self.assertEqual(set(re.findall(r"'?([a-z-]+)'?:\d+",memos)),set(MEMOS))

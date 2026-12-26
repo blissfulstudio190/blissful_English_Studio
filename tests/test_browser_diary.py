@@ -160,7 +160,7 @@ class BrowserDiary(unittest.TestCase):
                 editor_box=page.get_by_role('textbox',name='영어 일기')
                 editor_box.click()
                 page.evaluate("""()=>{const e=document.querySelector('.diary-rich-editor'),r=document.createRange();r.setStart(e.firstChild,9);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r);e.dispatchEvent(new Event('keyup'))}""")
-                page.locator('.journal-format>summary').click()
+                # The formatting tools are open from the start.
                 page.get_by_role('button',name='스티커',exact=True).click()
                 page.get_by_role('button',name='움직임',exact=True).click()
                 page.get_by_role('button',name='폴짝 토끼',exact=True).click()
@@ -176,6 +176,18 @@ class BrowserDiary(unittest.TestCase):
                 expect(menu).to_be_visible()
                 expect(page.get_by_role('button',name='선택 항목 삭제')).to_be_visible()
                 handle=sticker.locator('.journal-sticker-resize')
+                # A new sticker starts large beside the writing and resizes there.
+                self.assertGreaterEqual(sticker.bounding_box()['width'],87)
+                expect(handle).to_be_visible()
+                started=sticker.bounding_box()['width']
+                sticker.focus()
+                sticker.press('+')
+                self.assertAlmostEqual(sticker.bounding_box()['width'],started+12,delta=1)
+                self.assertIsNone(sticker.get_attribute('data-journal-placement'))
+                self.assertRegex(page.evaluate('pic.rich[0]'),r'data-journal-wrap="[0-9]{3}"')
+                menu.click()
+                page.get_by_role('button',name='본문 배치',exact=True).click()
+                self.assertIsNone(sticker.get_attribute('data-journal-wrap'))
                 expect(handle).to_have_count(0)
                 sticker.focus()
                 sticker.press('+')
@@ -218,7 +230,7 @@ class BrowserDiary(unittest.TestCase):
                 page.mouse.down()
                 page.mouse.move(box['x']+box['width']*.78,box['y']+box['height']*.65,steps=8)
                 page.mouse.up()
-                self.assertAlmostEqual(sticker.bounding_box()['width'],44,delta=1)
+                self.assertGreaterEqual(sticker.bounding_box()['width'],87)
                 expect(handle).to_be_visible()
                 # A canceled touch resize restores the previous size without an autosave.
                 cdp=page.context.new_cdp_session(page)
@@ -5468,7 +5480,7 @@ class BrowserDiary(unittest.TestCase):
                 editor=page.get_by_role('textbox',name='영어 일기')
                 expect(editor).to_be_visible()
                 expect(page.locator('#studentJournalPage').get_by_role('heading',name='Daily Blessing',exact=True)).to_be_visible()
-                expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
+                expect(page.locator('.diary-rich-toolbar')).to_be_visible()
                 heading=page.locator('.journal-practice-heading')
                 expect(page.locator('.diary-writing-heading').get_by_role('heading',name='Writing')).to_have_count(0)
                 expect(heading.locator('.journal-format>summary')).to_be_visible()
@@ -5483,6 +5495,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-editor-heading .diary-date-row input[type=date]')).to_be_visible()
                 expect(page.locator('.journal-media-tools').get_by_label('자유 주제')).to_have_count(0)
                 self.assertEqual(page.locator('.blessing-subnav>button[data-action-icon]').evaluate_all("els=>els.map(e=>e.dataset.actionIcon)"),['edit','book','message'])
+                page.locator('.journal-format>summary').click()
+                expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
                 page.locator('.journal-format>summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_visible()
                 modes=page.locator('.journal-lesson>.journal-switch')
@@ -7488,6 +7502,7 @@ class BrowserDiary(unittest.TestCase):
                 editor=page.get_by_role('textbox',name='영어 일기')
                 paper=page.locator('.diary-rich-wrap')
                 open_editor()
+                expect(page.locator('.diary-rich-toolbar')).to_be_visible()
                 expect(page.locator('.journal-attachments .journal-media-action')).to_have_text(['사진','음악','다꾸','사전'])
                 for w,h,size in [(320,720,100),(390,844,100),(667,375,100),(768,1024,125),(1366,900,200),(1366,900,100)]:
                     page.set_viewport_size(dict(width=w,height=h))
@@ -7568,8 +7583,7 @@ class BrowserDiary(unittest.TestCase):
                 button('폴짝 토끼').click()
                 sticker=editor.locator('[data-journal-sticker=bounce]')
                 expect(sticker).to_have_count(1)
-                letter="e=>parseFloat(getComputedStyle(e.parentElement).fontSize)"
-                self.assertAlmostEqual(sticker.bounding_box()['width'],sticker.evaluate(letter),delta=.6)
+                self.assertTrue(87<=sticker.bounding_box()['width']<=121)
                 expect(paper).to_have_attribute('data-journal-layout','wildflower')
                 expect(page.locator('.diary-save-status')).to_contain_text('본문을 입력하면')
                 self.assertEqual(client.get('/api/student/diary').json['items'],[])
@@ -7630,7 +7644,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-save-status')).to_have_text('자동 저장됨')
                 self.assertNotIn('mood',client.get('/api/student/diary').json['items'][0]['design'])
                 expect(sticker).to_have_count(1)
-                self.assertAlmostEqual(sticker.bounding_box()['width'],sticker.evaluate(letter),delta=.6)
+                self.assertTrue(87<=sticker.bounding_box()['width']<=121)
                 expect(editor).to_contain_text('I took the long way home.')
                 self.assertTrue(editor.evaluate("e=>e.clientHeight>=e.scrollHeight-1"))
                 # Practice moves the same decorated document. Writing focus must restore it.
@@ -7658,7 +7672,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-original')).to_have_attribute('data-journal-layout','airmail')
                 expect(page.locator('.journal-original [data-journal-sticker=bounce]')).to_have_count(1)
                 shown=page.locator('.journal-original [data-journal-sticker=bounce]')
-                self.assertAlmostEqual(shown.bounding_box()['width'],shown.evaluate(letter),delta=.6)
+                self.assertTrue(87<=shown.bounding_box()['width']<=121)
                 expect(page.locator('.journal-original .journal-sticker-resize')).to_have_count(0)
                 self.assertEqual(errors,[])
 
@@ -7732,6 +7746,15 @@ class BrowserDiary(unittest.TestCase):
                     page.set_viewport_size(dict(width=width,height=844))
                     self.assertTrue(editor.evaluate(clear),width)
                 page.set_viewport_size(dict(width=1366,height=900))
+                self.assertEqual(editor.evaluate('e=>e.textContent'),words)
+                # An ordinary sticker starts large, and the writing flows around it.
+                editor.press('ControlOrMeta+Home')
+                button('스티커').click();button('캐릭터').click();button('곰').click()
+                bear=editor.locator('[data-journal-sticker=bear]')
+                for width in (320,390,1366):
+                    page.set_viewport_size(dict(width=width,height=844))
+                    self.assertTrue(87<=bear.bounding_box()['width']<=121,width)
+                    self.assertTrue(editor.evaluate(clear),width)
                 self.assertEqual(editor.evaluate('e=>e.textContent'),words)
                 # A tape grows along its length and keeps its height.
                 editor.press('ControlOrMeta+End')
@@ -9564,6 +9587,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(sticker).to_be_visible()
                 self.assertIn('data:image/svg+xml',sticker.evaluate("e=>getComputedStyle(e,'::before').backgroundImage"))
                 expect(page.locator('.journal-media-overlay')).to_be_visible()
+                page.get_by_role('button',name='선택 항목 삭제',exact=True).click()
                 editor.fill('')
                 self.assertIn('Write your thoughts here',editor.evaluate("e=>getComputedStyle(e,'::before').content"))
 
@@ -10097,11 +10121,14 @@ class BrowserDiary(unittest.TestCase):
                                     song=page.locator('.journal-practice-heading .journal-song')
                                     before=song.bounding_box()
                                     tools=page.locator('.journal-practice-heading .journal-format > summary')
+                                    # Open from the start; folding and reopening leaves the song in place.
+                                    tools.click()
+                                    expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
+                                    self.assertAlmostEqual(song.bounding_box()['y'],before['y'],delta=1)
                                     tools.click()
                                     self.assert_editor_music_aligned(page)
                                     self.assertAlmostEqual(song.bounding_box()['y'],before['y'],delta=1)
                                     self.assertLess(credit.bounding_box()['y'],page.locator('.diary-rich-toolbar').bounding_box()['y'])
-                                    tools.click()
                             if i==0 and w in (1366,844,390):
                                 focus=page.locator('.diary-editor-heading button[aria-pressed]')
                                 focus.click()
