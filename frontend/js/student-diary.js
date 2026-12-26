@@ -112,19 +112,31 @@
  window.studentJournal={open:openPage,sync,beforeLeave,close(){clear();identity='';dialog.classList.add('hidden')}};
  entry.onclick=()=>{if(eligible())view('studentJournalPage')};
  const {appendPicture,renderIllustrated,renderSharedEntry,pictureField,diaryRichPicture}=StudioJournalEditor;
+ // A small tinted tile holds the icon, so only the icon carries color.
+ function iconTile(icon,tint){
+  const tile=node('span','','journal-button-icon');tile.dataset.actionIcon=icon;tile.setAttribute('aria-hidden','true');
+  tile.style.setProperty('--tile','var(--studio-tint-'+tint+')');tile.style.setProperty('--tile-ink','var(--studio-tint-'+tint+'-ink)');
+  return tile;
+ }
+ function newDiaryButton(run){const add=b('새 일기',run,'primary');add.prepend(iconTile('plus','lavender'));return add}
  function blessingTabs(active,leave){
   const tabs=node('nav','','blessing-subnav');tabs.setAttribute('aria-label','일기 메뉴');
-  for(const [key,label,icon] of [['diary','일기 쓰기','edit'],['archive','내 일기장','book']]){
+  // The third tab opens whatever the Favbread menu opens, so both always lead to the same place.
+  const shared=document.getElementById('favbreadNav');
+  const destinations=[['diary','일기 쓰기','edit','peach'],['archive','내 일기장','book','sky']];
+  if(shared)destinations.push(['shared','공유 일기장','journal-shared','rose']);
+  for(const [key,label,icon,tint] of destinations){
+   const name=key==='shared'?'Favbread':studioJournalLabels[key];
    const button=b('',()=>{
     if(active===key)return;
     leave(()=>{
-     if(key==='archive')journal();
+     if(key==='shared')shared.click();
+     else if(key==='archive')journal();
      else editor(today);
     });
    });
-   button.append(node('span',studioJournalLabels[key],'journal-tab-name'),node('span',label,'journal-tab-label'));
-   button.setAttribute('aria-label',studioJournalLabels[key]+' '+label);
-   button.dataset.actionIcon=icon;
+   button.append(iconTile(icon,tint),node('span',name,'journal-tab-name'),node('span',label,'journal-tab-label'));
+   button.setAttribute('aria-label',name+' '+label);
    button.setAttribute('aria-current',key===active?'page':'false');
    tabs.append(button);
   }
@@ -156,7 +168,7 @@
   const month=node('select');month.setAttribute('aria-label','일기 작성 연월');const all=node('option','전체 기간');all.value='';month.append(all);
   for(const m of [...new Set(items.map(x=>x.day.slice(0,7)))].sort().reverse()){const o=node('option',studioMonthLabel(m));o.value=m;month.append(o)}
   month.className='journal-month-filter';month.hidden=!items.length;
-  headingActions.append(month,b('새 일기',()=>newJournal(),'primary'));
+  headingActions.append(month,newDiaryButton(()=>newJournal()));
   const list=node('div','','journal-list'),pager=node('div','','board-actions'),search=node('input');
   search.type='search';search.className='journal-search';search.placeholder='일기 검색';search.title='내용, 주제, 기분, 날짜 검색';
   search.setAttribute('aria-label','일기 검색');search.autocomplete='off';search.maxLength=200;
@@ -258,7 +270,7 @@
    if(chosen&&chosen!==day&&date.validity.valid)leave(()=>editor(chosen)).then(ok=>{if(!ok&&current(e))restoreDay()});
    else restoreDay();
   };
-  const newButton=b('새 일기',()=>leave(()=>newJournal(day)),'primary');
+  const newButton=newDiaryButton(()=>leave(()=>newJournal(day)));
   focus.classList.add('journal-writing-focus');
   nav.append(dayField.wrapper,newButton);nav.after(focus);
   const guided=mode==='topic';
@@ -673,8 +685,8 @@
     versionSpace.style.height=Math.max(0,room-Math.floor(view.scrollHeight-view.clientHeight-view.scrollTop))+'px';
    }
   }
-  for(const [id,label] of [['original','내가 쓴 글'],['compare','달라진 부분'],['corrected','다듬은 글']]){
-   const button=b(label,()=>selectVersion(id,button));
+  for(const [id,label,icon,tint] of [['original','내가 쓴 글','note','gold'],['compare','달라진 부분','highlight','blue'],['corrected','다듬은 글','check','mint']]){
+   const button=b(label,()=>selectVersion(id,button));button.prepend(iconTile(icon,tint));
    button.dataset.version=id;versions.append(button);
   }
   let feedbackGeneration=0,review=null;

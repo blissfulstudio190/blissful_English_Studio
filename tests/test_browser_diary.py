@@ -5576,7 +5576,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#studentJournalPage .journal-practice-heading > .journal-media-tools')).to_be_visible()
                 expect(page.locator('.diary-editor-heading .diary-date-row input[type=date]')).to_be_visible()
                 expect(page.locator('.journal-media-tools').get_by_label('자유 주제')).to_have_count(0)
-                self.assertEqual(page.locator('.blessing-subnav>button[data-action-icon]').evaluate_all("els=>els.map(e=>e.dataset.actionIcon)"),['edit','book'])
+                self.assertEqual(page.locator('.blessing-subnav>button>.journal-button-icon').evaluate_all("els=>els.map(e=>e.dataset.actionIcon)"),['edit','book'])
                 page.locator('.journal-format>summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
                 page.locator('.journal-format>summary').click()
@@ -8022,6 +8022,12 @@ class BrowserDiary(unittest.TestCase):
                         before,after=page.locator('.journal-compare-original'),page.locator('.journal-compare-changes')
                         red,green=before.locator('del'),after.locator('.journal-diff ins')
                         expect(page.locator('[data-version]')).to_have_text(['내가 쓴 글','달라진 부분','다듬은 글'])
+                        # Tabs, correction views and 새 일기 each carry one tinted icon on a single line.
+                        expect(page.locator('.blessing-subnav>button')).to_have_count(3)
+                        self.assertTrue(page.evaluate('''()=>[...document.querySelectorAll('.blessing-subnav>button,[data-version],.diary-date-row>button.primary')].every(e=>{
+                            const tile=e.querySelectorAll('.journal-button-icon');
+                            return tile.length===1&&getComputedStyle(tile[0]).backgroundColor!=='rgba(0, 0, 0, 0)'&&e.offsetHeight<=46&&e.scrollWidth<=e.clientWidth+1;
+                        })'''),width)
                         button('달라진 부분').click()
                         expect(red).to_have_text(['in','d'])
                         expect(green).to_have_text(['e'])
@@ -10879,7 +10885,7 @@ class BrowserDiary(unittest.TestCase):
                             tabs.locator('button').nth(i).click()
                         title=page.locator(selector)
                         expect(title).to_be_visible()
-                        expect(tabs.locator('button')).to_have_count(2)
+                        expect(tabs.locator('button')).to_have_count(3)
                         expect(tabs.locator('button').nth(i)).to_have_attribute('aria-current','page')
                         expect(page.locator('.journal-back-button,.journal-menu,.journal-search-toggle')).to_have_count(0)
                         if i==0:
