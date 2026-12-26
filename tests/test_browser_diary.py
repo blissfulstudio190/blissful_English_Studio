@@ -8434,6 +8434,13 @@ class BrowserDiary(unittest.TestCase):
                 self.assertLess(mark.bounding_box()['width'],card.bounding_box()['width']*.75)
             marked('오늘의 10분','green')
             marked('다음 수업','lavender',page.locator('.journey-top-grid>.progress-next'))
+            # Outside the Greenhouse picture, every Korean text and number, footer included, shares one face in its one real weight, never a synthetic bold.
+            plain=page.evaluate('''()=>[...document.querySelectorAll('#studentProgress *,body>footer *')].filter(e=>!e.closest('#learningGarden,#gardenCollection')&&e.getClientRects().length&&
+                [...e.childNodes].some(n=>n.nodeType===3&&/[가-힣]/.test(n.data))).map(e=>[e.textContent.trim(),getComputedStyle(e)])
+                .filter(([,css])=>!css.fontFamily.startsWith('"Studio Georgia Latin", "Gowun Dodum"')||css.fontWeight!=='400').map(([text])=>text)''')
+            self.assertEqual(plain,[])
+            page.set_viewport_size(dict(width=320,height=844))
+            self.assertTrue(page.locator('#myLessonTabs [data-compact-label]').first.evaluate("e=>getComputedStyle(e,'::after').fontFamily.startsWith('\"Studio Georgia Latin\"')"))
             # Booking stands at the right edge, centered beside the title and its message.
             for width in (320,390,700,1366):
                 page.set_viewport_size(dict(width=width,height=844))

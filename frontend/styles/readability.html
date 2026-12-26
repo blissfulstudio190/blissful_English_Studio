@@ -884,7 +884,7 @@
 #learningGarden .garden-seed-choices button[aria-pressed=true]{background:#e3eedb;border-color:#648269;box-shadow:inset 0 0 0 1px #648269}
 .garden-seed-choices svg{width:56px;height:56px;filter:brightness(0) opacity(.62)}
 #gardenHomework:empty{display:none}
-#studentProgress :is(#myProgressTitle,#myProgressTitle>span,#myProgressPeriod,#myProgressList .monthly-progress-metric>*),
+#studentProgress :is(#myProgressTitle,#myProgressTitle>span,#myProgressPeriod),
 :is(#learningGarden,#gardenCollection,.teacher-garden-card) :is(.tiny,#gardenLevel,#gardenHomework,#gardenMasterMessage,#gardenLoadStatus){
  font-family:Georgia,"Studio Georgia Latin","Studio Georgia Digits","Gowun Dodum",serif!important;
  font-weight:400!important;font-synthesis:none!important
@@ -2394,6 +2394,15 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 <style id="studio-compact-learning-summary">
 @media screen{
  #studentProgress{padding:0!important}
+ /* My Learning overview: Korean in Gowun Dodum, like its page title and tabs. The font has one weight. */
+ #studentProgress{--studio-ui-font:var(--studio-display-font);--studio-font:var(--studio-display-font);font-family:var(--studio-display-font)}
+ #studentProgress :is(h2,h3,h4,b,strong,label,button,summary){font-weight:400!important;font-synthesis:none!important}
+ #studentProgress :is(.monthly-progress-metric,.monthly-progress-metric>*,.today-learning-row *,.learning-action-row button,.review-stage-description,#myProgressMore>summary,#myProgressMenu>summary,#myProgressPeriod button){font-family:var(--studio-display-font)!important}
+ /* An English title keeps its apostrophe in the same face as its letters. */
+ #studentProgress .learning-daily #todayLearning>summary{font-family:Georgia,var(--studio-display-font)!important}
+ /* The footer closes every page in the same type. */
+ body>footer{--studio-ui-font:var(--studio-display-font);--studio-font:var(--studio-display-font);font-family:var(--studio-display-font)}
+ body>footer #businessFooter :is(h2,button){font-weight:400!important;font-synthesis:none!important}
  #studentProgress .journey-top-grid .progress-next{
   display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:start;align-items:start;gap:3px 8px;
   align-self:start;container:next-lesson / inline-size;
@@ -2584,7 +2593,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress #todayLearningList .homework-accept-control>button,
  :is(#studentProgress,#diaryTopicManager) .today-journal-actions>button{
   flex:none;width:6.1rem!important;padding-inline:3px!important;white-space:nowrap!important;
-  font-family:'Gowun Dodum',sans-serif!important;font-weight:400!important
+  font-family:var(--studio-display-font)!important;font-weight:400!important;letter-spacing:-.025em
  }
  :is(#studentProgress,#diaryTopicManager) .today-journal-actions>button{width:auto!important;padding-inline:var(--studio-action-padding-inline)!important}
  /* Stack each card's heading above its detail and action on the phone. */
