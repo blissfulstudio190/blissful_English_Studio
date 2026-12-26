@@ -1,4 +1,4 @@
-"""The Favbread app connection: a one-time code, one key per device, and nothing else opened by it."""
+"""The TREEDAYS app connection: a one-time code, one key per device, and nothing else opened by it."""
 import hashlib
 import time
 
