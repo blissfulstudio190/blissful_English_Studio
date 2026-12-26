@@ -99,12 +99,14 @@ window.studioFriends=(()=>{
  const open=()=>{if(dialog.open)dialog.close();view('neighborsPage')};
  const openSettings=()=>load('Greenhouse 설정','list',{},gardenPreferences);
  // The total, like hearts. On my own Greenhouse it opens the names.
- function received(d,cls,back=null,words=true){
+ function received(d,cls,back=null,drop=true){
   if(!d.drops)return '';
-  const text=(words?'받은 물 ':'')+d.drops.toLocaleString();
+  // A filled drop and the number, as a heart carries its count. Beside a watering button the button is the drop.
+  const text=d.drops.toLocaleString();
   const total=d.mine?button(text,cls,()=>void waterers(back)):make('span',cls,text);
-  if(!d.mine&&!words)total.setAttribute('role','img');
-  if(d.mine||!words)total.setAttribute('aria-label','받은 물 '+d.drops+(d.mine?', 누가 줬는지 보기':''));
+  if(drop){const icon=teacherActionIcon('water-drop');icon.classList.add('water-drop-filled');total.prepend(icon)}
+  if(!d.mine)total.setAttribute('role','img');
+  total.setAttribute('aria-label','받은 물 '+d.drops+(d.mine?', 누가 줬는지 보기':''));
   return total
  }
  const waterers=back=>load('받은 물','waterers',{},d=>{
