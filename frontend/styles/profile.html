@@ -2,38 +2,41 @@
 @media screen {
  #profile .profile-top-menu {
   --studio-ui-focus:var(--studio-nav-accent);
-  display:grid;grid-template-columns:auto fit-content(18%) minmax(0,1fr);align-items:center;
-  gap:var(--studio-menu-gap) var(--studio-control-gap);position:relative;z-index:3;isolation:isolate
+  display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-menu-gap)
  }
- #profile #profileDisplayName{font-size:16px;font-weight:500;overflow-wrap:anywhere}
+ /* The photo and its editor open 프로필, above the public details they belong to. */
+ #profile .profile-identity{
+  --studio-ui-focus:var(--studio-nav-accent);
+  display:flex;align-items:center;gap:12px;padding:4px 0 8px;min-width:0;position:relative;z-index:3
+ }
+ #profile #profileDisplayName{min-width:0;font-size:18px;font-weight:500;overflow-wrap:anywhere}
  #profile #profilePhotoEdit {
-  position:relative;display:grid;place-items:center;width:48px;height:48px;min-height:var(--studio-ui-control);
+  position:relative;display:grid;place-items:center;flex:none;width:64px;height:64px;min-height:var(--studio-ui-control);
   border:0;border-radius:50%;margin:0;padding:0;background:transparent;box-shadow:none;overflow:visible
  }
  #profile #profilePhotoEdit #profileAvatar {
   display:grid;place-items:center;width:100%!important;height:100%!important;margin:0;
-  border-radius:50%;overflow:hidden;font-size:20px;line-height:1;background:#f0ebd1;color:#685a34
+  border-radius:50%;overflow:hidden;font-size:26px;line-height:1;background:#f0ebd1;color:#685a34
  }
  #profileAvatar img{width:100%;height:100%;object-fit:cover}
  #profile #profilePhotoEdit>svg {
-  position:absolute;right:-1px;bottom:-1px;width:21px;height:21px;padding:2px;
+  position:absolute;right:-2px;bottom:-1px;width:25px;height:25px;padding:3px;
   border:1px solid var(--studio-ivory);border-radius:50%;background:var(--studio-nav-accent);color:var(--studio-surface)
  }
  #profileMainMenu {
-  position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+  position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
   gap:var(--student-tab-gap);width:100%;margin:0;padding:0;min-width:0;overflow:visible
  }
  #profile #profilePhotoEdit:is(:hover,[aria-expanded=true]){outline:2px solid var(--studio-nav-edge);outline-offset:2px}
- /* Anchor to the avatar row, including when a second navigation row is visible. */
  #profile #profilePhotoEditor{
-  grid-area:1/1/2/-1;position:absolute;top:calc(100% + 12px);left:0;z-index:2;
+  position:absolute;top:calc(100% + 6px);left:0;z-index:2;
   box-sizing:border-box;width:min(324px,100%);min-width:0;margin:0;padding:5px 14px 11px;
   border:1px solid var(--studio-nav-line);border-radius:13px;background:var(--studio-surface);box-shadow:none;
   color:var(--studio-nav-ink);word-break:keep-all;overflow-wrap:anywhere;text-align:left
  }
  #profile #profilePhotoEditor[hidden],#profile #profilePhotoEditor [hidden]{display:none!important}
  #profile #profilePhotoEditor::before{
-  content:"";position:absolute;top:-7px;left:17px;width:12px;height:12px;transform:rotate(45deg);
+  content:"";position:absolute;top:-7px;left:27px;width:12px;height:12px;transform:rotate(45deg);
   background:inherit;border:inherit;border-width:1px 0 0 1px
  }
  #profilePhotoEditor :is(.avatar-heading,.avatar-actions){display:flex;align-items:center;gap:var(--studio-control-gap);flex-wrap:wrap}
@@ -66,18 +69,6 @@
  #profile #avatarError:empty{display:none}
  #profile #avatarStatus{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
-@media screen and (max-width:740px),screen and (max-width:960px) and (max-height:490px),
- screen and (max-width:960px) and (orientation:landscape) and (pointer:coarse) {
- #profile .profile-top-menu{grid-template-columns:44px minmax(0,1fr);column-gap:5px}
- #profile #profilePhotoEdit{width:44px;height:44px}
- #profile #profilePhotoEditor::before{left:15px}
- #profile #profileDisplayName{display:none}
- #profileMainMenu{grid-template-columns:auto auto auto max-content}
- #profile #profileMainMenu button{gap:3px;padding:2px 4px;min-width:var(--studio-ui-control)}
- #profile #profileMainMenu button svg{width:18px;height:18px}
- #profile #profileMainMenu [data-profile-pane=history] svg{width:20px;height:20px}
-
-}
 @media screen and (max-width:420px){
  #profile #profilePhotoEditor{width:100%}
 }
@@ -87,15 +78,6 @@
  #profile #profilePhotoEditor button{padding-inline:8px}
  #profile #avatarSave{min-width:64px}
 }
-@media screen and (max-width:395px){
- #profile #profileMainMenu>button{gap:2px;padding-inline:2px}
-}
-@media screen and (max-width:369px){
- #profileMainMenu{grid-template-columns:auto auto auto 44px}
- #profile #profileMainMenu>button{flex-direction:column;gap:1px}
- #profile #profileMainMenu #profileMenuToggle{flex-direction:column-reverse}
-}
-@media screen and (max-width:310px){#profileMainMenu{grid-template-columns:1fr 1fr}}
 
 @media screen {
  #profile :is(#bookingHistorySection,#upcomingCard,#passHistoryCard,#profileCertificates,#notificationCard),#profile .studio-settings-section {

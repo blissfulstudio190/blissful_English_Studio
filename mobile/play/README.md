@@ -57,7 +57,7 @@ Sign in with the review account provided in Play Console. Open My Journal to wri
 
 ## 실기기 점검
 
-- [ ] Greenhouse: 손가락으로 화분 옮기기, 물주기, 이웃 Greenhouse, 뒤로 가기를 확인한다.
+- [ ] Greenhouse: 손가락으로 화분 옮기기, 물주기, 다른 회원 Greenhouse, 뒤로 가기를 확인한다.
 - [ ] 나의 학습의 모든 탭(노트, 단어장, 스크랩, 오답노트, 수업 일지, 자료, 숙제, 말하기 시험)과 사전, 일기 다꾸, Reader 문서 길게 누르기를 확인한다.
 - [ ] 간편 로그인으로 가입한 계정이 비밀번호 찾기로 비밀번호를 만들고 앱에 로그인하는지 확인한다. 앱에서는 Google, 카카오, 네이버 버튼을 숨긴다.
 
