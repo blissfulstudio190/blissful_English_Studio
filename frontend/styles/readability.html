@@ -4343,6 +4343,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  /* With very large text the icon moves above its label instead of clipping it. */
  main.wrap #studentJournalPage :is(.diary-writing-heading>.journal-switch,nav.blessing-subnav)>button:not([hidden]){flex-wrap:wrap!important;white-space:normal!important;word-break:keep-all}
  #studentJournalPage .blessing-subnav .journal-tab-label{white-space:normal;min-width:0;max-width:100%}
+ /* Three tabs with both names need a wide row. Tablets keep the Korean label, as phones do. */
+ @media(max-width:960px){#studentJournalPage .blessing-subnav .journal-tab-name{display:none}}
  @media(max-width:480px){
   #studentJournalPage .journal-button-icon{width:21px;height:21px;border-radius:6px}
   #studentJournalPage .journal-button-icon[data-action-icon]::before{width:14px;height:14px}
