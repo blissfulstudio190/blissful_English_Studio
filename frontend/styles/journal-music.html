@@ -265,7 +265,7 @@
  /* The highlight covers the whole row, with room around the icon and the action. */
  .journal-music .music-row:has(>.music-pick[aria-pressed=true])::before{content:'';position:absolute;inset:2px -8px;z-index:-1;border-radius:12px;background:#eee6fa}
  .journal-music .music-row>.music-pick[aria-pressed=true]{color:#50317e}
- .music-lengths .music-length[aria-pressed=true]{background:#eee6fa;color:#50317e}
+ .music-lengths .music-length[aria-pressed=true]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink)}
  .music-cover[data-track=rain]{background:repeating-linear-gradient(110deg,#c5e5f5 0 2px,transparent 2px 8px),linear-gradient(#587591,#bacdd6)}
  .music-cover{flex:none;background:radial-gradient(circle at 65% 37%,#fff4b4 0 14%,transparent 15%),radial-gradient(ellipse 95% 55% at 15% 102%,#964d69 99%,transparent),linear-gradient(160deg,#ee8897,#ffce72 70%,#b86268 71%)}
  .music-cover[data-genre=jazz]{background:radial-gradient(circle at 32% 64%,#edbc70 0 18%,transparent 19%),linear-gradient(125deg,#382940 46%,#985063 47%)}

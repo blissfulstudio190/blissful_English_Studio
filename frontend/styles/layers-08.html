@@ -373,7 +373,7 @@ html:has(main.wrap>section[id]:not(.hidden,[hidden],.writing-focus,.note-editor-
 #studentManagementName{font-size:18px;margin:0 0 8px}
 .student-management-tabs{display:flex;flex-wrap:wrap;gap:5px}
 .student-management-tabs>button{font-size:13px;min-height:32px;line-height:1.3;padding:6px 11px;white-space:nowrap;margin:0;border:1px solid #e0d5e8;background:white;color:#685778;border-radius:var(--studio-control-radius)}
-.student-management-tabs>button[aria-pressed="true"]{background:#e8dff0;color:#503b67;border-color:#cbbbdc;font-weight:600}
+.student-management-tabs>button[aria-pressed="true"]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink);border-color:var(--studio-nav-selected-edge)}
 #extras[data-student-management] #adminStudentDetails{margin:0 0 8px;min-width:0}
 #extras[data-student-management] #adminStudentDetails .admin-details-grid{grid-template-columns:minmax(0,1fr);gap:8px;margin:0}
 #extras[data-student-management] #adminStudentDetails .admin-details-grid>.card{grid-column:auto;margin:0;min-width:0}
@@ -905,7 +905,7 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 <style id="invited-student-directory">
 #adminStudentDirectory .student-directory-heading{flex-wrap:wrap;align-items:center}
 #adminStudentDirectory #invitedStudentsView{min-height:36px;padding:6px 10px;font-size:13px;white-space:normal}
-#adminStudentDirectory #invitedStudentsView[aria-pressed="true"]{background:#eee8f6;color:#66517d;border-color:#b5a3cb}
+#adminStudentDirectory #invitedStudentsView[aria-pressed="true"]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink);border-color:var(--studio-nav-selected-edge)}
 
 @media(max-width:480px){#adminStudentDirectory .student-directory-heading h2{flex-basis:100%;}}
 </style>
