@@ -172,9 +172,10 @@
  @media(max-height:450px){dialog.friend-sheet{padding:10px}.friend-sheet .thread{max-height:35dvh}}
 
  #neighborsBoard{padding:12px;font-size:16px}
+ :is(#neighborsPage,#sharedNotesPage)>.hero{display:flow-root;margin-bottom:var(--studio-control-gap)}
  .neighbor-tabs{display:grid;grid-template-columns:repeat(4,auto);gap:4px;margin:0 0 4px}
- #neighborsBoard .neighbor-tabs>button{margin:0;width:100%;padding:4px;border-radius:var(--studio-control-radius);text-align:center;justify-content:center}
- #neighborsBoard :is([role=tabpanel],.neighbor-tabs)[hidden]{display:none}
+ #profileFollows .neighbor-tabs>button{margin:0;width:100%;padding:4px;border-radius:var(--studio-control-radius);text-align:center;justify-content:center}
+ #profileFollows [role=tabpanel][hidden]{display:none}
  .garden-feed-own>span{flex:1 1 150px;color:#40574a;font-size:16px;word-break:keep-all}
  .garden-feed-scope{flex-wrap:nowrap;justify-content:flex-end}
  .garden-feed-scope>span{flex:none}
@@ -259,22 +260,21 @@
  .garden-report-row{padding:10px 0;border-top:1px solid #eadfda}
  .garden-report-row p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
  .garden-post>[role=status]{padding:0 12px 10px;margin:0;color:#754328}
- .garden-post>[role=status]:empty,#neighborPanel-feed>[role=status]:empty{display:none}
+ .garden-post>[role=status]:empty,#neighborsBoard>[role=status]:empty,#profileFollows>[role=status]:empty{display:none}
  .neighbor-surface .garden-feed-more{display:block;margin:12px auto 0}
  .neighbor-surface .garden-feed-more[hidden]{display:none}
  @media(max-width:359px){.neighbor-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
  @media(max-width:560px){.garden-feed{grid-template-columns:minmax(0,1fr)}}
- #neighborsBoard [role=tabpanel]>.friend-search{margin-top:10px}
- #neighborsBoard [role=tabpanel]>:first-child:is(.person){border-top:0}
- #neighborsBoard [role=tabpanel]>small{padding:14px 4px}
- #neighborsBoard .neighbor-blocked{border-top:1px solid #dae2d8}
- #neighborsBoard .neighbor-blocked>summary{min-height:var(--studio-ui-control);display:flex;align-items:center;cursor:pointer;color:#51655b;font-size:14px}
- #neighborsBoard>[role=status]:empty{display:none}
+ #profileFollows [role=tabpanel]>.friend-search{margin-top:10px}
+ #profileFollows [role=tabpanel]>:first-child:is(.person){border-top:0}
+ #profileFollows [role=tabpanel]>small{padding:14px 4px}
+ #profileFollows .neighbor-blocked{border-top:1px solid #dae2d8}
+ #profileFollows .neighbor-blocked>summary{min-height:var(--studio-ui-control);display:flex;align-items:center;cursor:pointer;color:#51655b;font-size:14px}
  .neighbor-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#a34a5f;color:#fff;font:600 12px/1 system-ui,sans-serif;flex:none}
- #headerCommunity>summary{position:relative}
- #headerCommunity>summary>.neighbor-count{position:absolute;top:-6px;right:-6px}
- #neighborsNav>.neighbor-count{margin-inline-start:auto}
- /* A neighbor with up to three buttons stays on one line on the narrowest phones; a long name wraps beside them. */
+ #profile #profileMainMenu [data-profile-pane=follow],#profileNav:has(>.neighbor-count){position:relative}
+ :is(#profileNav,[data-profile-pane=follow])>.neighbor-count{position:absolute;top:-6px;right:-6px}
+ .neighbor-surface .person button.person-name{display:block;min-width:0;min-height:44px;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#9db8a6;overflow-wrap:anywhere}
+ /* A member with up to three buttons stays on one line on the narrowest phones; a long name wraps beside them. */
  @media(max-width:400px){.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4))){flex-wrap:nowrap;gap:4px}.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4)))>strong{flex:1 1 0;min-width:0}.neighbor-surface .friend-line.person>button:not([data-studio-more]){flex:0 1 auto;min-width:0;padding-inline:5px!important;font-size:14px;white-space:nowrap}}
  .shared-notes-tabs.neighbor-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
  .shared-notes-scope{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:15px}

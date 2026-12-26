@@ -432,7 +432,7 @@ async function openSiteNotice(row) {
     if (currentStudioView === 'teacherReaderPage' && !$('#readerLibrary').open) $('#readerLibraryOpen').click();
     return;
    case 'direct_message': await window.openDirectMessage(row.note_id || ''); return;
-   case 'neighbor_requests': studioFriends.openTab('neighbors'); return;
+   case 'followers': studioFriends.openTab('followers'); return;
    case 'garden_reports': view('neighborsPage'); return;
    case 'waterers': await studioFriends.waterers(); return;
    case 'neighbor_message': await studioFriends.openChat(row.note_id); return;

@@ -1033,7 +1033,7 @@ $('#adminChangeForm').onsubmit=async e=>{e.preventDefault();const r=adminChangeT
 let vocabPage=1,vocabOwner=null,vocabItems=[];
 function canViewMyNotes(){return !!student?.id&&!admin&&!student?.guest_trial}
 function canUseVocabulary(){return canViewMyNotes()&&!config.review&&!window.studioMockExam}
-const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['vocab','vocabTab','notesPanel'],['lessons','lessonNotesOpen','lessonWorkspace'],['speaking','speakingSimulationTab','speakingSimulationPanel']];
+const myLessonTabsConfig=[['journey','journeyTab','journeyPanel'],['lessons','lessonNotesOpen','lessonWorkspace'],['vocab','vocabTab','notesPanel'],['speaking','speakingSimulationTab','speakingSimulationPanel']];
 const lessonWorkspaceTabsConfig=[['lessons','lessonNotesSubTab','lessonNotesTabPanel'],['materials','learningInboxOpen','studentMaterialsPage']];
 function paintLearningTabs(tabs,active,focus=false){
  for(const [key,tabId,panelId] of tabs){
@@ -1041,7 +1041,7 @@ function paintLearningTabs(tabs,active,focus=false){
   setStudioPanelVisible($('#'+panelId),selected);
   tab.setAttribute('aria-selected',String(selected));
   tab.tabIndex=selected?0:-1;
-  if(selected&&focus)(tab.getClientRects().length?tab:$('#learningMenuToggle'))?.focus();
+  if(selected&&focus)tab.focus();
  }
 }
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();

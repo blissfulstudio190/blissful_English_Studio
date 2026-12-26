@@ -187,7 +187,7 @@ function fitProfileMessages(){
  if(profileState.follow)list.scrollTop=list.scrollHeight;
  // Reveal the composer only when it is actually clipped. Never reset page scroll on a refresh.
  const overflow=panel.getBoundingClientRect().bottom-height-(viewport?.offsetTop||0);
- const otherControl=panel.closest('#profile')?.querySelector('#profilePhotoEditor:not([hidden]),#profileMenuToggle[aria-expanded=true]');
+ const otherControl=panel.closest('#profile')?.querySelector('#profilePhotoEditor:not([hidden])');
  if((editing||(short&&!otherControl))&&overflow>0)window.scrollBy({top:Math.ceil(overflow)+8,behavior:'instant'});
 }
 function scheduleProfileLayout(){

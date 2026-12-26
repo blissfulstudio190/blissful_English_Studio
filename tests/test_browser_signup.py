@@ -1156,13 +1156,9 @@ class BrowserSignup(unittest.TestCase):
                         for selector in ('#adminStudentSearch', '#status', '#sort'):
                             self.assertGreaterEqual(page.locator(selector).bounding_box()['height'], 44)
                     if width <= 360:
-                        columns = page.locator('#myLessonTabs').evaluate(
-                            'e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')
-                        self.assertGreaterEqual(columns, 2)
-                        page.locator('#myLessonTabs').evaluate("e=>e.classList.add('has-blessing-shortcut')")
-                        columns = page.locator('#myLessonTabs').evaluate(
-                            'e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')
-                        self.assertGreaterEqual(columns, 2, 'Reader and journal shortcut must not override narrow layout')
+                        tops = page.locator('#myLessonTabs button').evaluate_all(
+                            'es=>es.map(e=>Math.round(e.getBoundingClientRect().top))')
+                        self.assertEqual(len(set(tops)), 1, 'Phone tabs share a row instead of stacking')
                     self.assertEqual(page.locator('.journal-row').evaluate('e=>getComputedStyle(e).display'), 'grid')
                     page.close()
             finally:

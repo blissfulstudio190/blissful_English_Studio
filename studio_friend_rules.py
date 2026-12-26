@@ -1,38 +1,72 @@
-"""Who counts as a neighbor, what each side may see, and what is waiting for them."""
+"""Who follows whom, what each side may see, and what is waiting for them.
+
+`member_follows` holds one direction per row. `friend_pairs` keeps the conversation of two members and a block.
+"""
+
+# The ways one member stands toward another: none, requested, following, blocked (by me) or unavailable (blocked by them).
+FOLLOW_JOINS = """LEFT JOIN friend_pairs f ON f.a=MIN(p.owner,:me) AND f.b=MAX(p.owner,:me)
+    LEFT JOIN member_follows w ON w.follower=:me AND w.followed=p.owner
+    LEFT JOIN member_follows r ON r.follower=p.owner AND r.followed=:me"""
 
 
-def relation(pair, me):
-    if not pair or pair['state'] == 'inactive':
-        return 'none'
-    if pair['state'] == 'pending':
-        return 'sent' if pair['sender'] == me else 'received'
-    if pair['state'] == 'blocked' and pair['sender'] != me:
-        return 'unavailable'
-    return pair['state']
+def follow_schema(c):
+    if c.execute("SELECT 1 FROM sqlite_master WHERE name='member_follows'").fetchone():
+        return
+    c.execute("""CREATE TABLE member_follows(
+        follower TEXT NOT NULL, followed TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('requested','following')),
+        created REAL NOT NULL, instant INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(follower,followed))""")
+    c.execute('CREATE INDEX member_followers ON member_follows(followed,state)')
+    c.execute("""CREATE TRIGGER remove_member_follows AFTER DELETE ON students BEGIN
+        DELETE FROM member_follows WHERE follower=OLD.id OR followed=OLD.id;
+    END""")
+    # Neighbors had accepted each other, so they follow each other. A waiting request stays one. The old rows are kept.
+    c.execute("""INSERT INTO member_follows(follower,followed,state,created)
+        SELECT a,b,'following',COALESCE(changed,0) FROM friend_pairs WHERE state='friends'
+        UNION ALL SELECT b,a,'following',COALESCE(changed,0) FROM friend_pairs WHERE state='friends'
+        UNION ALL SELECT sender,CASE WHEN sender=a THEN b ELSE a END,'requested',COALESCE(changed,0)
+          FROM friend_pairs WHERE state='pending'""")
+
+
+def follow_state(c, follower, followed):
+    row = c.execute('SELECT state FROM member_follows WHERE follower=? AND followed=?', (follower, followed)).fetchone()
+    return row['state'] if row else 'none'
+
+
+def relation(pair, me, follow='none'):
+    """How `me` stands toward the other member. A block of either side comes before a follow."""
+    if pair and pair['state'] == 'blocked':
+        return 'blocked' if pair['sender'] == me else 'unavailable'
+    return follow or 'none'
+
+
+def standing(c, me, other):
+    """The pair row and my relation to another member."""
+    pair = c.execute('SELECT * FROM friend_pairs WHERE a=? AND b=?', tuple(sorted((me, other)))).fetchone() if me else None
+    return pair, relation(pair, me, follow_state(c, me, other) if me else 'none')
 
 
 def permitted(scope, me, owner, state):
     if state in ('blocked', 'unavailable'):
         return False
     return (me == owner or scope == 'public' or (scope == 'members' and bool(me))
-            or (scope == 'friends' and state == 'friends'))
+            or (scope == 'friends' and state == 'following'))
 
 
-def person_view(target, me, state, names):
-    """The shared minimal friend projection excludes private profile fields."""
+def open_to_messages(target, me, state, follower):
+    """Someone I follow, who follows me, whose Greenhouse I can see, or who allows name search."""
+    return state not in ('blocked', 'unavailable') and bool(
+        'following' in (state, follower) or target['discoverable'] or permitted(target['audience'], me, target['owner'], state))
+
+
+def person_view(target, me, state, names, follower='none'):
+    """The shared minimal projection excludes private profile fields. It never says how many followers someone has."""
     other = target['owner']
-    visit = permitted(target['audience'], me, other, state)
-    return dict(name=names.get(other, 'Member'), code=target['code'], state=state, visit=visit,
-                message=state == 'friends' or state in ('none', 'sent', 'received') and bool(visit or target['discoverable']))
+    return dict(name=names.get(other, 'Member'), code=target['code'], state=state, follower=follower,
+                visit=permitted(target['audience'], me, other, state), message=open_to_messages(target, me, state, follower))
 
 
 def news_count(c, me):
     """Waiting requests and unread messages shown by the list, without creating a garden profile."""
-    count = 0
-    for row in c.execute("""SELECT f.*,(SELECT COUNT(*) FROM friend_messages m WHERE m.thread=f.thread
-          AND m.sender<>? AND m.seen=0) AS unread FROM friend_pairs f
-        JOIN friend_profiles p ON p.owner=CASE WHEN f.a=? THEN f.b ELSE f.a END
-        WHERE f.a=? OR f.b=?""", (me, me, me, me)):
-        state = relation(row, me)
-        count += (state == 'received') + (row['unread'] if state not in ('blocked', 'unavailable') else 0)
-    return count
+    waiting = c.execute("SELECT COUNT(*) FROM member_follows WHERE followed=? AND state='requested'", (me,)).fetchone()[0]
+    return waiting + c.execute("""SELECT COUNT(*) FROM friend_pairs f JOIN friend_messages m ON m.thread=f.thread
+        WHERE (f.a=?1 OR f.b=?1) AND f.state<>'blocked' AND m.sender<>?1 AND m.seen=0""", (me,)).fetchone()[0]
