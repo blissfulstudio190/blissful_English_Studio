@@ -86,10 +86,13 @@ def plain(text):
 
 
 def suggest_categories(c, rows):
-    """Prefer what the teacher last chose for the same merchant, then plain merchant words."""
+    """Prefer what the teacher last chose for the same merchant, then plain merchant words.
+
+    A blank category is saved as Other, so Other is not a choice to repeat.
+    """
     learned = {}
     for old in c.execute("""SELECT description,category FROM accounting_entries
-            WHERE kind='expense' AND voided IS NULL ORDER BY created"""):
+            WHERE kind='expense' AND category<>'Other' AND voided IS NULL ORDER BY created"""):
         learned[plain(old['description'].split(' · ')[0])] = old['category']
     for row in rows:
         if row['kind'] != 'expense':

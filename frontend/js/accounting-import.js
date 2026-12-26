@@ -14,7 +14,6 @@ function acctImportIssues(r){
  if(!r.kind)issues.push('kind');
  if(!r.description)issues.push('description');
  if(r.amount==null||(!r.amount&&r.kind!=='settlement'))issues.push('amount');
- if(r.kind==='expense'&&!r.category)issues.push('category');
  if(r.kind==='settlement'&&!r.reference)issues.push('reference');
  if(r.possible)issues.push('possible');
  return issues;
@@ -44,6 +43,13 @@ async function openAcctUpload(file){
   paintAcctImport();$('#acctImportTitle').focus({preventScroll:true});scrollTo({top:0});
  }catch(e){if(request===acctImportRequest)setStudioNotice(status,e.message,'error')}
 }
+function setAcctImportValue(r,key,value){
+ r[key]=value;
+ if(key==='category')r.suggested=false;
+ // Saving finds the fee again when these change.
+ if(['kind','amount','day'].includes(key))r.fees=0;
+ if(key==='kind'&&r.kind==='settlement'&&!r.reference)r.reference=(r.day+' '+r.merchant).trim().slice(0,160);
+}
 function acctImportField(r,key){
  const labels={day:'Date',kind:'Type',description:'Description',amount:'Amount',category:'Category',reference:'Reference',student_id:'Member'};
  let input;
@@ -51,7 +57,9 @@ function acctImportField(r,key){
   input=document.createElement('select');
   const options=key==='kind'?Object.entries(acctKindLabels):key==='category'?acctImport.categories.map(c=>[c,c])
    :[['','No member'],...studentRoster(acctImport.students,undefined,r.student_id).map(s=>[s.id,teacherStudentName(s,acctImport.students)])];
-  if(!r[key]&&key!=='student_id')input.append(new Option('Choose '+labels[key].toLowerCase(),''));
+  // An expense without a category is saved as Other.
+  if(key==='category')input.append(new Option('Category (optional)',''));
+  else if(key==='kind'&&!r.kind)input.append(new Option('Choose type',''));
   input.append(...options.map(([value,label])=>new Option(label,value)));
   input.value=r[key];
  }else{
@@ -66,15 +74,64 @@ function acctImportField(r,key){
  input.dataset.importField=r.row+':'+key;
  input.onchange=()=>{
   if(!acctImport||acctImport.saving)return;
-  if(key==='amount')r[key]=input.value===''||!input.checkValidity()?null:Number(input.value);
-  else r[key]=input.value.trim();
-  if(key==='category')r.suggested=false;
-  // Saving finds the fee again when these change.
-  if(['kind','amount','day'].includes(key))r.fees=0;
-  if(key==='kind'&&r.kind==='settlement'&&!r.reference)r.reference=(r.day+' '+r.merchant).trim().slice(0,160);
+  setAcctImportValue(r,key,key==='amount'?(input.value===''||!input.checkValidity()?null:Number(input.value)):input.value.trim());
   paintAcctImport(r.row);
  };
  return input;
+}
+function acctImportCheckbox(label,onchange){
+ const box=make('label','acct-import-pick'),input=document.createElement('input');
+ input.type='checkbox';input.setAttribute('aria-label',label);
+ input.onclick=e=>{if(acctImport&&!acctImport.saving)onchange(input.checked,e.shiftKey);paintAcctImportPicks()};
+ box.append(input);return box;
+}
+function pickAcctImportRow(r,on,range){
+ // Shift selects everything between the last two rows, in the order on screen.
+ const shown=[...$('#acctImport').querySelectorAll('[data-import-pick]')].map(x=>Number(x.dataset.importPick));
+ const from=shown.indexOf(acctImport.lastPick),to=shown.indexOf(r.row);
+ const rows=range&&from>=0?shown.slice(Math.min(from,to),Math.max(from,to)+1):[r.row];
+ for(const x of acctImport.rows)if(rows.includes(x.row))x.picked=on;
+ acctImport.lastPick=r.row;
+}
+function applyAcctImportPicks(change){
+ if(!acctImport||acctImport.saving)return;
+ for(const r of acctImport.rows)if(r.picked){change(r);r.picked=false}
+ acctImport.lastPick=null;paintAcctImport();
+ $('#acctImport').querySelector('.acct-import-bar>.primary:enabled,.acct-import-bar>button')?.focus({preventScroll:true});
+}
+function acctImportPickBar(){
+ const bar=make('div','acct-import-picks');bar.hidden=true;
+ bar.setAttribute('role','group');bar.setAttribute('aria-label','Change selected entries');
+ const choose=(key,title,options)=>{
+  const input=document.createElement('select');
+  input.append(new Option(title,''),...options.map(([value,label])=>new Option(label,value)));
+  input.setAttribute('aria-label',title+' for selected entries');input.dataset.pickField=key;
+  input.onchange=()=>{const value=input.value;if(value)applyAcctImportPicks(r=>{if(key==='kind'||r.kind==='expense')setAcctImportValue(r,key,value)})};
+  return input;
+ };
+ const count=make('b','acct-import-picked');count.setAttribute('role','status');
+ bar.append(count,choose('kind','Set type',Object.entries(acctKindLabels)),
+  choose('category','Set category',acctImport.categories.map(c=>[c,c])),
+  button('Leave out','secondary',()=>applyAcctImportPicks(r=>{r.out=true;r.possible=''})),
+  button('Clear','secondary',()=>applyAcctImportPicks(()=>{})));
+ return bar;
+}
+function paintAcctImportPicks(){
+ if(!acctImport)return;
+ const host=$('#acctImport'),picked=acctImport.rows.filter(r=>r.picked),ids=new Set(picked.map(r=>r.row));
+ for(const row of host.querySelectorAll('[data-import-pick]')){
+  const on=ids.has(Number(row.dataset.importPick));
+  row.classList.toggle('is-picked',on);row.querySelector('.acct-import-pick input').checked=on;
+ }
+ for(const group of host.querySelectorAll('.acct-import-group')){
+  const all=group.querySelector('h3 input'),rows=[...group.querySelectorAll('[data-import-pick]')];
+  const on=rows.filter(r=>r.classList.contains('is-picked')).length;
+  all.checked=on===rows.length;all.indeterminate=on>0&&on<rows.length;
+ }
+ const bar=host.querySelector('.acct-import-picks');
+ bar.hidden=!picked.length;bar.querySelector('.acct-import-picked').textContent=picked.length+' selected';
+ // Only expenses have a category.
+ bar.querySelector('[data-pick-field=category]').disabled=!picked.some(r=>r.kind==='expense');
 }
 function acctImportRow(r){
  const issues=r.out?[]:acctImportIssues(r),row=make('div','acct-import-row'+(issues.length?' needs-check':''));
@@ -94,18 +151,22 @@ function acctImportRow(r){
  detail.classList.add('acct-import-detail');
  if(r.kind==='settlement'&&r.fees&&!r.out)detail.append(make('span','acct-import-suggested',r.fees<0?'Fee refund':'Fee '+fmt(r.fees)));
  if(r.suggested&&!r.out)detail.append(make('span','acct-import-suggested','Suggested'));
- const toggle=button(r.out?'Add':'Leave out','secondary',()=>{r.out=!r.out;r.possible='';paintAcctImport(r.row)});
+ const toggle=button(r.out?'Add':'Leave out','secondary',()=>{r.out=!r.out;r.possible='';r.picked=false;paintAcctImport(r.row)});
  toggle.setAttribute('aria-label',toggle.textContent+': row '+r.row+' '+r.description);
  // Phones show two lines; type and Leave out open from the arrow.
  const more=button('','secondary acct-import-more',()=>{r.more=!r.more;row.classList.toggle('show-more',r.more);more.setAttribute('aria-expanded',String(r.more))});
  more.setAttribute('aria-label','Type and options: row '+r.row+' '+r.description);more.setAttribute('aria-expanded',String(!!r.more));
  row.classList.toggle('show-more',!!r.more);toggle.classList.add('acct-import-toggle');
+ if(!r.out){
+  row.dataset.importPick=r.row;
+  row.append(acctImportCheckbox('Select row '+r.row+' '+r.description,(on,range)=>pickAcctImportRow(r,on,range)));
+ }
  row.append(cell('day',r.day),cell('kind',acctKindLabels[r.kind]||''),description,detail,
   cell('amount',r.amount==null?'':(['expense','refund'].includes(r.kind)?'−':'')+fmt(r.amount)),toggle,more);
  if(!r.out&&r.possible){
   const ask=make('div','acct-import-question');
   ask.append(make('span','','Is this the same payment? '+r.possible),
-   button('Yes, leave out','secondary',()=>{r.recorded=r.possible;r.possible='';r.out=true;paintAcctImport(r.row)}),
+   button('Yes, leave out','secondary',()=>{r.recorded=r.possible;r.possible='';r.out=true;r.picked=false;paintAcctImport(r.row)}),
    button('No, add it','secondary',()=>{r.possible='';paintAcctImport(r.row)}));
   row.append(ask);toggle.hidden=true;
  }
@@ -115,11 +176,13 @@ function acctImportRow(r){
 function acctImportGroup(title,rows,cls=''){
  const group=make('section','acct-import-group '+cls),list=make('div','acct-import-list');
  list.setAttribute('role','list');list.append(...rows.map(acctImportRow));
- group.append(make('h3','',title+' ('+rows.length+')'),list);return group;
+ const heading=make('h3','',title+' ('+rows.length+')');
+ heading.prepend(acctImportCheckbox('Select all: '+title,on=>{for(const r of rows)r.picked=on}));
+ group.append(heading,list);return group;
 }
 function paintAcctImport(changedRow=null){
  if(!acctImport)return;
- const host=$('#acctImport'),rows=acctImport.rows,active=document.activeElement?.dataset?.importField;
+ const host=$('#acctImport'),rows=acctImport.rows,active=document.activeElement?.dataset?.importField,checking=!!document.activeElement?.closest('.needs-check');
  const out=rows.filter(r=>r.out),check=rows.filter(r=>!r.out&&acctImportIssues(r).length);
  const ready=rows.filter(r=>!r.out&&!acctImportIssues(r).length);
  const title=make('h3','acct-import-title',acctImport.name);title.id='acctImportTitle';title.tabIndex=-1;
@@ -141,12 +204,12 @@ function paintAcctImport(changedRow=null){
  const cancel=button('Cancel','secondary',closeAcctImport);
  const save=button(ready.length===1?'Save 1 entry':'Save '+ready.length+' entries','primary',()=>saveAcctImport(ready,check,status,[save,cancel]));
  save.disabled=!ready.length;
- bar.append(totals,cancel,save,status);
- host.replaceChildren(title,...groups,bar);
+ bar.append(acctImportPickBar(),totals,cancel,save,status);
+ host.replaceChildren(title,...groups,bar);paintAcctImportPicks();
  if(changedRow!==null){
   const next=host.querySelector('.field-check :is(input,select)');
   const same=active&&host.querySelector('[data-import-field="'+CSS.escape(active)+'"]');
-  (same&&same.closest('.field-check')?same:next||save).focus({preventScroll:true});
+  (same&&(!checking||same.closest('.field-check'))?same:next||save).focus({preventScroll:true});
  }
 }
 async function saveAcctImport(ready,left,status,controls){

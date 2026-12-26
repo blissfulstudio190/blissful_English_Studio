@@ -85,6 +85,14 @@ class AccountingImport(unittest.TestCase):
         again = self.rows([date(2026, 12, 20), 9000, None, '한솔 상사', None, '의자'])[0]
         self.assertEqual((again['category'], again['suggested']), ('Equipment', True))
 
+    def test_category_is_optional_and_a_blank_one_is_not_learned(self):
+        row = self.rows([date(2026, 12, 9), 1200, None, '프린트카페'])[0]
+        self.assertEqual(row['category'], '')
+        self.save([row])
+        self.assertEqual(self.c.execute('SELECT category FROM accounting_entries').fetchone()[0], 'Other')
+        again = self.rows([date(2026, 12, 20), 1300, None, '프린트카페'])[0]
+        self.assertEqual((again['category'], again['suggested']), ('', False))
+
     def test_pass_payments_and_repeated_uploads_are_not_counted_twice(self):
         deposit = [date(2026, 12, 9), None, 190000, 'Kim Sample 입금']
         named = self.rows(deposit, deposit)
