@@ -873,14 +873,14 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const samples = [
     [0,0,"student:fixture",0,"4ad97f41d23bbd4e53bc4338ca27c712001858125c9ecde919aab8b850002b8f"],
     [0,1,"student:fixture",0,"5f5d8c1d4103e400abd567ec80cfa6fda201a0441978f2e358d8602e01ba5bc1"],
-    [7,0,"student:fixture",1,"9914f21ae8baebab6567ed46e0105dea948dad8a93f042514d7ea6c643b65a02"],
-    [20,0,"student:fixture",2,"dd38b0477c3af6e0aadc74081cca3274b62aa8ba65e67f395a38cc0e0d3be8bf"],
-    [35,0,"student:fixture",3,"28d3e152f5f77a6543a7416ca21d6d5ec9177f2dde15318bdb72e8e3a9cfd251"],
-    [50,0,"student:fixture",3,"d3e5cb71d2b70cf9807ecfae4da5a84adecbb27d66b9407dab310981a3714042"],
-    [59,0,"student:fixture",3,"dfc26eee6989875893e6a0ba604e567dc23ee0367c43b49f790d1cca08921365"],
-    [65,0,"student:fixture",4,"9cfc2fa4927e7d9c2fcecdacd63edb09f2ecdbb2edb306bf569f819ef6f40713"],
-    [85,0,"teacher",4,"5c133f51ac7d2bf2eddf317f2e82c481005a41f9713e5c3d1d6d0bcca8b6c883"],
-    [99,0,"한글",4,"8ca6640f73e2e54ab297383f8b09eec730ee69522085571f15f67e6fa431cb81"],
+    [7,0,"student:fixture",1,"191ebfee90042eaab5097bb26e407ed0d8ae4dea2ae6a8390363c4b0fd71e225"],
+    [20,0,"student:fixture",2,"e3907907863b0248966e07e52bab00222fab4220442ec13cd4181ba1c618432b"],
+    [35,0,"student:fixture",3,"db4173abdd8c862d59906af71c85acdf26d7baef80af9209df3e29daed9d6812"],
+    [50,0,"student:fixture",3,"c1795d8fefd6d27fddf434b24115df55135a6a12c5b46b0a904d65dfabf41408"],
+    [59,0,"student:fixture",3,"aaa2b3903484b59123ae84828f4ac6da9dd7da4c32e0da477048dc71c5556d40"],
+    [65,0,"student:fixture",4,"2b49844a39ea82673c215e6ecc9a0d77b334e71bba0efd82de970d9750ee41d6"],
+    [85,0,"teacher",4,"6788c7ab155247d40395db473338bd6f8994746a0bae45b196dceb4bc602f4e1"],
+    [99,0,"한글",4,"b15887d57890327fd8a121dd62005edbec6cc6a82d0cfa26f2c690bbea804790"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
