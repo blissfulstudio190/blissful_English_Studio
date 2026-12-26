@@ -1002,8 +1002,9 @@ class BrowserDiary(unittest.TestCase):
                     with self.subTest(width=width,sky=sky,late=late):
                         page=browser.new_page(viewport={'width':width,'height':900})
                         page.clock.install(time='2026-12-26T12:00:00')
-                        held=[]
+                        held,asked=[],[]
                         def paint(route):
+                            asked.append(route.request.url)
                             if late=='offline':route.abort()
                             elif late and '/'+late+'.webp' in route.request.url:held.append(route)
                             else:serve(route)
@@ -1019,6 +1020,8 @@ class BrowserDiary(unittest.TestCase):
                         card=page.locator('#learningGarden')
                         # Nothing at all while the data is on its way.
                         expect(card).to_have_css('opacity','0')
+                        # The shared paintings do not wait for the member's data.
+                        self.assertEqual({name for name in ('leaves','growth') if any('/'+name+'.webp' in url for url in asked)},{'leaves','growth'})
                         page.evaluate('answer()')
                         if late and late!='offline':
                             for _ in range(50):
@@ -1027,7 +1030,8 @@ class BrowserDiary(unittest.TestCase):
                             self.assertTrue(held,late)
                             page.wait_for_timeout(500)
                             self.assertEqual(card.evaluate('e=>getComputedStyle(e).opacity'),'0','Nothing may appear while one painting is missing.')
-                            expect(page.locator('#gardenArt')).to_be_hidden()
+                            card.scroll_into_view_if_needed()
+                            self.assertFalse(card.evaluate("e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,Math.min(innerHeight-5,r.y+r.height*.7)))}"),'An unseen pot takes no taps.')
                             self.assertGreater(card.bounding_box()['height'],200,'The space is kept while loading.')
                             for route in held:serve(route)
                         # A missing image never hides the Greenhouse for good.

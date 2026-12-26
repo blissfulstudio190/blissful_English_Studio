@@ -25,12 +25,12 @@
 #profile #profileSpeechSettings .compact-voice-row{gap:var(--studio-control-gap);flex-wrap:wrap}
 #profile .profile-details #profileSpeechSettings .compact-voice-row label select{width:100%;max-width:100%}
 /* The student's garden is a greenhouse: growth steps under the name, the pot on the bench. */
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse.webp?v=2);--sky:linear-gradient(#bcd9ed,#e6f1f4 68%);--shade:transparent;
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse.webp?v=3);--sky:linear-gradient(#bcd9ed,#e6f1f4 68%);--shade:transparent;
  background:linear-gradient(var(--shade),var(--shade)),var(--scene) center bottom/cover no-repeat,var(--sky);border-color:#cfdfca}
 /* student-garden.js clears this once every painting is ready, so nothing appears piece by piece. */
-:is(#learningGarden,.garden-scene){transition:opacity .3s ease-out}
-:is(#learningGarden,.garden-scene).greenhouse-loading{opacity:0;pointer-events:none;transition:none}
-.greenhouse-loading>:not([role=status]){visibility:hidden}
+:is(#learningGarden,.garden-scene){transition:opacity .15s ease-out}
+/* The clip also stops taps. Nothing here is inherited, so revealing costs no new styles for every leaf. */
+:is(#learningGarden,.garden-scene).greenhouse-loading{opacity:0;clip-path:inset(50%);transition:none}
 .greenhouse-loading svg.garden-waiting{opacity:1}
 @media(prefers-reduced-motion:reduce){:is(#learningGarden,.garden-scene){transition:none}}
 /* A narrow, tall card shows a part of the sky farther right, which keeps the sun and moon beside the name. */
@@ -77,7 +77,7 @@
 /* The growing pot stands in a pool of light; finished plants sit slightly quieter. */
 .greenhouse-plant svg.garden-watercolor{overflow:visible;filter:contrast(.92) brightness(1.03)}
 #learningGarden #gardenArt::before{content:"";position:absolute;z-index:-1;left:-6%;right:-6%;bottom:-16px;height:min(150px,96%);pointer-events:none;
- background:radial-gradient(50% 24% at 50% 82%,rgb(255 240 208/.34),rgb(255 236 200/.18) 55%,transparent),radial-gradient(48% 50% at 50% 50%,rgb(255 250 230/.34),transparent);-webkit-mask:url(/static/garden/greenhouse-glow.webp) center/100% 100% no-repeat;mask:url(/static/garden/greenhouse-glow.webp) center/100% 100% no-repeat}
+ background:radial-gradient(50% 24% at 50% 82%,rgb(255 240 208/.34),rgb(255 236 200/.18) 55%,transparent),radial-gradient(48% 50% at 50% 50%,rgb(255 250 230/.34),transparent);-webkit-mask:url(/static/garden/greenhouse-glow.webp?v=1) center/100% 100% no-repeat;mask:url(/static/garden/greenhouse-glow.webp?v=1) center/100% 100% no-repeat}
 #learningGarden .garden-main{isolation:isolate}
 /* Low sun lights one edge and stretches the shadows; at night one lamp warms the bench. */
 #learningGarden .garden-ground{transform-origin:140px 0}
@@ -87,8 +87,8 @@
 #learningGarden[data-sky="sunset"] :is(.greenhouse-plant,#gardenArt) :is(.garden-crown,.garden-pot){filter:saturate(var(--tone,1)) sepia(.1) drop-shadow(2.4px 0 0 rgb(255 190 104/.85))}
 /* The painted night sky holds hundreds of still stars; three groups of brighter ones take turns twinkling. */
 .greenhouse-shelves::before,.greenhouse-shelves::after{content:"";display:none;position:absolute;inset:0}
-.greenhouse-shelves::before{background:url(/static/garden/greenhouse-stars-1a.webp) var(--sky-x,50%) 0/cover no-repeat}
-.greenhouse-shelves::after{background:url(/static/garden/greenhouse-stars-1b.webp) var(--sky-x,50%) 0/cover no-repeat}
+.greenhouse-shelves::before{background:url(/static/garden/greenhouse-stars-1a.webp?v=1) var(--sky-x,50%) 0/cover no-repeat}
+.greenhouse-shelves::after{background:url(/static/garden/greenhouse-stars-1b.webp?v=1) var(--sky-x,50%) 0/cover no-repeat}
 #learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::before,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::after{display:block}
 @media(prefers-reduced-motion:no-preference){
  @keyframes greenhouse-twinkle{0%,100%{opacity:.12}45%{opacity:.9}55%{opacity:1}}
@@ -107,20 +107,20 @@
  #learningGarden[data-weather="rain"] .greenhouse-shelves::after{animation:greenhouse-rain-far 1.05s linear infinite}
 }
 .greenhouse-lamp{display:none;position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none;
- background:url(/static/garden/greenhouse-lamp.webp) 98% -44px/auto 186px no-repeat}
+ background:url(/static/garden/greenhouse-lamp.webp?v=1) 98% -44px/auto 186px no-repeat}
 .greenhouse-lamp::before{content:"";position:absolute;left:94%;top:134px;width:760px;height:560px;transform:translate(-50%,-48%);
- background:radial-gradient(closest-side,rgb(255 228 156/.78),rgb(255 206 124/.40) 26%,rgb(240 176 104/.16) 60%,transparent);-webkit-mask:url(/static/garden/greenhouse-glow.webp) center/100% 100% no-repeat;mask:url(/static/garden/greenhouse-glow.webp) center/100% 100% no-repeat}
+ background:radial-gradient(closest-side,rgb(255 228 156/.78),rgb(255 206 124/.40) 26%,rgb(240 176 104/.16) 60%,transparent);-webkit-mask:url(/static/garden/greenhouse-glow.webp?v=1) center/100% 100% no-repeat;mask:url(/static/garden/greenhouse-glow.webp?v=1) center/100% 100% no-repeat}
 #learningGarden[data-sky="night"] #gardenArt svg{filter:brightness(.98) sepia(.16)}
-.greenhouse-lamp::after{content:"";display:none;position:absolute;inset:0;background:url(/static/garden/greenhouse-stars-1c.webp) var(--sky-x,50%) 0/cover no-repeat}
+.greenhouse-lamp::after{content:"";display:none;position:absolute;inset:0;background:url(/static/garden/greenhouse-stars-1c.webp?v=1) var(--sky-x,50%) 0/cover no-repeat}
 #learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-lamp::after{display:block}
 /* Stars stay in the sky, above the bench. */
 #learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::before,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-shelves::after,#learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-lamp::after{clip-path:inset(0 0 var(--bench,17%))}
-#learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-shelves::before{background-image:url(/static/garden/greenhouse-stars-2a.webp)}
-#learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-shelves::after{background-image:url(/static/garden/greenhouse-stars-2b.webp)}
-#learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-lamp::after{background-image:url(/static/garden/greenhouse-stars-2c.webp)}
-#learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-shelves::before{background-image:url(/static/garden/greenhouse-stars-3a.webp)}
-#learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-shelves::after{background-image:url(/static/garden/greenhouse-stars-3b.webp)}
-#learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-lamp::after{background-image:url(/static/garden/greenhouse-stars-3c.webp)}
+#learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-shelves::before{background-image:url(/static/garden/greenhouse-stars-2a.webp?v=1)}
+#learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-shelves::after{background-image:url(/static/garden/greenhouse-stars-2b.webp?v=1)}
+#learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"] .greenhouse-lamp::after{background-image:url(/static/garden/greenhouse-stars-2c.webp?v=1)}
+#learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-shelves::before{background-image:url(/static/garden/greenhouse-stars-3a.webp?v=1)}
+#learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-shelves::after{background-image:url(/static/garden/greenhouse-stars-3b.webp?v=1)}
+#learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-lamp::after{background-image:url(/static/garden/greenhouse-stars-3c.webp?v=1)}
 #learningGarden[data-sky="night"] .greenhouse-lamp{display:block}
 #learningGarden[data-sky="night"] #gardenArt::before{opacity:.55}
 .greenhouse-plant svg{display:block;width:100%;height:auto;pointer-events:none}
@@ -159,7 +159,7 @@
  .greenhouse-plant:is([data-place="3"],[data-place="4"]){--y:49px;width:86px}
 }
 @media(max-width:1039.98px){
- #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse-wide.webp?v=2)}
+ #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse-wide.webp?v=3)}
  #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenArt{width:150px}
 }
 #learningGarden .garden-heading>span:first-child{flex:1;min-width:0}

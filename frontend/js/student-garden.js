@@ -444,7 +444,7 @@ function paintGreenhouse(count){
 }
 // Finished plants stand in five plain glazes; the striped pot belongs to the one still growing.
 function glazedPlant(svg,glaze){
- return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=3"/>');
+ return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=4"/>');
 }
 function movePot(pot,to){
  const view=greenhouseView(),places=greenhousePlaces(gardenSeenMaster||0),from=places.indexOf(pot);
@@ -560,11 +560,21 @@ function greenhousePaintings(card){
  }
  return found;
 }
+// static/index.html fetches the paintings this device showed last while the rest of the page is still loading.
+const greenhouseSeenKey='blissful-greenhouse-paintings';
+function rememberPaintings(found){
+ if(window.studioStudentPreview)return;
+ try{localStorage.setItem(greenhouseSeenKey,[...new Set(found.match(/\/static\/garden\/[\w-]+\.webp(?:\?v=\d+)?/g))].join(' '))}catch{}
+}
 async function revealGreenhouse(card,current=()=>true){
  const painted=(async()=>{
   // The weather decides which sky is painted.
   if(card.id==='learningGarden'&&gardenLook.sky==='weather')await skyAnswer;
-  await StudioGardenArt.ready(greenhousePaintings(card));
+  // Read the styles when the frame works them out anyway; asking sooner makes a slow phone do it twice.
+  await new Promise(requestAnimationFrame);
+  const found=greenhousePaintings(card);
+  if(card.id==='learningGarden')rememberPaintings(found);
+  await StudioGardenArt.ready(found);
  })();
  // One stuck image must not hide the Greenhouse for good.
  await Promise.race([painted,new Promise(done=>setTimeout(done,10000))]);
@@ -583,7 +593,11 @@ async function refreshGarden(){
  const id=qaIdentity(),seq=++gardenRequest;
  if(!id.startsWith('student:')){resetGarden();return}
  if(gardenOwner!==id)resetGarden(id);
- if(gardenSeenMaster===null)gardenLoading('Loading your Greenhouse…');
+ if(gardenSeenMaster===null){
+  gardenLoading('Loading your Greenhouse…');
+  // Nearly every Greenhouse needs these, so they need not wait for the member's own data.
+  void StudioGardenArt.ready(StudioGardenArt.common);
+ }
  const current=()=>id===qaIdentity()&&seq===gardenRequest;
  try{
   const d=await learningApi('garden');

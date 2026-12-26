@@ -3,7 +3,7 @@ const StudioGardenArt = (() => {
 const bloomAt=43, formAt=60, fruitAt=80, ripeAt=90;
 const meterSteps=5;
 // Browsers keep these images for a day. Raise this whenever a sheet is repainted.
-const artVersion=4;
+const artVersion=5;
 // Keep the stored growth thresholds and species paths intact. Each next milestone
 // has its own label, illustration and five progress illustrations.
 function gardenGoal(n,dry){
@@ -130,6 +130,8 @@ function loadSheet(url){
  if(entry)return entry;
  // Keep the decoded image so later drawings paint at once.
  const image=new Image();
+ // A mask is fetched with CORS; asking the same way lets it reuse this download.
+ if(url.includes('greenhouse-glow'))image.crossOrigin='anonymous';
  entry={image,done:false};
  settledSheets.set(url,entry);
  image.src=url;
@@ -633,6 +635,6 @@ function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,current
   <g class="garden-crown" style="transform-origin:140px ${215-top}px"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n)}</g></g>
  </svg>`);
 }
-return Object.freeze({speciesCount:species.length, growth:gardenGrowth, gain:gardenGain, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter, wateringCan, ready:paintingsReady,
+return Object.freeze({speciesCount:species.length, growth:gardenGrowth, gain:gardenGain, plant:gardenPlant, variety:gardenVariety, meter:gardenMeter, wateringCan, ready:paintingsReady, common:['growth','leaves'].map(sheet=>`/static/garden/${sheet}.webp?v=${artVersion}`).join(' '),
  seed:plant=>`<svg viewBox="0 0 30 30" aria-hidden="true">${tile('kernels',plant.index,0,0,30)}</svg>`});
 })();
