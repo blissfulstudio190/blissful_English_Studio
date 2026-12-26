@@ -7,7 +7,7 @@ from flask import Response, request
 
 import studio_request_context as context
 from studio_daily_question import STUDIO, question
-from studio_friend_directory import member_names, person, profile
+from studio_friend_directory import member_names, person
 from studio_garden_care import art_seed
 from studio_garden_reports import save_report
 from studio_http import PRIVATE_CACHE, private_json
@@ -75,6 +75,11 @@ def story_view(c, row, viewer, names):
     return item
 
 
+def shared_profile(c, me, owner):
+    row = c.execute('SELECT * FROM friend_profiles WHERE owner=?', (owner,)).fetchone()
+    return row and person(c, me, row) or {}
+
+
 def story_list(c, me, teacher, today):
     viewer, names, groups = STUDIO if teacher else me, member_names(c), {}
     for row in visible(c, me, teacher):
@@ -89,7 +94,7 @@ def story_list(c, me, teacher, today):
         if owner == STUDIO:
             items.append(dict(name='스튜디오', studio=True, mine=teacher and stories[0]['mine'], stories=stories))
             continue
-        view = {} if owner == viewer or teacher else person(c, me, profile(c, owner, 'friends')) or {}
+        view = {} if owner == viewer or teacher else shared_profile(c, me, owner)
         items.append(dict(name=names.get(owner, 'Member'), studio=False, mine=owner == viewer, seed=art_seed(owner), stories=stories,
                           code=view.get('code', ''), visit=view.get('visit', False), message=view.get('message', False)))
     items.sort(key=lambda g: (not g['mine'], not g['studio'], -g['stories'][-1]['created']))
@@ -171,11 +176,14 @@ def register_routes(app):
             return context.error('요청을 확인해 주세요.')
         today = context.now().date().isoformat()
         with context.db() as c:
-            c.execute('BEGIN IMMEDIATE')
+            # Reading never waits for, or holds, the write lock. Expired cards are out of sight already and leave with the next write.
+            reading = action in ('list', 'options')
+            c.execute('BEGIN' if reading else 'BEGIN IMMEDIATE')
             me, teacher = context.learning_member_id(c), context.auth()
             if not me and not teacher or action == 'options' and not me:
                 return context.error('로그인 후 이용해 주세요.', 403)
-            clear_expired(c)
+            if not reading:
+                clear_expired(c)
             if action == 'options':
                 return options(c, me, today)
             result = None
