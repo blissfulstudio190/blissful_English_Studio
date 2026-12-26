@@ -24,9 +24,8 @@ METHOD_NAMES = {'카드': 'Card', '신용카드': 'Card', 'credit card': 'Card',
                 **{method.lower(): method for method in accounting.METHODS}}
 REFUND_WORDS = ('환불', 'refund')
 # These deposits may pay out card sales the studio already counted. The rest are plain income.
-CARD_COMPANY_WORDS = ('카드사', '비씨카드', 'bc카드', '현대카드', '삼성카드', '신한카드',
+SETTLEMENT_WORDS = ('정산', 'settlement', 'payout', '카드사', '비씨카드', 'bc카드', '현대카드', '삼성카드', '신한카드',
                     '국민카드', 'kb카드', '롯데카드', '하나카드', '우리카드', '농협카드', 'nh카드')
-SETTLEMENT_WORDS = ('정산', 'settlement', 'payout', *CARD_COMPANY_WORDS)
 # Only plain merchant words. An unknown merchant is left for the teacher to choose.
 CATEGORY_WORDS = (
     ('OpenAI', ('openai', 'chatgpt')), ('Azure Speech', ('azure',)),
@@ -50,6 +49,15 @@ def entry_kind(withdrawal, deposit, text, card=False):
     return 'settlement' if payout else 'sale'
 
 
+def card_method(text, method):
+    """The owner's rule: 체크 is a debit card; 카드 or 가맹점, as in 현대카드, is a credit card."""
+    if '체크' in text:
+        return 'Debit card'
+    if method != 'Debit card' and any(word in text for word in ('카드', '가맹점')):
+        return 'Card'
+    return method
+
+
 def read_row(number, cells):
     details, note = read_text(cells.get('details'), 200), read_text(cells.get('note'), 200)
     description = ' · '.join(filter(None, (details, note)))[:200]
@@ -58,12 +66,13 @@ def read_row(number, cells):
     sides = [cells.get(key) for key in ('withdrawal', 'deposit')]
     # An unreadable amount still shows which way the money went.
     filled = [side not in (None, '', 0) for side in sides]
-    method = METHOD_NAMES.get(read_text(cells.get('method'), 40).lower(), 'Other')
+    typed = read_text(cells.get('method'), 40)
+    method = METHOD_NAMES.get(typed.lower(), 'Other')
+    if entry_kind(*filled, description) != 'expense' or method == 'Other':
+        method = card_method(f'{typed} {description}', method)
     # The note is the category, unless the bank only repeated the details there.
     category = note[:60].strip() if plain(note) != plain(details) else ''
     kind = entry_kind(*filled, description, method in card_fees.CARD_METHODS)
-    if kind == 'settlement' and method == 'Other' and any(word in description.lower() for word in CARD_COMPANY_WORDS):
-        method = 'Card'
     return dict(row=number, kind=kind, day=day, merchant=details, description=description,
                 amount=read_won(sides[filled.index(True)]) if kind else None,
                 method=method, category=category if kind == 'expense' else '', student_id='',
