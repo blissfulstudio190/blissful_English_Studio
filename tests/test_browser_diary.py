@@ -9286,6 +9286,170 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#followPanel-following>*,#followPanel-followers>*')).to_have_count(0)
             expect(a.locator('#profileMainMenu [data-profile-pane=follow]')).to_be_hidden()
 
+    def test_stories_and_the_question_of_the_day(self):
+        import io
+        import os
+        import time
+        from PIL import Image
+        from studio_items import studio_save
+        preview=os.environ.get('STORIES_PREVIEW')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                for key,name in (('me','Mina'),('rose','Rose')):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                              (key,key,key+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION,name,'Kim'))
+                    c.execute('INSERT INTO friend_profiles(owner,code,audience) VALUES(?,?,?)',(key,('a' if key=='me' else 'b')*16,'public'))
+                    c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
+                                  [(key,'2026-01-01','read',format(i,'064x'),time.time()) for i in range(157)])
+                c.execute("INSERT INTO member_follows(follower,followed,state,created) VALUES('rose','me','following',0),('me','rose','following',0)")
+                studio_save(c,'vocab','me',dict(expression='bloom',meaning='꽃이 피다'))
+                studio_save(c,'vocab','rose',dict(expression='gentle',meaning='다정한'))
+                c.execute("INSERT INTO shared_notes VALUES('rose','vocab','members')")
+                c.execute('INSERT INTO daily_question_goal VALUES(1,2)')
+            errors=[]
+            def visit(key,path='/?page=my-lessons',width=390,height=844):
+                page=browser.new_page(service_workers='block',viewport=dict(width=width,height=height),reduced_motion='reduce')
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                page.on('dialog',lambda d:d.accept())
+                client=studio.app.test_client()
+                with client.session_transaction() as sess:sess.update({'teacher':True} if key=='teacher' else dict(student_id=key,student_version=0,review_scope=False))
+                cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin+path,wait_until='domcontentloaded')
+                return page
+            def shot(page,name):
+                if preview:page.wait_for_timeout(500);page.screenshot(path=f'{preview}/{name}.png')
+            def fits(page,selector):
+                for width,height in ((320,640),(390,844),(844,390),(1366,900)):
+                    page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(60)
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),(selector,width))
+                    box=page.locator(selector)
+                    self.assertTrue(box.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),(selector,width))
+                    for b in box.locator('button:visible,summary:visible,select:visible').all():
+                        self.assertGreaterEqual(b.bounding_box()['height'],43.5,(selector,width,b.inner_text()))
+                    if preview:page.screenshot(path=f"{preview}/{selector.strip('#.').split('.')[-1]}-{width}.png")
+            # One tap answers, waters the plant and opens what others said.
+            me=visit('me')
+            card=me.locator('#dailyQuestion')
+            expect(card.locator('.daily-pick')).to_have_count(4,timeout=15000)
+            expect(card).to_contain_text('이번 주 함께 모은 답 0 / 2')
+            expect(card.locator('.daily-answer')).to_have_count(0)
+            fits(me,'#dailyQuestion');me.set_viewport_size(dict(width=390,height=844))
+            card.locator('.daily-pick').first.click()
+            expect(card).to_contain_text('내 Greenhouse에 물을 줬어요.')
+            expect(card.locator('.daily-pick').first).to_contain_text('1명')
+            expect(me.locator('#learningGarden .garden-received')).to_have_text('1')
+            expect(me.locator('.garden-butterflies')).to_have_count(0)
+            # One line, name hidden: members read it without a name. The goal is met, so butterflies come.
+            rose=visit('rose')
+            other=rose.locator('#dailyQuestion')
+            other.locator('summary',has_text='한 줄로 답하기').click(timeout=15000)
+            line=other.get_by_role('textbox',name='한 줄로 답하기')
+            expect(line).not_to_have_value('')
+            line.fill('Slow and happy.')
+            other.get_by_label('누가 볼까요').select_option('hidden')
+            other.get_by_role('button',name='답하기',exact=True).click()
+            expect(other).to_contain_text('나비가 찾아왔어요')
+            expect(rose.locator('.garden-butterflies svg')).to_have_count(3)
+            shot(rose,'butterflies')
+            me.reload(wait_until='domcontentloaded')
+            card.locator('summary',has_text='모두의 답 보기').click(timeout=15000)
+            expect(card.locator('.daily-answer')).to_contain_text('이름 숨김')
+            expect(card.locator('.daily-answer')).not_to_contain_text('Rose')
+            card.locator('.daily-heart').click()
+            expect(card.locator('.daily-heart')).to_have_attribute('aria-pressed','true')
+            fits(me,'#dailyQuestion');me.set_viewport_size(dict(width=390,height=844))
+            # Stories: Greenhouses opens with the row. The studio's circle is there even on a quiet day.
+            me.evaluate("view('neighborsPage')")
+            bar=me.locator('.story-bar')
+            expect(bar.locator('.story-circle')).to_have_count(2)
+            bar.get_by_role('button',name='스튜디오 스토리 보기').click()
+            viewer=me.locator('.story-viewer')
+            expect(viewer).to_contain_text('오늘의 질문')
+            viewer.get_by_role('button',name='닫기').click()
+            bar.get_by_role('button',name='스토리 올리기').click()
+            composer=me.locator('.story-composer')
+            composer.get_by_role('button',name='단어 하나').click()
+            composer.get_by_role('button',name='bloom').click()
+            fits(me,'.story-composer');me.set_viewport_size(dict(width=390,height=844))
+            composer.get_by_role('button',name='스토리에 올리기').click()
+            expect(composer).to_be_hidden()
+            expect(bar.locator('.story-circle')).to_have_count(3)
+            for name,option in (('내 Greenhouse',None),('기분 날씨','I feel better now.'),('This or That','Coffee')):
+                bar.get_by_role('button',name='스토리 올리기').click()
+                composer.get_by_role('button',name=name).click()
+                if option:composer.get_by_role('button',name=option).click()
+                composer.get_by_role('button',name='스토리에 올리기').click()
+                expect(composer).to_be_hidden()
+            bar.get_by_role('button',name='스토리 올리기').click()
+            composer.get_by_role('button',name='사진과 단어').click()
+            picture=io.BytesIO();Image.new('RGB',(900,1200),'#9fc3b0').save(picture,'PNG')
+            composer.get_by_label('사진 고르기').set_input_files(dict(name='walk.png',mimeType='image/png',buffer=picture.getvalue()))
+            expect(composer.locator('.story-shot')).to_be_visible()
+            composer.get_by_label('영어 단어 하나 (예: peaceful)').fill('peaceful')
+            composer.get_by_role('button',name='스토리에 올리기').click()
+            expect(composer).to_be_hidden()
+            # The neighbor reads at their own pace, votes, and sends one emoji. Nothing moves by itself.
+            rose.evaluate("view('neighborsPage')")
+            rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기').click()
+            seen=rose.locator('.story-viewer')
+            expect(seen.locator('.story-card[data-kind=word]')).to_contain_text('bloom')
+            for n,kind in enumerate(('word','garden','weather','choice','photo')):
+                expect(seen.locator('.story-card[data-kind='+kind+']')).to_be_visible()
+                if kind=='garden':expect(seen.locator('.garden-scene-pot.growing>svg')).to_be_visible()
+                if kind=='choice':
+                    seen.get_by_role('button',name='Tea').click()
+                    expect(seen.locator('.story-vote .mine')).to_contain_text('1')
+                    edge=seen.get_by_role('button',name='다음 스토리').bounding_box()['x']
+                    self.assertLessEqual(max(b['x']+b['width'] for b in (e.bounding_box() for e in seen.locator('.story-vote button').all())),edge+1)
+                for width,height in ((320,568),(844,390),(1366,900),(390,844)):
+                    rose.set_viewport_size(dict(width=width,height=height));rose.wait_for_timeout(50)
+                    self.assertTrue(seen.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),(kind,width))
+                    self.assertTrue(seen.locator('.story-card').evaluate('e=>e.scrollWidth<=e.clientWidth+1&&(e.dataset.kind==="photo"||e.scrollHeight<=e.clientHeight+1)'),(kind,width))
+                shot(rose,'story-'+kind)
+                if n<4:seen.get_by_role('button',name='다음 스토리').click()
+            seen.get_by_role('button',name='👏').click()
+            expect(seen).to_contain_text('마음을 전했어요.')
+            seen.get_by_role('button',name='닫기').click()
+            me.evaluate('refreshSiteNotices()')
+            me.locator('#siteNoticeBell').click()
+            me.locator('.site-notice-row').filter(has_text='내 스토리에 반응했어요').click()
+            expect(viewer).to_be_visible()
+            for _ in range(4):
+                if viewer.locator('.story-card[data-kind=photo]').count():break
+                viewer.get_by_role('button',name='다음 스토리').click()
+            expect(viewer.locator('.story-people')).to_contain_text('👏 Rose')
+            shot(me,'mine')
+            viewer.get_by_role('button',name='삭제').click()
+            expect(viewer.locator('.story-card[data-kind=photo]')).to_have_count(0)
+            viewer.get_by_role('button',name='닫기').click()
+            # A name opens that member's page: the Greenhouse and what they share.
+            me.get_by_role('article',name='Rose의').get_by_role('button',name='Rose',exact=True).click()
+            sheet=me.locator('.friend-sheet')
+            sheet.locator('summary',has_text='단어장 1').click()
+            expect(sheet.locator('.profile-shelf')).to_contain_text('gentle 다정한')
+            sheet.get_by_label('댓글 남기기').fill('So pretty!')
+            sheet.get_by_role('button',name='등록',exact=True).click()
+            sheet.get_by_role('button',name='Mina 댓글 좋아요 0').click()
+            expect(sheet.get_by_role('button',name='Mina 댓글 좋아요 1')).to_have_attribute('aria-pressed','true')
+            shot(me,'profile')
+            sheet.get_by_role('button',name='닫기').click()
+            # The teacher answers, sends a heart and edits the week in one place.
+            teacher=visit('teacher','/?page=neighbors',1366,900)
+            box=teacher.locator('.daily-teacher')
+            box.locator('summary').click(timeout=15000)
+            expect(box.locator('.daily-answer')).to_contain_text('Rose')
+            box.locator('.daily-heart').click()
+            expect(box.locator('.daily-heart')).to_have_attribute('aria-pressed','true')
+            expect(box.locator('fieldset')).to_have_count(7)
+            self.assertGreaterEqual(box.locator('fieldset:disabled').count(),1)
+            shot(teacher,'teacher')
+            for width in (390,1366):
+                teacher.set_viewport_size(dict(width=width,height=900))
+                self.assertTrue(teacher.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+            self.assertEqual(errors,[])
+
     def test_shared_notebooks_board_and_audience(self):
         import os
         import time
@@ -9397,7 +9561,7 @@ class BrowserDiary(unittest.TestCase):
                     page.mouse.wheel(0,3000);page.wait_for_timeout(150)
                 expect(page.locator('.garden-post')).to_have_count(count)
                 expect(page.locator('.garden-feed-more')).to_be_hidden()
-                self.assertEqual(len(set(page.locator('.garden-post strong').all_inner_texts())),count if named else 0)
+                self.assertEqual(len(set(page.locator('.garden-post-name').all_inner_texts())),count if named else 0)
             # A visitor without an account browses every public garden and nothing else.
             guest=visit()
             expect(guest.locator('#neighborsPage')).to_be_visible()
@@ -9438,7 +9602,7 @@ class BrowserDiary(unittest.TestCase):
             everything(me,17)
             # The member's own garden leads the feed, without the actions meant for other people.
             first=me.locator('.garden-post').first
-            expect(first).to_contain_text('내 Greenhouse');expect(first.locator('strong')).to_contain_text('Mina')
+            expect(first).to_contain_text('내 Greenhouse');expect(first.locator('.garden-post-name')).to_contain_text('Mina')
             expect(first.locator('.garden-post-neighbor,.garden-post-send,[data-studio-more]')).to_have_count(0)
             expect(first.get_by_role('button',name='물주기',exact=True)).to_be_enabled()
             if preview:me.screenshot(path=preview+'/feed-full.png',full_page=True)

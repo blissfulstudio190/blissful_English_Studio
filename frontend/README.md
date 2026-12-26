@@ -87,6 +87,13 @@ The existing shared speech engine, profile voice defaults and draggable mini-doc
 - My Learning stores a private, reversible checklist in the existing scoped item store; tasks are excluded from generic teacher and student workspace projections.
 - Verification: offline learning contracts, launch readiness, structure and maintenance tests passed locally; system Chromium is unavailable in this environment, so browser regression tests must run in CI. The measured repository mean MI remains above the PR 313 enforced floor but below the preceding head; no quality gate was changed.
 
+### Stories and the question of the day
+- `stories.js` and `studio_stories.py` own stories, at the top of Greenhouses. Every card can be shared without writing a sentence. They end after 24 hours, default to 팔로워만, and never show how many people looked (owner-approved design, December 26, 2026). The viewer has no timer. Words, sentences and answers are read from the member's own saved items by the server. Photos are redrawn on the device and encoded again on the server, which drops location data. The studio's circle holds today's question when the teacher has shared nothing.
+- `daily-question.js` and `studio_daily_question.py` own 오늘의 질문 on My Learning. Thirty questions in `frontend/shared/daily-questions.json` rotate by date; `daily_questions` keeps a day once it is edited or answered. Others' answers open after one's own. A written line goes to the teacher only unless its writer opens it. The weekly goal is last week's total (at least 5) unless the teacher sets one, and meeting it brings butterflies to those who took part. No ranking, streak or list of absentees.
+- An answer waters the member's own garden once, stored as the visitor `~question`.
+- A visit is the member's page: Greenhouse, shared journals and shared notebooks. `together` counts days two members watered each other; it never resets.
+- `community_reports` replaces `garden_reports`, whose kinds were fixed. Open reports move once at start.
+
 ### Shared 오답노트 and 단어장
 - `shared-notes.js` and `studio_shared_notes.py` own the board (`?page=shared-notes`) and the audience of each notebook, kept in `shared_notes`. No row means 나만 보기; nothing is shared until the member changes it. The same control sits on the board and in each notebook. Only the learning text is sent, never its source, dates or review record. The owner can hide single entries, and the teacher can take one down.
 
