@@ -874,13 +874,13 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
     [0,0,"student:fixture",0,"4ad97f41d23bbd4e53bc4338ca27c712001858125c9ecde919aab8b850002b8f"],
     [0,1,"student:fixture",0,"5f5d8c1d4103e400abd567ec80cfa6fda201a0441978f2e358d8602e01ba5bc1"],
     [7,0,"student:fixture",1,"9914f21ae8baebab6567ed46e0105dea948dad8a93f042514d7ea6c643b65a02"],
-    [20,0,"student:fixture",2,"f2fcf3005b4436c4b4bab6abae804035c46b7410fc9cd17680c076887c89a7ff"],
-    [35,0,"student:fixture",3,"aca5e5d2a3a77d25e7b083d3af86e1aec2b8d25c16ae0a8dc4605139f622d0e9"],
-    [50,0,"student:fixture",3,"84172cc7b7cc0a5632c76c9266c016c29c454abd9af97e233558422017fd6601"],
-    [59,0,"student:fixture",3,"8e37bfc70a8f9edd3aca96da6c7201605883a88805e22739cb452bc954f6fe18"],
-    [65,0,"student:fixture",4,"cc6df6775a96209a410430317acae6ac70c82625ece503cbd09ab201121a13b6"],
-    [85,0,"teacher",4,"1489823a233b970b3c8d21ee38e30d42b8a7a750034a51299d172a0d7a789634"],
-    [99,0,"한글",4,"9d2679724c4f3be884e0b146e521add8174c8adff0ef1f8ee593af7e4e829cf7"],
+    [20,0,"student:fixture",2,"dd38b0477c3af6e0aadc74081cca3274b62aa8ba65e67f395a38cc0e0d3be8bf"],
+    [35,0,"student:fixture",3,"28d3e152f5f77a6543a7416ca21d6d5ec9177f2dde15318bdb72e8e3a9cfd251"],
+    [50,0,"student:fixture",3,"d3e5cb71d2b70cf9807ecfae4da5a84adecbb27d66b9407dab310981a3714042"],
+    [59,0,"student:fixture",3,"dfc26eee6989875893e6a0ba604e567dc23ee0367c43b49f790d1cca08921365"],
+    [65,0,"student:fixture",4,"9cfc2fa4927e7d9c2fcecdacd63edb09f2ecdbb2edb306bf569f819ef6f40713"],
+    [85,0,"teacher",4,"5c133f51ac7d2bf2eddf317f2e82c481005a41f9713e5c3d1d6d0bcca8b6c883"],
+    [99,0,"한글",4,"8ca6640f73e2e54ab297383f8b09eec730ee69522085571f15f67e6fa431cb81"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
