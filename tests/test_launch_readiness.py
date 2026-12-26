@@ -1457,6 +1457,7 @@ class LaunchReadiness(unittest.TestCase):
             'admin_student_accounting':('/api/admin/accounting/student','GET'),
             'admin_accounting_entry':('/api/admin/accounting/entry','POST'),
             'admin_accounting_receipt':('/api/admin/accounting/receipt/<ident>','GET'),
+            'admin_accounting_card_rate':('/api/admin/accounting/card-rate','POST'),
             'admin_accounting_import':('/api/admin/accounting/import/<action>','POST'),
         }
         rules={rule.endpoint:rule for rule in s.app.url_map.iter_rules()}

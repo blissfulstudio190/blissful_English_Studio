@@ -1,6 +1,8 @@
 """Persist accounting entries and source evidence; validation is independent."""
 from datetime import datetime
 
+import studio_accounting_fees as card_fees
+
 ARCHIVABLE_ORDER_STATUSES=('bank_rejected','card_cancelled','cancelled','canceled')
 
 def init(c):
@@ -29,6 +31,7 @@ def init(c):
     c.execute("""CREATE TABLE IF NOT EXISTS accounting_month_closes(
       month TEXT NOT NULL,version INTEGER NOT NULL,created REAL NOT NULL,
       snapshot TEXT NOT NULL,PRIMARY KEY(month,version))""")
+    card_fees.init(c)
 
 
 def insert(c,ident,data,stamp,template_id=''):

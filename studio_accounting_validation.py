@@ -63,7 +63,9 @@ def entry(x,today):
     method=x.get('method','Other')
     if method not in METHODS: raise ValueError('Invalid payment method.')
     reference=field(x,'reference',160,kind=='settlement')
-    fees=money(x.get('fees',0),'fees')
+    fees=x.get('fees',0)
+    # A card company's fee refund is stored as a negative fee of the same amount.
+    if not (kind=='settlement' and type(fees) is int and fees==-amount): fees=money(fees,'fees')
     if kind!='settlement' and fees: raise ValueError('Fees are only for settlement records.')
     recurring=x.get('recurring',False)
     if type(recurring) is not bool or recurring and kind!='expense': raise ValueError('Invalid recurring expense.')

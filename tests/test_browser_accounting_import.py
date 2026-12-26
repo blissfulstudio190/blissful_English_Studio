@@ -20,17 +20,17 @@ class AccountingImportPage(unittest.TestCase):
                 entry(3, 'expense', '한솔상사', 42000), entry(4, 'expense', '교보문고', None, category='Teaching materials'),
                 entry(5, 'sale', '입금', 360000, possible='Pass payment · 2026-12-01 · Casey'),
                 entry(6, 'sale', 'Casey 입금', 190000, recorded='Pass payment · 2026-12-01 · Casey')]
-        zero = dict.fromkeys(('gross', 'refund', 'legacy_gross', 'legacy_refund', 'manual_sales', 'expenses', 'fees',
+        zero = dict.fromkeys(('gross', 'estimated_fees', 'refund', 'legacy_gross', 'legacy_refund', 'manual_sales', 'expenses', 'fees',
                               'net_receipts', 'cash_surplus', 'settlements', 'pending_refunds', 'unused', 'reserved', 'expired',
                               'ended', 'noshow', 'teaching_minutes', 'students', 'output_vat_recorded', 'input_vat_recorded',
                               'unknown_vat', 'real_test_receipts', 'real_test_refunds'), 0)
         report = dict(start='2026-12-01', end='2026-12-31', payments=[], excluded_payments=[], entries=[], passes=[],
                       templates=[], categories=CATEGORIES, totals=zero, bundles={}, expense_categories={}, monthly={},
-                      flow={}, performance={}, attention={}, exceptions={}, monthly_closes=[], excluded_order_ids=[])
+                      flow={}, performance={}, attention={}, exceptions={}, monthly_closes=[], excluded_order_ids=[], card_rates=[dict(start='2026-12-14', rate=230)])
         data = {'/api/student/me': dict(teacher=True, student=None), '/api/config': dict(demo=True, business=[]),
                 '/api/studio/workspace': dict(students=[dict(id='s', name='Casey', created=1)], adjustments=[], items=[]),
                 '/api/admin/accounting': report, '/api/admin/accounting/import/preview': dict(rows=rows, categories=CATEGORIES),
-                '/api/admin/accounting/import/save': dict(ok=True), '/api/admin/accounting/import/undo': dict(ok=True)}
+                '/api/admin/accounting/card-rate': dict(ok=True), '/api/admin/accounting/import/save': dict(ok=True), '/api/admin/accounting/import/undo': dict(ok=True)}
         shell = startup_shell(date(2026, 12, 26), (), 'teacher')
         assets = {f'/studio-assets/{key}-{h}.js': body for key, (h, body, _) in public_scripts().items()}
         assets[f'/studio-assets/styles-{public_styles()[0]}.css'] = public_styles()[1]
@@ -45,7 +45,7 @@ class AccountingImportPage(unittest.TestCase):
             if url.path in assets:
                 return route.fulfill(content_type='text/css' if url.path.endswith('.css') else 'application/javascript',
                                      body=assets[url.path])
-            if '/import/' in url.path:
+            if '/import/' in url.path or url.path.endswith('/card-rate'):
                 writes.append((url.path.rsplit('/', 1)[1], route.request.post_data_json))
             if url.path.startswith('/api/'):
                 return route.fulfill(json=data.get(url.path, dict(items=[], rows=[], students=[], orders=[], messages=[],
@@ -111,6 +111,13 @@ class AccountingImportPage(unittest.TestCase):
             saved = [w[1] for w in writes if w[0] == 'save']
             self.assertEqual([[r['row'] for r in s['entries']] for s in saved], [[2, 3], [4]])
             self.assertEqual([w[1]['import_id'] for w in writes if w[0] == 'undo'], [s['import_id'] for s in saved])
+            page.locator('[data-acct-tab=expenses]').click()
+            expect(page.locator('#acctCardRates')).to_contain_text('2.30%')
+            page.locator('#acctCardRate').fill('0.4')
+            page.locator('#acctCardRateStart').fill('2027-02-14')
+            page.get_by_role('button', name='Save rate').click()
+            expect(page.locator('#acctCardRate')).to_have_value('')
+            self.assertEqual(writes[-1], ('card-rate', dict(start='2027-02-14', rate=40)))
             self.assertEqual(errors, [])
 
 

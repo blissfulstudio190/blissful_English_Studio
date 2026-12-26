@@ -8,6 +8,7 @@ from flask import Response, jsonify, request
 from studio_http import private_json
 from studio_notification_state import MANUAL_PAYMENT_PREFIX, record_teacher_notice
 import studio_accounting as accounting
+import studio_accounting_fees as card_fees
 import studio_accounting_import as accounting_import
 
 
@@ -51,7 +52,7 @@ def validated_entry(c, data, current):
 def insert_manual_entry(c, data, current):
     entry = validated_entry(c, data, current)
     ident = 'acct_' + secrets.token_hex(16)
-    accounting.insert(c, ident, entry, current.timestamp())
+    accounting.record_entry(c, ident, entry, current)
     if entry['kind'] == 'sale' and entry['student_id'] and entry['amount'] > 1:
         key = MANUAL_PAYMENT_PREFIX + ident
         record_teacher_notice(c, key, 'purchase', entry['student_id'],
@@ -71,7 +72,7 @@ def replace_manual_entry(c, data, action, current):
             entry[key] = prior[key]
     c.execute("UPDATE accounting_entries SET voided=?,void_reason='superseded' WHERE id=?",
               (current.timestamp(), ident))
-    accounting.insert(c,'acct_'+secrets.token_hex(16),entry,current.timestamp(),prior['template_id'])
+    accounting.record_entry(c,'acct_'+secrets.token_hex(16),entry,current,prior['template_id'])
 
 
 def repeat_manual_expense(c, data, current):
@@ -162,6 +163,17 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
             return jsonify(ok=True)
         except LedgerActionError as exc: return error(str(exc),exc.status)
         except sqlite3.IntegrityError: return error('This settlement reference or monthly repeat already exists.',409)
+        except (ValueError,TypeError) as exc: return error(str(exc),400)
+
+    @app.post('/api/admin/accounting/card-rate')
+    def admin_accounting_card_rate():
+        if not auth(): return error('Admin login required.',403)
+        try:
+            with connect() as c:
+                c.execute('BEGIN IMMEDIATE')
+                card_fees.change_rate(c,body())
+                c.commit()
+            return jsonify(ok=True)
         except (ValueError,TypeError) as exc: return error(str(exc),400)
 
     @app.post('/api/admin/accounting/import/<action>')
