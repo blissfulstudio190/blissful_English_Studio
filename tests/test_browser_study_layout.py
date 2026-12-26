@@ -2509,6 +2509,104 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_reader_library_colors_only_selected_buttons_and_title_icons(self):
+        items = [dict(id=name, name=name, filename=name, size=50, accessed=100-i, created=1, favorite=i == 0,
+                      progress=.1, position_page=2, folder='') for i, name in enumerate(('Zebra.pdf', 'Apple.txt'))]
+        items += [dict(items[0], id=f'Filed {folder}', name='Filed.pdf', folder=folder, accessed=90) for folder in ('Accounts for solicitors', 'BLP', '묵상')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = self.open_reader_page(browser, items)
+                for width in (1440, 390):
+                    page.set_viewport_size(dict(width=width, height=844))
+                    for selector in ('#readerAddToggle', '#readerFilterToggle', '#readerContinue',
+                                     '.reader-library-star[aria-pressed=false]', '.reader-library-menu > summary'):
+                        with self.subTest(width=width, selector=selector):
+                            expect(page.locator(selector).first).to_have_css('background-color', 'rgb(255, 255, 255)')
+                    resume = page.locator('#readerContinue')
+                    # The library title is plain; only the books in its icon are colored.
+                    title = page.locator('#readerLibrary > summary > .reader-library-title')
+                    expect(title).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+                    for icon, colored in ((title, 3), (resume, 2)):
+                        fills = icon.locator('path').evaluate_all('els => els.map(el => getComputedStyle(el).fill)')
+                        self.assertEqual(len(set(fills) - {'none'}), colored)
+                    self.assertLessEqual(page.locator('#readerLibrarySearch').bounding_box()['width'], 300)
+                    self.assertLess(resume.bounding_box()['width'], page.locator('#readerLibrary').bounding_box()['width'] * .75)
+                expect(page.locator('#readerLibrarySearch')).to_have_css('background-color', 'rgb(255, 255, 255)')
+                page.set_viewport_size(dict(width=1440, height=844))
+                lavender = 'rgb(238, 232, 245)'
+                for toggle in ('#readerAddToggle', '#readerFilterToggle', '#readerInfoToggle', '.reader-library-menu > summary'):
+                    toggle = page.locator(toggle).first
+                    toggle.click()
+                    expect(toggle).to_have_css('background-color', lavender)
+                    page.keyboard.press('Escape')
+                    expect(toggle).to_have_css('background-color', 'rgb(255, 255, 255)')
+                # With room: search, filter and 추가 on the page title row, 이어서 읽기 at the end of the library title row.
+                box = lambda s: page.locator(s).bounding_box()
+                row = [box(s) for s in ('#readerLibrarySearch', '#readerFilterToggle', '#readerAddToggle')]
+                for before, after in zip(row, row[1:]):
+                    self.assertAlmostEqual(before['y'], after['y'], delta=1)
+                    self.assertAlmostEqual(after['x'] - before['x'] - before['width'], 8, delta=1)
+                self.assertAlmostEqual(box('#readerLibrary > summary')['y'], box('#readerContinue')['y'], delta=1)
+                # ← → beside the Reader title follow the folders just visited.
+                back, forward = (page.get_by_role('button', name=n) for n in ('뒤로 가기', '앞으로 가기'))
+                chosen, cards = page.locator('.reader-folder[aria-pressed=true]'), page.locator('.reader-folder')
+                expect(back).to_be_disabled()
+                expect(forward).to_be_disabled()
+                self.assertAlmostEqual(box('#readerHistoryBack')['y'], row[0]['y'], delta=1)
+                names = cards.evaluate_all('els => els.map(el => el.title)')
+                cards.nth(0).click()
+                cards.nth(1).click()
+                self.assertAlmostEqual(box('#readerLibrarySearch')['x'], row[0]['x'], delta=1)
+                back.click()
+                expect(chosen).to_have_attribute('title', names[0])
+                back.click()
+                expect(chosen).to_have_count(0)
+                expect(back).to_be_disabled()
+                expect(forward).to_be_focused()
+                forward.click()
+                expect(chosen).to_have_attribute('title', names[0])
+                cards.nth(2).click()
+                expect(forward).to_be_disabled()
+                # Inside a folder the title leads out; outside it folds the library.
+                page.locator('#readerLibrary > summary').click()
+                expect(chosen).to_have_count(0)
+                expect(page.locator('#readerLibrarySearch')).to_be_visible()
+                page.locator('#readerLibrarySearch').fill('zebra')
+                page.set_viewport_size(dict(width=390, height=844))
+                expect(page.locator('#readerLibrary #readerLibrarySearch')).to_have_value('zebra')
+                expect(page.locator('#readerLibrarySearch')).to_be_focused()
+                page.locator('#readerLibrarySearch').fill('')
+                for width in (1440, 844, 390):
+                    page.set_viewport_size(dict(width=width, height=844))
+                    edge = lambda s, side: page.locator(s).first.evaluate('(el, side) => el.getBoundingClientRect()[side]', side)
+                    for side, names in (('left', ('#readerLibrary > summary > .reader-library-title',
+                                                  '.reader-folder' if width > 390 else '.reader-folder-cover', '.reader-library-row', '.reader-library-thumbnail')),
+                                        ('right', ('#readerContinue' if width > 390 else '#readerInfoToggle', '.reader-library-menu > summary', '.reader-library-row'))):
+                        with self.subTest(width=width, side=side):
+                            edges = [edge(name, side) for name in names]
+                            self.assertLessEqual(max(edges) - min(edges), 1, dict(zip(names, edges)))
+                    # One 8px rhythm between the title, the way back in, the folders and the list.
+                    if width > 390:
+                        # Three folders keep the width of one column each; the other places stay empty.
+                        cards = page.locator('.reader-folder').evaluate_all('els => els.map(el => el.getBoundingClientRect().width)')
+                        self.assertEqual(len(cards), 3)
+                        self.assertLessEqual(max(cards) - min(cards), 1)
+                        columns = 5 if width == 1440 else 3
+                        row = page.locator('.reader-library-row').first.bounding_box()['width']
+                        label = page.locator('.reader-folder-label', has_text='Accounts for solicitors')
+                        self.assertTrue(label.evaluate('el => el.scrollHeight <= el.clientHeight + 1'))
+                        heights = page.locator('.reader-folder').evaluate_all('els => els.map(el => el.getBoundingClientRect().height)')
+                        self.assertLessEqual(max(heights) - min(heights), 1)
+                        self.assertAlmostEqual(cards[0], (row - 8 * (columns - 1)) / columns, delta=1)
+                    stack = ['#readerInfoToggle', '#readerContinue', '#readerLibrarySearch'] if width == 390 else []
+                    for above, below in zip(stack, stack[1:]):
+                        self.assertAlmostEqual(edge(below, 'top') - edge(above, 'bottom'), 8, delta=1)
+                    self.assertAlmostEqual(edge('#readerLibraryList', 'top') - edge('.reader-folder' if width > 390 else '.reader-folder-caption', 'bottom'), 8, delta=1)
+                    self.assertAlmostEqual(edge('.reader-library-menu > summary', 'left') - edge('.reader-library-star', 'right'), 8, delta=1)
+            finally:
+                browser.close()
+
     def test_reader_title_before_save_in_sidebar_and_in_library(self):
         import base64
         items, writes = [], []
@@ -2755,9 +2853,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 dialog.get_by_role('button', name='만들기').click()
                 expect(folders.locator('[aria-pressed=true] .reader-folder-label')).to_have_text('수업')
                 expect(rows).to_have_count(0)
-                folders.get_by_role('button', name='문서함').click()
+                page.get_by_role('button', name='뒤로 가기').click()
                 expect(rows).to_have_count(2)
-                expect(folders.locator('.reader-folder-edit')).to_be_hidden()
+                expect(folders.locator('.reader-folder-menu > summary')).to_have_count(1)
                 page.reload()
                 expect(folders.get_by_text('수업', exact=True)).to_be_visible()
                 expect(rows).to_have_count(2)
@@ -2775,20 +2873,35 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(lesson.locator('.reader-library-tags')).to_have_text('#reading')
                 expect(folders.locator('.reader-folder-count')).to_have_text('1')
                 expect(folders.locator('.reader-folder-sheet .reader-library-excerpt')).to_have_text('A quiet morning.')
-                folders.get_by_role('button', name='폴더 편집').click()
+                folders.locator('.reader-folder-menu > summary').click()
+                folders.get_by_role('button', name='이름 변경').click()
                 name.fill('복습')
                 dialog.get_by_role('button', name='저장').click()
                 expect(folders.locator('[aria-pressed=true] .reader-folder-label')).to_have_text('복습')
                 expect(lesson).to_have_count(1)
-                folders.get_by_role('button', name='폴더 편집').click()
-                remove = dialog.get_by_role('button', name='폴더 삭제')
+                # Outside the folder its menu works too, and renaming does not open it.
+                folders.locator('.reader-folder').click()
+                expect(folders.locator('.reader-folder')).to_be_focused()
+                expect(folders.locator('[aria-pressed=true]')).to_have_count(0)
+                menu = folders.locator('.reader-folder-menu > summary')
+                expect(menu).to_have_accessible_name('복습 폴더 관리')
+                self.assertGreaterEqual(min(menu.bounding_box()['width'], menu.bounding_box()['height']), 44)
+                menu.click()
+                folders.get_by_role('button', name='이름 변경').click()
+                name.fill('정리')
+                dialog.get_by_role('button', name='저장').click()
+                expect(folders.locator('.reader-folder-label')).to_have_text('정리')
+                expect(folders.locator('[aria-pressed=true]')).to_have_count(0)
+                remove = folders.get_by_role('button', name='폴더 삭제')
+                menu.click()
                 page.once('dialog', lambda confirm: confirm.dismiss())
                 remove.click()
-                expect(dialog).to_be_visible()
+                expect(folders.locator('.reader-folder-label')).to_have_text('정리')
+                menu.click()
                 page.once('dialog', lambda confirm: confirm.accept())
                 remove.click()
                 expect(rows).to_have_count(2)
-                expect(folders.get_by_text('복습', exact=True)).to_have_count(0)
+                expect(folders.get_by_text('정리', exact=True)).to_have_count(0)
                 expect(lesson.locator('.reader-library-tags')).to_have_text('#reading')
                 lesson.locator('.reader-library-document').click()
                 expect(page.locator('#readerPaper')).to_have_text('A quiet morning.')
