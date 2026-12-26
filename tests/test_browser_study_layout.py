@@ -3786,7 +3786,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     async function loadHistory(){}
                     function rememberNavigationChoice(){} function placeReservationCard(){}
                     function stopProfileVoice(){} function syncProfileEmailPassword(){}
-                    const studentSocial={profile(){}};function loadCertificates(){} function loadProfileLessonHistory(){}
+                    const studentSocial={profile(){}},studentApp={profile(){},consent(){}};function loadCertificates(){} function loadProfileLessonHistory(){}
                     let certificateGeneration=0;function clearCertificatePreview(){}
                     $('#profile').classList.remove('hidden');
                     $('#profileAvatar').textContent='A';
@@ -5150,7 +5150,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         config={review:false,notificationsEnabled:false,pushEnabled:false};
                     function rememberNavigationChoice(){}
                     function placeReservationCard(){} function syncProfileEmailPassword(){}
-                    const studentSocial={profile(){}};
+                    const studentSocial={profile(){}},studentApp={profile(){},consent(){}};
                 """ + prefs + select_pane)
                 page.add_script_tag(path=ROOT / "frontend/js/shared-notifications.js")
                 page.evaluate("renderNotificationSettings()")
