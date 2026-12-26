@@ -32,6 +32,21 @@ def register_routes(app):
                     return error(str(failure))
             return private_json(**studio_pro.member_overview(c, owner, context.now().date().isoformat()))
 
+    @app.post('/api/admin/student-pro')
+    @teacher_required('Admin access required.')
+    def admin_student_pro():
+        x = body()
+        owner, on = x.get('student_id'), x.get('pro')
+        if not isinstance(owner, str) or type(on) is not bool:
+            return error('Invalid request.')
+        with context.db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if not c.execute("SELECT 1 FROM students WHERE id=? AND substr(id,1,11)<>'trialguest_'", (owner,)).fetchone():
+                return error('Student not found.', 404)
+            studio_pro.switch_member(c, owner, on, time.time())
+            c.commit()
+            return private_json(pro=studio_pro.pro_members(c).get(owner))
+
     @app.route('/api/admin/pro-codes', methods=['GET', 'POST'])
     @teacher_required('Admin access required.')
     def admin_pro_codes():

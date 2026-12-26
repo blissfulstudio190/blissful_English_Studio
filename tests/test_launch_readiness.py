@@ -4026,7 +4026,10 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(move(a,ids[0],'Legacy',require_existing_folder=True),404)
             self.assertEqual([opened(a,i)['folder'] for i in ids[:2]],['Review','Review'])
             self.assertEqual(self.post(a,path,dict(action='delete_folder',folder='Review')).status_code,200)
-            self.assertEqual([opened(a,i) for i in ids[:2]],[dict(item,folder='') for item in before])
+            # Opening a document starts its 90 days again, so only that date may move, and only later.
+            after=[opened(a,i) for i in ids[:2]]
+            self.assertTrue(all(new['expires']>=old['expires'] for new,old in zip(after,before)))
+            self.assertEqual([dict(item,expires=None) for item in after],[dict(item,folder='',expires=None) for item in before])
             self.assertEqual(opened(b,ids[2])['folder'],'Legacy')
         finally:
             for client,ident in zip((a,a,b),ids):

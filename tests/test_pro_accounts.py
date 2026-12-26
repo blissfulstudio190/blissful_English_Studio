@@ -160,7 +160,7 @@ class ProAccounts(unittest.TestCase):
             c.execute('UPDATE reader_library SET expires=? WHERE id=?', (stamp+180*DAY, old))
             reader_library_prune(c, stamp+120*DAY)
             self.assertAlmostEqual(expiry(c, old), stamp+180*DAY, delta=1)
-            c.execute('UPDATE reader_library SET expires=? WHERE id=?', (stamp+3*DAY, old))
+            c.execute('UPDATE reader_library SET expires=?,accessed=? WHERE id=?', (stamp+3*DAY, stamp-87*DAY, old))
             self.assertEqual(len(reader_library_expiring(c, 'free', stamp)), 1)
             c.commit()
         self.post(self.member(), '/api/student/pro', dict(code=self.code()['code']))
@@ -179,6 +179,64 @@ class ProAccounts(unittest.TestCase):
             reader_library_prune(c, ended+91*DAY)
             self.assertIsNone(c.execute('SELECT 1 FROM reader_library WHERE owner=?', ('free',)).fetchone())
             self.assertIsNone(expiry(c, teacher))
+
+    def test_regular_free_use_keeps_documents_and_has_room_for_fifty(self):
+        from studio_documents import reader_library_has_capacity, reader_library_prune, reader_library_store
+        from studio_reader_library import reader_library_init
+        pages, stamp = [dict(page=1, text='Hello', source='text')], time.time()
+        with self.studio.db() as c:
+            used, unused = (reader_library_store(c, 'free', name, name.encode(), pages, stamp-80*DAY) for name in ('used.txt', 'unused.txt'))
+            c.commit()
+        self.assertEqual(self.post(self.member(), '/api/reader/library', dict(action='open', id=used)).status_code, 200)
+        with self.studio.db() as c:
+            reader_library_prune(c, stamp+11*DAY)
+            self.assertEqual([r[0] for r in c.execute("SELECT id FROM reader_library WHERE owner='free'")], [used])
+            for i in range(49):
+                reader_library_store(c, 'free', f'{i}.txt', str(i).encode(), pages, stamp)
+            self.assertFalse(reader_library_has_capacity(c, 'free', 1))
+            c.commit()
+        self.assertEqual(self.member().get('/api/reader/library').json['limit'], 50)
+        self.post(self.client(teacher=True), '/api/admin/student-pro', dict(student_id='free', pro=True))
+        self.assertEqual(self.member().get('/api/reader/library').json['limit'], 100)
+        with self.studio.db() as c:
+            self.assertTrue(reader_library_has_capacity(c, 'free', 1))
+            # The former default is raised once. A later choice of 30 stays.
+            limit = lambda: c.execute('SELECT student_limit FROM reader_library_policy').fetchone()[0]
+            c.execute('DROP TABLE reader_library_policy')
+            c.execute('CREATE TABLE reader_library_policy(id INTEGER PRIMARY KEY CHECK(id=1),student_limit INTEGER NOT NULL,teacher_limit INTEGER NOT NULL)')
+            c.execute('INSERT INTO reader_library_policy VALUES(1,30,200)')
+            reader_library_init(c)
+            self.assertEqual(limit(), 50)
+            c.execute('UPDATE reader_library_policy SET student_limit=30')
+            reader_library_init(c)
+            self.assertEqual(limit(), 30)
+            c.execute('UPDATE reader_library_policy SET student_limit=50')
+            c.commit()
+
+    def test_teacher_switches_a_member_on_and_off(self):
+        teacher, path = self.client(teacher=True), '/api/admin/student-pro'
+        on = self.post(teacher, path, dict(student_id='free', pro=True))
+        self.assertEqual(on.json['pro'], dict(granted=True, until=None, lesson=False))
+        self.post(teacher, path, dict(student_id='free', pro=True))
+        self.assertTrue(self.pro())
+        self.assertEqual(teacher.get('/api/admin/pro-codes').json['codes'], [])
+        self.add_pass()
+        roster = {r['id']: r['pro'] for r in teacher.get('/api/admin/student-roster').json['students']}
+        self.assertEqual(roster, dict(free=dict(granted=True, until=None, lesson=True), other=None))
+        off = self.post(teacher, path, dict(student_id='free', pro=False))
+        self.assertEqual(off.json['pro'], dict(granted=False, until=None, lesson=True))
+        self.assertEqual(self.post(self.member(), path, dict(student_id='free', pro=True)).status_code, 403)
+        self.assertEqual(self.post(teacher, path, dict(student_id='missing', pro=True)).status_code, 404)
+        self.assertEqual(self.post(teacher, path, dict(student_id='free', pro=1)).status_code, 400)
+
+    def test_used_up_voice_tells_the_player_to_use_the_device(self):
+        with self.studio.db() as c:
+            c.execute("INSERT INTO tts_usage VALUES('free','2027-02-05',100000)")
+            c.commit()
+        with patch('studio_speech_service.SPEECH_READY', True), patch('studio_speech_service.tts_audio_timed') as provider:
+            answer = self.post(self.member(), '/api/studio/tts', dict(text='Hello there.', voice='jenny', consent=True))
+        self.assertEqual((answer.status_code, answer.json.get('reason')), (429, 'free_voice_used'), answer.json)
+        provider.assert_not_called()
 
     def test_withdrawal_ends_the_code(self):
         self.post(self.member(), '/api/student/pro', dict(code=self.code()['code']))

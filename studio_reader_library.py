@@ -3,15 +3,16 @@ import hashlib
 import json
 import secrets
 from unicodedata import normalize
-from studio_pro import keep_pro_documents, pro_status
+from studio_pro import keep_documents, pro_status
 from studio_upload_limits import UPLOAD_MAX_BYTES
 
 READER_FILE_MAX=UPLOAD_MAX_BYTES
-READER_STUDENT_LIMIT=30
+READER_STUDENT_LIMIT=50
+READER_PRO_LIMIT=100
 READER_TEACHER_LIMIT=200
 
 # Private document library. Original files and extracted text share one owner-scoped row.
-READER_RETENTION_SECONDS=90*86400  # Free accounts. Documents saved earlier keep their own date.
+READER_RETENTION_SECONDS=90*86400  # Free accounts, from the last time a document was opened.
 READER_WARNING_SECONDS=7*86400
 def reader_library_init(c):
     c.execute("""CREATE TABLE IF NOT EXISTS reader_library(
@@ -31,7 +32,11 @@ def reader_library_init(c):
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_owner_expiry ON reader_library(owner,expires)")
     c.execute("CREATE INDEX IF NOT EXISTS reader_library_owner_order ON reader_library(owner,favorite DESC,accessed DESC)")
     c.execute("CREATE TABLE IF NOT EXISTS reader_library_policy(id INTEGER PRIMARY KEY CHECK(id=1),student_limit INTEGER NOT NULL,teacher_limit INTEGER NOT NULL)")
-    c.execute("INSERT OR IGNORE INTO reader_library_policy VALUES(1,?,?)",(READER_STUDENT_LIMIT,READER_TEACHER_LIMIT))
+    c.execute("INSERT OR IGNORE INTO reader_library_policy(id,student_limit,teacher_limit) VALUES(1,?,?)",(READER_STUDENT_LIMIT,READER_TEACHER_LIMIT))
+    # Raise the former default of 30 once. A limit the teacher chose, then or later, is kept.
+    if 'revised' not in {r[1] for r in c.execute('PRAGMA table_info(reader_library_policy)')}:
+        c.execute('ALTER TABLE reader_library_policy ADD COLUMN revised INTEGER NOT NULL DEFAULT 1')
+        c.execute('UPDATE reader_library_policy SET student_limit=? WHERE student_limit=30',(READER_STUDENT_LIMIT,))
     c.execute("""CREATE TRIGGER IF NOT EXISTS reader_library_student_deleted
         AFTER DELETE ON students BEGIN DELETE FROM reader_library WHERE owner=OLD.id; END""")
     # Keep empty folders independently of the documents' retention period.
@@ -46,14 +51,17 @@ def reader_library_policy(c):
 
 def reader_library_limit(owner,c=None):
     if c is None: return READER_TEACHER_LIMIT if owner=='teacher' else READER_STUDENT_LIMIT
-    return reader_library_policy(c)['teacher_limit' if owner=='teacher' else 'student_limit']
+    limit=reader_library_policy(c)['teacher_limit' if owner=='teacher' else 'student_limit']
+    return max(limit,READER_PRO_LIMIT) if pro_status(c,owner) else limit
 
 def reader_library_expiring(c,owner,stamp):
     if pro_status(c,owner,stamp): return []
-    return [dict(r) for r in c.execute("SELECT id,name,expires FROM reader_library WHERE owner=? AND expires>? AND expires<=? ORDER BY expires",(owner,stamp,stamp+READER_WARNING_SECONDS))]
+    return [dict(r) for r in c.execute("""SELECT id,name,expires FROM (
+        SELECT id,name,MAX(expires,accessed+?) expires FROM reader_library WHERE owner=? AND expires IS NOT NULL)
+        WHERE expires>? AND expires<=? ORDER BY expires""",(READER_RETENTION_SECONDS,owner,stamp,stamp+READER_WARNING_SECONDS))]
 
 def reader_library_prune(c,stamp):
-    keep_pro_documents(c,stamp,READER_RETENTION_SECONDS)
+    keep_documents(c,stamp,READER_RETENTION_SECONDS)
     c.execute("DELETE FROM reader_library WHERE expires IS NOT NULL AND expires<=?",(stamp,))
 
 def reader_library_meta(row):

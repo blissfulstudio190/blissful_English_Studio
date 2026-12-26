@@ -41,9 +41,9 @@ class ReaderLibraryTests(unittest.TestCase):
         self.assertEqual(reader_library_store(c,'alice','duplicate.txt',b'Hello',pages,stamp),first)
         self.assertEqual(reader_library_list(c,'bob'),[])
         self.assertNotEqual(reader_library_store(c,'teacher','hello.txt',b'Hello',pages,stamp),first)
-        for i in range(29):
+        for i in range(49):
             reader_library_store(c,'alice',str(i)+'.txt',str(i).encode(),pages,stamp)
-        self.assertEqual(len(reader_library_list(c,'alice')),30)
+        self.assertEqual(len(reader_library_list(c,"alice")),50)
         with self.assertRaises(ValueError):
             reader_library_store(c,'alice','extra.txt',b'extra',pages,stamp)
         reader_library_prune(c,stamp+90*86400)

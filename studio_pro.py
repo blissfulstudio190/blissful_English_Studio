@@ -11,7 +11,13 @@ FREE_VOICE_START = INTRO_END.isoformat()  # Voices made during the introductory 
 HEAVY_MONTH_CHARACTERS = 1000000  # Tell the teacher. Never stops the member.
 CODE_DAYS = (30, 90, 365, None)  # None never ends.
 CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-FREE_VOICE_MESSAGE = '무료 음성을 모두 사용했습니다. 저장된 음성과 기기 음성은 계속 이용할 수 있어요.'
+DIRECT = 'direct:'  # Switched on from the student's page, never shown or typed as a code.
+
+
+class FreeVoiceUsed(ValueError):
+    """Players answer this with the device voice instead of stopping."""
+    def __init__(self):
+        super().__init__('무료 음성을 모두 사용했습니다. 저장된 음성과 기기 음성은 계속 이용할 수 있어요.')
 
 
 def init(c):
@@ -50,8 +56,36 @@ def pro_status(c, owner, now=None):
     return dict(source='pass', until=row[1]) if row[0] else None
 
 
-def keep_pro_documents(c, stamp, retention):
-    """Pro documents never expire. When Pro ends, the member gets the full free period again."""
+def pro_members(c):
+    """What gives each member Pro, for the teacher's student list."""
+    if not _ready(c):
+        return {}
+    values, members = dict(now=time.time()), {}
+    for owner, endless, until in c.execute(
+            f'SELECT owner,MAX(days IS NULL),MAX(until) FROM pro_codes WHERE {_CODE} GROUP BY owner', values):
+        members[owner] = dict(granted=True, until=None if endless else until, lesson=False)
+    for (owner,) in c.execute(f'SELECT DISTINCT student_id FROM pass_orders WHERE {_PASS}', values):
+        members.setdefault(owner, dict(granted=False, until=None))['lesson'] = True
+    return members
+
+
+def switch_member(c, owner, on, stamp):
+    """Turn a member's Pro on without an end date, or end every grant. Lesson passes are untouched."""
+    granted = c.execute(f'SELECT 1 FROM pro_codes WHERE owner=:owner AND {_CODE}', dict(owner=owner, now=stamp)).fetchone()
+    if on and not granted:
+        c.execute('INSERT INTO pro_codes(code,created,owner,redeemed) VALUES(?,?,?,?)',
+                  (DIRECT+secrets.token_hex(12), stamp, owner, stamp))
+    elif not on:
+        c.execute('UPDATE pro_codes SET revoked=? WHERE owner=? AND revoked IS NULL', (stamp, owner))
+
+
+def keep_documents(c, stamp, retention):
+    """Opening a document starts its free period again. Pro documents never expire.
+
+    When Pro ends, the member gets the full free period again.
+    """
+    c.execute("UPDATE reader_library SET expires=accessed+:keep WHERE owner<>'teacher' AND expires<accessed+:keep",
+              dict(keep=retention))
     if not _ready(c):
         return
     values = dict(now=stamp, expires=stamp+retention)
@@ -124,6 +158,7 @@ def code_rows(c):
     now = time.time()
     rows = []
     for r in c.execute("""SELECT p.*,s.name FROM pro_codes p LEFT JOIN students s ON s.id=p.owner
+                          WHERE substr(p.code,1,7)<>'direct:'
                           ORDER BY p.id DESC LIMIT 200"""):
         state = ('revoked' if r['revoked'] else 'ready' if r['owner'] is None else
                  'active' if r['days'] is None or r['until'] > now else 'ended')

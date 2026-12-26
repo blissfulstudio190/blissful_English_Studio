@@ -92,7 +92,7 @@ def tts_reserve(owner, chars):
         elif studio_pro.has_free_voice(c, owner, day):
             # The last clip may pass the allowance, so a short remainder is never stuck.
             if studio_pro.free_voice_remaining(c, owner)<=0:
-                raise ValueError(studio_pro.FREE_VOICE_MESSAGE)
+                raise studio_pro.FreeVoiceUsed()
             if total-studio_pro.pro_voice_used(c, day)+chars>TTS_DAILY_TOTAL:
                 raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
         elif not learning_intro_active(date.fromisoformat(day)) and (total+chars>TTS_DAILY_TOTAL or own+chars>(TTS_DAILY_TEACHER if owner=='teacher' else TTS_DAILY_STUDENT)): raise ValueError('오늘의 음성 생성 한도에 도달했습니다. 기기 음성을 이용하거나 내일 다시 시도해 주세요.')
