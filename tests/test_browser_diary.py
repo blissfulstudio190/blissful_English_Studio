@@ -8432,6 +8432,11 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(mark.evaluate('''e=>{const a=getComputedStyle(e),b=getComputedStyle(e.parentElement);
                     return a.fontFamily===b.fontFamily&&a.fontWeight===b.fontWeight&&Math.abs(parseFloat(a.paddingLeft)+parseFloat(a.marginLeft))<.1}'''))
                 self.assertLess(mark.bounding_box()['width'],card.bounding_box()['width']*.75)
+                # Every card title in view has the same size, in every state of this card.
+                sizes=page.evaluate('''()=>Object.fromEntries(['.progress-next .title-mark','#tenMinutes h3 .title-mark','#myProgressTitle','#todayLearning>summary','.learning-task-heading>:first-child','#mistakeProgress h3','#learningSearchOpen']
+                    .map(s=>[s,document.querySelector('#studentProgress '+s)]).filter(([,e])=>e?.getClientRects().length).map(([s,e])=>[s,getComputedStyle(e).fontSize]))''')
+                self.assertGreaterEqual(len(sizes),5,sizes)
+                self.assertEqual(set(sizes.values()),{'18px'},sizes)
             marked('오늘의 10분','green')
             marked('다음 수업','lavender',page.locator('.journey-top-grid>.progress-next'))
             # Outside the Greenhouse picture, every Korean text and number, footer included, shares one face in its one real weight, never a synthetic bold.
