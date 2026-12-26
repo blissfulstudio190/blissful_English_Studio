@@ -2561,11 +2561,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertLessEqual(max(edges) - min(edges), 1, dict(zip(names, edges)))
                     # One 8px rhythm between the title, the way back in, the folders and the list.
                     if width > 390:
-                        # Three folders keep the width of one column each; a fourth place stays empty when it fits.
+                        # Three folders keep the width of one column each; the other places stay empty.
                         cards = page.locator('.reader-folder').evaluate_all('els => els.map(el => el.getBoundingClientRect().width)')
                         self.assertEqual(len(cards), 3)
                         self.assertLessEqual(max(cards) - min(cards), 1)
-                        columns = 4 if width == 1440 else 3
+                        columns = 5 if width == 1440 else 3
                         row = page.locator('.reader-library-row').first.bounding_box()['width']
                         label = page.locator('.reader-folder-label', has_text='Accounts for solicitors')
                         self.assertTrue(label.evaluate('el => el.scrollHeight <= el.clientHeight + 1'))
