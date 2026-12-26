@@ -3210,7 +3210,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         summary.click(position={'x':row['width']-20,'y':row['height']/2})
                         expect(f.locator('[name=lesson_date]')).to_be_hidden()
                         self.assertEqual(summary.evaluate("e=>[getComputedStyle(e,'::after').transform,getComputedStyle(e,'::after').width]"),['none','18px'])
-                        expect(f.locator('[data-note-summary=lesson]')).to_have_text('Sample lesson · 2026-12-22 · 17:00')
+                        expect(f.locator('[data-note-summary=lesson]')).to_have_text('Sample lesson')
+                        expect(page.locator('#noteWritingDate')).to_have_text('2026-12-22 · 17:00')
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width+1)
                         if os.environ.get('NOTE_SHOTS'):
                             page.screenshot(path='/tmp/note-%s-folded.png'%width)
@@ -4041,6 +4042,103 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             if expected:  # One line of homework takes one line, not an empty box.
                                 self.assertLess(field.bounding_box()['height'], 60)
                             page.wait_for_function('() => document.documentElement.scrollWidth <= innerWidth + 1', timeout=6000)
+                        page.close()
+            finally:
+                browser.close()
+
+    def test_lesson_note_first_view_holds_both_homework_fields(self):
+        from datetime import datetime, timezone, timedelta
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        html = load_studio_page()
+        people = [dict(id='one', name='Example One', enrollment_status='active')]
+        lessons = [dict(id=ident, student_id='one', name='one', date=day, start='14:00', end='14:50', duration=50,
+                        amount=1, status='paid', focus='Daily conversation')
+                   for ident, day in (('past', '2025-05-09'), ('next', '2025-05-16'))]
+        note = dict(id='n-past', kind='note', owner='one', booking='past', title='Food', text='We talked about food.',
+                    hw_today='Read chapter 3.', lesson_date='2025-05-09', created=2000)
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=None, teacher=True))
+            if path == '/api/studio/workspace':
+                return route.fulfill(json=dict(items=[note], students=people))
+            if path == '/api/admin/lesson-note-draft':
+                return route.fulfill(json=dict(version=1, draft=None, history=[]))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], students=people, records=lessons, bookings=lessons, slots=[], voices=[]))
+            return route.abort()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                for width, height in ((1440, 900), (390, 844), (320, 844)):
+                    with self.subTest(width=width):
+                        page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block')
+                        page.clock.install(time=datetime(2025, 5, 16, 15, 0, tzinfo=timezone(timedelta(hours=9))))
+                        page.route('**/*', serve)
+                        page.goto('https://studio.test/?page=teacher')
+                        page.wait_for_function("typeof openCalendarNote==='function' && admin")
+                        page.evaluate('row => openCalendarNote(row)', lessons[1])
+                        form = page.locator('#inlineNoteForm')
+                        actions, panel = form.locator('.lesson-note-actions'), form.locator('.lesson-note-actions .note-draft-panel')
+                        expect(panel).to_contain_text('준비됨')
+                        # Both homework fields and the writing area are in view without scrolling.
+                        self.assertEqual(page.evaluate('scrollY'), 0)
+                        if width >= 390:
+                            today = form.locator('[name=hw_today]').bounding_box()
+                            self.assertLessEqual(today['y'] + today['height'], actions.bounding_box()['y'] + 1)
+                            self.assertLess(form.locator('[data-note-details=previous]').bounding_box()['height'], 115)
+                        # The previous lesson opens from the heading row and does not fold the homework.
+                        opener = form.locator('.previous-lesson-context>summary')
+                        title = form.locator('[data-note-details=previous]>summary').bounding_box()
+                        if width >= 390:
+                            self.assertAlmostEqual(opener.bounding_box()['y'], title['y'], delta=2)
+                            words = form.locator('[data-note-details=previous]>summary').evaluate(
+                                'e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right; }')
+                            self.assertLessEqual(words, opener.bounding_box()['x'])
+                        else:
+                            field = form.locator('[name=hw_previous]').bounding_box()
+                            self.assertGreaterEqual(opener.bounding_box()['y'], field['y'] + field['height'])
+                        self.assertGreaterEqual(opener.bounding_box()['height'], 44)
+                        expect(opener).to_have_attribute('aria-label', 'Previous lesson · 2025-05-09')
+                        opener.click()
+                        expect(form.locator('.lesson-context-copy')).to_contain_text('We talked about food.')
+                        expect(form.locator('[name=hw_previous]')).to_be_visible()
+                        opener.click()
+                        # Phones show one row of everyday tools; Aa opens the rest.
+                        bar, more = form.locator('.note-writing-toolbar'), form.locator('.note-more-tools')
+                        if width < 660:
+                            self.assertLess(bar.bounding_box()['height'], 60)
+                            expect(bar.get_by_label('글꼴')).to_be_hidden()
+                            for label in ('Undo', 'Bold · 굵게', 'Highlight · 형광펜 색상', 'Bulleted list'):
+                                expect(bar.get_by_label(label, exact=True).first).to_be_visible()
+                            more.click()
+                        else:
+                            expect(more).to_be_hidden()
+                        for label in ('글꼴', '글씨 크기', '화면 확대', 'Redo'):
+                            expect(bar.get_by_label(label, exact=True)).to_be_visible()
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+                        if width < 660:
+                            more.click()
+                            expect(bar.get_by_label('글꼴')).to_be_hidden()
+                        # Save is the one filled button, and every file choice shares one section.
+                        expect(form.locator('button.primary:visible')).to_have_count(1)
+                        materials = form.locator('[data-note-details=materials]')
+                        for name in ('새 자료 올리기', '자료실에서 선택'):
+                            expect(materials.get_by_role('button', name=name)).to_be_visible()
+                        expect(materials.locator('[name=attachment]')).to_be_visible()
+                        # Writing grows the editor, and the draft says who can see it.
+                        editor = form.locator('.rich-editor')
+                        before = editor.bounding_box()['height']
+                        editor.fill('\n'.join('Line %s' % n for n in range(20)))
+                        self.assertGreater(editor.bounding_box()['height'], before + 100)
+                        page.clock.run_for(2500)
+                        expect(panel).to_contain_text('초안 저장됨 · 학생에게는 아직 안 보임')
                         page.close()
             finally:
                 browser.close()

@@ -21,17 +21,19 @@
       <div id="adminNotePreview"></div>
       <form id="inlineNoteForm" class="hidden">
         <details class="note-writing-section" data-note-details="previous">
-          <summary>HW from previous class · 이전 숙제</summary>
+          <summary>HW from previous class<span class="note-heading-ko"> · 이전 숙제</span></summary>
           <label><textarea name="hw_previous" rows="2" maxlength="4000" aria-label="이전 숙제"></textarea></label>
         </details>
-        <label class="note-main-writing">Notes &amp; feedback<textarea name="text" rows="10" maxlength="8000"></textarea></label>
+        <label class="note-main-writing"><span class="note-main-heading">Notes &amp; feedback</span><textarea name="text" rows="10" maxlength="8000"></textarea></label>
         <details class="note-writing-section" data-note-details="today">
           <summary>HW from today's class · 이번 숙제</summary>
           <label><textarea name="hw_today" rows="3" maxlength="4000" aria-label="이번 숙제"></textarea></label>
         </details>
         <details class="note-writing-section" data-note-details="materials">
-          <summary>교재 (Teaching Materials) <span data-note-summary="materials"></span></summary>
+          <summary>교재 · 파일 <span data-note-summary="materials"></span></summary>
           <label><input name="teaching_materials" aria-label="교재명" maxlength="500" placeholder="교재명, 챕터, 페이지 (선택)" autocomplete="off" data-note-materials></label>
+          <label class="note-direct-attachment">이 노트에만 첨부 (최대 3 MB)<input name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.docx,.xlsx,.pptx"></label>
+          <p id="inlineNoteAttachment" class="tiny"></p>
         </details>
         <details class="note-writing-section teacher-private-editor" data-note-details="private"><summary>Private note · 비공개 메모 <span data-note-summary="private"></span></summary><textarea name="teacher_private" maxlength="8000" rows="3" aria-label="Private note · 비공개 메모"></textarea></details>
         <details class="note-writing-section" data-note-details="lesson">
@@ -43,11 +45,6 @@
             </div>
             <label>Lesson title<input name="title" maxlength="160"></label>
           </div>
-        </details>
-        <details class="note-writing-section" data-note-details="attachment">
-          <summary>첨부 파일 (최대 3 MB)</summary>
-          <label><input name="attachment" aria-label="첨부 파일" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.docx,.xlsx,.pptx"></label>
-          <p id="inlineNoteAttachment" class="tiny"></p>
         </details>
         <div class="board-actions lesson-note-actions">
           <p id="inlineNoteStatus" class="message" role="status"></p>
