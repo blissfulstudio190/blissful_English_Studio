@@ -9246,7 +9246,12 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#sevenBeatitudes')).to_be_visible(timeout=7000)
             a.evaluate("view('favbreadPage')")
             expect(a.locator('#favbreadPage')).to_be_visible(timeout=7000)
-            field.fill('')  # A finished search does not stay above the list.
+            # The page repeats the last search as it opens. Clearing the name then brings the whole list back.
+            expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(1)
+            a.wait_for_load_state('networkidle')
+            expect(field).to_be_editable()
+            field.fill('')
+            expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(0)
             follows(a);tab(a,'Following')
             # Reading the unread message clears it from the list and the menu.
             expect(a.locator('#favbreadNav .neighbor-count')).to_have_text('1')
