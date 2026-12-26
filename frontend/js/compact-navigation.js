@@ -155,9 +155,9 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const primary={student:['studentNav','favbreadNav','bookNav','passNav','profileNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['aboutNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
-  student:{...shared,favbreadPage:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
+  student:{...shared,favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
-  guest:{...shared,loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
+  guest:{...shared,sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link,#headerCommunity')];

@@ -26,8 +26,9 @@
   resume.onclick=run(data.latest_document?()=>view('teacherReaderPage',false,{resumeReader:true}):
     material?()=>openMaterials('',material):()=>view('teacherReaderPage'));
   resume.hidden=false;
+  const gardens=typeof config!=='undefined'&&config.gardenBrowsing;
   quick.append(
-   button('Greenhouses 구경하기','secondary',run(()=>view('neighborsPage'))),
+   button(gardens?'Greenhouses 구경하기':'공유 일기 읽기','secondary',run(()=>view(gardens?'neighborsPage':'sevenBeatitudes'))),
    button('새로운 표현 배워보기','secondary',run(()=>view('dailyBeatitudes')))
   );
   quick.hidden=false;searchOpen.onclick=run(search);searchOpen.hidden=false;
