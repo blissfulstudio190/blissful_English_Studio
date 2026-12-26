@@ -102,7 +102,7 @@ def reader_library_store(c,owner,name,raw,pages,stamp,*,title=None,folder=''):
     if old: return old['id']
     check_reader_upload_folder(c,owner,folder)
     if not reader_library_has_capacity(c,owner,len(raw)):
-        raise ValueError('Saved documents limit reached. Delete an old document first.')
+        raise ValueError('문서함이 가득 찼어요. 필요 없는 문서를 삭제해 주세요.')
     ident=secrets.token_hex(16)
     c.execute("INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed,expires,folder) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
         (ident,owner,title or name,name,digest,raw,json.dumps(pages,ensure_ascii=False),stamp,stamp,None if owner=='teacher' or pro_status(c,owner,stamp) else stamp+READER_RETENTION_SECONDS,folder))

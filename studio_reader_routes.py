@@ -99,7 +99,7 @@ def update_library_metadata(c, key, action, x, stamp):
         c.execute('UPDATE reader_library SET favorite=? WHERE id=? AND owner=?', (int(x['favorite']), *key))
     elif action == 'position':
         page, offset = x.get('page'), x.get('offset')
-        if type(page) is not int or type(offset) is not int or not 0 <= page <= 500 or not 0 <= offset <= 6000:
+        if type(page) is not int or type(offset) is not int or not 0 <= page <= 100000 or not 0 <= offset <= 6000:
             raise ValueError('Invalid reading position.')
         c.execute('UPDATE reader_library SET position_page=?,position_offset=?,accessed=? WHERE id=? AND owner=?',
                   (page, offset, stamp, *key))

@@ -1,3 +1,5 @@
+import json
+
 from flask import jsonify, session
 
 import studio_lesson_reviews as lesson_reviews
@@ -6,12 +8,19 @@ import studio_referrals as referrals
 import studio_request_context as context
 import studio_teacher_bookings as teacher_bookings
 import studio_teacher_profile as teacher_profile
+from studio_attachment_sources import deferred_attachment
 from studio_items import StudioActionError, studio_text
 from studio_lesson_annotations import LessonSourceMissing, save_student_note_changes
 from studio_lesson_notes import save_booked_note, save_historical_note
 from studio_lesson_note_store import save_private_note, teacher_note_allowed
 from studio_notebook import NOTEBOOK_ACTIONS, update_notebook
 from studio_request_context import auth, body, error, review_request
+
+
+def note_files(c, note_id):
+    """Names and references only, so an open editor can go on from what was saved."""
+    row = c.execute("SELECT json_extract(payload,'$.attachment') FROM studio_items WHERE id=?", (note_id,)).fetchone()
+    return deferred_attachment(json.loads(row[0]) if row and row[0] else None, 'note_id', note_id)
 
 
 def student_studio_action(c, account, action, data):
@@ -40,7 +49,7 @@ def teacher_studio_action(c, owner, target, action, data):
         draft_key = data.get('booking') or ('new-date-note' if data.get('draft_booking') == 'new-date-note' else '')
         if draft_key:
             c.execute('DELETE FROM lesson_note_drafts WHERE owner=? AND booking=?',(owner,draft_key))
-        return dict(note_id=note_id, booking=booking)
+        return dict(note_id=note_id, booking=booking, attachment=note_files(c, note_id))
     elif action == 'teacher_lesson_note':
         ident = studio_text(data, 'booking', 100)
         if not teacher_note_allowed(c, owner, ident):
@@ -50,6 +59,7 @@ def teacher_studio_action(c, owner, target, action, data):
         note_id, created = save_booked_note(c, owner, target['name'], data)
         if created:
             notice_visibility.queue_content_notification(c, 'lesson_note_notice', note_id, owner)
+        return dict(attachment=note_files(c, note_id))
     elif action == 'student_level_set':
         teacher_profile.set_student_level(c, owner, data)
     elif action == 'manual':

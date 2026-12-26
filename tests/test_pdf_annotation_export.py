@@ -103,6 +103,35 @@ class PdfAnnotationExport(unittest.TestCase):
             self.assertFalse(page['words'])
             ocr.assert_not_called()
 
+    def test_long_pdf_opens_reads_exports_and_keeps_its_position_on_every_page(self):
+        import sqlite3
+        from studio_documents import teacher_reader_document
+        from studio_reader_library import reader_library_init, reader_library_store
+        from studio_reader_routes import apply_library_action
+        writer = PdfWriter(clone_from=io.BytesIO(sample_pdf()))
+        for _ in range(599):
+            writer.add_page(writer.pages[0])
+        out = io.BytesIO()
+        writer.write(out)
+        raw = out.getvalue()
+        pages = teacher_reader_document(raw, '.pdf')
+        self.assertEqual((len(pages), pages[-1]['page'], pages[-1]['text']), (600, 600, 'Hello world'))
+        layout = pdf_page_layout(raw, 600, ocr=False)
+        self.assertEqual((layout['count'], [w['text'] for w in layout['words']]), (600, ['Hello', 'world']))
+        with self.assertRaises(LookupError):
+            pdf_page_layout(raw, 601, ocr=False)
+        exported, warnings = build_annotated_pdf(raw, [], [
+            dict(page=600, start=0, end=5, quote='Hello', color='green', note='')], pages)
+        self.assertEqual((warnings, len(PdfReader(io.BytesIO(exported)).pages[599]['/Annots'])), (0, 1))
+        c = sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        c.row_factory = sqlite3.Row
+        c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')
+        reader_library_init(c)
+        ident = reader_library_store(c, 'a', 'long.pdf', raw, pages, 1)
+        apply_library_action(c, 'a', ident, dict(action='position', page=599, offset=3), 2)
+        self.assertEqual(apply_library_action(c, 'a', ident, dict(action='open'), 3)['position_page'], 599)
+
     def test_first_page_thumbnail_is_small_and_does_not_render_word_layout(self):
         import base64
         from PIL import Image

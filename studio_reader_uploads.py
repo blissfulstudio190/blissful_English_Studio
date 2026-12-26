@@ -87,7 +87,7 @@ def cached_reader_upload(library_owner, digest, raw_size, scan_page, folder=''):
                     bookmarks=json.loads(saved['bookmarks']),expires=saved['expires'],
                     page_notes=json.loads(saved['page_notes']),edit_rich=saved['edit_rich'],reading_areas=json.loads(saved['reading_areas']))
         elif scan_page is None and not reader_library_has_capacity(c,library_owner,raw_size):
-            return error('Saved documents limit reached. Delete an old document first.',409)
+            return error('문서함이 가득 찼어요. 필요 없는 문서를 삭제해 주세요.',409)
     return None
 
 
@@ -167,7 +167,7 @@ def register_routes(app):
         if not owner:
             return error('Sign in first.',403)
         if context.throttled('student-reader-document' if student_route else 'teacher-reader-document'):
-            return error('Too many document requests. Try again shortly.',429)
+            return error('짧은 시간에 문서를 많이 올렸어요. 5분 뒤 다시 시도해 주세요.',429)
         try:
             x=body()
             name, raw, extension, scan_page, save, title, folder = reader_upload_payload(with_stored_file(x,owner))

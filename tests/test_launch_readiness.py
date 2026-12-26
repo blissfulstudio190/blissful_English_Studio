@@ -2023,6 +2023,119 @@ class LaunchReadiness(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '3 MB'):
             receipt_payload(dict(receipt=pdf(limit + 1), receipt_name='r.pdf'))
 
+    def test_every_teacher_form_keeps_several_files_under_its_own_access_rule(self):
+        import base64
+        teacher, member, other, guest = self.teacher(), self.member(), self.member('student_b'), self.studio.app.test_client()
+        up = '/api/admin/attachment-file'
+        b64 = lambda text: base64.b64encode(text.encode()).decode()
+
+        def upload(name, text):
+            result = self.post(teacher, up, dict(name=name, data=b64(text)))
+            self.assertEqual(result.status_code, 200, result.json)
+            return result.json['id']
+
+        for client in (member, guest):
+            self.assertEqual(self.post(client, up, dict(name='a.pdf', data=b64('a'))).status_code, 403)
+        for bad in (dict(name='a.exe', data=b64('a')), dict(name='a.pdf', data=''), {}):
+            self.assertEqual(self.post(teacher, up, bad).status_code, 400)
+        one, two, three = upload('one.pdf', '%PDF-one'), upload('둘째.txt', 'two'), upload('three.txt', 'three')
+        text = lambda response: base64.b64decode(response.json['attachment']['data']).decode()
+        deferred = {'X-Studio-Attachments': 'deferred'}
+        materials, library, action = '/api/studio/materials', '/api/admin/material-library', '/api/studio/action'
+        made = []
+        try:
+            # Lesson material: list, search, open and edit.
+            saved = self.post(teacher, materials, dict(owner='student_a', title='', text='', attachment_files=[one, two]))
+            self.assertEqual(saved.status_code, 200, saved.json)
+            ident = saved.json['id']; made.append(ident)
+            row = member.get(materials + '?q=둘째').json['items'][0]
+            self.assertEqual((row['id'], row['attachment']), (ident, dict(name='one.pdf', count=2)))
+            shown = member.get(materials + '?id=' + ident, headers=deferred).json['item']['attachment']
+            self.assertEqual(shown, dict(name='one.pdf', material_id=ident, more=[dict(id=two, name='둘째.txt')]))
+            path = '/api/studio/attachment?material_id=' + ident
+            self.assertEqual([text(member.get(path)), text(member.get(path + '&file=' + two))], ['%PDF-one', 'two'])
+            self.assertEqual([other.get(path + '&file=' + two).status_code, member.get(path + '&file=' + three).status_code,
+                              guest.get(path + '&file=' + two).status_code], [404, 404, 403])
+            # The student's own title survives a teacher's edit and is never shown to the teacher.
+            rename = lambda client, title: self.post(client, materials, dict(action='rename', id=ident, title=title)).status_code
+            self.assertEqual([rename(other, 'Mine'), rename(member, 'My book')], [404, 200])
+            change = dict(owner='student_a', id=ident, title='Book', text='', attachment_files=['current', two, three])
+            self.assertEqual(self.post(teacher, materials, change).status_code, 200)
+            detail = lambda client, extra='': client.get(materials + '?id=' + ident + extra, headers=deferred).json['item']
+            self.assertEqual((detail(member)['title'], detail(member)['original_title']), ('My book', 'Book'))
+            self.assertEqual(member.get(materials + '?q=My book').json['items'][0]['title'], 'My book')
+            self.assertEqual((detail(teacher, '&owner=student_a')['title'],
+                              teacher.get(materials + '?owner=student_a').json['items'][0]['title']), ('Book', 'Book'))
+            self.assertNotIn('student_title', detail(teacher, '&owner=student_a'))
+            self.assertEqual((rename(member, ' '), detail(member)['title']), (200, 'Book'))
+
+            # Library copies, assignments and lesson notes carry every file.
+            source = self.post(teacher, library, dict(action='copy_sent', owner='student_a', id=ident)).json['id']; made.append(source)
+            self.assertEqual(next(r for r in teacher.get(library + '?q=three').json['items'] if r['id'] == source)['files'], 3)
+            note = self.post(teacher, action, dict(action='historical_note', owner='student_a', lesson_date='2026-01-02',
+                             text='', attachment_files=[three], library_material_id=source))
+            self.assertEqual(note.status_code, 200, note.json)
+            note_id = note.json['note_id']; made.append(note_id)
+            self.assertEqual([note.json['attachment']['name'], *(f['name'] for f in note.json['attachment']['more'])],
+                             ['three.txt', 'one.pdf', '둘째.txt'])
+            item = next(r for r in member.get('/api/studio/workspace', headers=deferred).json['items'] if r['id'] == note_id)
+            self.assertEqual(item['attachment']['more'], note.json['attachment']['more'])
+            self.assertEqual(text(member.get('/api/studio/attachment?note_id=%s&file=%s' % (note_id, two))), 'two')
+            cleared = self.post(teacher, action, dict(action='historical_note', owner='student_a', booking=note.json['booking'],
+                                lesson_date='2026-01-02', text='Kept', attachment_files=[], library_material_id=source))
+            self.assertIsNone(cleared.json['attachment'])
+
+            # Community posts and scraps follow the post's visibility.
+            post = dict(title='Files', content='Text', category='General', visibility='members', shareable=False,
+                        attachment_files=[one, two])
+            board = self.post(teacher, '/api/admin/board/save', post).json['id']
+            read = '/api/post-attachment?board_id=%s&file=%s' % (board, two)
+            self.assertEqual((text(member.get(read)), guest.get(read).status_code), ('two', 404))
+            self.assertEqual(self.post(member, action, dict(action='scrap_add', post_id=board)).status_code, 200)
+            scrap = next(r for r in member.get('/api/studio/workspace').json['items'] if r['kind'] == 'scrap' and r['post_id'] == board)
+            made.append(scrap['id'])
+            self.assertEqual(self.post(teacher, '/api/admin/board/save', dict(post, id=board, visibility='private')).status_code, 200)
+            self.assertEqual(member.get(read).status_code, 404)
+            kept = '/api/studio/attachment?scrap_id=%s&file=%s' % (scrap['id'], two)
+            self.assertEqual((text(member.get(kept)), other.get(kept).status_code), ('two', 404))
+            self.assertEqual(self.post(teacher, '/api/admin/board/delete', dict(id=board)).status_code, 200)
+            daily = dict(source='직접 작성', category='오늘의 영어', title='Daily', content='Text', published=True, cta=False,
+                         attachment_files=[one, two])
+            from studio_daily_posts import DAILY_CATEGORIES
+            daily['category'] = sorted(DAILY_CATEGORIES)[0]
+            saved = self.post(teacher, '/api/admin/daily-beatitudes/save', daily)
+            self.assertEqual(saved.status_code, 200, saved.json)
+            made.append(saved.json['id'])
+            read = '/api/post-attachment?daily_id=%s&file=%s' % (saved.json['id'], two)
+            self.assertEqual(text(guest.get(read)), 'two')
+            self.assertEqual(self.post(teacher, '/api/admin/daily-beatitudes/save', dict(daily, id=saved.json['id'], published=False)).status_code, 200)
+            self.assertEqual((guest.get(read).status_code, text(teacher.get(read))), (404, 'two'))
+
+            # Accounting receipts.
+            entry = dict(kind='expense', day='2026-01-02', description='Several receipts', category='Other', amount=1000,
+                         vat=None, method='Card', reference='', fees=0, recurring=False)
+            ledger = '/api/admin/accounting/entry'
+            second = upload('second.pdf', '%PDF-second')
+            self.assertEqual(self.post(teacher, ledger, dict(entry, attachment_files=[one, two])).status_code, 400)
+            self.assertEqual(self.post(teacher, ledger, dict(entry, attachment_files=[one, second])).status_code, 200)
+            find = lambda: next(r for r in teacher.get('/api/admin/accounting?month=2026-01').json['entries']
+                                if r['description'] == 'Several receipts' and r['voided'] is None)
+            first = find()
+            self.assertEqual(json.loads(first['receipt_more']), [dict(id=second, name='second.pdf')])
+            receipt = lambda ident, extra='': teacher.get('/api/admin/accounting/receipt/' + ident + extra)
+            self.assertEqual([receipt(first['id']).data, receipt(first['id'], '?file=' + second).data], [b'%PDF-one', b'%PDF-second'])
+            self.assertEqual([receipt(first['id'], '?file=' + three).status_code,
+                              member.get('/api/admin/accounting/receipt/' + first['id'] + '?file=' + second).status_code], [404, 403])
+            # Editing without touching the receipts keeps both; removing the first promotes the second.
+            self.assertEqual(self.post(teacher, ledger, dict(entry, action='edit_entry', id=first['id'], amount=2000)).status_code, 200)
+            self.assertEqual(json.loads(find()['receipt_more']), [dict(id=second, name='second.pdf')])
+            self.assertEqual(self.post(teacher, ledger, dict(entry, action='edit_entry', id=find()['id'], attachment_files=[second])).status_code, 200)
+            self.assertEqual((find()['receipt_name'], find()['receipt_more']), ('second.pdf', ''))
+        finally:
+            with self.studio.db() as db:
+                db.execute("DELETE FROM accounting_entries WHERE description='Several receipts'")
+                db.executemany('DELETE FROM studio_items WHERE id=?', [(i,) for i in made])
+
     def test_student_note_changes_and_material_reads_are_scoped(self):
         studio, owner = self.studio, 'student_a'
         member, other = self.member(), self.member('student_b')

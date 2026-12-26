@@ -995,8 +995,6 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
  #inlineNoteForm .note-writing-section>summary>.note-heading-ko{margin:0;color:inherit;font-weight:inherit}
  #inlineNoteForm .note-direct-attachment{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:8px 0 0}
  #inlineNoteForm .note-direct-attachment>input{flex:1 1 220px;width:auto;min-width:0;margin:0}
- #inlineNoteForm #inlineNoteAttachment{margin:4px 0 0}
- #inlineNoteForm #inlineNoteAttachment:empty{display:none}
  .note-writing-toolbar .note-more-tools.note-more-tools{display:none!important}
  /* Last homework leads the page at the height of its own text. */
  #inlineNoteForm textarea[name=hw_previous]{display:block;min-height:var(--studio-ui-control)!important;height:auto;field-sizing:content;max-height:30dvh}
@@ -1285,7 +1283,7 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
   #adminMaterialsPage #materialNoteForm>label>:is(select,input[name=title]){height:38px!important;min-height:38px!important}
   #adminMaterialsPage #materialNoteForm .rich-editor{box-sizing:border-box;min-height:clamp(160px,24dvh,300px);max-height:none;padding:9px 11px;resize:vertical}
   #adminMaterialsPage #materialNoteForm :is(.board-actions,.message,.tiny){margin:0}
-  #adminMaterialsPage #materialNoteForm :is(#materialAttachmentStatus,#materialSaveStatus):empty{display:none}
+  #adminMaterialsPage #materialNoteForm #materialSaveStatus:empty{display:none}
 }
 @media screen and (max-width:780px){
 
@@ -1452,4 +1450,25 @@ button.practice-record:not(.diary-record-icon)>.practice-record-label{white-spac
 .reader-control-dock button.practice-record.diary-record-icon[data-recording='true']{background:var(--studio-ui-record,#963b3b)!important;color:#fff!important}
 .reader-control-dock button.practice-record.diary-record-icon:disabled{background:#f1f3f5!important;color:var(--studio-ui-disabled,#65707d)!important;border-color:#d1d5db!important}
 .reader-control-dock button.practice-record.diary-record-icon[data-recording='true']::before{mask:none;flex-basis:16px;width:16px;height:16px;border-radius:2px}
+/* One file list under every document field; long names wrap instead of widening the form. */
+.attachment-files,.attachment-status{grid-column:1/-1}
+.attachment-files{list-style:none;margin:6px 0 0!important;padding:0;display:grid;gap:4px;min-width:0}
+.attachment-files[hidden]{display:none}
+.attachment-file{display:flex;align-items:center;gap:8px;min-width:0;padding:2px 2px 2px 10px;border:1px solid var(--studio-ui-line,#dcdce3);border-radius:8px;background:#fff}
+.attachment-file-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.4}
+.attachment-file>button{flex:0 0 auto;width:auto;margin:0;border:0;background:transparent;padding:4px 10px}
+.attachment-status{margin:4px 0 0!important;white-space:pre-line}
+.attachment-status:empty{display:none}
+.lesson-attachment-list{display:grid;gap:8px;min-width:0}
+.lesson-attachment-list .lesson-attachment-actions{margin:0;flex-wrap:nowrap;justify-content:flex-start}
+.lesson-attachment-list .lesson-attachment-actions>button{flex:0 0 auto}
+.lesson-attachment-list .lesson-attachment-actions>.lesson-document-open{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.attachment-downloads{flex-wrap:wrap}
+.attachment-downloads>button{width:auto;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.material-top-heading[hidden]{display:none!important}
+.material-rename{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.material-rename>input{flex:1 1 240px;min-width:0;width:auto;margin:0}
+.material-rename>button{flex:0 0 auto;width:auto;margin:0}
+.material-rename>.message{flex:1 1 100%;margin:0}
+.material-rename>.message:empty{display:none}
 </style>
