@@ -21,8 +21,9 @@ def permitted(scope, me, owner, state):
 def person_view(target, me, state, names):
     """The shared minimal friend projection excludes private profile fields."""
     other = target['owner']
-    return dict(name=names.get(other, 'Member'), code=target['code'], state=state,
-                visit=permitted(target['audience'], me, other, state))
+    visit = permitted(target['audience'], me, other, state)
+    return dict(name=names.get(other, 'Member'), code=target['code'], state=state, visit=visit,
+                message=state == 'friends' or state in ('none', 'sent', 'received') and bool(visit or target['discoverable']))
 
 
 def news_count(c, me):
@@ -33,5 +34,5 @@ def news_count(c, me):
         JOIN friend_profiles p ON p.owner=CASE WHEN f.a=? THEN f.b ELSE f.a END
         WHERE f.a=? OR f.b=?""", (me, me, me, me)):
         state = relation(row, me)
-        count += (state == 'received') + (row['unread'] if state == 'friends' else 0)
+        count += (state == 'received') + (row['unread'] if state not in ('blocked', 'unavailable') else 0)
     return count

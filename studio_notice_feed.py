@@ -3,6 +3,8 @@ import time
 from datetime import datetime
 
 import studio_order_requests as order_requests
+import studio_friend_notices as friend_notices
+import studio_garden_reports as garden_reports
 import studio_garden_routes as garden_routes
 import studio_lesson_reviews as lesson_reviews
 import studio_notice_visibility as notice_visibility
@@ -168,12 +170,14 @@ def site_notice_rows(c, teacher, owner, limit=100):
     if not teacher:
         append_member_reminders(c, rows, owner, reads)
         append_member_content(c, rows, owner, reads)
+        rows.extend(friend_notices.notice_rows(c, owner, reads))
     append_studio_messages(c, rows, teacher, owner, names, reads)
     append_direct_messages(c, rows, teacher, owner, names, reads)
     if teacher:
         prefs = teacher_notice_prefs(c)
         append_teacher_events(c, rows, names, reads)
         rows.extend(report_notices(c, reads))
+        rows.extend(garden_reports.report_notices(c, reads))
     else:
         web_columns = ','.join(kind + '_web' for kind in NOTIFICATION_KINDS)
         prefs = c.execute('SELECT ' + web_columns + ' FROM students WHERE id=?', (owner,)).fetchone()

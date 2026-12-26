@@ -216,6 +216,11 @@ function renderVocabulary(refresh=false){
  const entries=refreshNotebookEntries(list,batch.items,refresh===true);
  paintVocabularyRecall();
  $('#vocabCount').textContent=filtered.length+'개';
+ const scope=$('#vocabScope');
+ if(scope.dataset.owner!==qaIdentity()){
+  scope.dataset.owner=qaIdentity();
+  scope.replaceChildren(...(canUseVocabulary()&&!local&&studioLearningInteractive()&&window.studioNoteBoards?[studioNoteBoards.audience('vocab')]:[]))
+ }
  vocabPage=batch.page;
  if(!filtered.length)list.append(vocabItems.length?learningContentState('empty','검색 결과가 없어요.','다른 검색어 또는 날짜를 선택해 보세요.'):learningContentState('empty',studioLearningPrompts.review));
  const allowed=()=>student?.id===owner&&canUseVocabulary();
