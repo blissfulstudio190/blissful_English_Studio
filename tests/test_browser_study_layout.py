@@ -4509,7 +4509,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertEqual(item.evaluate('e=>getComputedStyle(e).fontWeight'),'400')
                         self.assertEqual(item.evaluate('e=>getComputedStyle(e).fontSynthesis'),'none')
                     outside = page.locator('#outsideNav').evaluate('e=>getComputedStyle(e).fontFamily')
-                    self.assertNotIn('Studio Georgia Latin', outside)
+                    self.assertIn('Studio Georgia Latin', outside)  # Every button shares the menu's type.
                     selected = page.locator('#teacherWorkspaceSideNav [aria-current=page]')
                     self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(228, 237, 227)')
             finally:

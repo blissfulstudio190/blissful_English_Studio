@@ -1010,7 +1010,7 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
  #adminStudentDetails .level-summary .inline-level-control{width:100%}
  #adminStudentDetails .level-summary>.tiny,#adminStudentDetails .student-goal-inline label{margin:0;font-weight:600;color:var(--studio-ui-ink)}
  #adminStudentDetails .student-level-inline>details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;line-height:24px}
- #extras #adminStudentBack{padding-inline:0!important;margin-inline:0!important}
+ #extras #adminStudentBack{min-height:var(--studio-ui-control);padding-inline:0!important;margin-inline:0!important}
  #extras #adminStudentBack::before{display:none}
 
  #adminStudentDetails .teacher-records>summary{margin:0}
@@ -1116,14 +1116,16 @@ html{font-size:16px;text-rendering:optimizeLegibility}
 *,*::before,*::after{box-sizing:border-box}
 body{font-size:16px;line-height:1.65;color:var(--ink)}
 body :is(h1,.brand,.teacher-name):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-display-font)}
-body :is(h2,h3,h4,.card-title,.section-title):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *,:where(dialog.studio-compact-dialog *))){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important;font-weight:600!important;font-synthesis:weight!important;line-height:1.35;letter-spacing:-.015em}
-body :is(input,textarea,select,button,[role=button],[role=tab]):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important}
-body :is(button,[role=button],[role=tab],input[type=submit]):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.global-banner,.arrow,.day,.slot,.diary-record-icon)){font-weight:600!important;font-synthesis:weight!important}
+/* Titles and buttons: Georgia for English, Gowun Dodum for Korean, regular weight. Body text and form fields keep the UI font. */
+body :is(h2,h3,h4,.card-title,.section-title):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){--studio-font:var(--studio-display-font);font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important;line-height:1.35;letter-spacing:-.015em}
+body :is(input,textarea,select):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-ui-font);font-family:var(--studio-ui-font)!important}
+body :is(button,summary,[role=button],[role=tab],a.primary,a.secondary,input:is([type=submit],[type=button],[type=reset])):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){--studio-font:var(--studio-display-font);font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important}
+body :is(h1,h2,h3,h4,button,summary,[role=button],[role=tab]):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)) :is(b,strong){font-weight:inherit}
 body :is(input,textarea)::placeholder{font-family:var(--studio-ui-font)!important;color:#6b7280;opacity:1}
 body label:not(:is(.diary-color-tool,.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){--studio-font:var(--studio-ui-font);font-weight:600!important;font-synthesis:weight!important;color:var(--studio-ui-ink);font-size:14px;line-height:1.45}
 body label:not(:is(.diary-color-tool,.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *))>span:not([class]){font-weight:inherit!important;font-synthesis:weight!important}
 body :is(.tiny,.sub,.help-text,.empty-state):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){color:var(--studio-ui-muted);font-size:13.5px;line-height:1.6}
-body :is(.card-title,.section-title,h2,h3,h4):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *))>span:not([class]),body :is(.primary,.secondary,[role=tab],.nav-item)>span:not([class]){font-weight:inherit!important;font-synthesis:weight!important}
+body :is(.card-title,.section-title,h2,h3,h4):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *))>span:not([class]),body :is(.primary,.secondary,[role=tab],.nav-item)>span:not([class]){font-weight:inherit!important}
 body :is(.card-title,.section-title,h2,h3,h4):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.study-certificate *)){color:#111827}
 
 body :is(.reading-body,.note-body,.diary-body,.material-reading-text) >p:not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *)){max-width:72ch}
@@ -1174,7 +1176,7 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 #extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row:hover{background:#f8f5fc}
 #adminStudentDirectory .directory-identity{gap:9px;min-width:0}
 #adminStudentDirectory .directory-avatar{width:34px;height:34px;font-size:14px}
-#extraTeacher #adminStudentDirectory #adminStudentList .directory-name-link{display:block;width:100%;min-height:0;height:auto;padding:0!important;margin:0;text-align:left;font-size:15px;font-weight:600!important;color:var(--studio-ui-ink);line-height:1.35}
+#extraTeacher #adminStudentDirectory #adminStudentList .directory-name-link{display:block;width:100%;min-height:0;height:auto;padding:0!important;margin:0;text-align:left;font-size:15px;color:var(--studio-ui-ink);line-height:1.35}
 #adminStudentDirectory .directory-name-text{gap:3px}
 #adminStudentDirectory .directory-public-id{font-size:13px;color:#4b5563;line-height:1.35}
 #adminStudentDirectory #adminStudentList :is(.directory-contact,.student-directory-birth,.student-joined){font-size:13px;line-height:1.45;color:#374151;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -1349,7 +1351,7 @@ dialog[open]:has(.reader-dock-active){scroll-padding-bottom:120px;padding-bottom
 }
 @media screen and (max-width:780px){
  #adminMaterialsPage .teacher-split{grid-template-columns:minmax(0,1fr)!important;gap:8px!important}
- #adminMaterialsPage #adminMaterialsList{max-height:180px}
+ #adminMaterialsPage #adminMaterialsList{max-height:none;overflow:visible}
  #adminMaterialsPage .teacher-split>.card{padding:9px 10px!important}
 }
 </style>

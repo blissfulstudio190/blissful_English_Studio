@@ -4,6 +4,10 @@
  :where(header,main.wrap,dialog,footer) :is(button,summary,h1,h2,h3){
   word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance
  }
+ /* Short guidance breaks between Korean words, never inside one. */
+ :where(main.wrap,dialog) :where(p.tiny,p.sub){word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
+ /* Neighbouring choices start their text at the same height, however many lines each has. */
+ .speaking-simulation :is(.speaking-choice,.speaking-mode)>button{align-content:start}
  #dailyAdminCard>.month{flex-wrap:wrap;gap:8px}
 
  @media(max-width:960px){
@@ -163,7 +167,7 @@
 @media screen{
  /* Allow room for the calendar and ticket icons added when navigating back home. */
  #account #guestAccessCard{padding:14px clamp(6px,50% - 8rem,16px)!important}
- #account #guestIntro .studio-heading-caption>h2{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;font-synthesis:none!important;margin:0!important;}
+ #account #guestIntro .studio-heading-caption>h2{font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important;margin:0!important;}
  #account #guestIntro .studio-heading-caption>p.tiny{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-size:14px!important;line-height:1.5;margin:0!important;color:var(--studio-ui-muted,#626564);word-break:keep-all}
 
  #account #guestIntro .trial-account-actions{display:flex;align-items:center;justify-content:center;margin:0}
@@ -171,16 +175,16 @@
  #account #guestIntro .trial-account-actions #heroSignIn{order:2}
  #account #guestIntro .trial-account-actions :is(#heroRegister,#heroSignIn){display:inline-flex!important;align-items:center;justify-content:center;width:auto!important;height:auto;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control)!important;margin:0!important;border:0!important;background:transparent!important;box-shadow:none;color:#635174!important;font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;text-decoration:none;line-height:1.4;white-space:nowrap}
  #account #guestIntro .trial-links{display:flex;align-items:center;justify-content:center;margin:0}
- #account #guestIntro .trial-links .link{min-height:var(--studio-ui-control)!important;min-width:var(--studio-ui-control);padding:4px 3px!important;color:#635174!important;font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-size:13px!important;font-weight:400!important;line-height:1.45;white-space:nowrap}
+ #account #guestIntro .trial-links .link{min-height:var(--studio-ui-control)!important;min-width:var(--studio-ui-control);padding:4px 3px!important;color:#635174!important;font-family:var(--studio-display-font)!important;font-size:13px!important;font-weight:400!important;line-height:1.45;white-space:nowrap}
  #account #guestIntro :is(#heroRegister,#heroSignIn,.trial-links .link):hover{text-decoration:underline;text-underline-offset:3px}
  #account #guestIntro :is(#heroRegister,#heroSignIn,.trial-links .link):focus-visible{outline:2px solid #795ca7;outline-offset:2px;border-radius:4px}
  #account #homeSlotTitle{
-  font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif!important;
+  font-family:var(--studio-display-font)!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
   letter-spacing:0;line-height:1.4;color:var(--studio-ui-ink)
  }
  #account #guestIntro .trial-offer h3{
-  font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;font-synthesis:none!important;
+  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important;
   letter-spacing:0;color:var(--studio-ui-ink)
  }
  #account #guestIntro .trial-offer .trial-price{
@@ -189,7 +193,7 @@
   font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.025em;color:var(--studio-ui-accent)
  }
  #account #guestIntro #guestTrialOpen:not(.hidden){
-  font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;
+  font-family:var(--studio-display-font)!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;letter-spacing:.015em;
   line-height:1.35
  }
@@ -438,7 +442,7 @@
 <style id="home-calendar-balanced-spacing">
 @media screen{
  #account .home-calendar .home-times #homeSlotTitle{
-  font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif!important;
+  font-family:var(--studio-display-font)!important;
   font-size:16px!important;font-weight:400!important;font-synthesis:none!important;
   letter-spacing:0;line-height:1.4!important;margin:8px 0 6px!important;color:var(--studio-ui-ink)
  }
@@ -563,8 +567,8 @@
 </style>
 
 <style id="studio-teacher-greeting-font">
-#about .teacher-intro>.hero h1,#about .studio-about-copy,#about .studio-about-copy p,#about #studioLessons :is(h2,p){font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;font-synthesis:none!important}
-#about .teacher-copy h2.studio-teacher-greeting{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;font-synthesis:none!important}
+#about .studio-about-copy,#about .studio-about-copy p,#about #studioLessons p{font-family:"Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif!important;font-weight:400!important;font-synthesis:none!important}
+#about .teacher-intro>.hero h1,#about #studioLessons h2,#about .teacher-copy h2.studio-teacher-greeting{font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important}
 
 </style>
 
@@ -1030,7 +1034,7 @@ svg.garden-waiting{opacity:0}
 #studentProgress .learning-action-row>div:not([hidden]){display:contents;margin:0}
 #studentProgress .learning-action-row>div>button:not([hidden]){
  display:inline-flex!important;align-items:center;gap:5px;width:100%!important;text-wrap:balance!important;
- padding-block:1px!important;font:400 var(--studio-ui-control-font)/1.2 'Gowun Dodum',sans-serif!important;background:var(--studio-surface-subtle,#f1f0f3)!important
+ padding-block:1px!important;font:400 var(--studio-ui-control-font)/1.2 var(--studio-display-font)!important;background:var(--studio-surface-subtle,#f1f0f3)!important
 }
 #studentProgress .learning-action-row button[data-action-icon]::before{width:20px;height:20px;margin:0;flex:none}
 /* The outlined heart sits inside the book and needs a little more room to read clearly. */
@@ -1105,7 +1109,7 @@ svg.garden-waiting{opacity:0}
 #studentProgress #myProgressList .progress-total{background:var(--studio-sage-surface)}
 @container (max-width:18.5rem){#studentProgress #myProgressList{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #studentProgress #myProgressMore{margin:0;padding:0;border:0;background:none}
-#studentProgress #myProgressMore>summary{display:flex;align-items:center;justify-content:center;gap:6px;min-height:var(--studio-ui-control);margin:0;padding:0;cursor:pointer;list-style:none;font:400 1rem/1.35 'Gowun Dodum',sans-serif;color:var(--studio-ui-muted)}
+#studentProgress #myProgressMore>summary{display:flex;align-items:center;justify-content:center;gap:6px;min-height:var(--studio-ui-control);margin:0;padding:0;cursor:pointer;list-style:none;font:400 1rem/1.35 var(--studio-display-font);color:var(--studio-ui-muted)}
 #studentProgress #myProgressMore>summary::-webkit-details-marker{display:none}
 #studentProgress #myProgressReports:not(:has(>:not([hidden]))),
 #studentProgress #myProgressDetails[hidden]{display:none!important}
@@ -3116,7 +3120,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]:is([aria-pressed=true],:focus-visible){border-color:var(--ticket-ink)!important;box-shadow:inset 0 0 0 1px var(--ticket-ink)}
  #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]:hover:not(:disabled){border-color:var(--ticket-ink)!important}
  #passPurchaseCard .bundle-option{display:grid;align-content:start;gap:3px;padding:8px 12px!important}
- #passPurchaseCard .bundle-option-heading{display:flex;align-items:center;justify-content:space-between;gap:5px}
+ /* The selected card's check must not push its price below the other card's. */
+ #passPurchaseCard .bundle-option-heading{display:flex;align-items:center;justify-content:space-between;gap:5px;min-height:28px}
  #passPurchaseCard .bundle-option-heading strong{font-size:16px!important;font-weight:600}
  #passPurchaseCard .bundle-selected-icon{color:var(--ticket-ink)}
  #passPurchaseCard .bundle-option .bundle-price{font-size:clamp(19px,2vw,24px)!important;font-weight:700;color:var(--studio-ui-ink)}
@@ -3489,7 +3494,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .teacher-library .teacher-library-detail:empty{display:none}
  .teacher-library .teacher-library-detail>h3{margin:0;font-size:18px;overflow-wrap:anywhere}
  .teacher-library .teacher-library-detail>.extra-text:empty{display:none}
- .teacher-library .teacher-library-detail form{display:grid;gap:8px;min-width:0}
+ .teacher-library .teacher-library-detail form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
  .teacher-library .teacher-library-detail :is(input:not([type=checkbox]),textarea,select){min-width:0;max-width:100%;box-sizing:border-box}
  .teacher-library .teacher-library-students input[type=checkbox]{flex:0 0 18px;width:18px!important;min-width:18px!important;height:18px;min-height:0!important;margin:0;padding:0;accent-color:var(--studio-ui-accent,#655087)}
  .teacher-library-detail .extra-text,.previous-lesson-context .extra-text{overflow-wrap:anywhere;max-width:100%}
@@ -5378,6 +5383,12 @@ details.studio-feature-description[hidden]{display:none!important}
 .studio-heading-caption:has(>details.studio-feature-description){flex-wrap:wrap;align-items:center;gap:0 8px}
 .studio-heading-caption:has(>details.studio-feature-description)>:first-child,.studio-heading-caption>:only-child{max-width:100%}
 .studio-heading-caption>details.studio-feature-description{flex:0 0 auto;min-width:0;margin:0}
+@media screen and (max-width:480px){
+ /* In a phone dialog a sentence beside the title becomes a thin column, so it takes the row below. */
+ dialog .studio-heading-caption:has(>:nth-child(2):not(:empty,[hidden],.hidden,.studio-feature-description)){flex-wrap:wrap;row-gap:2px}
+ :is(dialog,#manualReceiptDialog) .studio-heading-caption:has(>:nth-child(2))>:first-child{max-width:100%!important}
+ dialog .studio-heading-caption>:nth-child(2):not(.studio-feature-description){flex-basis:min(100%,16em)}
+}
 .studio-heading-caption>details.studio-feature-description[open]{flex:1 0 100%;max-width:100%}
 </style>
 
