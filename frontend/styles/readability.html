@@ -4498,16 +4498,15 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage .reader-folder-caption{display:flex;justify-content:center;gap:5px;max-width:100%}
  #teacherReaderPage .reader-folder-count{flex:none;color:var(--studio-ui-muted);font-variant-numeric:tabular-nums}
  #teacherReaderPage .reader-folder-label{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
- /* On a wide card the folders share the whole row: cover, full name and count, then ⋮. */
+ /* On a wide card each folder takes one of up to four equal columns, however few there are: cover, name and count, then ⋮. */
  #teacherReaderPage.reader-library-tools-up #readerFolders{
   margin-bottom:var(--studio-control-gap);
-  & .reader-folder-shelf:not(:empty){grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--studio-control-gap);margin:0}
-  & .reader-folder-item:only-child{max-width:50%}
-  & .reader-folder-shelf .reader-folder{flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:7px 52px 7px 11px}
+  & .reader-folder-shelf:not(:empty){grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--studio-control-gap);margin:0}
+  & .reader-folder-shelf .reader-folder{flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;height:100%;padding:6px 52px 6px 11px}
   & .reader-folder:not([aria-pressed=true],:hover){border-color:var(--studio-surface-border)}
   & .reader-folder-cover{flex:none;max-width:none}
-  & .reader-folder-caption{display:grid;gap:2px;min-width:0;text-align:start}
-  & .reader-folder-label{font-size:18px}
+  & .reader-folder-caption{display:grid;gap:0;line-height:1.25;min-width:0;text-align:start}
+  & .reader-folder-label{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;font-size:17px;line-height:1.25}
   & .reader-folder-count::after{content:"개"}
   & .reader-folder-item>.reader-folder-menu{top:calc(50% - 22px);right:0}
   & .reader-folder-menu>summary{height:var(--studio-ui-control);justify-content:center}
