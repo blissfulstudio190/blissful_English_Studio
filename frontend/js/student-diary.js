@@ -645,6 +645,8 @@
    if(id!=='compare')setBeforeEditing(false);
    if(id!=='original'&&!compared&&row?.corrected)compared={original:row.original,corrected:row.corrected,feedback:row.feedback,kept:new Set()};
    version=id;reviewing=id!=='original';paintWriting();
+   // An empty title is only a blank line while reading a correction.
+   titleLine.hidden=reviewing&&!titleField.value.trim();
    picture.formatting.hidden=id!=='original';
    corrected.hidden=id!=='corrected';comparison.hidden=id!=='compare';
    picture.root.hidden=id!=='original'&&!editingBefore;

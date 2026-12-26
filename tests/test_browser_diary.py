@@ -8177,6 +8177,8 @@ class BrowserDiary(unittest.TestCase):
                         page.get_by_role('button',name='달라진 부분',exact=True).click()
                         expect(page.locator('.journal-writing-modes')).to_be_hidden()
                         expect(page.locator('.diary-topic-box')).to_be_hidden()
+                        # No blank title line between the page heading and the tools.
+                        self.assertLessEqual(page.evaluate("()=>document.querySelector('.journal-media-tools').getBoundingClientRect().top-document.querySelector('.diary-editor-heading').getBoundingClientRect().bottom"),20)
                         if width>=761:self.assertTrue(page.evaluate("()=>document.querySelector('.journal-compare-original').offsetWidth>document.querySelector('.journal-learning-points').offsetWidth"))
                         for line in page.locator('.journal-comparison .journal-diff').all():expect(line).to_have_css('font-size','18px' if width<761 else '20px')
                         rows=page.locator('.journal-fix');count=rows.count()
