@@ -141,6 +141,7 @@ function selectProfilePane(pane,refreshHistory=true){
  const previous=profile.dataset.activePane;
  rememberNavigationChoice('profile',pane);
  profile.dataset.activePane=pane;
+ studentApp.consent();
  placeReservationCard(pane==='reservations'?'profile':'booking');
  const group=['reservations','bookingHistory'].includes(pane)?'reservations':settingsTab?'settings':pane;
  for(const button of profile.querySelectorAll('[data-profile-pane]')){
@@ -159,7 +160,7 @@ function selectProfilePane(pane,refreshHistory=true){
   if(student&&!admin)loadProfileLessonHistory();
  }
  if(pane==='personal'){
-  syncProfileEmailPassword();studentSocial.profile();
+  syncProfileEmailPassword();studentSocial.profile();studentApp.profile();
  }
  if(previous==='voice'&&pane!=='voice')stopProfileVoice();
  if(pane==='learning')renderStudyNoticeSettings($('#profileStudyNoticeSettings'));

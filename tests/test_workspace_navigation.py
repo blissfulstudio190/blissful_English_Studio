@@ -81,7 +81,9 @@ class WorkspaceNavigation(unittest.TestCase):
                 expect(group.get_by_text(label, exact=True)).to_be_visible()
                 self.assertEqual(group.locator('button').evaluate_all(
                     'buttons=>buttons.map(b=>b.dataset.navView)'), actions)
-            expect(nav('extras')).to_have_css('background-color', 'rgb(228, 237, 227)')
+            expect(nav('extras')).to_have_css('background-color', 'rgb(238, 232, 245)')
+            expect(nav('extras')).to_have_css('color', 'rgb(89, 69, 120)')
+            expect(nav('teacher')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
             expect(nav('content').locator('.teacher-task-count')).to_have_text('1')
             expect(nav('teacherNotesPage').locator('.teacher-task-count')).to_have_text('2')
             expect(nav('teacherMessagesPage').locator('.teacher-task-count')).to_have_text('5')
@@ -100,6 +102,19 @@ class WorkspaceNavigation(unittest.TestCase):
             expect(rail).to_be_hidden()
             for key in duplicates:
                 self.assertFalse(header.locator('#'+key).evaluate("e=>e.hidden||e.classList.contains('hidden')"), key)
+            # The header and the workspace menu give one meaning one tint, and one lavender current page.
+            tint = "e=>getComputedStyle(e.querySelector(':scope>svg,:scope>[data-action-icon]')).backgroundColor"
+            for tab, key in (('#adminCalendarNav', 'teacher'), ('#extraNav', 'extras'), ('#accountingNav', 'accountingPage'),
+                             ('#teacherMessagesNav', 'teacherMessagesPage'), ('#teacherReaderNav', 'teacherReaderPage'),
+                             ('#teacherProfileNav', 'teacherProfile'), ('#headerCommunity>summary', 'sevenBeatitudes')):
+                self.assertEqual(header.locator(tab).evaluate(tint), nav(key).evaluate(tint), key)
+                self.assertNotEqual(header.locator(tab).evaluate(tint), 'rgba(0, 0, 0, 0)', key)
+            # Related destinations have related colors, never the same one.
+            shades = [nav(key).evaluate(tint) for key in ('search', 'teacher', 'extras', 'teacherNotesPage', 'teacherLibraryPage',
+                      'content', 'teacherReaderPage', 'teacherMessagesPage', 'sevenBeatitudes', 'accountingPage', 'teacherProfile')]
+            self.assertEqual(len(set(shades)), len(shades), shades)
+            expect(header.locator('#teacherReaderNav')).to_have_css('background-color', 'rgb(238, 232, 245)')
+            expect(header.locator('#extraNav')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
             page.evaluate("view('extras')")
             expect(rail).to_be_visible()
             # A short laptop window shows every destination without scrolling the rail.

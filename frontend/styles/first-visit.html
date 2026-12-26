@@ -195,45 +195,89 @@
 }
 </style>
 
-<style id="student-header-colors">
-/* Student header tabs: a tinted icon names each destination, as in My Learning
-   and My Profile, and a solid green surface marks the current page alone. */
+<style id="header-tab-colors">
+/* One look for the header tabs of students, the teacher and visitors: a tinted icon
+   names each destination and the lavender surface with a purple edge of every selected button marks the current page.
+   A tab shared by several roles keeps one tint, and tabs without their own stay neutral. */
 @media screen{
- body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
-  & #studentNav{--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle){
+  --menu-tint:var(--studio-tint-gray);--menu-tint-ink:var(--studio-tint-gray-ink);
+  --studio-header-width:max-content;border-bottom-color:transparent!important;
+  @media(min-width:541px){--studio-action-gap:12px}
+  @media(min-width:761px){
+   & :is(:is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]),#headerCommunity>summary):not(.hidden,[hidden]){padding-inline:5px!important;gap:4px!important}
+  }
+  & :is(#studentNav,#extraNav){--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
+  & #aboutNav{--menu-tint:var(--studio-tint-mint);--menu-tint-ink:var(--studio-tint-mint-ink)}
+  & :is(#bookNav,#adminCalendarNav){--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
   & #favbreadNav{--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
+  & #teacherJournalNav{--menu-tint:var(--studio-tint-pink);--menu-tint-ink:var(--studio-tint-pink-ink)}
   & #headerCommunity{--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
-  & #bookNav{--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
+  & #teacherMessagesNav{--menu-tint:var(--studio-tint-orchid);--menu-tint-ink:var(--studio-tint-orchid-ink)}
   & #passNav{--menu-tint:var(--studio-tint-ivory);--menu-tint-ink:var(--studio-tint-ivory-ink)}
-  & #profileNav{--menu-tint:var(--studio-tint-teal);--menu-tint-ink:var(--studio-tint-teal-ink)}
-  & :is(#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary){
+  & #accountingNav{--menu-tint:var(--studio-tint-gold);--menu-tint-ink:var(--studio-tint-gold-ink)}
+  & #teacherReaderNav{--menu-tint:var(--studio-tint-peach);--menu-tint-ink:var(--studio-tint-peach-ink)}
+  & :is(#profileNav,#headerStudentSignIn){--menu-tint:var(--studio-tint-teal);--menu-tint-ink:var(--studio-tint-teal-ink)}
+  & #teacherProfileNav{--menu-tint:var(--studio-tint-slate);--menu-tint-ink:var(--studio-tint-slate-ink)}
+  & :is(:is(.nav-left,.nav-right,.header-student-session)>button.link,#headerCommunity>summary){
    --header-border:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;
    &:not(:hover,:focus-visible,[aria-expanded="true"],#headerCommunity[open]>summary){--header-fill:transparent}
    &:is([aria-current="page"],#headerCommunity:has([aria-current="page"])>summary){
-    --header-fill:var(--studio-nav-current);color:#fff!important
+    --header-fill:var(--studio-nav-selected);--header-border:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)!important;
+    &:not(:focus-visible){outline:2px solid var(--studio-nav-selected-edge);outline-offset:-2px}
    }
    &>svg.header-menu-icon{
-    box-sizing:border-box;width:1.625rem!important;max-width:100%;height:auto!important;aspect-ratio:1;flex:0 0 auto!important;
+    box-sizing:border-box;width:1.625rem!important;max-width:100%;--fixed-glyph-size:1.625rem!important;height:auto!important;aspect-ratio:1;flex:0 0 auto!important;
     padding:3px;border-radius:7px;background:var(--menu-tint);color:var(--menu-tint-ink)
    }
   }
   /* The icon-only row keeps one size, so enlarged text cannot fill the button. */
   @container student-actions (width < max(730px,46rem)) or style(--studio-icon-row:1){
-   & :is(#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary)>svg.header-menu-icon{width:26px!important}
-  }
-  /* The phone tile leaves room for the word below it, and enlarged text never widens the row. */
-  @media(max-width:600px){
-   & :is(#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary){
-    gap:1px!important;
-    &>svg.header-menu-icon{width:24px!important;padding:2px}
-   }
+   & :is(:is(.nav-left,.nav-right)>button.link,#headerCommunity>summary)>svg.header-menu-icon{width:26px!important}
   }
  }
- /* The Reader's phone row is too small for a surface around the icon, so the icon itself turns green. */
- @media(max-width:540px){
-  body[data-studio-session-role="student"]:has(#teacherReaderPage:not(.hidden,[hidden]))>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) [aria-current="page"]>svg.header-menu-icon{
-   background:var(--studio-nav-current)!important;color:#fff!important
+ @media(max-width:760px), (max-width:960px) and (max-height:500px){
+  body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) :is(:is(.nav-left,.nav-right,.header-student-session)>button.link,#headerCommunity>summary)>svg.header-menu-icon{width:26px!important}
+ }
+ /* The phone tile leaves room for the word below it, and enlarged text never widens the row. */
+ @media(max-width:600px){
+  body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) :is(:is(.nav-left,.nav-right,.header-student-session)>button.link,#headerCommunity>summary){
+   gap:1px!important;
+   &>svg.header-menu-icon{width:24px!important;padding:2px}
   }
+ }
+ /* The Reader's phone row is too small for a surface around the icon, so the icon itself gets the purple edge. */
+ @media(max-width:540px){
+  body[data-studio-session-role="student"]:has(#teacherReaderPage:not(.hidden,[hidden]))>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) [aria-current="page"]>svg.header-menu-icon{
+   background:var(--studio-nav-selected)!important;color:var(--studio-nav-selected-ink)!important;box-shadow:0 0 0 2px var(--studio-nav-selected-edge)
+  }
+  body[data-studio-session-role="student"]:has(#teacherReaderPage:not(.hidden,[hidden]))>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) button#studentNav[aria-current="page"]:not(:focus-visible){outline:none}
+ }
+}
+/* The Studio Workspace menu follows the same rules, with the same tint for the same meaning. */
+@media screen{
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items button[data-nav-view]{
+  --menu-tint:var(--studio-tint-gray);--menu-tint-ink:var(--studio-tint-gray-ink);
+  border-color:transparent;
+  &:not(:hover,:focus-visible,[aria-current="page"]){background:transparent}
+  &[aria-current="page"]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)}
+  &[aria-current="page"]:not(:focus-visible){outline:2px solid var(--studio-nav-selected-edge);outline-offset:-2px}
+  &>[data-action-icon]{
+   display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;border-radius:7px;
+   background:var(--menu-tint);color:var(--menu-tint-ink)
+  }
+  /* The four-column menu of a short window has no spare width beside a 99+ badge. */
+  @media(660px<=width<1350px) and (height<=580px){gap:4px;&>[data-action-icon]{width:20px;height:20px;border-radius:5px}}
+  &[data-nav-view="extras"]{--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
+  &[data-nav-view="teacherNotesPage"]{--menu-tint:var(--studio-tint-lime);--menu-tint-ink:var(--studio-tint-lime-ink)}
+  &[data-nav-view="teacher"]{--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
+  &[data-nav-view="content"]{--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
+  &[data-nav-view="teacherMessagesPage"]{--menu-tint:var(--studio-tint-orchid);--menu-tint-ink:var(--studio-tint-orchid-ink)}
+  &[data-nav-view="sevenBeatitudes"]{--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
+  &[data-nav-view="accountingPage"]{--menu-tint:var(--studio-tint-gold);--menu-tint-ink:var(--studio-tint-gold-ink)}
+  &[data-nav-view="teacherReaderPage"]{--menu-tint:var(--studio-tint-peach);--menu-tint-ink:var(--studio-tint-peach-ink)}
+  &[data-nav-view="teacherLibraryPage"]{--menu-tint:var(--studio-tint-sand);--menu-tint-ink:var(--studio-tint-sand-ink)}
+  &[data-nav-view="teacherProfile"]{--menu-tint:var(--studio-tint-slate);--menu-tint-ink:var(--studio-tint-slate-ink)}
  }
 }
 </style>
