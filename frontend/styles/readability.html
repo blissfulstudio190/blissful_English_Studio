@@ -2398,6 +2398,9 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress{--studio-ui-font:var(--studio-display-font);--studio-font:var(--studio-display-font);font-family:var(--studio-display-font)}
  #studentProgress :is(h2,h3,h4,b,strong,label,button,summary){font-weight:400!important;font-synthesis:none!important}
  #studentProgress :is(.monthly-progress-metric,.monthly-progress-metric>*,.today-learning-row *,.learning-action-row button,.review-stage-description,#myProgressMore>summary,#myProgressMenu>summary,#myProgressPeriod button){font-family:var(--studio-display-font)!important}
+ /* Every card title on the overview has one size, whatever the card's state. */
+ #studentProgress :is(.journey-next-head>b,#tenMinutes h3,#myProgressTitle,#todayLearning>summary,.learning-task-heading>:first-child,#mistakeProgress .progress-summary-head h3,#learningReferences>summary){font-size:1.125rem!important;line-height:1.35!important}
+ #studentProgress #myProgressReports #learningSearchOpen#learningSearchOpen{font-size:1.125rem!important;line-height:1.35!important}
  /* An English title keeps its apostrophe in the same face as its letters. */
  #studentProgress .learning-daily #todayLearning>summary{font-family:Georgia,var(--studio-display-font)!important}
  /* The footer closes every page in the same type. */
