@@ -141,9 +141,46 @@
 
  #neighborsBoard{padding:12px;font-size:16px}
  :is(#neighborsPage,#sharedNotesPage)>.hero{display:flow-root;margin-bottom:var(--studio-control-gap)}
- .neighbor-tabs{display:grid;grid-template-columns:repeat(4,auto);gap:4px;margin:0 0 4px}
- #profileFollows .neighbor-tabs>button{margin:0;width:100%;padding:4px;border-radius:var(--studio-control-radius);text-align:center;justify-content:center}
- #profileFollows [role=tabpanel][hidden]{display:none}
+ /* Favbread: photo, name and numbers, then four destinations drawn like those of My Learning. */
+ #favbreadPage>.hero{display:flow-root;margin-bottom:var(--studio-control-gap)}
+ #favbreadPage .learning-page-title{display:flex;align-items:center;gap:8px}
+ #favbreadBoard{padding:0;border:0;background:transparent;box-shadow:none;font-size:16px}
+ .favbread-me{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:14px;margin-bottom:10px}
+ #favbreadAvatar{display:grid;place-items:center;width:88px;height:88px;margin:0;border-radius:50%;overflow:hidden;font-size:32px;line-height:1;background:#f0ebd1;color:#685a34}
+ #favbreadName{display:block;font-size:19px;font-weight:600;line-height:1.3;color:var(--studio-nav-strong);overflow-wrap:anywhere}
+ .favbread-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:360px}
+ #favbreadBoard .favbread-counts>button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:var(--studio-ui-control);margin:0;padding:2px 0;border:0;background:none;color:var(--studio-nav-ink);font-size:14px;line-height:1.3;text-align:left;white-space:nowrap}
+ .favbread-counts b{font-size:18px;font-weight:600;color:var(--studio-nav-strong)}
+ #favbreadBoard .favbread-counts>button:hover span{text-decoration:underline}
+ .neighbor-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0 0 10px}
+ #favbreadBoard .neighbor-tabs>button{position:relative;display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-height:var(--studio-ui-control);margin:0;padding:2px 4px;border-radius:var(--studio-control-radius);font-family:var(--studio-display-font)!important;font-size:15px;font-weight:400;line-height:1.25}
+ .neighbor-tabs svg{box-sizing:border-box;flex:none;width:28px;height:28px;padding:4px;border-radius:8px;background:var(--menu-tint);color:var(--menu-tint-ink)}
+ [data-favbread-tab=garden]{--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
+ [data-favbread-tab=followers]{--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
+ [data-favbread-tab=following]{--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
+ [data-favbread-tab=messages]{--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
+ .neighbor-tabs .neighbor-count{position:absolute;top:-6px;right:-2px}
+ #favbreadBoard [role=tabpanel][hidden]{display:none}
+ /* The name and the drops already stand at the top of my own page. */
+ #favbreadBoard .garden-post>.garden-post-head,#favbreadBoard .garden-post-count{display:none}
+ #favbreadBoard .talk-row>.neighbor-count{justify-self:end;width:auto;min-width:20px}
+ @media(min-width:601px){
+  #favbreadBoard .garden-scene{aspect-ratio:2/1}
+  #favbreadBoard .garden-scene-pot{width:20%}
+  #favbreadBoard .garden-scene-pot.growing{width:32%}
+ }
+ #favbreadBoard .garden-feed-scope{margin:8px 0 0;justify-content:space-between}
+ #favbreadBoard .garden-feed-scope>button{flex:none;white-space:nowrap}
+ @media(max-width:600px){
+  #favbreadBoard .neighbor-tabs>button{flex-direction:column;gap:2px;padding:4px 1px;font-size:14px}
+ }
+ @media(max-width:369px){
+  .favbread-me{grid-template-columns:72px minmax(0,1fr);gap:10px}
+  #favbreadAvatar{width:72px;height:72px}
+  .favbread-counts{grid-template-columns:repeat(3,auto);justify-content:space-between}
+  #favbreadBoard .neighbor-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+  #favbreadBoard .neighbor-tabs>button{font-size:12.5px;padding-inline:0}
+ }
  .garden-feed-own>span{flex:1 1 150px;color:#40574a;font-size:16px;word-break:keep-all}
  .garden-feed-scope{flex-wrap:nowrap;justify-content:flex-end}
  .garden-feed-scope>span{flex:none}
@@ -228,19 +265,19 @@
  .garden-report-row{padding:10px 0;border-top:1px solid #eadfda}
  .garden-report-row p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
  .garden-post>[role=status]{padding:0 12px 10px;margin:0;color:#754328}
- .garden-post>[role=status]:empty,#neighborsBoard>[role=status]:empty,#profileFollows>[role=status]:empty{display:none}
+ .garden-post>[role=status]:empty,#neighborsBoard>[role=status]:empty,#favbreadBoard>[role=status]:empty{display:none}
  .neighbor-surface .garden-feed-more{display:block;margin:12px auto 0}
  .neighbor-surface .garden-feed-more[hidden]{display:none}
  @media(max-width:359px){.neighbor-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
  @media(max-width:560px){.garden-feed{grid-template-columns:minmax(0,1fr)}}
- #profileFollows [role=tabpanel]>.friend-search{margin-top:10px}
- #profileFollows [role=tabpanel]>:first-child:is(.person){border-top:0}
- #profileFollows [role=tabpanel]>small{padding:14px 4px}
- #profileFollows .neighbor-blocked{border-top:1px solid #dae2d8}
- #profileFollows .neighbor-blocked>summary{min-height:var(--studio-ui-control);display:flex;align-items:center;cursor:pointer;color:#51655b;font-size:14px}
+ #favbreadBoard [role=tabpanel]>.friend-search{margin-top:10px}
+ #favbreadBoard [role=tabpanel]>:first-child:is(.person){border-top:0}
+ #favbreadBoard [role=tabpanel]>small{padding:14px 4px}
+ #favbreadBoard .neighbor-blocked{border-top:1px solid #dae2d8}
+ #favbreadBoard .neighbor-blocked>summary{min-height:var(--studio-ui-control);display:flex;align-items:center;cursor:pointer;color:#51655b;font-size:14px}
  .neighbor-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#a34a5f;color:#fff;font:600 12px/1 system-ui,sans-serif;flex:none}
- #profile #profileMainMenu [data-profile-pane=follow],#profileNav:has(>.neighbor-count){position:relative}
- :is(#profileNav,[data-profile-pane=follow])>.neighbor-count{position:absolute;top:-6px;right:-6px}
+ #favbreadNav:has(>.neighbor-count){position:relative}
+ #favbreadNav>.neighbor-count{position:absolute;top:-6px;right:-6px}
  .neighbor-surface .person button.person-name{display:block;min-width:0;min-height:44px;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#9db8a6;overflow-wrap:anywhere}
  /* A member with up to three buttons stays on one line on the narrowest phones; a long name wraps beside them. */
  @media(max-width:400px){.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4))){flex-wrap:nowrap;gap:4px}.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4)))>strong{flex:1 1 0;min-width:0}.neighbor-surface .friend-line.person>button:not([data-studio-more]){flex:0 1 auto;min-width:0;padding-inline:5px!important;font-size:14px;white-space:nowrap}}

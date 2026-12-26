@@ -130,12 +130,12 @@ function selectProfilePane(pane,refreshHistory=true){
  // 설정 opens its first available choice. A choice this account lacks falls back to 프로필.
  if(pane==='settings')pane=tabs.find(b=>!b.hidden)?.dataset.profilePane||'personal';
  let settingsTab=tabs.find(b=>b.dataset.profilePane===pane);
- if(!settingsTab&&!['personal','history','certificates','messages','follow','reservations','bookingHistory'].includes(pane))return;
+ if(!settingsTab&&!['personal','history','certificates','messages','reservations','bookingHistory'].includes(pane))return;
  if(settingsTab?.hidden){pane='personal';settingsTab=null}
  // Keep a direct URL for 프로필 and Settings tabs. Never put student data in the address.
  const url=new URL(location.href);
  if(!window.studioStudentPreview&&url.searchParams.get('page')==='profile'){
-  if(settingsTab||['personal','follow'].includes(pane))url.searchParams.set('tab',pane);else url.searchParams.delete('tab');
+  if(settingsTab||pane==='personal')url.searchParams.set('tab',pane);else url.searchParams.delete('tab');
   if(location.href!==url.href)history.replaceState(history.state,'',url.href);
  }
  const previous=profile.dataset.activePane;
@@ -165,7 +165,6 @@ function selectProfilePane(pane,refreshHistory=true){
  if(pane==='learning')renderStudyNoticeSettings($('#profileStudyNoticeSettings'));
  if(previous==='messages'&&pane!=='messages')window.clearProfileDirectMessages?.();
  if(pane==='messages'&&student&&!admin&&!student.guest_trial)window.loadProfileDirectMessages?.();
- if(pane==='follow')void window.studioFriends?.openPane();
  if(refreshHistory&&pane==='history'&&student&&!admin)loadPasses().catch(e=>{$('#passOrders').textContent=e.message});
 }
 
@@ -290,7 +289,7 @@ function restoreCurrentRoute(){
 function dailyJournalMode(id,mode){
  return id==='studentJournalPage'&&student?.id&&!admin&&(mode==='topic'||mode==='free')?mode:null;
 }
-function writeStudioRoute(id,replaceRoute,options,fromLearning,lookup){
+function writeStudioRoute(id,replaceRoute,options,lookup){
  if(window.studioStudentPreview||window.studioMockExam||local||publicPage||publicInitializing)return;
  const route=studioRoutes[id],url=new URL(location.href);
  if(url.pathname.startsWith('/public/')||url.pathname==='/admin-login'){url.pathname='/';url.search=''}
@@ -301,7 +300,7 @@ function writeStudioRoute(id,replaceRoute,options,fromLearning,lookup){
  if(id==='loginPage'&&studentPrivateViews.has(pendingStudentView))query.set('returnPage',studioRoutes[pendingStudentView]);
  else query.delete('returnPage');
  if(id!=='loginPage')query.delete('expired');
- if(fromLearning)query.set('blessing','learning');else query.delete('blessing');
+ query.delete('blessing');
  if(lookup)query.set('lookup',lookup);else query.delete('lookup');
  if(id==='teacherProfile'||id==='profile'){
   if(options.settingsTab)query.set('tab',options.settingsTab);
@@ -372,12 +371,10 @@ function view(id,replaceRoute=false,options={}){
   if(currentStudioView==='studentJournalPage'&&window.studentJournal?.beforeLeave(
     ()=>view(id,replaceRoute,options),()=>{if(replaceRoute)restoreCurrentRoute()}))return;
  }
- $('#headerCommunity').open=false;if(currentStudioView==='extras'&&id!=='extras')detachNoteDraft($('#noteForm'));if(currentStudioView==='profile'&&id!=='profile')clearCalendarSubscription();if(!sessionReady){sessionStatus('로그인 상태를 확인하고 있습니다.');if(!local&&['loginPage','signupPage'].includes(id)){const u=new URL('/',location.origin);u.searchParams.set('page',studioRoutes[id]);if(location.pathname!==u.pathname||location.search!==u.search)location.assign(u.href);}return}if(currentStudioView==='teacherReaderPage'&&id!==currentStudioView)window.teacherReader?.stop();if(id==='teacherReaderPage'&&!qaIdentity())id=student?'myLessons':'account';if(id==='studentMaterialsPage'&&student&&(student.guest_trial||config.review))id='myLessons';if(['neighborsPage','sharedNotesPage'].includes(id)&&(config.review||local))id=student?'myLessons':'account';if(id==='studentJournalPage'&&((!admin&&!student)||student?.guest_trial||config.review||local))id=student?'myLessons':'account';if(currentStudioView==='studentMaterialsPage'&&id!==currentStudioView)clearStudentMaterials(qaIdentity()===studentMaterialListOwner);if(typeof inlineStudyPanels!=='undefined'&&currentStudioView!==id)suspendInlineStudy();if(id!=='profile'&&currentStudioView==='profile'){profilePhotos.close();stopProfileVoice();certificateGeneration++;clearCertificatePreview();}if(document.getElementById('learningToolsDialog')?.open&&learningMode==='readaloud'&&currentStudioView!==id)learningDialog.close();if(['teacherNotesPage','teacherLibraryPage','adminAllNotesPage','adminMaterialsPage','teacherProfile','teacherMessagesPage','accountingPage'].includes(id)&&(!admin||student||config.review))id='account';if(publicPage&&!publicInitializing){publicNavigate(id);return;}if(id==='dailyModerator')id='dailyBeatitudes';$('#guestLoginNotice').classList.add('hidden');if(student?.guest_trial&&['profile','extras','board','teacher','loginPage','signupPage'].includes(id)&&!(id==='teacher'&&adminLoginIntent))id='student';if(id==='purchaseHistory'){rememberNavigationChoice('profile','history');id=student?.guest_trial?'passes':'profile';}placePurchaseHistory();if(id==='extras'&&!admin)id=student?'myLessons':'account';if(['moderator','dailyModerator'].includes(id)&&(!admin||student||config.review))id='account';if(config.review&&id==='teacher')id='account';if(student&&id==='teacher'&&!adminLoginIntent)id='myLessons';if(id!=='teacher')adminLoginIntent=false;if(!student&&studentPrivateViews.has(id)&&id!=='neighborsPage'&&!(admin&&id==='studentJournalPage')){pendingStudentView=id;id='loginPage';}if((student||admin)&&['loginPage','signupPage'].includes(id))id=student?studentHomeView():'teacher';if(id==='checkout'&&!cartItem)id='passes';ensureBankOrderReceived();if(id!=='student'){slotWatchMode=false;slotWatchChoice=null;clearBookingSuccess();}if(currentStudioView!==id&&currentStudioView==='teacherMessagesPage')clearTeacherMessages();if(currentStudioView!==id&&['adminAllNotesPage','adminMaterialsPage','teacherNotesPage'].includes(currentStudioView))clearTeacherWorkspace(currentStudioView);if(id!=='profile')window.clearProfileDirectMessages?.();if(currentStudioView==='teacherProfile'&&id!=='teacherProfile'){stopTeacherProfileVoice();const backup=$('#databaseBackupPanel');backup.open=false;$('#databaseBackupForm').elements.password.value='';$('#systemStatusPanel').open=false;}if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;
- const fromLearning=id==='sevenBeatitudes'&&(options.blessingFromLearning===true||params?.get('blessing')==='learning');
- window.studioSevenBeatitudes?.setLearningContext?.(fromLearning);
+ $('#headerCommunity').open=false;if(currentStudioView==='extras'&&id!=='extras')detachNoteDraft($('#noteForm'));if(currentStudioView==='profile'&&id!=='profile')clearCalendarSubscription();if(!sessionReady){sessionStatus('로그인 상태를 확인하고 있습니다.');if(!local&&['loginPage','signupPage'].includes(id)){const u=new URL('/',location.origin);u.searchParams.set('page',studioRoutes[id]);if(location.pathname!==u.pathname||location.search!==u.search)location.assign(u.href);}return}if(currentStudioView==='teacherReaderPage'&&id!==currentStudioView)window.teacherReader?.stop();if(id==='teacherReaderPage'&&!qaIdentity())id=student?'myLessons':'account';if(id==='studentMaterialsPage'&&student&&(student.guest_trial||config.review))id='myLessons';if(id==='favbreadPage'&&(!student||admin||student.guest_trial))id='neighborsPage';if(['neighborsPage','sharedNotesPage','favbreadPage'].includes(id)&&(config.review||local))id=student?'myLessons':'account';if(id==='studentJournalPage'&&((!admin&&!student)||student?.guest_trial||config.review||local))id=student?'myLessons':'account';if(currentStudioView==='studentMaterialsPage'&&id!==currentStudioView)clearStudentMaterials(qaIdentity()===studentMaterialListOwner);if(typeof inlineStudyPanels!=='undefined'&&currentStudioView!==id)suspendInlineStudy();if(id!=='profile'&&currentStudioView==='profile'){profilePhotos.close();stopProfileVoice();certificateGeneration++;clearCertificatePreview();}if(document.getElementById('learningToolsDialog')?.open&&learningMode==='readaloud'&&currentStudioView!==id)learningDialog.close();if(['teacherNotesPage','teacherLibraryPage','adminAllNotesPage','adminMaterialsPage','teacherProfile','teacherMessagesPage','accountingPage'].includes(id)&&(!admin||student||config.review))id='account';if(publicPage&&!publicInitializing){publicNavigate(id);return;}if(id==='dailyModerator')id='dailyBeatitudes';$('#guestLoginNotice').classList.add('hidden');if(student?.guest_trial&&['profile','extras','board','teacher','loginPage','signupPage'].includes(id)&&!(id==='teacher'&&adminLoginIntent))id='student';if(id==='purchaseHistory'){rememberNavigationChoice('profile','history');id=student?.guest_trial?'passes':'profile';}placePurchaseHistory();if(id==='extras'&&!admin)id=student?'myLessons':'account';if(['moderator','dailyModerator'].includes(id)&&(!admin||student||config.review))id='account';if(config.review&&id==='teacher')id='account';if(student&&id==='teacher'&&!adminLoginIntent)id='myLessons';if(id!=='teacher')adminLoginIntent=false;if(!student&&studentPrivateViews.has(id)&&id!=='neighborsPage'&&!(admin&&id==='studentJournalPage')){pendingStudentView=id;id='loginPage';}if((student||admin)&&['loginPage','signupPage'].includes(id))id=student?studentHomeView():'teacher';if(id==='checkout'&&!cartItem)id='passes';ensureBankOrderReceived();if(id!=='student'){slotWatchMode=false;slotWatchChoice=null;clearBookingSuccess();}if(currentStudioView!==id&&currentStudioView==='teacherMessagesPage')clearTeacherMessages();if(currentStudioView!==id&&['adminAllNotesPage','adminMaterialsPage','teacherNotesPage'].includes(currentStudioView))clearTeacherWorkspace(currentStudioView);if(id!=='profile')window.clearProfileDirectMessages?.();if(currentStudioView==='teacherProfile'&&id!=='teacherProfile'){stopTeacherProfileVoice();const backup=$('#databaseBackupPanel');backup.open=false;$('#databaseBackupForm').elements.password.value='';$('#systemStatusPanel').open=false;}if(currentStudioView==='studentJournalPage'&&id!==currentStudioView)window.studentJournal?.close();currentStudioView=id;
  $('#adminSwitchNotice').hidden=!(id==='teacher'&&student&&!admin);window.blissfulAnalytics?.view(id,{excluded:local||admin||!!config.review||!!config.demo||!!config.test||!!window.studioStudentPreview,signed:!!student,learningTab:id==='myLessons'&&canViewMyNotes()?(options.learningTab||preferredLearningTab()):'journey'});
  const auth=id==='loginPage'||id==='signupPage';
- writeStudioRoute(id,replaceRoute,options,fromLearning,id==='guestTrialPage'?lookup:'');
+ writeStudioRoute(id,replaceRoute,options,id==='guestTrialPage'?lookup:'');
  if(auth){mode(id==='signupPage');if(registerMode)refreshSignupStatus()}
  if(id==='guestTrialPage')setGuestTrialMode(lookup);
  if(id==='checkout')renderCheckout();
@@ -385,6 +382,7 @@ function view(id,replaceRoute=false,options={}){
  displayStudioSection(auth?'authPage':id);
  if(id==='account'){$('#guestCalendarMessage').classList.add('hidden');$('#guestPassMessage').classList.add('hidden');renderHomeCalendar()}syncNav();if(id==='reviews'){syncReviewForm();loadReviews().catch(e=>setStudioNotice($('#reviewStatus'),e.message,'error'))}if(id==='extras'){if(admin){resetStudentDirectory(!options.studentOwner);if(options.studentOwner){extraOwner=options.studentOwner;setStudentDirectoryMode();}}if(student||admin)loadExtras().catch(e=>setStudioNotice($('#extraStatus'),e.message,'error'))}if(id==='dailyBeatitudes')loadDaily();if(id==='sevenBeatitudes')openCommunityFeed();if(id==='dailyModerator'&&admin)loadDailyAdmin();
  if(id==='neighborsPage')void window.studioFriends?.openPage();
+ if(id==='favbreadPage')void window.studioFriends?.openPane();
  if(id==='sharedNotesPage')window.studioNoteBoards?.openPage();
  if(studentNoteViews.has(id))void loadStudentNote(options.lesson,id==='studentHomeworkPage');
  if(id==='teacherNotesPage')void loadTeacherNotesPage();
@@ -395,7 +393,7 @@ function view(id,replaceRoute=false,options={}){
  profile.querySelector('[data-profile-pane=learning]').hidden=!studyNoticeOwner();
  renderNotificationSettings();
  const settingsTabs=[...profile.querySelectorAll('[data-profile-submenu=settings] button')];
- const explicit=['personal','follow'].includes(tab)||settingsTabs.some(b=>b.dataset.profilePane===tab);
+ const explicit=tab==='personal'||settingsTabs.some(b=>b.dataset.profilePane===tab);
  selectProfilePane(explicit?tab:navigationPreferences().profile,false);
  profilePhotos.close();if(student){renderAvatar();renderProfileVoice();const f=$('#profileForm');for(const n of ['name','email','phone'])f.elements[n].value=student[n]||'';f.elements.password.value='';syncProfileEmailPassword();}renderPublicId();}
  if(id==='teacherProfile'){window.selectTeacherSettingsTab?.(options.settingsTab||new URLSearchParams(location.search).get('tab')||'profile');renderTeacherProfileVoice();loadTeacherQaPrefs();StudioTeacherIdentity.load();void window.teacherReader?.loadPolicy();}if(id==='teacherReaderPage'){window.teacherReader?.open();if(options.resumeReader)void window.teacherReader?.resumeLatest();}if(id==='studentJournalPage')window.studentJournal?.open(options.journalPane);if(id==='passes'&&student&&!student.guest_trial&&!admin){loadStudentTools().catch(e=>$('#referralStatus').textContent=e.message);}resetPageScroll()}

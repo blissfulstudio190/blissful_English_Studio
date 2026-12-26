@@ -1,24 +1,14 @@
 // The shared journal feed. The diary page passes its access checks and shared controls.
-function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,journalViewModes,blessingTabs,journalDate,topicManager}){
+function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,journalViewModes,journalDate,topicManager}){
  const node=(tag,text='',cls='')=>make(tag,cls,text);
  const b=(text,fn,cls='secondary')=>button(text,cls,fn);
  const diaryReportReasons=[['abuse','욕설·비방'],['sexual','음란·불쾌한 내용'],['privacy','개인정보 노출'],['spam','광고·도배'],['other','기타']];
  const {renderSharedEntry}=StudioJournalEditor;
- const community=document.getElementById('sevenBeatitudes'),communityNav=document.getElementById('sevenBeatitudesNav');
- if(community&&communityNav){
+ // The studio reads every shared journal here. Everyone else opens one entry at a time, from its writer's page.
+ const community=document.getElementById('sevenBeatitudes');
+ if(community){
   const feed=document.getElementById('sevenBeatitudesFeed'),topic=document.getElementById('sevenBeatitudesTopic'),status=document.getElementById('sevenBeatitudesStatus'),more=document.getElementById('sevenBeatitudesMore');
-  let communityEpoch=0,pageNumber=1,communityIdentity='',loading=false,learningCommunityOwner='';
-  const learningNav=node('div','','blessing-community-navigation');learningNav.hidden=true;community.prepend(learningNav);
-  function setLearningContext(fromLearning){
-   const owner=fromLearning&&eligible()?qaIdentity():'';
-   if(owner!==learningCommunityOwner){
-    learningCommunityOwner=owner;
-    learningNav.replaceChildren();
-    if(owner)learningNav.append(blessingTabs('community',next=>next()));
-   }
-   learningNav.hidden=!owner;
-   community.querySelector('.admin-community-tabs')?.classList.toggle('hidden',!!owner);
-  }
+  let communityEpoch=0,pageNumber=1,communityIdentity='',loading=false;
   const seenPosts=new Set(),readings=[];
   const style=node('style',`
    #sevenBeatitudesFeed .diary-feed-post{margin:0;min-width:0;overflow-wrap:anywhere}
@@ -48,6 +38,8 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   dateFilter.max=seoulDayKey();
   const dateField=journalDate(dateFilter,'날짜 검색');
   let onlyPost='';
+  const back=b('← Favbread',()=>leave());back.hidden=true;
+  const leave=()=>view(eligible()?'favbreadPage':'neighborsPage');
   const resetDate=b('전체 보기',()=>{onlyPost='';dateFilter.value='';dateFilter.focus();loadCommunity()});
   resetDate.hidden=true;
   dateFilter.addEventListener('change',()=>{onlyPost='';loadCommunity()});
@@ -67,9 +59,9 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   const editTopic=b('',()=>window.openDiaryTopics(dateFilter.value||seoulDayKey()));
   editTopic.dataset.studyIcon='edit';editTopic.hidden=true;
   editTopic.title='일기 주제 관리';editTopic.setAttribute('aria-label',editTopic.title);
-  filters.replaceChildren(dateField.wrapper,resetDate,editTopic,sound,feedModes);
+  filters.replaceChildren(back,dateField.wrapper,resetDate,editTopic,sound,feedModes);
   const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();readings.length=0;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;reports.replaceChildren();reports.hidden=true;more.hidden=true;status.textContent=''};
-  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}if(learningCommunityOwner&&(!eligible()||learningCommunityOwner!==id))setLearningContext(false)}
+  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}back.hidden=isTeacher();dateField.wrapper.hidden=feedModes.hidden=!isTeacher()}
   function reactionIcon(path){
    const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),shape=document.createElementNS(ns,'path');
    icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');
@@ -320,8 +312,9 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    }catch(err){if(token===communityEpoch&&isTeacher())status.textContent=err.message}
   });
   async function loadCommunity(append=false){
+   if(!isTeacher()&&!onlyPost){if(currentStudioView==='sevenBeatitudes')view(eligible()?'favbreadPage':'neighborsPage',true);return}
    syncCommunity();if(!append)clearFeed();if(loading||currentStudioView!=='sevenBeatitudes')return;
-   if(!append){dateField.sync();resetDate.hidden=!dateFilter.value&&!onlyPost;soundtrack.restore()}
+   if(!append){dateField.sync();resetDate.hidden=!isTeacher()||!dateFilter.value&&!onlyPost;soundtrack.restore()}
    const token=++communityEpoch,identity=qaIdentity();loading=true;more.disabled=true;status.textContent='불러오는 중…';
    try{
     const data=await studioJsonRequest('diary/community?page='+pageNumber+(onlyPost?'&post='+onlyPost:dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),undefined,undefined,{noStore:true,failureMessage:'게시판을 불러오지 못했습니다.'});
@@ -396,15 +389,11 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   paintFeedMode();
   more.onclick=()=>loadCommunity(true);
   new MutationObserver(()=>{if(community.classList.contains('hidden')){onlyPost='';clearFeed()}}).observe(community,{attributes:true,attributeFilter:['class','hidden']});
-  // One writer's entry, opened from their Greenhouse. 전체 보기 returns to the whole board.
+  // One writer's entry, opened from their page.
   function openPost(key){
    onlyPost=key;dateFilter.value='';
    if(currentStudioView==='sevenBeatitudes')void loadCommunity();else view('sevenBeatitudes')
   }
-  function openLatest(){
-   onlyPost='';dateFilter.value='';
-   view('sevenBeatitudes',false,{blessingFromLearning:true});
-  }
-  window.studioSevenBeatitudes={load:loadCommunity,sync:syncCommunity,setLearningContext,openLatest,openPost};
+  window.studioSevenBeatitudes={load:loadCommunity,sync:syncCommunity,openPost};
  }
 }

@@ -608,9 +608,12 @@ class StudioStructure(unittest.TestCase):
             self.assertIn(label,page)
         self.assertIn('id="community-brand-refresh"',page)
         self.assertNotIn('data-admin-community="board"',page)
+        # Favbread is each member's own page. The shared-journal board is only for the studio.
+        self.assertIn('id="favbreadNav"',page)
+        self.assertNotIn('id="sevenBeatitudesNav"',page)
         self.assertIn('id="boardNav" type="button" hidden',page)
         self.assertEqual(page.count('Daily Blessing'),1)
-        self.assertIn("diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Favbread'",page)
+        self.assertIn("diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Shared Journals'",page)
         self.assertIn('<span class="header-menu-label" data-studio-journal-label="diary"></span>',page)
         self.assertIn('<option value="journal" data-studio-journal-label="diary"></option>',page)
         self.assertNotIn('my ' + 'blessings',page.lower())
@@ -951,12 +954,12 @@ class StudioStructure(unittest.TestCase):
         route_source = page.split('const studioRoutes={',1)[1].split('};',1)[0]
         routes = dict(re.findall(r"(\w+):'([^']+)'", route_source))
         for view, route in {'myLessons':'my-lessons','profile':'profile','passes':'passes',
-                            'studentJournalPage':'my-journal'}.items():
+                            'studentJournalPage':'my-journal','favbreadPage':'favbread'}.items():
             self.assertEqual(routes.get(view), route)
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
         menu=page.split('id="profileMainMenu"',1)[1].split('</nav>',1)[0]
-        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['personal','history','certificates','reservations','messages','follow','settings'])
+        self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',menu),['personal','history','certificates','reservations','messages','settings'])
         self.assertNotIn('aria-expanded',menu)
         for pane in ('bookingHistory','voice'):
             self.assertIn('data-profile-pane="'+pane+'"',page)

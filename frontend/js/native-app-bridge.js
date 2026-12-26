@@ -2,7 +2,7 @@
 (function(){
  const transport=window.ReactNativeWebView;
  if(!isStudioNativeApp()||!transport||typeof transport.postMessage!=='function')return;
- const routeTabs={account:'home',myLessons:'learning',studentJournalPage:'learning',studentMaterialsPage:'learning',studentNotePage:'learning',studentHomeworkPage:'learning',neighborsPage:'favbread',sharedNotesPage:'favbread',teacherReaderPage:'learning',student:'booking',sevenBeatitudes:'favbread',profile:'profile'};
+ const routeTabs={account:'home',myLessons:'learning',studentJournalPage:'learning',studentMaterialsPage:'learning',studentNotePage:'learning',studentHomeworkPage:'learning',neighborsPage:'favbread',favbreadPage:'favbread',sharedNotesPage:'favbread',teacherReaderPage:'learning',student:'booking',sevenBeatitudes:'favbread',profile:'profile'};
  const excluded=new Set(['cart','passes','checkout','orderReceived','loginPage','signupPage','guestTrialPage']);
  let capability='',background=false,last='',media=null,signedOut=false;
  const send=x=>{if(capability)transport.postMessage(JSON.stringify({v:1,capability,...x}))};
@@ -32,7 +32,7 @@
    case 'home':view('account');break;
    case 'learning':view('myLessons');break;
    case 'booking':$('#bookNav').click();break;
-   case 'favbread':view('sevenBeatitudes');break;
+   case 'favbread':view('favbreadPage');break;
    case 'profile':openProfile();break;
   }
  }

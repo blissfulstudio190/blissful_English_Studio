@@ -143,7 +143,7 @@ class MemberSettings(unittest.TestCase):
             expect(page.locator('#profileMainMenu [data-profile-pane=settings]')).to_be_visible()
             expect(page.locator('#profile')).to_have_attribute('data-active-pane','learning')
             page.evaluate("view('profile',false,{settingsTab:'notifications'})")
-            # 팔로우 tabs match the My Profile destination buttons at rest, hover and selected.
+            # Favbread tabs match the My Profile destination buttons at rest, hover and selected.
             page.evaluate("()=>{document.documentElement.style.zoom=''}")
             look = '''e=>{const s=getComputedStyle(e);return Object.fromEntries(
                 ['backgroundColor','color','borderTopColor','borderBottomColor','borderBottomWidth',
@@ -162,7 +162,7 @@ class MemberSettings(unittest.TestCase):
                 expected = states(menu.locator('[data-profile-pane=history]'),menu.locator('[data-profile-pane=certificates]'))
                 page.evaluate("studioFriends.openTab('followers')")
                 tabs = page.locator('.neighbor-tabs>button')
-                actual = states(tabs.nth(0),tabs.nth(1))
+                actual = states(tabs.nth(1),tabs.nth(2))
                 self.assertEqual(actual,expected,width)
                 self.assertNotEqual(actual[1]['backgroundColor'],actual[2]['backgroundColor'])
                 self.assertEqual(actual[0]['boxShadow'],'none')

@@ -1668,7 +1668,7 @@ class LaunchReadiness(unittest.TestCase):
                 for ident in ids[:3]:
                     retired=client.get('/public/student-board/' + ident)
                     self.assertEqual(retired.status_code,302)
-                    self.assertEqual(retired.headers['Location'],'/?page=seven-days-beatitudes')
+                    self.assertEqual(retired.headers['Location'],'/?page=neighbors')
                 read_posts.assert_not_called()
             self.assertNotIn(ids[1], guest)
             self.assertEqual(guest[ids[0]]['comments'], [])
@@ -4043,10 +4043,10 @@ class LaunchReadiness(unittest.TestCase):
         with patch('studio_search_pages.seo_enabled', return_value=True), patch('studio_search_pages.seo_shared_rows', return_value=[]):
             retired=client.get('/public/student-board')
             self.assertEqual(retired.status_code,302)
-            self.assertEqual(retired.headers['Location'],'/?page=seven-days-beatitudes')
+            self.assertEqual(retired.headers['Location'],'/?page=neighbors')
             self.assertNotIn('/public/student-board',client.get('/sitemap.xml').get_data(as_text=True))
-            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/?page=seven-days-beatitudes','sevenBeatitudes'),
-                             ('/public/about','about'),('/?page=board','sevenBeatitudes'),('/?page=daily-beatitudes','dailyBeatitudes')):
+            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/?page=seven-days-beatitudes','neighborsPage'),
+                             ('/public/about','about'),('/?page=board','neighborsPage'),('/?page=daily-beatitudes','dailyBeatitudes')):
                 with self.subTest(url=url):
                     response=client.get(url)
                     self.assertEqual(response.status_code,200)

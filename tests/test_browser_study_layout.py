@@ -35,6 +35,14 @@ def expect_shadowing_state(toggle, active):
         raise AssertionError(f'Expected Shadowing icon {expected}, got {ink}')
 
 
+# A shared journal opens from its writer's page: this opens the newest one this person may read.
+OPEN_SHARED_JOURNAL = """async()=>{
+    const {items}=await studioJsonRequest('diary/community?page=1');
+    if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);
+    studioSevenBeatitudes.openPost(items[0].post_key);
+}"""
+
+
 class ResponsiveStudyLayout(unittest.TestCase):
 
     def assert_floating_toggle(self, dock, *, caption=False):
@@ -3630,19 +3638,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 accent='rgb(82, 108, 90)'
                 expect(page.locator('#profilePhotoEdit')).to_be_hidden()
                 buttons=menu.locator('button:visible')
-                order=['personal','history','certificates','reservations','messages','follow','settings']
+                order=['personal','history','certificates','reservations','messages','settings']
                 for width,height in ((1920,900),(820,900),(740,900),(390,844),(320,640),(844,390),(1280,900)):
                     with self.subTest(width=width,height=height):
                         page.set_viewport_size({'width':width,'height':height})
                         # Every destination stays visible on phones instead of behind a menu.
-                        expect(buttons).to_have_count(7)
+                        expect(buttons).to_have_count(6)
                         self.assertEqual(buttons.evaluate_all('es=>es.map(e=>e.dataset.profilePane)'),order)
-                        self.assertEqual(buttons.all_inner_texts(),['프로필','구매내역','수강내역','예약','메시지','팔로우','설정'])
+                        self.assertEqual(buttons.all_inner_texts(),['프로필','구매내역','수강내역','예약','메시지','설정'])
                         nav=menu.bounding_box()
                         page_box=page.locator('#profile .profile-top-menu').bounding_box()
                         self.assertAlmostEqual(nav['width'],page_box['width'],delta=1)
                         boxes=[b.bounding_box() for b in buttons.all()]
-                        rows=[boxes[:4],boxes[4:]] if width<=740 else [boxes]
+                        rows=[boxes[:3],boxes[3:]] if width<=740 else [boxes]
                         for row in rows:
                             self.assertAlmostEqual(row[0]['x'],nav['x'],delta=1)
                             self.assertAlmostEqual(row[-1]['x']+row[-1]['width'],nav['x']+nav['width'],delta=1)
@@ -5038,7 +5046,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 show('profile')
                 page.evaluate("selectProfilePane('history',false)")
                 menu_buttons=page.locator('#profileMainMenu button[data-profile-pane]:visible')
-                expect(menu_buttons).to_have_count(7)
+                expect(menu_buttons).to_have_count(6)
                 expect(page.locator('#profileMainMenu > button[aria-pressed="true"]')).to_have_css('box-shadow', 'none')
                 menu_rows=menu_buttons.evaluate_all("es=>es.map(e=>Math.round(e.getBoundingClientRect().top))")
                 self.assertEqual(len(set(menu_rows)),1)
@@ -5294,9 +5302,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
-                page.set_content(styles+'<main class="wrap">'+'<section id="profile" data-active-pane="follow"><section id="profileFollows" class="neighbor-surface"></section></section>'+'</main>')
+                page.set_content(styles+'<main class="wrap">'+'<section id="favbreadPage"><section id="favbreadBoard" class="neighbor-surface"><div id="favbreadName"></div><div id="favbreadCounts" class="favbread-counts"></div></section></section>'+'</main>')
                 page.add_script_tag(content=UI_CONTROLS+"""
-                  const student={},local=false,config={},currentStudioView='profile';
+                  const student={},local=false,config={},currentStudioView='favbreadPage';
+                  const englishDisplayName=()=>'Example',renderAvatar=()=>{};
                   function qaIdentity(){return 'student:example'}
                   function setStudioNotice(node,text=''){node.textContent=text}
                   async function studioJsonRequest(){return {code:'example',audience:'private',people:[
@@ -5304,7 +5313,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                   ]}}
                 """+(ROOT/'frontend/js/friends.js').read_text())
                 page.evaluate('studioFriends.openPane()')
-                row = page.locator('#followPanel-followers .person')
+                page.get_by_role('tab',name='Followers').click()
+                row = page.locator('#favbreadPanel-followers .person')
                 more = row.get_by_role('button',name='Example Friend 관리')
                 expect(more).to_be_visible()
                 expect(more.locator('svg.studio-more-icon')).to_have_css('transform','matrix(0, 1, -1, 0, 0, 0)')
@@ -5400,7 +5410,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     # Every destination, Reader included, is visible without opening a menu.
                     expect(tabs.locator('button:visible')).to_have_count(6)
                     self.assertEqual(rows_of(tabs),[3,3] if phone else [6])
-                    self.assertEqual(rows_of(page.locator('#profileMainMenu')),[4,3] if phone else [7])
+                    self.assertEqual(rows_of(page.locator('#profileMainMenu')),[3,3] if phone else [6])
                     for nav in ('#profileMainMenu', '#myLessonTabs'):
                         selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
                         expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
@@ -6358,7 +6368,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         metrics = page.locator('body > header').evaluate("""header => {
                             const box = el => el.getBoundingClientRect();
                             const logo = header.querySelector('#homeNav');
-                            const controls = ['#studentNav','#headerCommunity > summary','#bookNav',
+                            const controls = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav',
                                 '#passNav','#profileNav','#siteNoticeBell','#studioHeaderMenuToggle'];
                             return {
                                 bottom:box(header).bottom, width:box(header).width, logo:box(logo).toJSON(),
@@ -6374,7 +6384,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                         getComputedStyle(label).clipPath==='inset(50%)';
                                     const r=clipped?null:box(label);
                                     return {selector, x:b.left, right:b.right, y:b.top, w:b.width, h:b.height,
-                                        icon:icon.width, clipped, text:r && getComputedStyle(label).fontSize,
+                                        icon:icon.width, clipped, text:r && (parseFloat(getComputedStyle(label).fontSize) ? getComputedStyle(label) : getComputedStyle(label,'::after')).fontSize,
                                         radius:surface.borderRadius, faceW:parseFloat(surface.width), faceH:parseFloat(surface.height),
                                         fits:icon.left>=b.left-1 && icon.right<=b.right+1 && icon.top>=b.top-1 &&
                                             icon.bottom<=b.bottom+1 && (!r || (r.left>=icon.right-1 && r.right<=b.right+1 &&
@@ -6387,24 +6397,28 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             };
                         }""")
                         row, logo = metrics['row'], metrics['logo']
-                        labels = row[:5]
+                        labels = row[:6]
                         if width <= 600:
-                            # Phones: logo, bell and more first, then five equal labelled tabs.
+                            # Phones: logo, bell and more first, then six equal labelled tabs.
                             words = nav.locator('.header-menu-label[data-short]').evaluate_all("""els => els
                                 .filter(e => e.getClientRects().length && !e.closest('.studio-adaptive-menu'))
                                 .map(e => { const b = e.closest('button,summary').getBoundingClientRect(), r = e.getBoundingClientRect();
                                     return r.width > 10 && r.left >= b.left-1 && r.right <= b.right+1 && r.bottom <= b.bottom+1 })""")
-                            self.assertEqual(words, [True]*5)
+                            self.assertEqual(words, [True]*6)
                             self.assertEqual({round(b['h']) for b in labels}, {48}, row)
-                            self.assertLessEqual(max(b['w'] for b in labels)-min(b['w'] for b in labels), 1, row)
+                            # The narrowest phones give the two longer words more room.
+                            narrow = width < 370
+                            self.assertTrue(all(b['w'] >= 44 for b in labels), row)
+                            if not narrow:
+                                self.assertLessEqual(max(b['w'] for b in labels)-min(b['w'] for b in labels), 1, row)
                             self.assertLessEqual(max(b['y'] for b in labels)-min(b['y'] for b in labels), 1, row)
                             for left, right in zip(labels, labels[1:]):
-                                self.assertAlmostEqual(right['x']-left['right'], 4, delta=1, msg=str(row))
+                                self.assertAlmostEqual(right['x']-left['right'], 0 if narrow else 2, delta=1, msg=str(row))
                             self.assertAlmostEqual(labels[0]['x'], 12, delta=1)
                             self.assertAlmostEqual(labels[-1]['right'], metrics['width']-12, delta=1)
-                            self.assertTrue(all(b['w'] == b['h'] == 44 and b['right'] <= metrics['width']-11 for b in row[5:]), row)
+                            self.assertTrue(all(b['w'] == b['h'] == 44 and b['right'] <= metrics['width']-11 for b in row[6:]), row)
                             self.assertGreater(labels[0]['y'], logo['bottom']-7)
-                            self.assertGreater(row[5]['x'], logo['right'])
+                            self.assertGreater(row[6]['x'], logo['right'])
                             self.assertTrue(all(b['hit'] for b in row), row)
                             self.assertLessEqual(metrics['bottom'], 110)
                             self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
@@ -6447,7 +6461,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertAlmostEqual(button['faceW'],button['w'],delta=1,msg=str(button))
                         if icons_only:
                             available = metrics['width']-24-(logo['width']+12 if metrics['wordmark'] else 0)
-                            target = min(44, (available - 5*action_gap - 6)/7)
+                            target = min(44, (available - 6*action_gap - 6)/8)
                             for button in row:
                                 self.assertAlmostEqual(button['w'],target,delta=.2,msg=str(button))
                             self.assertTrue(all(16.5<=b['icon']<=22 for b in labels),row)
@@ -6578,7 +6592,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
             ('student', 'studio-member-nav',
-             ('studentNav','bookNav','passNav'),
+             ('studentNav','favbreadNav','bookNav','passNav'),
              ('aboutNav','profileNav','studentLogout')),
             ('teacher', 'teacher-workspace',
              ('adminCalendarNav','extraNav','teacherReaderNav'),
@@ -6647,12 +6661,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             if role=='student':
                                 logo=page.locator('.global-banner').bounding_box()
                                 menu=page.locator('#studioHeaderNav').bounding_box()
-                                self.assertEqual(result['shown'],5)
+                                self.assertEqual(result['shown'],6)
                                 community_button=page.locator('#headerCommunity > summary')
                                 expect(community_button).to_be_visible()
                                 expect(toggle).to_have_attribute('aria-label','더보기')
                                 community_box=community_button.bounding_box()
-                                self.assertGreater(community_box['x'],page.locator('#studentNav').bounding_box()['x'])
+                                first,own=(page.locator(s).bounding_box()['x'] for s in ('#studentNav','#favbreadNav'))
+                                self.assertLess(first,own)
+                                self.assertGreater(community_box['x'],own)
                                 self.assertLess(community_box['x'],page.locator('#bookNav').bounding_box()['x'])
                                 for dest in primary:
                                     expect(page.locator('#'+dest)).to_be_visible()
@@ -7225,7 +7241,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.evaluate("view('myLessons',false,{learningTab:'vocab'});selectNotebookPane('vocab')")
             page.locator('.notebook-vocab-entry').get_by_role('button', name='Shadowing', exact=True).click()
             check('#notesPanel .shadow-control-dock', 390, 844)
-            page.evaluate("view('sevenBeatitudes')")
+            page.evaluate(OPEN_SHARED_JOURNAL)
             row = page.locator('#sevenBeatitudesFeed .diary-feed-post')
             expect(row.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
             feed_shadow = row.get_by_role('button',name='Shadowing',exact=True)
@@ -8394,9 +8410,9 @@ class VocabularyPracticeLayout(unittest.TestCase):
             page.evaluate("view('studentJournalPage',false,{journalPane:'entry:demo'})")
             check('.journal-media-tools .journal-media-action', 5, compact=True)
             check('.diary-writing-heading .journal-switch>button', 3)
-            page.locator('.blessing-subnav:visible button').last.click()
+            page.evaluate(OPEN_SHARED_JOURNAL)
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
-            # Neighbors lives in the community menu, leaving two controls in this row.
+            # The way back and the sound share this row.
             expect(page.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
             check('#sevenBeatitudesFilters>:not([hidden],.journal-modes)', 2)
             # Reproduce the wider fallback glyphs on Linux and keep the volume
