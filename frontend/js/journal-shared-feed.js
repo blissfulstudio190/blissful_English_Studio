@@ -59,8 +59,8 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   function paintMember(){
    const member=eligible()&&!isTeacher();
    for(const part of [rail,me,messages])part.hidden=!member;
-   if(member){paintMyAvatar(avatar);myName.textContent=student?.nickname||englishDisplayName(student?.english_first_name,student?.english_last_name,student?.english_middle_initial)||student?.public_id||''}
-   else{suggested.replaceChildren();suggested.hidden=true}
+   if(member&&typeof paintMyAvatar==='function'){paintMyAvatar(avatar);myName.textContent=student?.nickname||englishDisplayName(student?.english_first_name,student?.english_last_name,student?.english_middle_initial)||student?.public_id||''}
+   if(!member){suggested.replaceChildren();suggested.hidden=true}
    back.setAttribute('aria-current',onlyPost?'false':'page');
   }
   // Today and this week in words, older days by date.
@@ -86,7 +86,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   editTopic.title='일기 주제 관리';editTopic.setAttribute('aria-label',editTopic.title);
   filters.replaceChildren(dateField.wrapper,resetDate,editTopic,feedModes,sound);
   const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();feed.replaceChildren();topic.replaceChildren();topic.hidden=true;reports.replaceChildren();reports.hidden=true;more.hidden=true;status.textContent=''};
-  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}paintMember();dateField.wrapper.hidden=!!onlyPost;feedModes.hidden=!isTeacher()||!!onlyPost;heading.textContent=isTeacher()?'Shared Journals':'Favbread'}
+  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}paintMember();dateField.wrapper.hidden=!!onlyPost;feedModes.hidden=!isTeacher();heading.textContent=isTeacher()?'Shared Journals':'Favbread'}
   // Likes and comments are the only actions below an entry. Comments load when opened.
   function addReactions(card,item){
    const owner=qaIdentity(),active=()=>card.isConnected&&currentStudioView==='sevenBeatitudes'&&owner===qaIdentity();
@@ -346,7 +346,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
       const link=node('a',headingTitle.textContent);link.href=item.search_path;link.style.color='inherit';headingTitle.replaceChildren(link);
      }
      const author=node('div','','journal-card-meta diary-feed-identity'),written=node('div','','diary-feed-written'),byline=node('div','','diary-feed-byline');
-     const initial=node('span',Array.from(name)[0].toUpperCase(),'diary-feed-initial');initial.setAttribute('aria-hidden','true');
+     const initial=node('span','','diary-feed-initial');initial.dataset.initial=Array.from(name)[0].toUpperCase();initial.setAttribute('aria-hidden','true');
      if(/^\/api\/diary\/community\/photo\?post=[0-9a-f]{64}$/.test(item.author_photo||'')){
       const photo=node('img','','diary-feed-photo');photo.src=item.author_photo;photo.alt='';photo.width=photo.height=32;photo.loading='lazy';
       photo.onerror=()=>photo.replaceWith(initial);byline.append(photo);
@@ -405,7 +405,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   studioFoldControl(more,false);more.setAttribute('aria-label','다음 글 불러오기');more.title='다음 글 불러오기';
   paintFeedMode();
   more.onclick=()=>loadCommunity(true);
-  new MutationObserver(()=>{if(community.classList.contains('hidden')){onlyPost='';clearFeed()}}).observe(community,{attributes:true,attributeFilter:['class','hidden']});
+  new MutationObserver(()=>{if(community.classList.contains('hidden')){onlyPost=dateFilter.value='';clearFeed()}}).observe(community,{attributes:true,attributeFilter:['class','hidden']});
   // One writer's entry, opened from their page.
   function openPost(key,comments=false){
    onlyPost=key;showComments=comments;dateFilter.value='';

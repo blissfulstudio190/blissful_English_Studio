@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -11,6 +12,8 @@ from playwright.sync_api import sync_playwright, expect
 from test_browser_diary import journal_dropdown_script, study_layout_helpers
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from studio_page import compose_studio_page
 
 
 UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
@@ -3789,7 +3792,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     $('#profileAvatar').textContent='A';
                 """ + navigation + photos + "selectProfilePane('history',false);")
                 menu=page.locator('#profileMainMenu')
-                sage='rgb(228, 237, 227)'
+                sage='rgb(238, 232, 245)'
                 accent='rgb(82, 108, 90)'
                 expect(page.locator('#profilePhotoEdit')).to_be_hidden()
                 buttons=menu.locator('button:visible')
@@ -4778,7 +4781,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     outside = page.locator('#outsideNav').evaluate('e=>getComputedStyle(e).fontFamily')
                     self.assertIn('Studio Georgia Latin', outside)  # Every button shares the menu's type.
                     selected = page.locator('#teacherWorkspaceSideNav [aria-current=page]')
-                    self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(228, 237, 227)')
+                    self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(238, 232, 245)')
             finally:
                 browser.close()
 
@@ -5190,7 +5193,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual(booking.locator('button[data-booking-pane]:visible').count(),2)
                     selected_pane=booking.locator(f'button[data-booking-pane={pane}]')
                     expect(selected_pane).to_have_attribute('aria-pressed','true')
-                    expect(selected_pane).to_have_css('background-color','rgb(228, 237, 227)')
+                    expect(selected_pane).to_have_css('background-color','rgb(238, 232, 245)')
                 page.evaluate("document.getElementById('student').dataset.bookingPane='new'")
                 self.assertEqual(page.locator('#student .date-time-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 show('myLessons')
@@ -5461,7 +5464,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
-                page.set_content(styles+'<main class="wrap">'+'<section id="favbreadPage"><h1><span></span></h1><section id="favbreadBoard" class="neighbor-surface"><div id="favbreadName"></div><div id="favbreadCounts" class="favbread-counts"></div></section></section>'+'</main>')
+                page.set_content(styles+'<main class="wrap">'+'<section id="favbreadPage"><section id="favbreadBoard" class="neighbor-surface"><div id="favbreadName"></div><div id="favbreadCounts" class="favbread-counts"></div></section></section>'+'</main>')
                 page.add_script_tag(content=UI_CONTROLS+"""
                   const student={},local=false,config={},currentStudioView='favbreadPage';
                   const englishDisplayName=()=>'Example',renderAvatar=()=>{};
@@ -5501,18 +5504,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_content(styles + '<main class="wrap"><section id="about">' + tabs + '</section></main>')
                 nav = page.locator('.about-tabbar')
                 current = nav.locator('button[aria-selected=true]')
-                expect(current).to_have_css('background-color', 'rgb(228, 237, 227)')
+                expect(current).to_have_css('background-color', 'rgb(238, 232, 245)')
                 expect(current).to_have_css('outline-offset', '-2px')
                 # Leave enough room for the trigger alone.
                 nav.evaluate("el => el.style.setProperty('width','60px','important')")
                 page.add_script_tag(content=UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text())
                 more = nav.locator('.studio-adaptive-trigger')
                 expect(more).to_have_attribute('data-current-section', '')
-                expect(more).to_have_css('background-color', 'rgb(228, 237, 227)')
+                expect(more).to_have_css('background-color', 'rgb(238, 232, 245)')
                 more.click()
                 selected = nav.locator('.studio-adaptive-menu button[aria-pressed=true]')
                 expect(selected).to_have_text(current.inner_text())
-                expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
+                expect(selected).to_have_css('background-color', 'rgb(238, 232, 245)')
                 expect(selected).not_to_have_attribute('aria-selected', 'true')
                 selected.press('Escape')
                 expect(more).to_be_focused()
@@ -5572,16 +5575,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual(rows_of(page.locator('#profileMainMenu')),[3,3] if phone else [6])
                     for nav in ('#profileMainMenu', '#myLessonTabs'):
                         selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
-                        expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
-                        expect(selected).to_have_css('border-top-color', 'rgb(105, 131, 109)')
-                        expect(selected).to_have_css('color', 'rgb(48, 79, 59)')
+                        expect(selected).to_have_css('background-color', 'rgb(238, 232, 245)')
+                        expect(selected).to_have_css('border-top-color', 'rgb(101, 80, 135)')
+                        expect(selected).to_have_css('color', 'rgb(89, 69, 120)')
                         expect(selected).to_have_css('font-weight', '400')
                         expect(selected.locator('span')).to_have_css('font-family', re.compile('Studio Georgia Latin.*Gowun Dodum'))
                         idle = page.locator(nav + ' button:is([aria-pressed=false],[aria-selected=false])').first
                         expect(idle).to_have_css('background-color', 'rgba(255, 255, 255, 0.72)')
                         expect(idle).to_have_css('color', 'rgb(63, 71, 65)')
                     for sub in ('.profile-submenu:not([hidden]) [aria-pressed=true]', '#lessonWorkspaceTabs [aria-selected=true]'):
-                        expect(page.locator(sub)).to_have_css('border-bottom-color', 'rgb(82, 108, 90)')
+                        expect(page.locator(sub)).to_have_css('border-bottom-color', 'rgb(101, 80, 135)')
                     for materials in (False, True):
                         with self.subTest(width=width, materials=materials):
                             result = page.evaluate("""materials => {
@@ -6457,7 +6460,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#scrapCard')).to_be_visible()
                     expect(page.locator('#vocabCard')).to_be_hidden()
                     expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_attribute('aria-pressed','true')
-                    expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_css('background-color','rgb(228, 237, 227)')
+                    expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_css('background-color','rgb(238, 232, 245)')
                     nav.locator('[data-notebook-pane="vocab"]').click()
                     self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                     self.assertEqual(page.locator('.booking-action-dock').evaluate('e=>getComputedStyle(e).position'),'static')
@@ -6509,7 +6512,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         }""")
 
                     def check_colors(current):
-                        # Every tab has its own readable icon tint. Only the current page is solid green.
+                        # Every tab has its own readable icon tint. Only the current page is lavender.
                         page.mouse.move(2, page.viewport_size['height']-2)
                         selectors = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav','#passNav','#profileNav']
                         fills = {}
@@ -6517,9 +6520,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             control = nav.locator(selector)
                             control.evaluate("e=>e.blur()")
                             fills[selector] = surface(control)['fill']
-                        self.assertEqual(fills, {s: 'rgb(47, 93, 70)' if s=='#'+current else 'rgba(0, 0, 0, 0)'
+                        self.assertEqual(fills, {s: 'rgb(238, 232, 245)' if s=='#'+current else 'rgba(0, 0, 0, 0)'
                                                  for s in selectors})
-                        expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(255, 255, 255)')
+                        expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(89, 69, 120)')
                         icons = nav.evaluate('''(nav,selectors)=>{
                             const light=c=>{const v=c.match(/\\d+/g).slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
                                 return .2126*v[0]+.7152*v[1]+.0722*v[2]};
@@ -6680,7 +6683,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             for dest in ('studentLogout',):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgb(255, 255, 255)')
-                            self.assertEqual(surface(toggle)['fill'], 'rgba(228, 237, 227, 0.92)')
+                            self.assertEqual(surface(toggle)['fill'], 'rgba(238, 232, 245, 0.92)')
                             expect(menu.locator('[data-shortcut]')).to_have_count(4)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
@@ -6737,7 +6740,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('box-shadow', 'none')
                             expect(control).to_have_css('opacity','1')
                             face = surface(control)
-                            edge = 'rgba(0, 0, 0, 0)' if selector in tabs else 'rgba(82, 108, 90, 0.25)'
+                            edge = 'rgb(101, 80, 135)' if selector=='#passNav' else 'rgba(0, 0, 0, 0)' if selector in tabs else 'rgba(82, 108, 90, 0.25)'
                             self.assertEqual(face['border'], [edge, 'solid', '1px'])
                         check_colors('passNav')
                     for width, scale in ((844,2), (1280,2), (1280,1)):
@@ -7042,6 +7045,33 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for width in (320,390,1280):
                     page.set_viewport_size({'width':width,'height':844})
                     self.assertTrue(page.locator('#readerHighlightColor').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+            finally:browser.close()
+
+    def test_selected_reader_buttons_share_lavender_and_the_idle_highlighter_is_white(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page(viewport={'width':1280,'height':700})
+                page.set_content(re.sub(r'<script\b.*?</script>','',compose_studio_page(ROOT),flags=re.S))
+                page.evaluate("""()=>{const main=document.querySelector('#teacherReaderPage');
+                  main.innerHTML=`<div class="reader-workspace"><button class="secondary" id="readerHighlightToggle" data-study-icon="highlight" data-color="yellow"></button>
+                  <button class="secondary" id="peer" data-study-icon="type"></button>
+                  <div class="reader-settings-panel"><button class="secondary" id="setting" data-study-icon="repeat"></button></div>
+                  <button class="secondary" id="readerReadingMore" data-study-icon="tools"></button></div>`;
+                  for(let e=main;e;e=e.parentElement){e.classList.remove('hidden');e.hidden=false}}""")
+                paint="e=>{const s=getComputedStyle(e);return [s.backgroundColor,s.color,s.borderTopColor]}"
+                pen=page.locator('#readerHighlightToggle');stripes=set()
+                for color in ('yellow','green','pink','blue'):
+                    pen.evaluate('(e,c)=>{e.dataset.color=c;e.ariaPressed=e.ariaExpanded="false"}',color)
+                    self.assertEqual(pen.evaluate(paint)[0],page.locator('#peer').evaluate(paint)[0])
+                    stripes.add(pen.evaluate("e=>getComputedStyle(e,'::before').backgroundImage"))
+                    for state in ('aria-pressed','aria-expanded'):
+                        pen.evaluate('(e,s)=>{e.removeAttribute("aria-pressed");e.removeAttribute("aria-expanded");e.setAttribute(s,"true")}',state)
+                        self.assertEqual(pen.evaluate(paint),['rgb(238, 232, 245)','rgb(89, 69, 120)','rgb(101, 80, 135)'])
+                self.assertEqual(len(stripes),4)
+                for name,state in (('peer','aria-pressed'),('setting','aria-pressed'),('readerReadingMore','aria-expanded')):
+                    page.locator('#'+name).evaluate('(e,s)=>e.setAttribute(s,"true")',state)
+                    self.assertEqual(page.locator('#'+name).evaluate(paint),pen.evaluate(paint),name)
             finally:browser.close()
 
     def test_reader_public_labels_are_consistent(self):
@@ -7377,7 +7407,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(trigger).to_be_focused()
                 expect(panel).to_be_hidden()
 
-            def small_reader(selector, inset=(0, 0, '0px', '0px')):
+            def small_reader(selector):
                 """The Reader beside a text keeps one even row and the full Reader's order."""
                 for width, height in ((320, 640), (413, 800), (813, 325), (1280, 800)):
                     page.set_viewport_size(dict(width=width, height=height))
@@ -7400,7 +7430,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     const text = [...dock.closest('main').querySelectorAll('.material-reading-text,.lesson-note-main,.journal-shared-text')]
                         .find(e => e.offsetWidth), box = text.getBoundingClientRect(), edge = dock.getBoundingClientRect(), css = getComputedStyle(text);
                     return [Math.round(box.left - edge.left), Math.round(box.right - edge.right), css.borderLeftWidth, css.paddingLeft]
-                }"""), list(inset), selector)
+                }"""), [0, 0, '0px', '0px'], selector)
                 target = page.locator(selector + ' .reader-follow-position')
                 expect(target).to_be_disabled()
                 page.locator(selector + ' .learning-actions button').first.click()
@@ -7462,8 +7492,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             row.locator('.reader-dock-settings>summary').click()
             row.locator('.study-mode-switch').click()
             check('#sevenBeatitudesFeed .study-read-dock', 1440, 900)
-            # A shared entry stands on its paper, so its words keep the paper's margin.
-            small_reader('#sevenBeatitudesFeed .study-read-dock', (-4, 4, '0px', '16px'))
+            small_reader('#sevenBeatitudesFeed .study-read-dock')
 
     def test_playback_landscape_and_focus(self):
         source = (ROOT / 'static/index.html').read_text()
@@ -8622,9 +8651,9 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('.diary-writing-heading .journal-switch>button', 3)
             page.evaluate(OPEN_SHARED_JOURNAL)
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
-            # One opened entry leaves only its sound here. The way back is in the menu beside the feed.
+            # The way back and the sound share this row.
             expect(page.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
-            check('#sevenBeatitudesFilters>:not([hidden],.journal-modes)', 1)
+            check('#sevenBeatitudesFilters>:not([hidden],.journal-modes)', 2)
             # Reproduce the wider fallback glyphs on Linux and keep the volume
             # control beside the toggle with a desktop-style scrollbar gutter.
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')

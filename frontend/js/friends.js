@@ -313,7 +313,7 @@ window.studioFriends=(()=>{
  }
  // Other members' gardens are visited in the app. Here a member opens only their own.
  const browsing=()=>!!config.gardenBrowsing||qaIdentity()==='teacher';
- const visit=(key,back=null)=>load('Greenhouse','visit',{code:key},d=>{if(d.mine||browsing())garden(d,key,back);else body.replaceChildren(make('p','','다른 회원의 Greenhouse는 Favbread 앱에서 볼 수 있도록 옮겼어요.'))},back);
+ const visit=(key,back=null)=>load('Greenhouse','visit',{code:key},d=>{if(d.mine||browsing())garden(d,key,back);else body.replaceChildren(make('p','','다른 회원의 Greenhouse는 TREEDAYS 앱으로 옮기고 있어요.'))},back);
  // What a member shares, folded under their Greenhouse. Empty parts stay out.
  function shelf(d){
   const box=make('div','profile-shelf'),part=(title,rows)=>{if(!rows.length)return;const fold=make('details'),list=make('div');list.append(...rows);fold.append(make('summary','',title+' '+rows.length),list);box.append(fold)};
@@ -722,8 +722,8 @@ window.studioFriends=(()=>{
   const rows=found.flatMap(({value})=>{
    if(!value||value.p.state!=='none'||seen.has(value.p.code))return [];
    seen.add(value.p.code);
-   const {post,p}=value,row=make('div','suggest-row'),photo=make('span','diary-feed-initial',Array.from(p.name)[0].toUpperCase());photo.setAttribute('aria-hidden','true');
-   if(/^\/api\/diary\/community\/photo\?post=[0-9a-f]{64}$/.test(post.author_photo||'')){const img=make('img');img.src=post.author_photo;img.alt='';img.onerror=()=>{photo.textContent=Array.from(p.name)[0].toUpperCase()};photo.replaceChildren(img)}
+   const {post,p}=value,row=make('div','suggest-row'),photo=make('span','diary-feed-initial');photo.dataset.initial=Array.from(p.name)[0].toUpperCase();photo.setAttribute('aria-hidden','true');
+   if(/^\/api\/diary\/community\/photo\?post=[0-9a-f]{64}$/.test(post.author_photo||'')){const img=make('img');img.src=post.author_photo;img.alt='';img.onerror=()=>{photo.dataset.initial=Array.from(p.name)[0].toUpperCase();img.remove()};delete photo.dataset.initial;photo.append(img)}
    const paint=()=>row.replaceChildren(photo,make('strong','',p.name),followButton(p,(label,fn,cls)=>asyncButton(label,fn,cls,surface),state=>{p.state=state;if(current())paint()}));
    paint();return [row]
   });

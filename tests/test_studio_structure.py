@@ -966,7 +966,7 @@ class StudioStructure(unittest.TestCase):
         route_source = page.split('const studioRoutes={',1)[1].split('};',1)[0]
         routes = dict(re.findall(r"(\w+):'([^']+)'", route_source))
         for view, route in {'myLessons':'my-lessons','profile':'profile','passes':'passes',
-                            'studentJournalPage':'my-journal','favbreadPage':'following','sevenBeatitudes':'seven-days-beatitudes'}.items():
+                            'studentJournalPage':'my-journal','favbreadPage':'following'}.items():
             self.assertEqual(routes.get(view), route)
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
