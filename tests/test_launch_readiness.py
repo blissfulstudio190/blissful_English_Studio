@@ -4061,7 +4061,8 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn('수업당 정원은 최대 8명입니다.',page)
                 self.assertIn('독서모임은 최대 4명입니다.',page)
                 for policy in (page,client.get('/policy/refund').get_data(as_text=True)):
-                    self.assertIn('결제 완료 후 7일이 지나면 수업 전이라도 자동으로 시작됩니다.',policy)
+                    self.assertIn('첫 수업이 늦어지면, 유효기간은 결제 7일 뒤부터 시작돼요.',policy)
+                    self.assertNotIn('수업 전이라도',policy)
                 self.assertIn('대면 또는 온라인으로 영어 수업을 제공합니다.',page)
                 self.assertNotIn('성인',page)
                 self.assertNotIn('1:1',page)
