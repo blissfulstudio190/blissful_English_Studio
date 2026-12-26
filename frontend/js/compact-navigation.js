@@ -168,9 +168,10 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  portrait.onerror=()=>{portrait.hidden=true};
  const normalTitle=toggle.title;
  const profileShortcuts=[
+  ['personal','프로필','M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21v-2a8 8 0 0 1 16 0v2'],
   ['history','구매 내역','M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6M9 12h6'],
   ['messages','개인 메시지','M3 5h18v14H3zM3 6l9 7 9-7'],
-  ['personal','설정','M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0']
+  ['settings','설정','M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0']
  ];
  const notices=document.getElementById('siteNoticeBar');
  function placeNotices(){

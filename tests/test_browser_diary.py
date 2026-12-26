@@ -6653,7 +6653,7 @@ class BrowserDiary(unittest.TestCase):
             result.click()
             expect(content).to_have_text('My own story.')
             preview.locator('#profileNav').click()
-            preview.locator('[data-profile-group="settings"]').first.click()
+            preview.locator('[data-profile-group="personal"]').click()
             preview.get_by_role('button',name='Google 연결 해제',exact=True).click()
             expect(preview.locator('#socialUnlink input')).to_be_hidden()
             preview.locator('#socialUnlink [type=submit]').click()
@@ -8835,7 +8835,7 @@ class BrowserDiary(unittest.TestCase):
                 page.goto(origin+path,wait_until='domcontentloaded');return page
             page=signed('/?page=profile',student_id='mina',student_version=0)
             field,save,status,hint=(page.locator(s) for s in ('#profileNickname','#savePublicId','#publicIdStatus','#publicIdHint'))
-            page.locator('[data-profile-pane=personal][data-profile-group=settings]').click()
+            page.locator('[data-profile-pane=personal]').click()
             expect(field).to_be_visible();expect(field).to_have_value('')
             expect(hint).to_contain_text('댓글 표시 이름: Mina H')
             field.fill('Jiyoung');save.click()

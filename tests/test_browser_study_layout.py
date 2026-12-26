@@ -3627,14 +3627,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 accent='rgb(82, 108, 90)'
                 expect(page.locator('#profilePhotoEdit > svg')).to_have_css('background-color',accent)
                 buttons=menu.locator('button:visible')
-                order=['history','certificates','reservations','messages','personal']
+                order=['personal','history','certificates','reservations','messages','settings']
                 for width,height in ((1920,900),(820,900),(740,900),(390,844),(320,640),(844,390),(1280,900)):
                     with self.subTest(width=width,height=height):
                         page.set_viewport_size({'width':width,'height':height})
-                        # Messages and Settings stay visible on phones instead of behind a menu.
-                        expect(buttons).to_have_count(5)
+                        # Every destination stays visible on phones instead of behind a menu.
+                        expect(buttons).to_have_count(6)
                         self.assertEqual(buttons.evaluate_all('es=>es.map(e=>e.dataset.profilePane)'),order)
-                        self.assertEqual(buttons.all_inner_texts(),['구매내역','수강내역','예약','메시지','설정'])
+                        self.assertEqual(buttons.all_inner_texts(),['프로필','구매내역','수강내역','예약','메시지','설정'])
                         photo=page.locator('#profileAvatar').bounding_box()
                         nav=menu.bounding_box()
                         self.assertAlmostEqual(nav['y']+nav['height']/2,photo['y']+photo['height']/2,delta=2)
@@ -4898,7 +4898,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 show('profile')
                 page.evaluate("selectProfilePane('history',false)")
                 menu_buttons=page.locator('#profileMainMenu button[data-profile-pane]:visible')
-                expect(menu_buttons).to_have_count(5)
+                expect(menu_buttons).to_have_count(6)
                 expect(page.locator('#profileMainMenu > button[aria-pressed="true"]')).to_have_css('box-shadow', 'none')
                 menu_rows=menu_buttons.evaluate_all("es=>es.map(e=>Math.round(e.getBoundingClientRect().top))")
                 self.assertEqual(len(set(menu_rows)),1)
@@ -4970,6 +4970,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for selector in ('#savePublicId','#profileSave'):
                     self.assertGreaterEqual(page.locator(selector).bounding_box()['height'],44)
                 notice_tab=page.locator('#profile [data-profile-pane=notifications]')
+                personal,settings=settings,page.locator('#profileMainMenu [data-profile-pane=settings]')
+                settings.click()
+                expect(personal).to_have_attribute('aria-pressed','false')
                 notice_tab.click()
                 expect(notice_tab).to_have_attribute('aria-pressed','true')
                 expect(settings).to_have_attribute('aria-pressed','true')
@@ -4983,7 +4986,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#notificationCard')).to_be_visible()
                 expect(page.locator('#profileForm')).to_be_hidden()
                 expect(page.locator('#withdrawDetails')).to_be_hidden()
-                page.locator('#profile .profile-submenu [data-profile-pane=personal]').click()
+                personal.click()
+                expect(page.locator('#profile .profile-submenu:visible')).to_have_count(0)
                 expect(page.locator('#profileForm')).to_be_visible()
                 expect(page.locator('#withdrawDetails')).to_be_visible()
                 expect(notifications).to_be_hidden()
@@ -5258,7 +5262,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     # Every destination, Reader included, is visible without opening a menu.
                     expect(tabs.locator('button:visible')).to_have_count(6)
                     self.assertEqual(rows_of(tabs),[3,3] if phone else [6])
-                    self.assertEqual(rows_of(page.locator('#profileMainMenu')),[3,2] if phone else [5])
+                    self.assertEqual(rows_of(page.locator('#profileMainMenu')),[3,3] if phone else [6])
                     for nav in ('#profileMainMenu', '#myLessonTabs'):
                         selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
                         expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
@@ -5327,7 +5331,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     const last=[...e.querySelectorAll('button')].filter(b=>b.getClientRects().length).at(-1);
                     return Math.abs(last.getBoundingClientRect().right-e.getBoundingClientRect().right)<1}'''))
                 # Distinct icon colors identify destinations, with readable artwork on each tint.
-                for nav,count in (('#myLessonTabs',6),('#profileMainMenu',5)):
+                for nav,count in (('#myLessonTabs',6),('#profileMainMenu',6)):
                     icons=page.locator(nav+' button svg').evaluate_all('''es=>{
                         const light=c=>{const v=c.match(/\\d+/g).slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
                             return .2126*v[0]+.7152*v[1]+.0722*v[2]};
@@ -6346,7 +6350,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgb(255, 255, 255)')
                             self.assertEqual(surface(toggle)['fill'], 'rgba(228, 237, 227, 0.92)')
-                            expect(menu.locator('[data-shortcut]')).to_have_count(3)
+                            expect(menu.locator('[data-shortcut]')).to_have_count(4)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
                             expect(menu.locator('summary')).to_have_count(0)

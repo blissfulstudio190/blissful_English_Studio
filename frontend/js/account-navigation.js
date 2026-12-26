@@ -127,13 +127,15 @@ function preferredLearningTab(){
 function selectProfilePane(pane,refreshHistory=true){
  const profile=$('#profile');
  const tabs=[...profile.querySelectorAll('[data-profile-submenu=settings] button')];
- const settingsTab=tabs.find(b=>b.dataset.profilePane===pane);
- if(!settingsTab&&!['history','certificates','messages','reservations','bookingHistory'].includes(pane))return;
- if(settingsTab?.hidden)pane='personal';
- // Keep a direct URL for Settings tabs. Never put student data in the address.
+ // 설정 opens its first available choice. A choice this account lacks falls back to 프로필.
+ if(pane==='settings')pane=tabs.find(b=>!b.hidden)?.dataset.profilePane||'personal';
+ let settingsTab=tabs.find(b=>b.dataset.profilePane===pane);
+ if(!settingsTab&&!['personal','history','certificates','messages','reservations','bookingHistory'].includes(pane))return;
+ if(settingsTab?.hidden){pane='personal';settingsTab=null}
+ // Keep a direct URL for 프로필 and Settings tabs. Never put student data in the address.
  const url=new URL(location.href);
  if(!window.studioStudentPreview&&url.searchParams.get('page')==='profile'){
-  if(settingsTab)url.searchParams.set('tab',pane);else url.searchParams.delete('tab');
+  if(settingsTab||pane==='personal')url.searchParams.set('tab',pane);else url.searchParams.delete('tab');
   if(location.href!==url.href)history.replaceState(history.state,'',url.href);
  }
  const previous=profile.dataset.activePane;
@@ -390,8 +392,9 @@ function view(id,replaceRoute=false,options={}){
  profile.querySelector('[data-profile-pane=voice]').hidden=!canUseVocabulary();
  profile.querySelector('[data-profile-pane=learning]').hidden=!studyNoticeOwner();
  renderNotificationSettings();
- const explicit=[...profile.querySelectorAll('[data-profile-submenu=settings] button')].find(b=>b.dataset.profilePane===tab);
- selectProfilePane(explicit?.dataset.profilePane||navigationPreferences().profile,false);
+ const settingsTabs=[...profile.querySelectorAll('[data-profile-submenu=settings] button')];
+ const explicit=tab==='personal'||settingsTabs.some(b=>b.dataset.profilePane===tab);
+ selectProfilePane(explicit?tab:navigationPreferences().profile,false);
  profilePhotos.close();if(student){renderAvatar();renderProfileVoice();const f=$('#profileForm');for(const n of ['name','email','phone'])f.elements[n].value=student[n]||'';f.elements.password.value='';syncProfileEmailPassword();}renderPublicId();}
  if(id==='teacherProfile'){window.selectTeacherSettingsTab?.(options.settingsTab||new URLSearchParams(location.search).get('tab')||'profile');renderTeacherProfileVoice();loadTeacherQaPrefs();StudioTeacherIdentity.load();void window.teacherReader?.loadPolicy();}if(id==='teacherReaderPage'){window.teacherReader?.open();if(options.resumeReader)void window.teacherReader?.resumeLatest();}if(id==='studentJournalPage')window.studentJournal?.open(options.journalPane);if(id==='passes'&&student&&!student.guest_trial&&!admin){loadStudentTools().catch(e=>$('#referralStatus').textContent=e.message);}resetPageScroll()}
 // Localize native required-field prompts on the student account form.

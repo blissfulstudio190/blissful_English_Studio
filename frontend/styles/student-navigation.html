@@ -20,7 +20,9 @@
   --student-menu-after:var(--studio-menu-gap)
  }
  #myLessons #lessonWorkspaceTabs{margin:0 0 var(--studio-control-gap)}
- #myLessons #myLessonTabs button:is(.hidden,[hidden]){display:none!important}
+ /* 설정 follows its choices, which can appear or leave after the page opens. */
+ #profile .profile-top-menu:not(:has([data-profile-submenu=settings] button:not([hidden]))) [data-profile-pane=settings],
+ :is(#myLessons #myLessonTabs,#profile #profileMainMenu) button:is(.hidden,[hidden]){display:none!important}
 
  #profile #profilePhotoEditor :is(h3,button,button>span){
   font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important
@@ -47,12 +49,12 @@
 @media screen {
  /* Each destination keeps one icon color on every screen. The sage button
     surface alone marks the current one, so labels stay in the shared ink. */
- #journeyTab{--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
+ #journeyTab,#profileMainMenu [data-profile-pane=personal]{--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
  #todayBlessingOpen,#profileMainMenu [data-profile-pane=messages]{--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
  #vocabTab,#profileMainMenu [data-profile-pane=history]{--menu-tint:var(--studio-tint-ivory);--menu-tint-ink:var(--studio-tint-ivory-ink)}
  #lessonNotesOpen,#profileMainMenu [data-profile-pane=certificates]{--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
  #studentReaderOpen,#profileMainMenu [data-profile-pane=reservations]{--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
- #speakingSimulationTab,#profileMainMenu [data-profile-pane=personal]{--menu-tint:var(--studio-tint-teal);--menu-tint-ink:var(--studio-tint-teal-ink)}
+ #speakingSimulationTab,#profileMainMenu [data-profile-pane=settings]{--menu-tint:var(--studio-tint-teal);--menu-tint-ink:var(--studio-tint-teal-ink)}
  :is(#profile #profileMainMenu,#myLessons #myLessonTabs) button svg{
   box-sizing:border-box;width:28px;height:28px;padding:4px;border-radius:8px;
   background:var(--menu-tint);color:var(--menu-tint-ink)

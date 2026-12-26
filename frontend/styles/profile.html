@@ -20,7 +20,7 @@
   border:1px solid var(--studio-ivory);border-radius:50%;background:var(--studio-nav-accent);color:var(--studio-surface)
  }
  #profileMainMenu {
-  position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+  position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
   gap:var(--student-tab-gap);width:100%;margin:0;padding:0;min-width:0;overflow:visible
  }
  #profile #profilePhotoEdit:is(:hover,[aria-expanded=true]){outline:2px solid var(--studio-nav-edge);outline-offset:2px}
