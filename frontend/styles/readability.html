@@ -4440,16 +4440,19 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage .reader-dropdown>summary::-webkit-details-marker{display:none}
  #teacherReaderPage .reader-dropdown>summary,#teacherReaderPage .reader-library-filters>button:not([hidden]){
   display:flex;align-items:center;justify-content:center;gap:4px;width:auto;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control);box-sizing:border-box;
-  list-style:none;cursor:pointer;white-space:nowrap;margin:0;padding:4px 10px;border:1px solid var(--studio-ui-control-border,#aeb6c0);
-  border-radius:var(--studio-control-radius);background:#fff;color:var(--studio-ui-ink);font:500 16px/1.35 var(--studio-ui-font,Arial,sans-serif)
+  list-style:none;cursor:pointer;white-space:nowrap;margin:0;padding:4px 10px;border:1px solid var(--studio-reading-accent);
+  border-radius:var(--studio-control-radius);background:var(--studio-lavender-surface);color:var(--studio-lavender-ink);font:500 16px/1.35 var(--studio-ui-font,Arial,sans-serif)
  }
- #teacherReaderPage #readerAddToggle{color:#574075;border-color:#9481ae}
+ /* Library buttons are tinted so they stand apart from the white card and search field. */
+ #teacherReaderPage #readerAddToggle{background:var(--studio-ui-accent);color:#fff;border-color:var(--studio-ui-accent)}
+ #teacherReaderPage #readerAddMenu:is([open],:hover)>#readerAddToggle{background:var(--studio-lavender-ink);border-color:var(--studio-lavender-ink)}
  #teacherReaderPage #readerAddMenu button{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
  #teacherReaderPage #readerAddMenu svg{flex:none}
  #teacherReaderPage #readerInfoMenu{position:absolute;top:12px;right:12px}
  #teacherReaderPage #readerInfoToggle{color:#5d536d;border-color:transparent;padding:0}
+ #teacherReaderPage #readerInfoMenu:not([open],:hover)>#readerInfoToggle{background:none}
  #teacherReaderPage .reader-dropdown:is([open],:hover)>summary,#teacherReaderPage #readerFilterToggle[data-active=true]{
-  background:#f0edf7;border-color:#9281ad;color:#513d6b
+  background:var(--studio-tint-lavender);border-color:#9281ad;color:#513d6b
  }
  #teacherReaderPage #readerInfoMenu>div{display:grid;width:max-content;gap:2px;padding:5px 8px}
  #teacherReaderPage #readerLibrary :is(#readerLibraryPolicy,#readerLibraryUsage,#readerLibraryExpiry,#readerLibraryStatus){margin:0;font-size:16px;font-weight:400;line-height:1.45;overflow-wrap:anywhere}
@@ -4458,8 +4461,15 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage #readerFolders{margin:4px 0 6px}
  #teacherReaderPage .reader-library-filters{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:0}
  #teacherReaderPage .reader-library-filters label{font-size:16px;line-height:1.4;min-width:0;max-width:100%;margin:0}
- #teacherReaderPage .reader-library-filters .reader-library-search{flex:1 1 92px;min-width:0;max-width:none}
+ #teacherReaderPage .reader-library-filters .reader-library-search{flex:1 1 92px;min-width:0;max-width:300px}
  #teacherReaderPage .reader-library-filters :is(input[type=search],select){width:100%;min-width:0;font-size:16px;min-height:var(--studio-ui-control);margin:0;padding:6px 8px;max-width:100%}
+ /* With room, search and filter share the title row; a dragged document brings only its drop targets: folders and the way out of one. */
+ @container reader-library (min-width:760px){
+  #teacherReaderPage .reader-library-filters{position:absolute;top:12px;left:180px;right:64px;flex-wrap:nowrap}
+  #teacherReaderPage .reader-library-filters .reader-library-search{margin-inline-start:auto}
+  #teacherReaderPage .reader-folders-pinned>.reader-library-filters{visibility:hidden}
+  #teacherReaderPage .reader-folders-pinned>.reader-library-filters:has(>.reader-folder-back:not([hidden])){position:static;visibility:visible}
+ }
  #teacherReaderPage #readerFilterMenu>div{display:grid;grid-template-columns:minmax(0,1fr);width:168px;gap:2px;padding:3px}
  #teacherReaderPage #readerFilterMenu .reader-library-favorite-filter{display:flex;align-items:center;gap:6px;padding-inline:5px;min-height:var(--studio-ui-control)}
  #teacherReaderPage .reader-library-favorite-filter input{width:18px;height:18px;flex:none;accent-color:var(--studio-ui-accent)}
@@ -4580,18 +4590,20 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage #readerSelectionBar>button{width:auto;margin:0;min-height:var(--studio-ui-control)}
  #teacherReaderPage .reader-drag-count{position:fixed;top:-100px;left:0;padding:8px 14px;border-radius:18px;background:#332b3e;color:#fff;font-size:16px}
  #teacherReaderPage #readerContinue:not([hidden]){
-  display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:var(--studio-ui-control);
-  margin:4px 0;padding:6px 10px;font-size:16px;font-weight:400;text-align:start
+  display:flex;align-items:center;justify-content:flex-start;gap:12px;width:fit-content;max-width:100%;min-height:var(--studio-ui-control);
+  margin:4px 0;padding:6px 0;border:0;background:none;color:var(--studio-ui-ink);font-size:16px;font-weight:400;text-align:start
  }
+ #teacherReaderPage #readerContinue:hover>.reader-continue-title{text-decoration:underline;text-underline-offset:4px}
  #teacherReaderPage #readerContinue>span{flex:none}
- #teacherReaderPage #readerContinue>:first-child{color:var(--studio-ui-muted)}
- #teacherReaderPage #readerContinue>.reader-continue-title{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:500}
+ #teacherReaderPage #readerLibrary :is(#readerContinue,summary)>.title-mark{margin-inline:0}
+ #teacherReaderPage #readerContinue>.reader-continue-title{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:500}
  #teacherReaderPage .reader-library-tags{word-break:keep-all}
  #teacherReaderPage .reader-library-tags::before{content:" · "}
  #teacherReaderPage .reader-library-expiring{font-size:16px;line-height:1.4;color:#8c3b30}
  #teacherReaderPage :is(.reader-library-star,.reader-library-menu>summary){width:44px;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control)}
- #teacherReaderPage .reader-library-menu>summary{background:#fff;color:var(--studio-ui-ink);border-color:var(--studio-ui-control-border);line-height:1}
- #teacherReaderPage .reader-library-menu[open]>summary{background:#ede8f5;color:#51406e;border-color:var(--studio-ui-accent)}
+ #teacherReaderPage :is(.reader-library-star:not([aria-pressed=true]),.reader-library-menu>summary){background:var(--studio-lavender-surface);color:var(--studio-lavender-ink);border-color:var(--studio-reading-accent)}
+ #teacherReaderPage .reader-library-menu>summary{line-height:1}
+ #teacherReaderPage .reader-library-menu[open]>summary{background:var(--studio-tint-lavender);border-color:var(--studio-ui-accent)}
  /* Compact navigation menus share the Reader menu spacing without resizing the header controls. */
  [data-adaptive-nav]>.studio-adaptive-menu:not([hidden]),
  #studioHeaderNav.header-nav[data-adaptive-nav] :is(.studio-adaptive-menu,.header-community-menu){
@@ -4663,7 +4675,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 /* At high zoom, keep a usable search field and give each action a full hit target. */
 @media screen{
  @container reader-library (max-width:239px){
-  #teacherReaderPage .reader-library-filters .reader-library-search{flex-basis:100%;order:-1}
+  #teacherReaderPage .reader-library-filters .reader-library-search{flex-basis:100%;max-width:none;order:-1}
   #teacherReaderPage .reader-library-filters>button:not([hidden]),#teacherReaderPage #readerFilterToggle{width:44px;padding:0}
   #teacherReaderPage .reader-library-filters>button span,#teacherReaderPage #readerFilterToggle span{display:none}
   #teacherReaderPage #readerLibrary .reader-library-row{grid-template-columns:1fr 1fr;grid-template-rows:auto auto}

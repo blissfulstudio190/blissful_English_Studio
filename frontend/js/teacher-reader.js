@@ -1348,7 +1348,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function paintContinue(){
   const doc=continueDocument();continueReading.hidden=!doc;
   if(!doc)return;
-  continueReading.replaceChildren(make('span','','이어서 읽기'),make('span','reader-continue-title',doc.name),make('span','',libraryProgress(doc)));
+  continueReading.replaceChildren(make('span','title-mark title-mark--lavender','이어서 읽기'),make('span','reader-continue-title',doc.name),make('span','',libraryProgress(doc)));
   continueReading.onclick=()=>void libraryAction('open',doc);
  }
  function paintLibrary(){

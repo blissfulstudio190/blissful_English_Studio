@@ -2506,6 +2506,45 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_reader_library_buttons_stand_apart_from_the_white_card(self):
+        items = [dict(id=name, name=name, filename=name, size=50, accessed=100-i, created=1, favorite=i == 0,
+                      progress=.1, position_page=2, folder='') for i, name in enumerate(('Zebra.pdf', 'Apple.txt'))]
+        colors = """el => {
+            const rgb = c => c.match(/[\\d.]+/g).slice(0, 3).map(Number);
+            const lum = c => rgb(c).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+                .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+            const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
+            const s = getComputedStyle(el);
+            return [s.backgroundColor, ratio(s.color, s.backgroundColor), ratio(s.borderTopColor, 'rgb(255,255,255)')];
+        }"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = self.open_reader_page(browser, items)
+                for width in (1440, 390):
+                    page.set_viewport_size(dict(width=width, height=844))
+                    for selector in ('#readerAddToggle', '#readerFilterToggle',
+                                     '.reader-library-star[aria-pressed=false]', '.reader-library-menu > summary'):
+                        with self.subTest(width=width, selector=selector):
+                            surface, text, edge = page.locator(selector).first.evaluate(colors)
+                            self.assertNotIn(surface, ('rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'))
+                            self.assertGreaterEqual(text, 4.5)
+                            self.assertGreaterEqual(edge, 3)
+                    # Only the words are highlighted; the way back in never fills the row.
+                    resume = page.locator('#readerContinue')
+                    expect(resume).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+                    for mark in (resume.locator('.title-mark'), page.locator('#readerLibrary > summary > .title-mark')):
+                        self.assertNotEqual(mark.evaluate('el => getComputedStyle(el).backgroundColor'), 'rgba(0, 0, 0, 0)')
+                    self.assertLessEqual(page.locator('#readerLibrarySearch').bounding_box()['width'], 300)
+                    self.assertLess(resume.bounding_box()['width'], page.locator('#readerLibrary').bounding_box()['width'] * .75)
+                expect(page.locator('#readerLibrarySearch')).to_have_css('background-color', 'rgb(255, 255, 255)')
+                page.set_viewport_size(dict(width=1440, height=844))
+                title, search = (page.locator(s).bounding_box() for s in ('#readerLibrary > summary', '#readerLibrarySearch'))
+                self.assertAlmostEqual(title['y'], search['y'], delta=2)
+                self.assertGreater(search['x'], title['x'] + title['width'])
+            finally:
+                browser.close()
+
     def test_reader_title_before_save_in_sidebar_and_in_library(self):
         import base64
         items, writes = [], []
