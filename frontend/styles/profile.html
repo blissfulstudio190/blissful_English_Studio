@@ -4,27 +4,27 @@
   --studio-ui-focus:var(--studio-nav-accent);
   display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-menu-gap)
  }
- /* What others see comes first: the photo beside the nickname, then the English name. */
+ /* Like a social profile: a round photo beside four equal name fields. */
  #profile .profile-identity{
   --studio-ui-focus:var(--studio-nav-accent);
   --profile-photo:122px;
-  display:grid;grid-template-columns:var(--profile-photo) repeat(3,minmax(0,1fr));align-items:end;
+  display:grid;grid-template-columns:var(--profile-photo) repeat(4,minmax(0,1fr));align-items:end;
   gap:8px 10px;min-width:0;position:relative;z-index:3
  }
  #profile .profile-identity>label{margin:0}
  #profile .profile-identity>.profile-public-actions{grid-column:2/-1}
  #profile #profilePhotoEdit {
-  grid-column:1;grid-row:1/span 2;align-self:stretch;
+  grid-column:1;grid-row:1/span 2;align-self:center;aspect-ratio:1;
   position:relative;display:block;width:100%;height:auto;min-height:var(--studio-ui-control);
-  border:0;border-radius:14px;margin:0;padding:0;background:transparent;box-shadow:none;overflow:visible
+  border:0;border-radius:50%;margin:0;padding:0;background:transparent;box-shadow:none;overflow:visible
  }
  #profile #profilePhotoEdit #profileAvatar {
   position:absolute;inset:0;display:grid;place-items:center;width:100%!important;height:100%!important;margin:0;
-  border-radius:14px;overflow:hidden;font-size:42px;line-height:1;background:#f0ebd1;color:#685a34
+  border-radius:50%;overflow:hidden;font-size:42px;line-height:1;background:#f0ebd1;color:#685a34
  }
  #profileAvatar img{width:100%;height:100%;object-fit:cover}
  #profile #profilePhotoEdit>svg {
-  position:absolute;right:6px;bottom:6px;width:30px;height:30px;padding:5px;
+  position:absolute;right:2px;bottom:2px;width:30px;height:30px;padding:5px;
   border:1px solid var(--studio-ivory);border-radius:50%;background:var(--studio-nav-accent);color:var(--studio-surface)
  }
  #profileMainMenu {
@@ -75,15 +75,17 @@
 }
 @media screen and (max-width:740px){
  /* Photo beside two rows of fields; the note and 저장 use the full width below. */
- #profile .profile-identity{--profile-photo:clamp(92px,35%,150px);grid-template-columns:var(--profile-photo) repeat(2,minmax(0,1fr));column-gap:8px}
- #profile .profile-identity>label:has(#profileNickname){grid-column:2/-1}
+ #profile .profile-identity{--profile-photo:clamp(92px,34%,150px);grid-template-columns:var(--profile-photo) repeat(2,minmax(0,1fr));column-gap:8px}
  #profile .profile-identity>:is(#profileMiddleField,.profile-public-actions){grid-column:1/-1}
+ /* The long email takes a row; the short phone number shares one with 저장. */
+ #profile #profileForm .fields>label:is(:has([name=email]),#profileEmailPassword){flex-basis:100%}
 }
 @media screen and (max-width:420px){
  #profile #profilePhotoEditor{width:100%}
 }
 @media screen and (max-width:369px){
- #profile .profile-identity{--profile-photo:84px;grid-template-columns:var(--profile-photo) minmax(0,1.3fr) minmax(0,1fr)}
+ #profile .profile-identity{--profile-photo:92px}
+ #profile .public-id-box .profile-identity>label>:is(input,#profileName){padding-inline:5px}
  #profile #profilePhotoEditor{padding-inline:12px}
  #profile #avatarSample{width:54px;height:54px}
  #profile #profilePhotoEditor button{padding-inline:8px}

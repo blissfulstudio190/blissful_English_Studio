@@ -3681,16 +3681,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertLess(nickname['y'],face['y']+face['height'])
                     self.assertGreater(nickname['y']+nickname['height'],face['y'])
                     self.assertAlmostEqual(face['x'],heading['x'],delta=1)
-                    # The photo's edges line up with the two rows beside it, without blank space.
-                    label=page.locator('.profile-identity>label:has(#profileNickname)').bounding_box()
+                    # A round photo stands centered beside four equal name fields.
+                    label=page.locator('.profile-identity>label:has(#profileName)').bounding_box()
                     second=page.locator('#profileEnglishLast' if width<=740 else '#savePublicId').bounding_box()
-                    self.assertAlmostEqual(face['y'],label['y'],delta=2)
-                    self.assertAlmostEqual(face['y']+face['height'],second['y']+second['height'],delta=2)
-                    self.assertGreaterEqual(min(face['width'],face['height']),84)
+                    self.assertAlmostEqual(face['y']+face['height']/2,(label['y']+second['y']+second['height'])/2,delta=2)
+                    self.assertAlmostEqual(face['width'],face['height'],delta=1)
+                    self.assertGreaterEqual(face['width'],92)
+                    names=[page.locator(s).bounding_box() for s in ('#profileName','#profileNickname','#profileEnglishFirst','#profileEnglishLast')]
+                    for box in names:self.assertAlmostEqual(box['width'],names[0]['width'],delta=1)
+                    self.assertEqual([names.index(b) for b in sorted(names,key=lambda b:(round(b['y']),b['x']))],[0,1,2,3])
                     first,last=(page.locator(s).bounding_box() for s in ('#profileEnglishFirst','#profileEnglishLast'))
                     self.assertAlmostEqual(first['y'],last['y'],delta=1)
                     self.assertAlmostEqual(last['x']+last['width'],before['x']+before['width'],delta=1)
-                    email,store=(page.locator(s).bounding_box() for s in ('#profileForm [name=email]','#profileSave'))
+                    email,store=(page.locator(s).bounding_box() for s in ('#profileForm [name=phone]','#profileSave'))
                     self.assertAlmostEqual(email['y']+email['height'],store['y']+store['height'],delta=1)
                     self.assertAlmostEqual(store['x']+store['width'],before['x']+before['width'],delta=1)
                     expect(page.locator('#profilePhotoEdit > svg')).to_have_css('background-color',accent)
@@ -5088,7 +5091,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 settings.click()
                 expect(settings).to_have_attribute('aria-pressed','true')
                 for selector,rest in (('#profileEnglishFirst','rgb(240, 237, 244)'),
-                                      ('#profileForm input[name=name]','rgb(234, 240, 235)')):
+                                      ('#profileForm input[name=email]','rgb(234, 240, 235)')):
                     field=page.locator(selector)
                     expect(field).to_have_css('background-color',rest)
                     before=field.bounding_box()

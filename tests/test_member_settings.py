@@ -78,7 +78,7 @@ class MemberSettings(unittest.TestCase):
             # Personal details stand alone, keep a direct address and hide the Settings choices.
             self.assertTrue(page.url.endswith('&tab=personal'))
             expect(tabs).to_be_hidden()
-            name = page.locator('#profileForm input[name=name]')
+            name = page.locator('#profileName')
             name.fill('Pending name')
             # The Greenhouse audience is edited on the Greenhouse, never a second time here.
             expect(page.locator('#profileGarden')).to_have_count(0)

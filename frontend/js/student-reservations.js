@@ -115,9 +115,20 @@ function renderPublicId(){
  $('#savePublicId').classList.toggle('hidden',disabled);
  setStudioNotice($('#publicIdStatus'));
  const display=englishDisplayName(first.value,last.value,student.english_middle_initial);
- $('#publicIdHint').textContent=student.nickname?'공유 일기와 댓글 표시 이름: '+student.nickname:
+ $('#profileName').readOnly=disabled;
+ $('#publicIdHint').textContent=(student.nickname?'표시 이름: '+student.nickname:
   display?'댓글 표시 이름: '+display+'. 닉네임을 정하면 공유 일기와 댓글에 닉네임이 보여요.':
-  '닉네임이나 영문 이름을 설정해 주세요. 기존 표시 이름: '+(student.public_id||student.username||localPublicId(student.id));
+  '닉네임이나 영문 이름을 설정해 주세요. 기존 표시 이름: '+(student.public_id||student.username||localPublicId(student.id)))+(display||student.nickname?' · ':'. ')+'한국 이름은 다른 학생에게 안 보여요.';
+}
+// The registered name shares this form with the public names. Contact details keep their saved values.
+async function saveRegisteredName(name,owner){
+ if(local){
+  const rows=localStudents(),r=rows.find(s=>s.id===owner);if(!r)throw Error('다시 로그인해 주세요.');
+  r.name=name;setLocalStudents(rows);student=safeStudent(r);return true;
+ }
+ const response=await api('student/profile',{name,email:student.email,phone:student.phone||''});
+ if(student?.id!==owner)return false;
+ student=response.student;return true;
 }
 async function saveNickname(nickname,owner){
  if(local){
@@ -145,13 +156,16 @@ $('#savePublicId').onclick=async()=>{
  const owner=student.id,b=$('#savePublicId'),middle=$('#profileEnglishMiddle');
  const nickname=$('#profileNickname').value.trim().replace(/\s+/g,' '),first=$('#profileEnglishFirst').value.trim(),last=$('#profileEnglishLast').value.trim(),initial=middle.disabled?'':middle.value.trim();
  const renamed=first!==(student.english_first_name||'')||last!==(student.english_last_name||'')||initial!==(student.english_middle_initial||'');
+ const registered=$('#profileName').value.trim();
+ if(!registered){$('#profileName').focus();return setStudioNotice($('#publicIdStatus'),'한국 이름을 입력해 주세요.','error')}
  b.disabled=true;
  try{
   // Check the English name first, so a typing mistake there never leaves half of the form saved.
   const names=renamed?{english_first_name:validateEnglishName(first),english_last_name:validateEnglishName(last),english_middle_initial:initial}:null;
   if(names&&!await saveEnglishName(names,owner))return;
   if(nickname!==(student.nickname||'')&&!await saveNickname(nickname,owner))return;
-  renderPublicId();renderAvatar();setStudioNotice($('#publicIdStatus'),'공개 프로필이 저장되었습니다.','success');
+  if(registered!==student.name&&!await saveRegisteredName(registered,owner))return;
+  renderPublicId();renderAvatar();setStudioNotice($('#publicIdStatus'),'프로필이 저장되었습니다.','success');
  }catch(e){
   if(e.response?.field==='english_middle_initial'){$('#profileMiddleField').classList.remove('hidden');middle.disabled=false;middle.focus()}
   if(e.response?.field==='nickname')$('#profileNickname').focus();
