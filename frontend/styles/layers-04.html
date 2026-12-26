@@ -4,7 +4,7 @@ button,input[type="button"],input[type="submit"],input[type="reset"],[role="butt
 /* Private lesson-note Q&A */
 #teacherMessagesNav{position:relative;white-space:nowrap}#teacherMessageBadge{display:inline-flex;align-items:center;justify-content:center;border-radius:20px;background:#795ca7;color:white;font-size:12px;min-width:20px;height:20px;margin-left:5px;padding:0 5px}#teacherMessageBadge[hidden]{display:none!important}
 #noteQuestionDialog{width:min(1000px,calc(100vw - 28px));max-width:1000px;max-height:90dvh;overflow:auto;padding:clamp(14px,3vw,24px);border-radius:18px}#noteQuestionDialog .month{gap:8px;flex-wrap:wrap}#noteQuestionDialog h2{margin:0}#noteQuestionDialog .qa-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}#noteQuestionDialog .qa-panel{border:1px solid var(--line);background:#fff;min-width:0;overflow-wrap:anywhere}#noteQuestionDialog .qa-layout.student-qa{grid-template-columns:minmax(0,1fr)}#noteQuestionDialog .qa-note-content img{max-width:100%;height:auto}#noteQuestionDialog .qa-message{overflow-wrap:anywhere}#noteQuestionDialog .qa-message p{white-space:pre-wrap;}#noteQuestionDialog .qa-list{display:grid;gap:8px}#noteQuestionDialog .qa-thread{text-align:left;white-space:normal;display:block;width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink)}#noteQuestionDialog .qa-thread:hover{background:var(--accent)}#noteQuestionDialog .qa-thread .tiny{white-space:normal;overflow-wrap:anywhere}#noteQuestionDialog .qa-thread.unread{border-color:var(--purple);background:#f7f1fc}#noteQuestionDialog textarea{min-height:100px;font-family:var(--studio-font)}#noteQuestionDialog .qa-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#noteQuestionDialog .qa-note-content{max-height:none}#noteQuestionDialog .qa-panel .extra-text{overflow-wrap:anywhere}.note-question-button{font-size:13px!important;padding:6px 12px!important;margin-top:10px}#noteQuestionDialog .qa-inbox-pager{margin-top:12px}
-@media(max-width:700px){#noteQuestionDialog .qa-layout{grid-template-columns:minmax(0,1fr)}#noteQuestionDialog .qa-panel{padding:12px}}
+@media(max-width:700px){#noteQuestionDialog .qa-layout{grid-template-columns:minmax(0,1fr)}}
 </style><style id="notifications-v27">.comment-item.is-reply{border-left:2px solid #d8c7ec;padding-left:12px;margin-left:12px}.comment-item .reply-button{font-size:12px;padding:4px 8px;min-height:0;width:auto}.comment-form .reply-selected{background:#f0e8f8;border-radius:6px;padding:6px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px}.comment-form .reply-selected[hidden]{display:none}
 /* Book a Lesson: compact availability watch, separate from booking selection. */
 .slot-watch-panel{margin-top:16px;padding:12px;border:1px solid #e4d9f0;border-radius:12px;background:#f7f1fb;min-width:0}.slot-watch-panel[hidden],.slot-watch-panel [hidden]{display:none!important}.slot-watch-top{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.slot-watch-top h3{margin:0;font-size:16px}.slot-watch-panel button{font-size:13px;padding:7px 10px;font-family:var(--studio-font) !important;font-weight:400}.slot-watch-panel p{margin:6px 0;line-height:1.55}
@@ -59,7 +59,7 @@ textarea,option,optgroup {font-family:var(--studio-font);}
 .student-sort-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:0 0 8px}.student-sort-bar label{white-space:nowrap}.student-sort-bar select{width:auto;max-width:100%;padding:5px 9px;margin:0;font-size:12px}.student-level-chip{display:inline-flex;align-items:center;justify-content:center;min-width:40px;width:max-content;max-width:100%;padding:3px 8px;border-radius:7px;font-size:12px;font-weight:400;line-height:1.4;color:#494751;background:#eeedf0;white-space:nowrap}.student-level-chip[data-level="A0"]{background:#f1e4da;color:#78573d}.student-level-chip[data-level="A1"]{background:#f9e2e1;color:#8b4747}.student-level-chip[data-level="A2"]{background:#faedd2;color:#805a24}.student-level-chip[data-level="B1"]{background:#f4f0cf;color:#6a602b}.student-level-chip[data-level="B2"]{background:#e1efdc;color:#3d6738}.student-level-chip[data-level="C1"]{background:#deebf7;color:#345b83}.student-level-chip[data-level="C2"]{background:#eae0f5;color:#664287}.level-history-transition{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:5px 0}.level-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}@media(max-width:480px){ .student-directory-labels{font-size:var(--studio-ui-caption,13px)}.student-level-chip{min-width:30px;font-size:11px;padding:3px 5px}.student-directory-row .student-joined{font-size:var(--studio-ui-caption,13px)}}
 
 /* Coffee on us: compact, persistent review promotion beside the page heading. */
-#reviews>.reviews-hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px}
+#reviews>.reviews-hero{grid-template-columns:repeat(2,minmax(0,1fr));}
 #reviews .reviews-heading{align-self:stretch;display:flex;flex-direction:column;}
 #reviews .reviews-heading h1{overflow-wrap:anywhere}
 #reviews .reviews-heading .sub{font-size:13px;line-height:1.65;max-width:40em}
@@ -81,11 +81,10 @@ body>header #siteNoticeCount{position:absolute;top:-4px;right:-5px;min-width:17p
 @media(max-width:600px){body>header>#siteNoticeBar{top:4px;right:7px}body>header #siteNoticeCount{min-width:15px;height:15px;font-size:10px}}
 </style><style id="board-side-by-side-layout">
 /* Align the title and link preview at the same top edge. */
-.board-post .post-text-column>h3,.daily-post .post-text-column>h3,.daily-post .post-text-column>h4{margin:0 0 8px;overflow-wrap:anywhere}
+.board-post .post-text-column>h3,.daily-post .post-text-column>h3,.daily-post .post-text-column>h4{overflow-wrap:anywhere}
 .daily-post .post-text-column>h3+h4{margin-top:0}
 .post-content-layout .post-link-column>.media-thumb{margin:0}
-.board-post .post-content-layout,.daily-post .post-content-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;margin:10px 0 12px;min-width:0}
-.board-post .post-content-layout.has-link-preview,.daily-post .post-content-layout.has-link-preview{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.board-post .post-content-layout,.daily-post .post-content-layout{display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
 .post-content-layout .post-text-column,.post-content-layout .post-link-column{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .board-post .post-content-layout .board-content,.daily-post .post-content-layout .daily-text{margin:0;line-height:1.75;overflow-wrap:anywhere}
 
@@ -97,7 +96,7 @@ body>header #siteNoticeCount{position:absolute;top:-4px;right:-5px;min-width:17p
 .post-content-layout .post-link-column iframe:not(.daily-vertical){min-height:0;height:auto;aspect-ratio:16/9}
 .post-content-layout .post-link-column iframe.daily-vertical{justify-self:center}
 .post-content-layout .post-link-column a{margin:0;line-height:1.75;font-size:13px}
-@media(max-width:700px){.board-post .post-content-layout.has-link-preview,.daily-post .post-content-layout.has-link-preview{grid-template-columns:minmax(0,1fr);gap:12px}}
+@media(max-width:700px){.board-post .post-content-layout.has-link-preview,.daily-post .post-content-layout.has-link-preview{gap:12px}}
 </style>
 <style id="daily-category-colors">
 .daily-category-chip{display:inline-block;border:1px solid transparent;font-weight:400;max-width:100%;overflow-wrap:anywhere;}
@@ -110,7 +109,7 @@ body>header #siteNoticeCount{position:absolute;top:-4px;right:-5px;min-width:17p
 </style>
 <style>
 /* Compact, equally sized review cards; keep the coffee illustration. */
-#reviews>.reviews-hero{gap:12px;align-items:stretch}
+
 #reviews .reviews-heading,#reviews #reviewPerks{border-radius:15px;min-width:0;margin:0}
 
 #reviews #reviewPerks ul{margin:5px 0;padding-left:17px}
@@ -173,7 +172,7 @@ body>header #siteNoticeCount{position:absolute;top:-4px;right:-5px;min-width:17p
 </style>
 <style id="compact-comments-final">
 
-#boardPosts>.board-post,#adminBoardPosts>.board-post,#dailyPosts>.daily-post{margin:0!important;background:#fff;border-radius:10px;padding:12px!important;box-shadow:none}
+#boardPosts>.board-post,#adminBoardPosts>.board-post,#dailyPosts>.daily-post{margin:0!important;background:#fff;border-radius:10px;padding:12px;box-shadow:none}
 #boardPosts>.board-post.pinned{border-color:#d1bce5}
 .compact-comments{margin-top:7px!important;padding-top:6px!important;border-top:1px solid var(--line);font-size:13px}.compact-comments .comment-list{gap:4px;margin:0 0 5px}.compact-comments .comment-item{padding:6px 8px;margin:0;background:#fcfaff;border:0;border-radius:6px}.compact-comments .comment-head{gap:5px}.compact-comments .comment-avatar{width:25px;height:25px;flex:0 0 25px;font-size:12px;font-weight:400}.compact-comments .comment-who{font-size:12px;font-weight:400;color:var(--purple)}.compact-comments .comment-head>.tiny{font-size:10px;margin-left:auto}.compact-comments .comment-text{margin:3px 0 0 32px;font-size:13px;line-height:1.4;overflow-wrap:anywhere}.compact-comments .compact-comment-actions{display:flex;align-items:center;gap:9px;margin-left:32px}.compact-comments .compact-comment-actions button{background:none;border:0;min-height:24px;padding:1px 3px;margin:0;font-size:12px;color:var(--purple);width:auto}.compact-comments .comment-like.liked{color:#b65f85}.compact-comments .comment-entry-actions{display:flex;justify-content:flex-start}.compact-comments .comment-write-button{padding:4px 9px;font-size:12px;min-height:28px;width:auto}.compact-comments .comment-form{margin-top:5px}.compact-comments .comment-form[hidden],.compact-comments .reply-selected[hidden]{display:none!important}.compact-comments .comment-form textarea{margin:4px 0;padding:7px;min-height:48px}.compact-comments .comment-form button{width:auto;padding:4px 9px;font-size:12px}.compact-comments .comment-error:empty,#boardGate p:empty{display:none}#boardGate:not(:has(p:not(:empty))){display:none!important}.compact-comments .is-reply{margin-left:18px;border-left:2px solid #d8c7ec}.compact-comments .comment-identity{gap:6px}.compact-comments .comment-error{margin:4px 0}.comments-collapsed .comment-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#profileAvatar{font-weight:400}.board-comment-slot:empty{display:none}
 </style><style id="blissful-unified-typography">
@@ -197,7 +196,7 @@ body *::placeholder,body input::file-selector-button{
   font-synthesis:none!important;
 }
 body .rich-editor,body .rich-render,body .diary-rich-editor{
-  font-family:var(--editor-font)!important;
+  
   font-weight:400!important;
   font-synthesis:weight style!important;
 }
@@ -208,4 +207,4 @@ body .rich-editor,body .rich-render,body .diary-rich-editor{
 .rich-editor :is(b,strong), .rich-render :is(b,strong) { font-weight: bold; }
 .rich-editor :is(i,em), .rich-render :is(i,em) { font-style: italic; }
 </style>
-<style id="learning-tools-style">.learning-form{display:grid;gap:8px;margin:10px 0}.learning-form textarea{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px}.learning-form .primary,.learning-actions button{width:auto;padding:7px 10px!important;font-size:13px}.learning-list{display:grid;gap:8px;margin-top:10px}.learning-entry{border:1px solid var(--line);background:#faf7fd;padding:10px;border-radius:9px}.learning-entry summary{cursor:pointer;color:var(--purple)}.learning-passage{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.learning-controls,.learning-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.learning-controls label{flex:1;min-width:100px}.learning-controls input[type=range]{padding:0}.learning-practice audio{width:100%;margin:8px 0}.learning-feedback:not(:empty){background:#edf5e9;border-radius:9px;padding:12px;display:grid;gap:6px}.learning-feedback h3{color:#486345}.learning-form .message{overflow-wrap:anywhere}#learningInboxOpen{margin:0 0 10px}#contactCenterOpen{margin:8px auto;font-size:13px;padding:6px 10px} </style><style id="paragraph-practice-style">.learning-selected-passage{background:#f5effb;border-radius:8px;padding:10px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.learning-practice .learning-actions{gap:5px}.learning-practice .learning-actions button{padding:6px 9px!important}</style><style id="online-lessons-style">.lesson-mode-choice{margin:8px 0}.online-meeting{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;align-items:center}.online-meeting .secondary{display:inline-block;width:auto;font-size:12px;padding:5px 8px;text-decoration:none;white-space:normal}.learning-actions{flex-wrap:wrap}</style>
+<style id="learning-tools-style">.learning-form{display:grid;gap:8px;margin:10px 0}.learning-form textarea{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px}.learning-form .primary,.learning-actions button{width:auto;padding:7px 10px!important;font-size:13px}.learning-list{display:grid;gap:8px;margin-top:10px}.learning-entry{border:1px solid var(--line);background:#faf7fd;padding:10px;border-radius:9px}.learning-entry summary{cursor:pointer;color:var(--purple)}.learning-passage{white-space:pre-wrap;margin:8px 0}.learning-controls,.learning-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.learning-controls label{flex:1;min-width:100px}.learning-controls input[type=range]{padding:0}.learning-practice audio{width:100%;margin:8px 0}.learning-feedback:not(:empty){background:#edf5e9;border-radius:9px;padding:12px;display:grid;gap:6px}.learning-feedback h3{color:#486345}.learning-form .message{overflow-wrap:anywhere}#learningInboxOpen{margin:0 0 10px}#contactCenterOpen{margin:8px auto;font-size:13px;padding:6px 10px} </style><style id="paragraph-practice-style">.learning-selected-passage{background:#f5effb;border-radius:8px;padding:10px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.learning-practice .learning-actions{gap:5px}.learning-practice .learning-actions button{padding:6px 9px!important}</style><style id="online-lessons-style">.lesson-mode-choice{margin:8px 0}.online-meeting{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;align-items:center}.online-meeting .secondary{display:inline-block;width:auto;font-size:12px;padding:5px 8px;text-decoration:none;white-space:normal}.learning-actions{flex-wrap:wrap}</style>

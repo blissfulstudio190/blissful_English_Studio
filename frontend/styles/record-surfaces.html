@@ -11,10 +11,10 @@
   #myLessons #lessonWorkspace :is(#lessonNotesCard,#studentMaterialsPage) {
     min-width: 0;
     border: 0;
-    padding: 0 !important;
+    padding: 0;
   }
   #myLessons :is(#vocabCard,#scrapCard) {
-    padding: 0 !important;
+    padding: 0;
   }
   #myLessons :is(#scrapMonth, #scrapSource, #lessonNotesYear, #learningTaskCategory, #learningTaskCategoryEdit) {
     width: auto;
@@ -133,8 +133,6 @@
  }
  #accountingPage :is(.acct-toolbar,.acct-order-history,.acct-ledger-section) :is(input,select):enabled{
   background-color:var(--studio-surface);border-color:var(--studio-filter-border);min-height:var(--studio-ui-control);padding:5px 8px
- }
- #accountingPage :is(#acctPayments,#adminPassOrders)>.acct-row{border:0;border-bottom:1px solid var(--studio-surface-border);background:transparent
  }
  #accountingPage .acct-order-top{flex-wrap:wrap;row-gap:4px}
  .acct-dialog .acct-form-grid>label{min-width:0}

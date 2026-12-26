@@ -28,7 +28,7 @@
    width:100%!important;height:auto!important;min-width:0!important;min-height:62px!important;margin:0!important;padding:6px 2px!important;
    font:400 15px/1.25 var(--studio-ui-font)!important;white-space:normal;word-break:keep-all;text-align:center
   }
-  .learning-actions>button>span{position:static!important;display:block!important;width:auto!important;height:auto!important;clip:auto!important;clip-path:none!important;overflow:visible!important;margin:0!important;font:inherit!important;color:inherit}
+  .learning-actions>button>span{position:static!important;display:block!important;width:auto!important;height:auto!important;clip:auto;clip-path:none;overflow:visible!important;margin:0!important;font:inherit!important;color:inherit}
   .learning-actions>button>svg{width:22px;height:22px;flex:none}
   .speech-feedback-action::before{
    content:"";flex:none;width:22px;height:22px;background:currentColor;
@@ -92,7 +92,7 @@
  }
 }
 @media screen and (max-width:760px),screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
- main.wrap #dailyFeed .daily-filters{display:flex!important;flex-wrap:wrap!important}
+ main.wrap #dailyFeed .daily-filters{display:flex!important;flex-wrap:wrap}
  main.wrap #dailyFeed .daily-filters>label:not([hidden]){position:relative;display:block!important;flex:1 1 90px;width:auto!important}
  main.wrap #dailyFeed .daily-filters>label:has(input[type=search]){flex-basis:100%;order:1}
  main.wrap #dailyFeed .daily-filters select{padding-inline:6px!important;text-overflow:ellipsis}
