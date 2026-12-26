@@ -2,12 +2,14 @@
 import json
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
 from playwright.sync_api import sync_playwright
 
+import studio_payssam_attempt as attempt
 import studio_payssam_browser as provider
 from scripts.payssam_browser_login import (
     MERCHANTS, _eligible_pages, _state_works, provider_state, verify_merchant)
@@ -18,8 +20,8 @@ HTML = """
 <p>블리스풀 영어 스튜디오 (Blissful Studio)</p>
 <button onclick="document.querySelector('#editor').hidden=false">청구서 발송</button>
 <section id="editor" hidden>
-  <table><tr><td>품목</td><td id="preview_item"></td></tr>
-  <tr><td>금액</td><td id="preview_amount"></td></tr></table>
+  <table><tr><th>품목</th><td id="preview_item"></td></tr>
+  <tr><th>금액</th><td id="preview_amount"></td></tr></table>
   <input id="name" maxlength="15"><input id="phone"><input id="reason" oninput="preview_item.textContent=this.value">
   <input id="amount" oninput="preview_amount.textContent=this.value+' 원'">
   <div><span>발송 가능 건수</span><span id="remaining">49 건</span></div>
@@ -383,7 +385,8 @@ class BrowserTest(unittest.TestCase):
                 self.page.route("**/*", lambda route, _request, body=body: route.fulfill(
                     content_type="text/html; charset=utf-8", body='<meta charset="utf-8">' + body))
                 self.page.goto(MERCHANTS)
-                with self.assertRaises(provider.DeliveryBlocked) as failure:
+                with self.assertRaises(
+                        provider.DeliveryBlocked if label == "missing name" else provider.MerchantStalled) as failure:
                     self.run_invoice()
                 message = str(failure.exception)
                 for part in (step, counts, "시간 초과", "/myinfo/merchants"):
@@ -435,7 +438,7 @@ class BrowserTest(unittest.TestCase):
         for status, expected in ((401, "api 401"), (500, "api 500"), (0, "api 연결 실패")):
             with self.subTest(status=status):
                 self._list_routes(lambda _count, status=status: status)
-                with self.assertRaises(provider.DeliveryBlocked) as failure:
+                with self.assertRaises(provider.DeliveryBlocked if status == 401 else provider.MerchantStalled) as failure:
                     self.run_invoice()
                 message = str(failure.exception)
                 self.assertIn(expected, message)
@@ -456,6 +459,36 @@ class BrowserTest(unittest.TestCase):
             self.assertFalse(_state_works(browser, kept))
         browser.new_context.assert_called_once_with(storage_state=kept)
         browser.new_context.return_value.close.assert_called_once_with()
+
+    def test_low_memory_stops_the_browser_only_before_authorization(self):
+        reader, writer = os.pipe()
+        with os.fdopen(reader, "rb", buffering=0) as output, os.fdopen(writer, "wb", buffering=0) as child, \
+                patch.object(attempt, "_memory_low", return_value=True):
+            channel = attempt._Channel(MagicMock(stdout=output))
+            with self.assertRaisesRegex(provider.DeliveryRetryable, "메모리"):
+                channel.receive(time.monotonic() + 5, guard=True)
+            # After the final grant a stop could hide a sent invoice, so it waits.
+            child.write(b'{"event":"result","status":"sent"}\n')
+            self.assertEqual(channel.receive(time.monotonic() + 5)["status"], "sent")
+
+    def test_memory_reading_ignores_reclaimable_cache(self):
+        mib = 1024 * 1024
+        for used, cache, low in ((500, 200, False), (500, 10, True)):
+            files = {"memory.max": str(512 * mib), "memory.current": str(used * mib),
+                     "memory.stat": f"anon 1\ninactive_file {cache * mib}\n"}
+            with self.subTest(cache=cache), patch.object(
+                    attempt.Path, "read_text", autospec=True, side_effect=lambda path: files[path.name]):
+                self.assertEqual(attempt._memory_low(), low)
+
+    def test_light_browser_options_keep_the_whole_invoice_flow(self):
+        kwargs = {"executable_path": os.environ["TEST_CHROMIUM_PATH"]} if os.environ.get("TEST_CHROMIUM_PATH") else {}
+        light = self.runtime.chromium.launch(headless=True, args=provider._LIGHT_BROWSER, **kwargs)
+        self.addCleanup(light.close)
+        self.page = light.new_page()
+        self.page.route("**/*", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=HTML))
+        self.page.goto(provider.ORIGIN + "/dashboard")
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(self.grants, [True])
 
     def test_login_check_reports_a_stalled_step(self):
         with patch.object(provider, "manager_page", side_effect=provider.MerchantStalled("fixture step")):

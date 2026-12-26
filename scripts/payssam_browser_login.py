@@ -80,9 +80,9 @@ def _select_verified_merchant(page, report):
     full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
     report("사업장 관리 화면 확인")
     try:
-        heading.first.wait_for(state="visible", timeout=6000)
+        # The page says no business is registered until its list arrives.
+        heading.first.wait_for(state="visible", timeout=10_000)
     except TimeoutError:
-        # The page frame can render while its business list failed to load.
         report("사업장 목록을 새로고침한 뒤 확인")
         page.reload(wait_until="domcontentloaded", timeout=8000)
         heading.first.wait_for(state="visible", timeout=6000)
