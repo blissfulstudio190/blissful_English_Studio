@@ -458,11 +458,14 @@ class LaunchReadiness(unittest.TestCase):
         # Everyone starts open. Closing a garden takes it out of the feed at once.
         self.assertEqual(set(codes(guest)),set(code.values()))
         for client in clients.values():call(client,'scope',audience='friends')
-        self.assertEqual((codes(guest),codes(a)),([],[]))
+        # A member's own garden always leads what that member sees; nobody else's 이웃만 garden shows.
+        self.assertEqual((codes(guest),codes(a)),([],[code['student_a']]))
         call(clients['student_b'],'scope',audience='public')
         call(clients['student_c'],'scope',audience='members')
         self.assertEqual(codes(guest),[code['student_b']])
-        self.assertEqual(set(codes(a)),{code['student_b'],code['student_c']})
+        self.assertEqual(codes(a)[0],code['student_a'])
+        self.assertEqual(set(codes(a)),{code['student_a'],code['student_b'],code['student_c']})
+        call(a,'scope',audience='private');self.assertNotIn(code['student_a'],codes(a));call(a,'scope',audience='friends')
         self.assertEqual(codes(self.teacher()),[code['student_b']])
         # 이웃만 needs an accepted request.
         call(a,'request',code=code['student_d'])

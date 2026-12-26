@@ -70,6 +70,7 @@ def feed(c, me, data, today):
 
     The audience each member chose is the only way in: 전체 공개 for anyone, 회원 전체 for
     signed-in members, 이웃만 for accepted neighbors. A block hides both sides.
+    The caller's own garden comes first, under the same rule: 나만 보기 stays out.
     """
     seed, after = data.get('seed'), data.get('after', '')
     if type(seed) is not int or not 0 <= seed < 2**32 or not isinstance(after, str) \
@@ -80,14 +81,15 @@ def feed(c, me, data, today):
           EXISTS(SELECT 1 FROM learning_garden g WHERE g.owner=p.owner) AS planted
         FROM friend_profiles p JOIN students s ON s.id=p.owner
         LEFT JOIN friend_pairs f ON f.a=MIN(p.owner,?1) AND f.b=MAX(p.owner,?1)
-        WHERE p.audience<>'private' AND p.owner<>?1 AND s.verified=1
+        WHERE p.audience<>'private' AND s.verified=1
           AND substr(s.id,1,11)<>'trialguest_' AND s.email NOT LIKE '%@invite.blissful.invalid'
           AND s.enrollment_status<>'withdrawn'""", (me or '',)):
         state = relation(row if row['state'] else None, me)
         if permitted(row['audience'], me, row['owner'], state):
             # Gardens that are still bare come after the growing ones.
             order = hashlib.sha256(f"{seed}:{row['code']}".encode()).hexdigest()[:16]
-            ranked.append((f"{int(not row['planted'])}{order}", state, row))
+            # A member's own garden leads the feed, as others see it.
+            ranked.append(('0' * 17 if row['owner'] == me else f"{int(not row['planted'])}{order}", state, row))
     ranked.sort(key=lambda entry: entry[0])
     rest = [entry for entry in ranked if entry[0] > after]
     page = rest[:FEED_PAGE]
