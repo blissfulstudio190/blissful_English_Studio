@@ -207,13 +207,18 @@
   @media(min-width:761px){
    & :is(:is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]),#headerCommunity>summary):not(.hidden,[hidden]){padding-inline:5px!important;gap:4px!important}
   }
-  & :is(#studentNav,#extraNav,#aboutNav){--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
+  & :is(#studentNav,#extraNav){--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
+  & #aboutNav{--menu-tint:var(--studio-tint-mint);--menu-tint-ink:var(--studio-tint-mint-ink)}
   & :is(#bookNav,#adminCalendarNav){--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
-  & :is(#favbreadNav,#teacherJournalNav){--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
-  & :is(#headerCommunity,#teacherMessagesNav){--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
-  & :is(#passNav,#accountingNav){--menu-tint:var(--studio-tint-ivory);--menu-tint-ink:var(--studio-tint-ivory-ink)}
+  & #favbreadNav{--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
+  & #teacherJournalNav{--menu-tint:var(--studio-tint-pink);--menu-tint-ink:var(--studio-tint-pink-ink)}
+  & #headerCommunity{--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
+  & #teacherMessagesNav{--menu-tint:var(--studio-tint-orchid);--menu-tint-ink:var(--studio-tint-orchid-ink)}
+  & #passNav{--menu-tint:var(--studio-tint-ivory);--menu-tint-ink:var(--studio-tint-ivory-ink)}
+  & #accountingNav{--menu-tint:var(--studio-tint-gold);--menu-tint-ink:var(--studio-tint-gold-ink)}
   & #teacherReaderNav{--menu-tint:var(--studio-tint-peach);--menu-tint-ink:var(--studio-tint-peach-ink)}
   & :is(#profileNav,#headerStudentSignIn){--menu-tint:var(--studio-tint-teal);--menu-tint-ink:var(--studio-tint-teal-ink)}
+  & #teacherProfileNav{--menu-tint:var(--studio-tint-slate);--menu-tint-ink:var(--studio-tint-slate-ink)}
   & :is(:is(.nav-left,.nav-right,.header-student-session)>button.link,#headerCommunity>summary){
    --header-border:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;
    &:not(:hover,:focus-visible,[aria-expanded="true"],#headerCommunity[open]>summary){--header-fill:transparent}
@@ -263,12 +268,16 @@
   }
   /* The four-column menu of a short window has no spare width beside a 99+ badge. */
   @media(660px<=width<1350px) and (height<=580px){gap:4px;&>[data-action-icon]{width:20px;height:20px;border-radius:5px}}
-  &:is([data-nav-view="extras"],[data-nav-view="teacherNotesPage"]){--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
-  &:is([data-nav-view="teacher"]){--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
-  &:is([data-nav-view="content"]){--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
-  &:is([data-nav-view="teacherMessagesPage"],[data-nav-view="sevenBeatitudes"]){--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
-  &:is([data-nav-view="accountingPage"]){--menu-tint:var(--studio-tint-ivory);--menu-tint-ink:var(--studio-tint-ivory-ink)}
-  &:is([data-nav-view="teacherReaderPage"],[data-nav-view="teacherLibraryPage"]){--menu-tint:var(--studio-tint-peach);--menu-tint-ink:var(--studio-tint-peach-ink)}
+  &[data-nav-view="extras"]{--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
+  &[data-nav-view="teacherNotesPage"]{--menu-tint:var(--studio-tint-lime);--menu-tint-ink:var(--studio-tint-lime-ink)}
+  &[data-nav-view="teacher"]{--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
+  &[data-nav-view="content"]{--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
+  &[data-nav-view="teacherMessagesPage"]{--menu-tint:var(--studio-tint-orchid);--menu-tint-ink:var(--studio-tint-orchid-ink)}
+  &[data-nav-view="sevenBeatitudes"]{--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
+  &[data-nav-view="accountingPage"]{--menu-tint:var(--studio-tint-gold);--menu-tint-ink:var(--studio-tint-gold-ink)}
+  &[data-nav-view="teacherReaderPage"]{--menu-tint:var(--studio-tint-peach);--menu-tint-ink:var(--studio-tint-peach-ink)}
+  &[data-nav-view="teacherLibraryPage"]{--menu-tint:var(--studio-tint-sand);--menu-tint-ink:var(--studio-tint-sand-ink)}
+  &[data-nav-view="teacherProfile"]{--menu-tint:var(--studio-tint-slate);--menu-tint-ink:var(--studio-tint-slate-ink)}
  }
 }
 </style>

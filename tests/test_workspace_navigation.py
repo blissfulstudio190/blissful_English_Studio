@@ -109,6 +109,10 @@ class WorkspaceNavigation(unittest.TestCase):
                              ('#teacherProfileNav', 'teacherProfile'), ('#headerCommunity>summary', 'sevenBeatitudes')):
                 self.assertEqual(header.locator(tab).evaluate(tint), nav(key).evaluate(tint), key)
                 self.assertNotEqual(header.locator(tab).evaluate(tint), 'rgba(0, 0, 0, 0)', key)
+            # Related destinations have related colors, never the same one.
+            shades = [nav(key).evaluate(tint) for key in ('search', 'teacher', 'extras', 'teacherNotesPage', 'teacherLibraryPage',
+                      'content', 'teacherReaderPage', 'teacherMessagesPage', 'sevenBeatitudes', 'accountingPage', 'teacherProfile')]
+            self.assertEqual(len(set(shades)), len(shades), shades)
             expect(header.locator('#teacherReaderNav')).to_have_css('background-color', 'rgb(238, 232, 245)')
             expect(header.locator('#extraNav')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
             page.evaluate("view('extras')")
