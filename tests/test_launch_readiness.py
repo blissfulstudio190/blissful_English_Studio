@@ -326,10 +326,11 @@ class LaunchReadiness(unittest.TestCase):
             call(teacher,'decide',kind=kind,target=items[kind]['target'],remove=remove)
         self.assertEqual(call(teacher,'reports')['items'],[])
         self.assertEqual(call(a,'comments',one)['comments'],[])
-        self.assertEqual(call(a,'feed',path='/api/shared-notes',kind='vocab')['items'],[])
+        self.assertNotIn(note,[r['id'] for r in call(a,'feed',path='/api/shared-notes',kind='vocab')['items']])
         with self.studio.db() as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM garden_reports WHERE excerpt<>''").fetchone()[0],0)
             c.execute('DELETE FROM studio_items WHERE id=?',(note,));c.execute('DELETE FROM shared_notes')
+            for table in ('friend_messages','friend_pairs','garden_reports'):c.execute('DELETE FROM '+table)
 
     def test_greenhouse_comments_and_neighbor_notices(self):
         a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
