@@ -66,7 +66,7 @@ function paintStudentMaterials(){
  appendMaterialPager(list,studentMaterialPage,studentMaterialData.pages,page=>{studentMaterialPage=page;studentMaterialSelected='';refreshStudentMaterials()});
  void loadSelectedStudentMaterial();
 }
-async function loadSelectedStudentMaterial(){const epoch=++studentMaterialDetailEpoch,identity=qaIdentity(),id=studentMaterialSelected;releaseMaterialPreview();if(!id){showStudentMaterial(null);return}setLearningContentState($('#studentMaterialPreview'),'loading','수업 자료를 불러오고 있어요.');try{const d=await learningApi('materials?id='+encodeURIComponent(id));if(epoch!==studentMaterialDetailEpoch||identity!==qaIdentity()||id!==studentMaterialSelected||currentStudioView!=='studentMaterialsPage')return;studentMaterialData.annotations=d.annotations||[];studentMaterialData.student_notes=d.student_notes||[];const requested=studentMaterialOpenRequested;studentMaterialOpenRequested=false;const targetPage=studentMaterialSourcePage;studentMaterialSourcePage=null;showStudentMaterial(d.item,{targetPage});if(requested&&isReaderAttachment(d.item?.attachment)&&(!String(d.item.text||'').trim()&&!d.item.rich?.includes('<img ')||Number.isInteger(targetPage)))void openLessonAttachment(d.item.attachment,null,{targetPage,materialId:d.item.id})}catch(e){if(epoch===studentMaterialDetailEpoch&&identity===qaIdentity()&&id===studentMaterialSelected&&currentStudioView==='studentMaterialsPage')setLearningContentState($('#studentMaterialPreview'),'error','자료를 열지 못했어요.',e.message,()=>loadSelectedStudentMaterial())}}
+async function loadSelectedStudentMaterial(){const epoch=++studentMaterialDetailEpoch,identity=qaIdentity(),id=studentMaterialSelected;releaseMaterialPreview();if(!id){showStudentMaterial(null);return}setLearningContentState($('#studentMaterialPreview'),'loading','수업 자료를 불러오고 있어요.');try{const d=await learningApi('materials?id='+encodeURIComponent(id),undefined,{headers:{'X-Studio-Attachments':'deferred'}});if(epoch!==studentMaterialDetailEpoch||identity!==qaIdentity()||id!==studentMaterialSelected||currentStudioView!=='studentMaterialsPage')return;studentMaterialData.annotations=d.annotations||[];studentMaterialData.student_notes=d.student_notes||[];const requested=studentMaterialOpenRequested;studentMaterialOpenRequested=false;const targetPage=studentMaterialSourcePage;studentMaterialSourcePage=null;showStudentMaterial(d.item,{targetPage});if(requested&&isReaderAttachment(d.item?.attachment)&&(!String(d.item.text||'').trim()&&!d.item.rich?.includes('<img ')||Number.isInteger(targetPage)))void openLessonAttachment(d.item.attachment,null,{targetPage,materialId:d.item.id})}catch(e){if(epoch===studentMaterialDetailEpoch&&identity===qaIdentity()&&id===studentMaterialSelected&&currentStudioView==='studentMaterialsPage')setLearningContentState($('#studentMaterialPreview'),'error','자료를 열지 못했어요.',e.message,()=>loadSelectedStudentMaterial())}}
 function mountMaterialPractice(r,title,content,part){
  const text=(content.innerText||content.textContent).trim();
  if(!text)return;
@@ -94,24 +94,36 @@ async function openLearningFile(file,trigger,options={}){
  if(dialog?.open)dialog.close();
  await window.teacherReader.importFile(file,null,options);
 }
-// Note lists carry only a file's name. Its contents load once, on first use.
+// Lesson pages carry only a file's name and reference. Its contents load once, on first use.
+function attachmentReference(a){
+ const field=['note_id','material_id','library_id'].find(name=>a?.[name]);
+ return field?{[field]:a[field]}:null;
+}
 async function attachmentBytes(a){
- if(!a.data&&a.note_id)a.data=(await api('studio/note-attachment?id='+encodeURIComponent(a.note_id))).attachment.data;
+ const reference=!a.data&&attachmentReference(a);
+ if(reference)a.data=(await api(a.note_id?'studio/note-attachment?id='+encodeURIComponent(a.note_id):'studio/attachment?'+new URLSearchParams(reference))).attachment.data;
  return Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));
 }
 async function openLessonAttachment(attachment,trigger,options={}){
- if(!isReaderAttachment(attachment)||!attachment.data&&!attachment.note_id)return;
+ if(!isReaderAttachment(attachment)||!attachment.data&&!attachmentReference(attachment))return;
  try{
   const identity=qaIdentity(),sourceView=currentStudioView;
-  const bytes=await attachmentBytes(attachment);
   // Only use old visual PDF coordinates when the Reader has not saved its own position.
   if(options.materialId&&identity.startsWith('student:')&&!local&&/\.pdf$/i.test(attachment.name)&&!Number.isInteger(options.targetPage)){
-   const prior=await api('learning/position?'+new URLSearchParams({kind:'material',id:options.materialId})).then(r=>r.position).catch(()=>null);
-   const match=/^pdf-view:(\d+)$/.exec(prior?.part||'');
-   if(match&&prior.fingerprint===StudioReadingPosition.fingerprint(attachment.data))options={...options,legacyPage:Number(match[1])};
+   // Look it up while the document opens; the Reader asks for it only when needed.
+   const legacyPage=api('learning/position?'+new URLSearchParams({kind:'material',id:options.materialId})).then(async ({position})=>{
+    const match=/^pdf-view:(\d+)$/.exec(position?.part||'');
+    if(!match)return null;
+    if(!attachment.data)await attachmentBytes(attachment);
+    return position.fingerprint===StudioReadingPosition.fingerprint(attachment.data)?Number(match[1]):null;
+   }).catch(()=>null);
+   options={...options,legacyPage};
   }
+  // The server already has a referenced file, so the browser neither downloads nor re-uploads it.
+  const reference=!attachment.data&&attachmentReference(attachment);
+  const file=reference?{name:attachment.name,reference}:new File([await attachmentBytes(attachment)],attachment.name);
   if(identity!==qaIdentity()||sourceView!==currentStudioView||(trigger&&!trigger.isConnected)||(options.materialId&&sourceView==='studentMaterialsPage'&&studentMaterialSelected!==options.materialId))return;
-  await openLearningFile(new File([bytes],attachment.name),trigger,options);
+  await openLearningFile(file,trigger,options);
  }catch(err){centerNotice(err.message)}
 }
 function sameLessonDocumentTitle(title,filename){

@@ -22,8 +22,7 @@ from studio_reader_library import (
 from studio_reader_reading_area import change_reading_area
 from studio_reader_edit import save_study_copy
 from studio_documents import pdf_document_outline
-from studio_pdf_layout import pdf_page_layout
-from studio_docx import preview_blocks
+from studio_reader_layouts import layouts, opening_layout
 
 
 def organize_library_item(c, key, x):
@@ -132,6 +131,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
         owner=reader_library_owner()
         if not owner: return error('Sign in first.',403)
         try:
+            opened=None
             with db() as c:
                 c.execute('BEGIN IMMEDIATE')
                 stamp=time.time(); reader_library_prune(c,stamp)
@@ -150,9 +150,13 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
                         response=jsonify(ok=True)
                     else:
                         if not isinstance(ident,str) or len(ident)!=32: return error('Document not found.',404)
-                        response=jsonify(**apply_library_action(c,owner,ident,x,stamp))
+                        result=apply_library_action(c,owner,ident,x,stamp)
+                        if x.get('action')=='open' and 'layout_page' in x: opened=result
+                        else: response=jsonify(**result)
                 c.commit()
-                return private_response(response)
+            # Draw after the write transaction, so it never holds up other saves.
+            if opened is not None: response=jsonify(**opened,layout=opening_layout(db,owner,opened,x['layout_page'],stamp))
+            return private_response(response)
         except LookupError as exc: return error(str(exc),404)
         except (ValueError,TypeError) as exc: return error(str(exc),400)
 
@@ -206,17 +210,7 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
         owner=reader_library_owner()
         if not owner: return error('Sign in first.',403)
         try:
-            with db() as c:
-                row=c.execute('SELECT raw,filename,pages FROM reader_library WHERE owner=? AND id=? AND (expires IS NULL OR expires>?)',(owner,ident,time.time())).fetchone()
-                if not row: return error('Document not found.',404)
-            if row['filename'].lower().endswith('.docx'):
-                layout=dict(blocks=preview_blocks(row['raw']))
-            elif row['filename'].lower().endswith('.pdf'):
-                page=int(request.args.get('page','1'))
-                source=next((p for p in json.loads(row['pages']) if p['page']==page),None)
-                if not source: return error('Page not found.',404)
-                layout=pdf_page_layout(row['raw'],page,ocr=source.get('source') not in ('scan','embedded'))
-            else: return error('Original layout not available.',404)
-            return private_json(**layout)
-        except (ValueError,TypeError,LookupError): return error('Invalid document page.',400)
+            return private_json(**layouts.layout(db,owner,ident,int(request.args.get('page','1')),time.time()))
+        except LookupError as exc: return error(str(exc),404)
+        except (ValueError,TypeError): return error('Invalid document page.',400)
         except RuntimeError: return error('Document viewer busy. Retry shortly.',503)

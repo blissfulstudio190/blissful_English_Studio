@@ -1,6 +1,8 @@
 """Reserve speech usage and obtain timed audio under the configured Azure region and quotas."""
 import os
 import re
+import threading
+import time
 from datetime import date
 
 import studio_mock_limits as mock_guests
@@ -9,8 +11,9 @@ import studio_settings as settings
 import studio_paid_services as paid
 from studio_ai_budget import learning_intro_active
 from studio_learning_rules import tts_word_positions
+from studio_request_timing import ai_call
 from studio_reader_usage import daily_speech_usage, ensure_speech_usage, monthly_speech_usage
-from studio_speech_config import TTS_VOICES, plain_speech, speech_wave_duration, tts_ssml
+from studio_speech_config import TTS_VOICES, plain_speech, tts_ssml
 from studio_web import app
 
 
@@ -86,39 +89,90 @@ def tts_reserve(owner, chars):
         c.commit()
 
 
+MP3_BYTES_PER_SECOND=48000//8
+
+
+class VoiceMaker:
+    """One Azure connection for one voice, used by one request at a time."""
+    def __init__(self, sdk, voice):
+        self.sdk, self.voice, self.events, self.used = sdk, voice, [], 0
+        config=sdk.SpeechConfig(subscription=SPEECH_KEY,region=SPEECH_REGION)
+        config.set_speech_synthesis_output_format(sdk.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3)
+        config.speech_synthesis_voice_name=TTS_VOICES[voice]
+        config.set_property(sdk.PropertyId.SpeechServiceResponse_RequestWordBoundary,'true')
+        config.set_property(sdk.PropertyId.SpeechServiceResponse_SynthesisEventsSyncToAudio,'false')
+        self.synth=sdk.SpeechSynthesizer(speech_config=config,audio_config=None)
+        self.synth.synthesis_word_boundary.connect(self.boundary)
+
+    def boundary(self, evt):
+        if evt.boundary_type==self.sdk.SpeechSynthesisBoundaryType.Word:
+            self.events.append((evt.audio_offset/10000000.0,int(evt.text_offset),str(evt.text)))
+
+    def speak(self, text, options, plain):
+        """The finished MP3 and its word events, or None after logging why it failed."""
+        self.events=[]
+        with ai_call('speech'):
+            result=(self.synth.speak_text_async(text) if plain else self.synth.speak_ssml_async(tts_ssml(text,options))).get()
+        if result.reason==self.sdk.ResultReason.SynthesizingAudioCompleted:
+            return bytes(result.audio_data), self.events
+        # Log SDK enum codes only; cancellation details can contain sensitive material.
+        details=getattr(result,'cancellation_details',None)
+        code=getattr(getattr(details,'error_code',None),'name','unknown')
+        safe_codes={'NoError','AuthenticationFailure','BadRequest','TooManyRequests','Forbidden','ConnectionFailure','ServiceTimeout','ServiceError','ServiceUnavailable','RuntimeError'}
+        app.logger.warning('Azure TTS synthesis failed: code=%s',code if code in safe_codes else 'unknown')
+        return None
+
+    def close(self):
+        self.synth.synthesis_word_boundary.disconnect_all()
+
+
+class VoiceMakers:
+    """Keep recently used connections open. Connecting again for every clip delays its start."""
+    def __init__(self, keep=4, idle=240):
+        self.keep, self.idle, self.rows, self.guard = keep, idle, [], threading.Lock()
+
+    def take(self, voice):
+        with self.guard:
+            old=[row for row in self.rows if time.monotonic()-row.used>=self.idle]
+            self.rows=[row for row in self.rows if row not in old]
+            found=next((row for row in reversed(self.rows) if row.voice==voice),None)
+            if found: self.rows.remove(found)
+        for row in old: row.close()
+        return found
+
+    def give(self, maker):
+        maker.used=time.monotonic()
+        with self.guard:
+            self.rows.append(maker)
+            extra=self.rows.pop(0) if len(self.rows)>self.keep else None
+        if extra: extra.close()
+
+
+voice_makers=VoiceMakers()
+
+
 def tts_audio_timed(text,options):
+    """Azure's own MP3, so the small server neither receives nor converts a large WAV."""
     if not SPEECH_READY: raise ValueError('Azure Speech is not configured.')
     try:
         import azure.cognitiveservices.speech as speechsdk
     except (ImportError,OSError) as exc:
         raise RuntimeError('Azure 단어 동기화 SDK가 설치되지 않았습니다. 서버 설정을 확인해 주세요.') from exc
-    config=speechsdk.SpeechConfig(subscription=SPEECH_KEY,region=SPEECH_REGION)
-    config.set_speech_synthesis_output_format(speechsdk.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm)
-    config.speech_synthesis_voice_name=TTS_VOICES[options[0]]
-    config.set_property(speechsdk.PropertyId.SpeechServiceResponse_RequestWordBoundary,'true')
-    config.set_property(speechsdk.PropertyId.SpeechServiceResponse_SynthesisEventsSyncToAudio,'false')
-    synth=speechsdk.SpeechSynthesizer(speech_config=config,audio_config=None)
-    events=[]
-    def boundary(evt):
-        if evt.boundary_type==speechsdk.SpeechSynthesisBoundaryType.Word:
-            events.append((evt.audio_offset/10000000.0,int(evt.text_offset),str(evt.text)))
-    synth.synthesis_word_boundary.connect(boundary)
-    try:
-        # Plain text ensures unambiguous offsets for typical English material.
-        plain=plain_speech(text,options)
-        if plain:
-            result=synth.speak_text_async(text).get()
-        else:
-            result=synth.speak_ssml_async(tts_ssml(text,options)).get()
-        if result.reason!=speechsdk.ResultReason.SynthesizingAudioCompleted:
-            # Log SDK enum codes only; cancellation details can contain sensitive material.
-            details=getattr(result,'cancellation_details',None)
-            code=getattr(getattr(details,'error_code',None),'name','unknown')
-            safe_codes={'NoError','AuthenticationFailure','BadRequest','TooManyRequests','Forbidden','ConnectionFailure','ServiceTimeout','ServiceError','ServiceUnavailable','RuntimeError'}
-            app.logger.warning('Azure TTS synthesis failed: code=%s',code if code in safe_codes else 'unknown')
-            raise RuntimeError('Azure 음성 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.')
-        raw=bytes(result.audio_data)
-    finally:
-        synth.synthesis_word_boundary.disconnect_all()
-    duration=speech_wave_duration(raw)
-    return raw,[w for w in tts_word_positions(text,events,plain) if w['time']<=duration]
+    # Plain text ensures unambiguous offsets for typical English material.
+    plain=plain_speech(text,options)
+    kept=voice_makers.take(options[0])
+    # A kept connection may have been closed by Azure, so its failure gets one fresh try.
+    for maker in ([kept] if kept else [])+[None]:
+        maker=maker or VoiceMaker(speechsdk,options[0])
+        made=None
+        try:
+            made=maker.speak(text,options,plain)
+        finally:
+            if made: voice_makers.give(maker)
+            else: maker.close()
+        if made: break
+    else:
+        raise RuntimeError('Azure 음성 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.')
+    raw,events=made
+    duration=len(raw)/MP3_BYTES_PER_SECOND
+    return raw,[w for w in tts_word_positions(text,events,plain) if w['time']<=duration],'audio/mpeg'

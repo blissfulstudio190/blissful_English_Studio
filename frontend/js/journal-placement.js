@@ -78,6 +78,16 @@ const journalStickerArt={
 const journalStickerLabels=new Map(Object.values(journalStickerPacks).flat());
 // A sticker pulled past 120px is marked as big. Others stay small on a wide page.
 const journalStickerMin=44,journalStickerSmall=120,journalStickerMax=320;
+// A new sticker starts large beside the writing, which wraps around it. An empty
+// data-journal-wrap is that starting size; a number is a per-mille width the writer chose.
+const journalStickerStart=ed=>Math.max(88,Math.min(journalStickerSmall,journalPaperWidth(ed)*.26));
+const journalWraps=mark=>mark.hasAttribute('data-journal-wrap')&&!mark.dataset.journalPlacement;
+function journalWrap(mark,value){
+ const size=/^\d{2,3}$/.test(value||'')&&value>=50&&value<=900?String(Number(value)):'';
+ mark.dataset.journalWrap=size;
+ if(size)mark.style.setProperty('--journal-wrap','clamp('+journalStickerMin+'px, '+size/10+'cqw, '+journalStickerMax+'px)');
+ else mark.style.removeProperty('--journal-wrap');
+}
 const journalTapeRatio=25000,journalTapeHeight=28;
 const journalIsTape=mark=>/^tape-/.test(mark.dataset.journalSticker||'');
 // The most text each memo holds without running over its edge.
@@ -100,6 +110,7 @@ function journalSticker(id,placement,source){
  mark.setAttribute('aria-label',journalStickerLabels.get(id));
  for(const marker of ['data-journal-big','data-journal-set'])if(source?.hasAttribute(marker))mark.setAttribute(marker,'');
  journalPlacement(mark,placement);
+ if(source&&journalWraps(source))journalWrap(mark,source.dataset.journalWrap);
  if(source?.hasAttribute('data-journal-note'))journalMemoText(mark,source.dataset.journalNote);
  return mark;
 }
@@ -111,8 +122,12 @@ function journalPaperWidth(ed){
 function journalRelativeSize(pixels,ed){
  return Math.max(50,Math.min(900,Math.round(1000*pixels/journalPaperWidth(ed))));
 }
-// Inline stickers are one character tall, like an emoji, so only floating ones resize.
+// Inline stickers are one character tall, like an emoji, so only wrapped and floating ones resize.
 function resizeJournalSticker(mark,ed,pixels){
+ if(journalWraps(mark)){
+  journalWrap(mark,String(journalRelativeSize(Math.max(journalStickerMin,Math.min(journalStickerMax,pixels)),ed)));
+  return;
+ }
  const g=journalGeometry(mark.dataset.journalPlacement);
  if(!g)return;
  if(journalIsTape(mark)&&g.ratio!==1000){
@@ -144,7 +159,7 @@ function positionStickerHandle(mark,ed,handle){
   return;
  }
  const radius=mark.offsetWidth/Math.SQRT2;
- const clearance=placement?22:12;
+ const clearance=22;
  let best=-Infinity;
  for(const turn of [0,90,270,180]){
   const rad=(angle+45+turn)*Math.PI/180;
@@ -197,7 +212,7 @@ function journalDecorationGeometry(mark,ed){
  const photo=mark.hasAttribute('data-journal-photo');
  const ratio=photo?Math.round(1000*(mark.naturalWidth||1)/(mark.naturalHeight||1)):1000;
  // A sticker lifted out of the text starts at a size that is easy to see and hold.
- const size=photo?400:journalRelativeSize(Math.max(mark.offsetWidth,journalStickerMin),ed);
+ const size=photo?400:journalRelativeSize(existing||journalWraps(mark)?mark.offsetWidth:Math.max(mark.offsetWidth,journalStickerStart(ed)),ed);
  return {size,angle:existing?.angle||0,ratio:Math.max(200,Math.min(5000,ratio)),layer:existing?.layer||1};
 }
 function journalDecorationCenter(mark,ed){
@@ -240,7 +255,7 @@ function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=
   if(!wait)e.preventDefault();
   const rect=mark.getBoundingClientRect();
   drag={id:e.pointerId,mark,x:e.clientX,y:e.clientY,dx:rect.left+rect.width/2-e.clientX,
-   dy:rect.top+rect.height/2-e.clientY,original:mark.dataset.journalPlacement,g:journalDecorationGeometry(mark,ed),
+   dy:rect.top+rect.height/2-e.clientY,original:mark.dataset.journalPlacement,wrap:mark.dataset.journalWrap,g:journalDecorationGeometry(mark,ed),
    startWidth:mark.offsetWidth,corner,ready:!wait};
   if(wait)drag.timer=setTimeout(lift,journalLongPress);
   mark.setPointerCapture(e.pointerId);
@@ -267,13 +282,13 @@ function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=
  ed.addEventListener('contextmenu',e=>{if(drag&&e.target.closest(journalDecorSelector))e.preventDefault()});
  function finish(e){
   if(drag?.id!==e.pointerId)return;
-  const {mark,moved,original}=drag;clearTimeout(drag.timer);mark.removeAttribute('data-journal-dragging');drag=null;
+  const {mark,moved,original,wrap}=drag;clearTimeout(drag.timer);mark.removeAttribute('data-journal-dragging');drag=null;
   if(e.type==='pointerup'&&enabled()){
    select(mark);
-   if(moved&&mark.dataset.journalPlacement!==original)change();
+   if(moved&&(mark.dataset.journalPlacement!==original||mark.dataset.journalWrap!==wrap))change();
   }else if(moved){
    if(original)journalPlacement(mark,original);
-   else clearJournalPlacement(mark);
+   else{clearJournalPlacement(mark);if(wrap!==undefined)journalWrap(mark,wrap)}
   }
  }
  for(const event of ['pointerup','pointercancel','lostpointercapture'])ed.addEventListener(event,finish);

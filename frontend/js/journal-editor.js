@@ -162,9 +162,15 @@ const StudioJournalEditor=(function(){
    range.insertNode(element);range.setStartAfter(element);range.collapse(true);
    const sel=getSelection();sel.removeAllRanges();sel.addRange(range);
    arrange?.(element,element.closest('.diary-rich-editor'));
+   // A decoration beside the text leaves no line of its own. Keep one, or a page with
+   // nothing else on it would not take any typing.
+   const ed=element.closest('.diary-rich-editor');
+   if(getComputedStyle(element).float!=='none'||element.dataset.journalPlacement){
+    if(!ed.textContent.trim()&&!ed.querySelector('br'))element.after(node('br'));
+   }
    saveSelection();sync();return true;
   }
-  // A tape starts right below the line. A memo starts beside the writing, which flows
+  // A tape starts right below the line. Everything else starts beside the writing, which flows
   // around it at every width. Dragging either one places it freely.
   function arrangeSticker(mark,ed){
    const tape=journalIsTape(mark),memo=Object.hasOwn(journalMemos,mark.dataset.journalSticker);
@@ -173,7 +179,7 @@ const StudioJournalEditor=(function(){
     const day=row?.day||(typeof seoulDayKey==='function'?seoulDayKey():'');
     journalMemoText(mark,mark.dataset.journalSticker==='date'?day.replaceAll('-','. '):'');return;
    }
-   if(!tape)return;
+   if(!tape){journalWrap(mark);return}
    const paper=journalPaperWidth(ed),y=journalDecorationCenter(mark,ed)[1],layer=1+Math.min(32,ed.querySelectorAll('[data-journal-placement]').length);
    const length=Math.min(260,paper*.6);
    placeJournalDecoration(mark,ed,ed.clientWidth/2,y+30,
@@ -258,14 +264,14 @@ const StudioJournalEditor=(function(){
    });
   };
   const layout=node('div','','journal-media-group');
-  const inline=menuAction(layout,'본문 배치',mark=>clearJournalPlacement(mark));
+  const inline=menuAction(layout,'본문 배치',mark=>{clearJournalPlacement(mark);mark.removeAttribute('data-journal-wrap');mark.style.removeProperty('--journal-wrap')});
   const float=menuAction(layout,'자유 배치',(mark,ed)=>placeAtCenter(mark,ed,journalDecorationGeometry(mark,ed)));
   // Keep × and ⋯ on corners that the resize handle does not use.
   function refreshMediaControls(){
    const item=selectedMedia,ed=item?.closest('.diary-rich-editor');
    if(!ed||!item.offsetWidth)return;
-   // Text stickers follow the letter size. Only a floating one has a resize corner.
-   const sticker=!!item.dataset.journalSticker,resizable=!sticker||!!item.dataset.journalPlacement;
+   // Text stickers follow the letter size. A wrapped or floating one has a resize corner.
+   const sticker=!!item.dataset.journalSticker,resizable=!sticker||!!item.dataset.journalPlacement||journalWraps(item);
    if(sticker&&resizable){
     if(handle.parentNode!==item)item.append(handle);
     positionStickerHandle(item,ed,handle);
@@ -313,7 +319,7 @@ const StudioJournalEditor=(function(){
    if(!item){document.removeEventListener('pointerdown',pressOutside,true);return}
    if(started)document.addEventListener('pointerdown',pressOutside,true);
    const sticker=!!item.dataset.journalSticker,ed=item.closest('.diary-rich-editor');
-   inline.hidden=!item.dataset.journalPlacement;float.hidden=!inline.hidden;
+   inline.hidden=!item.dataset.journalPlacement&&!journalWraps(item);float.hidden=!!item.dataset.journalPlacement;
    positions.hidden=frames.hidden=photoHandle.hidden=sticker;duplicate.hidden=!sticker;
    memoField.hidden=!(item.dataset.journalPlacement||item.hasAttribute('data-journal-note'))||!Object.hasOwn(journalMemos,item.dataset.journalSticker);
    if(!memoField.hidden){
@@ -381,7 +387,7 @@ const StudioJournalEditor=(function(){
    ed.addEventListener('keydown',e=>{
     if(!selectedMedia||e.target!==selectedMedia)return;
     if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();removeInline.click()}
-    else if(/^[+=-]$/.test(e.key)&&selectedMedia.dataset.journalSticker&&selectedMedia.dataset.journalPlacement&&!e.ctrlKey&&!e.metaKey){e.preventDefault();editMedia((mark,box)=>resizeJournalSticker(mark,box,mark.offsetWidth+(e.key==='-'?-12:12)))()}
+    else if(/^[+=-]$/.test(e.key)&&selectedMedia.dataset.journalSticker&&(selectedMedia.dataset.journalPlacement||journalWraps(selectedMedia))&&!e.ctrlKey&&!e.metaKey){e.preventDefault();editMedia((mark,box)=>resizeJournalSticker(mark,box,mark.offsetWidth+(e.key==='-'?-12:12)))()}
     else if(e.key==='Escape'){e.stopPropagation();selectedMedia.blur();selectMedia(null)}
    });
   }
@@ -440,7 +446,7 @@ const StudioJournalEditor=(function(){
     gallery.hidden=false;paint();if(images.length!==files.length)message.textContent='첨부 가능한 사진만 표시합니다 (최대 8장 미리보기).';
    }catch{if(active()&&token===generation)message.textContent='사진을 읽지 못했어요.'}
   };
-  const formatting=node('details','','journal-format');
+  const formatting=node('details','','journal-format');formatting.open=true;
   formatting.append(node('summary','Aa  글자 서식'),bar);
   const heading=node('div','','diary-writing-heading');
   heading.append(formatting);

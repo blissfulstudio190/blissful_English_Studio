@@ -5,6 +5,7 @@ from flask import jsonify, request
 
 import studio_notice_visibility as notice_visibility
 import studio_request_context as context
+from studio_attachment_sources import deferred_attachment, deferred_request
 from studio_items import StudioActionError, studio_attachment, studio_read, studio_save, studio_text
 from studio_lesson_note_store import saved_note
 from studio_markup import clean_rich
@@ -70,6 +71,8 @@ def learning_material_detail(c, owner, ident, teacher):
         document = load_material_pdf(c, owner, ident, 1)
         item['legacy_pdf_annotations'] = any(
             entry.get('marks') or entry.get('notes') for entry in material_annotation_records(c, document))
+    if deferred_request():
+        item['attachment'] = deferred_attachment(item.get('attachment'), 'material_id', ident)
     notes=studio_read(c, 'vocab', owner, payload_match=('$.material_id', ident))
     annotations=[] if teacher else studio_read(c, 'lesson_annotation', owner, payload_match=('$.note_id', ident))
     return jsonify(item=item,student_notes=notes,annotations=annotations)

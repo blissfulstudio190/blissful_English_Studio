@@ -4027,7 +4027,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-lesson:not([hidden]) .journal-practice-source{margin:8px 0 0!important}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-lesson .journal-practice-source .diary-rich-editor{min-height:0;height:auto;padding:12px!important;line-height:1.7!important}
  main.wrap #studentJournalPage .journal-lesson .journal-practice-source .diary-writing-heading{gap:4px!important;margin:0!important;padding:0!important}
- #studentJournalPage .journal-lesson .journal-practice-source .journal-format>summary{min-height:var(--studio-ui-control)}
+ /* Writing tools never take room from practice. They return as the writer left them. */
+ #studentJournalPage .journal-lesson .journal-practice-source .journal-format.journal-format{display:none!important}
  #studentJournalPage .journal-lesson .reader-control-dock:not(.study-mini-dock){position:sticky;top:var(--journal-sticky-top,64px);z-index:12;background:var(--studio-surface,#fff);margin:0!important;gap:4px!important;overflow:visible}
  #studentJournalPage .journal-lesson .reader-control-dock :is(.learning-actions,.diary-seek){min-width:0}
  #studentJournalPage .journal-lesson .journal-practice-results{margin:4px 0!important;padding:0 4px;border:1px solid var(--studio-surface-border);border-radius:var(--studio-control-radius);min-width:0;max-width:100%}
@@ -4036,7 +4037,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-lesson .diary-saved-recordings{margin:4px 0!important}
  #studentJournalPage .journal-lesson .diary-speech-compact>h3{display:none}
  #studentJournalPage.writing-focus:not(.practice-focus) .journal-practice-workspace>.journal-lesson{display:none}
- #studentJournalPage .journal-lesson .journal-practice-source .diary-writing-heading:not(:has(.journal-format[open])){display:none!important}
  /* The practice toolbar wraps instead of producing a horizontal scrollbar. */
  main.wrap #studentJournalPage :is(.journal-lesson,.diary-writing-heading)>.journal-switch{
   overflow:visible!important;flex-wrap:wrap;min-width:0;max-width:100%;box-sizing:border-box
@@ -4269,7 +4269,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-photo-preview>button{position:absolute;inset:8px 8px auto auto;min-height:var(--studio-ui-control)}
  #studentJournalPage .journal-photo-gallery[hidden],#studentJournalPage .journal-photo[hidden],#studentJournalPage .journal-learning-points[hidden]{display:none!important}
  #studentJournalPage .journal-lesson .journal-practice-source>.diary-writing-heading:has(.journal-switch:not([hidden])){display:flex!important}
- #studentJournalPage .journal-lesson .journal-practice-source>.diary-writing-heading:not(:has(.journal-switch:not([hidden]))):not(:has(.journal-format[open])){display:none!important}
+ #studentJournalPage .journal-lesson .journal-practice-source>.diary-writing-heading:not(:has(.journal-switch:not([hidden]))){display:none!important}
  main.wrap #studentJournalPage.writing-focus:not(.practice-focus)>.journal-editor-meta{display:flex!important}
  #studentJournalPage.practice-focus .diary-writing-heading{min-width:0}
  /* English typos while writing topics and notes (typo-marks.js). One line, not the browser's and ours. */

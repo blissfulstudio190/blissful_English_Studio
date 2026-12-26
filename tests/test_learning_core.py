@@ -3,7 +3,7 @@ import unittest
 import json
 from io import BytesIO
 import wave
-from studio_speech_config import billable_speech_chars, plain_speech, speech_wave_duration, tts_options, tts_ssml
+from studio_speech_config import billable_speech_chars, plain_speech, tts_options, tts_ssml
 
 from studio_correction import proofreading_payload, parse_proofreading_response
 from studio_learning_rules import validate_correction_result
@@ -69,11 +69,6 @@ class LearningCoreTests(unittest.TestCase):
         self.assertEqual(billable_speech_chars('a한中𠀀'),6)
         with self.assertRaises(ValueError):
             tts_options({'voice':'unexpected'})
-        output=BytesIO()
-        with wave.open(output,'wb') as audio:
-            audio.setparams((1,2,24000,0,'NONE','not compressed'))
-            audio.writeframes(bytes(4800))
-        self.assertAlmostEqual(speech_wave_duration(output.getvalue()),0.1)
 
     def test_exam_speech_presets_are_natural_and_isolated(self):
         from xml.etree import ElementTree

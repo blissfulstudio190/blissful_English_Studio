@@ -1,4 +1,6 @@
 """Run against a disposable SQLite database only: python -m unittest discover -s tests -p test_launch_readiness.py."""
+import base64
+import json
 import os
 import tempfile
 import time
@@ -1019,14 +1021,12 @@ class LaunchReadiness(unittest.TestCase):
         first, other = self.member(), self.member('student_b')
         with tempfile.TemporaryDirectory() as tmp, patch.multiple('studio_speech_service', SPEECH_READY=True, tts_public_allowed=lambda: True), \
                 patch.multiple('studio_request_context', throttled=lambda kind: False), \
-                patch.multiple('studio_tts_routes', compress_speech=lambda raw:(raw, 'audio/wav')), patch('studio_speech_service.tts_audio_timed', return_value=(b'synthetic audio', [])) as generate, \
+                patch('studio_speech_service.tts_audio_timed', return_value=(b'synthetic audio', [], 'audio/mpeg')) as generate, \
                 patch('studio_tts_routes.SpeechCache', side_effect=lambda db, secret: cache):
             from studio_speech_cache import SpeechCache
             cache = SpeechCache(Path(tmp)/'synthetic.db', 'local-only')
             with patch('studio_speech_service.tts_reserve') as reserve, patch.object(cache, 'prune', wraps=cache.prune) as prune:
                 self.assertEqual(self.post(first, path, dict(data, consent=False)).status_code, 403)
-                with cache.lock():
-                    self.assertEqual(self.post(first, path, data).status_code, 429)
                 generate.assert_not_called()
                 reserve.assert_not_called()
                 responses = [self.post(client, path, data) for client in (first, first, other)]
@@ -1037,6 +1037,40 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(prune.call_count, 2)  # cache hits never scan the entire directory
                 self.assertEqual([c.args for c in reserve.call_args_list],
                                  [('student_a', len(text)), ('student_b', len(text))])
+
+    def test_two_students_can_have_a_voice_made_at_the_same_time(self):
+        import threading
+        from studio_speech_cache import SpeechCache
+        together, answers = threading.Barrier(2, timeout=10), {}
+
+        def generate(text, options):
+            if text.startswith('Together'):
+                together.wait()  # Passes only while both requests are generating.
+            return b'synthetic audio', [], 'audio/mpeg'
+
+        def ask(name, client, text):
+            answers[name] = self.post(client, '/api/studio/tts', dict(consent=True, text=text, word_timing=True))
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple('studio_speech_service', SPEECH_READY=True, tts_public_allowed=lambda: True), \
+                patch('studio_request_context.throttled', return_value=False), patch('studio_speech_service.tts_reserve') as reserve, \
+                patch('studio_speech_service.tts_audio_timed', side_effect=generate) as made:
+            cache = SpeechCache(Path(tmp)/'synthetic.db', 'local-only')
+            with patch('studio_tts_routes.SpeechCache', return_value=cache):
+                rows = [('a', self.member(), 'Together one.'), ('b', self.member('student_b'), 'Together two.')]
+                threads = [threading.Thread(target=ask, args=row) for row in rows]
+                for thread in threads: thread.start()
+                for thread in threads: thread.join(20)
+                self.assertEqual({name: r.status_code for name, r in answers.items()}, dict(a=200, b=200))
+                # The same clip asked for twice is made and charged once.
+                made.reset_mock(); reserve.reset_mock(); answers.clear()
+                same = [threading.Thread(target=ask, args=(name, self.member(), 'Once only.')) for name in 'cd']
+                for thread in same: thread.start()
+                for thread in same: thread.join(20)
+                self.assertEqual({r.status_code for r in answers.values()}, {200})
+                self.assertEqual((made.call_count, reserve.call_count), (1, 1))
+                # Cleaning the cache delays keeping a clip, never hearing it.
+                with cache.lock():
+                    ask('held', self.member(), 'During cleaning.')
+                self.assertEqual(answers['held'].status_code, 200)
 
     def test_pronunciation_overlapping_claim_consent_quota_and_provider_failure(self):
         import base64
@@ -4061,7 +4095,8 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn('수업당 정원은 최대 8명입니다.',page)
                 self.assertIn('독서모임은 최대 4명입니다.',page)
                 for policy in (page,client.get('/policy/refund').get_data(as_text=True)):
-                    self.assertIn('결제 완료 후 7일이 지나면 수업 전이라도 자동으로 시작됩니다.',policy)
+                    self.assertIn('첫 수업이 늦어지면, 유효기간은 결제 7일 뒤부터 시작돼요.',policy)
+                    self.assertNotIn('수업 전이라도',policy)
                 self.assertIn('대면 또는 온라인으로 영어 수업을 제공합니다.',page)
                 self.assertNotIn('성인',page)
                 self.assertNotIn('1:1',page)
@@ -6600,6 +6635,107 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with s.db() as c:
                 c.execute('DELETE FROM studio_items WHERE id IN (?,?)', (note, note+'-private'))
+
+    def test_saved_lesson_files_open_in_the_reader_without_a_second_upload(self):
+        s = self.studio
+        text = 'Synthetic lesson text.'
+        attachment = {'name': 'handout.txt', 'data': base64.b64encode(text.encode()).decode()}
+        refs = {'material_id': 'ref-material', 'note_id': 'ref-note', 'library_id': 'ref-template'}
+        with s.db() as c:
+            s.studio_save(c, 'lesson_material', 'student_a', {'title': 'M', 'attachment': attachment}, 'ref-material')
+            s.studio_save(c, 'note', 'student_a', {'title': 'N', 'text': 'x', 'attachment': attachment}, 'ref-note')
+            s.studio_save(c, 'teacher_material_template', 'teacher_material_library', {'title': 'T', 'attachment': attachment}, 'ref-template')
+        try:
+            member, other, teacher, guest = self.member(), self.member('student_b'), self.teacher(), s.app.test_client()
+            throttled = patch('studio_request_context.throttled', return_value=False)
+            throttled.start(); self.addCleanup(throttled.stop)
+            deferred = {'X-Studio-Attachments': 'deferred'}
+            detail = '/api/studio/materials?id=ref-material'
+            # Older pages keep the full response; current ones get a name and a reference.
+            self.assertEqual(member.get(detail).json['item']['attachment'], attachment)
+            self.assertEqual(member.get(detail, headers=deferred).json['item']['attachment'],
+                             {'name': 'handout.txt', 'material_id': 'ref-material'})
+            self.assertEqual(teacher.get('/api/admin/material-library?id=ref-template', headers=deferred).json['item']['attachment'],
+                             {'name': 'handout.txt', 'library_id': 'ref-template'})
+            for client, base, allowed in ((member, 'student', ('material_id', 'note_id')), (teacher, 'admin', tuple(refs)), (other, 'student', ())):
+                for field, ident in refs.items():
+                    with self.subTest(base=base, field=field, allowed=field in allowed):
+                        loaded = client.get('/api/studio/attachment', query_string={field: ident})
+                        opened = self.post(client, f'/api/{base}/reader/document', dict(source={field: ident}, save=True))
+                        if field in allowed:
+                            self.assertEqual(loaded.json, {'attachment': attachment})
+                            self.assertIn('no-store', loaded.headers['Cache-Control'])
+                            self.assertEqual(opened.status_code, 200, opened.json)
+                            self.assertEqual((opened.json['pages'][0]['text'], bool(opened.json['id'])), (text, True))
+                        else:
+                            self.assertEqual((loaded.status_code, opened.status_code), (404, 404))
+            self.assertEqual(guest.get('/api/studio/attachment?material_id=ref-material').status_code, 403)
+            self.assertEqual(self.post(guest, '/api/student/reader/document', dict(source={'material_id': 'ref-material'})).status_code, 403)
+            for source in (None, 'ref-material', {}, {'kind': 'note'}, {'material_id': 3}, dict(refs)):
+                self.assertEqual(self.post(member, '/api/student/reader/document', dict(source=source)).status_code, 400, source)
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM studio_items WHERE id IN (?,?,?)', tuple(refs.values()))
+                c.execute("DELETE FROM reader_library WHERE filename='handout.txt'")
+
+    def test_a_document_opens_with_its_first_page_but_never_waits_for_recognition(self):
+        import studio_reader_layouts as layouts
+        s = self.studio
+        rows = {'open-a': ('embedded', 1, 't'), 'open-ocr': ('ocr', 0, 't'), 'open-long': ('embedded', 1, 'x'*6001)}
+        with s.db() as c:
+            for ident, (source, position, text) in rows.items():
+                c.execute("""INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed,position_page)
+                    VALUES(?,'student_a','d','d.pdf',?,X'00',?,1,1,?)""",
+                    (ident.ljust(32, '0'), ident, json.dumps([dict(page=n, text=text, source=source) for n in (1, 2)]), position))
+        try:
+            member = self.member()
+            opened = lambda ident, **more: self.post(member, '/api/reader/library',
+                dict(action='open', id=ident.ljust(32, '0'), metadata_only=True, **more)).json
+            drawn = lambda raw, page, ocr: dict(image='', words=[], page=page, source='embedded')
+            with patch('studio_reader_layouts.pdf_page_layout', side_effect=drawn) as draw:
+                self.assertNotIn('layout', opened('open-a'))
+                self.assertEqual(opened('open-a', layout_page=0)['layout']['page'], 2)
+                self.assertEqual(opened('open-a', layout_page=1)['layout']['page'], 1)
+                self.assertEqual(draw.call_count, 2)
+                for ident, page in (('open-ocr', 0), ('open-long', 0), ('open-a', 9), ('open-a', 'x'), ('open-a', True)):
+                    result = opened(ident, layout_page=page)
+                    self.assertIsNone(result['layout'], (ident, page))
+                    self.assertEqual(len(result['pages']), 2)
+                self.assertEqual(draw.call_count, 2)
+            with patch('studio_reader_layouts.pdf_page_layout', side_effect=RuntimeError('busy')), patch.object(layouts.layouts, 'get', return_value=None):
+                self.assertIsNone(opened('open-a', layout_page=0)['layout'])
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM reader_library WHERE digest LIKE 'open-%'")
+
+    def test_drawn_pages_are_reused_only_after_an_access_check(self):
+        from studio_reader_layouts import ReaderLayoutCache
+        s, cache = self.studio, ReaderLayoutCache(limit=2500)
+        drawn = lambda raw, page, ocr: dict(image='x'*1000, words=[], page=page, source='embedded')
+        with s.db() as c:
+            for ident, owner in (('drawn-a', 'student_a'), ('drawn-b', 'student_b')):
+                c.execute("""INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed)
+                    VALUES(?,?,'d','d.pdf','same-file',X'00',?,1,1)""",
+                    (ident, owner, json.dumps([dict(page=n, text='t', source='embedded') for n in (1, 2, 3)])))
+        try:
+            with patch('studio_reader_layouts.pdf_page_layout', side_effect=drawn) as draw:
+                read = lambda owner, ident, page: cache.layout(s.db, owner, ident, page, 1)['page']
+                self.assertEqual([read('student_a', 'drawn-a', 1), read('student_a', 'drawn-a', 1), read('student_b', 'drawn-b', 1)], [1, 1, 1])
+                self.assertEqual(draw.call_count, 1)
+                with self.assertRaises(LookupError):
+                    read('student_b', 'drawn-a', 1)
+                read('student_a', 'drawn-a', 2); read('student_a', 'drawn-a', 3)  # Pushes page 1 out.
+                self.assertLessEqual(cache.size, 2500)
+                read('student_a', 'drawn-a', 1)
+                self.assertEqual(draw.call_count, 4)
+            with patch('studio_reader_layouts.pdf_page_layout', return_value=dict(image='', words=[], source='ocr_unavailable')) as busy:
+                empty = ReaderLayoutCache()
+                for _ in range(2):
+                    empty.layout(s.db, 'student_a', 'drawn-a', 1, 1)
+                self.assertEqual(busy.call_count, 2)
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM reader_library WHERE digest='same-file'")
 
     def test_badge_and_material_notices_never_parse_attachments(self):
         with self.studio.db() as c:

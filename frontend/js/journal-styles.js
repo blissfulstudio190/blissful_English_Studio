@@ -303,7 +303,8 @@ const studioJournalStyles=`
  /* Memo writing is drawn on the memo and stays out of the entry's text. */
  [data-journal-note]:not([data-journal-placement]):not(.journal-sticker-choice *){--journal-size:clamp(144px,38cqw,180px);float:right;width:var(--journal-size);height:calc(var(--journal-size)*var(--note-box,1));margin:2px 0 6px 10px}
  @container (max-width:310px){[data-journal-note]:not([data-journal-placement]):not(.journal-sticker-choice *){float:none;display:block;margin:4px auto}}
- .journal-reading-mode [data-journal-note]{display:none!important}
+ [data-journal-wrap]:not([data-journal-placement]){float:right;width:var(--journal-wrap,clamp(88px,26cqw,120px));height:auto;aspect-ratio:1;margin:2px 0 6px 10px}
+ .journal-reading-mode :is([data-journal-note],[data-journal-wrap]){display:none!important}
  [data-journal-sticker][data-journal-note]::before{background-size:100% auto}
  [data-journal-note]::after{
   content:attr(data-journal-note);position:absolute;left:calc(50% + var(--journal-size)*var(--note-x,0));top:calc(50% + var(--journal-size)*var(--note-y,0));transform:translate(-50%,-50%);
