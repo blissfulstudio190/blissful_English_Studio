@@ -4,6 +4,7 @@ import time
 
 from flask import request
 
+from studio_attachment_sources import deferred_attachment, deferred_request
 from studio_http import private_json
 import studio_request_context as context
 from studio_items import studio_attachment, studio_save, studio_text
@@ -181,7 +182,11 @@ def register_routes(app):
                     result = mutate(c, context.body())
                     c.commit()
                 elif request.args.get('id'):
-                    result = dict(item=item(c, request.args['id']))
+                    ident = request.args['id']
+                    result = dict(item=item(c, ident))
+                    if deferred_request():
+                        result['item']['attachment'] = deferred_attachment(
+                            result['item'].get('attachment'), 'library_id', ident)
                 else:
                     result = list_items(c, request.args)
                 return private_json(**result)

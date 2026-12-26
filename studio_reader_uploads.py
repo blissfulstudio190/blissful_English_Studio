@@ -19,6 +19,7 @@ from studio_documents import (
     teacher_reader_document,
 )
 from studio_items import StudioActionError
+from studio_attachment_sources import stored_attachment
 from studio_reader_library import check_reader_upload_folder, reader_document_title
 from studio_reader_usage import monthly_speech_usage, reader_document_count, reader_usage
 from studio_request_context import auth, body, error, review_request
@@ -39,6 +40,15 @@ def reserve_reader_document(owner):
 def reader_library_owner():
     if review_request() or session.get('review_scope'): return None
     return 'teacher' if auth() else context.learning_member_id()
+
+
+def with_stored_file(x, owner):
+    """Read a saved lesson file here instead of asking the browser to upload it again."""
+    if 'source' not in x:
+        return x
+    with context.db() as c:
+        attachment = stored_attachment(c, x['source'], teacher=owner=='teacher', member_id=owner)
+    return dict(x, name=attachment['name'], data=attachment['data'])
 
 
 def reader_upload_payload(x):
@@ -144,7 +154,7 @@ def register_routes(app):
         if context.throttled('student-reader-document' if student_route else 'teacher-reader-document'):
             return error('Too many document requests. Try again shortly.',429)
         try:
-            name, raw, extension, scan_page, save, title, folder = reader_upload_payload(body())
+            name, raw, extension, scan_page, save, title, folder = reader_upload_payload(with_stored_file(body(),owner))
             library_owner=owner
             digest=hashlib.sha256(raw).hexdigest()
             if save:
@@ -158,7 +168,10 @@ def register_routes(app):
             return private_json(pages=pages,**saved)
         except StudioActionError as exc:
             return error(str(exc),exc.status)
-        except (ValueError,TypeError,KeyError,UnicodeError,ET.ParseError) as exc:
+        except LookupError as exc:
+            if isinstance(exc,KeyError): return error('Unable to read this document.',400)
+            return error(str(exc),404)
+        except (ValueError,TypeError,UnicodeError,ET.ParseError) as exc:
             return error(str(exc) if isinstance(exc,ValueError) and not isinstance(exc,UnicodeError) else 'Unable to read this document.',400)
         except RuntimeError:
             return error('Document processing is busy or unavailable. Try again.',503)
