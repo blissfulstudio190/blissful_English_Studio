@@ -174,7 +174,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
         self.assertIn("if(!r){p.replaceChildren();return}",tools)
         tabs=page[page.index('id="myLessonTabs"'):page.index('id="journeyPanel"')]
-        order=['journeyTab','vocabTab','lessonNotesOpen','studentReaderOpen','speakingSimulationTab']
+        # My Journal is inserted right after Overview, so Reader stands directly to its right.
+        order=['journeyTab','studentReaderOpen','lessonNotesOpen','vocabTab','speakingSimulationTab']
         self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
         self.assertIn('<span>My Notebook</span>',tabs)
         self.assertIn('aria-label="My Notebook"',tabs)
