@@ -1,0 +1,113 @@
+"""The garden feed, visits, who watered and who can be tagged. Every view checks the audience first."""
+import hashlib
+import re
+import time
+
+import studio_request_context as context
+from studio_diary_community import latest_shared
+from studio_friend_directory import member_names, person, profile
+from studio_friend_rules import permitted, relation
+from studio_garden_care import appearance, art_seed, care, garden_order, greenhouse
+from studio_garden_comments import comment_count
+from studio_garden_messages import next_water_message
+from studio_garden_progress import garden_level_progress
+from studio_http import private_json
+
+FEED_PAGE = 12
+
+
+def waterers(c, me, day=''):
+    """Who watered my Greenhouse: (member, days watered, last day), the latest first. Only its owner asks."""
+    return [tuple(row) for row in c.execute("""SELECT w.visitor,COUNT(*),MAX(w.day) FROM garden_water w
+        WHERE w.owner=:me AND (:day='' OR w.day=:day) AND NOT EXISTS(SELECT 1 FROM friend_pairs b
+            WHERE b.state='blocked' AND b.a=MIN(w.visitor,:me) AND b.b=MAX(w.visitor,:me))
+        GROUP BY w.visitor ORDER BY MAX(w.day) DESC,MAX(w.rowid) DESC""", dict(me=me, day=day))]
+
+
+def waterer_list(c, me):
+    names, people = member_names(c), []
+    for owner, times, day in waterers(c, me)[:200]:
+        if owner == me:
+            people.append(dict(name=names.get(me, 'Member'), mine=True, times=times, day=day))
+            continue
+        view = person(c, me, profile(c, owner, 'friends'))
+        if view:
+            people.append(dict(**view, times=times, day=day))
+    return private_json(people=people)
+
+
+def taggable(c, me, garden):
+    """Members who can be called into this garden's comments: visible to me, its owner, or already talking there."""
+    names, here = member_names(c), {garden, *(r[0] for r in c.execute('SELECT author FROM garden_comments WHERE garden=?', (garden,)))}
+    pairs = {(r['b'] if r['a'] == me else r['a']): r for r in c.execute('SELECT * FROM friend_pairs WHERE a=? OR b=?', (me, me))}
+    for row in c.execute("""SELECT p.* FROM friend_profiles p JOIN students s ON s.id=p.owner
+        WHERE p.owner<>? AND s.verified=1 AND substr(s.id,1,11)<>'trialguest_'
+          AND s.email NOT LIKE '%@invite.blissful.invalid' AND s.enrollment_status<>'withdrawn'""", (me,)):
+        state = relation(pairs.get(row['owner']), me)
+        if state not in ('blocked', 'unavailable') and (row['owner'] in here or permitted(row['audience'], me, row['owner'], state)):
+            yield row, names.get(row['owner'], 'Member'), (state != 'friends', row['owner'] not in here)
+
+
+def garden_view(c, me, target, today, names=None, journals=None):
+    """The one garden projection an authorized visitor sees, in a visit or in the feed."""
+    other = target['owner']
+    mine = me == other
+    growth = garden_level_progress(c, other, persist=False)
+    order = garden_order(c, other, growth)
+    # Members see whose garden it is. Visitors without an account get no name at all.
+    names = (names or member_names(c)) if me else {}
+    return dict(name=names.get(other), seed=art_seed(other), mine=mine, can_water=bool(me),
+                # A nameless garden must not lead a visitor to a journal that carries its writer's name.
+                **(dict(comments=comment_count(c, other, me),
+                        journal=(latest_shared(c, [other], me, today) if journals is None else journals).get(other))
+                   if me or context.auth() else {}),
+                **appearance(growth, order, own=mine), **greenhouse(c, other, growth, order),
+                **care(c, other, today, me))
+
+
+def feed(c, me, data, today):
+    """Gardens whose owners opened them to this viewer, shuffled once per opening of the feed.
+
+    The audience each member chose is the only way in: 전체 공개 for anyone, 회원 전체 for
+    signed-in members, 이웃만 for accepted neighbors. A block hides both sides.
+    """
+    seed, after = data.get('seed'), data.get('after', '')
+    if type(seed) is not int or not 0 <= seed < 2**32 or not isinstance(after, str) \
+            or not re.fullmatch(r'(?:[01][a-f0-9]{16})?', after):
+        return context.error('요청을 확인해 주세요.')
+    ranked = []
+    for row in c.execute("""SELECT p.*,f.state,f.sender,
+          EXISTS(SELECT 1 FROM learning_garden g WHERE g.owner=p.owner) AS planted
+        FROM friend_profiles p JOIN students s ON s.id=p.owner
+        LEFT JOIN friend_pairs f ON f.a=MIN(p.owner,?1) AND f.b=MAX(p.owner,?1)
+        WHERE p.audience<>'private' AND p.owner<>?1 AND s.verified=1
+          AND substr(s.id,1,11)<>'trialguest_' AND s.email NOT LIKE '%@invite.blissful.invalid'
+          AND s.enrollment_status<>'withdrawn'""", (me or '',)):
+        state = relation(row if row['state'] else None, me)
+        if permitted(row['audience'], me, row['owner'], state):
+            # Gardens that are still bare come after the growing ones.
+            order = hashlib.sha256(f"{seed}:{row['code']}".encode()).hexdigest()[:16]
+            ranked.append((f"{int(not row['planted'])}{order}", state, row))
+    ranked.sort(key=lambda entry: entry[0])
+    rest = [entry for entry in ranked if entry[0] > after]
+    page = rest[:FEED_PAGE]
+    names = member_names(c) if me and page else None
+    journals = latest_shared(c, [row['owner'] for _, _, row in page], me, today) if me or context.auth() else {}
+    return private_json(more=len(rest) > FEED_PAGE, after=page[-1][0] if page else after,
+                        items=[dict(code=row['code'], state=state, **garden_view(c, me, row, today, names, journals))
+                               for _, state, row in page])
+
+
+def garden_visit(c, me, target, today, water):
+    """Render an authorized visit, including the next message only after a new watering."""
+    other = target['owner']
+    result = {}
+    if water:
+        # A stale tab may have missed a successful watering earlier today.
+        result['water_added'] = c.execute(
+            'INSERT OR IGNORE INTO garden_water VALUES(?,?,?)', (other, today, me)).rowcount == 1
+        if result['water_added']:
+            if other != me:
+                c.execute('INSERT OR REPLACE INTO garden_water_news VALUES(?,?,?)', (other, today, time.time()))
+            result['water_message'] = next_water_message(c, me)
+    return private_json(**result, **garden_view(c, me, target, today))

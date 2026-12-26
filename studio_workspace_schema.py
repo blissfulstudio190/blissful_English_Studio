@@ -1,6 +1,7 @@
 """Install workspace tables and teacher event triggers on the explicitly selected database."""
 import studio_request_context as context
 from studio_learning_insights import init_learning_insights
+from studio_shared_notes import schema as shared_notes_schema
 from studio_study_time import init_study_time
 from studio_ten_minutes import init_ten_minutes
 from studio_learning_encouragement import encouragement_schema
@@ -13,6 +14,7 @@ def init_workspace(database):
     c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner_created ON studio_items(owner,created DESC)')
+    shared_notes_schema(c)
     # Attachments live inside payload. These covering indexes answer the navigation
     # badge and the notice poll without reading or parsing any attachment. A damaged
     # row must not stop the server from starting; queries repeat these expressions.

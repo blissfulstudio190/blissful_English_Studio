@@ -56,10 +56,11 @@ def sheet_rows(archive):
 
 
 def read_day(value):
+    """Banks add the time to the date, as a fraction of a day or after a space. Keep the date."""
     try:
         if isinstance(value, float):
             return (date(1899, 12, 30) + timedelta(days=int(value))).isoformat()
-        parts = re.fullmatch(r'(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?', value or '')
+        parts = re.fullmatch(r'(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?(?:[\sT]+.*)?', value or '')
         return date(*map(int, parts.groups())).isoformat() if parts else ''
     except (ValueError, OverflowError):
         return ''

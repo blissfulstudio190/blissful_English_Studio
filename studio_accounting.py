@@ -121,9 +121,11 @@ def snapshot(c, start, end, current, *, student_owner=None, compare_month=None):
     table, settled, linked = card_fees.rates(c), card_fees.paid_out(c), card_fees.linked_entries(c)
     card_fees.mark_payments(payments, table, settled)
     if student_owner is not None:
-        return dict(payments=payments, excluded_payments=excluded_payments,
-                    entries=ledger_entries(c, start, end, student_owner), categories=CATEGORIES)
+        entries = ledger_entries(c, start, end, student_owner)
+        card_fees.mark_entries(entries, table)
+        return dict(payments=payments, excluded_payments=excluded_payments, entries=entries, categories=CATEGORIES)
     entries = ledger_entries(c, min(start, comparison['start']) if comparison else start, end)
+    card_fees.mark_entries(entries, table)
     pending = prepare_passes(orders)
     earned, noshow, minutes, students = lesson_totals(c, by_id, current, start, end, comparison)
     if comparison:

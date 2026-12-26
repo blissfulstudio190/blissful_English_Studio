@@ -67,7 +67,7 @@ class AccountingImport(unittest.TestCase):
         good, bad, both = self.rows([date(2026, 12, 1), '500,000원', None, '월세', '계좌이체', '12월'],
                                     ['someday', -5, None, '한솔상사'], [date(2026, 12, 1), 10, 10, '확인'])
         self.assertEqual((good['day'], good['amount'], good['kind'], good['method'], good['category'], good['description']),
-                         ('2026-12-01', 500000, 'expense', 'Bank transfer', 'Rent', '월세 · 12월'))
+                         ('2026-12-01', 500000, 'expense', 'Bank transfer', '12월', '월세 · 12월'))
         self.assertEqual((bad['day'], bad['kind'], bad['amount'], bad['category']), ('', 'expense', None, ''))
         self.assertEqual((both['kind'], both['amount']), ('', None))
 
@@ -75,15 +75,56 @@ class AccountingImport(unittest.TestCase):
         rows = self.rows([date(2026, 12, 20), None, 7000, 'Kim Sample 특강'], [date(2026, 12, 21), 7000, None, 'Kim Sample', None, '환불'],
                          [date(2026, 12, 22), None, 970000, '카드사 정산 입금'], [date(2026, 12, 22), None, 1000, '이자'])
         self.assertEqual([(r['kind'], r['student_id']) for r in rows],
-                         [('sale', 's'), ('refund', 's'), ('settlement', ''), ('sale', '')])
-        self.assertTrue(rows[2]['reference'])
+                         [('sale', 's'), ('refund', 's'), ('sale', ''), ('sale', '')])
 
     def test_category_choice_is_remembered_for_the_same_merchant(self):
         first = self.rows([date(2026, 12, 9), 42000, None, '한솔상사'])[0]
         self.assertEqual(first['category'], '')
         self.save([dict(first, category='Equipment')])
-        again = self.rows([date(2026, 12, 20), 9000, None, '한솔 상사', None, '의자'])[0]
+        again = self.rows([date(2026, 12, 20), 9000, None, '한솔 상사'])[0]
         self.assertEqual((again['category'], again['suggested']), ('Equipment', True))
+
+    def test_note_is_the_category_and_bank_times_and_totals_are_left_out(self):
+        head = ['Date', 'Bank date', 'Withdrawal', 'Deposit', 'Details', '결제수단', 'Note']
+        rows = imports.preview(self.c, workbook([
+            [date(2026, 12, 1), '2026-12-01 13:22:10', 1200, None, '프린트카페', '카드', '인쇄비'],
+            [None, '2026.12.02 09:10', 1300, None, '교보문고', None, 'rent'],
+            [None, 46359.75, 1400, None, '교보문고', None, '교보문고'],
+            ['Subtotal', None, 3900, 0], ['Total', None, None, -3900]], head), self.now)['rows']
+        self.assertEqual([(r['day'], r['category']) for r in rows],
+                         [('2026-12-01', '인쇄비'), ('2026-12-02', 'rent'), ('2026-12-03', 'Teaching materials')])
+        self.save(rows)
+        self.assertEqual([r[0] for r in self.c.execute('SELECT category FROM accounting_entries ORDER BY day')],
+                         ['인쇄비', 'Rent', 'Teaching materials'])
+
+    def test_card_type_follows_the_words_in_the_file(self):
+        day = date(2026, 12, 20)
+        rows = self.rows([day, None, 1000, '카드 (현대카드)'], [day, None, 1000, '현대카드 가맹점', '기타'],
+                         [day, None, 1000, '가맹점 입금'], [day, None, 1000, 'KB국민 체크'], [day, None, 1000, '현대카드', '체크카드'],
+                         [day, None, 1000, '비씨카드', '카드', '체크'], [day, None, 1000, '삼성', '체크'],
+                         [day, None, 1000, '현대카드', '계좌이체'], [day, 1000, None, '현대카드 대금', '계좌이체'],
+                         [day, 1000, None, '카페', '현대카드'])
+        self.assertEqual([r['method'] for r in rows], ['Card'] * 3 + ['Debit card'] * 4 + ['Bank transfer'] * 2 + ['Card'])
+        self.assertEqual([r['kind'] for r in rows], ['sale'] * 8 + ['expense'] * 2)
+        self.assertEqual(self.rows([day, None, 1000, 'KB국민 체크', '신용카드'])[0]['method'], 'Card')
+
+    def test_category_is_optional_and_a_blank_one_is_not_learned(self):
+        row = self.rows([date(2026, 12, 9), 1200, None, '프린트카페'])[0]
+        self.assertEqual(row['category'], '')
+        self.save([row])
+        self.assertEqual(self.c.execute('SELECT category FROM accounting_entries').fetchone()[0], 'Other')
+        again = self.rows([date(2026, 12, 20), 1300, None, '프린트카페'])[0]
+        self.assertEqual((again['category'], again['suggested']), ('', False))
+
+    def test_amounts_include_vat(self):
+        self.save(self.rows([date(2026, 12, 1), 5900, None, '카공족'], [date(2026, 12, 2), None, 110000, '특강'],
+                            [date(2026, 12, 15), None, 970000, '카드사 정산']))
+        rows = self.c.execute('SELECT amount,vat FROM accounting_entries ORDER BY day').fetchall()
+        self.assertEqual([tuple(r) for r in rows], [(5900, 536), (110000, 10000), (992835, 90258)])
+        totals = a.snapshot(self.c, '2026-12-01', '2026-12-31', self.now)['totals']
+        # VAT is part of the amount, never added on top.
+        self.assertEqual((totals['expenses'], totals['input_vat_recorded'], totals['output_vat_recorded'],
+                          totals['unknown_vat']), (5900, 536, 100258, 0))
 
     def test_pass_payments_and_repeated_uploads_are_not_counted_twice(self):
         deposit = [date(2026, 12, 9), None, 190000, 'Kim Sample 입금']
@@ -105,8 +146,8 @@ class AccountingImport(unittest.TestCase):
         self.save(rows)
         self.save(rows)
         totals = lambda: a.snapshot(self.c, '2026-12-01', '2026-12-31', self.now)['totals']
-        # The payout is kept as a settlement and is not added to income again.
-        self.assertEqual((totals()['expenses'], totals()['settlements'], totals()['net_receipts']), (500000, 970000, 190000))
+        # No card sale in Accounting explains this deposit, so it is income.
+        self.assertEqual((totals()['expenses'], totals()['settlements'], totals()['net_receipts']), (500000, 0, 1182835))
         self.assertEqual(imports.undo(self.c, dict(import_id='a'*32), self.now), 2)
         self.assertEqual((totals()['expenses'], totals()['settlements']), (0, 0))
 
