@@ -129,6 +129,7 @@ def register_routes(app):
             c.execute('DELETE FROM account_tokens WHERE student_id=?',(ident,))
             c.execute('DELETE FROM student_remember_sessions WHERE student_id=?',(ident,))
             c.execute('DELETE FROM student_social_accounts WHERE student_id=?',(ident,))
+            c.execute('DELETE FROM app_devices WHERE student_id=?',(ident,))
             c.execute('DELETE FROM student_social_flows WHERE email=? COLLATE NOCASE',(account['email'],))
             c.execute('DELETE FROM signup_tokens WHERE email=?',(account['email'],))
             c.execute('DELETE FROM board_comments WHERE student_id=?',(ident,))

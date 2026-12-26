@@ -1553,6 +1553,7 @@ class BrowserSignup(unittest.TestCase):
         const qaIdentity=()=>'student:'+student.id,currentStudioView='profile';
         function rememberNavigationChoice(){} function placeReservationCard(){}
         function make(tag,cls,text){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
+        const studentApp={profile(){},consent(){}};
         const samples=[
             {sender:'student',text:'Hello!',created:1766100000},
             {sender:'student',text:'How are you?',created:1766100010,teacher_read:true},

@@ -534,7 +534,24 @@
 #socialSubmit{width:100%}
 #socialStatus,#socialSettingsStatus{color:#48385d;overflow-wrap:anywhere}
 #socialStatus[role=alert],#socialSettingsStatus[role=alert]{color:#95283f}
-#profile:not([data-active-pane=personal]) #socialSettings{display:none!important}
+#profile:not([data-active-pane=personal]) :is(#socialSettings,#appSettings),#appSettings[hidden],#appSettings [hidden]{display:none!important}
+#appConsent[hidden],#appConsent [hidden]{display:none!important}
+#appConsent{margin:12px 0;padding:18px;border:1px solid #cfe0d2;border-radius:16px;background:#eff4ec;word-break:keep-all}
+/* One question, nothing else beside it. Everything returns once it is answered. */
+#profile:has(#appConsent:not([hidden]))>:not(:has(#appConsent)),#appConsent:not([hidden])~*,.profile-top-menu:has(~#appConsent:not([hidden])){display:none!important}
+#appConsent h2{margin:0 0 6px;font-size:22px;line-height:1.35}
+#appConsent p{margin:0 0 12px;color:#40574a}#appConsent p[role=alert]{color:#95283f}
+#appConsent .studio-action-group{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+#appConsent :is(button,a){flex:1 1 140px;min-height:50px;margin:0}
+#appConsent a{display:grid;place-items:center;border-radius:var(--studio-control-radius);background:#315f50;color:#fff;text-decoration:none}
+#appSettings{min-width:0;margin-top:12px}
+#appSettings button{min-height:var(--studio-ui-control);white-space:normal}
+#appCode{word-break:keep-all;margin:8px 0;padding:12px 16px;border-radius:12px;background:#eff4ec;color:#40574a}
+#appCode strong{display:block;color:#234939;font-size:28px;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+#appDevices>div{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;border-bottom:1px solid var(--line,#ded8e6);min-height:var(--studio-ui-control)}
+#appDevices span{min-width:0;overflow-wrap:anywhere}
+#appDevices small{display:block;color:#59635a}
+#appSettingsStatus{color:#48385d}#appSettingsStatus[role=alert]{color:#95283f}
 #socialSettings{min-width:0;margin-top:12px}
 #socialLinked>div{border-bottom:1px solid var(--line,#ded8e6);min-height:var(--studio-ui-control)}
 #socialUnlink{margin-top:10px;max-width:28rem}
