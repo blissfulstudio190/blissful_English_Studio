@@ -227,7 +227,8 @@ def skies():
     sheet = Image.new('RGB', (W * len(keys), H))
     for i, key in enumerate(keys):
         sheet.paste(stack('day-1', 'dawn-1', 'night-1') if key == 'auto' else
-                    stack('rainbow-1', 'day-2', 'cloudy-3') if key == 'weather' else picture(key), (i * W, 0))
+                    stack('rainbow-1', 'day-2', 'cloudy-3') if key == 'weather' else
+                    stack('sunset-5', 'dawn-2', 'night-1') if key == 'writing' else picture(key), (i * W, 0))
     sheet.save(ART / 'greenhouse-pick-sky.webp', quality=80, method=6)
 
 

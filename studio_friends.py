@@ -12,6 +12,7 @@ from studio_garden_care import water_schema
 from studio_garden_comments import change_comment, comment_list, comment_schema, mark_comment
 from studio_garden_feed import feed, garden_visit, taggable, waterer_list
 from studio_garden_messages import message_schema
+from studio_garden_writing import open_writing, writing_schema
 from studio_garden_reports import decide, report_comment, report_list, report_messages, report_schema
 from studio_http import private_json
 
@@ -19,6 +20,7 @@ from studio_http import private_json
 def schema(c):
     water_schema(c)
     message_schema(c)
+    writing_schema(c)
     c.execute("""CREATE TABLE IF NOT EXISTS friend_profiles(
         owner TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, audience TEXT NOT NULL DEFAULT 'friends')""")
     # Existing members are never enrolled in name discovery automatically.
@@ -68,10 +70,10 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','count','feed','search','discoverability','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send'):
+    if action not in ('list','count','feed','search','discoverability','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send'):
         return context.error('요청을 확인해 주세요.')
     teacher = context.auth()
-    if not me and action not in ('visit','feed') and not (teacher and action in ('comments','uncomment','reports','decide')):
+    if not me and action not in ('visit','feed') and not (teacher and action in ('read','comments','uncomment','reports','decide')):
         return context.error('로그인 후 이용해 주세요.',403)
     if action == 'list':
         return directory(c, me)
@@ -118,9 +120,11 @@ def handle(c, me, data, today):
     pair, state = standing(c, me, other)
     if state == 'unavailable':
         return context.error('찾을 수 없어요.',404)
-    if action in ('visit','water','comments','comment','uncomment','like','pin','tag','report'):
+    if action in ('visit','water','read','line','comments','comment','uncomment','like','pin','tag','report'):
         if not permitted(target['audience'],me,other,state):
             return context.error('이 Greenhouse는 볼 수 없어요.',403)
+        if action in ('read','line'):
+            return open_writing(c, me, other, today, action, data)
         if action not in ('visit','water'):
             return comment_action(c, me, target, action, data, teacher)
         return garden_visit(c, me, target, today, water=action == 'water')

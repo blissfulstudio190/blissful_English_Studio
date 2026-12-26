@@ -87,8 +87,13 @@ def latest_shared(c, owners, viewer, today):
             LEFT JOIN students u ON u.id=d.owner
             WHERE {feed_filter(viewer)} AND d.owner IN ({','.join('?' * len(owners))})
             ORDER BY s.shared_at DESC,d.day DESC""", (TEACHER_DIARY_OWNER, today, *owners)):
-        found.setdefault(row['owner'], dict(post=post_key(row['owner'], row['day']), day=row['day'][:10]))
-    return found
+        found.setdefault(row['owner'], row['day'])
+    result = {}
+    for owner, day in found.items():
+        text, title = c.execute(f"""SELECT {PUBLIC_DIARY_TEXT},dt.title FROM private_diary d
+            LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day WHERE d.owner=? AND d.day=?""", (owner, day)).fetchone()
+        result[owner] = dict(post=post_key(owner, day), day=day[:10], title=title or '', text=text or '')
+    return result
 
 
 def recent_shared(c, owner, viewer, today, limit=5):
