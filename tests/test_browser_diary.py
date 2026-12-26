@@ -9602,7 +9602,7 @@ class BrowserDiary(unittest.TestCase):
             everything(me,17)
             # The member's own garden leads the feed, without the actions meant for other people.
             first=me.locator('.garden-post').first
-            expect(first).to_contain_text('내 Greenhouse');expect(first.locator('strong')).to_contain_text('Mina')
+            expect(first).to_contain_text('내 Greenhouse');expect(first.locator('.garden-post-name')).to_contain_text('Mina')
             expect(first.locator('.garden-post-neighbor,.garden-post-send,[data-studio-more]')).to_have_count(0)
             expect(first.get_by_role('button',name='물주기',exact=True)).to_be_enabled()
             if preview:me.screenshot(path=preview+'/feed-full.png',full_page=True)
