@@ -9592,7 +9592,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size(dict(width=width,height=height));self.assertTrue(ask.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
                 if preview:page.screenshot(path=f'{preview}/ask-{width}.png')
             ask.get_by_role('button',name='연동하기').click()
-            back=ask.get_by_role('link',name='앱으로 돌아가기');expect(back).to_have_attribute('href',re.compile('^favbread://link'))
+            back=ask.get_by_role('link',name='앱으로 돌아가기');expect(back).to_have_attribute('href',re.compile('^treedays://link'))
             if preview:page.set_viewport_size(dict(width=390,height=844));page.screenshot(path=preview+'/asked.png')
             code=back.get_attribute('href').split('code=')[1]
             made=studio.app.test_client().post('/api/app/v1/connect',json=dict(code=code,verifier=secret,device='Galaxy S26'),headers={'X-Booking-Request':'1'})

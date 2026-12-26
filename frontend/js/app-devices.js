@@ -1,11 +1,11 @@
-// Connect the separate Favbread app. The app opens this page and the member agrees with one press.
+// Connect the separate TREEDAYS app. The app opens this page and the member agrees with one press.
 // A code to type is for a phone other than the one showing the website.
 const studentApp=(()=>{
  const box=$('#appSettings'),code=$('#appCode'),makeCode=$('#appCodeNew'),list=$('#appDevices'),feedback=$('#appSettingsStatus');
  const ask=$('#appConsent'),yes=$('#appConsentYes'),back=$('#appConsentBack'),said=$('#appConsentStatus');
  let owner='',timer;
  // The request waits here through a sign-in, which can leave the site and come back. It names nobody and opens nothing alone.
- const waiting='favbread-link';
+ const waiting='treedays-link';
  const allowed=()=>config.favbreadApp&&student&&!student.guest_trial&&!admin&&!local&&!config.review&&!window.studioStudentPreview;
  function pending(value){try{if(value===undefined)return sessionStorage.getItem(waiting)||'';value?sessionStorage.setItem(waiting,value):sessionStorage.removeItem(waiting)}catch{}return ''}
  {
@@ -25,7 +25,7 @@ const studentApp=(()=>{
   try{
    const r=await api('student/app-code',{challenge});if(student?.id!==id)return;
    // Some browsers open an app only from a press, so the same way back stays on the page.
-   back.href='favbread://link?code='+encodeURIComponent(r.code);back.hidden=false;yes.hidden=true;
+   back.href='treedays://link?code='+encodeURIComponent(r.code);back.hidden=false;yes.hidden=true;
    $('#appConsentNo').textContent='닫기';tell('앱이 열리지 않으면 앱으로 돌아가기를 눌러 주세요.');back.focus();
    location.href=back.href
   }catch(e){if(student?.id===id){yes.disabled=false;tell(e.message,true)}}

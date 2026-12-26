@@ -1,4 +1,4 @@
-"""Connect the separate Favbread app to a member: one press in the app, one on the website, then one key per device.
+"""Connect the separate TREEDAYS app to a member: one press in the app, one on the website, then one key per device.
 
 The app opens the website with the hash of a secret it keeps. The member agrees there, and the code that goes back
 works only together with that secret, so another app that catches it has nothing. Typing a code by hand stays for
@@ -161,7 +161,7 @@ def connect():
         c.execute("""DELETE FROM app_devices WHERE id IN (SELECT id FROM app_devices WHERE student_id=?
             ORDER BY seen DESC LIMIT -1 OFFSET ?)""", (row['id'], DEVICE_LIMIT - 1))
         c.execute('INSERT INTO app_devices VALUES(?,?,?,?,?,?,?)',
-                  (secrets.token_hex(8), digest(key), row['id'], row['session_version'], name or 'Favbread', now, now))
+                  (secrets.token_hex(8), digest(key), row['id'], row['session_version'], name or 'TREEDAYS', now, now))
         c.commit()
         return private_json(key=key, member=public_member(c, row['id'], row['nickname'], row['avatar']))
 
