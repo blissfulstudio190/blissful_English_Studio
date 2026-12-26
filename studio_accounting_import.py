@@ -53,7 +53,7 @@ def card_method(text, method):
     """The owner's rule: 체크 is a debit card; 카드 or 가맹점, as in 현대카드, is a credit card."""
     if '체크' in text:
         return 'Debit card'
-    if method != 'Debit card' and any(word in text for word in ('카드', '가맹점')):
+    if any(word in text for word in ('카드', '가맹점')):
         return 'Card'
     return method
 
@@ -68,7 +68,8 @@ def read_row(number, cells):
     filled = [side not in (None, '', 0) for side in sides]
     typed = read_text(cells.get('method'), 40)
     method = METHOD_NAMES.get(typed.lower(), 'Other')
-    if entry_kind(*filled, description) != 'expense' or method == 'Other':
+    # A chosen method stands. Blank, 기타 or a bare 카드 leaves it to the words in the file.
+    if method == 'Other' or typed == '카드':
         method = card_method(f'{typed} {description}', method)
     # The note is the category, unless the bank only repeated the details there.
     category = note[:60].strip() if plain(note) != plain(details) else ''

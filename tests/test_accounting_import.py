@@ -99,13 +99,14 @@ class AccountingImport(unittest.TestCase):
 
     def test_card_type_follows_the_words_in_the_file(self):
         day = date(2026, 12, 20)
-        rows = self.rows([day, None, 1000, '카드 (현대카드)'], [day, None, 1000, '현대카드 가맹점', '계좌이체'],
+        rows = self.rows([day, None, 1000, '카드 (현대카드)'], [day, None, 1000, '현대카드 가맹점', '기타'],
                          [day, None, 1000, '가맹점 입금'], [day, None, 1000, 'KB국민 체크'], [day, None, 1000, '현대카드', '체크카드'],
                          [day, None, 1000, '비씨카드', '카드', '체크'], [day, None, 1000, '삼성', '체크'],
-                         [day, None, 1000, '홍길동', '계좌이체'], [day, 1000, None, '현대카드 대금', '계좌이체'],
+                         [day, None, 1000, '현대카드', '계좌이체'], [day, 1000, None, '현대카드 대금', '계좌이체'],
                          [day, 1000, None, '카페', '현대카드'])
         self.assertEqual([r['method'] for r in rows], ['Card'] * 3 + ['Debit card'] * 4 + ['Bank transfer'] * 2 + ['Card'])
         self.assertEqual([r['kind'] for r in rows], ['sale'] * 8 + ['expense'] * 2)
+        self.assertEqual(self.rows([day, None, 1000, 'KB국민 체크', '신용카드'])[0]['method'], 'Card')
 
     def test_category_is_optional_and_a_blank_one_is_not_learned(self):
         row = self.rows([date(2026, 12, 9), 1200, None, '프린트카페'])[0]
