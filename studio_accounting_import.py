@@ -18,10 +18,11 @@ HEADINGS = {'date': 'day', '날짜': 'day', 'withdrawal': 'withdrawal', '출금'
             'deposit': 'deposit', '입금': 'deposit', 'details': 'details', '내용': 'details',
             '결제수단': 'method', 'payment method': 'method', 'note': 'note', '메모': 'note'}
 REQUIRED = {'day', 'withdrawal', 'deposit', 'details'}
-METHOD_NAMES = {'카드': 'Card', '계좌이체': 'Bank transfer', '현금': 'Cash', '기타': 'Other',
-                **{method: method for method in accounting.METHODS}}
+METHOD_NAMES = {'카드': 'Card', '신용카드': 'Card', 'credit card': 'Card', '체크카드': 'Debit card',
+                '직불카드': 'Debit card', 'check card': 'Debit card', 'cheque card': 'Debit card', '계좌이체': 'Bank transfer', '현금': 'Cash', '기타': 'Other',
+                **{method.lower(): method for method in accounting.METHODS}}
 REFUND_WORDS = ('환불', 'refund')
-# A provider payout is money already counted as sales, not new income.
+# These deposits may pay out card sales the studio already counted. The rest are plain income.
 SETTLEMENT_WORDS = ('정산', '카드사', 'settlement', 'payout', '비씨카드', 'bc카드', '현대카드', '삼성카드', '신한카드',
                     '국민카드', 'kb카드', '롯데카드', '하나카드', '우리카드', '농협카드', 'nh카드')
 # Only plain merchant words. An unknown merchant is left for the teacher to choose.
@@ -57,10 +58,10 @@ def read_row(number, cells):
     kind = entry_kind(*filled, description)
     return dict(row=number, kind=kind, day=day, merchant=details, description=description,
                 amount=read_won(sides[filled.index(True)]) if kind else None,
-                method=METHOD_NAMES.get(cells.get('method'), 'Other'), category='', student_id='',
+                method=METHOD_NAMES.get(read_text(cells.get('method'), 40).lower(), 'Other'), category='', student_id='',
                 # The ledger needs a reference to recognize the same payout again.
                 reference=f'{day} {details}'[:160] if kind == 'settlement' and day else '',
-                fees=0, suggested=False, recorded='', possible='')
+                fees=0, covers='', suggested=False, recorded='', possible='')
 
 
 def read_template(data):
@@ -119,7 +120,7 @@ def mark_recorded(c, rows, current):
     if not days:
         return
     near = lambda day, gap: (date.fromisoformat(day) + timedelta(days=gap)).isoformat()
-    report = accounting.snapshot(c, near(min(days), -3), near(max(days), 3), current)
+    report = accounting.snapshot(c, near(min(days), -card_fees.PAYOUT_DAYS), near(max(days), 3), current)
     active = [e for e in report['entries'] if e['voided'] is None]
     same = Counter((e['kind'], e['day'], e['amount'], plain(e['description'])) for e in active)
     references = {r[0] for r in c.execute(
@@ -132,22 +133,40 @@ def mark_recorded(c, rows, current):
             row['recorded'] = 'Same entry in Accounting'
         elif row['kind'] == 'settlement' and row['reference'] in references:
             row['recorded'] = 'Same reference in Accounting'
-        elif row['day'] and row['amount'] and row['kind'] in ('sale', 'refund'):
+        elif row['kind'] == 'settlement' and same[('sale', *key[1:])]:
+            same[('sale', *key[1:])] -= 1
+            row['recorded'] = 'Same entry in Accounting'
+    settle_payouts(rows, payments, card_fees.rates(c), near)
+    for row in rows:
+        if row['recorded'] or row['possible']:
+            continue
+        if row['day'] and row['amount'] and row['kind'] in ('sale', 'refund'):
             match_payment(row, payments, near)
 
 
-def fill_fees(c, rows, current):
-    """Show the real fee of each card payout before anything is saved."""
-    payouts = [r for r in rows if r['kind'] == 'settlement' and r['day'] and r['amount'] and not r['recorded']]
-    if not payouts:
-        return
-    first = date.fromisoformat(min(r['day'] for r in payouts)) - timedelta(days=card_fees.PAYOUT_DAYS)
-    payments = accounting.snapshot(c, first.isoformat(), max(r['day'] for r in payouts), current)['payments']
-    table = card_fees.rates(c)
-    for row in payouts:
-        covered = card_fees.settle(row, payments, table)
-        for payment in payments:
-            payment['paid_out'] = payment['paid_out'] or payment['id'] in covered
+def settle_payouts(rows, payments, table, near):
+    """Keep a deposit apart only when it pays out card sales already counted; otherwise it is income."""
+    for row in rows:
+        if row['kind'] != 'settlement' or row['recorded']:
+            continue
+        if card_fees.is_fee_refund(row['description']):
+            row['fees'] = -(row['amount'] or 0)
+            continue
+        covered, fee = card_fees.find_payout(row['amount'], row['day'], payments, table)
+        # A deposit of the full price is the sale itself, not a payout less its fee.
+        if fee:
+            row['fees'] = fee
+            for payment in payments:
+                if payment['id'] in covered:
+                    payment['paid_out'] = payment['used'] = True
+                    row['covers'] = row['covers'] or f"Pass payment · {payment['day']} · {payment['name']}"
+            continue
+        row['kind'], row['reference'] = 'sale', ''
+        waiting = next((p for p in payments if row['day'] and row['amount'] and p['kind'] == 'purchase'
+                        and p['method'] in card_fees.CARD_METHODS and not p['paid_out'] and row['amount'] != p['amount']
+                        and near(row['day'], -card_fees.PAYOUT_DAYS) <= p['day'] <= row['day']), None)
+        if waiting:
+            row['possible'] = f"Pass payment · {waiting['day']} · {waiting['name']}"
 
 
 def match_payment(row, payments, near):
@@ -166,10 +185,9 @@ def match_payment(row, payments, near):
 def preview(c, data, current):
     rows = read_template(data)
     suggest_categories(c, rows)
-    link_students(c, rows)
     mark_recorded(c, rows, current)
-    fill_fees(c, rows, current)
-    return dict(rows=rows, categories=accounting.CATEGORIES)
+    link_students(c, rows)
+    return dict(rows=rows, categories=accounting.CATEGORIES, card_rates=card_fees.rates(c))
 
 
 def import_ident(data):

@@ -23,7 +23,7 @@ _REFUNDS = """SELECT 'refund' AS kind, rr.id, m.buyer, m.paid_on, m.item, rr.amo
     m.amount AS original_amount, m.id AS original_receipt_id, rr.refunded_on, m.method,
     rr.issued_at, rr.issuer, NULL AS voided_at, m.order_id, m.order_number
     FROM manual_payment_receipts m JOIN refund_receipts rr ON rr.original_receipt_id=m.id"""
-_METHODS = {'Card': '카드결제', 'Bank transfer': '계좌이체', 'Cash': '현금', 'Other': '기타',
+_METHODS = {'Card': '카드결제', 'Debit card': '체크카드결제', 'Bank transfer': '계좌이체', 'Cash': '현금', 'Other': '기타',
             'Virtual account': '가상계좌', 'Mobile phone': '휴대폰결제', 'Easy pay': '간편결제',
             '카드': '카드결제', '휴대폰': '휴대폰결제', '간편결제': '간편결제'}
 

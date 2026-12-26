@@ -75,8 +75,7 @@ class AccountingImport(unittest.TestCase):
         rows = self.rows([date(2026, 12, 20), None, 7000, 'Kim Sample 특강'], [date(2026, 12, 21), 7000, None, 'Kim Sample', None, '환불'],
                          [date(2026, 12, 22), None, 970000, '카드사 정산 입금'], [date(2026, 12, 22), None, 1000, '이자'])
         self.assertEqual([(r['kind'], r['student_id']) for r in rows],
-                         [('sale', 's'), ('refund', 's'), ('settlement', ''), ('sale', '')])
-        self.assertTrue(rows[2]['reference'])
+                         [('sale', 's'), ('refund', 's'), ('sale', ''), ('sale', '')])
 
     def test_category_choice_is_remembered_for_the_same_merchant(self):
         first = self.rows([date(2026, 12, 9), 42000, None, '한솔상사'])[0]
@@ -93,15 +92,15 @@ class AccountingImport(unittest.TestCase):
         again = self.rows([date(2026, 12, 20), 1300, None, '프린트카페'])[0]
         self.assertEqual((again['category'], again['suggested']), ('', False))
 
-    def test_amounts_include_vat_except_card_payouts(self):
+    def test_amounts_include_vat(self):
         self.save(self.rows([date(2026, 12, 1), 5900, None, '카공족'], [date(2026, 12, 2), None, 110000, '특강'],
                             [date(2026, 12, 15), None, 970000, '카드사 정산']))
         rows = self.c.execute('SELECT amount,vat FROM accounting_entries ORDER BY day').fetchall()
-        self.assertEqual([tuple(r) for r in rows], [(5900, 536), (110000, 10000), (970000, None)])
+        self.assertEqual([tuple(r) for r in rows], [(5900, 536), (110000, 10000), (970000, 88182)])
         totals = a.snapshot(self.c, '2026-12-01', '2026-12-31', self.now)['totals']
         # VAT is part of the amount, never added on top.
         self.assertEqual((totals['expenses'], totals['input_vat_recorded'], totals['output_vat_recorded'],
-                          totals['unknown_vat']), (5900, 536, 10000, 0))
+                          totals['unknown_vat']), (5900, 536, 98182, 0))
 
     def test_pass_payments_and_repeated_uploads_are_not_counted_twice(self):
         deposit = [date(2026, 12, 9), None, 190000, 'Kim Sample 입금']
@@ -123,8 +122,8 @@ class AccountingImport(unittest.TestCase):
         self.save(rows)
         self.save(rows)
         totals = lambda: a.snapshot(self.c, '2026-12-01', '2026-12-31', self.now)['totals']
-        # The payout is kept as a settlement and is not added to income again.
-        self.assertEqual((totals()['expenses'], totals()['settlements'], totals()['net_receipts']), (500000, 970000, 190000))
+        # No card sale in Accounting explains this deposit, so it is income.
+        self.assertEqual((totals()['expenses'], totals()['settlements'], totals()['net_receipts']), (500000, 0, 1160000))
         self.assertEqual(imports.undo(self.c, dict(import_id='a'*32), self.now), 2)
         self.assertEqual((totals()['expenses'], totals()['settlements']), (0, 0))
 

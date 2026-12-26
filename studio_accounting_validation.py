@@ -7,7 +7,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from studio_upload_limits import UPLOAD_MAX_BYTES, UPLOAD_MAX_ENCODED
 
 CATEGORIES=('Rent','Utilities','Hosting / software','Azure Speech','OpenAI','Marketing','Teaching materials','Equipment','Office supplies','Payment fees','Bank fees','Professional fees','Travel','Other')
-METHODS=('Card','Bank transfer','Cash','Other')
+# Card is a credit card; it was the only card method before Debit card.
+METHODS=('Card','Debit card','Bank transfer','Cash','Other')
 KINDS=('expense','sale','settlement','refund')
 
 

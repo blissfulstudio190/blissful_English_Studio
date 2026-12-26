@@ -87,10 +87,45 @@ class CardFees(unittest.TestCase):
         with self.assertRaises(ValueError):
             a.entry(dict(kind='settlement', day='2027-01-15', amount=10, reference='x', fees=-5), self.now.date())
 
+    def test_uploaded_card_income_has_its_fee_by_card_type(self):
+        fees.change_rate(self.c, dict(start='2026-12-14', rate=230, debit=150))
+        day = date(2026, 12, 20)
+        rows = imports.preview(self.c, workbook([[day, None, 100000, '특강 A', '신용카드'], [day, None, 100000, '특강 B', '체크카드'],
+            [day, None, 100000, '특강 C', '계좌이체'], [day, None, 100000, '삼성카드 D', '카드'],
+            [date(2026, 12, 13), None, 100000, '특강 E', '카드']]), self.now)['rows']
+        self.assertEqual([(r['kind'], r['method']) for r in rows],
+                         [('sale', m) for m in ('Card', 'Debit card', 'Bank transfer', 'Card', 'Card')])
+        imports.save(self.c, dict(import_id='b'*32, entries=rows), self.now)
+        totals = self.totals()
+        self.assertEqual((totals['manual_sales'], totals['fees']), (500000, 2300 + 1500 + 2300))
+        # A refund by card takes its fee back, and a blank debit rate follows the credit rate.
+        fees.change_rate(self.c, dict(start='2026-12-14', rate=200))
+        a.record_entry(self.c, 'back', a.entry(dict(kind='refund', day='2026-12-21', amount=100000, method='Debit card'),
+                                               self.now.date()), self.now)
+        self.assertEqual(self.totals()['fees'], 2000 * 3 - 2000)
+        with self.assertRaises(ValueError):
+            fees.change_rate(self.c, dict(start='2026-12-14', rate=200, debit=1001))
+
+    def test_card_deposit_near_an_open_card_payment_asks_and_repeats_are_recognized(self):
+        self.pay('one', '2026-12-16', 360000)
+        deposit = [date(2026, 12, 18), None, 200000, '비씨카드']
+        row = imports.preview(self.c, workbook([deposit]), self.now)['rows'][0]
+        self.assertEqual((row['kind'], bool(row['possible'])), ('sale', True))
+        imports.save(self.c, dict(import_id='c'*32, entries=[row]), self.now)
+        self.assertTrue(imports.preview(self.c, workbook([deposit]), self.now)['rows'][0]['recorded'])
+
+    def test_rates_saved_before_debit_cards_keep_working(self):
+        old = sqlite3.connect(':memory:'); self.addCleanup(old.close); old.row_factory = sqlite3.Row
+        old.execute('CREATE TABLE accounting_card_rates(start TEXT PRIMARY KEY, rate INTEGER NOT NULL)')
+        old.execute("INSERT INTO accounting_card_rates VALUES('2026-12-14',230)")
+        a.init(old)
+        self.assertEqual(fees.rates(old), [dict(start='2026-12-14', rate=230, debit=None)])
+
     def test_upload_shows_and_saves_the_real_fee(self):
         self.pay('one', '2026-12-16', 360000)
         rows = imports.preview(self.c, workbook([[date(2026, 12, 18), None, 351792, '비씨카드']]), self.now)['rows']
         self.assertEqual((rows[0]['kind'], rows[0]['fees']), ('settlement', 8208))
+        self.assertIn('Kim Sample', rows[0]['covers'])
         imports.save(self.c, dict(import_id='a'*32, entries=rows), self.now)
         self.assertEqual((self.totals()['fees'], self.totals()['estimated_fees']), (8208, 0))
         imports.undo(self.c, dict(import_id='a'*32), self.now)
