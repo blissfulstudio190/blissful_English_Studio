@@ -418,12 +418,14 @@ class LaunchReadiness(unittest.TestCase):
         self.addCleanup(clean)
         self.assertEqual(client.get(path).json['look'],{})
         self.assertEqual(self.post(client,path,{'look':{'sky':'sunset-5'}}).json['look'],{'sky':'sunset-5'})
-        for bad in ({},[],{'sky':'gold'},{'sky':['day-1']},{'wall':'pink'},{'sky':'../x'}):
+        for bad in ({},[],{'sky':'gold'},{'sky':['day-1']},{'wall':'pink'},{'sky':'../x'},{'pot':'gold'},{'pot':'soft'}):
             self.assertEqual(self.post(client,path,{'look':bad}).status_code,400,bad)
         self.assertEqual(self.member('student_b').get(path).json['look'],{})
         code=self.post(client,'/api/friends',dict(action='scope',audience='public')).json['code']
         seen=self.post(self.studio.app.test_client(),'/api/friends',dict(action='visit',code=code)).json
         self.assertEqual(seen['look'],{'sky':'sunset-5'})
+        # A pot is one more part of the same choice; it never replaces the background.
+        self.assertEqual(self.post(client,path,{'look':{'pot':'leaves'}}).json['look'],{'sky':'sunset-5','pot':'leaves'})
         self.post(client,'/api/friends',dict(action='scope',audience='friends'))
 
     def test_garden_feed_follows_each_audience_choice(self):

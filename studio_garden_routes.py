@@ -100,7 +100,7 @@ def register_routes(app):
                     if not plant_seed(c,owner,garden_level_progress(c,owner),x.get('cycle'),x['seed']):
                         return error('지금은 이 씨앗을 고를 수 없어요. 새로고침한 뒤 다시 골라 주세요.',409)
                 elif 'look' in x:
-                    if not save_garden_look(c,owner,x['look']): return error('배경을 저장하지 못했어요. 새로고침한 뒤 다시 골라 주세요.')
+                    if not save_garden_look(c,owner,x['look']): return error('선택을 저장하지 못했어요. 새로고침한 뒤 다시 골라 주세요.')
                 elif 'layout' in x:
                     if not save_garden_layout(c,owner,garden_level_progress(c,owner),x['layout']):
                         return error('화분 위치를 저장하지 못했어요. 새로고침한 뒤 다시 옮겨 주세요.',409)

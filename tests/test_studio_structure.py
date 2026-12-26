@@ -108,7 +108,13 @@ class StudioStructure(unittest.TestCase):
     def test_every_greenhouse_background_is_painted(self):
         import json
         art=ROOT/'static/garden'
-        skies=json.loads((ROOT/'frontend/shared/greenhouse-look.json').read_text(encoding='utf-8'))['sky']
+        look=json.loads((ROOT/'frontend/shared/greenhouse-look.json').read_text(encoding='utf-8'));skies=look['sky']
+        # The drawing code, the choices and the painted sheet name the same pots in the same order.
+        from PIL import Image
+        drawn=re.search(r"const potDesigns=\[(.*?)\]",(ROOT/'frontend/js/garden-art.js').read_text(encoding='utf-8'))[1]
+        self.assertEqual([key for key,_ in look['pot']],re.findall(r"'(\w+)'",drawn))
+        for name,part in (('greenhouse-pot-designs','pot'),('greenhouse-pick-sky','sky')):
+            with Image.open(art/(name+'.webp')) as sheet:self.assertEqual(sheet.width/len(look[part]),dict(pot=320,sky=240)[part])
         self.assertEqual((len({k for k,_ in skies}),len({name for _,name in skies})),(len(skies),len(skies)))
         self.assertTrue((art/'greenhouse-pick-sky.webp').is_file())
         # The usual sky comes first, and its one gradient is the same on the card and in the feed.
