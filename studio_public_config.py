@@ -51,6 +51,7 @@ def config():
         nativePushEnabled=native_push_ready(notifications),
         pushEnabled=push,
         pushPublicKey=push_delivery.VAPID_PUBLIC if push else '',
+        gardenBrowsing=settings.GARDEN_BROWSING,
         public=settings.PUBLIC,
         policyVersion=settings.POLICY_VERSION,
         contact=settings.CONTACT,

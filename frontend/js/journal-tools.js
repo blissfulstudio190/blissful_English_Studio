@@ -404,7 +404,9 @@ function journalReactionIcon(path){
 // writing keeps its left edge and stops at the foot of the page.
 function journalCardPage(page){
  page.classList.add('journal-card-page');
- page.classList.toggle('journal-page-long',page.textContent.trim().length>420);
+ const length=page.textContent.trim().length;
+ page.classList.toggle('journal-page-long',length>420);
+ page.classList.toggle('journal-page-brief',length<=130);
 }
 // Whether the writing goes on past the foot of the page.
 function journalPageCut(page){

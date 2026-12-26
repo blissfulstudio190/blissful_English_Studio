@@ -37,14 +37,14 @@ window.studioStories=(()=>{
  }
  // The row stands at the top of Greenhouses, for members and the teacher.
  function mount(host){
-  if(!bar){bar=make('div','story-bar');bar.setAttribute('role','group');bar.setAttribute('aria-label','스토리');panel=make('section','story-composer');panel.hidden=true;panel.setAttribute('aria-label','스토리 올리기')}
+  if(!bar){bar=make('div','story-bar neighbor-surface');bar.setAttribute('role','group');bar.setAttribute('aria-label','스토리');panel=make('section','story-composer neighbor-surface');panel.hidden=true;panel.setAttribute('aria-label','스토리 올리기')}
   if(owner!==qaIdentity()){owner=qaIdentity();groups=[];run++;bar.replaceChildren();panel.replaceChildren();panel.hidden=true}
   if(!usable()){bar.remove();panel.remove();return}
   bar.hidden=false;if(bar.parentElement!==host)host.prepend(bar,panel);
   paint();void load()
  }
  const kinds=()=>teacher()?[['note','✏️ 한 문장'],['weather','☀️ 기분 날씨'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸']]:
-  [['garden','🪴 내 Greenhouse'],['weather','☀️ 기분 날씨'],['word','📒 단어 하나'],['sentence','📖 좋았던 문장'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸'],['answer','💬 오늘의 답']];
+  [...(config.gardenBrowsing?[['garden','🪴 내 Greenhouse']]:[]),['weather','☀️ 기분 날씨'],['word','📒 단어 하나'],['sentence','📖 좋았던 문장'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸'],['answer','💬 오늘의 답']];
  // Composing opens in place under the row. One tap picks a card, one more shares it.
  async function compose(start=''){
   if(!usable())return;
@@ -198,9 +198,11 @@ window.studioStories=(()=>{
    render(action==='react'&&extra.emoji?'마음을 전했어요.':'')
   }catch(e){if(dialog?.open){const said=dialog.querySelector(':scope>[role=status]');setStudioNotice(said,e.message,'error')}}
  }
+ // Stories stand above the shared journals, or above Greenhouses where those are open.
+ const home=()=>view(config.gardenBrowsing||teacher()?'neighborsPage':'sevenBeatitudes');
  // From the watering message or the day's answer: straight to a ready card.
- function share(kind){view('neighborsPage');if(bar?.isConnected)void compose(kind)}
- async function openMine(){view('neighborsPage');await load();const mine=groups.find(g=>g.mine);if(mine)open(mine)}
+ function share(kind){home();if(bar?.isConnected)void compose(kind)}
+ async function openMine(){home();await load();const mine=groups.find(g=>g.mine);if(mine)open(mine)}
  function sync(){if(viewer&&owner!==qaIdentity())viewer.close()}
  return {mount,share,openMine,sync}
 })();

@@ -338,6 +338,8 @@ function view(id,replaceRoute=false,options={}){
  if(typeof leaveTeacherLibrary==='function'&&!leaveTeacherLibrary(id,replaceRoute))return false;
  if(id==='cart')id='checkout';
  if(id==='board'||id==='moderator')id='sevenBeatitudes';
+ // The website is for journals. Gardens are visited in the app, so only the teacher's reports still open here.
+ if(id==='neighborsPage'&&!config.gardenBrowsing&&!admin)id='sevenBeatitudes';
  const params=replaceRoute?new URLSearchParams(location.search):null;
  if(id==='studentJournalPage'&&params?.get('page')===studioRoutes.studentJournalPage&&!options.journalPane&&!window.studioStudentPreview){
   const mode=dailyJournalMode(id,history.state?.journalMode);
