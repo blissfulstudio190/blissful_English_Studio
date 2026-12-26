@@ -997,11 +997,12 @@ function drawAdminCalendar(){
    const lesson=isConfirmedLesson(row)&&row.student_id,blocked=row.status==='blocked';
    const name=blocked?'Blocked':teacherBookingName(row);
    const place=row.lesson_mode==='online'?'온라인':row.lesson_location==='bangbae'?'서초':'영등포';
-   const event=button(row.start+' '+name+(lesson?' · '+place:''),'admin-cal-event'+(blocked?' blocked':''),()=>{
+   const event=button(row.start+' '+name,'admin-cal-event'+(blocked?' blocked':''),()=>{
     if(lesson)openCalendarNote(row);
     else if(blocked)openWeekAt(row.date);
     else $('#records').scrollIntoView({block:'start'});
    });
+   if(lesson)event.append(make('span','admin-cal-place',' · '+place));
    event.title=row.start+'–'+row.end+' · '+(blocked?blockSourceLabel(row)+(row.reason?' · '+row.reason:''):name+' · '+lessonModeLabel(row));
    cell.append(event);
   }

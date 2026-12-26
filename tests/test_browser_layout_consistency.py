@@ -1,0 +1,297 @@
+"""Site-wide layout, type and role rules against the real app, database and pages. Synthetic data only."""
+import json
+import os
+import re
+import tempfile
+import time
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+STUDENT_VIEWS = [
+    ('account', None), ('student', None), ('myLessons', 'journey'), ('myLessons', 'lessons'), ('myLessons', 'vocab'),
+    ('myLessons', 'speaking'), ('studentMaterialsPage', None), ('studentJournalPage', None), ('profile', None),
+    ('passes', None), ('dailyBeatitudes', None), ('sevenBeatitudes', None), ('neighborsPage', None), ('about', None),
+    ('reviews', None), ('teacherReaderPage', None)]
+TEACHER_VIEWS = [
+    ('teacher', None), ('teacherNotesPage', None), ('teacherLibraryPage', None), ('extras', None), ('teacherProfile', None),
+    ('teacherMessagesPage', None), ('accountingPage', None), ('teacherReaderPage', None), ('dailyBeatitudes', None),
+    ('sevenBeatitudes', None), ('studentJournalPage', None), ('reviews', None), ('about', None)]
+
+# Titles and buttons with a face or weight other than Georgia / Gowun Dodum at 400, controls outside the
+# window, and a page title that leaves the column of its own section.
+AUDIT = r'''()=>{
+ const shown=e=>e.checkVisibility({contentVisibilityAuto:true,visibilityProperty:true})&&e.getBoundingClientRect().width>1;
+ const name=e=>(e.id?'#'+e.id:e.tagName.toLowerCase()+'.'+e.className)+' '+(e.textContent||'').trim().slice(0,24);
+ const type=[],outside=[],width=document.documentElement.clientWidth;
+ for(const e of document.querySelectorAll('button,[role=tab],summary,h1,h2,h3,h4')){
+  if(!shown(e)||e.closest('.rich-editor,.rich-render,.diary-rich-editor,.rich-toolbar,.reader-paper'))continue;
+  const walk=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);
+  for(let n;n=walk.nextNode();){
+   const host=n.parentElement;
+   if(!/[A-Za-z\uac00-\ud7af]/.test(n.data)||!shown(host)||host!==e&&host.closest('.tiny,small,p,input,select,label'))continue;
+   const css=getComputedStyle(host),faces=css.fontFamily.split(',').map(f=>f.replace(/"/g,'').trim());
+   const latin=/Georgia/.test(faces[0]),hangul=faces.find(f=>!/Georgia/.test(f))==='Gowun Dodum';
+   if(css.fontWeight!=='400'||/[A-Za-z]/.test(n.data)&&!latin||/[\uac00-\ud7af]/.test(n.data)&&!hangul){
+    type.push([name(e),css.fontFamily.slice(0,40),css.fontWeight]);break}
+  }
+ }
+ for(const e of document.querySelectorAll('main button,main input,main select,main h1,main h2')){
+  const r=e.getBoundingClientRect();
+  if(!shown(e)||r.left>=-1&&r.right<=width+1)continue;
+  let clipped=false;for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement)clipped||=/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX);
+  if(!clipped)outside.push([name(e),r.left,r.right]);
+ }
+ const section=[...document.querySelectorAll('main.wrap>section')].find(shown),blocks=[...section.children].filter(e=>shown(e)&&getComputedStyle(e).display!=='contents');
+ const edges=blocks.map(e=>e.getBoundingClientRect()),left=Math.min(...edges.map(r=>r.left)),right=Math.max(...edges.map(r=>r.right));
+ const heading=blocks.find(e=>e.matches('.hero,.teacher-page-heading,.journal-heading')),title=heading?.getBoundingClientRect();
+ return {section:section.id,type,outside,sideways:document.documentElement.scrollWidth-width,
+  heading:title?[Math.round(title.left-left),Math.round(right-title.right)]:[0,0]};
+}'''
+
+
+class LayoutConsistency(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        env = patch.dict(os.environ, {
+            'BOOKING_DB': str(Path(cls.temp.name) / 'test.sqlite3'), 'PUBLIC_DEPLOYMENT': '0', 'STAGING_MODE': '0',
+            'RENDER': 'false', 'REVIEW_MODE': '0', 'TOSS_CLIENT_KEY': '', 'TOSS_SECRET_KEY': '',
+            'ADMIN_KEY': 'local-regression-only-password',
+            'SESSION_SECRET': 'local-regression-only-session-secret-1234'})
+        env.start()
+        cls.addClassCleanup(env.stop)
+        import app
+        cls.studio = app
+        app.app.config.update(TESTING=True)
+        cls.now = datetime(2026, 12, 26, 12, 0, tzinfo=app.KST)
+        stamp = cls.now.timestamp()
+        from studio_reader_library import reader_library_store
+        with app.db() as c:
+            for ident, person in (('ha', 'Casey Sample'), ('no', 'Robin Sample')):
+                c.execute("""INSERT INTO students(id,name,email,password_hash,created,verified)
+                             VALUES(?,?,?,'x',?,1)""", (ident, person, ident + '@example.invalid', stamp))
+            for n, start in enumerate(('10:00', '11:00', '13:00', '15:00')):
+                c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,student_id,lesson_location,created)
+                             VALUES(?,'2026-12-29',?,?,50,'Casey Sample','paid','ha','yeongdeungpo',?)""",
+                          (f'lesson{n}', start, start[:2] + ':50', stamp))
+            for title in ('A short story', '새 단어 추가'):
+                reader_library_store(c, 'ha', title + '.txt', title.encode(), [dict(page=1, text='The river was quiet.')],
+                                     time.time(), title=title)
+            c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES('post','daily_marketing','public_marketing',?,?)", (
+                json.dumps(dict(source='직접 작성', category='Daily English', url='', title='Make time for a walk',
+                                expression='make time', content='A short reflection.', published=True, cta=False,
+                                shareable=True, rich='', attachment=None)), stamp))
+            c.commit()
+
+    def client(self, **session):
+        client = self.studio.app.test_client()
+        with client.session_transaction() as sess:
+            sess.update(session)
+        return client
+
+    def open(self, browser, client, width, height, query=''):
+        def serve(route):
+            request, url = route.request, urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            reply = client.open(url.path + ('?' + url.query if url.query else ''), method=request.method,
+                                data=request.post_data_buffer, headers={
+                                    k: v for k, v in request.headers.items() if k in ('content-type', 'x-booking-request')})
+            route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type)
+        page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block')
+        page.clock.set_fixed_time(self.now)
+        page.on('pageerror', lambda error: self.errors.append(str(error)))
+        page.route('**/*', serve)
+        page.goto('https://studio.test/' + query, wait_until='domcontentloaded')
+        page.wait_for_function("typeof view==='function'&&typeof sessionReady!=='undefined'&&sessionReady")
+        return page
+
+    def browse(self):
+        """The real clock would move bookings and the open month."""
+        self.errors = []
+        self.addCleanup(lambda: self.assertEqual(self.errors, []))
+        fixed = patch('studio_request_context.now', return_value=self.now)
+        fixed.start()
+        self.addCleanup(fixed.stop)
+        pw = sync_playwright().start()
+        self.addCleanup(pw.stop)
+        browser = pw.chromium.launch()
+        self.addCleanup(browser.close)
+        return browser
+
+    def check_views(self, client, views):
+        browser = self.browse()
+        # 683 x 425 is a 1366 x 850 window at 200% zoom.
+        for width, height in ((1366, 850), (390, 844), (320, 700), (844, 390), (683, 425)):
+            page = self.open(browser, client, width, height)
+            for view, tab in views:
+                with self.subTest(view=view, tab=tab, width=width):
+                    page.evaluate('([v,t])=>view(v,false,t?{learningTab:t}:{})', [view, tab])
+                    page.wait_for_timeout(250)
+                    result = page.evaluate(AUDIT)
+                    self.assertEqual(result['type'], [])
+                    self.assertEqual(result['outside'], [])
+                    self.assertLessEqual(result['sideways'], 1)
+                    self.assertTrue(all(-1 <= gap <= 2 for gap in result['heading']), result)
+            page.close()
+
+    def test_student_pages_share_type_and_edges(self):
+        self.check_views(self.client(student_id='ha', student_version=0), STUDENT_VIEWS)
+
+    def test_teacher_pages_share_type_and_edges(self):
+        self.check_views(self.client(teacher=True), TEACHER_VIEWS)
+
+    def test_form_fields_and_body_text_keep_the_interface_font(self):
+        page = self.open(self.browse(), self.client(teacher=True), 1366, 850, '?page=teacher-lesson-materials')
+        field = page.locator('#teacherLibraryPage input[type=search]').first
+        expect(field).to_have_css('font-family', re.compile('^Arial'))
+        self.assertRegex(page.evaluate('getComputedStyle(document.body).fontFamily'), '^Arial')
+
+    def test_month_calendar_grows_instead_of_scrolling_inside_a_day(self):
+        browser = self.browse()
+        for width, height in ((1366, 850), (390, 844), (320, 700), (844, 390)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(teacher=True), width, height, '?page=admin')
+                day = page.locator('.admin-cal-day', has=page.locator('.admin-day-area', has_text=re.compile('^29$')))
+                expect(day.locator('.admin-cal-event')).to_have_count(4)
+                hidden = page.locator('#adminCalendarGrid .admin-cal-day').evaluate_all(
+                    'days=>days.filter(d=>d.scrollHeight>d.clientHeight+1).length')
+                self.assertEqual(hidden, 0)
+                inside = day.evaluate('''d=>{const box=d.getBoundingClientRect();
+                    return [...d.querySelectorAll('.admin-cal-event')].every(e=>e.getBoundingClientRect().bottom<=box.bottom+1)}''')
+                self.assertTrue(inside)
+                # Narrow cells leave out the place in view; the tooltip keeps the full details.
+                expect(day.locator('.admin-cal-event').first).to_have_attribute('title', re.compile('Casey Sample · '))
+                self.assertEqual(day.locator('.admin-cal-place').first.is_visible(), width > 760)
+                if width <= 760:
+                    self.assertEqual(page.locator('#calendarUpcoming').evaluate('e=>e.scrollHeight-e.clientHeight'), 0)
+                page.close()
+
+    def test_phone_note_list_and_new_material_form_fit_the_page(self):
+        browser = self.browse()
+        for width in (320, 390):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(teacher=True), width, 700, '?page=students')
+                page.evaluate("openAllStudentNotes('ha')")
+                notes = page.locator('#adminAllNotesList')
+                expect(notes.locator('.teacher-list-row')).to_have_count(4)
+                self.assertLessEqual(notes.evaluate('e=>e.scrollHeight-e.clientHeight'), 1)
+                page.evaluate("view('teacherLibraryPage')")
+                page.locator('#teacherLibraryPage .teacher-page-heading button.primary').click()
+                expect(page.locator('#teacherLibraryNoteForm')).to_be_visible()
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                page.close()
+
+    def test_phone_home_times_are_all_visible(self):
+        browser = self.browse()
+        times = [f'{hour}:{minute:02d}' for hour in range(12, 22) for minute in (0, 30)]
+        for width, height in ((390, 844), (320, 700)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=home')
+                slots = page.locator('#homeSlots')
+                expect(slots.locator('button').first).to_be_visible()
+                slots.evaluate("(e,times)=>e.replaceChildren(...times.map(t=>make('button','preview-time',t)))", times)
+                self.assertLessEqual(slots.evaluate('e=>e.scrollHeight-e.clientHeight'), 1)
+                page.close()
+
+    def test_cards_forms_and_captions_line_up(self):
+        browser = self.browse()
+        edge = 'e=>e.getBoundingClientRect().left'
+        for width, height in ((1366, 850), (390, 844), (320, 700)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=passes')
+                prices = page.locator('#passPurchaseCard .bundle-option .bundle-price')
+                expect(prices).to_have_count(2)
+                tops = prices.evaluate_all('els=>els.map(e=>e.getBoundingClientRect().top)')
+                self.assertAlmostEqual(*tops, delta=1)
+                page.evaluate("view('profile')")
+                history, menu = page.locator('#passHistoryCard .history-heading'), page.locator('#profile .profile-grid')
+                expect(history).to_be_visible()
+                self.assertAlmostEqual(history.evaluate(edge), menu.evaluate(edge), delta=1)
+                page.evaluate("view('reviews')")
+                page.locator('#reviewForm').evaluate("f=>f.classList.remove('hidden')")  # It waits for a finished lesson.
+                gaps = page.locator('#reviewForm').evaluate("""f=>{const r=[...f.children].filter(e=>e.checkVisibility()).map(e=>e.getBoundingClientRect());
+                    return r.slice(1).map((b,i)=>Math.round(b.top-r[i].bottom))}""")
+                self.assertTrue(all(8 <= gap <= 16 for gap in gaps), gaps)
+                page.close()
+        for width in (320, 390):
+            page = self.open(browser, self.client(teacher=True), width, 700, '?page=students')
+            page.locator('#extras').get_by_role('button', name='Add student').click()
+            caption = page.locator('dialog[open] .studio-heading-caption')
+            expect(caption).to_be_visible()
+            self.assertGreater(caption.locator('p').bounding_box()['width'], caption.bounding_box()['width'] * .6)
+            page.close()
+
+    def test_a_saved_title_is_never_taken_for_an_action(self):
+        browser = self.browse()
+        for width, height in ((1366, 850), (390, 844), (320, 700)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=reader')
+                rows = page.locator('.reader-library-document')
+                expect(rows).to_have_count(2)
+                expect(rows.first.locator('.reader-library-meta')).to_have_text('오늘 추가')
+                for row in rows.all():
+                    self.assertIsNone(row.get_attribute('data-action-icon'))
+                    title = row.locator('.reader-library-name')
+                    self.assertLess(title.evaluate('e=>e.getClientRects().length'), 2, 'the title fits on one line')
+                    self.assertGreater(row.locator('.reader-library-copy').bounding_box()['width'], 100)
+                # A real add button keeps its icon.
+                page.evaluate("document.querySelector('#studioMain').append(button('새 단어 추가','secondary sample-add'))")
+                expect(page.locator('.sample-add')).to_have_attribute('data-action-icon', 'plus')
+                page.close()
+
+    def test_post_actions_have_one_height(self):
+        browser = self.browse()
+        for client in (self.client(student_id='ha', student_version=0), self.client(teacher=True)):
+            for width, height in ((1366, 850), (390, 844)):
+                with self.subTest(width=width):
+                    page = self.open(browser, client, width, height, '?page=daily-beatitudes')
+                    actions = page.locator('#dailyPosts .daily-actions>button:visible, #dailyPosts .comment-write-button:visible')
+                    expect(actions.first).to_be_visible()
+                    sizes = actions.evaluate_all('els=>els.map(e=>[Math.round(e.getBoundingClientRect().height),getComputedStyle(e).fontSize])')
+                    self.assertGreaterEqual(len(sizes), 3)
+                    self.assertEqual({size[0] for size in sizes}, {44})
+                    if width == 390 and actions.count() == 3:
+                        # Enlarging these must not push Share onto a row of its own.
+                        tops = page.locator('#dailyPosts .daily-actions>:is(button,.tiny):visible').evaluate_all(
+                            'els=>els.map(e=>{const r=e.getBoundingClientRect();return Math.round(r.top+r.height/2)})')
+                        self.assertLessEqual(max(tops) - min(tops), 2, tops)
+                    page.close()
+
+    def test_each_role_reaches_only_its_own_routes(self):
+        app = self.studio.app
+        admin = self.client(teacher=True)
+        headers = {'X-Booking-Request': '1'}
+        login = dict(login='reader', password='Fictional!87Blue')
+        self.assertEqual(admin.post('/api/admin/instructors', json=dict(login, action='create', owners=['ha']), headers=headers).status_code, 200)
+        instructor = app.test_client()
+        self.assertEqual(instructor.post('/api/instructor/login', json=login, headers=headers).status_code, 200)
+        roles = dict(visitor=app.test_client(), student=self.client(student_id='ha', student_version=0), instructor=instructor)
+        # Signing in and out are the only admin routes that anyone may call.
+        shared = {'/api/admin/login', '/api/admin/logout', '/admin-login'}
+        checked = 0
+        for rule in app.url_map.iter_rules():
+            if not re.match(r'/(api/admin|admin|instructor/manage|teacher)\b', rule.rule) or rule.rule in shared:
+                continue
+            path = re.sub(r'<[^>]+>', 'sample', rule.rule)
+            for role, client in roles.items():
+                for method in rule.methods & {'GET', 'POST'}:
+                    with self.subTest(role=role, method=method, path=path):
+                        reply = client.open(path, method=method, headers=headers, json={} if method == 'POST' else None)
+                        self.assertIn(reply.status_code, (401, 403, 404))
+                        checked += 1
+        self.assertGreater(checked, 200)
+        self.assertEqual(instructor.get('/api/instructor/classroom?owner=no').status_code, 403)
+        for path in ('/api/studio/workspace', '/api/reader/library', '/api/student/diary', '/api/student/notes', '/api/learning/tasks'):
+            self.assertIn(instructor.get(path).status_code, (401, 403), path)
+        self.assertEqual(roles['student'].get('/api/instructor/classroom').status_code, 401)
+
+
+if __name__ == '__main__':
+    unittest.main()

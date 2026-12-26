@@ -10,13 +10,14 @@
 .mock-entry [hidden]{display:none!important}
 .mock-entry main{width:100%;max-width:440px;padding:clamp(20px,6vw,36px);background:#fff;border:1px solid #e4dfec;border-radius:16px}
 .mock-entry .brand{margin:0;color:#594578;font-size:16px}
-.mock-entry h1{margin:4px 0 20px;font-size:1.75rem;line-height:1.35;font-weight:500}
+.mock-entry h1{margin:4px 0 20px;font-size:1.75rem;line-height:1.35}
 .mock-entry label{display:block}
 .mock-entry input[type=text]{display:block;width:100%;min-height:48px;margin-top:6px;padding:8px 12px;font:inherit;color:inherit;background:#fff;border:1px solid #8b8397;border-radius:9px}
 .mock-entry .consent{display:flex;gap:10px;align-items:flex-start;margin:16px 0 4px;font-size:16px}
 .mock-entry .consent input{flex:none;width:22px;height:22px;margin:2px 0 0;accent-color:#6f5a99}
 .mock-entry a{color:#594578}
 .mock-entry .action{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:16px;padding:8px 16px;font:inherit;color:#fff;background:#6f5a99;border:0;border-radius:9px;text-decoration:none;cursor:pointer}
+.mock-entry :is(h1,button,.action){font-family:'Studio Georgia Latin','Gowun Dodum',sans-serif;font-weight:400;font-synthesis:none}
 .mock-entry .action:disabled{opacity:.6;cursor:default}
 .mock-entry :is(input,a,button):focus-visible{outline:3px solid #9781c1;outline-offset:2px}
 .mock-entry [role=alert]{min-height:1.6em;margin:8px 0 0;color:#a12f36;font-size:16px}
