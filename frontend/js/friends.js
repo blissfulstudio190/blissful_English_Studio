@@ -313,7 +313,7 @@ window.studioFriends=(()=>{
  }
  // Other members' gardens are visited in the app. Here a member opens only their own.
  const browsing=()=>!!config.gardenBrowsing||qaIdentity()==='teacher';
- const visit=(key,back=null)=>load('Greenhouse','visit',{code:key},d=>{if(d.mine||browsing())garden(d,key,back);else body.replaceChildren(make('p','','다른 회원의 Greenhouse는 Favbread 앱에서 볼 수 있도록 옮겼어요.'))},back);
+ const visit=(key,back=null)=>load('Greenhouse','visit',{code:key},d=>{if(d.mine||browsing())garden(d,key,back);else body.replaceChildren(make('p','','다른 회원의 Greenhouse는 TREEDAYS 앱으로 옮기고 있어요.'))},back);
  // What a member shares, folded under their Greenhouse. Empty parts stay out.
  function shelf(d){
   const box=make('div','profile-shelf'),part=(title,rows)=>{if(!rows.length)return;const fold=make('details'),list=make('div');list.append(...rows);fold.append(make('summary','',title+' '+rows.length),list);box.append(fold)};
