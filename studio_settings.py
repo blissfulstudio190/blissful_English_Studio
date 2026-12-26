@@ -32,6 +32,8 @@ REVIEW_ID='toss_review_student_v1'
 REVIEW_CLIENT=os.environ.get('TOSS_TEST_CLIENT_KEY','').strip()
 REVIEW_SECRET=os.environ.get('TOSS_TEST_SECRET_KEY','').strip()
 REVIEW_DB=str(Path(DB).with_name('toss-review.sqlite3'))
+# Shows the Favbread connection to members. Keep it off until the app is out.
+FAVBREAD_APP_LINK=os.environ.get('FAVBREAD_APP_LINK')=='1'
 BANK_REQUESTED=os.environ.get('BANK_TRANSFER_ENABLED')=='1'
 BANK_ACCOUNT={key:os.environ.get(env,'').strip() for key,env in [('bank','BANK_TRANSFER_BANK'),('account','BANK_TRANSFER_ACCOUNT'),('holder','BANK_TRANSFER_HOLDER')]}
 BANK_ENABLED=BANK_REQUESTED and PUBLIC and not STAGING and not REVIEW_MODE and all(BANK_ACCOUNT.values())
