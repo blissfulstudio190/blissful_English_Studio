@@ -65,7 +65,7 @@ class WeeklyTopicsUI(unittest.TestCase):
             parts = ["""let admin=true,student=null,local=false,config={review:false},currentStudioView='sevenBeatitudes';
                       const qaIdentity=()=>admin?'teacher':'student:a';
                       document.getElementById('sevenBeatitudes').classList.remove('hidden');
-                      const view=()=>{};""",
+                      const view=()=>{},paintMyAvatar=()=>{},englishDisplayName=()=>'';""",
                      transport[transport.index('async function studioJsonRequest('):transport.index('function renderDur(')]]
             parts.extend((js / (name+'.js')).read_text() for name in
                          ['ui-controls', 'studio-dates', 'studio-browser', 'studio-autosave', 'study-notices',

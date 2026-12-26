@@ -65,7 +65,7 @@
   --page-art:144px 60px;--page-top:52px;--page-foot:52px;--page-lines:4;
   display:flex!important;flex-direction:column;align-items:center;justify-content:safe center;box-sizing:border-box;width:100%;max-width:none!important;min-width:0;
   height:auto;min-height:calc(var(--journal-body-size)*1.7*var(--page-lines) + 104px);margin:0;padding:0 var(--card-inset)!important;
-  border-width:var(--page-top) 0 var(--page-foot)!important;border-style:solid!important;border-color:transparent!important;border-radius:0!important;box-shadow:none!important;
+  border-width:var(--page-top) var(--page-end,0) var(--page-foot) var(--page-start,0)!important;border-style:solid!important;border-color:transparent!important;border-radius:0!important;box-shadow:none!important;
   overflow:clip;text-align:center;text-wrap:balance;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-line-clamp:unset
  }
  :is(#studentJournalPage .journal-list,#sevenBeatitudes #sevenBeatitudesFeed) .journal-card .journal-card-page.journal-page-long{text-align:start;text-wrap:wrap;justify-content:flex-start}
@@ -100,8 +100,8 @@
  .journal-card .journal-card-page[data-journal-layout=sunset]{background-size:max(100%,560px) 60px!important}
  .journal-card .journal-card-page[data-journal-layout=night]{background-size:34px 34px,max(100%,560px) 60px!important}
  .journal-card .journal-card-page[data-journal-layout=airmail]{--page-top:60px;--page-foot:24px}
- .journal-card .journal-card-page:is([data-journal-layout=news],[data-journal-layout=craft]){--page-top:26px;--page-foot:20px;border-inline-width:16px!important}
- .journal-card .journal-card-page[data-journal-layout=ringnote]{--page-top:12px;--page-foot:12px;border-inline-width:42px 12px!important}
+ .journal-card .journal-card-page:is([data-journal-layout=news],[data-journal-layout=craft]){--page-top:26px;--page-foot:20px;--page-start:16px;--page-end:16px}
+ .journal-card .journal-card-page[data-journal-layout=ringnote]{--page-top:12px;--page-foot:12px;--page-start:42px;--page-end:12px}
  .journal-card .journal-card-page:is([data-journal-layout=grid],[data-journal-layout=dotted],[data-journal-layout=lined]){--page-top:16px;--page-foot:16px;background-origin:border-box}
  /* On a wide card the writing stands between the corners and is set larger, a few words larger still. */
  @container post-body (min-width:800px){
@@ -200,7 +200,7 @@
  #sevenBeatitudesFeed .diary-feed-caption>:is(time,.diary-feed-visibility){margin:0;font:400 max(13px,.8125rem)/1.5 'Gowun Dodum',var(--studio-ui-font,sans-serif)!important;color:#59635a!important;font-variant-numeric:tabular-nums}
  #sevenBeatitudesFeed .diary-feed-identity{min-height:24px;padding-inline-end:30px;box-sizing:border-box;flex-wrap:nowrap}
  #sevenBeatitudesFeed .diary-feed-written{display:flex;flex:1 1 0;flex-wrap:wrap;align-items:center;gap:0 8px;min-width:0}
- #sevenBeatitudesFeed .diary-feed-main{display:flex;flex-direction:column;min-width:0}
+ #sevenBeatitudesFeed .diary-feed-main{container:post-body / inline-size;display:flex;flex-direction:column;min-width:0}
  #sevenBeatitudesFeed .diary-feed-main>.diary-feed-body{flex:none}
  #sevenBeatitudesFeed .diary-feed-byline{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;overflow-wrap:anywhere}
  #sevenBeatitudesFeed .diary-feed-photo{width:32px!important;height:32px!important;margin:0!important;flex:none;border-radius:50%;object-fit:cover}

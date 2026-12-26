@@ -59,7 +59,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   function paintMember(){
    const member=eligible()&&!isTeacher();
    for(const part of [rail,me,messages])part.hidden=!member;
-   if(member){paintAvatar(avatar);myName.textContent=student?.nickname||englishDisplayName(student?.english_first_name,student?.english_last_name,student?.english_middle_initial)||student?.public_id||''}
+   if(member){paintMyAvatar(avatar);myName.textContent=student?.nickname||englishDisplayName(student?.english_first_name,student?.english_last_name,student?.english_middle_initial)||student?.public_id||''}
    else{suggested.replaceChildren();suggested.hidden=true}
    back.setAttribute('aria-current',onlyPost?'false':'page');
   }

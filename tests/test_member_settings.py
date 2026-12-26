@@ -162,7 +162,7 @@ class MemberSettings(unittest.TestCase):
                 expected = states(menu.locator('[data-profile-pane=history]'),menu.locator('[data-profile-pane=certificates]'))
                 page.evaluate("studioFriends.openTab('followers')")
                 tabs = page.locator('.neighbor-tabs>button')
-                actual = states(tabs.nth(1),tabs.nth(2))
+                actual = states(page.locator('#favbreadTab-followers'),page.locator('#favbreadTab-following'))
                 self.assertEqual(actual,expected,width)
                 self.assertNotEqual(actual[1]['backgroundColor'],actual[2]['backgroundColor'])
                 self.assertEqual(actual[0]['boxShadow'],'none')

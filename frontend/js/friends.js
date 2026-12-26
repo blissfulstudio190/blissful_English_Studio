@@ -694,9 +694,11 @@ window.studioFriends=(()=>{
   if(feedOwner!==null&&feedOwner!==qaIdentity()&&onPage())void loadPage();
   if(identity)void refreshCount()
  }
- const explore=()=>{if(feedOwner!==null)feed.clear();view(browsing()?'neighborsPage':'sevenBeatitudes')};
+ const explore=()=>{if(feedOwner!==null)feed.clear();if(browsing())view('neighborsPage');else allJournals()};
+ // The menu always opens the whole list, also after one entry or one day was open.
+ const allJournals=()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes');
  if(navButton)navButton.onclick=explore;
- if(paneNav)paneNav.onclick=()=>view(browsing()?'favbreadPage':'sevenBeatitudes');
+ if(paneNav)paneNav.onclick=()=>browsing()?view('favbreadPage'):allJournals();
  // Where a notification leads.
  function openTab(key){if(dialog.open)dialog.close();view('favbreadPage');if(tabs)selectTab(key)}
  async function openChat(code,name=''){

@@ -854,7 +854,7 @@
    journal();
    if(fromCommunity){view('sevenBeatitudes');return}
    const result=node('div','','journal-published'),notice=node('p',music?'음악과 함께 게시했어요.':visibilityLabel(scope)+'로 게시했어요.');
-   notice.setAttribute('role','status');result.append(notice,b('Favbread에서 보기',()=>view('sevenBeatitudes')));
+   notice.setAttribute('role','status');result.append(notice,b('Favbread에서 보기',()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes')));
    dialog.querySelector('.journal-heading').after(result);
    window.scrollTo(0,0);
   }),'primary diary-publish-button');
