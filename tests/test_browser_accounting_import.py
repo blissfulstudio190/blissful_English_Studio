@@ -26,10 +26,10 @@ class AccountingImportPage(unittest.TestCase):
                               'unknown_vat', 'real_test_receipts', 'real_test_refunds'), 0)
         report = dict(start='2026-12-01', end='2026-12-31', payments=[], excluded_payments=[], entries=[], passes=[],
                       templates=[], categories=CATEGORIES, totals=zero, bundles={}, expense_categories={}, monthly={},
-                      flow={}, performance={}, attention={}, exceptions={}, monthly_closes=[], excluded_order_ids=[], card_rates=[dict(start='2026-12-14', rate=230)])
+                      flow={}, performance={}, attention={}, exceptions={}, monthly_closes=[], excluded_order_ids=[], card_rates=[dict(start='2026-12-01', rate=230, debit=150)])
         data = {'/api/student/me': dict(teacher=True, student=None), '/api/config': dict(demo=True, business=[]),
                 '/api/studio/workspace': dict(students=[dict(id='s', name='Casey', created=1)], adjustments=[], items=[]),
-                '/api/admin/accounting': report, '/api/admin/accounting/import/preview': dict(rows=rows, categories=CATEGORIES),
+                '/api/admin/accounting': report, '/api/admin/accounting/import/preview': dict(rows=rows, categories=CATEGORIES, card_rates=report['card_rates']),
                 '/api/admin/accounting/card-rate': dict(ok=True), '/api/admin/accounting/import/save': dict(ok=True), '/api/admin/accounting/import/undo': dict(ok=True)}
         shell = startup_shell(date(2026, 12, 26), (), 'teacher')
         assets = {f'/studio-assets/{key}-{h}.js': body for key, (h, body, _) in public_scripts().items()}
@@ -77,9 +77,9 @@ class AccountingImportPage(unittest.TestCase):
             self.assertTrue(handled)
             review = page.locator('#acctImport')
             heads = review.locator('.acct-import-group h3')
-            expect(heads).to_have_text(['Needs a check (3)', 'Ready (1)'])
+            expect(heads).to_have_text(['Needs a check (2)', 'Ready (2)'])
             expect(review.locator('details')).not_to_have_attribute('open', '')
-            expect(review.locator('.field-check')).to_have_count(2)
+            expect(review.locator('.field-check')).to_have_count(1)
             expect(review.get_by_text('Suggested', exact=True)).to_have_count(1)
             boxes = review.locator('.acct-import-group').last.locator('.acct-import-row').first
             self.assertLess(boxes.bounding_box()['height'], 64)
@@ -95,8 +95,57 @@ class AccountingImportPage(unittest.TestCase):
             expect(ready.get_by_role('button', name='Leave out')).to_be_visible()
             self.assertEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
             page.set_viewport_size({'width': 1460, 'height': 900})
-            page.get_by_label('Category, row 3').select_option('Equipment')
-            page.get_by_role('button', name='Yes, leave out').click()
+            # A blank category is ready to save, and choosing one keeps the place in the list.
+            expect(page.get_by_label('Category, row 3')).to_have_value('')
+            picks = review.locator('.acct-import-picks')
+            expect(picks).to_be_hidden()
+            page.get_by_label('Select row 3').check()
+            page.get_by_label('Select row 4').check()
+            expect(picks).to_contain_text('2 selected')
+            for width in (320, 390, 1024, 1460):
+                page.set_viewport_size({'width': width, 'height': 844})
+                # The page header settles a frame after the resize.
+                page.wait_for_function('document.documentElement.scrollWidth<=innerWidth')
+                box = review.locator('.acct-import-bar').bounding_box()
+                self.assertLessEqual(box['y']+box['height'], 845)
+                self.assertLess(box['height'], 200)
+                self.assertEqual(review.locator('.acct-import-bar>.primary').is_visible(), width > 900)
+            page.set_viewport_size({'width': 1460, 'height': 900})
+            page.get_by_label('Set category for selected entries').fill('인쇄비')
+            page.get_by_label('Set category for selected entries').press('Enter')
+            expect(picks).to_be_hidden()
+            for row in (3, 4):
+                expect(page.get_by_label(f'Category, row {row}')).to_have_value('인쇄비')
+            expect(page.get_by_label('Category, row 2')).to_have_value('Rent')
+            # Shift picks the rows between, the heading picks its group, and only expenses take a category.
+            page.get_by_label('Select row 4').click()
+            page.get_by_label('Select row 3').click(modifiers=['Shift'])
+            expect(picks).to_contain_text('4 selected')
+            picks.get_by_role('button', name='Clear').click()
+            page.get_by_label('Select all: Ready').check()
+            expect(picks).to_contain_text('2 selected')
+            picks.get_by_role('button', name='Leave out').click()
+            expect(heads).to_have_text(['Needs a check (2)'])
+            review.locator('details summary').click()
+            for row in (2, 3):
+                review.get_by_role('button', name=f'Add: row {row} ').click()
+            # Card income carries its fee; the debit rate is separate and other methods cost nothing.
+            page.get_by_role('button', name='No, add it').click()
+            fee = review.locator('.acct-import-fee')
+            expect(fee).to_have_text(['Fee ₩8,475'])
+            page.get_by_label('Select row 5').check()
+            page.get_by_label('Set method for selected entries').select_option('Debit card')
+            expect(fee).to_have_text(['Fee ₩5,482'])
+            expect(review.locator('.acct-import-totals')).to_contain_text('Income ₩365,482Refunds ₩0Expenses + fees ₩547,482')
+            self.assertNotIn('Settlement', review.inner_text())
+            page.get_by_label('Payment method, row 5').select_option('Bank transfer')
+            expect(fee).to_have_count(0)
+            page.get_by_label('Select row 5').check()
+            expect(page.get_by_label('Set category for selected entries')).to_be_disabled()
+            picks.get_by_role('button', name='Clear').click()
+            page.get_by_label('Category, row 3').fill('')
+            page.get_by_label('Category, row 3').press('Tab')
+            review.get_by_role('button', name='Leave out: row 5 ').click()
             expect(heads).to_have_text(['Needs a check (1)', 'Ready (2)'])
             page.get_by_role('button', name='Save 2 entries').click()
             expect(page.locator('#acctImportStatus')).to_contain_text('2 entries saved.')
@@ -110,14 +159,16 @@ class AccountingImportPage(unittest.TestCase):
             expect(page.locator('#acctImportStatus')).to_have_text('Upload removed.')
             saved = [w[1] for w in writes if w[0] == 'save']
             self.assertEqual([[r['row'] for r in s['entries']] for s in saved], [[2, 3], [4]])
+            self.assertEqual(saved[0]['entries'][1]['category'], '')
             self.assertEqual([w[1]['import_id'] for w in writes if w[0] == 'undo'], [s['import_id'] for s in saved])
             page.locator('[data-acct-tab=expenses]').click()
-            expect(page.locator('#acctCardRates')).to_contain_text('2.30%')
+            expect(page.locator('#acctCardRates')).to_contain_text('Credit 2.30%Debit 1.50%')
             page.locator('#acctCardRate').fill('0.4')
+            page.locator('#acctDebitRate').fill('0.15')
             page.locator('#acctCardRateStart').fill('2027-02-14')
             page.get_by_role('button', name='Save rate').click()
             expect(page.locator('#acctCardRate')).to_have_value('')
-            self.assertEqual(writes[-1], ('card-rate', dict(start='2027-02-14', rate=40)))
+            self.assertEqual(writes[-1], ('card-rate', dict(start='2027-02-14', rate=40, debit=15)))
             self.assertEqual(errors, [])
 
 
