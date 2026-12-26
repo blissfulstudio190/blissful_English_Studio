@@ -171,7 +171,7 @@
  .neighbor-surface .garden-post-water{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--studio-ui-control);padding:0;border-color:transparent;background:none;color:#1e5f9b}
  .neighbor-surface .garden-post-water>span[data-action-icon]::before{width:28px;height:28px;margin:0}
  .neighbor-surface .garden-post-water:disabled{opacity:1}
- .garden-post-water:disabled [data-action-icon="water-drop"]{--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.8C10.2 7.76 6.7 11.34 6.7 16.7a5.3 5.3 0 0 0 10.6 0C17.3 11.34 13.8 7.76 12 1.8z'/%3E%3C/svg%3E")}
+ :is(.garden-post-water:disabled [data-action-icon="water-drop"],.water-drop-filled[data-action-icon]){--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.8C10.2 7.76 6.7 11.34 6.7 16.7a5.3 5.3 0 0 0 10.6 0C17.3 11.34 13.8 7.76 12 1.8z'/%3E%3C/svg%3E")}
  .neighbor-surface .garden-journal-link{margin-left:auto;padding:4px 8px;border-color:transparent;background:none;color:#315f50;font-size:15px;white-space:nowrap}
  .garden-journal-link::after{content:"›";margin-inline-start:4px}
  .neighbor-surface .garden-visit .garden-journal-link{display:block;margin:4px auto 0}
@@ -201,7 +201,8 @@
  .neighbor-surface .garden-post-send>span[data-action-icon]::before{width:24px;height:24px;margin:0}
  .garden-scene{touch-action:manipulation}
  .garden-post-head>.garden-post-friend{flex:none;padding-inline:8px}
- .neighbor-surface button.garden-received{min-height:44px;padding:4px 12px;border-color:transparent;background:none;color:#1e5f9b;font-size:15px;text-decoration:underline;text-underline-offset:4px}
+ .neighbor-surface .water-drop-filled[data-action-icon]::before{width:20px;height:20px;margin:0 3px 0 0;vertical-align:-4px;color:#1e5f9b}
+ .neighbor-surface button.garden-received{min-height:44px;padding:4px 12px;border-color:transparent;background:none;color:#1e5f9b;font-size:15px}
  .neighbor-surface .person>small{flex:none;margin:0}
  .emoji-row{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin-top:8px}
  .neighbor-surface .emoji-row button{flex:1 0 36px;min-width:36px;min-height:44px;padding:0;border-color:transparent;background:none;font-size:22px;line-height:1}
