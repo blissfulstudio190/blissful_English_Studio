@@ -79,6 +79,8 @@
  const explicitIconSelector='[data-study-icon],.speech-control-icon,[data-speech-action]';
  const existingIconSelector='svg,img,i,[data-icon]';
  const protectedRegionSelector='.rich-toolbar,.diary-rich-toolbar,#mobileNav,[contenteditable]:not([contenteditable="false"]),.receipt-preview-body,.study-certificate';
+ // These buttons show a saved title or name, so a word such as 추가 inside is not an action.
+ const contentSelector='.reader-library-document,.reader-folder,.reader-annotation-entry,.student-note-open,.teacher-list-row,.daily-title-toggle,.directory-name-link,.insight-search-row,.site-notice-row,.direct-student-row';
  const observedAttributes=['data-study-icon','data-speech-action','data-icon','contenteditable'];
 
  function iconForLabel(label){
@@ -88,6 +90,7 @@
  }
  function mayDecorate(control){
   return !control.matches(explicitIconSelector)
+   && !control.matches(contentSelector)
    && !control.querySelector(existingIconSelector)
    && !control.closest(protectedRegionSelector);
  }
