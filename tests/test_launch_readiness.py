@@ -1021,14 +1021,12 @@ class LaunchReadiness(unittest.TestCase):
         first, other = self.member(), self.member('student_b')
         with tempfile.TemporaryDirectory() as tmp, patch.multiple('studio_speech_service', SPEECH_READY=True, tts_public_allowed=lambda: True), \
                 patch.multiple('studio_request_context', throttled=lambda kind: False), \
-                patch.multiple('studio_tts_routes', compress_speech=lambda raw:(raw, 'audio/wav')), patch('studio_speech_service.tts_audio_timed', return_value=(b'synthetic audio', [])) as generate, \
+                patch('studio_speech_service.tts_audio_timed', return_value=(b'synthetic audio', [], 'audio/mpeg')) as generate, \
                 patch('studio_tts_routes.SpeechCache', side_effect=lambda db, secret: cache):
             from studio_speech_cache import SpeechCache
             cache = SpeechCache(Path(tmp)/'synthetic.db', 'local-only')
             with patch('studio_speech_service.tts_reserve') as reserve, patch.object(cache, 'prune', wraps=cache.prune) as prune:
                 self.assertEqual(self.post(first, path, dict(data, consent=False)).status_code, 403)
-                with cache.lock():
-                    self.assertEqual(self.post(first, path, data).status_code, 429)
                 generate.assert_not_called()
                 reserve.assert_not_called()
                 responses = [self.post(client, path, data) for client in (first, first, other)]
@@ -1039,6 +1037,40 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(prune.call_count, 2)  # cache hits never scan the entire directory
                 self.assertEqual([c.args for c in reserve.call_args_list],
                                  [('student_a', len(text)), ('student_b', len(text))])
+
+    def test_two_students_can_have_a_voice_made_at_the_same_time(self):
+        import threading
+        from studio_speech_cache import SpeechCache
+        together, answers = threading.Barrier(2, timeout=10), {}
+
+        def generate(text, options):
+            if text.startswith('Together'):
+                together.wait()  # Passes only while both requests are generating.
+            return b'synthetic audio', [], 'audio/mpeg'
+
+        def ask(name, client, text):
+            answers[name] = self.post(client, '/api/studio/tts', dict(consent=True, text=text, word_timing=True))
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple('studio_speech_service', SPEECH_READY=True, tts_public_allowed=lambda: True), \
+                patch('studio_request_context.throttled', return_value=False), patch('studio_speech_service.tts_reserve') as reserve, \
+                patch('studio_speech_service.tts_audio_timed', side_effect=generate) as made:
+            cache = SpeechCache(Path(tmp)/'synthetic.db', 'local-only')
+            with patch('studio_tts_routes.SpeechCache', return_value=cache):
+                rows = [('a', self.member(), 'Together one.'), ('b', self.member('student_b'), 'Together two.')]
+                threads = [threading.Thread(target=ask, args=row) for row in rows]
+                for thread in threads: thread.start()
+                for thread in threads: thread.join(20)
+                self.assertEqual({name: r.status_code for name, r in answers.items()}, dict(a=200, b=200))
+                # The same clip asked for twice is made and charged once.
+                made.reset_mock(); reserve.reset_mock(); answers.clear()
+                same = [threading.Thread(target=ask, args=(name, self.member(), 'Once only.')) for name in 'cd']
+                for thread in same: thread.start()
+                for thread in same: thread.join(20)
+                self.assertEqual({r.status_code for r in answers.values()}, {200})
+                self.assertEqual((made.call_count, reserve.call_count), (1, 1))
+                # Cleaning the cache delays keeping a clip, never hearing it.
+                with cache.lock():
+                    ask('held', self.member(), 'During cleaning.')
+                self.assertEqual(answers['held'].status_code, 200)
 
     def test_pronunciation_overlapping_claim_consent_quota_and_provider_failure(self):
         import base64

@@ -81,6 +81,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_payment_receipts.py -v
       - run: python -m unittest discover -s tests -p test_studio_captions.py -v
       - run: python -m unittest discover -s tests -p test_studio_speech_cache.py -v
+      - run: python -m unittest discover -s tests -p test_speech_connections.py -v
       - run: python -m unittest discover -s tests -p test_pdf_local_ocr.py -v
       - run: python -m unittest discover -s tests -p test_pdf_annotation_export.py -v
   browser-signup:
@@ -101,6 +102,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_browser_time_blocks.py -v
       - run: python -m unittest discover -s tests -p test_browser_first_load.py -v
       - run: python -m unittest discover -s tests -p test_browser_live_correction.py -v
+      - run: python -m unittest discover -s tests -p test_browser_faster_learning.py -v
       - run: python -m unittest discover -s tests -p test_payssam_browser.py -v
       - run: python -m unittest discover -s tests -p test_payssam_void_browser.py -v
       - run: python -m unittest discover -s tests -p test_payssam_payment_browser.py -v

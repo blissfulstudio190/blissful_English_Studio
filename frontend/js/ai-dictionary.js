@@ -225,7 +225,7 @@ const StudioDictionary=(()=>{
    place(state);control.focus({preventScroll:true});
   }finally{state.saving=false}
  }
- function senseRow(state,entry,sense){
+ function senseRow(state,entry,sense,writing){
   const row=make('li','dictionary-sense'),copy=make('div','dictionary-copy'),head=make('p','dictionary-word');
   head.append(make('b','',sense.expression));
   if(sense.pronunciation)head.append(make('span','dictionary-sound',sense.pronunciation));
@@ -241,7 +241,7 @@ const StudioDictionary=(()=>{
    const saved=alreadySaved(entry,sense);
    const save=notebookAction(button('','secondary dictionary-save',()=>void saveSense(state,entry,sense,save)),'vocab',
     saved?'이미 단어장에 있음: '+sense.meaning:'단어장에 추가: '+sense.meaning);
-   save.disabled=saved;save.dataset.saved=String(saved);save.classList.toggle('notebook-saved',saved);
+   save.disabled=saved||writing;save.dataset.saved=String(saved);save.classList.toggle('notebook-saved',saved);
    row.append(save);
   }
   return row;
@@ -257,7 +257,9 @@ const StudioDictionary=(()=>{
   }),'vocab'));
   return row;
  }
- function paint(state,entry){
+ // While an answer is still being written, its finished parts are shown and saving waits.
+ function paint(state,entry,writing=false){
+  const scroll=writing||state.writing?state.body.scrollTop:0;state.writing=writing;
   state.body.replaceChildren();
   if(entry.context_meaning){
    const context=make('div','dictionary-context');
@@ -268,9 +270,10 @@ const StudioDictionary=(()=>{
   const list=make('ul','dictionary-senses');
   // Phones start with the first sense, so more of the text stays visible.
   const short=compactStudyMedia.matches,rest=short?make('div','dictionary-rest'):state.body,others=short?make('ul','dictionary-senses'):list;
-  entry.senses.forEach((sense,i)=>(i?others:list).append(senseRow(state,entry,sense)));
-  if(entry.context_meaning)state.body.append(make('h4','','사전 뜻'));
+  entry.senses.forEach((sense,i)=>(i?others:list).append(senseRow(state,entry,sense,writing)));
+  if(entry.context_meaning&&entry.senses.length)state.body.append(make('h4','','사전 뜻'));
   state.body.append(list);
+  if(writing){state.body.scrollTop=scroll;return}
   if(short&&others.children.length)rest.append(others);
   if(canUseVocabulary()&&studioLearningInteractive())rest.append(folderPicker(state));
   const links=externalLinks(state,state.query);if(links)rest.append(links);
@@ -280,7 +283,7 @@ const StudioDictionary=(()=>{
    });
    more.setAttribute('aria-expanded','false');rest.hidden=true;state.body.append(more,rest);
   }
-  state.body.scrollTop=0;
+  state.body.scrollTop=scroll;
  }
  // The outside dictionaries and manual entry stay available without the AI service.
  function paintFallback(state,message,severity='error'){
@@ -320,7 +323,10 @@ const StudioDictionary=(()=>{
     if(!agreed){if(current())paintFallback(state,'동의하면 AI 사전을 이용할 수 있어요.','info');return}
     if(!current())return;
     setStudioNotice(state.status,'뜻을 찾고 있어요…');
-    entry=await api('learning/dictionary',{text,sentence:state.sentence,paragraph:state.paragraph,mode,consent:true});
+    entry=await api('learning/dictionary',{text,sentence:state.sentence,paragraph:state.paragraph,mode,consent:true,stream:true},undefined,{onText:({entry:part})=>{
+     if(!current())return;
+     setStudioNotice(state.status);paint(state,part,true);place(state,true);
+    }});
     if(cache.size>=40)cache.delete(cache.keys().next().value);
     cache.set(key,entry);
     if(!current())return;

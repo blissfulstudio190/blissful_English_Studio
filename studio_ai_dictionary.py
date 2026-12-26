@@ -13,6 +13,7 @@ from flask import request
 import studio_request_context as context
 from studio_ai_budget import OPENAI_LIMIT_MESSAGE, openai_allowed, record_openai_usage, warn_provider_quota
 from studio_ai_response import response_text
+from studio_correction_stream import read_events, stream_reply
 from studio_http import private_json
 from studio_items import studio_text
 from studio_request_timing import ai_call
@@ -27,6 +28,8 @@ MAX_SENSES = 5
 MODES = ('ko', 'en')  # The language of the definitions: English-Korean or English-English.
 HANGUL = re.compile('[ㄱ-ㅎㅏ-ㅣ가-힣]')
 LETTER = re.compile('[A-Za-z]')
+CONTEXT_FIELD = re.compile(r'"(context_meaning|context_note)"\s*:\s*("(?:[^"\\]|\\.)*")')
+SENSES_START = re.compile(r'"senses"\s*:\s*\[')
 
 INSTRUCTIONS = (
     'You are a bilingual English and Korean learner\'s dictionary. The input is a JSON object with text, '
@@ -151,6 +154,27 @@ def parse_entry(result, fields):
                 context_note=_clean(parsed.get('context_note', ''), 300) if has_context else '', senses=senses)
 
 
+def partial_entry(output, fields):
+    """The finished parts of an entry the provider is still writing."""
+    start = SENSES_START.search(output)
+    head, senses = output[:start.start()] if start else output, []
+    has_context = bool(fields['sentence'])
+    context_text = {key: _clean(json.loads(value), 300) for key, value in CONTEXT_FIELD.findall(head)} if has_context else {}
+    position = start.end() if start else len(output)
+    while len(senses) < MAX_SENSES:
+        while position < len(output) and output[position] in ' \r\n\t,':
+            position += 1
+        try:
+            row, position = json.JSONDecoder().raw_decode(output, position)
+        except ValueError:
+            break
+        sense = _sense(row, has_context)
+        if sense:
+            senses.append(sense)
+    return dict(text=fields['text'], context_meaning=context_text.get('context_meaning', ''),
+                context_note=context_text.get('context_note', ''), senses=senses)
+
+
 def reserve_lookup(c, owner, day):
     """Count each attempt before the paid request. No lookup text is recorded."""
     c.execute('BEGIN IMMEDIATE')
@@ -171,14 +195,29 @@ def reserve_lookup(c, owner, day):
         raise
 
 
-def request_entry(fields, day, mode='ko'):
+def request_entry(fields, day, mode='ko', on_entry=None):
     model = os.environ.get('OPENAI_DICTIONARY_MODEL', '').strip() or 'gpt-4.1-mini'
     payload = dictionary_payload(fields, model, mode)
+    if on_entry:
+        payload['stream'] = True
     req = Request('https://api.openai.com/v1/responses', data=json.dumps(payload).encode(), method='POST',
                   headers={'Authorization': 'Bearer ' + os.environ['OPENAI_API_KEY'], 'Content-Type': 'application/json'})
     # No automatic retry: the learner can ask again without closing the popup.
     with ai_call('dictionary', model) as call, urlopen(req, timeout=20) as response:
-        call['result'] = result = json.loads(response.read(100000))
+        if on_entry:
+            written, shown = [], None
+
+            def progress(text, _done):
+                nonlocal shown
+                written.append(text)
+                entry = partial_entry(''.join(written), fields)
+                if entry != shown and (entry['context_meaning'] or entry['senses']):
+                    shown = entry
+                    on_entry(entry)
+            result = read_events(response, call.watch(progress), 40, lambda output: (output, False))
+        else:
+            result = json.loads(response.read(100000))
+        call['result'] = result
     with context.db() as c:
         record_openai_usage(c, day, model, result)
     return parse_entry(result, fields)
@@ -220,14 +259,20 @@ def register_routes(app):
                 return context.error(OPENAI_LIMIT_MESSAGE, 429)
             if not reserve_lookup(c, owner or '__teacher__', day):
                 return context.error('오늘 AI 사전 이용 한도에 도달했어요. 내일 다시 이용해 주세요.', 429)
-        try:
-            entry = request_entry(fields, day, mode)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            return provider_failure(app, day, exc)
-        if owner:
-            with context.db() as c:
-                entry['saved'] = saved_expressions(c, owner, [sense['expression'] for sense in entry['senses']])
-        return private_json(mode=mode, **entry)
+
+        def complete(on_entry=None):
+            try:
+                entry = request_entry(fields, day, mode, on_entry)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                return provider_failure(app, day, exc)
+            if owner:
+                with context.db() as c:
+                    entry['saved'] = saved_expressions(c, owner, [sense['expression'] for sense in entry['senses']])
+            return private_json(mode=mode, **entry), 200
+        if data.get('stream') is True:
+            return stream_reply(app, complete, event=lambda entry: {'entry': entry},
+                                failure='뜻을 찾지 못했어요. 잠시 후 다시 시도해 주세요.')
+        return complete()
 
     @app.post('/api/learning/dictionary/mode')
     def ai_dictionary_mode():

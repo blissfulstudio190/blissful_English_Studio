@@ -26,6 +26,17 @@ def provider(senses, **entry):
         dict(type='message', content=[dict(type='output_text', text=text)])])).encode())
 
 
+class LiveProvider(BytesIO):
+    """An event stream that sends the entry in small pieces."""
+    def __init__(self, senses, cut=False):
+        final = json.loads(provider(senses).getvalue())
+        text = final['output'][0]['content'][0]['text']
+        events = [dict(type='response.output_text.delta', delta=text[i:i+40]) for i in range(0, len(text), 40)]
+        if not cut:
+            events.append(dict(type='response.completed', response=final))
+        super().__init__(b''.join(b'data: ' + json.dumps(event).encode() + b'\n' for event in events))
+
+
 class DictionaryTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -75,6 +86,28 @@ class DictionaryTests(unittest.TestCase):
         self.assertFalse(sent['store'])
         self.assertEqual(json.loads(sent['input'])['direction'], 'en-ko')
         self.assertNotIn('alice', json.dumps(sent))
+
+    def test_streamed_lookup_shows_finished_parts_then_the_same_entry(self):
+        senses = [sense(meaning='강둑, "둑"', fits=True), sense(), sense('riverbank', '강가')]
+        with patch.object(dictionary, 'urlopen', return_value=LiveProvider(senses)) as call, \
+                patch('studio_correction_stream.SEND_SECONDS', 0):
+            lines = [json.loads(line) for line in self.ask(stream=True).get_data(as_text=True).splitlines()]
+        self.assertTrue(json.loads(call.call_args.args[0].data)['stream'])
+        with patch.object(dictionary, 'urlopen', return_value=provider(senses)):
+            whole = self.ask().json
+        parts, last = [line['entry'] for line in lines[:-1]], lines[-1]
+        self.assertEqual(last, dict(status=200, result=whole))
+        self.assertEqual((parts[0]['context_meaning'], parts[0]['senses']), ('강둑', []))
+        self.assertEqual(sorted({len(part['senses']) for part in parts}), [0, 1, 2, 3])
+        for part in parts:
+            self.assertEqual(part['senses'], whole['senses'][:len(part['senses'])])
+
+    def test_interrupted_stream_ends_with_an_error(self):
+        with patch.object(dictionary, 'urlopen', return_value=LiveProvider([sense(fits=True)], cut=True)), \
+                patch('studio_correction_stream.SEND_SECONDS', 0):
+            lines = [json.loads(line) for line in self.ask(stream=True).get_data(as_text=True).splitlines()]
+        self.assertEqual(lines[-1]['status'], 502)
+        self.assertIn('error', lines[-1]['result'])
 
     def test_korean_words_and_lookups_without_context(self):
         with patch.object(dictionary, 'urlopen', return_value=provider([sense('riverbank', '강둑', fits=True)])) as call:

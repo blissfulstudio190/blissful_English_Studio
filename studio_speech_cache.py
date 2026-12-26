@@ -9,7 +9,7 @@ import os
 import shutil
 import stat
 import struct
-import subprocess
+import threading
 import time
 
 from studio_speech_cache_format import (
@@ -19,6 +19,9 @@ from studio_speech_cache_format import (
 TTL = 30 * 86400
 MAX_BYTES = 200 * 1024 * 1024
 MIN_FREE = 200 * 1024 * 1024
+BUSY_MESSAGE = '음성 처리 중입니다. 잠시 후 다시 눌러 주세요.'
+# The studio runs as one server process, so clips are matched in memory.
+_clips, _clip_guard = {}, threading.Lock()
 
 
 class SpeechCacheBusy(RuntimeError):
@@ -42,13 +45,38 @@ class SpeechCache:
         return self.root / (self.prefix(owner) + '-' + key + '.audio')
 
     @contextmanager
-    def lock(self):
+    def lock(self, wait=0):
+        """Guard changes to the whole directory. Never hold this while a voice is generated."""
+        deadline = time.monotonic() + wait
         with open(self.root / '.lock', 'a+b') as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise SpeechCacheBusy('음성 처리 중입니다. 잠시 후 다시 눌러 주세요.')
+            while True:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise SpeechCacheBusy(BUSY_MESSAGE)
+                    time.sleep(.02)
             yield
+
+    @contextmanager
+    def generating(self, path, wait=15):
+        """Generate one clip once. A second request for it waits; other clips go ahead."""
+        with _clip_guard:
+            entry = _clips.setdefault(path, [threading.Lock(), 0])
+            entry[1] += 1
+        try:
+            if not entry[0].acquire(timeout=wait):
+                raise SpeechCacheBusy(BUSY_MESSAGE)
+            try:
+                yield
+            finally:
+                entry[0].release()
+        finally:
+            with _clip_guard:
+                entry[1] -= 1
+                if not entry[1]:
+                    del _clips[path]
 
     def live_entries(self, now):
         """Collect size and age in one metadata read per file, ignoring symlinks."""
@@ -110,26 +138,3 @@ class SpeechCache:
     def delete_owner(self, owner):
         for path in self.root.glob(self.prefix(owner) + '-*.audio'):
             path.unlink(missing_ok=True)
-
-
-from studio_media_budget import media_worker
-
-
-def compress_speech(raw):
-    with media_worker.lease() as acquired:
-        return _compress_speech(raw) if acquired else (raw, 'audio/wav')
-
-
-def _compress_speech(raw):
-    try:
-        import imageio_ffmpeg
-        result = subprocess.run(
-            [imageio_ffmpeg.get_ffmpeg_exe(), '-hide_banner', '-loglevel', 'error',
-             '-threads', '1', '-f', 'wav', '-i', 'pipe:0', '-map_metadata', '-1', '-ac', '1',
-             '-threads', '1', '-codec:a', 'libmp3lame', '-b:a', '48k', '-f', 'mp3', 'pipe:1'],
-            input=raw, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15, check=True)
-        if result.stdout and len(result.stdout) < len(raw):
-            return result.stdout, 'audio/mpeg'
-    except (ImportError, OSError, subprocess.SubprocessError, RuntimeError):
-        pass
-    return raw, 'audio/wav'
