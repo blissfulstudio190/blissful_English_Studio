@@ -6439,6 +6439,83 @@ class BrowserDiary(unittest.TestCase):
             self.assertEqual(set(saved), {'notebook'})
             self.assertTrue(3 <= saved['notebook'] <= 9, saved)
 
+    def test_clicking_an_empty_deadline_fills_today_in_the_real_dashboard(self):
+        import time
+        from datetime import timedelta
+        with self.studio_server() as (studio, origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('today', 'Student', 'today@example.org', '', 'unused', time.time(), 1, studio.POLICY_VERSION))
+                c.commit()
+            client = studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='today', student_version=0, review_scope=False)
+            cookie = client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            page = browser.new_page(service_workers='block')
+            page.context.add_cookies([dict(name=cookie.key, value=cookie.value, url=origin)])
+            page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            page.add_init_script("window.pickers=0;HTMLInputElement.prototype.showPicker=function(){window.pickers++}")
+            page.goto(origin+'/?page=my-lessons&tab=journey', wait_until='domcontentloaded', timeout=60000)
+            today = studio.now().date().isoformat()
+            other = (studio.now().date()+timedelta(days=5)).isoformat()
+            control, field, clear = (page.locator('#learningTaskDeadline'+part) for part in ('Control', '', 'Clear'))
+            edit, edit_clear = page.locator('#learningTaskDeadlineEdit'), page.locator('#learningTaskDeadlineClearEdit')
+            page.locator('#learningTaskText').fill('Read one page', timeout=30000)
+            control.locator('summary').click()
+            # Opening the settings alone never sets a date.
+            expect(field).to_have_value('')
+            expect(clear).to_be_hidden()
+            field.click()
+            expect(field).to_have_value(today)
+            expect(control).to_have_class(re.compile('has-date'))
+            self.assertEqual(page.evaluate('pickers'), 1)
+            clear.click()
+            expect(field).to_have_value('')
+            expect(clear).to_be_hidden()
+            expect(control).not_to_have_class(re.compile('has-date'))
+            # A chosen date stays, and daily recurrence still removes it.
+            field.fill(other)
+            field.click()
+            expect(field).to_have_value(other)
+            page.locator('#learningTaskRepeat').check()
+            expect(field).to_have_value('')
+            expect(clear).to_be_hidden()
+            page.locator('#learningTaskRepeat').uncheck()
+            field.click()
+            page.locator('#learningTaskText').press('Enter')
+            row = page.locator('.learning-task-row')
+            expect(row).to_contain_text(today)
+            expect(field).to_have_value('')
+            expect(clear).to_be_hidden()
+            for width, height in ((320, 740), (390, 844), (667, 375), (1280, 800)):
+                page.set_viewport_size(dict(width=width, height=height))
+                row.get_by_role('button', name='마감일 변경').click()
+                expect(edit).to_have_value(today)
+                for date, button in ((edit, edit_clear), (field, clear)):
+                    if date is field:
+                        page.locator('#learningTaskDeadlineCancel').click()
+                        control.locator('summary').click()
+                        field.click()
+                    a, b = date.bounding_box(), button.bounding_box()
+                    self.assertLessEqual(a['x']+a['width'], b['x'])
+                    self.assertLessEqual(abs(a['y']+a['height']/2-b['y']-b['height']/2), 1)
+                    # The whole date stays readable beside the clear button.
+                    self.assertGreaterEqual(a['width'], 140)
+                    self.assertLessEqual(b['x']+b['width'], width)
+                clear.click()
+                control.locator('summary').click()
+                self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+            row.get_by_role('button', name='마감일 변경').click()
+            edit_clear.click()
+            expect(edit).to_have_value('')
+            page.locator('#learningTaskDeadlineDialog').get_by_role('button', name='저장').click()
+            expect(row).not_to_contain_text(today)
+            row.get_by_role('button', name='마감일 설정').click()
+            edit.click()
+            expect(edit).to_have_value(today)
+            page.locator('#learningTaskDeadlineDialog').get_by_role('button', name='저장').click()
+            expect(row).to_contain_text(today)
+
     def test_teacher_sample_preview_keeps_journals_and_reading_shortcuts_in_sandbox(self):
         """Run the actual teacher iframe, never substitute the preview's mock API or session."""
         import time
