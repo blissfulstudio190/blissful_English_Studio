@@ -179,6 +179,11 @@ def import_ident(data):
     return ident
 
 
+def included_vat(total):
+    """The owner's file lists VAT-inclusive amounts. Split them as the lesson receipts do."""
+    return total - (total * 20 + 11) // 22
+
+
 def save(c, data, current):
     """Add every reviewed row or none. Repeating a finished request changes nothing."""
     ident, rows = import_ident(data), data.get('entries')
@@ -190,6 +195,8 @@ def save(c, data, current):
     for row in rows:
         try:
             entry = accounting.entry({k: row[k] for k in keys if k in row}, current.date())
+            if entry['kind'] != 'settlement':
+                entry['vat'] = included_vat(entry['amount'])
             if entry['student_id'] and not c.execute(
                     'SELECT 1 FROM students WHERE id=?', (entry['student_id'],)).fetchone():
                 raise ValueError('Member not found.')

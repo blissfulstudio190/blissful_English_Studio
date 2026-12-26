@@ -93,6 +93,16 @@ class AccountingImport(unittest.TestCase):
         again = self.rows([date(2026, 12, 20), 1300, None, '프린트카페'])[0]
         self.assertEqual((again['category'], again['suggested']), ('', False))
 
+    def test_amounts_include_vat_except_card_payouts(self):
+        self.save(self.rows([date(2026, 12, 1), 5900, None, '카공족'], [date(2026, 12, 2), None, 110000, '특강'],
+                            [date(2026, 12, 15), None, 970000, '카드사 정산']))
+        rows = self.c.execute('SELECT amount,vat FROM accounting_entries ORDER BY day').fetchall()
+        self.assertEqual([tuple(r) for r in rows], [(5900, 536), (110000, 10000), (970000, None)])
+        totals = a.snapshot(self.c, '2026-12-01', '2026-12-31', self.now)['totals']
+        # VAT is part of the amount, never added on top.
+        self.assertEqual((totals['expenses'], totals['input_vat_recorded'], totals['output_vat_recorded'],
+                          totals['unknown_vat']), (5900, 536, 10000, 0))
+
     def test_pass_payments_and_repeated_uploads_are_not_counted_twice(self):
         deposit = [date(2026, 12, 9), None, 190000, 'Kim Sample 입금']
         named = self.rows(deposit, deposit)
