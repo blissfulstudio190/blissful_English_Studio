@@ -3618,6 +3618,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     let student={id:'fixture'},admin=false;
                     async function loadHistory(){}
                     function rememberNavigationChoice(){} function placeReservationCard(){}
+                    function stopProfileVoice(){} function syncProfileEmailPassword(){}
+                    const studentSocial={profile(){}};function loadCertificates(){} function loadProfileLessonHistory(){}
+                    let certificateGeneration=0;function clearCertificatePreview(){}
                     $('#profile').classList.remove('hidden');
                     $('#profileAvatar').textContent='A';
                     $('#profileDisplayName').textContent='Alex';
@@ -3625,7 +3628,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 menu=page.locator('#profileMainMenu')
                 sage='rgb(228, 237, 227)'
                 accent='rgb(82, 108, 90)'
-                expect(page.locator('#profilePhotoEdit > svg')).to_have_css('background-color',accent)
+                expect(page.locator('#profilePhotoEdit')).to_be_hidden()
                 buttons=menu.locator('button:visible')
                 order=['personal','history','certificates','reservations','messages','settings']
                 for width,height in ((1920,900),(820,900),(740,900),(390,844),(320,640),(844,390),(1280,900)):
@@ -3635,13 +3638,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(buttons).to_have_count(6)
                         self.assertEqual(buttons.evaluate_all('es=>es.map(e=>e.dataset.profilePane)'),order)
                         self.assertEqual(buttons.all_inner_texts(),['프로필','구매내역','수강내역','예약','메시지','설정'])
-                        photo=page.locator('#profileAvatar').bounding_box()
                         nav=menu.bounding_box()
-                        self.assertAlmostEqual(nav['y']+nav['height']/2,photo['y']+photo['height']/2,delta=2)
+                        page_box=page.locator('#profile .profile-top-menu').bounding_box()
+                        self.assertAlmostEqual(nav['width'],page_box['width'],delta=1)
                         boxes=[b.bounding_box() for b in buttons.all()]
                         rows=[boxes[:3],boxes[3:]] if width<=740 else [boxes]
                         for row in rows:
-                            self.assertGreaterEqual(row[0]['x'],photo['x']+photo['width']-1)
+                            self.assertAlmostEqual(row[0]['x'],nav['x'],delta=1)
                             self.assertAlmostEqual(row[-1]['x']+row[-1]['width'],nav['x']+nav['width'],delta=1)
                             for box in row:
                                 self.assertAlmostEqual(box['y'],row[0]['y'],delta=1)
@@ -3658,14 +3661,22 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(messages).to_have_attribute('aria-pressed','true')
                         expect(messages).to_have_css('background-color',sage)
                         page.evaluate("selectProfilePane('history',false)")
+                # The photo belongs to 프로필 alone, and leads its details.
+                for pane in ('history','certificates','reservations','messages','voice','notifications'):
+                    page.evaluate('pane=>selectProfilePane(pane,false)',pane)
+                    expect(page.locator('#profilePhotoEdit')).to_be_hidden()
+                    expect(page.locator('#profileDisplayName')).to_be_hidden()
                 for width,height in ((320,640),(844,390)):
                     page.set_viewport_size({'width':width,'height':height})
                     page.evaluate('''() => {
-                        selectProfilePane("bookingHistory");
-                        document.querySelector("#bookingEventList").style.height="900px";
+                        selectProfilePane("personal");
                     }''')
                     photo=page.locator('#profilePhotoEdit')
-                    before=page.locator('#bookingHistorySection').bounding_box()
+                    details=page.locator('#profile .public-id-box')
+                    before=details.bounding_box()
+                    self.assertLessEqual(photo.bounding_box()['y']+photo.bounding_box()['height'],before['y'])
+                    expect(page.locator('#profilePhotoEdit > svg')).to_have_css('background-color',accent)
+                    expect(page.locator('#profileDisplayName')).to_be_visible()
                     photo.click()
                     choose=page.locator('#avatarChoose')
                     expect(photo).to_have_attribute('aria-expanded','true')
@@ -3674,7 +3685,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertGreaterEqual(choose.bounding_box()['height'],44)
                     expect(choose).to_have_css('font-weight','400')
                     expect(choose).to_have_css('background-color',accent)
-                    self.assertEqual(page.locator('#bookingHistorySection').bounding_box(),before)
+                    self.assertEqual(details.bounding_box(),before)
                     expect(page.locator('#avatarFile')).to_be_hidden()
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
                     photo.click()
@@ -3713,18 +3724,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
             try:
                 page = browser.new_page(viewport=dict(width=390,height=844), service_workers='block')
                 page.route('**/*', serve)
-                page.goto('https://studio.test/?page=profile')
+                page.goto('https://studio.test/?page=profile&tab=personal')
                 trigger = page.locator('#profilePhotoEdit')
                 editor = page.locator('#profilePhotoEditor')
                 picker = page.locator('#avatarFile')
                 save = page.locator('#avatarSave')
                 remove = page.locator('#avatarRemove')
-                history = page.locator('#passHistoryCard')
-                expect(history).to_be_visible()
-                before = history.bounding_box()
+                details = page.locator('#profile .public-id-box')
+                expect(details).to_be_visible()
+                before = details.bounding_box()
                 trigger.click()
                 expect(editor).to_be_visible()
-                self.assertEqual(history.bounding_box(), before)
+                self.assertEqual(details.bounding_box(), before)
                 self.assertNotIn('공개', editor.text_content())
                 expect(picker).to_be_hidden()
                 expect(picker).to_have_attribute('accept','image/*')
@@ -3776,6 +3787,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(remove).to_be_hidden()
                 page.locator('#profile h1').click()
                 expect(editor).to_be_hidden()
+                # Leaving by keyboard closes the editor too, so it never reopens by itself.
+                trigger.click()
+                page.locator('#profileMainMenu [data-profile-pane=history]').press('Enter')
+                expect(trigger).to_be_hidden()
+                page.locator('#profileMainMenu [data-profile-pane=personal]').press('Enter')
+                expect(trigger).to_be_visible()
+                expect(editor).to_be_hidden()
+                expect(trigger).to_have_attribute('aria-expanded','false')
             finally:
                 browser.close()
 
