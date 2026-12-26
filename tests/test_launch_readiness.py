@@ -6645,6 +6645,36 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('DELETE FROM studio_items WHERE id IN (?,?,?)', tuple(refs.values()))
                 c.execute("DELETE FROM reader_library WHERE filename='handout.txt'")
 
+    def test_a_document_opens_with_its_first_page_but_never_waits_for_recognition(self):
+        import studio_reader_layouts as layouts
+        s = self.studio
+        rows = {'open-a': ('embedded', 1, 't'), 'open-ocr': ('ocr', 0, 't'), 'open-long': ('embedded', 1, 'x'*6001)}
+        with s.db() as c:
+            for ident, (source, position, text) in rows.items():
+                c.execute("""INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed,position_page)
+                    VALUES(?,'student_a','d','d.pdf',?,X'00',?,1,1,?)""",
+                    (ident.ljust(32, '0'), ident, json.dumps([dict(page=n, text=text, source=source) for n in (1, 2)]), position))
+        try:
+            member = self.member()
+            opened = lambda ident, **more: self.post(member, '/api/reader/library',
+                dict(action='open', id=ident.ljust(32, '0'), metadata_only=True, **more)).json
+            drawn = lambda raw, page, ocr: dict(image='', words=[], page=page, source='embedded')
+            with patch('studio_reader_layouts.pdf_page_layout', side_effect=drawn) as draw:
+                self.assertNotIn('layout', opened('open-a'))
+                self.assertEqual(opened('open-a', layout_page=0)['layout']['page'], 2)
+                self.assertEqual(opened('open-a', layout_page=1)['layout']['page'], 1)
+                self.assertEqual(draw.call_count, 2)
+                for ident, page in (('open-ocr', 0), ('open-long', 0), ('open-a', 9), ('open-a', 'x'), ('open-a', True)):
+                    result = opened(ident, layout_page=page)
+                    self.assertIsNone(result['layout'], (ident, page))
+                    self.assertEqual(len(result['pages']), 2)
+                self.assertEqual(draw.call_count, 2)
+            with patch('studio_reader_layouts.pdf_page_layout', side_effect=RuntimeError('busy')), patch.object(layouts.layouts, 'get', return_value=None):
+                self.assertIsNone(opened('open-a', layout_page=0)['layout'])
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM reader_library WHERE digest LIKE 'open-%'")
+
     def test_drawn_pages_are_reused_only_after_an_access_check(self):
         from studio_reader_layouts import ReaderLayoutCache
         s, cache = self.studio, ReaderLayoutCache(limit=2500)
