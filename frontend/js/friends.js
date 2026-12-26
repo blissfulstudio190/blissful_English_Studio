@@ -548,11 +548,16 @@ window.studioFriends=(()=>{
      const id=run,r=await rpc('water',{code:item.code});if(!surface.valid(id))return;
      const {water_message,water_added,...garden}=r;Object.assign(item,garden);
      const fresh=scene(item);fresh.classList.remove('greenhouse-loading');picture.replaceWith(fresh);picture=fresh;paint();
+     if(item.mine)refreshGarden();
      actions.querySelector('button:enabled')?.focus({preventScroll:true});
      showWaterMessage(r,picture.querySelector('.growing>svg'))
     },'garden-post-water');
     water.setAttribute('aria-label',item.watered?'물주기 완료':'물주기');water.title=water.getAttribute('aria-label');
     water.replaceChildren(teacherActionIcon('water-drop'));water.disabled=item.watered;
+    if(item.mine){
+     actions.replaceChildren(water,count,talk?.toggle||'',journalLink(item));head.append(make('small','garden-post-friend','내 Greenhouse'));
+     box.ondblclick=e=>{if(e.target.closest('.garden-scene')&&!water.disabled)water.click()};return
+    }
     const write=control('',()=>chat(item),'garden-post-send');
     write.append(teacherActionIcon('send'));write.setAttribute('aria-label','메시지 보내기');write.title='메시지';
     actions.replaceChildren(water,count,talk?.toggle||'',write,journalLink(item));
