@@ -231,6 +231,63 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual([p.get('mine') for p in call(a,'waterers')['people']],[True])
         self.assertNotIn(two,[p['code'] for p in call(a,'tag',one,query='')['people']])
 
+    def test_notebooks_stay_private_until_their_owner_shares_them(self):
+        from studio_items import studio_save
+        a,b,guest,teacher=self.member(),self.member('student_b'),self.studio.app.test_client(),self.teacher()
+        def call(client,action,status=200,**extra):
+            response=self.post(client,'/api/shared-notes',dict(action=action,**extra))
+            self.assertEqual(response.status_code,status,response.data)
+            return response.json
+        def seen(client,kind='mistake'):
+            return [r['id'] for r in call(client,'feed',kind=kind)['items']]
+        with self.studio.db() as c:
+            for table in ('friend_pairs','shared_notes'):c.execute('DELETE FROM '+table)
+            c.execute("DELETE FROM studio_items WHERE owner IN ('student_a','student_b') AND kind IN ('mistake','vocab')")
+            first=studio_save(c,'mistake','student_a',dict(before='I go yesterday.',after='I went yesterday.',explanation='과거형',
+                source_kind='reader',source_id='secret-doc',source_prompt='Private prompt',source_day='2026-12-01',review_stage=2))
+            for i in range(23):studio_save(c,'vocab','student_a',dict(expression=f'word {i}',meaning='뜻',folder='My folder'))
+            c.commit()
+        self.assertEqual(call(a,'settings'),dict(mistake='private',vocab='private'))
+        for client in (a,b,guest,teacher):self.assertEqual(seen(client),[])
+        call(guest,'settings',403);call(guest,'audience',403,kind='mistake',audience='public');call(teacher,'audience',403,kind='mistake',audience='public')
+        for bad in (dict(kind='scrap',audience='public'),dict(kind='mistake',audience='all'),dict(kind=[],audience={})):
+            call(a,'audience',400,**bad)
+        # Each notebook opens on its own, to exactly the chosen readers.
+        self.assertEqual(call(a,'audience',kind='mistake',audience='members'),dict(mistake='members',vocab='private'))
+        self.assertEqual([seen(x) for x in (a,b,guest,teacher)],[[first],[first],[],[first]])
+        self.assertEqual(seen(b,'vocab'),[])
+        call(a,'audience',kind='mistake',audience='friends')
+        self.assertEqual([seen(x) for x in (a,b,guest,teacher)],[[first],[],[],[]])
+        with self.studio.db() as c:c.execute("INSERT INTO friend_pairs VALUES('student_a','student_b','student_a','friends','notes-thread',0)")
+        self.assertEqual(seen(b),[first])
+        call(a,'audience',kind='mistake',audience='public')
+        item=call(guest,'feed',kind='mistake')['items'][0]
+        self.assertEqual(set(item),{'id','name','mine','hidden','removed','before','after','explanation'})
+        self.assertIsNone(item['name'])
+        self.assertTrue(call(b,'feed',kind='mistake')['items'][0]['name'])
+        with self.studio.db() as c:c.execute("UPDATE friend_pairs SET state='blocked'")
+        self.assertEqual((seen(b),seen(a)),([],[first]))
+        with self.studio.db() as c:c.execute('DELETE FROM friend_pairs')
+        # One entry can stay off the board. Only the teacher puts back what the teacher took down.
+        call(b,'hide',404,id=first,hidden=True);call(guest,'hide',403,id=first,hidden=True)
+        call(a,'hide',id=first,hidden=True)
+        self.assertEqual((seen(b),seen(a)),([],[first]))
+        call(a,'hide',id=first,hidden=False)
+        call(teacher,'hide',id=first,hidden=True)
+        call(a,'hide',403,id=first,hidden=False)
+        self.assertEqual(seen(b),[])
+        call(teacher,'hide',id=first,hidden=False)
+        # Pages neither skip nor repeat an entry.
+        call(a,'audience',kind='vocab',audience='members')
+        page=call(b,'feed',kind='vocab');rest=call(b,'feed',kind='vocab',after=page['after'])
+        self.assertTrue(page['more']);self.assertFalse(rest['more'])
+        self.assertEqual(len({r['id'] for r in page['items']+rest['items']}),23)
+        self.assertNotIn('folder',page['items'][0])
+        for bad in (['x','y'],[1,2],'1',['1']):call(b,'feed',400,kind='vocab',after=bad)
+        call(a,'audience',kind='vocab',audience='private');call(a,'audience',kind='mistake',audience='private')
+        self.assertEqual((seen(b),seen(b,'vocab')),([],[]))
+        with self.studio.db() as c:c.execute("DELETE FROM studio_items WHERE owner='student_a' AND kind IN ('mistake','vocab')")
+
     def test_greenhouse_comments_and_neighbor_notices(self):
         a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
         def call(client,action,code='',status=200,**extra):

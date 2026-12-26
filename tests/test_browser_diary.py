@@ -9197,6 +9197,72 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#neighborsBoard [role=tablist]')).to_be_hidden()
             self.assertEqual(a.locator('#neighborPanel-neighbors').evaluate('e=>e.childElementCount'),0)
 
+    def test_shared_notebooks_board_and_audience(self):
+        import os
+        import time
+        from studio_items import studio_save
+        preview=os.environ.get('SHARED_NOTES_PREVIEW')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            with studio.db() as c:
+                for key,name in (('me','Mina'),('rose','Rose')):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                              (key,key,key+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION,name,'Kim'))
+                studio_save(c,'mistake','rose',dict(before='She go to school.',after='She goes to school.',explanation='3인칭 단수에는 -s를 붙여요.'))
+                studio_save(c,'vocab','rose',dict(expression='bloom',meaning='꽃이 피다',example='The roses bloom in May.',example_translation='장미는 5월에 핀다.'))
+                studio_save(c,'vocab','me',dict(expression='greenhouse',meaning='온실'))
+                c.execute("INSERT INTO shared_notes VALUES('rose','mistake','public')")
+                c.execute("INSERT INTO shared_notes VALUES('rose','vocab','members')")
+            errors=[]
+            def visit(key=None):
+                page=browser.new_page(service_workers='block',viewport=dict(width=390,height=844))
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                if key:
+                    client=studio.app.test_client()
+                    with client.session_transaction() as sess:sess.update(student_id=key,student_version=0,review_scope=False)
+                    cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+                    page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin+'/?page=shared-notes',wait_until='domcontentloaded')
+                return page
+            guest=visit()
+            expect(guest.locator('.shared-note')).to_contain_text('She goes to school.',timeout=15000)
+            expect(guest.locator('#sharedNotesBoard')).not_to_contain_text('Rose')
+            expect(guest.locator('.shared-note button, #sharedNotesBoard select')).to_have_count(0)
+            guest.get_by_role('tab',name='단어장').click()
+            expect(guest.locator('#sharedNotesBoard')).to_contain_text('아직 공유된 단어장이 없어요.')
+            me=visit('me')
+            expect(me.locator('.shared-note')).to_contain_text('Rose',timeout=15000)
+            if preview:me.wait_for_timeout(400);me.screenshot(path=preview+'/mistakes.png')
+            me.get_by_role('tab',name='단어장').click()
+            expect(me.locator('.shared-note')).to_have_count(1)
+            me.locator('.shared-note').get_by_role('button',name='담기').click()
+            me.wait_for_timeout(500)
+            with studio.db() as c:self.assertEqual(c.execute("SELECT COUNT(*) FROM studio_items WHERE owner='me' AND kind='vocab'").fetchone()[0],2)
+            scope=me.get_by_label('내 단어장 공개 범위')
+            expect(scope).to_be_enabled();expect(scope).to_have_value('private')
+            scope.select_option('members')
+            expect(me.locator('.shared-note')).to_have_count(3)
+            mine=me.locator('.shared-note').filter(has_text='greenhouse')
+            mine.get_by_role('button',name='숨기기').click()
+            expect(mine.get_by_role('button',name='다시 보이기')).to_be_visible()
+            for width,height in ((320,740),(390,844),(844,390),(1366,900)):
+                me.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(me.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),width)
+                for item in me.locator('#sharedNotesBoard button:visible').all():self.assertGreaterEqual(item.bounding_box()['height'],43.5)
+                if preview:me.wait_for_timeout(300);me.screenshot(path=f'{preview}/vocab-{width}.png')
+            # The same choice sits in the notebook itself.
+            me.evaluate("view('myLessons',false,{learningTab:'vocab'})")
+            own=me.locator('#vocabScope select')
+            expect(own).to_be_enabled(timeout=15000);expect(own).to_have_value('members')
+            if preview:me.wait_for_timeout(400);me.screenshot(path=preview+'/notebook.png')
+            me.evaluate('openMyMistakes()')
+            expect(me.locator('#learningToolsDialog').get_by_label('내 오답노트 공개 범위')).to_have_value('private')
+            rose=visit('rose')
+            rose.get_by_role('tab',name='단어장').click(timeout=15000)
+            expect(rose.locator('.shared-note')).to_have_count(2)
+            expect(rose.locator('#sharedNotesList')).not_to_contain_text('greenhouse')
+            self.assertEqual(errors,[])
+
     def test_garden_feed_is_open_and_each_member_chooses_who_sees_it(self):
         import os
         import time

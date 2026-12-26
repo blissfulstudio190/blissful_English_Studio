@@ -236,4 +236,20 @@
  #neighborsNav>.neighbor-count{margin-inline-start:auto}
  /* A neighbor with up to three buttons stays on one line on the narrowest phones; a long name wraps beside them. */
  @media(max-width:400px){.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4))){flex-wrap:nowrap;gap:4px}.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4)))>strong{flex:1 1 0;min-width:0}.neighbor-surface .friend-line.person>button:not([data-studio-more]){flex:0 1 auto;min-width:0;padding-inline:5px!important;font-size:14px;white-space:nowrap}}
+ .shared-notes-tabs.neighbor-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .shared-notes-scope{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:15px}
+ .shared-notes-scope>span{flex:none}
+ .shared-notes-scope select{flex:0 1 260px;min-width:0;width:auto;margin:0}
+ .shared-notes-list{display:grid;gap:10px;margin-top:10px}
+ .shared-note{padding:10px 14px 12px;border:1px solid #dae2d8;border-radius:14px;background:#fff}
+ .shared-note.is-hidden>p{opacity:.55}
+ .shared-note p{margin:4px 0 0;font-size:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+ .shared-note p.tiny{font-size:14px;color:#51655b}
+ .shared-note [role=status]:empty{display:none}
+ .shared-note-head{display:flex;align-items:center;gap:8px;min-height:var(--studio-ui-control)}
+ .shared-note-head strong{font-size:15px;overflow-wrap:anywhere}
+ .shared-note-head>:is(button,small){margin-left:auto}
+ .shared-note .shared-note-word{font-size:19px;font-weight:600;color:#294b41}
+ .shared-note .shared-note-before{color:#7a5148;text-decoration:line-through;text-decoration-color:#c9958a}
+ .shared-note .shared-note-after{font-weight:600;color:#294b41}
 </style>

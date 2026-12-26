@@ -87,6 +87,9 @@ The existing shared speech engine, profile voice defaults and draggable mini-doc
 - My Learning stores a private, reversible checklist in the existing scoped item store; tasks are excluded from generic teacher and student workspace projections.
 - Verification: offline learning contracts, launch readiness, structure and maintenance tests passed locally; system Chromium is unavailable in this environment, so browser regression tests must run in CI. The measured repository mean MI remains above the PR 313 enforced floor but below the preceding head; no quality gate was changed.
 
+### Shared 오답노트 and 단어장
+- `shared-notes.js` and `studio_shared_notes.py` own the board (`?page=shared-notes`) and the audience of each notebook, kept in `shared_notes`. No row means 나만 보기; nothing is shared until the member changes it. The same control sits on the board and in each notebook. Only the learning text is sent, never its source, dates or review record. The owner can hide single entries, and the teacher can take one down.
+
 ### Greenhouses, messages and neighbors
 - `friends.js` renders the Greenhouses page (`?page=neighbors`) and its dialogs. The tabs are 둘러보기, 메시지, 내 이웃 (requests first) and 찾기. An author's name in shared journals still opens that person.
 - A feed card follows the photo-app order (owner decision, December 26, 2026): 이웃 신청 beside the name; the picture; then water, comments and message at the left, and 최근 일기 at the right. A double tap on the picture waters it. 최근 일기 opens the newest shared journal the viewer may read (`latest_shared`). Visitors without an account never get it, because a journal carries its writer's name.

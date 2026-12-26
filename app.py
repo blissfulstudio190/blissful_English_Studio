@@ -33,6 +33,7 @@ import studio_database_backups as database_backups
 import studio_enrollment as enrollment
 import studio_garden_routes as garden_routes
 import studio_friends
+import studio_shared_notes
 import studio_guest_trials as guest_trials
 import studio_health_routes as health_routes
 import studio_home_routes as home_routes
@@ -240,6 +241,7 @@ learning_dashboard.register_routes(app)
 contact_routes.register_routes(app)
 garden_routes.register_routes(app)
 studio_friends.register_routes(app)
+studio_shared_notes.register_routes(app)
 register_reading_preference_routes(app, connect=lambda: context.db(), auth=lambda: auth(),
                                    review_request=lambda: review_request(), student=lambda c: context.student(c),
                                    body=body, error=error, voices=lambda: TTS_VOICES)
