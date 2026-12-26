@@ -5586,6 +5586,10 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(page.evaluate("practiceCalls.at(-1)[9].liveSource[0] === document.querySelector('.diary-rich-editor')"))
                 expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].original'),'I has a book.')
+                # Practice hides the writing tools. Leaving it brings them back open.
+                expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
+                page.locator('.journal-practice-toggle').click()
+                expect(page.locator('.diary-rich-toolbar')).to_be_visible()
                 editor.click()
                 page.evaluate("""() => {const e=document.querySelector('.diary-rich-editor');const r=document.createRange();r.selectNodeContents(e);const s=getSelection();s.removeAllRanges();s.addRange(r)}""")
                 page.get_by_role('button',name='굵게',exact=True).click()
@@ -5595,7 +5599,8 @@ class BrowserDiary(unittest.TestCase):
                 self.assertIn('I has a book.',page.evaluate('items[0].rich[0]'))
                 for label in ['글꼴','글자 크기','기울임','글자색','형광펜']:
                     expect(page.get_by_label(label,exact=True)).to_be_visible()
-
+                page.locator('.journal-practice-toggle').click()
+                expect(shadow_card).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].custom_title'),'A happy moment')
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 confirmations="requests.filter(x=>x?.action==='publish').map(x=>[x.visibility,x.share_consent])"
