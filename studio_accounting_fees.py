@@ -1,0 +1,135 @@
+"""Estimate card fees until the real payout is recorded, then use the payout's own fee.
+
+Rates are in hundredths of a percent (230 = 2.30%) and apply from their start date.
+"""
+from datetime import date, timedelta
+from decimal import Decimal
+
+from studio_accounting_validation import field, won
+
+# The regular new-merchant rate from the card companies' joining notices.
+FIRST_RATE = ('2026-12-14', 230)
+MAX_RATE = 1000
+# Card payouts arrive within a few business days; holidays can stretch that.
+PAYOUT_DAYS = 14
+GROUP_DAYS = 4
+MAX_FEE = Decimal('0.05')
+
+
+def init(c):
+    fresh = not c.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='accounting_card_rates'").fetchone()
+    c.execute("""CREATE TABLE IF NOT EXISTS accounting_card_rates(
+      start TEXT PRIMARY KEY, rate INTEGER NOT NULL)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS accounting_payout_payments(
+      payment_id TEXT NOT NULL, entry_id TEXT NOT NULL, PRIMARY KEY(payment_id,entry_id))""")
+    if fresh:
+        c.execute('INSERT INTO accounting_card_rates VALUES(?,?)', FIRST_RATE)
+
+
+def rates(c):
+    return [dict(r) for r in c.execute('SELECT start,rate FROM accounting_card_rates ORDER BY start DESC')]
+
+
+def change_rate(c, data):
+    start = field(data, 'start', 10, True)
+    if date.fromisoformat(start).isoformat() != start:
+        raise ValueError('Choose a start date.')
+    if data.get('remove') is True:
+        c.execute('DELETE FROM accounting_card_rates WHERE start=?', (start,))
+        return
+    rate = data.get('rate')
+    if type(rate) is not int or not 0 <= rate <= MAX_RATE:
+        raise ValueError('Enter a rate from 0 to 10%.')
+    c.execute("""INSERT INTO accounting_card_rates VALUES(?,?)
+        ON CONFLICT(start) DO UPDATE SET rate=excluded.rate""", (start, rate))
+
+
+def paid_out(c):
+    """Payments covered by an active payout. Deleting the payout brings the estimate back."""
+    return {r[0] for r in c.execute("""SELECT p.payment_id FROM accounting_payout_payments p
+        JOIN accounting_entries e ON e.id=p.entry_id WHERE e.voided IS NULL""")}
+
+
+def rate_on(day, table):
+    return next((r['rate'] for r in table if r['start'] <= day), None)
+
+
+def fee_at(amount, rate):
+    return won(Decimal(amount) * rate / 10000)
+
+
+def mark_payments(payments, table, settled):
+    """Give each card payment its estimate, or note that its payout is recorded."""
+    for payment in payments:
+        payment['paid_out'] = 'purchase:' + payment['order'] in settled
+        rate = rate_on(payment['day'], table)
+        payment['fee_estimate'] = (fee_at(payment['amount'], rate)
+                                   if payment['method'] == 'Card' and rate is not None and not payment['paid_out'] else 0)
+
+
+def monthly_estimates(payments, entries, linked):
+    """A fee typed without a matching payment replaces the same amount of estimate."""
+    months = {}
+    for payment in payments:
+        month = payment['day'][:7]
+        months[month] = months.get(month, 0) + payment['fee_estimate']
+    for entry in entries:
+        month = entry['day'][:7]
+        if (entry['kind'] == 'settlement' and entry['voided'] is None and entry['fees'] > 0
+                and entry['id'] not in linked and months.get(month, 0) > 0):
+            months[month] = max(0, months[month] - entry['fees'])
+    return {month: amount for month, amount in months.items() if amount}
+
+
+def linked_entries(c):
+    return {r[0] for r in c.execute('SELECT DISTINCT entry_id FROM accounting_payout_payments')}
+
+
+def is_fee_refund(text):
+    return '수수료' in text and '환급' in text
+
+
+def find_payout(amount, day, payments, table, *, fees=0):
+    """Return (payment ids, fee) for the payments one card deposit most likely covers.
+
+    Card companies pay one payment or a few neighbouring ones together, less a fee.
+    """
+    if not amount or not day:
+        return [], 0
+    first = (date.fromisoformat(day) - timedelta(days=PAYOUT_DAYS)).isoformat()
+    open_payments = sorted((p for p in payments if p['kind'] == 'purchase' and p['method'] == 'Card'
+                            and not p['paid_out'] and first <= p['day'] <= day), key=lambda p: (p['day'], p['id']))
+    best = None
+    for begin in range(len(open_payments)):
+        gross, limit = 0, date.fromisoformat(open_payments[begin]['day']) + timedelta(days=GROUP_DAYS)
+        for end in range(begin, len(open_payments)):
+            if date.fromisoformat(open_payments[end]['day']) > limit:
+                break
+            gross += open_payments[end]['amount']
+            fee = gross - amount
+            if fee < 0 or fee > gross * MAX_FEE or (fees and fee != fees):
+                continue
+            expected = fee_at(gross, rate_on(open_payments[end]['day'], table) or 0)
+            score = (abs(fee - expected), end - begin, begin)
+            if best is None or score < best[0]:
+                best = (score, [p['id'] for p in open_payments[begin:end + 1]], fee)
+    return (best[1], best[2]) if best else ([], 0)
+
+
+def settle(entry, payments, table):
+    """Fill the real fee of a payout in place and return the payments it covers."""
+    if entry['kind'] != 'settlement':
+        return []
+    if is_fee_refund(entry['description']) and not entry['fees']:
+        # Money back from the card company lowers this month's fees; it is not income.
+        entry['fees'] = -entry['amount']
+        return []
+    covered, fee = find_payout(entry['amount'], entry['day'], payments, table, fees=entry['fees'])
+    if covered:
+        entry['fees'] = fee
+    return covered
+
+
+def link(c, entry_id, covered):
+    c.executemany('INSERT INTO accounting_payout_payments VALUES(?,?)', ((p, entry_id) for p in covered))

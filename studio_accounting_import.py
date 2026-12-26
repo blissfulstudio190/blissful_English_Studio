@@ -15,6 +15,7 @@ from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
 import studio_accounting as accounting
+import studio_accounting_fees as card_fees
 from studio_upload_limits import UPLOAD_MAX_BYTES, UPLOAD_MAX_ENCODED
 
 M = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -30,7 +31,8 @@ METHOD_NAMES = {'카드': 'Card', '계좌이체': 'Bank transfer', '현금': 'Ca
                 **{method: method for method in accounting.METHODS}}
 REFUND_WORDS = ('환불', 'refund')
 # A provider payout is money already counted as sales, not new income.
-SETTLEMENT_WORDS = ('정산', '카드사', 'settlement', 'payout')
+SETTLEMENT_WORDS = ('정산', '카드사', 'settlement', 'payout', '비씨카드', 'bc카드', '현대카드', '삼성카드', '신한카드',
+                    '국민카드', 'kb카드', '롯데카드', '하나카드', '우리카드', '농협카드', 'nh카드')
 # Only plain merchant words. An unknown merchant is left for the teacher to choose.
 CATEGORY_WORDS = (
     ('OpenAI', ('openai', 'chatgpt')), ('Azure Speech', ('azure',)),
@@ -114,7 +116,8 @@ def entry_kind(withdrawal, deposit, text):
     text = text.lower()
     if withdrawal:
         return 'refund' if any(word in text for word in REFUND_WORDS) else 'expense'
-    return 'settlement' if any(word in text for word in SETTLEMENT_WORDS) else 'sale'
+    payout = card_fees.is_fee_refund(text) or any(word in text for word in SETTLEMENT_WORDS)
+    return 'settlement' if payout else 'sale'
 
 
 def read_row(number, cells):
@@ -130,7 +133,7 @@ def read_row(number, cells):
                 method=METHOD_NAMES.get(cells.get('method'), 'Other'), category='', student_id='',
                 # The ledger needs a reference to recognize the same payout again.
                 reference=f'{day} {details}'[:160] if kind == 'settlement' and day else '',
-                suggested=False, recorded='', possible='')
+                fees=0, suggested=False, recorded='', possible='')
 
 
 def read_template(data):
@@ -213,6 +216,20 @@ def mark_recorded(c, rows, current):
             match_payment(row, payments, near)
 
 
+def fill_fees(c, rows, current):
+    """Show the real fee of each card payout before anything is saved."""
+    payouts = [r for r in rows if r['kind'] == 'settlement' and r['day'] and r['amount'] and not r['recorded']]
+    if not payouts:
+        return
+    first = date.fromisoformat(min(r['day'] for r in payouts)) - timedelta(days=card_fees.PAYOUT_DAYS)
+    payments = accounting.snapshot(c, first.isoformat(), max(r['day'] for r in payouts), current)['payments']
+    table = card_fees.rates(c)
+    for row in payouts:
+        covered = card_fees.settle(row, payments, table)
+        for payment in payments:
+            payment['paid_out'] = payment['paid_out'] or payment['id'] in covered
+
+
 def match_payment(row, payments, near):
     kind = 'purchase' if row['kind'] == 'sale' else 'refund'
     nearby = [p for p in payments if not p['used'] and p['kind'] == kind and abs(p['amount']) == row['amount']
@@ -231,6 +248,7 @@ def preview(c, data, current):
     suggest_categories(c, rows)
     link_students(c, rows)
     mark_recorded(c, rows, current)
+    fill_fees(c, rows, current)
     return dict(rows=rows, categories=accounting.CATEGORIES)
 
 
@@ -258,7 +276,7 @@ def save(c, data, current):
         except (ValueError, TypeError) as exc:
             raise ValueError(f"Row {row.get('row', '?')}: {exc}") from None
         key = 'acct_' + secrets.token_hex(16)
-        accounting.insert(c, key, entry, current.timestamp())
+        accounting.record_entry(c, key, entry, current)
         c.execute('UPDATE accounting_entries SET import_id=? WHERE id=?', (ident, key))
 
 

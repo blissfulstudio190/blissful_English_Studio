@@ -17,6 +17,9 @@
 ## Backend
 `studio_security.py`: credential helpers; `studio_markup.py`: rich-text sanitizer; `studio_learning_rules.py`: pure learning rules; `studio_documents.py`: bounded document extraction and shared PDF lock. Accounting HTTP endpoints are registered by `studio_accounting_routes.py` with explicit application dependencies; the existing endpoint names and transaction boundaries are preserved. Other routes remain in `app.py` until extracted with equivalent regression coverage.
 
+### Card fees
+`studio_accounting_fees.py` estimates the fee of every card pass payment from dated rates in `accounting_card_rates`. A recorded card payout is matched to the payments it covers (`accounting_payout_payments`), takes the real fee as payment minus deposit, and removes their estimate; voiding the payout restores it. `totals.fees` includes `totals.estimated_fees`.
+
 ### Accounting Excel upload
 `accounting-import.js` reviews one uploaded template in place of the Accounting tabs; nothing is written before Save. `studio_accounting_import.py` reads the .xlsx with the standard library, sorts rows by column and wording, and saves through the existing ledger validation in one transaction. Rows of one upload share `accounting_entries.import_id`, which makes a repeated save harmless and Undo complete. The template is `static/accounting-upload-template.xlsx`; keep its titles in step with `HEADINGS`.
 
