@@ -197,7 +197,7 @@
 
 <style id="header-tab-colors">
 /* One look for the header tabs of students, the teacher and visitors: a tinted icon
-   names each destination and a solid purple surface marks the current page alone.
+   names each destination and the lavender surface with a purple edge of every selected button marks the current page.
    A tab shared by several roles keeps one tint, and tabs without their own stay neutral. */
 @media screen{
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle){
@@ -217,7 +217,8 @@
    --header-border:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;
    &:not(:hover,:focus-visible,[aria-expanded="true"],#headerCommunity[open]>summary){--header-fill:transparent}
    &:is([aria-current="page"],#headerCommunity:has([aria-current="page"])>summary){
-    --header-fill:var(--studio-nav-current);color:#fff!important
+    --header-fill:var(--studio-nav-selected);--header-border:var(--studio-nav-edge);color:var(--studio-nav-strong)!important;
+    &:not(:focus-visible){outline:2px solid var(--studio-nav-edge);outline-offset:-2px}
    }
    &>svg.header-menu-icon{
     box-sizing:border-box;width:1.625rem!important;max-width:100%;--fixed-glyph-size:1.625rem!important;height:auto!important;aspect-ratio:1;flex:0 0 auto!important;
@@ -239,10 +240,10 @@
    &>svg.header-menu-icon{width:24px!important;padding:2px}
   }
  }
- /* The Reader's phone row is too small for a surface around the icon, so the icon itself turns purple. */
+ /* The Reader's phone row is too small for a surface around the icon, so the icon itself gets the purple edge. */
  @media(max-width:540px){
   body[data-studio-session-role="student"]:has(#teacherReaderPage:not(.hidden,[hidden]))>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) [aria-current="page"]>svg.header-menu-icon{
-   background:var(--studio-nav-current)!important;color:#fff!important
+   outline:2px solid var(--studio-nav-edge)
   }
  }
 }
@@ -252,8 +253,8 @@
   --menu-tint:#e6e9e5;--menu-tint-ink:var(--studio-nav-ink);
   border-color:transparent;
   &:not(:hover,:focus-visible,[aria-current="page"]){background:transparent}
-  &[aria-current="page"]{background:var(--studio-nav-current);border-color:transparent;color:#fff}
-  &[aria-current="page"]:not(:focus-visible){outline:none}
+  &[aria-current="page"]{background:var(--studio-nav-selected);border-color:var(--studio-nav-edge);color:var(--studio-nav-strong)}
+  &[aria-current="page"]:not(:focus-visible){outline:2px solid var(--studio-nav-edge);outline-offset:-2px}
   &>[data-action-icon]{
    display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;border-radius:7px;
    background:var(--menu-tint);color:var(--menu-tint-ink)

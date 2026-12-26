@@ -6351,7 +6351,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         }""")
 
                     def check_colors(current):
-                        # Every tab has its own readable icon tint. Only the current page is solid purple.
+                        # Every tab has its own readable icon tint. Only the current page is lavender.
                         page.mouse.move(2, page.viewport_size['height']-2)
                         selectors = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav','#passNav','#profileNav']
                         fills = {}
@@ -6359,9 +6359,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             control = nav.locator(selector)
                             control.evaluate("e=>e.blur()")
                             fills[selector] = surface(control)['fill']
-                        self.assertEqual(fills, {s: 'rgb(89, 69, 120)' if s=='#'+current else 'rgba(0, 0, 0, 0)'
+                        self.assertEqual(fills, {s: 'rgb(238, 232, 245)' if s=='#'+current else 'rgba(0, 0, 0, 0)'
                                                  for s in selectors})
-                        expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(255, 255, 255)')
+                        expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(89, 69, 120)')
                         icons = nav.evaluate('''(nav,selectors)=>{
                             const light=c=>{const v=c.match(/\\d+/g).slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
                                 return .2126*v[0]+.7152*v[1]+.0722*v[2]};
@@ -6579,7 +6579,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('box-shadow', 'none')
                             expect(control).to_have_css('opacity','1')
                             face = surface(control)
-                            edge = 'rgba(0, 0, 0, 0)' if selector in tabs else 'rgba(101, 80, 135, 0.25)'
+                            edge = ('rgb(138, 116, 171)' if selector == '#passNav' else 'rgba(0, 0, 0, 0)' if selector in tabs
+                                    else 'rgba(101, 80, 135, 0.25)')
                             self.assertEqual(face['border'], [edge, 'solid', '1px'])
                         check_colors('passNav')
                     for width, scale in ((844,2), (1280,2), (1280,1)):
