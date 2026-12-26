@@ -2506,18 +2506,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_reader_library_buttons_stand_apart_from_the_white_card(self):
+    def test_reader_library_colors_only_selected_buttons_and_title_icons(self):
         items = [dict(id=name, name=name, filename=name, size=50, accessed=100-i, created=1, favorite=i == 0,
                       progress=.1, position_page=2, folder='') for i, name in enumerate(('Zebra.pdf', 'Apple.txt'))]
         items.append(dict(items[0], id='Filed.pdf', name='Filed.pdf', folder='BLP', accessed=90))
-        colors = """el => {
-            const rgb = c => c.match(/[\\d.]+/g).slice(0, 3).map(Number);
-            const lum = c => rgb(c).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
-                .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
-            const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
-            const s = getComputedStyle(el);
-            return [s.backgroundColor, ratio(s.color, s.backgroundColor), ratio(s.borderTopColor, 'rgb(255,255,255)')];
-        }"""
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:
@@ -2527,28 +2519,25 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     for selector in ('#readerAddToggle', '#readerFilterToggle', '#readerContinue',
                                      '.reader-library-star[aria-pressed=false]', '.reader-library-menu > summary'):
                         with self.subTest(width=width, selector=selector):
-                            surface, text, edge = page.locator(selector).first.evaluate(colors)
-                            self.assertNotIn(surface, ('rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'))
-                            self.assertGreaterEqual(text, 4.5)
-                            self.assertGreaterEqual(edge, 3)
-                            # Lavender is kept for pressed and open buttons.
-                            red, green, blue = map(int, re.findall(r'\d+', surface)[:3])
-                            self.assertGreater(green, max(red, blue))
+                            expect(page.locator(selector).first).to_have_css('background-color', 'rgb(255, 255, 255)')
                     resume = page.locator('#readerContinue')
                     # The library title is plain; only the books in its icon are colored.
                     title = page.locator('#readerLibrary > summary > .reader-library-title')
                     expect(title).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
-                    fills = title.locator('path').evaluate_all('els => els.map(el => getComputedStyle(el).fill)')
-                    self.assertEqual(len(set(fills) - {'none'}), 3)
+                    for icon, colored in ((title, 3), (resume, 2)):
+                        fills = icon.locator('path').evaluate_all('els => els.map(el => getComputedStyle(el).fill)')
+                        self.assertEqual(len(set(fills) - {'none'}), colored)
                     self.assertLessEqual(page.locator('#readerLibrarySearch').bounding_box()['width'], 300)
                     self.assertLess(resume.bounding_box()['width'], page.locator('#readerLibrary').bounding_box()['width'] * .75)
                 expect(page.locator('#readerLibrarySearch')).to_have_css('background-color', 'rgb(255, 255, 255)')
                 page.set_viewport_size(dict(width=1440, height=844))
-                for name in ('Add', 'Filter'):
-                    toggle = page.locator(f'#reader{name}Toggle')
+                lavender = 'rgb(238, 232, 245)'
+                for toggle in ('#readerAddToggle', '#readerFilterToggle', '#readerInfoToggle', '.reader-library-menu > summary'):
+                    toggle = page.locator(toggle).first
                     toggle.click()
-                    expect(toggle).to_have_css('background-color', 'rgb(229, 218, 244)')
+                    expect(toggle).to_have_css('background-color', lavender)
                     page.keyboard.press('Escape')
+                    expect(toggle).to_have_css('background-color', 'rgb(255, 255, 255)')
                 title, search = (page.locator(s).bounding_box() for s in ('#readerLibrary > summary', '#readerLibrarySearch'))
                 self.assertAlmostEqual(title['y'], search['y'], delta=2)
                 self.assertGreater(search['x'], title['x'] + title['width'])
@@ -2561,6 +2550,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         with self.subTest(width=width, side=side):
                             edges = [edge(name, side) for name in names]
                             self.assertLessEqual(max(edges) - min(edges), 1, dict(zip(names, edges)))
+                    # One 8px rhythm between the title, the way back in, the folders and the list.
+                    stack = ['#readerInfoToggle', '#readerContinue'] + ['#readerLibrarySearch'] * (width == 390)
+                    for above, below in zip(stack, stack[1:]):
+                        self.assertAlmostEqual(edge(below, 'top') - edge(above, 'bottom'), 8, delta=1)
+                    self.assertAlmostEqual(edge('#readerLibraryList', 'top') - edge('.reader-folder-caption', 'bottom'), 8, delta=1)
+                    self.assertAlmostEqual(edge('.reader-library-menu > summary', 'left') - edge('.reader-library-star', 'right'), 8, delta=1)
                     if width > 390:
                         self.assertAlmostEqual(edge('#readerFilterToggle', 'right'), edge('.reader-library-star', 'right'), delta=1)
             finally:

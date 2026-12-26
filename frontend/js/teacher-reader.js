@@ -1346,7 +1346,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   return libraryRows.filter(libraryProgress).sort((a,b)=>b.accessed-a.accessed)[0]||null;
  }
  const continueLabel=make('span');
- continueLabel.innerHTML='<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path fill="#fff4d1" d="M12 7C9 4.5 5.5 4.5 2.5 5.5v13c3-1 6.5-1 9.5 1.5 3-2.5 6.5-2.5 9.5-1.5v-13C18.5 4.5 15 4.5 12 7z"/><path d="M12 7v13"/><path fill="#e79a94" d="M15.5 5.200v7.600l1.800-1.5 1.800 1.5V4.900z"/></svg>이어서 읽기';
+ continueLabel.innerHTML='<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path fill="#f3d98b" d="M12 7C9 4.5 5.5 4.5 2.5 5.5v13c3-1 6.5-1 9.5 1.5 3-2.5 6.5-2.5 9.5-1.5v-13C18.5 4.5 15 4.5 12 7z"/><path d="M12 7v13"/><path fill="#df6f69" d="M15.5 5.200v7.600l1.800-1.5 1.800 1.5V4.900z"/></svg>이어서 읽기';
  function paintContinue(){
   const doc=continueDocument();continueReading.hidden=!doc;
   if(!doc)return;

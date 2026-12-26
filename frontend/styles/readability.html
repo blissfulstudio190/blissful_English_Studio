@@ -4436,36 +4436,36 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage #readerLibrary{container:reader-library / inline-size;position:relative;width:100%;box-sizing:border-box}
  #teacherReaderPage #readerLibrary>summary{display:flex;align-items:center;width:fit-content;max-width:calc(100% - 44px);min-height:var(--studio-ui-control);margin:0;gap:6px;text-align:start;text-wrap:wrap;cursor:pointer;font-family:var(--studio-display-font,"Gowun Dodum",sans-serif);font-size:24px;font-weight:400;line-height:1.4}
  #teacherReaderPage #readerLibrary>summary::-webkit-details-marker{display:none}
- #teacherReaderPage #readerLibrary>summary>.reader-library-title{display:inline-flex;align-items:center;gap:6px}
+ #teacherReaderPage #readerLibrary>summary>.reader-library-title{display:inline-flex;align-items:center;gap:var(--studio-control-gap)}
  #teacherReaderPage #readerLibrary>summary svg{width:1.1em;height:1.1em;flex:none;margin-inline-start:-.12em}
  #teacherReaderPage .reader-dropdown{flex:none;margin:0;padding:0;border:0;background:none}
  #teacherReaderPage .reader-dropdown>summary::-webkit-details-marker{display:none}
  #teacherReaderPage .reader-dropdown>summary,#teacherReaderPage .reader-library-filters>button:not([hidden]){
   display:flex;align-items:center;justify-content:center;gap:4px;width:auto;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control);box-sizing:border-box;
-  list-style:none;cursor:pointer;white-space:nowrap;margin:0;padding:4px 10px;border:1px solid var(--studio-nav-edge);
-  border-radius:var(--studio-control-radius);background:var(--studio-filter-bg);color:var(--studio-ui-ink);font:500 16px/1.35 var(--studio-ui-font,Arial,sans-serif)
+  list-style:none;cursor:pointer;white-space:nowrap;margin:0;padding:4px 10px;border:1px solid var(--studio-ui-control-border);
+  border-radius:var(--studio-control-radius);background:#fff;color:var(--studio-ui-ink);font:500 16px/1.35 var(--studio-ui-font,Arial,sans-serif)
  }
- /* Resting buttons are sage so they stand apart from the white card; lavender means pressed or open. */
- #teacherReaderPage #readerAddMenu:not([open])>#readerAddToggle{background:var(--studio-tint-green)}
+ /* Resting buttons stay white; the whole button turns lavender only while pressed or open. */
  #teacherReaderPage #readerAddMenu button{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
  #teacherReaderPage #readerAddMenu svg{flex:none}
  #teacherReaderPage #readerInfoMenu{position:absolute;top:12px;right:12px}
  #teacherReaderPage #readerInfoToggle{padding:0}
  #teacherReaderPage .reader-dropdown[open]>summary,#teacherReaderPage #readerFilterToggle[data-active=true]{
-  background:var(--studio-tint-lavender);border-color:#9281ad;color:#513d6b
+  background:var(--studio-lavender-surface);border-color:var(--studio-ui-accent);color:var(--studio-lavender-ink)
  }
  #teacherReaderPage #readerInfoMenu>div{display:grid;width:max-content;gap:2px;padding:5px 8px}
  #teacherReaderPage #readerLibrary :is(#readerLibraryPolicy,#readerLibraryUsage,#readerLibraryExpiry,#readerLibraryStatus){margin:0;font-size:16px;font-weight:400;line-height:1.45;overflow-wrap:anywhere}
  #teacherReaderPage #readerLibrary #readerLibraryExpiry{color:#8c3b30;font-weight:600}
  #teacherReaderPage #readerLibrary #readerLibraryUsage{font-variant-numeric:tabular-nums;color:#625177}
- #teacherReaderPage #readerFolders{margin:0 0 4px}
- #teacherReaderPage .reader-library-filters{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0}
+ #teacherReaderPage #readerLibrary[open]{padding-bottom:6px}
+ #teacherReaderPage #readerFolders{margin:8px 0 3px}
+ #teacherReaderPage .reader-library-filters{display:flex;align-items:center;flex-wrap:wrap;gap:var(--studio-control-gap);margin:0}
  #teacherReaderPage .reader-library-filters label{font-size:16px;line-height:1.4;min-width:0;max-width:100%;margin:0}
  #teacherReaderPage .reader-library-filters .reader-library-search{flex:1 1 92px;min-width:0;max-width:300px}
  #teacherReaderPage .reader-library-filters :is(input[type=search],select){width:100%;min-width:0;font-size:16px;min-height:var(--studio-ui-control);margin:0;padding:6px 8px;max-width:100%}
  /* With room, search and filter share the title row; a dragged document brings only its drop targets: folders and the way out of one. */
  @container reader-library (min-width:760px){
-  #teacherReaderPage .reader-library-filters{position:absolute;top:12px;left:200px;right:62px;flex-wrap:nowrap}
+  #teacherReaderPage .reader-library-filters{position:absolute;top:12px;left:200px;right:64px;flex-wrap:nowrap}
   #teacherReaderPage .reader-library-filters .reader-library-search{margin-inline-start:auto}
   #teacherReaderPage .reader-folders-pinned>.reader-library-filters{visibility:hidden}
   #teacherReaderPage .reader-folders-pinned>.reader-library-filters:has(>.reader-folder-back:not([hidden])){position:static;visibility:visible}
@@ -4478,12 +4478,12 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage #readerFilterToggle[data-active=true]::after{content:"";position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--studio-ui-accent)}
  #teacherReaderPage #readerFolders .reader-folder{display:inline-flex;align-items:center;justify-content:center;max-width:100%;min-height:var(--studio-ui-control);margin:0;border-radius:8px;font-size:16px;font-weight:500;line-height:1.3}
  #teacherReaderPage #readerFolders .reader-folder{color:#30483d;background:#fff;border:1px solid transparent;box-shadow:none}
- #teacherReaderPage #readerFolders .reader-folder[aria-pressed=true]{background:#f0edf7;border-color:#9281ad;color:#513d6b}
+ #teacherReaderPage #readerFolders .reader-folder[aria-pressed=true]{background:var(--studio-lavender-surface);border-color:var(--studio-ui-accent);color:var(--studio-lavender-ink)}
  #teacherReaderPage #readerFolders .reader-folder:hover{border-color:#76618f}
  #teacherReaderPage #readerFolders .reader-folder-target{background:#f0edf7;outline:2px dashed var(--studio-ui-accent);outline-offset:-2px}
  #teacherReaderPage #readerFolders.reader-folders-pinned{position:sticky;z-index:21;background:#fff}
  #teacherReaderPage .reader-folder-shelf:not(:empty){display:grid;grid-template-columns:repeat(auto-fill,min(100%,114px));gap:4px;margin:4px 0 0 -5px}
- #teacherReaderPage #readerFolders .reader-folder-shelf button{flex-direction:column;align-items:flex-start;justify-self:start;gap:4px;padding:4px;min-width:0}
+ #teacherReaderPage #readerFolders .reader-folder-shelf button{flex-direction:column;align-items:flex-start;justify-self:start;gap:4px;padding:3px 4px 4px;min-width:0}
  #teacherReaderPage .reader-folder-caption{display:flex;justify-content:center;gap:5px;max-width:100%}
  #teacherReaderPage .reader-folder-count{flex:none;color:var(--studio-ui-muted);font-variant-numeric:tabular-nums}
  #teacherReaderPage .reader-folder-label{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
@@ -4538,7 +4538,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  /* Up to three real first pages sit in the folder. Keep the slot stable while loading. */
  #teacherReaderPage .reader-folder-cover{
   position:relative;display:flex;align-items:flex-end;justify-content:center;isolation:isolate;
-  width:84px;max-width:100%;height:68px;padding:0 5px 7px;box-sizing:border-box;pointer-events:none
+  width:84px;max-width:100%;height:61px;padding:0 5px 7px;box-sizing:border-box;pointer-events:none
  }
  #teacherReaderPage .reader-folder-cover::before,#teacherReaderPage .reader-folder-cover::after{
   content:"";position:absolute;inset:auto 1px 0;height:47px;background:#b2ccb6;border-radius:6px;z-index:-1;
@@ -4567,7 +4567,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #readerFolderDialog button.danger{margin-inline-end:auto}
  #readerFolderDialog .tiny{color:var(--studio-ui-error)}
  #teacherReaderPage #readerLibraryList{max-height:none;overflow:visible}
- #teacherReaderPage .reader-library-row{grid-template-columns:minmax(0,1fr) 44px 44px;gap:6px;padding:6px 0;align-items:center;min-width:0}
+ #teacherReaderPage .reader-library-row{grid-template-columns:minmax(0,1fr) 44px 44px;gap:var(--studio-control-gap);padding:6px 0;align-items:center;min-width:0}
  #teacherReaderPage .reader-library-document{grid-template-columns:52px minmax(0,1fr);gap:6px 12px;min-height:72px;padding:2px 0;text-align:start}
  #teacherReaderPage .reader-library-thumbnail{grid-row:auto;width:52px;height:68px}
  #teacherReaderPage .reader-library-copy{display:grid;min-width:0;gap:3px;align-content:center}
@@ -4591,21 +4591,21 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage .reader-drag-count{position:fixed;top:-100px;left:0;padding:8px 14px;border-radius:18px;background:#332b3e;color:#fff;font-size:16px}
  #teacherReaderPage #readerContinue:not([hidden]){
   display:flex;align-items:center;justify-content:flex-start;gap:12px;width:fit-content;max-width:100%;min-height:var(--studio-ui-control);
-  margin:4px 0;padding:6px 10px;border:1px solid var(--studio-nav-edge);background:var(--studio-filter-bg);color:var(--studio-ui-ink);font-size:16px;font-weight:400;text-align:start
+  margin:8px 0 0;padding:6px 10px;border:1px solid var(--studio-ui-control-border);background:#fff;color:var(--studio-ui-ink);font-size:16px;font-weight:400;text-align:start
  }
  #teacherReaderPage #readerContinue:hover>.reader-continue-title{text-decoration:underline;text-underline-offset:4px}
  #teacherReaderPage #readerContinue>span{flex:none}
- #teacherReaderPage #readerContinue>:first-child{display:inline-flex;align-items:center;gap:6px}
+ #teacherReaderPage #readerContinue>:first-child{display:inline-flex;align-items:center;gap:var(--studio-control-gap)}
  #teacherReaderPage #readerContinue svg{width:22px;height:22px;flex:none}
  #teacherReaderPage #readerContinue>.reader-continue-title{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:500}
  #teacherReaderPage .reader-library-tags{word-break:keep-all}
  #teacherReaderPage .reader-library-tags::before{content:" · "}
  #teacherReaderPage .reader-library-expiring{font-size:16px;line-height:1.4;color:#8c3b30}
  #teacherReaderPage :is(.reader-library-star,.reader-library-menu>summary){width:44px;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control)}
- #teacherReaderPage :is(.reader-library-star:not([aria-pressed=true]),.reader-library-menu>summary){background:var(--studio-filter-bg);color:var(--studio-ui-ink);border-color:var(--studio-nav-edge)}
- #teacherReaderPage :is(.reader-dropdown:not([open])>summary,.reader-library-filters>button,#readerContinue,.reader-library-star:not([aria-pressed=true]),.reader-library-menu:not([open])>summary):hover{border-color:var(--studio-nav-strong)}
+ #teacherReaderPage :is(.reader-library-star:not([aria-pressed=true]),.reader-library-menu>summary){background:#fff;color:var(--studio-ui-ink);border-color:var(--studio-ui-control-border)}
+ #teacherReaderPage :is(.reader-dropdown:not([open])>summary,.reader-library-filters>button,#readerContinue,.reader-library-star:not([aria-pressed=true]),.reader-library-menu:not([open])>summary):hover{border-color:var(--studio-ui-muted)}
  #teacherReaderPage .reader-library-menu>summary{line-height:1}
- #teacherReaderPage .reader-library-menu[open]>summary{background:var(--studio-tint-lavender);color:var(--studio-lavender-ink);border-color:var(--studio-ui-accent)}
+ #teacherReaderPage .reader-library-menu[open]>summary{background:var(--studio-lavender-surface);color:var(--studio-lavender-ink);border-color:var(--studio-ui-accent)}
  /* Compact navigation menus share the Reader menu spacing without resizing the header controls. */
  [data-adaptive-nav]>.studio-adaptive-menu:not([hidden]),
  #studioHeaderNav.header-nav[data-adaptive-nav] :is(.studio-adaptive-menu,.header-community-menu){
@@ -4665,7 +4665,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage .reader-folder-shelf:not(:empty){grid-template-columns:repeat(auto-fill,minmax(min(100%,max(80px,28%)),1fr))}
 
  #teacherReaderPage #readerLibrary>summary{font-size:18px}
- #teacherReaderPage .reader-library-row{gap:4px}
 }
 @media screen and (max-width:360px){
  #teacherReaderPage .reader-library-row{grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:1fr 1fr}
