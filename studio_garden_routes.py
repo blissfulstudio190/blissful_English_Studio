@@ -8,6 +8,7 @@ import studio_request_context as context
 import studio_settings as settings
 from studio_garden_progress import GARDEN_LIMIT, garden_progress, garden_level_progress
 from studio_garden_care import care, garden_layouts, garden_look, garden_seeds, plant_seed, save_garden_layout, save_garden_look, settle_plant
+from studio_garden_writing import own_sky
 from studio_garden_messages import manage_water_messages, message_order, water_messages
 from studio_friend_directory import profile
 from studio_daily_question import party
@@ -112,6 +113,7 @@ def register_routes(app):
             progress['seeds']=garden_seeds(c,owner,progress)
             progress['layouts']=garden_layouts(c,owner)
             progress['look']=garden_look(c,owner)
+            progress['writing_sky']=own_sky(c,owner,day)
             mine=profile(c,owner)
             progress.update(audience=mine['audience'],code=mine['code'],comments=comment_count(c,owner,owner),party=party(c,owner,day))
             c.commit()

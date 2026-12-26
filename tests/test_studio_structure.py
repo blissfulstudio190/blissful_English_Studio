@@ -117,7 +117,7 @@ class StudioStructure(unittest.TestCase):
             self.assertEqual((ROOT/'frontend'/part).read_text(encoding='utf-8').count('linear-gradient(#bcd9ed,#e6f1f4 68%)'),1,part)
         for key,_ in skies:
             name={'dawn-1':'dawn','rain-1':'rain','rainbow-1':'rainbow'}.get(key,key)
-            self.assertTrue(key in ('soft','auto','weather') or (art/f'greenhouse-sky-{name}.webp').is_file(),name)
+            self.assertTrue(key in ('soft','auto','weather','writing') or (art/f'greenhouse-sky-{name}.webp').is_file(),name)
 
     def test_pass_catalog_renders_the_checkout_and_every_public_offer(self):
         import json

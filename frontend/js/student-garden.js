@@ -355,8 +355,11 @@ const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp?v=2)';
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
 const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#bcd9ed,#e6f1f4 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
 let gardenLook={},gardenLookSave=Promise.resolve();
+// Until the member picks a background, the sky suits what they last shared.
+let writingSky='soft';
+const chosenSky=()=>gardenLook.sky||'writing';
 const paintSky=()=>{
- const card=$('#learningGarden'),view=greenhouseBackground(gardenLook.sky);
+ const card=$('#learningGarden'),view=greenhouseBackground(chosenSky()==='writing'?writingSky:gardenLook.sky);
  card.dataset.sky=view.sky;card.dataset.weather=view.weather;card.dataset.painting=view.painting;
  if(gardenLook.sky!=='weather'||!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
@@ -367,13 +370,12 @@ const paintSky=()=>{
 const gardenDecorate=(()=>{
  const panel=$('#gardenDecorate'),choices=$('#gardenDecorateChoices'),now=$('#gardenDecorateNow');
  let skies;
- const chosen=()=>gardenLook.sky||'soft';
  function say(){
-  now.textContent='배경: '+(skies.find(([key])=>key===chosen())||skies[0])[1];
-  for(const b of choices.children)b.setAttribute('aria-pressed',String(b.dataset.key===chosen()));
+  now.textContent='배경: '+(skies.find(([key])=>key===chosenSky())||skies[0])[1];
+  for(const b of choices.children)b.setAttribute('aria-pressed',String(b.dataset.key===chosenSky()));
  }
  function choose(key){
-  if(key===chosen())return;
+  if(key===chosenSky())return;
   const owner=gardenOwner,before=gardenLook;
   gardenLook={...before,sky:key};paintSky();say();
   gardenLookSave=gardenLookSave.then(async()=>{
@@ -392,7 +394,7 @@ const gardenDecorate=(()=>{
    choices.append(...skies.map(([key,label],i)=>{
     const b=button('','garden-choice',()=>choose(key));
     b.dataset.key=key;b.title=label;b.setAttribute('aria-label','배경 '+label);
-    b.style.backgroundImage=greenhouseArt('pick-sky');b.style.backgroundSize=skies.length*100+'% 100%';
+    b.style.backgroundImage=greenhouseArt('pick-sky').replace('v=2','v=3');b.style.backgroundSize=skies.length*100+'% 100%';
     b.style.backgroundPositionX=i/(skies.length-1)*100+'%';
     return b
    }))
@@ -526,6 +528,7 @@ function paintGarden(d){
  if(d.layouts)gardenLayouts=d.layouts;
  // A repaint while a choice is still being saved must not bring the old one back.
  if(d.look&&!gardenDecorate.shown())gardenLook=d.look;
+ if(d.writing_sky)writingSky=d.writing_sky;
  paintGreenhouse(g.cycle);
  window.studioFriends?.mount(d);
  const newMaster=gardenSeenMaster!==null&&g.cycle>gardenSeenMaster;

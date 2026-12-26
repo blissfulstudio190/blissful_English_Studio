@@ -213,6 +213,71 @@ class StoriesAndQuestions(Fixture):
             self.assertEqual(len(entry), 7)
             self.assertTrue(all(len(text) <= 60 for _, text in entry[2:6]), entry)
 
+    def test_a_garden_wears_the_sky_of_the_writing_it_may_show(self):
+        from studio_diary_schema import ensure_diary_schema
+        from studio_garden_writing import chosen_line, hook, matching_sky
+        for text, shown in (('The bus driver remembered my name.', 'The bus driver remembered…'),
+                            ('I said no, and nobody was angry.', 'I said no, and nobody was…'),
+                            ('She doesn’t like coffee.', 'She doesn’t like…'), ('It was quiet.', 'It was…'),
+                            ('I turned my phone off for the first time.', 'I turned my phone…'),
+                            ('I walked alone at night.', 'I walked alone…'), ('Hi', ''), ('', ''),
+                            ('오늘은 친구를 만나서 정말 즐거웠다.', '오늘은 친구를 만나서 정말…')):
+            self.assertEqual(hook(text), shown)
+        self.assertLess(len(hook('word ' * 200)), 92)
+        self.assertEqual(chosen_line('One here now. A longer second sentence.', 'Gone.'), 'A longer second sentence.')
+        self.assertTrue(matching_sky('We had dinner together.', 'x').startswith('sunset'))
+        for plain in ('It was not night.', 'I felt so sad and lonely.', ''):
+            self.assertTrue(matching_sky(plain, 'x').startswith('day'), plain)
+        today = self.studio.now().date().isoformat()
+
+        def write(owner, day, text, audience):
+            with self.studio.db() as c:
+                c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)', (owner, day, text, day, day))
+                if audience:
+                    c.execute('INSERT INTO diary_sharing VALUES(?,?,?,?)', (owner, day, audience, day))
+
+        def clean():
+            with self.studio.db() as c:
+                for table in ('private_diary', 'diary_sharing', 'garden_lines', 'garden_looks'):
+                    c.execute('DELETE FROM ' + table)
+        with self.studio.db() as c:
+            ensure_diary_schema(c)
+        clean()
+        self.addCleanup(clean)
+        visit = lambda client, code=None, status=200, action='visit', **extra: self.call(client, 'friends', action, status, code=code or self.one, **extra)
+        # A private entry changes nothing that anyone sees.
+        write('student_a', today, 'I walked alone at night. The moon was close.', None)
+        seen = visit(self.b)
+        self.assertEqual((seen['look'], seen['journal']), ({'sky': 'soft'}, None))
+        visit(self.b, status=404, action='read')
+        write('student_a', '2026-01-02', 'We cooked dinner together. Nobody burned the rice.', 'public')
+        seen = visit(self.b)
+        self.assertTrue(seen['look']['sky'].startswith('sunset'))
+        self.assertEqual(seen['journal']['hook'], 'We cooked dinner…')
+        self.assertNotIn('text', seen['journal'])
+        self.assertEqual(self.a.get('/api/studio/garden').json['writing_sky'], seen['look']['sky'])
+        # Without an account there is no name, no journal, and no colour that comes from one.
+        guest = visit(self.guest)
+        self.assertEqual(guest['look'], {'sky': 'soft'})
+        self.assertNotIn('journal', guest)
+        visit(self.guest, status=403, action='read')
+        # The reader gets the text; only the writer gets the choice of line.
+        read = visit(self.b, action='read')
+        self.assertIn('Nobody burned the rice.', read['text'])
+        self.assertNotIn('lines', read)
+        visit(self.b, status=400, action='line', line='Nobody burned the rice.')
+        visit(self.a, status=400, action='line', line='Not in my journal.')
+        self.assertEqual(visit(self.a, action='line', line='Nobody burned the rice.')['hook'], 'Nobody burned…')
+        self.assertEqual(visit(self.b)['journal']['hook'], 'Nobody burned…')
+        # A background the member chose stays. Following the writing is one of the choices.
+        for sky in ('soft', 'day-1'):
+            self.post(self.a, '/api/studio/garden', {'look': {'sky': sky}})
+            self.assertEqual(visit(self.b)['look'], {'sky': sky})
+        self.post(self.a, '/api/studio/garden', {'look': {'sky': 'writing'}})
+        self.assertTrue(visit(self.b)['look']['sky'].startswith('sunset'))
+        self.call(self.a, 'friends', 'scope', audience='private')
+        visit(self.b, status=403, action='read')
+
 
 # Only the shared fixture is reused here; its own tests run in their file.
 for name in [n for n in dir(Fixture) if n.startswith('test_')]:
