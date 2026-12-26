@@ -145,6 +145,29 @@ class WeeklyTopicsUI(unittest.TestCase):
         expect(page.locator('#sevenBeatitudesFilters [data-study-icon=edit]')).to_be_hidden()
         self.assertEqual(self.errors, [])
 
+    def test_close_stays_visible_at_every_date(self):
+        page, dialog = self.page, self.dialog
+        page.evaluate('window.openDiaryTopics()')
+        expect(dialog.locator('.topic-date')).to_have_count(31)
+        close = dialog.get_by_role('button', name='닫기', exact=True)
+        for w, h in ((1366, 820), (320, 768), (390, 840), (740, 360)):
+            page.set_viewport_size(dict(width=w, height=h))
+            for index in (0, 14, 30):
+                dialog.locator('.topic-date').nth(index).evaluate("e=>e.scrollIntoView({block:'start'})")
+                state = dialog.evaluate("""(d,index)=>{
+                    const box=e=>e.getBoundingClientRect(),header=d.querySelector('.topic-header'),
+                          button=header.querySelector('button'),b=box(button);
+                    return {offset:Math.round(box(header).top-box(d).top-d.clientTop),
+                            hit:button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),
+                            clear:box(d.querySelectorAll('.topic-date')[index]).top>=box(header).bottom-1};
+                }""", index)
+                self.assertEqual(state, dict(offset=0, hit=True, clear=True), (w, h, index))
+            if os.environ.get('SHOT_DIR'):
+                page.screenshot(path=f"{os.environ['SHOT_DIR']}/{w}.png")
+        close.click()
+        expect(dialog).not_to_be_visible()
+        self.assertEqual(self.errors, [])
+
     def test_favbread_edit_and_ai_without_external_calls(self):
         page, dialog = self.page, self.dialog
         page.locator('#sevenBeatitudesFilters input[type=date]').fill('2026-12-22')

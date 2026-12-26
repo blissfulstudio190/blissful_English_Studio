@@ -27,7 +27,8 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
  const heading=make('h2','','일기 주제 관리'),panel=make('fieldset'),message=make('p','topic-status');
  const close=action('닫기',()=>{if(canClose())dialog.close()});
  heading.tabIndex=-1;message.setAttribute('role','status');
- dialog.append(row(heading,close),message,panel);
+ const header=row(heading,close);header.classList.add('topic-header');
+ dialog.append(header,message,panel);
  let data=null,epoch=0,dirty=false,posting=false;
  const selected=new Set();
  // The month is the home view. The week adds AI drafts, dragging and batch approval.
@@ -606,8 +607,10 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
  function installStyles(){
   const style=make('style');
   style.textContent=`
-   #diaryTopicManager{width:min(760px,calc(100vw - 24px));padding:14px;overflow-wrap:anywhere;color:var(--studio-ui-ink);border:1px solid var(--studio-surface-border);border-radius:14px}
+   #diaryTopicManager{width:min(760px,calc(100vw - 24px));padding:0 14px 14px;scroll-padding-top:68px;overflow-wrap:anywhere;color:var(--studio-ui-ink);border:1px solid var(--studio-surface-border);border-radius:14px}
    #diaryTopicManager fieldset,#diaryTopicManager .topic-form{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-control-gap);min-width:0;padding:0;border:0;margin:8px 0 0}
+   #diaryTopicManager .topic-header{position:sticky;top:0;z-index:2;flex-wrap:nowrap;padding:8px 0;background:var(--studio-ui-card,#fff);border-bottom:1px solid #d8d4de}
+   #diaryTopicManager .topic-header button{flex:none}
    #diaryTopicManager .topic-form{margin:0}
    #diaryTopicManager .topic-try-entry{width:100%;min-width:0;box-sizing:border-box;padding:8px;resize:vertical}
    #diaryTopicManager .topic-review .today-journal-actions{margin-block:8px}
@@ -687,7 +690,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    #diaryTopicManager .topic-date-key button{margin-left:auto}
    }
    @media(max-width:680px){
-    #diaryTopicManager{padding:10px}
+    #diaryTopicManager{padding:0 10px 10px}
     #diaryTopicManager .topic-planner-actions{bottom:-10px}
     #diaryTopicManager .topic-open{grid-template-columns:minmax(0,1fr) auto}
     #diaryTopicManager .topic-name{grid-row:2;grid-column:1/-1}
