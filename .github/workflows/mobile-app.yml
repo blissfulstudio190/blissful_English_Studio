@@ -1,6 +1,7 @@
 name: Mobile app contracts
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'mobile/**'
       - 'frontend/pages/home.html'
@@ -63,6 +64,7 @@ jobs:
           CI: '1'
 
   android-rehearsal:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
