@@ -1,4 +1,6 @@
 """Run against a disposable SQLite database only: python -m unittest discover -s tests -p test_launch_readiness.py."""
+import base64
+import json
 import os
 import tempfile
 import time
@@ -6632,6 +6634,77 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with s.db() as c:
                 c.execute('DELETE FROM studio_items WHERE id IN (?,?)', (note, note+'-private'))
+
+    def test_saved_lesson_files_open_in_the_reader_without_a_second_upload(self):
+        s = self.studio
+        text = 'Synthetic lesson text.'
+        attachment = {'name': 'handout.txt', 'data': base64.b64encode(text.encode()).decode()}
+        refs = {'material_id': 'ref-material', 'note_id': 'ref-note', 'library_id': 'ref-template'}
+        with s.db() as c:
+            s.studio_save(c, 'lesson_material', 'student_a', {'title': 'M', 'attachment': attachment}, 'ref-material')
+            s.studio_save(c, 'note', 'student_a', {'title': 'N', 'text': 'x', 'attachment': attachment}, 'ref-note')
+            s.studio_save(c, 'teacher_material_template', 'teacher_material_library', {'title': 'T', 'attachment': attachment}, 'ref-template')
+        try:
+            member, other, teacher, guest = self.member(), self.member('student_b'), self.teacher(), s.app.test_client()
+            throttled = patch('studio_request_context.throttled', return_value=False)
+            throttled.start(); self.addCleanup(throttled.stop)
+            deferred = {'X-Studio-Attachments': 'deferred'}
+            detail = '/api/studio/materials?id=ref-material'
+            # Older pages keep the full response; current ones get a name and a reference.
+            self.assertEqual(member.get(detail).json['item']['attachment'], attachment)
+            self.assertEqual(member.get(detail, headers=deferred).json['item']['attachment'],
+                             {'name': 'handout.txt', 'material_id': 'ref-material'})
+            self.assertEqual(teacher.get('/api/admin/material-library?id=ref-template', headers=deferred).json['item']['attachment'],
+                             {'name': 'handout.txt', 'library_id': 'ref-template'})
+            for client, base, allowed in ((member, 'student', ('material_id', 'note_id')), (teacher, 'admin', tuple(refs)), (other, 'student', ())):
+                for field, ident in refs.items():
+                    with self.subTest(base=base, field=field, allowed=field in allowed):
+                        loaded = client.get('/api/studio/attachment', query_string={field: ident})
+                        opened = self.post(client, f'/api/{base}/reader/document', dict(source={field: ident}, save=True))
+                        if field in allowed:
+                            self.assertEqual(loaded.json, {'attachment': attachment})
+                            self.assertIn('no-store', loaded.headers['Cache-Control'])
+                            self.assertEqual(opened.status_code, 200, opened.json)
+                            self.assertEqual((opened.json['pages'][0]['text'], bool(opened.json['id'])), (text, True))
+                        else:
+                            self.assertEqual((loaded.status_code, opened.status_code), (404, 404))
+            self.assertEqual(guest.get('/api/studio/attachment?material_id=ref-material').status_code, 403)
+            self.assertEqual(self.post(guest, '/api/student/reader/document', dict(source={'material_id': 'ref-material'})).status_code, 403)
+            for source in (None, 'ref-material', {}, {'kind': 'note'}, {'material_id': 3}, dict(refs)):
+                self.assertEqual(self.post(member, '/api/student/reader/document', dict(source=source)).status_code, 400, source)
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM studio_items WHERE id IN (?,?,?)', tuple(refs.values()))
+                c.execute("DELETE FROM reader_library WHERE filename='handout.txt'")
+
+    def test_drawn_pages_are_reused_only_after_an_access_check(self):
+        from studio_reader_layouts import ReaderLayoutCache
+        s, cache = self.studio, ReaderLayoutCache(limit=2500)
+        drawn = lambda raw, page, ocr: dict(image='x'*1000, words=[], page=page, source='embedded')
+        with s.db() as c:
+            for ident, owner in (('drawn-a', 'student_a'), ('drawn-b', 'student_b')):
+                c.execute("""INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed)
+                    VALUES(?,?,'d','d.pdf','same-file',X'00',?,1,1)""",
+                    (ident, owner, json.dumps([dict(page=n, text='t', source='embedded') for n in (1, 2, 3)])))
+        try:
+            with patch('studio_reader_layouts.pdf_page_layout', side_effect=drawn) as draw:
+                read = lambda owner, ident, page: cache.layout(s.db, owner, ident, page, 1)['page']
+                self.assertEqual([read('student_a', 'drawn-a', 1), read('student_a', 'drawn-a', 1), read('student_b', 'drawn-b', 1)], [1, 1, 1])
+                self.assertEqual(draw.call_count, 1)
+                with self.assertRaises(LookupError):
+                    read('student_b', 'drawn-a', 1)
+                read('student_a', 'drawn-a', 2); read('student_a', 'drawn-a', 3)  # Pushes page 1 out.
+                self.assertLessEqual(cache.size, 2500)
+                read('student_a', 'drawn-a', 1)
+                self.assertEqual(draw.call_count, 4)
+            with patch('studio_reader_layouts.pdf_page_layout', return_value=dict(image='', words=[], source='ocr_unavailable')) as busy:
+                empty = ReaderLayoutCache()
+                for _ in range(2):
+                    empty.layout(s.db, 'student_a', 'drawn-a', 1, 1)
+                self.assertEqual(busy.call_count, 2)
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM reader_library WHERE digest='same-file'")
 
     def test_badge_and_material_notices_never_parse_attachments(self):
         with self.studio.db() as c:

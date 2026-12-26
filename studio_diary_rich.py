@@ -33,7 +33,7 @@ MIN_STICKER_PX, MAX_STICKER_PX = 44, 120
 
 
 def sticker_layout(attrs):
-    """Only inline stickers use a pixel size. Free placement includes its own size."""
+    """Free placement includes its own size. A wrapped sticker keeps a share of the page."""
     sticker = attrs['data-journal-sticker']
     placement = decoration_placement(attrs.get('data-journal-placement'), tape=sticker in TAPES)
     size = attrs.get('data-journal-size') or ''
@@ -42,8 +42,15 @@ def sticker_layout(attrs):
         for marker in ('data-journal-big', 'data-journal-set'):
             if marker in attrs:
                 placement += f' {marker}=""'
-    if placement or not re.fullmatch(r'[0-9]{2,3}', size):
+    if placement:
         return placement
+    if 'data-journal-wrap' in attrs and sticker not in TAPES:
+        # Beside the writing: empty is the starting size, a number the writer's own per-mille width.
+        wrap = attrs['data-journal-wrap'] or ''
+        chosen = re.fullmatch(r'[0-9]{2,3}', wrap) and 50 <= int(wrap) <= 900
+        return f' data-journal-wrap="{int(wrap) if chosen else ""}"'
+    if not re.fullmatch(r'[0-9]{2,3}', size):
+        return ''
     if MIN_STICKER_PX <= int(size) <= MAX_STICKER_PX:
         return f' data-journal-size="{int(size)}"'
     return ''

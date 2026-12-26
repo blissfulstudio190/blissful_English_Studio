@@ -1,4 +1,5 @@
 """Cross-engine visual geometry and anchor checks using real shared player code."""
+import json
 import os
 import re
 import time
@@ -1177,12 +1178,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                     tabs = page.locator('.journal-switch>[data-version]')
                     expect(tabs).to_have_count(3)
-                    if state == 'formatting':
-                        page.locator('.journal-practice-heading .journal-format>summary').click()
-                        expect(page.locator('.diary-rich-toolbar')).to_be_visible()
+                    # The tools start open, except on a short landscape screen.
+                    tools, fold = page.locator('.diary-rich-toolbar'), page.locator('.journal-practice-heading .journal-format>summary')
+                    (expect(tools).to_be_hidden if height < 541 else expect(tools).to_be_visible)()
+                    if tools.is_visible() != (state == 'formatting') and state in ('plain', 'formatting'):
+                        fold.click()
                     if state in ('practice', 'fullscreen'):
                         page.locator('.journal-practice-toggle').click()
                         expect(page.locator('#journalPractice')).to_be_visible()
+                        expect(tools).to_be_hidden()
                     if state == 'fullscreen':
                         page.locator('.journal-practice-focus').click()
                     # Scroll as far as the tabs stay clear of the sticky header and dock.
@@ -1740,6 +1744,49 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(word).to_be_in_viewport()
                     self.assertFalse(errors)
                     page.close()
+
+    def test_saved_material_opens_by_reference_and_returns_to_its_older_page(self):
+        """Opening a stored file must not download it or send it back to the server."""
+        calls, item = [], dict(id='m1', title='Sample', text='', attachment=dict(name='Sample.pdf', material_id='m1'))
+        prior = dict(part='', fingerprint='')
+        pages = [dict(page=n, text=f'Page {n} text.', source='embedded') for n in (1, 2, 3)]
+
+        def on_api(path, request):
+            if '/reader/' in path or 'attachment' in path or path == '/api/studio/materials':
+                calls.append((path, request.method, request.headers.get('x-studio-attachments'), request.post_data or ''))
+            if path == '/api/studio/materials':
+                return dict(item=item) if 'id=' in request.url else dict(items=[item], page=1, pages=1)
+            if path == '/api/learning/position':
+                return dict(position=prior)
+            if path == '/api/studio/attachment':
+                return dict(attachment=dict(name='Sample.pdf', data='YWJj'))
+            if path == '/api/student/reader/document':
+                return dict(id='saved-file', name='Sample.pdf', pages=pages)
+            if path.endswith('/layout'):
+                return dict(width=600, height=800, image='', words=[])
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for older_page in (None, 3):
+                    page = self.open_reader_page(browser, [], on_api, viewport=dict(width=1366, height=850))
+                    errors = []; page.on('pageerror', lambda exc: errors.append(str(exc)))
+                    if older_page:
+                        prior.update(part=f'pdf-view:{older_page}', fingerprint=page.evaluate("StudioReadingPosition.fingerprint('YWJj')"))
+                    calls.clear()
+                    page.evaluate("openMaterials('','m1')")
+                    expect(page.locator('#teacherReaderPage')).to_be_visible()
+                    expect(page.locator('#readerSourceLabel')).to_contain_text(str(older_page or 1))
+                    detail = next(c for c in calls if c[0] == '/api/studio/materials' and c[2])
+                    self.assertEqual(detail[2], 'deferred')
+                    opened = [json.loads(c[3]) for c in calls if c[0] == '/api/student/reader/document']
+                    self.assertEqual([(o['source'], 'data' in o) for o in opened], [({'material_id': 'm1'}, False)])
+                    # Only a student with an older saved page needs the file, to confirm it is unchanged.
+                    self.assertEqual(sum(c[0] == '/api/studio/attachment' for c in calls), int(bool(older_page)))
+                    self.assertFalse(errors)
+                    page.close()
+            finally:
+                browser.close()
 
     def test_reader_selection_saves_in_place_without_opening_document_tools(self):
         """A saved text or original PDF should use the same actions, even on a collapsed phone."""
