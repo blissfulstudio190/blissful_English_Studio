@@ -3002,6 +3002,27 @@ class StudentLanding(unittest.TestCase):
                                 page.evaluate('n=>{gardenSeenMaster=n;paintGreenhouse(n)}',finished)
                                 expect(pots).to_have_count(shown)
                                 self.assertEqual(pots.evaluate_all('all=>new Set(all.map(e=>e.dataset.place)).size'),shown)
+                            # A shelf without a pot looked like a bar in the air: each side shows only with a pot on it.
+                            wide=room==8
+                            shelves=lambda:page.locator('.greenhouse-shelves i').evaluate_all("all=>all.map(e=>getComputedStyle(e).display!=='none')")
+                            for finished,layout,seen in ((0,None,[False,False]),(3,None,[False,False]),(3,[-1,0,1,None,None,2,None,None,None],[True,False]),
+                                                         (3,[-1,0,1,None,None,None,None,None,2],[False,True]),(8,None,[True,True])):
+                                page.evaluate('([n,wide])=>{gardenLayouts=wide?{wide}:{};gardenSeenMaster=n;paintGreenhouse(n)}',[finished,layout])
+                                self.assertEqual(shelves(),seen if wide else [False,False],(finished,layout))
+                            # Lifting a finished pot shows both empty shelves as places to put it, and a dropped pot keeps its shelf.
+                            page.evaluate('()=>{gardenLayouts={};gardenSeenMaster=3;paintGreenhouse(3);window.keptApi=learningApi;learningApi=async()=>({})}')
+                            page.locator('#learningGarden').scroll_into_view_if_needed()
+                            box=page.locator('.greenhouse-plant[data-place="1"]').bounding_box()
+                            page.mouse.move(box['x']+box['width']/2,box['y']+box['height']*.85); page.mouse.down()
+                            page.mouse.move(box['x']+box['width']/2,box['y']+box['height']*.85-40,steps=4)
+                            self.assertEqual(shelves(),[wide,wide])
+                            if wide:
+                                left=page.locator('.greenhouse-shelves i').first.bounding_box()
+                                page.mouse.move(left['x']+left['width']*.75,left['y']-10,steps=6)
+                            page.mouse.up()
+                            self.assertEqual(shelves(),[wide,False])
+                            page.evaluate('()=>{learningApi=keptApi;gardenLayouts={}}')
+                            page.evaluate('n=>{gardenSeenMaster=n;paintGreenhouse(n)}',room)
                             # Finished plants use the shelf's own pots; the growing one wears the design the member chose.
                             self.assertEqual(pots.evaluate_all("all=>all.every(e=>e.querySelector('.garden-pot image').getAttribute('href').includes('greenhouse-pots'))"),True)
                             self.assertIn('greenhouse-pot-designs',page.locator('#gardenArt .garden-pot image').get_attribute('href'))

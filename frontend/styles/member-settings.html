@@ -85,6 +85,9 @@
 [data-room="walnut"] .greenhouse-shelves i{background:linear-gradient(#77604c,#5d4736) 0 4px/100% 8px no-repeat}
 [data-room="oak"] .greenhouse-shelves i{background:linear-gradient(#e8d6bd,#d2bb9a) 0 4px/100% 8px no-repeat}
 .greenhouse-shelves i+i{left:auto;right:1%}
+/* An empty shelf looks like a bar in the air. Each side shows only with a pot on it, or while a finished pot is being moved. */
+#learningGarden:not(:has(.greenhouse-plant:is([data-place="5"],[data-place="7"],.greenhouse-moving))) .greenhouse-shelves i:first-child,
+#learningGarden:not(:has(.greenhouse-plant:is([data-place="6"],[data-place="8"],.greenhouse-moving))) .greenhouse-shelves i+i{display:none}
 .greenhouse-plant{position:absolute;left:var(--x);bottom:var(--y,64px);width:132px;transform:translateX(-50%)}
 /* Each plant keeps its own hue; only the strength of the colour differs. */
 .greenhouse-plant .garden-crown,#gardenArt .garden-crown{filter:saturate(var(--tone,1))}
