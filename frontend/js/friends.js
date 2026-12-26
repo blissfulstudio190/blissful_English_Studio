@@ -8,8 +8,8 @@ window.studioFriends=(()=>{
  const rpc=(action,data={})=>studioJsonRequest('friends',{action,...data},undefined,{noStore:true});
  let waterPopup,waterOwner;
  // The server keeps each visitor's turn, so a reload or another device never restarts the round.
- function showWaterMessage(d,plant,invite){
-  if(d.water_message&&plant)presentWaterMessage(plant,d.water_message,invite);
+ function showWaterMessage(d,plant,invite,share){
+  if(d.water_message&&plant)presentWaterMessage(plant,d.water_message,invite,share);
  }
  // The usual sizes come from CSS. When a long message or enlarged text would need scrolling,
  // share the reduction between the picture and the words, and only as much as it takes.
@@ -31,7 +31,7 @@ window.studioFriends=(()=>{
  }
  // Use the same scene for an administrator's local preview, without consuming a watering.
  // `invite` adds one quiet link to 오늘의 10분, or today's learning when nothing is due.
- function presentWaterMessage(plant,[english,korean],invite){
+ function presentWaterMessage(plant,[english,korean],invite,share){
   const en=make('div','garden-water-en',english),ko=make('div','garden-water-ko',korean);
   en.lang='en';ko.lang='ko';en.id='gardenWaterEnglish';ko.id='gardenWaterKorean';
   const popup=make('dialog','studio-compact-dialog garden-water-popup');
@@ -47,6 +47,7 @@ window.studioFriends=(()=>{
   const words=make('div','garden-water-text');
   words.append(en,ko);
   if(invite)words.append(button('물주러 가기','link garden-water-invite',e=>{e?.stopPropagation?.();popup.close();invite()}));
+  if(share)words.append(button('스토리에 올리기','link garden-water-invite',e=>{e?.stopPropagation?.();popup.close();share()}));
   // Always an obvious way out. It stays last, so the message itself is what opens in focus.
   const close=button('','garden-water-close',e=>{e?.stopPropagation?.();popup.close()});
   close.setAttribute('aria-label','닫기');close.append(teacherActionIcon('close'));popup.autofocus=true;
@@ -58,7 +59,7 @@ window.studioFriends=(()=>{
   fit();document.fonts?.ready.then(fit);addEventListener('resize',fit);
   waterPopup=popup;waterOwner=qaIdentity();
   // A message with a link waits for the reader. Tapping anywhere still closes it.
-  const timeout=invite?0:setTimeout(()=>popup.close(),4500);
+  const timeout=invite||share?0:setTimeout(()=>popup.close(),4500);
   popup.onclose=()=>{
    clearTimeout(timeout);removeEventListener('resize',fit);
    if(waterPopup===popup){waterPopup=null;waterOwner=''}
@@ -219,7 +220,7 @@ window.studioFriends=(()=>{
   function render(items){
    list.replaceChildren(...items.map(item=>{
     const row=make('div','garden-comment'),head=make('div','garden-comment-head');
-    head.append(make('strong','',item.name),make('time','',seoulConversationTime(item.created,true)));
+    head.append(item.code&&!item.mine?button(item.name,'link garden-comment-name',()=>void visit(item.code)):make('strong','',item.name),make('time','',seoulConversationTime(item.created,true)));
     if(item.can_delete){
      const remove=button('','garden-comment-delete',()=>{if(confirm('댓글을 삭제할까요?'))void send('uncomment',{id:item.id})});
      remove.append(teacherActionIcon('trash'));remove.setAttribute('aria-label',item.name+' 댓글 삭제');remove.title='삭제';head.append(remove)
@@ -228,7 +229,14 @@ window.studioFriends=(()=>{
      const report=button('신고','link garden-comment-report',()=>reportForm(head,reason=>rpc('report',{code,id:item.id,reason})));
      report.setAttribute('aria-label',item.name+' 댓글 신고');head.append(report)
     }
-    row.append(head,taggedText(item.text,item.tags));return row
+    const foot=make('div','garden-comment-foot');
+    if(identity.startsWith('student:')){
+     const like=button((item.liked?'♥':'♡')+(item.likes?' '+item.likes:''),'garden-comment-like',()=>void send('like',{id:item.id,on:!item.liked}));
+     like.setAttribute('aria-pressed',String(item.liked));like.setAttribute('aria-label',item.name+' 댓글 좋아요 '+item.likes);foot.append(like);
+     if(d.mine){const pin=button(item.pinned?'고정 풀기':'고정','garden-comment-like',()=>void send('pin',{id:item.id,on:!item.pinned}));pin.setAttribute('aria-label',item.name+' 댓글 '+pin.textContent);foot.append(pin)}
+    }else if(item.likes)foot.append(make('small','','♡ '+item.likes));
+    if(item.pinned)head.prepend(make('small','garden-pin','📌 고정'));
+    row.append(head,taggedText(item.text,item.tags),foot);return row
    }));
    if(!items.length)list.append(make('small','','아직 댓글이 없어요.'))
   }
@@ -239,7 +247,7 @@ window.studioFriends=(()=>{
     const r=await rpc(action,{code,...extra});if(!active())return;
     loaded=true;count=r.comments.length;d.comments=count;render(r.comments);paint();
     if(action==='comment'&&input.value.trim()===extra.text){input.value='';tagging.clear()}
-    if(action!=='comments'&&d.mine)void refreshGarden()
+    if(['comment','uncomment'].includes(action)&&d.mine)void refreshGarden()
    }catch(e){if(active())setStudioNotice(said,e.message,'error')}
    finally{busy=false;submit.disabled=false}
   }
@@ -265,7 +273,24 @@ window.studioFriends=(()=>{
   return link
  }
  const visit=(key,back=null)=>load('Greenhouse','visit',{code:key},d=>garden(d,key,back),back);
- function garden(d,key,back,talk=null){
+ // What a member shares, folded under their Greenhouse. Empty parts stay out.
+ function shelf(d){
+  const box=make('div','profile-shelf'),part=(title,rows)=>{if(!rows.length)return;const fold=make('details'),list=make('div');list.append(...rows);fold.append(make('summary','',title+' '+rows.length),list);box.append(fold)};
+  part('공유 일기',(d.journals||[]).map(j=>{
+   const row=button('','profile-journal',async()=>{dialog.close();if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);window.studioSevenBeatitudes.openPost(j.post)});
+   row.append(make('span','',j.title||'일기'),make('small','',Number(j.day.slice(5,7))+'월 '+Number(j.day.slice(8,10))+'일'));return row
+  }));
+  part('단어장',(d.notes?.vocab||[]).map(v=>{const row=make('p');const word=make('strong','',v.expression);word.lang='en';row.append(word,' '+v.meaning);return row}));
+  part('오답노트',(d.notes?.mistake||[]).map(m=>{const row=make('p'),old=make('s','',m.before),fresh=make('strong','',m.after);old.lang=fresh.lang='en';row.append(old,' → ',fresh);return row}));
+  return box
+ }
+ // A flower for every third day two members watered each other. It only grows; a missed day takes nothing away.
+ function togetherLine(d){
+  if(!d.together)return '';
+  const flowers=Math.floor(d.together/3),next=3-d.together%3;
+  return make('small','garden-together','함께 물 준 날 '+d.together+'일'+(flowers?' · '+'🌸'.repeat(Math.min(5,flowers))+(flowers>5?' '+flowers:''):' · '+next+'일 더 함께하면 꽃이 피어요'))
+ }
+ function garden(d,key,back,talk=null,shared=null){
   if(d.name&&!d.mine)header.querySelector('strong').textContent=d.name;
   const box=make('div','garden-visit');
   const g=StudioGardenArt.growth('',d.phase,d.variety_offset||(d.new_seed?30:0),null,d.seed);
@@ -276,12 +301,13 @@ window.studioFriends=(()=>{
    const water=asyncButton(d.watered?'오늘 물주기 완료':'물주기',async()=>{
     const id=epoch,r=await rpc('water',{code:key});
     if(!valid(id))return;
-    garden(r,key,back,talk);
+    garden(r,key,back,talk,shared);
     if(r.mine)refreshGarden();
     showWaterMessage(r,body.querySelector('.garden-visit>svg'))
    },'primary');water.disabled=d.watered;water.classList.add('garden-water-button');box.append(water)
   }else box.append(make('small','','로그인한 회원만 물을 줄 수 있어요.'));
-  const read=journalLink(d);if(read&&!d.mine)box.append(read);
+  box.append(togetherLine(d));
+  shared??=shelf(d);body.append(shared);
   if(typeof d.comments==='number'){
    if(!talk){const id=epoch;talk=comments(d,key,()=>valid(id));talk.show(true)}
    body.append(talk.panel)
@@ -503,7 +529,7 @@ window.studioFriends=(()=>{
    return box
   }
   function card(item){
-   const box=make('article','garden-post'),head=make('div','garden-post-head'),name=item.name?make('strong','',item.name):'',
+   const box=make('article','garden-post'),head=make('div','garden-post-head'),name=item.name?button(item.name,'garden-post-name',()=>void visit(item.code)):'',
     actions=make('div','garden-post-actions'),said=make('p','tiny');
    let picture=scene(item);
    said.setAttribute('role','status');box.setAttribute('aria-label',item.name?item.name+'의 Greenhouse':'Greenhouse');
@@ -550,13 +576,15 @@ window.studioFriends=(()=>{
    }
    paint();box.append(head,picture,actions,said,talk?.panel||'');return box
   }
-  return {build,clear,fill,audience}
+  return {build,clear,fill,audience,scene}
  })();
  async function loadPage(){
   if(!onPage())return;
   if(feedOwner===null)feed.build(pageHost.querySelector('#neighborsBoard'));
   if(feedOwner!==qaIdentity()){feedOwner=qaIdentity();feed.clear()}
   void feed.fill();
+  void window.studioStories?.mount(pageHost.querySelector('#neighborsBoard'));
+  void window.studioDailyQuestion?.mountTeacher(pageHost.querySelector('#neighborsBoard'));
   if(!member()){void loadReports();return}
   reportBox?.remove();
   const identity=qaIdentity();
@@ -594,9 +622,9 @@ window.studioFriends=(()=>{
  document.getElementById('profileNav')?.addEventListener('click',()=>{if(member())void refreshCount()});
  // Where a notification leads.
  function openTab(key){if(dialog.open)dialog.close();view('profile');selectProfilePane('follow');if(tabs)selectTab(key)}
- async function openChat(code){
+ async function openChat(code,name=''){
   const identity=qaIdentity(),d=await rpc('list');if(identity!==qaIdentity())return;
-  const other=d.people.find(p=>p.code===code&&p.message);
+  const other=d.people.find(p=>p.code===code&&p.message)||(name?{code,name}:null);
   if(other)chat(other);else openTab('messages')
  }
  function author(row,post,name){
@@ -679,6 +707,15 @@ window.studioFriends=(()=>{
    finally{searchable.disabled=false}
   };
  }
+ // The week's shared goal is met: three butterflies visit everyone who took part.
+ function butterflies(on){
+  const host=document.getElementById('learningGarden'),shown=host.querySelector('.garden-butterflies');
+  if(on===!!shown)return;
+  if(!on){shown.remove();return}
+  const box=make('div','garden-butterflies');box.setAttribute('role','img');box.setAttribute('aria-label','함께 목표를 채워 나비가 찾아왔어요');
+  box.innerHTML=[['#b79ad6','#e0b3cf'],['#f0b26b','#f7d58b'],['#8fb8df','#c4dcf0']].map(([a,b])=>'<svg viewBox="0 0 40 36" aria-hidden="true"><g><path d="M20 18C12 0 0 2 3 13c1 6 9 8 17 5ZM20 18C28 0 40 2 37 13c-1 6-9 8-17 5Z" fill="'+a+'"/><path d="M20 18C10 18 5 25 10 31c5 4 9-3 10-13ZM20 18c10 0 15 7 10 13-5 4-9-3-10-13Z" fill="'+b+'"/></g><path d="M20 11v16" stroke="#4b3a4f" stroke-width="2" stroke-linecap="round"/></svg>').join('');
+  host.append(box)
+ }
  function mount(d){
   if(!strip){
    const host=document.getElementById('learningGarden');
@@ -717,14 +754,15 @@ window.studioFriends=(()=>{
     if(!document.querySelector('dialog[open]')&&strip?.getClientRects().length){
      showWaterMessage(r,document.querySelector('#gardenArt .garden-watercolor'),
       window.StudioTenMinutes?.available()?window.StudioTenMinutes.start:
-       document.getElementById('todayLearning')?.hidden===false?visitTodayLearning:null)
+       document.getElementById('todayLearning')?.hidden===false?visitTodayLearning:null,
+      window.studioStories?()=>studioStories.share('garden'):null)
     }
    }catch(e){if(who===qaIdentity()&&b.isConnected)strip.firstChild.textContent=e.message}
   },'primary');water.disabled=!!d.watered;water.classList.add('garden-water-button','garden-water-icon');
   // A picture instead of words; the name stays for assistive technology and as a tooltip.
   water.setAttribute('aria-label',water.textContent);water.title=water.textContent;
   water.replaceChildren(teacherActionIcon('water-drop'),...(d.watered?[teacherActionIcon('check')]:[]));
-  strip.dataset.owner=qaIdentity();mounted=d;
+  strip.dataset.owner=qaIdentity();mounted=d;butterflies(!!d.party);
   // Who can see this Greenhouse is always in view here, and changes in place.
   const seen=gardenMenu.parentElement?.querySelector('span:first-child');
   if(seen&&d.audience){
@@ -751,7 +789,7 @@ window.studioFriends=(()=>{
   syncPage();
   if(waterPopup&&waterOwner!==qaIdentity())waterPopup.close();
   if(dialog.open&&owner!==qaIdentity())dialog.close();
-  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=mounted=null;gardenMenu.parentElement?.querySelector('span:first-child')?.replaceChildren();gardenMenu.remove();gardenMenu=null}
+  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();butterflies(false);strip=mounted=null;gardenMenu.parentElement?.querySelector('span:first-child')?.replaceChildren();gardenMenu.remove();gardenMenu=null}
  }
- return {open,openPage:loadPage,openPane:loadPane,openTab,openChat,visit,waterers,author,reportForm,mount,link,sync,presentWaterMessage}
+ return {open,openPage:loadPage,openPane:loadPane,openTab,openChat,visit,waterers,author,reportForm,scene:item=>feed.scene(item),mount,link,sync,presentWaterMessage}
 })();

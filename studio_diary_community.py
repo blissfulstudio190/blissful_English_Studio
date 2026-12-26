@@ -91,6 +91,19 @@ def latest_shared(c, owners, viewer, today):
     return found
 
 
+def recent_shared(c, owner, viewer, today, limit=5):
+    """One writer's newest shared journals, for their profile: a title or the first words."""
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE name='diary_member_publications'").fetchone():
+        return []
+    rows = c.execute(f"""SELECT d.owner,d.day,{PUBLIC_DIARY_TEXT} AS text,dt.title FROM private_diary d
+        JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day LEFT JOIN students u ON u.id=d.owner
+        LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
+        WHERE {feed_filter(viewer)} AND d.owner=? ORDER BY s.shared_at DESC,d.day DESC LIMIT ?""",
+        (TEACHER_DIARY_OWNER, today, owner, limit))
+    return [dict(post=post_key(r['owner'], r['day']), day=r['day'][:10], title=r['title'] or ' '.join((r['text'] or '').split())[:70])
+            for r in rows]
+
+
 def set_post_like(c, post, owner, liked):
     if liked:
         c.execute('INSERT OR IGNORE INTO diary_post_likes VALUES(?,?,?)', (post['owner'], post['day'], owner))

@@ -32,8 +32,8 @@ def schema(c):
     c.execute("""CREATE TRIGGER IF NOT EXISTS remove_shared_note_hidden AFTER DELETE ON studio_items BEGIN
         DELETE FROM shared_note_hidden WHERE item=OLD.id;
     END""")
-    c.execute("""CREATE TRIGGER IF NOT EXISTS remove_shared_note_reports AFTER DELETE ON studio_items BEGIN
-        DELETE FROM garden_reports WHERE kind='note' AND target=OLD.id;
+    c.execute("""CREATE TRIGGER IF NOT EXISTS remove_shared_note_community_reports AFTER DELETE ON studio_items BEGIN
+        DELETE FROM community_reports WHERE kind='note' AND target=OLD.id;
     END""")
 
 
@@ -42,7 +42,7 @@ def audiences(c, me):
     return {kind: saved.get(kind, 'private') for kind in FIELDS}
 
 
-def visible_rows(c, me, teacher, kind, after=None, only=''):
+def visible_rows(c, me, teacher, kind, after=None, only='', owner=''):
     """The newest shared entries this viewer may read. The owner's own hidden ones stay visible to them alone."""
     created, ident = (float(after[0]), after[1]) if after else (float('inf'), '')
     return c.execute("""SELECT i.id,i.owner,i.created,i.payload,h.item IS NOT NULL AS hidden,h.by_teacher
@@ -55,9 +55,9 @@ def visible_rows(c, me, teacher, kind, after=None, only=''):
           AND substr(s.id,1,11)<>'trialguest_' AND s.enrollment_status<>'withdrawn'
           AND (n.owner=:me OR h.item IS NULL AND COALESCE(f.state,'')<>'blocked' AND (n.audience='public'
                OR n.audience='members' AND (:me<>'' OR :teacher) OR n.audience='friends' AND w.state='following'))
-          AND (:only='' OR i.id=:only) AND (i.created<:created OR i.created=:created AND i.id<:ident)
+          AND (:only='' OR i.id=:only) AND (:owner='' OR n.owner=:owner) AND (i.created<:created OR i.created=:created AND i.id<:ident)
         ORDER BY i.created DESC,i.id DESC LIMIT :limit""",
-        dict(me=me or '', teacher=bool(teacher), kind=kind, created=created, ident=ident, only=only, limit=PAGE + 1)).fetchall()
+        dict(me=me or '', teacher=bool(teacher), kind=kind, created=created, ident=ident, only=only, owner=owner, limit=PAGE + 1)).fetchall()
 
 
 def feed(c, me, teacher, kind, after):
@@ -72,6 +72,15 @@ def feed(c, me, teacher, kind, after):
                           hidden=bool(row['hidden']), removed=bool(row['by_teacher'])))
     last = rows[:PAGE][-1] if rows else None
     return private_json(items=items, more=len(rows) > PAGE, after=[repr(last['created']), last['id']] if last else None)
+
+
+def shared_by(c, me, owner, limit=5):
+    """What one member shares, for their profile. The owner's hidden entries stay out."""
+    found = {}
+    for kind, fields in FIELDS.items():
+        rows = [json.loads(r['payload']) for r in visible_rows(c, me, False, kind, owner=owner) if not r['hidden']][:limit]
+        found[kind] = [{key: str(row.get(key) or '')[:300] for key in fields} for row in rows]
+    return found
 
 
 def hide(c, me, teacher, data):

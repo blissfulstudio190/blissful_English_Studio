@@ -1,0 +1,6 @@
+{
+ "weather":[["sunny","☀️","I feel sunny.","맑음","day-1"],["cloudy","☁️","A little cloudy.","조금 흐림","cloudy-1"],["rain","🌧️","I’m a little tired.","조금 지쳤어요","rain-1"],["rainbow","🌈","I feel better now.","이제 괜찮아요","rainbow-1"],["sunset","🌇","A calm day.","차분한 하루","sunset-5"],["night","🌙","I need some rest.","쉬고 싶어요","night-1"]],
+ "choice":[["☕ Coffee","🍵 Tea"],["🌅 Morning","🌙 Night"],["⛰️ Mountains","🏖️ Sea"],["🐱 Cats","🐶 Dogs"],["🍫 Sweet","🍟 Salty"],["📚 Books","🎬 Movies"],["☔ Rain","❄️ Snow"],["🏡 Stay in","🚶 Go out"]],
+ "blank":["Today I’m thankful for ","Today I feel ","I’m looking forward to ","My small win today: "],
+ "reactions":["❤️","👏","🌱","😂","🥹"]
+}

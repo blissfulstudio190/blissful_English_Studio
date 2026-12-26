@@ -10,6 +10,7 @@ from studio_garden_progress import GARDEN_LIMIT, garden_progress, garden_level_p
 from studio_garden_care import care, garden_layouts, garden_look, garden_seeds, plant_seed, save_garden_layout, save_garden_look, settle_plant
 from studio_garden_messages import manage_water_messages, message_order, water_messages
 from studio_friend_directory import profile
+from studio_daily_question import party
 from studio_garden_comments import comment_count
 from studio_http import private_json
 from studio_items import StudioActionError
@@ -112,6 +113,6 @@ def register_routes(app):
             progress['layouts']=garden_layouts(c,owner)
             progress['look']=garden_look(c,owner)
             mine=profile(c,owner)
-            progress.update(audience=mine['audience'],code=mine['code'],comments=comment_count(c,owner,owner))
+            progress.update(audience=mine['audience'],code=mine['code'],comments=comment_count(c,owner,owner),party=party(c,owner,day))
             c.commit()
             return private_json(awarded=awarded,**progress)

@@ -409,7 +409,7 @@ async function refreshLearningOverview(){
  const current=()=>seq===learningOverviewSequence&&identity===qaIdentity()&&currentStudioView==='myLessons';
  const status=$('#learningOverviewStatus');status.textContent='학습 현황 불러오는 중…';
  try{await window.StudioStudyTime?.flush();if(!current())return;const d=await api('learning/overview');if(!current())return;
-  paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);window.StudioTenMinutes?.paint(d);paintTodayLearning(d);
+  paintLearningTasks(d.tasks||[]);window.StudioLearningInsights?.paint(d);window.StudioTenMinutes?.paint(d);void window.studioDailyQuestion?.load();paintTodayLearning(d);
   // Keep the learner's choice for the day. A new day opens on its own overview.
   const opened=identity+'|'+d.day;
   if(progressOwner!==opened){progressOwner=opened;progressPeriod=d.progress_default||'today';reviewProgressMonth=''}
