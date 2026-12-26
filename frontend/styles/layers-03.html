@@ -126,6 +126,11 @@ body, input, select, textarea, option {font-family:var(--studio-font);}
 .board-post>.board-preview-actions,.daily-post>.daily-actions{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;padding-top:0;border:0}
 .board-post>.board-preview-actions>button,.daily-post>.daily-actions>button,.comment-area .comment-delete,.comment-area .comment-form>button{font-family:var(--studio-font) !important;font-size:var(--studio-ui-control-font)!important;line-height:1.35!important;min-height:var(--studio-ui-control)!important;height:auto!important;width:auto!important;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)!important;border-radius:var(--studio-control-radius)!important;white-space:nowrap;flex:0 0 auto;margin:0!important}
 .board-post>.board-preview-actions>.tiny,.daily-post>.daily-actions>.tiny{margin-right:3px;font-size:12px}
+@media(max-width:480px){
+ /* Comments, copy and share stay on one row on a phone, at the same 44px height. */
+ .board-post>.board-preview-actions>button:not(.studio-fold),.daily-post>.daily-actions>button:not(.studio-fold){font-size:14px!important;padding-inline:6px!important}
+ .daily-post>.daily-actions>button.studio-fold{margin-inline:-6px -2px!important}
+}
 .board-post>.post-media-preview,.daily-post>.post-media-preview{margin:8px 0}
 </style>
 <style id="about-narrow-greeting-v19">

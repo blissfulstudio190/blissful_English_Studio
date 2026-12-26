@@ -200,6 +200,34 @@ class LayoutConsistency(unittest.TestCase):
                 self.assertLessEqual(slots.evaluate('e=>e.scrollHeight-e.clientHeight'), 1)
                 page.close()
 
+    def test_cards_forms_and_captions_line_up(self):
+        browser = self.browse()
+        edge = 'e=>e.getBoundingClientRect().left'
+        for width, height in ((1366, 850), (390, 844), (320, 700)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=passes')
+                prices = page.locator('#passPurchaseCard .bundle-option .bundle-price')
+                expect(prices).to_have_count(2)
+                tops = prices.evaluate_all('els=>els.map(e=>e.getBoundingClientRect().top)')
+                self.assertAlmostEqual(*tops, delta=1)
+                page.evaluate("view('profile')")
+                history, menu = page.locator('#passHistoryCard .history-heading'), page.locator('#profile .profile-grid')
+                expect(history).to_be_visible()
+                self.assertAlmostEqual(history.evaluate(edge), menu.evaluate(edge), delta=1)
+                page.evaluate("view('reviews')")
+                page.locator('#reviewForm').evaluate("f=>f.classList.remove('hidden')")  # It waits for a finished lesson.
+                gaps = page.locator('#reviewForm').evaluate("""f=>{const r=[...f.children].filter(e=>e.checkVisibility()).map(e=>e.getBoundingClientRect());
+                    return r.slice(1).map((b,i)=>Math.round(b.top-r[i].bottom))}""")
+                self.assertTrue(all(8 <= gap <= 16 for gap in gaps), gaps)
+                page.close()
+        for width in (320, 390):
+            page = self.open(browser, self.client(teacher=True), width, 700, '?page=students')
+            page.locator('#extras').get_by_role('button', name='Add student').click()
+            caption = page.locator('dialog[open] .studio-heading-caption')
+            expect(caption).to_be_visible()
+            self.assertGreater(caption.locator('p').bounding_box()['width'], caption.bounding_box()['width'] * .6)
+            page.close()
+
     def test_a_saved_title_is_never_taken_for_an_action(self):
         browser = self.browse()
         for width, height in ((1366, 850), (390, 844), (320, 700)):
@@ -228,7 +256,12 @@ class LayoutConsistency(unittest.TestCase):
                     expect(actions.first).to_be_visible()
                     sizes = actions.evaluate_all('els=>els.map(e=>[Math.round(e.getBoundingClientRect().height),getComputedStyle(e).fontSize])')
                     self.assertGreaterEqual(len(sizes), 3)
-                    self.assertEqual({tuple(size) for size in sizes}, {(44, '16px')})
+                    self.assertEqual({size[0] for size in sizes}, {44})
+                    if width == 390 and actions.count() == 3:
+                        # Enlarging these must not push Share onto a row of its own.
+                        tops = page.locator('#dailyPosts .daily-actions>:is(button,.tiny):visible').evaluate_all(
+                            'els=>els.map(e=>{const r=e.getBoundingClientRect();return Math.round(r.top+r.height/2)})')
+                        self.assertLessEqual(max(tops) - min(tops), 2, tops)
                     page.close()
 
     def test_each_role_reaches_only_its_own_routes(self):

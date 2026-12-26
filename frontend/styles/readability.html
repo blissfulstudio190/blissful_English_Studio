@@ -4,6 +4,10 @@
  :where(header,main.wrap,dialog,footer) :is(button,summary,h1,h2,h3){
   word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance
  }
+ /* Short guidance breaks between Korean words, never inside one. */
+ :where(main.wrap,dialog) :where(p.tiny,p.sub){word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
+ /* Neighbouring choices start their text at the same height, however many lines each has. */
+ .speaking-simulation :is(.speaking-choice,.speaking-mode)>button{align-content:start}
  #dailyAdminCard>.month{flex-wrap:wrap;gap:8px}
 
  @media(max-width:960px){
@@ -3116,7 +3120,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]:is([aria-pressed=true],:focus-visible){border-color:var(--ticket-ink)!important;box-shadow:inset 0 0 0 1px var(--ticket-ink)}
  #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]:hover:not(:disabled){border-color:var(--ticket-ink)!important}
  #passPurchaseCard .bundle-option{display:grid;align-content:start;gap:3px;padding:8px 12px!important}
- #passPurchaseCard .bundle-option-heading{display:flex;align-items:center;justify-content:space-between;gap:5px}
+ /* The selected card's check must not push its price below the other card's. */
+ #passPurchaseCard .bundle-option-heading{display:flex;align-items:center;justify-content:space-between;gap:5px;min-height:28px}
  #passPurchaseCard .bundle-option-heading strong{font-size:16px!important;font-weight:600}
  #passPurchaseCard .bundle-selected-icon{color:var(--ticket-ink)}
  #passPurchaseCard .bundle-option .bundle-price{font-size:clamp(19px,2vw,24px)!important;font-weight:700;color:var(--studio-ui-ink)}
@@ -5378,6 +5383,12 @@ details.studio-feature-description[hidden]{display:none!important}
 .studio-heading-caption:has(>details.studio-feature-description){flex-wrap:wrap;align-items:center;gap:0 8px}
 .studio-heading-caption:has(>details.studio-feature-description)>:first-child,.studio-heading-caption>:only-child{max-width:100%}
 .studio-heading-caption>details.studio-feature-description{flex:0 0 auto;min-width:0;margin:0}
+@media screen and (max-width:480px){
+ /* A sentence beside a title becomes a thin column on a phone, so it takes the row below. */
+ :is(dialog,#accountingPage) .studio-heading-caption:has(>:nth-child(2):not(:empty,[hidden],.hidden,.studio-feature-description)){flex-wrap:wrap;row-gap:2px}
+ :is(dialog#manualReceiptDialog,dialog,#accountingPage) .studio-heading-caption:has(>:nth-child(2))>:first-child{max-width:100%!important}
+ :is(dialog,#accountingPage) .studio-heading-caption>:nth-child(2):not(.studio-feature-description){flex-basis:min(100%,16em)}
+}
 .studio-heading-caption>details.studio-feature-description[open]{flex:1 0 100%;max-width:100%}
 </style>
 
