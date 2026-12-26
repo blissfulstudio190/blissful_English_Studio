@@ -4,12 +4,12 @@
   --studio-ui-focus:var(--studio-nav-accent);
   display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-menu-gap)
  }
- /* The photo and its editor open 프로필, above the public details they belong to. */
+ /* What others see comes first: the photo beside the nickname, then the English name. */
  #profile .profile-identity{
   --studio-ui-focus:var(--studio-nav-accent);
-  display:flex;align-items:center;gap:12px;padding:4px 0 8px;min-width:0;position:relative;z-index:3
+  display:flex;align-items:center;gap:14px;margin:0 0 10px;min-width:0;position:relative;z-index:3
  }
- #profile #profileDisplayName{min-width:0;font-size:18px;font-weight:500;overflow-wrap:anywhere}
+ #profile .profile-identity>label{flex:1;margin:0}
  #profile #profilePhotoEdit {
   position:relative;display:grid;place-items:center;flex:none;width:64px;height:64px;min-height:var(--studio-ui-control);
   border:0;border-radius:50%;margin:0;padding:0;background:transparent;box-shadow:none;overflow:visible
@@ -130,7 +130,6 @@
  #profile :is(.studio-settings-section,#profileCertificates,#withdrawForm) :is(input:not([type=checkbox]),select,textarea):focus:not([aria-invalid=true]){
   --profile-field-bg:var(--studio-surface);border-color:var(--studio-ui-focus);outline:2px solid var(--studio-ui-focus);outline-offset:1px
  }
- #profile .public-id-box .fields>.full{grid-column:1/-1}
  #profile .profile-public-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px;flex-wrap:wrap}
  #profile #publicIdHint{margin:0;overflow-wrap:anywhere;color:var(--studio-ui-muted)}
  #profile :is(#profileSave,#savePublicId,#notificationSave,#pushConnect,#certificatePreview){

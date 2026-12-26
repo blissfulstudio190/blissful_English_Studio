@@ -483,7 +483,6 @@ function studentAvatarName(person){return String(person?.english_first_name||'')
 function renderAvatar(){
  window.StudioCompactNavigation?.setAvatar?.(student?.avatar);
  const el=$('#profileAvatar');
- $('#profileDisplayName').textContent=student?String(student.english_first_name||student.name||'').trim():'';
  el.replaceChildren();
  el.style.backgroundColor=el.style.color='';
  if(!student)return;

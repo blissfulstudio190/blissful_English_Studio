@@ -3623,7 +3623,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     let certificateGeneration=0;function clearCertificatePreview(){}
                     $('#profile').classList.remove('hidden');
                     $('#profileAvatar').textContent='A';
-                    $('#profileDisplayName').textContent='Alex';
                 """ + navigation + photos + "selectProfilePane('history',false);")
                 menu=page.locator('#profileMainMenu')
                 sage='rgb(228, 237, 227)'
@@ -3665,7 +3664,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for pane in ('history','certificates','reservations','messages','voice','notifications'):
                     page.evaluate('pane=>selectProfilePane(pane,false)',pane)
                     expect(page.locator('#profilePhotoEdit')).to_be_hidden()
-                    expect(page.locator('#profileDisplayName')).to_be_hidden()
                 for width,height in ((320,640),(844,390)):
                     page.set_viewport_size({'width':width,'height':height})
                     page.evaluate('''() => {
@@ -3674,9 +3672,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     photo=page.locator('#profilePhotoEdit')
                     details=page.locator('#profile .public-id-box')
                     before=details.bounding_box()
-                    self.assertLessEqual(photo.bounding_box()['y']+photo.bounding_box()['height'],before['y'])
+                    face=photo.bounding_box();nickname=page.locator('#profileNickname').bounding_box()
+                    heading=details.locator(':scope > h3').bounding_box()
+                    # The heading leads, then the photo stands beside the nickname on one row.
+                    self.assertLessEqual(heading['y']+heading['height'],face['y'])
+                    self.assertLess(face['x']+face['width'],nickname['x'])
+                    self.assertLess(nickname['y'],face['y']+face['height'])
+                    self.assertGreater(nickname['y']+nickname['height'],face['y'])
+                    self.assertAlmostEqual(face['x'],heading['x'],delta=1)
+                    self.assertAlmostEqual(nickname['x']+nickname['width'],before['x']+before['width'],delta=1)
+                    self.assertGreaterEqual(page.locator('#profileEnglishFirst').bounding_box()['y'],face['y']+face['height'])
                     expect(page.locator('#profilePhotoEdit > svg')).to_have_css('background-color',accent)
-                    expect(page.locator('#profileDisplayName')).to_be_visible()
                     photo.click()
                     choose=page.locator('#avatarChoose')
                     expect(photo).to_have_attribute('aria-expanded','true')
@@ -5257,7 +5263,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     for (const b of document.querySelectorAll('#profile [data-profile-pane]'))
                         b.setAttribute('aria-pressed', String(b.dataset.profileGroup === 'reservations' ||
                                                              b.dataset.profilePane === 'bookingHistory'));
-                    $('#profileDisplayName').textContent = 'Alex';
                     $('#journeyPanel').classList.add('hidden');
                     const journal = $('#journeyTab').cloneNode(true);
                     journal.id = 'todayBlessingOpen';
