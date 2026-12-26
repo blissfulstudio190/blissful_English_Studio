@@ -10,8 +10,9 @@ from studio_diary_social import post_key
 
 
 def share_journal(c, owner, day):
-    from studio_stories import LIFETIME, schema
-    schema(c)
+    from studio_stories import LIFETIME
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE name='journal_stories'").fetchone():
+        return
     # Shared once. Saving again never restarts the day, and a story its writer removed stays removed.
     key, now = post_key(owner, day), time.time()
     if c.execute('INSERT OR IGNORE INTO journal_stories VALUES(?,?)', (key, owner)).rowcount:

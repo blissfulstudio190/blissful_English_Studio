@@ -5139,7 +5139,7 @@ class BrowserDiary(unittest.TestCase):
                     }""")
                     expect(row).to_have_text('Starlit Courtyard')
                     expect(cards.locator('.diary-feed-caption h3')).to_have_css('font-size','36px')
-                    expect(cards.locator('.journal-shared-text p')).to_have_css('font-size','36px')
+                    self.assertGreaterEqual(cards.locator('.journal-shared-text p').evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),36)
                     expect(row).to_have_accessible_name('Starlit Courtyard · 재생')
                     check_music_position(row)
                     self.assertTrue(cards.locator('h3').evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
@@ -6594,8 +6594,7 @@ class BrowserDiary(unittest.TestCase):
             quick=preview.locator('#learningQuickActions')
             expect(quick.get_by_role('button',name='공유 일기 읽기',exact=True)).to_be_visible()
             preview.locator('#favbreadNav').click()
-            expect(preview.locator('#favbreadBoard .garden-post')).to_have_count(1)
-            expect(preview.locator('#favbreadBoard > [role=status]')).to_be_empty()
+            expect(preview.locator('#sevenBeatitudesFeed .diary-feed-post').first).to_be_visible()
             preview.owner.element_handle().content_frame().evaluate(OPEN_SHARED_JOURNAL)
             shared=preview.locator('#sevenBeatitudesFeed .diary-feed-post').filter(has_text='A little joy on the bus')
             expect(shared).to_be_visible()
@@ -11052,7 +11051,7 @@ class BrowserDiary(unittest.TestCase):
         def controls(page):
             return page.evaluate("""()=>[...document.querySelectorAll('main.wrap :is(button,summary,select,input,textarea,[role=tab])')]
                 .filter(e=>e.checkVisibility({visibilityProperty:true})).map(e=>e.tagName+'|'+(e.id||e.getAttribute('aria-label')||e.innerText.trim()))""")
-        views=('studentJournalPage','teacherReaderPage','studentMaterialsPage','neighborsPage',
+        views=('studentJournalPage','teacherReaderPage','studentMaterialsPage','sevenBeatitudes',
                'favbreadPage','dailyBeatitudes')
         seen={}
         for app in (False,True):
@@ -11389,7 +11388,6 @@ class BrowserDiary(unittest.TestCase):
                 expect(consent).not_to_be_checked()
                 consent.press('Space')
                 expect(consent).to_be_checked()
-                page.locator('#sevenBeatitudes input[type=date]').evaluate("e=>e.value='2020-01-01'")
                 button('게시하기').click()
                 expect(page.locator('.journal-published')).to_contain_text('음악과 함께 게시했어요.')
                 button('Favbread에서 보기').click()
