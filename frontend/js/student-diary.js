@@ -175,7 +175,10 @@
   search.setAttribute('aria-label','일기 검색');search.autocomplete='off';search.maxLength=200;
   const tools=node('div','','journal-archive-tools'),modes=node('div','','journal-modes'),summary=node('div','','journal-summary');
   modes.setAttribute('role','group');modes.setAttribute('aria-label','일기 보기 방식');
-  if(items.length){tools.append(search,modes,summary);dialog.append(tools)}
+  // The member's own page of a photo feed: photo, name and counts, then every entry as a post.
+  const profile=node('div','','journal-profile'),about=node('div','','journal-profile-about'),myName=journalMemberName();
+  about.append(node('strong',myName),summary);profile.append(journalMemberPhoto(node),about);
+  if(items.length){tools.append(profile,search,modes);dialog.append(tools)}
   dialog.append(list,pager);
   let page=1,mode='gallery';
   // The comments themselves open with the shared entry.
@@ -210,9 +213,11 @@
    const batch=studioListPage(filtered,page,6);
    page=batch.page;
    for(const item of batch.items){
-    // The heading opens the entry for editing. The writing is read right here.
+    // A post: who and when, the page, hearts, then its title. The first line and the title open
+    // the entry for editing. The writing is read right here.
     const row=node('article','','journal-row journal-card');
-    const heading=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-card-heading'),meta=node('span','','journal-card-meta');
+    const edit=()=>{if(current(e))editor(item.day,entryKey(item))};
+    const heading=b('',edit,'journal-card-heading'),caption=b('',edit,'journal-card-caption'),byline=node('span','','journal-card-byline'),meta=node('span','','journal-card-meta');
     const date=node('time',item.day,'journal-entry-date');date.dateTime=item.day;
     const topic=node('span',item.topic_title||studioJournalLabels.diary,'journal-topic journal-entry-topic');topic.title=topic.textContent;
     topic.classList.toggle('journal-topic-title',!!item.topic_title&&!item.custom_title&&!item.free_topic);
@@ -220,10 +225,10 @@
     const body=node('div','','journal-card-body'),mood=journalMoodBadge(item.design?.mood);
     const text=journalOriginal(node,item);
     journalCardPage(text);body.append(text);
-    meta.append(date);
+    byline.append(journalMemberPhoto(node),node('strong',myName));meta.append(byline,date);
     if(mood)meta.append(mood);
-    meta.append(vis,journalEditMark());heading.title='일기 수정';heading.append(meta,topic);
-    row.append(heading,body,journalFullView(node,b,{title:topic.textContent,meta:item.day,render:host=>host.append(journalOriginal(node,item))}));
+    meta.append(vis,journalEditMark());heading.title=caption.title='일기 수정';heading.append(meta);caption.append(topic);
+    row.append(heading,body,caption,journalFullView(node,b,{title:topic.textContent,meta:item.day,render:host=>host.append(journalOriginal(node,item))}));
     if(item.post_key){
      const received=b('',()=>{if(current(e))void openShared(item.post_key)},'journal-row-reactions');
      received.setAttribute('aria-label','하트 '+(item.likes||0)+'개, 댓글 '+(item.comments||0)+'개 보기');

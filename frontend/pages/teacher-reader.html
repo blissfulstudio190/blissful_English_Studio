@@ -1,5 +1,5 @@
 <section class="hidden" id="teacherReaderPage">
-<div class="reader-hero"><h1 class="reader-page-title"><svg class="reader-page-title-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7C9 4 5 4 2.5 5.5v13C5 17 9 17 12 20c3-3 7-3 9.5-1.5v-13C19 4 15 4 12 7v13"/></svg><span>Reader</span></h1><div class="board-actions reader-document-actions"><button type="button" class="secondary" id="studentReaderBack" title="나의 학습으로 돌아가기" hidden><svg class="reader-back-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-9h5m-5 4h5"/></svg><span>나의 학습</span></button><input id="readerUpload" type="file" accept=".pdf,.docx,.txt" multiple hidden><button type="button" class="secondary" id="readerLibraryOpen" aria-controls="readerLibrary" aria-expanded="false">내 문서함</button>
+<div class="reader-hero"><h1 class="reader-page-title"><svg class="reader-page-title-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7C9 4 5 4 2.5 5.5v13C5 17 9 17 12 20c3-3 7-3 9.5-1.5v-13C19 4 15 4 12 7v13"/></svg><span>Reader</span></h1><div class="reader-history" id="readerHistory" role="group" aria-label="폴더 이동" hidden><button type="button" class="secondary" id="readerHistoryBack" aria-label="뒤로 가기" title="뒤로 가기" disabled><svg width="20" height="20" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><button type="button" class="secondary" id="readerHistoryForward" aria-label="앞으로 가기" title="앞으로 가기" disabled><svg width="20" height="20" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button></div><div class="board-actions reader-document-actions"><button type="button" class="secondary" id="studentReaderBack" title="나의 학습으로 돌아가기" hidden><svg class="reader-back-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-9h5m-5 4h5"/></svg><span>나의 학습</span></button><input id="readerUpload" type="file" accept=".pdf,.docx,.txt" multiple hidden><button type="button" class="secondary" id="readerLibraryOpen" aria-controls="readerLibrary" aria-expanded="false">내 문서함</button>
 <details id="readerAddMenu" class="reader-dropdown">
 <summary id="readerAddToggle" aria-label="추가" title="추가"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>추가</span></summary>
 <div class="reader-add-actions">
@@ -29,7 +29,7 @@
 </form>
 </dialog>
 <details class="card" id="readerLibrary" hidden>
-<summary aria-label="내 문서함" aria-describedby="readerLibraryExpiry"><span>내 문서함</span></summary>
+<summary aria-label="내 문서함" aria-describedby="readerLibraryExpiry"><span class="reader-library-title"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path fill="#a9cf9c" d="M4 4h4v16H4z"/><path fill="#cdb6ea" d="M11 4h4v16h-4z"/><path fill="#f3d98b" d="m17 6 3-1 3 14-3 1z"/></svg>내 문서함</span></summary>
 <details id="readerInfoMenu" class="reader-dropdown" hidden>
 <summary id="readerInfoToggle" aria-label="문서함 정보" title="문서함 정보"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg></summary>
 <div data-studio-dropdown><span id="readerLibraryPolicy"></span><span id="readerLibraryUsage"></span></div>
@@ -38,7 +38,7 @@
 <button type="button" class="secondary" id="readerContinue" hidden></button>
 <div id="readerFolders" role="group" aria-label="문서 검색 및 폴더">
 <div class="reader-library-filters">
-<button type="button" class="secondary reader-folder-back" aria-label="문서함" title="문서함" hidden><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span>문서함</span></button>
+<button type="button" class="secondary reader-folder-back" aria-label="폴더에서 꺼내기" title="폴더에서 꺼내기" hidden><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span>폴더에서 꺼내기</span></button>
 <label class="reader-library-search"><input type="search" id="readerLibrarySearch" aria-label="문서 검색" placeholder="문서 검색"></label>
 <details id="readerFilterMenu" class="reader-dropdown">
 <summary id="readerFilterToggle" aria-label="필터 및 정렬" title="필터 및 정렬"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18M6 12h12M10 18h4"/></svg><span>필터</span></summary>
@@ -48,7 +48,6 @@
 <label class="check reader-library-favorite-filter"><input type="checkbox" id="readerLibraryFavorites"> 즐겨찾기만</label>
 <button type="button" class="secondary" id="readerFilterReset" hidden>초기화</button>
 </div></details>
-<button type="button" class="secondary reader-folder-edit" aria-label="폴더 편집" title="폴더 편집" hidden><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="m5 15 12-12 4 4-12 12-5 1zM14 6l4 4"/></svg><span>폴더 편집</span></button>
 </div>
 <div class="reader-folder-shelf" role="group" aria-label="문서 폴더"></div>
 </div>
@@ -61,7 +60,7 @@
 <label id="readerFolderLabel">폴더 이름<input type="text" id="readerFolderName" maxlength="64" autocomplete="off"></label>
 <label id="readerTagsLabel">태그<input type="text" id="readerFolderTags" placeholder="쉼표로 구분, 최대 8개" autocomplete="off"></label>
 <p class="tiny" aria-live="polite" hidden></p>
-<div class="board-actions"><button type="button" class="danger">폴더 삭제</button><button type="button" class="secondary">취소</button><button type="submit" class="primary">저장</button></div>
+<div class="board-actions"><button type="button" class="secondary">취소</button><button type="submit" class="primary">저장</button></div>
 </form>
 </dialog>
 <p id="studentReaderQuota" class="tiny" role="status" hidden></p><div class="reader-workspace card">

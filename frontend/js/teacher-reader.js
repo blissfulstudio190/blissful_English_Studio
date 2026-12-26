@@ -372,8 +372,17 @@
    sidebar.after(toggleSidebar);overflowTools.remove();
   }
  }
+ // With room, search and filter join 추가 above the library, and the way back in takes the end of its title row.
+ function placeLibraryTools(){
+  const alone=!pages.length&&library.open&&!library.hidden,up=alone&&library.clientWidth>=760,search=library.querySelector('.reader-library-search')||documentActions.querySelector('.reader-library-search');
+  root.classList.toggle('reader-library-tools-up',up);$r('readerHistory').hidden=!alone;
+  if(up===documentActions.contains(search))return;
+  const focused=document.activeElement,tools=[search,$r('readerFilterMenu')];
+  if(up)$r('readerAddMenu').before(...tools);else library.querySelector('.reader-library-filters').append(...tools);
+  if(tools.some(tool=>tool.contains(focused)))focused.focus({preventScroll:true});
+ }
  function syncReaderHeader(mode=studyLayoutMode(root)){
-  syncOneRow();
+  syncOneRow();placeLibraryTools();
   // Read once, before moving controls. A hidden Reader syncs again when it is shown.
   const shown=!root.classList.contains('hidden'),width=shown?root.clientWidth:0;
   const inHeader=mode!=='focus'&&!shallowStudyMedia.matches&&pages.length>0;
@@ -984,7 +993,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function syncLibraryControls(){
   const open=library.open&&!library.hidden,privateLibrary=open&&libraryAvailable();
   $r('readerLibraryOpen').hidden=open;addMenu.hidden=!open;
-  $r('readerLibraryOpen').setAttribute('aria-expanded',String(open));
+  $r('readerLibraryOpen').setAttribute('aria-expanded',String(open));placeLibraryTools();
   $r('readerInfoMenu').hidden=$r('readerFolderNew').hidden=!privateLibrary;
   $r('readerLibraryPolicy').textContent=sample?'샘플 문서와 메모는 미리보기를 닫으면 사라져요.':privateLibrary?(member()?'180일간':'무기한')+' 비공개 보관':'';
  }
@@ -1038,7 +1047,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  const folderBar=$r('readerFolders'),folderDialog=$r('readerFolderDialog'),folderForm=folderDialog.querySelector('form');
  const libraryFileType=$r('readerLibraryType'),destination=$r('readerDestination'),folderName=$r('readerFolderName'),folderTags=$r('readerFolderTags');
- const folderRemove=folderForm.querySelector('.danger'),folderCancel=folderForm.querySelector('.secondary'),folderSave=folderForm.querySelector('.primary');
+ const folderCancel=folderForm.querySelector('.secondary'),folderSave=folderForm.querySelector('.primary');
  const folderError=folderForm.querySelector('p');
  let activeFolder='',libraryFolders=[];
  libraryFileType.onchange=paintLibrary;
@@ -1049,16 +1058,50 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(activeFolder&&result.folder!==activeFolder)activeFolder=result.folder||'';
  }
  function resetLibraryFolders(){
-  activeFolder='';libraryFolders=[];clearPicked();continueReading.hidden=true;paintFolders();syncFilterState();folderDialog.close();
+  activeFolder='';folderTrail=[''];folderTrailAt=0;libraryFolders=[];clearPicked();continueReading.hidden=true;paintFolders();syncFilterState();folderDialog.close();
   destination.replaceChildren();folderForm.reset();
  }
  function folderNames(){
   return [...new Set([...libraryFolders,...libraryRows.map(r=>r.folder)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
  }
- const folderShelf=folderBar.querySelector('.reader-folder-shelf'),folderBack=folderBar.querySelector('.reader-folder-back'),folderEdit=folderBar.querySelector('.reader-folder-edit');
+ const folderShelf=folderBar.querySelector('.reader-folder-shelf'),folderBack=folderBar.querySelector('.reader-folder-back');
  $r('readerFolderNew').onclick=()=>{closeAddMenu(true);folderEditor('create')};
- folderEdit.onclick=()=>folderEditor('rename');
- folderBack.onclick=()=>{activeFolder='';paintLibrary();$r('readerLibrarySearch').focus({preventScroll:true})};
+ // Every folder carries its own menu, so it can be renamed or deleted without opening it.
+ function folderMenu(name){
+  const menu=make('details','reader-dropdown reader-folder-menu'),actions=make('div','reader-add-actions');
+  menu.append(studioMoreControl(make('summary'),name+' 폴더 관리','폴더 관리'),actions);
+  const close=bindStudioDropdown(menu,actions),rename=button('이름 변경','secondary',()=>{close(true);folderEditor('rename',[],name)});
+  rename.insertAdjacentHTML('afterbegin','<svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="m5 15 12-12 4 4-12 12-5 1zM14 6l4 4"/></svg>');
+  actions.append(rename,button('폴더 삭제','danger',async()=>{
+   close(true);
+   if(!confirm('“'+name+'” 폴더를 삭제할까요? 문서는 문서함에 그대로 남아요.'))return;
+   if(await libraryAction('delete_folder',{},{folder:name}))studioToast('“'+name+'” 폴더를 삭제했어요.');
+  }));
+  return menu;
+ }
+ function closeFolder(name){
+  activeFolder='';paintLibrary();
+  if(name)[...folderShelf.querySelectorAll('.reader-folder')].find(el=>el.title===name)?.focus({preventScroll:true});
+ }
+ // Back and forward step through the folders just visited, skipping any that no longer exist.
+ let folderTrail=[''],folderTrailAt=0;
+ function trailStep(step){
+  for(let i=folderTrailAt+step;i>=0&&i<folderTrail.length;i+=step)if(folderTrail[i]!==activeFolder&&(!folderTrail[i]||folderNames().includes(folderTrail[i])))return i;
+  return -1;
+ }
+ function paintTrail(){
+  if(folderTrail[folderTrailAt]!==activeFolder){folderTrail.splice(++folderTrailAt,Infinity,activeFolder)}
+  $r('readerHistoryBack').disabled=trailStep(-1)<0;$r('readerHistoryForward').disabled=trailStep(1)<0;
+ }
+ function followTrail(step,pressed,other){
+  const at=trailStep(step);if(at<0)return;
+  folderTrailAt=at;activeFolder=folderTrail[at];paintLibrary();
+  if(pressed.disabled)other.focus({preventScroll:true});
+ }
+ const trailBack=$r('readerHistoryBack'),trailForward=$r('readerHistoryForward');
+ trailBack.onclick=()=>followTrail(-1,trailBack,trailForward);trailForward.onclick=()=>followTrail(1,trailForward,trailBack);
+ // Inside a folder the title leads back out; outside it folds the library as before.
+ library.querySelector('summary').addEventListener('click',event=>{if(activeFolder){event.preventDefault();closeFolder()}});
  // Moving keeps tags. Several documents move together or not at all.
  const documentDragType='application/x-studio-document';
  let draggedDocuments=[];
@@ -1138,6 +1181,8 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    setTimeout(()=>{
     ghost?.remove();
     if(draggedDocuments!==docs)return;
+    // A place to drop a document outside its folder appears only while one is dragged.
+    folderBack.hidden=!activeFolder;
     folderBar.classList.toggle('reader-folders-pinned',folderBar.offsetHeight<innerHeight/2);
     folderBar.style.top=Math.max(0,document.querySelector('header')?.getBoundingClientRect().bottom||0)+'px';
    });
@@ -1146,6 +1191,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  function endDocumentDrag(){
   draggedDocuments=[];folderBar.classList.remove('reader-folders-pinned');folderBar.style.top='';
+  folderBack.hidden=true;
   folderBar.querySelectorAll('.reader-folder-target').forEach(el=>el.classList.remove('reader-folder-target'));
  }
  function acceptDocument(el,folder){
@@ -1164,9 +1210,10 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function paintFolders(){
   const names=folderNames();
   if(!names.includes(activeFolder))activeFolder='';
-  folderBack.hidden=folderEdit.hidden=!activeFolder;
+  library.toggleAttribute('data-in-folder',!!activeFolder);paintTrail();
   const folders=names.map(name=>{
    const el=button('','reader-folder',()=>{
+    if(name===activeFolder){closeFolder(name);return}
     activeFolder=name;paintLibrary();
     folderShelf.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
    });
@@ -1184,20 +1231,21 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    caption.append(make('span','reader-folder-label',name),make('span','reader-folder-count',String(docs.length)));
    el.append(cover,caption);el.setAttribute('aria-label',name+', 문서 '+docs.length+'개');
    acceptDocument(el,name);
-   return el;
+   const item=make('div','reader-folder-item');item.append(el,folderMenu(name));
+   return item;
   });
   folderShelf.replaceChildren(...folders);
  }
- function folderEditor(mode,docs=[]){
+ function folderEditor(mode,docs=[],currentFolder=activeFolder){
   if(!visible()||busy||libraryBusy||folderDialog.open)return;
-  const identity=qaIdentity(),currentFolder=activeFolder,moving=mode==='move',renaming=mode==='rename',doc=docs[0],many=docs.length>1;
+  const identity=qaIdentity(),moving=mode==='move',renaming=mode==='rename',doc=docs[0],many=docs.length>1;
   const current=()=>folderDialog.open&&visible()&&identity===qaIdentity();
   function pending(on){for(const el of folderForm.elements)el.disabled=on}
   function error(message){folderError.textContent=message;folderError.hidden=false}
   pending(false);folderError.hidden=true;
-  $r('readerFolderHeading').textContent=many?'문서 '+docs.length+'개 이동':moving?'폴더로 이동':renaming?'폴더 편집':'새 폴더';
+  $r('readerFolderHeading').textContent=many?'문서 '+docs.length+'개 이동':moving?'폴더로 이동':renaming?'폴더 이름 변경':'새 폴더';
   $r('readerFolderPicker').hidden=!moving;$r('readerTagsLabel').hidden=!moving||many;
-  folderRemove.hidden=!renaming;folderSave.textContent=moving?'이동':renaming?'저장':'만들기';
+  folderSave.textContent=moving?'이동':renaming?'저장':'만들기';
   folderName.value=renaming?currentFolder:'';
   folderTags.value=(doc?.tags||[]).join(', ');
   const names=folderNames();
@@ -1208,11 +1256,11 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   destination.onchange();
   folderCancel.onclick=()=>folderDialog.close();
   folderDialog.oncancel=e=>{if(folderSave.disabled)e.preventDefault()};
-  folderDialog.onclose=()=>{if(!folderDialog.open){folderForm.reset();destination.replaceChildren();folderForm.onsubmit=null;folderRemove.onclick=null}};
-  async function submit(remove=false){
+  folderDialog.onclose=()=>{if(!folderDialog.open){folderForm.reset();destination.replaceChildren();folderForm.onsubmit=null}};
+  async function submit(){
    if(!current()||folderSave.disabled)return;
    const value=folderName.value.trim();
-   if(!remove&&(!moving||creating())&&!value){error('폴더 이름을 입력해 주세요.');folderName.focus();return}
+   if((!moving||creating())&&!value){error('폴더 이름을 입력해 주세요.');folderName.focus();return}
    if((mode==='create'||creating())&&names.includes(value)){error('이미 같은 이름의 폴더가 있어요.');return}
    const tags=folderTags.value.split(',').map(t=>t.trim()).filter(Boolean);
    if(moving&&(tags.length>8||tags.some(tag=>tag.length>32))){error('태그는 32자 이내로 최대 8개까지 입력해 주세요.');return}
@@ -1222,18 +1270,17 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
     if(many)await api('reader/library',moveRequest(docs,()=>target,creating()));
     else if(moving){
      await api('reader/library',{action:'organize',id:doc.id,folder:target,tags,require_existing_folder:!creating(),previous_folder:doc.folder||''});
-    }else if(remove)await api('reader/library',{action:'delete_folder',folder:currentFolder});
-    else if(renaming)await api('reader/library',{action:'rename_folder',folder:currentFolder,name:value});
+    }else if(renaming)await api('reader/library',{action:'rename_folder',folder:currentFolder,name:value});
     else await api('reader/library',{action:'create_folder',folder:value});
     if(!current())return;
-    if(!moving)activeFolder=remove?'':value;
+    if(renaming)folderTrail=folderTrail.map(name=>name===currentFolder?value:name);
+    if(!moving&&(!renaming||currentFolder===activeFolder))activeFolder=value;
     if(moving)clearPicked();
     folderDialog.close();await refreshLibrary();
     const moved=moving?docs.filter(d=>(d.folder||'')!==target):[];
     if(moved.length&&identity===qaIdentity()&&visible())movedToast(moved,target);
    }catch(e){if(current()){error(e.message);pending(false)}}
   }
-  folderRemove.onclick=()=>{if(confirm('“'+currentFolder+'” 폴더를 삭제할까요? 문서는 문서함에 그대로 남아요.'))void submit(true)};
   folderForm.onsubmit=e=>{e.preventDefault();void submit()};
   openInlineForm(folderDialog,moving&&libraryItem(docs.at(-1).id)||folderShelf);(moving?destination:folderName).focus();
  }
@@ -1270,7 +1317,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    else downloadStudioBlob(fileFromSaved(result),result.filename);
   }catch(e){if(identity===qaIdentity()&&visible()){if(library.open)libraryStatus.textContent=e.message;else report(e.message)}}
  }
- function closeLibraryMenu(){const menu=libraryList.querySelector('.reader-library-menu[open]');if(menu)menu.open=false}
+ function closeLibraryMenu(){const menu=library.querySelector(':is(.reader-library-menu,.reader-folder-menu)[open]');if(menu)menu.open=false}
  function documentManagement(r){
   const menu=make('details','reader-library-menu'),summary=studioMoreControl(make('summary'),r.name+' 관리','문서 관리'),actions=make('div','reader-library-menu-actions');
   menu.append(summary,actions);
@@ -1345,10 +1392,12 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(activeFolder||libraryRows.length<2||$r('readerLibrarySearch').value.trim()||$r('readerLibraryFavorites').checked||libraryFileType.value)return null;
   return libraryRows.filter(libraryProgress).sort((a,b)=>b.accessed-a.accessed)[0]||null;
  }
+ const continueLabel=make('span');
+ continueLabel.innerHTML='<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path fill="#f3d98b" d="M12 7C9 4.5 5.5 4.5 2.5 5.5v13c3-1 6.5-1 9.5 1.5 3-2.5 6.5-2.5 9.5-1.5v-13C18.5 4.5 15 4.5 12 7z"/><path d="M12 7v13"/><path fill="#df6f69" d="M15.5 5.200v7.600l1.800-1.5 1.800 1.5V4.900z"/></svg>이어서 읽기';
  function paintContinue(){
   const doc=continueDocument();continueReading.hidden=!doc;
   if(!doc)return;
-  continueReading.replaceChildren(make('span','','이어서 읽기'),make('span','reader-continue-title',doc.name),make('span','',libraryProgress(doc)));
+  continueReading.replaceChildren(continueLabel,make('span','reader-continue-title',doc.name),make('span','',libraryProgress(doc)));
   continueReading.onclick=()=>void libraryAction('open',doc);
  }
  function paintLibrary(){

@@ -383,6 +383,18 @@ function journalReview({original,corrected,feedback}){
  return {original,corrected,feedback,optional,issues:[...required,...optional],explained:parse,noteFor,get diff(){return fullDiff()}};
 }
 
+// The name a member's own journal pages show beside their photo.
+function journalMemberName(){
+ const me=typeof student==='undefined'?null:student;
+ if(!me)return '';
+ const english=typeof englishDisplayName==='function'?englishDisplayName(me.english_first_name,me.english_last_name,me.english_middle_initial):'';
+ return me.nickname||english||me.public_id||'';
+}
+function journalMemberPhoto(node){
+ const photo=node('span','','profile-avatar journal-member-photo');photo.setAttribute('aria-hidden','true');
+ if(typeof paintMyAvatar==='function')paintMyAvatar(photo);
+ return photo;
+}
 function journalSummary(node,items,month){
  const rows=items.filter(x=>x.day.startsWith(month));
  const days=new Set(rows.map(x=>x.day));
