@@ -56,7 +56,7 @@
 
  /* Writing: 18px at 1.7, in lines short enough to follow on a wide page. The shared list shows five lines, 내 일기장 twelve. */
  :is(#studentJournalPage .journal-card,#sevenBeatitudes #sevenBeatitudesFeed .journal-card) :is(.journal-preview,.journal-shared-text,.journal-shared-text p,.journal-rich-fragment){
-  max-width:72ch!important;font:400 var(--journal-body-size)/1.7 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#2b3036!important
+  max-width:var(--journal-measure,72ch)!important;font:400 var(--journal-body-size)/1.7 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#2b3036!important
  }
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-preview{display:block!important;-webkit-line-clamp:unset;overflow:visible;white-space:pre-wrap}
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-preview.community-text-preview,
@@ -75,8 +75,49 @@
  :is(#studentJournalPage,#sevenBeatitudesFeed) .community-text-preview p{margin-block:0}
  /* The photo between two parts is hidden in the preview; the line still breaks there. */
  #studentJournalPage .community-text-preview .journal-original-part~.journal-original-part::before{content:"\a";white-space:pre}
- /* On phones a decorated paper needs the full width, so its photo sits above it. */
- @media(max-width:700px){#studentJournalPage .community-photo-preview:not([hidden]):has(+:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])){float:none;max-width:100%;margin:0 0 8px!important}}
+ /* 다꾸 in 내 일기장: the paper fills the card, so there is one frame and one inset. Its art is
+    drawn a little smaller here and takes only the room it needs. */
+ #studentJournalPage .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain])){
+  --paper-top:0px;position:relative;padding:0;border-radius:0 0 11px 11px;overflow:hidden;
+  &:has(>:is([data-journal-layout=wildflower],[data-journal-layout=eucalyptus])){--paper-top:56px}
+  &:has(>:is([data-journal-layout=sunset],[data-journal-layout=night])){--paper-top:58px}
+  &:has(>[data-journal-layout=airmail]){--paper-top:54px}
+  &:has(>[data-journal-layout=news]){--paper-top:18px}
+  &:has(>[data-journal-layout=craft]){--paper-top:26px}
+  &:has(>[data-journal-layout=ringnote]){--paper-top:12px}
+  &>.study-text-expand.studio-fold.studio-fold:not([hidden]){margin:0 4px 0 auto!important}
+  &>.journal-original.journal-original{
+   box-sizing:border-box;--journal-measure:none;width:100%;padding:12px 16px!important;border-radius:0!important;box-shadow:none!important
+  }
+  &>.journal-original:is([data-journal-layout=wildflower],[data-journal-layout=eucalyptus]){border-width:var(--paper-top) 0 44px;padding-block:4px!important;background-size:144px 60px,144px 60px,auto}
+  &>.journal-original:is([data-journal-layout=sunset],[data-journal-layout=night]){border-width:var(--paper-top) 0 0;padding-block:8px 12px!important}
+  &>.journal-original[data-journal-layout=sunset]{background-size:max(100%,560px) 80px,auto}
+  &>.journal-original[data-journal-layout=night]{background-size:28px 28px,max(100%,560px) 80px,auto}
+  &>.journal-original[data-journal-layout=airmail]{border-width:var(--paper-top) 8px 8px;padding:4px 8px 8px!important;background-size:84px 40px,calc(100% - 12px) calc(100% - 12px),auto;background-position:right 18px top 12px,center,0 0}
+  &>.journal-original[data-journal-layout=news]{border-width:18px 12px;padding:8px 12px!important}
+  &>.journal-original[data-journal-layout=craft]{border-width:var(--paper-top) 12px 12px;padding:8px 12px!important}
+  &>.journal-original[data-journal-layout=ringnote]{padding:8px 12px 8px 6px!important}
+ }
+ /* Bottom padding would show part of the next line under the fold. */
+ #studentJournalPage .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain]))>.journal-original.journal-original.community-text-preview{padding-bottom:0!important}
+ #studentJournalPage .journal-original.community-text-preview[data-journal-layout=lined]{
+  background:linear-gradient(transparent calc(100% - 1px),#dcdde6 0) 0 0/100% 1.7em content-box,#fffefa
+ }
+ /* The paper is as wide as the card while its lines stay short. A folded paper keeps its first
+    photo on the paper, right of the text; on phones, above it. */
+ @media(min-width:701px){
+  #studentJournalPage .journal-list:not(.journal-gallery) .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain])){
+   --paper-photo:0px;
+   &>.journal-original.journal-original{padding-inline-end:max(var(--paper-photo) + 16px,100% - 72ch - 60px)!important}
+   &:has(>.community-photo-preview:not([hidden])){--paper-photo:calc(min(26%,240px) + 28px)}
+   &>.community-photo-preview:not([hidden]){position:absolute;z-index:1;float:none;top:calc(var(--paper-top) + 12px);right:28px;max-width:min(26%,240px)!important;margin:0!important}
+  }
+ }
+ @media(max-width:700px){
+  #studentJournalPage .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain]))>.community-photo-preview:not([hidden]){float:none;max-width:calc(100% - 32px)!important;margin:12px 16px!important}
+ }
+ /* In the gallery a short paper reaches the bottom of its row. */
+ #studentJournalPage .journal-gallery .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain])){display:grid}
  /* The card already carries the writer's border color. Notebook papers keep their pattern. */
  #sevenBeatitudesFeed .journal-card .journal-shared-text[data-journal-layout]:not(:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])),
  #studentJournalPage .journal-card .journal-original[data-journal-layout]:not(:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft])){border:0;border-radius:0;padding:0!important;box-shadow:none}

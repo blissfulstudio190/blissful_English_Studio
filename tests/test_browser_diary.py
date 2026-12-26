@@ -10243,6 +10243,44 @@ class BrowserDiary(unittest.TestCase):
                 editor.fill('')
                 self.assertIn('Write your thoughts here',editor.evaluate("e=>getComputedStyle(e,'::before').content"))
 
+    def test_journal_papers_fill_the_card(self):
+        import time
+        papers=['wildflower','eucalyptus','sunset','night','ringnote','airmail','news','craft','lined','grid','dotted']
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('writer','Student','writer@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='writer',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True) as browser:
+                page=browser.new_page(service_workers='block',viewport=dict(width=1366,height=900))
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                items=[]
+                page.route('**/api/student/diary',lambda r:r.fulfill(json=dict(today='2026-12-18',ai_enabled=False,items=items)))
+                page.route('**/api/student/diary/topic?*',lambda r:r.fulfill(json=dict(topic=None)))
+                for start in (0,6):
+                    items[:]=[dict(day='2026-12-%02d'%(18-i),original='I walked by the river. '*(120 if i%2 else 2),corrected='',topic_title=name,
+                                   design=dict(layout=name),visibility='private') for i,name in enumerate(papers[start:start+6])]
+                    page.goto(origin,wait_until='domcontentloaded')
+                    page.wait_for_function("()=>!!window.studentJournal && qaIdentity()==='student:writer'")
+                    page.evaluate("view('studentJournalPage')")
+                    page.get_by_role('button',name='내 일기장').first.click()
+                    expect(page.locator('.journal-row')).to_have_count(len(items))
+                    for width in (320,390,1366):
+                        page.set_viewport_size(dict(width=width,height=900))
+                        page.wait_for_timeout(100)
+                        found=page.locator('.journal-row').evaluate_all("""rows=>rows.map(row=>{
+                            const paper=row.querySelector('.journal-original'),box=paper.getBoundingClientRect(),css=getComputedStyle(paper),range=document.createRange();
+                            range.selectNodeContents(paper);const text=range.getClientRects()[0],line=parseFloat(css.lineHeight);
+                            const inner=paper.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom);
+                            return [paper.dataset.journalLayout,Math.abs(box.width-(row.clientWidth))<=1,text.left-box.left>=14,
+                                !paper.classList.contains('community-text-preview')||Math.abs(inner/line-12)<.1&&parseFloat(css.paddingBottom)===0]})""")
+                        self.assertEqual(found,[[x['design']['layout'],True,True,True] for x in items],width)
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+
     def test_journal_lists_shared_prompt_and_folded_apple_player(self):
         import re, time
         topic='When an unexpected chaos strikes your day, what is your reaction? How do you choose gratefulness in times of hardship?'
