@@ -141,6 +141,7 @@ function selectProfilePane(pane,refreshHistory=true){
  const previous=profile.dataset.activePane;
  rememberNavigationChoice('profile',pane);
  profile.dataset.activePane=pane;
+ studentApp.consent();
  placeReservationCard(pane==='reservations'?'profile':'booking');
  const group=['reservations','bookingHistory'].includes(pane)?'reservations':settingsTab?'settings':pane;
  for(const button of profile.querySelectorAll('[data-profile-pane]')){

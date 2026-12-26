@@ -9564,7 +9564,24 @@ class BrowserDiary(unittest.TestCase):
             page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
             page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
             page.goto(origin+'/?page=profile&tab=personal',wait_until='domcontentloaded')
-            card=page.locator('#appSettings');expect(card).to_be_visible(timeout=15000)
+            card=page.locator('#appSettings');expect(card).to_be_visible(timeout=15000);expect(page.locator('#appConsent')).to_be_hidden()
+            # The app opened the site: one press agrees, and the way back carries a code only that app can use.
+            import hashlib
+            secret='v'*43;challenge=hashlib.sha256(secret.encode()).hexdigest()
+            page.goto(origin+'/?page=profile&app='+challenge,wait_until='domcontentloaded')
+            ask=page.locator('#appConsent');expect(ask).to_be_visible(timeout=15000);expect(page.locator('#passHistoryCard')).to_be_hidden();expect(page.locator('#profileMainMenu')).to_be_hidden();self.assertNotIn(challenge,page.url)
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                page.set_viewport_size(dict(width=width,height=height));self.assertTrue(ask.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
+                if preview:page.screenshot(path=f'{preview}/ask-{width}.png')
+            ask.get_by_role('button',name='연동하기').click()
+            back=ask.get_by_role('link',name='앱으로 돌아가기');expect(back).to_have_attribute('href',re.compile('^favbread://link'))
+            if preview:page.set_viewport_size(dict(width=390,height=844));page.screenshot(path=preview+'/asked.png')
+            code=back.get_attribute('href').split('code=')[1]
+            made=studio.app.test_client().post('/api/app/v1/connect',json=dict(code=code,verifier=secret,device='Galaxy S26'),headers={'X-Booking-Request':'1'})
+            self.assertEqual(made.status_code,200)
+            ask.get_by_role('button',name='닫기').click();expect(ask).to_be_hidden();expect(page.locator('#profileMainMenu')).to_be_visible()
+            page.goto(origin+'/?page=profile&tab=personal',wait_until='domcontentloaded');expect(card).to_contain_text('Galaxy S26',timeout=15000);expect(ask).to_be_hidden()
+            card.get_by_role('button',name='Galaxy S26 연결 끊기').click();expect(card.locator('#appDevices button')).to_have_count(0)
             card.get_by_role('button',name='연결 코드 만들기').click()
             code=card.locator('#appCode strong');expect(code).to_have_text(re.compile(r'^[2-9A-Z]{4}-[2-9A-Z]{4}$'))
             made=studio.app.test_client().post('/api/app/v1/connect',json=dict(code=code.inner_text(),device='Galaxy S26'),headers={'X-Booking-Request':'1'})

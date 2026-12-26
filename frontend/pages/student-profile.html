@@ -15,6 +15,16 @@
   <button type="button" class="profile-menu-button" data-profile-pane="notifications" aria-controls="profileNotifications" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/></svg><span>알림</span></button>
 </nav>
 </div>
+<section id="appConsent" class="studio-settings-section" aria-labelledby="appConsentTitle" hidden>
+  <h2 id="appConsentTitle">Favbread 앱과 연동할까요?</h2>
+  <p>닉네임과 프로필 사진만 전달돼요. 비공개 일기, 수업 노트, 예약과 결제 정보는 넘어가지 않아요.</p>
+  <div class="studio-action-group">
+    <button type="button" class="primary" id="appConsentYes">연동하기</button>
+    <a class="primary" id="appConsentBack" hidden>앱으로 돌아가기</a>
+    <button type="button" class="secondary" id="appConsentNo">취소</button>
+  </div>
+  <p id="appConsentStatus" role="status" hidden></p>
+</section>
 <div id="profileReservationSlot"></div><div id="profileBookingHistorySlot"><div class="card" id="bookingHistorySection" role="region" aria-label="예약 이력"><div class="booking-history-filters"><label>연월<select id="bookingHistoryMonth"><option value="recent">최신 5개</option></select></label><label>예약 상태<select id="bookingHistoryStatus"><option value="all">전체</option><option value="booked">예약 완료</option><option value="rescheduled">예약 변경</option><option value="cancelled">예약 취소</option><option value="no_show">노쇼</option></select></label></div><div id="bookingEventList" aria-live="polite"></div><div id="bookingEventPager" class="journey-pager"></div></div></div>
 <div class="profile-details"><div class="public-id-box studio-settings-section"><h3>공개 프로필</h3><div class="profile-identity">
   <button type="button" id="profilePhotoEdit" aria-label="사진 변경" aria-haspopup="dialog" aria-controls="profilePhotoEditor" aria-expanded="false">
@@ -70,9 +80,9 @@
 </section>
 <section id="appSettings" class="studio-settings-section" hidden>
   <h3>Favbread 앱 연결</h3>
-  <p class="tiny">앱의 계정 설정에 코드를 입력하면 연결돼요. 비공개 일기, 수업 노트, 예약과 결제 정보는 앱으로 넘어가지 않아요.</p>
+  <p class="tiny">휴대폰의 Favbread 앱에서 연동하기를 누르면 연결돼요. 이 화면이 다른 기기라면 코드를 만들어 앱에 입력하세요.</p>
   <p id="appCode" role="status" hidden></p>
-  <button type="button" class="secondary" id="appCodeNew">연결 코드 만들기</button>
+  <button type="button" class="link" id="appCodeNew">연결 코드 만들기</button>
   <div id="appDevices"></div>
   <p id="appSettingsStatus" role="status" hidden></p>
 </section>

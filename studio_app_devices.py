@@ -1,4 +1,8 @@
-"""Connect the separate Favbread app to a member: a short code from the website, then one key per device.
+"""Connect the separate Favbread app to a member: one press in the app, one on the website, then one key per device.
+
+The app opens the website with the hash of a secret it keeps. The member agrees there, and the code that goes back
+works only together with that secret, so another app that catches it has nothing. Typing a code by hand stays for
+a member whose website is open on another device.
 
 The app never sees a password, so members who sign in with Kakao, Naver or Google connect the same way.
 A key opens only the addresses in this file. It is not a website session and never fills one, so booking,
@@ -33,7 +37,8 @@ def available():
 
 def device_schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS app_link_codes(
-        student_id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, version INTEGER NOT NULL, expires REAL NOT NULL)""")
+        student_id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, version INTEGER NOT NULL, expires REAL NOT NULL,
+        challenge TEXT NOT NULL DEFAULT '')""")
     c.execute("""CREATE TABLE IF NOT EXISTS app_devices(
         id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, student_id TEXT NOT NULL, version INTEGER NOT NULL,
         name TEXT NOT NULL, created REAL NOT NULL, seen REAL NOT NULL)""")
@@ -111,12 +116,15 @@ def devices(c, me):
 def new_code(c, me):
     if context.throttled('app-code'):
         return context.error('잠시 후 다시 시도해 주세요.', 429)
+    challenge = context.body().get('challenge', '')
+    if not isinstance(challenge, str) or not re.fullmatch(r'(?:[a-f0-9]{64})?', challenge):
+        return context.error('앱에서 다시 시작해 주세요.')
     code = ''.join(secrets.choice(ALPHABET) for _ in range(8))
     c.execute('BEGIN IMMEDIATE')
     c.execute('DELETE FROM app_link_codes WHERE expires<=?', (time.time(),))
     # One code at a time: asking again makes the earlier one useless.
-    c.execute("""INSERT OR REPLACE INTO app_link_codes(student_id,digest,version,expires)
-        SELECT id,?,session_version,? FROM students WHERE id=?""", (digest(code), time.time() + CODE_SECONDS, me))
+    c.execute("""INSERT OR REPLACE INTO app_link_codes(student_id,digest,version,expires,challenge)
+        SELECT id,?,session_version,?,? FROM students WHERE id=?""", (digest(code), time.time() + CODE_SECONDS, challenge, me))
     c.commit()
     return private_json(code=code[:4] + '-' + code[4:], seconds=CODE_SECONDS)
 
@@ -135,12 +143,15 @@ def connect():
         return context.error('잠시 후 다시 시도해 주세요.', 429)
     data = context.body()
     code = re.sub(r'[\s-]', '', data['code']).upper() if isinstance(data.get('code'), str) else ''
+    # A code made for one app needs that app's secret. A typed code has none, and never passes as the other kind.
+    verifier = data.get('verifier', '')
+    challenge = digest(verifier) if isinstance(verifier, str) and verifier else ''
     name = ' '.join(data['device'].split())[:40] if isinstance(data.get('device'), str) else ''
     with context.db() as c:
         c.execute('BEGIN IMMEDIATE')
         row = c.execute(f"""SELECT s.id,s.nickname,s.avatar,s.session_version FROM app_link_codes l
             JOIN students s ON s.id=l.student_id AND s.session_version=l.version
-            WHERE l.digest=? AND l.expires>? AND {MEMBER}""", (digest(code), time.time())).fetchone()
+            WHERE l.digest=? AND l.challenge=? AND l.expires>? AND {MEMBER}""", (digest(code), challenge, time.time())).fetchone()
         if not row:
             return context.error('코드가 맞지 않거나 시간이 지났어요. 웹사이트에서 새 코드를 만들어 주세요.', 400)
         key, now = secrets.token_urlsafe(32), time.time()

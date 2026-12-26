@@ -1,7 +1,35 @@
-// Connect the separate Favbread app from 내 정보. The code is shown once, here, and works for ten minutes.
+// Connect the separate Favbread app. The app opens this page and the member agrees with one press.
+// A code to type is for a phone other than the one showing the website.
 const studentApp=(()=>{
  const box=$('#appSettings'),code=$('#appCode'),makeCode=$('#appCodeNew'),list=$('#appDevices'),feedback=$('#appSettingsStatus');
+ const ask=$('#appConsent'),yes=$('#appConsentYes'),back=$('#appConsentBack'),said=$('#appConsentStatus');
  let owner='',timer;
+ // The request waits here through a sign-in, which can leave the site and come back. It names nobody and opens nothing alone.
+ const waiting='favbread-link';
+ const allowed=()=>config.favbreadApp&&student&&!student.guest_trial&&!admin&&!local&&!config.review&&!window.studioStudentPreview;
+ function pending(value){try{if(value===undefined)return sessionStorage.getItem(waiting)||'';value?sessionStorage.setItem(waiting,value):sessionStorage.removeItem(waiting)}catch{}return ''}
+ {
+  const url=new URL(location.href),challenge=url.searchParams.get('app');
+  if(challenge!==null){url.searchParams.delete('app');history.replaceState(history.state,'',url.href);if(/^[a-f0-9]{64}$/.test(challenge))pending(challenge)}
+ }
+ function consent(){
+  const show=!!pending()&&!!allowed();
+  if(show&&ask.hidden){yes.hidden=false;yes.disabled=false;back.hidden=true;said.hidden=true;$('#appConsentNo').textContent='취소'}
+  ask.hidden=!show;
+ }
+ const tell=(value,error=false)=>{said.setAttribute('role',error?'alert':'status');said.textContent=value;said.hidden=false};
+ $('#appConsentNo').onclick=()=>{pending('');ask.hidden=true;back.removeAttribute('href');if($('#profile').dataset.activePane==='personal')void profile()};
+ yes.onclick=async()=>{
+  const id=student?.id,challenge=pending();if(!id||!challenge)return;
+  yes.disabled=true;said.hidden=true;
+  try{
+   const r=await api('student/app-code',{challenge});if(student?.id!==id)return;
+   // Some browsers open an app only from a press, so the same way back stays on the page.
+   back.href='favbread://link?code='+encodeURIComponent(r.code);back.hidden=false;yes.hidden=true;
+   $('#appConsentNo').textContent='닫기';tell('앱이 열리지 않으면 앱으로 돌아가기를 눌러 주세요.');back.focus();
+   location.href=back.href
+  }catch(e){if(student?.id===id){yes.disabled=false;tell(e.message,true)}}
+ };
  function message(value='',error=false){feedback.setAttribute('role',error?'alert':'status');feedback.textContent=value;feedback.hidden=!value}
  function hideCode(){clearTimeout(timer);code.hidden=true;code.replaceChildren();makeCode.textContent='연결 코드 만들기'}
  const mine=id=>student?.id===id&&owner===id;
@@ -19,7 +47,7 @@ const studentApp=(()=>{
  }
  async function profile(){
   box.hidden=true;owner='';hideCode();message();list.replaceChildren();
-  if(!config.favbreadApp||!student||student.guest_trial||admin||local||config.review||window.studioStudentPreview)return;
+  if(!allowed())return;
   const id=owner=student.id;
   try{const r=await api('student/app-devices',null,'GET',{noStore:true});if(!mine(id))return;paint(r.devices);box.hidden=false}
   catch{/* The rest of the profile stays usable during an outage. */}
@@ -38,5 +66,5 @@ const studentApp=(()=>{
   const id=owner;if(document.hidden||box.hidden||!mine(id))return;
   try{const r=await api('student/app-devices',null,'GET',{noStore:true});if(!mine(id))return;if(r.devices.length>list.childElementCount)hideCode();paint(r.devices)}catch{}
  });
- return {profile}
+ return {profile,consent}
 })();

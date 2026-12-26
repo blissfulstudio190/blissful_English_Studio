@@ -535,6 +535,15 @@
 #socialStatus,#socialSettingsStatus{color:#48385d;overflow-wrap:anywhere}
 #socialStatus[role=alert],#socialSettingsStatus[role=alert]{color:#95283f}
 #profile:not([data-active-pane=personal]) :is(#socialSettings,#appSettings),#appSettings[hidden],#appSettings [hidden]{display:none!important}
+#appConsent[hidden],#appConsent [hidden]{display:none!important}
+#appConsent{margin:12px 0;padding:18px;border:1px solid #cfe0d2;border-radius:16px;background:#eff4ec;word-break:keep-all}
+/* One question, nothing else beside it. Everything returns once it is answered. */
+#profile:has(#appConsent:not([hidden]))>:not(:has(#appConsent)),#appConsent:not([hidden])~*,.profile-top-menu:has(~#appConsent:not([hidden])){display:none!important}
+#appConsent h2{margin:0 0 6px;font-size:22px;line-height:1.35}
+#appConsent p{margin:0 0 12px;color:#40574a}#appConsent p[role=alert]{color:#95283f}
+#appConsent .studio-action-group{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+#appConsent :is(button,a){flex:1 1 140px;min-height:50px;margin:0}
+#appConsent a{display:grid;place-items:center;border-radius:var(--studio-control-radius);background:#315f50;color:#fff;text-decoration:none}
 #appSettings{min-width:0;margin-top:12px}
 #appSettings button{min-height:var(--studio-ui-control);white-space:normal}
 #appCode{word-break:keep-all;margin:8px 0;padding:12px 16px;border-radius:12px;background:#eff4ec;color:#40574a}

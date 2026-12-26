@@ -1,4 +1,5 @@
 """The Favbread app connection: a one-time code, one key per device, and nothing else opened by it."""
+import hashlib
 import time
 
 from tests.test_launch_readiness import LaunchReadiness as Fixture
@@ -59,6 +60,21 @@ class AppDevices(Fixture):
             self.assertEqual(self.app('GET', '/api/app/v1/me', bad).status_code, 401)
         for body in (dict(), dict(code=None), dict(code=['A']), dict(code='AAAA-AAAA')):
             self.assertEqual(self.app('POST', '/api/app/v1/connect', **body).status_code, 400)
+
+    def test_one_press_binds_the_code_to_the_app_that_asked(self):
+        secret = 's' * 43
+        challenge = hashlib.sha256(secret.encode()).hexdigest()
+        connect = lambda code, **extra: self.app('POST', '/api/app/v1/connect', code=code, **extra).status_code
+        ask = lambda value: self.post(self.a, '/api/student/app-code', {'challenge': value})
+        for bad in ('x', challenge.upper(), challenge + 'a', None, [challenge]):
+            self.assertEqual(ask(bad).status_code, 400, bad)
+        code = ask(challenge).json['code']
+        # Someone who only sees the code on its way back cannot use it, and trying does not spend it.
+        self.assertEqual([connect(code), connect(code, verifier='t' * 43), connect(code, verifier=['s'])], [400, 400, 400])
+        self.assertEqual(connect(code, verifier=secret), 200)
+        self.assertEqual(connect(code, verifier=secret), 400)
+        # A typed code never passes as one the app asked for, so a link cannot sign a phone in to someone else's account.
+        self.assertEqual(connect(self.code(), verifier=secret), 400)
 
     def test_an_app_key_never_opens_the_website_and_a_cookie_never_opens_the_app(self):
         key = self.link()['key']
