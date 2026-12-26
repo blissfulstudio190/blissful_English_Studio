@@ -311,6 +311,7 @@ function studioSampleLearning(state){
     case 'studio/workspace':if(!write)return {items:notes,students:[],adjustments:[],code:'SAMPLE'};break;
     case 'studio/action':if(write)return notebook(data);break;
     case 'studio/garden':{
+      if(write&&data.look){state.gardenPreferences.look={...state.gardenPreferences.look,...data.look};return {...state.garden(),...state.gardenPreferences,awarded:false}}
       if(write&&(!['read','listen','shadow'].includes(data.activity)||!data.item_hash))return unavailable();
       const awarded=write&&award(data.activity,data.item_hash);
       return {...state.garden(),...state.gardenPreferences,awarded};

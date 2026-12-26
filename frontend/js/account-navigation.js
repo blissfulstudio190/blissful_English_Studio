@@ -158,7 +158,7 @@ function selectProfilePane(pane,refreshHistory=true){
   if(student&&!admin)loadProfileLessonHistory();
  }
  if(pane==='personal'){
-  syncProfileEmailPassword();studentSocial.profile();void window.studioFriends?.openProfile();
+  syncProfileEmailPassword();studentSocial.profile();
  }
  if(previous==='voice'&&pane!=='voice')stopProfileVoice();
  if(pane==='learning')renderStudyNoticeSettings($('#profileStudyNoticeSettings'));

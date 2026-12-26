@@ -77,30 +77,26 @@ class MemberSettings(unittest.TestCase):
             tabs.get_by_text('개인정보').click()
             name = page.locator('#profileForm input[name=name]')
             name.fill('Pending name')
-            audience = page.locator('#profileGarden select')
-            expect(audience).to_have_value('friends')
+            # The Greenhouse audience is edited on the Greenhouse, never a second time here.
+            expect(page.locator('#profileGarden')).to_have_count(0)
+            page.evaluate("()=>window.studioFriends.mount({audience:'friends'})")
+            audience = page.locator('#learningGarden .garden-heading select')
             expect(audience.locator('option')).to_have_text(['나만 보기','이웃만','회원 전체','전체 공개 (비회원 포함)'])
             for scope in ['private','members','public','friends','private']:
-                audience.select_option(scope)
-                expect(page.locator('#profileGarden [role=status]')).to_contain_text('저장했어요')
+                audience.select_option(scope,force=True)
                 expect(audience).to_be_enabled()
                 self.assertEqual(garden['audience'],scope)
             # A failed save must show the audience that is still in effect.
             garden['fail'] = True
-            audience.select_option('public')
-            expect(page.locator('#profileGarden [role=status]')).to_contain_text('다시 시도')
+            audience.select_option('public',force=True)
+            expect(page.locator('#learningGarden .garden-audience-notice')).to_contain_text('다시 시도')
             expect(audience).to_have_value('private')
             garden['fail'] = False
             expect(name).to_have_value('Pending name')
-            # Garden settings opens with the audience chosen in the profile.
-            page.evaluate("()=>{const d=document.querySelector('#learningGarden');window.studioFriends.mount({});d.querySelector('.garden-settings').click()}")
-            expect(page.locator('#studioFriendsDialog select')).to_have_value('private')
-            page.locator('#studioFriendsDialog').get_by_role('button',name='닫기').click()
             tabs.get_by_text('알림').click()
             self.assertTrue(page.url.endswith('&tab=notifications'))
             expect(page.locator('#notificationCard')).to_be_visible()
             expect(page.locator('#withdrawDetails')).to_be_hidden()
-            expect(page.locator('#profileGarden')).to_be_hidden()
             expect(name).to_be_hidden()
             for width,height in [(1366,850),(320,740),(390,844),(844,390),(640,420)]:
                 page.set_viewport_size(dict(width=width,height=height))
@@ -125,9 +121,6 @@ class MemberSettings(unittest.TestCase):
                             }
                         }""",pane)
                         self.assertEqual(metrics,dict(active=pane,pressed=[pane],fits=True),(width,pane,metrics))
-                        if pane == 'personal':
-                            box = audience.bounding_box()
-                            self.assertGreaterEqual(box['height'],44)
                         if os.environ.get('STUDIO_MEMBER_PREVIEW') and width in (390,1366) and pane in ('personal','learning'):
                             page.mouse.move(0,0)
                             page.screenshot(path=str(Path(os.environ['STUDIO_MEMBER_PREVIEW']) /

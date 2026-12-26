@@ -8877,11 +8877,10 @@ class BrowserDiary(unittest.TestCase):
             shown.select_option('private')
             expect(b.locator('#studioToast')).to_have_text('공개 범위를 저장했어요.')
             expect(b.locator('.garden-audience-notice')).to_be_empty()
-            b.get_by_role('button',name='Greenhouse 설정').click()
-            dialog=b.get_by_role('combobox',name='Greenhouse 공개 범위',exact=True)
-            expect(dialog).to_have_value('private');dialog.select_option('friends')
+            expect(shown).to_be_enabled();shown.select_option('friends');expect(shown).to_be_enabled()
             expect(shown).to_have_value('friends')
             with studio.db() as c:self.assertEqual(c.execute("SELECT audience FROM friend_profiles WHERE owner='May'").fetchone()[0],'friends')
+            b.get_by_role('button',name='Greenhouse 설정').click()
             a.evaluate("async()=>studioJsonRequest('friends',{action:'scope',audience:'friends'})")
             # The open dialog, or the Neighbors page behind it.
             surface='.friend-sheet[open], body:not(:has(.friend-sheet[open])) #neighborsBoard'
@@ -8912,7 +8911,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(popup).to_have_count(0)
                 return message
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
-            expect(a.get_by_role('combobox',name='Greenhouse 공개 범위',exact=True)).to_have_value('public')
+            expect(a.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위')).to_have_value('public')
+            expect(a.locator('.friend-sheet select')).to_have_count(0)
             expect(a.get_by_placeholder('이름 (예: Jiyoung)',exact=True)).to_have_count(0)
             btn(a,'닫기').click()
             # Neighbors has one entry, in the community menu.
@@ -8981,8 +8981,9 @@ class BrowserDiary(unittest.TestCase):
             btn(b,'닫기').click()
             expect(btn(b,'메시지')).to_be_visible()
             b.evaluate("view('myLessons',false,{learningTab:'journey'})")
+            b.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위').select_option('public')
+            expect(b.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
             b.locator('#learningGarden').get_by_role('button',name='Greenhouse 설정').click()
-            b.get_by_role('combobox',name='Greenhouse 공개 범위',exact=True).select_option('public')
             expect(btn(b,'링크 복사')).to_be_visible()
             btn(b,'내 Greenhouse').click()
             expect(b.locator('#friendTitle')).to_have_text('Greenhouse')
@@ -9089,8 +9090,11 @@ class BrowserDiary(unittest.TestCase):
                               (key,format(people.index((key,name))+1,'016x'),'friends' if key=='me' else 'public'))
                     n=0 if key=='me' else [57,22,66,40,86,12,48,75][int(key[6:])%8]
                     c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
-                                  [(key,day,'read',format(i,'064x'),time.time()) for i in range(n)])
+                                  [(key,day,'read',format(i,'064x'),time.time()) for i in range(n+({3:300,1:100,6:900}.get(int(key[6:])%8,0) if key!='me' else 200))])
                 for key,_ in people:studio.studio_save(c,'teacher_level_history',key,{'level':'C2'})
+                import json
+                for key,look in (('grower0',dict(sky='sunset-5')),('grower1',dict(sky='rainbow-1')),('grower2',dict(sky='day-4')),('grower6',dict(sky='dawn-2'))):
+                    c.execute('INSERT INTO garden_looks VALUES(?,?)',(key,json.dumps(look)))
                 c.execute("UPDATE friend_profiles SET audience='members' WHERE owner='grower15'")
             errors=[]
             def visit(key=None,teacher=False):
@@ -9135,21 +9139,27 @@ class BrowserDiary(unittest.TestCase):
                 for item in me.locator('.garden-post').first.locator('button').all():
                     self.assertGreaterEqual(item.bounding_box()['height'],43.5)
                 centre=lambda e:(lambda b:(b['x']+b['width']/2,b['y']+b['height']/2))(e.bounding_box())
-                for picture in me.locator('.garden-post-picture').all():
-                    size=picture.bounding_box();self.assertAlmostEqual(size['width'],size['height'],delta=1)
+                for picture in me.locator('.garden-scene').all():
+                    size=picture.bounding_box();self.assertAlmostEqual(size['width']/size['height'],1.3,delta=.02)
+                columns=me.locator('.garden-post').evaluate_all('es=>new Set(es.map(e=>Math.round(e.getBoundingClientRect().left))).size')
+                self.assertEqual(columns,1 if width<=560 else 2)
                 own=me.locator('.garden-feed-own>span')
                 self.assertAlmostEqual(centre(own)[1],centre(scope)[1],delta=3)
+                post=me.locator('.garden-post').first;edges=post.bounding_box()
+                self.assertLess(post.get_by_role('button',name='물주기',exact=True).bounding_box()['x']-edges['x'],10)
                 manage=me.locator('.garden-post').first.locator('[data-studio-more]')
                 self.assertAlmostEqual(centre(manage)[0],centre(manage.locator('svg'))[0],delta=1)
                 if preview:me.wait_for_timeout(500);me.screenshot(path=f'{preview}/member-{width}.png')
             everything(me,16)
+            if preview:me.screenshot(path=preview+'/feed-full.png',full_page=True)
+            self.assertIn('sky-sunset-5',me.get_by_role('article',name='Rose의').locator('.garden-scene').evaluate('e=>getComputedStyle(e).backgroundImage'))
             expect(me.locator('.garden-feed')).to_contain_text('Quinn')
             box=me.get_by_role('article',name='Minty')
             box.get_by_role('button',name='물주기',exact=True).click()
             expect(me.locator('.garden-water-popup')).to_be_visible()
             me.locator('.garden-water-popup').click()
             expect(box.get_by_role('button',name='물주기 완료')).to_be_disabled()
-            expect(box).to_contain_text('오늘 받은 물 1회')
+            expect(box).to_contain_text('오늘 받은 물 1')
             box.get_by_role('button',name='이웃 신청',exact=True).click()
             expect(box.get_by_role('button',name='신청 취소')).to_be_visible()
             # The owner closing a garden while it is on screen stops the next action.
@@ -9165,6 +9175,54 @@ class BrowserDiary(unittest.TestCase):
             # Opening one's own garden to everyone is one choice at the top, and it takes effect at once.
             scope.select_option('public')
             expect(me.locator('#neighborPanel-feed')).to_contain_text('공개 범위를 저장했어요.')
+            # The member's own card: the audience as one icon, and decorating under it.
+            me.evaluate("view('myLessons',false,{learningTab:'journey'})")
+            garden=me.locator('#learningGarden');card=garden.get_by_label('내 Greenhouse 공개 범위')
+            expect(card).to_have_value('public',timeout=7000)
+            decorate=garden.get_by_role('button',name='배경');panel=me.locator('#gardenDecorate')
+            expect(panel).to_be_hidden();decorate.click();expect(panel).to_be_visible()
+            expect(panel.get_by_role('button',name='배경 기본',exact=True)).to_have_attribute('aria-pressed','true')
+            art=lambda:garden.evaluate('e=>getComputedStyle(e).backgroundImage')
+            # Until a member chooses, the sky is the first soft gradient at any hour, on the card and in the feed.
+            expect(garden).to_have_attribute('data-sky','soft')
+            self.assertIn('rgb(226, 239, 241)',art());self.assertNotIn('greenhouse-sky',art())
+            self.assertEqual(me.evaluate("[7,13,23].map(h=>greenhouseBackground(undefined,new Date(2026,5,21,h)).sky)"),['soft']*3)
+            if preview:
+                for width in (390,1366):
+                    me.set_viewport_size(dict(width=width,height=900));me.wait_for_timeout(400);garden.screenshot(path=f'{preview}/default-{width}.png')
+            by_day=panel.get_by_role('button',name='배경 낮 1',exact=True);by_day.click()
+            expect(by_day).to_have_attribute('aria-pressed','true');self.assertIn('sky-day-1',art())
+            choice=panel.get_by_role('button',name='배경 노을 5',exact=True);choice.click()
+            expect(choice).to_have_attribute('aria-pressed','true')
+            expect(panel.locator('[aria-pressed=true]')).to_have_count(1)
+            self.assertIn('sky-sunset-5',art())
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                me.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(me.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                # The menu's finger area reaches past its row on purpose; the controls themselves stay inside the card.
+                self.assertTrue(garden.evaluate('''e=>{const r=e.getBoundingClientRect();return [...e.querySelectorAll('.garden-heading button,.garden-heading select')]
+                    .every(b=>{const q=b.getBoundingClientRect();return q.left>=r.left&&q.right<=r.right})}'''))
+                for part in (garden.locator('.friend-strip'),panel):
+                    self.assertTrue(part.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                sizes=panel.locator('button').evaluate_all('es=>es.map(e=>{const r=e.getBoundingClientRect();return Math.min(r.width,r.height)})')
+                self.assertGreaterEqual(min(sizes),43.5)
+                if preview:me.wait_for_timeout(400);panel.screenshot(path=f'{preview}/pick-{width}.png')
+                if preview:garden.screenshot(path=f'{preview}/card-{width}.png')
+            # A failed save returns to the look that is still in effect.
+            me.route('**/api/studio/garden',lambda route:route.abort())
+            panel.get_by_role('button',name='배경 비',exact=True).click()
+            expect(panel.get_by_role('button',name='배경 노을 5')).to_have_attribute('aria-pressed','true')
+            me.unroute('**/api/studio/garden')
+            me.reload(wait_until='domcontentloaded')
+            expect(garden).to_have_attribute('data-sky','sunset',timeout=9000)
+            self.assertIn('sky-sunset-5',art())
+            # 시간에 따라 is morning, afternoon or night by the clock, whatever the weather.
+            self.assertEqual(me.evaluate("[7,11,13,17,23].map(h=>greenhouseBackground('auto',new Date(2026,5,21,h)).sky)"),['dawn','dawn','day','day','night'])
+            card.select_option('members');expect(me.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
+            expect(card).to_have_value('members')
+            card.select_option('public');expect(card).to_be_enabled()
+            garden.get_by_role('button',name='다른 Greenhouse 둘러보기').click()
+            expect(me.locator('.garden-post').first).to_be_visible()
             again=visit()
             # Fifteen again: Mina's garden joined as Tina's closed, and neither name reaches a visitor.
             everything(again,15,named=False)

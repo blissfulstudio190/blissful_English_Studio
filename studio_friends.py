@@ -10,7 +10,7 @@ from studio_http import private_json
 import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, visible_post, diary_display_names
 from studio_friend_rules import news_count, permitted, person_view, relation
-from studio_garden_care import appearance, art_seed, care, garden_order, water_schema
+from studio_garden_care import appearance, art_seed, care, garden_order, greenhouse, water_schema
 from studio_garden_messages import message_schema, next_water_message
 from studio_garden_progress import garden_level_progress
 from studio_nicknames import name_key
@@ -164,10 +164,11 @@ def garden_view(c, me, target, today, names=None):
     other = target['owner']
     mine = me == other
     growth = garden_level_progress(c, other, persist=False)
+    order = garden_order(c, other, growth)
     # Members see whose garden it is. Visitors without an account get no name at all.
     names = (names or member_names(c)) if me else {}
     return dict(name=names.get(other), seed=art_seed(other), mine=mine, can_water=bool(me),
-                **appearance(growth, garden_order(c, other, growth), own=mine),
+                **appearance(growth, order, own=mine), **greenhouse(c, other, growth, order),
                 **care(c, other, today, me))
 
 
