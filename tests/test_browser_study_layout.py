@@ -509,8 +509,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for width, height in ((320, 740), (390, 844), (844, 390), (1280, 900)):
                     page.set_viewport_size({'width': width, 'height': height})
                     for selector in selectors:
-                        if selector == '#guestIntro h2' and width <= 480:
-                            # Beside the picture there is room for the whole title, so its caption goes below.
+                        if selector in ('#guestIntro h2', '.acct-ledger-section h3') and width <= 480:
+                            # On a phone these captions would be a thin column beside the title, so they go below it.
                             self.assertTrue(page.locator(selector).evaluate("""heading=>{
                                 const caption=heading.nextElementSibling, text=document.createRange();text.selectNodeContents(heading);
                                 const lines=new Set([...text.getClientRects()].map(r=>Math.round(r.top))).size;
