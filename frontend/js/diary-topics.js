@@ -656,7 +656,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    #diaryTopicManager .topic-check input{width:20px;height:20px;accent-color:var(--studio-ui-accent);margin:0}
    #diaryTopicManager .topic-open{display:grid;grid-template-columns:5.5rem minmax(0,1fr) auto;align-items:center;text-align:left;white-space:normal;gap:4px 8px;background:transparent;color:inherit;padding:6px;border:0}
    #diaryTopicManager .topic-has-drafts .topic-open{grid-column:2}
-   #diaryTopicManager .topic-row[aria-current] {background:#f1f6ef}
+   #diaryTopicManager .topic-row[aria-current] {background:var(--studio-nav-selected)}
    #diaryTopicManager .topic-open[draggable=true]{cursor:grab}
    #diaryTopicManager :is(.topic-open:hover,.topic-target){background:#f0ecf8}
    #diaryTopicManager .topic-target{outline:2px dashed var(--studio-ui-accent)}
