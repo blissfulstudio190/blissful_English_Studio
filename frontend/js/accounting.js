@@ -12,7 +12,7 @@ function clearAccounting(){
   if(dialog.open)dialog.close();
   form.reset();
   form.onsubmit=null;
-  setStudioNotice(form.querySelector('[role=status]'));
+  setStudioNotice(form.querySelector('[role=status]:not(.attachment-status)'));
  }
  acctForm.elements.student_id.replaceChildren();
  for(const el of $('#accountingPage').querySelectorAll('.acct-kpis,.acct-list'))el.replaceChildren();
@@ -83,7 +83,7 @@ function accountingContext(owner){
 }
 
 function showAccountingEditor(form,context,readEntry){
- const dialog=form.closest('dialog'),save=form.querySelector('[type=submit]'),status=form.querySelector('[role=status]');
+ const dialog=form.closest('dialog'),save=form.querySelector('[type=submit]'),status=form.querySelector('[role=status]:not(.attachment-status)');
  setStudioNotice(status);
  form.onsubmit=async event=>{
   event.preventDefault();

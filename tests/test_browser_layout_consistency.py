@@ -82,7 +82,9 @@ class LayoutConsistency(unittest.TestCase):
                           (f'lesson{n}', start, start[:2] + ':50', stamp))
             for title in ('A short story', '새 단어 추가'):
                 reader_library_store(c, 'ha', title + '.txt', title.encode(), [dict(page=1, text='The river was quiet.')],
-                                     time.time(), title=title)
+                                     stamp, title=title)
+            # The browser's day is fixed, so the documents are too. The server prunes by the real clock.
+            c.execute("UPDATE reader_library SET expires=NULL WHERE owner='ha'")
             c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES('post','daily_marketing','public_marketing',?,?)", (
                 json.dumps(dict(source='직접 작성', category='Daily English', url='', title='Make time for a walk',
                                 expression='make time', content='A short reflection.', published=True, cta=False,
