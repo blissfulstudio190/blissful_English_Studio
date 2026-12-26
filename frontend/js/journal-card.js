@@ -14,12 +14,13 @@ function journalMediaLabel(button,kind,label){
 }
 
 // A pencil in the card's heading: this part opens the entry for editing.
-function journalEditMark(){
+function journalLineIcon(shape){
  const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
  icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('class','journal-edit-mark');
- path.setAttribute('d','M4 20l1-5L16 4l4 4L9 19ZM13.500 6.500l4 4');icon.append(path);
+ path.setAttribute('d',shape);icon.append(path);
  return icon;
 }
+const journalEditMark=()=>journalLineIcon('M4 20l1-5L16 4l4 4L9 19ZM13.500 6.500l4 4');
 
 // Long writing in a journal card. The list unfolds it in place; a gallery card turns it page by
 // page, like the photos of one post, while its paper stands still. Columns split the saved text,
@@ -59,7 +60,7 @@ function journalReading(node,b,root,{gallery=false,onFold=()=>{}}={}){
   if(!force&&size===measured)return;
   measured=size;
   for(const mark of view.querySelectorAll('.journal-page-mark'))mark.remove();
-  root.classList.remove('journal-paged','journal-folded');view.style.removeProperty('height');view.style.removeProperty('mask-image');view.style.removeProperty('-webkit-mask-image');
+  root.classList.remove('journal-paged','journal-folded','journal-short');view.style.removeProperty('height');view.style.removeProperty('mask-image');view.style.removeProperty('-webkit-mask-image');
   for(const {el,left,top} of placed)Object.assign(el.style,{left,top});
   const leaf=parseFloat(css.lineHeight)*12,paper=track.getBoundingClientRect(),images=[...track.querySelectorAll('img')];
   // Pictures do not count: a short entry with photos still shows whole.
@@ -67,7 +68,7 @@ function journalReading(node,b,root,{gallery=false,onFold=()=>{}}={}){
   const long=track.scrollHeight-pictures>leaf+2;
   bar.hidden=!long||!gallery||whole;fold.hidden=!long||gallery||whole;
   for(const name of ['tabindex','role','aria-label'])view.removeAttribute(name);
-  view.scrollLeft=0;
+  view.scrollLeft=0;root.classList.toggle('journal-short',!long);
   if(!long||whole)return;
   if(!gallery){
    studioFoldControl(fold,open);root.classList.toggle('journal-folded',!open);
@@ -110,6 +111,22 @@ function journalReading(node,b,root,{gallery=false,onFold=()=>{}}={}){
   // An open practice reads the entry from its full text.
   setPractising(on){if(gallery){if(whole!==on){whole=on;measure(true)}}else if(on)setOpen(true);else if(whole){whole=false;measure(true)}}
  };
+}
+
+// The whole entry on the whole screen, from the icon in the card's title row.
+function journalFullView(node,b,{title,meta,render}){
+ const open=b('',()=>{
+  const dialog=node('dialog','','journal-full'),head=node('div','','journal-full-heading'),words=node('div'),host=node('div','','journal-full-body');
+  const close=b('',()=>dialog.close(),'journal-full-close');
+  close.append(journalLineIcon('M6 6L18 18M18 6L6 18'));close.setAttribute('aria-label','전체보기 닫기');close.title='닫기';
+  words.append(node('h2',title),node('span',meta));head.append(words,close);
+  render(host);dialog.append(head,host);dialog.setAttribute('aria-label',title);
+  dialog.addEventListener('close',()=>open.focus({preventScroll:true}),{once:true});
+  open.closest('.journal-card').append(dialog);showTemporaryDialog(dialog);
+ },'journal-full-open');
+ open.append(journalLineIcon('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'));
+ open.setAttribute('aria-label','전체보기');open.title='전체보기';
+ return open;
 }
 
 // The shared dropdown keeps keyboard focus and closes when the user clicks elsewhere.

@@ -5464,7 +5464,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
-                page.set_content(styles+'<main class="wrap">'+'<section id="favbreadPage"><section id="favbreadBoard" class="neighbor-surface"><div id="favbreadName"></div><div id="favbreadCounts" class="favbread-counts"></div></section></section>'+'</main>')
+                page.set_content(styles+'<main class="wrap">'+'<section id="favbreadPage"><h1><span></span></h1><section id="favbreadBoard" class="neighbor-surface"><div id="favbreadName"></div><div id="favbreadCounts" class="favbread-counts"></div></section></section>'+'</main>')
                 page.add_script_tag(content=UI_CONTROLS+"""
                   const student={},local=false,config={},currentStudioView='favbreadPage';
                   const englishDisplayName=()=>'Example',renderAvatar=()=>{};
@@ -7426,11 +7426,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual({(round(e[5]), round(e[4])) for e in row if e[0] != 'slider'}, {(44, 44)}, row)
                 page.set_viewport_size(dict(width=413, height=800))
                 # The words start on the toolbar's own edge, without a second frame around them.
+                # In the feed they stand on the entry's own paper.
                 self.assertEqual(page.locator(selector).evaluate("""dock => {
                     const text = [...dock.closest('main').querySelectorAll('.material-reading-text,.lesson-note-main,.journal-shared-text')]
                         .find(e => e.offsetWidth), box = text.getBoundingClientRect(), edge = dock.getBoundingClientRect(), css = getComputedStyle(text);
                     return [Math.round(box.left - edge.left), Math.round(box.right - edge.right), css.borderLeftWidth, css.paddingLeft]
-                }"""), [0, 0, '0px', '0px'], selector)
+                }"""), [-4, 4, '0px', '16px'] if 'sevenBeatitudesFeed' in selector else [0, 0, '0px', '0px'], selector)
                 target = page.locator(selector + ' .reader-follow-position')
                 expect(target).to_be_disabled()
                 page.locator(selector + ' .learning-actions button').first.click()
@@ -8651,9 +8652,9 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('.diary-writing-heading .journal-switch>button', 3)
             page.evaluate(OPEN_SHARED_JOURNAL)
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
-            # The way back and the sound share this row.
+            # An entry opened by itself keeps only the sound here. The way back is in the menu.
             expect(page.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
-            check('#sevenBeatitudesFilters>:not([hidden],.journal-modes)', 2)
+            check('#sevenBeatitudesFilters>:not([hidden],.journal-modes)', 1)
             # Reproduce the wider fallback glyphs on Linux and keep the volume
             # control beside the toggle with a desktop-style scrollbar gutter.
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')

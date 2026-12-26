@@ -150,6 +150,7 @@
   dialog.append(blessingTabs(pane,leave),header);
   return {header,actions};
  }
+ const openFavbread=()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openBoard():view('sevenBeatitudes');
  function journal(){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
   const {actions:headingActions}=journalHeading('archive',next=>next());
@@ -164,7 +165,12 @@
   modes.setAttribute('role','group');modes.setAttribute('aria-label','일기 보기 방식');
   if(items.length){tools.append(search,modes,summary);dialog.append(tools)}
   dialog.append(list,pager);
-  let page=1,mode='list';
+  let page=1,mode='gallery';
+  // The comments themselves open with the shared entry.
+  async function openShared(post){
+   if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);
+   if(current(e))window.studioSevenBeatitudes.openPost(post,true);
+  }
   for(const [id,name] of journalViewModes){
    const button=b(name,()=>{mode=id;reset()});
    button.dataset.mode=id;modes.append(button);
@@ -201,11 +207,18 @@
     const vis=node('span',visibilityLabel(item.visibility),'journal-visibility');
     const body=node('div','','journal-card-body'),mood=journalMoodBadge(item.design?.mood);
     const text=journalOriginal(node,item);
-    body.append(text);
+    journalCardPage(text);body.append(text);
     meta.append(date);
     if(mood)meta.append(mood);
     meta.append(vis,journalEditMark());heading.title='일기 수정';heading.append(meta,topic);
-    row.append(heading,body);list.append(row);
+    row.append(heading,body,journalFullView(node,b,{title:topic.textContent,meta:item.day,render:host=>host.append(journalOriginal(node,item))}));
+    if(item.post_key){
+     const received=b('',()=>{if(current(e))void openShared(item.post_key)},'journal-row-reactions');
+     received.setAttribute('aria-label','하트 '+(item.likes||0)+'개, 댓글 '+(item.comments||0)+'개 보기');
+     received.append(journalReactionIcon(journalReactionPaths.like),node('span',String(item.likes||0)),journalReactionIcon(journalReactionPaths.comment),node('span',String(item.comments||0)));
+     body.append(received);
+    }
+    list.append(row);
     journalReading(node,b,text,{gallery:mode==='gallery'});
    }
    studioPager(pager,batch,n=>{page=n;paint()},'journal');
@@ -839,9 +852,9 @@
    row={...row,completed:true,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;
    if(scope==='private'){setStudioNotice(status,'저장되었습니다.','success');return}
    journal();
-   if(fromCommunity){view('favbreadPage');return}
+   if(fromCommunity){openFavbread();return}
    const result=node('div','','journal-published'),notice=node('p',music?'음악과 함께 게시했어요.':visibilityLabel(scope)+'로 게시했어요.');
-   notice.setAttribute('role','status');result.append(notice,b('Favbread에서 보기',()=>view('favbreadPage')));
+   notice.setAttribute('role','status');result.append(notice,b('Favbread에서 보기',openFavbread));
    dialog.querySelector('.journal-heading').after(result);
    window.scrollTo(0,0);
   }),'primary diary-publish-button');
