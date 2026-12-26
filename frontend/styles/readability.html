@@ -4269,6 +4269,11 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-lesson .journal-practice-source>.diary-writing-heading:not(:has(.journal-switch:not([hidden]))):not(:has(.journal-format[open])){display:none!important}
  main.wrap #studentJournalPage.writing-focus:not(.practice-focus)>.journal-editor-meta{display:flex!important}
  #studentJournalPage.practice-focus .diary-writing-heading{min-width:0}
+ /* English typos while writing topics and notes (typo-marks.js). One line, not the browser's and ours. */
+ ::highlight(studio-typo){text-decoration:underline wavy #d3222f 1.5px}
+ .typo-marked::spelling-error{text-decoration:none}
+ .typo-copy{position:absolute;z-index:1;box-sizing:border-box;margin:0!important;border:0 solid transparent;overflow:hidden;color:transparent;background:none;white-space:pre-wrap;overflow-wrap:break-word;pointer-events:none;user-select:none}
+ .typo-copy[hidden]{display:none}
  ::highlight(journal-correction){background-color:#ffe5e5;color:#893638}
 }
  #studentJournalPage .journal-practice-heading{display:flex;align-items:center;gap:6px;min-width:0}
