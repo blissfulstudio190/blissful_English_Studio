@@ -9,7 +9,7 @@ import studio_settings as settings
 from studio_garden_progress import GARDEN_LIMIT, garden_progress, garden_level_progress
 from studio_garden_care import care, garden_layouts, garden_look, garden_seeds, plant_seed, save_garden_layout, save_garden_look, settle_plant
 from studio_garden_messages import manage_water_messages, message_order, water_messages
-from studio_friends import profile
+from studio_friend_directory import profile
 from studio_garden_comments import comment_count
 from studio_http import private_json
 from studio_items import StudioActionError

@@ -288,6 +288,49 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual((seen(b),seen(b,'vocab')),([],[]))
         with self.studio.db() as c:c.execute("DELETE FROM studio_items WHERE owner='student_a' AND kind IN ('mistake','vocab')")
 
+    def test_community_reports_reach_only_the_teacher_and_end_when_settled(self):
+        from studio_items import studio_save
+        a,b,guest,teacher=self.member(),self.member('student_b'),self.studio.app.test_client(),self.teacher()
+        def call(client,action,code='',status=200,path='/api/friends',**extra):
+            response=self.post(client,path,dict(action=action,code=code,**extra))
+            self.assertEqual(response.status_code,status,response.data)
+            return response.json
+        one,two=call(a,'list')['code'],call(b,'list')['code']
+        with self.studio.db() as c:
+            for table in ('friend_messages','friend_pairs','garden_comments','garden_reports'):c.execute('DELETE FROM '+table)
+        for client in (a,b):call(client,'scope',audience='public')
+        rude=call(b,'comment',one,text='Rude words')['comments'][0]['id']
+        call(a,'report',one,400,id=rude,reason='bad');call(a,'report',one,400,id=rude,reason=[])
+        call(b,'report',one,400,id=rude,reason='abuse')
+        call(guest,'report',one,403,id=rude,reason='abuse');call(a,'report',two,404,id=rude,reason='abuse')
+        for _ in range(2):call(a,'report',one,id=rude,reason='abuse')
+        call(a,'report_messages',two,404,reason='spam')
+        for text in ('Buy this','And this'):call(b,'send',one,text=text)
+        call(a,'send',two,text='My own private reply')
+        call(a,'report_messages',two,reason='spam')
+        with self.studio.db() as c:
+            note=studio_save(c,'vocab','student_b',dict(expression='nasty',meaning='뜻'));c.commit()
+        call(a,'report',status=404,path='/api/shared-notes',kind='vocab',id=note,reason='other')
+        call(b,'audience',path='/api/shared-notes',kind='vocab',audience='members')
+        call(a,'report',path='/api/shared-notes',kind='vocab',id=note,reason='other')
+        for client in (a,b,guest):
+            call(client,'reports',status=403);call(client,'decide',status=403,kind='comment',target=rude,remove=True)
+        items={r['kind']:r for r in call(teacher,'reports')['items']}
+        self.assertEqual((items['comment']['text'],items['comment']['count']),('Rude words',1))
+        self.assertEqual(items['message']['text'],'Buy this\nAnd this')
+        self.assertNotIn('student_a',str(items))
+        bell=[r for r in teacher.get('/api/studio/notification-center').json['items'] if r['target']=='garden_reports']
+        self.assertEqual(len(bell),3)
+        call(teacher,'decide',status=400,kind='message',target=items['message']['target'],remove=True)
+        for kind,remove in (('message',False),('comment',True),('note',True)):
+            call(teacher,'decide',kind=kind,target=items[kind]['target'],remove=remove)
+        self.assertEqual(call(teacher,'reports')['items'],[])
+        self.assertEqual(call(a,'comments',one)['comments'],[])
+        self.assertEqual(call(a,'feed',path='/api/shared-notes',kind='vocab')['items'],[])
+        with self.studio.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM garden_reports WHERE excerpt<>''").fetchone()[0],0)
+            c.execute('DELETE FROM studio_items WHERE id=?',(note,));c.execute('DELETE FROM shared_notes')
+
     def test_greenhouse_comments_and_neighbor_notices(self):
         a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
         def call(client,action,code='',status=200,**extra):
@@ -661,7 +704,8 @@ class LaunchReadiness(unittest.TestCase):
 
     def test_friend_profiles_keep_tokens_and_ignore_retired_garden_names(self):
         import sqlite3
-        from studio_friends import schema, profile
+        from studio_friends import schema
+        from studio_friend_directory import profile
         with sqlite3.connect(':memory:') as db:
             db.row_factory=sqlite3.Row
             db.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')

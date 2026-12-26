@@ -9,7 +9,8 @@ import re
 from flask import request
 
 import studio_request_context as context
-from studio_friends import SCOPES, member_names
+from studio_friend_directory import SCOPES, member_names
+from studio_garden_reports import save_report
 from studio_http import private_json
 
 PAGE = 20
@@ -31,6 +32,9 @@ def schema(c):
     c.execute("""CREATE TRIGGER IF NOT EXISTS remove_shared_note_hidden AFTER DELETE ON studio_items BEGIN
         DELETE FROM shared_note_hidden WHERE item=OLD.id;
     END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS remove_shared_note_reports AFTER DELETE ON studio_items BEGIN
+        DELETE FROM garden_reports WHERE kind='note' AND target=OLD.id;
+    END""")
 
 
 def audiences(c, me):
@@ -38,10 +42,10 @@ def audiences(c, me):
     return {kind: saved.get(kind, 'private') for kind in FIELDS}
 
 
-def feed(c, me, teacher, kind, after):
+def visible_rows(c, me, teacher, kind, after=None, only=''):
     """The newest shared entries this viewer may read. The owner's own hidden ones stay visible to them alone."""
     created, ident = (float(after[0]), after[1]) if after else (float('inf'), '')
-    rows = c.execute("""SELECT i.id,i.owner,i.created,i.payload,h.item IS NOT NULL AS hidden,h.by_teacher
+    return c.execute("""SELECT i.id,i.owner,i.created,i.payload,h.item IS NOT NULL AS hidden,h.by_teacher
         FROM shared_notes n JOIN studio_items i ON i.owner=n.owner AND i.kind=n.kind
         JOIN students s ON s.id=n.owner
         LEFT JOIN friend_pairs f ON f.a=MIN(n.owner,:me) AND f.b=MAX(n.owner,:me)
@@ -50,9 +54,13 @@ def feed(c, me, teacher, kind, after):
           AND substr(s.id,1,11)<>'trialguest_' AND s.enrollment_status<>'withdrawn'
           AND (n.owner=:me OR h.item IS NULL AND COALESCE(f.state,'')<>'blocked' AND (n.audience='public'
                OR n.audience='members' AND (:me<>'' OR :teacher) OR n.audience='friends' AND f.state='friends'))
-          AND (i.created<:created OR i.created=:created AND i.id<:ident)
+          AND (:only='' OR i.id=:only) AND (i.created<:created OR i.created=:created AND i.id<:ident)
         ORDER BY i.created DESC,i.id DESC LIMIT :limit""",
-        dict(me=me or '', teacher=bool(teacher), kind=kind, created=created, ident=ident, limit=PAGE + 1)).fetchall()
+        dict(me=me or '', teacher=bool(teacher), kind=kind, created=created, ident=ident, only=only, limit=PAGE + 1)).fetchall()
+
+
+def feed(c, me, teacher, kind, after):
+    rows = visible_rows(c, me, teacher, kind, after)
     names = member_names(c) if (me or teacher) and rows else {}
     items = []
     for row in rows[:PAGE]:
@@ -79,12 +87,22 @@ def hide(c, me, teacher, data):
     return private_json(hidden=hidden)
 
 
+def report(c, me, data):
+    kind, ident = data.get('kind'), data.get('id')
+    row = kind in tuple(FIELDS) and isinstance(ident, str) and ident and next(iter(visible_rows(c, me, False, kind, only=ident)), None)
+    if not row:
+        return context.error('더 이상 공유되지 않는 항목이에요.', 404)
+    payload = json.loads(row['payload'])
+    text = '\n'.join(str(payload[key])[:500] for key in FIELDS[kind] if payload.get(key))
+    return save_report(c, 'note', ident, me, row['owner'], text, data.get('reason'))
+
+
 def register_routes(app):
     @app.post('/api/shared-notes')
     def shared_notes():
         data = request.get_json(silent=True)
         action = data.get('action') if isinstance(data, dict) else None
-        if action not in ('feed', 'settings', 'audience', 'hide') or context.review_request():
+        if action not in ('feed', 'settings', 'audience', 'hide', 'report') or context.review_request():
             return context.error('요청을 확인해 주세요.')
         with context.db() as c:
             c.execute('BEGIN' if action in ('feed', 'settings') else 'BEGIN IMMEDIATE')
@@ -100,6 +118,8 @@ def register_routes(app):
                 result = hide(c, me, teacher, data)
             elif not me:
                 return context.error('로그인 후 이용해 주세요.', 403)
+            elif action == 'report':
+                result = report(c, me, data)
             else:
                 if action == 'audience':
                     if data.get('kind') not in tuple(FIELDS) or data.get('audience') not in SCOPES:

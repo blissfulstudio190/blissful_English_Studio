@@ -57,6 +57,9 @@ window.studioNoteBoards=(()=>{
    notebookSavedNotice('vocab',!!saved.already_saved)
   });
   else if(qaIdentity()==='teacher')act('내리기',async()=>{await rpc('hide',{id:item.id,hidden:true});box.remove()});
+  if(member()&&!item.mine){
+   const report=button('신고','link garden-comment-report',()=>studioFriends.reportForm(head,reason=>rpc('report',{kind,id:item.id,reason})));head.append(report)
+  }
   const text=(cls,value,lang)=>{if(!value)return;const p=make('p',cls,value);if(lang)p.lang=lang;box.append(p)};
   if(head.childElementCount)box.append(head);
   if(kind==='vocab'){

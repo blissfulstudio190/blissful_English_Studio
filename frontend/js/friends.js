@@ -116,6 +116,46 @@ window.studioFriends=(()=>{
   }));
   if(!d.people.length)body.append(make('small','','아직 받은 물이 없어요.'))
  },back);
+ // The same reasons as the journal board, opened in place under what it names.
+ function reportForm(anchor,send){
+  const open=anchor.parentElement.querySelector(':scope>.garden-report');if(open){open.remove();return}
+  const form=make('form','garden-report'),reason=make('select'),said=make('p','tiny'),submit=submitButton('신고하기','primary');
+  reason.setAttribute('aria-label','신고 이유');reason.required=true;said.setAttribute('role','status');
+  for(const [value,title] of [['','신고 이유'],['abuse','욕설·비방'],['sexual','음란·불쾌한 내용'],['privacy','개인정보 노출'],['spam','광고·도배'],['other','기타']])reason.add(new Option(title,value));
+  form.append(reason,submit,button('취소','',()=>form.remove()),said);
+  form.onsubmit=async e=>{
+   e.preventDefault();if(submit.disabled||!reason.value)return;
+   const identity=qaIdentity();submit.disabled=true;setStudioNotice(said);
+   try{await send(reason.value);if(!form.isConnected||identity!==qaIdentity())return;form.replaceChildren(said);setStudioNotice(said,'신고가 접수되었어요. 확인 후 처리할게요.','success')}
+   catch(e){if(form.isConnected)setStudioNotice(said,e.message,'error')}finally{submit.disabled=false}
+  };
+  anchor.after(form);reason.focus({preventScroll:true});form.scrollIntoView({block:'nearest'})
+ }
+ // Open reports lead the teacher's page until each one is settled.
+ let reportBox;
+ async function loadReports(){
+  reportBox?.remove();if(qaIdentity()!=='teacher'||!onPage())return;
+  const box=reportBox=make('section','garden-reports'),said=make('p','tiny');said.setAttribute('role','status');box.setAttribute('aria-label','신고');
+  const paint=items=>{
+   box.replaceChildren();if(!items.length)return;
+   box.append(make('strong','','신고 '+items.length));
+   for(const r of items){
+    const row=make('div','garden-report-row'),actions=line();
+    const act=(label,remove)=>asyncButton(label,async()=>{
+     if(remove&&!confirm(r.kind==='comment'?'댓글을 삭제할까요?':'게시판에서 내릴까요?'))return;
+     const d=await rpc('decide',{kind:r.kind,target:r.target,remove});if(qaIdentity()!=='teacher')return;
+     paint(d.items);void refreshSiteNotices();if(remove&&r.kind==='comment'){feed.clear();void feed.fill()}
+    },'',{status:said,token:()=>0,valid:()=>box.isConnected});
+    actions.append(act(r.kind==='message'?'확인 완료':'유지',false));
+    if(r.kind!=='message')actions.append(act(r.kind==='comment'?'댓글 삭제':'내리기',true));
+    row.append(make('strong','',r.name+' · '+r.title),make('p','',r.text),make('p','tiny','신고 '+r.count+'건 · '+r.reasons.join(', ')),actions);box.append(row)
+   }
+   box.append(said)
+  };
+  pageHost.querySelector('#neighborsBoard').prepend(box);
+  try{const d=await rpc('reports');if(box.isConnected&&qaIdentity()==='teacher')paint(d.items)}
+  catch(e){if(box.isConnected){box.append(said);setStudioNotice(said,e.message,'error')}}
+ }
  // One row of quick emoji, as in a phone messenger. The device's own keyboard has the rest.
  function emojiRow(input,tag=false){
   const row=make('div','emoji-row');row.setAttribute('role','group');row.setAttribute('aria-label','이모지');
@@ -184,6 +224,10 @@ window.studioFriends=(()=>{
     if(item.can_delete){
      const remove=button('','garden-comment-delete',()=>{if(confirm('댓글을 삭제할까요?'))void send('uncomment',{id:item.id})});
      remove.append(teacherActionIcon('trash'));remove.setAttribute('aria-label',item.name+' 댓글 삭제');remove.title='삭제';head.append(remove)
+    }
+    if(!item.mine&&identity.startsWith('student:')){
+     const report=button('신고','link garden-comment-report',()=>reportForm(head,reason=>rpc('report',{code,id:item.id,reason})));
+     report.setAttribute('aria-label',item.name+' 댓글 신고');head.append(report)
     }
     row.append(head,taggedText(item.text,item.tags));return row
    }));
@@ -540,7 +584,8 @@ window.studioFriends=(()=>{
   // Visitors have only the feed, so they see no tabs.
   const signed=member();tabList.hidden=!signed;
   if(pageTab==='feed')void feed.fill();
-  if(!signed)return;
+  if(!signed){void loadReports();return}
+  reportBox?.remove();
   const id=++pageEpoch;if(!pageReady)setStudioNotice(page.status,'불러오는 중…');
   try{
    const d=await rpc('list');if(!page.valid(id))return;
@@ -582,6 +627,8 @@ window.studioFriends=(()=>{
   const id=screen(p.name,back),list=make('div','thread'),input=make('input'),items=new Map();
   list.setAttribute('role','log');input.placeholder='메시지 보내기';input.maxLength=2000;input.setAttribute('aria-label',input.placeholder);
   let busy=false,queued=false;
+  const report=button('신고','link garden-comment-report',()=>reportForm(report,reason=>rpc('report_messages',{code:p.code,reason})));
+  report.setAttribute('aria-label',p.name+'님의 메시지 신고');report.title='최근 받은 메시지 5개가 스튜디오에 전달돼요';
   const older=asyncButton('이전 메시지',()=>update('chat',true));older.hidden=true;
   async function update(action='chat',past=false){
    if(!valid(id))return;
@@ -609,7 +656,7 @@ window.studioFriends=(()=>{
   }
   const send=asyncButton('보내기',()=>update('send'),'primary');
   input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)send.click()};
-  body.append(older,list,emojiRow(input),line(input,send));update();
+  body.append(report,older,list,emojiRow(input),line(input,send));update();
   timer=setInterval(()=>{if(!document.hidden)update()},5000)
  }
  function mount(d){
@@ -677,5 +724,5 @@ window.studioFriends=(()=>{
   if(dialog.open&&owner!==qaIdentity())dialog.close();
   if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=mounted=null;gardenMenu.parentElement?.querySelector('span:first-child')?.replaceChildren();gardenMenu.remove();gardenMenu=null}
  }
- return {open,openPage:loadPage,openTab,openChat,visit,waterers,author,mount,link,sync,presentWaterMessage}
+ return {open,openPage:loadPage,openTab,openChat,visit,waterers,author,reportForm,mount,link,sync,presentWaterMessage}
 })();
