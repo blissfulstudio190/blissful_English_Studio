@@ -2976,7 +2976,7 @@ class StudentLanding(unittest.TestCase):
                             # A lesson-free member still has a direct way to book.
                             expect(page.locator('#myLessons').get_by_role('button',name='수업 예약하기')).to_be_visible()
                             # An icon, not the word, with a name and a full tap target.
-                            gear=page.locator('#learningGarden').get_by_role('button',name='Greenhouse 설정')
+                            gear=page.locator('#learningGarden').get_by_role('button',name='Greenhouse 메뉴')
                             expect(gear).to_have_text('')
                             expect(gear.locator('.studio-more-icon circle')).to_have_count(3)
                             self.assertGreaterEqual(gear.locator('.studio-more-icon').bounding_box()['width'],14)

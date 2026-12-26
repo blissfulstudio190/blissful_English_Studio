@@ -15,15 +15,21 @@
  .neighbor-surface button.primary.garden-water-button:hover:enabled{background:#1f3b69}
  #learningGarden .friend-strip{min-height:44px;align-items:flex-end}
  #learningGarden .friend-strip .garden-explore{position:relative;min-height:32px;padding:2px 12px;border:0;border-radius:10px;background:rgb(255 255 252/.82);font-size:14px}
- #learningGarden .friend-strip .garden-decorate{margin-right:auto}
- #learningGarden .friend-strip:has(>:first-child:not(:empty)) .garden-decorate{margin-right:0}
+ #learningGarden .friend-strip .garden-explore{margin-left:auto}
  /* These lines lie over a painting, so they carry their own paper. */
  #learningGarden :is(#gardenSeeds,#gardenMasterMessage):not([hidden]){margin-top:6px;padding:8px 10px;border:0;border-radius:12px;background:rgb(255 255 252/.86)}
- #learningGarden .friend-strip .garden-decorate[aria-expanded=true]{background:#e4ede3;outline:2px solid #315f50;outline-offset:-2px}
+ #learningGarden .garden-menu{flex:none;margin:0;padding:0;border:0;background:none}
+ #learningGarden .garden-menu>summary{list-style:none;cursor:pointer}
+ #learningGarden .garden-menu>summary::-webkit-details-marker{display:none}
+ .garden-menu-items:not(.studio-dropdown-panel){display:none}
+ #learningGarden .garden-menu-items.studio-dropdown-panel>button{display:flex;align-items:center;width:100%;min-height:44px;margin:0;padding:8px 14px;border:0;background:transparent;color:#294b41;font-weight:400;font-size:16px;white-space:nowrap;box-shadow:none}
+ #learningGarden .garden-menu-items>button:hover{background:#eaf2eb}
  /* Every background is in view under the garden. */
  #gardenDecorate{grid-column:1/-1;box-sizing:border-box;padding:12px;border:1px solid #dae3d5;border-radius:16px;background:#fffef9}
  #gardenDecorate[hidden]{display:none}
- #gardenDecorateNow{margin:0 0 8px;font-size:16px;color:#344f42}
+ .garden-decorate-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
+ #gardenDecorateClose{flex:none;margin:0;min-height:44px}
+ #gardenDecorateNow{margin:0;font-size:16px;color:#344f42}
  .garden-choice-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px}
  button.garden-choice.garden-choice{position:relative;width:100%;min-width:0;min-height:44px;aspect-ratio:3/2;margin:0;padding:0;border:1px solid #c9d3c8;border-radius:10px;background-color:#e2ecf0;background-repeat:no-repeat;background-position-y:0;box-shadow:none}
  .garden-choice[aria-pressed=true]{outline:3px solid #315f50;outline-offset:1px}
@@ -142,8 +148,8 @@
  .garden-post-head>strong{flex:1;min-width:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
  .neighbor-surface .garden-post-head>button[data-studio-more]{flex:none;width:var(--studio-ui-control);display:inline-flex;align-items:center;justify-content:center;padding:0;border-color:transparent;background:none}
  /* The student greenhouse in small: the same glasshouse, bench and places as the phone card. */
- .garden-scene{position:relative;aspect-ratio:13/10;overflow:hidden;background:url(/static/garden/greenhouse-wide.webp) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #dfe9ea}
- .garden-scene[data-sky=night]{background:linear-gradient(rgb(62 40 52/.2),rgb(62 40 52/.2)),url(/static/garden/greenhouse-wide.webp) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #1f3868}
+ .garden-scene{position:relative;aspect-ratio:13/10;overflow:hidden;background:url(/static/garden/greenhouse-wide.webp?v=2) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #dfe9ea}
+ .garden-scene[data-sky=night]{background:linear-gradient(rgb(62 40 52/.2),rgb(62 40 52/.2)),url(/static/garden/greenhouse-wide.webp?v=2) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #1f3868}
  .garden-scene-lamp{position:absolute;right:4%;top:-30%;width:15%;aspect-ratio:240/840;background:url(/static/garden/greenhouse-lamp.webp) center/100% 100% no-repeat}
  .garden-scene-pot{position:absolute;left:var(--x);bottom:9%;width:27%;transform:translateX(-50%)}
  .garden-scene-pot>svg{display:block;width:100%;height:auto;overflow:visible}

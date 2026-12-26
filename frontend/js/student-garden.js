@@ -94,6 +94,7 @@ function gardenLeaves(g,live=false){
  row.innerHTML=StudioGardenArt.meter(g,live);
  return row;
 }
+// Teachers only: a student's own card never names the level.
 function gardenLevel(g){
  const level=g.level&&g.level!=='unassessed'?g.level:'';
  return [level,g.lockedLevel?g.lockedLevel+' required':''].filter(Boolean).join(' · ');
@@ -262,7 +263,7 @@ function resetGarden(owner=''){
  $('#greenhousePlants').replaceChildren();
  delete $('#greenhousePlants').dataset.key;
  $('#learningGarden').classList.toggle('hidden',!owner);
- for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenSeeds','gardenHomework','gardenLevel','gardenBloom','gardenList','gardenSource','gardenToggle']){
+ for(const sel of ['gardenArt','gardenStage','gardenProgress','gardenSeeds','gardenHomework','gardenBloom','gardenList','gardenSource']){
   $('#'+sel).replaceChildren();
  }
  $('#gardenMasterMessage').hidden=$('#gardenToggle').hidden=$('#gardenSeeds').hidden=true;
@@ -302,7 +303,7 @@ function paintGardenSeeds(seeds){
  host.replaceChildren(title,row,status);
 }
 // The greenhouse starts empty. Place 0 is the middle of the bench, 1-4 its sides and 5-8 the shelves.
-// The student can move any pot. My collection still holds every plant once the places are full.
+// The student can move any pot. The list under the arrow still holds every plant once the places are full.
 // Two dashboard columns are still narrow on a tablet, so it uses the phone places.
 const greenhousePhone=matchMedia('(max-width:1039.98px)');
 const plantTone=(index,cycle)=>(.8+((index*7+cycle*3)%10)*.055).toFixed(2);
@@ -349,9 +350,9 @@ function greenhouseBackground(choice='soft',now=new Date()){
  const [sky,n]=choice.split('-');
  return {sky,painting:Number(n),weather:['cloudy','rain','rainbow'].includes(sky)?sky:'clear'};
 }
-const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp)';
+const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp?v=2)';
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
-const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#e2eff1,#f6f9eb 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
+const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#bcd9ed,#e6f1f4 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
 let gardenLook={},gardenLookSave=Promise.resolve();
 const paintSky=()=>{
  const card=$('#learningGarden'),view=greenhouseBackground(gardenLook.sky);
@@ -399,7 +400,13 @@ const gardenDecorate=(()=>{
   if(on)say();
   $('#learningGarden .garden-decorate')?.setAttribute('aria-expanded',String(on));
  }
- return {open,toggle:()=>open(panel.hidden),shown:()=>!panel.hidden};
+ $('#gardenDecorateClose').onclick=()=>{open(false);$('#learningGarden .garden-settings')?.focus({preventScroll:true})};
+ function toggle(){
+  open(panel.hidden);
+  // The menu is at the top of the card and the choices are under it.
+  if(!panel.hidden)panel.scrollIntoView({block:'nearest'});
+ }
+ return {open,toggle,shown:()=>!panel.hidden};
 })();
 setInterval(()=>{if(!document.hidden)paintSky()},300000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)paintSky()});
@@ -436,7 +443,7 @@ function paintGreenhouse(count){
 }
 // Finished plants stand in five plain glazes; the striped pot belongs to the one still growing.
 function glazedPlant(svg,glaze){
- return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=2"/>');
+ return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=3"/>');
 }
 function movePot(pot,to){
  const view=greenhouseView(),places=greenhousePlaces(gardenSeenMaster||0),from=places.indexOf(pot);
@@ -526,10 +533,8 @@ function paintGarden(d){
   $('#gardenBloom').replaceChildren();
   gardenSeenMaster=g.cycle;
   $('#gardenToggle').hidden=!g.cycle;
-  $('#gardenToggle').textContent='My collection ('+g.cycle+')';
   setGardenOpen(!!g.cycle&&!$('#gardenCollection').hidden);
  }
- $('#gardenLevel').textContent=gardenLevel(g);
  $('#gardenHomework').textContent=d.counts?.homework?'Homework '+d.counts.homework:'';
  const bloom=$('#gardenBloom');
  const label=show($('#gardenArt'),'gardenCurrentMeaning',bloom.firstElementChild);

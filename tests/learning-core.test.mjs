@@ -872,16 +872,16 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"a5bff28429cc959d6bdebfa89abaaaef2ffae088db12f5ef9e1b5e81b83ebc3a"],
-    [0,1,"student:fixture",0,"21a370c1e521e6e49974d8848cab802e7c74951254a37b9c2c031f09af270f65"],
-    [7,0,"student:fixture",1,"a354f6c150edc9783d27679c1be8118768a9420cf6d1f7ac78b92eb0138484bf"],
-    [20,0,"student:fixture",2,"8752edcdc293cb777dcf6238e67a2deb11c68786ea7fc1586c20fab7cfff12c7"],
-    [35,0,"student:fixture",3,"7a4040a5e16ac7c0fef5f09ec302c2ada64b157420a7c982708626d512b8d255"],
-    [50,0,"student:fixture",3,"9fd6c235acbbb723b98448487df0cf555739386bbd373cdfca43ae8c48823e5c"],
-    [59,0,"student:fixture",3,"f6d1faf71066a29035df180c63f7e375ec336a228c205ba3970b36b6c4c16d09"],
-    [65,0,"student:fixture",4,"810134e249c1544fdf938226cbfe13fbfc62c359dcd42d9012699284d183c16c"],
-    [85,0,"teacher",4,"a742f4b63be4a599eda84109fadbdea02fe393d005931fc49103efbb9af67781"],
-    [99,0,"한글",4,"66d5dbd963593bc0bd0d1d3a6b6f00e69c7a9fd4412ff6bd49fc03ba656409ae"],
+    [0,0,"student:fixture",0,"ee0a294797a13e96a386be44964f1f27e3c061bb6c0f55912a78f4b2c83d8c62"],
+    [0,1,"student:fixture",0,"ab769bdf250b6cc869718b7434ef5515c1793ea0dd9284d33453242365d25f46"],
+    [7,0,"student:fixture",1,"9ffef87ad3e831fddd7f34874cab0ed7f7f7b3073f074ece9afeb9ba77a1dd11"],
+    [20,0,"student:fixture",2,"3774d7826cd28efd2d1a050408f6a93e15250a70ed4a6347ede6024a9f72bae0"],
+    [35,0,"student:fixture",3,"3e56cad0e111e2d3d67ca7e77fb176fef24d6e5f4a7a6dcc37e6c7aada2dc277"],
+    [50,0,"student:fixture",3,"dced257810b6f97af9f7f860cf54c2cbdb396012fbf1ca2e4112a2b1bc93ceb4"],
+    [59,0,"student:fixture",3,"60f840361f961f18f7692756b2097ccda62613db4d30e3bd59bc6b5bc2073c47"],
+    [65,0,"student:fixture",4,"a8b5ca102ddd3bd0da42b6e2f1d54a79f74bd5b185981a4b292aa9187249976c"],
+    [85,0,"teacher",4,"07e7fecb5a512c78cd16106c2890b93f8528b84ee69345746da86a43c06e902a"],
+    [99,0,"한글",4,"bed680d5e60d776c94d510095253a682083071ed789512850ba0ca13f3effec6"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
@@ -982,7 +982,7 @@ test('Repainted garden sheets get a new address', () => {
   const hash=createHash('sha256');
   for(const name of ['buds','flowers','fruit','growth','kernels','leaves','paper','seeds','watering-pot',...Array.from({length:30},(_,i)=>`species-${i}`)])hash.update(readFileSync(new URL(`../static/garden/${name}.webp`,import.meta.url)));
   // Browsers keep the sheets for a day: after repainting, raise artVersion and update both values.
-  assert.deepEqual([source.match(/const artVersion=(\d+);/)[1],hash.digest('hex').slice(0,16)],['3','873b425797483640']);
+  assert.deepEqual([source.match(/const artVersion=(\d+);/)[1],hash.digest('hex').slice(0,16)],['4','a2edd98e91eb2de6']);
 });
 
 test('Leaves and flowers on one plant differ in view, tint and shape', () => {

@@ -8392,7 +8392,7 @@ class BrowserDiary(unittest.TestCase):
             expect(box.locator('h3')).to_have_text('오늘의 10분')
             expect(box.locator('li>span:first-child')).to_have_text(['표현 3개 떠올리기','문장 고쳐 쓰기','배운 표현으로 말하기'])
             # Garden settings is the site's shared three-dot button, with its name kept for assistive technology.
-            dots=page.locator('#learningGarden').get_by_role('button',name='Greenhouse 설정',exact=True)
+            dots=page.locator('#learningGarden').get_by_role('button',name='Greenhouse 메뉴',exact=True)
             expect(dots).to_have_text('')
             shape=dots.evaluate('''e=>{const r=e.getBoundingClientRect(),c=e.querySelector('.studio-more-icon').getBoundingClientRect();
                 const a=getComputedStyle(e,'::after'),n=k=>parseFloat(a[k]);
@@ -8862,7 +8862,8 @@ class BrowserDiary(unittest.TestCase):
                 page.goto(origin,wait_until='domcontentloaded')
                 page.wait_for_function("id=>!!window.studentJournal && qaIdentity()===id",arg='student:'+key)
                 page.evaluate("view('myLessons',false,{learningTab:'journey'})")
-                page.locator('#learningGarden').get_by_role('button',name='Greenhouse 설정').click(timeout=7000)
+                page.locator('#learningGarden').get_by_role('button',name='Greenhouse 메뉴').click(timeout=7000)
+                page.get_by_role('button',name='Greenhouse 설정').click()
                 return page
             a=member('Alice')
             b=member('May')
@@ -8885,6 +8886,7 @@ class BrowserDiary(unittest.TestCase):
             expect(shown).to_be_enabled();shown.select_option('friends');expect(shown).to_be_enabled()
             expect(shown).to_have_value('friends')
             with studio.db() as c:self.assertEqual(c.execute("SELECT audience FROM friend_profiles WHERE owner='May'").fetchone()[0],'friends')
+            b.locator('#learningGarden').get_by_role('button',name='Greenhouse 메뉴').click()
             b.get_by_role('button',name='Greenhouse 설정').click()
             a.evaluate("async()=>studioJsonRequest('friends',{action:'scope',audience:'friends'})")
             # The open dialog, or the Neighbors page behind it.
@@ -8988,7 +8990,8 @@ class BrowserDiary(unittest.TestCase):
             b.evaluate("view('myLessons',false,{learningTab:'journey'})")
             b.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위').select_option('public')
             expect(b.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
-            b.locator('#learningGarden').get_by_role('button',name='Greenhouse 설정').click()
+            b.locator('#learningGarden').get_by_role('button',name='Greenhouse 메뉴').click()
+            b.get_by_role('button',name='Greenhouse 설정').click()
             expect(btn(b,'링크 복사')).to_be_visible()
             btn(b,'내 Greenhouse').click()
             expect(b.locator('#friendTitle')).to_have_text('Greenhouse')
@@ -9184,13 +9187,29 @@ class BrowserDiary(unittest.TestCase):
             me.evaluate("view('myLessons',false,{learningTab:'journey'})")
             garden=me.locator('#learningGarden');card=garden.get_by_label('내 Greenhouse 공개 범위')
             expect(card).to_have_value('public',timeout=7000)
-            decorate=garden.get_by_role('button',name='배경');panel=me.locator('#gardenDecorate')
-            expect(panel).to_be_hidden();decorate.click();expect(panel).to_be_visible()
+            dots=garden.get_by_role('button',name='Greenhouse 메뉴');panel=me.locator('#gardenDecorate')
+            decorate=me.get_by_role('button',name='배경',exact=True)
+            # 배경 is a line of the three-dot menu, not a button on the card.
+            expect(decorate).to_be_hidden()
+            for width,height in [(390,844),(320,740),(844,390),(1366,900)]:
+                me.set_viewport_size(dict(width=width,height=height));dots.scroll_into_view_if_needed();dots.click();expect(decorate).to_be_visible()
+                box=me.locator('.garden-menu-items').bounding_box()
+                self.assertGreaterEqual(box['x'],0);self.assertLessEqual(box['x']+box['width'],width);self.assertGreaterEqual(decorate.bounding_box()['height'],43.5)
+                if preview:me.screenshot(path=f'{preview}/menu-{width}.png')
+                me.keyboard.press('Escape');expect(decorate).to_be_hidden()
+            expect(panel).to_be_hidden();dots.click();decorate.click();expect(panel).to_be_visible();expect(decorate).to_be_hidden()
+            panel.get_by_role('button',name='닫기').click();expect(panel).to_be_hidden()
+            dots.click();decorate.click();expect(panel).to_be_visible()
             expect(panel.get_by_role('button',name='배경 기본',exact=True)).to_have_attribute('aria-pressed','true')
             art=lambda:garden.evaluate('e=>getComputedStyle(e).backgroundImage')
+            # The card names neither the level nor a collection; the arrow alone opens every finished plant.
+            expect(garden).not_to_contain_text('C2');expect(garden).not_to_contain_text('collection')
+            every=garden.get_by_role('button',name='키운 식물 모두 보기');every.click()
+            expect(me.locator('#gardenList .garden-specimen').first).to_be_visible()
+            self.assertGreaterEqual(every.bounding_box()['height'],43.5);every.click()
             # Until a member chooses, the sky is the first soft gradient at any hour, on the card and in the feed.
             expect(garden).to_have_attribute('data-sky','soft')
-            self.assertIn('rgb(226, 239, 241)',art());self.assertNotIn('greenhouse-sky',art())
+            self.assertIn('rgb(188, 217, 237)',art());self.assertNotIn('greenhouse-sky',art())
             self.assertEqual(me.evaluate("[7,13,23].map(h=>greenhouseBackground(undefined,new Date(2026,5,21,h)).sky)"),['soft']*3)
             if preview:
                 for width in (390,1366):
@@ -9205,7 +9224,7 @@ class BrowserDiary(unittest.TestCase):
                 me.set_viewport_size(dict(width=width,height=height))
                 self.assertTrue(me.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
                 # The menu's finger area reaches past its row on purpose; the controls themselves stay inside the card.
-                self.assertTrue(garden.evaluate('''e=>{const r=e.getBoundingClientRect();return [...e.querySelectorAll('.garden-heading button,.garden-heading select')]
+                self.assertTrue(garden.evaluate('''e=>{const r=e.getBoundingClientRect();return [...e.querySelectorAll('.garden-heading :is(button,summary,select)')].filter(b=>b.getClientRects().length)
                     .every(b=>{const q=b.getBoundingClientRect();return q.left>=r.left&&q.right<=r.right})}'''))
                 for part in (garden.locator('.friend-strip'),panel):
                     self.assertTrue(part.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))

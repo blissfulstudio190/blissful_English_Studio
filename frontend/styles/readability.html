@@ -860,7 +860,7 @@
  font-family:var(--studio-display-font,Georgia,serif);font-size:1.125rem;font-weight:400;font-synthesis:none;line-height:1.35
 }
 .garden-heading>span:first-child{font-size:1.35rem}
-#gardenLevel,#gardenHomework,#gardenMasterMessage,#gardenLoadStatus{font-size:max(15px,.9375rem);color:#435845}
+#gardenHomework,#gardenMasterMessage,#gardenLoadStatus{font-size:max(15px,.9375rem);color:#435845}
 .garden-main{display:grid;grid-template-columns:min(36%,132px) minmax(0,1fr);align-items:center;gap:8px}
 .garden-main:has(#gardenArt:empty){display:none}
 .garden-current{min-width:0}
@@ -885,7 +885,7 @@
 .garden-seed-choices svg{width:56px;height:56px;filter:brightness(0) opacity(.62)}
 #gardenHomework:empty{display:none}
 #studentProgress :is(#myProgressTitle,#myProgressTitle>span,#myProgressPeriod),
-:is(#learningGarden,#gardenCollection,.teacher-garden-card) :is(.tiny,#gardenLevel,#gardenHomework,#gardenMasterMessage,#gardenLoadStatus){
+:is(#learningGarden,#gardenCollection,.teacher-garden-card) :is(.tiny,#gardenHomework,#gardenMasterMessage,#gardenLoadStatus){
  font-family:Georgia,"Studio Georgia Latin","Studio Georgia Digits","Gowun Dodum",serif!important;
  font-weight:400!important;font-synthesis:none!important
 }
@@ -952,7 +952,7 @@ svg.garden-waiting{opacity:0}
 }
 /* Soft white watercolor paper behind every plant. Raise v with artVersion in garden-art.js. */
 :is(.garden-card,.teacher-garden-card,#gardenCollection,.garden-specimen,.garden-water-popup.garden-water-popup,.neighbor-surface .garden-visit,#gardenAdmin .garden-admin-tile,#gardenAdmin .garden-admin-stage){
- background:#fcfaf2 url(/static/garden/paper.webp?v=3) center/384px;border-color:#e6dcc4
+ background:#fcfaf2 url(/static/garden/paper.webp?v=4) center/384px;border-color:#e6dcc4
 }
 .garden-water-scene.garden-water-scene{background:none}
 .garden-latin{--studio-font:"Snell Roundhand","Dancing Script","Segoe Script",cursive;display:block;font-family:var(--studio-font)!important;font-size:1.05rem;font-weight:400;font-style:italic;font-synthesis:none;line-height:1.3;color:#6b5136}

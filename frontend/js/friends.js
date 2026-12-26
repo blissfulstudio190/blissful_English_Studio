@@ -68,7 +68,7 @@ window.studioFriends=(()=>{
   today.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
   today.querySelector('summary').focus({preventScroll:true});
  }
- let epoch=0,owner='',timer,strip,settingsButton;
+ let epoch=0,owner='',timer,strip,gardenMenu;
  const valid=id=>id===epoch&&owner===qaIdentity()&&dialog.open;
  // A surface is the dialog or the Neighbors page. It owns its notices, freshness check and return path.
  const sheet={status,token:()=>epoch,valid,back:null,done:async()=>{}};
@@ -455,9 +455,16 @@ window.studioFriends=(()=>{
   if(!strip){
    const host=document.getElementById('learningGarden');
    strip=make('div','friend-strip');host.append(strip);
-   settingsButton=studioMoreControl(button('','garden-settings',openSettings),'Greenhouse 설정');
-   settingsButton.setAttribute('aria-haspopup','dialog');
-   host.querySelector('.garden-heading')?.append(settingsButton);
+   // The three dots open one short menu: the backgrounds, then the settings.
+   gardenMenu=make('details','garden-menu');
+   const dots=studioMoreControl(make('summary','garden-settings'),'Greenhouse 메뉴'),items=make('div','garden-menu-items');
+   dots.setAttribute('role','button');
+   const decorate=button('배경','garden-decorate',()=>{closeMenu();gardenDecorate.toggle()});
+   decorate.setAttribute('aria-controls','gardenDecorate');decorate.setAttribute('aria-expanded',String(gardenDecorate.shown()));
+   const settings=button('설정','',()=>{closeMenu();void openSettings()});settings.setAttribute('aria-label','Greenhouse 설정');settings.setAttribute('aria-haspopup','dialog');
+   items.append(decorate,settings);gardenMenu.append(dots,items);
+   const closeMenu=bindStudioDropdown(gardenMenu,items);
+   host.querySelector('.garden-heading')?.append(gardenMenu);
   }
   const water=asyncButton(d.watered?'물주기 완료':'물주기',async b=>{
    const who=qaIdentity();
@@ -482,7 +489,7 @@ window.studioFriends=(()=>{
   water.replaceChildren(teacherActionIcon('water-drop'),...(d.watered?[teacherActionIcon('check')]:[]));
   strip.dataset.owner=qaIdentity();mounted=d;
   // Who can see this Greenhouse is always in view here, and changes in place.
-  const seen=settingsButton.parentElement?.querySelector('span:first-child');
+  const seen=gardenMenu.parentElement?.querySelector('span:first-child');
   if(seen&&d.audience){
    const who=qaIdentity(),notice=make('span','garden-audience-notice');notice.setAttribute('role','status');
    const select=audienceSelect(d,notice,()=>who===qaIdentity()&&select.isConnected,undefined,true);
@@ -491,12 +498,10 @@ window.studioFriends=(()=>{
    seen.replaceChildren(select,notice)
   }
   const said=make('span','',d.wilt?'시들었어요':'');said.setAttribute('role','status');
-  const decorate=button('배경','garden-explore garden-decorate',()=>gardenDecorate.toggle());
-  decorate.setAttribute('aria-controls','gardenDecorate');decorate.setAttribute('aria-expanded',String(gardenDecorate.shown()));
   const around=button('둘러보기','garden-explore',explore);around.setAttribute('aria-label','다른 Greenhouse 둘러보기');
-  strip.replaceChildren(said,decorate,around);
+  strip.replaceChildren(said,around);
   // The drop stands just left of the garden's menu.
-  settingsButton.parentElement?.querySelector('.garden-water-icon')?.remove();settingsButton.before(water)
+  gardenMenu.parentElement?.querySelector('.garden-water-icon')?.remove();gardenMenu.before(water)
  }
  function link(){
   const key=new URLSearchParams(location.hash.slice(1)).get('garden');
@@ -506,7 +511,7 @@ window.studioFriends=(()=>{
   syncPage();
   if(waterPopup&&waterOwner!==qaIdentity())waterPopup.close();
   if(dialog.open&&owner!==qaIdentity())dialog.close();
-  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=mounted=null;settingsButton.parentElement?.querySelector('span:first-child')?.replaceChildren();settingsButton.remove();settingsButton=null}
+  if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();strip=mounted=null;gardenMenu.parentElement?.querySelector('span:first-child')?.replaceChildren();gardenMenu.remove();gardenMenu=null}
  }
  return {open,openPage:loadPage,author,mount,link,sync,presentWaterMessage}
 })();
