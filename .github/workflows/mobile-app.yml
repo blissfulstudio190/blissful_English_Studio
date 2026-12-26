@@ -22,6 +22,10 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request replaces the older run. Runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   mobile-contracts:
     runs-on: ubuntu-latest
