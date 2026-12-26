@@ -11,12 +11,14 @@ import os
 import re
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from scripts.payssam_browser_login import (
-    DASHBOARD, MERCHANT, MERCHANTS, ORIGIN, _at, _screen, similar_labels, verify_merchant)
+    DASHBOARD, MERCHANT, MERCHANTS, ORIGIN, _at, _screen, provider_host, similar_labels, verify_merchant)
 
 STATE_FILE = Path("/etc/secrets/payssam-browser.json")
 _CONFIRM = re.compile(r"^1건의 청구서를\s*발송하시겠습니까\?$")
+_TOTAL = re.compile(r"^내 관리 사업장\s*([0-9]{1,3})$")
 _SUCCESS = re.compile(r"^청구서를\s*발송했습니다\.$")
 LOGIN_REQUIRED = "결제선생 로그인이 만료되었습니다. 결제선생 로그인을 다시 연결해 주세요."
 MERCHANT_UNCONFIRMED = "결제선생 사업장 확인 화면이 예상과 다릅니다."
@@ -145,7 +147,7 @@ def _clean(data):
             return None
         # Retain only manager-site session data, never unrelated browser sessions.
         cookies = [x for x in data["cookies"] if isinstance(x, dict) and
-                   x.get("domain", "").lstrip(".") in ("payssam.kr", "manager.payssam.kr")]
+                   provider_host(x.get("domain"))]
         origins = [x for x in data["origins"] if isinstance(x, dict) and x.get("origin") == ORIGIN]
         if not (cookies or origins):
             return None
@@ -186,7 +188,43 @@ def _signed_out(page):
     return _at(url, ORIGIN)
 
 
-def _stalled_step(page, stages, exc):
+class _DataProblems:
+    """Refused or failed provider data requests, as host labels and codes only."""
+
+    def __init__(self, page):
+        self.page, self.found, self.refused = page, [], False
+
+    def _add(self, request, outcome):
+        host = urlsplit(request.url).hostname
+        if request.resource_type in ('xhr', 'fetch') and provider_host(host):
+            label = f"{host.split('.')[0][:20]} {outcome}"
+            self.refused = self.refused or outcome in (401, 403)
+            if label not in self.found and len(self.found) < 3:
+                self.found.append(label)
+
+    def _response(self, response):
+        if response.status >= 400:
+            self._add(response.request, response.status)
+
+    def _failed(self, request):
+        # Leaving a page cancels its requests; that is not a provider failure.
+        if 'ERR_ABORTED' not in (request.failure or ''):
+            self._add(request, '연결 실패')
+
+    def __enter__(self):
+        self.page.on('response', self._response)
+        self.page.on('requestfailed', self._failed)
+        return self
+
+    def __exit__(self, *_exc):
+        self.page.remove_listener('response', self._response)
+        self.page.remove_listener('requestfailed', self._failed)
+
+    def __str__(self):
+        return ', '.join(self.found) or '오류 없음'
+
+
+def _stalled_step(page, stages, exc, problems):
     """Fixed text, a screen path and match counts only; never page content."""
     from playwright.sync_api import Error, TimeoutError
     kind = '시간 초과' if isinstance(exc, TimeoutError) else '화면 이동 또는 조작 오류'
@@ -194,23 +232,30 @@ def _stalled_step(page, stages, exc):
     try:
         titles, names = similar_labels(page)
         message += f" · 화면 {_screen(page.url)} · 비슷한 제목/사업장명 {titles}/{names}개"
-    except Error:
+        total = page.get_by_text(_TOTAL).filter(visible=True)
+        if total.count():
+            message += f" · 표시된 사업장 수 {_TOTAL.match(total.first.inner_text().strip()).group(1)}"
+    except (Error, AttributeError):
         pass  # The page may still be moving. The step alone remains useful.
-    return message[:198] + ')'
+    return f"{message} · 데이터 요청 {problems}"[:198] + ')'
 
 
 def _merchant(page):
     if not (_at(page.url, DASHBOARD) or _at(page.url, MERCHANTS)):
         raise DeliveryBlocked(LOGIN_REQUIRED)
-    stages = []
+    stages, problems = [], _DataProblems(page)
     try:
-        verified = verify_merchant(page, report=stages.append)
+        with problems:
+            verified = verify_merchant(page, report=stages.append)
     except Exception as exc:
         if not _transport_error(exc) and _signed_out(page):
             raise DeliveryBlocked(LOGIN_REQUIRED) from None
         if _transport_error(exc):
             raise
-        raise MerchantStalled(_stalled_step(page, stages, exc)) from None
+        if problems.refused:
+            # The page opens but its data does not: only a new login can help.
+            raise DeliveryBlocked(f"{LOGIN_REQUIRED} (데이터 요청 {problems})") from None
+        raise MerchantStalled(_stalled_step(page, stages, exc, problems)) from None
     if not verified:
         if _signed_out(page):
             raise DeliveryBlocked(LOGIN_REQUIRED)
@@ -356,7 +401,7 @@ def manager_page(*, verify=True):
                 except DeliveryBlocked as exc:
                     # Login is only checked before a final grant. Retry once from
                     # the operator's own secret if the renewed copy has expired.
-                    if saved and str(exc) == LOGIN_REQUIRED:
+                    if saved and str(exc).startswith(LOGIN_REQUIRED):
                         _forget_session()
                         raise DeliveryRetryable(LOGIN_REQUIRED) from None
                     raise
