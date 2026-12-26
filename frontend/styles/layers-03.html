@@ -124,14 +124,9 @@ body, input, select, textarea, option {font-family:var(--studio-font);}
 
 #boardPosts>.board-post,#dailyPosts>.daily-post,#adminBoardPosts>.board-post{min-width:0;}
 .board-post>.board-preview-actions,.daily-post>.daily-actions{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;padding-top:0;border:0}
-.board-post>.board-preview-actions>button,.daily-post>.daily-actions>button,.comment-area .comment-delete,.comment-area .comment-form>button{font-family:var(--studio-font) !important;font-size:12px!important;line-height:1.25!important;min-height:28px!important;height:auto!important;width:auto!important;padding:5px 9px!important;border-radius:6px!important;white-space:nowrap;flex:0 0 auto;margin:0!important}
+.board-post>.board-preview-actions>button,.daily-post>.daily-actions>button,.comment-area .comment-delete,.comment-area .comment-form>button{font-family:var(--studio-font) !important;font-size:var(--studio-ui-control-font)!important;line-height:1.35!important;min-height:var(--studio-ui-control)!important;height:auto!important;width:auto!important;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)!important;border-radius:var(--studio-control-radius)!important;white-space:nowrap;flex:0 0 auto;margin:0!important}
 .board-post>.board-preview-actions>.tiny,.daily-post>.daily-actions>.tiny{margin-right:3px;font-size:12px}
 .board-post>.post-media-preview,.daily-post>.post-media-preview{margin:8px 0}
-@media(max-width:780px){
-
- .board-post>.board-preview-actions>button,.daily-post>.daily-actions>button,.comment-area .comment-delete,.comment-area .comment-form>button{min-height:34px!important;padding:5px 8px!important}
-
-}
 </style>
 <style id="about-narrow-greeting-v19">
 /* Keep the greeting directly above the introduction at every width. */

@@ -1688,9 +1688,12 @@ class BrowserSignup(unittest.TestCase):
                         self.assertIn('Gowun Dodum',css(selector,'fontFamily'),selector)
                         self.assertIn('Studio Georgia Latin',css(selector,'fontFamily'),selector)
                         self.assertEqual(css(selector,'fontWeight'),'400',selector)
-                    for selector in ('#formLabel','#action','#cardHeading'):
-                        self.assertTrue(css(selector,'fontFamily').startswith('Arial'),selector)
-                        self.assertEqual(css(selector,'fontWeight'),'600',selector)
+                    # Buttons and card titles share the page title's type; form labels keep the UI font.
+                    for selector in ('#action','#cardHeading'):
+                        self.assertEqual(css(selector,'fontFamily'),css('#messagesTitle','fontFamily'),selector)
+                        self.assertEqual(css(selector,'fontWeight'),'400',selector)
+                    self.assertTrue(css('#formLabel','fontFamily').startswith('Arial'))
+                    self.assertEqual(css('#formLabel','fontWeight'),'600')
             finally:
                 browser.close()
 
@@ -1784,7 +1787,7 @@ class BrowserSignup(unittest.TestCase):
                 css=lambda selector,prop:page.locator(selector).evaluate('(el,prop)=>getComputedStyle(el)[prop]',prop)
                 self.assertTrue(css('#vocabCard select','fontFamily').startswith('Arial'))
                 self.assertTrue(css('#scrapCard p','fontFamily').startswith('Arial'))
-                self.assertEqual(css('#vocabCard h2','fontWeight'),'600')
+                self.assertEqual(css('#vocabCard h2','fontWeight'),'400')
                 self.assertEqual(css('#vocabCard label','fontWeight'),'600')
                 self.assertEqual(css('#vocabCard .tiny','color'),'rgb(64, 75, 87)')
                 self.assertEqual(page.locator('#vocabCard input').evaluate("el=>getComputedStyle(el,'::placeholder').opacity"),'1')
@@ -1815,7 +1818,7 @@ class BrowserSignup(unittest.TestCase):
                     select=page.locator('.inline-level-select')
                     self.assertGreaterEqual(select.bounding_box()['height'],34)
                     self.assertEqual(select.evaluate("e=>getComputedStyle(e).fontSize"),'12px' if width<=390 else '13px')
-                    self.assertEqual(page.locator('.directory-name-link').evaluate("e=>getComputedStyle(e).fontWeight"),'600')
+                    self.assertEqual(page.locator('.directory-name-link').evaluate("e=>getComputedStyle(e).fontWeight"),'400')
                     if width==1250:
                         self.assertTrue(page.locator('.student-directory-labels').is_visible())
                         self.assertGreaterEqual(select.bounding_box()['width'],150)
@@ -1847,18 +1850,18 @@ class BrowserSignup(unittest.TestCase):
                         </main><dialog open><button id="dialogButton">확인</button></dialog>
                     ''')
                     css=lambda selector,prop:page.locator(selector).evaluate('(el,prop)=>getComputedStyle(el)[prop]',prop)
-                    for selector in ('#nav','#mixed','#cardTitle','#fieldLabel','#primary','#dialogButton','#fieldLabel input'):
+                    for selector in ('#mixed','#fieldLabel','#fieldLabel input'):
                         self.assertTrue(css(selector,'fontFamily').startswith('Arial'),selector)
-                    self.assertIn('Studio Georgia Latin',css('#bookingGreeting','fontFamily'))
+                    for selector in ('#bookingGreeting','#nav','#cardTitle','#subHeading','#primary','#dialogButton'):
+                        self.assertRegex(css(selector,'fontFamily'),'^"Studio Georgia Latin", "Gowun Dodum"',selector)
+                        self.assertEqual(css(selector,'fontWeight'),'400',selector)
                     self.assertTrue(css('#reader','fontFamily').startswith('Georgia'))
-                    self.assertEqual(css('#cardTitle','fontWeight'),'600')
                     self.assertEqual(css('#fieldLabel','fontWeight'),'600')
                     self.assertEqual(css('#help','color'),'rgb(64, 75, 87)')
                     self.assertEqual(css('#empty','color'),'rgb(64, 75, 87)')
-                    self.assertEqual(css('#subHeading','fontWeight'),'600')
-                    self.assertEqual(css('#headingText','fontWeight'),'600')
+                    self.assertEqual(css('#headingText','fontWeight'),'400')
                     self.assertEqual(css('#labelText','fontWeight'),'600')
-                    self.assertEqual(css('#buttonText','fontWeight'),'600')
+                    self.assertEqual(css('#buttonText','fontWeight'),'400')
                     self.assertEqual(css('#fieldLabel','color'),'rgb(31, 41, 55)')
                     self.assertEqual(page.locator('#mixed').inner_text(),'50분 · 50 min')
                     self.assertTrue(css('#authored','fontFamily').startswith('Verdana'))
