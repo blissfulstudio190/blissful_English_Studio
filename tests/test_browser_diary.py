@@ -9844,6 +9844,8 @@ class BrowserDiary(unittest.TestCase):
             self.assertGreaterEqual(garden.bounding_box()['y'],0)
             dots.click();decorate.click();me.wait_for_timeout(150)
             card_box,first=garden.bounding_box(),pots.get_by_role('button').first.bounding_box()
+            # The pot keeps its place on the bench while choices are open.
+            foot=me.locator('#gardenArt .garden-pot').bounding_box();self.assertLess(foot['y']+foot['height'],card_box['y']+card_box['height']-8)
             self.assertGreaterEqual(first['y'],card_box['y']+card_box['height']);self.assertLess(first['y']+first['height'],844)
             # A failed save returns to the look that is still in effect.
             me.route('**/api/studio/garden',lambda route:route.abort())

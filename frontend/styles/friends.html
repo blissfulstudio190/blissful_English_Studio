@@ -60,7 +60,9 @@
  @media(max-width:1039.98px) and (min-height:700px){
   #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden.garden-decorating{position:sticky;top:var(--garden-pin,0px);z-index:2}
   /* Only the scene itself is needed for choosing; the notes and seeds come back with 닫기. */
-  #learningGarden.garden-decorating :is(#gardenSeeds,#gardenMasterMessage,#gardenToggle,.friend-strip){display:none!important}
+  #learningGarden.garden-decorating :is(#gardenSeeds,#gardenMasterMessage,#gardenToggle){display:none!important}
+  /* The row keeps its height, because the pot stands on it. */
+  #learningGarden.garden-decorating .friend-strip{visibility:hidden}
  }
  #gardenSearchable{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;margin:0;padding:0;border:0;background:none;box-shadow:none;color:#253e35;font-size:16px;font-weight:400;line-height:1.3;text-align:left}
  #gardenSearchable>i{flex:none;position:relative;width:44px;height:26px;border-radius:13px;background:#8b958e;transition:background .15s}
