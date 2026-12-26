@@ -57,14 +57,35 @@ def _card_after_heading(headings, names):
     return names.nth(below[0]) if len(below) == 1 else None
 
 
+def provider_host(host):
+    """The manager site and the provider's own subdomains, such as its data service."""
+    host = (host or "").lstrip(".").lower()
+    return host == "payssam.kr" or host.endswith(".payssam.kr")
+
+
+def provider_state(state):
+    """Keep only authentication state belonging to the payment provider."""
+    return {
+        "cookies": [cookie for cookie in state["cookies"] if provider_host(cookie["domain"])],
+        "origins": [origin for origin in state["origins"] if origin["origin"] == ORIGIN],
+    }
+
+
 def _select_verified_merchant(page, report):
     """Select the exact full merchant from the observed management screen."""
+    from playwright.sync_api import TimeoutError
     if not _at(page.url, MERCHANTS):
         return False
     heading = page.get_by_text("관리 사업장", exact=True).filter(visible=True)
     full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
     report("사업장 관리 화면 확인")
-    heading.first.wait_for(state="visible", timeout=6000)
+    try:
+        heading.first.wait_for(state="visible", timeout=6000)
+    except TimeoutError:
+        # The page frame can render while its business list failed to load.
+        report("사업장 목록을 새로고침한 뒤 확인")
+        page.reload(wait_until="domcontentloaded", timeout=8000)
+        heading.first.wait_for(state="visible", timeout=6000)
     report(f"관리 사업장 제목 일치: {heading.count()}개")
     try:
         full.first.wait_for(state="visible", timeout=6000)
@@ -89,11 +110,21 @@ def _select_verified_merchant(page, report):
     return _at(page.url, DASHBOARD) and (full.count() + short.count() >= 1)
 
 
+def _live_url(page):
+    """Read the live address, once more if a redirect interrupted the first read."""
+    from playwright.sync_api import Error
+    try:
+        return page.evaluate("window.location.href")
+    except Error:
+        page.wait_for_load_state("domcontentloaded", timeout=6000)
+        return page.evaluate("window.location.href")
+
+
 def verify_merchant(page, report=lambda _message: None):
     """Validate actual merchant identity before allowing an authenticated session."""
     from playwright.sync_api import TimeoutError
 
-    current_url = page.evaluate("window.location.href")
+    current_url = _live_url(page)
     if _at(current_url, MERCHANTS):
         return _select_verified_merchant(page, report)
     if not _at(current_url, DASHBOARD):
@@ -110,7 +141,7 @@ def verify_merchant(page, report=lambda _message: None):
     report(f"대시보드 전체명/축약명 일치: {full.count()}/{shortened.count()}개")
     # The page may have left for the business list while waiting. A name listed
     # there is not a selected business, so only a live dashboard counts.
-    on_dashboard = _at(page.evaluate("window.location.href"), DASHBOARD)
+    on_dashboard = _at(_live_url(page), DASHBOARD)
     if on_dashboard and full.count() >= 1 and shortened.count() == 0:
         return True
 
@@ -136,7 +167,7 @@ def verify_merchant(page, report=lambda _message: None):
     # no tooltip. The operator verified this exact same-origin management route
     # displays the full name, and choosing its card returns to the dashboard.
     # A session without a selected business may also leave the dashboard itself.
-    current_url = page.evaluate("window.location.href")
+    current_url = _live_url(page)
     if _at(current_url, MERCHANTS):
         report("대시보드에서 사업장 관리 화면으로 이동됨")
         page.wait_for_url(lambda url: _at(url, MERCHANTS), timeout=6000)
@@ -185,6 +216,21 @@ def _eligible_pages(context, report=lambda _message: None):
     return eligible
 
 
+def _state_works(browser, state):
+    """Open a clean browser with only the saved state, exactly as the server does."""
+    from playwright.sync_api import Error
+    context = browser.new_context(storage_state=state)
+    try:
+        page = context.new_page()
+        page.goto(DASHBOARD, wait_until="domcontentloaded", timeout=20_000)
+        return verify_merchant(page, report=lambda message: print("[저장본 확인] " + message))
+    except Error as exc:
+        print("[저장본 확인 실패] " + type(exc).__name__)
+        return False
+    finally:
+        context.close()
+
+
 def main():
     from playwright.sync_api import Error, sync_playwright
 
@@ -219,15 +265,12 @@ def main():
                     break
                 print("사업장 로그인 확인 실패. 이전 연결을 유지합니다. 브라우저는 열린 상태입니다.")
                 print("내 관리 사업장 화면을 다시 열어 확인하거나 q로 종료하세요.")
-            state = context.storage_state()
-            # Save only authentication state belonging to the payment provider.
-            state = {
-                "cookies": [cookie for cookie in state["cookies"] if
-                            cookie["domain"].lstrip(".") in ("payssam.kr", "manager.payssam.kr")],
-                "origins": [origin for origin in state["origins"] if origin["origin"] == ORIGIN],
-            }
+            state = provider_state(context.storage_state())
             if not (state["cookies"] or state["origins"]):
                 raise SystemExit("인증 상태를 저장할 수 없습니다. 기존 연결을 유지합니다.")
+            if not _state_works(browser, state):
+                raise SystemExit("저장본만으로는 사업장을 열 수 없습니다. 파일을 만들지 않았습니다. "
+                                 "위의 [저장본 확인] 내용을 개발자에게 전달해 주세요.")
             temp = directory / "payssam-browser.tmp"
             fd = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             try:

@@ -9,7 +9,8 @@ from unittest.mock import MagicMock, Mock, patch
 from playwright.sync_api import sync_playwright
 
 import studio_payssam_browser as provider
-from scripts.payssam_browser_login import MERCHANTS, _eligible_pages, verify_merchant
+from scripts.payssam_browser_login import (
+    MERCHANTS, _eligible_pages, _state_works, provider_state, verify_merchant)
 
 HTML = """
 <!doctype html>
@@ -370,7 +371,8 @@ class BrowserTest(unittest.TestCase):
         full = provider.MERCHANT
         cases = (
             ("renamed title", f"<h1>내 관리 사업장</h1><p>{full} SECRET_TEXT</p>",
-             "사업장 관리 화면 확인", "1/1개"),
+             "사업장 목록을 새로고침한 뒤 확인", "1/1개"),
+            ("empty list", "<h2>내 관리 사업장 0</h2><p>SECRET_TEXT</p>", "표시된 사업장 수 0", "1/0개"),
             ("missing name", "<h1>관리 사업장</h1><p>SECRET_TEXT</p>", "전체 사업장명 일치: 0개", "1/0개"),
             ("inert card", f"<h1>관리 사업장</h1><p>{full}</p><p>SECRET_TEXT</p>",
              "확인된 사업장 카드 선택", "1/1개"),
@@ -394,6 +396,66 @@ class BrowserTest(unittest.TestCase):
                         self.assertRaises(provider.DeliveryRetryable) as stalled:
                     provider._merchant(self.page)
                 self.assertNotIn("SECRET_TEXT", str(stalled.exception))
+
+    def _list_routes(self, answer):
+        """A redirecting dashboard and a list drawn only from the provider's data."""
+        calls, chosen = [], []
+        listing = """<!doctype html><meta charset="utf-8"><h2>내 관리 사업장</h2><div id="list"></div><script>
+            fetch('https://api.payssam.kr/list?token=SECRET_TEXT').then(r=>r.ok?r.text():'').then(t=>list.innerHTML=t)
+            </script>"""
+        card = f'<h3>관리 사업장</h3><a href="/dashboard?chosen">{provider.MERCHANT}</a>'
+
+        def serve(route):
+            url = route.request.url
+            if "api.payssam.kr" in url:
+                calls.append(url)
+                status = answer(len(calls))
+                return route.abort() if not status else route.fulfill(
+                    status=status, headers={"access-control-allow-origin": "*"}, body=card)
+            if "chosen" in url:
+                chosen.append(url)
+            redirect = "/dashboard" in url and not chosen
+            body = ('<script>location.replace("/myinfo/merchants")</script>' if redirect
+                    else HTML if "/dashboard" in url else listing)
+            return route.fulfill(content_type="text/html; charset=utf-8", body=body)
+
+        self.page.unroute("**/*")
+        self.page.route("**/*", serve)
+        self.page.goto(provider.ORIGIN + "/dashboard", wait_until="commit")
+        return calls
+
+    def test_business_list_that_loads_on_reload_still_sends_once(self):
+        calls = self._list_routes(lambda count: 500 if count == 1 else 200)
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(self.grants, [True])
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_refused_or_failed_business_data_is_named_without_addresses(self):
+        for status, expected in ((401, "api 401"), (500, "api 500"), (0, "api 연결 실패")):
+            with self.subTest(status=status):
+                self._list_routes(lambda _count, status=status: status)
+                with self.assertRaises(provider.DeliveryBlocked) as failure:
+                    self.run_invoice()
+                message = str(failure.exception)
+                self.assertIn(expected, message)
+                self.assertNotIn("SECRET_TEXT", message)
+                self.assertLessEqual(len(message), 200)
+                self.assertEqual(message.startswith(provider.LOGIN_REQUIRED), status == 401)
+                self.assertFalse(self.grants)
+
+    def test_login_file_keeps_only_provider_state_and_is_tried_before_saving(self):
+        kept = provider_state({"cookies": [{"domain": name} for name in (
+            ".payssam.kr", "manager.payssam.kr", "api.payssam.kr", "evilpayssam.kr", "payssam.kr.test")],
+            "origins": [{"origin": provider.ORIGIN}, {"origin": "https://example.test"}]})
+        self.assertEqual([cookie["domain"] for cookie in kept["cookies"]],
+                         [".payssam.kr", "manager.payssam.kr", "api.payssam.kr"])
+        self.assertEqual(kept["origins"], [{"origin": provider.ORIGIN}])
+        browser = MagicMock()
+        with patch("scripts.payssam_browser_login.verify_merchant", return_value=False):
+            self.assertFalse(_state_works(browser, kept))
+        browser.new_context.assert_called_once_with(storage_state=kept)
+        browser.new_context.return_value.close.assert_called_once_with()
 
     def test_login_check_reports_a_stalled_step(self):
         with patch.object(provider, "manager_page", side_effect=provider.MerchantStalled("fixture step")):

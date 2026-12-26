@@ -27,7 +27,10 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
  const heading=make('h2','','일기 주제 관리'),panel=make('fieldset'),message=make('p','topic-status');
  const close=action('닫기',()=>{if(canClose())dialog.close()});
  heading.tabIndex=-1;message.setAttribute('role','status');
- dialog.append(row(heading,close),message,panel);
+ // Saving, its result and closing stay on top, clear of the phone keyboard at every date.
+ const saving=make('fieldset','topic-save'),header=make('div','topic-header');
+ header.append(row(heading,saving,close),message);dialog.append(header,panel);
+ const lock=on=>{panel.disabled=saving.disabled=on};
  let data=null,epoch=0,dirty=false,posting=false;
  const selected=new Set();
  // The month is the home view. The week adds AI drafts, dragging and batch approval.
@@ -39,7 +42,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
  const canClose=()=>!posting&&(!dirty&&!edits.size||confirm('저장하지 않은 변경사항을 버릴까요?'));
  function reset(){
   epoch++;dirty=false;posting=false;data=null;selected.clear();home='month';plan=null;saved=new Map();edits.clear();
-  panel.replaceChildren();dialog.insertBefore(message,panel);panel.disabled=false;close.disabled=false;message.textContent='';dialog.removeAttribute('aria-busy');
+  panel.replaceChildren();saving.replaceChildren();lock(false);close.disabled=false;message.textContent='';dialog.removeAttribute('aria-busy');
  }
  function sync(){
   const permitted=allowed();
@@ -53,18 +56,17 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
  });
  function status(text='',error=false){
   message.textContent=text;message.classList.toggle('topic-error',error);
-  if(error)message.scrollIntoView({block:'nearest'});
  }
  function page(...children){
-  dialog.insertBefore(message,panel);panel.replaceChildren(...children);status();heading.focus({preventScroll:true});dialog.scrollTop=0;
+  saving.replaceChildren();panel.replaceChildren(...children);status();heading.focus({preventScroll:true});dialog.scrollTop=0;
  }
- function busy(text,saving=false){
-  posting=saving;close.disabled=saving;panel.disabled=true;
+ function busy(text,writing=false){
+  posting=writing;close.disabled=writing;lock(true);
   dialog.setAttribute('aria-busy','true');status(text);return ++epoch;
  }
  function finish(token){
   if(token!==epoch)return;
-  posting=false;close.disabled=false;panel.disabled=false;dialog.removeAttribute('aria-busy');
+  posting=false;close.disabled=false;lock(false);dialog.removeAttribute('aria-busy');
  }
  function current(token){return token===epoch&&valid()}
  async function load(start,editDay='',success=''){
@@ -90,7 +92,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    if(!current(token))return;
    window.dispatchEvent(new CustomEvent('studio-topics-changed',{detail:{published}}));
    // A failed refresh after a completed write must not offer to repeat it.
-   dirty=false;data=null;panel.replaceChildren();
+   dirty=false;data=null;panel.replaceChildren();saving.replaceChildren();
    await load(start,'',success);
   }catch(error){
    if(!current(token))return;
@@ -226,7 +228,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
   paintSave=()=>{
    const gone=[...edits.keys()].filter(removes).length,kept=edits.size-gone;
    save.disabled=!edits.size;
-   save.textContent=!edits.size?'저장':!gone?kept+'개 저장':kept?kept+'개 저장 ('+gone+'개 삭제)':gone+'개 삭제';
+   save.textContent=!edits.size?'저장':!gone?kept+'개 저장':kept?kept+'개 저장 ('+gone+'개\u00a0삭제)':gone+'개 삭제';
   };
   list.append(...days.map(dateRow));
   const paste=make('details','topic-paste'),pasted=make('textarea');
@@ -236,10 +238,8 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    action('목록에 넣기',()=>pasteTopics(pasted.value)));
   const nav=row(icon('이전 달','left',()=>shift(-1)),field,icon('다음 달','right',()=>shift(1)));
   nav.classList.add('topic-navigation');
-  const actions=make('div','topic-planner-actions');
-  page(views(),nav,paste,list,actions);
-  // Progress and errors stay beside the save button, wherever the list is scrolled.
-  actions.append(message,save);paintSave();
+  page(views(),nav,paste,list);
+  saving.append(save);paintSave();
  }
  async function saveMonth(){
   if(!valid()||panel.disabled||!edits.size)return;
@@ -540,6 +540,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    }
    return true;
   }
+  const show=()=>{page(form);saving.append(saveDraft)};
   const saveDraft=action('초안 저장',()=>{
    if(validate())save(daily,{action:'save_draft',...stamp(item),...value()},'초안을 저장했어요.');
   });
@@ -552,7 +553,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
     if(!current(token))return;
     const fields=value();
     review([{...item,draft:{...fields,image_url:picture.source},match:matches.textContent}],
-           ()=>page(form),{action:'approve',...stamp(item),...fields});
+           show,{action:'approve',...stamp(item),...fields});
    }finally{finish(token)}
   },'primary');
   function remove(kind){
@@ -560,13 +561,13 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    const what=kind==='discard'?'초안을 삭제':'승인한 주제의 게시를 취소';
    if(confirm(day+' '+what+'할까요?'))save(daily,{action:kind,...stamp(item)},what+'했어요.',{published:kind==='delete'?[day]:[]});
   }
-  const actions=row(saveDraft,preview);
+  const actions=row(preview);
   if(draft)actions.append(action('초안 삭제',()=>remove('discard'),'danger'));
   if(topic)actions.append(action('게시 취소',()=>remove('delete'),'danger'));
   form.append(row(back,date,make('span','topic-state',state(item))));
   if(draft&&topic)form.append(make('p','topic-scope','기존 승인 주제 · '+topic.topic));
   form.append(history,label('영어 주제',prompt),matches,optional,actions);
-  page(form);
+  show();
  }
  function review(items,back,payload){
   if(!items.length)return;
@@ -606,8 +607,15 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
  function installStyles(){
   const style=make('style');
   style.textContent=`
-   #diaryTopicManager{width:min(760px,calc(100vw - 24px));padding:14px;overflow-wrap:anywhere;color:var(--studio-ui-ink);border:1px solid var(--studio-surface-border);border-radius:14px}
+   #diaryTopicManager{width:min(760px,calc(100vw - 24px));padding:0 14px 14px;scroll-padding-top:104px;overflow-wrap:anywhere;color:var(--studio-ui-ink);border:1px solid var(--studio-surface-border);border-radius:14px}
    #diaryTopicManager fieldset,#diaryTopicManager .topic-form{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-control-gap);min-width:0;padding:0;border:0;margin:8px 0 0}
+   #diaryTopicManager .topic-header{position:sticky;top:0;z-index:2;display:grid;gap:4px;padding:8px 0;background:var(--studio-ui-card,#fff);border-bottom:1px solid #d8d4de}
+   #diaryTopicManager .topic-header .topic-actions{flex-wrap:nowrap;margin:0}
+   #diaryTopicManager .topic-header button{flex:none}
+   #diaryTopicManager .topic-header .topic-save{display:flex;flex:0 1 auto;min-width:min-content;margin:0}
+   #diaryTopicManager .topic-header h2{flex-shrink:100;min-width:min-content;overflow-wrap:normal;word-break:keep-all;line-height:1.2}
+   #diaryTopicManager .topic-save:empty{display:none}
+   #diaryTopicManager .topic-header .topic-save button{display:inline-flex;align-items:center;justify-content:center;flex:0 1 auto;overflow-wrap:normal;min-width:min-content;white-space:normal;word-break:keep-all;line-height:1.2}
    #diaryTopicManager .topic-form{margin:0}
    #diaryTopicManager .topic-try-entry{width:100%;min-width:0;box-sizing:border-box;padding:8px;resize:vertical}
    #diaryTopicManager .topic-review .today-journal-actions{margin-block:8px}
@@ -677,9 +685,6 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    #diaryTopicManager .topic-review .journal-topic-detail img{float:right;width:min(42%,240px);height:auto;margin:0 0 8px 14px!important}
    #diaryTopicManager .topic-date textarea{width:100%;min-height:44px;margin:0;padding:9px 10px;box-sizing:border-box;resize:none;field-sizing:content;font-size:16px;line-height:1.5}
    #diaryTopicManager .topic-date button{width:auto;min-height:44px;margin:0;padding:6px 10px}
-   #diaryTopicManager .topic-planner-actions{position:sticky;bottom:-14px;z-index:1;display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:10px 0;background:var(--studio-ui-card,#fff);border-top:1px solid #d8d4de}
-   #diaryTopicManager .topic-planner-actions p{flex:1 1 auto;margin:0;min-width:0}
-   #diaryTopicManager .topic-planner-actions button{width:auto;min-height:44px;margin:0;flex:none}
    @media(max-width:620px){
    #diaryTopicManager .topic-date{grid-template-columns:minmax(0,1fr)}
    #diaryTopicManager .topic-date-key{align-items:center;min-height:32px}
@@ -687,8 +692,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
    #diaryTopicManager .topic-date-key button{margin-left:auto}
    }
    @media(max-width:680px){
-    #diaryTopicManager{padding:10px}
-    #diaryTopicManager .topic-planner-actions{bottom:-10px}
+    #diaryTopicManager{padding:0 10px 10px}
     #diaryTopicManager .topic-open{grid-template-columns:minmax(0,1fr) auto}
     #diaryTopicManager .topic-name{grid-row:2;grid-column:1/-1}
     #diaryTopicManager .topic-state{max-width:8rem}

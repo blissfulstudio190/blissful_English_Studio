@@ -30,6 +30,7 @@ def project_payments(events, adjustments, start, end, current, comparison):
         if start <= item['day'] <= end:
             (excluded if hidden else payments).append(item)
         if comparison and not hidden and comparison['start'] <= item['day'] <= comparison['end']:
+            comparison['payments'].append(item)
             comparison['totals']['net_receipts'] += item['amount']
             if kind == 'refund':
                 comparison['totals']['refund'] -= item['amount']
@@ -40,7 +41,8 @@ def project_payments(events, adjustments, start, end, current, comparison):
 def payment_item(key, kind, r, original_day, original_amount, change):
     item = dict(id=key, day=original_day, kind=kind, amount=original_amount, order=r['id'],
                 student_id=r['student_id'], method=r['method'] or 'Unknown', source=r['source'],
-                name=r['student_name'] or 'Former student', adjusted=False)
+                name=r['student_name'] or 'Former student', adjusted=False,
+                paid_out=False, fee_estimate=0)
     if change and change['action'] != 'restore':
         item.update(day=change['day'], amount=change['amount'] if kind=='purchase' else -change['amount'],
                     method=change['method'], adjusted=True, original_day=original_day,

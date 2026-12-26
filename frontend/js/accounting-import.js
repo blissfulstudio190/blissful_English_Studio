@@ -69,6 +69,8 @@ function acctImportField(r,key){
   if(key==='amount')r[key]=input.value===''||!input.checkValidity()?null:Number(input.value);
   else r[key]=input.value.trim();
   if(key==='category')r.suggested=false;
+  // Saving finds the fee again when these change.
+  if(['kind','amount','day'].includes(key))r.fees=0;
   if(key==='kind'&&r.kind==='settlement'&&!r.reference)r.reference=(r.day+' '+r.merchant).trim().slice(0,160);
   paintAcctImport(r.row);
  };
@@ -90,6 +92,7 @@ function acctImportRow(r){
  const detail=['sale','refund'].includes(r.kind)?cell('student_id',member?teacherStudentName(member,acctImport.students):'')
   :r.kind==='expense'?cell('category',r.category):cell('reference',r.kind?r.reference:'');
  detail.classList.add('acct-import-detail');
+ if(r.kind==='settlement'&&r.fees&&!r.out)detail.append(make('span','acct-import-suggested',r.fees<0?'Fee refund':'Fee '+fmt(r.fees)));
  if(r.suggested&&!r.out)detail.append(make('span','acct-import-suggested','Suggested'));
  const toggle=button(r.out?'Add':'Leave out','secondary',()=>{r.out=!r.out;r.possible='';paintAcctImport(r.row)});
  toggle.setAttribute('aria-label',toggle.textContent+': row '+r.row+' '+r.description);
@@ -131,7 +134,7 @@ function paintAcctImport(changedRow=null){
  }
  const sum=kind=>ready.filter(r=>r.kind===kind).reduce((n,r)=>n+r.amount,0);
  const bar=make('div','acct-import-bar'),totals=make('div','acct-import-totals');
- for(const [label,value] of [['Income',sum('sale')],['Refunds',sum('refund')],['Expenses',sum('expense')]]){
+ for(const [label,value] of [['Income',sum('sale')],['Refunds',sum('refund')],['Expenses + fees',sum('expense')+ready.reduce((n,r)=>n+(r.kind==='settlement'?r.fees||0:0),0)]]){
   const item=make('span','',label+' ');item.append(make('b','',fmt(value)));totals.append(item);
  }
  const status=make('p','acct-import-error');status.setAttribute('role','status');
