@@ -1177,12 +1177,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                     tabs = page.locator('.journal-switch>[data-version]')
                     expect(tabs).to_have_count(3)
-                    if state == 'formatting':
-                        page.locator('.journal-practice-heading .journal-format>summary').click()
-                        expect(page.locator('.diary-rich-toolbar')).to_be_visible()
+                    # The tools start open, except on a short landscape screen.
+                    tools, fold = page.locator('.diary-rich-toolbar'), page.locator('.journal-practice-heading .journal-format>summary')
+                    (expect(tools).to_be_hidden if height < 541 else expect(tools).to_be_visible)()
+                    if tools.is_visible() != (state == 'formatting') and state in ('plain', 'formatting'):
+                        fold.click()
                     if state in ('practice', 'fullscreen'):
                         page.locator('.journal-practice-toggle').click()
                         expect(page.locator('#journalPractice')).to_be_visible()
+                        expect(tools).to_be_hidden()
                     if state == 'fullscreen':
                         page.locator('.journal-practice-focus').click()
                     # Scroll as far as the tabs stay clear of the sticky header and dock.
