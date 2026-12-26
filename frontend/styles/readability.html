@@ -4353,9 +4353,13 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  @media(max-width:350px){
   #studentJournalPage .blessing-subnav .journal-button-icon{width:18px;height:18px}
   #studentJournalPage .blessing-subnav .journal-tab-label{font-size:.875rem!important}
-  #studentJournalPage .journal-switch .journal-button-icon{width:16px;height:16px;border-radius:5px}
-  #studentJournalPage .journal-switch .journal-button-icon[data-action-icon]::before{width:12px;height:12px}
-  main.wrap #studentJournalPage .diary-writing-heading>.journal-switch>button{gap:0 2px!important;letter-spacing:-.06em;font-size:.875rem!important}
+  /* The smallest phones have room for the words only. */
+  #studentJournalPage .journal-switch .journal-button-icon{display:none}
+  main.wrap #studentJournalPage .diary-writing-heading>.journal-switch>button{font-size:.875rem!important}
+ }
+ @media(min-width:351px) and (max-width:385px){
+  #studentJournalPage .journal-switch .journal-button-icon{width:18px;height:18px}
+  main.wrap #studentJournalPage .diary-writing-heading>.journal-switch>button{gap:0 2px!important;font-size:.875rem!important}
  }
  main.wrap #studentJournalPage .journal-practice-heading>.diary-title-field[hidden]{display:none!important}
  #studentJournalPage .journal-practice-heading>.diary-title-field{flex:1 0 100%;min-width:0;overflow-wrap:anywhere;margin:0!important}
