@@ -49,11 +49,12 @@ def visible_rows(c, me, teacher, kind, after=None, only='', owner=''):
         FROM shared_notes n JOIN studio_items i ON i.owner=n.owner AND i.kind=n.kind
         JOIN students s ON s.id=n.owner
         LEFT JOIN friend_pairs f ON f.a=MIN(n.owner,:me) AND f.b=MAX(n.owner,:me)
+        LEFT JOIN member_follows w ON w.follower=:me AND w.followed=n.owner
         LEFT JOIN shared_note_hidden h ON h.item=i.id
         WHERE n.kind=:kind AND n.audience<>'private' AND s.verified=1
           AND substr(s.id,1,11)<>'trialguest_' AND s.enrollment_status<>'withdrawn'
           AND (n.owner=:me OR h.item IS NULL AND COALESCE(f.state,'')<>'blocked' AND (n.audience='public'
-               OR n.audience='members' AND (:me<>'' OR :teacher) OR n.audience='friends' AND f.state='friends'))
+               OR n.audience='members' AND (:me<>'' OR :teacher) OR n.audience='friends' AND w.state='following'))
           AND (:only='' OR i.id=:only) AND (:owner='' OR n.owner=:owner) AND (i.created<:created OR i.created=:created AND i.id<:ident)
         ORDER BY i.created DESC,i.id DESC LIMIT :limit""",
         dict(me=me or '', teacher=bool(teacher), kind=kind, created=created, ident=ident, only=only, owner=owner, limit=PAGE + 1)).fetchall()

@@ -6,7 +6,7 @@ import time
 import studio_request_context as context
 from studio_diary_community import latest_shared, recent_shared
 from studio_friend_directory import member_names, person, profile
-from studio_friend_rules import permitted, relation
+from studio_friend_rules import FOLLOW_JOINS, permitted, relation
 from studio_garden_care import appearance, art_seed, care, garden_order, greenhouse
 from studio_garden_comments import comment_count
 from studio_garden_messages import next_water_message
@@ -43,13 +43,13 @@ def waterer_list(c, me):
 def taggable(c, me, garden):
     """Members who can be called into this garden's comments: visible to me, its owner, or already talking there."""
     names, here = member_names(c), {garden, *(r[0] for r in c.execute('SELECT author FROM garden_comments WHERE garden=?', (garden,)))}
-    pairs = {(r['b'] if r['a'] == me else r['a']): r for r in c.execute('SELECT * FROM friend_pairs WHERE a=? OR b=?', (me, me))}
-    for row in c.execute("""SELECT p.* FROM friend_profiles p JOIN students s ON s.id=p.owner
-        WHERE p.owner<>? AND s.verified=1 AND substr(s.id,1,11)<>'trialguest_'
-          AND s.email NOT LIKE '%@invite.blissful.invalid' AND s.enrollment_status<>'withdrawn'""", (me,)):
-        state = relation(pairs.get(row['owner']), me)
+    for row in c.execute("""SELECT p.*,f.state,f.sender,w.state AS follow
+        FROM friend_profiles p JOIN students s ON s.id=p.owner """ + FOLLOW_JOINS + """
+        WHERE p.owner<>:me AND s.verified=1 AND substr(s.id,1,11)<>'trialguest_'
+          AND s.email NOT LIKE '%@invite.blissful.invalid' AND s.enrollment_status<>'withdrawn'""", dict(me=me)):
+        state = relation(row, me, row['follow'])
         if state not in ('blocked', 'unavailable') and (row['owner'] in here or permitted(row['audience'], me, row['owner'], state)):
-            yield row, names.get(row['owner'], 'Member'), (state != 'friends', row['owner'] not in here)
+            yield row, names.get(row['owner'], 'Member'), (state != 'following', row['owner'] not in here)
 
 
 def together(c, me, other):
@@ -80,7 +80,7 @@ def feed(c, me, data, today):
     """Gardens whose owners opened them to this viewer, shuffled once per opening of the feed.
 
     The audience each member chose is the only way in: 전체 공개 for anyone, 회원 전체 for
-    signed-in members, 이웃만 for accepted neighbors. A block hides both sides.
+    signed-in members, 팔로워만 for accepted followers. A block hides both sides.
     The caller's own garden comes first, under the same rule: 나만 보기 stays out.
     """
     seed, after = data.get('seed'), data.get('after', '')
@@ -88,14 +88,13 @@ def feed(c, me, data, today):
             or not re.fullmatch(r'(?:[01][a-f0-9]{16})?', after):
         return context.error('요청을 확인해 주세요.')
     ranked = []
-    for row in c.execute("""SELECT p.*,f.state,f.sender,
+    for row in c.execute("""SELECT p.*,f.state,f.sender,w.state AS follow,
           EXISTS(SELECT 1 FROM learning_garden g WHERE g.owner=p.owner) AS planted
-        FROM friend_profiles p JOIN students s ON s.id=p.owner
-        LEFT JOIN friend_pairs f ON f.a=MIN(p.owner,?1) AND f.b=MAX(p.owner,?1)
+        FROM friend_profiles p JOIN students s ON s.id=p.owner """ + FOLLOW_JOINS + """
         WHERE p.audience<>'private' AND s.verified=1
           AND substr(s.id,1,11)<>'trialguest_' AND s.email NOT LIKE '%@invite.blissful.invalid'
-          AND s.enrollment_status<>'withdrawn'""", (me or '',)):
-        state = relation(row if row['state'] else None, me)
+          AND s.enrollment_status<>'withdrawn'""", dict(me=me or '')):
+        state = relation(row, me, row['follow'])
         if permitted(row['audience'], me, row['owner'], state):
             # Gardens that are still bare come after the growing ones.
             order = hashlib.sha256(f"{seed}:{row['code']}".encode()).hexdigest()[:16]

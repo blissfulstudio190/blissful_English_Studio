@@ -17,7 +17,7 @@ LIFETIME = 86400
 DAILY_LIMIT = 10
 _ACTIVE = "(s.expires>:now)"
 _SEEN = """(s.owner=:me OR s.owner=:studio OR s.audience='members' AND :teacher
-    OR :me<>'' AND NOT :teacher AND COALESCE(f.state,'')<>'blocked' AND (s.audience='members' OR f.state='friends'))"""
+    OR :me<>'' AND NOT :teacher AND COALESCE(f.state,'')<>'blocked' AND (s.audience='members' OR w.state='following'))"""
 
 
 def schema(c):
@@ -50,6 +50,7 @@ def clear_expired(c):
 
 def visible(c, me, teacher, only=''):
     return c.execute(f"""SELECT s.* FROM stories s LEFT JOIN friend_pairs f ON f.a=MIN(s.owner,:me) AND f.b=MAX(s.owner,:me)
+        LEFT JOIN member_follows w ON w.follower=:me AND w.followed=s.owner
         WHERE {_ACTIVE} AND {_SEEN} AND (:only='' OR s.id=:only) ORDER BY s.created""",
         dict(now=time.time(), me=STUDIO if teacher else me or '', studio=STUDIO, teacher=bool(teacher), only=only)).fetchall()
 

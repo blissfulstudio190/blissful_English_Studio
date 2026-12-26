@@ -11,7 +11,7 @@ class StoriesAndQuestions(Fixture):
     def setUp(self):
         super().setUp()
         with self.studio.db() as c:
-            for table in ('friend_messages', 'friend_pairs', 'garden_comments', 'garden_water', 'stories', 'daily_answers', 'daily_questions',
+            for table in ('friend_messages', 'friend_pairs', 'member_follows', 'garden_comments', 'garden_water', 'stories', 'daily_answers', 'daily_questions',
                           'daily_question_goal', 'community_reports', 'shared_notes', 'site_notification_dismissals'):
                 c.execute('DELETE FROM ' + table)
             c.execute("DELETE FROM studio_items WHERE owner IN ('student_a','student_b') AND kind IN ('vocab','scrap','mistake')")
@@ -26,9 +26,8 @@ class StoriesAndQuestions(Fixture):
         self.assertEqual(response.status_code, status, response.data)
         return response.json
 
-    def neighbors(self):
+    def follow(self):
         self.call(self.a, 'friends', 'request', code=self.two)
-        self.call(self.b, 'friends', 'accept', code=self.one)
 
     def stories(self, client):
         return [s for g in self.call(client, 'stories', 'list')['groups'] for s in g['stories'] if s['kind'] != 'question']
@@ -110,7 +109,7 @@ class StoriesAndQuestions(Fixture):
         self.call(self.b, 'stories', 'post', kind='word', item=word)
         self.call(self.b, 'stories', 'post', kind='garden', audience='members')
         self.assertEqual([s['kind'] for s in self.stories(self.a)], ['garden'])
-        self.neighbors()
+        self.follow()
         shown = self.stories(self.a)
         self.assertEqual([s['kind'] for s in shown], ['word', 'garden'])
         self.assertEqual(shown[0]['payload'], dict(expression='bloom', meaning='꽃이 피다'))

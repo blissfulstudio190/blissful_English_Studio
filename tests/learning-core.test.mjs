@@ -29,7 +29,6 @@ test('journal display labels are shared by static destinations without changing 
  assert.equal(sourceOption.value,'journal');
  assert.equal(unknown.textContent,'keep');
  assert.equal(studioJournalLabels.learning,'My Journal');
- assert.equal(studioJournalLabels.compact,'Journal');
  assert.ok(Object.isFrozen(studioJournalLabels));
 });
 

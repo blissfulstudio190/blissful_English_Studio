@@ -113,7 +113,7 @@ test('garden privacy, requests, chat, water and blocking use frame-owned data',(
  assert.throws(()=>friends('visit',p));
  friends('unblock',p);
  friends('request',p);
- assert.equal(friends('search',{query:'June'}).people[0].state,'sent');
+ assert.equal(friends('search',{query:'June'}).people[0].state,'following');
 });
 
 test('sample songs generate local WAV data instead of remote players',async()=>{

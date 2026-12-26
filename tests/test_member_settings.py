@@ -63,7 +63,7 @@ class MemberSettings(unittest.TestCase):
             page.set_default_timeout(45000)
             page.goto('https://studio.test/?page=profile&tab=learning',wait_until='domcontentloaded')
             tabs = page.locator('#profile [data-profile-submenu=settings]')
-            expect(tabs.locator('button:visible')).to_have_text(['개인정보','읽기 음성','학습 팝업','알림'])
+            expect(tabs.locator('button:visible')).to_have_text(['읽기 음성','학습 팝업','알림'])
             expect(page.locator('#profileStudyNoticeSettings')).to_be_visible()
             expect(page.locator('#profileSpeechSettings')).to_be_hidden()
             expect(page.locator('#profileSpeechSettings input[type=checkbox]')).to_have_count(0)
@@ -74,14 +74,17 @@ class MemberSettings(unittest.TestCase):
             expect(page.locator('dialog.azure-reading-consent')).to_be_visible()
             page.get_by_role('button',name='취소',exact=True).click()
             expect(check).not_to_be_checked()
-            tabs.get_by_text('개인정보').click()
+            page.locator('#profileMainMenu').get_by_text('프로필').click()
+            # Personal details stand alone, keep a direct address and hide the Settings choices.
+            self.assertTrue(page.url.endswith('&tab=personal'))
+            expect(tabs).to_be_hidden()
             name = page.locator('#profileForm input[name=name]')
             name.fill('Pending name')
             # The Greenhouse audience is edited on the Greenhouse, never a second time here.
             expect(page.locator('#profileGarden')).to_have_count(0)
             page.evaluate("()=>window.studioFriends.mount({audience:'friends'})")
             audience = page.locator('#learningGarden .garden-heading select')
-            expect(audience.locator('option')).to_have_text(['나만 보기','이웃만','회원 전체','전체 공개 (비회원 포함)'])
+            expect(audience.locator('option')).to_have_text(['나만 보기','팔로워만','회원 전체','전체 공개 (비회원 포함)'])
             for scope in ['private','members','public','friends','private']:
                 audience.select_option(scope,force=True)
                 expect(audience).to_be_enabled()
@@ -93,6 +96,8 @@ class MemberSettings(unittest.TestCase):
             expect(audience).to_have_value('private')
             garden['fail'] = False
             expect(name).to_have_value('Pending name')
+            page.locator('#profileMainMenu').get_by_text('설정').click()
+            expect(page.locator('#profileSpeechSettings')).to_be_visible()
             tabs.get_by_text('알림').click()
             self.assertTrue(page.url.endswith('&tab=notifications'))
             expect(page.locator('#notificationCard')).to_be_visible()
@@ -102,7 +107,7 @@ class MemberSettings(unittest.TestCase):
                 page.set_viewport_size(dict(width=width,height=height))
                 page.evaluate("()=>{document.documentElement.style.zoom=innerWidth===640?'2':''}")
                 with self.subTest(width=width):
-                    for pane in ['personal','voice','learning','notifications']:
+                    for pane in ['voice','learning','notifications']:
                         metrics = page.evaluate("""key=>{
                             selectProfilePane(key);
                             const nav=document.querySelector('[data-profile-submenu=settings]');
@@ -121,7 +126,7 @@ class MemberSettings(unittest.TestCase):
                             }
                         }""",pane)
                         self.assertEqual(metrics,dict(active=pane,pressed=[pane],fits=True),(width,pane,metrics))
-                        if os.environ.get('STUDIO_MEMBER_PREVIEW') and width in (390,1366) and pane in ('personal','learning'):
+                        if os.environ.get('STUDIO_MEMBER_PREVIEW') and width in (390,1366) and pane in ('voice','learning'):
                             page.mouse.move(0,0)
                             page.screenshot(path=str(Path(os.environ['STUDIO_MEMBER_PREVIEW']) /
                                                      f'Member_settings_{pane}_{width}.png'))
@@ -129,7 +134,16 @@ class MemberSettings(unittest.TestCase):
             expect(name).to_have_value('Pending name')
             page.evaluate("view('profile',false,{settingsTab:'notifications'})")
             expect(page.locator('#profileNotifications')).to_be_visible()
-            # Neighbors tabs match the My Profile destination buttons at rest, hover and selected.
+            # An account without any Settings choice gets no empty 설정 button, and old links reach 프로필.
+            choices = "[...document.querySelectorAll('[data-profile-submenu=settings] button')]"
+            page.evaluate("()=>{for(const b of "+choices+")b.hidden=true;selectProfilePane('voice')}")
+            expect(page.locator('#profileMainMenu [data-profile-pane=settings]')).to_be_hidden()
+            expect(page.locator('#profile')).to_have_attribute('data-active-pane','personal')
+            page.evaluate("()=>{"+choices+"[1].hidden=false;selectProfilePane('settings')}")
+            expect(page.locator('#profileMainMenu [data-profile-pane=settings]')).to_be_visible()
+            expect(page.locator('#profile')).to_have_attribute('data-active-pane','learning')
+            page.evaluate("view('profile',false,{settingsTab:'notifications'})")
+            # 팔로우 tabs match the My Profile destination buttons at rest, hover and selected.
             page.evaluate("()=>{document.documentElement.style.zoom=''}")
             look = '''e=>{const s=getComputedStyle(e);return Object.fromEntries(
                 ['backgroundColor','color','borderTopColor','borderBottomColor','borderBottomWidth',
@@ -146,7 +160,7 @@ class MemberSettings(unittest.TestCase):
                 page.evaluate("view('profile');selectProfilePane('history')")
                 menu = page.locator('#profileMainMenu')
                 expected = states(menu.locator('[data-profile-pane=history]'),menu.locator('[data-profile-pane=certificates]'))
-                page.evaluate("view('neighborsPage')")
+                page.evaluate("studioFriends.openTab('followers')")
                 tabs = page.locator('.neighbor-tabs>button')
                 actual = states(tabs.nth(0),tabs.nth(1))
                 self.assertEqual(actual,expected,width)

@@ -53,7 +53,7 @@ window.studioStories=(()=>{
   panel.hidden=false;paint();
   const picks=make('div','story-kinds'),body=make('div','story-body'),said=make('p','tiny'),foot=make('div','story-foot'),scope=make('select');
   said.setAttribute('role','status');picks.setAttribute('role','group');picks.setAttribute('aria-label','스토리 종류');
-  scope.setAttribute('aria-label','누가 볼까요');for(const [value,title] of [['friends','이웃만'],['members','회원 전체']])scope.add(new Option(title,value));
+  scope.setAttribute('aria-label','누가 볼까요');for(const [value,title] of [['friends','팔로워만'],['members','회원 전체']])scope.add(new Option(title,value));
   try{scope.value=localStorage.getItem('studio-story-scope')||'friends'}catch{}
   if(!scope.value)scope.value='friends';
   let chosen=null;
@@ -175,7 +175,7 @@ window.studioStories=(()=>{
   if(s.kind==='question')foot.append(button('답하러 가기','primary',()=>{viewer.close();window.studioDailyQuestion?.reveal()}));
   else if(s.mine){
    const people=make('div','story-people');people.append(...(s.reactions||[]).map(r=>{const chip=r.code?button(r.emoji+' '+r.name,'',()=>{viewer.close();void studioFriends.openChat(r.code)}):make('span','',r.emoji+' '+r.name);return chip}));
-   if(!people.childElementCount)people.append(make('small','',s.audience==='friends'?'이웃에게 보이는 중이에요.':'회원에게 보이는 중이에요.'));
+   if(!people.childElementCount)people.append(make('small','',s.audience==='friends'?'팔로워에게 보이는 중이에요.':'회원에게 보이는 중이에요.'));
    foot.append(people,button('삭제','',()=>{if(confirm('스토리를 삭제할까요?'))void act('delete')}))
   }else{
    const row=make('div','story-reactions');row.setAttribute('role','group');row.setAttribute('aria-label','반응');

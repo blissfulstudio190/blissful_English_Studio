@@ -1,9 +1,9 @@
-"""Members as others see them: shared names, neighbors, conversations and name search."""
+"""Members as others see them: shared names, follows, conversations and name search."""
 import secrets
 
 import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, diary_display_names
-from studio_friend_rules import person_view, relation
+from studio_friend_rules import FOLLOW_JOINS, follow_state, person_view, relation, standing
 from studio_http import private_json
 from studio_nicknames import name_key
 
@@ -27,16 +27,19 @@ def member_names(c):
 def directory(c, me):
     mine = profile(c, me)
     people, names = [], member_names(c)
-    for row in c.execute("""SELECT f.*,p.code,p.owner,p.audience,p.discoverable,
-          (SELECT COUNT(*) FROM friend_messages m WHERE m.thread=f.thread AND m.sender<>?1 AND m.seen=0) AS unread,
+    for row in c.execute("""WITH others(id) AS (SELECT CASE WHEN a=:me THEN b ELSE a END FROM friend_pairs WHERE a=:me OR b=:me
+            UNION SELECT followed FROM member_follows WHERE follower=:me
+            UNION SELECT follower FROM member_follows WHERE followed=:me)
+        SELECT f.state,f.sender,w.state AS follow,r.state AS follower,p.code,p.owner,p.audience,p.discoverable,
+          (SELECT COUNT(*) FROM friend_messages m WHERE m.thread=f.thread AND m.sender<>:me AND m.seen=0) AS unread,
           last.body AS last_text,last.sender AS last_sender,last.created AS last_created
-        FROM friend_pairs f JOIN friend_profiles p ON p.owner=CASE WHEN f.a=?1 THEN f.b ELSE f.a END
+        FROM others o JOIN friend_profiles p ON p.owner=o.id """ + FOLLOW_JOINS + """
         LEFT JOIN friend_messages last ON last.id=(SELECT MAX(m.id) FROM friend_messages m WHERE m.thread=f.thread)
-        WHERE f.a=?1 OR f.b=?1 ORDER BY MAX(f.changed,COALESCE(last.created,0)) DESC""", (me,)):
-        state = relation(row, me)
-        if state == 'unavailable' or state == 'none' and not row['last_text']:
+        ORDER BY MAX(COALESCE(w.created,0),COALESCE(r.created,0),COALESCE(f.changed,0),COALESCE(last.created,0)) DESC""", dict(me=me)):
+        state, follower = relation(row, me, row['follow']), row['follower'] or 'none'
+        if state == 'unavailable' or state == follower == 'none' and not row['last_text']:
             continue
-        view = dict(**person_view(row, me, state, names), unread=row['unread'] if state != 'blocked' else 0)
+        view = dict(**person_view(row, me, state, names, follower), unread=row['unread'] if state != 'blocked' else 0)
         if row['last_text'] and state != 'blocked':
             view['message'] = True
             view['last'] = dict(text=row['last_text'][:80], mine=row['last_sender'] == me, created=row['last_created'])
@@ -47,12 +50,10 @@ def directory(c, me):
 
 def person(c, me, target):
     other = target['owner']
-    pair = c.execute('SELECT * FROM friend_pairs WHERE a=? AND b=?',
-                     tuple(sorted((me, other)))).fetchone()
-    state = relation(pair, me)
+    _, state = standing(c, me, other)
     if me == other or state in ('blocked', 'unavailable'):
         return None
-    return person_view(target, me, state, member_names(c))
+    return person_view(target, me, state, member_names(c), follow_state(c, other, me))
 
 
 def search(c, me, query):

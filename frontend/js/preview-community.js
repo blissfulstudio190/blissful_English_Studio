@@ -167,9 +167,9 @@ function studioSampleCommunity(state){
  const own='0101010101010101';
  let discoverable=false;
  const people=[
-  {name:'Mina',code:'0202020202020202',state:'friends',unread:1},
-  {name:'June',code:'0303030303030303',state:'received'},
-  {name:'Alex',code:'0404040404040404',state:'none'}
+  {name:'Mina',code:'0202020202020202',state:'following',follower:'following',unread:1},
+  {name:'June',code:'0303030303030303',state:'none',follower:'requested'},
+  {name:'Alex',code:'0404040404040404',state:'none',follower:'none'}
  ];
  const talks=new Map();
  const remarks=code=>talks.get(code)||[];
@@ -178,13 +178,13 @@ function studioSampleCommunity(state){
   comments:remarks(code).length,can_water:true,watered:!!item.watered,drops:item.drops||0,
   growing_place:0,pots:[{place:1,slot:12,glaze:1},{place:2,slot:7,glaze:3}]});
  threads.set(people[0].code,[{id:sequence++,text:'How was your day?',mine:false,created:ts-600}]);
- const person=p=>({code:p.code,name:p.name,state:p.state,visit:p.state!=='blocked',message:p.state!=='blocked',unread:p.unread||0,
+ const person=p=>({code:p.code,name:p.name,state:p.state,follower:p.follower,visit:p.state!=='blocked',message:p.state!=='blocked',unread:p.unread||0,
   ...(threads.get(p.code)?.length?{last:{text:threads.get(p.code).at(-1).text,mine:threads.get(p.code).at(-1).mine,created:threads.get(p.code).at(-1).created}}:{})});
  function friends(d){
   const {code,action}=d;
   switch(action){
-   case 'list':return {...mine,code:own,discoverable,people:people.filter(p=>p.state!=='none'||threads.get(p.code)?.length).map(person)};
-   case 'count':return {count:people.reduce((n,p)=>n+(p.state==='received')+(p.unread||0),0)};
+   case 'list':return {...mine,code:own,discoverable,people:people.filter(p=>p.state!=='none'||p.follower!=='none'||threads.get(p.code)?.length).map(person)};
+   case 'count':return {count:people.reduce((n,p)=>n+(p.follower==='requested')+(p.unread||0),0)};
    case 'feed':return {more:false,after:'',items:people.filter(p=>p.state!=='blocked').map(p=>({code:p.code,state:p.state,...garden(p,p.code)}))};
    case 'search':{
     const query=d.query.trim().toLowerCase();
@@ -227,11 +227,12 @@ function studioSampleCommunity(state){
    const rows=items.filter(item=>!d.before||item.id<d.before);
    return {items:rows.slice(-50),more:rows.length>50};
   }
-  const transitions={none:{request:'sent'},sent:{cancel:'none'},received:{decline:'none',accept:'friends'},
-   friends:{remove:'none'},blocked:{unblock:'none'}};
-  const next=action==='block'?'blocked':transitions[p.state]?.[action];
-  if(typeof next!=='string')return unavailable();
-  p.state=next;return {ok:true};
+  if(action==='block'){p.state='blocked';p.follower='none';return {ok:true,state:p.state}}
+  const theirs={requested:{accept:'following',decline:'none'},following:{remove:'none'}}[p.follower]?.[action];
+  if(theirs){p.follower=theirs;return {ok:true,state:p.state}}
+  const next={none:{request:'following'},requested:{cancel:'none'},following:{unfollow:'none'},blocked:{unblock:'none'}}[p.state]?.[action];
+  if(!next)return unavailable();
+  p.state=next;return {ok:true,state:next};
  }
  const tracks=['Quiet Garden','A Letter of Joy','On the Bus','Sunday Morning'].map((title,n)=>
   ({track:'apple:'+(91001+n),title,artist:'Blissful Studio · 샘플'}));
