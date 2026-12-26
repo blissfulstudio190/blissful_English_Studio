@@ -461,7 +461,7 @@ window.studioFriends=(()=>{
    dots.setAttribute('role','button');
    const decorate=button('배경','garden-decorate',()=>{closeMenu();gardenDecorate.toggle()});
    decorate.setAttribute('aria-controls','gardenDecorate');decorate.setAttribute('aria-expanded',String(gardenDecorate.shown()));
-   const settings=button('Greenhouse 설정','',()=>{closeMenu();void openSettings()});settings.setAttribute('aria-haspopup','dialog');
+   const settings=button('설정','',()=>{closeMenu();void openSettings()});settings.setAttribute('aria-label','Greenhouse 설정');settings.setAttribute('aria-haspopup','dialog');
    items.append(decorate,settings);gardenMenu.append(dots,items);
    const closeMenu=bindStudioDropdown(gardenMenu,items);
    host.querySelector('.garden-heading')?.append(gardenMenu);
