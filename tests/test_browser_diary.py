@@ -3960,6 +3960,8 @@ class BrowserDiary(unittest.TestCase):
                         editor.click()
                         page.keyboard.type('Body')
                         page.keyboard.press('Enter')
+                        if width<660:  # Phones open the full set of tools with Aa, keeping the caret.
+                            f.locator('.note-more-tools').click()
                         # Several choices made before typing must all survive, even after tapping the editor again.
                         size.select_option('32')
                         f.get_by_role('button',name='Bold · 굵게').click()
@@ -8588,9 +8590,8 @@ class BrowserDiary(unittest.TestCase):
             dots=page.locator('#learningGarden').get_by_role('button',name='Greenhouse 메뉴',exact=True)
             expect(dots).to_have_text('')
             shape=dots.evaluate('''e=>{const r=e.getBoundingClientRect(),c=e.querySelector('.studio-more-icon').getBoundingClientRect();
-                const a=getComputedStyle(e,'::after'),n=k=>parseFloat(a[k]);
-                return {w:r.width-n('left')-n('right'),h:r.height-n('top')-n('bottom'),icon:c.width,dx:c.x+c.width/2-r.x-r.width/2,dy:c.y+c.height/2-r.y-r.height/2}}''')
-            self.assertGreaterEqual(min(shape['w'],shape['h']),43.5,shape)  # drawn slim, touched at 44px
+                return {w:r.width,h:r.height,icon:c.width,dx:c.x+c.width/2-r.x-r.width/2,dy:c.y+c.height/2-r.y-r.height/2}}''')
+            self.assertGreaterEqual(min(shape['w'],shape['h']),43.5,shape)  # drawn as large as it is touched
             self.assertGreaterEqual(shape['icon'],14,shape)
             self.assertLess(max(abs(shape['dx']),abs(shape['dy'])),1,shape)
             # The stage and its meter are above the plant; steps still to fill are plain grey.
@@ -8763,6 +8764,16 @@ class BrowserDiary(unittest.TestCase):
             expect(box.locator('h3')).to_have_css('font-family',re.compile('^Georgia, "Studio Georgia Latin", "Gowun Dodum"'))
             marked('Finished!','sky')
             fits('nothing-due');beside('nothing-due')
+            # A short left column sets the height: no blank space is left under the My Progress figures.
+            for width,height in ((700,900),(982,1800),(1366,900)):
+                page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(100)
+                spare=page.evaluate("""()=>document.querySelector('.learning-study-grid').getBoundingClientRect().bottom-document.querySelector('#myProgressMore').getBoundingClientRect().bottom""")
+                self.assertLessEqual(spare,20,width)
+                # The menu, the drop and 둘러보기 are drawn at full finger size.
+                for part in ('.garden-settings','.garden-water-icon','.garden-explore'):
+                    spot=page.locator('#learningGarden '+part).first.bounding_box()
+                    self.assertGreaterEqual(min(spot['width'],spot['height']),43.5,part)
+                if preview:page.screenshot(path=f'{preview}/short-{width}.png')
             # The same empty schedule without a review today is a day to rest, not a finished one.
             with studio.db() as c:
                 reviewed=[tuple(r) for r in c.execute('SELECT last_review,item_id FROM vocab_review_schedule')]
@@ -9583,12 +9594,17 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(columns,1 if width<=560 else 2)
                 own=me.locator('.garden-feed-own>span')
                 self.assertAlmostEqual(centre(own)[1],centre(scope)[1],delta=3)
-                post=me.locator('.garden-post').first;edges=post.bounding_box()
+                post=me.locator('.garden-post').nth(1);edges=post.bounding_box()
                 self.assertLess(post.get_by_role('button',name='물주기',exact=True).bounding_box()['x']-edges['x'],10)
-                manage=me.locator('.garden-post').first.locator('[data-studio-more]')
+                manage=me.locator('.garden-post').nth(1).locator('[data-studio-more]')
                 self.assertAlmostEqual(centre(manage)[0],centre(manage.locator('svg'))[0],delta=1)
                 if preview:me.wait_for_timeout(500);me.screenshot(path=f'{preview}/member-{width}.png')
-            everything(me,16)
+            everything(me,17)
+            # The member's own garden leads the feed, without the actions meant for other people.
+            first=me.locator('.garden-post').first
+            expect(first).to_contain_text('내 Greenhouse');expect(first.locator('strong')).to_contain_text('Mina')
+            expect(first.locator('.garden-post-neighbor,.garden-post-send,[data-studio-more]')).to_have_count(0)
+            expect(first.get_by_role('button',name='물주기',exact=True)).to_be_enabled()
             if preview:me.screenshot(path=preview+'/feed-full.png',full_page=True)
             self.assertIn('sky-sunset-5',me.get_by_role('article',name='Rose의').locator('.garden-scene').evaluate('e=>getComputedStyle(e).backgroundImage'))
             expect(me.locator('.garden-feed')).to_contain_text('Quinn')

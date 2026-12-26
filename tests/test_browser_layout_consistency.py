@@ -228,6 +228,30 @@ class LayoutConsistency(unittest.TestCase):
             self.assertGreater(caption.locator('p').bounding_box()['width'], caption.bounding_box()['width'] * .6)
             page.close()
 
+    def test_buying_and_booking_controls_are_easy_to_read_and_tap(self):
+        browser = self.browse()
+        size = 'e=>[parseFloat(getComputedStyle(e).fontSize),Math.round(e.getBoundingClientRect().height)]'
+        for width, height in ((1366, 850), (390, 844), (320, 700), (844, 390)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=passes')
+                buy = page.locator('#buyBundle')
+                expect(buy).to_be_visible()
+                self.assertEqual(buy.evaluate(size), [18, 52])
+                lines = """e=>{const r=document.createRange();r.selectNodeContents(e);
+                    return new Set([...r.getClientRects()].filter(q=>q.width>1&&q.height>12).map(q=>Math.round((q.top+q.bottom)/20))).size}"""
+                self.assertEqual(buy.evaluate(lines), 1)
+                page.evaluate("view('student')")
+                form = page.locator('#bookingForm')
+                expect(form).to_be_visible()
+                for choice in form.locator('select:visible').all():
+                    font, tall = choice.evaluate(size)
+                    self.assertEqual(font, 16)
+                    self.assertGreaterEqual(tall, 44)
+                for label in form.locator(':scope>label:visible').all():
+                    self.assertEqual(label.evaluate(size)[0], 16)
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                page.close()
+
     def test_a_saved_title_is_never_taken_for_an_action(self):
         browser = self.browse()
         for width, height in ((1366, 850), (390, 844), (320, 700)):

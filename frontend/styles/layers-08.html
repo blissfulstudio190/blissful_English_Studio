@@ -199,7 +199,7 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passPurchaseCard .pass-purchase-action .summary{grid-column:1;grid-row:1;margin:0;padding:0;border:0;gap:6px;align-items:center;min-width:0}
 #passPurchaseCard .pass-purchase-action .total{font-size:clamp(17px,2vw,22px);white-space:nowrap}
 #passPurchaseCard #bundleValidity{grid-column:1;grid-row:2;margin:0;font-size:13px;line-height:1.5}
-#passPurchaseCard #buyBundle{grid-column:2;grid-row:1/span 2;width:100%;min-height:var(--studio-ui-control);margin:0;padding:8px;line-height:1.3;white-space:normal}
+#passPurchaseCard #buyBundle{grid-column:2;grid-row:1/span 2;width:100%;min-height:52px;margin:0;padding:8px;font-size:18px;line-height:1.3;white-space:normal}
 #passPurchaseCard #passError:empty{display:none}
 #passPurchaseCard #paymentUnavailable:not(.hidden),#passPurchaseCard #passError:not(:empty){margin:6px 0 0}
 #passPurchaseCard :is(#resumeBankOrder,#buyBankTestPass):not([hidden]){max-width:100%;min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);margin:var(--studio-control-gap) 0 0;white-space:normal}
@@ -207,7 +207,6 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 @media(max-width:780px){
  #passPurchaseCard .bundle-option{padding:8px}
  #passPurchaseCard .pass-purchase-action .total{font-size:16px}
- #passPurchaseCard #buyBundle{font-size:13px}
  #passPurchaseCard .pass-cancellation-rows>div{grid-template-columns:minmax(0,1fr);gap:1px}
 }
 @media(max-width:360px){
@@ -610,8 +609,8 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 #student .booking-summary .summary{padding:3px 0}
 #student .booking-summary .rule{margin:3px 0}
 #student #bookingForm{margin-top:3px}
-#student #bookingForm>label{margin:3px 0;gap:3px;font-size:12px}
-#student #bookingForm select,#student #bookingForm input:not([type=checkbox]){min-height:32px;padding:4px 8px;font-size:12px}
+#student #bookingForm>label{margin:6px 0;gap:4px;font-size:var(--studio-ui-control-font)}
+#student #bookingForm select,#student #bookingForm input:not([type=checkbox]){min-height:var(--studio-ui-control);padding:6px 8px;font-size:var(--studio-ui-control-font)}
 #student .weekly-booking{margin-top:4px;padding:5px 8px}
 #student #bookingBalance:empty,#student #error:empty,#student #weeklyIssues:empty,#student #weeklyLimitHint:empty{display:none}
 #student .booking-summary .pass-link-row:has(#bookingBalance:empty){display:none}
@@ -984,13 +983,25 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
    and one line for anything that fits on one line. */
 @media screen{
 
- #inlineNoteForm .note-main-writing>.note-draft-panel{float:right;margin:0;padding:0;min-height:0}
- #inlineNoteForm .note-main-writing>.rich-toolbar{clear:both}
+ #inlineNoteForm .note-main-heading{font-family:var(--studio-display-font)!important;font-size:15px;font-weight:400;line-height:24px}
  #inlineNoteForm .note-writing-section>:is(label,textarea){margin:0}
  #inlineNoteForm .note-writing-section :is(textarea,input[name=teaching_materials]){margin:0}
- #inlineNoteForm :is(.homework-note-options,.previous-lesson-context){margin:8px 0 0}
+ #inlineNoteForm .homework-note-options{margin:8px 0 0}
+ /* The previous lesson opens from the homework heading, not from a box of its own. */
+ #inlineNoteForm [data-note-details=previous]{position:relative}
+ #inlineNoteForm .previous-lesson-context{margin:0;padding:0;border:0;background:none}
+ #inlineNoteForm .previous-lesson-context>summary{position:absolute;inset-block-start:0;inset-inline-end:44px;box-sizing:border-box;min-height:44px;padding:10px 8px;font-size:15px;line-height:24px;font-weight:400;color:var(--studio-ui-muted,#60636d);white-space:nowrap}
+ #inlineNoteForm .previous-lesson-context>.lesson-context-copy{padding-top:8px}
+ #inlineNoteForm .note-writing-section>summary>.note-heading-ko{margin:0;color:inherit;font-weight:inherit}
+ #inlineNoteForm .note-direct-attachment{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:8px 0 0}
+ #inlineNoteForm .note-direct-attachment>input{flex:1 1 220px;width:auto;min-width:0;margin:0}
+ #inlineNoteForm #inlineNoteAttachment{margin:4px 0 0}
+ #inlineNoteForm #inlineNoteAttachment:empty{display:none}
+ .note-writing-toolbar .note-more-tools.note-more-tools{display:none!important}
  /* Last homework leads the page at the height of its own text. */
- #inlineNoteForm textarea[name=hw_previous]{min-height:var(--studio-ui-control)!important;height:auto;field-sizing:content;max-height:30dvh}
+ #inlineNoteForm textarea[name=hw_previous]{display:block;min-height:var(--studio-ui-control)!important;height:auto;field-sizing:content;max-height:30dvh}
+ /* Today's homework stays in the first view and grows with its text. */
+ #inlineNoteForm textarea[name=hw_today]{display:block;min-height:72px!important;height:auto;field-sizing:content;max-height:40dvh}
  #inlineNoteForm .note-library-picker{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
  #inlineNoteForm .note-library-picker>button{margin:0}
  #inlineNoteForm .note-material-upload{margin:0}
@@ -1052,11 +1063,23 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
  #adminAllNotesPage.note-writing-active:not(.note-editor-focus) #noteWritingDate{grid-area:2/2}
  #adminAllNotesPage.note-writing-active:not(.note-editor-focus) [data-inline-focus]{grid-column:3}
  #adminAllNotesPage.note-writing-active:not(.note-editor-focus) .note-more-menu{grid-column:4}
- /* Every tool stays visible instead of running off the edge. */
- :is(#noteForm,#inlineNoteForm) .note-writing-toolbar.rich-tools.rich-tools.rich-tools.rich-tools{gap:0!important;padding-inline:6px!important}
+ #inlineNoteForm :is(.note-heading-ko,.note-heading-long){display:none}
+ #inlineNoteForm textarea[name=hw_today]{min-height:var(--studio-ui-control)!important}
+ /* One row of everyday tools; Aa opens the rest without running off the edge. */
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar.rich-tools.rich-tools.rich-tools.rich-tools{gap:0!important;padding:2px 6px!important}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar .rich-tools-row{gap:0;overflow:visible}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar .rich-tools-primary{flex:1 0 100%}
  :is(#noteForm,#inlineNoteForm) .note-writing-toolbar .rich-tools-format{display:contents}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar .note-more-tools.note-more-tools{display:inline-flex!important;margin-inline-start:auto!important}
+ .note-writing-toolbar .note-more-tools[aria-expanded=true]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar:not([data-all-tools]) .rich-tools-primary{display:contents}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar.rich-tools.rich-tools:not([data-all-tools]) .rich-tools-row>:not([data-study-icon=undo],[data-rich-mark=bold],.rich-color-tool:has([data-rich-color=hiliteColor]),[data-study-icon=list],.note-more-tools){display:none!important}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar:not([data-all-tools]) [data-study-icon=undo]{margin-inline-start:0!important}
+}
+@media screen and (max-width:374px){
+ /* No room beside the heading: the previous lesson takes the row under the homework. */
+ #inlineNoteForm .previous-lesson-context>summary{position:static;padding-inline:0}
+ #inlineNoteForm .note-heading-long{display:inline}
 }
 /* Student surfaces: labels line up with their fields, and short forms use one row. */
 @media screen{
