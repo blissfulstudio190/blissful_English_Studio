@@ -1,5 +1,5 @@
-let studentMaterialOpenRequested=false,studentMaterialListOwner='',studentMaterialEpoch=0,studentMaterialData=null,studentMaterialSelected='',studentMaterialSourcePage=null,studentMaterialLessonFilter='',studentMaterialURL='',studentMaterialDetailEpoch=0,studentMaterialPage=1,studentMaterialSearchTimer;
-function releaseMaterialPreview(){disposeInlineStudy($('#studentMaterialPreview'));$('#studentMaterialPreview').replaceChildren();if(studentMaterialURL){URL.revokeObjectURL(studentMaterialURL);studentMaterialURL=''}}
+let studentMaterialOpenRequested=false,studentMaterialListOwner='',studentMaterialEpoch=0,studentMaterialData=null,studentMaterialSelected='',studentMaterialSourcePage=null,studentMaterialLessonFilter='',studentMaterialURLs=[],studentMaterialDetailEpoch=0,studentMaterialPage=1,studentMaterialSearchTimer;
+function releaseMaterialPreview(){disposeInlineStudy($('#studentMaterialPreview'));$('#studentMaterialPreview').replaceChildren();for(const url of studentMaterialURLs)URL.revokeObjectURL(url);studentMaterialURLs=[]}
 function clearStudentMaterials(preserveList=false){
  studentMaterialEpoch++;studentMaterialDetailEpoch++;clearTimeout(studentMaterialSearchTimer);studentMaterialData=null;studentMaterialSourcePage=null;studentMaterialOpenRequested=false;releaseMaterialPreview();$('#studentMaterialsList').replaceChildren();
  if(!preserveList){studentMaterialPage=1;studentMaterialSelected='';studentMaterialLessonFilter='';$('#studentMaterialsSearch').value='';setLearningListCollapsed($('#studentMaterialsPage'),false)}
@@ -19,6 +19,9 @@ function learningContentState(kind,title,detail='',retry=null){
  return box;
 }
 function setLearningContentState(parent,kind,title,detail='',retry=null){parent.replaceChildren(learningContentState(kind,title,detail,retry))}
+function materialFileLabel(attachment){
+ return !attachment?.name?'':attachment.name.split('.').pop().toUpperCase()+(attachment.count>1?' · 파일 '+attachment.count+'개':'');
+}
 async function refreshStudentMaterials(jump=false){syncStudentMaterialListOwner();const epoch=++studentMaterialEpoch,identity=qaIdentity();studentMaterialDetailEpoch++;if(!identity.startsWith('student:')||currentStudioView!=='studentMaterialsPage')return;releaseMaterialPreview();setLearningContentState($('#studentMaterialPreview'),'loading','수업 자료를 불러오고 있어요.');try{const q=new URLSearchParams({page:String(studentMaterialPage),q:$('#studentMaterialsSearch').value});if(studentMaterialLessonFilter)q.set('lesson',studentMaterialLessonFilter);if(jump&&studentMaterialSelected)q.set('target',studentMaterialSelected);const data=await learningApi('materials?'+q);if(epoch!==studentMaterialEpoch||identity!==qaIdentity()||currentStudioView!=='studentMaterialsPage')return;studentMaterialPage=data.page;studentMaterialData=data;paintStudentMaterials()}catch(err){if(epoch===studentMaterialEpoch&&identity===qaIdentity()&&currentStudioView==='studentMaterialsPage'){setLearningContentState($('#studentMaterialsList'),'error','수업 자료를 불러오지 못했어요.',err.message,()=>refreshStudentMaterials(jump));$('#studentMaterialPreview').replaceChildren()}}}
 function paintStudentMaterials(){
  if(!studentMaterialData||!qaIdentity().startsWith('student:'))return;
@@ -36,14 +39,14 @@ function paintStudentMaterials(){
   b.classList.toggle('selected',r.id===studentMaterialSelected);
   b.setAttribute('aria-current',r.id===studentMaterialSelected?'true':'false');
   b.append(make('span','material-list-title',label));
-  if(showType&&r.attachment?.name)b.append(make('small','material-file-type',r.attachment.name.split('.').pop().toUpperCase()));
+  if(showType&&r.attachment?.name)b.append(make('small','material-file-type',materialFileLabel(r.attachment)));
   return b;
  }
  // A repeated label is not proof of duplicate data. Group identical visible
  // titles on the same lesson date, keeping each original record selectable.
  const groups=new Map();
  for(const r of rows){
-  const day=r.lesson_date||'일반 자료',type=r.attachment?.name?.split('.').pop().toUpperCase()||'';
+  const day=r.lesson_date||'일반 자료',type=materialFileLabel(r.attachment);
   const key=JSON.stringify([day,String(r.title||'').trim(),type]);
   if(!groups.has(key))groups.set(key,{day,type,items:[]});
   groups.get(key).items.push(r);
@@ -66,7 +69,7 @@ function paintStudentMaterials(){
  appendMaterialPager(list,studentMaterialPage,studentMaterialData.pages,page=>{studentMaterialPage=page;studentMaterialSelected='';refreshStudentMaterials()});
  void loadSelectedStudentMaterial();
 }
-async function loadSelectedStudentMaterial(){const epoch=++studentMaterialDetailEpoch,identity=qaIdentity(),id=studentMaterialSelected;releaseMaterialPreview();if(!id){showStudentMaterial(null);return}setLearningContentState($('#studentMaterialPreview'),'loading','수업 자료를 불러오고 있어요.');try{const d=await learningApi('materials?id='+encodeURIComponent(id),undefined,{headers:{'X-Studio-Attachments':'deferred'}});if(epoch!==studentMaterialDetailEpoch||identity!==qaIdentity()||id!==studentMaterialSelected||currentStudioView!=='studentMaterialsPage')return;studentMaterialData.annotations=d.annotations||[];studentMaterialData.student_notes=d.student_notes||[];const requested=studentMaterialOpenRequested;studentMaterialOpenRequested=false;const targetPage=studentMaterialSourcePage;studentMaterialSourcePage=null;showStudentMaterial(d.item,{targetPage});if(requested&&isReaderAttachment(d.item?.attachment)&&(!String(d.item.text||'').trim()&&!d.item.rich?.includes('<img ')||Number.isInteger(targetPage)))void openLessonAttachment(d.item.attachment,null,{targetPage,materialId:d.item.id})}catch(e){if(epoch===studentMaterialDetailEpoch&&identity===qaIdentity()&&id===studentMaterialSelected&&currentStudioView==='studentMaterialsPage')setLearningContentState($('#studentMaterialPreview'),'error','자료를 열지 못했어요.',e.message,()=>loadSelectedStudentMaterial())}}
+async function loadSelectedStudentMaterial(){const epoch=++studentMaterialDetailEpoch,identity=qaIdentity(),id=studentMaterialSelected;releaseMaterialPreview();if(!id){showStudentMaterial(null);return}setLearningContentState($('#studentMaterialPreview'),'loading','수업 자료를 불러오고 있어요.');try{const d=await learningApi('materials?id='+encodeURIComponent(id),undefined,{headers:{'X-Studio-Attachments':'deferred'}});if(epoch!==studentMaterialDetailEpoch||identity!==qaIdentity()||id!==studentMaterialSelected||currentStudioView!=='studentMaterialsPage')return;studentMaterialData.annotations=d.annotations||[];studentMaterialData.student_notes=d.student_notes||[];const requested=studentMaterialOpenRequested;studentMaterialOpenRequested=false;const targetPage=studentMaterialSourcePage;studentMaterialSourcePage=null;showStudentMaterial(d.item,{targetPage});if(requested&&isReaderAttachment(d.item?.attachment)&&(!d.item.attachment.more?.length||Number.isInteger(targetPage))&&(!String(d.item.text||'').trim()&&!d.item.rich?.includes('<img ')||Number.isInteger(targetPage)))void openLessonAttachment(d.item.attachment,null,{targetPage,materialId:d.item.id})}catch(e){if(epoch===studentMaterialDetailEpoch&&identity===qaIdentity()&&id===studentMaterialSelected&&currentStudioView==='studentMaterialsPage')setLearningContentState($('#studentMaterialPreview'),'error','자료를 열지 못했어요.',e.message,()=>loadSelectedStudentMaterial())}}
 function mountMaterialPractice(r,title,content,part){
  const text=(content.innerText||content.textContent).trim();
  if(!text)return;
@@ -96,12 +99,18 @@ async function openLearningFile(file,trigger,options={}){
 }
 // Lesson pages carry only a file's name and reference. Its contents load once, on first use.
 function attachmentReference(a){
- const field=['note_id','material_id','library_id'].find(name=>a?.[name]);
- return field?{[field]:a[field]}:null;
+ const field=['note_id','material_id','library_id','scrap_id','board_id','daily_id'].find(name=>a?.[name]);
+ return field?{[field]:a[field],...(a.file?{file:a.file}:{})}:null;
+}
+// Every file of an attachment. The first can carry its contents; the others are always loaded by reference.
+function attachmentList(attachment,reference=null){
+ if(!attachment)return [];
+ const {more=[],...first}=attachment,{file,...owner}=reference||attachmentReference(attachment)||{};
+ return [first,...more.map(({id,name,data})=>({name,file:id,...(data?{data}:{}),...owner}))];
 }
 async function attachmentBytes(a){
  const reference=!a.data&&attachmentReference(a);
- if(reference)a.data=(await api(a.note_id?'studio/note-attachment?id='+encodeURIComponent(a.note_id):'studio/attachment?'+new URLSearchParams(reference))).attachment.data;
+ if(reference)a.data=(await api(a.note_id&&!a.file?'studio/note-attachment?id='+encodeURIComponent(a.note_id):(a.board_id||a.daily_id?'post-attachment?':'studio/attachment?')+new URLSearchParams(reference))).attachment.data;
  return Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));
 }
 async function openLessonAttachment(attachment,trigger,options={}){
@@ -131,6 +140,13 @@ function sameLessonDocumentTitle(title,filename){
  return !!title&&normalize(title)===normalize(filename);
 }
 function lessonAttachmentActions(attachment,area,options={}){
+ const [first,...others]=attachmentList(attachment,options.reference);
+ if(others.length){
+  const list=make('div','lesson-attachment-list');
+  // Saved pages, titles and notebook sources belong to the first file.
+  list.append(lessonAttachmentActions(first,area,{...options,title:''}),...others.map(file=>lessonAttachmentActions(file,area)));
+  return list;
+ }
  const row=make('div','board-actions lesson-attachment-actions');
  if(!isReaderAttachment(attachment)||!studioLearningInteractive()){
   row.append(attachButton(attachment,area));return row;

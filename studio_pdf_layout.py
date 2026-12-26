@@ -12,7 +12,7 @@ def pdf_page_layout(raw, page, *, ocr=True):
     try:
         import pypdfium2 as pdfium
         with closing(pdfium.PdfDocument(raw)) as doc:
-            count = min(len(doc), 500)
+            count = len(doc)
             if not 1 <= page <= count:
                 raise LookupError('Page not found.')
             with closing(doc[page-1]) as p:

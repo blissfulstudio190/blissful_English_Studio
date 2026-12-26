@@ -110,7 +110,7 @@ test('pause, resume and stale callbacks preserve playback state', () => {
 
 // Read the actual shared source helper in isolation, with no DOM or speech provider.
 const studySource = readFileSync(new URL('../frontend/js/study-source.js', import.meta.url), 'utf8');
-const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,normalizePdfSpeechPlan,pdfPageSentenceBridge,pdfReadingAreaPlan,pdfNotePlacement,pdfStickyLayout,resizePdfSticky,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
+const study = vm.runInNewContext(source+'\n'+studySource+'\n;({documentShadowRanges,visiblePartOffset,englishChunks,studyWordAt,mappedSpeechHighlighter,pdfSelectionBands,pdfReaderSpeechPlan,normalizePdfSpeechPlan,pdfPageSentenceBridge,pdfReadingAreaPlan,pdfNotePlacement,pdfTypeWidth,pdfStickyLayout,resizePdfSticky,studyClearReadingBand,studyReadingScrollDelta})', {setInterval,clearInterval});
 test('document shadowing preserves repeated sentences and their original offsets', () => {
   const text = '😀 First sentence.  First sentence.\n한글 안내\nSecond sentence.';
   const parts = Array.from(study.documentShadowRanges(text),p=>[p.text,p.start]);
@@ -223,6 +223,14 @@ test('PDF annotation finds actual empty space, refuses fully occupied pages, and
   const next=study.pdfNotePlacement(draft,words,.75,[placed]);
   assert.ok(next && !hits(next,{x:placed.x,y:placed.y,w:placed.width,h:placed.height}));
   assert.equal(study.pdfNotePlacement(draft,[{x:0,y:0,w:1,h:1}],.75),null);
+});
+test('a chosen typewriter width is kept, while an automatic one still follows its text', () => {
+  const draft={x:.1,y:.1,kind:'type',text:'A fairly long margin note that wraps'};
+  const auto=study.pdfNotePlacement(draft,[],.75),chosen=study.pdfNotePlacement(draft,[],.75,[],{width:.8,height:0});
+  assert.equal(study.pdfTypeWidth(auto,.75),null);
+  assert.equal(chosen.width,.8);
+  assert.equal(study.pdfTypeWidth(chosen,.75),.8);
+  assert.ok(study.pdfNotePlacement(draft,[],.75,[],{width:.12,height:0}).height>chosen.height);
 });
 
 const stickyRect=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height});
@@ -2445,14 +2453,14 @@ test('board and daily editors recheck publishing rights after reading media',asy
  const source=script.slice(script.indexOf('async function collectPostMedia('),script.indexOf('async function collectRegularVideo('));
  let access=true;
  const collect=vm.runInNewContext(source+'\ncollectPostMedia',{
-  richValue:f=>f.markup,readAttachment:async input=>input,
+  richValue:f=>f.markup,attachmentField:input=>({collect:async()=>({attachment_files:[input]})}),
   collectRegularVideo:async(f,post)=>{post.post_video=f.video;access=f.allowed},
   canManagePosts:()=>access,
  });
  for(const allowed of [false,true]){
-  const draft={};
+  const draft={attachment:'browser file'};
   assert.equal(await collect({markup:'text',elements:{attachment:'a'},video:'v',allowed},draft),allowed);
-  assert.deepEqual(draft,{rich:'text',attachment:'a',post_video:'v'});
+  assert.deepEqual(draft,{rich:'text',attachment_files:['a'],post_video:'v'});
  }
 });
 

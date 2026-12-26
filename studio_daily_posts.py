@@ -8,7 +8,8 @@ import studio_request_context as context
 import studio_social_media as social_media
 import studio_teacher_profile as teacher_profile
 from studio_board import attach_discussion, saved_post_ids
-from studio_items import studio_attachment, studio_read, studio_save, studio_text
+from studio_attachment_files import chosen_attachment
+from studio_items import studio_read, studio_save, studio_text
 from studio_markup import clean_rich
 from studio_request_context import auth, body, error, teacher_required
 
@@ -70,14 +71,14 @@ def register_routes(app):
         try:
             x=body(); video=social_media.regular_video_input(x); source=x.get('source'); category=x.get('category'); ident=studio_text(x,'id',100,False)
             if source not in DAILY_SOURCES or category not in DAILY_CATEGORIES or type(x.get('published')) is not bool or type(x.get('cta')) is not bool: raise ValueError('Invalid post.')
-            payload=dict(source=source,category=category,url=daily_url(source,studio_text(x,'url',1000,False)),title=studio_text(x,'title',120),expression=studio_text(x,'expression',250,False),content=studio_text(x,'content',6000),published=x['published'],cta=x['cta'],rich=clean_rich(x.get('rich')),attachment=studio_attachment(x),shareable=x.get('shareable',True))
+            payload=dict(source=source,category=category,url=daily_url(source,studio_text(x,'url',1000,False)),title=studio_text(x,'title',120),expression=studio_text(x,'expression',250,False),content=studio_text(x,'content',6000),published=x['published'],cta=x['cta'],rich=clean_rich(x.get('rich')),shareable=x.get('shareable',True))
             if type(payload['shareable']) is not bool or type(x.get('promotion',False)) is not bool: raise ValueError('Invalid sharing setting.')
             payload['promotion']=x.get('promotion',False)
             with context.db() as c:
                 c.execute('BEGIN IMMEDIATE')
                 if ident and not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone(): return error('Post not found.',404)
                 old=next((r for r in studio_read(c,'daily_marketing','public_marketing') if r['id']==ident),None) if ident else None
-                if old and not payload['attachment']: payload['attachment']=old.get('attachment')
+                payload['attachment']=chosen_attachment(c,x,(old or {}).get('attachment'))
                 if old and old.get('cards'): payload['cards']=old['cards']
                 if video is not None: payload['studio_video']=bool(video)
                 elif old and old.get('studio_video'): payload['studio_video']=True
