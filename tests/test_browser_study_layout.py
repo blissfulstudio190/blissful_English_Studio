@@ -2509,6 +2509,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
     def test_reader_library_buttons_stand_apart_from_the_white_card(self):
         items = [dict(id=name, name=name, filename=name, size=50, accessed=100-i, created=1, favorite=i == 0,
                       progress=.1, position_page=2, folder='') for i, name in enumerate(('Zebra.pdf', 'Apple.txt'))]
+        items.append(dict(items[0], id='Filed.pdf', name='Filed.pdf', folder='BLP', accessed=90))
         colors = """el => {
             const rgb = c => c.match(/[\\d.]+/g).slice(0, 3).map(Number);
             const lum = c => rgb(c).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
@@ -2542,6 +2543,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 title, search = (page.locator(s).bounding_box() for s in ('#readerLibrary > summary', '#readerLibrarySearch'))
                 self.assertAlmostEqual(title['y'], search['y'], delta=2)
                 self.assertGreater(search['x'], title['x'] + title['width'])
+                for width in (1440, 844, 390):
+                    page.set_viewport_size(dict(width=width, height=844))
+                    edge = lambda s, side: page.locator(s).first.evaluate('(el, side) => el.getBoundingClientRect()[side]', side)
+                    for side, names in (('left', ('#readerLibrary > summary > .title-mark', '#readerContinue > .title-mark',
+                                                  '.reader-folder-cover', '.reader-library-row', '.reader-library-thumbnail')),
+                                        ('right', ('#readerInfoToggle', '.reader-library-menu > summary', '.reader-library-row'))):
+                        with self.subTest(width=width, side=side):
+                            edges = [edge(name, side) for name in names]
+                            self.assertLessEqual(max(edges) - min(edges), 1, dict(zip(names, edges)))
+                    if width > 390:
+                        self.assertAlmostEqual(edge('#readerFilterToggle', 'right'), edge('.reader-library-star', 'right'), delta=1)
             finally:
                 browser.close()
 
