@@ -374,10 +374,10 @@
  }
  // With room, search and filter join 추가 above the library, and the way back in takes the end of its title row.
  function placeLibraryTools(){
-  const up=!pages.length&&library.open&&!library.hidden&&library.clientWidth>=760,search=library.querySelector('.reader-library-search')||documentActions.querySelector('.reader-library-search');
-  root.classList.toggle('reader-library-tools-up',up);
+  const alone=!pages.length&&library.open&&!library.hidden,up=alone&&library.clientWidth>=760,search=library.querySelector('.reader-library-search')||documentActions.querySelector('.reader-library-search');
+  root.classList.toggle('reader-library-tools-up',up);$r('readerHistory').hidden=!alone;
   if(up===documentActions.contains(search))return;
-  const focused=document.activeElement,tools=[root.querySelector('.reader-folder-back'),search,$r('readerFilterMenu')];
+  const focused=document.activeElement,tools=[search,$r('readerFilterMenu')];
   if(up)$r('readerAddMenu').before(...tools);else library.querySelector('.reader-library-filters').append(...tools);
   if(tools.some(tool=>tool.contains(focused)))focused.focus({preventScroll:true});
  }
@@ -1058,7 +1058,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(activeFolder&&result.folder!==activeFolder)activeFolder=result.folder||'';
  }
  function resetLibraryFolders(){
-  activeFolder='';libraryFolders=[];clearPicked();continueReading.hidden=true;paintFolders();syncFilterState();folderDialog.close();
+  activeFolder='';folderTrail=[''];folderTrailAt=0;libraryFolders=[];clearPicked();continueReading.hidden=true;paintFolders();syncFilterState();folderDialog.close();
   destination.replaceChildren();folderForm.reset();
  }
  function folderNames(){
@@ -1081,9 +1081,27 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  function closeFolder(name){
   activeFolder='';paintLibrary();
-  (name&&[...folderShelf.querySelectorAll('.reader-folder')].find(el=>el.title===name)||$r('readerLibrarySearch')).focus({preventScroll:true});
+  if(name)[...folderShelf.querySelectorAll('.reader-folder')].find(el=>el.title===name)?.focus({preventScroll:true});
  }
- folderBack.onclick=()=>closeFolder();
+ // Back and forward step through the folders just visited, skipping any that no longer exist.
+ let folderTrail=[''],folderTrailAt=0;
+ function trailStep(step){
+  for(let i=folderTrailAt+step;i>=0&&i<folderTrail.length;i+=step)if(folderTrail[i]!==activeFolder&&(!folderTrail[i]||folderNames().includes(folderTrail[i])))return i;
+  return -1;
+ }
+ function paintTrail(){
+  if(folderTrail[folderTrailAt]!==activeFolder){folderTrail.splice(++folderTrailAt,Infinity,activeFolder)}
+  $r('readerHistoryBack').disabled=trailStep(-1)<0;$r('readerHistoryForward').disabled=trailStep(1)<0;
+ }
+ function followTrail(step,pressed,other){
+  const at=trailStep(step);if(at<0)return;
+  folderTrailAt=at;activeFolder=folderTrail[at];paintLibrary();
+  if(pressed.disabled)other.focus({preventScroll:true});
+ }
+ const trailBack=$r('readerHistoryBack'),trailForward=$r('readerHistoryForward');
+ trailBack.onclick=()=>followTrail(-1,trailBack,trailForward);trailForward.onclick=()=>followTrail(1,trailForward,trailBack);
+ // Inside a folder the title leads back out; outside it folds the library as before.
+ library.querySelector('summary').addEventListener('click',event=>{if(activeFolder){event.preventDefault();closeFolder()}});
  // Moving keeps tags. Several documents move together or not at all.
  const documentDragType='application/x-studio-document';
  let draggedDocuments=[];
@@ -1163,8 +1181,8 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    setTimeout(()=>{
     ghost?.remove();
     if(draggedDocuments!==docs)return;
-    // The way out of the folder follows the list with the folders.
-    if(!folderBack.hidden)folderBar.querySelector('.reader-library-filters').prepend(folderBack);
+    // A place to drop a document outside its folder appears only while one is dragged.
+    folderBack.hidden=!activeFolder;
     folderBar.classList.toggle('reader-folders-pinned',folderBar.offsetHeight<innerHeight/2);
     folderBar.style.top=Math.max(0,document.querySelector('header')?.getBoundingClientRect().bottom||0)+'px';
    });
@@ -1173,7 +1191,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  function endDocumentDrag(){
   draggedDocuments=[];folderBar.classList.remove('reader-folders-pinned');folderBar.style.top='';
-  root.querySelector('.reader-library-search').before(folderBack);
+  folderBack.hidden=true;
   folderBar.querySelectorAll('.reader-folder-target').forEach(el=>el.classList.remove('reader-folder-target'));
  }
  function acceptDocument(el,folder){
@@ -1192,7 +1210,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  function paintFolders(){
   const names=folderNames();
   if(!names.includes(activeFolder))activeFolder='';
-  folderBack.hidden=!activeFolder;
+  library.toggleAttribute('data-in-folder',!!activeFolder);paintTrail();
   const folders=names.map(name=>{
    const el=button('','reader-folder',()=>{
     if(name===activeFolder){closeFolder(name);return}
@@ -1255,6 +1273,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
     }else if(renaming)await api('reader/library',{action:'rename_folder',folder:currentFolder,name:value});
     else await api('reader/library',{action:'create_folder',folder:value});
     if(!current())return;
+    if(renaming)folderTrail=folderTrail.map(name=>name===currentFolder?value:name);
     if(!moving&&(!renaming||currentFolder===activeFolder))activeFolder=value;
     if(moving)clearPicked();
     folderDialog.close();await refreshLibrary();

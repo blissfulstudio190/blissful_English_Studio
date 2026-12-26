@@ -4463,7 +4463,10 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage .reader-library-search{flex:1 1 92px;min-width:0;max-width:300px;margin:0;font-size:16px;line-height:1.4}
  #teacherReaderPage #readerFilterMenu label{font-size:16px;line-height:1.4;min-width:0;max-width:100%;margin:0}
  #teacherReaderPage :is(.reader-library-search input,#readerFilterMenu select){width:100%;min-width:0;font-size:16px;min-height:var(--studio-ui-control);margin:0;padding:6px 8px;max-width:100%}
- /* With room, 폴더 나가기, search and filter sit beside 추가 and the title row ends with 이어서 읽기. */
+ #teacherReaderPage #readerHistory:not([hidden]){display:flex;gap:4px;margin-inline-end:auto}
+ #teacherReaderPage #readerHistory>button{display:grid;place-items:center;width:var(--studio-ui-control);height:var(--studio-ui-control);margin:0;padding:0}
+ #teacherReaderPage #readerLibrary[data-in-folder]>summary::after{visibility:hidden}
+ /* With room, search and filter sit beside 추가 and the title row ends with 이어서 읽기. */
  #teacherReaderPage.reader-library-tools-up{
   & .reader-document-actions{flex:1 1 0;flex-wrap:nowrap;justify-content:flex-end;gap:var(--studio-control-gap)}
   & .reader-library-search{flex:0 1 300px}
