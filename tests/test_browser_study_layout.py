@@ -3792,8 +3792,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     $('#profileAvatar').textContent='A';
                 """ + navigation + photos + "selectProfilePane('history',false);")
                 menu=page.locator('#profileMainMenu')
-                sage='rgb(238, 232, 245)'
-                accent='rgb(82, 108, 90)'
+                lavender='rgb(238, 232, 245)'
+                accent='rgb(101, 80, 135)'
                 expect(page.locator('#profilePhotoEdit')).to_be_hidden()
                 buttons=menu.locator('button:visible')
                 order=['personal','history','certificates','reservations','messages','settings']
@@ -3825,7 +3825,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(messages).to_have_css('outline-color',accent)
                         messages.click()
                         expect(messages).to_have_attribute('aria-pressed','true')
-                        expect(messages).to_have_css('background-color',sage)
+                        expect(messages).to_have_css('background-color',lavender)
                         page.evaluate("selectProfilePane('history',false)")
                 # The photo belongs to 프로필 alone, and leads its details.
                 for pane in ('history','certificates','reservations','messages','voice','notifications'):
@@ -4943,8 +4943,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     for width, height in ((320, 844), (390, 844), (844, 390), (1440, 900)):
                         page.set_viewport_size({'width': width, 'height': height})
                         if teacher and width == 1440:
-                            # The general 8px control gap must not override compact teacher navigation.
-                            expect(page.locator('#studioHeaderNav')).to_have_css('column-gap', '6px')
+                            # The teacher's tabs keep the same distance as the students' tabs.
+                            expect(page.locator('#studioHeaderNav')).to_have_css('column-gap', '12px')
                         if teacher:
                             bell = page.locator('#siteNoticeBell').bounding_box()
                             toggle = page.locator('#studioHeaderMenuToggle').bounding_box()
@@ -5079,7 +5079,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertIn(nav.evaluate('e=>getComputedStyle(e).justifyContent'), ('flex-start','flow-start','start'))
                 self.assertAlmostEqual(nav.evaluate('e=>parseFloat(getComputedStyle(e).paddingLeft)'),12,delta=1)
                 for selector in ('#aboutNav','#headerCommunity>summary','#headerStudentSignIn'):
-                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.8)')
+                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
                 login = page.locator('#headerStudentSignIn').bounding_box()
                 self.assertAlmostEqual(login['x'] + login['width'], nb['x'] + nb['width'] - 12, delta=1)
                 self.assertEqual(page.locator('#headerCommunity').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
@@ -6696,7 +6696,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertTrue(menu.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                             page.keyboard.press('Escape')
                             expect(toggle).to_be_focused()
-                            expect(toggle.locator('svg')).to_have_css('color', 'rgb(48, 79, 59)')
+                            expect(toggle.locator('svg')).to_have_css('color', 'rgb(89, 69, 120)')
                             community = nav.locator('#headerCommunity > summary')
                             community.click()
                             expect(nav.locator('#headerCommunity .header-community-menu')).to_be_visible()
@@ -6716,7 +6716,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if width in (390,844):
                             profile = nav.locator('#profileNav')
                             profile.hover()
-                            expect(profile.locator('.header-menu-label')).to_have_css('color', 'rgb(48, 79, 59)')
+                            expect(profile.locator('.header-menu-label')).to_have_css('color', 'rgb(89, 69, 120)')
                         if width in (320,1280):
                             profile = nav.locator('#profileNav')
                             page.evaluate("""() => {
@@ -6740,7 +6740,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('box-shadow', 'none')
                             expect(control).to_have_css('opacity','1')
                             face = surface(control)
-                            edge = 'rgb(101, 80, 135)' if selector=='#passNav' else 'rgba(0, 0, 0, 0)' if selector in tabs else 'rgba(82, 108, 90, 0.25)'
+                            edge = ('rgb(101, 80, 135)' if selector == '#passNav' else 'rgba(0, 0, 0, 0)' if selector in tabs
+                                    else 'rgba(101, 80, 135, 0.25)')
                             self.assertEqual(face['border'], [edge, 'solid', '1px'])
                         check_colors('passNav')
                     for width, scale in ((844,2), (1280,2), (1280,1)):
