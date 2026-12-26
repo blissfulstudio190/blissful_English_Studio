@@ -132,6 +132,9 @@ def _base_order(c, owner):
 def water_schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS garden_water(
         owner TEXT, day TEXT, visitor TEXT, PRIMARY KEY(owner,day,visitor))""")
+    # When each day's latest water arrived, for its notice.
+    c.execute("""CREATE TABLE IF NOT EXISTS garden_water_news(
+        owner TEXT NOT NULL, day TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(owner,day))""")
     c.execute("""CREATE TABLE IF NOT EXISTS garden_seed_choices(
         owner TEXT NOT NULL, cycle INTEGER NOT NULL, variety INTEGER NOT NULL, PRIMARY KEY(owner,cycle))""")
     c.execute("""CREATE TABLE IF NOT EXISTS garden_layouts(
@@ -207,9 +210,10 @@ def care(c, owner, today, visitor):
     last = c.execute('SELECT MAX(day) FROM learning_garden WHERE owner=? AND day<=?',
                      (owner, today)).fetchone()[0]
     days = (date.fromisoformat(today)-date.fromisoformat(last)).days if last else 0
-    total, mine = c.execute("""SELECT COUNT(*), MAX(visitor=?) FROM garden_water
-        WHERE owner=? AND day=?""", (visitor, owner, today)).fetchone()
-    wilt = max(0, int(days >= 3) + int(days >= 7) - int(bool(total)))
+    # Received water adds up over every day, like hearts. Only today's water revives the plant.
+    total, fresh, mine = c.execute("""SELECT COUNT(*), TOTAL(day=?1), TOTAL(day=?1 AND visitor=?2)
+        FROM garden_water WHERE owner=?3""", (today, visitor, owner)).fetchone()
+    wilt = max(0, int(days >= 3) + int(days >= 7) - int(bool(fresh)))
     return dict(wilt=wilt, watered=bool(mine), drops=total)
 
 

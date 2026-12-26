@@ -47,9 +47,10 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   dateFilter.type='date';dateFilter.setAttribute('aria-label','일기 날짜 검색');
   dateFilter.max=seoulDayKey();
   const dateField=journalDate(dateFilter,'날짜 검색');
-  const resetDate=b('전체 보기',()=>{dateFilter.value='';dateFilter.focus();loadCommunity()});
+  let onlyPost='';
+  const resetDate=b('전체 보기',()=>{onlyPost='';dateFilter.value='';dateFilter.focus();loadCommunity()});
   resetDate.hidden=true;
-  dateFilter.addEventListener('change',()=>loadCommunity());
+  dateFilter.addEventListener('change',()=>{onlyPost='';loadCommunity()});
   const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'),journalSoundPreferences(qaIdentity));
   const sound=node('div','','journal-sound');sound.hidden=true;sound.append(soundtrack.toggle,soundtrack.volume);
   let feedMode='list';
@@ -320,12 +321,12 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   });
   async function loadCommunity(append=false){
    syncCommunity();if(!append)clearFeed();if(loading||currentStudioView!=='sevenBeatitudes')return;
-   if(!append){dateField.sync();resetDate.hidden=!dateFilter.value;soundtrack.restore()}
+   if(!append){dateField.sync();resetDate.hidden=!dateFilter.value&&!onlyPost;soundtrack.restore()}
    const token=++communityEpoch,identity=qaIdentity();loading=true;more.disabled=true;status.textContent='불러오는 중…';
    try{
-    const data=await studioJsonRequest('diary/community?page='+pageNumber+(dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),undefined,undefined,{noStore:true,failureMessage:'게시판을 불러오지 못했습니다.'});
+    const data=await studioJsonRequest('diary/community?page='+pageNumber+(onlyPost?'&post='+onlyPost:dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),undefined,undefined,{noStore:true,failureMessage:'게시판을 불러오지 못했습니다.'});
     if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
-    if(!append){showTopic(data.topic);void loadReports(token)}
+    if(!append){showTopic(onlyPost?null:data.topic);void loadReports(token)}
     for(const item of data.items){
      if(seenPosts.has(item.post_key))continue;seenPosts.add(item.post_key);
      const card=node('article','','journal-card diary-feed-post'),heading=node('div','','journal-card-heading diary-feed-heading');
@@ -394,11 +395,16 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   studioFoldControl(more,false);more.setAttribute('aria-label','다음 글 불러오기');more.title='다음 글 불러오기';
   paintFeedMode();
   more.onclick=()=>loadCommunity(true);
-  new MutationObserver(()=>{if(community.classList.contains('hidden'))clearFeed()}).observe(community,{attributes:true,attributeFilter:['class','hidden']});
+  new MutationObserver(()=>{if(community.classList.contains('hidden')){onlyPost='';clearFeed()}}).observe(community,{attributes:true,attributeFilter:['class','hidden']});
+  // One writer's entry, opened from their Greenhouse. 전체 보기 returns to the whole board.
+  function openPost(key){
+   onlyPost=key;dateFilter.value='';
+   if(currentStudioView==='sevenBeatitudes')void loadCommunity();else view('sevenBeatitudes')
+  }
   function openLatest(){
-   dateFilter.value='';
+   onlyPost='';dateFilter.value='';
    view('sevenBeatitudes',false,{blessingFromLearning:true});
   }
-  window.studioSevenBeatitudes={load:loadCommunity,sync:syncCommunity,setLearningContext,openLatest};
+  window.studioSevenBeatitudes={load:loadCommunity,sync:syncCommunity,setLearningContext,openLatest,openPost};
  }
 }
