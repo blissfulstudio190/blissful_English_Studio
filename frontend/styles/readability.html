@@ -266,6 +266,7 @@
  #passes .hero .pass-page-title{display:flex;align-items:center;gap:.32em}
  #myLessons .learning-page-title .learning-page-title-icon,
  #profile .profile-page-title .profile-page-title-icon,
+ #favbreadPage .learning-page-title .learning-page-title-icon,
  #passes .pass-page-title .pass-page-title-icon{width:.78em;height:.78em;flex:none;color:inherit}
 }
 
@@ -3830,8 +3831,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 }
 @media screen and (max-width:600px){
  :is(#myLessons,#profile,#studentJournalPage,#sevenBeatitudes){--workspace-section-gap:16px;--workspace-card-padding:12px}
- #profile #profileForm .fields{grid-template-columns:minmax(0,1fr)!important}
- #profile .public-id-box .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
  #profile #passHistoryCard .journey-pass-cell{min-width:0;padding:8px 3px}
 }
 </style>
@@ -4354,7 +4353,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  main.wrap :is(.lesson-note-main,.material-reading-text,.learning-passage,.read-aloud-passage,.learning-selected-passage,.lesson-hw-text):not(:is(.studio-readable-source,.studio-readable-source *,.rich-render *,.rich-editor *)){
   font-size:var(--study-reading-size,22px);line-height:1.75;color:var(--studio-ui-ink)
  }
- #profile :is(.profile-details label,.profile-identity>strong,#publicIdHint),#studentProgress :is(.journey-next-meta,.journey-next-when,.today-learning-label,.progress-summary-head>h3),#todayLearningList .today-learning-row p,
+ #profile :is(.profile-details label,#publicIdHint),#studentProgress :is(.journey-next-meta,.journey-next-when,.today-learning-label,.progress-summary-head>h3),#todayLearningList .today-learning-row p,
  :is(#adminAllNotesPage,#adminMaterialsPage,#extras,#accountingPage,#teacherMessagesPage,#teacherProfile) :is(.tiny,.sub,.teacher-list-meta,.teacher-library-meta),
  :is(#myLessons,#studentMaterialsPage,#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes) :is(.tiny,.sub,.reader-library-tags):not(:is(.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.diary-rich-toolbar *,.rich-toolbar *,.studio-readable-source *,.diary-rich-editor *,.rich-editor *,.rich-render *)){
   font-size:16px!important;line-height:1.5
@@ -5123,7 +5122,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studioHeaderNav #headerCommunity>.header-community-menu{overflow:auto;box-sizing:border-box;max-width:calc(100vw - 12px)}
  body[data-studio-session-role="student"]>header{
   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
-   & #studentNav{order:-1}
+   & :is(#studentNav,#favbreadNav){order:-1}
    & #profileNav[data-compact-primary]{
     & img:not([hidden]){border-radius:50%;width:32px;height:32px;object-fit:cover}
     & img:not([hidden])~svg{display:none}
@@ -5191,19 +5190,26 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   --studio-action-gap:var(--studio-control-gap)
  }
 }
-/* Reserve five action gaps and the smaller bell/menu gap before sizing the
-   seven student controls. Keep icon labels available to assistive technology. */
+/* Reserve six action gaps and the smaller bell/menu gap before sizing the
+   eight student controls. Keep icon labels available to assistive technology. */
 @media screen{
  body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  /* Six full names need a little more than the smallest desktop row. Say them in short before giving them up. */
+  @container student-actions (width >= max(730px,46rem)) and (width < max(820px,51rem)){
+   & .header-menu-label[data-short]:not(.studio-adaptive-menu *){
+    font-size:0!important;
+    &::after{content:var(--short,attr(data-short));content:var(--short,attr(data-short)) / "";font-size:16px;white-space:nowrap}
+   }
+  }
   @container student-actions (width < max(730px,46rem)) or style(--studio-icon-row:1){
-   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity,#studioHeaderMenuToggle,#siteNoticeBar):not([hidden]):not(.hidden){
-    --action-width:min(44px, (100% - 5 * var(--studio-action-gap) - var(--studio-tool-gap)) / 7);
+   & :is(#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#headerCommunity,#studioHeaderMenuToggle,#siteNoticeBar):not([hidden]):not(.hidden){
+    --action-width:min(44px, (100% - 6 * var(--studio-action-gap) - var(--studio-tool-gap)) / 8);
     box-sizing:border-box;flex:0 0 var(--action-width)!important;width:var(--action-width)!important;
     min-width:0!important;max-width:none!important;height:44px!important;min-height:var(--studio-ui-control)!important;
     position:relative!important;inset:auto;padding:0!important;align-self:center
    }
    & #headerCommunity>summary{width:100%!important;min-width:0;height:44px!important;min-height:var(--studio-ui-control)!important;padding:0!important}
-   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary)>.header-menu-label{
+   & :is(#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary)>.header-menu-label{
     position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
    }
    & #headerCommunity>summary .header-menu-caret{display:none}
@@ -5211,7 +5217,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
    /* The small painted buttons remain square while the target keeps its full height.
       Extend each side only to the midpoint of the adjacent gap. */
    @media (max-width:540px){
-    & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary,#studioHeaderMenuToggle,#siteNoticeBell){
+    & :is(#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary,#studioHeaderMenuToggle,#siteNoticeBell){
      isolation:isolate;position:relative;overflow:visible!important;
      background:transparent!important;border-color:transparent!important;
      -webkit-backdrop-filter:none;backdrop-filter:none;
@@ -5225,7 +5231,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
     & #siteNoticeBell:not([hidden])::after{right:-4px}
     & #studioHeaderMenuToggle:not([hidden])::after{left:-4px;right:-1px}
    }
-   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary,#studioHeaderMenuToggle,#siteNoticeBell)>svg{
+   & :is(#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary,#studioHeaderMenuToggle,#siteNoticeBell)>svg{
     width:min(100%,22px)!important;height:22px!important;flex:0 0 auto!important
    }
   }

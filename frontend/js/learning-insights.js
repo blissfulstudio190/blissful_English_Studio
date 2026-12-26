@@ -27,7 +27,7 @@
     material?()=>openMaterials('',material):()=>view('teacherReaderPage'));
   resume.hidden=false;
   quick.append(
-   button('공유일기 읽기','secondary',run(()=>window.studioSevenBeatitudes.openLatest())),
+   button('Greenhouses 구경하기','secondary',run(()=>view('neighborsPage'))),
    button('새로운 표현 배워보기','secondary',run(()=>view('dailyBeatitudes')))
   );
   quick.hidden=false;searchOpen.onclick=run(search);searchOpen.hidden=false;

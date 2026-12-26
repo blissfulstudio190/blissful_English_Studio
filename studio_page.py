@@ -52,7 +52,7 @@ def select_initial_studio_view(page,view):
     # The homepage is the default visible section in the source template.
     # Direct links must not display its availability calendar above another page,
     # even before JavaScript runs or when an account API is temporarily unavailable.
-    if view not in ('sevenBeatitudes','dailyBeatitudes','about','teacher','signupPage','loginPage','student','myLessons','profile','passes','reviews','neighborsPage','sharedNotesPage'):
+    if view not in ('sevenBeatitudes','dailyBeatitudes','about','teacher','signupPage','loginPage','student','myLessons','profile','passes','reviews','neighborsPage','favbreadPage','sharedNotesPage'):
         return page
     display='authPage' if view in ('signupPage','loginPage') else view
     page=page.replace('<section id="account">','<section class="hidden" id="account">',1).replace(

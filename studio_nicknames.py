@@ -5,8 +5,9 @@ The registered name stays on the account and is shown only to the teacher.
 import re
 import unicodedata
 
-NICKNAME_MIN, NICKNAME_MAX = 2, 20
-ALLOWED = re.compile(r'[A-Za-z0-9가-힣 _-]+')
+NICKNAME_MIN, NICKNAME_MAX = 2, 30
+# Instagram's username rules, with Hangul: letters, numbers, periods and underscores.
+ALLOWED = re.compile(r'[a-z0-9가-힣._]+')
 # Staff-like names mislead readers wherever they appear in the nickname.
 RESERVED = ('teacher', 'admin', 'moderator', 'blissful', '블리스풀', '선생님', '원장', '관리자', '운영자')
 # Korean and unmistakable English words are refused inside a longer nickname.
@@ -37,8 +38,8 @@ def nickname_column(c):
 
 
 def name_key(value):
-    """Spacing, case, hyphens and underscores never make a look-alike name available."""
-    return re.sub(r'[\s_-]', '', unicodedata.normalize('NFKC', str(value or ''))).casefold()
+    """Spacing, case, hyphens, periods and underscores never make a look-alike name available."""
+    return re.sub(r'[\s._-]', '', unicodedata.normalize('NFKC', str(value or ''))).casefold()
 
 
 def abusive(name):
@@ -64,13 +65,16 @@ def normalize_nickname(value):
         value = ''
     if not isinstance(value, str) or len(value) > 200:
         raise ValueError(f'닉네임은 {NICKNAME_MIN}~{NICKNAME_MAX}자로 입력해 주세요.')
-    name = ' '.join(unicodedata.normalize('NFKC', value).split())
+    # A space becomes an underscore and capitals become small letters, as on Instagram.
+    name = '_'.join(unicodedata.normalize('NFKC', value).split()).lower()
     if not name:
         return None, None
     if not NICKNAME_MIN <= len(name) <= NICKNAME_MAX:
         raise ValueError(f'닉네임은 {NICKNAME_MIN}~{NICKNAME_MAX}자로 입력해 주세요.')
-    if not ALLOWED.fullmatch(name) or not re.search('[A-Za-z가-힣]', name):
-        raise ValueError('닉네임은 한글이나 영문으로 입력해 주세요. 숫자, 공백, -, _도 함께 쓸 수 있어요.')
+    if not ALLOWED.fullmatch(name) or not re.search('[a-z가-힣]', name):
+        raise ValueError('닉네임은 한글이나 영문으로 입력해 주세요. 숫자, 마침표(.), 밑줄(_)도 함께 쓸 수 있어요.')
+    if name.startswith('.') or name.endswith('.') or '..' in name:
+        raise ValueError('마침표(.)는 닉네임의 처음이나 끝에 쓰거나 연달아 쓸 수 없어요.')
     key = name_key(name)
     if any(word in key for word in RESERVED):
         raise ValueError('스튜디오나 선생님으로 보일 수 있는 닉네임은 사용할 수 없어요.')
@@ -95,7 +99,10 @@ def nickname_taken(c, owner, key):
 
 
 def set_nickname(c, owner, value):
-    """Called inside BEGIN IMMEDIATE."""
+    """Called inside BEGIN IMMEDIATE. A nickname chosen under earlier rules stays until it is changed."""
+    current = c.execute('SELECT nickname FROM students WHERE id=?', (owner,)).fetchone()
+    if current and current[0] and value == current[0]:
+        return
     name, key = normalize_nickname(value)
     if key and c.execute('SELECT 1 FROM removed_nicknames WHERE nickname_key=?', (key,)).fetchone():
         raise ValueError(REMOVED)

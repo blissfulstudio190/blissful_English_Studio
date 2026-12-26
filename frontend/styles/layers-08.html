@@ -271,11 +271,10 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 #profile>.profile-grid.card{display:grid!important}
 #profile>.profile-grid.card>*{grid-column:1/-1!important;grid-row:auto;min-width:0}
 #profile:not([data-active-pane=personal]):not([data-active-pane=voice]) .profile-details,
-#profile:not([data-active-pane=personal]) .profile-details>:is(.profile-identity,.public-id-box,#profileForm),
+#profile:not([data-active-pane=personal]) .profile-details>:is(.public-id-box,#profileForm),
 #profile:not([data-active-pane=personal]) .withdrawal-card,
 #profile:not([data-active-pane=voice]) #profileSpeechSettings,
 #profile:not([data-active-pane=messages]) #profileDirectPanel,
-#profile:not([data-active-pane=follow]) #profileFollows,
 #profile[data-active-pane]:not([data-active-pane=history]):not([data-active-pane=certificates]) .profile-history-notifications,
 #profile:not([data-active-pane=certificates]) #profileCertificates,
 #profile[data-active-pane]:not([data-active-pane=history]) #profileHistorySlot,
@@ -451,12 +450,12 @@ body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{
  box-sizing:border-box;width:100%!important;max-width:100%!important;min-width:0;overflow:visible!important
 }
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav>:is(.nav-left,.nav-right),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .header-student-session{display:contents!important}
-body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
+body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .header-student-session :is(#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity:not(.hidden):not([hidden]){
  flex:1 1 var(--studio-nav-item-basis)!important;width:auto!important;min-width:0!important;max-width:100%!important;
  margin:0!important;align-self:stretch;box-sizing:border-box
 }
-body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
+body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .header-student-session :is(#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity>summary{
  display:flex!important;align-items:center;justify-content:center;gap:6px!important;
  height:auto!important;min-height:42px!important;padding:6px 9px!important;box-sizing:border-box;

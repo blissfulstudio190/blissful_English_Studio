@@ -2770,7 +2770,7 @@ class BrowserSignup(unittest.TestCase):
                         {'post_key':'sample','day':'2026-12-15','corrected':'Music.',
                          'music':{'track':'winter','start':1,'length':5}}],'has_more':False}))
                     page.route('**/api/diary/community/comments?*',lambda route:route.fulfill(json={'comments':[]}))
-                    page.locator('#sevenBeatitudesNav').evaluate('button=>button.click()')
+                    page.evaluate("async()=>{await ensureStudioScripts(null,true);studioSevenBeatitudes.openPost('sample')}")
                     page.locator('.feed-music').wait_for(timeout=6000)
                     self.assertIn('Winter',page.locator('.feed-music').inner_text())
                     self.assertEqual(page.evaluate('typeof loadAccounting'),'undefined')

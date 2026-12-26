@@ -59,7 +59,6 @@ class WeeklyTopicsUI(unittest.TestCase):
             shell = compose_studio_page(ROOT, css + """<main class="wrap">
               <section id="myLessons"><button id="studentReaderOpen">Reader</button></section>
               <section id="teacher"><div id="dashboard"></div></section>
-              <button id="sevenBeatitudesNav">Community</button>
               <!-- STUDIO_INCLUDE:frontend/pages/seven-beatitudes.html --></main>""")
             js = ROOT / 'frontend/js'
             transport = (js/'booking-and-account.js').read_text()

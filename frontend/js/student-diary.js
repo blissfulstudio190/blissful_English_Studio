@@ -114,13 +114,11 @@
  const {appendPicture,renderIllustrated,renderSharedEntry,pictureField,diaryRichPicture}=StudioJournalEditor;
  function blessingTabs(active,leave){
   const tabs=node('nav','','blessing-subnav');tabs.setAttribute('aria-label','일기 메뉴');
-  for(const [key,label,icon] of [['diary','일기 쓰기','edit'],['archive','내 일기장','book'],['community','공유 일기장','message']]){
+  for(const [key,label,icon] of [['diary','일기 쓰기','edit'],['archive','내 일기장','book']]){
    const button=b('',()=>{
     if(active===key)return;
     leave(()=>{
-     if(key==='community')view('sevenBeatitudes',false,{blessingFromLearning:true});
-     else if(active==='community')view('studentJournalPage',false,{journalPane:key});
-     else if(key==='archive')journal();
+     if(key==='archive')journal();
      else editor(today);
     });
    });
@@ -838,9 +836,9 @@
    row={...row,completed:true,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;
    if(scope==='private'){setStudioNotice(status,'저장되었습니다.','success');return}
    journal();
-   if(fromCommunity){window.studioSevenBeatitudes.openLatest();return}
+   if(fromCommunity){view('favbreadPage');return}
    const result=node('div','','journal-published'),notice=node('p',music?'음악과 함께 게시했어요.':visibilityLabel(scope)+'로 게시했어요.');
-   notice.setAttribute('role','status');result.append(notice,b('게시판에서 보기',()=>window.studioSevenBeatitudes.openLatest()));
+   notice.setAttribute('role','status');result.append(notice,b('Favbread에서 보기',()=>view('favbreadPage')));
    dialog.querySelector('.journal-heading').after(result);
    window.scrollTo(0,0);
   }),'primary diary-publish-button');
@@ -1073,6 +1071,6 @@
  }):null;
  dialog.classList.add('diary-compact-dialog');
  const compactStyle=node('style',studioJournalStyles);document.head.append(compactStyle);
- mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,journalViewModes,blessingTabs,journalDate,topicManager});
+ mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,journalViewModes,journalDate,topicManager});
  sync();
 })();
