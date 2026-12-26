@@ -3005,11 +3005,15 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-compare-apply[hidden],#studentJournalPage .journal-fix button[hidden]{display:none!important}
  #studentJournalPage .journal-fixes{border:1px solid #d5dbe3;border-radius:8px;background:#fff;overflow:clip}
  #studentJournalPage .journal-fixes>:not(.journal-fix){padding:8px 12px}
+ #studentJournalPage .journal-fixes>[hidden]{display:none!important}
+ #studentJournalPage .journal-fix-pager:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;margin-top:8px}
+ main.wrap #studentJournalPage .journal-fix-pager>button{width:auto;min-width:44px;min-height:44px;margin:0!important;padding:4px 8px!important;font-size:17px!important}
+ main.wrap #studentJournalPage .journal-fix-pager>button[aria-current]{background:#1b4584!important;border-color:#1b4584!important;color:#fff!important}
  #studentJournalPage .journal-fix{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0;padding:6px 8px 6px 12px;background:#fff}
  #studentJournalPage .journal-fixes>*+.journal-fix{border-top:1px solid #cdd5de}
  #studentJournalPage .journal-fixes>*+.journal-fix-continued{border-top-style:dashed}
  #studentJournalPage .journal-fix-done{background:#f4f5f6}
- #studentJournalPage .journal-fix-current{background:#fff6dc}
+ #studentJournalPage .journal-fix-current{background:#fff4cc}
  #studentJournalPage .journal-diff .journal-mark{cursor:pointer;-webkit-tap-highlight-color:transparent}
  @media(hover:hover){#studentJournalPage .journal-diff .journal-mark:hover{text-decoration:underline}}
  /* Words and buttons share the first line; an explanation takes the full width below. */
@@ -3027,7 +3031,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-compare-original>.diary-rich-wrap[data-journal-layout]{padding:0;border:0;border-image:none!important;background:none!important;box-shadow:none}
  #studentJournalPage .journal-compare-original>.diary-rich-wrap .diary-rich-editor{min-height:0!important;padding:0;border:0!important;border-radius:4px;background:none!important;}
  #studentJournalPage .journal-diff[hidden]{display:none}
- #studentJournalPage .journal-diff:not([hidden]){display:block;white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere}
+ #studentJournalPage .journal-diff:not([hidden]){display:block;white-space:pre-wrap;font-size:var(--study-reading-size,20px)!important;line-height:1.85!important;color:var(--studio-ui-ink);overflow-wrap:anywhere}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage)>[data-learning-list-toggle]{display:inline-flex;align-items:center;margin:0 0 6px}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:start;white-space:normal;overflow-wrap:anywhere;min-width:0}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row>span{font-weight:650}
@@ -3053,6 +3057,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-comparison:not([hidden]){display:block}
  #studentJournalPage .journal-compare-texts{display:contents}
  #studentJournalPage .journal-fix-change{font-size:18px}
+ #studentJournalPage .journal-diff:not([hidden]){font-size:var(--study-reading-size,18px)!important}
  #studentJournalPage .journal-fix:has(>.journal-fix-copy>.journal-fix-reason)>.journal-fix-actions{order:2}
  #studentJournalPage .journal-compare-changes,#studentJournalPage .journal-comparison:not([hidden])>.journal-learning-points:not([hidden]){margin-top:12px!important}
  #studentJournalPage .journal-comparison:not(.journal-before-editing):not(:has(>.journal-points-reading)) .journal-compare-original{position:sticky;top:calc(var(--journal-sticky-top,64px) + 8px);z-index:2;display:flex;flex-direction:column;max-height:34dvh;padding-block:8px;box-shadow:0 4px 10px rgb(40 50 60/.12)}
@@ -4159,7 +4164,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  }
  /* 삭제, AI 다듬기, 발음 피드백 and Shadowing share one row. */
  #studentJournalPage .journal-correction-actions>button{margin:0!important}
- @media(max-width:480px){main.wrap #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-editor-meta{flex-basis:100%} #studentJournalPage .journal-correction-actions>.journal-pronunciation{margin-inline-end:auto}}
+ @media(max-width:480px){main.wrap #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-editor-meta{flex-basis:100%} #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions{justify-content:flex-end} main.wrap #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-correction-actions>.journal-delete-action{margin-inline-end:auto!important}}
  @media(max-width:390px){
   main.wrap #studentJournalPage .journal-correction-actions>.journal-delete-action{padding-inline:6px!important;min-width:44px!important}
   main.wrap #studentJournalPage .journal-editor-meta .journal-pronunciation button{padding-inline:6px!important}
@@ -4276,11 +4281,11 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-fix-actions:empty{display:none}
  #studentJournalPage :is(.journal-fix-change,.journal-diff){--studio-font:Georgia,"Gowun Dodum",serif}
  #studentJournalPage :is(.journal-fix-change,.journal-diff) del{background:#ffe5e5;color:#893638;text-decoration:none}
- #studentJournalPage :is(.journal-fix-change,.journal-diff) ins{background:#d7efe1;color:#154f28;text-decoration:none}
+ #studentJournalPage :is(.journal-fix-change,.journal-diff) ins{background:#dbe8fb;color:#1b4584;text-decoration:none}
  #studentJournalPage .journal-fix-done .journal-fix-change :is(del,ins){background:none;color:#56505f}
  #studentJournalPage .journal-compare-word{font-family:inherit!important;font-weight:inherit!important;padding:0 .2em;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
  #studentJournalPage .journal-compare-original .journal-compare-word{background:#ffe5e5;color:#893638}
- #studentJournalPage .journal-compare-changes .journal-compare-word{background:#d7efe1;color:#154f28}
+ #studentJournalPage .journal-compare-changes .journal-compare-word{background:#dbe8fb;color:#1b4584}
  .studio-feedback-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
  .studio-feedback-actions>button:has(.studio-feedback-label)::before{display:none!important}
  .studio-feedback-actions>button{font-size:16px;min-height:var(--studio-ui-control);width:auto!important;max-width:100%;margin:0!important;white-space:nowrap!important;padding-inline:8px}
@@ -4314,7 +4319,9 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .typo-copy{position:absolute;z-index:1;box-sizing:border-box;margin:0!important;border:0 solid transparent;overflow:hidden;color:transparent;background:none;white-space:pre-wrap;overflow-wrap:break-word;pointer-events:none;user-select:none}
  .typo-copy[hidden]{display:none}
  ::highlight(journal-correction){background-color:#ffe5e5;color:#893638}
- ::highlight(journal-current-fix){background-color:#ffdf94;color:#3d2c00}
+ /* The chosen correction is yellow in both texts. A missing word is underlined where it belongs. */
+ ::highlight(journal-current-word){background-color:#ffd84d;color:#1f2430}
+ ::highlight(journal-current-gap){text-decoration:underline 3px #c99700}
 }
  #studentJournalPage .journal-practice-heading{display:flex;align-items:center;gap:6px;min-width:0}
  #studentJournalPage .journal-practice-heading>.diary-title-field{flex:1 0 100%;min-width:0;overflow-wrap:anywhere;margin:0!important}

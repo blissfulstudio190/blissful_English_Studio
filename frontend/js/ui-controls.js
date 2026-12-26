@@ -297,7 +297,7 @@ function studioPager(host,{page,total},onChange,mode='numbers'){
  host.replaceChildren();
  if(total<=1)return;
  const history=mode==='history';
- const [back,forward]=({compact:['‹','›'],journal:['이전','다음'],english:['‹ Previous','Next ›']})[mode]||['‹ 이전','다음 ›'];
+ const [back,forward]=({compact:['‹','›'],arrows:['‹','›'],journal:['이전','다음'],english:['‹ Previous','Next ›']})[mode]||['‹ 이전','다음 ›'];
  const prev=button(back,'secondary',()=>onChange(page-1));
  const next=button(forward,'secondary',()=>onChange(page+1));
  if(!history&&mode!=='journal'&&mode!=='english'){
@@ -307,10 +307,10 @@ function studioPager(host,{page,total},onChange,mode='numbers'){
  prev.disabled=page<=1;
  next.disabled=page>=total;
  host.append(prev);
- if(history||mode==='numbers'){
-  const list=({progressCalendar:'다음 수업',lessonNotesPager:'수업 일지',vocabPager:'표현 노트',reviewPager:'수강 후기'})[host.id]||'목록';
+ if(history||mode==='numbers'||mode==='arrows'){
+  const list=({progressCalendar:'다음 수업',lessonNotesPager:'수업 일지',vocabPager:'표현 노트',reviewPager:'수강 후기',journalFixPager:'고칠 부분'})[host.id]||'목록';
   let last=0;
-  for(const n of studioPageNumbers(page,total,history)){
+  for(const n of studioPageNumbers(page,total,history||mode==='arrows')){
    if(last&&n>last+1)host.append(make('span','tiny','…'));
    const active=n===page;
    const action=button(String(n),'secondary'+(active?(history?' active':' page-current'):''),()=>onChange(n));

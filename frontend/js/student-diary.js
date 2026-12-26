@@ -52,7 +52,7 @@
   return row;
  }
  const b=(text,fn,cls='secondary')=>button(text,cls,fn);
- function stop(){rememberCursor();rememberCursor=()=>{};window.CSS?.highlights?.delete('journal-correction');window.CSS?.highlights?.delete('journal-current-fix');practiceHeaderObserver?.disconnect();practiceHeaderObserver=null;dialog.onkeydown=null;dialog.classList.remove('writing-focus','practice-focus');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const player of dialog.querySelectorAll('.journal-apple-attachment'))player.dispatchEvent(new Event('journal-stop'));for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
+ function stop(){rememberCursor();rememberCursor=()=>{};window.CSS?.highlights?.delete('journal-correction');for(const name of ['word','gap'])window.CSS?.highlights?.delete('journal-current-'+name);practiceHeaderObserver?.disconnect();practiceHeaderObserver=null;dialog.onkeydown=null;dialog.classList.remove('writing-focus','practice-focus');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const player of dialog.querySelectorAll('.journal-apple-attachment'))player.dispatchEvent(new Event('journal-stop'));for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
  function clear(){epoch++;stop();dialog.replaceChildren();items=[];aiAvailable=false;dirty=false}
  function activePage(){return currentStudioView==='studentJournalPage'&&!dialog.classList.contains('hidden')}
  function current(e){return e===epoch&&activePage()&&eligible()&&identity===qaIdentity()}
@@ -263,7 +263,7 @@
   nav.append(dayField.wrapper,newButton);nav.after(focus);
   const guided=mode==='topic';
   const topicBox=node('details','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;
-  // The topic and the writing choice sit beside the paper on wide screens and above it on phones.
+  // The topic sits beside the paper on wide screens and above it on phones. The writing choice stays above the paper.
   const guide=node('div','','diary-writing-guide');guide.append(topicBox);dialog.append(guide);
   // Keep a draft in its original writing mode even when resumed from the archive.
   const draftMode=mode||(row?.completed===false?(row.free_topic?'free':'topic'):'');
@@ -276,18 +276,15 @@
   for(const [id,label] of Object.entries(journalWritingModes)){
    const choice=b(label,()=>chooseWriting(id));choice.dataset.mode=id;writingModes.append(choice);
   }
-  // One choice is no choice. While a correction is open, the topic steps aside too and the text gets its width.
+  // The topic shows only while writing on it, or on an entry written on it. It steps aside for a correction.
   let topicLoaded=false,reviewing=false;
   function paintWriting(){
-   topicBox.hidden=reviewing||!topicTitle;
+   topicBox.hidden=reviewing||!topicTitle||freeTopic();
    writingModes.hidden=finished||reviewing||topicLoaded&&!topicTitle;
    // Keep their place while the topic loads, so the page doesn't jump on a day that has one.
    writingModes.style.visibility=topicLoaded?'':'hidden';
-   // Free writing folds the topic to its Today's Reflection line. One tap opens it again.
-   topicBox.classList.toggle('journal-topic-folded',writingMode==='free');
    for(const choice of writingModes.children){
-    choice.hidden=choice.dataset.mode==='topic'&&!topicTitle;
-    choice.setAttribute('aria-pressed',String(topicTitle?choice.dataset.mode===writingMode:choice.dataset.mode==='free'));
+    choice.setAttribute('aria-pressed',String((choice.dataset.mode==='topic')===(writingMode==='topic')));
    }
   }
   function chooseWriting(id){
@@ -313,7 +310,7 @@
   titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
   titleField.setAttribute('aria-label','Title (Topic)');
   titleField.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)event.preventDefault()};
-  titleLine.append(titleField);guide.append(writingModes);paintWriting();
+  titleLine.append(titleField);guide.after(writingModes);paintWriting();
   if(guided)showTopic(approvedTopic);
   else loadTopic(day).then(({topic})=>showTopic(topic)).catch(()=>showTopic(null));
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
@@ -450,27 +447,45 @@
   const points=studioLearningPoint('Learning Points','h3');points.classList.add('journal-learning-points');
   const fixes=node('div','','journal-fixes'),fixStatus=node('span','','journal-fix-status');
   fixStatus.setAttribute('role','status');
-  let fixRows=[],fixBase=null,currentFix=null;
+  // A long list turns by number or arrow, eight corrections at a time.
+  const fixPager=node('nav','','journal-fix-pager');fixPager.id='journalFixPager';fixPager.setAttribute('aria-label','고칠 부분 페이지');
+  const fixesPerPage=8;
+  let fixRows=[],fixBase=null,currentFix=null,fixPage=1;
+  function paintFixPage(to,moved=false){
+   const rows=[...fixes.children],batch=studioListPage(rows,to,fixesPerPage);fixPage=batch.page;
+   rows.forEach((row,i)=>{row.hidden=i<batch.start||i>=batch.end});
+   studioPager(fixPager,batch,page=>paintFixPage(page,true),'arrows');fixPager.hidden=batch.total<2;
+   if(!moved)return;
+   fixPager.querySelector('[aria-current]')?.focus({preventScroll:true});
+   // Start each page at its first row, without moving a list that is already in view.
+   const top=points.getBoundingClientRect().top,pane=beforePane.pane.getBoundingClientRect(),clear=pane.left<points.getBoundingClientRect().left?(pageHeader?.getBoundingClientRect().bottom||0)+8:pane.bottom+12;
+   if(top<clear)(dialog.classList.contains('practice-focus')?dialog:window).scrollBy({top:top-clear,behavior:'instant'});
+  }
   const fixState=text=>journalCorrectionStates(fixRows.map(fix=>fix.item),text,correctionText());
   const openFix=(fix,state)=>!state.accepted&&!compared?.kept.has(fix.item.key);
-  // Show where a correction sits in Before, which stays on screen beside the list.
-  function showFix(fix){
-   currentFix=fix;
-   for(const item of fixRows)item.root.classList.toggle('journal-fix-current',item===fix);
-   const line=beforePane.line,state=fix&&version==='compare'&&!editingBefore?fixState(line.textContent)[fixRows.indexOf(fix)]:null;
-   if(cssHighlights)cssHighlights.delete('journal-current-fix');
-   if(!state)return;
-   const map=journalTextMap([line]),{start,end}=state.start>=0?state:state.edit;
-   const missing=state.start<0&&!state.accepted||start===end;
-   // A missing word has no text of its own. Point at the word before it, or the first word.
-   const before=map.text.slice(0,start).match(/\S+\s*$/),next=map.text.slice(start).match(/^\s*\S+/);
-   const spot=!missing?{start,end}:before?{start:start-before[0].length,end:start-before[0].length+before[0].trimEnd().length}:next?{start,end:start+next[0].length}:null;
+  // Show where a correction sits in both texts, which stay on screen beside the list.
+  function showSpot(line,map,spot,name){
    const range=spot&&journalMapRange(map,spot);
    if(!range)return;
-   if(cssHighlights)cssHighlights.set('journal-current-fix',new Highlight(range));
+   if(cssHighlights){const marks=cssHighlights.get('journal-current-'+name);if(marks)marks.add(range);else cssHighlights.set('journal-current-'+name,new Highlight(range))}
    const word=range.getBoundingClientRect(),box=line.getBoundingClientRect();
-   // Only the text inside Before moves, never the page.
-   if(word.top<box.top||word.bottom>box.bottom)line.scrollTop+=(word.top+word.bottom-box.top-box.bottom)/2;
+   // Only the text inside its own box moves, never the page.
+   if(word.height&&(word.top<box.top||word.bottom>box.bottom))line.scrollTop+=(word.top+word.bottom-box.top-box.bottom)/2;
+  }
+  function showFix(fix){
+   currentFix=fix;
+   if(cssHighlights)for(const name of ['word','gap'])cssHighlights.delete('journal-current-'+name);
+   for(const item of fixRows)item.root.classList.toggle('journal-fix-current',item===fix);
+   if(!fix||version!=='compare'||editingBefore)return;
+   const line=beforePane.line,map=journalTextMap([line]),state=fixState(map.text)[fixRows.indexOf(fix)],{start,end}=state.start>=0?state:state.edit;
+   const missing=state.start<0&&!state.accepted||start===end;
+   // A missing word has no text of its own. Underline the word before it, or the first word.
+   const before=map.text.slice(0,start).match(/\S+\s*$/),next=map.text.slice(start).match(/^\s*\S+/);
+   const gap=before?{start:start-before[0].length,end:start-before[0].length+before[0].trimEnd().length}:next&&{start,end:start+next[0].length};
+   if(missing)showSpot(line,map,gap,'gap');
+   else showSpot(line,map,{start,end},'word');
+   const {afterStart,afterEnd}=fix.item;
+   if(afterStart>=0)showSpot(afterPane.line,journalTextMap([afterPane.line]),{start:afterStart,end:afterEnd},'word');
   }
   // A marked word in Before or After brings its correction level with it, ready to accept.
   let followTouch=true,still=null;
@@ -483,6 +498,7 @@
   function openMark(fix,mark,event){
    const button=[fix.apply,fix.undo].find(x=>!x.hidden),area=dialog.classList.contains('practice-focus')?dialog:window;
    followTouch=false;still=[event.screenX,event.screenY];
+   paintFixPage(Math.floor([...fixes.children].indexOf(fix.root)/fixesPerPage)+1);
    // The pinned text settles while the page scrolls, so measure again until the row has arrived.
    for(let i=0,last=Infinity,moved=0;i<4;i++){
     const word=mark.getBoundingClientRect(),row=fix.root.getBoundingClientRect(),pane=beforePane.pane.getBoundingClientRect();
@@ -529,7 +545,7 @@
    appliedMark=acceptFixes(fixRows.filter((fix,i)=>openFix(fix,states[i])));paintComparison();
   },'secondary journal-compare-apply');
   const applyRow=node('div','','journal-compare-actions');applyRow.append(fixStatus,applyCorrection);
-  beforePane.pane.append(editBefore);points.append(fixes);afterPane.pane.append(applyRow);comparison.append(points);
+  beforePane.pane.append(editBefore);points.append(fixes,fixPager);afterPane.pane.append(applyRow);comparison.append(points);
   function keepFix(fix,keep){
    compared.kept[keep?'add':'delete'](fix.item.key);
    dirty=isDirty();paintComparison();paint();setStudioNotice(status);scheduleSave();
@@ -576,7 +592,7 @@
    const general=!review.explained.length&&review.feedback.trim()?[studioFeedbackNote(review.feedback,'journal-fix-reason',{learning:true})]:[];
    currentFix=null;fixWatcher?.disconnect();for(const fix of fixRows)fixWatcher?.observe(fix.root);
    fixes.replaceChildren(...general,...fixRows.map(fix=>fix.root),...advice);
-   points.hidden=!fixes.childElementCount;
+   points.hidden=!fixes.childElementCount;paintFixPage(1);
    comparison.classList.toggle('journal-many-fixes',fixes.childElementCount>5);
   }
   function setBeforeEditing(on){
@@ -1133,7 +1149,7 @@
   }
   const extra=detail.childElementCount>0;
   // Without details or hidden lines there is nothing left to open.
-  const fitTopic=()=>{if(!box.open)box.classList.toggle('journal-topic-complete',!box.classList.contains('journal-topic-folded')&&!extra&&question.scrollHeight<=question.clientHeight+1)};
+  const fitTopic=()=>{if(!box.open)box.classList.toggle('journal-topic-complete',!extra&&question.scrollHeight<=question.clientHeight+1)};
   new ResizeObserver(fitTopic).observe(question);
   summary.addEventListener('click',event=>{if(box.classList.contains('journal-topic-complete'))event.preventDefault()});
   box.replaceChildren(summary,detail);
