@@ -8,21 +8,32 @@
    <div id="gardenProgress"></div>
    <div id="gardenBloom"></div>
   </div>
+  <!-- Everything to read comes before the plant, so its pot always stands on the bench. -->
+  <div id="gardenSeeds" role="group" aria-label="Choose a seed to plant next" hidden></div>
+  <div id="gardenMasterMessage" hidden><div id="gardenSource"></div>
+   <span>Unless a seed falls to the ground and dies, it remains just one seed. But if it falls to the ground and is planted, it bears much fruit.</span>
+  </div>
   <div id="gardenArt"></div>
  </div>
- <div id="gardenSeeds" role="group" aria-label="Choose a seed to plant next" hidden></div>
  <div id="gardenHomework"></div>
  <div id="gardenLoadStatus" role="status" hidden></div>
  <button id="gardenRetry" type="button" class="secondary" hidden>Try again</button>
- <div id="gardenMasterMessage" hidden><div id="gardenSource"></div>
-  <span>Unless a seed falls to the ground and dies, it remains just one seed. But if it falls to the ground and is planted, it bears much fruit.</span>
- </div>
  <button type="button" id="gardenToggle" aria-label="키운 식물 모두 보기" title="키운 식물 모두 보기" aria-controls="gardenCollection" aria-expanded="false" hidden></button>
 </div>
-<section id="gardenDecorate" aria-label="Greenhouse 배경" hidden>
- <div class="garden-decorate-head"><p id="gardenDecorateNow" role="status"></p><button type="button" id="gardenDecorateClose" class="secondary">닫기</button></div>
- <div id="gardenDecorateChoices" class="garden-choice-row"></div>
+<section id="gardenDecorate" class="garden-panel" aria-label="Greenhouse 배경과 화분" hidden>
+ <button type="button" id="gardenDecorateClose" class="secondary">닫기</button>
+ <div class="garden-panel-pair"><div><h4 id="gardenPotTitle">화분</h4>
+ <div id="gardenPotChoices" class="garden-choice-row" role="group" aria-labelledby="gardenPotTitle"></div></div>
+ <div><h4 id="gardenAutoTitle">배경 · 자동</h4>
+ <div id="gardenAutoChoices" class="garden-choice-row" role="group" aria-labelledby="gardenAutoTitle"><p>시계, 날씨, 최근 공유한 일기에 맞춰 바뀌어요.<small>서울 날씨: <a href="https://api.met.no/" rel="noopener">MET Norway</a> · <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener">CC BY 4.0</a></small></p></div></div></div>
+ <h4 id="gardenSkyTitle">배경 · 직접 고르기</h4>
+ <div id="gardenSkyChoices" class="garden-choice-row" role="group" aria-labelledby="gardenSkyTitle"></div>
  <script type="application/json" id="greenhouseLook"><!-- STUDIO_INCLUDE:frontend/shared/greenhouse-look.json --></script>
+</section>
+<section id="gardenSettings" class="garden-panel" aria-label="Greenhouse 설정" hidden>
+ <div class="garden-panel-head"><button type="button" id="gardenSearchable" role="switch" aria-checked="false"><span>이름 검색 허용</span><i aria-hidden="true"></i></button><button type="button" id="gardenSettingsClose" class="secondary">닫기</button></div>
+ <p>3일 쉬면 조금 시들고 7일째 더 시들어요. 물을 주면 오늘 한 단계, 공부하면 바로 회복돼요.</p>
+ <p id="gardenSettingsStatus" role="status"></p>
 </section>
 <section id="gardenCollection" aria-label="키운 식물" hidden>
  <div id="gardenList" lang="en"></div>

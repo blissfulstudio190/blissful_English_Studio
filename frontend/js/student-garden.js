@@ -77,7 +77,7 @@ function gardenCounts({counts={}}){
 }
 function gardenView(d,owner,scope){
  const g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,owner,d.variety_order);
- const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope,d.wilt,d.variety_order,true);
+ const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope,d.wilt,d.variety_order,true,d.look?.pot);
  // Keep an open meaning when refreshing the current plant in place.
  function show(host,meaningId,currentLabel){
   const label=g.bloomed?(currentLabel||gardenLabel(g.plant,meaningId)):null;
@@ -166,7 +166,7 @@ const gardenMotion=(()=>{
   if(state){
    const layer=make('div','garden-before');
    layer.setAttribute('aria-hidden','true');
-   layer.innerHTML=StudioGardenArt.plant(state.stage,state.n,state.cycle,gardenOwner,'before',wilt,gardenOrder,true);
+   layer.innerHTML=StudioGardenArt.plant(state.stage,state.n,state.cycle,gardenOwner,'before',wilt,gardenOrder,true,gardenLook.pot);
    if(before.length)before[0].before(layer);else host.append(layer);
   }
   keepRoom();
@@ -260,7 +260,7 @@ function resetGarden(owner=''){
  gardenSeenMaster=null;
  gardenLayouts={};
  gardenLook={};
- gardenDecorate.open(false);
+ gardenDecorate.open(false);$('#gardenSettings').hidden=true;
  $('#greenhousePlants').replaceChildren();
  delete $('#greenhousePlants').dataset.key;
  $('#learningGarden').classList.toggle('hidden',!owner);
@@ -336,10 +336,12 @@ function greenhouseSky(now=new Date()){
 let skyWeather='clear',skyChecked=0,skyAnswer;
 const skyPaintings={dawn:2,day:4,cloudy:3,sunset:6,night:3};
 // The usual sky is the first soft one, at any hour. 시간에 따라 is morning, afternoon or night by the viewer's
-// clock; 오늘 날씨 also follows the studio's weather and shows another painting each day; any other choice
+// clock; 오늘 날씨 follows the weather and the clock of Seoul, wherever the viewer is, and shows another painting each day; any other choice
 // stays as the member left it.
 function greenhouseBackground(choice='soft',now=new Date()){
  if(choice==='soft')return {sky:'soft',painting:1,weather:'clear'};
+ // Korea keeps one time all year, nine hours ahead of UTC. Its weather belongs under its own sky and date.
+ if(choice==='weather')now=new Date(now.getTime()+(now.getTimezoneOffset()+540)*60000);
  const hour=greenhouseSky(now);
  if(choice==='auto')return {sky:hour==='night'?'night':now.getHours()<12?'dawn':'day',painting:1,weather:'clear'};
  if(choice==='weather'){
@@ -357,57 +359,78 @@ const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#bcd9ed,#
 let gardenLook={},gardenLookSave=Promise.resolve();
 // Until the member picks a background, the sky suits what they last shared.
 let writingSky='soft';
-const chosenSky=()=>gardenLook.sky||'writing';
 const paintSky=()=>{
- const card=$('#learningGarden'),view=greenhouseBackground(chosenSky()==='writing'?writingSky:gardenLook.sky);
+ const card=$('#learningGarden'),view=greenhouseBackground((gardenLook.sky||'writing')==='writing'?writingSky:gardenLook.sky);
  card.dataset.sky=view.sky;card.dataset.weather=view.weather;card.dataset.painting=view.painting;
  if(gardenLook.sky!=='weather'||!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
  skyChecked=Date.now();
  skyAnswer=learningApi('sky').then(r=>{skyWeather=['cloudy','rain','rainbow'].includes(r.weather)?r.weather:'clear';paintSky()}).catch(()=>{});
 };
-// The choices open under the garden, so each background shows on the real thing at once.
+// The choices open under the garden, so each one shows on the real thing at once.
 const gardenDecorate=(()=>{
- const panel=$('#gardenDecorate'),choices=$('#gardenDecorateChoices'),now=$('#gardenDecorateNow');
- let skies;
+ const panel=$('#gardenDecorate'),usual={pot:'stripe',sky:'writing'},names={pot:'화분',sky:'배경'};
+ let looks;
+ const chosen=part=>gardenLook[part]||usual[part];
  function say(){
-  now.textContent='배경: '+(skies.find(([key])=>key===chosenSky())||skies[0])[1];
-  for(const b of choices.children)b.setAttribute('aria-pressed',String(b.dataset.key===chosenSky()));
+  for(const b of panel.querySelectorAll('.garden-choice'))b.setAttribute('aria-pressed',String(b.dataset.key===chosen(b.dataset.part)));
  }
- function choose(key){
-  if(key===chosenSky())return;
-  const owner=gardenOwner,before=gardenLook;
-  gardenLook={...before,sky:key};paintSky();say();
+ function paint(part){
+  if(part==='sky')return paintSky();
+  StudioGardenArt.repot($('#gardenArt'),gardenLook.pot);
+ }
+ function choose(part,key){
+  if(key===chosen(part))return;
+  const owner=gardenOwner,before=gardenLook[part];
+  gardenLook={...gardenLook,[part]:key};paint(part);say();
   gardenLookSave=gardenLookSave.then(async()=>{
    if(owner!==gardenOwner)return;
-   try{await learningApi('garden',{look:{sky:key}})}
+   try{await learningApi('garden',{look:{[part]:key}})}
    catch(e){
     if(owner!==gardenOwner)return;
-    if(gardenLook.sky===key){gardenLook=before;paintSky();say()}
+    if(gardenLook[part]===key){gardenLook={...gardenLook,[part]:before};paint(part);say()}
     studioToast(e.message)
    }
   });
  }
+ function choice(part,[key,label],i,all){
+  const b=button('','garden-choice garden-choice-'+part,()=>choose(part,key)),picture=make('span','garden-choice-picture');
+  b.dataset.part=part;b.dataset.key=key;b.setAttribute('aria-label',names[part]+' '+label);
+  picture.style.backgroundImage=part==='pot'?'url('+StudioGardenArt.potSheet+')':'url(/static/garden/greenhouse-pick-sky.webp?v=4)';
+  picture.style.backgroundSize=all.length*100+'% auto';picture.style.backgroundPositionX=i/(all.length-1)*100+'%';
+  b.append(picture,make('span','garden-choice-name',label));
+  return b
+ }
  function open(on){
-  if(on&&!skies){
-   skies=JSON.parse($('#greenhouseLook').textContent).sky;
-   choices.append(...skies.map(([key,label],i)=>{
-    const b=button('','garden-choice',()=>choose(key));
-    b.dataset.key=key;b.title=label;b.setAttribute('aria-label','배경 '+label);
-    b.style.backgroundImage=greenhouseArt('pick-sky').replace('v=2','v=3');b.style.backgroundSize=skies.length*100+'% 100%';
-    b.style.backgroundPositionX=i/(skies.length-1)*100+'%';
-    return b
-   }))
+  if(on&&!looks){
+   looks=JSON.parse($('#greenhouseLook').textContent);
+   const skies=looks.sky.map((sky,i,all)=>choice('sky',sky,i,all)),changing=b=>['auto','weather','writing'].includes(b.dataset.key);
+   $('#gardenPotChoices').append(...looks.pot.map((pot,i,all)=>choice('pot',pot,i,all)));
+   $('#gardenAutoChoices').prepend(...skies.filter(changing));
+   $('#gardenSkyChoices').append(...skies.filter(b=>!changing(b)))
   }
   panel.hidden=!on;
+  if(on)$('#gardenSettings').hidden=true;
+  const card=$('#learningGarden');
+  card.classList.toggle('garden-decorating',on);
+  // The card stops just under the site's own fixed header.
+  if(on)card.style.setProperty('--garden-pin',Math.max(0,...[...document.querySelectorAll('header,nav')].filter(e=>/sticky|fixed/.test(getComputedStyle(e).position)&&e.getBoundingClientRect().top<=1).map(e=>e.offsetHeight))+4+'px');
   if(on)say();
   $('#learningGarden .garden-decorate')?.setAttribute('aria-expanded',String(on));
  }
- $('#gardenDecorateClose').onclick=()=>{open(false);$('#learningGarden .garden-settings')?.focus({preventScroll:true})};
+ $('#gardenDecorateClose').onclick=()=>{open(false);toCard();$('#learningGarden .garden-settings')?.focus({preventScroll:true})};
+ // The card's top edge just under the site header, both when choosing begins and when it ends.
+ function toCard(){
+  const card=$('#learningGarden'),away=card.getBoundingClientRect().top-(parseFloat(card.style.getPropertyValue('--garden-pin'))||0);
+  if(!panel.hidden||away<0)scrollBy({top:away,behavior:'instant'})
+ }
  function toggle(){
   open(panel.hidden);
-  // The menu is at the top of the card and the choices are under it.
-  if(!panel.hidden)panel.scrollIntoView({block:'nearest'});
+  if(panel.hidden)return;
+  // Where the card stays in view, the choices begin right under it. Elsewhere they only need to be on screen.
+  const card=$('#learningGarden');
+  if(getComputedStyle(card).position==='sticky')toCard();
+  else panel.scrollIntoView({block:'nearest'});
  }
  return {open,toggle,shown:()=>!panel.hidden};
 })();
@@ -444,7 +467,7 @@ function paintGreenhouse(count){
   return [plant];
  }));
 }
-// Finished plants stand in five plain glazes; the striped pot belongs to the one still growing.
+// Finished plants stand in five plain glazes; the chosen pot belongs to the one still growing.
 function glazedPlant(svg,glaze){
  return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=4"/>');
 }
@@ -524,11 +547,11 @@ movablePot($('#gardenArt'),()=>growingPot);
 greenhousePhone.addEventListener('change',()=>{if(gardenOwner&&gardenSeenMaster!==null)paintGreenhouse(gardenSeenMaster)});
 function paintGarden(d){
  gardenOrder=d.variety_order;
- const {g,show}=gardenView(d,gardenOwner,'garden');
- if(d.layouts)gardenLayouts=d.layouts;
  // A repaint while a choice is still being saved must not bring the old one back.
  if(d.look&&!gardenDecorate.shown())gardenLook=d.look;
  if(d.writing_sky)writingSky=d.writing_sky;
+ const {g,show}=gardenView({...d,look:gardenLook},gardenOwner,'garden');
+ if(d.layouts)gardenLayouts=d.layouts;
  paintGreenhouse(g.cycle);
  window.studioFriends?.mount(d);
  const newMaster=gardenSeenMaster!==null&&g.cycle>gardenSeenMaster;

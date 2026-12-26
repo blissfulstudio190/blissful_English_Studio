@@ -97,7 +97,6 @@ window.studioFriends=(()=>{
   catch(e){if(valid(id))setStudioNotice(status,e.message,'error')}
  }
  const open=()=>{if(dialog.open)dialog.close();view('neighborsPage')};
- const openSettings=()=>load('Greenhouse 설정','list',{},gardenPreferences);
  // The total, like hearts. On my own Greenhouse it opens the names.
  function received(d,cls,back=null,drop=true){
   if(!d.drops)return '';
@@ -334,7 +333,7 @@ window.studioFriends=(()=>{
   if(d.name&&!d.mine)header.querySelector('strong').textContent=d.name;
   const box=make('div','garden-visit');
   const g=StudioGardenArt.growth('',d.phase,d.variety_offset||(d.new_seed?30:0),null,d.seed);
-  box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,d.seed,'visit',d.wilt,undefined,true);
+  box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,d.seed,'visit',d.wilt,undefined,true,d.look?.pot);
   box.append(make('strong','',g.phase+' · '+['생기 가득','조금 시들었어요','시들었어요'][d.wilt]),received(d,'garden-received',()=>visit(key,back)));
   body.replaceChildren(box);
   if(d.can_water){
@@ -387,18 +386,6 @@ window.studioFriends=(()=>{
   }
   return row
  }
- function copy(label,value){
-  return asyncButton(label,async()=>{
-   const id=epoch;
-   try{await copyStudioText(value);if(valid(id))setStudioNotice(status,'복사했어요.','success')}
-   catch{
-    if(!valid(id))return;
-    const input=body.querySelector('.copy-field')||make('input','copy-field');
-    input.value=value;input.readOnly=true;input.setAttribute('aria-label','복사할 내용');
-    body.prepend(input);input.select()
-   }
-  })
- }
  // The Greenhouse card and the feed edit the same saved audience through this one control.
  let mounted=null;
  function audienceSelect(d,notice,current,saved=()=>{},toast=false){
@@ -417,28 +404,6 @@ window.studioFriends=(()=>{
    finally{select.disabled=false}
   };
   return select
- }
- // The licence of the weather data asks for this credit.
- function weatherCredit(){
-  const credit=make('p','garden-weather-credit');
-  const link=(text,href)=>{const a=make('a','',text);a.href=href;a.rel='license noopener';return a};
-  credit.append('Greenhouse 하늘 날씨: ',link('MET Norway','https://api.met.no/'),' · ',link('CC BY 4.0','https://creativecommons.org/licenses/by/4.0/'));
-  return credit;
- }
- function gardenPreferences(d){
-  const id=epoch,code=d.code,sharing=line();sharing.classList.add('friend-sharing');
-  function syncSharing(){
-   body.querySelector('.copy-field')?.remove();
-   sharing.replaceChildren(asyncButton('내 Greenhouse',()=>visit(code,openSettings)));
-   if(d.audience!=='private')sharing.append(copy('링크 복사',location.origin+'/?page=home#garden='+code));
-  }
-  const discover=asyncButton(d.discoverable?'검색 허용':'검색 비공개',async()=>{
-   const id=epoch,r=await rpc('discoverability',{enabled:discover.getAttribute('aria-pressed')!=='true'});
-   if(valid(id)){discover.setAttribute('aria-pressed',String(r.discoverable));discover.textContent=r.discoverable?'검색 허용':'검색 비공개';setStudioNotice(status,r.discoverable?'이름으로 나를 찾을 수 있어요.':'이름 검색을 비공개로 설정했어요.','success')}
-  });
-  discover.setAttribute('aria-pressed',String(!!d.discoverable));discover.setAttribute('aria-label','이름 검색 허용');
-  syncSharing();
-  body.replaceChildren(sharing,line(discover),weatherCredit());
  }
  // Greenhouses is for browsing only. Followers, Following, messages and name search are one tab of 내 정보,
  // filled by one list request. How many followers someone has shows only there, to that member.
@@ -595,7 +560,7 @@ window.studioFriends=(()=>{
    };
    for(const p of item.pots)pot(p.place,glazedPlant(StudioGardenArt.plant(3,57,p.slot,item.seed,'feed'+p.place),p.glaze));
    const g=StudioGardenArt.growth('',item.phase,item.variety_offset||(item.new_seed?30:0),null,item.seed);
-   pot(item.growing_place,StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true),true);
+   pot(item.growing_place,StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true,item.look?.pot),true);
    box.setAttribute('role','img');
    box.setAttribute('aria-label',g.phase+(item.wilt?', 시들었어요':'')+(item.pots.length?', 다 키운 화분 '+item.pots.length+'개':''));
    // The styles are known once the card is on the page.
@@ -745,6 +710,44 @@ window.studioFriends=(()=>{
   body.append(report,older,list,emojiRow(input),line(input,send));update();
   timer=setInterval(()=>{if(!document.hidden)update()},5000)
  }
+ // The member's own address and search choice, asked for once per account.
+ let profile=null;
+ const settingsPanel=document.getElementById('gardenSettings'),searchable=document.getElementById('gardenSearchable'),settingsStatus=document.getElementById('gardenSettingsStatus');
+ async function ownProfile(){
+  const who=qaIdentity();
+  if(profile?.who!==who){const {code,discoverable}=await rpc('list');if(who!==qaIdentity())throw Error('로그인 정보가 바뀌었어요.');profile={who,code,discoverable}}
+  return profile
+ }
+ async function copyLink(){
+  let link='';
+  try{link=location.origin+'/?page=home#garden='+(await ownProfile()).code;await copyStudioText(link);studioToast('링크를 복사했어요.')}
+  catch(e){
+   if(!link){studioToast(e.message);return}
+   // Without clipboard access the address is shown, ready to copy by hand.
+   await toggleSettings(true);
+   const field=make('input','copy-field');field.value=link;field.readOnly=true;field.setAttribute('aria-label','복사할 링크');
+   settingsStatus.replaceChildren(field);field.select()
+  }
+ }
+ async function toggleSettings(on=settingsPanel.hidden){
+  if(on)gardenDecorate.open(false);
+  settingsPanel.hidden=!on;settingsStatus.replaceChildren();
+  if(!on)return;
+  settingsPanel.scrollIntoView({block:'nearest'});searchable.disabled=true;
+  try{searchable.setAttribute('aria-checked',String(!!(await ownProfile()).discoverable));searchable.disabled=false}
+  catch(e){setStudioNotice(settingsStatus,e.message,'error')}
+ }
+ // The community page can open without the Greenhouse card, so its settings may be absent.
+ if(settingsPanel){
+  document.getElementById('gardenSettingsClose').onclick=()=>{void toggleSettings(false);gardenMenu?.querySelector('summary')?.focus({preventScroll:true})};
+  searchable.onclick=async()=>{
+   const who=qaIdentity(),next=searchable.getAttribute('aria-checked')!=='true';
+   searchable.setAttribute('aria-checked',String(next));searchable.disabled=true;setStudioNotice(settingsStatus);
+   try{const r=await rpc('discoverability',{enabled:next});if(who!==qaIdentity())return;if(profile)profile.discoverable=r.discoverable;searchable.setAttribute('aria-checked',String(!!r.discoverable))}
+   catch(e){if(who===qaIdentity()){searchable.setAttribute('aria-checked',String(!next));setStudioNotice(settingsStatus,e.message,'error')}}
+   finally{searchable.disabled=false}
+  };
+ }
  // The week's shared goal is met: three butterflies visit everyone who took part.
  function butterflies(on){
   const host=document.getElementById('learningGarden'),shown=host.querySelector('.garden-butterflies');
@@ -758,14 +761,23 @@ window.studioFriends=(()=>{
   if(!strip){
    const host=document.getElementById('learningGarden');
    strip=make('div','friend-strip');host.append(strip);
-   // The three dots open one short menu: the backgrounds, then the settings.
+   // The three dots open one short menu. Choices and settings open under the card, never over it.
    gardenMenu=make('details','garden-menu');
    const dots=studioMoreControl(make('summary','garden-settings'),'Greenhouse 메뉴'),items=make('div','garden-menu-items');
    dots.setAttribute('role','button');
-   const decorate=button('배경','garden-decorate',()=>{closeMenu();gardenDecorate.toggle()});
+   const decorate=button('배경 · 화분','garden-decorate',()=>{closeMenu();gardenDecorate.toggle()});
    decorate.setAttribute('aria-controls','gardenDecorate');decorate.setAttribute('aria-expanded',String(gardenDecorate.shown()));
-   const settings=button('설정','',()=>{closeMenu();void openSettings()});settings.setAttribute('aria-label','Greenhouse 설정');settings.setAttribute('aria-haspopup','dialog');
-   items.append(decorate,settings);gardenMenu.append(dots,items);
+   const share=button('링크 복사','garden-share',()=>{closeMenu();void copyLink()});
+   const settings=button('설정','garden-options',()=>{closeMenu();void toggleSettings()});
+   settings.setAttribute('aria-label','Greenhouse 설정');settings.setAttribute('aria-controls','gardenSettings');
+   // Asking for the address as the menu opens keeps the copy inside the tap itself, as phones require.
+   gardenMenu.addEventListener('toggle',()=>{
+    if(!gardenMenu.open)return;
+    share.hidden=mounted?.audience==='private';
+    settings.setAttribute('aria-expanded',String(!settingsPanel.hidden));
+    if(!share.hidden)void ownProfile().catch(()=>{})
+   });
+   items.append(decorate,share,settings);gardenMenu.append(dots,items);
    const closeMenu=bindStudioDropdown(gardenMenu,items);
    host.querySelector('.garden-heading')?.append(gardenMenu);
   }

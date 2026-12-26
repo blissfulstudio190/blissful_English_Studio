@@ -1013,7 +1013,7 @@ class BrowserDiary(unittest.TestCase):
                                        (390,'weather','greenhouse-sky-rainbow'),(390,'soft',None),(390,'soft','offline')):
                     with self.subTest(width=width,sky=sky,late=late):
                         page=browser.new_page(viewport={'width':width,'height':900})
-                        page.clock.install(time='2026-12-26T12:00:00')
+                        page.clock.install(time='2026-12-26T12:00:00+09:00')
                         held,asked=[],[]
                         def paint(route):
                             asked.append(route.request.url)
@@ -9072,8 +9072,7 @@ class BrowserDiary(unittest.TestCase):
             a=member('Alice')
             b=member('May')
             # The card itself always shows who can see the Greenhouse. New ones start as 전체 공개, and it changes in place.
-            btn_close=lambda page:page.locator('.friend-sheet[open]').get_by_role('button',name='닫기',exact=True).click()
-            btn_close(b)
+            b.locator('#gardenSettings').get_by_role('button',name='닫기').click();expect(b.locator('#gardenSettings')).to_be_hidden()
             shown=b.locator('#learningGarden .garden-heading select')
             expect(shown).to_have_value('public');expect(shown).to_have_attribute('aria-label','내 Greenhouse 공개 범위')
             for width,height in ((320,740),(390,844),(844,390),(1366,900)):
@@ -9123,7 +9122,7 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위')).to_have_value('public')
             expect(a.locator('.friend-sheet select')).to_have_count(0)
             expect(a.get_by_placeholder('이름 (예: Jiyoung)',exact=True)).to_have_count(0)
-            btn(a,'닫기').click()
+            a.locator('#gardenSettings').get_by_role('button',name='닫기').click()
             # Followers have one entry, in 내 정보. The Greenhouses page is for browsing only.
             expect(a.locator('#learningGarden')).to_be_visible(timeout=7000)
             expect(a.locator('#learningGarden').get_by_role('button',name=re.compile('친구|이웃'))).to_have_count(0)
@@ -9137,21 +9136,28 @@ class BrowserDiary(unittest.TestCase):
             expect(a.get_by_role('tab',name='찾기')).to_be_focused()
             expect(a.get_by_role('combobox',name='Greenhouse 공개 범위',exact=True)).to_have_count(0)
             field=a.get_by_placeholder('이름 (예: Jiyoung)',exact=True)
-            # No separate garden name anywhere: members appear under their own names.
-            expect(b.locator('.friend-sheet[open] input')).to_have_count(0)
+            # No separate garden name anywhere: members appear under their own names. Settings open in place, without a dialog.
+            expect(b.locator('dialog[open]')).to_have_count(0)
+            expect(b.locator('#gardenSettings input')).to_have_count(0)
             expect(b.locator('#learningGarden .garden-heading')).not_to_contain_text(re.compile('May|Garden|Greenhouse'))
             field.fill('May')
             btn(a,'찾기').click()
             expect(a.locator('.friend-results')).to_contain_text('검색 결과가 없어요')
-            disclosure=b.get_by_role('button',name='이름 검색 허용')
-            expect(disclosure).to_have_attribute('aria-pressed','false')
+            disclosure=b.get_by_role('switch',name='이름 검색 허용')
+            expect(disclosure).to_have_attribute('aria-checked','false');expect(disclosure).to_be_enabled()
+            # A failed save puts the switch back where the server still has it.
+            b.route('**/api/friends',lambda r:r.abort())
             disclosure.click()
-            expect(disclosure).to_have_attribute('aria-pressed','true')
+            expect(b.locator('#gardenSettingsStatus')).not_to_be_empty();expect(disclosure).to_have_attribute('aria-checked','false')
+            b.unroute('**/api/friends')
+            disclosure.click()
+            expect(disclosure).to_be_enabled();expect(disclosure).to_have_attribute('aria-checked','true')
+            expect(b.locator('#gardenSettingsStatus')).to_be_empty()
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 b.set_viewport_size(dict(width=width,height=height))
                 expect(disclosure).to_be_visible()
-                for row in b.locator('.friend-sheet .friend-search,.friend-sheet .friend-line').all():
-                    self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                self.assertTrue(b.locator('#gardenSettings').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                self.assertGreaterEqual(disclosure.bounding_box()['height'],43.5)
                 if preview_path and width in (390,1366):
                     label='Settings_Mobile' if width==390 else 'Settings_PC'
                     b.screenshot(path=str(Path(preview_path).with_name('Blissful_Garden_Name_'+label+'.png')))
@@ -9174,7 +9180,6 @@ class BrowserDiary(unittest.TestCase):
             btn(a,'찾기').click()
             btn(a,'May 팔로우').click()
             expect(btn(a,'May 팔로우 요청 취소')).to_be_visible()
-            btn(b,'닫기').click()
             expect(b.locator('#learningGarden')).to_be_visible(timeout=7000)
             follows(b)
             expect(b.locator('#profileNav .neighbor-count')).to_have_text('1',timeout=7000)
@@ -9195,32 +9200,28 @@ class BrowserDiary(unittest.TestCase):
             b.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위').select_option('public')
             expect(b.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
             b.locator('#learningGarden').get_by_role('button',name='Greenhouse 메뉴').click()
-            b.get_by_role('button',name='Greenhouse 설정').click()
-            expect(btn(b,'링크 복사')).to_be_visible()
-            btn(b,'내 Greenhouse').click()
-            expect(b.locator('#friendTitle')).to_have_text('Greenhouse')
-            explanation=b.locator('.garden-care-note')
-            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
-                b.set_viewport_size(dict(width=width,height=height))
-                expect(explanation).to_have_css('text-align','center')
-                self.assertTrue(explanation.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-            btn(b,'뒤로').click()
-            expect(btn(b,'링크 복사')).to_be_visible()
+            share=b.get_by_role('button',name='링크 복사',exact=True);garden_menu=b.locator('#learningGarden').get_by_role('button',name='Greenhouse 메뉴')
+            expect(share).to_be_visible()
             b.evaluate('''Object.defineProperty(navigator, 'clipboard', {value:{
                 writeText:async value=>{window.copied=value}
             }})''')
-            btn(b,'링크 복사').click()
-            expect(b.locator('.friend-sheet [role=status]')).to_have_text('복사했어요.')
+            share.click()
+            expect(b.locator('#studioToast')).to_have_text('링크를 복사했어요.')
             self.assertEqual(b.evaluate('window.copied'),origin+'/?page=home#garden='+code)
-            b.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw Error('denied')}}")
+            b.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw Error('denied')};document.execCommand=()=>false}")
             for _ in range(2):
-                btn(b,'링크 복사').click()
-            fallback=b.locator('.friend-sheet input[readonly]')
-            expect(fallback).to_have_count(1)
-            expect(fallback).to_have_value(origin+'/?page=home#garden='+code)
+                garden_menu.click();share.click()
+                fallback=b.locator('#gardenSettings input[readonly]')
+                expect(fallback).to_have_count(1)
+                expect(fallback).to_have_value(origin+'/?page=home#garden='+code)
             self.assertTrue(fallback.evaluate('e=>e.selectionStart===0 && e.selectionEnd===e.value.length'))
+            # A private Greenhouse has no address to share.
+            own=b.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위')
+            own.select_option('private');expect(own).to_be_enabled()
+            garden_menu.click();expect(b.get_by_role('button',name='Greenhouse 설정')).to_be_visible();expect(share).to_be_hidden()
+            b.keyboard.press('Escape');own.select_option('public');expect(own).to_be_enabled()
             # A second tab already watered this garden. Reconcile the stale button quietly.
-            btn(b,'닫기').click()
+            b.locator('#gardenSettings').get_by_role('button',name='닫기').click()
             b.evaluate("code=>studioJsonRequest('friends',{action:'water',code})",code)
             b.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
             expect(b.locator('#learningGarden').get_by_role('button',name='물주기 완료',exact=True)).to_be_disabled()
@@ -9516,6 +9517,36 @@ class BrowserDiary(unittest.TestCase):
             expect(rose.locator('#sharedNotesList')).not_to_contain_text('greenhouse')
             self.assertEqual(errors,[])
 
+    def test_every_pot_stands_on_the_bench(self):
+        """No pot floats before the window, whatever else the card holds and however tall it is."""
+        import time
+        with self.studio_server() as (studio,origin),sync_playwright() as p,p.chromium.launch() as browser:
+            # A sprout, a grown plant with finished ones, seeds to choose, and the note after a new seed.
+            stages=dict(sprout=3,bloom=255,choosing=192,planted=201)
+            with studio.db() as c:
+                for key,points in stages.items():
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',(key,key,key+'@example.invalid','','x',time.time(),1,studio.POLICY_VERSION,'Mina','Kim'))
+                    c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',[(key,'2026-12-25','read',format(i,'064x'),time.time()) for i in range(points)])
+            for key in stages:
+                page=browser.new_page(service_workers='block',viewport=dict(width=390,height=844));client=studio.app.test_client()
+                with client.session_transaction() as state:state.update(student_id=key,student_version=0,review_scope=False)
+                cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME']);page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function("id=>!!window.studentJournal&&qaIdentity()===id",arg='student:'+key)
+                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
+                expect(page.locator('#learningGarden:not(.greenhouse-loading) #gardenArt svg.garden-watercolor')).to_be_visible(timeout=20000)
+                for width,height in ((320,740),(390,844),(844,390),(1366,900)):
+                    page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(200)
+                    # The wood starts at row 640 of 800 in the phone painting and row 622 of 750 in the wide-screen one.
+                    seen=page.evaluate("""()=>{const card=document.querySelector('#learningGarden'),r=card.getBoundingClientRect(),[w,h,top]=innerWidth<1040?[1040,800,640]:[1200,750,622];
+                     const foot=svg=>{const m=svg.getScreenCTM();return r.bottom-286*m.d-m.f};
+                     return {bench:(h-top)*Math.max(card.clientWidth/w,card.clientHeight/h),
+                      feet:[...card.querySelectorAll('#gardenArt svg.garden-watercolor,.greenhouse-plant:is([data-place="0"],[data-place="1"],[data-place="2"],[data-place="3"],[data-place="4"]) svg.garden-watercolor')].map(foot)}}""")
+                    self.assertTrue(seen['feet'],(key,width))
+                    for foot in seen['feet']:self.assertTrue(8<foot<seen['bench']-6,(key,width,seen))
+                page.close()
+
     def test_garden_feed_is_open_and_each_member_chooses_who_sees_it(self):
         import os
         import time
@@ -9756,8 +9787,8 @@ class BrowserDiary(unittest.TestCase):
             garden=me.locator('#learningGarden');card=garden.get_by_label('내 Greenhouse 공개 범위')
             expect(card).to_have_value('public',timeout=7000)
             dots=garden.get_by_role('button',name='Greenhouse 메뉴');panel=me.locator('#gardenDecorate')
-            decorate=me.get_by_role('button',name='배경',exact=True)
-            # 배경 is a line of the three-dot menu, not a button on the card.
+            decorate=me.get_by_role('button',name='배경 · 화분',exact=True)
+            # 배경 · 화분 is a line of the three-dot menu, not a button on the card.
             expect(decorate).to_be_hidden()
             for width,height in [(390,844),(320,740),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height));dots.scroll_into_view_if_needed();dots.click();expect(decorate).to_be_visible()
@@ -9768,7 +9799,7 @@ class BrowserDiary(unittest.TestCase):
             expect(panel).to_be_hidden();dots.click();decorate.click();expect(panel).to_be_visible();expect(decorate).to_be_hidden()
             panel.get_by_role('button',name='닫기').click();expect(panel).to_be_hidden()
             dots.click();decorate.click();expect(panel).to_be_visible()
-            expect(panel.get_by_role('button',name='배경 내 글에 어울리게',exact=True)).to_have_attribute('aria-pressed','true')
+            expect(panel.get_by_role('button',name='배경 내 글 따라',exact=True)).to_have_attribute('aria-pressed','true')
             art=lambda:garden.evaluate('e=>getComputedStyle(e).backgroundImage')
             # The card names neither the level nor a collection; the arrow alone opens every finished plant.
             expect(garden).not_to_contain_text('C2');expect(garden).not_to_contain_text('collection')
@@ -9786,7 +9817,21 @@ class BrowserDiary(unittest.TestCase):
             expect(by_day).to_have_attribute('aria-pressed','true');self.assertIn('sky-day-1',art())
             choice=panel.get_by_role('button',name='배경 노을 5',exact=True);choice.click()
             expect(choice).to_have_attribute('aria-pressed','true')
-            expect(panel.locator('[aria-pressed=true]')).to_have_count(1)
+            # One background and one pot are chosen. Skies that change by themselves stand apart from single paintings.
+            expect(panel.locator('[aria-pressed=true]')).to_have_count(2)
+            self.assertEqual(panel.get_by_role('group',name='배경 · 자동').get_by_role('button').all_inner_texts(),['시간에 따라','오늘 날씨','내 글 따라'])
+            self.assertEqual(panel.get_by_role('group',name='배경 · 직접 고르기').get_by_role('button').count(),21)
+            expect(panel.get_by_role('link',name='MET Norway')).to_be_visible()
+            # Another pot changes the growing plant alone, at once and without redrawing it.
+            pots=panel.get_by_role('group',name='화분');self.assertEqual(pots.get_by_role('button').count(),8)
+            expect(pots.get_by_role('button',name='화분 라벤더')).to_have_attribute('aria-pressed','true')
+            finished=me.locator('#greenhousePlants').inner_html()
+            me.evaluate("()=>{window.crown=document.querySelector('#gardenArt .garden-crown,#gardenArt .garden-watering-pot')}")
+            with me.expect_response('**/api/studio/garden'):pots.get_by_role('button',name='화분 물방울').click()
+            pot=lambda:me.locator('#gardenArt .garden-pot').first.inner_html()
+            self.assertIn('greenhouse-pot-designs',pot());self.assertTrue(me.evaluate('window.crown.isConnected'))
+            self.assertEqual(me.locator('#greenhousePlants').inner_html(),finished)
+            expect(pots.get_by_role('button',name='화분 물방울')).to_have_attribute('aria-pressed','true')
             self.assertIn('sky-sunset-5',art())
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height))
@@ -9798,17 +9843,42 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(part.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                 sizes=panel.locator('button').evaluate_all('es=>es.map(e=>{const r=e.getBoundingClientRect();return Math.min(r.width,r.height)})')
                 self.assertGreaterEqual(min(sizes),43.5)
+                names=panel.locator('.garden-choice-name').evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)');self.assertTrue(names,width)
+                if height>=700 and width<1040:
+                    # The real Greenhouse stays in view beside the last choice.
+                    panel.locator('.garden-choice').last.scroll_into_view_if_needed();me.wait_for_timeout(120)
+                    pin=garden.locator('#gardenArt').bounding_box()
+                    self.assertGreaterEqual(pin['y'],0,width);self.assertLessEqual(pin['y']+pin['height'],height)
+                    if preview:me.screenshot(path=f'{preview}/pinned-{width}.png')
                 if preview:me.wait_for_timeout(400);panel.screenshot(path=f'{preview}/pick-{width}.png')
                 if preview:garden.screenshot(path=f'{preview}/card-{width}.png')
+            # On a phone the first choice, a pot, starts right under the pinned card.
+            me.set_viewport_size(dict(width=390,height=844));panel.get_by_role('button',name='닫기').evaluate('e=>e.click()')
+            self.assertGreaterEqual(garden.bounding_box()['y'],0)
+            dots.click();decorate.click();me.wait_for_timeout(150)
+            card_box,first=garden.bounding_box(),pots.get_by_role('button').first.bounding_box()
+            # The pot keeps its place on the bench while choices are open.
+            foot=me.locator('#gardenArt .garden-pot').bounding_box();self.assertLess(foot['y']+foot['height'],card_box['y']+card_box['height']-8)
+            self.assertGreaterEqual(first['y'],card_box['y']+card_box['height']);self.assertLess(first['y']+first['height'],844)
             # A failed save returns to the look that is still in effect.
             me.route('**/api/studio/garden',lambda route:route.abort())
             panel.get_by_role('button',name='배경 비',exact=True).click()
             expect(panel.get_by_role('button',name='배경 노을 5')).to_have_attribute('aria-pressed','true')
+            pots.get_by_role('button',name='화분 세이지').evaluate('e=>e.click()')
+            expect(pots.get_by_role('button',name='화분 물방울')).to_have_attribute('aria-pressed','true')
             me.unroute('**/api/studio/garden')
             me.reload(wait_until='domcontentloaded')
             expect(garden).to_have_attribute('data-sky','sunset',timeout=9000)
             self.assertIn('sky-sunset-5',art())
+            self.assertIn('greenhouse-pot-designs',pot())
             # 시간에 따라 is morning, afternoon or night by the clock, whatever the weather.
+            # 오늘 날씨 is Seoul's sky on Seoul's date, on a device set to any other place too.
+            abroad=browser.new_context(service_workers='block',timezone_id='America/New_York');there=abroad.new_page();abroad.add_cookies(me.context.cookies())
+            there.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            there.goto(origin,wait_until='domcontentloaded');there.wait_for_function("()=>!!window.studentJournal&&typeof greenhouseBackground==='function'")
+            seoul="['2026-06-21T00:00:00Z','2026-06-21T14:00:00Z'].map(t=>greenhouseBackground('weather',new Date(t)))"
+            self.assertEqual(there.evaluate(seoul),me.evaluate(seoul));self.assertEqual([v['sky'] for v in there.evaluate(seoul)],['day','night'])
+            abroad.close()
             self.assertEqual(me.evaluate("[7,11,13,17,23].map(h=>greenhouseBackground('auto',new Date(2026,5,21,h)).sky)"),['dawn','dawn','day','day','night'])
             card.select_option('members');expect(me.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
             expect(card).to_have_value('members')
