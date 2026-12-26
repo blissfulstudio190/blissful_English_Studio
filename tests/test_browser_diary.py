@@ -9601,6 +9601,7 @@ class BrowserDiary(unittest.TestCase):
             for name in ('Mina',*names):
                 expect(guest.locator('#neighborsBoard')).not_to_contain_text(name)
             expect(guest.locator('.garden-post button')).to_have_count(0)
+            expect(guest.locator('.garden-feed')).not_to_contain_text('받은 물')
             guest.locator('.garden-feed-own').get_by_role('button',name='로그인').click()
             expect(guest.locator('#authPage')).to_be_visible()
             self.assertIn('returnPage=neighbors',guest.url)
@@ -9726,7 +9727,8 @@ class BrowserDiary(unittest.TestCase):
             if preview:box.scroll_into_view_if_needed();me.screenshot(path=preview+'/tag.png')
             notice('내 Greenhouse에 새 댓글')
             expect(me.locator('.friend-sheet .garden-comment')).to_contain_text('growing so well')
-            expect(me.locator('.friend-sheet')).to_contain_text('받은 물 2')
+            total=me.locator('.friend-sheet').get_by_role('button',name='받은 물 2, 누가 줬는지 보기',exact=True)
+            expect(total).to_have_text('2');expect(total.locator('.water-drop-filled')).to_be_visible()
             if preview:me.wait_for_timeout(400);me.screenshot(path=preview+'/visit.png')
             sheet.get_by_role('button',name='Dalbit 댓글 신고').click()
             sheet.get_by_label('신고 이유').select_option('abuse')
