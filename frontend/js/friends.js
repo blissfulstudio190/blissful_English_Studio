@@ -814,9 +814,8 @@ window.studioFriends=(()=>{
    seen.replaceChildren(select,notice)
   }
   const said=make('span','',d.wilt?'시들었어요':'');said.setAttribute('role','status');
-  const around=button('둘러보기','garden-explore',explore);around.setAttribute('aria-label','다른 Greenhouse 둘러보기');
-  const talk=d.comments?button('댓글 '+d.comments,'garden-explore garden-strip-comments',()=>void visit(d.code)):'';
-  strip.replaceChildren(said,talk,around);
+  const talk=d.comments?button('댓글 '+d.comments,'garden-strip-comments',()=>void visit(d.code)):'';
+  strip.replaceChildren(said,talk);
   // The drop stands just left of the garden's menu.
   gardenMenu.parentElement?.querySelector('.garden-water-icon')?.remove();gardenMenu.parentElement?.querySelector('.garden-received')?.remove();
   const total=received({...d,mine:true},'garden-received',null,false);

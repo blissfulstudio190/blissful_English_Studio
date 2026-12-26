@@ -3,7 +3,7 @@ const StudioGardenArt = (() => {
 const bloomAt=43, formAt=60, fruitAt=80, ripeAt=90;
 const meterSteps=5;
 // Browsers keep these images for a day. Raise this whenever a sheet is repainted.
-const artVersion=5;
+const artVersion=6;
 // Keep the stored growth thresholds and species paths intact. Each next milestone
 // has its own label, illustration and five progress illustrations.
 function gardenGoal(n,dry){
@@ -65,7 +65,7 @@ function goalArtwork(target,plant){
  if(target==='fruit')return fruitStudy(plant,30,0,15,15);
  if(target==='seed')return tile('kernels',plant.index,0,0,30);
  // Prepare the soil for a hidden seed: bare pot with water falling from above.
- return wateringPot(30);
+ return `<svg width="30" height="30" viewBox="0 0 280 280">${wateringPot(280)}${wateredPot('')}</svg>`;
 }
 // Each forming marker is a different botanical moment, rather than five copies
 // of a mature fruit. Ripening then reuses the same fruit with increasing size
@@ -286,7 +286,7 @@ function gardenVariety(identity='',cycle=0,order){
 
 // All cutouts have transparent gutters. Flowers and leaves are bottom aligned,
 // fruit clusters are registered at their top stalk, and the pot never moves.
-const sheets={growth:[3,3],'greenhouse-pot-designs':[8,1],flowers:[6,6],leaves:[6,6],buds:[6,5],kernels:[6,6],fruit:[4,3],seeds:[6,3]};
+const sheets={growth:[3,3],'greenhouse-pot-designs':[12,1],flowers:[6,6],leaves:[6,6],buds:[6,5],kernels:[6,6],fruit:[4,3],seeds:[6,3]};
 // species-N.webp holds one plant's own twelve drawings, so a page never loads the other species:
 // leaf second tint, folded, tip rolled, side, weathered; flower second tint, other petals,
 // three-quarter, profile, half open; one bud, one petal.
@@ -602,14 +602,14 @@ function wateringCan(){
  </svg>`;
 }
 // The pots a member can choose for the growing plant, in the order of greenhouse-look.json. Every cell
-// holds the pot at the same place as the growth sheet, whose own striped pot is the usual one.
-const potDesigns=['stripe','terracotta','sage','sky','pink','dots','flowers','leaves'];
+// holds the pot at the same place.
+const potDesigns=['white','concrete','charcoal','sand','terracotta','sage','sky','pink','stripe','dots','flowers','leaves'];
 function growingPot(pot,x,y,size){
- const design=potDesigns.indexOf(pot);
- return design>0?tile('greenhouse-pot-designs',design,x,y,size):tile('growth',0,x,y,size);
+ // Matt white is the usual pot everywhere.
+ return tile('greenhouse-pot-designs',Math.max(0,potDesigns.indexOf(pot)),x,y,size);
 }
-// A plant that waits for its new seed is one painting with the usual pot in it; a chosen pot covers that one.
-const wateredPot=pot=>potDesigns.indexOf(pot)>0?growingPot(pot,13.5,125.8,180):'';
+// A plant that waits for its new seed is one painting with an older pot in it; the member's pot covers that one.
+const wateredPot=pot=>growingPot(pot,13.5,125.8,180);
 // Another choice changes the pot alone, so the plant and its motion stay as they are.
 function repot(host,pot){
  for(const layer of host.querySelectorAll('.garden-pot'))layer.innerHTML='watering' in layer.dataset?wateredPot(pot):growingPot(pot,75,188.5,130);

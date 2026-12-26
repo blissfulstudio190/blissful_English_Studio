@@ -16,8 +16,8 @@
  /* The row shares the bench with the pot and the arrow, so only its own buttons take a tap. */
  #learningGarden .friend-strip{min-height:44px;align-items:flex-end;pointer-events:none}
  #learningGarden .friend-strip>*{pointer-events:auto}
- #learningGarden .friend-strip .garden-explore{position:relative;min-height:44px;padding:4px 14px;border:0;border-radius:10px;background:transparent;box-shadow:none;color:var(--ledge-ink)!important;font-size:16px}
- #learningGarden .friend-strip>.garden-explore:not(.garden-explore~.garden-explore){margin-left:auto}
+ #learningGarden .friend-strip .garden-strip-comments{position:relative;min-height:44px;padding:4px 14px;border:0;border-radius:10px;background:transparent;box-shadow:none;color:var(--ledge-ink)!important;font-size:16px}
+ #learningGarden .friend-strip>.garden-strip-comments{margin-left:auto}
  /* These lines lie over a painting, so they carry their own paper. */
  #learningGarden :is(#gardenSeeds,#gardenMasterMessage):not([hidden]){margin-top:6px;padding:8px 10px;border:0;border-radius:12px;background:rgb(255 255 252/.86)}
  #learningGarden .garden-menu{flex:none;margin:0;padding:0;border:0;background:none}
@@ -40,16 +40,15 @@
  #gardenDecorateClose{position:absolute;right:10px;top:6px;margin:0;min-height:44px}
  .garden-panel-pair>div:first-child .garden-choice-row{margin-top:4px}
  @media(min-width:1040px){
-  .garden-panel-pair{display:grid;grid-template-columns:8fr 5fr;gap:18px}
+  .garden-panel-pair{display:grid;grid-template-columns:1fr 1fr;gap:18px}
   .garden-panel-twos{margin:0}
   .garden-panel-twos h4{display:flex;align-items:center;min-height:40px;margin:0 0 4px}
  }
  .garden-panel p{margin:0;font-size:14px;line-height:1.45;color:#40574a;word-break:keep-all}
  .garden-choice-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px}
- .garden-panel-twos{display:grid;grid-template-columns:2fr 3fr;gap:0 6px;margin-top:10px}
+ .garden-panel-twos{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;margin-top:10px}
  .garden-panel-twos h4{margin:0 0 6px}
- #gardenRoomChoices{grid-template-columns:repeat(2,minmax(0,1fr))}
- #gardenAutoChoices{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .garden-panel-twos .garden-choice-row{grid-template-columns:repeat(3,minmax(0,1fr))}
  .garden-panel-twos>p{grid-column:1/-1;margin-top:4px}
  .garden-panel-twos small{display:inline;margin-left:6px;font-size:13px!important;color:#5d6b63}
  .garden-panel-twos small a{color:inherit}
@@ -69,6 +68,8 @@
   #learningGarden.garden-decorating :is(#gardenSeeds,#gardenMasterMessage,#gardenToggle){display:none!important}
   /* The row keeps its height, because the pot stands on it. */
   #learningGarden.garden-decorating .friend-strip{visibility:hidden}
+  #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden.garden-decorating{margin-top:0}
+  #studentProgress #learningGarden.garden-decorating .garden-heading>span:first-child{display:none}
  }
  #gardenSearchable{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;margin:0;padding:0;border:0;background:none;box-shadow:none;color:#253e35;font-size:16px;font-weight:400;line-height:1.3;text-align:left}
  #gardenSearchable>i{flex:none;position:relative;width:44px;height:26px;border-radius:13px;background:#8b958e;transition:background .15s}
@@ -196,7 +197,8 @@
  .garden-post-head>strong{flex:1;min-width:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
  .neighbor-surface .garden-post-head>button[data-studio-more]{flex:none;width:var(--studio-ui-control);display:inline-flex;align-items:center;justify-content:center;padding:0;border-color:transparent;background:none}
  /* The student greenhouse in small: the same glasshouse, bench and places as the phone card. */
- .garden-scene{position:relative;aspect-ratio:13/10;overflow:hidden;--scene:url(/static/garden/greenhouse-room-stone-wide.webp?v=1);background:var(--scene) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #dfe9ea}
+ .garden-scene{position:relative;aspect-ratio:13/10;overflow:hidden;--scene:url(/static/garden/greenhouse-room-stone-wide.webp?v=2);background:var(--scene) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #dfe9ea}
+ .garden-scene[data-room=walnut]{--scene:url(/static/garden/greenhouse-room-walnut-wide.webp?v=1)}
  .garden-scene[data-room=oak]{--scene:url(/static/garden/greenhouse-room-oak-wide.webp?v=1)}
  .garden-scene[data-sky=night]{background:linear-gradient(rgb(26 30 48/.42),rgb(26 30 48/.42)),var(--scene) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #1f3868}
  .garden-scene-lamp{position:absolute;right:4%;top:-30%;width:15%;aspect-ratio:240/840;background:url(/static/garden/greenhouse-lamp.webp?v=1) center/100% 100% no-repeat}

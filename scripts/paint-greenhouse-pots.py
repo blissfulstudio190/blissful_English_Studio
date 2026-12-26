@@ -1,7 +1,7 @@
-"""Paint the pot designs a member can choose, their shadow, and the small pictures of the background picker.
+"""Paint the pots, their shadow and the small pictures of the background picker.
 
-Every design starts from the growing pot in growth.webp, so rim, soil, light and position are the
-same and a new design never moves the plant. The first cell is that pot unchanged.
+Every pot is one plain modern form: a straight, softly tapered cylinder with a thin rim and a matt glaze.
+Form, soil and position are the same in every cell, so a new design never moves the plant.
 
     python scripts/paint-greenhouse-pots.py
 """
@@ -14,172 +14,142 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'static/garden'
 LOOK = json.loads((ROOT / 'frontend/shared/greenhouse-look.json').read_text(encoding='utf-8'))
-CELL = 320
-# The visible front of the pot, in cell pixels: left, right, rim front and foot.
-LEFT, RIGHT, TOP, FOOT = 50, 272, 84, 240
+CELL, BIG = 320, 4
+# In cell pixels: middle, rim height, rim half width and depth, foot half width and depth, lowest point.
+MID, RIM, WIDE, DEEP, FOOT, FLAT, BASE = 161, 64, 110, 23, 84, 13, 241
 
 
 def rgb(code):
     return np.float32([int(code[i:i + 2], 16) for i in (0, 2, 4)]) / 255
 
 
-def blur(image, size):
-    return cv2.GaussianBlur(image, (0, 0), size)
+def grain(seed, size):
+    n = cv2.GaussianBlur(np.random.default_rng(seed).standard_normal((CELL * BIG, CELL * BIG)).astype(np.float32), (0, 0), size * BIG)
+    return n / n.std()
 
 
-def plain_pot():
-    """The growing pot without its band: (colour, opacity, share of glaze at each point)."""
-    art = np.asarray(Image.open(ART / 'growth.webp').convert('RGBA').crop((0, 0, CELL, CELL)), np.float32) / 255
-    colour, alpha = art[..., :3].copy(), art[..., 3]
-    # Outside the pot the file is black; carry the glaze outward so nothing dark bleeds in.
-    solid = (alpha > .8).astype(np.float32)
-    near = blur(colour * solid[..., None], 7) / np.maximum(blur(solid, 7), 1e-3)[..., None]
-    colour = np.where(solid[..., None] > 0, colour, near)
-    violet = (colour[..., 2] - colour[..., 1] > .035) & (alpha > .5)
-    y, x = np.mgrid[:CELL, :CELL].astype(np.float32)
-    band = violet & (y > 118) & (y < 186)
-    # In every column the glaze above the band runs into the glaze below it, out to both edges.
-    columns = np.where(band.sum(0) > 12)[0]
-    upper = np.interp(np.arange(CELL), columns, [np.argmax(band[:, i]) for i in columns]) - 9
-    lower = np.interp(np.arange(CELL), columns, [CELL - np.argmax(band[::-1, i]) for i in columns]) + 9
-    smooth = blur(colour, 3)
-    span = np.clip((y - upper) / (lower - upper), 0, 1)[..., None]
-    at = lambda rows: smooth[rows.round().astype(int), np.arange(CELL)][None]
-    patch = blur(((y > upper) & (y < lower)).astype(np.float32), 2)[..., None]
-    colour = colour * (1 - patch) + (at(upper) * (1 - span) + at(lower) * span) * patch
-    # Soil is dark and stays as it is.
-    light = colour @ np.float32([.3, .59, .11])
-    soil = blur(((light < .62) & (y < 92) & (x > 62) & (x < 262)).astype(np.float32), 1.6)
-    return colour, alpha, (1 - np.clip(soil * 1.25, 0, 1)), light
+def step(d):
+    """1 inside, 0 outside, with a soft edge of about one drawn pixel."""
+    return np.clip(d + .5, 0, 1)
 
 
-def surface():
-    """How far round the pot (-1 left, 1 right) and how far down (0 rim, 1 foot) each point lies."""
-    y, x = np.mgrid[:CELL, :CELL].astype(np.float32)
-    middle = (LEFT + RIGHT) / 2 + .5
-    down = (y - TOP) / (FOOT - TOP)
-    half = (RIGHT - LEFT) / 2 * (1 - .40 * np.clip(down, 0, 1) ** 1.9)
-    across = np.clip((x - middle) / half, -1, 1)
-    # Lines round the pot sag in the middle, because we look slightly down on it.
-    down = (y - 15 * np.sqrt(1 - across ** 2) - TOP + 9) / (FOOT - TOP - 8)
-    return np.arcsin(across) / (np.pi / 2), down
+def line_leaf(across, down):
+    """One stem with leaves, in a single even line."""
+    w, h = 1400, 760
+    art = np.zeros((h, w), np.uint8)
+    at = lambda x, y: (int((x + 1) / 2 * w * 16), int(y * h * 16))
+    stem = [(-.10 + .13 * np.sin(t * 2.2), .90 - .74 * t) for t in np.linspace(0, 1, 40)]
+    cv2.polylines(art, [np.int32([at(*p) for p in stem])], False, 255, 6, cv2.LINE_AA, 4)
+    for i, t in enumerate((.22, .40, .57, .73, .88, 1)):
+        x, y = stem[int(t * 39)]
+        side, long = (1 if i % 2 else -1), .30 - .13 * t
+        turn = np.radians(-90 + side * (50 - 14 * t) if t < 1 else -78)
+        u = np.linspace(0, 1, 30)
+        half = np.sin(np.pi * u ** .85) * long * .20
+        for sign in (1, -1):
+            px = x + u * long * np.cos(turn) - sign * half * np.sin(turn)
+            py = y + (u * long * np.sin(turn) + sign * half * np.cos(turn)) * w / 2 / h
+            cv2.polylines(art, [np.int32([at(*q) for q in zip(px, py)])], False, 255, 6, cv2.LINE_AA, 4)
+    return cv2.remap(art.astype(np.float32) / 255, ((across + 1) / 2 * (w - 1)).astype(np.float32), (down * (h - 1)).astype(np.float32),
+                     cv2.INTER_AREA, borderMode=cv2.BORDER_CONSTANT)
 
 
-def stroke_noise(seed, size):
-    noise = np.random.default_rng(seed).standard_normal((CELL, CELL)).astype(np.float32)
-    noise = cv2.GaussianBlur(noise, (0, 0), size * 2.4, sigmaY=size)
-    return noise / noise.std()
-
-
-class Sheet:
-    """Flat drawing of the glaze, wrapped round the pot afterwards. x is -1..1 and y is 0..1."""
-    W, H = 1100, 620
-
-    def __init__(self):
-        self.colour = np.zeros((self.H, self.W, 3), np.float32)
-        self.cover = np.zeros((self.H, self.W), np.float32)
-
-    def at(self, x, y):
-        return int((x + 1) / 2 * self.W * 16), int(y * self.H * 16)
-
-    def lay(self, mask, colour, strength=1.):
-        k = mask.astype(np.float32) / 255 * strength
-        self.colour = self.colour * (1 - k[..., None]) + rgb(colour) * k[..., None]
-        self.cover = np.maximum(self.cover, k)
-
-    def dot(self, x, y, size, colour, strength=1., tall=1., turn=0):
-        mask = np.zeros((self.H, self.W), np.uint8)
-        cv2.ellipse(mask, self.at(x, y), (int(size * 16), int(size * tall * 16)), turn, 0, 360, 255, -1, cv2.LINE_AA, 4)
-        self.lay(mask, colour, strength)
-
-    def line(self, points, width, colour, strength=1.):
-        mask = np.zeros((self.H, self.W), np.uint8)
-        cv2.polylines(mask, [np.int32([self.at(*p) for p in points])], False, 255, width, cv2.LINE_AA, 4)
-        self.lay(mask, colour, strength)
-
-    def leaf(self, x, y, turn, long, colour, strength=1., width=.36):
-        t = np.linspace(0, 1, 24)
-        side = np.sin(np.pi * t ** .8) * width * long / 2
-        shape = np.concatenate([np.stack([t * long, side], 1), np.stack([t * long, -side], 1)[::-1]])
-        a = np.radians(turn)
-        shape = shape @ np.float32([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
-        px, py = self.at(x, y)
-        mask = np.zeros((self.H, self.W), np.uint8)
-        cv2.fillPoly(mask, [np.int32(shape * 16 + [px, py])], 255, cv2.LINE_AA, 4)
-        self.lay(mask, colour, strength)
-
-
-def dots(s):
-    for row in range(4):
-        for i in range(-5, 6):
-            s.dot((i + row % 2 / 2) * .235, .19 + row * .205, 21, 'fffaf0', .94, .98)
-
-
-def wildflowers(s):
-    rng = np.random.default_rng(4)
-    spots = [(-.78, .62), (-.52, .36), (-.27, .66), (.0, .38), (.27, .68), (.52, .38), (.8, .62)]
-    petals = ['c98bb0', '8f8ccb', 'e0a35e', 'cf7f8a', '7fa3cf', 'c98bb0', 'e0a35e']
-    for (x, y), colour in zip(spots, petals):
-        bend = rng.uniform(-.05, .05)
-        s.line([(x + bend * t * (1 - t) * 4, y + t * (.95 - y)) for t in np.linspace(0, 1, 12)], 6, '7d9a68')
-        for t, side in ((.45, 1), (.68, -1)):
-            s.leaf(x, y + t * (.95 - y), -90 + side * 48, 62, '86a572', .95)
+def line_flower(across, down):
+    """Three quiet flowers on straight stems."""
+    w, h = 1400, 760
+    art = np.zeros((h, w), np.uint8)
+    for x, top, size in ((-.27, .40, 62), (.0, .24, 74), (.26, .46, 54)):
+        cx, cy = int((x + 1) / 2 * w), int(top * h)
+        cv2.line(art, (cx, cy + size), (cx, int(.90 * h)), 255, 6, cv2.LINE_AA)
         for k in range(6):
-            a = k * 60 + rng.uniform(-9, 9)
-            s.dot(x + np.cos(np.radians(a)) * 25 / 550, y + np.sin(np.radians(a)) * 25 / 620, 19, colour, .92, .66, a)
-        s.dot(x, y, 11, 'f3d27a')
+            a = np.radians(k * 60 + 30)
+            cv2.ellipse(art, (int(cx + np.cos(a) * size * .58), int(cy + np.sin(a) * size * .58)), (int(size * .44), int(size * .25)), k * 60 + 30, 0, 360, 255, 5, cv2.LINE_AA)
+        cv2.circle(art, (cx, cy), int(size * .15), 255, -1, cv2.LINE_AA)
+    return cv2.remap(art.astype(np.float32) / 255, ((across + 1) / 2 * (w - 1)).astype(np.float32), (down * (h - 1)).astype(np.float32),
+                     cv2.INTER_AREA, borderMode=cv2.BORDER_CONSTANT)
 
 
-def blue_leaves(s):
-    ink = '40659e'
-    for y in (.085, .90):
-        s.line([(-1, y), (1, y)], 8, ink, .9)
-    s.line([(x, .49 + .10 * np.sin(x * 9)) for x in np.linspace(-1, 1, 160)], 6, ink, .95)
-    for i, x in enumerate(np.linspace(-.95, .95, 16)):
-        y, slope = .49 + .10 * np.sin(x * 9), np.degrees(np.arctan(.9 * np.cos(x * 9) * 620 / 550))
-        side = 1 if i % 2 else -1
-        s.leaf(x, y, slope + side * 58, 102, ink if i % 3 else '6f92c4', .92, .42)
-        s.dot(x + .06, y - side * .15, 9, '6f92c4', .9)
-
-
-# Key: glaze and the drawing on it.
+# Glaze, then what makes the design its own.
 DESIGNS = {
-    'terracotta': ('d58a62', None), 'sage': ('9db890', None), 'sky': ('9dbcd8', None), 'pink': ('e3b1ae', None),
-    'dots': ('e2b34f', dots), 'flowers': ('f4ecdc', wildflowers), 'leaves': ('f3f1ea', blue_leaves),
+    'white': ('f1eee8', None), 'concrete': ('b9b7b1', 'speck'), 'charcoal': ('4b4f50', None), 'sand': ('d9c7ae', 'speck'),
+    'terracotta': ('c98263', None), 'sage': ('a3b09a', None), 'sky': ('9fb3c1', None), 'pink': ('dcbcb3', None),
+    'stripe': ('f1eee8', 'dip'), 'dots': ('ece7dd', 'dots'), 'flowers': ('f1eee8', 'flower'), 'leaves': ('f1eee8', 'leaf'),
 }
+# Finished plants, in the order the page gives them out.
+FINISHED = ('white', 'terracotta', 'concrete', 'sage', 'sand')
 
 
-def paint(key, seed):
-    colour, alpha, glaze, light = plain_pot()
-    base, draw = DESIGNS[key]
-    tint = np.broadcast_to(rgb(base), colour.shape).copy()
-    tint += stroke_noise(seed, 3.2)[..., None] * np.float32([.013, .011, .012])
-    if draw:
-        sheet, (across, down) = Sheet(), surface()
-        draw(sheet)
-        # A hand-painted edge is never quite straight.
-        mx = ((across + 1) / 2 * (Sheet.W - 1) + stroke_noise(seed + 9, 5) * 2.2).astype(np.float32)
-        my = (down * (Sheet.H - 1) + stroke_noise(seed + 19, 5) * 2.2).astype(np.float32)
-        flat, cover = blur(sheet.colour, 1.5), blur(sheet.cover, 1.5)
-        flat = cv2.remap(flat, mx, my, cv2.INTER_AREA, borderMode=cv2.BORDER_REPLICATE)
-        cover = cv2.remap(cover, mx, my, cv2.INTER_AREA, borderMode=cv2.BORDER_CONSTANT)
-        cover = np.clip(cover * (1 + .07 * stroke_noise(seed + 5, 2)), 0, 1)[..., None]
-        tint = tint * (1 - cover) + flat
-    # The painted light and shade of the first pot, a little stronger on a coloured glaze.
-    shade = np.clip(light / .90, 0, 1.12)[..., None] ** 1.15
-    round_ = surface()[0]
-    form = 1.03 - .20 * np.clip(round_, 0, 1)[..., None] ** 2 - .10 * np.clip(-round_ - .55, 0, 1)[..., None]
-    warm = colour / np.maximum(light, .05)[..., None]
-    painted = tint * shade * form * (1 + .35 * (warm - 1))
-    out = colour * (1 - glaze[..., None]) + painted * glaze[..., None]
-    return np.dstack([out.clip(0, 1), alpha])
+def paint(key):
+    base, extra = DESIGNS[key]
+    y, x = np.mgrid[:CELL * BIG, :CELL * BIG].astype(np.float32) / BIG
+    dx = x - MID
+    # The wall: a straight taper from the rim to the foot, closed below by the front of the foot.
+    end = BASE - FLAT
+    t = np.clip((y - RIM) / (end - RIM), 0, 1)
+    half = WIDE + (FOOT - WIDE) * t
+    front = end + FLAT * np.sqrt(np.clip(1 - (dx / FOOT) ** 2, 0, 1))
+    wall = step((half - np.abs(dx)) * BIG) * step((front - y) * BIG) * (y >= RIM)
+    oval = lambda rx, ry, cy: step((1 - np.sqrt((dx / rx) ** 2 + ((y - cy) / ry) ** 2)) * min(rx, ry) * BIG)
+    rim, hole = oval(WIDE, DEEP, RIM), oval(WIDE - 7, DEEP - 4.6, RIM + .6)
+    soil = oval(WIDE - 9, DEEP - 5.5, RIM + 6) * hole
+    across = np.clip(dx / half, -1, 1)
+    round_ = np.arcsin(across) / (np.pi / 2)
+    down = (y - DEEP * (1 - t * .45) * np.sqrt(1 - across ** 2) - RIM) / (end - RIM - 8)
+    colour = np.broadcast_to(rgb(base), y.shape + (3,)).copy()
+
+    def lay(mask, code, strength=1.):
+        nonlocal colour
+        k = np.clip(mask, 0, 1)[..., None] * strength
+        colour = colour * (1 - k) + rgb(code) * k
+    if extra == 'dip':
+        lay(step((down - .60) * 150 * BIG), 'b3a6c6')
+    elif extra == 'dots':
+        gx, gy = round_ * 4.6, down * 4.2
+        row = np.floor(gy)
+        gx = gx + (row % 2) * .5
+        r = np.hypot((gx - np.round(gx)) * 1.0, (gy - row - .5) * .92)
+        lay(step((.135 - r) * 36 * BIG) * (down > .08) * (down < .95), 'a08f7c')
+    elif extra == 'speck':
+        spots = grain(31, .55)
+        lay(step((spots - 2.5) * 3), '6d6a64', .5)
+    elif extra == 'leaf':
+        lay(line_leaf(round_, down), '40584e', .92)
+    elif extra == 'flower':
+        lay(line_flower(round_, down), '8a6f79', .92)
+    # Matt light from the upper left: no shine, one slow turn into shade, a little light back from the ledge.
+    turn = np.sin(round_ * np.pi / 2 + .62)
+    light = 1.035 - .30 * np.clip(turn - .42, 0, 1) ** 1.35 / .58 ** 1.35 * .72 - .05 * np.clip(-round_ - .72, 0, 1) / .28
+    light = light - .055 * t ** 2
+    light = light * (1 + .008 * grain(7, 1.1) + .007 * grain(8, 6))
+    cool = np.float32([1, 1.004, 1.022])
+    shade = np.clip(1 - light, 0, 1)[..., None]
+    body = colour * light[..., None] * (1 - shade + shade * cool)
+    lip = rgb(base) * (1.05 - .10 * np.clip(dx / WIDE, -1, 1))[..., None]
+    if base == '4b4f50':
+        lip = lip * 1.14
+    inside = rgb(base) * (.60 + .10 * np.clip(dx / WIDE, -1, 1))[..., None]
+    earth = rgb('51413a') * (1 + .10 * grain(12, 1.6) + .07 * grain(13, .7) - .10 * np.clip(-dx / WIDE, -1, 1))[..., None]
+    out, alpha = body, wall
+    for mask, paint_ in ((rim, lip), (hole, inside), (soil, earth)):
+        out = out * (1 - mask[..., None]) + paint_ * mask[..., None]
+        alpha = np.maximum(alpha, mask)
+    # Reduced with its own coverage, so no dark edge appears.
+    small = lambda v: cv2.resize(v, (CELL, CELL), interpolation=cv2.INTER_AREA)
+    a = small(alpha)
+    flat = small(out.clip(0, 1) * alpha[..., None]) / np.maximum(a, 1e-3)[..., None]
+    return np.dstack([flat, a]).clip(0, 1)
+
+
+def picture_of(cells, name, size=CELL):
+    sheet = Image.fromarray((np.concatenate(cells, 1) * 255).round().astype(np.uint8))
+    if size != CELL:
+        sheet = sheet.resize((size * len(cells), size), Image.LANCZOS)
+    sheet.save(ART / name, quality=90, method=6)
 
 
 def pots():
-    keys = [key for key, _ in LOOK['pot']]
-    first = np.asarray(Image.open(ART / 'growth.webp').convert('RGBA').crop((0, 0, CELL, CELL)), np.float32) / 255
-    sheet = np.concatenate([first] + [paint(key, i + 3) for i, key in enumerate(keys[1:])], 1)
-    Image.fromarray((sheet * 255).round().astype(np.uint8)).save(ART / 'greenhouse-pot-designs.webp', quality=88, method=6)
+    picture_of([paint(key) for key, _ in LOOK['pot']], 'greenhouse-pot-designs.webp')
+    picture_of([paint(key) for key in FINISHED], 'greenhouse-pots.webp', 240)
 
 
 # Small pictures: about three times the size they are shown at, cut around one clear subject.

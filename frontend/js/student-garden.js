@@ -354,8 +354,8 @@ function greenhouseBackground(choice='soft',now=new Date()){
  return {sky,painting:Number(n),weather:['cloudy','rain','rainbow'].includes(sky)?sky:'clear'};
 }
 const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp?v=3)';
-// A plain clay pot in a stone room, until the member chooses.
-const greenhousePot='terracotta',greenhouseRoom=look=>look?.room==='oak'?'oak':'stone';
+// A matt white pot in a stone room, until the member chooses.
+const greenhousePot='white',greenhouseRoom=look=>['oak','walnut'].includes(look?.room)?look.room:'stone';
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
 const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#bcd9ed,#e6f1f4 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
 let gardenLook={},gardenLookSave=Promise.resolve();
@@ -398,7 +398,7 @@ const gardenDecorate=(()=>{
  function choice(part,[key,label],i,all){
   const b=button('','garden-choice garden-choice-'+part,()=>choose(part,key)),picture=make('span','garden-choice-picture');
   b.dataset.part=part;b.dataset.key=key;b.setAttribute('aria-label',names[part]+' '+label);
-  picture.style.backgroundImage=part==='pot'?'url('+StudioGardenArt.potSheet+')':'url(/static/garden/greenhouse-pick-'+part+'.webp?v=5)';
+  picture.style.backgroundImage=part==='pot'?'url('+StudioGardenArt.potSheet+')':'url(/static/garden/greenhouse-pick-'+part+'.webp?v=6)';
   picture.style.backgroundSize=all.length*100+'% auto';picture.style.backgroundPositionX=i/(all.length-1)*100+'%';
   b.append(picture,make('span','garden-choice-name',label));
   return b
@@ -470,9 +470,9 @@ function paintGreenhouse(count){
   return [plant];
  }));
 }
-// Finished plants stand in five plain glazes; the chosen pot belongs to the one still growing.
+// Finished plants stand in five quiet glazes; the chosen pot belongs to the one still growing.
 function glazedPlant(svg,glaze){
- return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=4"/>');
+ return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=5"/>');
 }
 function movePot(pot,to){
  const view=greenhouseView(),places=greenhousePlaces(gardenSeenMaster||0),from=places.indexOf(pot);

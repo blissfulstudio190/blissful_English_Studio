@@ -1,5 +1,5 @@
 {
  "sky":[["soft","기본"],["auto","시간에 따라"],["weather","오늘 날씨"],["writing","내 글 따라"],["dawn-1","아침 1"],["dawn-2","아침 2"],["day-1","낮 1"],["day-2","낮 2"],["day-3","낮 3"],["day-4","낮 4"],["sunset-1","노을 1"],["sunset-2","노을 2"],["sunset-3","노을 3"],["sunset-4","노을 4"],["sunset-5","노을 5"],["sunset-6","노을 6"],["cloudy-1","흐림 1"],["cloudy-2","흐림 2"],["cloudy-3","흐림 3"],["rain-1","비"],["rainbow-1","무지개"],["night-1","밤 1"],["night-2","밤 2"],["night-3","밤 3"]],
- "room":[["stone","밝은 돌"],["oak","밝은 오크"]],
- "pot":[["stripe","라벤더"],["terracotta","테라코타"],["sage","세이지"],["sky","하늘"],["pink","분홍"],["dots","물방울"],["flowers","들꽃"],["leaves","푸른 잎"]]
+ "room":[["stone","밝은 돌"],["oak","밝은 오크"],["walnut","짙은 오크"]],
+ "pot":[["white","화이트"],["concrete","콘크리트"],["charcoal","차콜"],["sand","샌드"],["terracotta","테라코타"],["sage","세이지"],["sky","블루그레이"],["pink","블러시"],["stripe","라벤더"],["dots","도트"],["flowers","들꽃"],["leaves","잎"]]
 }

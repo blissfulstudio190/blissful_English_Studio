@@ -3002,9 +3002,9 @@ class StudentLanding(unittest.TestCase):
                                 page.evaluate('n=>{gardenSeenMaster=n;paintGreenhouse(n)}',finished)
                                 expect(pots).to_have_count(shown)
                                 self.assertEqual(pots.evaluate_all('all=>new Set(all.map(e=>e.dataset.place)).size'),shown)
-                            # Finished plants use plain glazed pots; only the growing pot keeps its stripe.
+                            # Finished plants use the shelf's own pots; the growing one wears the design the member chose.
                             self.assertEqual(pots.evaluate_all("all=>all.every(e=>e.querySelector('.garden-pot image').getAttribute('href').includes('greenhouse-pots'))"),True)
-                            self.assertIn('growth',page.locator('#gardenArt .garden-pot image').get_attribute('href'))
+                            self.assertIn('greenhouse-pot-designs',page.locator('#gardenArt .garden-pot image').get_attribute('href'))
                             # The sky follows the device clock and the season.
                             self.assertEqual(page.evaluate('''()=>[[11,26,1],[11,26,7,40],[11,26,12],[11,26,17],[11,26,18,30],[5,21,5],[5,21,18],[5,21,19,30],[5,21,21]]
                                 .map(([m,d,h,min=0])=>greenhouseSky(new Date(2026,m,d,h,min)))'''),

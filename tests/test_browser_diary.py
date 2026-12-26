@@ -1118,7 +1118,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenArt .garden-watering-pot')).to_have_count(1)
                 expect(page.locator('#gardenArt button')).to_have_attribute('title','Dandelion · Until a seed is buried · Flower meaning / 꽃말')
                 expect(page.locator('#gardenArt .garden-crown')).to_have_count(0)
-                expect(meter.locator('[data-garden-target=buried] image')).to_have_attribute('href',re.compile(r'^/static/garden/watering-pot\.webp\?v=\d+$'))
+                expect(meter.locator('[data-garden-target=buried] image').first).to_have_attribute('href',re.compile(r'^/static/garden/watering-pot\.webp\?v=\d+$'))
                 page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
                 page.evaluate("""()=>{
@@ -8659,7 +8659,8 @@ class BrowserDiary(unittest.TestCase):
                     r=page.evaluate('''()=>{const b=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};
                         return {next:b('.journey-top-grid>.progress-next'),ten:b('#tenMinutes'),garden:b('#learningGarden'),progress:b('.learning-study-grid'),daily:b('.learning-daily')}}''')
                     message=(state,width,r)
-                    self.assertLess(abs(r['garden'][1]-r['next'][1]),2,message)
+                    # The line that says who can see it starts level with the first card, and the picture is under it.
+                    self.assertLess(abs(r['garden'][1]-44-r['next'][1]),2,message)
                     self.assertLess(abs(r['garden'][3]-r['progress'][3]),2,message)
                     for card in ('ten','progress'):
                         self.assertLess(abs(r[card][0]-r['next'][0]),2,message)
@@ -8770,7 +8771,7 @@ class BrowserDiary(unittest.TestCase):
                 spare=page.evaluate("""()=>document.querySelector('.learning-study-grid').getBoundingClientRect().bottom-document.querySelector('#myProgressMore').getBoundingClientRect().bottom""")
                 self.assertLessEqual(spare,20,width)
                 # The menu, the drop and 둘러보기 are drawn at full finger size.
-                for part in ('.garden-settings','.garden-water-icon','.garden-explore'):
+                for part in ('.garden-settings','.garden-water-icon'):
                     spot=page.locator('#learningGarden '+part).first.bounding_box()
                     self.assertGreaterEqual(min(spot['width'],spot['height']),43.5,part)
                 if preview:page.screenshot(path=f'{preview}/short-{width}.png')
@@ -9080,7 +9081,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(b.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
                 seen,water,menu=(b.locator('#learningGarden .garden-heading '+s).bounding_box() for s in ('select','.garden-water-icon','.garden-settings'))
                 self.assertGreaterEqual(seen['height'],43.5)
-                self.assertLessEqual(seen['x']+seen['width'],water['x']+1);self.assertLess(water['x'],menu['x'])
+                self.assertLessEqual(seen['y']+seen['height'],water['y']+1);self.assertLess(water['x'],menu['x'])
                 self.assertTrue(shown.evaluate('e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}'))
                 if preview_path:b.screenshot(path=os.path.join(preview_path,f'audience-{width}.png'))
             shown.select_option('private')
@@ -9823,21 +9824,21 @@ class BrowserDiary(unittest.TestCase):
             self.assertEqual(panel.get_by_role('group',name='배경 · 직접 고르기').get_by_role('button').count(),21)
             expect(panel.get_by_role('link',name='MET Norway')).to_be_visible()
             # The stone room is the usual one; light oak is the other, saved like the rest and shown at once.
-            rooms=panel.get_by_role('group',name='공간');self.assertEqual(rooms.get_by_role('button').all_inner_texts(),['밝은 돌','밝은 오크'])
+            rooms=panel.get_by_role('group',name='공간');self.assertEqual(rooms.get_by_role('button').all_inner_texts(),['밝은 돌','밝은 오크','짙은 오크'])
             self.assertIn('greenhouse-room-stone',garden.evaluate('e=>getComputedStyle(e).backgroundImage'))
             with me.expect_response('**/api/studio/garden'):rooms.get_by_role('button',name='공간 밝은 오크').click()
             self.assertIn('greenhouse-room-oak',garden.evaluate('e=>getComputedStyle(e).backgroundImage'))
             with me.expect_response('**/api/studio/garden'):rooms.get_by_role('button',name='공간 밝은 돌').click()
             # Another pot changes the growing plant alone, at once and without redrawing it.
-            pots=panel.get_by_role('group',name='화분');self.assertEqual(pots.get_by_role('button').count(),8)
-            expect(pots.get_by_role('button',name='화분 테라코타')).to_have_attribute('aria-pressed','true')
+            pots=panel.get_by_role('group',name='화분');self.assertEqual(pots.get_by_role('button').count(),12)
+            expect(pots.get_by_role('button',name='화분 화이트')).to_have_attribute('aria-pressed','true')
             finished=me.locator('#greenhousePlants').inner_html()
             me.evaluate("()=>{window.crown=document.querySelector('#gardenArt .garden-crown,#gardenArt .garden-watering-pot')}")
-            with me.expect_response('**/api/studio/garden'):pots.get_by_role('button',name='화분 물방울').click()
+            with me.expect_response('**/api/studio/garden'):pots.get_by_role('button',name='화분 도트').click()
             pot=lambda:me.locator('#gardenArt .garden-pot').first.inner_html()
             self.assertIn('greenhouse-pot-designs',pot());self.assertTrue(me.evaluate('window.crown.isConnected'))
             self.assertEqual(me.locator('#greenhousePlants').inner_html(),finished)
-            expect(pots.get_by_role('button',name='화분 물방울')).to_have_attribute('aria-pressed','true')
+            expect(pots.get_by_role('button',name='화분 도트')).to_have_attribute('aria-pressed','true')
             self.assertIn('sky-sunset-5',art())
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height))
@@ -9871,7 +9872,7 @@ class BrowserDiary(unittest.TestCase):
             panel.get_by_role('button',name='배경 비',exact=True).click()
             expect(panel.get_by_role('button',name='배경 노을 5')).to_have_attribute('aria-pressed','true')
             pots.get_by_role('button',name='화분 세이지').evaluate('e=>e.click()')
-            expect(pots.get_by_role('button',name='화분 물방울')).to_have_attribute('aria-pressed','true')
+            expect(pots.get_by_role('button',name='화분 도트')).to_have_attribute('aria-pressed','true')
             me.unroute('**/api/studio/garden')
             me.reload(wait_until='domcontentloaded')
             expect(garden).to_have_attribute('data-sky','sunset',timeout=9000)
@@ -9889,7 +9890,10 @@ class BrowserDiary(unittest.TestCase):
             card.select_option('members');expect(me.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
             expect(card).to_have_value('members')
             card.select_option('public');expect(card).to_be_enabled()
-            garden.get_by_role('button',name='다른 Greenhouse 둘러보기').click()
+            # Browsing others starts from the community menu; the picture itself carries no button for it.
+            expect(garden.get_by_role('button',name='둘러보기')).to_have_count(0)
+            select=garden.get_by_label('내 Greenhouse 공개 범위').bounding_box();self.assertLessEqual(select['y']+select['height'],garden.bounding_box()['y']+3)
+            me.evaluate("view('neighborsPage')")
             expect(me.locator('.garden-post').first).to_be_visible()
             again=visit()
             # Fifteen again: Mina's garden joined as Tina's closed, and neither name reaches a visitor.

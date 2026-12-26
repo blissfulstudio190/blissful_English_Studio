@@ -157,7 +157,6 @@ def main(source, out):
         art = bars(art, bench, name)
         art[bench:, :, :3] = wood[..., :3]
         save(art, out / f'{name}.webp', True)
-    save(lift(soften(load(source / 'greenhouse-shelf.webp'), 12, 3, .25, .012, 1.8), .35), out / 'greenhouse-shelf.webp', True)
     save(lift(soften(load(source / 'greenhouse-pots.webp'), 7, 3, .22, .012, 2.6), .25), out / 'greenhouse-pots.webp', True)
     # The growing pot stands on a thin shadow that rounding would eat.
     save(soften(load(source / 'growth.webp'), 5, 2.4, .2, .01), out / 'growth.webp', True)

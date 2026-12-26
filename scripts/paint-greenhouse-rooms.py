@@ -1,7 +1,8 @@
 """Paint the two rooms a Greenhouse can have, and calm the skies behind them.
 
-stone: a pale stone ledge and a thin black frame that fades out below the words. The usual room.
-oak: a light oak ledge with nothing before the sky.
+stone: a pale stone ledge, the usual room. oak: a light oak ledge.
+walnut: a dark oak one.
+Neither has a window frame: nothing stands between the plants and the sky.
 
     python scripts/paint-greenhouse-rooms.py            the rooms and their small pictures
     python scripts/paint-greenhouse-rooms.py SKIES_DIR  the skies too, from the first paintings
@@ -16,8 +17,7 @@ from PIL import Image
 ART = Path(__file__).resolve().parents[1] / 'static/garden'
 # Width, height and the row where the ledge begins.
 SIZES = {'': (1200, 750, 622), '-wide': (1040, 800, 640)}
-LEDGE = {'stone': (222, 219, 212), 'oak': (226, 208, 184)}
-BLACK = np.float32([54, 60, 60]) / 255
+LEDGE = {'stone': (222, 219, 212), 'oak': (226, 208, 184), 'walnut': (101, 78, 61)}
 
 
 def noise(rng, h, w, x, y):
@@ -30,25 +30,18 @@ def room(name, w, h, ledge):
     art, deep = np.zeros((h, w, 4), np.float32), h - ledge
     y, x = np.mgrid[:deep, :w].astype(np.float32)
     y, x = y / deep, x / w
-    grain = (noise(rng, deep, w, 70, 1.3) * .010 + noise(rng, deep, w, 130, 4) * .012 if name == 'oak'
+    grain = (noise(rng, deep, w, 70, 1.3) * .010 + noise(rng, deep, w, 130, 4) * .012 if name != 'stone'
              else noise(rng, deep, w, 46, 30) * .006 + noise(rng, deep, w, 1.2, 1.2) * .0035)
     # Quiet daylight from the upper left.
     light = .955 + .075 * np.exp(-((x - .35) / .5) ** 2) - .05 * y
     art[ledge:, :, :3] = np.clip((np.float32(LEDGE[name]) / 255 + grain[..., None]) * light[..., None], 0, 1)
     art[ledge:, :, 3] = 1
-    if name == 'stone':
-        for at in (.18, .82):
-            line = np.clip(2.4 - np.abs(np.arange(w) - w * at), 0, 1)
-            art[:ledge, :, :3] += BLACK * line[None, :, None]
-            art[:ledge, :, 3] = np.maximum(art[:ledge, :, 3], line * .8)
-        art[:ledge, :, 3] *= np.clip((np.arange(ledge) / h - .42) / .16, 0, 1)[:, None]
-        art[ledge - 5:ledge, :, :3], art[ledge - 5:ledge, :, 3] = BLACK, .85
     return Image.fromarray((art.clip(0, 1) * 255).round().astype(np.uint8))
 
 
 def rooms():
-    sheet = Image.new('RGB', (480, 160))
-    pot = Image.open(ART / 'greenhouse-pot-designs.webp').convert('RGBA').crop((320, 0, 640, 320)).resize((104, 104), Image.LANCZOS)
+    sheet = Image.new('RGB', (240 * len(LEDGE), 160))
+    pot = Image.open(ART / 'greenhouse-pot-designs.webp').convert('RGBA').crop((0, 0, 320, 320)).resize((104, 104), Image.LANCZOS)
     shadow = Image.open(ART / 'greenhouse-pot-shadow.webp').convert('RGBA').resize((224, 72), Image.LANCZOS)
     for i, name in enumerate(LEDGE):
         for size, (w, h, ledge) in SIZES.items():
@@ -58,7 +51,7 @@ def rooms():
         sky = np.float32([206, 224, 236]) * (1 - t) + np.float32([238, 243, 241]) * t
         small = Image.fromarray(np.broadcast_to(sky, (160, 240, 3)).round().astype(np.uint8)).convert('RGBA')
         small.alpha_composite(painted.crop((130, 250, 910, 770)).resize((240, 160), Image.LANCZOS))
-        small.alpha_composite(shadow, (8, 105))
+        small.alpha_composite(shadow, (8, 103))
         small.alpha_composite(pot, (68, 56))
         sheet.paste(small.convert('RGB'), (i * 240, 0))
     sheet.save(ART / 'greenhouse-pick-room.webp', quality=88, method=6)
