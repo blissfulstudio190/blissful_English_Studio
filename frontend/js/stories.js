@@ -29,7 +29,7 @@ window.studioStories=(()=>{
    item.setAttribute('aria-label',(group===mine?'내':group.name)+' 스토리 보기');return item
   }))
  }
- function take(d){groups=d.groups;paint()}
+ function take(d){groups=d.groups||[];paint()}
  async function load(){
   if(!bar?.isConnected||!usable())return;
   const id=++run,identity=qaIdentity();

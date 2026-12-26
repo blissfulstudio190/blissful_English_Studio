@@ -9352,7 +9352,7 @@ class BrowserDiary(unittest.TestCase):
             me.evaluate("view('neighborsPage')")
             bar=me.locator('.story-bar')
             expect(bar.locator('.story-circle')).to_have_count(2)
-            bar.get_by_role('button',name='선생님 스토리 보기').click()
+            bar.get_by_role('button',name='스튜디오 스토리 보기').click()
             viewer=me.locator('.story-viewer')
             expect(viewer).to_contain_text('오늘의 질문')
             viewer.get_by_role('button',name='닫기').click()

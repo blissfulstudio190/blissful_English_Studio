@@ -1,8 +1,5 @@
 """Stories: one small card for a day. Nothing here asks for a sentence of one's own, and nobody sees a view count."""
-import base64
-from io import BytesIO
 import json
-from pathlib import Path
 import time
 import uuid
 
@@ -12,17 +9,12 @@ import studio_request_context as context
 from studio_daily_question import STUDIO, question
 from studio_friend_directory import member_names, person, profile
 from studio_garden_care import art_seed
-from studio_garden_feed import garden_view
 from studio_garden_reports import save_report
 from studio_http import PRIVATE_CACHE, private_json
+from studio_story_cards import CHOICES, build, clean_photo, options
 
-CHOICES = json.loads((Path(__file__).resolve().parent / 'frontend/shared/stories.json').read_text(encoding='utf-8'))
-WEATHER = {row[0] for row in CHOICES['weather']}
 LIFETIME = 86400
 DAILY_LIMIT = 10
-PHOTO_ENCODED = 2_800_000
-PHOTO_SIDE = 1280
-SENTENCE_LIMIT = 200
 _ACTIVE = "(s.expires>:now)"
 _SEEN = """(s.owner=:me OR s.owner=:studio OR s.audience='members' AND :teacher
     OR :me<>'' AND NOT :teacher AND COALESCE(f.state,'')<>'blocked' AND (s.audience='members' OR f.state='friends'))"""
@@ -73,7 +65,7 @@ def story_view(c, row, viewer, names):
         item['reactions'] = []
         for r in reactions:
             code = c.execute('SELECT code FROM friend_profiles WHERE owner=?', (r['owner'],)).fetchone()
-            item['reactions'].append(dict(name='선생님' if r['owner'] == STUDIO else names.get(r['owner'], 'Member'), emoji=r['emoji'],
+            item['reactions'].append(dict(name='스튜디오' if r['owner'] == STUDIO else names.get(r['owner'], 'Member'), emoji=r['emoji'],
                                           code=code['code'] if code else ''))
     if row['kind'] == 'choice':
         votes = c.execute('SELECT owner,choice FROM story_votes WHERE story=?', (row['id'],)).fetchall()
@@ -95,84 +87,13 @@ def story_list(c, me, teacher, today):
                                mine=False, audience='members', reaction='')]
     for owner, stories in groups.items():
         if owner == STUDIO:
-            items.append(dict(name='선생님', studio=True, mine=teacher and stories[0]['mine'], stories=stories))
+            items.append(dict(name='스튜디오', studio=True, mine=teacher and stories[0]['mine'], stories=stories))
             continue
         view = {} if owner == viewer or teacher else person(c, me, profile(c, owner, 'friends')) or {}
         items.append(dict(name=names.get(owner, 'Member'), studio=False, mine=owner == viewer, seed=art_seed(owner), stories=stories,
                           code=view.get('code', ''), visit=view.get('visit', False), message=view.get('message', False)))
     items.sort(key=lambda g: (not g['mine'], not g['studio'], -g['stories'][-1]['created']))
     return private_json(groups=items)
-
-
-def options(c, me, today):
-    """What a member can share without writing: saved words, short saved sentences, and today's own answer."""
-    def saved(kind, fields, limit):
-        rows = c.execute(f"""SELECT id,{','.join(f"json_extract(payload,'$.{f}') AS {f}" for f in fields)} FROM studio_items
-            WHERE owner=? AND kind=? AND json_valid(payload) ORDER BY created DESC LIMIT ?""", (me, kind, limit))
-        return [dict(row) for row in rows]
-    sentences = [s for s in saved('scrap', ('text', 'title', 'source_type'), 100)
-                 if s['source_type'] == 'excerpt' and s['text'] and len(s['text']) <= SENTENCE_LIMIT][:20]
-    row = c.execute("SELECT text FROM daily_answers WHERE owner=? AND day=? AND text<>''", (me, today)).fetchone()
-    return private_json(words=[w for w in saved('vocab', ('expression', 'meaning'), 30) if w['expression']],
-                        sentences=[dict(id=s['id'], text=s['text'], title=s['title']) for s in sentences], answer=row['text'] if row else '')
-
-
-def clean_photo(value):
-    """Decode, turn upright and encode again, so no location or camera record is kept."""
-    from PIL import Image, ImageOps
-    prefix = 'data:image/jpeg;base64,'
-    if not isinstance(value, str) or not value.startswith(prefix) or len(value) > PHOTO_ENCODED:
-        raise ValueError('photo')
-    with Image.open(BytesIO(base64.b64decode(value[len(prefix):], validate=True))) as image:
-        if image.format != 'JPEG' or max(image.size) > 6000:
-            raise ValueError('photo')
-        upright = ImageOps.exif_transpose(image).convert('RGB')
-        upright.thumbnail((PHOTO_SIDE, PHOTO_SIDE))
-        fresh = Image.new('RGB', upright.size)
-        fresh.paste(upright)
-        output = BytesIO()
-        fresh.save(output, format='JPEG', quality=82)
-    return output.getvalue()
-
-
-def _short(value, limit):
-    if not isinstance(value, str) or not 1 <= len(value.strip()) <= limit:
-        raise ValueError('text')
-    return value.strip()
-
-
-def _saved(c, me, kind, ident):
-    row = isinstance(ident, str) and c.execute('SELECT payload FROM studio_items WHERE id=? AND owner=? AND kind=?', (ident, me, kind)).fetchone()
-    if not row:
-        raise ValueError('saved')
-    return json.loads(row['payload'])
-
-
-def build(c, me, teacher, kind, data, today):
-    """The stored card. Members' words come from what they saved; the server reads them, not the browser."""
-    if kind == 'weather' and data.get('weather') in tuple(WEATHER):
-        return dict(weather=data['weather'])
-    if kind == 'choice' and type(data.get('choice')) is int and 0 <= data['choice'] < len(CHOICES['choice']):
-        return dict(options=CHOICES['choice'][data['choice']])
-    if kind == 'photo':
-        return dict(word=_short(data.get('word'), 40))
-    if kind == 'blank' and type(data.get('blank')) is int and 0 <= data['blank'] < len(CHOICES['blank']):
-        return dict(text=CHOICES['blank'][data['blank']] + _short(data.get('text'), 120))
-    if teacher:
-        return dict(text=_short(data.get('text'), 160)) if kind == 'note' else None
-    if kind == 'garden':
-        view = garden_view(c, me, profile(c, me), today)
-        return {key: view[key] for key in ('seed', 'phase', 'variety_offset', 'new_seed', 'wilt', 'growing_place', 'pots', 'look')}
-    if kind == 'word':
-        item = _saved(c, me, 'vocab', data.get('item'))
-        return dict(expression=str(item.get('expression') or '')[:200], meaning=str(item.get('meaning') or '')[:300])
-    if kind == 'sentence':
-        item = _saved(c, me, 'scrap', data.get('item'))
-        return dict(text=_short(item.get('text'), SENTENCE_LIMIT), title=str(item.get('title') or '')[:160])
-    if kind == 'answer':
-        row = c.execute("SELECT text FROM daily_answers WHERE owner=? AND day=? AND text<>''", (me, today)).fetchone()
-        return dict(q=question(c, today)['q'], text=row['text']) if row else None
-    return None
 
 
 def post(c, me, teacher, data, today):
@@ -236,7 +157,7 @@ def notice_rows(c, me, reads):
         stories.setdefault(row['id'], []).append(row)
     for ident, found in stories.items():
         key = f'story_reaction:{ident}:{len(found)}'
-        said = ', '.join(('선생님' if r['owner'] == STUDIO else names.get(r['owner'], 'Member')) + ' ' + r['emoji'] for r in found[:3])
+        said = ', '.join(('스튜디오' if r['owner'] == STUDIO else names.get(r['owner'], 'Member')) + ' ' + r['emoji'] for r in found[:3])
         yield dict(id=key, title='내 스토리에 반응했어요', detail=said + (f' 외 {len(found) - 3}명' if len(found) > 3 else ''),
                    created=found[0]['created'], read=key in reads, target='stories', note_id='')
 

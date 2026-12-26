@@ -9,7 +9,7 @@ window.studioDailyQuestion=(()=>{
   const list=make('div','daily-answers');
   for(const a of d.answers){
    const row=make('div','daily-answer'),copy=make('div'),actions=make('div','daily-answer-actions'),text=make('p','',a.text);text.lang='en';
-   copy.append(make('small','',a.name+(a.mine?' (나)':'')+(note?.(a)||'')+(a.teacher_liked&&!a.studio?' · 선생님 ♥':'')),text);
+   copy.append(make('small','',a.name+(a.mine?' (나)':'')+(note?.(a)||'')+(a.teacher_liked&&!a.studio?' · 스튜디오 ♥':'')),text);
    const like=button((a.liked?'♥ ':'♡ ')+(a.hearts||''),'daily-heart',()=>void send('heart',{id:a.id,liked:!a.liked}));
    like.setAttribute('aria-pressed',String(a.liked));like.setAttribute('aria-label',(a.liked?'좋아요 취소':'좋아요')+' · '+a.name+' · '+a.hearts);
    actions.append(like);
@@ -49,14 +49,14 @@ window.studioDailyQuestion=(()=>{
   if(!d.answered){
    const form=make('form','daily-line'),text=make('input'),who=make('select'),go=submitButton('답하기','primary'),more=make('details','daily-write');
    text.maxLength=200;text.lang='en';text.autocomplete='off';text.setAttribute('aria-label','한 줄로 답하기');text.placeholder=d.starter||'One line in English';
-   for(const [value,label] of [['teacher','선생님에게만'],['members','회원에게 보이기'],['hidden','이름 숨기고 회원에게']])who.add(new Option(label,value));who.setAttribute('aria-label','누가 볼까요');
+   for(const [value,label] of [['teacher','스튜디오에만'],['members','회원에게 보이기'],['hidden','이름 숨기고 회원에게']])who.add(new Option(label,value));who.setAttribute('aria-label','누가 볼까요');
    form.append(text,go,who);more.append(make('summary','','한 줄로 답하기'),form);
    more.ontoggle=()=>{if(more.open){if(!text.value)text.value=d.starter;text.focus()}};
    form.onsubmit=e=>{e.preventDefault();const value=text.value.trim();if(!value||value===d.starter.trim()){text.focus();return}void send('answer',{text:value,audience:who.value})};
    host.replaceChildren(head,choices(d,n=>void send('answer',{choice:n})),more,goalLine(d),said)
   }else{
    const more=make('details','daily-results'),mine=d.answers.find(a=>a.mine);
-   more.append(make('summary','','모두의 답 보기'),choices(d),answersList(d,send,a=>a.mine?{teacher:' · 선생님에게만',hidden:' · 이름 숨김'}[a.audience]||'':''));more.open=open;
+   more.append(make('summary','','모두의 답 보기'),choices(d),answersList(d,send,a=>a.mine?{teacher:' · 스튜디오에만',hidden:' · 이름 숨김'}[a.audience]||'':''));more.open=open;
    if(mine)more.append(button('내 답을 스토리에 올리기','link',()=>studioStories.share('answer')));
    host.replaceChildren(head,said,more,goalLine(d))
   }
@@ -93,7 +93,7 @@ window.studioDailyQuestion=(()=>{
    const todayBox=make('section'),title=make('h3','',d.q),form=make('form','daily-line'),text=make('input'),go=submitButton('Answer','primary');
    title.lang='en';text.maxLength=200;text.lang='en';text.setAttribute('aria-label','My answer');text.placeholder=d.starter;form.append(text,go);
    form.onsubmit=e=>{e.preventDefault();if(text.value.trim())void send('answer',{text:text.value.trim()})};
-   todayBox.append(title,choices({...d,choice:null}),...(d.answered?[]:[form]),answersList(d,send,a=>({teacher:' · 선생님에게만',hidden:' · 이름 숨김'}[a.audience]||'')));
+   todayBox.append(title,choices({...d,choice:null}),...(d.answered?[]:[form]),answersList(d,send,a=>({teacher:' · 스튜디오에만',hidden:' · 이름 숨김'}[a.audience]||'')));
    const edit=make('form','daily-week'),fields=[];
    const cell=(value,max,label,lang)=>{const input=make('input');input.value=value;input.maxLength=max;input.setAttribute('aria-label',label);if(lang)input.lang=lang;return input};
    week.days.forEach((q,n)=>{

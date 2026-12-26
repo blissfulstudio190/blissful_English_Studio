@@ -99,7 +99,7 @@ class StoriesAndQuestions(Fixture):
         from studio_items import studio_save
         self.call(self.guest, 'stories', 'list', 403)
         groups = self.call(self.a, 'stories', 'list')['groups']
-        self.assertEqual([(g['name'], g['stories'][0]['kind']) for g in groups], [('선생님', 'question')])
+        self.assertEqual([(g['name'], g['stories'][0]['kind']) for g in groups], [('스튜디오', 'question')])
         with self.studio.db() as c:
             word = studio_save(c, 'vocab', 'student_b', dict(expression='bloom', meaning='꽃이 피다', folder='secret'))
             c.commit()
