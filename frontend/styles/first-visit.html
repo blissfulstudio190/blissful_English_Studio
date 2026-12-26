@@ -201,18 +201,19 @@
    A tab shared by several roles keeps one tint, and tabs without their own stay neutral. */
 @media screen{
  body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle){
-  --menu-tint:#e6e9e5;--menu-tint-ink:var(--studio-nav-ink);
+  --menu-tint:var(--studio-tint-gray);--menu-tint-ink:var(--studio-tint-gray-ink);
   --studio-header-width:max-content;border-bottom-color:transparent!important;
   @media(min-width:541px){--studio-action-gap:12px}
   @media(min-width:761px){
    & :is(:is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]),#headerCommunity>summary):not(.hidden,[hidden]){padding-inline:5px!important;gap:4px!important}
   }
   & :is(#studentNav,#extraNav,#aboutNav){--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
-  & :is(#favbreadNav,#teacherJournalNav,#teacherMessagesNav){--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
-  & #headerCommunity{--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
-  & :is(#bookNav,#adminCalendarNav,#teacherReaderNav){--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
+  & :is(#bookNav,#adminCalendarNav){--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
+  & :is(#favbreadNav,#teacherJournalNav){--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
+  & :is(#headerCommunity,#teacherMessagesNav){--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
   & :is(#passNav,#accountingNav){--menu-tint:var(--studio-tint-ivory);--menu-tint-ink:var(--studio-tint-ivory-ink)}
-  & :is(#profileNav,#teacherProfileNav,#headerStudentSignIn){--menu-tint:var(--studio-tint-teal);--menu-tint-ink:var(--studio-tint-teal-ink)}
+  & #teacherReaderNav{--menu-tint:var(--studio-tint-peach);--menu-tint-ink:var(--studio-tint-peach-ink)}
+  & :is(#profileNav,#headerStudentSignIn){--menu-tint:var(--studio-tint-teal);--menu-tint-ink:var(--studio-tint-teal-ink)}
   & :is(:is(.nav-left,.nav-right,.header-student-session)>button.link,#headerCommunity>summary){
    --header-border:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;
    &:not(:hover,:focus-visible,[aria-expanded="true"],#headerCommunity[open]>summary){--header-fill:transparent}
@@ -251,7 +252,7 @@
 /* The Studio Workspace menu follows the same rules, with the same tint for the same meaning. */
 @media screen{
  #teacherWorkspaceSideNav .teacher-workspace-nav-items button[data-nav-view]{
-  --menu-tint:#e6e9e5;--menu-tint-ink:var(--studio-nav-ink);
+  --menu-tint:var(--studio-tint-gray);--menu-tint-ink:var(--studio-tint-gray-ink);
   border-color:transparent;
   &:not(:hover,:focus-visible,[aria-current="page"]){background:transparent}
   &[aria-current="page"]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)}
@@ -262,12 +263,12 @@
   }
   /* The four-column menu of a short window has no spare width beside a 99+ badge. */
   @media(660px<=width<1350px) and (height<=580px){gap:4px;&>[data-action-icon]{width:20px;height:20px;border-radius:5px}}
-  &[data-nav-view="extras"]{--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
-  &:is([data-nav-view="teacher"],[data-nav-view="teacherReaderPage"]){--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
-  &:is([data-nav-view="teacherNotesPage"],[data-nav-view="sevenBeatitudes"]){--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
-  &:is([data-nav-view="teacherLibraryPage"],[data-nav-view="accountingPage"]){--menu-tint:var(--studio-tint-ivory);--menu-tint-ink:var(--studio-tint-ivory-ink)}
-  &:is([data-nav-view="content"],[data-nav-view="teacherMessagesPage"]){--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
-  &[data-nav-view="teacherProfile"]{--menu-tint:var(--studio-tint-teal);--menu-tint-ink:var(--studio-tint-teal-ink)}
+  &:is([data-nav-view="extras"],[data-nav-view="teacherNotesPage"]){--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
+  &:is([data-nav-view="teacher"]){--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
+  &:is([data-nav-view="content"]){--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
+  &:is([data-nav-view="teacherMessagesPage"],[data-nav-view="sevenBeatitudes"]){--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
+  &:is([data-nav-view="accountingPage"]){--menu-tint:var(--studio-tint-ivory);--menu-tint-ink:var(--studio-tint-ivory-ink)}
+  &:is([data-nav-view="teacherReaderPage"],[data-nav-view="teacherLibraryPage"]){--menu-tint:var(--studio-tint-peach);--menu-tint-ink:var(--studio-tint-peach-ink)}
  }
 }
 </style>
