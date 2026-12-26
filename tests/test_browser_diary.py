@@ -10259,10 +10259,13 @@ class BrowserDiary(unittest.TestCase):
                 page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
                 page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
                 items=[]
+                # Formatted writing with stickers placed down the page, some across a page edge.
+                text=lambda i:'I walked by the river. '*(80 if i%2 else 2)
+                rich=lambda i:'<div><b>I walked</b>'+text(i)[8:]+'</div>'+(''.join('<span data-journal-sticker="bear" data-journal-placement="800,%d,160,0,1000,1"></span>'%y for y in range(0,1001,100)) if i%2 else '')
                 page.route('**/api/student/diary',lambda r:r.fulfill(json=dict(today='2026-12-18',ai_enabled=False,items=items)))
                 page.route('**/api/student/diary/topic?*',lambda r:r.fulfill(json=dict(topic=None)))
                 for start in (0,6):
-                    items[:]=[dict(day='2026-12-%02d'%(18-i),original='I walked by the river. '*(120 if i%2 else 2),corrected='',topic_title=name,
+                    items[:]=[dict(day='2026-12-%02d'%(18-i),original=text(i),corrected='',topic_title=name,rich=[rich(i),''],
                                    design=dict(layout=name),visibility='private') for i,name in enumerate(papers[start:start+6])]
                     page.goto(origin,wait_until='domcontentloaded')
                     page.wait_for_function("()=>!!window.studentJournal && qaIdentity()==='student:writer'")
@@ -10275,9 +10278,10 @@ class BrowserDiary(unittest.TestCase):
                         found=page.locator('.journal-row').evaluate_all("""rows=>rows.map(row=>{
                             const paper=row.querySelector('.journal-original'),box=paper.getBoundingClientRect(),css=getComputedStyle(paper),range=document.createRange();
                             range.selectNodeContents(paper);const text=range.getClientRects()[0],line=parseFloat(css.lineHeight);
-                            const inner=paper.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom);
-                            return [paper.dataset.journalLayout,Math.abs(box.width-(row.clientWidth))<=1,text.left-box.left>=14,
-                                !paper.classList.contains('community-text-preview')||Math.abs(inner/line-12)<.1&&parseFloat(css.paddingBottom)===0]})""")
+                            const view=paper.querySelector('.journal-pages'),marks=view.querySelectorAll('.journal-page-mark').length,frame=paper.dataset.journalLayout;
+                            const placed=[...view.querySelectorAll('[data-journal-placement]')].every(el=>{const a=el.getBoundingClientRect(),b=view.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1&&el.getClientRects().length===1&&a.width<b.width});
+                            return [frame,Math.abs(box.width-row.clientWidth)<=1,text.left-box.left>=14,
+                                paper.classList.contains('journal-paged')===(row.innerText.length>400)&&(marks>1)===paper.classList.contains('journal-paged')&&placed]})""")
                         self.assertEqual(found,[[x['design']['layout'],True,True,True] for x in items],width)
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
 
@@ -10348,22 +10352,35 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.locator('.journal-row .journal-entry-topic').evaluate_all(titles),[topic_title,own_title])
                 measure="""root=>{const title=root.querySelector('.journal-entry-topic,.diary-feed-heading h3'),text=root.querySelector('.journal-preview,.journal-shared-text');
                     const lines=e=>Math.round(e.clientHeight/parseFloat(getComputedStyle(e).lineHeight));return [lines(title),lines(text)]}"""
-                whole="e=>{const t=e.querySelector('.journal-preview');return Math.round(t.scrollHeight/parseFloat(getComputedStyle(t).lineHeight))}"
+                lines="e=>{const t=e.querySelector('.journal-pages-track');return Math.floor(t.clientHeight/parseFloat(getComputedStyle(t).lineHeight))}"
                 for w in (320,360,1366):
                     page.set_viewport_size(dict(width=w,height=780))
-                    self.assertEqual(row.evaluate(measure)[1],min(12,row.evaluate(whole)),w)
+                    self.assertEqual(row.evaluate(lines),12 if w<1366 else 10,w)
                 page.set_viewport_size(dict(width=360,height=780))
-                # Longer writing unfolds in the list itself; only the heading opens the entry.
+                # Longer writing turns sideways inside its card; only the heading opens the entry.
                 short=page.locator('.journal-row').nth(1)
-                expect(short.locator('.study-text-expand')).to_be_hidden()
-                row.locator('.journal-preview').click()
-                self.assertGreater(row.evaluate(measure)[1],12)
-                self.assertTrue(row.locator('.journal-preview').evaluate('e=>e.scrollHeight<=e.clientHeight+1'))
+                expect(short.locator('.journal-pager')).to_be_hidden()
+                self.assertFalse(short.locator('.journal-pages').evaluate("e=>e.hasAttribute('tabindex')"))
+                height=row.evaluate('e=>e.offsetHeight')
+                place,view=row.locator('.journal-pager-place'),row.locator('.journal-pages')
+                pages=row.locator('.journal-page-mark').count()
+                self.assertGreater(pages,2)
+                expect(place).to_have_attribute('aria-label',f'{pages}장 중 1장')
+                expect(row.get_by_role('button',name='이전 장',exact=True)).to_be_disabled()
+                for i in range(2,pages+1):
+                    row.get_by_role('button',name='다음 장',exact=True).click()
+                    expect(place).to_have_attribute('aria-label',f'{pages}장 중 {i}장')
+                    page.wait_for_function("i=>{const v=document.querySelector('.journal-pages'),m=v.querySelectorAll('.journal-page-mark')[i];return Math.abs(v.scrollLeft-m.offsetLeft)<=1}",arg=i-1)
+                expect(row.get_by_role('button',name='다음 장',exact=True)).to_be_disabled()
+                # The last page shows the last words, and the card never changes height.
+                self.assertTrue(view.evaluate("""e=>{const r=document.createRange();r.selectNodeContents(e.querySelector('.journal-pages-track'));
+                    const last=[...r.getClientRects()].at(-1),box=e.getBoundingClientRect();return last.left>=box.left-1&&last.right<=box.right+1&&last.bottom<=box.bottom+1}"""))
+                self.assertEqual(row.evaluate('e=>e.offsetHeight'),height)
+                # A swipe is ordinary scrolling, and the dots follow it.
+                view.evaluate("e=>e.scrollTo({left:0,behavior:'instant'})")
+                expect(place).to_have_attribute('aria-label',f'{pages}장 중 1장')
+                view.locator('.journal-pages-track').click()
                 expect(page.get_by_role('textbox',name='영어 일기')).to_have_count(0)
-                row.get_by_role('button',name='접기',exact=True).click()
-                self.assertEqual(row.evaluate(measure)[1],12)
-                row.get_by_role('button',name='펼치기',exact=True).click()
-                self.assertGreater(row.evaluate(measure)[1],12)
                 row.locator('.journal-card-heading').click()
                 expect(page.get_by_role('textbox',name='영어 일기')).to_contain_text(long_text.strip()[-40:])
                 toggle.click()

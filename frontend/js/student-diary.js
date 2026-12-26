@@ -192,7 +192,7 @@
    const batch=studioListPage(filtered,page,6);
    page=batch.page;
    for(const item of batch.items){
-    // The heading opens the entry for editing. The writing is read, and unfolds, right here.
+    // The heading opens the entry for editing. The writing is read right here.
     const row=node('article','','journal-row journal-card');
     const heading=b('',()=>{if(current(e))editor(item.day,entryKey(item))},'journal-card-heading'),meta=node('span','','journal-card-meta');
     const date=node('time',item.day,'journal-entry-date');date.dateTime=item.day;
@@ -206,10 +206,7 @@
     if(mood)meta.append(mood);
     meta.append(vis,journalEditMark());heading.title='일기 수정';heading.append(meta,topic);
     row.append(heading,body);list.append(row);
-    if(mode!=='gallery'&&typeof expandableStudyText==='function')expandableStudyText(text,body,{card:row,close:()=>{
-     // Folding a long entry from its end returns to its title.
-     if(row.getBoundingClientRect().top<0)requestAnimationFrame(()=>row.scrollIntoView({block:'start',behavior:'instant'}));
-    }});
+    if(mode!=='gallery')journalPages(node,b,text,body);
    }
    studioPager(pager,batch,n=>{page=n;paint()},'journal');
   }

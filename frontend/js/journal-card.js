@@ -21,6 +21,64 @@ function journalEditMark(){
  return icon;
 }
 
+// Long writing turns page by page inside its card, like the photos of one post. The paper stays
+// still. Columns split the saved text, so nothing is copied, and scrolling gives swipe and keys.
+function journalPages(node,b,root,host){
+ const view=node('span','','journal-pages'),track=node('span','','journal-pages-track'),bar=node('div','','journal-pager'),place=node('span','','journal-pager-place');
+ track.append(...root.childNodes);view.append(track);root.append(view);
+ const back=b('',()=>go(page-1),'journal-pager-turn'),next=b('',()=>go(page+1),'journal-pager-turn journal-pager-next');
+ for(const [turn,label] of [[back,'이전 장'],[next,'다음 장']]){turn.setAttribute('aria-label',label);turn.title=label}
+ place.setAttribute('role','status');bar.append(back,place,next);bar.hidden=true;host.append(bar);
+ const placed=[...track.querySelectorAll('[data-journal-placement]')].map(el=>({el,left:el.style.left,top:el.style.top}));
+ let page=0,count=1,step=1,measured='';
+ function paint(){
+  back.disabled=page<=0;next.disabled=page>=count-1;
+  place.setAttribute('aria-label',count+'장 중 '+(page+1)+'장');
+  // Many pages read better as numbers than as a long row of dots.
+  if(count>8)place.textContent=(page+1)+' / '+count;
+  else place.replaceChildren(...Array.from({length:count},(_,i)=>node('i','',i===page?'journal-pager-dot on':'journal-pager-dot')));
+ }
+ function go(to){
+  page=Math.max(0,Math.min(count-1,to));paint();
+  view.scrollTo({left:page*step,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
+ }
+ function measure(force){
+  if(!view.clientWidth)return;
+  const css=getComputedStyle(track),size=view.clientWidth+'/'+css.fontSize;
+  if(!force&&size===measured)return;
+  measured=size;
+  for(const mark of view.querySelectorAll('.journal-page-mark'))mark.remove();
+  root.classList.remove('journal-paged');
+  for(const {el,left,top} of placed)Object.assign(el.style,{left,top});
+  const paper=track.getBoundingClientRect(),spots=placed.map(({el})=>{
+   const box=el.getBoundingClientRect();
+   return {x:(box.left+box.right)/2-paper.left,y:(box.top+box.bottom)/2-paper.top,half:box.height/2};
+  });
+  // Pictures do not count: a short entry with photos still shows whole.
+  const pictures=[...track.querySelectorAll('img')].reduce((sum,img)=>sum+(getComputedStyle(img).position==='absolute'?0:img.offsetHeight),0);
+  const paged=track.scrollHeight-pictures>parseFloat(css.lineHeight)*12+2;
+  root.classList.toggle('journal-paged',paged);bar.hidden=!paged;
+  if(!paged){view.removeAttribute('tabindex');view.removeAttribute('role');view.removeAttribute('aria-label');view.scrollLeft=0;page=0;count=1;return}
+  view.tabIndex=0;view.setAttribute('role','group');view.setAttribute('aria-label','일기 넘겨 보기');
+  step=view.clientWidth+parseFloat(getComputedStyle(track).columnGap);
+  count=Math.max(1,Math.round((track.scrollWidth+step-view.clientWidth)/step));
+  for(let i=0;i<count;i++){const mark=node('span','','journal-page-mark');mark.style.left=i*step+'px';view.append(mark)}
+  // Placed stickers and photos follow their place in the writing, whole and inside one page.
+  const leaf=parseFloat(css.lineHeight)*12;
+  for(const [i,{el}] of placed.entries()){
+   const {x,y,half}=spots[i],at=Math.min(count-1,Math.floor(y/leaf));
+   el.style.left=at*step+x+'px';el.style.top=Math.max(half,Math.min(track.clientHeight-half,y-at*leaf))+'px';
+  }
+  page=Math.min(page,count-1);view.scrollLeft=page*step;paint();
+ }
+ view.addEventListener('scroll',()=>{
+  const now=Math.max(0,Math.min(count-1,Math.round(view.scrollLeft/step)));
+  if(now!==page){page=now;paint()}
+ },{passive:true});
+ track.addEventListener('load',()=>measure(true),true);
+ new ResizeObserver(()=>measure()).observe(view);
+}
+
 // The shared dropdown keeps keyboard focus and closes when the user clicks elsewhere.
 function journalDropdown(node,label,panel,align='end'){
  const menu=node('details','','journal-picker'),trigger=node('summary',label,'journal-media-action');

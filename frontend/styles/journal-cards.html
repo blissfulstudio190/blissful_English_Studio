@@ -51,30 +51,53 @@
  @media(hover:hover){
   #studentJournalPage button.journal-card-heading:hover :is(.journal-entry-topic,.journal-edit-mark){color:var(--studio-fold-hover)!important}
  }
- #studentJournalPage .journal-row{scroll-margin-top:calc(var(--studio-header-height,64px) + 12px)}
- #studentJournalPage .journal-card-body>.study-text-expand.studio-fold:not([hidden]){display:flex!important;margin:0 -12px -8px auto!important}
+ /* Long writing turns sideways, twelve lines at a time. Only the text moves; the paper stays. */
+ #studentJournalPage :is(.journal-pages,.journal-pages-track){display:block;min-width:0}
+ #studentJournalPage .journal-paged .journal-pages{
+  position:relative;isolation:isolate;overflow:auto hidden;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:4px;
+  &::-webkit-scrollbar{display:none}
+  &:focus-visible{outline:2px solid var(--studio-fold-hover);outline-offset:2px}
+ }
+ #studentJournalPage .journal-paged .journal-pages-track{height:20.5em;column-count:1;column-gap:32px;column-fill:auto;orphans:1;widows:1}
+ /* A size container can't be split into columns, so the pages hold that role for note sizes. */
+ #studentJournalPage .journal-pages{container-type:inline-size}
+ #studentJournalPage .journal-paged .journal-rich-fragment{display:block;position:static;container-type:normal;isolation:auto;overflow:visible}
+ #studentJournalPage .journal-paged .journal-pages-track img:not([data-journal-sticker] img){break-inside:avoid;max-height:18em}
+ #studentJournalPage .journal-original img:is([data-journal-photo=left],[data-journal-photo=right]):not([data-journal-placement]){max-width:43%}
+ #studentJournalPage .journal-original [data-journal-placement]{margin:0!important}
+ .journal-page-mark{position:absolute;top:0;width:100%;height:1px;scroll-snap-align:start;scroll-snap-stop:always;pointer-events:none}
+ .journal-pager{display:flex;align-items:center;justify-content:center;gap:4px;margin-block-end:-8px}
+ .journal-pager[hidden]{display:none}
+ .journal-pager-place{display:flex;align-items:center;justify-content:center;gap:6px;min-width:56px;font:400 max(14px,.875rem)/1 'Gowun Dodum',sans-serif;font-variant-numeric:tabular-nums;color:#5d5868}
+ .journal-pager-dot{width:7px;height:7px;border-radius:50%;background:#cfcbd8}
+ .journal-pager-dot.on{background:var(--studio-fold-hover)}
+ main.wrap #studentJournalPage button.journal-pager-turn{
+  display:grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;margin:0;padding:0!important;border:0;border-radius:8px;background:none;box-shadow:none;color:#5d5868;
+  &::before{display:none}
+  &::after{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--studio-fold-icon) center/18px no-repeat;mask:var(--studio-fold-icon) center/18px no-repeat;transform:rotate(90deg)}
+  &.journal-pager-next::after{transform:rotate(-90deg)}
+  &:disabled{opacity:.3}
+  &:focus-visible{outline:2px solid var(--studio-fold-hover);outline-offset:-2px}
+ }
+ @media(hover:hover){main.wrap #studentJournalPage button.journal-pager-turn:enabled:hover{color:var(--studio-fold-hover)}}
 
- /* Writing: 18px at 1.7, in lines short enough to follow on a wide page. The shared list shows five lines, 내 일기장 twelve. */
+ /* Writing: 18px at 1.7, in lines short enough to follow on a wide page. The shared list shows five lines, 내 일기장 twelve to a page. */
  :is(#studentJournalPage .journal-card,#sevenBeatitudes #sevenBeatitudesFeed .journal-card) :is(.journal-preview,.journal-shared-text,.journal-shared-text p,.journal-rich-fragment){
   max-width:var(--journal-measure,72ch)!important;font:400 var(--journal-body-size)/1.7 Georgia,'Gowun Dodum',serif!important;font-synthesis:none;color:#2b3036!important
  }
  #studentJournalPage .journal-list:not(.journal-gallery) .journal-preview{display:block!important;-webkit-line-clamp:unset;overflow:visible;white-space:pre-wrap}
- #studentJournalPage .journal-list:not(.journal-gallery) .journal-preview.community-text-preview,
  #sevenBeatitudesFeed .community-text-preview{
   display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;max-height:none;min-height:0;white-space:pre-line
  }
- #studentJournalPage .journal-list:not(.journal-gallery) .journal-preview.community-text-preview{-webkit-line-clamp:12}
- :is(#studentJournalPage,#sevenBeatitudesFeed) .community-text-preview{padding:0!important;cursor:pointer}
- :is(#studentJournalPage,#sevenBeatitudesFeed) .community-text-preview:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft]){padding:12px 12px 0!important}
- :is(#studentJournalPage,#sevenBeatitudes) :is(.community-topic-photo,.community-photo-preview):not([hidden]){
+ #sevenBeatitudesFeed .community-text-preview{padding:0!important;cursor:pointer}
+ #sevenBeatitudesFeed .community-text-preview:is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft]){padding:12px 12px 0!important}
+ #sevenBeatitudes :is(.community-topic-photo,.community-photo-preview):not([hidden]){
   display:block;float:right;width:auto;height:auto;max-width:min(40%,240px);max-height:150px!important;margin:0 0 4px 12px!important;border-radius:10px
  }
- :is(#studentJournalPage,#sevenBeatitudesFeed) .community-text-preview :is(img,video,table,[data-journal-sticker]){display:none!important}
+ #sevenBeatitudesFeed .community-text-preview :is(img,video,table,[data-journal-sticker]){display:none!important}
  /* A flow root would count as one line for the clamp. */
- :is(#studentJournalPage,#sevenBeatitudesFeed) .community-text-preview .journal-rich-fragment{display:contents!important}
- :is(#studentJournalPage,#sevenBeatitudesFeed) .community-text-preview p{margin-block:0}
- /* The photo between two parts is hidden in the preview; the line still breaks there. */
- #studentJournalPage .community-text-preview .journal-original-part~.journal-original-part::before{content:"\a";white-space:pre}
+ #sevenBeatitudesFeed .community-text-preview .journal-rich-fragment{display:contents!important}
+ #sevenBeatitudesFeed .community-text-preview p{margin-block:0}
  /* 다꾸 in 내 일기장: the paper fills the card, so there is one frame and one inset. Its art is
     drawn a little smaller here and takes only the room it needs. */
  #studentJournalPage .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain])){
@@ -85,7 +108,7 @@
   &:has(>[data-journal-layout=news]){--paper-top:18px}
   &:has(>[data-journal-layout=craft]){--paper-top:26px}
   &:has(>[data-journal-layout=ringnote]){--paper-top:12px}
-  &>.study-text-expand.studio-fold.studio-fold:not([hidden]){margin:0 4px 0 auto!important}
+  &>.journal-pager{margin:0}
   &>.journal-original.journal-original{
    box-sizing:border-box;--journal-measure:none;width:100%;padding:12px 16px!important;border-radius:0!important;box-shadow:none!important
   }
@@ -98,23 +121,9 @@
   &>.journal-original[data-journal-layout=craft]{border-width:var(--paper-top) 12px 12px;padding:8px 12px!important}
   &>.journal-original[data-journal-layout=ringnote]{padding:8px 12px 8px 6px!important}
  }
- /* Bottom padding would show part of the next line under the fold. */
- #studentJournalPage .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain]))>.journal-original.journal-original.community-text-preview{padding-bottom:0!important}
- #studentJournalPage .journal-original.community-text-preview[data-journal-layout=lined]{
-  background:linear-gradient(transparent calc(100% - 1px),#dcdde6 0) 0 0/100% 1.7em content-box,#fffefa
- }
- /* The paper is as wide as the card while its lines stay short. A folded paper keeps its first
-    photo on the paper, right of the text; on phones, above it. */
+ /* The paper is as wide as the card while its lines stay short. */
  @media(min-width:701px){
-  #studentJournalPage .journal-list:not(.journal-gallery) .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain])){
-   --paper-photo:0px;
-   &>.journal-original.journal-original{padding-inline-end:max(var(--paper-photo) + 16px,100% - 72ch - 60px)!important}
-   &:has(>.community-photo-preview:not([hidden])){--paper-photo:calc(min(26%,240px) + 28px)}
-   &>.community-photo-preview:not([hidden]){position:absolute;z-index:1;float:none;top:calc(var(--paper-top) + 12px);right:28px;max-width:min(26%,240px)!important;margin:0!important}
-  }
- }
- @media(max-width:700px){
-  #studentJournalPage .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain]))>.community-photo-preview:not([hidden]){float:none;max-width:calc(100% - 32px)!important;margin:12px 16px!important}
+  #studentJournalPage .journal-list:not(.journal-gallery) .journal-card-body>.journal-original.journal-original[data-journal-layout]:not([data-journal-layout=plain]){padding-inline-end:max(16px,100% - 72ch - 60px)!important}
  }
  /* In the gallery a short paper reaches the bottom of its row. */
  #studentJournalPage .journal-gallery .journal-card-body:has(>[data-journal-layout]:not([data-journal-layout=plain])){display:grid}
