@@ -4,11 +4,11 @@
   --studio-ui-focus:var(--studio-nav-accent);
   display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-menu-gap)
  }
- /* Like a social profile: a round photo beside four equal name fields. */
+ /* Like a social profile: a round photo beside the nickname, then the name. */
  #profile .profile-identity{
   --studio-ui-focus:var(--studio-nav-accent);
   --profile-photo:122px;
-  display:grid;grid-template-columns:var(--profile-photo) repeat(4,minmax(0,1fr));align-items:end;
+  display:grid;grid-template-columns:var(--profile-photo) repeat(2,minmax(0,1fr));align-items:end;
   gap:8px 10px;min-width:0;position:relative;z-index:3
  }
  #profile .profile-identity>label{margin:0}
@@ -74,9 +74,9 @@
  #profile #avatarStatus{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 @media screen and (max-width:740px){
- /* Photo beside two rows of fields; the note and 저장 use the full width below. */
- #profile .profile-identity{--profile-photo:clamp(92px,34%,150px);grid-template-columns:var(--profile-photo) repeat(2,minmax(0,1fr));column-gap:8px}
- #profile .profile-identity>:is(#profileMiddleField,.profile-public-actions){grid-column:1/-1}
+ /* Phones stack the two fields to the photo's height, and the note and 저장 follow below. */
+ #profile .profile-identity{--profile-photo:clamp(110px,38%,150px);grid-template-columns:var(--profile-photo) minmax(0,1fr);column-gap:14px}
+ #profile .profile-identity>.profile-public-actions{grid-column:1/-1}
  /* The long email takes a row; the short phone number shares one with 저장. */
  #profile #profileForm .fields>label:is(:has([name=email]),#profileEmailPassword){flex-basis:100%}
 }
@@ -84,8 +84,6 @@
  #profile #profilePhotoEditor{width:100%}
 }
 @media screen and (max-width:369px){
- #profile .profile-identity{--profile-photo:92px}
- #profile .public-id-box .profile-identity>label>:is(input,#profileName){padding-inline:5px}
  #profile #profilePhotoEditor{padding-inline:12px}
  #profile #avatarSample{width:54px;height:54px}
  #profile #profilePhotoEditor button{padding-inline:8px}

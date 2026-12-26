@@ -3681,18 +3681,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertLess(nickname['y'],face['y']+face['height'])
                     self.assertGreater(nickname['y']+nickname['height'],face['y'])
                     self.assertAlmostEqual(face['x'],heading['x'],delta=1)
-                    # A round photo stands centered beside four equal name fields.
-                    label=page.locator('.profile-identity>label:has(#profileName)').bounding_box()
-                    second=page.locator('#profileEnglishLast' if width<=740 else '#savePublicId').bounding_box()
+                    # A round photo stands centered beside the nickname, then the name.
+                    label=page.locator('.profile-identity>label:has(#profileNickname)').bounding_box()
+                    names=[page.locator(s).bounding_box() for s in ('#profileNickname','#profileName')]
+                    second=names[1] if width<=740 else page.locator('#savePublicId').bounding_box()
                     self.assertAlmostEqual(face['y']+face['height']/2,(label['y']+second['y']+second['height'])/2,delta=2)
                     self.assertAlmostEqual(face['width'],face['height'],delta=1)
-                    self.assertGreaterEqual(face['width'],92)
-                    names=[page.locator(s).bounding_box() for s in ('#profileName','#profileNickname','#profileEnglishFirst','#profileEnglishLast')]
-                    for box in names:self.assertAlmostEqual(box['width'],names[0]['width'],delta=1)
-                    self.assertEqual([names.index(b) for b in sorted(names,key=lambda b:(round(b['y']),b['x']))],[0,1,2,3])
-                    first,last=(page.locator(s).bounding_box() for s in ('#profileEnglishFirst','#profileEnglishLast'))
-                    self.assertAlmostEqual(first['y'],last['y'],delta=1)
-                    self.assertAlmostEqual(last['x']+last['width'],before['x']+before['width'],delta=1)
+                    self.assertGreaterEqual(face['width'],110)
+                    self.assertAlmostEqual(names[0]['width'],names[1]['width'],delta=1)
+                    # Phones stack the two fields; wider pages keep them on one row.
+                    self.assertEqual(round(names[0]['y'])==round(names[1]['y']),width>740)
+                    self.assertAlmostEqual(names[1]['x']+names[1]['width'],before['x']+before['width'],delta=1)
+                    expect(details.locator('input:visible')).to_have_count(2)
                     email,store=(page.locator(s).bounding_box() for s in ('#profileForm [name=phone]','#profileSave'))
                     self.assertAlmostEqual(email['y']+email['height'],store['y']+store['height'],delta=1)
                     self.assertAlmostEqual(store['x']+store['width'],before['x']+before['width'],delta=1)
@@ -5090,7 +5090,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 notifications=page.locator('#profileNotifications')
                 settings.click()
                 expect(settings).to_have_attribute('aria-pressed','true')
-                for selector,rest in (('#profileEnglishFirst','rgb(240, 237, 244)'),
+                for selector,rest in (('#profileNickname','rgb(240, 237, 244)'),
                                       ('#profileForm input[name=email]','rgb(234, 240, 235)')):
                     field=page.locator(selector)
                     expect(field).to_have_css('background-color',rest)

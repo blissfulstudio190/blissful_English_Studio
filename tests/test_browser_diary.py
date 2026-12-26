@@ -8846,15 +8846,15 @@ class BrowserDiary(unittest.TestCase):
             field,save,status,hint=(page.locator(s) for s in ('#profileNickname','#savePublicId','#publicIdStatus','#publicIdHint'))
             page.locator('[data-profile-pane=personal]').click()
             expect(field).to_be_visible();expect(field).to_have_value('')
-            expect(hint).to_contain_text('댓글 표시 이름: Mina H')
+            expect(hint).to_contain_text('표시 이름: Mina H')
             field.fill('Jiyoung');save.click()
             expect(status).to_contain_text('이미 사용 중인 이름이에요');expect(field).to_be_focused();expect(field).to_have_value('Jiyoung')
-            # A mistake in the English name saves neither field.
-            field.fill('햇살 미나');page.locator('#profileEnglishFirst').fill('123');save.click()
-            expect(status).not_to_be_empty()
-            with studio.db() as c:self.assertIsNone(c.execute("SELECT nickname FROM students WHERE id='mina'").fetchone()[0])
-            page.locator('#profileEnglishFirst').fill('Mina');save.click()
-            expect(status).to_have_text('프로필이 저장되었습니다.');expect(hint).to_have_text('표시 이름: 햇살_미나 · 한국 이름은 다른 학생에게 안 보여요.')
+            # A refused nickname saves nothing, the name included.
+            page.locator('#profileName').fill('다른이름');field.fill('12345');save.click()
+            expect(status).to_contain_text('닉네임은 한글이나 영문으로')
+            with studio.db() as c:self.assertEqual(tuple(c.execute("SELECT name,nickname FROM students WHERE id='mina'").fetchone()),('한미나',None))
+            page.locator('#profileName').fill('한미나');field.fill('햇살 미나');save.click()
+            expect(status).to_have_text('프로필이 저장되었습니다.');expect(hint).to_have_text('표시 이름: 햇살_미나 · 이름은 다른 학생에게 안 보여요.')
             # A typed space becomes an underscore, as on Instagram.
             expect(field).to_have_value('햇살_미나')
             # The registered name saves with the same button and keeps the contact details.
@@ -8862,19 +8862,17 @@ class BrowserDiary(unittest.TestCase):
             with page.expect_response('**/api/student/profile'):save.click()
             expect(status).to_have_text('프로필이 저장되었습니다.')
             with studio.db() as c:self.assertEqual(tuple(c.execute("SELECT name,email FROM students WHERE id='mina'").fetchone()),('한미나나','mina@example.invalid'))
-            page.locator('#profileName').fill('');save.click();expect(status).to_have_text('한국 이름을 입력해 주세요.')
+            page.locator('#profileName').fill('');save.click();expect(status).to_have_text('이름을 입력해 주세요.')
             page.locator('#profileName').fill('한미나')
             with page.expect_response('**/api/student/profile'):save.click()
             expect(status).to_have_text('프로필이 저장되었습니다.')
             for width in (1366,390,320):
                 page.set_viewport_size(dict(width=width,height=844))
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
-                box=page.locator('.public-id-box').bounding_box();nick=field.bounding_box();first=page.locator('#profileEnglishFirst').bounding_box();last=page.locator('#profileEnglishLast').bounding_box()
+                box=page.locator('.public-id-box').bounding_box();nick=field.bounding_box();name=page.locator('#profileName').bounding_box()
                 face=page.locator('#profilePhotoEdit').bounding_box()
-                self.assertLess(face['x']+face['width'],nick['x']);self.assertAlmostEqual(last['x']+last['width'],box['x']+box['width'],delta=1)
-                if width<=740:
-                    self.assertAlmostEqual(nick['x'],last['x'],delta=1);self.assertLess(nick['y'],first['y'])
-                else:self.assertAlmostEqual(nick['y'],first['y'],delta=1)
+                self.assertLess(face['x']+face['width'],nick['x']);self.assertAlmostEqual(name['x']+name['width'],box['x']+box['width'],delta=1)
+                self.assertEqual(round(nick['y'])==round(name['y']),width>740)
                 self.assertGreaterEqual(nick['height'],43.5);self.assertLessEqual(nick['x']+nick['width'],box['x']+box['width']+1)
                 if preview:page.locator('.public-id-box').scroll_into_view_if_needed();page.screenshot(path=f'{preview}/profile-{width}.png')
             page.reload(wait_until='domcontentloaded')
@@ -8898,7 +8896,7 @@ class BrowserDiary(unittest.TestCase):
             with studio.db() as c:self.assertIsNone(c.execute("SELECT nickname FROM students WHERE id='mina'").fetchone()[0])
             # The student sees the English name again, and the same nickname is refused.
             page.reload(wait_until='domcontentloaded')
-            expect(field).to_have_value('');expect(hint).to_contain_text('댓글 표시 이름: Mina H')
+            expect(field).to_have_value('');expect(hint).to_contain_text('표시 이름: Mina H')
             field.fill('햇살미나');save.click();expect(status).to_contain_text('스튜디오에서 사용할 수 없게 한 닉네임이에요')
             self.assertEqual(errors,[])
 

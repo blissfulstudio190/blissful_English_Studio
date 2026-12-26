@@ -1351,7 +1351,7 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(validate_english_name("Anne-Marie"),'Anne-Marie')
         with self.assertRaises(ValueError):
             validate_english_name('name@example.com')
-        self.assertIn("api('student/english-name'",page)
+        self.assertNotIn("api('student/english-name'",page)
 
     def test_all_views_compact_footer_gap_preserves_header_spacing(self):
         page=load_studio_page()
