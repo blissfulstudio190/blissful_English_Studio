@@ -854,7 +854,7 @@ class BrowserDiary(unittest.TestCase):
             # The titles share the colors of the removed/added marks.
             for word,background,color in (
                 ('Before','rgb(255, 229, 229)','rgb(137, 54, 56)'),
-                ('After','rgb(215, 239, 225)','rgb(21, 79, 40)'),
+                ('After','rgb(219, 232, 251)','rgb(27, 69, 132)'),
             ):
                 heading=page.get_by_role('heading',name=word,exact=True)
                 label=heading.locator('.journal-compare-word')
@@ -5566,7 +5566,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#studentJournalPage .journal-practice-heading > .journal-media-tools')).to_be_visible()
                 expect(page.locator('.diary-editor-heading .diary-date-row input[type=date]')).to_be_visible()
                 expect(page.locator('.journal-media-tools').get_by_label('자유 주제')).to_have_count(0)
-                self.assertEqual(page.locator('.blessing-subnav>button[data-action-icon]').evaluate_all("els=>els.map(e=>e.dataset.actionIcon)"),['edit','book'])
+                self.assertEqual(page.locator('.blessing-subnav>button>.journal-button-icon').evaluate_all("els=>els.map(e=>e.dataset.actionIcon)"),['edit','book'])
                 page.locator('.journal-format>summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
                 page.locator('.journal-format>summary').click()
@@ -5624,8 +5624,11 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-recording-item audio')).to_be_visible()
                 page.locator('.diary-recording-item').get_by_role('button',name='삭제').click()
                 expect(page.get_by_text('지난 녹음 (0)',exact=True)).to_be_hidden()
-                expect(page.get_by_text('What made you smile today?',exact=True)).to_be_visible()
+                # A free entry leaves the topic out until the writer chooses it.
                 topic=page.locator('.diary-topic-box')
+                expect(topic).to_be_hidden()
+                page.locator('.journal-writing-modes').get_by_role('button',name='오늘의 주제',exact=True).click()
+                expect(page.get_by_text('What made you smile today?',exact=True)).to_be_visible()
                 example=topic.get_by_text('I met a friend today.',exact=True)
                 expect(topic).to_have_js_property('open',False)
                 expect(example).to_be_hidden()
@@ -5634,6 +5637,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(topic.get_by_text('오늘 미소 지은 일',exact=True)).to_be_visible()
                 topic.locator('summary').press('Enter')
                 expect(example).to_be_hidden()
+                page.locator('.journal-writing-modes').get_by_role('button',name='자유 주제',exact=True).click()
                 expect(page.locator('.diary-reading-section')).to_be_hidden()
                 expect(page.locator('.diary-shadowing-section')).to_be_visible()
                 reader_card=page.locator('.diary-reading-section')
@@ -5799,7 +5803,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('')
                 expect(topic).to_have_js_property('open',False)
                 page.get_by_role('textbox',name='Title (Topic)').fill('Evening journal')
-                expect(topic.locator('summary')).to_be_visible()
+                expect(topic).to_be_hidden()
                 expect(topic).to_have_js_property('open',False)
                 expect(page.get_by_label('디자인',exact=True)).to_be_hidden()
                 self.assertTrue(page.locator('.journal-media-tools').evaluate("el=>el.getBoundingClientRect().bottom<=document.querySelector('.diary-rich-editor').getBoundingClientRect().top"))
@@ -6256,7 +6260,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(journal).to_be_visible(timeout=15000)
                     expect(today).to_be_hidden()
                     expect(page.locator('dialog #studentJournalPage,#todayJournalDialog[open]')).to_have_count(0)
-                    expect(panel.locator(':scope > summary')).to_be_visible(timeout=15000)
+                    # The reading belongs to topic writing only.
+                    if button is free:expect(journal.locator('.journal-writing-modes [aria-pressed=true]')).to_have_text('자유 주제',timeout=15000)
+                    expect(panel.locator(':scope > summary')).to_be_visible(visible=button is not free,timeout=15000)
                     expect(panel).to_have_js_property('open',expanded)
                     expect(panel).to_contain_text('A Letter of Joy')
                     expect(content).to_be_visible()
@@ -6301,7 +6307,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(title_input).to_have_value('')
                 modes.get_by_role('button',name='오늘의 주제',exact=True).click()
                 expect(title_input).to_have_value(prompt['topic'])
-                # Free writing folded the topic, so open the reading again.
+                # Free writing closed the topic, so open the reading again.
                 expect(panel).to_have_js_property('open',False)
                 panel.locator(':scope > summary').click()
                 # Writing a title in this editor must not dismiss the reading.
@@ -6336,19 +6342,13 @@ class BrowserDiary(unittest.TestCase):
                 expect(journal.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
                 return_to_dashboard()
 
-                # The free draft stays independent as the learner opens and closes today's reading.
+                # The free draft stays independent and never shows today's reading.
                 open_editor(free,False)
                 expect(content).to_have_text('')
                 expect(title_input).to_have_value('')
                 self.assertFalse(title_input.get_attribute('placeholder'))
                 content.fill('A different day.')
-                summary = panel.locator(':scope > summary')
-                summary.click()
-                expect(panel.locator('.reflection-question')).to_be_visible()
-                expect(content).to_have_text('A different day.')
-                summary.click()
-                expect(panel).to_have_js_property('open',False)
-                expect(content).to_have_text('A different day.')
+                expect(panel).to_be_hidden()
                 expect(journal.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
                 saved = client.get('/api/student/diary').json['items']
                 self.assertCountEqual([(bool(row.get('free_topic')),row['original'].strip(),row['visibility']) for row in saved],
@@ -6602,7 +6602,8 @@ class BrowserDiary(unittest.TestCase):
                 for write,from_topic,text in drafts:
                     write()
                     expect(editor).to_be_visible(timeout=15000)
-                    expect(panel).to_be_visible()
+                    # The reading belongs to topic writing only.
+                    expect(panel).to_be_visible(visible=from_topic)
                     expect(panel).to_have_js_property('open',False)
                     title_input=editor.get_by_label('Title (Topic)',exact=True)
                     expect(title_input).to_have_value(panel.locator('.reflection-question').text_content() if from_topic else '')
@@ -8011,11 +8012,17 @@ class BrowserDiary(unittest.TestCase):
                         before,after=page.locator('.journal-compare-original'),page.locator('.journal-compare-changes')
                         red,green=before.locator('del'),after.locator('.journal-diff ins')
                         expect(page.locator('[data-version]')).to_have_text(['내가 쓴 글','달라진 부분','다듬은 글'])
+                        # Tabs, correction views and 새 일기 each carry one tinted icon on a single line.
+                        expect(page.locator('.blessing-subnav>button')).to_have_count(3)
+                        self.assertTrue(page.evaluate('''()=>[...document.querySelectorAll('.blessing-subnav>button,[data-version],.diary-date-row>button.primary')].every(e=>{
+                            const tile=e.querySelectorAll('.journal-button-icon');
+                            return tile.length===1&&getComputedStyle(tile[0]).backgroundColor!=='rgba(0, 0, 0, 0)'&&e.offsetHeight<=46&&e.scrollWidth<=e.clientWidth+1;
+                        })'''),width)
                         button('달라진 부분').click()
                         expect(red).to_have_text(['in','d'])
                         expect(green).to_have_text(['e'])
                         expect(red.first).to_have_css('background-color','rgb(255, 229, 229)')
-                        expect(green.first).to_have_css('background-color','rgb(215, 239, 225)')
+                        expect(green.first).to_have_css('background-color','rgb(219, 232, 251)')
                         self.assertEqual(stored()['original'],original)
                         self.assertTrue(page.evaluate('''()=>{
                             const box=s=>document.querySelector(s).getBoundingClientRect();
@@ -8076,7 +8083,7 @@ class BrowserDiary(unittest.TestCase):
                             const after=box(find('.journal-compare-changes')),points=find('.journal-learning-points');
                             const cards=[...points.querySelectorAll('.journal-fix')],paint=e=>getComputedStyle(e).backgroundColor;
                             return box(points).top>=after.bottom&&Math.abs(box(points).right-after.right)<=1
-                                &&cards.every(card=>paint(card)!==paint(points))&&box(cards[1]).top-box(cards[0]).bottom>=8;
+                                &&cards.every(card=>paint(card)!==paint(points))&&Math.abs(box(cards[1]).top-box(cards[0]).bottom)<=1;
                         }'''),width)
                         for tab in ('내가 쓴 글','다듬은 글'):
                             button(tab).click()
@@ -8142,6 +8149,111 @@ class BrowserDiary(unittest.TestCase):
                         page.close()
                         client.post('/api/student/diary',json=dict(action='save',day=day,entry_id=stored()['entry_id'],original=original,rich=[rich,'']),headers=headers)
                         self.assertEqual(stored()['corrected'],corrected)
+
+    def test_the_original_stays_visible_beside_many_corrections(self):
+        """A long list of corrections used to push Before off the screen."""
+        import time
+        wrong='She have a old book about history of the city number %d.'
+        right='She has an old book about the history of the city number %d.'
+        original='\n'.join(wrong%i for i in range(1,13));corrected='\n'.join(right%i for i in range(1,13))
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('many','Writer','many@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='many',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            day=client.get('/api/student/diary').json['today']
+            headers={'X-Booking-Request':'1'}
+            visible='''()=>{
+                const pane=document.querySelector('.journal-compare-original'),line=pane.querySelector('.journal-diff');
+                const box=pane.getBoundingClientRect(),text=line.getBoundingClientRect(),top=document.querySelector('body>header').getBoundingClientRect().bottom;
+                const mark=['word','gap'].flatMap(n=>[...CSS.highlights.get('journal-current-'+n)||[]]).find(r=>r.startContainer.parentElement.closest('.journal-compare-original'))?.getBoundingClientRect();
+                return box.top>=Math.max(0,top)-1&&box.bottom<=innerHeight+1&&text.height>=80
+                    &&!!mark&&mark.top>=text.top-1&&mark.bottom<=text.bottom+1&&document.documentElement.scrollWidth<=innerWidth+1;
+            }'''
+            with pw.chromium.launch(headless=True) as browser:
+                for width,height,touch in ((390,844,True),(844,390,True),(820,1180,False),(1366,900,False)):
+                    with self.subTest(width=width):
+                        entry=client.get('/api/student/diary').json['items']
+                        body=dict(action='save',day=day,original=original)
+                        if entry:body['entry_id']=entry[0]['entry_id']
+                        self.assertEqual(client.post('/api/student/diary',json=body,headers=headers).status_code,200)
+                        with studio.db() as c:
+                            c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=?',(corrected,'','many'))
+                        context=browser.new_context(viewport=dict(width=width,height=height),service_workers='block',has_touch=touch,is_mobile=touch)
+                        context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                        page=context.new_page()
+                        page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                        errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+                        page.route('**/api/student/diary/topic?*',lambda r:r.fulfill(json=dict(topic=dict(day=day,topic='What do you love about your city?',example='',korean=''))))
+                        page.goto(origin,wait_until='domcontentloaded')
+                        page.wait_for_function("!!window.studentJournal && qaIdentity()==='student:many'")
+                        page.evaluate("view('studentJournalPage')")
+                        expect(page.locator('.diary-topic-box')).to_be_visible()
+                        page.get_by_role('button',name='달라진 부분',exact=True).click()
+                        expect(page.locator('.journal-writing-modes')).to_be_hidden()
+                        expect(page.locator('.diary-topic-box')).to_be_hidden()
+                        # No blank title line between the page heading and the tools.
+                        self.assertLessEqual(page.evaluate("()=>document.querySelector('.journal-media-tools').getBoundingClientRect().top-document.querySelector('.diary-editor-heading').getBoundingClientRect().bottom"),20)
+                        if width>=761:self.assertTrue(page.evaluate("()=>document.querySelector('.journal-compare-original').offsetWidth>document.querySelector('.journal-learning-points').offsetWidth"))
+                        for line in page.locator('.journal-comparison .journal-diff').all():expect(line).to_have_css('font-size','18px' if width<761 else '20px')
+                        rows=page.locator('.journal-fix');count=rows.count()
+                        self.assertGreater(count,30)
+                        # One tidy list: no gaps between rows, and no row taller than its buttons need.
+                        self.assertTrue(page.evaluate('''()=>{const rows=[...document.querySelectorAll('.journal-fix:not([hidden])')].map(e=>e.getBoundingClientRect());
+                            return rows.every((r,i)=>!i||Math.abs(r.top-rows[i-1].bottom)<=1)&&rows.filter(r=>r.height<=60).length>=rows.length*.8
+                                &&(innerWidth<761||Math.abs(document.querySelector('.journal-learning-points').getBoundingClientRect().top-document.querySelector('.journal-compare-original').getBoundingClientRect().top)<=1)}'''),width)
+                        next_page=page.get_by_role('button',name='다음 페이지',exact=True)
+                        expect(page.get_by_role('button',name='이전 페이지',exact=True)).to_be_disabled()
+                        next_page.click()
+                        expect(rows.nth(7)).to_be_hidden()
+                        expect(rows.nth(8)).to_be_visible()
+                        for index in (count//3,count//2):
+                            page.get_by_role('button',name=f'고칠 부분 {index//8+1} 페이지',exact=True).click()
+                            expect(page.locator('.journal-fix:visible')).to_have_count(8)
+                            expect(page.locator('.journal-fix-pager [aria-current]')).to_have_text(str(index//8+1))
+                            row=rows.nth(index)
+                            row.evaluate("(e,y)=>scrollBy({top:e.getBoundingClientRect().top+e.offsetHeight/2-innerHeight*y,behavior:'instant'})",.605)
+                            if not touch:row.hover()
+                            page.wait_for_function(visible)
+                            apply=row.locator('.journal-fix-apply')
+                            apply.click()
+                            expect(row.locator('.journal-fix-result')).to_have_text('적용했어요')
+                            self.assertTrue(page.evaluate(visible),(width,index))
+                        # A red word opens its own correction beside it, and a blue word covers missing ones.
+                        for selector in ('.journal-compare-original del','.journal-compare-changes ins'):
+                            marks=page.locator(selector);mark=marks.nth(marks.count()//3)
+                            word=mark.inner_text()
+                            (mark.tap if touch else mark.click)()
+                            current=page.locator('.journal-fix-current')
+                            expect(current).to_have_count(1)
+                            expect(current.locator('.journal-fix-change')).to_contain_text(word)
+                            expect(current.locator('.journal-fix-apply')).to_be_focused()
+                            page.wait_for_timeout(150)
+                            self.assertTrue(page.evaluate('''()=>{
+                                const row=document.querySelector('.journal-fix-current').getBoundingClientRect(),button=document.activeElement.getBoundingClientRect();
+                                const hit=document.elementFromPoint(button.left+button.width/2,button.top+button.height/2);
+                                const spot=['word','gap'].flatMap(n=>[...CSS.highlights.get('journal-current-'+n)||[]]).find(r=>r.startContainer.parentElement.closest('.journal-compare-original')).getBoundingClientRect(),pane=document.querySelector('.journal-compare-original').getBoundingClientRect();
+                                const near=innerWidth<761?row.top>=pane.bottom&&row.top<=pane.bottom+40:!document.activeElement.closest('.journal-many-fixes')||spot.top>=pane.top;
+                                return near&&row.top>=0&&row.bottom<=innerHeight&&document.activeElement.contains(hit);
+                            }'''),(width,selector))
+                        # Delete keeps the far left. Every other button sits together at the right, in one row where it fits.
+                        self.assertTrue(page.evaluate('''()=>{
+                            const box=s=>document.querySelector('.diary-study-actions '+s).getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
+                            const del=box('.journal-delete-action'),talk=box('.journal-pronunciation'),shadow=box('.journal-practice-toggle'),scope=box('select'),save=box('.diary-publish-button');
+                            const near=(a,b)=>b.left-a.right>=0&&b.left-a.right<=14&&Math.abs(mid(a)-mid(b))<=1;
+                            return del.right<talk.left&&Math.abs(mid(del)-mid(talk))<=1&&near(talk,shadow)&&near(scope,save)&&(innerWidth<761||near(shadow,scope));
+                        }'''),width)
+                        page.get_by_role('button',name='내가 쓴 글',exact=True).click()
+                        expect(page.locator('.diary-topic-box')).to_be_visible()
+                        page.get_by_role('button',name='달라진 부분',exact=True).click()
+                        # Typing in Before needs the whole pane, so it is no longer pinned.
+                        page.get_by_role('button',name='원문 수정',exact=True).click()
+                        self.assertFalse(page.evaluate("()=>['.journal-compare-original','.journal-compare-texts'].some(s=>getComputedStyle(document.querySelector(s)).position==='sticky')"))
+                        self.assertEqual(errors,[])
+                        context.close()
 
     @contextmanager
     def garden_member(self,points=3,level=None,**context):
@@ -10773,7 +10885,7 @@ class BrowserDiary(unittest.TestCase):
                             tabs.locator('button').nth(i).click()
                         title=page.locator(selector)
                         expect(title).to_be_visible()
-                        expect(tabs.locator('button')).to_have_count(2)
+                        expect(tabs.locator('button')).to_have_count(3)
                         expect(tabs.locator('button').nth(i)).to_have_attribute('aria-current','page')
                         expect(page.locator('.journal-back-button,.journal-menu,.journal-search-toggle')).to_have_count(0)
                         if i==0:
@@ -11249,23 +11361,17 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('')
                 modes.get_by_role('button',name='자유 주제',exact=True).click()
                 expect(title).to_have_value('')
-                # Free writing leaves only the Today's Reflection line. It still opens, and the topic brings it back.
+                # Free writing has no use for the topic. Choosing the topic brings the card back.
                 card=page.locator('.diary-topic-box')
                 question=card.locator('.journal-prompt')
-                expect(question).to_be_hidden()
-                expect(card.get_by_text("Today's Reflection",exact=True)).to_be_visible()
-                expect(card.locator('.journal-topic-heading img')).to_be_visible()
-                self.assertLessEqual(card.bounding_box()['height'],70)
-                card.locator(':scope>summary').click()
-                expect(question).to_be_visible()
-                expect(card.locator('.journal-topic-example')).to_be_visible()
-                card.locator(':scope>summary').click()
-                expect(question).to_be_hidden()
-                card.locator(':scope>summary').click()
+                expect(card).to_be_hidden()
                 modes.get_by_role('button',name='오늘의 주제',exact=True).click()
+                expect(question).to_be_visible()
+                card.locator(':scope>summary').click()
+                expect(card.locator('.journal-topic-example')).to_be_visible()
                 modes.get_by_role('button',name='자유 주제',exact=True).click()
                 expect(card).to_have_js_property('open',False)
-                expect(question).to_be_hidden()
+                expect(card).to_be_hidden()
                 page.set_viewport_size(dict(width=1280,height=700))
                 modes.get_by_role('button',name='오늘의 주제',exact=True).click()
                 expect(question).to_be_visible()
@@ -11288,9 +11394,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(title).to_have_value(named)
                 rows=client.get('/api/student/diary').json['items']
                 self.assertCountEqual([(r['custom_title'],bool(r.get('free_topic'))) for r in rows],[(topic+' My garden.',False),(named,True)])
-                # A day without a topic offers free writing only.
+                # A day without a topic has nothing to choose, so the paper takes the full width.
                 page.get_by_label('일기 날짜',exact=True).fill('2026-01-05')
-                expect(modes.get_by_role('button')).to_have_text(['자유 주제'])
+                expect(modes).to_be_hidden()
                 write('An old memory.')
                 expect(title).to_have_value('January 5, 2026 Reflection')
                 # Reopening keeps the saved title, hides the choice and starts at the top.

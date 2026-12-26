@@ -52,7 +52,7 @@
   return row;
  }
  const b=(text,fn,cls='secondary')=>button(text,cls,fn);
- function stop(){rememberCursor();rememberCursor=()=>{};window.CSS?.highlights?.delete('journal-correction');practiceHeaderObserver?.disconnect();practiceHeaderObserver=null;dialog.onkeydown=null;dialog.classList.remove('writing-focus','practice-focus');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const player of dialog.querySelectorAll('.journal-apple-attachment'))player.dispatchEvent(new Event('journal-stop'));for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
+ function stop(){rememberCursor();rememberCursor=()=>{};window.CSS?.highlights?.delete('journal-correction');for(const name of ['word','gap'])window.CSS?.highlights?.delete('journal-current-'+name);practiceHeaderObserver?.disconnect();practiceHeaderObserver=null;dialog.onkeydown=null;dialog.classList.remove('writing-focus','practice-focus');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const player of dialog.querySelectorAll('.journal-apple-attachment'))player.dispatchEvent(new Event('journal-stop'));for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
  function clear(){epoch++;stop();dialog.replaceChildren();items=[];aiAvailable=false;dirty=false}
  function activePage(){return currentStudioView==='studentJournalPage'&&!dialog.classList.contains('hidden')}
  function current(e){return e===epoch&&activePage()&&eligible()&&identity===qaIdentity()}
@@ -112,19 +112,31 @@
  window.studentJournal={open:openPage,sync,beforeLeave,close(){clear();identity='';dialog.classList.add('hidden')}};
  entry.onclick=()=>{if(eligible())view('studentJournalPage')};
  const {appendPicture,renderIllustrated,renderSharedEntry,pictureField,diaryRichPicture}=StudioJournalEditor;
+ // A small tinted tile holds the icon, so only the icon carries color.
+ function iconTile(icon,tint){
+  const tile=node('span','','journal-button-icon');tile.dataset.actionIcon=icon;tile.setAttribute('aria-hidden','true');
+  tile.style.setProperty('--tile','var(--studio-tint-'+tint+')');tile.style.setProperty('--tile-ink','var(--studio-tint-'+tint+'-ink)');
+  return tile;
+ }
+ function newDiaryButton(run){const add=b('새 일기',run,'primary');add.prepend(iconTile('plus','lavender'));return add}
  function blessingTabs(active,leave){
   const tabs=node('nav','','blessing-subnav');tabs.setAttribute('aria-label','일기 메뉴');
-  for(const [key,label,icon] of [['diary','일기 쓰기','edit'],['archive','내 일기장','book']]){
+  // The third tab opens whatever the Favbread menu opens, so both always lead to the same place.
+  const shared=document.getElementById('favbreadNav');
+  const destinations=[['diary','일기 쓰기','edit','peach'],['archive','내 일기장','book','sky']];
+  if(shared)destinations.push(['shared','공유 일기장','journal-shared','rose']);
+  for(const [key,label,icon,tint] of destinations){
+   const name=key==='shared'?'Favbread':studioJournalLabels[key];
    const button=b('',()=>{
     if(active===key)return;
     leave(()=>{
-     if(key==='archive')journal();
+     if(key==='shared')shared.click();
+     else if(key==='archive')journal();
      else editor(today);
     });
    });
-   button.append(node('span',studioJournalLabels[key],'journal-tab-name'),node('span',label,'journal-tab-label'));
-   button.setAttribute('aria-label',studioJournalLabels[key]+' '+label);
-   button.dataset.actionIcon=icon;
+   button.append(iconTile(icon,tint),node('span',name,'journal-tab-name'),node('span',label,'journal-tab-label'));
+   button.setAttribute('aria-label',name+' '+label);
    button.setAttribute('aria-current',key===active?'page':'false');
    tabs.append(button);
   }
@@ -156,7 +168,7 @@
   const month=node('select');month.setAttribute('aria-label','일기 작성 연월');const all=node('option','전체 기간');all.value='';month.append(all);
   for(const m of [...new Set(items.map(x=>x.day.slice(0,7)))].sort().reverse()){const o=node('option',studioMonthLabel(m));o.value=m;month.append(o)}
   month.className='journal-month-filter';month.hidden=!items.length;
-  headingActions.append(month,b('새 일기',()=>newJournal(),'primary'));
+  headingActions.append(month,newDiaryButton(()=>newJournal()));
   const list=node('div','','journal-list'),pager=node('div','','board-actions'),search=node('input');
   search.type='search';search.className='journal-search';search.placeholder='일기 검색';search.title='내용, 주제, 기분, 날짜 검색';
   search.setAttribute('aria-label','일기 검색');search.autocomplete='off';search.maxLength=200;
@@ -275,12 +287,12 @@
    if(chosen&&chosen!==day&&date.validity.valid)leave(()=>editor(chosen)).then(ok=>{if(!ok&&current(e))restoreDay()});
    else restoreDay();
   };
-  const newButton=b('새 일기',()=>leave(()=>newJournal(day)),'primary');
+  const newButton=newDiaryButton(()=>leave(()=>newJournal(day)));
   focus.classList.add('journal-writing-focus');
   nav.append(dayField.wrapper,newButton);nav.after(focus);
   const guided=mode==='topic';
   const topicBox=node('details','','card diary-topic-box');topicBox.setAttribute('aria-label','오늘의 글쓰기 주제');topicBox.hidden=true;
-  // The topic and the writing choice sit beside the paper on wide screens and above it on phones.
+  // The topic sits beside the paper on wide screens and above it on phones. The writing choice stays above the paper.
   const guide=node('div','','diary-writing-guide');guide.append(topicBox);dialog.append(guide);
   // Keep a draft in its original writing mode even when resumed from the archive.
   const draftMode=mode||(row?.completed===false?(row.free_topic?'free':'topic'):'');
@@ -293,12 +305,15 @@
   for(const [id,label] of Object.entries(journalWritingModes)){
    const choice=b(label,()=>chooseWriting(id));choice.dataset.mode=id;writingModes.append(choice);
   }
+  // The topic shows only while writing on it, or on an entry written on it. It steps aside for a correction.
+  let topicLoaded=false,reviewing=false;
   function paintWriting(){
-   // Free writing folds the topic to its Today's Reflection line. One tap opens it again.
-   topicBox.classList.toggle('journal-topic-folded',writingMode==='free');
+   topicBox.hidden=reviewing||!topicTitle||freeTopic();
+   writingModes.hidden=finished||reviewing||topicLoaded&&!topicTitle;
+   // Keep their place while the topic loads, so the page doesn't jump on a day that has one.
+   writingModes.style.visibility=topicLoaded?'':'hidden';
    for(const choice of writingModes.children){
-    choice.hidden=choice.dataset.mode==='topic'&&!topicTitle;
-    choice.setAttribute('aria-pressed',String(topicTitle?choice.dataset.mode===writingMode:choice.dataset.mode==='free'));
+    choice.setAttribute('aria-pressed',String((choice.dataset.mode==='topic')===(writingMode==='topic')));
    }
   }
   function chooseWriting(id){
@@ -312,7 +327,7 @@
   }
   function showTopic(t){
    if(!current(e))return;
-   topicTitle=journalTopicTitle(t?.topic);topicBox.hidden=!topicTitle;
+   topicLoaded=true;topicTitle=journalTopicTitle(t?.topic);
    if(topicTitle)renderJournalPrompt(topicBox,t);
    // The example sentence starts the title. A devotional's example is its reading, so the question stays.
    defaultTitle=topicTitle&&!t.reflection&&journalTopicTitle(t.example)||topicTitle;
@@ -324,7 +339,7 @@
   titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
   titleField.setAttribute('aria-label','Title (Topic)');
   titleField.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)event.preventDefault()};
-  titleLine.append(titleField);guide.append(writingModes);
+  titleLine.append(titleField);guide.after(writingModes);paintWriting();
   if(guided)showTopic(approvedTopic);
   else loadTopic(day).then(({topic})=>showTopic(topic)).catch(()=>showTopic(null));
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
@@ -426,7 +441,7 @@
   const wordCount=node('span','','tiny journal-word-count'),visibilityState=node('span','','tiny journal-current-visibility');
   const editorMeta=node('div','','journal-editor-meta');editorMeta.append(wordCount,status,visibilityState);
   const corrected=node('div','','learning-passage diary-corrected-card');corrected.append(node('h3','After Edit'));const correctedText=node('div');corrected.append(correctedText);
-  const versions=node('div','','journal-switch'),comparison=node('div','','journal-comparison');
+  const versions=node('div','','journal-switch'),comparison=node('div','','journal-comparison'),compareTexts=node('div','','journal-compare-texts');comparison.append(compareTexts);
   function markedText(text,ranges,tag,cls=''){
    const line=node('span','',cls);
    let pos=0;
@@ -444,7 +459,7 @@
   }
   function comparePane(word,cls){
    const pane=node('section','',cls),line=node('span','','journal-diff');
-   pane.append(comparisonTitle(word),line);comparison.append(pane);
+   pane.append(comparisonTitle(word),line);compareTexts.append(pane);
    return {pane,line};
   }
   const beforePane=comparePane('Before','journal-compare-original'),afterPane=comparePane('After','journal-compare-changes');
@@ -461,9 +476,87 @@
   const points=studioLearningPoint('Learning Points','h3');points.classList.add('journal-learning-points');
   const fixes=node('div','','journal-fixes'),fixStatus=node('span','','journal-fix-status');
   fixStatus.setAttribute('role','status');
-  let fixRows=[],fixBase=null;
+  // A long list turns by number or arrow, eight corrections at a time.
+  const fixPager=node('nav','','journal-fix-pager');fixPager.id='journalFixPager';fixPager.setAttribute('aria-label','고칠 부분 페이지');
+  const fixesPerPage=8;
+  let fixRows=[],fixBase=null,currentFix=null,fixPage=1;
+  function paintFixPage(to,moved=false){
+   const rows=[...fixes.children],batch=studioListPage(rows,to,fixesPerPage);fixPage=batch.page;
+   rows.forEach((row,i)=>{row.hidden=i<batch.start||i>=batch.end});
+   studioPager(fixPager,batch,page=>paintFixPage(page,true),'arrows');fixPager.hidden=batch.total<2;
+   if(!moved)return;
+   fixPager.querySelector('[aria-current]')?.focus({preventScroll:true});
+   // Start each page at its first row, without moving a list that is already in view.
+   const top=points.getBoundingClientRect().top,pane=beforePane.pane.getBoundingClientRect(),clear=pane.left<points.getBoundingClientRect().left?(pageHeader?.getBoundingClientRect().bottom||0)+8:pane.bottom+12;
+   if(top<clear)(dialog.classList.contains('practice-focus')?dialog:window).scrollBy({top:top-clear,behavior:'instant'});
+  }
   const fixState=text=>journalCorrectionStates(fixRows.map(fix=>fix.item),text,correctionText());
   const openFix=(fix,state)=>!state.accepted&&!compared?.kept.has(fix.item.key);
+  // Show where a correction sits in both texts, which stay on screen beside the list.
+  function showSpot(line,map,spot,name){
+   const range=spot&&journalMapRange(map,spot);
+   if(!range)return;
+   if(cssHighlights){const marks=cssHighlights.get('journal-current-'+name);if(marks)marks.add(range);else cssHighlights.set('journal-current-'+name,new Highlight(range))}
+   const word=range.getBoundingClientRect(),box=line.getBoundingClientRect();
+   // Only the text inside its own box moves, never the page.
+   if(word.height&&(word.top<box.top||word.bottom>box.bottom))line.scrollTop+=(word.top+word.bottom-box.top-box.bottom)/2;
+  }
+  function showFix(fix){
+   currentFix=fix;
+   if(cssHighlights)for(const name of ['word','gap'])cssHighlights.delete('journal-current-'+name);
+   for(const item of fixRows)item.root.classList.toggle('journal-fix-current',item===fix);
+   if(!fix||version!=='compare'||editingBefore)return;
+   const line=beforePane.line,map=journalTextMap([line]),state=fixState(map.text)[fixRows.indexOf(fix)],{start,end}=state.start>=0?state:state.edit;
+   const missing=state.start<0&&!state.accepted||start===end;
+   // A missing word has no text of its own. Underline the word before it, or the first word.
+   const before=map.text.slice(0,start).match(/\S+\s*$/),next=map.text.slice(start).match(/^\s*\S+/);
+   const gap=before?{start:start-before[0].length,end:start-before[0].length+before[0].trimEnd().length}:next&&{start,end:start+next[0].length};
+   if(missing)showSpot(line,map,gap,'gap');
+   else showSpot(line,map,{start,end},'word');
+   const {afterStart,afterEnd}=fix.item;
+   if(afterStart>=0)showSpot(afterPane.line,journalTextMap([afterPane.line]),{start:afterStart,end:afterEnd},'word');
+  }
+  // A marked word in Before or After brings its correction level with it, ready to accept.
+  let followTouch=true,still=null;
+  const canHover=matchMedia('(hover:hover)').matches;
+  // Scrolling slides other words under a resting pointer. Only a real move changes the current one.
+  function hoverFix(fix,event){
+   if(!canHover||event.pointerType!=='mouse'||still&&event.screenX===still[0]&&event.screenY===still[1])return;
+   still=null;if(currentFix!==fix)showFix(fix);
+  }
+  function openMark(fix,mark,event){
+   const button=[fix.apply,fix.undo].find(x=>!x.hidden),area=dialog.classList.contains('practice-focus')?dialog:window;
+   followTouch=false;still=[event.screenX,event.screenY];
+   paintFixPage(Math.floor([...fixes.children].indexOf(fix.root)/fixesPerPage)+1);
+   // The pinned text settles while the page scrolls, so measure again until the row has arrived.
+   for(let i=0,last=Infinity,moved=0;i<4;i++){
+    const word=mark.getBoundingClientRect(),row=fix.root.getBoundingClientRect(),pane=beforePane.pane.getBoundingClientRect();
+    const target=row.left>=word.right-1?word.top+(word.height-row.height)/2:pane.bottom+16;
+    const by=row.top-Math.max(0,Math.min(target,innerHeight-row.height-12));
+    if(Math.abs(by)<1)break;
+    // Before the text is pinned, word and row move together and cannot come closer.
+    if(Math.abs(by)>=last-1){area.scrollBy({top:-moved,behavior:'instant'});break}
+    last=Math.abs(by);moved=by;area.scrollBy({top:by,behavior:'instant'});
+   }
+   const row=fix.root.getBoundingClientRect();
+   if(row.top<0||row.bottom>innerHeight)fix.root.scrollIntoView({block:'center',behavior:'instant'});
+   showFix(fix);button?.focus({preventScroll:true});
+  }
+  function linkMarks(line,parts,find){
+   line.querySelectorAll('del,ins').forEach((mark,i)=>{
+    const fix=find(parts[i]);if(!fix)return;
+    mark.classList.add('journal-mark');
+    // A shortcut for pointer and touch. The same buttons are in the list for the keyboard.
+    mark.onclick=event=>{if(!busy&&getSelection().isCollapsed)openMark(fix,mark,event)};
+    mark.onpointermove=event=>hoverFix(fix,event);
+   });
+  }
+  comparison.addEventListener('touchmove',()=>{followTouch=true},{passive:true});
+  // Touch has no hover, so Before follows the correction in the middle of the screen.
+  const fixWatcher=typeof IntersectionObserver==='function'&&!canHover?new IntersectionObserver(entries=>{
+   const seen=entries.findLast(entry=>entry.isIntersecting),fix=seen&&fixRows.find(item=>item.root===seen.target);
+   if(fix&&followTouch)showFix(fix);
+  },{rootMargin:'-60% 0px -39% 0px'}):null;
   // Edit the editor's own text, one correction at a time.
   function acceptFixes(chosen){
    let text=picture.textMap().text;
@@ -481,7 +574,7 @@
    appliedMark=acceptFixes(fixRows.filter((fix,i)=>openFix(fix,states[i])));paintComparison();
   },'secondary journal-compare-apply');
   const applyRow=node('div','','journal-compare-actions');applyRow.append(fixStatus,applyCorrection);
-  beforePane.pane.append(editBefore);points.append(fixes);afterPane.pane.append(applyRow);comparison.append(points);
+  beforePane.pane.append(editBefore);points.append(fixes,fixPager);afterPane.pane.append(applyRow);comparison.append(points);
   function keepFix(fix,keep){
    compared.kept[keep?'add':'delete'](fix.item.key);
    dirty=isDirty();paintComparison();paint();setStudioNotice(status);scheduleSave();
@@ -511,6 +604,8 @@
     }else if(note)root.classList.add('journal-fix-continued');
     lastNote=note||null;
     buttons.append(result,fix.undo,fix.keep,fix.apply);root.append(buttons);
+    root.onpointermove=event=>hoverFix(fix,event);
+    root.addEventListener('focusin',()=>{if(currentFix!==fix)showFix(fix)});
     return fix;
    });
    // Advice that matches no single change still belongs in the same list.
@@ -524,8 +619,10 @@
    });
    for(const issue of review.explained)issue.saveHost||=fixRows.find(fix=>fix.note===issue&&fix.saveHost).saveHost;
    const general=!review.explained.length&&review.feedback.trim()?[studioFeedbackNote(review.feedback,'journal-fix-reason',{learning:true})]:[];
+   currentFix=null;fixWatcher?.disconnect();for(const fix of fixRows)fixWatcher?.observe(fix.root);
    fixes.replaceChildren(...general,...fixRows.map(fix=>fix.root),...advice);
-   points.hidden=!fixes.childElementCount;
+   points.hidden=!fixes.childElementCount;paintFixPage(1);
+   comparison.classList.toggle('journal-many-fixes',fixes.childElementCount>5);
   }
   function setBeforeEditing(on){
    if(on===editingBefore||on&&(busy||version!=='compare'))return;
@@ -537,7 +634,7 @@
    if(on)picture.readingRoots.find(root=>!root.hidden).focus({preventScroll:true});
   }
   function paintComparison(){
-   beforePane.line.hidden=editingBefore;
+   beforePane.line.hidden=editingBefore;comparison.classList.toggle('journal-before-editing',editingBefore);
    studyIcon(editBefore,editingBefore?'check':'edit',editingBefore?'원문 수정 완료':'원문 수정');
    editBefore.setAttribute('aria-pressed',String(editingBefore));
    if(version!=='compare')return;
@@ -552,8 +649,11 @@
     // A correction the writer decided against is no longer marked on either side.
     const quiet=fixRows.map((fix,i)=>({fix,state:states[i]})).filter(({fix,state})=>!state.accepted&&compared.kept.has(fix.item.key));
     const inKept=(part,range)=>quiet.some(entry=>{const [start,end]=range(entry);return part.start>=start&&part.end<=end});
-    beforePane.line.replaceChildren(...markedText(original,removed.filter(part=>!inKept(part,({state})=>[state.start,state.end])),'del').childNodes);
-    afterPane.line.replaceChildren(...markedText(target,added.filter(part=>!inKept(part,({fix})=>[fix.item.afterStart,fix.item.afterEnd])),'ins').childNodes);
+    const wrong=removed.filter(part=>!inKept(part,({state})=>[state.start,state.end])),better=added.filter(part=>!inKept(part,({fix})=>[fix.item.afterStart,fix.item.afterEnd]));
+    beforePane.line.replaceChildren(...markedText(original,wrong,'del').childNodes);
+    afterPane.line.replaceChildren(...markedText(target,better,'ins').childNodes);
+    linkMarks(beforePane.line,wrong,part=>fixRows.find((fix,i)=>part.start<states[i].end&&part.end>states[i].start));
+    linkMarks(afterPane.line,better,part=>fixRows.find(({item})=>part.start<item.afterEnd&&part.end>item.afterStart));
     fixRows.forEach((fix,i)=>{
      const {accepted,shown}=states[i],{after,previous,key:id}=fix.item,keeping=!accepted&&compared.kept.has(id);
      const from=shown?node('del',shown):node('span',previous||'처음'),to=after?node('ins',after):node('span','빼기');
@@ -566,13 +666,16 @@
     });
     fixStatus.textContent=!fixRows.length?'고칠 부분이 없어요':left?left+'개 남음':'모두 확인했어요';
     applyRow.dataset.left=left;
+    showFix(currentFix);
    }
    applyCorrection.hidden=!revert&&!Number(applyRow.dataset.left);
   }
   function switchVersion(id){
    if(id!=='compare')setBeforeEditing(false);
    if(id!=='original'&&!compared&&row?.corrected)compared={original:row.original,corrected:row.corrected,feedback:row.feedback,kept:new Set()};
-   version=id;
+   version=id;reviewing=id!=='original';paintWriting();
+   // An empty title is only a blank line while reading a correction.
+   titleLine.hidden=reviewing&&!titleField.value.trim();
    picture.formatting.hidden=id!=='original';
    corrected.hidden=id!=='corrected';comparison.hidden=id!=='compare';
    picture.root.hidden=id!=='original'&&!editingBefore;
@@ -599,8 +702,8 @@
     versionSpace.style.height=Math.max(0,room-Math.floor(view.scrollHeight-view.clientHeight-view.scrollTop))+'px';
    }
   }
-  for(const [id,label] of [['original','내가 쓴 글'],['compare','달라진 부분'],['corrected','다듬은 글']]){
-   const button=b(label,()=>selectVersion(id,button));
+  for(const [id,label,icon,tint] of [['original','내가 쓴 글','note','gold'],['compare','달라진 부분','highlight','blue'],['corrected','다듬은 글','check','mint']]){
+   const button=b(label,()=>selectVersion(id,button));button.prepend(iconTile(icon,tint));
    button.dataset.version=id;versions.append(button);
   }
   let feedbackGeneration=0,review=null;
@@ -1077,7 +1180,7 @@
   }
   const extra=detail.childElementCount>0;
   // Without details or hidden lines there is nothing left to open.
-  const fitTopic=()=>{if(!box.open)box.classList.toggle('journal-topic-complete',!box.classList.contains('journal-topic-folded')&&!extra&&question.scrollHeight<=question.clientHeight+1)};
+  const fitTopic=()=>{if(!box.open)box.classList.toggle('journal-topic-complete',!extra&&question.scrollHeight<=question.clientHeight+1)};
   new ResizeObserver(fitTopic).observe(question);
   summary.addEventListener('click',event=>{if(box.classList.contains('journal-topic-complete'))event.preventDefault()});
   box.replaceChildren(summary,detail);
