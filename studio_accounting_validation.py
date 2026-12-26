@@ -38,6 +38,13 @@ def entry_details(x, today):
     return kind, day, category, student_id, description
 
 
+def receipt_type(raw):
+    if raw.startswith(b'%PDF-'): return 'application/pdf'
+    if raw.startswith(b'\x89PNG\r\n\x1a\n'): return 'image/png'
+    if raw.startswith(b'\xff\xd8\xff'): return 'image/jpeg'
+    raise ValueError('Receipt must be PDF, PNG or JPEG.')
+
+
 def receipt_payload(x):
     name=''; mime=''; raw=None
     if x.get('receipt'):
@@ -48,10 +55,7 @@ def receipt_payload(x):
         try: raw=base64.b64decode(encoded,validate=True)
         except (ValueError,binascii.Error): raise ValueError('Invalid receipt.')
         if not raw or len(raw)>UPLOAD_MAX_BYTES: raise ValueError('Receipt max. 3 MB.')
-        if raw.startswith(b'%PDF-'): mime='application/pdf'
-        elif raw.startswith(b'\x89PNG\r\n\x1a\n'): mime='image/png'
-        elif raw.startswith(b'\xff\xd8\xff'): mime='image/jpeg'
-        else: raise ValueError('Receipt must be PDF, PNG or JPEG.')
+        mime=receipt_type(raw)
     return name, mime, raw
 
 

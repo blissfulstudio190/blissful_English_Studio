@@ -236,6 +236,8 @@ material_previews.register_routes(app)
 materials.register_routes(app)
 import studio_attachment_sources
 studio_attachment_sources.register_routes(app)
+import studio_attachment_files
+studio_attachment_files.register_routes(app)
 import studio_teacher_material_library
 studio_teacher_material_library.register_routes(app)
 shared_recordings.register_routes(app)

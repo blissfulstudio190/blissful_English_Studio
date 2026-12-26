@@ -38,7 +38,7 @@ def load_material_pdf(connection, owner, material_id, page):
     if not name.lower().endswith('.pdf'):
         raise LookupError('PDF not found.')
     raw = base64.b64decode(attachment['data'],validate=True)
-    if len(raw)>UPLOAD_MAX_BYTES or not 1<=page<=500:
+    if len(raw)>UPLOAD_MAX_BYTES or not 1<=page<=100000:
         raise ValueError('Invalid PDF or page.')
     return MaterialPdf(owner,material_id,name,raw,hashlib.sha256(raw).hexdigest(),page)
 

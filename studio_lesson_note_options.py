@@ -1,6 +1,7 @@
 """Optional homework and reusable material metadata shared by draft and note saves."""
 import json
 from datetime import date
+from studio_attachment_files import combined_attachment
 from studio_items import studio_text
 from studio_schedule import mins
 
@@ -23,7 +24,7 @@ def homework_options(data, prior):
 
 def apply_library_attachment(db, payload, prior, data):
     ident = payload.get('library_material_id')
-    if not ident or ident == prior.get('library_material_id') or data.get('attachment'):
+    if not ident or ident == prior.get('library_material_id'):
         return
     row = db.execute("""SELECT payload FROM studio_items WHERE kind='teacher_material_template'
         AND owner='teacher_material_library' AND id=?""", (ident,)).fetchone()
@@ -33,7 +34,8 @@ def apply_library_attachment(db, payload, prior, data):
     if template.get('archived'):
         raise ValueError('Restore the archived material first.')
     if template.get('attachment'):
-        payload['attachment'] = template['attachment']
+        # The note keeps its own files; the library's are added after them.
+        payload['attachment'] = combined_attachment(db, payload.get('attachment'), template['attachment'])
 
 
 
