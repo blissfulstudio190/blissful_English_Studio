@@ -3008,7 +3008,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-fixes>[hidden]{display:none!important}
  #studentJournalPage .journal-fix-pager:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;margin-top:8px}
  main.wrap #studentJournalPage .journal-fix-pager>button{width:auto;min-width:44px;min-height:44px;margin:0!important;padding:4px 8px!important;font-size:17px!important}
- main.wrap #studentJournalPage .journal-fix-pager>button[aria-current]{background:#1b4584!important;border-color:#1b4584!important;color:#fff!important}
+ main.wrap #studentJournalPage .journal-fix-pager>button[aria-current]{background:var(--studio-tint-lavender)!important;border-color:#b9a3d8!important;color:var(--studio-tint-lavender-ink)!important}
  #studentJournalPage .journal-fix{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0;padding:6px 8px 6px 12px;background:#fff}
  #studentJournalPage .journal-fixes>*+.journal-fix{border-top:1px solid #cdd5de}
  #studentJournalPage .journal-fixes>*+.journal-fix-continued{border-top-style:dashed}
@@ -4324,6 +4324,13 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  ::highlight(journal-current-gap){text-decoration:underline 3px #c99700}
 }
  #studentJournalPage .journal-practice-heading{display:flex;align-items:center;gap:6px;min-width:0}
+ /* 새 일기: a white button. Only its plus carries the color. */
+ main.wrap #studentJournalPage .journal-heading .diary-date-row>button.primary[data-action-icon=plus],
+ main.wrap #studentJournalPage .journal-heading button.primary[data-action-icon=plus]{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#fff!important;border:1px solid var(--studio-surface-border,#d5d5d5)!important;color:var(--studio-ui-ink)!important;box-shadow:none!important}
+ main.wrap #studentJournalPage .journal-heading button.primary[data-action-icon=plus]::before{
+  width:24px;height:24px;margin:0;flex:none;border-radius:7px;mask:none;-webkit-mask:none;
+  background:linear-gradient(var(--studio-tint-lavender-ink) 0 0) center/12px 2px no-repeat,linear-gradient(var(--studio-tint-lavender-ink) 0 0) center/2px 12px no-repeat,var(--studio-tint-lavender)
+ }
  main.wrap #studentJournalPage .journal-practice-heading>.diary-title-field[hidden]{display:none!important}
  #studentJournalPage .journal-practice-heading>.diary-title-field{flex:1 0 100%;min-width:0;overflow-wrap:anywhere;margin:0!important}
  #studentJournalPage .journal-practice-heading{flex-wrap:wrap;margin:6px 0}
