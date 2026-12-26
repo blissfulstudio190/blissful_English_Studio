@@ -3,10 +3,15 @@ import json
 
 from studio_diary_design import unpack_design
 from studio_diary_sharing import FEED_SCOPES, MEMBER_POST
+from studio_diary_social import post_key
 
 
 def journal_item(row):
     item = dict(row)
+    # Only an entry in the shared journal has hearts and comments to show its writer.
+    owner, likes, comments = item.pop('owner'), item.pop('likes'), item.pop('comments')
+    if item['visibility'] in FEED_SCOPES:
+        item.update(post_key=post_key(owner, item['day']), likes=likes, comments=comments)
     unpack_design(item)
     # The private editor may resume unfinished entries only, independently
     # for the daily prompt and free writing. Do not expose the timestamp.
@@ -34,7 +39,7 @@ def journal_entries(c, owner, day=None):
     # only this owner's recordings without loading audio or image content.
     count_recordings = """(SELECT COUNT(*) FROM diary_recordings a
                            WHERE a.owner=d.owner AND a.day=d.day) AS recording_count,""" if day is None else ''
-    query = f"""SELECT d.day, d.original, d.corrected, d.feedback, d.updated, d.completed_at,
+    query = f"""SELECT d.owner, d.day, d.original, d.corrected, d.feedback, d.updated, d.completed_at,
         CASE WHEN {MEMBER_POST} THEN 'member_only'
              WHEN s.visibility='public' THEN 'public' ELSE 'private' END AS visibility,
         COALESCE(t.title,'') AS custom_title,
@@ -42,7 +47,9 @@ def journal_entries(c, owner, day=None):
         style.layout, style.font, style.ratio, style.photo, style.track, style.clip_start, style.clip_length, style.free_topic, style.share_music,
         style.mood, style.alignment AS align, style.zoom, style.crop_x AS x, style.crop_y AS y,
         k.original AS compare_original, k.corrected AS compare_corrected, k.feedback AS compare_feedback, k.kept AS compare_kept,
-        {count_recordings} r.before_image, r.after_image, i.position
+        {count_recordings} (SELECT COUNT(*) FROM diary_post_likes l WHERE l.post_owner=d.owner AND l.day=d.day) AS likes,
+        (SELECT COUNT(*) FROM diary_comments dc WHERE dc.post_owner=d.owner AND dc.day=d.day) AS comments,
+        r.before_image, r.after_image, i.position
         FROM private_diary d
         LEFT JOIN diary_sharing s USING(owner,day)
         LEFT JOIN diary_designs style USING(owner,day)

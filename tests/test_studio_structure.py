@@ -953,6 +953,12 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('onclick=', clean_rich('<b onclick="bad()">Hello</b>'))
         self.assertEqual(teacher_reader_document(b'Hello', '.txt')[0]['text'], 'Hello')
 
+    def test_other_peoples_photos_are_not_painted_over_with_my_own(self):
+        # Scripts share one scope, so a second function of the same name replaces the first.
+        page = load_studio_page()
+        self.assertEqual(page.count('function paintAvatar('), 1)
+        self.assertEqual(page.count('function paintMyAvatar('), 1)
+
     def test_session_continuity_source(self):
         page = load_studio_page()
         self.assertIn("credentials:'same-origin'", page)
@@ -960,7 +966,7 @@ class StudioStructure(unittest.TestCase):
         route_source = page.split('const studioRoutes={',1)[1].split('};',1)[0]
         routes = dict(re.findall(r"(\w+):'([^']+)'", route_source))
         for view, route in {'myLessons':'my-lessons','profile':'profile','passes':'passes',
-                            'studentJournalPage':'my-journal','favbreadPage':'favbread'}.items():
+                            'studentJournalPage':'my-journal','favbreadPage':'following'}.items():
             self.assertEqual(routes.get(view), route)
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))
