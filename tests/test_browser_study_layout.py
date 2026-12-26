@@ -1426,7 +1426,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
             result = on_api(path, request) if on_api else None
             if result is None:
                 result = data.get(path, dict(items=[], records=[], voices=[], slots=[]))
-            return route.fulfill(json=result)
+            status, result = result if isinstance(result, tuple) else (200, result)
+            return route.fulfill(status=status, json=result)
 
         page = browser.new_page(service_workers='block', **context)
         page.set_default_timeout(6000)
@@ -2870,6 +2871,159 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_reader_dropped_files_are_saved_together_without_opening(self):
+        items, moves, library = self.library_fixture(2)
+        uploads, opened = [], []
+
+        def api(path, req):
+            if path == '/api/student/reader/document':
+                x = req.post_data_json
+                uploads.append((x['name'], x['folder'], x['save']))
+                if x['name'] == 'Long.txt':
+                    return 400, dict(error='글자 수가 10만 자를 넘는 문서예요.')
+                if x['name'] == 'Over.txt':
+                    return 429, dict(error='오늘의 문서 읽기 한도에 도달했습니다.')
+                items.append(dict(items[0], id='n%d' % len(uploads), name=x['name'], filename=x['name'], folder=x['folder'], tags=[]))
+                return dict(id=items[-1]['id'], pages=[dict(page=1, text='New', source='text')])
+            if path == '/api/reader/library' and req.method == 'POST' and req.post_data_json['action'] != 'move_documents':
+                opened.append(req.post_data_json['action'])
+                return dict(items[0], pages=[dict(page=1, text='A quiet morning.', source='text')], annotations=[], bookmarks=[])
+            return library(path, req)
+
+        drop = """names => {
+            const data = new DataTransfer();
+            for (const name of names) data.items.add(new File(['Text of ' + name], name));
+            document.querySelector('#teacherReaderPage').dispatchEvent(
+                new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: data}));
+        }"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for width in (1100, 390):
+                    page = self.open_reader_page(browser, [], api, viewport=dict(width=width, height=760))
+                    toast, rows = page.locator('#studioToast.show'), page.locator('.reader-library-row')
+                    before = len(items)
+                    expect(rows).to_have_count(before)
+                    page.evaluate(drop, ['One.txt', 'Two.pdf', 'Three.docx'])
+                    expect(toast).to_have_text('문서 3개를 문서함에 저장했어요.')
+                    expect(rows).to_have_count(before + 3)
+                    expect(page.locator('#readerLibrary')).to_be_visible()
+                    self.assertEqual(uploads, [(n, '', True) for n in ('One.txt', 'Two.pdf', 'Three.docx')])
+                    uploads.clear()
+
+                    # One bad file does not stop the rest. A usage limit does.
+                    page.evaluate(drop, ['Photo.png', 'Long.txt', 'Four.txt', 'Over.txt', 'Five.txt'])
+                    expect(toast).to_contain_text('문서 1개를 문서함에 저장했어요. 저장하지 못한 문서: Photo.png, Long.txt, Over.txt 외 1개')
+                    expect(toast).to_contain_text('오늘의 문서 읽기 한도에 도달했습니다.')
+                    self.assertEqual([u[0] for u in uploads], ['Long.txt', 'Four.txt', 'Over.txt'])
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                    toast.get_by_role('button', name='닫기').click()
+                    uploads.clear()
+
+                    # A drop while reading keeps the open document.
+                    self.assertEqual(opened, [])
+                    page.locator('[data-library-id=d0] .reader-library-document').click()
+                    expect(page.locator('#readerPaper')).to_have_text('A quiet morning.')
+                    page.evaluate(drop, ['Six.txt'])
+                    expect(toast).to_have_text('문서를 문서함에 저장했어요.')
+                    expect(page.locator('#readerPaper')).to_have_text('A quiet morning.')
+                    expect(page.locator('#readerTitle')).to_have_text('Document 00.txt')
+                    expect(page.locator('#readerLibrary')).to_be_hidden()
+                    self.assertEqual(opened.count('open'), 1)
+                    uploads.clear(); opened.clear()
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_back_while_reading_shows_the_document_list(self):
+        items, moves, library = self.library_fixture(3)
+        positions = []
+
+        def api(path, req):
+            if path == '/api/reader/library' and req.method == 'POST':
+                x = req.post_data_json
+                if x['action'] == 'position':
+                    positions.append(x['id'])
+                    return dict(ok=True)
+                return dict(items[0], pages=[dict(page=1, text='A quiet morning.', source='text')], annotations=[], bookmarks=[])
+            return library(path, req)
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for width in (1100, 390):
+                    page = self.open_reader_page(browser, [], api, viewport=dict(width=width, height=760))
+                    shelf, paper = page.locator('#readerLibrary'), page.locator('#readerPaper')
+                    page.evaluate("view('myLessons');view('teacherReaderPage')")
+                    document = page.locator('[data-library-id=d0] .reader-library-document')
+
+                    def read():
+                        document.click()
+                        expect(paper).to_have_text('A quiet morning.')
+                        expect(shelf).to_be_hidden()
+
+                    # Back shows the list and only then leaves Reader. It works every time.
+                    for _ in range(2):
+                        read()
+                        page.go_back()
+                        expect(shelf).to_be_visible()
+                        expect(page.locator('.reader-library-row')).to_have_count(3)
+                        expect(page).to_have_url(re.compile('page=reader'))
+                    # The in-page list button leaves no extra step behind.
+                    read()
+                    page.locator('#readerLibraryOpen').click()
+                    expect(shelf).to_be_visible()
+                    page.wait_for_function('!history.state?.readerDocument')
+                    # An unsaved draft that the reader wants to keep also keeps the document.
+                    read()
+                    page.evaluate("document.querySelector('#readerText').value='Draft'")
+                    page.once('dialog', lambda d: d.dismiss())
+                    page.go_back()
+                    page.wait_for_function('history.state?.readerDocument')
+                    expect(paper).to_have_text('A quiet morning.')
+                    page.evaluate("document.querySelector('#readerText').value=''")
+                    # Visiting another page and coming back continues the document.
+                    page.evaluate("view('myLessons')")
+                    page.go_back()
+                    expect(paper).to_have_text('A quiet morning.')
+                    expect(shelf).to_be_hidden()
+                    page.go_back()
+                    expect(shelf).to_be_visible()
+                    page.go_back()
+                    page.wait_for_function("currentStudioView==='myLessons'")
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_dragging_a_document_without_folders_does_not_open_it(self):
+        items, moves, library = self.library_fixture(2)
+        opened = []
+
+        def api(path, req):
+            if path == '/api/reader/library' and req.method == 'POST':
+                opened.append(req.post_data_json['action'])
+                return dict(items[0], pages=[dict(page=1, text='A quiet morning.', source='text')], annotations=[], bookmarks=[])
+            result = library(path, req)
+            return dict(result, folders=[]) if path == '/api/reader/library' else result
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = self.open_reader_page(browser, [], api, viewport=dict(width=1100, height=760))
+                document = page.locator('[data-library-id=d0] .reader-library-document')
+                box = document.bounding_box()
+                page.mouse.move(box['x'] + 30, box['y'] + 20)
+                page.mouse.down()
+                page.mouse.move(box['x'] + 120, box['y'] + 25, steps=6)
+                page.mouse.up()
+                page.wait_for_timeout(200)
+                self.assertEqual(opened, [])
+                expect(page.locator('#readerLibrary')).to_be_visible()
+                document.press('Enter')
+                expect(page.locator('#readerPaper')).to_have_text('A quiet morning.')
+            finally:
+                browser.close()
+
     def test_reader_selects_several_documents_with_mouse_and_touch(self):
         items, moves, api = self.library_fixture(6)
         with sync_playwright() as p:
@@ -4251,7 +4405,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                       duration=50, amount=47500, status='paid', focus='Daily conversation')
         note = dict(id='note', owner='learner', kind='note', booking='lesson', title='', text='Start', lesson_date='2025-05-16',
                     student_name='Example')
-        writes, assign_status = [], [200]
+        writes, uploads, assign_status = [], [], [200]
 
         def serve(route):
             path = urlsplit(route.request.url).path
@@ -4261,6 +4415,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 return route.fulfill(json=dict(student=None, teacher=True))
             if path == '/api/studio/workspace':
                 return route.fulfill(json=dict(items=[note], students=[person]))
+            if path == '/api/admin/attachment-file':
+                uploads.append(route.request.post_data_json['name'])
+                return route.fulfill(json=dict(id='%032x' % len(uploads), name=uploads[-1]))
             if path == '/api/admin/material-library' and route.request.method == 'POST':
                 data = route.request.post_data_json
                 writes.append(data)
@@ -4381,16 +4538,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.screenshot(path='/tmp/up-ok.png')
                     page.set_viewport_size(dict(width=1440, height=900))
                 self.assertEqual([w['action'] for w in writes], ['save', 'assign'])
-                self.assertEqual((writes[0]['title'], writes[0]['attachment']['name']), ('Unit 57', 'Unit 57.pdf'))
+                self.assertEqual((writes[0]['title'], writes[0]['attachment_files'], uploads), ('Unit 57', ['%032x' % 1], ['Unit 57.pdf']))
                 self.assertEqual((writes[1]['ids'], writes[1]['owners'], writes[1]['lesson_id']), (['material-1'], ['learner'], 'lesson'))
                 self.assertEqual(form.locator('[name=library_material_id]').input_value(), 'material-1')
                 self.assertEqual(form.locator('[name=teaching_materials]').input_value(), 'Unit 57')
                 expect(editor).to_contain_text('Second')
 
                 share.uncheck()
-                picker.set_input_files(file)
-                expect(materials.get_by_role('status').last).to_contain_text('이전 파일은 새 파일로')
-                self.assertEqual([w['action'] for w in writes[2:]], ['save'])
+                picker.set_input_files([file, dict(file, name='Unit 58.pdf')])
+                expect(materials.locator('[data-note-library-status]')).to_have_text('Selected: Unit 57.pdf 외 1개')
+                expect(materials.get_by_role('status').last).to_contain_text('일지를 저장하면')
+                self.assertEqual([(w['action'], w['title'], len(w['attachment_files'])) for w in writes[2:]], [('save', 'Unit 57 외 1개', 2)])
                 share.check()
                 assign_status[0] = 500
                 picker.set_input_files(file)
@@ -6849,6 +7007,34 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(field).to_have_value('Inline annotation')
                 field.fill('Not saved');field.press('Escape')
                 expect(field).to_have_count(0);self.assertEqual(page.evaluate('saved.length'),1)
+                # Either side sets the width; the other side and the text focus stay.
+                page.evaluate("saved.length=0;edit({kind:'type',x:.2,y:.3})")
+                field.fill('A note that is long enough to wrap onto several lines when narrow')
+                surface=page.locator('#surface').bounding_box()
+                def drag(name,dx):
+                    b=page.get_by_role('separator',name=name).bounding_box();x,y=b['x']+b['width']/2,b['y']+b['height']/2
+                    page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+dx,y,steps=4);page.mouse.up()
+                before=field.bounding_box();drag('오른쪽 폭 조절',100);after=field.bounding_box()
+                self.assertAlmostEqual(after['width'],before['width']+100,delta=2)
+                self.assertAlmostEqual(after['x'],before['x'],delta=1)
+                self.assertLess(after['height'],before['height'])
+                expect(field).to_be_focused()
+                drag('왼쪽 폭 조절',-40);wide=field.bounding_box()
+                self.assertAlmostEqual(wide['x']+wide['width'],after['x']+after['width'],delta=2)
+                page.get_by_role('separator',name='오른쪽 폭 조절').press('ArrowLeft')
+                expect(field).to_be_visible()
+                width=field.bounding_box()['width']/surface['width']
+                field.press('Control+Enter')
+                expect(field).to_have_count(0)
+                self.assertAlmostEqual(page.evaluate('saved[0].width'),width,delta=.01)
+                # Reopening keeps the width, also after more text. Only a width change is saved too.
+                page.evaluate('edit(saved[0])')
+                self.assertAlmostEqual(field.bounding_box()['width']/surface['width'],width,delta=.01)
+                field.press('Control+Enter');self.assertEqual(page.evaluate('saved.length'),1)
+                page.evaluate('edit(saved[0])');drag('오른쪽 폭 조절',-500)
+                field.press('Control+Enter');expect(field).to_have_count(0)
+                self.assertAlmostEqual(page.evaluate('saved[1].width'),.08,delta=.001)
+                self.assertGreater(page.evaluate('saved[1].height'),page.evaluate('saved[0].height'))
                 palette=page.locator('#readerHighlightColor button')
                 expect(palette).to_have_count(4)
                 colors=palette.evaluate_all('els=>els.map(e=>getComputedStyle(e).backgroundColor)')

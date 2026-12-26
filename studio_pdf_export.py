@@ -57,7 +57,7 @@ def build_annotated_pdf(raw, notes, annotations=(), pages=(), material_marks=())
     try:
         writer = PdfWriter(BytesIO(raw),incremental=True)
         count = len(writer.pages)
-        if not 1<=count<=500:
+        if not count:
             raise ValueError('Unsupported PDF page count.')
         def valid(items):
             return [item for item in items if type(item['page']) is int and 1<=item['page']<=count]

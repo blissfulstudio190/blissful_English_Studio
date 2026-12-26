@@ -1,11 +1,14 @@
 """Accounting HTTP endpoints, sharing the existing ledger services and application guards."""
 from datetime import date
+import json
 import secrets
 import sqlite3
 from urllib.parse import quote
 
 from flask import Response, jsonify, request
 from studio_http import private_json
+from studio_accounting_validation import receipt_type
+from studio_attachment_files import CURRENT, file_choice, more_files, stored_file
 from studio_notification_state import MANUAL_PAYMENT_PREFIX, record_teacher_notice
 import studio_accounting as accounting
 import studio_accounting_fees as card_fees
@@ -41,6 +44,33 @@ class LedgerActionError(Exception):
         self.status = status
 
 
+RECEIPT_FIELDS = ('receipt', 'receipt_name', 'receipt_type', 'receipt_more')
+
+
+def apply_receipts(c, data, entry, prior=None):
+    """Use the editor's whole receipt list. Earlier pages send one receipt, or none to keep them."""
+    chosen = file_choice(data)
+    if chosen is None:
+        if prior and prior['receipt']:
+            for key in RECEIPT_FIELDS if not entry['receipt'] else ('receipt_more',):
+                entry[key] = prior[key]
+        return
+    files = []
+    for ident in chosen:
+        if ident == CURRENT:
+            if not prior or not prior['receipt']:
+                raise ValueError('Receipt not found. Choose the file again.')
+            files.append((ident, prior['receipt_name'], prior['receipt'], prior['receipt_type']))
+        else:
+            row = stored_file(c, ident)
+            files.append((ident, row['name'], row['data'], receipt_type(row['data'])))
+    entry.update(receipt=None, receipt_name='', receipt_type='', receipt_more='')
+    if files:
+        _, entry['receipt_name'], entry['receipt'], entry['receipt_type'] = files[0]
+        if files[1:]:
+            entry['receipt_more'] = json.dumps([dict(id=f[0], name=f[1]) for f in files[1:]], ensure_ascii=False)
+
+
 def validated_entry(c, data, current):
     entry = accounting.entry(data, current.date())
     if entry['student_id'] and not c.execute(
@@ -51,6 +81,7 @@ def validated_entry(c, data, current):
 
 def insert_manual_entry(c, data, current):
     entry = validated_entry(c, data, current)
+    apply_receipts(c, data, entry)
     ident = 'acct_' + secrets.token_hex(16)
     accounting.record_entry(c, ident, entry, current)
     if entry['kind'] == 'sale' and entry['student_id'] and entry['amount'] > 1:
@@ -67,9 +98,7 @@ def replace_manual_entry(c, data, action, current):
         raise LedgerActionError('Entry not found.', 404)
     entry = validated_entry(c, dict(data,kind=prior['kind'],
                                    student_id=data.get('student_id',prior['student_id'])),current)
-    if not entry['receipt'] and prior['receipt']:
-        for key in ('receipt','receipt_name','receipt_type'):
-            entry[key] = prior[key]
+    apply_receipts(c, data, entry, prior)
     c.execute("UPDATE accounting_entries SET voided=?,void_reason='superseded' WHERE id=?",
               (current.timestamp(), ident))
     accounting.record_entry(c,'acct_'+secrets.token_hex(16),entry,current,prior['template_id'])
@@ -194,6 +223,11 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
     def admin_accounting_receipt(ident):
         if not auth(): return error('Admin login required.',403)
         with connect() as c:
-            r=c.execute('SELECT receipt,receipt_name,receipt_type FROM accounting_entries WHERE id=?',(ident,)).fetchone()
+            r=c.execute('SELECT receipt,receipt_name,receipt_type,receipt_more FROM accounting_entries WHERE id=?',(ident,)).fetchone()
+            extra=request.args.get('file','')
+            if r and extra:
+                known=more_files(dict(more=json.loads(r['receipt_more'] or '[]')))
+                file=stored_file(c,extra) if any(f['id']==extra for f in known) else None
+                r=file and dict(receipt=file['data'],receipt_name=file['name'],receipt_type=receipt_type(file['data']))
         if not r or not r['receipt']: return error('Receipt not found.',404)
         return Response(r['receipt'],mimetype=r['receipt_type'],headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(r['receipt_name'],safe=''),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
