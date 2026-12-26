@@ -1009,7 +1009,7 @@ class BrowserDiary(unittest.TestCase):
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
-                for width,sky,late in ((390,'soft','greenhouse-wide'),(1366,'soft','greenhouse-shelf'),(1366,'night-1','greenhouse-lamp'),
+                for width,sky,late in ((390,'soft','greenhouse-room-stone-wide'),(1366,'soft','greenhouse-room-stone'),(1366,'night-1','greenhouse-lamp'),
                                        (390,'weather','greenhouse-sky-rainbow'),(390,'soft',None),(390,'soft','offline')):
                     with self.subTest(width=width,sky=sky,late=late):
                         page=browser.new_page(viewport={'width':width,'height':900})
@@ -9804,14 +9804,20 @@ class BrowserDiary(unittest.TestCase):
             expect(by_day).to_have_attribute('aria-pressed','true');self.assertIn('sky-day-1',art())
             choice=panel.get_by_role('button',name='배경 노을 5',exact=True);choice.click()
             expect(choice).to_have_attribute('aria-pressed','true')
-            # One background and one pot are chosen. Skies that change by themselves stand apart from single paintings.
-            expect(panel.locator('[aria-pressed=true]')).to_have_count(2)
+            # One room, one background and one pot are chosen. Skies that change by themselves stand apart from single paintings.
+            expect(panel.locator('[aria-pressed=true]')).to_have_count(3)
             self.assertEqual(panel.get_by_role('group',name='배경 · 자동').get_by_role('button').all_inner_texts(),['시간에 따라','오늘 날씨'])
             self.assertEqual(panel.get_by_role('group',name='배경 · 직접 고르기').get_by_role('button').count(),21)
             expect(panel.get_by_role('link',name='MET Norway')).to_be_visible()
+            # The stone room is the usual one; light oak is the other, saved like the rest and shown at once.
+            rooms=panel.get_by_role('group',name='공간');self.assertEqual(rooms.get_by_role('button').all_inner_texts(),['밝은 돌','밝은 오크'])
+            self.assertIn('greenhouse-room-stone',garden.evaluate('e=>getComputedStyle(e).backgroundImage'))
+            with me.expect_response('**/api/studio/garden'):rooms.get_by_role('button',name='공간 밝은 오크').click()
+            self.assertIn('greenhouse-room-oak',garden.evaluate('e=>getComputedStyle(e).backgroundImage'))
+            with me.expect_response('**/api/studio/garden'):rooms.get_by_role('button',name='공간 밝은 돌').click()
             # Another pot changes the growing plant alone, at once and without redrawing it.
             pots=panel.get_by_role('group',name='화분');self.assertEqual(pots.get_by_role('button').count(),8)
-            expect(pots.get_by_role('button',name='화분 라벤더')).to_have_attribute('aria-pressed','true')
+            expect(pots.get_by_role('button',name='화분 테라코타')).to_have_attribute('aria-pressed','true')
             finished=me.locator('#greenhousePlants').inner_html()
             me.evaluate("()=>{window.crown=document.querySelector('#gardenArt .garden-crown,#gardenArt .garden-watering-pot')}")
             with me.expect_response('**/api/studio/garden'):pots.get_by_role('button',name='화분 물방울').click()
@@ -9844,6 +9850,8 @@ class BrowserDiary(unittest.TestCase):
             self.assertGreaterEqual(garden.bounding_box()['y'],0)
             dots.click();decorate.click();me.wait_for_timeout(150)
             card_box,first=garden.bounding_box(),pots.get_by_role('button').first.bounding_box()
+            # The pot keeps its place on the bench while choices are open.
+            foot=me.locator('#gardenArt .garden-pot').bounding_box();self.assertLess(foot['y']+foot['height'],card_box['y']+card_box['height']-8)
             self.assertGreaterEqual(first['y'],card_box['y']+card_box['height']);self.assertLess(first['y']+first['height'],844)
             # A failed save returns to the look that is still in effect.
             me.route('**/api/studio/garden',lambda route:route.abort())

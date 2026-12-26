@@ -272,9 +272,10 @@ def shadow():
     # The dark line where clay meets wood.
     lay(oval(fx + 4, fy + 2, 60, 8.5), .95, 2)
     left = np.clip(left * (1 + .045 * grain(26, 1.3, 3)), 0, .96)
-    # Never plain black: warm brown at the edge, cool violet-brown in the depth.
-    deep = np.clip(left / .8, 0, 1)[..., None]
-    colour = rgb('3a1c10') * (1 - deep) + rgb('150a12') * deep
+    # Never plain black: warm grey at the edge, cooler in the depth. On a pale ledge it stays light.
+    left = left * .72
+    deep = np.clip(left / .6, 0, 1)[..., None]
+    colour = rgb('6b5648') * (1 - deep) + rgb('3d3236') * deep
     fade = np.clip(np.minimum(np.minimum(x, w - x) / 24, np.minimum(y, h - y) / 10), 0, 1)
     out = np.dstack([colour, left * fade])
     out = cv2.resize(out, (w, h), interpolation=cv2.INTER_AREA).clip(0, 1)

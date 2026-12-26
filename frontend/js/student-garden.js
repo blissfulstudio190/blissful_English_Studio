@@ -77,7 +77,7 @@ function gardenCounts({counts={}}){
 }
 function gardenView(d,owner,scope){
  const g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,owner,d.variety_order);
- const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope,d.wilt,d.variety_order,true,d.look?.pot);
+ const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope,d.wilt,d.variety_order,true,d.look?.pot||greenhousePot);
  // Keep an open meaning when refreshing the current plant in place.
  function show(host,meaningId,currentLabel){
   const label=g.bloomed?(currentLabel||gardenLabel(g.plant,meaningId)):null;
@@ -166,7 +166,7 @@ const gardenMotion=(()=>{
   if(state){
    const layer=make('div','garden-before');
    layer.setAttribute('aria-hidden','true');
-   layer.innerHTML=StudioGardenArt.plant(state.stage,state.n,state.cycle,gardenOwner,'before',wilt,gardenOrder,true,gardenLook.pot);
+   layer.innerHTML=StudioGardenArt.plant(state.stage,state.n,state.cycle,gardenOwner,'before',wilt,gardenOrder,true,gardenLook.pot||greenhousePot);
    if(before.length)before[0].before(layer);else host.append(layer);
   }
   keepRoom();
@@ -353,13 +353,15 @@ function greenhouseBackground(choice='soft',now=new Date()){
  const [sky,n]=choice.split('-');
  return {sky,painting:Number(n),weather:['cloudy','rain','rainbow'].includes(sky)?sky:'clear'};
 }
-const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp?v=2)';
+const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp?v=3)';
+// A plain clay pot in a stone room, until the member chooses.
+const greenhousePot='terracotta',greenhouseRoom=look=>look?.room==='oak'?'oak':'stone';
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
 const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#bcd9ed,#e6f1f4 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
 let gardenLook={},gardenLookSave=Promise.resolve();
 const paintSky=()=>{
  const card=$('#learningGarden'),view=greenhouseBackground(gardenLook.sky);
- card.dataset.sky=view.sky;card.dataset.weather=view.weather;card.dataset.painting=view.painting;
+ card.dataset.room=greenhouseRoom(gardenLook);card.dataset.sky=view.sky;card.dataset.weather=view.weather;card.dataset.painting=view.painting;
  if(gardenLook.sky!=='weather'||!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
  skyChecked=Date.now();
@@ -367,15 +369,15 @@ const paintSky=()=>{
 };
 // The choices open under the garden, so each one shows on the real thing at once.
 const gardenDecorate=(()=>{
- const panel=$('#gardenDecorate'),usual={pot:'stripe',sky:'soft'},names={pot:'화분',sky:'배경'};
+ const panel=$('#gardenDecorate'),usual={room:'stone',pot:greenhousePot,sky:'soft'},names={room:'공간',pot:'화분',sky:'배경'};
  let looks;
  const chosen=part=>gardenLook[part]||usual[part];
  function say(){
   for(const b of panel.querySelectorAll('.garden-choice'))b.setAttribute('aria-pressed',String(b.dataset.key===chosen(b.dataset.part)));
  }
  function paint(part){
-  if(part==='sky')return paintSky();
-  StudioGardenArt.repot($('#gardenArt'),gardenLook.pot);
+  if(part!=='pot')return paintSky();
+  StudioGardenArt.repot($('#gardenArt'),gardenLook.pot||greenhousePot);
  }
  function choose(part,key){
   if(key===chosen(part))return;
@@ -394,7 +396,7 @@ const gardenDecorate=(()=>{
  function choice(part,[key,label],i,all){
   const b=button('','garden-choice garden-choice-'+part,()=>choose(part,key)),picture=make('span','garden-choice-picture');
   b.dataset.part=part;b.dataset.key=key;b.setAttribute('aria-label',names[part]+' '+label);
-  picture.style.backgroundImage=part==='pot'?'url('+StudioGardenArt.potSheet+')':'url(/static/garden/greenhouse-pick-sky.webp?v=3)';
+  picture.style.backgroundImage=part==='pot'?'url('+StudioGardenArt.potSheet+')':'url(/static/garden/greenhouse-pick-'+part+'.webp?v=4)';
   picture.style.backgroundSize=all.length*100+'% auto';picture.style.backgroundPositionX=i/(all.length-1)*100+'%';
   b.append(picture,make('span','garden-choice-name',label));
   return b
@@ -403,8 +405,9 @@ const gardenDecorate=(()=>{
   if(on&&!looks){
    looks=JSON.parse($('#greenhouseLook').textContent);
    const skies=looks.sky.map((sky,i,all)=>choice('sky',sky,i,all)),changing=b=>['auto','weather'].includes(b.dataset.key);
+   $('#gardenRoomChoices').append(...looks.room.map((room,i,all)=>choice('room',room,i,all)));
    $('#gardenPotChoices').append(...looks.pot.map((pot,i,all)=>choice('pot',pot,i,all)));
-   $('#gardenAutoChoices').prepend(...skies.filter(changing));
+   $('#gardenAutoChoices').append(...skies.filter(changing));
    $('#gardenSkyChoices').append(...skies.filter(b=>!changing(b)))
   }
   panel.hidden=!on;
