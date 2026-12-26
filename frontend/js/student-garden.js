@@ -351,7 +351,7 @@ function greenhouseBackground(choice='soft',now=new Date()){
 }
 const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp?v=2)';
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
-const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#e2eff1,#f6f9eb 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
+const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#bcd9ed,#e6f1f4 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
 let gardenLook={},gardenLookSave=Promise.resolve();
 const paintSky=()=>{
  const card=$('#learningGarden'),view=greenhouseBackground(gardenLook.sky);

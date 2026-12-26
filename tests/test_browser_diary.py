@@ -9185,7 +9185,7 @@ class BrowserDiary(unittest.TestCase):
             art=lambda:garden.evaluate('e=>getComputedStyle(e).backgroundImage')
             # Until a member chooses, the sky is the first soft gradient at any hour, on the card and in the feed.
             expect(garden).to_have_attribute('data-sky','soft')
-            self.assertIn('rgb(226, 239, 241)',art());self.assertNotIn('greenhouse-sky',art())
+            self.assertIn('rgb(188, 217, 237)',art());self.assertNotIn('greenhouse-sky',art())
             self.assertEqual(me.evaluate("[7,13,23].map(h=>greenhouseBackground(undefined,new Date(2026,5,21,h)).sky)"),['soft']*3)
             if preview:
                 for width in (390,1366):
