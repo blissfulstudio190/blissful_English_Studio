@@ -1,8 +1,6 @@
-"""Provider-neutral speech options, billing units and safe SSML/WAV helpers."""
+"""Provider-neutral speech options, billing units and safe SSML helpers."""
 from html import escape
-from io import BytesIO
 import re
-import wave
 
 
 # Standard and multilingual voices (no premium HD). Age labels are approximate prosody presets.
@@ -62,13 +60,6 @@ def tts_ssml(text,options):
 def plain_speech(text, options):
     return options[1:]==('adult','natural') and (
         'MultilingualNeural' in TTS_VOICES[options[0]] or not re.search(r'[가-힣ㄱ-ㅎㅏ-ㅣ]',text))
-
-
-def speech_wave_duration(raw):
-    with wave.open(BytesIO(raw),'rb') as audio:
-        if (audio.getnchannels(),audio.getsampwidth(),audio.getframerate())!=(1,2,24000) or not 0<audio.getnframes()<=24000*180:
-            raise ValueError('Unexpected audio format.')
-        return audio.getnframes()/24000
 
 
 def billable_speech_chars(text):

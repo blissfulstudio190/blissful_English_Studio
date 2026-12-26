@@ -36,7 +36,8 @@ class ReaderLayoutCache:
             while self.size > self.limit:
                 self.size -= self.entries.popitem(last=False)[1][0]
 
-    def layout(self, db, owner, ident, page, stamp):
+    def layout(self, db, owner, ident, page, stamp, *, quick=False):
+        """Draw one page. With `quick`, return None rather than wait for text recognition."""
         access = ' FROM reader_library WHERE owner=? AND id=? AND (expires IS NULL OR expires>?)'
         with db() as c:
             row = c.execute('SELECT filename,digest,pages' + access, (owner, ident, stamp)).fetchone()
@@ -56,6 +57,8 @@ class ReaderLayoutCache:
                 cached = self.get(key)
                 if cached is not None:
                     return cached
+                if ocr and quick:
+                    return None
             stored = c.execute('SELECT raw' + access, (owner, ident, stamp)).fetchone()
             if not stored:
                 raise LookupError('Document not found.')
@@ -65,3 +68,23 @@ class ReaderLayoutCache:
         if result['source'] != 'ocr_unavailable':  # Busy or failed recognition may work next time.
             self.put(key, result)
         return result
+
+
+layouts = ReaderLayoutCache()
+
+
+def opening_layout(db, owner, saved, wanted, stamp):
+    """The page a document opens on, sent with it to save one more trip. Optional: the page can always be asked for."""
+    pages, ident = saved.get('pages') or [], saved.get('id')
+    if not ident or type(wanted) is not int or wanted < 0:
+        return None
+    index = saved.get('position_page') or 0
+    # The Reader splits pages over 6,000 characters, so its saved index then no longer counts pages.
+    if not wanted and index and any(len(page['text']) > 6000 for page in pages):
+        return None
+    if not wanted and index >= len(pages):
+        return None
+    try:
+        return layouts.layout(db, owner, ident, wanted or pages[index]['page'], stamp, quick=True)
+    except (LookupError, RuntimeError, ValueError, TypeError):
+        return None

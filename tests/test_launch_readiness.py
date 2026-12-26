@@ -1021,14 +1021,12 @@ class LaunchReadiness(unittest.TestCase):
         first, other = self.member(), self.member('student_b')
         with tempfile.TemporaryDirectory() as tmp, patch.multiple('studio_speech_service', SPEECH_READY=True, tts_public_allowed=lambda: True), \
                 patch.multiple('studio_request_context', throttled=lambda kind: False), \
-                patch.multiple('studio_tts_routes', compress_speech=lambda raw:(raw, 'audio/wav')), patch('studio_speech_service.tts_audio_timed', return_value=(b'synthetic audio', [])) as generate, \
+                patch('studio_speech_service.tts_audio_timed', return_value=(b'synthetic audio', [], 'audio/mpeg')) as generate, \
                 patch('studio_tts_routes.SpeechCache', side_effect=lambda db, secret: cache):
             from studio_speech_cache import SpeechCache
             cache = SpeechCache(Path(tmp)/'synthetic.db', 'local-only')
             with patch('studio_speech_service.tts_reserve') as reserve, patch.object(cache, 'prune', wraps=cache.prune) as prune:
                 self.assertEqual(self.post(first, path, dict(data, consent=False)).status_code, 403)
-                with cache.lock():
-                    self.assertEqual(self.post(first, path, data).status_code, 429)
                 generate.assert_not_called()
                 reserve.assert_not_called()
                 responses = [self.post(client, path, data) for client in (first, first, other)]
@@ -1039,6 +1037,40 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(prune.call_count, 2)  # cache hits never scan the entire directory
                 self.assertEqual([c.args for c in reserve.call_args_list],
                                  [('student_a', len(text)), ('student_b', len(text))])
+
+    def test_two_students_can_have_a_voice_made_at_the_same_time(self):
+        import threading
+        from studio_speech_cache import SpeechCache
+        together, answers = threading.Barrier(2, timeout=10), {}
+
+        def generate(text, options):
+            if text.startswith('Together'):
+                together.wait()  # Passes only while both requests are generating.
+            return b'synthetic audio', [], 'audio/mpeg'
+
+        def ask(name, client, text):
+            answers[name] = self.post(client, '/api/studio/tts', dict(consent=True, text=text, word_timing=True))
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple('studio_speech_service', SPEECH_READY=True, tts_public_allowed=lambda: True), \
+                patch('studio_request_context.throttled', return_value=False), patch('studio_speech_service.tts_reserve') as reserve, \
+                patch('studio_speech_service.tts_audio_timed', side_effect=generate) as made:
+            cache = SpeechCache(Path(tmp)/'synthetic.db', 'local-only')
+            with patch('studio_tts_routes.SpeechCache', return_value=cache):
+                rows = [('a', self.member(), 'Together one.'), ('b', self.member('student_b'), 'Together two.')]
+                threads = [threading.Thread(target=ask, args=row) for row in rows]
+                for thread in threads: thread.start()
+                for thread in threads: thread.join(20)
+                self.assertEqual({name: r.status_code for name, r in answers.items()}, dict(a=200, b=200))
+                # The same clip asked for twice is made and charged once.
+                made.reset_mock(); reserve.reset_mock(); answers.clear()
+                same = [threading.Thread(target=ask, args=(name, self.member(), 'Once only.')) for name in 'cd']
+                for thread in same: thread.start()
+                for thread in same: thread.join(20)
+                self.assertEqual({r.status_code for r in answers.values()}, {200})
+                self.assertEqual((made.call_count, reserve.call_count), (1, 1))
+                # Cleaning the cache delays keeping a clip, never hearing it.
+                with cache.lock():
+                    ask('held', self.member(), 'During cleaning.')
+                self.assertEqual(answers['held'].status_code, 200)
 
     def test_pronunciation_overlapping_claim_consent_quota_and_provider_failure(self):
         import base64
@@ -6644,6 +6676,36 @@ class LaunchReadiness(unittest.TestCase):
             with s.db() as c:
                 c.execute('DELETE FROM studio_items WHERE id IN (?,?,?)', tuple(refs.values()))
                 c.execute("DELETE FROM reader_library WHERE filename='handout.txt'")
+
+    def test_a_document_opens_with_its_first_page_but_never_waits_for_recognition(self):
+        import studio_reader_layouts as layouts
+        s = self.studio
+        rows = {'open-a': ('embedded', 1, 't'), 'open-ocr': ('ocr', 0, 't'), 'open-long': ('embedded', 1, 'x'*6001)}
+        with s.db() as c:
+            for ident, (source, position, text) in rows.items():
+                c.execute("""INSERT INTO reader_library(id,owner,name,filename,digest,raw,pages,created,accessed,position_page)
+                    VALUES(?,'student_a','d','d.pdf',?,X'00',?,1,1,?)""",
+                    (ident.ljust(32, '0'), ident, json.dumps([dict(page=n, text=text, source=source) for n in (1, 2)]), position))
+        try:
+            member = self.member()
+            opened = lambda ident, **more: self.post(member, '/api/reader/library',
+                dict(action='open', id=ident.ljust(32, '0'), metadata_only=True, **more)).json
+            drawn = lambda raw, page, ocr: dict(image='', words=[], page=page, source='embedded')
+            with patch('studio_reader_layouts.pdf_page_layout', side_effect=drawn) as draw:
+                self.assertNotIn('layout', opened('open-a'))
+                self.assertEqual(opened('open-a', layout_page=0)['layout']['page'], 2)
+                self.assertEqual(opened('open-a', layout_page=1)['layout']['page'], 1)
+                self.assertEqual(draw.call_count, 2)
+                for ident, page in (('open-ocr', 0), ('open-long', 0), ('open-a', 9), ('open-a', 'x'), ('open-a', True)):
+                    result = opened(ident, layout_page=page)
+                    self.assertIsNone(result['layout'], (ident, page))
+                    self.assertEqual(len(result['pages']), 2)
+                self.assertEqual(draw.call_count, 2)
+            with patch('studio_reader_layouts.pdf_page_layout', side_effect=RuntimeError('busy')), patch.object(layouts.layouts, 'get', return_value=None):
+                self.assertIsNone(opened('open-a', layout_page=0)['layout'])
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM reader_library WHERE digest LIKE 'open-%'")
 
     def test_drawn_pages_are_reused_only_after_an_access_check(self):
         from studio_reader_layouts import ReaderLayoutCache

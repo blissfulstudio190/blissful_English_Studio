@@ -30,7 +30,7 @@ def pdf_page_layout(raw, page, *, ocr=True):
                             from pdf_local_ocr import recognize_words
                             words, source = recognize_words(image)
                         buf = BytesIO()
-                        image.save(buf, format='JPEG', quality=88)
+                        image.save(buf, format='JPEG', quality=82)
                         return dict(page=page, count=count, width=width, height=height,
                                     image=base64.b64encode(buf.getvalue()).decode('ascii'),
                                     words=words[:12000], source=source)

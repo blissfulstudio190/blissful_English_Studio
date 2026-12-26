@@ -28,8 +28,11 @@ def written_text(output):
     return text, output[match.end():match.end() + 1] == '"'
 
 
-def read_events(response, on_text, seconds):
-    """Read a Responses API event stream and return its final response object."""
+def read_events(response, on_text, seconds, read=written_text):
+    """Read a Responses API event stream and return its final response object.
+
+    `read` turns the unfinished output into the text to show and whether that text is finished.
+    """
     deadline, size, output, sent, last, finished = time.monotonic() + seconds, 0, '', 0, 0, False
     for line in response:
         size += len(line)
@@ -48,29 +51,30 @@ def read_events(response, on_text, seconds):
         if kind != 'response.output_text.delta' or finished:
             continue
         output += event['delta']
-        text, finished = written_text(output)
+        text, finished = read(output)
         if finished or len(text) > sent and time.monotonic() - last >= SEND_SECONDS:
             on_text(text[sent:], finished)
             sent, last = len(text), time.monotonic()
     raise ValueError('Correction stream ended early')
 
 
-def stream_reply(app, work):
+def stream_reply(app, work, *, event=lambda text, done: {'text': text, 'done': done},
+                 failure='문장을 다듬지 못했어요. 다시 시도해 주세요.'):
     """Run `work(on_text)`, which returns (response, status), and pass its text on as it arrives.
 
     Nothing is sent before the first text, so an early failure keeps its own HTTP status.
-    Each line is a JSON object: {"text", "done"} while writing, then {"status", "result"}.
+    Each line is a JSON object: the `event` while writing, then {"status", "result"}.
     """
     items = queue.SimpleQueue()
 
     def run():
         try:
             with app.app_context():
-                reply, status = work(lambda text, done: items.put({'text': text, 'done': done}))
+                reply, status = work(lambda *written: items.put(event(*written)))
                 items.put({'status': status, 'result': reply.get_json()})
         except Exception:
-            app.logger.exception('Streamed correction failed')
-            items.put({'status': 500, 'result': {'error': '문장을 다듬지 못했어요. 다시 시도해 주세요.'}})
+            app.logger.exception('Streamed AI reply failed')
+            items.put({'status': 500, 'result': {'error': failure}})
 
     threading.Thread(target=run, daemon=True).start()
     first = items.get()

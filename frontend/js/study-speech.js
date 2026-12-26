@@ -256,12 +256,21 @@ function diarySeekControl(toolbar,skipHost=null){
  let player=null;const skips=speechSkipControls(skipHost||wrap,()=>player);range.oninput=()=>player?.seek(Number(range.value));
  return {bind(p){player=p;skips.update()},update(position,duration){skips.update();const valid=Number.isFinite(duration)&&duration>0;range.disabled=!valid;range.max=valid?duration:1;range.value=valid?Math.min(duration,Math.max(0,position||0)):0;const label=valid?time(position||0)+' / '+time(duration):'0:00 / 0:00';if(clock.textContent!==label)clock.textContent=label;if(range.getAttribute('aria-valuetext')!==label)range.setAttribute('aria-valuetext',label);range.title=valid?'원하는 재생 위치로 이동':'Azure 음성이 준비되면 이동할 수 있어요.'}};
 }
+// The answer rarely changes, so only the first play on a page waits for it.
+let azureVoiceCheck=null;
+function azureVoiceEnabled(){
+ const owner=qaIdentity();
+ if(azureVoiceCheck?.owner===owner)return azureVoiceCheck.result;
+ const check=azureVoiceCheck={owner},forget=()=>{if(azureVoiceCheck===check)azureVoiceCheck=null};
+ check.result=learningApi('tts').then(d=>{if(!d.enabled)forget();return !!d.enabled},()=>{forget();return false});
+ return check.result;
+}
 function createSelectableSpeech(opts,voice,speed,volume,status){
  // One session cursor in original UTF-16 coordinates, independent of provider,
  // chunk, media element or the UI that owns this controller.
  let state='idle',mode='device',generation=0,owner='',sourceText='',cursor=0,selectedVoice='',deviceBase=0,deviceChoice='',deviceNotice='',deviceActive=false;
  let parts=[],index=0,media=null,url=null,raf=0,words=[],partStart=0,last=-1,seekOffset=null,endedWhilePaused=false;
- let foreground=null,prefetched=null,pagePrefetched=null;
+ let foreground=null,prefetched=null,pagePrefetched=null,prepared=null;
  const createdFor=qaIdentity(),preferenceOwner=()=>opts.allowVoiceSelection?qaIdentity():createdFor;
  const playingIntent=()=>state==='loading'||state==='playing';
  const valid=token=>token===generation&&owner===qaIdentity();
@@ -316,15 +325,30 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
  }
  function speechParts(text,quickStart=false,offset=0){
   const remaining=text.slice(offset);
-  const chunks=naturalSpeechSlices(remaining,quickStart?320:1100);
+  const chunks=naturalSpeechSlices(remaining,quickStart?200:1100);
   return chunks.map(part=>({...part,start:part.start+offset}));
  }
- function bufferAudio(part,token,nextIndex,page){
-  const controller=new AbortController(),buffer={token,index:nextIndex,page,text:part.text,voice:selectedVoice,owner,controller,ready:false,settled:false};
-  buffer.result=requestTimedAzureAudio(part.text,selectedVoice.slice(6),controller.signal).then(data=>{buffer.ready=true;return {data}},error=>({error})).finally(()=>{buffer.settled=true});
+ function bufferAudio(part,token,nextIndex,page,choice=selectedVoice,account=owner){
+  const controller=new AbortController(),buffer={token,index:nextIndex,page,text:part.text,voice:choice,owner:account,controller,ready:false,settled:false};
+  buffer.result=requestTimedAzureAudio(part.text,choice.slice(6),controller.signal).then(data=>{buffer.ready=true;return {data}},error=>({error})).finally(()=>{buffer.settled=true});
   return buffer;
  }
  function matches(buffer,part){return !!(buffer&&part&&buffer.text===part.text&&buffer.voice===selectedVoice&&buffer.owner===owner&&!buffer.controller.signal.aborted)}
+ // Sound starts after a short first part when the player fetches the following ones itself.
+ function quickParts(){return !!opts.prefetchAzure}
+ function dropPrepared(){cancelBuffer(prepared);prepared=null}
+ // Fetch the first part of a text that is about to be played. It never asks for consent,
+ // changes what is playing or shows an error. Playing the text later uses or repeats it.
+ async function prepare(text){
+  const account=qaIdentity(),choice=voice.value,part=String(text||'').trim()?speechParts(String(text),quickParts())[0]:null;
+  const same=()=>prepared&&prepared.text===part?.text&&prepared.voice===choice&&prepared.owner===account;
+  if(!part||same()||!choice.startsWith('azure:')||window.studioSampleSession)return;
+  const consented=()=>!events.signal.aborted&&account===qaIdentity()&&StudioStudyNotices.remembered('listening',studyNoticeOwner());
+  if(!consented()||!await azureVoiceEnabled()||!consented()||same()||voice.value!==choice)return;
+  if(playingIntent()&&selectedVoice===choice&&parts[index]?.text===part.text)return;
+  dropPrepared();
+  prepared=bufferAudio(part,0,0,false,choice,account);
+ }
  function prefetchNext(token,clip){
   if(!opts.prefetchAzure||!valid(token)||state!=='playing'||clip!==media)return;
   const remaining=(clip.duration-clip.currentTime)/(Number(clip.playbackRate)||1),nextIndex=index+1,following=parts[nextIndex];
@@ -400,6 +424,7 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
    startDevice(cursor,'샘플 · 기기 음성');return;
   }
   mode=selectedVoice.startsWith('azure:')?'azure':'device';
+  const quick=quickStart||!continuation&&quickParts();
   if(mode==='device'){cancelBuffer(continuation);startDevice(cursor);return}
   setState('loading');status.textContent='음성 준비 중…';
   // Claim immediately so completion cleanup cannot cancel a continuation
@@ -407,15 +432,16 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   if(continuation){continuation.claimed=true;foreground=continuation;}
   try{
    if(opts.allowDeviceFallback){
-    let available=false;try{available=!!(await learningApi('tts')).enabled}catch{}
+    const available=await azureVoiceEnabled();
     if(!valid(token)||!playingIntent())return;
     if(!available&&window.speechSynthesis){startDevice(cursor,'Azure 음성을 사용할 수 없습니다.');return}
     if(!available){recover(token,'Azure 음성을 사용할 수 없습니다.');return}
    }
    if(!await azureReadingConsent()){if(valid(token)&&playingIntent()){resetTransport();setState('paused');word(cursor);status.textContent='음성 전송 동의가 필요합니다.'}return}
    if(!valid(token)||!playingIntent())return;
-   parts=speechParts(sourceText,quickStart,cursor);index=0;
+   parts=speechParts(sourceText,quick,cursor);index=0;
    if(continuation?.page&&matches(continuation,parts[0])){prefetched=continuation;foreground=null;Object.assign(prefetched,{token,index:0,page:false});continuation=null}
+   if(!prefetched&&matches(prepared,parts[0])){prefetched=Object.assign(prepared,{token,index:0});prepared=null}
    void next(token);
   }catch(e){if(valid(token)&&playingIntent())recover(token,e.message)}
   finally{if(foreground===continuation)foreground=null;cancelBuffer(continuation)}
@@ -481,7 +507,7 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
  document.addEventListener?.('studio:reading-rate',syncPlaybackRate,listener);
  syncPlaybackRate();
  volume.addEventListener('input',()=>{if(media)media.volume=Number(volume.value)/100},listener);
- return {start,pause,resume,stop,dispose(){events.abort();stop()},cancelPagePrefetch,
+ return {start,pause,resume,stop,prepare,dispose(){events.abort();dropPrepared();stop()},cancelPagePrefetch,
   setDeadline(value){media?.setDeadline?.(value)},seekText,seek(seconds){if(mode==='azure'&&Number.isFinite(seconds))moveAzure(seconds)},
   skip(seconds){if(!Number.isFinite(seconds))return;if(deviceActive)return device.skip(seconds);if(media&&['playing','paused'].includes(state))moveAzure(media.currentTime+seconds)},
   get state(){return state},get position(){return cursor}};

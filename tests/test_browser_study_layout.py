@@ -1753,7 +1753,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
         def on_api(path, request):
             if '/reader/' in path or 'attachment' in path or path == '/api/studio/materials':
-                calls.append((path, request.method, request.headers.get('x-studio-attachments'), request.post_data or ''))
+                calls.append((path, request.method, request.headers.get('x-studio-attachments'), request.post_data or '', request.url))
             if path == '/api/studio/materials':
                 return dict(item=item) if 'id=' in request.url else dict(items=[item], page=1, pages=1)
             if path == '/api/learning/position':
@@ -1761,7 +1761,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
             if path == '/api/studio/attachment':
                 return dict(attachment=dict(name='Sample.pdf', data='YWJj'))
             if path == '/api/student/reader/document':
-                return dict(id='saved-file', name='Sample.pdf', pages=pages)
+                return dict(id='saved-file', name='Sample.pdf', pages=pages,
+                            layout=dict(page=1, width=600, height=800, image='', words=[]))
             if path.endswith('/layout'):
                 return dict(width=600, height=800, image='', words=[])
 
@@ -1783,6 +1784,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual([(o['source'], 'data' in o) for o in opened], [({'material_id': 'm1'}, False)])
                     # Only a student with an older saved page needs the file, to confirm it is unchanged.
                     self.assertEqual(sum(c[0] == '/api/studio/attachment' for c in calls), int(bool(older_page)))
+                    # The first page came with the document. Only a later page is asked for.
+                    expect(page.locator('#readerPdfImages [data-page="1"] img')).to_have_count(1)
+                    self.assertFalse([c for c in calls if c[0].endswith('/layout') and 'page=1' in c[4]])
                     self.assertFalse(errors)
                     page.close()
             finally:

@@ -12,7 +12,8 @@ const StudioSpeechEngine = (() => {
    const abbrev=/^(?:[A-Za-z]\.|(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|No|Ltd|Inc)\.|(?:[A-Za-z]\.){2,})$/i;
    let at=0;
    while(at<tokens.length){
-    const start=tokens[at].index,target=out.length?Math.min(hard,1100):Math.min(hard,firstTarget);
+    // After a short start, a medium part gives the long ones time to arrive.
+    const start=tokens[at].index,target=Math.min(hard,out.length===0?firstTarget:out.length===1&&firstTarget<1100?500:1100);
     let limit=at;
     while(limit<tokens.length&&tokens[limit].index+tokens[limit][0].length-start<=hard)limit++;
     if(limit===at){
