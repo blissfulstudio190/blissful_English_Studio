@@ -1327,7 +1327,6 @@ class StudioStructure(unittest.TestCase):
         self.assertLess(page.index('id="progressNext"'),page.index('id="myProgressOverview"'))
         self.assertLess(page.index('id="todayLearning"'),page.index('id="learningGarden"'))
         self.assertLess(page.index('id="learningGarden"'),page.index('id="myProgressOverview"'))
-        self.assertLess(page.index('id="todayLearning"'),page.index('id="continueLearningActions"'))
         self.assertLess(page.index('id="myProgressOverview"'),page.index('id="learningTasks"'))
         order=['id="todayLearning"','id="learningTasks"','id="reviewPathOverview"','id="learningSearchOpen"','id="learningReferences"']
         self.assertEqual(order,sorted(order,key=page.index))
