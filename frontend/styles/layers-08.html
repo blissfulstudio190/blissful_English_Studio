@@ -1236,8 +1236,6 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 /* Neutral content canvas; keep navigation, pass colors, alerts and selection states distinct. */
 @media screen{
  body{background-color:var(--studio-page-bg);--paper:var(--studio-page-bg)}
- /* My Learning: a beige page, so its white cards stand out and the screen glares less (owner decision, December 27, 2026). */
- body:has(#myLessons:not(.hidden)){background-color:var(--studio-page-bg-learning)}
 }
 :is(main,dialog) :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=date],input[type=time],textarea,select){background-color:var(--studio-reading-surface);color:var(--studio-reading-ink);border-color:var(--studio-reading-border)}
 :is(main,dialog) :is(.rich-editor,.diary-rich-editor){background-color:var(--studio-reading-surface);color:var(--studio-reading-ink);border-color:#9ca3af}

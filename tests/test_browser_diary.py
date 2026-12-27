@@ -8568,12 +8568,6 @@ class BrowserDiary(unittest.TestCase):
                 for part in range(5):self.assertLessEqual(max(x[part] for x in rows)-min(x[part] for x in rows),1,message)
                 self.assertTrue(all(abs(x[5])<=1 for x in rows),message)
                 if preview:page.screenshot(path=f'{preview}/ten-{width}.png',full_page=True)
-            # White cards stand on a beige page here. Other screens keep the shared page color.
-            expect(page.locator('body')).to_have_css('background-color','rgb(239, 235, 227)')
-            expect(page.locator('.learning-daily')).to_have_css('background-color','rgb(255, 255, 255)')
-            page.evaluate("view('profile')");expect(page.locator('body')).not_to_have_css('background-color','rgb(239, 235, 227)')
-            page.evaluate("view('myLessons',false,{learningTab:'journey'})");expect(page.locator('#todayLearning')).to_be_visible()
-            expect(page.locator('#gardenArt .garden-watercolor')).to_be_visible();page.wait_for_load_state('networkidle')
             # One arrow folds the list, not two side by side.
             arrows=page.locator('#learningTaskDisclosure>summary').evaluate('''e=>[e,...e.querySelectorAll('*')].flatMap(x=>['::before','::after'].map(p=>getComputedStyle(x,p)))
                 .filter(c=>c.content!=='none'&&c.display!=='none'&&c.transform!=='none').length+e.querySelectorAll('.learning-task-chevron').length''')
