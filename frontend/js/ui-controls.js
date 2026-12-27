@@ -83,9 +83,6 @@ function studioJournalActions(start){
  return actions;
 }
 
-// One label for adding homework, assigned or self-set, to the private checklist.
-const studioTaskAddLabel='+ To-do List';
-
 // Notebook graphics are fixed artwork. All user content stays in text nodes.
 // Use the same paths for menu labels and compact actions. Shadowing keeps
 // the existing shared playback glyph and its separate selected-range outline.

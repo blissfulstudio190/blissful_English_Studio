@@ -1,24 +1,9 @@
 let learningOverviewSequence=0;
 function clearLearningOverview(){parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
-function homeworkAcceptControl(noteId, accepted=false){
- const host=make('div','homework-accept-control'),status=make('span','tiny'),identity=qaIdentity();
- const accept=button(studioTaskAddLabel,'secondary compact-action',async()=>{
-  if(accept.disabled||!host.isConnected||identity!==qaIdentity())return;
-  accept.disabled=true;
-  try{const data=await api('learning/tasks',{action:'accept_homework',note_id:noteId});
-   if(identity!==qaIdentity()||!host.isConnected)return;
-   paint(true);if(currentStudioView==='myLessons')paintLearningTasks(data.items);
-  }catch(e){if(identity===qaIdentity()&&host.isConnected){status.textContent=e.message;accept.disabled=false;}}
- });
- accept.title='To-do List에 숙제 추가';
- function paint(done){accept.hidden=done;status.textContent=done?'추가됨 ✓':'';}
- host.dataset.homeworkNoteId=noteId;host._paintAccepted=paint;host.setAttribute('role','group');host.setAttribute('aria-label','To-do List에 숙제 추가');status.setAttribute('role','status');host.append(accept,status);paint(accepted);return host;
-}
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
  parkInlineForm($('#learningTaskDeadlineDialog'));
- const linked=new Set(items.map(item=>item.note_id).filter(Boolean));document.querySelectorAll('[data-homework-note-id]').forEach(el=>el._paintAccepted?.(linked.has(el.dataset.homeworkNoteId)));
  const list=$('#learningTaskList'),open=list.querySelector('.learning-task-edit'),expanded=!!list.querySelector('.learning-task-overflow')?.open,showCompleted=!!list.querySelector('.learning-task-completed')?.open;
  // Another action on the list repaints it. Keep a text that is still being edited.
  const draft=open&&!open.readOnly?{id:open.closest('.learning-task-row').dataset.taskId,text:open.value}:null;let resume=null;
@@ -357,47 +342,38 @@ function paintMistakeProgress(snapshot,cohorts){
  controls.append(clear,kinds,month);header.append(make('h3','',reviewPathTitle),controls);
  box.append(header,tracker);progress.append(box);paint();
 }
-// Unfinished homework leads as the largest card. Otherwise keep the chosen order, even when
-// one item is complete. References are not daily assignments.
+// 오늘의 10분 is three equal buttons in one row: 일기, 복습 and Homework. Their state is in the accessible
+// name. References are not daily assignments.
 function paintTodayLearning(d){
  const list=$('#todayLearningList'),references=$('#learningReferenceList'),identity=qaIdentity();
  list.replaceChildren();references.replaceChildren();
- const task=(parent,{title,detail,fn,icon,action='열기',tone='reference',state='',accept=null,prompt=false,lead=false})=>{
-  const row=make('div','admin-row today-learning-row'),info=make('div','today-learning-info'),label=make('span','today-learning-label',title);
-  if(lead)row.classList.add('today-homework-lead');
-  row.dataset.learningTone=tone;if(icon)label.dataset.actionIcon=icon;
-  info.append(label);
-  if(state){const badge=make('span','homework-state',({not_started:'시작 전',in_progress:'작성 중',completed:'완료'})[state]||'');badge.dataset.homeworkState=state;info.append(badge)}
-  row.append(info);
-  if(fn){const open=button(action,(lead?'primary':'secondary')+' compact-action',()=>{if(identity===qaIdentity())fn()});row.append(open)}
-  if(accept)row.append(accept);
-  if(detail){const snippet=make('p','tiny today-learning-detail'+(prompt?' today-learning-prompt':''),detail);snippet.title=detail;row.append(snippet)}
-  parent.append(row);return row;
+ const action=(tone,label,icon,state,fn)=>{
+  const open=button('','secondary today-learning-action',()=>{if(identity===qaIdentity())fn()}),word=make('span','',label);
+  word.dataset.actionIcon=icon;open.append(word);open.dataset.learningTone=tone;open.disabled=!fn;
+  if(state){open.setAttribute('aria-label',label+' · '+state);open.title=state}
+  list.append(open);
  };
+ const task=(parent,{title,detail,fn,icon})=>{
+  const row=make('div','admin-row today-learning-row'),info=make('div','today-learning-info'),label=make('span','today-learning-label',title);
+  row.dataset.learningTone='reference';label.dataset.actionIcon=icon;info.append(label);
+  const snippet=make('p','tiny today-learning-detail',detail);snippet.title=detail;
+  row.append(info,button('열기','secondary compact-action',()=>{if(identity===qaIdentity())fn()}),snippet);parent.append(row);
+ };
+ const states={not_started:'시작 전',in_progress:'작성 중',completed:'완료'},interactive=studioLearningInteractive();
  const journalState=d.journal_status??(d.journal_done?'completed':'');
  const journalDraft=journalState==='in_progress'&&d.journal_draft_id;
- const topic=d.day&&d.journal_prompt?.day===d.day?d.journal_prompt:null;
- const journalTopic=topic?.topic?.trim()||d.topic?.trim();
- const interactive=studioLearningInteractive(),assigned=interactive&&topic?.topic?.trim();
- // The question stays under the heading. An assigned topic opens from one button.
- const plainTopic=assigned?'':journalTopic;
- const journal=task(list,{title:'오늘의 일기',detail:plainTopic||studioLearningPrompts.journal,prompt:!plainTopic,
-  fn:assigned||!interactive?null:()=>view('studentJournalPage',false,{journalPane:journalDraft?'entry:'+journalDraft:'new'}),
-  icon:'note',action:journalDraft?'이어쓰기':'일기 쓰기',tone:'journal',state:journalState});
- if(assigned)journal.append(studioJournalActions(()=>{
-  if(identity===qaIdentity()&&journal.isConnected&&studioLearningInteractive())
-   view('studentJournalPage',false,{journalPane:{mode:'topic',day:d.day}});
- }));
+ // A topic assigned for today opens in the editor. Free writing stays in My Journal.
+ const assigned=d.day&&d.journal_prompt?.day===d.day&&d.journal_prompt.topic?.trim();
+ action('journal','일기','note',states[journalState],interactive?()=>view('studentJournalPage',false,
+  {journalPane:assigned?{mode:'topic',day:d.day}:journalDraft?'entry:'+journalDraft:'new'}):null);
  if(Number.isInteger(d.insights?.vocab_due)&&interactive){
   const due=d.insights.vocab_due;
-  task(list,{title:'오늘의 복습',detail:due?'복습할 표현 '+due+'개':studioLearningPrompts.review,prompt:!due,fn:()=>void window.StudioLearningInsights?.review(),icon:'repeat',action:due?'복습하기':'복습 보기',tone:'review'});
+  action('review','복습','repeat',due?'복습할 표현 '+due+'개':'',()=>void window.StudioLearningInsights?.review());
  }
- const unfinished=!!d.homework?.text?.trim()&&!d.homework.completed;
- if(d.homework?.text?.trim()){
-  const homework=task(list,{title:'Homework',detail:d.homework.text,fn:()=>showLessonNote(d.homework.booking,d.homework.date,{noteId:d.homework.note_id,homework:true}),icon:'todo',action:homeworkActionLabel(d.homework.completed?'completed':d.homework.status),tone:'homework',state:d.homework.status,accept:homeworkAcceptControl(d.homework.note_id,d.homework.accepted),lead:unfinished});
-  if(unfinished)list.prepend(homework);
- }else task(list,{title:'Homework',detail:studioLearningPrompts.homework,prompt:true,icon:'todo',tone:'homework',
-  fn:interactive?()=>openLearningTaskForm(d.insights?.next_lesson?.date):null,action:studioTaskAddLabel});
+ const homework=d.homework?.text?.trim()?d.homework:null;
+ action('homework','Homework','todo',homework?states[homework.completed?'completed':homework.status]||states.not_started:'',
+  homework?()=>showLessonNote(homework.booking,homework.date,{noteId:homework.note_id,homework:true}):
+   interactive?()=>openLearningTaskForm(d.insights?.next_lesson?.date):null);
  if(d.recent_note?.booking)task(references,{title:'최근 수업 노트',detail:d.recent_note.title,fn:()=>showLessonNote(d.recent_note.booking,d.recent_note.date),icon:'note'});
  if(d.expiring_count)task(references,{title:'Reader 문서 만료 예정',detail:'7일 이내 '+d.expiring_count+'개',fn:()=>{view('teacherReaderPage');const lib=$('#readerLibrary');if(!lib.open)$('#readerLibraryOpen').click()},icon:'folder'});
  $('#learningReferences').hidden=!references.childElementCount;
