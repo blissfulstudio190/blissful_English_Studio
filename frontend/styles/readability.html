@@ -1196,6 +1196,8 @@ svg.garden-waiting{opacity:0}
 #learningTasks .learning-task-label>.learning-task-more:not([hidden]){grid-column:2;justify-self:start;width:auto;min-height:32px;margin:0;padding:0;font-size:16px}
 #learningTasks .learning-task-heading>:first-child{white-space:nowrap}
 #learningTasks #learningTaskDoneToggle{flex:none;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;margin:0}
+/* The add button is white. Only its plus sign is highlighted. */
+#learningTaskForm>button[type=submit]>span{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#e5daf4;color:#4b356f}
 #learningTasks #learningTaskDoneToggle[hidden]{display:none!important}
 @media(max-width:420px){.learning-task-count-word{display:none}}
 #learningTasks:has(#learningTaskDisclosure:not([open])) #learningTaskDoneToggle{visibility:hidden}
