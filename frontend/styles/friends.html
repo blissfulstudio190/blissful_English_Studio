@@ -1,7 +1,7 @@
 <style id="studio-friends-style">
  .friend-strip,.friend-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
  .neighbor-surface .friend-line{gap:var(--studio-control-gap)}
- #learningGarden .friend-strip{grid-column:1/-1;justify-content:flex-end}
+ #learningGarden .friend-strip{grid-column:1/-1;justify-content:flex-start}
  .friend-strip span,.friend-line>strong{flex:1;overflow-wrap:anywhere}
  .friend-strip span{font-size:14px;color:#40574a}
  dialog.friend-sheet{--studio-dialog-limit:440px;--studio-dialog-gutter:20px;--studio-dialog-height-gutter:24px;max-width:calc(100% - 20px);border:1px solid #d6e1d5;border-radius:19px;background:#fffefa;color:#253e35;margin:auto;font:16px/1.5 system-ui,sans-serif}
@@ -16,8 +16,6 @@
  /* The row shares the bench with the pot and the arrow, so only its own buttons take a tap. */
  #learningGarden .friend-strip{min-height:44px;align-items:flex-end;pointer-events:none}
  #learningGarden .friend-strip>*{pointer-events:auto}
- #learningGarden .friend-strip .garden-strip-comments{position:relative;min-height:44px;padding:4px 14px;border:0;border-radius:10px;background:transparent;box-shadow:none;color:var(--ledge-ink)!important;font-size:16px}
- #learningGarden .friend-strip>.garden-strip-comments{margin-left:auto}
  /* These lines lie over a painting, so they carry their own paper. */
  #learningGarden :is(#gardenSeeds,#gardenMasterMessage):not([hidden]){margin-top:6px;padding:8px 10px;border:0;border-radius:12px;background:rgb(255 255 252/.86)}
  #learningGarden .garden-menu{flex:none;margin:0;padding:0;border:0;background:none}
@@ -80,15 +78,21 @@
  #gardenSettingsStatus:empty{display:none}
  #gardenSettingsStatus .copy-field{box-sizing:border-box;width:100%;min-height:44px;margin-top:8px;font-size:16px}
  @media(prefers-reduced-motion:reduce){#gardenSearchable>i,#gardenSearchable>i::after{transition:none}}
- /* Beside the menu: no box, a small outline, and 44px for a finger. Deep blue on light skies, sky blue on dark ones. */
- #learningGarden .garden-heading button.garden-water-icon.garden-water-icon{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;width:auto;min-width:44px!important;min-height:44px!important;margin:0;padding:2px!important;background:transparent;border:0;border-radius:8px;box-shadow:none;color:#1e5f9b}
- #learningGarden:is([data-sky="night"],[data-sky="rain"],[data-sky="cloudy"][data-painting="3"]) .garden-heading button.garden-water-icon.garden-water-icon{color:#a5dcff}
- #learningGarden .garden-water-icon:disabled{opacity:.8}
- #learningGarden .garden-heading button.garden-received.garden-received{position:relative;flex:none;width:auto;min-width:32px!important;min-height:44px!important;margin:0;padding:2px!important;border:0;background:none;box-shadow:none;color:#1e5f9b;font-size:17px;line-height:1}
- #learningGarden:is([data-sky="night"],[data-sky="rain"],[data-sky="cloudy"][data-painting="3"]) .garden-heading button.garden-received.garden-received{color:#a5dcff}
- #learningGarden .garden-water-icon>span{display:inline-flex;flex:none;color:inherit}
- #learningGarden .garden-water-icon>span::before{width:26px;height:26px;margin:0}
- #learningGarden .garden-water-icon>[data-action-icon="check"]::before{width:11px;height:11px}
+ /* One row at the lower left, like the row under a photo. Each control is a bare icon with 44px for a finger. */
+ #learningGarden .friend-strip :is(button,summary):is(.garden-water-icon,.garden-received,.garden-post-comment,.garden-strip-send>summary){position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;width:auto;min-width:44px;min-height:44px;margin:0;padding:2px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--row-ink,var(--ledge-ink));font-size:16px;line-height:1}
+ #learningGarden .friend-strip :is(button,summary):focus-visible{outline:3px solid #71559a;outline-offset:-2px}
+ /* It lies at the front edge of the bench, clear of the pot's foot. */
+ #learningGarden .friend-strip{flex-wrap:nowrap;gap:0;align-items:center;margin:9px -8px -9px}
+ #learningGarden .friend-strip :is(.garden-water-icon,.garden-received){--row-ink:var(--ledge-drop)}
+ #learningGarden .garden-strip-send>summary::after{display:none}
+ #learningGarden .friend-strip button.garden-received.garden-received{min-width:28px;padding:2px 6px 2px 0;justify-content:flex-start}
+ #learningGarden .friend-strip .garden-post-comment>span:not([data-action-icon]){flex:none;color:inherit}
+ #learningGarden .friend-strip span[data-action-icon]{display:inline-flex;flex:none;color:inherit}
+ #learningGarden .friend-strip span[data-action-icon]::before{width:25px;height:25px;margin:0}
+ #learningGarden .friend-strip .garden-water-icon>span::before{width:28px;height:28px}
+ #learningGarden .friend-strip .garden-water-icon:disabled{opacity:1}
+ @keyframes garden-water-fill{40%{transform:scale(1.28)}}
+ @media(prefers-reduced-motion:no-preference){.garden-water-filling>span{animation:garden-water-fill .35s ease-out}}
  [data-action-icon="water-drop"]{--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M12 1.8C10.2 7.76 6.7 11.34 6.7 16.7a5.3 5.3 0 0 0 10.6 0C17.3 11.34 13.8 7.76 12 1.8z'/%3E%3C/svg%3E")}
  button.garden-water-button.garden-water-button[data-action-icon]::before{width:22px;height:22px;margin-inline-end:4px;vertical-align:-5px;flex:none}
  .neighbor-surface button:disabled,#learningGarden .friend-strip button:disabled{opacity:.72}
@@ -253,7 +257,7 @@
  .neighbor-surface .garden-post-water{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--studio-ui-control);padding:0;border-color:transparent;background:none;color:#1e5f9b}
  .neighbor-surface .garden-post-water>span[data-action-icon]::before{width:28px;height:28px;margin:0}
  .neighbor-surface .garden-post-water:disabled{opacity:1}
- :is(.garden-post-water:disabled [data-action-icon="water-drop"],.water-drop-filled[data-action-icon]){--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.8C10.2 7.76 6.7 11.34 6.7 16.7a5.3 5.3 0 0 0 10.6 0C17.3 11.34 13.8 7.76 12 1.8z'/%3E%3C/svg%3E")}
+ :is(:is(.garden-post-water,.garden-water-icon):disabled [data-action-icon="water-drop"],.water-drop-filled[data-action-icon]){--study-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.8C10.2 7.76 6.7 11.34 6.7 16.7a5.3 5.3 0 0 0 10.6 0C17.3 11.34 13.8 7.76 12 1.8z'/%3E%3C/svg%3E")}
  .neighbor-surface .garden-journal-link{margin-left:auto;padding:4px 8px;border-color:transparent;background:none;color:#315f50;font-size:15px;white-space:nowrap}
  .garden-journal-link::after{content:"›";margin-inline-start:4px}
  .neighbor-surface .garden-visit .garden-journal-link{display:block;margin:4px auto 0}

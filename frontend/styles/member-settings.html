@@ -67,7 +67,9 @@
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px}
 /* The pot stands on the bench under every card height: only the bottom row of buttons comes below it. */
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenArt{margin-top:auto}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenToggle{position:absolute;left:50%;bottom:4px;width:64px;min-height:44px;margin:0;padding:0;border:0;transform:translateX(-50%)}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenToggle{position:absolute;right:6px;bottom:4px;width:44px;min-height:44px;margin:0;padding:0;border:0}
+/* The row of actions begins at the left, so the arrow for finished plants keeps the right corner. */
+#learningGarden:has(#gardenToggle:not([hidden])) .friend-strip{padding-right:44px}
 #learningGarden .garden-main>:is(#gardenSeeds,#gardenMasterMessage){box-sizing:border-box;width:100%;pointer-events:auto}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .garden-current{order:-1;display:block;box-sizing:border-box;width:min(100%,232px);margin-top:4px;margin-inline:auto;padding:5px 14px;border-radius:14px;background:none;color:var(--ink);text-align:center}
 #studentProgress #learningGarden .garden-current :is(p,div,span,strong,em,i,label,.garden-name){color:inherit!important;font-style:normal!important}
@@ -77,8 +79,8 @@
 #learningGarden:is([data-sky="night"],[data-sky="rain"],[data-sky="cloudy"][data-painting="3"]) .garden-leaf-wash{filter:brightness(1.55)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .garden-leaves{width:min(242px,100%);margin:3px auto 0}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenArt{width:min(56%,232px)}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .friend-strip>:not(button):empty{display:none}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .friend-strip>:not(button){flex:none;margin-right:auto;padding:2px 10px;border-radius:10px;background:rgb(255 255 252/.8)}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .garden-strip-said:empty{display:none}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden .garden-strip-said{flex:0 1 auto;margin-right:auto;padding:4px 10px;border-radius:10px;background:rgb(255 255 252/.8);color:#40574a;font-size:14px;line-height:1.35}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{position:relative;isolation:isolate}
 #greenhousePlants,.greenhouse-shelves{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none}
 .greenhouse-shelves i{position:absolute;bottom:48.5%;left:1%;width:31%;height:27px;background:linear-gradient(#e6e3dc,#cfccc4) 0 4px/100% 8px no-repeat}
@@ -238,7 +240,7 @@
  #profile .profile-details #profileSpeechSettings .compact-voice-row button{flex:1 1 auto}
 }
 /* The ledge is pale by day and dim at night. */
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--ledge-ink:#3b413c}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden:is([data-sky="night"],[data-room="walnut"]){--ledge-ink:#fff}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--ledge-ink:#3b413c;--ledge-drop:#1e5f9b}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden:is([data-sky="night"],[data-room="walnut"]){--ledge-ink:#fff;--ledge-drop:#a5dcff}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenToggle{color:var(--ledge-ink)}
 </style>
