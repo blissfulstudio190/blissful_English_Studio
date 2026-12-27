@@ -10834,6 +10834,49 @@ class BrowserDiary(unittest.TestCase):
         if SCREENSHOTS:
             page.screenshot(path=str(Path(SCREENSHOTS)/(name+'.png')))
 
+    def test_the_number_beside_the_heart_lists_who_liked_an_entry(self):
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('reader')
+            post=page.locator('.diary-feed-post')
+            count=post.locator('.diary-feed-like-count')
+            expect(count).to_be_disabled()
+            post.get_by_role('button',name='좋아요 · 0',exact=True).click()
+            expect(count).to_have_text('1')
+            rows=post.locator('.diary-liker')
+            expect(rows).to_have_count(0)
+            count.click()
+            expect(rows).to_have_text(['June (나)'])
+            expect(count).to_have_attribute('aria-expanded','true')
+            # Taking the like back empties and closes the list.
+            post.get_by_role('button',name='좋아요 취소 · 1',exact=True).click()
+            expect(count).to_be_disabled()
+            expect(post.locator('.diary-likers')).to_be_hidden()
+            post.get_by_role('button',name='좋아요 · 0',exact=True).click()
+            expect(count).to_have_text('1')
+            own=visit('writer')
+            post=own.locator('.diary-feed-post')
+            count=post.locator('.diary-feed-like-count')
+            count.click()
+            row=post.locator('.diary-liker')
+            expect(row.locator('strong')).to_have_text('June')
+            for width in (320,390,1366):
+                own.set_viewport_size(dict(width=width,height=844))
+                self.assertTrue(post.evaluate('''e=>{
+                    const box=s=>e.querySelector(s).getBoundingClientRect(),card=e.getBoundingClientRect();
+                    const heart=box('.diary-feed-reaction svg'),number=box('.diary-feed-like-count'),list=box('.diary-likers'),talk=box('.diary-feed-reaction[aria-expanded]');
+                    return number.height>=44&&number.left>=heart.right&&number.right<=talk.left+1&&list.top>=number.bottom-1&&
+                        list.left>=card.left&&list.right<=card.right+1&&e.scrollWidth<=e.clientWidth+1&&
+                        e.querySelector('.diary-liker').offsetHeight<=48;
+                }'''),width)
+                row.evaluate("e=>e.scrollIntoView({block:'center'})")
+                self.capture(own,'likers-'+str(width))
+            row.get_by_role('button',name='June 팔로우',exact=True).click()
+            expect(row.get_by_role('button')).to_have_attribute('data-follow','requested')
+            count.click()
+            expect(post.locator('.diary-likers')).to_be_hidden()
+            # A visitor never gets the names.
+            self.assertEqual(studio.app.test_client().post('/api/friends',json=dict(action='likers',post='0'*64),headers={'X-Booking-Request':'1'}).status_code,403)
+
     def test_members_report_in_place_and_the_teacher_decides(self):
         with self.shared_journal_people() as (studio,visit):
             page=visit('reader')
