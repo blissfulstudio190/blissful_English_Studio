@@ -7954,7 +7954,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     first, second = rows.nth(0), rows.nth(1)
                     field = page.get_by_role('textbox', name='할 일 내용')
                     text = first.locator('.learning-task-label>span')
-                    before, height = text.bounding_box(), first.bounding_box()['height']
+                    # A long task is cut to two lines. Once opened, editing it moves nothing.
+                    folded = text.bounding_box()['height']
+                    if first.locator('.learning-task-more').is_visible():
+                        first.get_by_role('button', name='더 보기').click()
+                        self.assertGreater(text.bounding_box()['height'], folded)
+                    before = text.bounding_box()
                     first.get_by_role('button', name='수정', exact=True).click()
                     expect(field).to_be_focused()
                     expect(field).to_have_value(long_text.strip())
@@ -7962,7 +7967,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     after = field.bounding_box()
                     for key in ('x', 'y', 'width', 'height'):
                         self.assertAlmostEqual(before[key], after[key], delta=2, msg=(width, key))
-                    self.assertAlmostEqual(first.bounding_box()['height'], height, delta=2)
+                    expect(first.locator('.learning-task-more')).to_be_hidden()
                     # Typing and clicking in the text never checks the task.
                     field.click()
                     page.keyboard.press('Space')
