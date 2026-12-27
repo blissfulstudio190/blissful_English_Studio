@@ -44,7 +44,7 @@ window.studioStories=(()=>{
   paint();void load()
  }
  const kinds=()=>teacher()?[['note','✏️ 한 문장'],['weather','☀️ 기분 날씨'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸']]:
-  [...(config.gardenBrowsing?[['garden','🪴 내 Greenhouse']]:[]),['weather','☀️ 기분 날씨'],['word','📒 단어 하나'],['sentence','📖 좋았던 문장'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸'],['answer','💬 오늘의 답']];
+  [...(config.gardenBrowsing?[['garden','🪴 내 Greenhouse']]:[]),['weather','☀️ 기분 날씨'],['word','📒 단어 하나'],['sentence','📖 좋았던 문장'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸']];
  // Composing opens in place under the row. One tap picks a card, one more shares it.
  async function compose(start=''){
   if(!usable())return;
@@ -99,10 +99,6 @@ window.studioStories=(()=>{
    const waiting=make('p','tiny','불러오는 중…');body.append(waiting);
    try{
     const d=await options();if(!current()||!waiting.isConnected)return;waiting.remove();
-    if(kind==='answer'){
-     if(!d.answer){body.append(make('p','','오늘의 질문에 한 줄로 답하면 여기서 올릴 수 있어요.'));return}
-     body.append(make('p','story-quote',d.answer));chosen=()=>({kind});return
-    }
     const rows=kind==='word'?d.words:d.sentences;
     if(!rows.length){body.append(make('p','',kind==='word'?'단어장에 저장한 단어가 아직 없어요.':'Reader에서 스크랩한 짧은 문장이 아직 없어요.'));return}
     body.append(list(rows.map(r=>kind==='word'?r.expression+(r.meaning?' · '+r.meaning.slice(0,40):''):r.text),kind==='word'?'내 단어장':'내 스크랩',n=>{chosen=()=>({kind,item:rows[n].id})}))
@@ -207,7 +203,7 @@ window.studioStories=(()=>{
  }
  // Stories stand above the shared journals, or above Greenhouses where those are open.
  const home=()=>view(config.gardenBrowsing||teacher()?'neighborsPage':'sevenBeatitudes');
- // From the watering message or the day's answer: straight to a ready card.
+ // From the watering message: straight to a ready card.
  function share(kind){home();if(bar?.isConnected)void compose(kind)}
  async function openMine(){home();await load();const mine=groups.find(g=>g.mine);if(mine)open(mine)}
  function sync(){if(viewer&&owner!==qaIdentity())viewer.close()}

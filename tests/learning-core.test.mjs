@@ -567,7 +567,7 @@ test('mistake review names keep one shared five-R sequence for the progress filt
 const homeworkLabels=(source=>source.slice(source.indexOf('const homeworkActionLabels='),source.indexOf('function homeworkAvailable(')))(
   readFileSync(new URL('../frontend/js/student-homework.js',import.meta.url),'utf8'));
 
-test('Today’s Learning leads with unfinished homework and keeps direct owner-scoped actions, with references separate', () => {
+test('오늘의 10분 leads with unfinished homework and keeps direct owner-scoped actions, with references separate', () => {
   const source=learningToolsSource();
   const script=source.slice(source.indexOf('function paintTodayLearning('),source.indexOf('async function refreshLearningOverview()'));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...items){this.children.push(...items)},prepend(item){this.children=[item,...this.children.filter(child=>child!==item)]},classList:{add(){}},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}});

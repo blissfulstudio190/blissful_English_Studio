@@ -834,11 +834,14 @@
 @media(min-width:650px){
  /* My Progress fills the space under the next lesson. Garden keeps the second column. */
  #studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto 1fr}
- #studentProgress .journey-top-grid>:is(.progress-next,.learning-study-grid){grid-column:1}
+ #studentProgress .journey-top-grid>:is(.progress-next,.learning-daily,.learning-study-grid){grid-column:1}
  /* Garden matches the left column. Its plant takes the spare height, and My Progress opens over the cards below without changing either column. */
  #studentProgress .journey-top-grid>#learningGarden{grid-column:2;grid-row:1/span 2;display:flex;flex-direction:column}
  #studentProgress .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
- #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>:is(.progress-next,.learning-study-grid){grid-column:1/-1}
+ #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>:is(.progress-next,.learning-daily,.learning-study-grid){grid-column:1/-1}
+ /* 오늘의 10분 stands under the next lesson. The garden keeps its place beside all three cards. */
+ #studentProgress .learning-dashboard-side .journey-top-grid:has(>.learning-daily #todayLearning:not([hidden])){grid-template-rows:auto auto 1fr}
+ #studentProgress .journey-top-grid:has(>.learning-daily #todayLearning:not([hidden]))>#learningGarden{grid-row:1/span 3}
  /* Phones open the collection under its garden; two columns keep it below both. */
  #studentProgress .journey-top-grid>:is(.garden-panel,#gardenCollection){grid-column:1/-1;order:1}
  #studentProgress .journey-top-grid>.learning-study-grid{align-self:stretch;display:flex;flex-direction:column}
@@ -2417,10 +2420,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentProgress :is(h2,h3,h4,b,strong,label,button,summary){font-weight:400!important;font-synthesis:none!important}
  #studentProgress :is(.monthly-progress-metric,.monthly-progress-metric>*,.today-learning-row *,.learning-action-row button,.review-stage-description,#myProgressMore>summary,#myProgressMenu>summary,#myProgressPeriod button){font-family:var(--studio-display-font)!important}
  /* Every card title on the overview has one size, whatever the card's state. */
- #studentProgress :is(.journey-next-head>b,#tenMinutes h3,#myProgressTitle,#todayLearning>summary,.learning-task-heading>:first-child,#mistakeProgress .progress-summary-head h3,#learningReferences>summary){font-size:1.125rem!important;line-height:1.35!important}
+ #studentProgress :is(.journey-next-head>b,#myProgressTitle,#todayLearning>summary,.learning-task-heading>:first-child,#mistakeProgress .progress-summary-head h3,#learningReferences>summary){font-size:1.125rem!important;line-height:1.35!important}
  #studentProgress #myProgressReports #learningSearchOpen#learningSearchOpen{font-size:1.125rem!important;line-height:1.35!important}
- /* An English title keeps its apostrophe in the same face as its letters. */
- #studentProgress .learning-daily #todayLearning>summary{font-family:Georgia,var(--studio-display-font)!important}
+ /* A Korean title with a number: both in the display face. */
+ #studentProgress .learning-daily #todayLearning>summary{font-family:'Gowun Dodum',var(--studio-display-font)!important}
  /* The footer closes every page in the same type. */
  body>footer{--studio-ui-font:var(--studio-display-font);--studio-font:var(--studio-display-font);font-family:var(--studio-display-font)}
  body>footer #businessFooter :is(h2,button){font-weight:400!important;font-synthesis:none!important}
@@ -2617,18 +2620,19 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   font-family:var(--studio-display-font)!important;font-weight:400!important;letter-spacing:-.025em
  }
  :is(#studentProgress,#diaryTopicManager) .today-journal-actions>button{width:auto!important;padding-inline:var(--studio-action-padding-inline)!important}
- /* Stack each card's heading above its detail and action on the phone. */
+ /* Every row has its heading and action on one line and its detail below, so the buttons line up. */
  @container today-learning (width < 43rem){
   #studentProgress #todayLearningList>.today-learning-row:has(>button):not(:has(>.homework-accept-control,>.today-learning-prompt)){
-   grid-template-columns:minmax(0,1fr) auto;
-   &>.today-learning-info{grid-column:1/-1}
-   &>.today-learning-detail{grid-column:1;white-space:normal;overflow-wrap:anywhere}
-   &>button{grid-column:2;grid-row:2}
+   &>.today-learning-detail{white-space:normal;overflow-wrap:anywhere}
   }
  }
  /* Narrow phones keep the shortcuts in one row with the icon above its label. */
  @container today-learning (width < 30rem){
   #studentProgress .learning-action-row>div>button:not([hidden]){flex-direction:column;padding:6px 4px!important}
+ }
+ /* Beside the garden, and on the smallest phones, the longest English label still fits on one line. */
+ @container today-learning (width < 20rem){
+  #studentProgress .learning-action-row>div>button:not([hidden]){padding:6px 1px!important;font-size:min(.9375rem,5cqi)!important;letter-spacing:-.02em}
  }
  /* Enlarged text needs one shortcut per line, like the stacked cards. */
  @container today-learning (width < 16rem){

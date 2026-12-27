@@ -1325,7 +1325,7 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('id="progressNextCount"',page)
         self.assertLess(page.index('id="progressNext"'),page.index('id="learningGarden"'))
         self.assertLess(page.index('id="progressNext"'),page.index('id="myProgressOverview"'))
-        self.assertLess(page.index('id="tenMinutes"'),page.index('id="learningGarden"'))
+        self.assertLess(page.index('id="todayLearning"'),page.index('id="learningGarden"'))
         self.assertLess(page.index('id="learningGarden"'),page.index('id="myProgressOverview"'))
         self.assertLess(page.index('id="todayLearning"'),page.index('id="continueLearningActions"'))
         self.assertLess(page.index('id="myProgressOverview"'),page.index('id="learningTasks"'))
