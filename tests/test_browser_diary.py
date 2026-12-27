@@ -1472,10 +1472,6 @@ class BrowserDiary(unittest.TestCase):
                     self.assertAlmostEqual(boxes[-1]['x']+boxes[-1]['width'],cards[-1]['x']+cards[-1]['width'],delta=1)
                     self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
                     self.assertLessEqual(max(b['width'] for b in boxes)-min(b['width'] for b in boxes),1)
-                    if width>=1200:
-                        for control in controls:
-                            self.assertTrue(control.evaluate("""e=>{const r=document.createRange();r.selectNodeContents(e);
-                                return r.getBoundingClientRect().height<=1.5*parseFloat(getComputedStyle(e).fontSize)}"""),(width,boxes))
                     self.assertLessEqual(max(b['height'] for b in boxes)-min(b['height'] for b in boxes),2)
                     for i,box in enumerate(boxes):
                         for other in boxes[i+1:]:
@@ -8694,6 +8690,12 @@ class BrowserDiary(unittest.TestCase):
                 rows=r['rows']
                 for part in (0,2,4,5):self.assertLessEqual(max(x[part] for x in rows)-min(x[part] for x in rows),1,message)
                 self.assertLessEqual(max(x[3]-x[1] for x in rows)-min(x[3]-x[1] for x in rows),2,message)
+                if width==1366:
+                    # In the site's own fonts every shortcut label stays on one line beside its icon.
+                    page.evaluate('document.fonts.ready.then(()=>1)')
+                    for control in page.locator('.learning-action-row button:visible').all():
+                        self.assertTrue(control.evaluate("""e=>{const r=document.createRange();r.selectNodeContents(e);
+                            return r.getBoundingClientRect().height<=1.5*parseFloat(getComputedStyle(e).fontSize)}"""),control.inner_text())
                 if preview:page.screenshot(path=f'{preview}/ten-{width}.png',full_page=True)
             # The watering message leads here.
             page.set_viewport_size(dict(width=390,height=844))
