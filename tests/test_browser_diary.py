@@ -945,9 +945,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.learning-task-recent,.learning-task-completed')).to_have_count(0)
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 2 Completed')
                     expect(page.locator('#learningTaskForm')).to_be_visible()
-                    expect(toggle).to_have_attribute('aria-label','완료한 일 보기')
+                    expect(toggle).to_have_attribute('aria-pressed','true')
                     toggle.click()
-                    expect(toggle).to_have_attribute('aria-label','완료한 일 숨기기')
+                    expect(toggle).to_have_attribute('aria-pressed','false')
                     # Recent completed rows remain visible without opening the archive.
                     expect(page.locator('.learning-task-row:visible')).to_have_count(2)
                     expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(1)

@@ -93,7 +93,7 @@ const learningTaskView={
 };
 function paintLearningTaskDoneToggle(items){
  const toggle=$('#learningTaskDoneToggle'),hidden=learningTaskView.hideDone,name=hidden?'완료한 일 보기':'완료한 일 숨기기';
- toggle.hidden=!items.some(x=>x.done);toggle.setAttribute('aria-label',name);toggle.title=name;
+ toggle.hidden=!items.some(x=>x.done);toggle.setAttribute('aria-label','완료한 일 숨기기');toggle.setAttribute('aria-pressed',String(hidden));toggle.title=name;
  toggle.firstElementChild.dataset.actionIcon=hidden?'eye-off':'eye';
  // It stands in the title row, where a click would also fold the list.
  toggle.onclick=e=>{e.preventDefault();e.stopPropagation();learningTaskView.hideDone=!hidden;paintLearningTasks(items)};
