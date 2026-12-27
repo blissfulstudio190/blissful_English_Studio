@@ -938,6 +938,16 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLess(page.locator('#learningTasks').bounding_box()['height'],height)
                     heading.click()
                     expect(page.locator('#learningTaskForm')).to_be_visible()
+                    # Finished tasks can go out of sight altogether, and come back, without folding the list.
+                    toggle=page.locator('#learningTaskDoneToggle')
+                    toggle.click()
+                    expect(page.locator('.learning-task-row.done')).to_have_count(0)
+                    expect(page.locator('.learning-task-recent,.learning-task-completed')).to_have_count(0)
+                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 2 Completed')
+                    expect(page.locator('#learningTaskForm')).to_be_visible()
+                    expect(toggle).to_have_attribute('aria-pressed','true')
+                    toggle.click()
+                    expect(toggle).to_have_attribute('aria-pressed','false')
                     # Recent completed rows remain visible without opening the archive.
                     expect(page.locator('.learning-task-row:visible')).to_have_count(2)
                     expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(1)
@@ -1557,11 +1567,24 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.learning-task-overflow')).to_have_count(0)
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
                     page.evaluate("paintLearningTasks([1,4,2,5,3].map(i=>({id:String(i),text:'Completed '+i,done:true,completed_at:'2026-12-19T09:0'+i+':00+09:00'})))")
-                    expect(page.locator('.learning-task-recent .learning-task-label span')).to_have_text(['Completed 5','Completed 4','Completed 3'])
-                    expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(2)
+                    expect(page.locator('.learning-task-recent .learning-task-label span')).to_have_text(['Completed 5','Completed 4'])
+                    expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(3)
                     expect(page.locator('.learning-task-completed .learning-task-row').first).to_be_hidden()
                     page.locator('.learning-task-completed>summary').click()
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
+                    # A long task shows two lines until 더 보기. Reading on does not tick it off.
+                    page.evaluate("paintLearningTasks([{id:'1',text:'Prepare every document for the meeting. '.repeat(7)},{id:'2',text:'Short task'}])")
+                    long=page.locator('.learning-task-row').first;words=long.locator('.learning-task-label>span')
+                    self.assertLessEqual(words.bounding_box()['height'],56)
+                    long.get_by_role('button',name='더 보기').click()
+                    self.assertTrue(words.evaluate('e=>e.scrollHeight<=e.clientHeight+2'))
+                    if width==390:self.assertGreater(words.bounding_box()['height'],80)
+                    expect(long.locator('input[type=checkbox]')).not_to_be_checked()
+                    long.get_by_role('button',name='접기').click()
+                    self.assertLessEqual(words.bounding_box()['height'],56)
+                    expect(page.locator('.learning-task-more:visible')).to_have_count(1)
+                    # Nothing is finished here, so there is nothing to hide.
+                    expect(page.locator('#learningTaskDoneToggle')).to_be_hidden()
                     page.close()
             finally:
                 browser.close()
@@ -6789,7 +6812,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(month).to_be_focused()
                 progress.get_by_role('button',name='오답노트',exact=True).click()
                 expect(stages.locator('.review-stage-count')).to_have_text(['12','8','5','3','24'])
-                for width,height,columns in [(320,740,None),(390,844,2),(844,390,5),(1366,900,5)]:
+                # Five equal boxes with two-digit counts no longer fit one row on a phone held sideways.
+                for width,height,columns in [(320,740,None),(390,844,2),(844,390,3),(1366,900,5)]:
                     page.set_viewport_size(dict(width=width,height=height))
                     info=stages.evaluate_all("""items=>items.map(e=>{
                         const b=e.getBoundingClientRect(),l=e.querySelector('.review-stage-label').getBoundingClientRect(),
@@ -7274,7 +7298,9 @@ class BrowserDiary(unittest.TestCase):
                     geometry_info=metrics.evaluate_all("""items=>items.map(e=>{const b=e.getBoundingClientRect(),l=e.querySelector('.review-stage-label').getBoundingClientRect(),k=e.querySelector('.review-stage-description').getBoundingClientRect(),n=e.lastElementChild.getBoundingClientRect();return {w:b.width,h:b.height,gap:n.left-l.right,right:b.right,nright:n.right,left:b.left,aligned:Math.abs(l.left-k.left)<=1,wrap:l.left<b.left||n.right>b.right||l.right>n.left}})""")
                     self.assertTrue(all(not x['wrap'] and x['aligned'] and x['gap']>=7.5 and x['h']>=44 and x['right']<=width+1 and x['left']>=-1 for x in geometry_info),geometry_info)
                     self.assertLess(max(x['w'] for x in geometry_info)-min(x['w'] for x in geometry_info),1)
-                self.assertEqual(metrics.nth(4).evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(223, 234, 248)')
+                # The box is white; the number and the count carry the stage's color.
+                self.assertEqual(metrics.nth(4).evaluate("e=>[e,e.querySelector('.review-stage-number'),e.querySelector('.review-stage-count')].map(x=>getComputedStyle(x).backgroundColor)"),
+                                 ['rgb(255, 255, 255)']+['rgb(223, 234, 248)']*2)
                 for period in ('today','this_week','all','month'):
                     page.locator('#myProgressMenu>summary').click()
                     page.locator(f'[data-progress-period={period}]').click()
@@ -7303,8 +7329,8 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(len(writes),1)
                 page.remove_listener('request',observe_mistakes)
                 page.locator('#learningToolsClose').click()
-                expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(3)
-                expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(2)
+                expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(2)
+                expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(3)
                 geometry('#learningTasks')
                 page.locator('#learningTasks').scroll_into_view_if_needed()
                 if screenshots:page.locator('#learningTasks').screenshot(path=str(Path(screenshots)/'todo-desktop.png'),animations='disabled')
@@ -8545,6 +8571,17 @@ class BrowserDiary(unittest.TestCase):
                 for part in range(5):self.assertLessEqual(max(x[part] for x in rows)-min(x[part] for x in rows),1,message)
                 self.assertTrue(all(abs(x[5])<=1 for x in rows),message)
                 if preview:page.screenshot(path=f'{preview}/ten-{width}.png',full_page=True)
+            # One arrow folds the list, not two side by side.
+            arrows=page.locator('#learningTaskDisclosure>summary').evaluate('''e=>[e,...e.querySelectorAll('*')].flatMap(x=>['::before','::after'].map(p=>getComputedStyle(x,p)))
+                .filter(c=>c.content!=='none'&&c.display!=='none'&&c.transform!=='none').length+e.querySelectorAll('.learning-task-chevron').length''')
+            self.assertLessEqual(arrows,1)
+            # Card titles have plain icons without color or highlight, and icons and words stay in line.
+            titles=page.locator('#studentProgress .card-title-icon')
+            expect(titles).to_have_text(['다음 수업','오늘의 10분','My Progress','To-do List','Review Path'])
+            looks=titles.evaluate_all('''es=>es.map(e=>{const r=document.createRange();r.selectNodeContents(e);
+                return [e.getBoundingClientRect().left,r.getBoundingClientRect().left,getComputedStyle(e).backgroundColor,getComputedStyle(e,'::after').backgroundColor]})''')
+            for part in (0,1):self.assertLessEqual(max(x[part] for x in looks)-min(x[part] for x in looks),1,looks)
+            self.assertEqual({(x[2],x[3]) for x in looks},{('rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)')})
             # The watering message leads here.
             page.set_viewport_size(dict(width=390,height=844))
             page.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()

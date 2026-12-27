@@ -1136,8 +1136,6 @@ svg.garden-waiting{opacity:0}
 #learningTasks summary::-webkit-details-marker{display:none}
 #learningTasks .learning-task-heading{padding:2px 0;margin:0;font-size:18px;line-height:1.35;font-weight:600;cursor:pointer}
 #learningTasks #learningTaskCount{margin-inline-start:auto;font-size:16px;white-space:normal;text-align:end;line-height:1.3;font-variant-numeric:tabular-nums;font-weight:400}
-.learning-task-chevron{width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:0 5px 3px}
-#learningTaskDisclosure[open]>.learning-task-heading .learning-task-chevron,:is(.learning-task-overflow,.learning-task-completed)[open]>.learning-task-overflow-heading .learning-task-chevron{transform:rotate(225deg);margin-bottom:0}
 #learningTasks :is(.learning-task-overflow,.learning-task-completed){margin:4px 0 0;padding:0;border:0;background:transparent}
 #learningTasks .learning-task-overflow-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:16px;line-height:1.4;font-weight:600;color:var(--studio-ui-accent);padding:4px 0;cursor:pointer}
 #learningTasks .learning-task-completed>.learning-task-overflow-heading{color:var(--studio-ui-muted)}
@@ -1151,12 +1149,16 @@ svg.garden-waiting{opacity:0}
 #learningTasks :is(.learning-task-icon,.learning-task-flag):hover{border-color:var(--studio-ui-control-border)}
 .learning-task-priorities{flex:none;gap:3px}
 
-#learningTasks [data-task-priority=urgent]{--task-priority-ink:#a12635;--task-priority-surface:#fce8e8}
-#learningTasks [data-task-priority=important]{--task-priority-ink:#805000;--task-priority-surface:#fff1ce}
+#learningTasks [data-task-priority=urgent]{--task-priority-ink:#a12635;--task-line:#d98a90}
+#learningTasks [data-task-priority=important]{--task-priority-ink:#805000;--task-line:#dcb552}
 #learningTasks .learning-task-flag{position:relative}
 #learningTasks .learning-task-flag>[data-action-icon]{pointer-events:none}
 #learningTasks .learning-task-deadline-control{flex:none;margin:0;padding:0;border:0;background:transparent}
-#learningTasks .learning-task-deadline-control.has-date>summary{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
+/* Buttons carry color only on their border: urgent red, important yellow, the date green and add lavender. */
+#learningTaskForm .learning-task-flag{border-color:var(--task-line)}
+#learningTaskForm .learning-task-deadline-control>summary{border-color:#8fbb8b}
+#learningTasks .learning-task-deadline-control.has-date>summary{background:transparent;color:#3f7a45}
+#learningTaskForm>button[type=submit]{background:#fff!important;border:1.5px solid #b79ede!important;color:var(--studio-ui-ink)!important}
 #learningTasks .learning-task-deadline-control[open]>summary{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
 #learningTasks .learning-task-deadline-picker:not(.studio-dropdown-panel){position:absolute;z-index:6;inset-inline-end:0;top:calc(100% + 4px)}
 #learningTasks .learning-task-deadline-picker{display:grid;gap:0;width:236px;max-width:100%;min-width:0;padding:var(--studio-menu-inset) var(--studio-menu-item-x);box-sizing:border-box;border-width:1px;border-style:solid;border-radius:7px}
@@ -1177,7 +1179,7 @@ svg.garden-waiting{opacity:0}
 #learningTaskForm .learning-task-flag input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;accent-color:var(--task-priority-ink,var(--studio-ui-accent))}
 #learningTasks .learning-task-flag:focus-within{outline:2px solid var(--studio-ui-accent);outline-offset:2px}
 #learningTasks .learning-task-flag:has(input:checked),#learningTasks .learning-task-priority-option[aria-pressed=true]:not(:disabled){
- background:var(--task-priority-surface);border-color:var(--task-priority-ink);color:var(--task-priority-ink);
+ background:transparent!important;color:var(--task-priority-ink);
 }
 .learning-task-row{flex-wrap:wrap;padding:1px 5px;border-bottom:1px solid var(--studio-surface-border);min-height:32px;border-radius:4px;box-sizing:border-box}
 .learning-task-row+.learning-task-row{margin-top:1px}
@@ -1193,6 +1195,14 @@ svg.garden-waiting{opacity:0}
 .learning-task-label:has(.learning-task-deadline){grid-template-columns:18px minmax(0,1fr) auto}
 .learning-task-label .learning-task-deadline{white-space:nowrap}
 @media(max-width:420px){.learning-task-label:has(.learning-task-deadline){grid-template-columns:18px minmax(0,1fr)}.learning-task-label:has(.learning-task-deadline) input{grid-row:span 2}.learning-task-label .learning-task-deadline{grid-column:2;white-space:normal}}
+.learning-task-label>span.task-clamped{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#learningTasks .learning-task-more::before,#learningTasks .learning-task-label:has(>.learning-task-edit)>.learning-task-more{display:none!important}
+#learningTasks .learning-task-label>.learning-task-more:not([hidden]){grid-column:2;justify-self:start;width:auto;min-height:32px;margin:0;padding:0;font-size:16px}
+#learningTasks .learning-task-heading>:first-child{white-space:nowrap}
+#learningTasks #learningTaskDoneToggle{flex:none;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;margin:0}
+#learningTasks #learningTaskDoneToggle[hidden]{display:none!important}
+@media(max-width:420px){.learning-task-count-word{display:none}}
+#learningTasks:has(#learningTaskDisclosure:not([open])) #learningTaskDoneToggle{visibility:hidden}
 .learning-task-label input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--studio-ui-accent)}
 .learning-task-label span{min-width:0;color:var(--studio-ui-ink);font-weight:400;font-size:18px;line-height:1.5}
 /* Fields that replace their button. See openInlineFields. */
@@ -1203,9 +1213,19 @@ svg.garden-waiting{opacity:0}
 /* A white field with the same type, width and position as the words, so opening it moves nothing. */
 #learningTasks .learning-task-label>textarea.learning-task-edit{display:block;width:100%;min-width:0;min-height:0!important;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:2px;background:#fff!important;color:var(--studio-ui-ink);font:inherit;font-synthesis:weight style!important;font-size:18px;line-height:1.5;resize:none;overflow:hidden;overflow-wrap:anywhere;box-shadow:0 0 0 3px #fff;outline:2px solid var(--studio-ui-accent)!important;outline-offset:2px!important}
 #learningTasks .learning-task-actions{display:flex;align-items:center;justify-content:flex-end;flex:0 0 auto;flex-wrap:wrap;gap:2px;max-width:100%;margin-inline-start:auto}
-#learningTasks .learning-task-actions .learning-task-icon.has-date{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
 .learning-task-row.done .learning-task-label span{text-decoration:line-through;color:var(--studio-ui-muted)}
-#learningTasks .learning-task-row.done [data-task-priority]{--task-priority-ink:var(--studio-ui-muted);--task-priority-surface:#f1f3f5}
+/* In the list a chosen button has no box or border around it. */
+#learningTasks .learning-task-actions .learning-task-icon.has-date{color:#3f7a45}
+#learningTasks .learning-task-actions .learning-task-priority-option[aria-pressed=true]:not(:disabled){border-color:transparent}
+/* A choice for a new task, and the eye while finished tasks are hidden, show a stronger lavender border on the faintest lavender. */
+#learningTaskForm .learning-task-flag:has(input:checked),#learningTaskForm .learning-task-deadline-control.has-date>summary,#learningTasks #learningTaskDoneToggle[aria-pressed=true]{background:#faf7fe!important;border-color:#9a7cc9!important;box-shadow:inset 0 0 0 1px #9a7cc9}
+/* A chosen icon is filled inside its own shape, in the list and in the add row. Nothing is painted around it. */
+#learningTasks [data-task-priority=urgent]{--task-filled:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23bd5560%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20fill%3D%22%23fbd9da%22%20d%3D%22M12%203%202%2021h20L12%203z%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M12%2010v4m0%203h.01%22%2F%3E%3C%2Fsvg%3E")}
+#learningTasks [data-task-priority=important]{--task-filled:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23a87b1e%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20fill%3D%22%23ffefb8%22%20d%3D%22m12%203%202.8%205.7%206.2.9-4.5%204.4%201.1%206.2-5.6-3-5.6%203%201.1-6.2L3%209.6l6.2-.9z%22%2F%3E%3C%2Fsvg%3E")}
+#learningTasks :is(.learning-task-icon.has-date,.learning-task-deadline-control.has-date>summary){--task-filled:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%235e9763%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20fill%3D%22%23d9efd5%22%20d%3D%22M3%205h18v16H3z%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M7%202v6m10-6v6M3%2010h18%22%2F%3E%3C%2Fsvg%3E")}
+#learningTasks :is(.learning-task-priority-option[aria-pressed=true],.learning-task-flag:has(input:checked),.learning-task-icon.has-date,.learning-task-deadline-control.has-date>summary)>[data-action-icon]::before{
+ width:20px;height:20px;mask:none!important;-webkit-mask:none!important;background:var(--task-filled) center/contain no-repeat!important
+}
 #learningTaskStatus{margin:4px 0 0}
 #learningTaskStatus:empty,#learningOverviewStatus:empty{display:none}
 @media screen and (max-width:900px), screen and (pointer:coarse){
@@ -1657,6 +1677,11 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  [data-action-icon="book"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%206C9%203%205%203%202%204v15c4-1%207-1%2010%202%203-3%206-3%2010-2V4c-3-1-7-1-10%202v15%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="journal-shared"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%204.5C9%202%204.5%202%201%203v16.5c4-1%208-1%2011%202%203-3%207-3%2011-2V3c-3.5-1-8-1-11%201.5%22%2F%3E%3Cpath%20d%3D%22M12%2017.2l-4.7-4.8a2.9%202.9%200%200%201%204.7-3.5%202.9%202.9%200%200%201%204.7%203.5z%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="expression"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%204H3v13h4v4l5-4h9v-5M18%202c.4%202.6%201.4%203.6%204%204-2.6.4-3.6%201.4-4%204-.4-2.6-1.4-3.6-4-4%202.6-.4%203.6-1.4%204-4M7%209h4M7%2013h7%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="clock"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%203a9%209%200%201%200%200%2018%209%209%200%200%200%200-18zM12%207v5l3.5%202%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="progress"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%203v18h18M6%2015l5-5%204%204%206-8M16%206h5v5%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="path"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%2016.500a2.500%202.500%200%201%200%200%205%202.500%202.500%200%200%200%200-5zM18%202.500a2.500%202.500%200%201%200%200%205%202.500%202.500%200%200%200%200-5zM8.500%2019H16a3.500%203.500%200%200%200%200-7H8a3.500%203.500%200%200%201%200-7h7.500%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="eye"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%2012s3.500-6.500%2010-6.500S22%2012%2022%2012s-3.500%206.500-10%206.500S2%2012%202%2012zM12%209a3%203%200%201%200%200%206%203%203%200%200%200%200-6z%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="eye-off"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%2012s3.500-6.500%2010-6.500S22%2012%2022%2012s-3.500%206.500-10%206.500S2%2012%202%2012zM12%209a3%203%200%201%200%200%206%203%203%200%200%200%200-6zM4%204l16%2016%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="book-resume"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%206C9%204%205%204%202%205v14c4-1%207-1%2010%202%203-3%206-3%2010-2V5c-1-.3-2-.5-3-.6M12%206v15M12%206c1-.7%202-1.100%203-1.400M15%203h4v9l-2-1.700L15%2012z%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="ticket"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%206h18v4a2%202%200%200%200%200%204v4H3v-4a2%202%200%200%200%200-4V6zm12%201v2m0%202v2m0%202v2%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="cart"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h2l3%2012h11l2-8H6m3%2012h.01m9%200h.01%22%2F%3E%3C%2Fsvg%3E")}
@@ -2417,6 +2442,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   padding:8px 10px!important;min-height:0;border-radius:10px
  }
  #studentProgress .progress-next .journey-next-head{display:contents!important}
+ /* Card titles: a plain icon and words in one shared place, so they line up down the cards. No color. */
+ #studentProgress .card-title-icon{display:inline-flex;align-items:center;justify-self:start;font-family:inherit}
+ #studentProgress .card-title-icon::before{flex:none;width:18px;height:18px;margin:0 8px 0 0}
+ #studentProgress .learning-daily #todayLearning>summary{display:flex;align-items:center;gap:6px;min-height:28px}
  #studentProgress .progress-next .journey-next-head>b{grid-column:1;grid-row:1;align-self:start;min-height:24px;font-size:16px;font-weight:600;white-space:nowrap;line-height:1.35}
  #studentProgress .progress-next .journey-calendar-icon{grid-row:1;grid-column:2;margin:0;width:44px!important;min-width:var(--studio-ui-control)!important;height:44px!important;min-height:var(--studio-ui-control)!important;padding:0!important}
  #studentProgress .progress-next #progressNext{grid-column:1/-1;grid-row:2;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
@@ -5486,23 +5515,30 @@ details.studio-feature-description[hidden]{display:none!important}
  .review-stage-wrap{container-type:inline-size;width:100%;min-width:0;margin:0}
  .review-stage-grid{display:grid;grid-template-columns:repeat(2,minmax(max-content,1fr));grid-template-areas:"s0 s1" "s3 s2" "s4 .";gap:14px;width:100%;margin:0;align-items:stretch}
  .review-stage-grid>button.review-stage-button{
-  --stage-bg:#f3e2df;--stage-ink:#74413e;--stage-arrow:#84917f;
-  display:grid!important;grid-template-columns:max-content minmax(max-content,1fr) auto;grid-template-areas:"number label count" ". description count";align-items:center!important;gap:2px 4px!important;position:relative;box-sizing:border-box;
+  --stage-bg:#f3e2df;--stage-ink:#74413e;--stage-line:#d3938b;--stage-arrow:#84917f;
+  display:grid!important;grid-template-columns:max-content minmax(max-content,1fr) auto;grid-template-areas:"number label count" ". description count";align-items:center!important;gap:4px 0!important;position:relative;box-sizing:border-box;
   width:100%!important;min-width:max-content!important;max-width:none!important;height:auto!important;min-height:50px!important;
-  padding:4px 6px!important;margin:0!important;border:1px solid transparent!important;border-radius:5px!important;box-shadow:none!important;
-  background:var(--stage-bg)!important;color:var(--stage-ink)!important;font-family:var(--studio-display-font,Georgia,serif)!important;font-size:max(14px,.875rem)!important;font-weight:400!important;
+  padding:6px 8px!important;margin:0!important;border:1px solid var(--studio-surface-border)!important;border-radius:8px!important;box-shadow:none!important;
+  background:#fff!important;color:var(--studio-ui-ink)!important;font-family:var(--studio-display-font,Georgia,serif)!important;font-size:max(14px,.875rem)!important;font-weight:400!important;
   white-space:nowrap!important;overflow:visible!important;line-height:1.2!important;
  }
  .review-stage-grid>button.review-stage-button>span{font:inherit!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
- .review-stage-number{grid-area:number;text-align:start;align-self:start}
- .review-stage-label{grid-area:label;text-align:start;justify-self:stretch}
- .review-stage-grid>button.review-stage-button>.review-stage-description{grid-area:description;text-align:start;justify-self:stretch;font-family:'Gowun Dodum',sans-serif!important;font-size:max(13px,.8125rem)!important;font-weight:400!important;line-height:1.35!important}
- .review-stage-count{grid-area:count;font-variant-numeric:tabular-nums;text-align:right;margin-inline-start:4px}
+ .review-stage-number{grid-area:number;align-self:center;margin-inline-end:6px;padding:1px .3em;border-radius:5px;background:var(--stage-bg);color:var(--stage-ink)}
+ /* The box stays white. Both numbers wear the stage's color like a highlighter; the English and Korean names have a line under them. */
+ .review-stage-label{grid-area:label;text-align:start;justify-self:start;align-self:center;padding-bottom:1px;border-bottom:2px solid var(--stage-line);color:var(--studio-ui-ink)}
+ .review-stage-grid>button.review-stage-button>.review-stage-description{grid-area:description;text-align:start;justify-self:start;padding-bottom:1px;border-bottom:2px solid var(--stage-line);font-family:'Gowun Dodum',sans-serif!important;font-size:max(13px,.8125rem)!important;font-weight:400!important;line-height:1.35!important}
+ .review-stage-grid>button.review-stage-button>.review-stage-count{grid-area:count;box-sizing:border-box;min-width:2em;padding:3px .3em;border-radius:7px;background:var(--stage-bg);color:var(--stage-ink);font-size:1.25rem!important;line-height:1.2!important;font-variant-numeric:tabular-nums;text-align:center;margin-inline-start:8px}
+ /* Two columns on a phone: a little less air, so every box keeps the same width with two-digit counts. */
+ @container (max-width:36.99rem){
+  .review-stage-grid>button.review-stage-button{padding-inline:5px!important}
+  .review-stage-number{margin-inline-end:4px;padding-inline:.15em}
+  .review-stage-grid>button.review-stage-button>.review-stage-count{font-size:1.0625rem!important;min-width:1.5em;padding-inline:.1em}
+ }
  .review-stage-button[data-review-stage="0"]{grid-area:s0;--stage-direction:right}
- .review-stage-grid>button[data-review-stage="1"]{grid-area:s1;--stage-bg:#f5ebd6;--stage-ink:#745a20}
- .review-stage-grid>button[data-review-stage="2"]{grid-area:s2;--stage-bg:#ece5f4;--stage-ink:#654c86}
- .review-stage-grid>button[data-review-stage="3"]{grid-area:s3;--stage-bg:#e2ebdc;--stage-ink:#476645}
- .review-stage-grid>button[data-review-stage="4"]{grid-area:s4;--stage-bg:#dfeaf8;--stage-ink:#345d91}
+ .review-stage-grid>button[data-review-stage="1"]{grid-area:s1;--stage-bg:#f5ebd6;--stage-ink:#745a20;--stage-line:#d2ae5c}
+ .review-stage-grid>button[data-review-stage="2"]{grid-area:s2;--stage-bg:#ece5f4;--stage-ink:#654c86;--stage-line:#aa8dcb}
+ .review-stage-grid>button[data-review-stage="3"]{grid-area:s3;--stage-bg:#e2ebdc;--stage-ink:#476645;--stage-line:#8bb07e}
+ .review-stage-grid>button[data-review-stage="4"]{grid-area:s4;--stage-bg:#dfeaf8;--stage-ink:#345d91;--stage-line:#7fa5d6}
  .review-stage-grid>button.review-stage-button[aria-pressed=true]{border-color:var(--stage-ink)!important;outline:1px solid var(--stage-ink);outline-offset:-2px}
  .review-stage-grid>button.review-stage-button:focus-visible{outline:2px solid var(--stage-ink);outline-offset:1px}
  .review-stage-grid>button.review-stage-button[data-action-icon]::before{display:none}
@@ -5510,14 +5546,15 @@ details.studio-feature-description[hidden]{display:none!important}
  .review-stage-button[data-review-stage="0"]::after{content:"→";left:100%;top:50%;transform:translateY(-50%)}
  .review-stage-button[data-review-stage="1"]::after,.review-stage-button[data-review-stage="3"]::after{content:"↓";top:100%;left:50%;transform:translateX(-50%)}
  .review-stage-button[data-review-stage="2"]::after{content:"←";right:100%;top:50%;transform:translateY(-50%)}
- @container (min-width:34rem){
+ @container (min-width:37rem){
   .review-stage-grid{grid-template-columns:repeat(3,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2" ". s4 s3"}
   .review-stage-button[data-review-stage="1"]::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
   .review-stage-button[data-review-stage="2"]::after{content:"↓";top:100%;left:50%;right:auto;transform:translateX(-50%)}
   .review-stage-button[data-review-stage="3"]::after{content:"←";right:100%;left:auto;top:50%;transform:translateY(-50%)}
  }
  /* The dashboard has room for all five steps in one row. */
- @container (min-width:46rem){
+ /* Five equal boxes with two-digit counts need 61rem; narrower cards use two rows. */
+ @container (min-width:61rem){
   #reviewPathOverview .review-stage-grid{grid-template-columns:repeat(5,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2 s3 s4"}
   #reviewPathOverview .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
  }
