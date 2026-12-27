@@ -227,6 +227,36 @@ class LaunchReadiness(unittest.TestCase):
         call(b,'send',one,404,text='Hi');call(a,'chat',two,403)
         self.assertEqual(call(a,'count')['count'],0)
 
+    def test_greenhouse_replies_hang_under_one_comment_and_faces_stay_with_members(self):
+        import base64
+        import io
+        from PIL import Image
+        a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
+        def call(client,action,code='',status=200,**extra):
+            response=self.post(client,'/api/friends',dict(action=action,code=code,**extra));self.assertEqual(response.status_code,status,response.json);return response.json
+        one=call(a,'list')['code'];two=call(b,'list')['code'];call(a,'scope',audience='public');call(b,'scope',audience='public')
+        raw=io.BytesIO();Image.new('RGB',(256,256),'teal').save(raw,'JPEG')
+        with self.studio.db() as c:
+            for table in ('member_follows','friend_pairs','garden_comments'):c.execute('DELETE FROM '+table)
+            before=c.execute("SELECT avatar FROM students WHERE id='student_a'").fetchone()[0]
+            c.execute("UPDATE students SET avatar=? WHERE id='student_a'",('data:image/jpeg;base64,'+base64.b64encode(raw.getvalue()).decode(),))
+        try:
+            root=call(a,'comment',one,text='First')['comments'][0];self.assertIsNone(root['parent'])
+            rows=call(b,'comment',one,text='An answer',parent=root['id'])['comments'];answer=rows[-1]
+            self.assertEqual(answer['parent'],root['id'])
+            # Replies stay one level deep, and only under a comment of the same Greenhouse.
+            call(a,'comment',one,404,text='Too deep',parent=answer['id']);call(a,'comment',two,404,text='Elsewhere',parent=root['id'])
+            for bad in ('x',5,[]):call(a,'comment',one,404,text='Bad',parent=bad)
+            self.assertIsNone(answer['photo']);face=rows[0]['photo']
+            seen=b.get(face);self.assertEqual((seen.status_code,seen.mimetype),(200,'image/jpeg'));self.assertIn('no-store',seen.headers['Cache-Control'])
+            self.assertEqual(guest.get(face).status_code,404)
+            call(a,'scope',audience='private');self.assertEqual(b.get(face).status_code,404);call(a,'scope',audience='public')
+            # Removing the first comment keeps what others wrote under it.
+            left=call(a,'uncomment',one,id=root['id'])['comments']
+            self.assertEqual([(r['text'],r['parent']) for r in left],[('An answer',None)])
+        finally:
+            with self.studio.db() as c:c.execute("UPDATE students SET avatar=? WHERE id='student_a'",(before,));c.execute('DELETE FROM garden_comments')
+
     def test_owner_sees_who_watered_and_tags_reach_members(self):
         a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
         def call(client,action,code='',status=200,**extra):

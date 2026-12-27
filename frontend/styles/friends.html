@@ -180,8 +180,7 @@
  .friend-sheet time{display:block;font-size:13px;color:#536057}
  .friend-sheet [role=status]:empty{display:none}
  .friend-sheet [role=status]{color:#754328;margin-top:8px}
- /* The registered name beside a nickname. Only the teacher's own pages receive it. */
- .diary-comment-copy>.diary-real-name{margin-inline-start:6px}
+
  .diary-feed-byline[role=button]{cursor:pointer}
  .diary-feed-byline[role=button]:is(:hover,:focus-visible) strong{text-decoration:underline}
  @media(max-height:450px){dialog.friend-sheet{padding:10px}.friend-sheet .thread{max-height:35dvh}}
@@ -269,23 +268,6 @@
  .garden-feed{align-items:start}
  .garden-post-water+.garden-post-count{margin:0 4px 0 -6px}
  .garden-post-comment>span:empty:not([data-action-icon]){display:none}
- .garden-comments{padding:4px 12px 12px;text-align:start}
- .garden-comments[hidden]{display:none}
- .garden-comments [role=status]{margin:6px 0 0;color:#754328}
- .garden-comments [role=status]:empty{display:none}
- .garden-comment-list{max-height:min(320px,45dvh);overflow:auto}
- .garden-comment{padding:6px 0;border-top:1px solid #e6ece4}
- .garden-comment:first-child{border-top:0}
- .garden-comment-head{display:flex;align-items:center;gap:8px;min-height:28px}
- .garden-comment-head strong{font-size:15px;overflow-wrap:anywhere}
- .garden-comment-head time{font-size:13px;color:#536057}
- .garden-comment p{margin:0;font-size:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
- .neighbor-surface button.garden-comment-delete{flex:none;display:inline-grid;place-items:center;width:44px;min-height:44px;margin:-8px -8px -8px auto;padding:0;border-color:transparent;background:none;color:#6b5a52}
- .neighbor-surface .garden-comment-delete>span[data-action-icon]::before{width:18px;height:18px;margin:0}
- .garden-comment-composer{display:flex;align-items:flex-end;gap:var(--studio-control-gap);margin-top:8px}
- .garden-comment-composer textarea{flex:1;min-width:0;box-sizing:border-box;height:44px;min-height:44px;max-height:140px;margin:0;padding:9px 16px;border:1px solid #ccdad0;border-radius:22px;background:#fff;color:#234939;font:inherit;font-size:16px;line-height:1.5;resize:none;field-sizing:content}
- .neighbor-surface .garden-comment-composer>button.primary.primary{flex:none;border-radius:22px;padding-inline:16px}
- #studentProgress .garden-comments .garden-comment-composer>textarea{padding:9px 16px;border-radius:22px;resize:none}
  .neighbor-surface .garden-post-send{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--studio-ui-control);padding:0;border-color:transparent;background:none;color:#40574a}
  .neighbor-surface .garden-post-send>span[data-action-icon]::before{width:24px;height:24px;margin:0}
  .garden-scene{touch-action:manipulation}
@@ -325,7 +307,7 @@
  .talk-last{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;color:#51655b}
  .talk-row.unread :is(strong,.talk-last){font-weight:700;color:#1f3a30}
  .neighbor-surface button.garden-comment-report{flex:none;width:auto;min-width:44px;min-height:44px;margin:-8px 0 -8px auto;padding:0 4px;border:0;background:none;color:#6b5a52;font-size:14px}
- .neighbor-surface :is(.garden-comment-delete,.shared-note-head>button)+button.garden-comment-report{margin-left:0}
+ .neighbor-surface :is(.shared-note-head>button)+button.garden-comment-report{margin-left:0}
  .friend-sheet.neighbor-surface section>button.garden-comment-report{display:block;margin:0 0 0 auto}
  .garden-report{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0;padding:8px;border:1px solid #e2deea;border-radius:12px;background:#fff}
  .neighbor-surface .garden-report select{flex:1 1 140px;margin:0}

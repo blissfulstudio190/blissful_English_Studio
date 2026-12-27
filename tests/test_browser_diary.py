@@ -4708,8 +4708,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#sevenBeatitudesStatus')).not_to_be_empty()
                     expect(page.get_by_role('button',name='다시 시도')).to_have_count(0)
                     # Members read the same board. An entry opened by itself hides the filters.
-                    page.evaluate("()=>{window.paintAvatar=()=>{};window.englishDisplayName=()=>'Alice';qaWho='student:alice';return studioSevenBeatitudes.load()}")
-                    expect(date).to_be_visible()
+                    page.evaluate("()=>{window.paintAvatar=()=>{};window.englishDisplayName=window.studentAvatarName=()=>'Alice';window.student={};window.boardDate=String;qaWho='student:alice';return studioSevenBeatitudes.load()}")
+                    # A member opens the date from the menu bar.
+                    expect(date).to_be_hidden();page.get_by_role('button',name='날짜 검색',exact=True).click();expect(date).to_be_visible()
                     page.evaluate("studioSevenBeatitudes.openPost('mine')")
                     expect(page.get_by_role('button',name='전체 일기')).to_be_visible()
                     expect(date).to_be_hidden()
@@ -4735,7 +4736,7 @@ class BrowserDiary(unittest.TestCase):
                             }
                             if(url.includes('/comments')){
                                 const data=options?.body?JSON.parse(options.body):null;
-                                const comments=data?.action==='add'?[{display_name:'Alice',text:data.text}]:[];
+                                const comments=data?.action==='add'?[{id:'c1',display_name:'Alice',text:data.text,created:'2026-12-15T09:00:00+09:00'}]:[];
                                 return {ok:true,json:async()=>({comments})};
                             }
                             return {ok:true,json:async()=>({items:window.communityRows,has_more:false})};
@@ -4772,20 +4773,18 @@ class BrowserDiary(unittest.TestCase):
                     expect(liked).to_have_attribute('aria-pressed','true')
                     liked.click()
                     expect(like).to_have_attribute('aria-pressed','false')
-                    comments=mine.locator('.diary-comments')
-                    field=comments.get_by_role('textbox',name='댓글 작성')
-                    send=comments.get_by_role('button',name='댓글 등록')
+                    comments=page.get_by_role('dialog',name='댓글')
+                    field=comments.get_by_role('textbox',name='댓글 남기기')
+                    send=comments.get_by_role('button',name='등록',exact=True)
                     expect(comments).to_be_hidden()
-                    mine.get_by_role('button',name='댓글 · 0',exact=True).click()
+                    mine.get_by_role('button',name='댓글',exact=True).click()
                     expect(field).to_be_visible()
-                    self.assertIsNone(field.get_attribute('placeholder'))
-                    expect(comments.locator(':scope > p:not([role=status])')).to_have_count(0)
-                    self.assertAlmostEqual(field.bounding_box()['y'],send.bounding_box()['y'],delta=1)
                     field.fill('A lovely morning!')
                     send.click()
-                    expect(comments.locator('.diary-comment-copy p')).to_have_text('A lovely morning!')
+                    expect(comments.locator('.cmt-text')).to_have_text('A lovely morning!')
                     expect(field).to_have_value('')
-                    expect(mine.get_by_role('button',name='댓글 · 1',exact=True)).to_have_attribute('aria-expanded','true')
+                    comments.get_by_role('button',name='댓글 닫기').click()
+                    expect(mine.get_by_role('button',name='댓글 1개',exact=True)).to_have_attribute('aria-expanded','false')
                     expect(menu).to_have_attribute('aria-expanded','false')
                     # Another member's entry offers a report, never editing or deletion.
                     expect(other.locator('.diary-feed-edit,.diary-feed-delete')).to_have_count(0)
@@ -5046,7 +5045,7 @@ class BrowserDiary(unittest.TestCase):
                         toggle.click()
                         # The gallery turns pages instead; the list folds again. The studio chooses between them.
                         page.evaluate("()=>{qaWho='teacher';studioSevenBeatitudes.openBoard()}")
-                        modes=page.locator('#sevenBeatitudesFilters .journal-modes')
+                        modes=page.locator('#sevenBeatitudes .journal-feed-tools .journal-modes')
                         modes.get_by_role('button',name='갤러리',exact=True).click()
                         expect(toggle).to_be_hidden()
                         expect(cards.locator('.journal-pager')).to_be_visible()
@@ -5111,16 +5110,18 @@ class BrowserDiary(unittest.TestCase):
                     # Showing the volume slider must not move the song out from under the pointer.
                     if row.get_attribute('aria-pressed')=='true':
                         row.click()
-                    slider=toolbar.get_by_role('slider',name='게시판 음악 음량')
+                    # The speaker and the volume stand beside the feed's name. Phones have their own volume keys.
+                    tools=page.locator('#sevenBeatitudes .journal-feed-tools')
+                    slider=tools.get_by_role('slider',name='게시판 음악 음량')
                     expect(slider).to_be_hidden()
                     row.scroll_into_view_if_needed()
                     y=row.bounding_box()['y']
-                    height=toolbar.bounding_box()['height']
+                    height=tools.bounding_box()['height']
                     row.click()
                     expect(row).to_have_attribute('aria-pressed','true')
-                    expect(slider).to_be_visible()
-                    self.assertGreaterEqual(slider.bounding_box()['width'],60,width)
-                    self.assertAlmostEqual(toolbar.bounding_box()['height'],height,delta=1,msg=width)
+                    if width<1040:expect(slider).to_be_hidden()
+                    else:self.assertGreaterEqual(slider.bounding_box()['width'],60,width)
+                    self.assertAlmostEqual(tools.bounding_box()['height'],height,delta=1,msg=width)
                     self.assertAlmostEqual(row.bounding_box()['y'],y,delta=1,msg=width)
                     row.click()
                     expect(slider).to_be_hidden()
@@ -5718,7 +5719,7 @@ class BrowserDiary(unittest.TestCase):
                     const prefs=journalPreferences(),old='open:12345678-1234-4321-8765-123456789abc';
                     prefs.set('favorites',[old]);prefs.set('recent',[old,'rain']);
                 }""")
-                page.get_by_role('button',name='새 일기',exact=True).click()
+                page.get_by_role('button',name='새 일기',exact=True).first.click()
                 expect(editor).to_have_text('')
                 expect(topic).to_have_js_property('open',False)
                 page.get_by_role('textbox',name='Title (Topic)').fill('Evening journal')
@@ -6078,7 +6079,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("aiAvailable=false;studentJournal.close();view('studentJournalPage')")
                 expect(editor).to_be_visible()
                 expect(page.locator('.diary-ai-correction').first).to_be_disabled()
-                page.get_by_role('button',name='새 일기',exact=True).click()
+                page.get_by_role('button',name='새 일기',exact=True).first.click()
                 editor.fill('A fresh private entry.')
                 expect(correct).to_be_disabled()
                 page.evaluate('aiAvailable=true')
@@ -9312,22 +9313,32 @@ class BrowserDiary(unittest.TestCase):
             expect(card.locator('.garden-received')).to_have_text('126')
             self.assertNotIn("fill='none'",paint().replace('%27',"'"));fits('watered')
             page.evaluate("()=>{const c=document.querySelector('#learningGarden');c.dataset.sky='night'}");fits('night');self.assertEqual(card.evaluate('e=>getComputedStyle(e).borderBottomColor'),'rgb(255, 255, 255)')
-            # Comments open under the picture, never in a popup, and stay open once one is written.
-            talk.click();panel=page.locator('.garden-comments');expect(panel).to_be_visible();expect(panel).to_contain_text('아직 댓글이 없어요.')
-            expect(page.locator('dialog[open]')).to_have_count(0)
-            self.assertGreaterEqual(panel.bounding_box()['y'],card.bounding_box()['y']+card.bounding_box()['height'])
-            expect(panel.get_by_label('댓글 남기기')).to_be_in_viewport()
-            # The bubble and the box to write in are round, not square.
-            expect(talk.locator('[data-action-icon=comment]')).to_be_visible()
-            for part in (panel.get_by_label('댓글 남기기'),panel.get_by_role('button',name='등록')):
-                self.assertTrue(part.evaluate('e=>parseFloat(getComputedStyle(e).borderTopLeftRadius)*2>=e.offsetHeight-1'),part.evaluate('e=>e.localName+getComputedStyle(e).borderTopLeftRadius+" "+e.offsetHeight'))
-            panel.get_by_label('댓글 남기기').fill('Growing well!');panel.get_by_role('button',name='등록').click()
-            expect(panel.locator('.garden-comment')).to_contain_text('Growing well!')
-            opened=card.get_by_role('button',name='댓글 1개',exact=True);expect(opened).to_have_attribute('aria-expanded','true');page.wait_for_timeout(500);expect(panel).to_be_visible()
-            if preview:
-                page.screenshot(path=preview+'/row-comments.png');panel.scroll_into_view_if_needed();page.screenshot(path=preview+'/row-round.png')
-                page.set_viewport_size(dict(width=1366,height=900));page.wait_for_timeout(300);page.screenshot(path=preview+'/row-comments-wide.png');page.set_viewport_size(dict(width=390,height=844))
-            opened.click();expect(panel).to_be_hidden()
+            # Comments open in the site's own window: from below on a phone, at the right on a computer.
+            talk.click();window=page.get_by_role('dialog',name='댓글');expect(window).to_be_visible();expect(window).to_contain_text('아직 댓글이 없어요.')
+            field=window.get_by_label('댓글 남기기');send=window.get_by_role('button',name='등록',exact=True)
+            expect(send).to_be_hidden();field.fill('Growing well!');send.click()
+            expect(window.locator('.cmt-entry')).to_contain_text('Growing well!');expect(field).to_have_value('')
+            window.get_by_role('button',name='Mina에게 답글').click();expect(field).to_have_value('@Mina ')
+            field.press_sequentially('Thank you!');send.click()
+            # A reply hangs under its comment, open once it is written, and folds again.
+            expect(window.locator('.cmt-reply')).to_contain_text('Thank you!');expect(window).to_contain_text('작성자')
+            window.get_by_role('button',name='답글 숨기기').click();expect(window.locator('.cmt-reply')).to_have_count(0)
+            window.get_by_role('button',name='답글 1개 보기').click();expect(window.locator('.cmt-reply')).to_have_count(1)
+            heart=window.get_by_role('button',name='Mina 댓글 좋아요 0').first;heart.click()
+            expect(window.get_by_role('button',name='Mina 댓글 좋아요 1')).to_have_attribute('aria-pressed','true')
+            for width,height in ((320,740),(390,844),(844,390),(1366,900)):
+                page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(350)
+                box=window.bounding_box()
+                if width<900:self.assertAlmostEqual(box['y']+box['height'],height,delta=1)
+                else:self.assertAlmostEqual(box['x']+box['width'],width-24,delta=9)
+                expect(field).to_be_in_viewport(ratio=1)
+                self.assertTrue(window.evaluate('e=>[e,...e.querySelectorAll(".cmt-list,.cmt-dock")].every(x=>x.scrollWidth<=x.clientWidth+1)'),width)
+                self.assertTrue(window.locator('.cmt-field').evaluate('e=>parseFloat(getComputedStyle(e).borderTopLeftRadius)*2>=e.offsetHeight-3'))
+                if preview:page.screenshot(path=f'{preview}/window-{width}.png')
+            page.set_viewport_size(dict(width=390,height=844));page.wait_for_timeout(300)
+            field.fill('A draft');page.mouse.click(200,40);expect(window).to_be_hidden()
+            opened=card.get_by_role('button',name='댓글 2개',exact=True);expect(opened).to_be_focused();opened.click();expect(field).to_have_value('A draft')
+            page.keyboard.press('Escape');expect(window).to_be_hidden()
             self.assertEqual(plane.locator('span').evaluate('e=>{const m=new DOMMatrix(getComputedStyle(e).transform);return Math.round(Math.atan2(m.b,m.a)*180/Math.PI)}'),-45)
             menu=card.locator('.garden-strip-send .garden-menu-items')
             plane.click();expect(menu.get_by_role('button')).to_have_text(['메시지','공유하기','링크 복사'])
@@ -9491,14 +9502,16 @@ class BrowserDiary(unittest.TestCase):
             expect(box.get_by_role('button',name='물주기 완료')).to_be_disabled()
             expect(box.get_by_role('img',name='받은 물 1',exact=True)).to_have_text('1')
             expect(me.locator('#neighborsBoard [role=tab]')).to_have_count(0)
-            # Comments open inside the card.
+            # Comments open in the site's comments window.
+            talk=me.get_by_role('dialog',name='댓글')
             box.get_by_role('button',name='댓글',exact=True).click()
-            expect(box).to_contain_text('아직 댓글이 없어요.')
-            box.get_by_label('댓글 남기기').fill('What a lovely Greenhouse! 정말 예뻐요.')
-            box.get_by_role('button',name='등록',exact=True).click()
-            expect(box.locator('.garden-comment')).to_contain_text('정말 예뻐요.')
-            expect(box.get_by_role('button',name='댓글 1개')).to_have_attribute('aria-expanded','true')
-            expect(box.get_by_label('댓글 남기기')).to_have_value('')
+            expect(talk).to_contain_text('아직 댓글이 없어요.')
+            talk.get_by_label('댓글 남기기').fill('What a lovely Greenhouse! 정말 예뻐요.')
+            talk.get_by_role('button',name='등록',exact=True).click()
+            expect(talk.locator('.cmt-entry')).to_contain_text('정말 예뻐요.')
+            expect(talk.get_by_label('댓글 남기기')).to_have_value('')
+            talk.get_by_role('button',name='댓글 닫기').click()
+            expect(box.get_by_role('button',name='댓글 1개')).to_have_attribute('aria-expanded','false')
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height))
                 self.assertTrue(box.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
@@ -9523,7 +9536,7 @@ class BrowserDiary(unittest.TestCase):
             expect(posts).to_contain_text('I watered my plants and read a poem.')
             expect(me.get_by_role('button',name='전체 보기',exact=True)).to_be_hidden()
             me.get_by_role('button',name='전체 일기',exact=True).click()
-            expect(me.get_by_label('일기 날짜 검색')).to_be_visible()
+            me.get_by_role('button',name='날짜 검색',exact=True).click();expect(me.get_by_label('일기 날짜 검색')).to_be_visible()
             me.evaluate("view('neighborsPage')")
             expect(box).to_be_visible()
             # A follow request, message and comment arrive in the bell panel and lead to their place.
@@ -9570,17 +9583,19 @@ class BrowserDiary(unittest.TestCase):
             if preview:me.screenshot(path=preview+'/inbox.png')
             # @ offers names, and the picked one becomes a link.
             me.evaluate("view('neighborsPage')")
-            field=box.get_by_label('댓글 남기기')
+            box.get_by_role('button',name='댓글 1개').click()
+            field=talk.get_by_label('댓글 남기기')
             field.press_sequentially('Look, ')
-            box.get_by_role('button',name='회원 태그').click()
+            talk.get_by_role('button',name='회원 태그').click()
             field.press_sequentially('Dal')
-            box.get_by_role('button',name='@Dalbit').click()
+            talk.get_by_role('button',name='@Dalbit').click()
             expect(field).to_have_value('Look, @Dalbit ')
-            box.get_by_role('button',name='등록',exact=True).click()
-            expect(box.locator('.garden-comment .garden-tag')).to_have_text('@Dalbit')
-            if preview:box.scroll_into_view_if_needed();me.screenshot(path=preview+'/tag.png')
+            talk.get_by_role('button',name='등록',exact=True).click()
+            expect(talk.locator('.cmt-entry .garden-tag')).to_have_text('@Dalbit')
+            if preview:me.screenshot(path=preview+'/tag.png')
+            talk.get_by_role('button',name='댓글 닫기').click()
             notice('내 Greenhouse에 새 댓글')
-            expect(me.locator('.friend-sheet .garden-comment')).to_contain_text('growing so well')
+            expect(me.locator('.friend-sheet .cmt-entry')).to_contain_text('growing so well')
             total=me.locator('.friend-sheet').get_by_role('button',name='받은 물 2, 누가 줬는지 보기',exact=True)
             expect(total).to_have_text('2');expect(total.locator('.water-drop-filled')).to_be_visible()
             if preview:me.wait_for_timeout(400);me.screenshot(path=preview+'/visit.png')
@@ -9753,10 +9768,11 @@ class BrowserDiary(unittest.TestCase):
             # Reading comments and removing one is all the teacher can do here.
             minty=teacher.get_by_role('article').filter(has=teacher.get_by_role('button',name='댓글 2개'))
             minty.get_by_role('button',name='댓글 2개').click()
-            expect(minty.get_by_label('댓글 남기기')).to_have_count(0)
+            talk=teacher.get_by_role('dialog',name='댓글');expect(talk.locator('.cmt-entry')).to_have_count(2)
+            expect(talk.get_by_label('댓글 남기기')).to_have_count(0)
             teacher.once('dialog',lambda d:d.accept())
-            minty.get_by_role('button',name='Mina 댓글 삭제').first.click()
-            expect(teacher.locator('.garden-comment')).to_have_count(1)
+            talk.get_by_role('button',name='Mina 댓글 삭제').first.click()
+            expect(talk.locator('.cmt-entry')).to_have_count(1)
             if preview:teacher.wait_for_timeout(500);teacher.screenshot(path=preview+'/teacher.png')
             # The writer picks which line shows, and it is what everyone sees from then on.
             with studio.db() as c:
@@ -10284,7 +10300,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(len(set(board.locator('.diary-feed-post').evaluate_all('n=>n.map(e=>getComputedStyle(e).backgroundColor+getComputedStyle(e).borderColor)'))),1)
                 expect(board.locator('.diary-feed-post').nth(1).locator('.journal-unfold')).to_be_hidden()
                 expect(board.locator('.diary-feed-post').nth(2).locator('.journal-pager')).to_be_visible()
-                board.locator('#sevenBeatitudesFilters [data-mode=list]').click()
+                board.locator('#sevenBeatitudes .journal-feed-tools [data-mode=list]').click()
                 self.assertEqual(board.locator('.diary-feed-post').nth(2).evaluate(lines),12)
                 post.locator('.journal-shared-text').click()
                 self.assertGreater(post.evaluate(lines),12)
@@ -10931,8 +10947,8 @@ class BrowserDiary(unittest.TestCase):
             form.get_by_role('button',name='신고하기').click()
             expect(form).to_have_text('신고가 접수되었어요. 확인 후 처리할게요.')
             post.locator('.diary-feed-reaction').nth(1).click()
-            post.get_by_role('button',name='Mina 댓글 신고').click()
-            comment=post.locator('.diary-comments .diary-report-form')
+            window=page.get_by_role('dialog',name='댓글');window.get_by_role('button',name='Mina 댓글 신고').click()
+            comment=window.locator('.diary-report-form')
             comment.locator('select').evaluate("s=>{s.value='spam';s.dispatchEvent(new Event('change',{bubbles:true}))}")
             comment.get_by_role('button',name='신고하기').click()
             expect(comment).to_have_text('신고가 접수되었어요. 확인 후 처리할게요.')
@@ -11141,7 +11157,7 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size(dict(width=390,height=700))
                 title.fill(topic+' My garden.')
                 write('My garden is green. '*60)
-                page.get_by_role('button',name='새 일기',exact=True).click()
+                page.get_by_role('button',name='새 일기',exact=True).first.click()
                 expect(title).to_have_value('')
                 modes.get_by_role('button',name='자유 주제',exact=True).click()
                 write('A quiet evening.')
@@ -11701,7 +11717,7 @@ class BrowserDiary(unittest.TestCase):
                         document.querySelector('#journeyPanel').classList.add('hidden');
                         document.querySelector('#studentMaterialPreview').innerHTML='<p class="material-reading-text">A lesson with readable text.</p>';
                         document.querySelector('#dailyPosts').innerHTML='<article class="daily-post"><p class="daily-text">A community post.</p><div class="daily-actions"><button>댓글</button></div></article>';
-                        document.querySelector('#sevenBeatitudesFeed').innerHTML='<article class="diary-feed-post"><p class="diary-feed-body">A shared journal.</p><div class="diary-comments"><textarea></textarea></div></article>';
+                        document.querySelector('#sevenBeatitudesFeed').innerHTML='<article class="diary-feed-post"><p class="diary-feed-body">A shared journal.</p></article>';
                     }""")
                     for root,list_class in (('studentMaterialsPage','student-material-list'),('adminMaterialsPage','teacher-list-pane'),('adminAllNotesPage','teacher-list-pane')):
                         selector='#'+root
