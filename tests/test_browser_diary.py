@@ -8827,7 +8827,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(b.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
                 seen,water,menu=(b.locator('#learningGarden '+s).bounding_box() for s in ('.garden-heading select','.garden-water-icon','.garden-settings'))
                 self.assertGreaterEqual(seen['height'],43.5)
-                self.assertLessEqual(seen['y']+seen['height'],water['y']+1);self.assertLess(water['x'],menu['x'])
+                self.assertLessEqual(seen['y']+seen['height'],water['y']+1);self.assertLess(abs(seen['y']+seen['height']/2-menu['y']-menu['height']/2),1.5)
                 self.assertTrue(shown.evaluate('e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}'))
                 if preview_path:b.screenshot(path=os.path.join(preview_path,f'audience-{width}.png'))
             shown.select_option('private')
@@ -9257,7 +9257,7 @@ class BrowserDiary(unittest.TestCase):
                     page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(200)
                     # The wood starts at row 640 of 800 in the phone painting and row 622 of 750 in the wide-screen one.
                     seen=page.evaluate("""()=>{const card=document.querySelector('#learningGarden'),r=card.getBoundingClientRect(),[w,h,top]=innerWidth<1040?[1040,800,640]:[1200,750,622];
-                     const foot=svg=>{const m=svg.getScreenCTM();return r.bottom-286*m.d-m.f};
+                     const foot=svg=>{const m=svg.getScreenCTM();return r.top+card.clientTop+card.clientHeight-286*m.d-m.f};
                      return {bench:(h-top)*Math.max(card.clientWidth/w,card.clientHeight/h),
                       feet:[...card.querySelectorAll('#gardenArt svg.garden-watercolor,.greenhouse-plant:is([data-place="0"],[data-place="1"],[data-place="2"],[data-place="3"],[data-place="4"]) svg.garden-watercolor')].map(foot)}}""")
                     self.assertTrue(seen['feet'],(key,width))
@@ -9287,13 +9287,21 @@ class BrowserDiary(unittest.TestCase):
             paint=lambda:drop.locator('span').evaluate("e=>getComputedStyle(e,'::before').maskImage+getComputedStyle(e,'::before').webkitMaskImage")
             def fits(state):
                 for width,height in ((320,740),(390,844),(844,390),(1366,900)):
-                    page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(200)
-                    if preview:card.screenshot(path=f'{preview}/row-{state}-{width}.png')
+                    page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(200);card.evaluate("e=>e.scrollIntoView({block:'end'})")
+                    if preview:
+                        at=card.bounding_box();page.screenshot(path=f'{preview}/row-{state}-{width}.png',full_page=False,clip=dict(x=max(0,at['x']-8),y=max(0,at['y']-52),width=at['width']+16,height=at['height']+60))
                     edge=card.bounding_box();row=[x.bounding_box() for x in (drop,card.locator('.garden-received'),talk,plane,card.locator('#gardenToggle'))]
+                    # The row stands on white, below the picture; the menu shares the line of the audience, at its right end.
+                    self.assertGreaterEqual(row[0]['y'],edge['y']+card.evaluate('e=>e.clientHeight')-.5)
+                    dots,seen=(card.locator('.garden-heading '+x).bounding_box() for x in ('.garden-settings','select'))
+                    self.assertLess(abs(dots['y']+dots['height']/2-seen['y']-seen['height']/2),1.5);self.assertLessEqual(dots['y']+dots['height'],edge['y']+.5)
+                    self.assertLess(abs(dots['x']+dots['width']-edge['x']-edge['width']),2.5);self.assertLessEqual(seen['x']+seen['width'],dots['x']+.5)
                     # Lower left, in one line, in this order, with nothing on top of anything else.
                     self.assertLess(row[0]['x']-edge['x'],16,(state,width));self.assertLess(edge['y']+edge['height']-row[0]['y']-row[0]['height'],16)
                     for a,b in zip(row,row[1:]):self.assertLessEqual(a['x']+a['width'],b['x']+.5,(state,width,row))
                     self.assertLessEqual(row[-1]['x']+row[-1]['width'],edge['x']+edge['width'])
+                    for x in (talk,plane,card.locator('#gardenToggle'),card.locator('.garden-settings')):
+                        self.assertTrue(x.evaluate("e=>{e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"),(state,width))
                     for x in (drop,talk,plane):self.assertGreaterEqual(min(x.bounding_box()['width'],x.bounding_box()['height']),43.5)
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
                 page.set_viewport_size(dict(width=390,height=844))
@@ -9303,19 +9311,24 @@ class BrowserDiary(unittest.TestCase):
             expect(drop).to_have_attribute('aria-label','물주기 완료');expect(drop).to_be_disabled()
             expect(card.locator('.garden-received')).to_have_text('126')
             self.assertNotIn("fill='none'",paint().replace('%27',"'"));fits('watered')
-            page.evaluate("()=>{const c=document.querySelector('#learningGarden');c.dataset.sky='night'}");fits('night')
+            page.evaluate("()=>{const c=document.querySelector('#learningGarden');c.dataset.sky='night'}");fits('night');self.assertEqual(card.evaluate('e=>getComputedStyle(e).borderBottomColor'),'rgb(255, 255, 255)')
             # Comments open under the picture, never in a popup, and stay open once one is written.
             talk.click();panel=page.locator('.garden-comments');expect(panel).to_be_visible();expect(panel).to_contain_text('아직 댓글이 없어요.')
             expect(page.locator('dialog[open]')).to_have_count(0)
             self.assertGreaterEqual(panel.bounding_box()['y'],card.bounding_box()['y']+card.bounding_box()['height'])
             expect(panel.get_by_label('댓글 남기기')).to_be_in_viewport()
+            # The bubble and the box to write in are round, not square.
+            expect(talk.locator('[data-action-icon=comment]')).to_be_visible()
+            for part in (panel.get_by_label('댓글 남기기'),panel.get_by_role('button',name='등록')):
+                self.assertTrue(part.evaluate('e=>parseFloat(getComputedStyle(e).borderTopLeftRadius)*2>=e.offsetHeight-1'),part.evaluate('e=>e.localName+getComputedStyle(e).borderTopLeftRadius+" "+e.offsetHeight'))
             panel.get_by_label('댓글 남기기').fill('Growing well!');panel.get_by_role('button',name='등록').click()
             expect(panel.locator('.garden-comment')).to_contain_text('Growing well!')
             opened=card.get_by_role('button',name='댓글 1개',exact=True);expect(opened).to_have_attribute('aria-expanded','true');page.wait_for_timeout(500);expect(panel).to_be_visible()
             if preview:
-                page.screenshot(path=preview+'/row-comments.png')
+                page.screenshot(path=preview+'/row-comments.png');panel.scroll_into_view_if_needed();page.screenshot(path=preview+'/row-round.png')
                 page.set_viewport_size(dict(width=1366,height=900));page.wait_for_timeout(300);page.screenshot(path=preview+'/row-comments-wide.png');page.set_viewport_size(dict(width=390,height=844))
             opened.click();expect(panel).to_be_hidden()
+            self.assertEqual(plane.locator('span').evaluate('e=>{const m=new DOMMatrix(getComputedStyle(e).transform);return Math.round(Math.atan2(m.b,m.a)*180/Math.PI)}'),-45)
             menu=card.locator('.garden-strip-send .garden-menu-items')
             plane.click();expect(menu.get_by_role('button')).to_have_text(['메시지','공유하기','링크 복사'])
             box=menu.bounding_box();self.assertGreaterEqual(box['x'],0);self.assertLessEqual(box['x']+box['width'],390)

@@ -50,7 +50,7 @@
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"][data-painting="4"]{--sky:url(/static/garden/greenhouse-sky-sunset-4.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #a9a6b2}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"][data-painting="5"]{--sky:url(/static/garden/greenhouse-sky-sunset-5.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #a89a86}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"][data-painting="6"]{--sky:url(/static/garden/greenhouse-sky-sunset-6.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #c9a066}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"]{--sky:url(/static/garden/greenhouse-sky-night-1.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #1f3868;--shade:rgb(26 30 48/.42);border-color:#3b4a6e;}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"]{--sky:url(/static/garden/greenhouse-sky-night-1.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #1f3868;--shade:rgb(26 30 48/.42)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="rain"]{--sky:url(/static/garden/greenhouse-sky-rain.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #adb5b7;--shade:rgb(80 96 110/.15)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="cloudy"]{--sky:url(/static/garden/greenhouse-sky-cloudy-1.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #cccecb;--shade:rgb(110 120 130/.09)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="dawn"][data-painting="2"]{--sky:url(/static/garden/greenhouse-sky-dawn-2.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #b9cdc9}
@@ -67,7 +67,7 @@
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px}
 /* The pot stands on the bench under every card height: only the bottom row of buttons comes below it. */
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenArt{margin-top:auto}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenToggle{position:absolute;right:6px;bottom:4px;width:44px;min-height:44px;margin:0;padding:0;border:0}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenToggle{position:absolute;right:4px;bottom:-46px;z-index:3;width:44px;min-height:44px;margin:0;padding:0;border:0}
 /* The row of actions begins at the left, so the arrow for finished plants keeps the right corner. */
 #learningGarden:has(#gardenToggle:not([hidden])) .friend-strip{padding-right:44px}
 #learningGarden .garden-main>:is(#gardenSeeds,#gardenMasterMessage){box-sizing:border-box;width:100%;pointer-events:auto}
@@ -239,8 +239,14 @@
  #profile .profile-details #profileSpeechSettings .compact-voice-row label{flex-basis:100%}
  #profile .profile-details #profileSpeechSettings .compact-voice-row button{flex:1 1 auto}
 }
-/* The ledge is pale by day and dim at night. */
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--ledge-ink:#3b413c;--ledge-drop:#1e5f9b}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden:is([data-sky="night"],[data-room="walnut"]){--ledge-ink:#fff;--ledge-drop:#a5dcff}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenToggle{color:var(--ledge-ink)}
+/* A picture with a white band under it, as in a photo feed. The band is the card's lower border, so the scene and every pot keep measuring from the picture itself. */
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{border-width:0 0 48px;border-bottom-color:#fff;background-clip:padding-box;box-shadow:0 0 0 1px #dcdfd9;margin-inline:1px}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden>.garden-main{margin-bottom:44px}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenToggle{color:#3b413c}
+/* The menu ends the line that says who can see the Greenhouse. */
+#studentProgress #learningGarden .garden-heading{min-height:0}
+#studentProgress #learningGarden .garden-heading>.garden-menu{position:absolute;right:-12px;top:-59px;z-index:3}
+#studentProgress #learningGarden .garden-heading>span:first-child{right:34px}
+#studentProgress #learningGarden .garden-heading .garden-settings{color:#26352f!important}
+@media(min-width:650px){#studentProgress #learningGarden .garden-heading>.garden-menu{right:-16px;top:-63px}}
 </style>

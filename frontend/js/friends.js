@@ -213,7 +213,7 @@ window.studioFriends=(()=>{
   let count=d.comments||0,loaded=false,busy=false;
   panel.hidden=true;panel.id='gardenComments-'+(++commentPanels);panel.setAttribute('aria-label','댓글');said.setAttribute('role','status');
   const toggle=button('','garden-post-comment',()=>show(panel.hidden)),number=make('span');
-  toggle.append(teacherActionIcon('message'),number);toggle.setAttribute('aria-controls',panel.id);
+  toggle.append(teacherActionIcon('comment'),number);toggle.setAttribute('aria-controls',panel.id);
   function paint(){
    number.textContent=count||'';toggle.setAttribute('aria-label','댓글'+(count?' '+count+'개':''));toggle.title='댓글';
    toggle.setAttribute('aria-expanded',String(!panel.hidden))
