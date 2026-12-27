@@ -12,7 +12,6 @@ import studio_pass_orders as pass_orders
 import studio_request_context as context
 import studio_review_rewards as review_rewards
 import studio_settings as settings
-import studio_daily_question as daily_question
 import studio_stories as stories
 from studio_conversations import lesson_question_rows
 from studio_diary_reports_schema import report_notices
@@ -174,7 +173,6 @@ def site_notice_rows(c, teacher, owner, limit=100):
         append_member_content(c, rows, owner, reads)
         rows.extend(friend_notices.notice_rows(c, owner, reads))
         rows.extend(stories.notice_rows(c, owner, reads))
-        rows.extend(daily_question.notice_rows(c, owner, reads, context.now().date().isoformat()))
     append_studio_messages(c, rows, teacher, owner, names, reads)
     append_direct_messages(c, rows, teacher, owner, names, reads)
     if teacher:

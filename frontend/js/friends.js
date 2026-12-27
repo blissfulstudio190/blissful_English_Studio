@@ -30,7 +30,7 @@ window.studioFriends=(()=>{
   popup.style.overflowWrap='';
  }
  // Use the same scene for an administrator's local preview, without consuming a watering.
- // `invite` adds one quiet link to 오늘의 10분, or today's learning when nothing is due.
+ // `invite` adds one quiet link to 오늘의 10분.
  function presentWaterMessage(plant,[english,korean],invite,share){
   const en=make('div','garden-water-en',english),ko=make('div','garden-water-ko',korean);
   en.lang='en';ko.lang='ko';en.id='gardenWaterEnglish';ko.id='gardenWaterKorean';
@@ -658,7 +658,6 @@ window.studioFriends=(()=>{
   if(feedOwner!==qaIdentity()){feedOwner=qaIdentity();feed.clear()}
   void feed.fill();
   void window.studioStories?.mount(pageHost.querySelector('#neighborsBoard'));
-  void window.studioDailyQuestion?.mountTeacher(pageHost.querySelector('#neighborsBoard'));
   if(!member()){void loadReports();return}
   reportBox?.remove();
   const identity=qaIdentity();
@@ -851,8 +850,7 @@ window.studioFriends=(()=>{
     if(b.isConnected&&r.watered)paintGarden({...d,watered:true,drops:r.drops,wilt:r.wilt});
     if(!document.querySelector('dialog[open]')&&strip?.getClientRects().length){
      showWaterMessage(r,document.querySelector('#gardenArt .garden-watercolor'),
-      window.StudioTenMinutes?.available()?window.StudioTenMinutes.start:
-       document.getElementById('todayLearning')?.hidden===false?visitTodayLearning:null,
+      document.getElementById('todayLearning')?.hidden===false?visitTodayLearning:null,
       window.studioStories?()=>studioStories.share('garden'):null)
     }
    }catch(e){if(who===qaIdentity()&&b.isConnected)strip.firstChild.textContent=e.message}
