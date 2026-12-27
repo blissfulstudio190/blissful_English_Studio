@@ -9350,6 +9350,56 @@ class BrowserDiary(unittest.TestCase):
             expect(page.locator('#favbreadPage')).to_be_visible();expect(page.get_by_role('tab',name='Messages')).to_have_attribute('aria-selected','true')
             self.assertEqual(errors,[])
 
+    def test_favbread_is_laid_out_like_a_photo_app_and_replies_work(self):
+        import time
+        with self.studio_server() as (studio,origin),sync_playwright() as p,p.chromium.launch() as browser:
+            day=studio.now().date().isoformat()
+            with studio.db() as c:
+                for key,name in (('me','Mina'),('karen','Karen')):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',(key,key,key+'@example.invalid','','x',time.time(),1,studio.POLICY_VERSION,name,'Kim'))
+            client=studio.app.test_client()
+            with client.session_transaction() as state:state.update(student_id='me',student_version=0,review_scope=False)
+            client.get('/api/diary/community')
+            with studio.db() as c:
+                for key in ('me','karen'):
+                    c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)',(key,day,'A short day of '+key,day,day))
+                    c.execute('INSERT INTO diary_sharing VALUES(?,?,?,?)',(key,day,'public',day))
+            page=browser.new_page(service_workers='block',viewport=dict(width=390,height=844));errors=[]
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME']);page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            page.goto(origin+'/?page=favbread',wait_until='domcontentloaded')
+            feed=page.locator('#sevenBeatitudesFeed .diary-feed-post');expect(feed).to_have_count(2,timeout=20000)
+            bar=page.locator('#sevenBeatitudes .journal-feed-rail');expect(page.locator('#sevenBeatitudes .story-bar')).to_be_visible()
+            self.assertEqual(bar.get_by_role('button').evaluate_all("els=>els.map(e=>e.getAttribute('aria-label'))"),['전체 일기','날짜 검색','새 일기','메시지','내 프로필'])
+            for width,height in ((320,740),(390,844),(844,390),(1366,850)):
+                page.set_viewport_size(dict(width=width,height=height));page.evaluate('scrollTo(0,0)');page.wait_for_timeout(250)
+                title,modes,stories,first=(page.locator('#sevenBeatitudes '+x).first.bounding_box() for x in ('h1','.journal-modes','.story-bar','.diary-feed-post'))
+                # The view stands beside the name, and the feed starts right under the stories.
+                self.assertLess(abs(title['y']+title['height']/2-modes['y']-modes['height']/2),4,width);self.assertGreater(modes['x'],title['x'])
+                self.assertLess(first['y']-stories['y']-stories['height'],24,width)
+                box=bar.bounding_box()
+                if width<1040:self.assertAlmostEqual(box['y']+box['height'],height-12,delta=1)
+                else:self.assertLess(box['x']+box['width'],first['x'])
+                for item in bar.get_by_role('button').all():self.assertGreaterEqual(min(item.bounding_box()[x] for x in ('width','height')),43.5)
+                self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),width)
+            page.set_viewport_size(dict(width=390,height=844))
+            post=feed.filter(has_text='of karen');post.get_by_role('button',name='댓글',exact=True).click()
+            talk=page.get_by_role('dialog',name='댓글');field=talk.get_by_label('댓글 남기기')
+            field.fill('Well done!');talk.get_by_role('button',name='등록',exact=True).click();expect(talk.locator('.cmt-entry')).to_have_count(1)
+            talk.get_by_role('button',name='Mina에게 답글').click();field.press_sequentially('Again!');talk.get_by_role('button',name='등록',exact=True).click()
+            expect(talk.locator('.cmt-reply')).to_contain_text('Again!')
+            page.once('dialog',lambda d:d.accept());talk.get_by_role('button',name='Mina 댓글 삭제').first.click()
+            # The reply stays when the comment above it goes.
+            expect(talk.locator('.cmt-entry')).to_have_count(1);expect(talk.locator('.cmt-entry')).to_contain_text('Again!')
+            talk.get_by_role('button',name='댓글 닫기').click()
+            bar.get_by_role('button',name='날짜 검색').click();expect(page.get_by_label('일기 날짜 검색')).to_be_in_viewport()
+            bar.get_by_role('button',name='날짜 검색').click();expect(page.get_by_label('일기 날짜 검색')).to_be_hidden()
+            bar.get_by_role('button',name='내 프로필').click()
+            page.locator('.journal-profile').get_by_role('button',name='팔로워 0').click()
+            expect(page.get_by_role('tab',name='Followers')).to_have_attribute('aria-selected','true')
+            self.assertEqual(errors,[])
+
     def test_member_connects_the_app_from_the_profile(self):
         import os
         import time
@@ -10653,8 +10703,14 @@ class BrowserDiary(unittest.TestCase):
                             tabs.locator('button').nth(i).click()
                         title=page.locator(selector)
                         expect(title).to_be_visible()
-                        expect(tabs.locator('button')).to_have_count(3)
-                        expect(tabs.locator('button').nth(i)).to_have_attribute('aria-current','page')
+                        # Under 1040px the member's own page has Favbread's floating bar in place of the three tabs.
+                        bar=page.locator('#studentJournalPage .journal-feed-rail')
+                        if i and page.viewport_size['width']<1040:
+                            expect(tabs).to_have_count(0)
+                            expect(bar.get_by_role('button',name='내 프로필')).to_have_attribute('aria-current','page')
+                        else:
+                            expect(tabs.locator('button')).to_have_count(3)
+                            expect(tabs.locator('button').nth(i)).to_have_attribute('aria-current','page')
                         expect(page.locator('.journal-back-button,.journal-menu,.journal-search-toggle')).to_have_count(0)
                         if i==0:
                             expect(title).to_have_text('Daily Blessing')
@@ -10690,15 +10746,16 @@ class BrowserDiary(unittest.TestCase):
                                     page.evaluate("document.documentElement.style.removeProperty('font-size')")
                         for w,h in ((1366,900),(768,1024),(844,390),(667,375),(390,844),(320,740)):
                             page.set_viewport_size(dict(width=w,height=h))
-                            widths=tabs.locator('button').evaluate_all("buttons=>buttons.map(b=>b.getBoundingClientRect().width)")
+                            floating=i and w<1040;row=bar if floating else tabs;key=('bar',w) if floating else w
+                            widths=row.locator('button').evaluate_all("buttons=>buttons.map(b=>b.getBoundingClientRect().width)")
                             self.assertLessEqual(max(widths)-min(widths),1)
-                            self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                            self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                             style=title.evaluate("""e=>{
                                 const cs=getComputedStyle(e.querySelector('span')||e);
                                 return [cs.fontFamily,cs.fontSize,cs.fontWeight,cs.lineHeight];
                             }""")
                             self.assertEqual(style[2],'400')
-                            self.assertEqual((style,widths),measurements.setdefault(w,(style,widths)),(teacher,i,w))
+                            self.assertEqual((style,widths),measurements.setdefault(key,(style,widths)),(teacher,i,w))
                             self.assertEqual(style[1],'24px' if w<=700 else '28px')
                             self.assertTrue(title.evaluate('''el=>{
                                 const caption=el.parentElement.querySelector('.community-intro');
@@ -10708,8 +10765,8 @@ class BrowserDiary(unittest.TestCase):
                             }'''),(teacher,i,w))
                             layout=title.evaluate("""el=>{
                               const root=el.closest('section'),box=e=>e.getBoundingClientRect();
-                              const nav=box(root.querySelector('.blessing-subnav'));
-                              const heading=box(el.closest('.journal-heading'));
+                              const heading=box(el.closest('.journal-heading')),tabs=root.querySelector('.blessing-subnav');
+                              const nav=tabs.getClientRects().length?box(tabs):{left:heading.left,right:heading.right,bottom:heading.top};
                               const tools=box(root.querySelector('.journal-practice-heading,.journal-archive-tools,.beatitudes-filter-toolbar'));
                               const fields=[...root.querySelectorAll(':is(.journal-heading,.journal-archive-tools,.beatitudes-filter-toolbar) :is(button,select,input:not([type=range]))')].filter(e=>e.getClientRects().length);
                               return {edges:[heading.left-nav.left,heading.right-nav.right,tools.left-nav.left,tools.right-nav.right,box(el).left-nav.left],
@@ -10723,7 +10780,7 @@ class BrowserDiary(unittest.TestCase):
                             self.assertTrue(all(abs(x-44)<=1 for x in layout['heights']),(teacher,i,w,layout))
                             # Narrow layouts have actions below the heading, desktop has one common tools row.
                             position=(layout['start'],layout['tools' if w>760 else 'first'])
-                            self.assertEqual(position,geometry.setdefault(w,position),(teacher,i,w,layout))
+                            self.assertEqual(position,geometry.setdefault(key,position),(teacher,i,w,layout))
                             if i and w>760:
                                 self.assertAlmostEqual(layout['content'],geometry.setdefault(('body',w),layout['content']),delta=1)
                             if i==0:
@@ -10758,7 +10815,7 @@ class BrowserDiary(unittest.TestCase):
                                 expect(page.locator('.diary-editor-heading .community-intro')).to_be_visible()
                         # At 320px, larger type must wrap without hiding tab labels or splitting the ISO date.
                         page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
-                        overflow=tabs.evaluate("""nav=>{
+                        overflow=(bar if i else tabs).evaluate("""nav=>{
                             const root=nav.closest('section');
                             return [root,nav,...nav.querySelectorAll('button'),...root.querySelectorAll('.journal-date-picker input')]
                               .filter(e=>e.scrollWidth>e.clientWidth+2||e.scrollHeight>e.clientHeight+2).map(e=>e.tagName);

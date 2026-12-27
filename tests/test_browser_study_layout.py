@@ -5590,7 +5590,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                   async function studioJsonRequest(){return {code:'example',audience:'private',people:[
                     {name:'Example Friend',code:'example-friend',state:'following',follower:'following',visit:true,message:true}
                   ]}}
-                """+(ROOT/'frontend/js/friends.js').read_text())
+                  const favbreadBar=()=>document.createElement('nav');
+                """+(ROOT/'frontend/js/comment-window.js').read_text()+(ROOT/'frontend/js/friends.js').read_text())
                 page.evaluate('studioFriends.openPane()')
                 page.get_by_role('tab',name='Followers').click()
                 row = page.locator('#favbreadPanel-followers .person')
