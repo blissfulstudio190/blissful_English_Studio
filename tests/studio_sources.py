@@ -17,7 +17,7 @@ LEARNING_TOOLS = (
     'student-reservations.js',
 )
 
-STUDENT_DIARY = ('journal-editor.js', 'journal-styles.js', 'journal-shared-feed.js', 'student-diary.js')
+STUDENT_DIARY = ('journal-editor.js', 'journal-styles.js', 'favbread-menu.js', 'journal-shared-feed.js', 'student-diary.js')
 
 
 def read_scripts(names):

@@ -1210,7 +1210,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  document.addEventListener('studio:journal-preview',interrupt);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();else resume()});
  return {
-  toggle,volume,
+  toggle,volume,pause:suspend,
   restore(){
    if(!active())return;
    volume.value=preferences.get('volume',40);

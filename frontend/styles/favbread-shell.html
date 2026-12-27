@@ -1,0 +1,123 @@
+<style id="favbread-shell">
+@media screen{
+ /* One Favbread page for members: the title, 새 일기 and four destinations stay, and only the part below them changes. */
+ main.wrap .favbread-shell{--favbread-rail:176px}
+ main.wrap #studentJournalPage.favbread-shell{position:relative}
+ main.wrap .favbread-shell>.favbread-title.favbread-title:not([hidden]),main.wrap #sevenBeatitudes.favbread-shell>.hero{display:flex;flex-flow:row nowrap!important;align-items:center;gap:8px;min-height:48px;margin-bottom:8px!important}
+ main.wrap .favbread-shell>.favbread-title.favbread-title>h2,main.wrap #sevenBeatitudes.favbread-shell>.hero>.community-page-heading{flex:1 1 0!important;width:auto!important;min-width:0}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes,#neighborsPage) button.favbread-compose.favbread-compose{
+  display:inline-flex!important;align-items:center;justify-content:center;gap:6px;flex:none;width:auto!important;min-height:44px!important;margin:0!important;padding:6px 16px 6px 12px!important;
+  border:1px solid transparent!important;border-radius:24px!important;background:var(--studio-nav-selected)!important;box-shadow:none!important;color:var(--studio-nav-selected-ink)!important;font:400 max(16px,1rem)/1.3 'Gowun Dodum',sans-serif!important
+ }
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes,#neighborsPage) button.favbread-compose[hidden]{display:none!important}
+ .favbread-compose::before{display:none!important}
+ .favbread-compose>svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+ main.wrap .favbread-shell button.favbread-compose[aria-current=page]{outline:2px solid var(--studio-nav-selected-edge);outline-offset:-2px}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes,#neighborsPage) .favbread-rail>button.favbread-compose.favbread-compose-side{display:none!important}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes,#neighborsPage).favbread-shell .journal-feed-rail.journal-feed-rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0 0 12px}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes,#neighborsPage).favbread-shell .journal-feed-rail>button.journal-feed-menu.journal-feed-menu{
+  display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:auto!important;min-width:0;min-height:56px!important;margin:0!important;padding:4px 2px!important;
+  border:0!important;border-radius:12px;background:none!important;box-shadow:none;color:#2f3b2c!important;font:400 max(14px,.875rem)/1.3 'Gowun Dodum',sans-serif!important;text-align:center;white-space:normal
+ }
+ .favbread-shell .journal-feed-menu::before{display:none!important}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes,#neighborsPage) .favbread-rail .journal-feed-menu>svg{flex:none;width:24px;height:24px;padding:0;fill:none;stroke:var(--menu-ink,currentColor);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+ [data-favbread-menu=feed]{--menu-ink:var(--studio-tint-rose-ink)}
+ [data-favbread-menu=toofish]{--menu-ink:var(--studio-tint-peach-ink)}[data-favbread-menu=treedays]{--menu-ink:var(--studio-tint-mint-ink)}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes,#neighborsPage).favbread-shell .journal-feed-rail>button.journal-feed-menu.journal-feed-menu:hover{background:#f4f1f8!important}
+ main.wrap :is(#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes,#neighborsPage).favbread-shell .journal-feed-rail>button.journal-feed-menu.journal-feed-menu[aria-current=page]{background:var(--studio-nav-selected)!important;color:var(--studio-nav-selected-ink)!important}
+ main.wrap .favbread-shell button.journal-feed-menu:focus-visible{outline:2px solid var(--studio-nav-selected-edge);outline-offset:-2px}
+
+ main.wrap .favbread-shell>.favbread-title.favbread-title>h2{margin:0!important;font:400 var(--studio-page-title-size)/1.15 var(--studio-display-font)!important}
+ .favbread-top{display:flex;align-items:center;gap:8px;flex:none}.favbread-top[hidden]{display:none!important}
+ main.wrap .favbread-shell button.favbread-me-open.favbread-me-open{display:grid;place-items:center;flex:none;width:48px!important;min-width:48px;height:48px;min-height:48px!important;margin:0!important;padding:0!important;border:2px solid transparent!important;border-radius:50%!important;background:none!important;box-shadow:none!important}
+ .favbread-me-open::before{display:none!important}
+ main.wrap .favbread-me-open>.profile-avatar{display:grid;place-items:center;flex:none;width:40px!important;height:40px!important;margin:0!important;border-radius:50%;overflow:hidden;font-size:19px;line-height:1}
+ main.wrap .favbread-shell button.favbread-me-open:is([aria-current=page],:focus-visible){border-color:var(--studio-nav-selected-edge)!important}
+ main.wrap .favbread-shell button.favbread-me-side.favbread-me-side{display:none}
+ /* Toofish and Treedays: the frame carries the title and the one selected service. */
+ main.wrap .community-framed>.hero{display:none!important}
+ main.wrap .community-framed{position:relative}
+
+ /* The feed is one column of pages. Long entries turn sideways. */
+ main.wrap #sevenBeatitudes.favbread-shell #sevenBeatitudesFeed.journal-gallery{grid-template-columns:minmax(0,1fr);gap:16px}
+
+ /* The title stands between the writer's line and the page. */
+ #sevenBeatitudes #sevenBeatitudesFeed .diary-feed-main>.diary-feed-caption{padding-block:0 8px}
+ main.wrap #studentJournalPage .journal-row>button.journal-card-caption{padding-block:0 8px!important;min-height:36px}
+ /* A month of one's own journal. */
+ .journal-month{min-width:0}.journal-month[hidden]{display:none!important}
+ .journal-month-heading{display:flex;align-items:center;gap:0;min-height:44px}
+ .journal-month-heading>strong{flex:1 1 0;min-width:0;font:400 max(18px,1.125rem)/1.35 'Gowun Dodum',sans-serif;color:#2f3b2c}
+ main.wrap button.journal-month-turn{display:grid;place-items:center;flex:none;width:44px!important;min-width:44px;height:44px;min-height:44px!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;color:#59635a!important}
+ main.wrap button.journal-month-turn:disabled{opacity:.3}
+ .journal-month-turn>svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ .journal-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px 0;justify-items:center}
+ .journal-month-grid>.dow{padding:4px 0;font:400 max(13px,.8125rem)/1.4 'Gowun Dodum',sans-serif;color:#59635a}
+ main.wrap .journal-month-grid>.journal-month-day{display:grid;place-items:center;box-sizing:border-box;width:min(44px,100%)!important;min-width:0;height:auto!important;min-height:0!important;aspect-ratio:1;margin:0!important;padding:0!important;border:2px solid transparent!important;border-radius:50%!important;background:none!important;box-shadow:none!important;color:#59635a!important;font:400 max(15px,.9375rem)/1 'Gowun Dodum',sans-serif!important}
+ main.wrap .journal-month-grid>button.journal-month-day{color:#2b3036!important}
+ main.wrap .journal-month-grid>button.journal-month-day.written{background:var(--studio-tint-mint)!important;background-clip:padding-box!important}
+ main.wrap .journal-month-grid>button.journal-month-day.today{border-color:#c9b9e3!important}
+ main.wrap .journal-month-grid>button.journal-month-day:is([aria-pressed=true],:hover,:focus-visible){border-color:var(--studio-nav-selected-edge)!important}
+ main.wrap .journal-month-grid>button.journal-month-day[aria-pressed=true]{background:var(--studio-nav-selected)!important}
+
+ /* 내 일기장 */
+ .journal-mine{display:grid;gap:12px;min-width:0}.journal-mine-side,.journal-mine-main{min-width:0}
+ main.wrap #studentJournalPage .journal-mine .journal-profile{margin-bottom:8px}
+ .journal-profile-people{display:flex;flex-wrap:wrap;gap:0 14px}
+ main.wrap #studentJournalPage .journal-profile-people>button{width:auto!important;min-height:44px!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;color:#594578!important;font:400 max(15px,.9375rem)/1.3 var(--studio-display-font)!important}
+ .journal-profile-people>button::before{display:none!important}
+ main.wrap #studentJournalPage .journal-mine .journal-search{box-sizing:border-box;width:100%!important;min-height:44px;margin:0!important;padding:6px 14px!important;font:400 16px/1.35 'Gowun Dodum',sans-serif!important}
+ .journal-mine-heading{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-top:4px}
+ main.wrap .journal-mine-heading>h3{margin:0;font:400 max(17px,1.0625rem)/1.4 var(--studio-display-font)!important;color:#2f3b2c}
+ main.wrap .journal-mine-heading>button{width:auto!important;min-height:44px!important;margin:0!important;padding:0 4px!important;border:0!important;background:none!important;box-shadow:none!important;color:#594578!important}
+ main.wrap .journal-mine-heading>button[hidden]{display:none!important}.journal-mine-heading>button::before{display:none!important}
+ main.wrap #studentJournalPage .journal-brief-list.journal-brief-list{display:flex;flex-direction:column;gap:10px;width:100%}
+ main.wrap #studentJournalPage button.journal-brief{display:block!important;box-sizing:border-box;width:100%!important;max-width:none;height:auto;min-height:44px;margin:0!important;padding:12px 16px!important;border:1px solid #e2deea!important;border-radius:14px!important;background:#fff!important;box-shadow:none!important;text-align:start;white-space:normal;color:#2b3036!important}
+ main.wrap #studentJournalPage button.journal-brief:is(:hover,:focus-visible){border-color:var(--studio-nav-selected-edge)!important}
+ .journal-brief::before{display:none!important}
+ .journal-brief-meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;font:400 max(14px,.875rem)/1.5 'Gowun Dodum',sans-serif;color:#59635a}
+ .journal-brief-meta>time{color:#2b3036}.journal-brief-meta>.journal-visibility{margin-inline-start:auto}
+ .journal-brief-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:4px;font:400 max(17px,1.0625rem)/1.55 Georgia,'Gowun Dodum',serif;overflow-wrap:anywhere}
+ main.wrap #studentJournalPage .journal-brief-list>.journal-card.journal-card{display:flex!important;flex-direction:column;align-items:stretch!important}
+ main.wrap #studentJournalPage button.journal-brief-fold{align-self:flex-end;width:auto!important;min-height:44px!important;margin:-8px 8px 6px!important;padding:0 10px!important;border:0!important;background:none!important;box-shadow:none!important;color:#594578!important}
+
+ /* The date and full screen share one row. Tools stand above the writing; the audience and 저장 follow it. */
+ main.wrap #studentJournalPage.diary-compact-dialog>.favbread-compose-heading.favbread-compose-heading{
+  flex-wrap:nowrap!important;justify-content:space-between;gap:8px!important;container:none;
+  &>.diary-date-row{flex:0 1 10.5rem!important;width:auto;min-width:0;margin:0!important}
+  &>.diary-date-row>.journal-date-picker{flex:1 1 0;width:100%;min-width:0}
+  &>.journal-writing-focus{flex:none;margin:0!important}
+ }
+ main.wrap #studentJournalPage:is(.writing-focus,.practice-focus)>:is(.favbread-title,.favbread-rail){display:none!important}
+
+ @media(max-width:1039px){
+  /* Days are found in 내 일기장 here. */
+  main.wrap #sevenBeatitudes.favbread-shell .beatitudes-filter-toolbar>.journal-date-picker{display:none!important}
+  main.wrap #sevenBeatitudes.favbread-shell .beatitudes-filter-toolbar:not(:has(>.journal-sound:not([hidden]))){display:none!important}
+  /* 저장 is in the first view of a phone. The paper grows with the writing. */
+  main.wrap #studentJournalPage.diary-compact-dialog.favbread-composing:not(.writing-focus,.practice-focus) .journal-practice-workspace>.journal-practice-source>.diary-rich-wrap>.diary-rich-editor:not(.diary-rich-tail,:has([data-journal-placement],[data-journal-big])){min-height:max(200px,calc(100dvh - 552px))}
+  /* Writing needs the height, so the community menu steps aside. The site menu stays as the way out. */
+  main.wrap #studentJournalPage.favbread-composing>:is(.favbread-title,.favbread-rail){display:none!important}
+ }
+ @media(min-width:1040px){
+  main.wrap #sevenBeatitudes.favbread-shell #sevenBeatitudesBoard{grid-template-columns:var(--favbread-rail) minmax(0,1fr) 300px}
+  main.wrap #sevenBeatitudes.favbread-shell #sevenBeatitudesBoard>.favbread-rail{grid-area:1/1/span 2;position:sticky;top:calc(var(--studio-header-height,64px) + 16px)}
+  main.wrap #sevenBeatitudes.favbread-shell #sevenBeatitudesBoard>:is(.journal-feed-stories,.journal-feed-center){width:min(100%,600px)}
+  main.wrap .favbread-shell>div>.favbread-top.favbread-top{display:none!important}
+  main.wrap :is(#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes,#neighborsPage) .favbread-rail>button.favbread-compose.favbread-compose-side{display:flex!important;width:100%!important;min-height:48px!important;margin-bottom:12px!important}
+  main.wrap :is(#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes,#neighborsPage).favbread-shell .journal-feed-rail.journal-feed-rail{grid-template-columns:minmax(0,1fr);gap:4px;position:static!important}
+  main.wrap :is(#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes,#neighborsPage).favbread-shell .journal-feed-rail>button.journal-feed-menu.journal-feed-menu{flex-direction:row;justify-content:flex-start;gap:10px;min-height:48px!important;padding:4px 14px!important;font-size:max(16px,1rem)!important;text-align:start}
+  main.wrap .favbread-shell button.favbread-me-side.favbread-me-side{display:flex;justify-content:flex-start;gap:10px;width:100%!important;height:auto;min-height:52px!important;margin-top:16px!important;padding:4px 12px!important;border-radius:14px!important;color:#2f3b2c!important;font:400 max(16px,1rem)/1.3 'Gowun Dodum',sans-serif!important}
+  main.wrap .favbread-shell button.favbread-me-side.favbread-me-side[aria-current=page]{background:var(--studio-nav-selected)!important;border-color:transparent!important}
+  main.wrap .favbread-shell button.favbread-me-side>.profile-avatar{width:36px!important;height:36px!important}
+  main.wrap .community-framed.community-framed{padding-inline-start:calc(var(--favbread-rail) + 32px)!important;min-height:420px;width:100%!important;max-width:var(--studio-page-booking)!important;margin-inline:auto!important;box-sizing:border-box}
+  main.wrap .community-framed>.favbread-title{margin-inline-start:calc(-1*var(--favbread-rail) - 32px)!important}
+  main.wrap .community-framed>.favbread-rail:not([hidden]){position:absolute;inset-inline-start:0;width:var(--favbread-rail)}
+  main.wrap #studentJournalPage.favbread-shell:not(.writing-focus,.practice-focus){padding-inline-start:calc(var(--favbread-rail) + 32px)!important;min-height:420px}
+  main.wrap #studentJournalPage.favbread-shell:not(.writing-focus,.practice-focus)>.favbread-title{margin-inline-start:calc(-1*var(--favbread-rail) - 32px)!important}
+  main.wrap #studentJournalPage.favbread-shell>.favbread-rail{position:absolute;inset-inline-start:0;width:var(--favbread-rail)}
+  .journal-mine{grid-template-columns:320px minmax(0,1fr);gap:32px;align-items:start}
+  .journal-mine-side,#sevenBeatitudes .journal-feed-aside>.journal-month{box-sizing:border-box;padding:14px;border:1px solid #e2deea;border-radius:16px;background:#fff}
+ }
+}
+</style>

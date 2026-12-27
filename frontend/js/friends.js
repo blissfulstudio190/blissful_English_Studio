@@ -426,7 +426,7 @@ window.studioFriends=(()=>{
  const named=(label,found)=>found.length?[make('strong','',label+' '+found.length),...found.map(p=>person(p,pane))]:[];
  // News, not a follower count: requests to answer and unread messages.
  function setCount(count){
-  for(const target of [paneNav,document.getElementById('favbreadMessages')]){
+  for(const target of [document.querySelector('#headerCommunity>summary'),...document.querySelectorAll('.favbread-me-open,.favbread-messages'),document.getElementById('favbreadMessages')]){
    if(!target)continue;
    target.querySelector('.neighbor-count')?.remove();
    if(count){const badge=make('span','neighbor-count',count>9?'9+':count);badge.setAttribute('aria-label','새 소식 '+count+'개');target.append(badge)}
@@ -667,7 +667,7 @@ window.studioFriends=(()=>{
  async function loadPane(){
   if(!onPane())return;
   buildPane();
-  document.querySelector('#favbreadPage h1>span').textContent=browsing()?'Favbread':'팔로우 · 메시지';
+  document.querySelector('#favbreadPage h1>span').textContent=browsing()?'내 커뮤니티':'팔로우 · 메시지';
   if(paneOwner!==qaIdentity()){paneOwner=qaIdentity();clearPane();selectTab(Object.keys(tabs)[0])}
   paintMe();
   const id=++paneEpoch;if(!paneReady)setStudioNotice(pane.status,'불러오는 중…');
@@ -687,7 +687,7 @@ window.studioFriends=(()=>{
   if(!navButton)return;
   const identity=member()?qaIdentity():'',visible=browsable();
   const listed=visible&&(browsing()||!identity&&!student);navButton.hidden=!listed;navButton.classList.toggle('hidden',!listed);
-  const label=navButton.querySelector('.header-menu-label')||navButton;label.textContent=browsing()?'Greenhouses':'Favbread';if(paneNav){paneNav.hidden=!identity;paneNav.classList.toggle('hidden',!identity)}
+  const label=navButton.querySelector('.header-menu-label')||navButton;label.textContent=browsing()?'Treedays':'Favbread';if(paneNav){paneNav.hidden=!identity;paneNav.classList.toggle('hidden',!identity)}
   if(identity===navOwner)return;
   navOwner=identity;setCount(0);
   // Another member must never see the previous lists.
@@ -699,7 +699,7 @@ window.studioFriends=(()=>{
  // The menu always opens the whole list, also after one entry or one day was open.
  const allJournals=()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes');
  if(navButton)navButton.onclick=explore;
- if(paneNav)paneNav.onclick=()=>browsing()?view('favbreadPage'):allJournals();
+ if(paneNav)paneNav.onclick=allJournals;
  // Where a notification leads.
  function openTab(key){if(dialog.open)dialog.close();view('favbreadPage');if(tabs)selectTab(key)}
  async function openChat(code,name=''){

@@ -150,7 +150,7 @@ class LayoutConsistency(unittest.TestCase):
         self.check_views(self.client(teacher=True), TEACHER_VIEWS)
 
     def test_favbread_opens_shared_journals_for_every_account(self):
-        """Members, trial guests, visitors and the studio all get the journal list, never a list of gardens."""
+        """Members, trial guests, visitors and the studio all get the journal list. Gardens are on Treedays."""
         with self.studio.db() as c:
             c.execute("""INSERT OR IGNORE INTO students(id,name,email,password_hash,created,verified)
                          VALUES('trialguest_demo','Jamie Sample','trialguest_demo@guest.blissful.invalid','x',?,1)""", (self.now.timestamp(),))
@@ -160,21 +160,20 @@ class LayoutConsistency(unittest.TestCase):
                         visitor={}, studio=dict(teacher=True))
         for account, session in accounts.items():
             client = self.client(**session)
-            for route in ('favbread', 'seven-days-beatitudes', 'neighbors', 'following'):
-                # A member's followers and messages, and the studio's garden reports, keep their own pages.
-                if (account, route) in (('member', 'following'), ('studio', 'neighbors')):
-                    continue
+            for route in ('favbread', 'seven-days-beatitudes'):
                 with self.subTest(account=account, route=route):
                     page = self.open(browser, client, 1366, 850, '?page=' + route)
                     expect(page.locator('#sevenBeatitudes')).to_be_visible()
                     expect(page.locator('#neighborsPage')).to_be_hidden()
                     page.close()
         page = self.open(browser, self.client(**accounts['member']), 1366, 850)
+        page.locator('#headerCommunity>summary').click()
         page.locator('#favbreadNav').click()
         expect(page.locator('#sevenBeatitudes')).to_be_visible()
         # After one day was chosen, the menu brings the whole list back.
         day = page.get_by_label('일기 날짜 검색')
         day.fill('2026-12-01')
+        page.locator('#headerCommunity>summary').click()
         page.locator('#favbreadNav').click()
         expect(day).to_have_value('')
 
