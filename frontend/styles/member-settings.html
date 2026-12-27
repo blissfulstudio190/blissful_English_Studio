@@ -88,7 +88,7 @@
 /* An empty shelf looks like a bar in the air. Each side shows only with a pot on it, or while a finished pot is being moved. */
 #learningGarden:not(:has(.greenhouse-plant:is([data-place="5"],[data-place="7"],.greenhouse-moving))) .greenhouse-shelves i:first-child,
 #learningGarden:not(:has(.greenhouse-plant:is([data-place="6"],[data-place="8"],.greenhouse-moving))) .greenhouse-shelves i+i{display:none}
-.greenhouse-plant{position:absolute;left:var(--x);bottom:var(--y,64px);width:132px;transform:translateX(-50%)}
+.greenhouse-plant{position:absolute;left:var(--x);bottom:var(--y,min(64px,14.5%));width:132px;transform:translateX(-50%)}
 /* Each plant keeps its own hue; only the strength of the colour differs. */
 .greenhouse-plant .garden-crown,#gardenArt .garden-crown{filter:saturate(var(--tone,1))}
 .greenhouse-plant .garden-crown{transform:scale(var(--height,1))}
@@ -175,8 +175,9 @@
 .greenhouse-plant[data-place="0"]{--x:50%}
 .greenhouse-plant[data-place="1"]{--x:27%}
 .greenhouse-plant[data-place="2"]{--x:73%}
-.greenhouse-plant[data-place="3"]{--x:9%;--y:68px;width:118px}
-.greenhouse-plant[data-place="4"]{--x:91%;--y:68px;width:118px}
+/* A short card has a lower bench, so the pots on it come down with it. */
+.greenhouse-plant[data-place="3"]{--x:9%;--y:min(68px,15.5%);width:118px}
+.greenhouse-plant[data-place="4"]{--x:91%;--y:min(68px,15.5%);width:118px}
 .greenhouse-plant:is([data-place="5"],[data-place="6"],[data-place="7"],[data-place="8"]){--y:calc(48.5% + 23px);width:106px}
 .greenhouse-plant[data-place="5"]{--x:24%}
 .greenhouse-plant[data-place="6"]{--x:76%}
