@@ -8545,14 +8545,14 @@ class BrowserDiary(unittest.TestCase):
                 for part in range(5):self.assertLessEqual(max(x[part] for x in rows)-min(x[part] for x in rows),1,message)
                 self.assertTrue(all(abs(x[5])<=1 for x in rows),message)
                 if preview:page.screenshot(path=f'{preview}/ten-{width}.png',full_page=True)
-            # Three card titles color only their icon. The words have no highlight, and icons and words stay in line.
+            # The card titles color only their icon. The words have no highlight, and icons and words stay in line.
             titles=page.locator('#studentProgress .card-title-icon')
-            expect(titles).to_have_text(['다음 수업','오늘의 10분','My Progress'])
+            expect(titles).to_have_text(['다음 수업','오늘의 10분','My Progress','To-do List','Review Path'])
             looks=titles.evaluate_all('''es=>es.map(e=>{const r=document.createRange();r.selectNodeContents(e);
                 return [e.getBoundingClientRect().left,r.getBoundingClientRect().left,getComputedStyle(e).backgroundColor,getComputedStyle(e,'::after').backgroundColor,getComputedStyle(e,'::before').color]})''')
             for part in (0,1):self.assertLessEqual(max(x[part] for x in looks)-min(x[part] for x in looks),1,looks)
             self.assertEqual({x[2] for x in looks},{'rgba(0, 0, 0, 0)'})
-            self.assertEqual(len({x[3] for x in looks}),3,looks);self.assertEqual(len({x[4] for x in looks}),3,looks)
+            self.assertEqual(len({x[3] for x in looks}),5,looks);self.assertEqual(len({x[4] for x in looks}),5,looks)
             # The watering message leads here.
             page.set_viewport_size(dict(width=390,height=844))
             page.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()

@@ -339,7 +339,8 @@ function paintMistakeProgress(snapshot,cohorts){
   }));
  }
  paintReviewPath=paint;
- controls.append(clear,kinds,month);header.append(make('h3','',reviewPathTitle),controls);
+ controls.append(clear,kinds,month);const title=make('h3'),words=make('span','card-title-icon',reviewPathTitle);
+ words.dataset.actionIcon='path';title.append(words);header.append(title,controls);
  box.append(header,tracker);progress.append(box);paint();
 }
 // 오늘의 10분 is three equal buttons in one row: 일기, 복습 and Homework. Their state is in the accessible
