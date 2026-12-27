@@ -5527,7 +5527,13 @@ details.studio-feature-description[hidden]{display:none!important}
  /* The box stays white. Both numbers wear the stage's color like a highlighter; the English and Korean names have a line under them. */
  .review-stage-label{grid-area:label;text-align:start;justify-self:start;align-self:center;padding-bottom:1px;border-bottom:2px solid var(--stage-line);color:var(--studio-ui-ink)}
  .review-stage-grid>button.review-stage-button>.review-stage-description{grid-area:description;text-align:start;justify-self:start;padding-bottom:1px;border-bottom:2px solid var(--stage-line);font-family:'Gowun Dodum',sans-serif!important;font-size:max(13px,.8125rem)!important;font-weight:400!important;line-height:1.35!important}
- .review-stage-grid>button.review-stage-button>.review-stage-count{grid-area:count;box-sizing:border-box;min-width:1.7em;padding:3px .4em;border-radius:7px;background:var(--stage-bg);color:var(--stage-ink);font-size:1.25rem!important;line-height:1.2!important;font-variant-numeric:tabular-nums;text-align:center;margin-inline-start:8px}
+ .review-stage-grid>button.review-stage-button>.review-stage-count{grid-area:count;box-sizing:border-box;min-width:2em;padding:3px .3em;border-radius:7px;background:var(--stage-bg);color:var(--stage-ink);font-size:1.25rem!important;line-height:1.2!important;font-variant-numeric:tabular-nums;text-align:center;margin-inline-start:8px}
+ /* Two columns on a phone: a little less air, so every box keeps the same width with two-digit counts. */
+ @container (max-width:36.99rem){
+  .review-stage-grid>button.review-stage-button{padding-inline:5px!important}
+  .review-stage-number{margin-inline-end:4px;padding-inline:.15em}
+  .review-stage-grid>button.review-stage-button>.review-stage-count{font-size:1.0625rem!important;min-width:1.5em;padding-inline:.1em}
+ }
  .review-stage-button[data-review-stage="0"]{grid-area:s0;--stage-direction:right}
  .review-stage-grid>button[data-review-stage="1"]{grid-area:s1;--stage-bg:#f5ebd6;--stage-ink:#745a20;--stage-line:#d2ae5c}
  .review-stage-grid>button[data-review-stage="2"]{grid-area:s2;--stage-bg:#ece5f4;--stage-ink:#654c86;--stage-line:#aa8dcb}
@@ -5540,15 +5546,15 @@ details.studio-feature-description[hidden]{display:none!important}
  .review-stage-button[data-review-stage="0"]::after{content:"→";left:100%;top:50%;transform:translateY(-50%)}
  .review-stage-button[data-review-stage="1"]::after,.review-stage-button[data-review-stage="3"]::after{content:"↓";top:100%;left:50%;transform:translateX(-50%)}
  .review-stage-button[data-review-stage="2"]::after{content:"←";right:100%;top:50%;transform:translateY(-50%)}
- @container (min-width:34rem){
+ @container (min-width:37rem){
   .review-stage-grid{grid-template-columns:repeat(3,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2" ". s4 s3"}
   .review-stage-button[data-review-stage="1"]::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
   .review-stage-button[data-review-stage="2"]::after{content:"↓";top:100%;left:50%;right:auto;transform:translateX(-50%)}
   .review-stage-button[data-review-stage="3"]::after{content:"←";right:100%;left:auto;top:50%;transform:translateY(-50%)}
  }
  /* The dashboard has room for all five steps in one row. */
- /* Five boxes with the larger counts need 54rem; narrower cards use two rows. */
- @container (min-width:54rem){
+ /* Five equal boxes with two-digit counts need 61rem; narrower cards use two rows. */
+ @container (min-width:61rem){
   #reviewPathOverview .review-stage-grid{grid-template-columns:repeat(5,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2 s3 s4"}
   #reviewPathOverview .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
  }

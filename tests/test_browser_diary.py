@@ -6812,7 +6812,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(month).to_be_focused()
                 progress.get_by_role('button',name='오답노트',exact=True).click()
                 expect(stages.locator('.review-stage-count')).to_have_text(['12','8','5','3','24'])
-                for width,height,columns in [(320,740,None),(390,844,2),(844,390,5),(1366,900,5)]:
+                # Five equal boxes with two-digit counts no longer fit one row on a phone held sideways.
+                for width,height,columns in [(320,740,None),(390,844,2),(844,390,3),(1366,900,5)]:
                     page.set_viewport_size(dict(width=width,height=height))
                     info=stages.evaluate_all("""items=>items.map(e=>{
                         const b=e.getBoundingClientRect(),l=e.querySelector('.review-stage-label').getBoundingClientRect(),
@@ -7297,7 +7298,9 @@ class BrowserDiary(unittest.TestCase):
                     geometry_info=metrics.evaluate_all("""items=>items.map(e=>{const b=e.getBoundingClientRect(),l=e.querySelector('.review-stage-label').getBoundingClientRect(),k=e.querySelector('.review-stage-description').getBoundingClientRect(),n=e.lastElementChild.getBoundingClientRect();return {w:b.width,h:b.height,gap:n.left-l.right,right:b.right,nright:n.right,left:b.left,aligned:Math.abs(l.left-k.left)<=1,wrap:l.left<b.left||n.right>b.right||l.right>n.left}})""")
                     self.assertTrue(all(not x['wrap'] and x['aligned'] and x['gap']>=7.5 and x['h']>=44 and x['right']<=width+1 and x['left']>=-1 for x in geometry_info),geometry_info)
                     self.assertLess(max(x['w'] for x in geometry_info)-min(x['w'] for x in geometry_info),1)
-                self.assertEqual(metrics.nth(4).evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(223, 234, 248)')
+                # The box is white; the number and the count carry the stage's color.
+                self.assertEqual(metrics.nth(4).evaluate("e=>[e,e.querySelector('.review-stage-number'),e.querySelector('.review-stage-count')].map(x=>getComputedStyle(x).backgroundColor)"),
+                                 ['rgb(255, 255, 255)']+['rgb(223, 234, 248)']*2)
                 for period in ('today','this_week','all','month'):
                     page.locator('#myProgressMenu>summary').click()
                     page.locator(f'[data-progress-period={period}]').click()
