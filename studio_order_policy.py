@@ -26,7 +26,7 @@ RELEASED_CARD = f"({UNPAID_CARD} AND {CANCEL_REQUESTED})"
 def trial_purchase_blocker(c, owner):
     """Return the purchased pass kind, including payments awaiting review."""
     row = c.execute(f"""SELECT CASE WHEN {TRIAL_PASS} THEN 'trial' ELSE 'regular' END
-        FROM pass_orders p WHERE p.student_id=? 
+        FROM pass_orders p WHERE p.student_id=?
           AND (({REGULAR_PASS}) OR ({TRIAL_PASS}))
           AND (p.status IN ('processing','review','paid','demo','refund_pending','refunded')
                OR (p.status='card_pending' AND NOT ({UNPAID_CARD})))
