@@ -55,7 +55,7 @@ function studioSampleBooking(state){
    row.status='cancelled';log('cancelled',row,old);
    return {ok:true,pass_returned:fraction};
   }
-  if(data.action!=='reschedule'||!canChange(row))return unavailable();
+  if(data.action!=='reschedule'||!canChangeTo(row,data.date))return unavailable();
   const update=lesson(data,data.date,row.duration,row.id);
   if((row.pass_allocations||[[row.pass_order]]).some(([id])=>expiryMillis(orders.find(o=>o.id===id))<seoulLessonMillis(update.date,update.end)))
    throw Error('수강권 유효기간 내의 날짜를 선택해 주세요.');

@@ -7291,6 +7291,44 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(visitor.get('/api/slots?date=2026-12-14&duration=50').json['slots'],[])
             self.assertEqual(set(response.json),{'date','slots'})
 
+    def test_same_day_time_change_until_five_hours_before(self):
+        from datetime import datetime
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'same-day-change.sqlite3')
+        s.init_schema(isolated)
+        day,other='2026-12-15','2026-12-16'
+        with patch('studio_settings.DB', isolated), patch('studio_request_context.now') as clock:
+            clock.return_value=datetime(2026,12,15,8,0,tzinfo=s.KST)
+            with s.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('student_a','A','a@example.invalid','','unused',time.time(),1,s.POLICY_VERSION))
+                c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at)
+                             VALUES('pass','student_a',50,4,3,190000,'paid',?,?)""",
+                          (clock.return_value.timestamp(),clock.return_value.timestamp()+30*86400))
+                for ident,owner,start,end,order in (('mine','student_a','13:00','13:50','pass'),('taken','student_b','14:00','14:50',None)):
+                    c.execute("""INSERT INTO bookings(id,date,start,end,duration,status,student_id,lesson_mode,lesson_location,pass_order)
+                                 VALUES(?,?,?,?,50,'paid',?,'online','online',?)""",(ident,day,start,end,owner,order))
+            client=self.member()
+            def times(date): return client.get(f'/api/slots?date={date}&duration=50&reschedule=mine')
+            def move(date,start): return self.post(client,'/api/student/change',dict(id='mine',action='reschedule',date=date,start=start,lesson_mode='online'))
+            def stored():
+                with s.db() as c: return tuple(c.execute("SELECT date,start,end FROM bookings WHERE id='mine'").fetchone())
+            # Exactly five hours before: open times on the same date only.
+            self.assertIn('15:00',times(day).json['slots'])
+            self.assertFalse({'12:30','13:30','14:00','14:30'}&set(times(day).json['slots']))
+            self.assertEqual(times(other).status_code,403)
+            self.assertEqual(move(other,'13:00').status_code,409)
+            self.assertEqual(move(day,'14:00').status_code,409)
+            self.assertEqual(stored(),(day,'13:00','13:50'))
+            self.assertEqual(move(day,'15:00').status_code,200)
+            self.assertEqual(stored(),(day,'15:00','15:50'))
+            with s.db() as c: self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass'").fetchone()[0],3)
+            # One minute past the cutoff nothing can move, and a late cancellation still returns half.
+            clock.return_value=datetime(2026,12,15,10,1,tzinfo=s.KST)
+            self.assertEqual(times(day).status_code,403)
+            self.assertEqual(move(day,'16:00').status_code,409)
+            self.assertEqual(self.post(client,'/api/student/change',dict(id='mine',action='cancel')).json['pass_returned'],0.5)
+
     def block_studio(self, name):
         """A disposable database at 2026-12-25 12:00, with the teacher signed in."""
         from datetime import datetime

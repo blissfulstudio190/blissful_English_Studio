@@ -521,6 +521,71 @@ class BrowserSignup(unittest.TestCase):
                         # A hidden modal still makes the entire destination inert.
                         expect(page.locator('dialog:modal')).to_have_count(0)
 
+    def test_same_day_change_keeps_only_the_lesson_date_open(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        def lesson(ident, date, start, end):
+            return dict(id=ident, student_id='sample', date=date, start=start, end=end, duration=50, status='paid',
+                        lesson_mode='online', lesson_location='online', pass_order='pass')
+        records = [lesson('soon', '2026-12-15', '15:00', '15:50'), lesson('late', '2026-12-15', '12:00', '12:50'),
+                   lesson('later', '2026-12-22', '15:00', '15:50')]
+        reads = {
+            '/api/config': dict(business=[]),
+            '/api/student/me': dict(student=dict(id='sample', name='Sample', guest_trial=False), teacher=False),
+            '/api/student/history': dict(records=records, events=[]),
+            '/api/slots': dict(slots=['17:00']),
+        }
+        sent, asked = [], []
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            if url.path == '/api/student/change':
+                sent.append(route.request.post_data_json)
+                return route.fulfill(json=dict(ok=True, pass_returned=0))
+            if url.path == '/':
+                return route.fulfill(body=load_studio_page(), content_type='text/html; charset=utf-8')
+            if url.path == '/api/slots':
+                asked.append(url.query)
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=reads.get(url.path, dict(items=[], slots=[], records=[], orders=[],
+                                                                   materials=[], notifications=[], garden={})))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            for width in (390, 1440):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport=dict(width=width, height=900), service_workers='block')
+                    page.clock.set_fixed_time('2026-12-15T00:00:00Z')  # 09:00 in Seoul
+                    page.route('**/*', serve)
+                    page.goto('https://studio.test/?page=booking')
+                    page.wait_for_function('sessionReady&&!!window.studentJournal')
+                    page.evaluate("(async()=>{view('student');await loadHistory();selectBookingPane('upcoming')})()")
+                    changes = page.locator('.reservation-actions').get_by_role('button', name='예약 변경', exact=True)
+                    expect(changes).to_have_count(3)
+                    # 12:00 is three hours away. 15:00 today and next week can still move.
+                    self.assertEqual(changes.evaluate_all('x=>x.filter(b=>b.disabled).length'), 1)
+                    changes.nth(1).click()  # Soonest first: 12:00, then 15:00, then next week.
+                    expect(page.locator('#editNotice')).to_contain_text('수업 당일의 다른 빈 시간')
+                    expect(page.locator('#calendar .day:enabled')).to_have_count(1)
+                    expect(page.locator('#calendar .day:enabled')).to_have_text('15')
+                    expect(page.locator('#next')).to_be_disabled()
+                    page.locator('#slots [data-time="17:00"]').click()
+                    preview = os.environ.get('SAME_DAY_PREVIEW')
+                    if preview:
+                        page.screenshot(path=f'{preview}/same-day-{width}.png', full_page=True)
+                    page.locator('#pay').click()
+                    expect(page.locator('#bookingSuccessTitle')).to_have_text('예약이 변경되었어요.')
+                    self.assertEqual({k: sent[-1][k] for k in ('id', 'action', 'date', 'start')},
+                                     dict(id='soon', action='reschedule', date='2026-12-15', start='17:00'))
+                    self.assertIn('reschedule=soon', asked[-1] + ''.join(asked))
+                    # Outside a change, the calendar opens again.
+                    page.evaluate('clearBookingSuccess();renderCal()')
+                    self.assertGreater(page.locator('#calendar .day:enabled').count(), 1)
+                    page.close()
+
     def test_month_grid_preserves_booking_and_teacher_actions(self):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'
         def fragment(file, start, end):
@@ -549,7 +614,7 @@ class BrowserSignup(unittest.TestCase):
                 const homeLimit=()=>new Date(2028,4,28),dateAvailability=()=>'Open',slotWatchMode=true;
                 const studioSchedule={holidays:{'2028-02-29':'Holiday'}};
                 const hm=String,teacherBookingName=r=>r.id,lessonModeLabel=()=>'Online';
-                let admin=true,adminMonthDate=new Date(2028,1,1),year=2028,month=1,selected=today(),start='09:00';
+                let admin=true,editing=null,adminMonthDate=new Date(2028,1,1),year=2028,month=1,selected=today(),start='09:00';
                 let manualYear,manualMonth,opened='',refreshes=0;
                 const adminCalendarRows=['11:00','09:00','10:00'].map((start,i)=>({
                     start,id:start,date:'2028-02-29',status:i===2?'cancelled':'paid',student_id:'sample'

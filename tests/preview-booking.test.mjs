@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source=name=>readFileSync(new URL('../frontend/js/'+name+'.js',import.meta.url),'utf8');
 const checkout=source('booking-and-account');
-const helpers=checkout.split('\n').filter(line=>/^(const (dateKey|expiryMillis|projectedPassExpiry|activePass)=|function (available|canCancel|canChange|localDebit|localRefund|weeklyDate|itemPrice)\()/.test(line)).join('\n')+
+const helpers=checkout.split('\n').filter(line=>/^(const (dateKey|expiryMillis|projectedPassExpiry|activePass)=|function (available|canCancel|canChange|canChangeSameDay|canChangeTo|localDebit|localRefund|weeklyDate|itemPrice)\()/.test(line)).join('\n')+
  '\n'+checkout.slice(checkout.indexOf('function trialNeedsPhone('),checkout.indexOf('function defaultCheckoutPaymentMethod('));
 const code=[source('studio-dates'),helpers,source('preview-booking'),'studioSampleBooking'].join('\n;\n');
 

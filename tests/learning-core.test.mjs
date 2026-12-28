@@ -1390,7 +1390,7 @@ test('member booking calendar reuses formatters and reads date availability once
   const element=()=>({children:[],append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children;counts.renders++},setAttribute(){}});
   const els=Object.fromEntries(['calendar','month','prev','next'].map(id=>[id,element()]));
   function DateTimeFormat(...args){counts.formatters++;return new Intl.DateTimeFormat(...args)}
-  const ctx=vm.createContext({Date:FixedDate,Intl:{DateTimeFormat},year:2026,month:11,selected:'2026-12-10',document:{createElement:element,createDocumentFragment:element},
+  const ctx=vm.createContext({Date:FixedDate,Intl:{DateTimeFormat},editing:null,year:2026,month:11,selected:'2026-12-10',document:{createElement:element,createDocumentFragment:element},
     $:s=>els[s.slice(1)],dateAvailability:()=>{counts.availability++;return 'Availability'},markHoliday(){}});
   vm.runInContext(calendarSource.split('// Public calendar')[0]+dateHelpers+'\n'+renderer+'\nrenderCal();renderCal()',ctx);
   assert.equal(counts.formatters,2);
@@ -2398,10 +2398,10 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
  const now=Date.parse('2026-12-21T01:00:00Z');
  class Clock extends Date{static now(){return now}}
  const bookings=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
- const policies=['canCancel','canChange'].map(name=>bookings.split('\n').find(line=>line.startsWith('function '+name+'(')));
+ const policies=['canCancel','canChange','canChangeSameDay','canChangeTo'].map(name=>bookings.split('\n').find(line=>line.startsWith('function '+name+'(')));
  const reserved=bookings.slice(bookings.indexOf('function hasReservedPassLesson('),bookings.indexOf('function openPassExpiry('));
  const lesson=vm.runInNewContext([studioDates,...policies,reserved,
-  '({isUpcomingLesson,isCompletedLesson,compareLessonStart,latestLessonFirst,seoulLessonMillis,canCancel,canChange,occupiesCalendarSlot,hasReservedPassLesson})'
+  '({isUpcomingLesson,isCompletedLesson,compareLessonStart,latestLessonFirst,seoulLessonMillis,canCancel,canChange,canChangeTo,occupiesCalendarSlot,hasReservedPassLesson})'
  ].join('\n'),{Date:Clock});
  const order={id:'test',student_id:'alice'};
  const row={date:'2026-12-21',start:'09:10',end:'10:00',pass_order:order.id,student_id:order.student_id};
@@ -2424,6 +2424,12 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
  const paid={...row,status:'paid',date:'2026-12-23',start:'10:00'};
  assert.equal(lesson.canChange(paid),true);
  assert.equal(lesson.canChange({...paid,start:'09:59'}),false);
+ const sameDay={...paid,date:row.date,start:'15:00'};
+ assert.equal(lesson.canChange(sameDay),false);
+ assert.equal(lesson.canChangeTo(sameDay,row.date),true);
+ assert.equal(lesson.canChangeTo(sameDay,'2026-12-22'),false);
+ assert.equal(lesson.canChangeTo({...sameDay,start:'14:59'},row.date),false);
+ assert.equal(lesson.canChangeTo(paid,'2026-12-30'),true);
  assert.equal(lesson.canCancel({...paid,date:row.date}),false);
  assert.equal(lesson.canCancel({...paid,pass_order:null}),false);
  assert.equal(lesson.canCancel({...paid,status:'pending'}),false);

@@ -18,7 +18,7 @@ def get_slots():
             context.expire(c); exclude=request.args.get('reschedule','')
             if exclude:
                 account=context.student(c); r=c.execute('SELECT * FROM bookings WHERE id=?',(exclude,)).fetchone()
-                if not account or not r or r['student_id']!=account['id'] or r['duration']!=n or not changeable(r): return error('This booking cannot be changed.',403)
+                if not account or not r or r['student_id']!=account['id'] or r['duration']!=n or not changeable_to(r,d): return error('This booking cannot be changed.',403)
             times=context.slots(c,d,n,exclude)
             if exclude: times=[s for s in times if allocations_valid(c,r,d,s)]
             if not exclude and request.args.get('first_available')=='1':
@@ -38,6 +38,12 @@ def get_slots():
 
 def changeable(r):
     return bool(r['pass_order'] and r['status'] in ('paid','demo') and context.booking_start(r)-context.now()>=timedelta(hours=48))
+
+
+def changeable_to(r,day):
+    # Within 48 hours a lesson may still move to another open time on its own date.
+    if changeable(r): return True
+    return bool(r['pass_order'] and r['status'] in ('paid','demo') and str(day)==r['date'] and context.booking_start(r)-context.now()>=timedelta(hours=5))
 
 
 def cancellable(r):
