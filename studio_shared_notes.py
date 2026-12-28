@@ -9,7 +9,6 @@ import re
 from flask import request
 
 import studio_request_context as context
-import studio_settings as settings
 from studio_friend_directory import SCOPES, member_names
 from studio_garden_reports import save_report
 from studio_http import private_json
@@ -62,19 +61,17 @@ def visible_rows(c, me, teacher, kind, after=None, only='', owner=''):
 
 
 def feed(c, me, teacher, kind, after):
-    visitor = not me and not teacher
-    size = settings.VISITOR_FEED if visitor else PAGE
-    rows = [] if visitor and after else visible_rows(c, me, teacher, kind, after)
+    rows = visible_rows(c, me, teacher, kind, after)
     names = member_names(c) if (me or teacher) and rows else {}
     items = []
-    for row in rows[:size]:
+    for row in rows[:PAGE]:
         payload = json.loads(row['payload'])
         item = {key: str(payload.get(key) or '')[:TEXT_LIMIT] for key in FIELDS[kind]}
         # As with a Greenhouse, a visitor without an account never learns whose it is.
         items.append(dict(item, id=row['id'], name=names.get(row['owner']), mine=row['owner'] == me,
                           hidden=bool(row['hidden']), removed=bool(row['by_teacher'])))
-    last = rows[:size][-1] if rows else None
-    return private_json(items=items, more=not visitor and len(rows) > size, after=[repr(last['created']), last['id']] if last else None)
+    last = rows[:PAGE][-1] if rows else None
+    return private_json(items=items, more=len(rows) > PAGE, after=[repr(last['created']), last['id']] if last else None)
 
 
 def shared_by(c, me, owner, limit=5):

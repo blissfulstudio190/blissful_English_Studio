@@ -397,8 +397,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
     soundtrack.resolve(data.items);
     sound.hidden=!feed.querySelector('.feed-music');
     if(!feed.children.length)feed.append(node('p',dateFilter.value?'선택한 날짜에 공유된 일기가 없어요.':'아직 공유된 일기가 없어요.','sub'));
-    if(studioVisitor()&&data.items.length)feed.append(studioLoginWall());
-   more.hidden=!data.has_more;pageNumber++;status.textContent='';
+    more.hidden=!data.has_more;pageNumber++;status.textContent='';
    }catch(err){if(token===communityEpoch&&identity===qaIdentity())status.textContent=err.message}
    finally{if(token===communityEpoch){loading=false;more.disabled=false}}
   }

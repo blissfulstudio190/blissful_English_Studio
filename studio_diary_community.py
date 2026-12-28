@@ -194,8 +194,6 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
             return reply(400,error='날짜를 확인해 주세요.')
         viewer=diary_owner()
         member=bool(viewer)
-        # Visitors get the newest few and no later pages; the page asks them to sign in for the rest.
-        size=20 if member else settings.VISITOR_FEED
         wanted=request.args.get('post','')
         if wanted and not re.fullmatch(r'[0-9a-f]{64}',wanted):
             return reply(400,error='게시글을 확인해 주세요.')
@@ -228,14 +226,13 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                 LEFT JOIN diary_images image ON image.scope='student' AND image.owner=d.owner AND image.day=d.day
                 WHERE {feed_filter(viewer)} AND (?='' OR substr(d.day,1,10)=?)
                 AND (? IS NULL OR (d.owner=? AND d.day=?))
-                ORDER BY {JOURNAL_ORDER} LIMIT ? OFFSET ?""",
-                (viewer or '',member,SEARCH_POLICY,teacher_owner,today,day,day,only and only['owner'],only and only['owner'],only and only['day'],
-                 size+1 if member or page=='1' else 0,(int(page)-1)*size)).fetchall()
+                ORDER BY {JOURNAL_ORDER} LIMIT 21 OFFSET ?""",
+                (viewer or '',member,SEARCH_POLICY,teacher_owner,today,day,day,only and only['owner'],only and only['owner'],only and only['day'],(int(page)-1)*20)).fetchall()
             labels=diary_display_names(c, teacher_display_name, teacher_owner)
-            photos=author_photos(c, {row['owner'] for row in rows[:size]}) if viewer else {}
+            photos=author_photos(c, {row['owner'] for row in rows[:20]}) if viewer else {}
             real_names=nickname_owners(c) if viewer==teacher_owner else {}
             items=[]
-            for row in rows[:size]:
+            for row in rows[:20]:
                 item = feed_item(row, viewer, labels.get(row['owner'], 'Member'))
                 if row['owner'] in real_names:
                     item['real_name']=real_names[row['owner']]
@@ -261,7 +258,7 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                     item['image_url']='/api/diary/community/image?post='+item['post_key']
                     item['image_position']=position
                 items.append(item)
-            return reply(items=items,has_more=member and len(rows)>size,
+            return reply(items=items,has_more=len(rows)>20,
                          member=member,today=today,topic=topic_for(c,day or today))
 
 

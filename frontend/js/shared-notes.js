@@ -75,7 +75,7 @@ window.studioNoteBoards=(()=>{
   busy=true;more.disabled=true;setStudioNotice(status,list.childElementCount?'':'불러오는 중…');
   try{
    const d=await rpc('feed',{kind,...(after?{after}:{})});if(!current())return;
-   setStudioNotice(status);after=d.after;list.append(...d.items.map(card));if(studioVisitor()&&d.items.length)list.append(studioLoginWall());more.hidden=!d.more;
+   setStudioNotice(status);after=d.after;list.append(...d.items.map(card));more.hidden=!d.more;
    if(!list.childElementCount)setStudioNotice(status,'아직 공유된 '+kinds[kind]+(kind==='vocab'?'이':'가')+' 없어요.')
   }catch(e){if(current()){setStudioNotice(status,e.message,'error');more.hidden=false}}
   finally{if(id===run){busy=false;more.disabled=false}}

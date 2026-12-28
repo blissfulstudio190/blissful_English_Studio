@@ -653,7 +653,7 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
 
         def feed():
-            return [x['corrected'] for x in self.client.get('/api/diary/community', headers={'X-Test-Member':'alice'}).json['items']]
+            return [x['corrected'] for x in self.client.get('/api/diary/community').json['items']]
 
         def mine():
             return [x['original'] for x in self.get().json['items']]
@@ -675,7 +675,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(mine(), ['Second today.', 'First, edited.', 'Yesterday, edited.'])
         write('Yesterday, edited.', '2026-12-14', music=clip)
         self.assertEqual(feed()[-1], 'Yesterday, edited.')
-        self.assertEqual(self.client.get('/api/diary/community', headers={'X-Test-Member':'alice'}).json['items'][-1]['music'], clip)
+        self.assertEqual(self.client.get('/api/diary/community').json['items'][-1]['music'], clip)
 
     def test_reviewed_mood_uses_the_post_audience_and_saved_snapshot(self):
         card = dict(layout='wildflower', font='serif', ratio='square', photo='fit')
@@ -810,7 +810,7 @@ class DiaryTests(unittest.TestCase):
                 c.execute("INSERT INTO diary_teacher_sharing VALUES('bob',?,?)", (day, day))
                 c.execute("INSERT INTO diary_images VALUES('student','bob',?,zeroblob(64),?)", (day,i))
         for path, headers, expected in [
-            ('/api/diary/community', {'X-Test-Member':'alice'}, 'Public entry'),
+            ('/api/diary/community', {}, 'Public entry'),
             ('/api/diary/community', {'X-Test-Teacher':'1'}, 'Public entry'),
         ]:
             self.sql.clear()
@@ -829,10 +829,6 @@ class DiaryTests(unittest.TestCase):
             student_reads = [query for query in reads if "scope='student'" in query]
             self.assertEqual(len(student_reads), 1)
             self.assertNotIn('image.image', student_reads[0])
-        # A visitor reads the newest three and never a later page.
-        visitor = self.client.get('/api/diary/community').json
-        self.assertEqual((len(visitor['items']), visitor['has_more']), (3, False))
-        self.assertEqual(self.client.get('/api/diary/community?page=2').json['items'], [])
 
     def test_inflight_correction_charges_once_and_releases_after_failure(self):
         self.post(action='save', original='An example.')
