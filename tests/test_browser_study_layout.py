@@ -5590,7 +5590,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                   async function studioJsonRequest(){return {code:'example',audience:'private',people:[
                     {name:'Example Friend',code:'example-friend',state:'following',follower:'following',visit:true,message:true}
                   ]}}
-                """+(ROOT/'frontend/js/friends.js').read_text())
+                  const favbreadBar=()=>document.createElement('nav');
+                """+(ROOT/'frontend/js/comment-window.js').read_text()+(ROOT/'frontend/js/friends.js').read_text())
                 page.evaluate('studioFriends.openPane()')
                 page.get_by_role('tab',name='Followers').click()
                 row = page.locator('#favbreadPanel-followers .person')
@@ -8776,15 +8777,20 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('.diary-writing-heading .journal-switch>button', 3)
             page.evaluate(OPEN_SHARED_JOURNAL)
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
-            # An entry opened by itself keeps only the sound here. The way back is in the menu.
+            # An entry opened by itself needs no date. The way back is in the menu.
             expect(page.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
-            check('#sevenBeatitudesFilters>:not([hidden],.journal-modes)', 1)
+            expect(page.locator('#sevenBeatitudesFilters>:visible')).to_have_count(0)
             # Reproduce the wider fallback glyphs on Linux and keep the volume
             # control beside the toggle with a desktop-style scrollbar gutter.
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')
-            sound = page.locator('#sevenBeatitudesFilters .journal-sound')
-            expect(sound.locator('input[type=range]')).to_be_visible()
-            for width in (320, 541, 640, 701, 1440):
+            sound = page.locator('#sevenBeatitudes .journal-feed-tools .journal-sound')
+            # A phone has its own volume keys, so only a computer shows the slider.
+            for width in (320, 541, 701):
+                page.set_viewport_size(dict(width=width, height=900))
+                expect(sound.locator('input[type=range]')).to_be_hidden()
+                self.assertGreaterEqual(min(sound.locator('button').bounding_box()[side] for side in ('width','height')), 43.5)
+                self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'), width)
+            for width in (1100, 1440):
                 page.set_viewport_size(dict(width=width, height=900))
                 self.assertTrue(sound.evaluate('''el=>{
                     const a=el.querySelector('button').getBoundingClientRect();

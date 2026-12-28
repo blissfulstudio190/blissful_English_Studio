@@ -35,6 +35,12 @@ def comment_schema(c):
         DELETE FROM garden_comment_likes WHERE comment=OLD.id;
         DELETE FROM garden_comment_pins WHERE comment=OLD.id;
     END""")
+    # A reply hangs under one first-level comment. Deleting that comment keeps its replies as comments of their own.
+    c.execute('CREATE TABLE IF NOT EXISTS garden_comment_replies(comment TEXT PRIMARY KEY NOT NULL, parent TEXT NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS garden_reply_parent ON garden_comment_replies(parent)')
+    c.execute("""CREATE TRIGGER IF NOT EXISTS remove_garden_comment_replies AFTER DELETE ON garden_comments BEGIN
+        DELETE FROM garden_comment_replies WHERE comment=OLD.id OR parent=OLD.id;
+    END""")
     c.execute("""CREATE TRIGGER IF NOT EXISTS remove_garden_liker AFTER DELETE ON students BEGIN
         DELETE FROM garden_comment_likes WHERE member=OLD.id;
         DELETE FROM garden_comment_pins WHERE garden=OLD.id;
@@ -52,7 +58,9 @@ def comment_count(c, garden, me):
 def comment_list(c, garden, me, names, teacher=False):
     rows = c.execute("""SELECT gc.*,(SELECT COUNT(*) FROM garden_comment_likes l WHERE l.comment=gc.id) AS likes,
         EXISTS(SELECT 1 FROM garden_comment_likes l WHERE l.comment=gc.id AND l.member=:me) AS liked,
-        EXISTS(SELECT 1 FROM garden_comment_pins p WHERE p.comment=gc.id) AS pinned
+        EXISTS(SELECT 1 FROM garden_comment_pins p WHERE p.comment=gc.id) AS pinned,
+        (SELECT r.parent FROM garden_comment_replies r WHERE r.comment=gc.id) AS parent,
+        EXISTS(SELECT 1 FROM students s WHERE s.id=gc.author AND s.avatar IS NOT NULL) AS has_photo
         FROM garden_comments gc WHERE gc.garden=:garden AND """ + _NOT_BLOCKED
                      + ' ORDER BY pinned DESC,gc.created,gc.rowid', dict(garden=garden, me=me or '')).fetchall()
     tags = {}
@@ -61,8 +69,13 @@ def comment_list(c, garden, me, names, teacher=False):
             WHERE gc.garden=?""", (garden,)):
         tags.setdefault(tag['comment'], []).append(dict(name=tag['label'], code=tag['code']))
     codes = dict(tuple(r) for r in c.execute('SELECT owner,code FROM friend_profiles'))
+    # One address for each writer, so a long talk loads a face once.
+    faces = {}
+    for r in rows:
+        if r['has_photo']:
+            faces.setdefault(r['author'], f"/api/friends/comment-photo?garden={codes.get(garden, '')}&comment={r['id']}")
     return [dict(id=r['id'], code=codes.get(r['author'], ''), name=names.get(r['author'], 'Member'), text=r['text'], created=r['created'], tags=tags.get(r['id'], []),
-                 likes=r['likes'], liked=bool(r['liked']), pinned=bool(r['pinned']), mine=r['author'] == me, owner=r['author'] == garden,
+                 parent=r['parent'], photo=faces.get(r['author']), likes=r['likes'], liked=bool(r['liked']), pinned=bool(r['pinned']), mine=r['author'] == me, owner=r['author'] == garden,
                  can_delete=bool(teacher or me in (r['author'], garden))) for r in rows]
 
 
@@ -86,11 +99,26 @@ def change_comment(c, garden, me, data, teacher=False, tagged=()):
         return context.error('오늘은 댓글을 더 쓸 수 없어요. 내일 다시 남겨 주세요.', 429)
     if c.execute('SELECT COUNT(*) FROM garden_comments WHERE garden=?', (garden,)).fetchone()[0] >= GARDEN_LIMIT:
         return context.error('이 Greenhouse에는 댓글을 더 쓸 수 없어요.', 409)
+    parent = data.get('parent')
+    if parent is not None and (not isinstance(parent, str) or not c.execute(
+            'SELECT 1 FROM garden_comments gc WHERE gc.id=:id AND gc.garden=:garden AND ' + _NOT_BLOCKED
+            + ' AND NOT EXISTS(SELECT 1 FROM garden_comment_replies r WHERE r.comment=gc.id)',
+            dict(id=parent, garden=garden, me=me)).fetchone()):
+        return context.error('이미 삭제된 댓글이에요.', 404)
     ident = uuid.uuid4().hex
     c.execute('INSERT INTO garden_comments VALUES(?,?,?,?,?)', (ident, garden, me, text.strip(), now))
+    if parent:
+        c.execute('INSERT INTO garden_comment_replies VALUES(?,?)', (ident, parent))
     c.executemany('INSERT OR IGNORE INTO garden_comment_tags VALUES(?,?,?)',
                   [(ident, member, name) for member, name in tagged if '@' + name in text][:TAG_LIMIT])
     return None
+
+
+def comment_photo(c, garden, me, ident):
+    """The writer's current photo, for someone who may read the comment."""
+    row = c.execute('SELECT s.avatar FROM garden_comments gc JOIN students s ON s.id=gc.author WHERE gc.id=:id AND gc.garden=:garden AND '
+                    + _NOT_BLOCKED, dict(id=ident, garden=garden, me=me or '')).fetchone()
+    return row['avatar'] if row else None
 
 
 def mark_comment(c, garden, me, data):
@@ -114,9 +142,10 @@ def mark_comment(c, garden, me, data):
 
 
 def new_comments(c, me):
-    """Comments on my Greenhouse, ones that tag me, and the owner's answers where I commented before."""
+    """Comments on my Greenhouse, ones that tag me or answer mine, and the owner's answers where I commented before."""
     tagged = 'EXISTS(SELECT 1 FROM garden_comment_tags t WHERE t.comment=gc.id AND t.member=:me)'
     return c.execute(f'SELECT gc.*,{tagged} AS tagged FROM garden_comments gc WHERE gc.author<>:me AND ' + _NOT_BLOCKED + f"""
-        AND ({tagged} OR gc.garden=:me OR gc.author=gc.garden AND EXISTS(SELECT 1 FROM garden_comments mine
+        AND ({tagged} OR gc.garden=:me OR EXISTS(SELECT 1 FROM garden_comment_replies r JOIN garden_comments p ON p.id=r.parent
+             WHERE r.comment=gc.id AND p.author=:me) OR gc.author=gc.garden AND EXISTS(SELECT 1 FROM garden_comments mine
              WHERE mine.garden=gc.garden AND mine.author=:me AND mine.created<gc.created))
         ORDER BY gc.created DESC LIMIT 50""", dict(me=me)).fetchall()
