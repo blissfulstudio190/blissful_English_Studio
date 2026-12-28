@@ -27,10 +27,12 @@
  // In-memory, account-scoped caret metadata only; no draft content or new storage.
  let cursorOwner='',journalCursors=new Map(),rememberCursor=()=>{};
  const entryKey=item=>item.entry_id||item.day;
- const journalOrder=(a,b)=>b.day.localeCompare(a.day)||String(b.updated||'').localeCompare(String(a.updated||''))||entryKey(b).localeCompare(entryKey(a));
+ // Entries of one day keep the order they were first written in, as the server sends them.
+ const journalOrder=(a,b)=>b.day.localeCompare(a.day);
+ const lastEdited=(a,b)=>String(b.updated||'').localeCompare(String(a.updated||''));
  const newEntryKey=day=>day+'~'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
  function newJournal(day=today){editor(day,newEntryKey(day))}
- function rememberEntry(row){items=items.filter(x=>entryKey(x)!==entryKey(row));items.push(row)}
+ function rememberEntry(row){const at=items.findIndex(x=>entryKey(x)===entryKey(row));if(at<0)items.unshift(row);else items[at]=row}
  const node=(tag,text='',cls='')=>make(tag,cls,text);
  const journalViewModes=Object.freeze([['list','목록'],['gallery','갤러리']]);
  const journalWritingModes=Object.freeze({topic:'오늘의 주제',free:'자유 주제'});
@@ -267,7 +269,7 @@
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
   // The list may be scrolled far down. Every entry opens at its title, not at the tools below it.
   if(!resumeReading)requestAnimationFrame(()=>{if(current(e))window.scrollTo({top:0,behavior:'instant'})});
-  let row=entryId?items.find(x=>entryKey(x)===entryId):items.filter(x=>x.day===day).sort(journalOrder)[0];
+  let row=entryId?items.find(x=>entryKey(x)===entryId):items.filter(x=>x.day===day).sort(lastEdited)[0];
   entryId=entryId||(row?entryKey(row):newEntryKey(day));
   const cursorKey=entryId,initialCursor=cursorOwner===identity?journalCursors.get(cursorKey):null;
   const {actions:nav}=journalHeading('diary',next=>leave(next));
