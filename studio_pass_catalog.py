@@ -11,7 +11,7 @@ BUNDLE_PRICES = {
 }
 # Passes bought one by one: {duration: (one, each added to a bundle of four or eight)}.
 SINGLE_WON = {25: (30000, 25000), 50: (50000, 48000), 100: (95000, 90000)}
-SINGLE_LIMIT = 20
+SINGLE_LIMIT = 12
 
 
 def _single_price(n, q):
@@ -33,7 +33,8 @@ TRIAL_PRICE = BUNDLE_PRICES[50, 1]
 
 
 def regular_weeks(quantity):
-    return BUNDLE_EXPIRY_WEEKS[8 if quantity >= 8 else 4]
+    """Four weeks for every four passes begun, and two to spare: 6, 10, 14."""
+    return 2 + 4 * -(-quantity // 4)
 
 
 def is_single_sale(duration, quantity, amount):
@@ -78,6 +79,8 @@ def render_pass_values(fragment):
             return json.dumps(catalog, separators=(',', ':')).replace('<', r'\u003c')
         if key.startswith('weeks:'):
             return str(catalog['bundleExpiryWeeks'][int(key.split(':')[1])])
+        if key.startswith('regular:'):
+            return str(regular_weeks(int(key.split(':')[1])))
         if key.startswith('single:'):
             _, duration, count = key.split(':')
             return format(SINGLE_WON[int(duration)][('one', 'more').index(count)], ',')

@@ -139,8 +139,10 @@ class StudioStructure(unittest.TestCase):
                 self.assertEqual(data['bundlePrices'][str(n)][str(q)],BUNDLE_PRICES[n,q])
                 self.assertIn(f'{q}회권 {weeks}주',page)
             self.assertIn(f'<td>{n}분</td><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td>',page)
-        for n,q,total in ((25,1,30000),(25,3,90000),(25,4,100000),(25,7,175000),(25,8,192000),(25,9,217000),(50,1,50000),(50,3,150000),(50,4,190000),(50,5,238000),(50,7,334000),(50,8,370000),(50,9,418000),(50,20,946000),(100,1,95000),(100,4,360000),(100,5,450000),(100,8,700000),(100,9,790000)):
+        for n,q,total in ((25,1,30000),(25,3,90000),(25,4,100000),(25,7,175000),(25,8,192000),(25,9,217000),(50,1,50000),(50,3,150000),(50,4,190000),(50,5,238000),(50,7,334000),(50,8,370000),(50,9,418000),(50,12,562000),(100,1,95000),(100,4,360000),(100,5,450000),(100,8,700000),(100,9,790000)):
             self.assertEqual(data['singlePrices'][str(n)][str(q)],total)
+        self.assertNotIn('13',data['singlePrices']['50'])
+        self.assertIn('1~4회 6주, 5~8회 10주, 9~12회 14주',page)
         from studio_pass_catalog import SINGLE_PRICES, is_single_sale, is_trial
         analytics=(ROOT/'frontend/analytics/shared.js').read_text(encoding='utf-8')
         listed=json.loads(re.search(r'GA_SINGLE_PRICES=(\{.*?\});',analytics)[1].replace("'",'"'))

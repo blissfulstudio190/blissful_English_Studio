@@ -5423,7 +5423,7 @@ class LaunchReadiness(unittest.TestCase):
             for n, count, amount in ((25,1,30000),(25,3,90000),(25,5,125000),(25,9,217000),(50,1,50000),(50,3,150000),(50,4,190000),(50,5,238000),(50,7,334000),(50,8,370000),(50,9,418000),(100,1,95000),(100,5,450000)):
                 order = q.buy(n, count, single=True)
                 self.assertEqual((order.status_code, order.json['amount']), (200, amount), (n, count))
-            for n, count in ((100,21),(50,0),(25,21),(50,21),(50,-1)):
+            for n, count in ((100,13),(50,0),(25,13),(50,13),(50,-1)):
                 self.assertEqual(q.buy(n, count, single=True).status_code, 400, (n, count))
             self.assertEqual(q.buy(50, 5).status_code, 400)
             self.assertEqual(q.buy(25, 1).status_code, 400)
@@ -5435,7 +5435,7 @@ class LaunchReadiness(unittest.TestCase):
         import studio_order_policy as policy
         from studio_paid_orders import settle_payssam
         with self.galaxy_queue() as q:
-            for count, weeks in ((1, 6), (7, 6), (9, 10)):
+            for count, weeks in ((1, 6), (4, 6), (5, 10), (8, 10), (9, 14)):
                 ident = q.buy(50, count, single=True).json['id']
                 ref = q.tick(120)
                 details = q.event('claim', ref).json

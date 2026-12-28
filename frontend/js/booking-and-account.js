@@ -1106,8 +1106,8 @@ $('#passRefundClose').onclick=()=>$('#passRefundDialog').close();$('#passRefundF
 $('#cashReceiptType').onchange=()=>{const choice=$('#cashReceiptType'),kind=choice.value;$('#cashReceiptSelection').textContent=choice.selectedOptions[0]?.textContent||'신청하지 않음';$('#cashReceiptNumberLabel').classList.toggle('hidden',kind==='none');$('#cashReceiptNumberText').textContent=kind==='corporate'?'사업자등록번호':'휴대폰 번호 또는 현금영수증 카드 번호';$('#cashReceiptNumber').value='';};
 function resetCashReceiptChoice(){$('#cashReceiptType').value='none';$('#cashReceiptType').onchange();$('#cashReceiptFields').open=false;}
 function bundleDurationMinutes(){return $('#bundleDuration').value==='trial'?50:Number($('#bundleDuration').value)}
-// Passes bought one by one keep the validity of the bundle they come closest to.
-function regularPassWeeks(q){return bundleExpiryWeeks[q>=8?8:4]}
+// Same rule as regular_weeks on the server: 6, 10 or 14 weeks.
+function regularPassWeeks(q){return 2+4*Math.ceil(q/4)}
 function bundleValidityText(item){
  return isTrialItem(item)?'결제 완료일부터 '+bundleExpiryWeeks[1]+'주':'첫 수업부터 '+regularPassWeeks(item.q)+'주 · 결제 7일 후 자동 시작';
 }

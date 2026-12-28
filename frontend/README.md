@@ -35,7 +35,7 @@
 - Remove exact duplicate CSS only when selector, declarations and conditional context match; preserve intentional responsive and state-specific overrides.
 
 ### Passes bought one by one
-낱개 (1 to 20 passes) is priced only in `studio_pass_catalog.py` (`SINGLE_WON`) and requested with `single: true`. It is a regular pass: 6 weeks, or 10 from eight passes, with the same start rule as a bundle. One 50-minute pass has the same duration and quantity as a trial, so `ONE_PASS_SALES` tells them apart by price: add each new price and never remove an old one. Mirror price changes in `GA_SINGLE_PRICES`. Referral and review rewards still count only bundles of four and eight.
+낱개 (1 to 12 passes) is priced only in `studio_pass_catalog.py` (`SINGLE_WON`) and requested with `single: true`. It is a regular pass: 6 weeks up to four passes, 10 up to eight and 14 up to twelve (`regular_weeks`), with the same start rule as a bundle. One 50-minute pass has the same duration and quantity as a trial, so `ONE_PASS_SALES` tells them apart by price: add each new price and never remove an old one. Mirror price changes in `GA_SINGLE_PRICES`. Referral and review rewards still count only bundles of four and eight.
 
 ### Scoped accounting reads
 Student transaction history reuses the management ledger projection, filters orders, adjustments and manual entries in SQL, and skips lesson and recurring expense aggregates. Preserve the existing endpoint response and financial rules.

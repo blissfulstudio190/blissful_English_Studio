@@ -3418,7 +3418,7 @@ class TrialPhone(unittest.TestCase):
                         for total in ('₩286,000','₩334,000','₩370,000','₩418,000'):
                             more.click()
                             expect(page.locator('#bundleTotal')).to_have_text(total)
-                        expect(page.locator('#bundleValidity')).to_contain_text('10주')
+                        expect(page.locator('#bundleValidity')).to_contain_text('14주')
                         if shots:page.locator('.single-pass-option').screenshot(path=str(Path(shots)/'single-nine.png'))
                         page.locator('#buyBundle').click()
                         expect(page.locator('#orderItem .pass-block')).to_have_count(9)
