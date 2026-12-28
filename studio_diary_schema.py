@@ -188,6 +188,14 @@ def ensure_diary_schema(c):
         END""")
     c.execute("""CREATE TABLE IF NOT EXISTS diary_comment_likes (
         comment_id TEXT NOT NULL, owner TEXT NOT NULL, PRIMARY KEY(comment_id,owner))""")
+    # A reply hangs under one first-level comment. Deleting that comment keeps its replies as comments of their own.
+    c.execute("""CREATE TABLE IF NOT EXISTS diary_comment_replies (
+        comment_id TEXT PRIMARY KEY, parent_id TEXT NOT NULL)""")
+    c.execute("CREATE INDEX IF NOT EXISTS diary_comment_reply_parent ON diary_comment_replies(parent_id)")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comment_replies_deleted
+        AFTER DELETE ON diary_comments BEGIN
+        DELETE FROM diary_comment_replies WHERE comment_id=OLD.id OR parent_id=OLD.id;
+        END""")
     c.execute("""CREATE TRIGGER IF NOT EXISTS diary_comment_likes_deleted
         AFTER DELETE ON diary_comments BEGIN
         DELETE FROM diary_comment_likes WHERE comment_id=OLD.id;

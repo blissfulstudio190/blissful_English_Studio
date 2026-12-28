@@ -110,7 +110,7 @@ def home_assets():
     markup = compose_studio_page(ROOT, markup)
     # The shared header contains private destinations hidden by the role
     # controller. They cannot be used by this guest shell, so omit them entirely.
-    private_nav = ('boardNav','studentNav','bookNav','profileNav','extraNav',
+    private_nav = ('boardNav','bookNav','profileNav','extraNav',
         'adminCalendarNav','accountingNav','teacherMessagesNav','adminModeratorNav',
         'adminDailyModeratorNav','teacherReaderNav','teacherJournalNav',
         'teacherProfileNav','teacherLogout','studentLogout')

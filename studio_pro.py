@@ -1,4 +1,7 @@
-"""Pro accounts: unlimited Reader voice and documents, by an active lesson pass or an owner-issued code."""
+"""Pro accounts: Reader voice and documents without a personal limit, by an active lesson pass or an owner-issued code.
+
+The studio's monthly Azure cost limit still covers Pro voices.
+"""
 import re
 import secrets
 import time
@@ -95,10 +98,10 @@ def keep_documents(c, stamp, retention):
                   AND owner IN (SELECT id FROM students) AND owner NOT IN ({owners})""", values)
 
 
-def pro_voice_used(c, period):
-    """Characters made by Pro members, for a day or a month such as '2027-02-%'."""
-    return c.execute('SELECT COALESCE(SUM(chars),0) FROM pro_voice_usage WHERE day LIKE ?',
-                     (period,)).fetchone()[0] if _ready(c) else 0
+def pro_voice_used(c, day):
+    """Characters made by Pro members on one day, left out of the shared daily limit."""
+    return c.execute('SELECT COALESCE(SUM(chars),0) FROM pro_voice_usage WHERE day=?',
+                     (day,)).fetchone()[0] if _ready(c) else 0
 
 
 def has_free_voice(c, owner, day):

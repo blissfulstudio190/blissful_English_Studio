@@ -1,5 +1,5 @@
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from flask import jsonify, request
 
@@ -18,7 +18,7 @@ def get_slots():
             context.expire(c); exclude=request.args.get('reschedule','')
             if exclude:
                 account=context.student(c); r=c.execute('SELECT * FROM bookings WHERE id=?',(exclude,)).fetchone()
-                if not account or not r or r['student_id']!=account['id'] or r['duration']!=n or not changeable(r): return error('This booking cannot be changed.',403)
+                if not account or not r or r['student_id']!=account['id'] or r['duration']!=n or not changeable_to(c,r,d): return error('This booking cannot be changed.',403)
             times=context.slots(c,d,n,exclude)
             if exclude: times=[s for s in times if allocations_valid(c,r,d,s)]
             if not exclude and request.args.get('first_available')=='1':
@@ -36,8 +36,25 @@ def get_slots():
     except (ValueError,TypeError) as e: return error(str(e))
 
 
-def changeable(r):
+def late_same_day_moves(events):
+    # (booking, date) pairs a student moved within 48 hours of the original start, keeping the date.
+    # Moving a lesson later must not restore the full return or a change of date.
+    def late(e):
+        start=datetime.fromisoformat(e['old_date']+'T'+e['old_start']).replace(tzinfo=settings.KST).timestamp()
+        return start-e['created']<48*3600
+    return {(e['booking_id'],e['new_date']) for e in events
+            if e['action']=='rescheduled' and e['actor']=='student' and e['old_date']==e['new_date'] and late(e)}
+
+
+def changeable(c,r):
+    if late_same_day_moves(c.execute('SELECT * FROM booking_events WHERE booking_id=?',(r['id'],))) & {(r['id'],r['date'])}: return False
     return bool(r['pass_order'] and r['status'] in ('paid','demo') and context.booking_start(r)-context.now()>=timedelta(hours=48))
+
+
+def changeable_to(c,r,day):
+    # Within 48 hours a lesson may still move to another open time on its own date.
+    if changeable(c,r): return True
+    return bool(r['pass_order'] and r['status'] in ('paid','demo') and str(day)==r['date'] and context.booking_start(r)-context.now()>=timedelta(hours=5))
 
 
 def cancellable(r):

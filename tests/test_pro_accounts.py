@@ -78,16 +78,19 @@ class ProAccounts(unittest.TestCase):
                 s.tts_reserve('free', 1)
         s.tts_reserve('other', 1)
 
-    def test_code_gives_unlimited_voice_past_the_monthly_limit(self):
+    def test_code_removes_personal_limits_but_keeps_the_monthly_cost_limit(self):
         import studio_paid_services as paid
         s = self.studio
         code = self.code()['code']
         joined = self.post(self.member(), '/api/student/pro', dict(code=code.lower()))
         self.assertEqual((joined.status_code, joined.json['pro']), (200, True))
-        s.tts_reserve('free', s.TTS_MONTHLY_TOTAL+1)
-        s.tts_reserve('free', 1200)
-        # Pro use does not take the free members' share of the monthly limit.
-        s.tts_reserve('other', 1200)
+        s.tts_reserve('free', s.TTS_MONTHLY_TOTAL-1200)
+        s.tts_reserve('free', 1000)
+        self.assertEqual(self.member().get('/api/student/reader/usage').json['voice_remaining'], 200)
+        # The owner's monthly Azure limit is shared by Pro and free members alike.
+        for owner in ('free', 'other'):
+            with self.assertRaisesRegex(ValueError, '이번 달'):
+                s.tts_reserve(owner, 201)
         usage = self.member().get('/api/student/reader/usage').json
         self.assertTrue(usage['pro'] and usage['introductory_unlimited'])
         self.assertIsNone(usage['document_remaining'])

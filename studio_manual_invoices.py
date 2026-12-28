@@ -32,8 +32,7 @@ def _inspect(c, order_id, now):
     row, destination = selected[0]
     contact = invoices._contact(row, destination)
     return jsonify(binding=job['binding'], name=contact[0], phone=contact[1],
-                   amount=row['amount'], item=invoices._invoice_item(row['duration'], row['quantity'],
-                                                                    code=job['invoice_code']))
+                   amount=row['amount'], item=invoices._row_item(row))
 
 
 def _token(value):

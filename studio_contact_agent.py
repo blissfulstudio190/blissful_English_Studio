@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 import studio_invoice_resend as invoice_resend
+import studio_order_items as order_items
 import studio_paid_services as paid
 import studio_request_context as context
 import studio_settings as settings
@@ -59,7 +60,7 @@ STUDIO INFORMATION
 """
 # Steps a signed-in student can take alone. Keep these in step with the screens they name.
 SELF_SERVICE = """로그인한 회원은 내 정보의 구매 내역에서 미결제 주문을 취소하고, 결제한 수강권의 환불을 요청하고, 영수증을 볼 수 있습니다.
-예약 취소와 48시간 전까지의 예약 변경은 로그인 후 직접 할 수 있습니다. 비밀번호를 잊은 경우 로그인 화면에서 재설정할 수 있습니다."""
+예약 취소, 다른 날짜로의 변경(48시간 전까지), 같은 날 빈 시간으로의 변경(5시간 전까지)은 로그인 후 직접 할 수 있습니다. 비밀번호를 잊은 경우 로그인 화면에서 재설정할 수 있습니다."""
 
 
 def enabled():
@@ -162,7 +163,8 @@ def account_problem(exc):
 
 
 def _order_name(order):
-    return f"{order['duration']}분 × {order['quantity']}회 ({order['amount']:,}원)"
+    # An unpaid combined purchase lists every length; the row itself holds only the first.
+    return f"{order_items.label(order.get('items') or [order])} ({order['amount']:,}원)"
 
 
 def _recent(c, owner, method, now):

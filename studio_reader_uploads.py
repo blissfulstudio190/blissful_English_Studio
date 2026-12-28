@@ -143,16 +143,13 @@ def register_routes(app):
             docs,all_docs=reader_document_count(c,owner,day)
             monthly = monthly_speech_usage(c, day)
             voice_total = speech_service.tts_monthly_total(c)
-            monthly -= studio_pro.pro_voice_used(c, day[:7]+'-%')
             account = studio_pro.member_overview(c, owner, day)
         introductory=learning_intro_active(date.fromisoformat(day))
         pro, free_left = account['pro'], account['free_voice_remaining']
         # Browsers that predate Pro read this field as "no daily limits".
         unlimited = introductory or pro
         voice_limit = voice_total if unlimited else account['free_voice_limit'] if free_left is not None else speech_service.TTS_DAILY_STUDENT
-        if pro:
-            voice_remaining = voice_total
-        elif introductory:
+        if unlimited:
             voice_remaining = max(0, voice_total-monthly)
         else:
             voice_remaining = max(0, min(speech_service.TTS_DAILY_STUDENT-own if free_left is None else free_left,

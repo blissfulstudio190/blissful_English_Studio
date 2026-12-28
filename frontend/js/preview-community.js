@@ -132,7 +132,7 @@ function studioSampleCommunity(state){
   if(write){
    const target=comments.find(item=>item.id===d.id);
    if(d.action==='add'&&d.text?.trim()&&d.text.length<=1000){
-    comments.unshift({id:sequence++,text:d.text.trim(),display_name:name(),can_delete:true,likes:0,liked:false});
+    comments.unshift({id:String(sequence++),text:d.text.trim(),display_name:name(),created:stamp(),parent:d.parent||null,can_delete:true,likes:0,liked:false});
    }else if(d.action==='like'&&target)react(target,'likes',d.liked);
    else if(d.action==='delete'&&target?.can_delete)comments.splice(comments.indexOf(target),1);
    else return unavailable();
@@ -213,7 +213,7 @@ function studioSampleCommunity(state){
    if(code!==own&&(!p||p.state==='blocked'))return unavailable();
    if(action==='comment'){
     if(!d.text?.trim()||d.text.length>500)return unavailable();
-    talks.set(code,[...remarks(code),{id:String(sequence++),name:name(),text:d.text.trim(),created:stamp(),mine:true,owner:code===own,can_delete:true,
+    talks.set(code,[...remarks(code),{id:String(sequence++),name:name(),text:d.text.trim(),created:stamp(),parent:d.parent||null,mine:true,owner:code===own,can_delete:true,
      tags:people.filter(q=>d.tags?.includes(q.code)).map(q=>({name:q.name,code:q.code}))}])
    }
    if(action==='uncomment')talks.set(code,remarks(code).filter(item=>item.id!==d.id));

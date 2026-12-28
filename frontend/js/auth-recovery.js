@@ -148,6 +148,7 @@ async function browserPushSubscription(timeoutMs = 0) {
     visible('headerStudentSignIn',role === 'guest');
     visible('studentLogout',role === 'student');
     visible('teacherLogout',role === 'teacher');
+    if(role === 'guest')visible('studentNav',!boot.config?.review);
     if(role !== 'guest'){
       visible('guestAccessCard',false);
       visible('guestIntro',false);

@@ -205,6 +205,26 @@ class ContactAgent(unittest.TestCase):
                 c.execute("UPDATE card_invoice_jobs SET state='failed' WHERE order_id='a2'")
             self.assertTrue(self.ask(client, 'invoice')[0]['needs_person'])
 
+    def test_combined_order_is_named_in_full_and_resent_as_one_invoice(self):
+        import studio_card_invoices as cards
+        import studio_order_items as order_items
+        client = self.client('alice')
+        items = order_items.requested([dict(duration=25, quantity=2), dict(duration=50, quantity=1)])
+        self.order('a1')
+        with self.studio.db() as c:
+            c.execute("UPDATE pass_orders SET duration=25,quantity=2,amount=110000 WHERE id='a1'")
+            order_items.remember(c, 'a1', items)
+            student = c.execute("SELECT id,name,phone FROM students WHERE id='alice'").fetchone()
+            binding = cards._reference('a1', student, 25, 2, 110000, '01012345678', 'CODEa1')
+            cards.queue.enqueue(c, 'a1', binding, time.time() - 60, '01012345678', provider='playwright', invoice_code='CODEa1')
+            c.execute("UPDATE card_invoice_jobs SET state='failed' WHERE order_id='a1'")
+        with patch('studio_card_invoices.automatic', return_value=True), patch('studio_invoice_resend.wake') as wake:
+            item, _ = self.ask(client, 'invoice')
+            self.assertIn('25분 × 2회 + 50분 × 1회 (110,000원)', item['replies'][0]['text'])
+            self.assertTrue(item['can_resend'])
+            self.assertIn('다시 보내고 있어요', self.post(client, action='resend', id=item['id']).json['item']['replies'][-1]['text'])
+            wake.assert_called_once()
+
     def test_resend_is_rechecked_when_pressed(self):
         client = self.client('alice')
         with patch('studio_card_invoices.automatic', return_value=True), patch('studio_invoice_resend.wake') as wake:

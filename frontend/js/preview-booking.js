@@ -55,20 +55,23 @@ function studioSampleBooking(state){
    row.status='cancelled';log('cancelled',row,old);
    return {ok:true,pass_returned:fraction};
   }
-  if(data.action!=='reschedule'||!canChange(row))return unavailable();
+  if(data.action!=='reschedule'||!canChangeTo(row,data.date))return unavailable();
   const update=lesson(data,data.date,row.duration,row.id);
   if((row.pass_allocations||[[row.pass_order]]).some(([id])=>expiryMillis(orders.find(o=>o.id===id))<seoulLessonMillis(update.date,update.end)))
    throw Error('수강권 유효기간 내의 날짜를 선택해 주세요.');
-  Object.assign(row,update);log('rescheduled',row,old);
+  Object.assign(row,update,{late_change:!canChange(row)});log('rescheduled',row,old);
   return {ok:true};
  }
  function purchase(data){
-  const n=Number(data.duration),q=Number(data.quantity),method=data.method;
-  if(!['bank','card'].includes(method)||!data.accept||!validCheckoutSelection({n,q}))return unavailable();
+  const parts=data.items?.map(i=>({n:i.duration,q:i.quantity})),method=data.method;
+  const n=Number(parts?parts[0].n:data.duration),q=Number(parts?parts[0].q:data.quantity);
+  const item=parts?{items:parts}:{n,q,...(data.single===true?{single:true}:{})};
+  if(!['bank','card'].includes(method)||!data.accept||!validCheckoutSelection(item))return unavailable();
   if(method==='bank'&&orders.some(o=>o.status==='bank_pending'))throw Error('입금 확인 대기 중인 주문이 있습니다.');
   const id=++sequence,bank=method==='bank';
   const row={id:method+'_sample_'+id,display_number:'SAMPLE-'+id,student_id:owner,duration:n,quantity:q,remaining:0,
-   amount:itemPrice({n,q}),status:method+'_pending',payment_method:method,payment_detail:bank?'Bank transfer':'Card',created:now()};
+   amount:itemPrice(item),status:method+'_pending',payment_method:method,payment_detail:bank?'Bank transfer':'Card',created:now(),
+   ...(parts?{items:parts.map(i=>({duration:i.n,quantity:i.q,amount:singlePrices[i.n][i.q]}))}:{})};
   // Never store invoice or cash receipt identifiers in the sample.
   if(bank){
    Object.assign(row,{bank_auto:1,bank_depositor:data.depositor});
@@ -87,9 +90,15 @@ function studioSampleBooking(state){
    if(row.bank_cancel_requested_at||row.request_state==='pending'){
     row.status=row.payment_method==='bank'?'bank_rejected':'card_cancelled';row.request_state='approved';
    }else{
-    const paid=now(),weeks=bundleExpiryWeeks[row.quantity],anchor=paid+(row.quantity===1?0:604800);
-    Object.assign(row,{status:'paid',remaining:row.quantity,payment_live:1,paid_at:paid,validity_weeks:weeks,
-     validity_start_at:anchor,expires_at:anchor+weeks*604800,watch_payment:false});
+    const paid=now(),items=row.items||[row];delete row.items;
+    const parts=items.map((part,at)=>at?{...row,id:row.id+'_'+(at+1),display_number:row.display_number+'-'+(at+1)}:row);
+    for(const [at,pass] of parts.entries()){
+     const {duration,quantity,amount}=items[at];Object.assign(pass,{duration,quantity,amount});
+     const trial=isTrialPass(pass),weeks=trial?bundleExpiryWeeks[1]:regularPassWeeks(quantity),anchor=paid+(trial?0:604800);
+     Object.assign(pass,{status:'paid',remaining:quantity,payment_live:1,paid_at:paid,validity_weeks:weeks,
+      validity_start_at:anchor,expires_at:anchor+weeks*604800,watch_payment:false});
+    }
+    orders.splice(orders.indexOf(row)+1,0,...parts.slice(1));
     if(row.cash_receipt)row.cash_receipt.status='ISSUED';
    }
   }else return unavailable();

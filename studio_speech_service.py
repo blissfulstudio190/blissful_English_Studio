@@ -77,8 +77,8 @@ def tts_reserve(owner, chars):
         monthly = monthly_speech_usage(c, day)
         pro = bool(studio_pro.pro_status(c, owner))
         ceiling = tts_monthly_total(c)
-        # The monthly limit covers everyone except Pro members. A limit of 0 pauses the service for all.
-        if ceiling==0 or not pro and monthly-studio_pro.pro_voice_used(c, day[:7]+'-%')+chars>ceiling:
+        # The owner's monthly cost limit covers every new voice, also a Pro member's.
+        if monthly+chars>ceiling:
             paid.warn(c,'azure_voice',day)
             c.commit()
             raise ValueError('이번 달 새 음성 생성 한도에 도달했습니다. 저장된 음성이나 기기 음성을 이용해 주세요.')

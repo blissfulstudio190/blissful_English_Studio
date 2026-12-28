@@ -3,6 +3,7 @@ import time
 import studio_invoice_queue as invoice_queue
 from studio_cash_receipts import SUMMARY_FIELDS
 from studio_order_policy import UNPAID_CARD
+import studio_order_items as order_items
 
 _VOID_WATCH_SECONDS = 600
 
@@ -15,7 +16,7 @@ _COLUMNS = f"""
     monitor.state AS invoice_payment_state,
     ({UNPAID_CARD}) AS card_unpaid,
     a.paid_at, a.method AS payment_detail, a.live AS payment_live,
-    refund.amount AS refunded_amount"""
+    refund.amount AS refunded_amount, {order_items.ITEMS} AS items"""
 
 # Requests and refunds may have multiple events. Select only the latest applicable
 # row so each order appears once, including when the same pass is ordered again.
@@ -40,8 +41,17 @@ _RECEIPT_COLUMNS += """, EXISTS(SELECT 1 FROM manual_payment_receipts m
 _RECEIPT_JOIN = 'LEFT JOIN bank_cash_receipts b ON b.order_id = p.id'
 
 
-def _with_receipt(row):
+def _order(row):
+    """Only an unpaid combined purchase lists its items."""
     order = dict(row)
+    items = order_items.parse(order.pop('items'))
+    if items:
+        order['items'] = items
+    return order
+
+
+def _with_receipt(row):
+    order = _order(row)
     receipt = {key: order.pop('receipt_' + key) for key in SUMMARY_FIELDS}
     # Receipt status is NOT NULL. A NULL from the outer join means no receipt.
     order['cash_receipt'] = receipt if receipt['status'] is not None else None
@@ -62,7 +72,7 @@ def order_rows(c, ident, *, include_receipts=False):
         (time.time()-_VOID_WATCH_SECONDS, ident))
     orders = []
     for row in rows:
-        order = _with_receipt(row) if include_receipts else dict(row)
+        order = _with_receipt(row) if include_receipts else _order(row)
         state = order.pop('invoice_state')
         payment_state = order.pop('invoice_payment_state')
         last4 = order.pop('invoice_phone_last4')
