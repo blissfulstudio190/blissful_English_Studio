@@ -16,6 +16,7 @@ on:
       - 'tests/test_repository_dedup.py'
       - 'tests/analytics-internal.test.mjs'
       - 'tests/test_studio_operations.py'
+      - 'tests/test_push_expired_device.py'
       - 'tests/test_studio_accounting.py'
       - 'tests/test_accounting_import.py'
       - 'tests/test_accounting_fees.py'
@@ -93,6 +94,8 @@ jobs:
         run: python -m unittest discover -s tests -p test_repository_dedup.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_studio_operations.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_push_expired_device.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_request_timing.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}

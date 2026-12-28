@@ -1,5 +1,6 @@
 """Send eligible push notifications and discard subscriptions rejected as expired."""
 import json
+import logging
 import os
 
 import studio_settings as settings
@@ -26,6 +27,7 @@ def push_ready():
 
 
 def send_push(c,sub,subject,content,url='/'):
+    """True when accepted, None when the device had already unsubscribed, otherwise False."""
     if not push_ready() or not push_endpoint_valid(sub['endpoint']): return False
     class NoRedirect(requests.Session):
         def request(self,*args,**kwargs):
@@ -36,10 +38,16 @@ def send_push(c,sub,subject,content,url='/'):
             response=webpush(subscription_info={'endpoint':sub['endpoint'],'keys':{'p256dh':sub['p256dh'],'auth':sub['auth_key']}},data=json.dumps({'title':subject,'body':content,'url':url},ensure_ascii=False),vapid_private_key=VAPID_PRIVATE,vapid_claims={'sub':VAPID_CONTACT},ttl=3600,timeout=8,requests_session=transport)
             return 200<=response.status_code<300
     except WebPushException as e:
-        if e.response is not None and e.response.status_code in (404,410):
+        status = e.response.status_code if e.response is not None else None
+        if status in (404,410):
             discard_expired_subscription(c, sub)
+            return None
+        # The code alone explains the failure; never log the endpoint or message.
+        logging.getLogger(__name__).warning('Push delivery failed (HTTP %s).', status or 'no response')
         return False
-    except Exception: return False
+    except Exception as e:
+        logging.getLogger(__name__).warning('Push delivery failed (%s).', type(e).__name__)
+        return False
 
 
 def notification_ready():
