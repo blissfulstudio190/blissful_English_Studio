@@ -231,3 +231,10 @@ Remove redundant descriptions. For useful optional help, use the native closed `
 
 ### Journal writing choice and titles
 New journals and drafts offer 오늘의 주제 and 자유 주제 inside the editor; a date without a topic offers only the free one. Choosing the topic fills the editable title with the teacher's example sentence (the English question for a devotional or when there is no example) and never the writing. Choosing 자유 주제 folds the topic card to its Today's Reflection line. An explicit save without a title uses the entry's date, for example `December 23, 2026 Reflection`. Finished entries keep their saved title, including older untitled ones. From 1040px the topic and this choice sit beside the paper and stay in view; below that they come first in one column. Opening an entry starts at the top of the page; only the caret is remembered.
+
+## Visitors without an account
+
+Owner decision, December 29, 2026: the whole site can be looked around before joining, as in a photo app.
+
+- Favbread, Toofish and the shared notes show a visitor the newest three public entries (`VISITOR_FEED`), then `studioLoginWall` asks them to sign in. The server enforces the limit for Favbread and the notes. Toofish posts are already public pages, so its limit is only in the list. Audience rules are unchanged: member-only entries never reach a visitor.
+- 학습 in the visitor menu opens `/explore`, the same synthetic student site as the teacher's sample preview. It is sandboxed, holds no member's data, saves nothing, and is not indexed. Signed-in people are sent to their own pages.

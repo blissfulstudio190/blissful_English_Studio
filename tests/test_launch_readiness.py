@@ -1240,6 +1240,26 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(stream.headers['Cache-Control'], 'private, no-store')
             self.assertEqual(stream.get_data(), b'firstsecond')
 
+    def test_visitors_get_only_the_sample_account_and_members_never_do(self):
+        response = self.studio.app.test_client().get('/explore?student_id=anyone')
+        page = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Sample Student', page)
+        self.assertIn('"visitor":true', page)
+        self.assertIn('sandbox allow-scripts', response.headers['Content-Security-Policy'])
+        self.assertIn('noindex', response.headers['X-Robots-Tag'])
+        self.assertIn('no-store', response.headers['Cache-Control'])
+        # The page is the same whether or not anyone has joined, so it can hold no member's data.
+        with self.studio.db() as c:
+            c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
+                         VALUES('explore-check','Zyxmember','zyx@example.invalid','01099998888','unused',1,1,?)""", (self.studio.POLICY_VERSION,))
+        self.assertEqual(self.studio.app.test_client().get('/explore').get_data(as_text=True), page)
+        # A signed-in person goes to their own pages instead.
+        for signed in (self.member(), self.teacher()):
+            self.assertEqual(signed.get('/explore').status_code, 302)
+        # The selected-student preview stays with the administrator.
+        self.assertEqual(self.studio.app.test_client().get('/teacher/student-preview').status_code, 403)
+
     def test_teacher_student_preview_bootstraps_only_the_sample_account(self):
         import json
         import re

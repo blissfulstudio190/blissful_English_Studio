@@ -11059,6 +11059,47 @@ class BrowserDiary(unittest.TestCase):
         if SCREENSHOTS:
             page.screenshot(path=str(Path(SCREENSHOTS)/(name+'.png')))
 
+    def test_visitors_read_three_entries_and_try_every_member_screen_with_samples(self):
+        from datetime import timedelta
+        with self.shared_journal_people() as (studio,visit):
+            with studio.db() as c:
+                for back in range(1,6):
+                    day=(studio.now().date()-timedelta(days=back)).isoformat()
+                    c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)',('writer',day,f'Public entry {back}.',day,day))
+                    c.execute("INSERT INTO diary_sharing VALUES('writer',?,'public',?)",(day,day))
+                    c.execute("INSERT INTO diary_member_publications VALUES('writer',?)",(day,))
+            page=visit('','/?page=home')
+            page.evaluate("view('sevenBeatitudes')")
+            feed=page.locator('#sevenBeatitudesFeed')
+            expect(feed.locator('.diary-feed-post')).to_have_count(3)
+            expect(feed.locator('.login-wall')).to_be_visible()
+            expect(page.locator('#sevenBeatitudesMore')).to_be_hidden()
+            feed.locator('.login-wall').get_by_role('button',name='로그인',exact=True).click()
+            expect(page.locator('#authHeading')).to_have_text('로그인')
+            # Members keep the whole feed without a prompt.
+            member=visit('reader','/?page=my-lessons')
+            member.evaluate("view('sevenBeatitudes')")
+            expect(member.locator('.diary-feed-post')).to_have_count(6)
+            expect(member.locator('.login-wall')).to_have_count(0)
+            for width in (320,390,1366):
+                page=visit('','/?page=home',width)
+                for control in ('#studentNav','#headerStudentSignIn'):
+                    expect(page.locator(control)).to_be_visible()
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+                page.locator('#studentNav').click()
+                page.wait_for_url('**/explore**')
+                bar=page.locator('.visitor-sample-bar')
+                expect(bar).to_be_visible()
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+                self.capture(page,'explore-'+str(width))
+            for control,view in (('#bookNav','student'),('#passNav','passes'),('#profileNav','profile'),('#studentNav','myLessons')):
+                page.locator(control).click()
+                page.wait_for_function('id=>currentStudioView===id',arg=view)
+            for private in ('writer@example.invalid','Public entry','A stranger held the door'):
+                self.assertNotIn(private,page.content())
+            bar.get_by_role('link',name='가입하기').click()
+            page.wait_for_url('**page=signup**')
+
     def test_the_number_beside_the_heart_lists_who_liked_an_entry(self):
         with self.shared_journal_people() as (studio,visit):
             page=visit('reader')

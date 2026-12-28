@@ -36,6 +36,8 @@
  assign('passNav',()=>$('homeCalendarTitle').scrollIntoView());
  for(const id of ['heroRegister'])assign(id,()=>route('signup'));
  assign('headerStudentSignIn',()=>route('login'));
+ const learning=$('studentNav');learning.hidden=false;learning.classList.remove('hidden');
+ assign('studentNav',()=>location.assign('/explore?page=my-lessons'));
  assign('aboutNav',()=>route('about'));
  assign('dailyNav',()=>route('daily-beatitudes'));
  assign('reviewNav',()=>route('reviews'));

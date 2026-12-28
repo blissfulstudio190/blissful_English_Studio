@@ -1230,10 +1230,10 @@ class StudioStructure(unittest.TestCase):
         self.assertTrue({'link','hidden'}.issubset(attrs.get('class','').split()))
         self.assertEqual(attrs.get('type'),'button')
         self.assertNotIn('<span class="header-menu-label">Student login</span>',page)
-        self.assertIn("$('#studentNav').hidden=!student||!!admin",page)
+        self.assertIn("$('#studentNav').hidden=!learningNavShown()",page)
         self.assertIn("$('#studentNav .header-menu-label').textContent='나의 학습'",page)
         self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
-        self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')}",page)
+        self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons');else if(",page)
 
     def test_install_hover(self):
         page=load_studio_page()

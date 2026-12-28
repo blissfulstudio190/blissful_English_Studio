@@ -377,3 +377,14 @@ function studioFeedbackList(text,{kind='',separator=/\n\s*\n/}={}){
  }else if(points.length)host.append(studioFeedbackNote(points.join('\n')));
  return host;
 }
+
+// After a few shared entries a visitor is asked to sign in, below what they have read.
+function studioVisitor(){return !student&&!admin&&!local&&!config.review&&!publicPage&&!window.studioStudentPreview}
+function studioLoginWall(){
+ const wall=make('section','login-wall'),actions=make('div','learning-actions'),back=currentStudioView;
+ const open=id=>()=>{pendingStudentView=back;view(id)};
+ wall.setAttribute('aria-label','로그인 안내');
+ actions.append(button('가입하기','primary',open('signupPage')),button('로그인','secondary',open('loginPage')));
+ wall.append(make('h2','','더 보려면 로그인해 주세요'),actions);
+ return wall;
+}
