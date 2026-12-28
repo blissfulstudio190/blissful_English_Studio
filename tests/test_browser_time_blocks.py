@@ -98,6 +98,13 @@ class BrowserTimeBlocks(unittest.TestCase):
                                     for h, over, text in boxes), (name, boxes))
                 self.assertLessEqual(page.locator('#weekCard').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
                 expect(grid.locator('.week-day:visible')).to_have_count(1 if phone else 7)
+                # Times read straight down in one column, with the student on the same line as the time.
+                column = grid.locator('.week-day.current .week-cell').evaluate_all(
+                    'els=>els.map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.bottom]})')
+                self.assertEqual(len({round(left) for left, _, _ in column}), 1, name)
+                self.assertTrue(all(b[1] >= a[2] for a, b in zip(column, column[1:])), name)
+                self.assertLess(cell(day, '14:00').evaluate('''e=>{const [t,n]=[...e.children].map(x=>x.getBoundingClientRect());
+                    return Math.abs((t.top+t.bottom-n.top-n.bottom)/2)}''') if cell(day, '14:00').is_visible() else 0, 3, name)
                 # Scrolled into the times, the date stays visible right below the site menu.
                 page.evaluate("window.scrollTo({top:scrollY+document.querySelector('#weekCard').getBoundingClientRect().top+200,behavior:'instant'})")
                 gap = page.evaluate('''phone=>document.querySelector(phone?'#weekStrip':'.week-head').getBoundingClientRect().top

@@ -127,9 +127,8 @@
  .week-day:not(.current){display:none}
  .week-head{position:static;grid-template-columns:1fr 1fr;align-items:center;text-align:left}
  #weekCard .week-head select{min-height:44px;font-size:16px}
- .week-times{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
- #weekCard .week-cell{flex-direction:column;justify-content:center;gap:0;height:auto;min-height:44px;padding:4px;font-size:16px;text-align:center}
- .week-name{max-width:100%;font-size:14px}
+ /* Times run straight down, one to a row, with the student beside the time. */
+ #weekCard .week-cell{gap:12px;height:44px;padding:0 12px;font-size:16px}
  .week-actions{margin-left:0;width:100%}
  #weekCard .week-actions button{flex:1 1 auto}
  #weekCard .week-book :is(select,button){flex:1 1 40%}
