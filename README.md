@@ -113,3 +113,7 @@ Expression writing and saved drafts work without an AI key. AI Correction requir
 ### Journal AI Correction
 
 My Journal uses the existing diary correction endpoint and requires `DIARY_AI_APPROVED=1` and the server-side `OPENAI_API_KEY`. Enable these only after confirming the provider budget and privacy notice. A fresh correction requires explicit user action and account-scoped transfer consent. Disabling the flag prevents new corrections; existing saved versions remain available.
+
+### Customer centre AI answers
+
+고객센터 can answer an enquiry at once when the customer presses AI 답변 바로 받기. It requires `CONTACT_AI_APPROVED=1` and the server-side `OPENAI_API_KEY`; set the flag only after publishing the matching privacy notice. Only the title and text are sent. `studio_contact_agent.py` reads the published introduction, refund rules and terms as its facts, and describes the signed-in member's own invoice, deposit and passes on the server with fixed sentences. An invoice can be sent once more only within 25 minutes of the order and only after a failure before the final send was authorized. Anything else waits for a person. Usage counts toward the existing OpenAI monthly limit.

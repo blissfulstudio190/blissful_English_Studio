@@ -1,0 +1,207 @@
+"""Customer centre automatic answers with a mocked provider and a disposable database."""
+import json
+import os
+import tempfile
+import time
+import unittest
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import patch
+
+PATH = '/api/studio/contact'
+
+
+def provider(route, reply=''):
+    text = json.dumps(dict(route=route, reply=reply))
+    return BytesIO(json.dumps(dict(status='completed', usage=dict(input_tokens=4000, output_tokens=80), output=[
+        dict(type='message', content=[dict(type='output_text', text=text)])])).encode())
+
+
+class ContactAgent(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.env = patch.dict(os.environ, {
+            'BOOKING_DB': str(Path(cls.temp.name) / 'test.sqlite3'), 'PUBLIC_DEPLOYMENT': '0', 'STAGING_MODE': '0',
+            'RENDER': 'false', 'REVIEW_MODE': '0', 'TOSS_CLIENT_KEY': '', 'TOSS_SECRET_KEY': '',
+            'ADMIN_KEY': 'local-regression-only-password',
+            'SESSION_SECRET': 'local-regression-only-session-secret-1234',
+            'CONTACT_AI_APPROVED': '1', 'OPENAI_API_KEY': 'mock'}, clear=True)
+        cls.env.start()
+        import app as studio
+        import studio_contact_agent as agent
+        cls.studio, cls.agent = studio, agent
+        studio.app.config.update(TESTING=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.env.stop()
+        cls.temp.cleanup()
+
+    def setUp(self):
+        with self.studio.db() as c:
+            for table in ('studio_items', 'students', 'pass_orders', 'card_invoice_jobs', 'teacher_notice_events'):
+                c.execute('DELETE FROM ' + table)
+            c.execute('DROP TABLE IF EXISTS contact_ai_daily')
+            for owner in ('alice', 'bob'):
+                c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
+                             VALUES(?,?,?,?,?,?,1,?)""", (owner, owner, owner + '@example.invalid', '01012345678',
+                                                          'unused', time.time(), self.studio.POLICY_VERSION))
+        limit = patch('studio_request_context.throttled', return_value=False)
+        limit.start()
+        self.addCleanup(limit.stop)
+
+    def client(self, owner=None, teacher=False):
+        client = self.studio.app.test_client()
+        if owner or teacher:
+            with client.session_transaction() as sess:
+                sess.update(dict(teacher=True) if teacher else
+                            dict(student_id=owner, student_version=0, review_scope=False))
+        return client
+
+    def post(self, client, **data):
+        return client.post(PATH, json=data, headers={'X-Booking-Request': '1'})
+
+    def ask(self, client, route, reply='', **data):
+        with patch.object(self.agent, 'urlopen', return_value=provider(route, reply)) as call:
+            response = self.post(client, **dict(dict(action='new', title='문의', text='질문이에요', ai=True), **data))
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.json.get('item'), call
+
+    def order(self, ident, owner='alice', method='card', status=None, age=60, state=None, remaining=0, **job):
+        now = time.time()
+        with self.studio.db() as c:
+            c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,payment_method)
+                         VALUES(?,?,50,4,?,190000,?,?,?)""",
+                      (ident, owner, remaining, status or method + '_pending', now - age, method))
+            if state:
+                import studio_card_invoices as cards
+                student = c.execute('SELECT id,name,phone FROM students WHERE id=?', (owner,)).fetchone()
+                code = 'CODE' + ident
+                binding = cards._reference(ident, student, 50, 4, 190000, '01012345678', code)
+                cards.queue.enqueue(c, ident, binding, now - age, '01012345678', provider='playwright', invoice_code=code)
+                c.execute('UPDATE card_invoice_jobs SET state=?,sent_at=? WHERE order_id=?',
+                          (state, now if state == 'sent' else None, ident))
+
+    def test_public_question_is_answered_and_only_the_enquiry_is_sent(self):
+        client = self.client('alice')
+        item, call = self.ask(client, 'answer', '50분 4회권은 190,000원이고 유효기간은 6주예요.')
+        self.assertEqual((item['replies'][0]['author'], item['replies'][0]['text'][:3]), ('ai', '50분'))
+        sent = call.call_args[0][0].data.decode()
+        self.assertEqual(json.loads(json.loads(sent)['input']), dict(title='문의', text='질문이에요'))
+        for private in ('alice', '01012345678', 'example.invalid'):
+            self.assertNotIn(private, sent)
+        self.assertFalse(json.loads(sent)['store'])
+        self.assertEqual(client.get(PATH).json['items'][0]['replies'][0]['author'], 'ai')
+        self.assertEqual(self.client('bob').get(PATH).json['items'], [])
+
+    def test_published_prices_and_rules_reach_the_provider(self):
+        facts = self.agent.knowledge()
+        for value in ('190,000원', '24,000원', '48시간', '영등포구청역', '환불'):
+            self.assertIn(value, facts)
+        self.assertNotIn('<', facts)
+
+    def test_nothing_is_sent_without_the_explicit_choice_or_approval(self):
+        for data, env in ((dict(ai=False), {}), (dict(ai='true'), {}), (dict(ai=True), {'CONTACT_AI_APPROVED': ''})):
+            with self.subTest(data=data, env=env), patch.dict(os.environ, env):
+                item, call = self.ask(self.client('alice'), 'answer', '네', **data)
+                call.assert_not_called()
+                self.assertFalse(item and item['replies'])
+
+    def test_invented_figures_links_and_failures_go_to_a_person(self):
+        client = self.client('alice')
+        for reply in ('특별가 99,000원이에요.', '유효기간은 20주예요.', 'https://example.com 을 보세요.', ''):
+            with self.subTest(reply=reply):
+                item, _ = self.ask(client, 'answer', reply)
+                self.assertEqual((item['replies'], item['needs_person']), ([], True))
+        with patch.object(self.agent, 'urlopen', side_effect=OSError('down')):
+            response = self.post(client, action='new', title='문의', text='질문', ai=True)
+        self.assertEqual((response.status_code, response.json['item']['needs_person']), (200, True))
+        self.assertEqual(len(client.get(PATH).json['items']), 5)
+
+    def test_limits_stop_requests_but_keep_the_enquiry(self):
+        client = self.client('alice')
+        with patch.object(self.agent, 'PERSONAL_DAILY_LIMIT', 1):
+            self.ask(client, 'answer', '네')
+            item, call = self.ask(client, 'answer', '네')
+        call.assert_not_called()
+        self.assertTrue(item['needs_person'])
+        with patch.object(self.agent, 'openai_allowed', return_value=False):
+            self.ask(self.client('bob'), 'answer', '네')[1].assert_not_called()
+
+    def test_a_person_can_be_requested_only_by_the_asker(self):
+        guest = self.client()
+        item, _ = self.ask(guest, 'answer', '네, 가능해요.', name='손님', email='guest@example.com')
+        for stranger in (self.client(), self.client('bob')):
+            self.assertEqual(self.post(stranger, action='person', id=item['id']).status_code, 404)
+        self.assertTrue(self.post(guest, action='person', id=item['id']).json['item']['needs_person'])
+        with self.studio.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM teacher_notice_events WHERE detail='직접 답변 요청'").fetchone()[0], 1)
+        teacher = self.client(teacher=True)
+        self.assertTrue(teacher.get(PATH).json['items'][0]['needs_person'])
+        with patch('studio_contact_routes.send_contact_reply_email', return_value='sent') as send:
+            self.post(teacher, action='reply', id=item['id'], text='답변')
+        send.assert_called_once_with('guest@example.com', '답변', False)
+        self.assertNotIn('needs_person', teacher.get(PATH).json['items'][0])
+
+    def test_guests_never_see_account_records(self):
+        self.order('a1', state='sent')
+        for route in ('invoice', 'deposit', 'passes'):
+            item, _ = self.ask(self.client(), route, name='손님', email='guest@example.com')
+            self.assertEqual((item['replies'], item['needs_person']), ([], True))
+
+    def test_account_replies_use_only_the_owners_records(self):
+        self.order('b1', owner='bob', state='sent')
+        item, _ = self.ask(self.client('alice'), 'invoice')
+        self.assertIn('카드 주문이 없어요', item['replies'][0]['text'])
+        item, _ = self.ask(self.client('bob'), 'invoice')
+        self.assertIn('끝자리 5678', item['replies'][0]['text'])
+        self.assertNotIn('can_resend', item)
+        self.order('b2', owner='bob', method='bank')
+        self.assertIn('5~10분', self.ask(self.client('bob'), 'deposit')[0]['replies'][0]['text'])
+        with self.studio.db() as c:
+            c.execute("UPDATE pass_orders SET created=created-3600 WHERE id='b2'")
+        self.assertTrue(self.ask(self.client('bob'), 'deposit')[0]['needs_person'])
+        self.order('b3', owner='bob', method='bank', status='paid', remaining=3)
+        self.assertIn('50분 수강권 3회', self.ask(self.client('bob'), 'passes')[0]['replies'][0]['text'])
+
+    def test_failed_invoice_is_resent_once_and_uncertain_ones_never(self):
+        client = self.client('alice')
+        with patch('studio_card_invoices.automatic', return_value=True), patch('studio_card_invoices.wake') as wake:
+            self.order('a1', state='review')
+            self.assertTrue(self.ask(client, 'invoice')[0]['needs_person'])
+            self.order('a2', state='failed', age=30)
+            item, _ = self.ask(client, 'invoice')
+            self.assertTrue(item['can_resend'])
+            self.assertNotIn('resend_order', item)
+            self.assertEqual(self.post(self.client('bob'), action='resend', id=item['id']).status_code, 404)
+            self.assertEqual(self.post(self.client(), action='resend', id=item['id']).status_code, 403)
+            result = self.post(client, action='resend', id=item['id']).json['item']
+            self.assertIn('다시 보내고 있어요', result['replies'][-1]['text'])
+            wake.assert_called_once()
+            self.assertEqual(self.post(client, action='resend', id=item['id']).status_code, 404)
+            with self.studio.db() as c:
+                self.assertEqual(tuple(c.execute("SELECT state,resends FROM card_invoice_jobs WHERE order_id='a2'").fetchone()), ('queued', 1))
+                c.execute("UPDATE card_invoice_jobs SET state='failed' WHERE order_id='a2'")
+            self.assertTrue(self.ask(client, 'invoice')[0]['needs_person'])
+
+    def test_resend_is_rechecked_when_pressed(self):
+        client = self.client('alice')
+        with patch('studio_card_invoices.automatic', return_value=True), patch('studio_card_invoices.wake') as wake:
+            self.order('a1', state='failed')
+            item, _ = self.ask(client, 'invoice')
+            with self.studio.db() as c:
+                c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id='a1'")
+            result = self.post(client, action='resend', id=item['id']).json['item']
+            self.assertTrue(result['needs_person'])
+            wake.assert_not_called()
+            # A person's reply withdraws the offer, so it cannot follow a manual send.
+            self.order('a2', state='failed', age=10)
+            item, _ = self.ask(client, 'invoice')
+            self.assertTrue(item['can_resend'])
+            self.post(self.client(teacher=True), action='reply', id=item['id'], text='직접 보냈어요')
+            self.assertEqual(self.post(client, action='resend', id=item['id']).status_code, 404)
+
+
+if __name__ == '__main__':
+    unittest.main()

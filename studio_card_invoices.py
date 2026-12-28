@@ -120,14 +120,13 @@ def prepare_alert(c, order_id, student, duration, quantity, amount, created, rec
             alerts = []
             queue.record_configuration_failure(c, order_id, created, alerts=alerts)
             return lambda: _send_alerts(alerts)
-        # Without a usable browser login the phone takes the order from the start.
-        provider = 'playwright' if payssam_browser.configured() else queue.DEVICE_FALLBACK
+        provider = _provider()
     else:
         config = _configuration()
         if not config:
             return
         path, _ = config
-        provider = 'macrodroid'
+        provider = _provider()
     if provider != 'macrodroid' or _queue_enabled():
         # Public, order-specific tag. Never disclose a job binding, claim, or webhook token.
         code = secrets.token_hex(6).upper()
@@ -136,6 +135,27 @@ def prepare_alert(c, order_id, student, duration, quantity, amount, created, rec
         return _wake.set
     reference = _reference(order_id, student, duration, quantity, amount, recipient_phone)
     return lambda: _notify(path, reference)
+
+
+def _provider():
+    if not payssam_browser.requested():
+        return 'macrodroid'
+    # Without a usable browser login the phone takes the order from the start.
+    return 'playwright' if payssam_browser.configured() else queue.DEVICE_FALLBACK
+
+
+def can_resend(c, order_id, now):
+    job = automatic() and queue.resendable_job(c, order_id, now)
+    return bool(job and _eligible(c, job, now) == 'valid')
+
+
+def resend(c, order_id, now):
+    """Queue one more round inside the caller's transaction; call wake() after the commit."""
+    return automatic() and queue.resend(c, order_id, now, _eligible, _provider())
+
+
+def wake():
+    _wake.set()
 
 
 def _send_alerts(keys):
