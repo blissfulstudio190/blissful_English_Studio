@@ -71,15 +71,15 @@
   #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden.garden-decorating{margin-top:0}
   #studentProgress #learningGarden.garden-decorating .garden-heading>span:first-child{display:none}
  }
- #gardenSearchable{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;margin:0;padding:0;border:0;background:none;box-shadow:none;color:#253e35;font-size:16px;font-weight:400;line-height:1.3;text-align:left}
- #gardenSearchable>i{flex:none;position:relative;width:44px;height:26px;border-radius:13px;background:#8b958e;transition:background .15s}
- #gardenSearchable>i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
- #gardenSearchable[aria-checked=true]>i{background:#315f50}
- #gardenSearchable[aria-checked=true]>i::after{transform:translateX(18px)}
- #gardenSearchable:focus-visible{outline:3px solid #71559a;outline-offset:2px}
+ button.studio-switch.studio-switch{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;margin:0;padding:0;border:0;background:none;box-shadow:none;color:#253e35;font-size:16px;font-weight:400;line-height:1.3;text-align:left}
+ .studio-switch>i{flex:none;position:relative;width:44px;height:26px;border-radius:13px;background:#8b958e;transition:background .15s}
+ .studio-switch>i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+ .studio-switch[aria-checked=true]>i{background:#315f50}
+ .studio-switch[aria-checked=true]>i::after{transform:translateX(18px)}
+ .studio-switch:focus-visible{outline:3px solid #71559a;outline-offset:2px}
  #gardenSettingsStatus:empty{display:none}
  #gardenSettingsStatus .copy-field{box-sizing:border-box;width:100%;min-height:44px;margin-top:8px;font-size:16px}
- @media(prefers-reduced-motion:reduce){#gardenSearchable>i,#gardenSearchable>i::after{transition:none}}
+ @media(prefers-reduced-motion:reduce){.studio-switch>i,.studio-switch>i::after{transition:none}}
  /* Beside the menu: no box, a small outline, and 44px for a finger. Deep blue on light skies, sky blue on dark ones. */
  #learningGarden .garden-heading button.garden-water-icon.garden-water-icon{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;width:auto;min-width:44px!important;min-height:44px!important;margin:0;padding:2px!important;background:transparent;border:0;border-radius:8px;box-shadow:none;color:#1e5f9b}
  #learningGarden:is([data-sky="night"],[data-sky="rain"],[data-sky="cloudy"][data-painting="3"]) .garden-heading button.garden-water-icon.garden-water-icon{color:#a5dcff}

@@ -981,7 +981,7 @@ class StudioStructure(unittest.TestCase):
         profile=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8')
         settings=profile.split('data-profile-submenu="settings"',1)[1].split('</nav>',1)[0]
         self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',settings),
-                         ['voice','learning','notifications'])
+                         ['voice','learning','notifications','privacy'])
         self.assertIn('aria-controls="profileStudyNoticeSettings"',settings)
         self.assertIn('aria-controls="profileNotifications"',settings)
         notifications=profile.split('id="profileNotifications"',1)[1].split('id="withdrawDetails"',1)[0]

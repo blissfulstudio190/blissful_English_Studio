@@ -804,6 +804,25 @@ window.studioFriends=(()=>{
    finally{searchable.disabled=false}
   };
  }
+ // 내 정보 → 설정: a private account answers each follow itself. The server narrows what was wider, so the open controls follow.
+ const accountPrivate=document.getElementById('accountPrivate'),accountStatus=document.getElementById('accountPrivateStatus');
+ async function openAccount(){
+  const who=qaIdentity();accountPrivate.disabled=true;setStudioNotice(accountStatus);
+  try{const d=await rpc('list');if(who!==qaIdentity())return;accountPrivate.setAttribute('aria-checked',String(!!d.private));accountPrivate.disabled=false}
+  catch(e){if(who===qaIdentity())setStudioNotice(accountStatus,e.message,'error')}
+ }
+ if(accountPrivate)accountPrivate.onclick=async()=>{
+  const who=qaIdentity(),next=accountPrivate.getAttribute('aria-checked')!=='true';
+  accountPrivate.setAttribute('aria-checked',String(next));accountPrivate.disabled=true;setStudioNotice(accountStatus);
+  try{
+   const r=await rpc('account',{private:next});if(who!==qaIdentity())return;
+   accountPrivate.setAttribute('aria-checked',String(!!r.private));
+   if(mounted&&strip?.dataset.owner===who)mounted.audience=r.audience;
+   for(const other of document.querySelectorAll('select[data-garden-audience]'))other.value=r.audience;
+   window.studioNoteBoards?.reload();studioToast(r.private?'비공개 계정으로 바꿨어요.':'공개 계정으로 바꿨어요.')
+  }catch(e){if(who===qaIdentity()){accountPrivate.setAttribute('aria-checked',String(!next));setStudioNotice(accountStatus,e.message,'error')}}
+  finally{accountPrivate.disabled=false}
+ };
  // The week's shared goal is met: three butterflies visit everyone who took part.
  function butterflies(on){
   const host=document.getElementById('learningGarden'),shown=host.querySelector('.garden-butterflies');
@@ -886,5 +905,5 @@ window.studioFriends=(()=>{
   if(dialog.open&&owner!==qaIdentity())dialog.close();
   if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();butterflies(false);strip=mounted=null;gardenMenu.parentElement?.querySelector('span:first-child')?.replaceChildren();gardenMenu.remove();gardenMenu=null}
  }
- return {open,openPage:loadPage,openPane:loadPane,openTab,openChat,suggest,visit,waterers,author,reportForm,scene:item=>feed.scene(item),mount,link,sync,presentWaterMessage}
+ return {open,openPage:loadPage,openPane:loadPane,openTab,openChat,openAccount,suggest,visit,waterers,author,reportForm,scene:item=>feed.scene(item),mount,link,sync,presentWaterMessage}
 })();
