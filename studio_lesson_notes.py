@@ -3,7 +3,8 @@ import secrets
 from datetime import date
 from studio_attachment_files import chosen_attachment
 from studio_items import studio_save, studio_text
-from studio_lesson_note_store import attach_note_metadata, saved_note, save_private_note, teacher_note_allowed
+from studio_lesson_note_store import (PRIVATE_LESSON, attach_note_metadata, private_lesson, remove_private_lesson, saved_note,
+                                      save_private_note, teacher_note_allowed)
 from studio_learning_rules import default_lesson_note_title
 from studio_markup import clean_rich
 from studio_schedule import mins
@@ -43,22 +44,42 @@ def save_historical_note(db, owner, name, data):
     if start:
         mins(start)
     booking = studio_text(data, 'booking', 100, required=False)
-    prior = {}
+    prior, waiting = {}, {}
     if booking:
         prior = saved_note(db, owner, booking, historical=True)
-        if not prior:
+        waiting = {} if prior else private_lesson(db, owner, booking)
+        if not prior and not waiting:
             raise ValueError('Historical lesson not found.')
     else:
         booking = 'historical_' + secrets.token_hex(16)
+    if data.get('private_only') is True:
+        if prior:
+            raise ValueError('This lesson note is already shared with the student.')
+        return save_private_lesson(db, owner, name, booking, day.isoformat(), start, waiting, data), booking
     payload = note_payload(db, data, prior, booking, name, day.isoformat(), historical=True)
     apply_library_attachment(db, payload, prior, data)
     if not any(payload[key] for key in ('text','hw_previous','hw_today','teaching_materials','attachment')):
         raise ValueError('Enter lesson content or homework.')
     payload.update(historical=True, lesson_start=start)
     note_id = studio_save(db, 'note', owner, payload, prior.get('id'))
+    if waiting:
+        remove_private_lesson(db, owner, booking)
     if 'teacher_private' in data:
         save_private_note(db, owner, booking, studio_text(data, 'teacher_private', 8000, required=False))
     return note_id, booking
+
+
+def save_private_lesson(db, owner, name, booking, day, start, waiting, data):
+    """Keep a dated memo without publishing a lesson note."""
+    memo = studio_text(data, 'teacher_private', 8000, required=False)
+    if not memo and (not waiting or 'teacher_private' in data):
+        raise ValueError('Enter a private note.')
+    title = studio_text(data, 'title', 160, required=False) or default_lesson_note_title(name, day)
+    ident = studio_save(db, PRIVATE_LESSON, owner, dict(booking=booking, student_name=name, lesson_date=day,
+                        lesson_start=start, title=title, historical=True), waiting.get('id'))
+    if memo:
+        save_private_note(db, owner, booking, memo)
+    return ident
 
 
 def save_booked_note(db, owner, name, data):
