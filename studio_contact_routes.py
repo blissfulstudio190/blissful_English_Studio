@@ -31,9 +31,20 @@ def send_contact_reply_email(address,reply_text,member):
         return 'failed_or_uncertain'
 
 
-def remember_guest_enquiry(ident):
+def remember_guest_enquiry(account,ident):
     # A guest has no account. This signed session alone may ask a person to follow up.
-    session['contact_enquiries']=[*session.get('contact_enquiries',[]),ident][-5:]
+    if not account: session['contact_enquiries']=[*session.get('contact_enquiries',[]),ident][-5:]
+
+
+def follow_up(c,x,owner,teacher):
+    """The asker's next step after an automatic answer, or None for any other request."""
+    if teacher: return None
+    if x.get('action')=='person':
+        mine=lambda row: row['owner']==owner if owner else row['id'] in session.get('contact_enquiries',[])
+        return contact_public_item(contact_agent.request_person(c,studio_text(x,'id',100),mine))
+    if x.get('action')=='resend' and owner:
+        return contact_public_item(contact_agent.resend_invoice(c,studio_text(x,'id',100),owner))
+    return None
 
 
 def register_routes(app):
@@ -56,19 +67,15 @@ def register_routes(app):
                     ident=new_contact(c,account,x)
                     # Only this explicit choice sends the enquiry's text to the provider.
                     if x.get('ai') is not True: return jsonify(ok=True)
-                    if not account: remember_guest_enquiry(ident)
-                elif action=='person' and not teacher:
-                    mine=lambda row: row['owner']==owner if owner else row['id'] in session.get('contact_enquiries',[])
-                    return jsonify(ok=True,item=contact_public_item(contact_agent.request_person(c,studio_text(x,'id',100),mine)))
-                elif action=='resend' and owner:
-                    return jsonify(ok=True,item=contact_public_item(contact_agent.resend_invoice(c,studio_text(x,'id',100),owner)))
-                else: ident=None
-                if action=='lookup' and not teacher:
+                    remember_guest_enquiry(account,ident)
+                elif action=='lookup' and not teacher:
                     return jsonify(items=[lookup_contact(c,x)])
-                if action=='reply' and teacher:
+                elif action=='reply' and teacher:
                     state=reply_contact(c,x,notice_visibility.queue_content_notification,send_contact_reply_email)
                     return jsonify(ok=True,email_state=state)
-                if not ident: return error('Invalid request.',403)
+                elif item:=follow_up(c,x,owner,teacher):
+                    return jsonify(ok=True,item=item)
+                else: return error('Invalid request.',403)
             except StudioActionError as e: return error(str(e),e.status)
             except (ValueError,TypeError,KeyError): return error('문의 내용을 확인해 주세요.')
         # The enquiry is already saved, so no database connection waits for the provider.
