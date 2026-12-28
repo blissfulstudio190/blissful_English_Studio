@@ -1163,7 +1163,7 @@ class LaunchReadiness(unittest.TestCase):
             shown = teacher.get(path)
             self.assertIn('no-store', shown.headers['Cache-Control'])
             self.assertEqual({key: row['limit'] for key, row in rows(shown).items()},
-                             dict(openai=9000, azure_voice=3600, azure_pronunciation=None, sms=None))
+                             dict(openai=9000, claude=1000, azure_voice=3600, azure_pronunciation=None, sms=None))
             self.assertAlmostEqual(rows(shown)['openai']['used'], 1234 + before / 1e7)
             for invalid in (dict(service='openai', limit=-1), dict(service='openai', limit=100001), dict(service='sms', limit=1.5),
                             dict(service='sms', limit='10'), dict(service='toss', limit=1), dict(service=['sms'], limit=1), dict(service='sms')):
