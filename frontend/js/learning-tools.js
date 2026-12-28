@@ -134,7 +134,7 @@ async function openContact(){
    send.className='secondary';send.before(actions);actions.append(send,aiSubmit);
    aiSubmit.onclick=()=>{askAI=true};send.onclick=()=>{askAI=false};
    form.addEventListener('invalid',()=>{askAI=false},true);
-   actions.after(make('p','tiny','‘AI 답변 바로 받기’를 누르면 제목과 문의 내용이 OpenAI(미국)로 전송되는 데 동의하는 것으로 봐요. 이름, 연락처, 주문 정보는 보내지 않아요.'));
+   actions.after(make('p','tiny','‘AI 답변 바로 받기’를 누르면 제목과 문의 내용이 Anthropic(미국)의 Claude로 전송되는 데 동의하는 것으로 봐요. 이름, 연락처, 주문 정보는 보내지 않아요.'));
   }
   if(!member){form.elements.email.type='email';form.elements.email.autocomplete='email';form.elements.name.autocomplete='name';}
  }

@@ -7,14 +7,15 @@ import unittest
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 PATH = '/api/studio/contact'
 
 
 def provider(route, reply=''):
     text = json.dumps(dict(route=route, reply=reply))
-    return BytesIO(json.dumps(dict(status='completed', usage=dict(input_tokens=4000, output_tokens=80), output=[
-        dict(type='message', content=[dict(type='output_text', text=text)])])).encode())
+    return BytesIO(json.dumps(dict(stop_reason='end_turn', usage=dict(input_tokens=4000, output_tokens=80), content=[
+        dict(type='thinking', thinking='', signature='x'), dict(type='text', text=text)])).encode())
 
 
 class ContactAgent(unittest.TestCase):
@@ -26,7 +27,7 @@ class ContactAgent(unittest.TestCase):
             'RENDER': 'false', 'REVIEW_MODE': '0', 'TOSS_CLIENT_KEY': '', 'TOSS_SECRET_KEY': '',
             'ADMIN_KEY': 'local-regression-only-password',
             'SESSION_SECRET': 'local-regression-only-session-secret-1234',
-            'CONTACT_AI_APPROVED': '1', 'OPENAI_API_KEY': 'mock'}, clear=True)
+            'CONTACT_AI_APPROVED': '1', 'ANTHROPIC_API_KEY': 'mock'}, clear=True)
         cls.env.start()
         import app as studio
         import studio_contact_agent as agent
@@ -43,6 +44,7 @@ class ContactAgent(unittest.TestCase):
             for table in ('studio_items', 'students', 'pass_orders', 'card_invoice_jobs', 'teacher_notice_events'):
                 c.execute('DELETE FROM ' + table)
             c.execute('DROP TABLE IF EXISTS contact_ai_daily')
+            c.execute('DROP TABLE IF EXISTS studio_service_usage')
             for owner in ('alice', 'bob'):
                 c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
                              VALUES(?,?,?,?,?,?,1,?)""", (owner, owner, owner + '@example.invalid', '01012345678',
@@ -88,10 +90,12 @@ class ContactAgent(unittest.TestCase):
         item, call = self.ask(client, 'answer', '50분 4회권은 190,000원이고 유효기간은 6주예요.')
         self.assertEqual((item['replies'][0]['author'], item['replies'][0]['text'][:3]), ('ai', '50분'))
         sent = call.call_args[0][0].data.decode()
-        self.assertEqual(json.loads(json.loads(sent)['input']), dict(title='문의', text='질문이에요'))
+        self.assertEqual(json.loads(json.loads(sent)['messages'][0]['content']), dict(title='문의', text='질문이에요'))
         for private in ('alice', '01012345678', 'example.invalid'):
             self.assertNotIn(private, sent)
-        self.assertFalse(json.loads(sent)['store'])
+        self.assertEqual(call.call_args[0][0].full_url, 'https://api.anthropic.com/v1/messages')
+        with self.studio.db() as c:
+            self.assertEqual(c.execute("SELECT nano FROM studio_service_usage WHERE service='claude'").fetchone()[0], 440000)
         self.assertEqual(client.get(PATH).json['items'][0]['replies'][0]['author'], 'ai')
         self.assertEqual(self.client('bob').get(PATH).json['items'], [])
 
@@ -126,8 +130,24 @@ class ContactAgent(unittest.TestCase):
             item, call = self.ask(client, 'answer', '네')
         call.assert_not_called()
         self.assertTrue(item['needs_person'])
-        with patch.object(self.agent, 'openai_allowed', return_value=False):
+        with patch.object(self.agent.paid, 'allowed', return_value=False):
             self.ask(self.client('bob'), 'answer', '네')[1].assert_not_called()
+
+    def test_exhausted_credit_alerts_the_operator_and_keeps_the_enquiry(self):
+        failure = HTTPError('https://api.anthropic.com', 400, 'Bad Request', {},
+                            BytesIO(b'{"error":{"message":"Your credit balance is too low"}}'))
+        with patch.object(self.agent, 'urlopen', side_effect=failure):
+            item = self.post(self.client('alice'), action='new', title='문의', text='질문', ai=True).json['item']
+        self.assertTrue(item['needs_person'])
+        with self.studio.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM teacher_notice_events WHERE detail LIKE 'Claude API%'").fetchone()[0], 1)
+
+    def test_refused_or_cut_answers_go_to_a_person(self):
+        for reason in ('refusal', 'max_tokens'):
+            result = BytesIO(json.dumps(dict(stop_reason=reason, content=[])).encode())
+            with self.subTest(reason=reason), patch.object(self.agent, 'urlopen', return_value=result):
+                item = self.post(self.client('alice'), action='new', title='문의', text='질문', ai=True).json['item']
+                self.assertTrue(item['needs_person'])
 
     def test_a_person_can_be_requested_only_by_the_asker(self):
         guest = self.client()

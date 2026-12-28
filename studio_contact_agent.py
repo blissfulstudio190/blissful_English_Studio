@@ -20,11 +20,10 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 import studio_invoice_resend as invoice_resend
+import studio_paid_services as paid
 import studio_request_context as context
 import studio_settings as settings
 import studio_site_content as site_content
-from studio_ai_budget import openai_allowed, record_openai_usage, warn_provider_quota
-from studio_ai_response import response_text
 from studio_contact import contact_payload, get_contact
 from studio_items import StudioActionError, studio_save
 from studio_notification_state import record_teacher_notice
@@ -33,6 +32,9 @@ from studio_pass_catalog import render_pass_values
 from studio_pass_history import order_rows
 from studio_request_timing import ai_call
 
+MODEL = 'claude-haiku-5-5'
+# Nano-dollars a token: USD 0.10 and 0.50 per million, checked on 2026-12-29.
+INPUT_NANO, OUTPUT_NANO = 100, 500
 PERSONAL_DAILY_LIMIT = 10
 GUEST_DAILY_LIMIT = 50
 STUDIO_DAILY_LIMIT = 150
@@ -61,7 +63,7 @@ SELF_SERVICE = """로그인한 회원은 내 정보의 구매 내역에서 미�
 
 
 def enabled():
-    return os.environ.get('CONTACT_AI_APPROVED') == '1' and bool(os.environ.get('OPENAI_API_KEY'))
+    return os.environ.get('CONTACT_AI_APPROVED') == '1' and bool(os.environ.get('ANTHROPIC_API_KEY'))
 
 
 @lru_cache(maxsize=1)
@@ -77,14 +79,13 @@ def knowledge():
                         '[이용약관]\n' + site_content.policy_text('terms'), '[직접 할 수 있는 일]\n' + SELF_SERVICE))
 
 
-def request_payload(title, text, facts, model):
-    return dict(model=model, instructions=INSTRUCTIONS + facts,
-                input=json.dumps(dict(title=title, text=text), ensure_ascii=False),
-                text={'format': {'type': 'json_schema', 'name': 'customer_enquiry', 'strict': True, 'schema': {
+def request_payload(title, text, facts):
+    return dict(model=MODEL, max_tokens=2000, system=INSTRUCTIONS + facts,
+                messages=[dict(role='user', content=json.dumps(dict(title=title, text=text), ensure_ascii=False))],
+                output_config={'effort': 'low', 'format': {'type': 'json_schema', 'schema': {
                     'type': 'object', 'properties': {'route': {'type': 'string', 'enum': list(ROUTES)},
                                                      'reply': {'type': 'string'}},
-                    'required': ['route', 'reply'], 'additionalProperties': False}}},
-                max_output_tokens=700, store=False)
+                    'required': ['route', 'reply'], 'additionalProperties': False}}})
 
 
 def _figures(text):
@@ -94,9 +95,10 @@ def _figures(text):
 
 def parse_reply(result, facts):
     """Return (route, reply). An answer quoting a figure we never published goes to a person."""
-    if not isinstance(result, dict) or result.get('status') != 'completed':
+    if not isinstance(result, dict) or result.get('stop_reason') != 'end_turn':
         raise ValueError('Incomplete answer')
-    parsed = json.loads(response_text(result))
+    # A thinking block can come first, so the answer is the last text block.
+    parsed = json.loads([block['text'] for block in result['content'] if block.get('type') == 'text'][-1])
     route, reply = parsed['route'], parsed['reply'].strip()
     if route not in ROUTES:
         raise ValueError('Unknown route')
@@ -127,17 +129,36 @@ def reserve(c, owner, day):
     return allowed
 
 
+def record_usage(c, day, result):
+    """Estimate the cost from the reported tokens, at list price without tax."""
+    usage = result.get('usage') if isinstance(result, dict) else None
+    counts = [usage.get(key) for key in ('input_tokens', 'output_tokens')] if isinstance(usage, dict) else []
+    if len(counts) == 2 and all(type(count) is int and 0 <= count <= 10000000 for count in counts):
+        paid.charge(c, 'claude', day, counts[0] * INPUT_NANO + counts[1] * OUTPUT_NANO)
+
+
 def ask_provider(title, text, day):
     facts = knowledge()
-    model = os.environ.get('OPENAI_CONTACT_MODEL', '').strip() or 'gpt-4.1-mini'
-    req = Request('https://api.openai.com/v1/responses', method='POST',
-                  data=json.dumps(request_payload(title, text, facts, model)).encode(),
-                  headers={'Authorization': 'Bearer ' + os.environ['OPENAI_API_KEY'], 'Content-Type': 'application/json'})
-    with ai_call('contact', model) as call, urlopen(req, timeout=20) as response:
+    req = Request('https://api.anthropic.com/v1/messages', method='POST',
+                  data=json.dumps(request_payload(title, text, facts)).encode(),
+                  headers={'x-api-key': os.environ['ANTHROPIC_API_KEY'], 'anthropic-version': '2026-10-21',
+                           'Content-Type': 'application/json'})
+    with ai_call('contact', MODEL) as call, urlopen(req, timeout=20) as response:
         call['result'] = result = json.loads(response.read(100000))
     with context.db() as c:
-        record_openai_usage(c, day, model, result)
+        record_usage(c, day, result)
     return parse_reply(result, facts)
+
+
+def account_problem(exc):
+    """True when the key or credit needs the operator. The provider's text is never logged."""
+    code = getattr(exc, 'code', None)
+    if code in (401, 402, 403):
+        return True
+    try:
+        return code == 400 and b'credit balance' in exc.read(2000)
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def _order_name(order):
@@ -222,16 +243,17 @@ def answer(ident, logger):
     day = context.now().date().isoformat()
     with context.db() as c:
         row = get_contact(c, ident)
-        if not row or not enabled() or not openai_allowed(c, day) or not reserve(c, row['owner'], day):
+        if not row or not enabled() or not paid.allowed(c, 'claude', day) or not reserve(c, row['owner'], day):
             return save_answer(ident, None)
     try:
         route, text = ask_provider(row['title'], row['text'], day)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        code = getattr(exc, 'code', None)
-        logger.warning('Contact answer provider failure: %s %s', type(exc).__name__, code or '')
-        if code == 402:
+    except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
+        logger.warning('Contact answer provider failure: %s %s', type(exc).__name__, getattr(exc, 'code', ''))
+        if account_problem(exc):
             with context.db() as c:
-                warn_provider_quota(c, day)
+                record_teacher_notice(c, f'system_error:ai-budget:claude-provider:{day[:7]}', 'system_error', '__system__',
+                                      'Claude API 키 또는 크레딧 오류 · Claude Console의 API 키와 Billing을 확인해 주세요.',
+                                      time.time())
         return save_answer(ident, None)
     resend = ''
     if route in ACCOUNT_REPLIES:
