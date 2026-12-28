@@ -1333,12 +1333,6 @@ class BrowserSignup(unittest.TestCase):
                         self.assertAlmostEqual(box['width'],boxes[0]['width'],delta=1)
                         self.assertLessEqual(box['width'],790)
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
-                    for qty in (4,8):
-                        tiles=page.locator(f'.bundle-option[data-quantity="{qty}"] .pass-block')
-                        self.assertEqual(tiles.count(),qty)
-                        for tile in tiles.all():
-                            self.assertTrue(tile.is_visible(),(width,qty))
-                            self.assertGreater(tile.bounding_box()['width'],20)
                 for duration,surface in (('25','rgb(255, 253, 246)'),('50','rgb(245, 251, 248)'),('100','rgb(244, 248, 255)'),('trial','rgb(255, 248, 241)')):
                     duration_choice=page.locator(f'.bundle-duration-choice[data-duration="{duration}"]')
                     duration_choice.click()
@@ -1348,26 +1342,19 @@ class BrowserSignup(unittest.TestCase):
                     for choice in choices.all():
                         self.assertEqual(choice.get_attribute('data-duration'),duration)
                         self.assertEqual(choice.evaluate('e=>getComputedStyle(e).backgroundColor'),surface if duration=='trial' else 'rgb(255, 255, 255)')
-                        qty=int(choice.get_attribute('data-quantity'))
-                        n='50' if duration=='trial' else duration
-                        tickets=choice.locator(f'.pass-block--{n}')
-                        self.assertEqual(tickets.count(),qty)
-                        self.assertEqual(tickets.all_inner_texts(),[n+'분']*qty)
+                        # Owner decision, December 28, 2026: no ticket pictures on the purchase cards.
+                        self.assertEqual(choice.locator('.pass-block').count(),0)
                     if duration!='trial':
                         choices.last.click()
                         self.assertEqual(choices.last.get_attribute('aria-pressed'),'true')
                         self.assertEqual(choices.first.get_attribute('aria-pressed'),'false')
                         self.assertEqual(choices.last.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(255, 255, 255)')
-                        selected_ticket_color={'25':'rgb(255, 245, 223)','50':'rgb(220, 239, 232)','100':'rgb(220, 234, 250)'}[duration]
-                        page.wait_for_function('([c])=>getComputedStyle(document.querySelector(".bundle-option[aria-pressed=true] .pass-block")).backgroundColor===c',arg=[selected_ticket_color])
                     page.evaluate("""duration=>itemLine($('#orderItem'),{n:duration==='trial'?50:Number(duration),q:duration==='trial'?1:8})""",duration)
                     self.assertEqual(page.locator('#orderItem .visual-pass-item').evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
                     self.assertEqual(page.locator('#orderItem .pass-block').count(),1 if duration=='trial' else 8)
-                    chosen=choices.last.locator('.pass-block').first
-                    checkout_ticket=page.locator('#orderItem .pass-block').first
-                    for prop in ('backgroundColor','borderColor','borderRadius','fontSize','height'):
-                        self.assertEqual(chosen.evaluate('(e,p)=>getComputedStyle(e)[p]',prop),checkout_ticket.evaluate('(e,p)=>getComputedStyle(e)[p]',prop),(duration,prop))
-                    self.assertAlmostEqual(chosen.bounding_box()['width'],checkout_ticket.bounding_box()['width'],delta=1)
+                    ticket=page.locator('#orderItem .pass-block').first
+                    self.assertEqual(ticket.evaluate('e=>getComputedStyle(e).backgroundColor'),
+                                     {'25':'rgb(255, 245, 223)','50':'rgb(220, 239, 232)','100':'rgb(220, 234, 250)','trial':'rgb(255, 218, 181)'}[duration])
                 page.locator('.bundle-duration-choice[data-duration="100"]').click()
                 page.locator('.bundle-option[data-quantity="8"]').click()
                 page.evaluate("$('#purchaseAccept').checked=true;$('#checkoutPolicyDetails').open=true;$('#cashReceiptFields').open=true;$('#cashReceiptType').value='personal';$('#cashReceiptType').onchange();$('#paymentChoice').value='bank'")
@@ -2665,8 +2652,7 @@ class BrowserSignup(unittest.TestCase):
                     document.querySelector('#bundleTotal').textContent='₩190,000';
                     document.querySelector('#bundleValidity').textContent='부가세 포함 · 결제 완료일로부터 6주간 유효';
                     document.querySelector('#bundleVisuals').innerHTML=[4,8].map(n=>
-                        '<button class="bundle-option"><strong>50분 · '+n+'회권</strong><div class="pass-blocks visual-pass-blocks">'+
-                        '<span class="pass-block pass-block--50">50분</span>'.repeat(n)+'</div><span class="bundle-price">₩190,000</span><span class="tiny">유효기간 6주 · 회당 ₩47,500</span></button>').join('');
+                        '<button class="bundle-option"><strong>50분 · '+n+'회권</strong><span class="bundle-price">₩190,000</span><span class="tiny">유효기간 6주 · 회당 ₩47,500</span></button>').join('');
                 }""")
                 for width in (320,360,390,580,780):
                     with self.subTest(width=width):
@@ -2678,10 +2664,7 @@ class BrowserSignup(unittest.TestCase):
                         self.assertLessEqual(card['x']+card['width'],width+1)
                         self.assertLessEqual(buy['x']+buy['width'],width+1)
                         self.assertGreaterEqual(buy['y']+buy['height'],options['y']+options['height'])
-                        # The restored eight individual passes wrap into four rows on the smallest phones.
-                        # Keep all the tiles and a full-size submit action instead of enforcing the former
-                        # compact two-row card height at widths that cannot accommodate it.
-                        self.assertLessEqual(buy['y']+buy['height']-card['y'],500 if width<=550 else 350)
+                        self.assertLessEqual(buy['y']+buy['height']-card['y'],350)
                         self.assertLessEqual(buy['y']+buy['height'],640)
                         self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
             finally:

@@ -765,14 +765,13 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 :is(#checkout,#passes) .checkout-actions .primary{flex:1 1 auto;max-width:220px;white-space:normal}
 :is(#checkout,#passes) .visual-pass-item{padding:10px 12px;margin:0 0 8px}
 :is(#checkout,#passes) .visual-pass-heading h3{font-size:18px;margin:2px 0}
-:is(#checkout,#passes) .visual-pass-blocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:344px;margin:7px 0;gap:5px;min-width:0}
-:is(#checkout,#passes) .visual-pass-blocks .pass-block{width:100%;height:37px;min-height:37px;min-width:0;padding:3px 2px;font-size:13px;border-radius:9px;white-space:nowrap;font-family:var(--studio-font)}
-:is(#checkout,#passes) .visual-pass-blocks .pass-block--25{background:#fff5df;color:#685633;border-color:#cbb483}
-:is(#checkout,#passes) .visual-pass-blocks .pass-block--50{background:#dcefe8;color:#285c4a;border-color:#85bda5}
-:is(#checkout,#passes) .visual-pass-blocks .pass-block--100{background:#dceafa;color:#315c87;border-color:#9ab9dc}
-:is(#checkout,#passes) :is(.trial-option,.visual-pass-item--trial) .visual-pass-blocks .pass-block--50{background:#ffdab5;color:#8b4919;border-color:#e8a668}
-@media(max-width:550px){#passes .visual-pass-blocks{grid-template-columns:repeat(2,minmax(0,1fr));max-width:170px}}
-:is(#checkout,#passes) .visual-pass-blocks small{display:none}
+#checkout .visual-pass-blocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:344px;margin:7px 0;gap:5px;min-width:0}
+#checkout .visual-pass-blocks .pass-block{width:100%;height:37px;min-height:37px;min-width:0;padding:3px 2px;font-size:13px;border-radius:9px;white-space:nowrap;font-family:var(--studio-font)}
+#checkout .visual-pass-blocks .pass-block--25{background:#fff5df;color:#685633;border-color:#cbb483}
+#checkout .visual-pass-blocks .pass-block--50{background:#dcefe8;color:#285c4a;border-color:#85bda5}
+#checkout .visual-pass-blocks .pass-block--100{background:#dceafa;color:#315c87;border-color:#9ab9dc}
+#checkout .visual-pass-item--trial .visual-pass-blocks .pass-block--50{background:#ffdab5;color:#8b4919;border-color:#e8a668}
+#checkout .visual-pass-blocks small{display:none}
 :is(#checkout,#passes) .visual-pass-meta{font-size:13px;gap:4px 10px}
 :is(#checkout,#passes) .summary{padding:6px 0;margin:0}
 #checkout .checkout-submit{display:grid;gap:6px;margin:4px 0 0;padding:8px 0 0;border-top:1px solid var(--studio-ui-line,#dedbe3);min-width:0}
