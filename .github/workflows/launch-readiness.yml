@@ -45,6 +45,7 @@ on:
       - 'tests/test_browser_first_load.py'
       - 'tests/test_browser_live_correction.py'
       - 'tests/test_request_timing.py'
+      - 'tests/test_contact_agent.py'
       - 'tests/test_offsite_backup.py'
       - 'scripts/run-tests-parallel.py'
       - '.github/actions/**'
@@ -93,6 +94,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_repository_dedup.py -v
       - run: python -m unittest discover -s tests -p test_studio_operations.py -v
       - run: python -m unittest discover -s tests -p test_request_timing.py -v
+      - run: python -m unittest discover -s tests -p test_contact_agent.py -v
       - run: python -m unittest discover -s tests -p test_offsite_backup.py -v
       - run: python -m unittest discover -s tests -p test_studio_accounting.py -v
       - run: python -m unittest discover -s tests -p test_accounting_import.py -v

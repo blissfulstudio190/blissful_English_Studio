@@ -9,6 +9,12 @@ MEMBER_POST = """s.visibility='member_only' AND EXISTS (
     SELECT 1 FROM diary_member_publications mp WHERE mp.owner=s.owner AND mp.day=s.day)"""
 
 
+# Journals stand by the day they were written for, then by when each was first
+# written. Editing, correcting or sharing again never moves one. rowid is kept by
+# the upsert that saves an edit; shared_at and updated are not.
+JOURNAL_ORDER = 'substr(d.day,1,10) DESC,d.rowid DESC'
+
+
 def unpublish(c, owner, day):
     c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?', (owner, day))
 

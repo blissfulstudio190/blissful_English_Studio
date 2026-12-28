@@ -411,12 +411,12 @@ for(const eventName of ['input','change','reset']) $('#studentForm').addEventLis
 });
 let signupVerifiedEmail='',signupWaitingEmail='',signupBusy=false,studentSubmitting=false,signupUsernameBusy=false,signupUsernameEpoch=0,signupLinkBusy=false,signupStatusEpoch=0,signupEmailEdited=false;
 function englishDisplayName(first,last,middle=''){first=String(first||'').trim();last=String(last||'').trim();return first&&last?[first,String(middle||'').trim().toUpperCase(),Array.from(last)[0].toUpperCase()].filter(Boolean).join(' '):''}
-function localMiddleInitial(first,last,value,owner=null,previous=''){const base=englishDisplayName(first,last).toLowerCase(),others=localStudents().filter(r=>r.id!==owner),occupied=new Set(others.map(r=>englishDisplayName(r.english_first_name,r.english_last_name,r.english_middle_initial).toLowerCase()));if(!previous&&!occupied.has(base)&&!others.some(r=>englishDisplayName(r.english_first_name,r.english_last_name).toLowerCase()===base))return '';const middle=String(value||'').trim().toUpperCase();let message='';if(!/^[A-Z]{1,5}$/.test(middle))message='같은 댓글 표시 이름이 있습니다. 한글 이름의 영문 이니셜을 입력해 주세요. 예: HJ';else if(occupied.has(englishDisplayName(first,last,middle).toLowerCase()))message='같은 이니셜까지 사용 중입니다. 한글 성을 포함한 이니셜을 입력해 보시거나 고객센터에 문의해 주세요.';if(message){const e=Error(message);e.response={field:'english_middle_initial'};throw e}return middle}
-function validateEnglishName(value){const name=String(value||'').normalize('NFC').trim().replace(/\s+/g,' ');if(!name||Array.from(name).length>50||!name.split(/[ '’\-]/).every(part=>part&&Array.from(part).every(ch=>/\p{Script=Latin}/u.test(ch)&&/\p{L}/u.test(ch))))throw Error('영문 이름은 영문자, 공백, 하이픈 또는 아포스트로피로 입력해 주세요.');return name}
-function setSignupMiddleVisible(visible){const input=$('#signupEnglishMiddle');$('#signupMiddleField').classList.toggle('hidden',!visible);input.disabled=!visible;input.required=visible;if(!visible)input.value='';}
-function clearSignupUsernameCheck(){const name=englishDisplayName($('#signupEnglishFirst').value,$('#signupEnglishLast').value,$('#signupEnglishMiddle').disabled?'':$('#signupEnglishMiddle').value);$('#signupEnglishPreview').textContent=name?'댓글 표시 이름: '+name:'댓글에는 영문 이름과 성의 첫 글자만 표시됩니다. 예: Alex P'}
-for(const id of ['signupEnglishFirst','signupEnglishLast'])$('#'+id).addEventListener('input',()=>{setSignupMiddleVisible(false);clearSignupUsernameCheck()});
-$('#signupEnglishMiddle').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase();clearSignupUsernameCheck()});
+// Spaces and capitals are saved as studio_nicknames.py saves them, so the hint shows the final name.
+function renderSignupNickname(){
+ const name=$('#signupNickname').value.normalize('NFKC').trim().replace(/\s+/g,'_').toLowerCase();
+ $('#signupNicknameHint').textContent=name?'표시 이름: '+name+' · 이름은 비공개':'닉네임만 공개되고 이름은 비공개예요';
+}
+$('#signupNickname').addEventListener('input',renderSignupNickname);
 function signupPhoneRequired(){return config.signupPhoneVerificationRequired===true}
 let signupPhoneSent=null,signupPhoneConfirmed=null,signupExistingCodeOpen=false;
 function signupPhoneIdentity(){let f=$('#studentForm').elements;return {phone:smsPhoneKey(f.phone.value),email:f.email.value.trim().toLowerCase()}}
@@ -441,10 +441,10 @@ if(socialSignup){
  f.elements.email.readOnly=signupBusy||signupLinkBusy||studentSubmitting;
  f.elements.password.required=true;
 }
-for(let id of ['newEnglishNames','newName','newPhone','newBirthDate','registerConsent'])$('#'+id).classList.toggle('hidden',!details);$('#passwordHint').classList.toggle('hidden',!details||socialSignup);
+for(let id of ['newNickname','newName','signupNicknameHint','newPhone','newBirthDate','registerConsent'])$('#'+id).classList.toggle('hidden',!details);$('#passwordHint').classList.toggle('hidden',!details||socialSignup);
 $('#signupPasswordLabel').classList.toggle('hidden',socialSignup);
 f.elements.password.disabled=socialSignup;
-for(const key of ['english_first_name','english_last_name']){f.elements[key].required=details;f.elements[key].disabled=!details}if(details)clearSignupUsernameCheck();f.elements.name.required=details;f.elements.name.disabled=!details;f.elements.phone.required=details;f.elements.phone.disabled=!details;if(!details)f.elements.birth_date.setCustomValidity('');f.elements.birth_date.required=details;f.elements.birth_date.disabled=!details;f.elements.birth_date.max=today();f.elements.code.required=false;f.elements.code.disabled=!phoneCheck;f.elements.consent.required=details;f.elements.consent.disabled=!details;const confirmPassword=details&&!socialSignup;
+f.elements.nickname.required=details;f.elements.nickname.disabled=!details;if(details)renderSignupNickname();f.elements.name.required=details;f.elements.name.disabled=!details;f.elements.phone.required=phoneCheck;$('#signupPhoneOptional').hidden=phoneCheck;f.elements.phone.disabled=!details;if(!details)f.elements.birth_date.setCustomValidity('');f.elements.birth_date.required=details;f.elements.birth_date.disabled=!details;f.elements.birth_date.max=today();f.elements.code.required=false;f.elements.code.disabled=!phoneCheck;f.elements.consent.required=details;f.elements.consent.disabled=!details;const confirmPassword=details&&!socialSignup;
 $('#signupPasswordConfirmLabel').classList.toggle('hidden',!confirmPassword);
 f.elements.password_confirmation.required=confirmPassword;
 f.elements.password_confirmation.disabled=!confirmPassword;
@@ -470,7 +470,7 @@ function syncStudentLoginPreferences(create){
 $('#studentEmail').addEventListener('input',()=>{delete $('#studentEmail').dataset.remembered});
 $('#rememberStudentEmail').addEventListener('change',e=>{if(!e.target.checked)saveRememberedStudentEmail('',false)});
 $('#rememberStudentLogin').addEventListener('change',e=>{try{localStorage.setItem('blissful.stay-signed-in.v1',e.target.checked?'on':'off')}catch{}});
-function mode(create){if(registerMode!==create){signupStatusEpoch++;if(!create){signupExistingCodeOpen=false;resetSignupPhone();$('#signupEnglishFirst').value='';$('#signupEnglishLast').value='';setSignupMiddleVisible(false);}clearSignupUsernameCheck();}registerMode=create;setStudentError('');$('#authHeading').textContent=create?'회원가입':'로그인';$('#authSubtitle').textContent=create?(signupPhoneRequired()?'이메일 및 휴대폰 인증':'이메일 인증'):'';$('#authSubtitle').hidden=!create;$('#signupToLogin').classList.toggle('hidden',!create);$('#loginToSignup').classList.toggle('hidden',create);$('#emailHelp').classList.toggle('hidden',create||!!config.review);$('#forgotPassword').classList.toggle('hidden',create);syncStudentLoginPreferences(create);syncSignupForm()}
+function mode(create){if(registerMode!==create){signupStatusEpoch++;if(!create){signupExistingCodeOpen=false;resetSignupPhone();$('#signupNickname').value='';}}registerMode=create;setStudentError('');$('#authHeading').textContent=create?'회원가입':'로그인';$('#authSubtitle').textContent=create?(signupPhoneRequired()?'이메일 및 휴대폰 인증':'이메일 인증'):'';$('#authSubtitle').hidden=!create;$('#signupToLogin').classList.toggle('hidden',!create);$('#loginToSignup').classList.toggle('hidden',create);$('#emailHelp').classList.toggle('hidden',create||!!config.review);$('#forgotPassword').classList.toggle('hidden',create);syncStudentLoginPreferences(create);syncSignupForm()}
 async function refreshSignupStatus(duringSubmit=false){
  const input=$('#studentForm').elements.email,email=input.value.trim().toLowerCase();
  if(local||config.review)return !!signupVerifiedEmail&&signupVerifiedEmail===email;

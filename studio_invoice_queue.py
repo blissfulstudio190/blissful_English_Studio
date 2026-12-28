@@ -11,6 +11,8 @@ from studio_notification_state import invoice_notice_key, record_order_notice
 # No attempt can come back from 'sending' to the pre-send lane.
 _ACTIVE = "('offered','claimed','sending')"
 ORDER_WINDOW = 30 * 60
+# Leave room for every automatic attempt before the order window closes.
+RESEND_MARGIN = 5 * 60
 # A staff member must revalidate current unpaid status and the provider history.
 MANUAL_WINDOW = 24 * 60 * 60
 _OFFER_SECONDS = 30
@@ -88,6 +90,8 @@ def install(c):
         c.execute("ALTER TABLE card_invoice_jobs ADD COLUMN provider TEXT NOT NULL DEFAULT 'macrodroid'")
     if 'invoice_code' not in columns:
         c.execute('ALTER TABLE card_invoice_jobs ADD COLUMN invoice_code TEXT')
+    if 'resends' not in columns:
+        c.execute('ALTER TABLE card_invoice_jobs ADD COLUMN resends INTEGER NOT NULL DEFAULT 0')
     c.execute("""CREATE UNIQUE INDEX IF NOT EXISTS card_invoice_code
                  ON card_invoice_jobs(invoice_code) WHERE invoice_code IS NOT NULL""")
     c.execute("""CREATE TABLE IF NOT EXISTS card_invoice_payments(
@@ -332,6 +336,33 @@ def manual_fallback_job(c, order_id, now):
         WHERE order_id=? AND (provider='playwright' OR (provider=? AND invoice_code IS NOT NULL))
           AND state='failed' AND sent_at IS NULL AND created BETWEEN ? AND ?""",
         (order_id, DEVICE_FALLBACK, now - MANUAL_WINDOW, now)).fetchone()
+
+
+def resendable_job(c, order_id, now):
+    """One more automatic round after a failure that never reached the final click.
+
+    'failed' is only entered before a grant. A sent, uncertain or staff-sent invoice
+    is in another state or provider, so it can never be sent twice from here.
+    """
+    return c.execute("""SELECT * FROM card_invoice_jobs
+        WHERE order_id=? AND state='failed' AND sent_at IS NULL AND resends=0
+          AND invoice_code IS NOT NULL AND provider<>'manual' AND created BETWEEN ? AND ?""",
+        (order_id, now - ORDER_WINDOW + RESEND_MARGIN, now)).fetchone()
+
+
+def resend(c, order_id, now, eligible, provider):
+    """The caller holds the write transaction and has checked the order's owner."""
+    job = resendable_job(c, order_id, now)
+    if not job or eligible(c, job, now) != 'valid':
+        return False
+    # A second failure must alert the administrator again.
+    for category in ('failed', 'device-fallback', 'device-fallback-wait',
+                     *(f'browser-retry-{n}' for n in range(1, len(_BROWSER_RETRY_SECONDS) + 1))):
+        c.execute('DELETE FROM teacher_notice_events WHERE id=?', (invoice_notice_key(category, order_id),))
+    c.execute("""UPDATE card_invoice_jobs SET state='queued',provider=?,attempts=0,resends=1,
+                 claim=NULL,delivery=NULL,deadline=0 WHERE order_id=?""", (provider, order_id))
+    _alert(c, job, 'student-resend', '학생 요청으로 청구서를 자동으로 다시 보냅니다. 별도 발송하지 마세요.', now)
+    return True
 
 
 def _grant(c, job, now):
