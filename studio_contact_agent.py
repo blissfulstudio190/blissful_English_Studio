@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 import studio_invoice_resend as invoice_resend
+import studio_order_items as order_items
 import studio_paid_services as paid
 import studio_request_context as context
 import studio_settings as settings
@@ -162,7 +163,8 @@ def account_problem(exc):
 
 
 def _order_name(order):
-    return f"{order['duration']}분 × {order['quantity']}회 ({order['amount']:,}원)"
+    # An unpaid combined purchase lists every length; the row itself holds only the first.
+    return f"{order_items.label(order.get('items') or [order])} ({order['amount']:,}원)"
 
 
 def _recent(c, owner, method, now):

@@ -5467,6 +5467,157 @@ class LaunchReadiness(unittest.TestCase):
             # Trial restrictions do not block a regular order.
             self.assertEqual(q.buy(50,4).status_code,200)
 
+    def test_single_passes_are_priced_by_count_and_never_treated_as_a_trial(self):
+        s = self.studio
+        with self.galaxy_queue() as q:
+            for n, count, amount in ((25,1,30000),(25,3,90000),(25,5,125000),(25,9,217000),(50,1,50000),(50,3,150000),(50,4,190000),(50,5,238000),(50,7,334000),(50,8,370000),(50,9,418000),(100,1,95000),(100,5,450000)):
+                order = q.buy(n, count, single=True)
+                self.assertEqual((order.status_code, order.json['amount']), (200, amount), (n, count))
+            for n, count in ((100,13),(50,0),(25,13),(50,13),(50,-1)):
+                self.assertEqual(q.buy(n, count, single=True).status_code, 400, (n, count))
+            self.assertEqual(q.buy(50, 5).status_code, 400)
+            self.assertEqual(q.buy(25, 1).status_code, 400)
+            # The bundle, trial and single pass of one size stay separate orders.
+            self.assertEqual((q.buy(50, 4).json['amount'], q.buy(50, 1).json['amount']), (190000, 24000))
+            self.assertEqual(q.buy(50, 1, single=True).json['amount'], 50000)
+
+    def test_single_pass_invoice_settles_with_regular_validity(self):
+        import studio_order_policy as policy
+        from studio_paid_orders import settle_payssam
+        with self.galaxy_queue() as q:
+            for count, weeks in ((1, 6), (4, 6), (5, 10), (8, 10), (9, 14)):
+                ident = q.buy(50, count, single=True).json['id']
+                ref = q.tick(120)
+                details = q.event('claim', ref).json
+                self.assertEqual(details['item'].split(' [')[0], f'영어 수강권 50분 × {count}회')
+                q.event('authorize', ref, details['claim'])
+                q.event('sent', ref, details['claim'])
+                with self.studio.db() as c:
+                    # The queue clock runs ahead of the settlement clock here.
+                    c.execute('UPDATE pass_orders SET created=? WHERE id=?', (time.time(), ident))
+                    c.execute('UPDATE card_invoice_jobs SET sent_at=? WHERE order_id=?', (time.time(), ident))
+                    code = c.execute('SELECT invoice_code FROM card_invoice_jobs WHERE order_id=?', (ident,)).fetchone()[0]
+                    c.commit()
+                    c.execute('BEGIN IMMEDIATE')
+                    with patch('studio_paid_orders.issue_paid_receipt', return_value={}), \
+                            patch('studio_paid_orders.notice_visibility.queue_content_notification'):
+                        paid = time.time() + 1
+                        self.assertTrue(settle_payssam(c, ident, paid, 'payssam:'+code))
+                    row = c.execute('SELECT * FROM pass_orders WHERE id=?', (ident,)).fetchone()
+                    self.assertEqual((row['status'], row['remaining'], row['validity_weeks']), ('paid', count, weeks))
+                    self.assertAlmostEqual(row['expires_at'], paid+(weeks+1)*7*86400, delta=1)
+                    self.assertEqual(policy.trial_purchase_blocker(c, 'galaxy_fixture'), 'regular')
+                    self.assertFalse(policy.pending_trial_orders(c, 'galaxy_fixture'))
+                    c.commit()
+            # A first single pass counts as regular study, so the trial is no longer offered.
+            self.assertEqual(q.buy(50, 1).status_code, 409)
+            self.assertEqual(q.buy(50, 1, single=True).status_code, 200)
+            with self.studio.db() as c:
+                c.execute("DELETE FROM accounting_payments WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id='galaxy_fixture')")
+
+    COMBINED = [dict(duration=50, quantity=1), dict(duration=25, quantity=2), dict(duration=100, quantity=1)]
+
+    def test_combined_purchase_is_one_invoice_and_becomes_separate_passes_when_paid(self):
+        import studio_order_policy as policy
+        from studio_paid_orders import settle_payssam
+        s = self.studio
+        with self.galaxy_queue() as q:
+            member = self.member('galaxy_fixture')
+            order = q.buy(items=self.COMBINED)
+            self.assertEqual((order.status_code, order.json['amount']), (200, 205000), order.json)
+            ident = order.json['id']
+            # The same basket resumes. Another basket is another order.
+            self.assertEqual(q.buy(items=self.COMBINED[::-1]).json['id'], ident)
+            other = q.buy(items=[dict(duration=25, quantity=2), dict(duration=100, quantity=1)]).json
+            self.assertEqual(other['amount'], 155000)
+            self.assertNotEqual(other['id'], ident)
+            q.cancel(other['id'])
+            waiting = next(o for o in member.get('/api/student/passes').json['orders'] if o['id'] == ident)
+            self.assertEqual([(i['duration'], i['quantity'], i['amount']) for i in waiting['items']],
+                             [(25,2,60000),(100,1,95000),(50,1,50000)])
+            with s.db() as c:
+                self.assertFalse(policy.pending_trial_orders(c, 'galaxy_fixture'))
+            ref = q.tick()
+            details = q.event('claim', ref).json
+            self.assertEqual((details['amount'], details['item'].split(' [')[0]),
+                             ('205000', '영어 수강권 25분 × 2회 + 50분 × 1회 + 100분 × 1회'))
+            self.assertEqual(q.event('authorize', ref, details['claim']).status_code, 200)
+            q.event('sent', ref, details['claim'])
+            with s.db() as c:
+                c.execute('UPDATE card_invoice_jobs SET sent_at=? WHERE order_id=?', (time.time(), ident))
+                code = c.execute('SELECT invoice_code FROM card_invoice_jobs WHERE order_id=?', (ident,)).fetchone()[0]
+                c.commit()
+                c.execute('BEGIN IMMEDIATE')
+                paid = time.time() + 1
+                self.assertTrue(settle_payssam(c, ident, paid, 'payssam:'+code))
+                self.assertFalse(settle_payssam(c, ident, paid, 'payssam:'+code))
+                c.commit()
+                rows = c.execute('''SELECT p.*,a.live,m.amount AS receipt FROM pass_orders p JOIN accounting_payments a ON a.order_id=p.id
+                    JOIN manual_payment_receipts m ON m.order_id=p.id WHERE p.student_id='galaxy_fixture' AND p.status='paid' ORDER BY p.duration''').fetchall()
+                self.assertEqual([(r['duration'], r['quantity'], r['remaining'], r['amount'], r['receipt'], r['validity_weeks'], r['live']) for r in rows],
+                                 [(25,2,2,60000,60000,6,1),(50,1,1,50000,50000,6,1),(100,1,1,95000,95000,6,1)])
+                self.assertEqual(len({r['paymentKey'] for r in rows}), 3)
+                self.assertEqual(len({r['display_number'] for r in rows}), 3)
+                for r in rows:
+                    self.assertAlmostEqual(r['expires_at'], paid+7*7*86400, delta=1)
+                    self.assertEqual(len(s.usable_orders(c, 'galaxy_fixture', r['duration'], 'paid')), 1)
+                self.assertEqual(policy.trial_purchase_blocker(c, 'galaxy_fixture'), 'regular')
+            self.assertFalse(any('items' in o for o in member.get('/api/student/passes').json['orders'] if o['status'] == 'paid'))
+            with s.db() as c:
+                ids = [r['id'] for r in rows]
+                for table in ('accounting_payments', 'manual_payment_receipts'):
+                    c.execute(f"DELETE FROM {table} WHERE order_id IN ({','.join('?'*len(ids))})", ids)
+
+    def test_combined_purchase_rejects_anything_but_distinct_listed_sizes(self):
+        with self.galaxy_queue() as q:
+            size = lambda n, count: dict(duration=n, quantity=count)
+            for items in ([], [size(25,2)], [size(25,2), size(25,1)], [size(25,2), size(50,13)], [size(25,2), size(30,1)],
+                          [size(25,2), size(50,0)], [size(25,2), size(50,True)], [size(25,2), size('50',1)],
+                          [size(25,1), size(50,1), size(100,1), size(25,3)], 'x', [size(25,2), None]):
+                self.assertEqual(q.buy(items=items).status_code, 400, items)
+
+    def test_combined_bank_transfer_settles_once_with_matching_cash_receipts(self):
+        s = self.studio
+        student = self.member()
+        payload = dict(items=self.COMBINED, method='bank', order_before_transfer=True, depositor='Combined name',
+                       policy_version=s.POLICY_VERSION, accept=True)
+        with patch.multiple('studio_settings', PUBLIC=True, STAGING=False, REVIEW_MODE=False, BANK_ENABLED=True,
+                            BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}), \
+                patch('studio_checkout_policy.cash_receipts_enabled', return_value=True), \
+                patch.dict(os.environ, {'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+            self.assertEqual(self.bank_relay().status_code, 200)
+            order = self.post(student, '/api/passes/purchase', payload)
+            self.assertEqual((order.status_code, order.json['amount']), (200, 205000), order.json)
+            ident = order.json['id']
+            ids = [ident, ident+'_2', ident+'_3']
+            try:
+                self.assertEqual(self.post(student, '/api/passes/purchase', payload).json['id'], ident)
+                self.assertEqual(self.post(student, '/api/passes/purchase', dict(payload, items=self.COMBINED[:2])).status_code, 409)
+                status = student.get('/api/student/bank-order/status?id='+ident).json['order']
+                self.assertEqual(len(status['items']), 3)
+                deposit = self.bank_deposit(ident, 'Combined name', 205000)
+                self.assertEqual(self.bank_relay([deposit]).json['issued'], 1)
+                self.assertEqual(self.bank_relay([deposit]).json['issued'], 0)
+                with s.db() as c:
+                    rows = [c.execute('SELECT * FROM pass_orders WHERE id=?', (i,)).fetchone() for i in ids]
+                    self.assertEqual([(r['status'], r['amount'], r['remaining']) for r in rows],
+                                     [('paid',60000,2),('paid',95000,1),('paid',50000,1)])
+                    receipts = c.execute('SELECT status,self_issued FROM bank_cash_receipts WHERE order_id IN (?,?,?)', ids).fetchall()
+                    self.assertEqual([tuple(r) for r in receipts], [('queued',1)]*3)
+                # The same student can buy one of the sizes again without a false conflict.
+                with s.db() as c:
+                    c.execute("UPDATE pass_orders SET created=created-120 WHERE id IN (?,?,?)", ids)
+                    c.execute("UPDATE accounting_payments SET paid_at=paid_at-60 WHERE order_id IN (?,?,?)", ids)
+                again = self.post(student, '/api/passes/purchase', dict(payload, items=None, duration=100, quantity=1, single=True))
+                self.assertEqual(again.status_code, 200, again.json)
+                ids.append(again.json['id'])
+            finally:
+                with s.db() as c:
+                    for i in ids:
+                        for table in ('bank_cash_receipts','bankapi_prior_names','accounting_payments','purchase_consents','manual_payment_receipts','pass_order_items'):
+                            c.execute(f'DELETE FROM {table} WHERE order_id=?', (i,))
+                        c.execute('DELETE FROM pass_orders WHERE id=?', (i,))
+
     def test_trial_checkout_only_resumes_matching_active_method_and_price(self):
         with self.galaxy_queue() as q, patch('studio_checkout_policy.bank_enabled',return_value=True), \
                 patch('studio_checkout_policy.checkout_enabled',return_value=True):

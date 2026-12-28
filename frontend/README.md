@@ -34,6 +34,12 @@
 - `createStudyAudioSettings`, `bindStudyVoiceOptions`, and `confirmPronunciationTransfer` are the shared learning controls; keep privacy consent and identity-specific cleanup intact. Use the shared caption token for readable secondary UI text; preserve authored text and printable receipt layouts.
 - Remove exact duplicate CSS only when selector, declarations and conditional context match; preserve intentional responsive and state-specific overrides.
 
+### Passes bought one by one
+낱개 (1 to 12 passes) is priced only in `studio_pass_catalog.py` (`SINGLE_WON`) and requested with `single: true`. It is a regular pass: 6 weeks up to four passes, 10 up to eight and 14 up to twelve (`regular_weeks`), with the same start rule as a bundle. One 50-minute pass has the same duration and quantity as a trial, so `ONE_PASS_SALES` tells them apart by price: add each new price and never remove an old one. Mirror price changes in `GA_SINGLE_PRICES`. Referral and review rewards still count only bundles of four and eight.
+
+### Several lengths in one payment
+The purchase screen shows 25, 50 and 100 minutes together and sends `items` when more than one length is chosen. Until it is paid the purchase is one `pass_orders` row holding the total, with its lengths in `pass_order_items`, so invoices, bank matching and cancellation are unchanged. `complete_paid_order` splits it in the payment transaction: the first length keeps the order ID, and the others become `<id>_2` and `<id>_3` with their own amount, validity, receipt, cash receipt and payment record. Refunds are therefore per length, against one card payment or deposit. `wholeOrder` shows the purchase as a whole on the order page. Rules live in `studio_order_items.py`.
+
 ### Scoped accounting reads
 Student transaction history reuses the management ledger projection, filters orders, adjustments and manual entries in SQL, and skips lesson and recurring expense aggregates. Preserve the existing endpoint response and financial rules.
 

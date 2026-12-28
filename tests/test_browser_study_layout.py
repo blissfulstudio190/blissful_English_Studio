@@ -343,7 +343,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.evaluate('id=>view(id)',view_id)
                         expect(page.locator('#'+view_id)).to_be_visible()
                         if view_id=='passes':
-                            expect(page.locator('#bundleDurationChoices button')).to_have_count(4)
+                            expect(page.locator('.pass-row')).to_have_count(4)
                         if view_id=='teacher':
                             expect(page.locator('#teacherTodayActions button')).to_have_count(3)
                         if view_id=='extras':
@@ -363,12 +363,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 page.set_viewport_size(dict(width=width,height=height))
                                 page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                                 if view_id=='passes':
-                                    boxes=same_row('#bundleDurationChoices button',4)
+                                    boxes=same_row('.pass-row[data-duration="50"] .pass-row-quick button',2)
                                     self.assertTrue(all(b['h']<=48 and b['pad']<=8 for b in boxes),boxes)
-                                    page.locator('.bundle-duration-choice[data-duration=trial]').click()
-                                    expect(page.locator('#bundleDuration')).to_have_value('trial')
-                                    expect(page.locator('#bundleDurationChoices button[aria-pressed=true]')).to_have_accessible_name('체험 수업 · 50분')
-                                    page.locator('.bundle-duration-choice[data-duration="50"]').click()
+                                    page.locator('.pass-row-trial').click()
+                                    expect(page.locator('.pass-row-trial')).to_have_attribute('aria-pressed','true')
+                                    page.locator('.pass-row[data-duration="50"]').get_by_text('4회권').click()
+                                    expect(page.locator('.pass-row-trial')).to_have_attribute('aria-pressed','false')
                                 elif view_id=='myLessons':
                                     selector='#myLessonTabs button:visible'
                                     if width<=740:

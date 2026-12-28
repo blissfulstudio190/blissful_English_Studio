@@ -238,10 +238,11 @@ class LayoutConsistency(unittest.TestCase):
         for width, height in ((1366, 850), (390, 844), (320, 700)):
             with self.subTest(width=width):
                 page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=passes')
-                prices = page.locator('#passPurchaseCard .bundle-option .bundle-price')
-                expect(prices).to_have_count(2)
-                tops = prices.evaluate_all('els=>els.map(e=>e.getBoundingClientRect().top)')
-                self.assertAlmostEqual(*tops, delta=1)
+                prices = page.locator('#passPurchaseCard .pass-row-quick')
+                expect(prices).to_have_count(3)
+                for pair in prices.all():
+                    tops = pair.locator('b').evaluate_all('els=>els.map(e=>e.getBoundingClientRect().top)')
+                    self.assertAlmostEqual(*tops, delta=1)
                 page.evaluate("view('profile')")
                 history, menu = page.locator('#passHistoryCard .history-heading'), page.locator('#profile .profile-grid')
                 expect(history).to_be_visible()
