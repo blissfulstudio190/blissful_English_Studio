@@ -9,17 +9,23 @@ BUNDLE_PRICES = {
     (100, 4): 360000, (100, 8): 700000,
     (50, 1): 24000,
 }
-# Passes bought one by one, up to the bundle of eight: {duration: (one, each past four)}.
-# Four cost the same as the bundle of four.
-SINGLE_WON = {25: (30000, 25000), 50: (50000, 48000)}
-SINGLE_LIMIT = 7
-SINGLE_PRICES = {
-    (n, q): q * one if q < 4 else BUNDLE_PRICES[n, 4] + (q - 4) * more
-    for n, (one, more) in SINGLE_WON.items() for q in range(1, SINGLE_LIMIT + 1)
-}
+# Passes bought one by one: {duration: (one, each added to a bundle of four or eight)}.
+SINGLE_WON = {25: (30000, 25000), 50: (50000, 48000), 100: (95000, 90000)}
+SINGLE_LIMIT = 20
+
+
+def _single_price(n, q):
+    one, more = SINGLE_WON[n]
+    if q < 4:
+        return q * one
+    bundle = 8 if q >= 8 else 4
+    return BUNDLE_PRICES[n, bundle] + (q - bundle) * more
+
+
+SINGLE_PRICES = {(n, q): _single_price(n, q) for n in SINGLE_WON for q in range(1, SINGLE_LIMIT + 1)}
 # (duration, won) of every single pass ever sold. One 50-minute pass is told
 # from a trial by its price, so add a new price here and never remove one.
-ONE_PASS_SALES = ((25, 30000), (50, 50000))
+ONE_PASS_SALES = ((25, 30000), (50, 50000), (100, 95000))
 GRANT_EXPIRY_WEEKS = {25: 6, 50: 6, 100: 10}
 BUNDLE_EXPIRY_WEEKS = {4: 6, 8: 10}
 TRIAL_WEEKS = 3
@@ -74,7 +80,7 @@ def render_pass_values(fragment):
             return str(catalog['bundleExpiryWeeks'][int(key.split(':')[1])])
         if key.startswith('single:'):
             _, duration, count = key.split(':')
-            return format(SINGLE_WON[int(duration)][count == 'more'], ',')
+            return format(SINGLE_WON[int(duration)][('one', 'more').index(count)], ',')
         if key.startswith('price:'):
             _, duration, count = key.split(':')
             return format(BUNDLE_PRICES[int(duration), int(count)], ',')

@@ -1160,7 +1160,7 @@ function renderSinglePass(el,n,chosen,locked,focused){
  const pick=button('','single-pass-choice',()=>choose(q));pick.dataset.quantity='single';pick.disabled=locked;
  pick.setAttribute('aria-pressed',String(active));
  const rates=make('span','tiny single-pass-rates');
- for(const text of ['1회 '+fmt(price[1]),'4회 '+fmt(price[4]),'5회부터 1회 추가 '+fmt(price[5]-price[4])])rates.append(make('span','',text));
+ for(const text of ['1~3회 1회당 '+fmt(price[1]),'4회 이후 1회 추가 '+fmt(price[5]-price[4])])rates.append(make('span','',text));
  pick.append(make('strong','','낱개'),make('span','bundle-price',fmt(price[q])),
   rates,make('span','tiny','유효기간 '+regularPassWeeks(q)+'주'));
  const count=make('div','single-pass-count');count.setAttribute('role','group');count.setAttribute('aria-label','낱개 횟수');

@@ -139,19 +139,18 @@ class StudioStructure(unittest.TestCase):
                 self.assertEqual(data['bundlePrices'][str(n)][str(q)],BUNDLE_PRICES[n,q])
                 self.assertIn(f'{q}회권 {weeks}주',page)
             self.assertIn(f'<td>{n}분</td><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td>',page)
-        for n,q,total in ((25,1,30000),(25,3,90000),(25,4,100000),(25,7,175000),(50,1,50000),(50,3,150000),(50,4,190000),(50,5,238000),(50,7,334000)):
+        for n,q,total in ((25,1,30000),(25,3,90000),(25,4,100000),(25,7,175000),(25,8,192000),(25,9,217000),(50,1,50000),(50,3,150000),(50,4,190000),(50,5,238000),(50,7,334000),(50,8,370000),(50,9,418000),(50,20,946000),(100,1,95000),(100,4,360000),(100,5,450000),(100,8,700000),(100,9,790000)):
             self.assertEqual(data['singlePrices'][str(n)][str(q)],total)
-        self.assertNotIn('100',data['singlePrices'])
         from studio_pass_catalog import SINGLE_PRICES, is_single_sale, is_trial
         analytics=(ROOT/'frontend/analytics/shared.js').read_text(encoding='utf-8')
         listed=json.loads(re.search(r'GA_SINGLE_PRICES=(\{.*?\});',analytics)[1].replace("'",'"'))
         self.assertEqual(listed,{f'{n}:{q}':won for (n,q),won in SINGLE_PRICES.items()})
         # Every current one-pass price is on the permanent list and never reads as a trial.
-        for n in (25,50):
+        for n in (25,50,100):
             self.assertTrue(is_single_sale(n,1,SINGLE_PRICES[n,1]))
         self.assertTrue(is_trial(50,1,BUNDLE_PRICES[50,1]))
         self.assertFalse(is_trial(50,1,SINGLE_PRICES[50,1]))
-        self.assertIn('50분: 1회 50,000원 · 4회 190,000원 · 5회부터 1회 추가 48,000원',page)
+        self.assertIn('<td>50분</td><td>50,000원</td><td>+48,000원</td>',page)
         self.assertIn('정규 4회권은 6주, 8회권은 10주',page)
         self.assertIn('₩24,000',str(home_assets()))
         self.assertNotIn('{{pass:',str(home_assets()))
