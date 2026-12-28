@@ -6539,6 +6539,40 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.status_code,403)
             self.assertEqual(response.json['field'],'email_verification')
 
+    def test_signup_takes_a_nickname_and_an_optional_phone(self):
+        s=self.studio
+        reg=dict(name='테스트',birth_date='1990-01-01',consent='on',policy_version=s.POLICY_VERSION,password='Synthetic7!')
+        created=[]
+        def register(email,**extra):
+            client=s.app.test_client()
+            with patch('studio_member_signup.email_verification.signup_grant',return_value={'email':email}):
+                return client,self.post(client,'/api/student/register',{**reg,'email':email,**extra})
+        try:
+            with patch('studio_request_context.throttled',return_value=False), \
+                 patch.object(s.settings,'SIGNUP_PHONE_VERIFICATION_REQUIRED',False):
+                # The nickname is the only public name, so it is asked for. A refusal creates no account.
+                for value,status in ((None,400),('  ',400),('12345',409),('Teacher Kim',409)):
+                    _,refused=register('nick-join@example.invalid',nickname=value,phone='')
+                    self.assertEqual((refused.status_code,refused.json['field']),(status,'nickname'),value)
+                with s.db() as c:self.assertFalse(c.execute("SELECT 1 FROM students WHERE email='nick-join@example.invalid'").fetchone())
+                # Two members may both leave the phone empty.
+                for email,nickname in (('nick-join@example.invalid','Join Sunny'),('nick-two@example.invalid','join.two')):
+                    client,joined=register(email,nickname=nickname,phone='')
+                    self.assertEqual(joined.status_code,200,joined.json)
+                    created.append(joined.json['student']['id'])
+                    self.assertEqual(joined.json['student']['nickname'],nickname.lower().replace(' ','_'))
+                    self.assertEqual((joined.json['student']['phone'],joined.json['student']['english_first_name']),('',None))
+                    self.assertEqual(client.get('/api/student/me').json['student']['id'],created[-1])
+                _,taken=register('nick-three@example.invalid',nickname='joinsunny')
+                self.assertEqual((taken.status_code,taken.json['field']),(409,'nickname'))
+                # A number that is entered is still checked, and is required once verification is on.
+                _,wrong=register('nick-three@example.invalid',nickname='third',phone='123')
+                self.assertEqual(wrong.json['field'],'phone')
+                with patch.object(s.settings,'SIGNUP_PHONE_VERIFICATION_REQUIRED',True):
+                    self.assertEqual(register('nick-three@example.invalid',nickname='third')[1].json['field'],'phone')
+        finally:
+            with s.db() as c:c.executemany('DELETE FROM students WHERE id=?',[(key,) for key in created])
+
     def test_restored_guest_phone_verification(self):
         s=self.studio
         isolated=str(Path(self.temp.name)/'guest-restored-sms.sqlite3')

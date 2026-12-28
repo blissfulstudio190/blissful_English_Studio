@@ -485,7 +485,7 @@ guestForm.onsubmit=async e=>{
 $('#trialBuy').onclick=openTrial;$('#homeTrial').onclick=()=>{if(!hasBookableTrial()){syncTrialAvailability();return}resetEdit();duration=50;selected=homeDate;start='';let t=selected.split('-').map(Number);year=t[0];month=t[1]-1;renderDur();renderCal();view('student')};
 
 
-function studentAvatarName(person){return String(person?.english_first_name||'').trim()||String(person?.public_id||person?.username||'').trim()||'Student';}
+function studentAvatarName(person){return String(person?.english_first_name||person?.nickname||'').trim()||String(person?.public_id||person?.username||'').trim()||'Student';}
 function renderAvatar(){
  window.StudioCompactNavigation?.setAvatar?.(student?.avatar);
  for(const el of [$('#profileAvatar'),$('#favbreadAvatar')])if(el)paintMyAvatar(el);
