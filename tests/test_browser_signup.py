@@ -3402,7 +3402,8 @@ class TrialPhone(unittest.TestCase):
                             if shots:page.locator('#passes').screenshot(path=str(Path(shots)/f'combined-{width}.png'))
                         if shots:
                             page.set_viewport_size(dict(width=390,height=1600))
-                            page.locator('.pass-purchase-controls').screenshot(path=str(Path(shots)/'combined-card.png'))
+                            page.mouse.move(0,0);page.evaluate('scrollTo(0,0)');page.wait_for_timeout(300)
+                            page.screenshot(path=str(Path(shots)/'combined-card.png'),clip=dict(x=0,y=0,width=390,height=780))
                         page.set_viewport_size(dict(width=390,height=844))
                         page.locator('#buyBundle').click()
                         expect(page.locator('#orderItem h3')).to_have_text(['25분 영어회화 2회','50분 영어회화 1회','100분 영어회화 1회'])
