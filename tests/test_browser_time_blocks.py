@@ -98,11 +98,18 @@ class BrowserTimeBlocks(unittest.TestCase):
                                     for h, over, text in boxes), (name, boxes))
                 self.assertLessEqual(page.locator('#weekCard').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
                 expect(grid.locator('.week-day:visible')).to_have_count(1 if phone else 7)
-                # Times read straight down in one column, with the student on the same line as the time.
-                column = grid.locator('.week-day.current .week-cell').evaluate_all(
-                    'els=>els.map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.bottom]})')
-                self.assertEqual(len({round(left) for left, _, _ in column}), 1, name)
-                self.assertTrue(all(b[1] >= a[2] for a, b in zip(column, column[1:])), name)
+                # On a phone times read down the left column, then the right; on a computer each day is one column.
+                spots = grid.locator('.week-day.current .week-cell').evaluate_all(
+                    'els=>els.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.left),r.top,r.bottom]})')
+                lefts = [left for left, _, _ in spots]
+                self.assertEqual(len(set(lefts)), 2 if phone else 1, name)
+                self.assertEqual(lefts, sorted(lefts), name)
+                self.assertLessEqual(abs(lefts.count(lefts[0]) * (2 if phone else 1) - len(lefts)), 1, name)
+                self.assertTrue(all(b[1] >= a[2] for a, b in zip(spots, spots[1:]) if a[0] == b[0]), name)
+                self.assertAlmostEqual(spots[0][1], spots[lefts.index(lefts[-1])][1], delta=1, msg=name)
+                # A long name is shortened; the time beside it never wraps.
+                heights = grid.locator('.week-day.current .week-time').evaluate_all('els=>els.map(e=>e.getBoundingClientRect().height)')
+                self.assertLess(max(heights) - min(heights), 1, name)
                 self.assertLess(cell(day, '14:00').evaluate('''e=>{const [t,n]=[...e.children].map(x=>x.getBoundingClientRect());
                     return Math.abs((t.top+t.bottom-n.top-n.bottom)/2)}''') if cell(day, '14:00').is_visible() else 0, 3, name)
                 # Scrolled into the times, the date stays visible right below the site menu.
