@@ -5,6 +5,7 @@ import time
 import studio_notice_visibility as notice_visibility
 import studio_order_policy as policy
 import studio_settings as settings
+from studio_pass_catalog import is_listed_price, is_trial
 from studio_order_receipts import issue_paid_receipt
 from studio_passes import issued_pass_validity
 
@@ -77,11 +78,11 @@ def settle_payssam(c, order_id, paid_at, reference):
     # A quick payment can precede the worker's delivery confirmation. Never
     # accept a provider timestamp from before the order's creation second.
     if (not order or paid_at < int(order['created']) or paid_at < order['sent_at'] - 60
-            or settings.BUNDLE_PRICES.get((order['duration'], order['quantity'])) != order['amount']
+            or not is_listed_price(order['duration'], order['quantity'], order['amount'])
             or _manual_match(c, order)):
         return False
     owner = order['student_id']
-    if order['quantity'] == 1:
+    if is_trial(order['duration'], order['quantity'], order['amount']):
         if (policy.trial_purchase_blocker(c, owner) or policy.has_nontrial_booking(c, owner)
                 or any(r['id'] != order_id for r in policy.pending_trial_orders(c, owner))):
             return False

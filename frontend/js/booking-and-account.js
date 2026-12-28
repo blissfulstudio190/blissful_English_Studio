@@ -13,7 +13,7 @@ function publicNavigate(id){
  location.assign(q?(publicPage.loginBase+'?page='+q):'/');
 }
 
-const {prices,bundlePrices,grantExpiryWeeks,bundleExpiryWeeks,trialPrice}=JSON.parse(document.getElementById('studioPassCatalog').textContent);
+const {prices,bundlePrices,singlePrices,onePassSales,grantExpiryWeeks,bundleExpiryWeeks,trialPrice}=JSON.parse(document.getElementById('studioPassCatalog').textContent);
 const $=s=>document.querySelector(s), fmt=n=>'₩'+Number(n).toLocaleString('en-US'), local=location.protocol==='file:';let config={demo:true,checkoutEnabled:false},duration=50,selected='',start='',month,year,admin=false,student=null,registerMode=false,requestNo=0, busy=false,passOrders=[],editing=null,bundleBusy=false;
 const previewStore=(()=>{try{const s=window.localStorage;s.setItem('__studio_probe','1');s.removeItem('__studio_probe');return s}catch{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}}})();
 const bookingPrettyDayFormatter=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric'});
@@ -531,7 +531,7 @@ function renderCheckoutExistingBankOrder(){
  const order=bankSelected()&&cartItem?checkoutPendingBankOrder():null;
  box.hidden=!order;box.replaceChildren();if(!order)return;
  const requested=!!order.bank_cancel_requested_at;
- box.append(make('h3','','기존 주문 확인'),make('p','',itemName({n:order.duration,q:order.quantity,bankTest:Number(order.amount)===1})+' · '+fmt(order.amount)));
+ box.append(make('h3','','기존 주문 확인'),make('p','',itemName(orderItem(order))+' · '+fmt(order.amount)));
  if(requested)box.append(make('p','tiny','주문 취소 요청을 확인하고 있습니다.'));
  const actions=make('div','checkout-existing-actions');
  actions.append(button('주문 보기','secondary',()=>openReceivedOrder(order)));
@@ -800,11 +800,11 @@ function trialPaymentBlocked(order,orders){
 function cardReorderItem(order){
  if(pendingOrderRequest(order)!=='cancel'||!student||admin||passOrdersOwner!==student.id)return null;
  if(order.payment_live!=null||order.paid_at||Number(order.remaining)>0)return null;
- const item={n:order.duration,q:order.quantity};
+ const item=orderItem(order);
  if(!cardRequestEnabled(item)||!validCheckoutSelection(item))return null;
  const orders=studentPassOrders();
  // Trials are limited to one purchase even if their price has changed.
- if(item.q===1){
+ if(isTrialItem(item)){
   if(trialPurchaseError(orders)||orders.some(o=>isTrialPass(o)&&(o.status==='pending'||activeCardOrder(o))))return null;
  }else if(orders.some(o=>activeCardOrder(o)&&o.duration===item.n&&o.quantity===item.q&&o.amount===itemPrice(item)))return null;
  return item;
@@ -1106,10 +1106,20 @@ $('#passRefundClose').onclick=()=>$('#passRefundDialog').close();$('#passRefundF
 $('#cashReceiptType').onchange=()=>{const choice=$('#cashReceiptType'),kind=choice.value;$('#cashReceiptSelection').textContent=choice.selectedOptions[0]?.textContent||'신청하지 않음';$('#cashReceiptNumberLabel').classList.toggle('hidden',kind==='none');$('#cashReceiptNumberText').textContent=kind==='corporate'?'사업자등록번호':'휴대폰 번호 또는 현금영수증 카드 번호';$('#cashReceiptNumber').value='';};
 function resetCashReceiptChoice(){$('#cashReceiptType').value='none';$('#cashReceiptType').onchange();$('#cashReceiptFields').open=false;}
 function bundleDurationMinutes(){return $('#bundleDuration').value==='trial'?50:Number($('#bundleDuration').value)}
-function bundleValidityText(q){
- return q===1?'결제 완료일부터 '+bundleExpiryWeeks[q]+'주':'첫 수업부터 '+bundleExpiryWeeks[q]+'주 · 결제 7일 후 자동 시작';
+// Passes bought one by one keep the validity of the bundle they come closest to.
+function regularPassWeeks(q){return bundleExpiryWeeks[q>=8?8:4]}
+function bundleValidityText(item){
+ return isTrialItem(item)?'결제 완료일부터 '+bundleExpiryWeeks[1]+'주':'첫 수업부터 '+regularPassWeeks(item.q)+'주 · 결제 7일 후 자동 시작';
 }
-function bundleTotal(){let trial=$('#bundleDuration').value==='trial',quantity=$('#bundleQuantity');if(trial)quantity.value='1';else if(![4,8].includes(+quantity.value))quantity.value='4';let q=+quantity.value,n=bundleDurationMinutes();$('#bundleTotal').textContent=fmt(itemPrice({n,q}));$('#bundleValidity').textContent='부가세 포함 · '+bundleValidityText(q);renderBundleOptions();syncMemberPhone()}
+// 낱개: the number chosen on the purchase screen, or 0 while a bundle or trial is chosen.
+let singleQuantity=0;
+function bundleSelection(){
+ const n=bundleDurationMinutes();
+ if($('#bundleDuration').value==='trial'||!singlePrices[n])singleQuantity=0;
+ return singleQuantity?{n,q:Math.min(singleQuantity,singlePassLimit(n)),single:true}:{n,q:+$('#bundleQuantity').value};
+}
+function singlePassLimit(n){return Math.max(...Object.keys(singlePrices[n]).map(Number))}
+function bundleTotal(){let trial=$('#bundleDuration').value==='trial',quantity=$('#bundleQuantity');if(trial)quantity.value='1';else if(![4,8].includes(+quantity.value))quantity.value='4';const item=bundleSelection();$('#bundleTotal').textContent=fmt(itemPrice(item));$('#bundleValidity').textContent='부가세 포함 · '+bundleValidityText(item);renderBundleOptions();syncMemberPhone()}
 function renderDurationChoices(){
  const select=$('#bundleDuration'),host=$('#bundleDurationChoices'),options=[...select.options];
  const signature=JSON.stringify(options.map(o=>[o.value,o.textContent]));
@@ -1130,17 +1140,36 @@ function renderDurationChoices(){
 }
 function renderBundleOptions(){
  renderDurationChoices();
- const el=$('#bundleVisuals'),trial=$('#bundleDuration').value==='trial',n=bundleDurationMinutes(),q=+$('#bundleQuantity').value,locked=$('#bundleQuantity').disabled,focused=el.contains(document.activeElement)?document.activeElement.dataset.quantity:'';
+ const el=$('#bundleVisuals'),trial=$('#bundleDuration').value==='trial',n=bundleDurationMinutes(),chosen=bundleSelection(),q=chosen.single?0:chosen.q,locked=$('#bundleQuantity').disabled,focused=el.contains(document.activeElement)?document.activeElement.dataset.quantity:'';
  el.replaceChildren();
  for(const qty of (trial?[1]:[4,8])){
   const d=trial?50:n,price=itemPrice({n:d,q:qty});
-  const b=button('','bundle-option'+(q===qty?' active':'')+(trial?' trial-option':''),()=>{$('#bundleQuantity').value=String(qty);bundleTotal()});
+  const b=button('','bundle-option'+(q===qty?' active':'')+(trial?' trial-option':''),()=>{singleQuantity=0;$('#bundleQuantity').value=String(qty);bundleTotal()});
   b.disabled=locked;b.dataset.quantity=String(qty);b.dataset.duration=trial?'trial':String(n);b.setAttribute('aria-pressed',String(q===qty));
   const heading=make('span','bundle-option-heading');heading.append(make('strong','',trial?'체험 수업 · 50분':qty+'회권'));
   if(q===qty){const check=make('span','bundle-selected-icon');check.dataset.actionIcon='check';check.setAttribute('aria-hidden','true');heading.append(check)}
   b.append(heading,make('span','bundle-price',fmt(price)),visualPassBlocks(d,qty,trial,true),make('span','tiny',trial?'휴대폰 번호당 1회 구매 가능':'회당 '+fmt(price/qty)),make('span','tiny','유효기간 '+bundleExpiryWeeks[qty]+'주'));el.append(b);
   if(focused===String(qty)&&!b.disabled)b.focus({preventScroll:true});
  }
+ if(!trial&&singlePrices[n])renderSinglePass(el,n,chosen,locked,focused);
+}
+function renderSinglePass(el,n,chosen,locked,focused){
+ const limit=singlePassLimit(n),price=singlePrices[n],active=!!chosen.single,q=active?chosen.q:1;
+ const row=make('div','single-pass-option'+(active?' active':''));row.dataset.duration=String(n);
+ const choose=count=>{singleQuantity=Math.min(limit,Math.max(1,count));bundleTotal()};
+ const pick=button('','single-pass-choice',()=>choose(q));pick.dataset.quantity='single';pick.disabled=locked;
+ pick.setAttribute('aria-pressed',String(active));
+ const rates=make('span','tiny single-pass-rates');
+ for(const text of ['1회 '+fmt(price[1]),'4회 '+fmt(price[4]),'5회부터 1회 추가 '+fmt(price[5]-price[4])])rates.append(make('span','',text));
+ pick.append(make('strong','','낱개'),make('span','bundle-price',fmt(price[q])),
+  rates,make('span','tiny','유효기간 '+regularPassWeeks(q)+'주'));
+ const count=make('div','single-pass-count');count.setAttribute('role','group');count.setAttribute('aria-label','낱개 횟수');
+ const step=(text,label,key,next)=>{const b=button(text,'secondary',()=>choose(next));b.setAttribute('aria-label',label);b.dataset.quantity=key;b.disabled=locked||next<1||next>limit;return b};
+ const value=make('output','',q+'회');value.setAttribute('aria-live','polite');
+ count.append(step('−','1회 줄이기','less',q-1),value,step('+','1회 늘리기','more',q+1));
+ row.append(pick,count);el.append(row);
+ const target=['single','less','more'].includes(focused)&&row.querySelector('[data-quantity="'+focused+'"]');
+ if(target)(target.disabled?pick:target).focus({preventScroll:true});
 }
 $('#bundleDuration').onchange=bundleTotal;$('#bundleQuantity').onchange=bundleTotal;
 let cartItem=null, activeWindow=null, requesting=false;
@@ -1162,7 +1191,7 @@ function takeClaimedMockResult(){
  return window.studioOpenMockResult=started>Date.now()-7200000;
 }
 function clearStoredCart(){try{sessionStorage.removeItem(sessionStorageKey('cart'));sessionStorage.removeItem('blissful-policy-return')}catch{}}
-function saveStoredCart(){if(!student||!cartItem){clearStoredCart();return}try{sessionStorage.setItem(sessionStorageKey('cart'),JSON.stringify({owner:student.id,n:cartItem.n,q:cartItem.q,bankTest:!!cartItem.bankTest,at:Date.now()}))}catch{}}
+function saveStoredCart(){if(!student||!cartItem){clearStoredCart();return}try{sessionStorage.setItem(sessionStorageKey('cart'),JSON.stringify({owner:student.id,n:cartItem.n,q:cartItem.q,bankTest:!!cartItem.bankTest,single:!!cartItem.single,at:Date.now()}))}catch{}}
 function trialNeedsPhone(){
  return !!student&&!student.guest_trial&&!student.phone_verified&&!config.review;
 }
@@ -1173,9 +1202,10 @@ function syncMemberPhone(){
  if(needed&&!$('#memberPhone').value)$('#memberPhone').value=smsPhoneKey(student.phone);
 }
 function passNeedsPhone(item){
- return item.q===1&&trialNeedsPhone();
+ return isTrialItem(item)&&trialNeedsPhone();
 }
 function validCheckoutSelection(item){
+ if(item?.single)return !!(student&&!student.guest_trial&&item.bankTest!==true&&singlePrices[item.n]?.[item.q]);
  return !!(student&&item&&[25,50,100].includes(item.n)&&([4,8].includes(item.q)||(item.n===50&&item.q===1))&&
   (item.bankTest!==true||(item.q===4&&student.bank_test_allowed&&!student.guest_trial))&&
   (!student.guest_trial||(item.n===50&&item.q===1))&&
@@ -1186,6 +1216,7 @@ function restoreCheckoutSelection(item){
  if(!validCheckoutSelection(item)||passNeedsPhone(item))return false;
  cartItem={n:item.n,q:item.q};
  if(item.bankTest===true)cartItem.bankTest=true;
+ if(item.single===true)cartItem.single=true;
  $('#paymentChoice').value=defaultCheckoutPaymentMethod();
  $('#purchaseAccept').checked=false;$('#bankDepositor').value=student.name||'';return true;
 }
@@ -1414,8 +1445,8 @@ setInterval(pollStudentPaymentHistory,5000);
 function refreshVisiblePaymentStatus(){if(document.hidden)return;void pollBankOrderPayment();void pollStudentPaymentHistory();}
 document.addEventListener('visibilitychange',refreshVisiblePaymentStatus);
 window.addEventListener('focus',refreshVisiblePaymentStatus);
-function itemPrice(item){return item.bankTest?1:item.q===1?trialPrice:bundlePrices[item.n][item.q]}
-function itemName(item){return item.bankTest?'1원 테스트 수강권 ('+item.n+'분 × '+item.q+'회)':item.q===1?'50분 체험 수업':item.n+'분 영어회화 '+item.q+'회권'}
+function itemPrice(item){return item.bankTest?1:item.single?singlePrices[item.n][item.q]:item.q===1?trialPrice:bundlePrices[item.n][item.q]}
+function itemName(item){return item.bankTest?'1원 테스트 수강권 ('+item.n+'분 × '+item.q+'회)':isTrialItem(item)?'50분 체험 수업':item.n+'분 영어회화 '+item.q+(item.single?'회':'회권')}
 function visualPassBlocks(n,q,trial,decorative=false){
  const blocks=make(decorative?'span':'div','pass-blocks visual-pass-blocks');
  if(decorative)blocks.setAttribute('aria-hidden','true');
@@ -1432,12 +1463,12 @@ function visualPassBlocks(n,q,trial,decorative=false){
 function itemLine(target,item){
  target.replaceChildren();
  if(!item){target.append(make('p','sub','선택한 수강권이 없습니다.'));return;}
- const trial=item.q===1,n=Number(item.n),q=Number(item.q),theme=trial?'trial':String(n);
+ const trial=isTrialItem(item),n=Number(item.n),q=Number(item.q),theme=trial?'trial':String(n);
  const row=make('div','checkout-line visual-pass-item visual-pass-item--'+theme),top=make('div','visual-pass-heading'),desc=make('div','visual-pass-description');
  desc.append(make('div','visual-pass-eyebrow',trial?'체험 수업':'수강권'),make('h3','',itemName(item)));
  top.append(desc,make('b','visual-pass-price',fmt(itemPrice(item))));
  const blocks=visualPassBlocks(n,q,trial);
- const details=make('div','visual-pass-meta');details.append(make('span','','수강권 '+q+'회'),make('span','',item.bankTest?'실제 수업 예약 불가':bundleValidityText(q)),make('span','','수량 1세트'));
+ const details=make('div','visual-pass-meta');details.append(make('span','','수강권 '+q+'회'),make('span','',item.bankTest?'실제 수업 예약 불가':bundleValidityText(item)),make('span','',item.single?'낱개':'수량 1세트'));
  row.append(top,blocks,details);target.append(row);
 }
 function renderCheckout(){
@@ -1461,7 +1492,7 @@ function requestPurchasePhone(item){
 function resumePhonePurchase(){
  const saved=phonePurchase;phonePurchase=null;
  if(!saved||saved.owner!==student?.id||currentStudioView!=='passes')return;
- const problem=saved.item.q===1?trialPurchaseError():'';
+ const problem=isTrialItem(saved.item)?trialPurchaseError():'';
  if(problem){$('#passError').textContent=problem;return}
  beginPassCheckout(saved.item);
 }
@@ -1479,9 +1510,9 @@ function changeCheckoutPass(){
  if(cartItem){
   if(cartItem.bankTest)$('#bankTestDuration').value=String(cartItem.n);
   else{
-   const select=$('#bundleDuration'),value=cartItem.q===1?'trial':String(cartItem.n);
+   const select=$('#bundleDuration'),value=isTrialItem(cartItem)?'trial':String(cartItem.n);
    if([...select.options].some(o=>o.value===value&&!o.disabled)){
-    select.value=value;$('#bundleQuantity').value=String(cartItem.q);bundleTotal();
+    select.value=value;singleQuantity=cartItem.single?cartItem.q:0;if(!cartItem.single)$('#bundleQuantity').value=String(cartItem.q);bundleTotal();
    }
   }
  }
@@ -1490,12 +1521,12 @@ function changeCheckoutPass(){
 $('#buyBankTestPass').onclick=()=>{if(!student?.bank_test_allowed||!bankEnabled()||bundleBusy)return;const n=Number($('#bankTestDuration').value);if(![25,50,100].includes(n))return;window.blissfulAnalytics?.excludeTestBrowser();beginPassCheckout({n,q:4,bankTest:true})};
 $('#buyBundle').onclick=()=>{
  if(!student||bundleBusy)return;
- const n=bundleDurationMinutes(),q=+$('#bundleQuantity').value;
- if(q===1){
+ const item=bundleSelection();
+ if(isTrialItem(item)){
   const error=trialPurchaseError();
   if(error){$('#passError').textContent=error;return}
  }
- beginPassCheckout({n,q});
+ beginPassCheckout(item);
 };
 $('#checkoutBack').onclick=changeCheckoutPass;
 async function closePaymentWindow(){let old=activeWindow;activeWindow=null;if(old)try{await old.destroy()}catch(e){}bundleBusy=false;requesting=false;syncPaymentAvailability()}
@@ -1511,7 +1542,7 @@ $('#checkoutPay').onclick=async()=>{
  bundleBusy=true;syncPaymentAvailability();setStudioNotice($('#checkoutError'));
  try{
   if(passNeedsPhone(item))throw Error('휴대폰 인증을 완료해 주세요.');
-  if(q===1){
+  if(isTrialItem(item)){
    const error=trialPurchaseError(studentPassOrders(),'이미 체험 수업을 구매했습니다.');
    if(error)throw Error(error);
   }
@@ -1519,7 +1550,7 @@ $('#checkoutPay').onclick=async()=>{
   const depositor=$('#bankDepositor').value.trim();
   if(bank&&!depositor)throw Error('입금자명을 입력해 주세요.');
   const r=await api('passes/purchase',{
-   duration:n,quantity:q,policy_version:config.policyVersion,accept:true,method:card?'card':bank?'bank':'toss',
+   duration:n,quantity:q,...(item.single?{single:true}:{}),policy_version:config.policyVersion,accept:true,method:card?'card':bank?'bank':'toss',
    ...(auto?{invoice_phone:recipient}:{}),
    depositor:bank?depositor:'',order_before_transfer:bank&&bankAutoEnabled(),bank_test_pass:!!item.bankTest,
    ...(bank&&config.cashReceiptEnabled?{cash_receipt_type:$('#cashReceiptType').value,cash_receipt_identifier:$('#cashReceiptNumber').value.trim()}:{})

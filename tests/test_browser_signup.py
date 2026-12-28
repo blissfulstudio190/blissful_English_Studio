@@ -1298,7 +1298,7 @@ class BrowserSignup(unittest.TestCase):
         sections=render_pass_values(''.join((root/'frontend/pages'/name).read_text().replace('class="hidden" id=', 'id=', 1)
                          for name in ('pass-purchase.html','checkout.html')))
         harness="""const $=s=>document.querySelector(s);
-        const {bundlePrices,bundleExpiryWeeks,trialPrice}=JSON.parse(document.getElementById('studioPassCatalog').textContent);
+        const {bundlePrices,singlePrices,onePassSales,bundleExpiryWeeks,trialPrice}=JSON.parse(document.getElementById('studioPassCatalog').textContent);
         const fmt=n=>'₩'+n.toLocaleString('en-US');
         function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
         function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
@@ -1986,7 +1986,7 @@ class BrowserSignup(unittest.TestCase):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page=browser.new_page()
             page.add_script_tag(content=UI_CONTROLS+rules+
-                'const {bundlePrices,trialPrice}='+json.dumps(browser_catalog())+';'+"""
+                'const {bundlePrices,singlePrices,onePassSales,trialPrice}='+json.dumps(browser_catalog())+';'+"""
                 let student={id:'s',phone_verified:true},admin=false,local=false,passOrdersOwner='s';
                 let config={cardRequestEnabled:true},passOrders=[],receivedBankOrder=null,started=[];
                 function beginPassCheckout(item){started.push(item)}
@@ -2047,6 +2047,7 @@ class BrowserSignup(unittest.TestCase):
         receipt_js=(ROOT/'frontend/js/booking-receipts.js').read_text()
         component+=receipt_js[receipt_js.index('function orderReceiptButtons('):receipt_js.index('let previewOrderId=')]
         component+=checkout_rules(js)
+        component+='const bundlePrices={},singlePrices={},onePassSales=[[50,50000]];'
         helpers=STUDIO_DATES+"""let student={id:'s'},admin=false,receivedBankOrder=null;
         const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
         function receiptDisplayNumber(r){return r.id}
@@ -3395,6 +3396,44 @@ class TrialPhone(unittest.TestCase):
                         page.locator('#buyBundle').click()
                         expect(page.locator('#orderItem')).to_contain_text('25분 영어회화 8회권')
                         page.locator('#checkoutBack').click()
+                        # Passes can be bought one by one, with the bundle price at four and less for each after it.
+                        single=page.locator('.single-pass-option')
+                        pick,more=single.locator('.single-pass-choice'),single.get_by_role('button',name='1회 늘리기')
+                        expect(pick).to_contain_text('₩30,000')
+                        page.locator('#bundleDurationChoices button').filter(has_text='100').click()
+                        expect(single).to_have_count(0)
+                        page.locator('#bundleDurationChoices button[data-duration="50"]').click()
+                        expect(pick).to_have_attribute('aria-pressed','false')
+                        pick.click()
+                        expect(page.locator('#bundleTotal')).to_have_text('₩50,000')
+                        expect(page.locator('.bundle-option[aria-pressed=true]')).to_have_count(0)
+                        expect(page.locator('#memberPhoneTools')).to_be_hidden()
+                        page.locator('#buyBundle').click()
+                        expect(page.locator('#orderItem')).to_contain_text('50분 영어회화 1회')
+                        expect(page.locator('#orderTotal')).to_have_text('₩50,000')
+                        if shots:page.screenshot(path=str(Path(shots)/'single-checkout.png'),full_page=True)
+                        page.reload()
+                        expect(page.locator('#orderTotal')).to_have_text('₩50,000')
+                        page.locator('#checkoutBack').click()
+                        for total in ('₩100,000','₩150,000','₩190,000','₩238,000'):
+                            more.click()
+                            expect(page.locator('#bundleTotal')).to_have_text(total)
+                        expect(more).to_be_focused()
+                        for width in (320,390,1280):
+                            page.set_viewport_size(dict(width=width,height=844))
+                            self.assertTrue(page.evaluate("""()=>{
+                                const box=e=>document.querySelector(e).getBoundingClientRect(),row=box('.single-pass-option'),
+                                 first=box('.bundle-option'),pick=box('.single-pass-choice'),count=box('.single-pass-count');
+                                return Math.abs(row.left-first.left)<1&&row.top>=first.bottom&&pick.right<=count.left+1&&count.right<=row.right&&
+                                 [...document.querySelectorAll('.single-pass-count button')].every(b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44})&&
+                                 document.documentElement.scrollWidth<=innerWidth+1}"""),width)
+                            if shots:page.locator('#passes').screenshot(path=str(Path(shots)/f'single-pass-{width}.png'))
+                        page.set_viewport_size(dict(width=390,height=844))
+                        page.locator('#buyBundle').click()
+                        expect(page.locator('#orderTotal')).to_have_text('₩238,000')
+                        page.locator('#checkoutBack').click()
+                        page.locator('.bundle-option[data-quantity="4"]').click()
+                        expect(page.locator('#bundleTotal')).to_have_text('₩190,000')
                         page.locator('#bundleDurationChoices button').filter(has_text='체험').click()
                         expect(page.locator('#memberPhoneTools')).to_be_visible()
                         expect(page.locator('#memberPhone')).to_have_value('01000000251')

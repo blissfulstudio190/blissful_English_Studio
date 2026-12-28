@@ -25,6 +25,7 @@ import studio_payssam_session as payssam_session
 from studio_invoice_timing import WORKER_POLL_SECONDS
 import studio_request_context as context
 import studio_settings as settings
+from studio_pass_catalog import is_listed_price, is_trial
 
 
 _HOST = 'trigger.macrodroid.com'
@@ -172,7 +173,7 @@ def _browser_deliver(delivery, alerts):
         authorized = bool(transition('authorize'))
         return authorized
 
-    item = _invoice_item(row['duration'], row['quantity'], code=row['invoice_code'])
+    item = _invoice_item(row['duration'], row['quantity'], row['amount'], code=row['invoice_code'])
     try:
         sent = payssam_attempt.send_isolated(*contact, item, row['amount'], authorize=authorize,
                                            capacity=lambda low: transition('low' if low else 'sufficient'))
@@ -261,7 +262,7 @@ _INVOICE_ORDERS = f"""SELECT p.id AS order_id, p.duration, p.quantity, p.amount,
 
 def _can_invoice(c, row):
     # An earlier invoice can settle between checkout, dispatch, claim and authorization.
-    return row['quantity'] != 1 or not order_policy.trial_purchase_blocker(c, row['id'])
+    return not is_trial(row['duration'], row['quantity'], row['amount']) or not order_policy.trial_purchase_blocker(c, row['id'])
 
 
 def _order(c, order_id):
@@ -291,7 +292,7 @@ def _sent_details(c, order_id):
     if row and _matches_binding(row, row):
         contact = _contact(row, row['recipient_phone'])
         if contact:
-            return (*contact, _invoice_item(row['duration'], row['quantity'], code=row['invoice_code']),
+            return (*contact, _invoice_item(row['duration'], row['quantity'], row['amount'], code=row['invoice_code']),
                     row['amount'])
 
 
@@ -326,8 +327,8 @@ def _pending_orders():
         return [row for row in rows if _can_invoice(c, row)]
 
 
-def _invoice_item(duration, quantity, *, test=False, code=None):
-    label = '체험 수강권' if quantity == 1 else '영어 수강권'
+def _invoice_item(duration, quantity, amount, *, test=False, code=None):
+    label = '체험 수강권' if is_trial(duration, quantity, amount) else '영어 수강권'
     prefix = '[테스트] ' if test else ''
     suffix = f' [BES-{code}]' if code and not test else ''
     return f'{prefix}{label} {duration}분 × {quantity}회{suffix}'
@@ -336,7 +337,7 @@ def _invoice_item(duration, quantity, *, test=False, code=None):
 def _form(reference, name, phone, duration, quantity, amount, *, test=False, claim=None, code=None):
     return jsonify(orderId=reference, name=name, phone=phone, amount=str(amount),
                    formattedAmount=f'{amount:,}',
-                   item=_invoice_item(duration, quantity, test=test, code=code), test=test,
+                   item=_invoice_item(duration, quantity, amount, test=test, code=code), test=test,
                    **({'claim':claim} if claim else {}))
 
 
@@ -421,7 +422,7 @@ def _event(event, reference, *, provider='macrodroid'):
 
 
 def _contact(row, recipient_phone=None):
-    if settings.BUNDLE_PRICES.get((row['duration'], row['quantity'])) != row['amount']:
+    if not is_listed_price(row['duration'], row['quantity'], row['amount']):
         return
     name = row['name'].strip()
     try:
@@ -433,7 +434,7 @@ def _contact(row, recipient_phone=None):
 
 
 def _verified_form(reference, row, claim=None, recipient_phone=None):
-    if settings.BUNDLE_PRICES.get((row['duration'], row['quantity'])) != row['amount']:
+    if not is_listed_price(row['duration'], row['quantity'], row['amount']):
         return context.error('Order unavailable.', 404)
     contact = _contact(row, recipient_phone)
     if not contact:

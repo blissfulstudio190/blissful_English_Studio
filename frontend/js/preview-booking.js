@@ -64,11 +64,12 @@ function studioSampleBooking(state){
  }
  function purchase(data){
   const n=Number(data.duration),q=Number(data.quantity),method=data.method;
-  if(!['bank','card'].includes(method)||!data.accept||!validCheckoutSelection({n,q}))return unavailable();
+  const item={n,q,...(data.single===true?{single:true}:{})};
+  if(!['bank','card'].includes(method)||!data.accept||!validCheckoutSelection(item))return unavailable();
   if(method==='bank'&&orders.some(o=>o.status==='bank_pending'))throw Error('입금 확인 대기 중인 주문이 있습니다.');
   const id=++sequence,bank=method==='bank';
   const row={id:method+'_sample_'+id,display_number:'SAMPLE-'+id,student_id:owner,duration:n,quantity:q,remaining:0,
-   amount:itemPrice({n,q}),status:method+'_pending',payment_method:method,payment_detail:bank?'Bank transfer':'Card',created:now()};
+   amount:itemPrice(item),status:method+'_pending',payment_method:method,payment_detail:bank?'Bank transfer':'Card',created:now()};
   // Never store invoice or cash receipt identifiers in the sample.
   if(bank){
    Object.assign(row,{bank_auto:1,bank_depositor:data.depositor});
@@ -87,7 +88,7 @@ function studioSampleBooking(state){
    if(row.bank_cancel_requested_at||row.request_state==='pending'){
     row.status=row.payment_method==='bank'?'bank_rejected':'card_cancelled';row.request_state='approved';
    }else{
-    const paid=now(),weeks=bundleExpiryWeeks[row.quantity],anchor=paid+(row.quantity===1?0:604800);
+    const paid=now(),trial=isTrialPass(row),weeks=trial?bundleExpiryWeeks[1]:regularPassWeeks(row.quantity),anchor=paid+(trial?0:604800);
     Object.assign(row,{status:'paid',remaining:row.quantity,payment_live:1,paid_at:paid,validity_weeks:weeks,
      validity_start_at:anchor,expires_at:anchor+weeks*604800,watch_payment:false});
     if(row.cash_receipt)row.cash_receipt.status='ISSUED';

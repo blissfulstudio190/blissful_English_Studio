@@ -2,10 +2,15 @@
 
 The caller holds the transaction. SQL fragments below use pass_orders AS p.
 """
+from studio_pass_catalog import ONE_PASS_SALES
 
 # A grant (₩0) or verification order (₩1) is never a purchased trial.
 # Historical purchases retain their identity when the catalog price changes.
-TRIAL_PASS = "p.duration=50 AND p.quantity=1 AND p.amount>1"
+# One pass bought on its own is a regular purchase, told apart by its price.
+SINGLE_PASS = "(p.quantity=1 AND (p.duration,p.amount) IN (VALUES {}))".format(
+    ','.join(f'({n},{won})' for n, won in ONE_PASS_SALES))
+TRIAL_PASS = f"p.duration=50 AND p.quantity=1 AND p.amount>1 AND NOT {SINGLE_PASS}"
+REGULAR_PASS = f"p.amount>1 AND (p.quantity>1 OR {SINGLE_PASS})"
 
 UNPAID_CARD = """p.status='card_pending' AND p.payment_method IS 'card'
     AND p.remaining=0 AND p.paymentKey IS NULL AND p.bank_reference IS NULL
@@ -20,12 +25,12 @@ RELEASED_CARD = f"({UNPAID_CARD} AND {CANCEL_REQUESTED})"
 
 def trial_purchase_blocker(c, owner):
     """Return the purchased pass kind, including payments awaiting review."""
-    row = c.execute(f"""SELECT CASE WHEN p.quantity=1 THEN 'trial' ELSE 'regular' END
-        FROM pass_orders p WHERE p.student_id=? AND p.amount>1
-          AND (p.quantity IN (4,8) OR ({TRIAL_PASS}))
+    row = c.execute(f"""SELECT CASE WHEN {TRIAL_PASS} THEN 'trial' ELSE 'regular' END
+        FROM pass_orders p WHERE p.student_id=? 
+          AND (({REGULAR_PASS}) OR ({TRIAL_PASS}))
           AND (p.status IN ('processing','review','paid','demo','refund_pending','refunded')
                OR (p.status='card_pending' AND NOT ({UNPAID_CARD})))
-        ORDER BY p.quantity LIMIT 1""", (owner,)).fetchone()
+        ORDER BY ({TRIAL_PASS}) DESC LIMIT 1""", (owner,)).fetchone()
     return row[0] if row else None
 
 

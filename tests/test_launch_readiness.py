@@ -5417,6 +5417,55 @@ class LaunchReadiness(unittest.TestCase):
             # Trial restrictions do not block a regular order.
             self.assertEqual(q.buy(50,4).status_code,200)
 
+    def test_single_passes_are_priced_by_count_and_never_treated_as_a_trial(self):
+        s = self.studio
+        with self.galaxy_queue() as q:
+            for n, count, amount in ((25,1,30000),(25,3,90000),(25,5,125000),(50,1,50000),(50,3,150000),(50,4,190000),(50,5,238000),(50,7,334000)):
+                order = q.buy(n, count, single=True)
+                self.assertEqual((order.status_code, order.json['amount']), (200, amount), (n, count))
+            for n, count in ((100,1),(50,0),(50,8),(50,-1)):
+                self.assertEqual(q.buy(n, count, single=True).status_code, 400, (n, count))
+            self.assertEqual(q.buy(50, 5).status_code, 400)
+            self.assertEqual(q.buy(25, 1).status_code, 400)
+            # The bundle, trial and single pass of one size stay separate orders.
+            self.assertEqual((q.buy(50, 4).json['amount'], q.buy(50, 1).json['amount']), (190000, 24000))
+            self.assertEqual(q.buy(50, 1, single=True).json['amount'], 50000)
+
+    def test_single_pass_invoice_settles_with_regular_validity(self):
+        import studio_order_policy as policy
+        from studio_paid_orders import settle_payssam
+        with self.galaxy_queue() as q:
+            for count in (1, 5, 7):
+                weeks = 6
+                ident = q.buy(50, count, single=True).json['id']
+                ref = q.tick(120)
+                details = q.event('claim', ref).json
+                self.assertEqual(details['item'].split(' [')[0], f'영어 수강권 50분 × {count}회')
+                q.event('authorize', ref, details['claim'])
+                q.event('sent', ref, details['claim'])
+                with self.studio.db() as c:
+                    # The queue clock runs ahead of the settlement clock here.
+                    c.execute('UPDATE pass_orders SET created=? WHERE id=?', (time.time(), ident))
+                    c.execute('UPDATE card_invoice_jobs SET sent_at=? WHERE order_id=?', (time.time(), ident))
+                    code = c.execute('SELECT invoice_code FROM card_invoice_jobs WHERE order_id=?', (ident,)).fetchone()[0]
+                    c.commit()
+                    c.execute('BEGIN IMMEDIATE')
+                    with patch('studio_paid_orders.issue_paid_receipt', return_value={}), \
+                            patch('studio_paid_orders.notice_visibility.queue_content_notification'):
+                        paid = time.time() + 1
+                        self.assertTrue(settle_payssam(c, ident, paid, 'payssam:'+code))
+                    row = c.execute('SELECT * FROM pass_orders WHERE id=?', (ident,)).fetchone()
+                    self.assertEqual((row['status'], row['remaining'], row['validity_weeks']), ('paid', count, weeks))
+                    self.assertAlmostEqual(row['expires_at'], paid+(weeks+1)*7*86400, delta=1)
+                    self.assertEqual(policy.trial_purchase_blocker(c, 'galaxy_fixture'), 'regular')
+                    self.assertFalse(policy.pending_trial_orders(c, 'galaxy_fixture'))
+                    c.commit()
+            # A first single pass counts as regular study, so the trial is no longer offered.
+            self.assertEqual(q.buy(50, 1).status_code, 409)
+            self.assertEqual(q.buy(50, 1, single=True).status_code, 200)
+            with self.studio.db() as c:
+                c.execute("DELETE FROM accounting_payments WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id='galaxy_fixture')")
+
     def test_trial_checkout_only_resumes_matching_active_method_and_price(self):
         with self.galaxy_queue() as q, patch('studio_checkout_policy.bank_enabled',return_value=True), \
                 patch('studio_checkout_policy.checkout_enabled',return_value=True):

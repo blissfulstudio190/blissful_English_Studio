@@ -14,6 +14,7 @@ import studio_order_policy as order_policy
 import studio_invoice_queue as invoice_queue
 import studio_request_context as context
 import studio_settings as settings
+from studio_pass_catalog import SINGLE_PRICES
 from studio_bank_matching import (
     bank_confirmed_predecessor, bank_history_matches, bank_match_name, bank_name_keys,
 )
@@ -108,9 +109,9 @@ def pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice):
         return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
 
 
-def place_order(c, current, x, method, n, q, test_pass, depositor):
+def place_order(c, current, x, method, n, q, test_pass, depositor, single=False):
     bank, card = method == 'bank', method == 'card'
-    amount = 1 if test_pass else settings.BUNDLE_PRICES[n, q]
+    amount = 1 if test_pass else (SINGLE_PRICES if single else settings.BUNDLE_PRICES)[n, q]
     if test_pass and (current['guest_trial'] or not checkout_policy.bank_test_allowed(c,current['id'])): return error('관리자가 허용한 테스트 계정만 구매할 수 있습니다.',403)
     receipt_choice=cash_receipts.choice(x,amount) if bank and checkout_policy.cash_receipts_enabled() else None
     automatic = card and card_invoices.automatic()
@@ -122,7 +123,7 @@ def place_order(c, current, x, method, n, q, test_pass, depositor):
             recipient = card_invoices.checkout_recipient(x, current['phone'])
         except ValueError:
             return error('청구서 받을 휴대전화 번호를 확인해 주세요.', 422)
-    if q == 1:
+    if q == 1 and not single:
         existing = trial_order_check(c, current, method, amount)
         if existing is not None:
             return existing
@@ -214,15 +215,17 @@ def purchase():
         n=int(x.get('duration',0)); q=int(x.get('quantity',0))
         test_pass=x.get('bank_test_pass') is True
         if test_pass and (not bank or n not in (25,50,100) or q!=4): return error('테스트 수강권을 확인해 주세요.')
-        if (n,q) not in settings.BUNDLE_PRICES: return error('수강권을 선택해 주세요.')
+        single=x.get('single') is True
+        if single and test_pass: return error('테스트 수강권을 확인해 주세요.')
+        if (n,q) not in (SINGLE_PRICES if single else settings.BUNDLE_PRICES): return error('수강권을 선택해 주세요.')
         with context.db() as c:
             # Read eligibility once under the same lock as duplicate detection and insertion.
             c.execute('BEGIN IMMEDIATE')
             account=context.student(c)
             if not account: return error('로그인해 주세요.',401)
-            if account['guest_trial'] and (n,q)!=(50,1): return error('비회원은 50분 체험 수강권만 구매할 수 있습니다.',403)
+            if account['guest_trial'] and (single or (n,q)!=(50,1)): return error('비회원은 50분 체험 수강권만 구매할 수 있습니다.',403)
             if x.get('policy_version')!=settings.POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=settings.POLICY_VERSION: return error('이용약관과 환불규정에 동의해 주세요.',403)
-            return place_order(c, account, x, method, n, q, test_pass, depositor)
+            return place_order(c, account, x, method, n, q, test_pass, depositor, single)
     except (ValueError,TypeError) as e:
         return error(str(e))
 

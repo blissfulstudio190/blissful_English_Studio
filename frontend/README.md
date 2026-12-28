@@ -34,6 +34,9 @@
 - `createStudyAudioSettings`, `bindStudyVoiceOptions`, and `confirmPronunciationTransfer` are the shared learning controls; keep privacy consent and identity-specific cleanup intact. Use the shared caption token for readable secondary UI text; preserve authored text and printable receipt layouts.
 - Remove exact duplicate CSS only when selector, declarations and conditional context match; preserve intentional responsive and state-specific overrides.
 
+### Passes bought one by one
+낱개 (1 to 7 passes of 25 or 50 minutes) is priced only in `studio_pass_catalog.py` (`SINGLE_WON`) and requested with `single: true`. It is a regular pass: 6 weeks, same start rule as a bundle. One 50-minute pass has the same duration and quantity as a trial, so `ONE_PASS_SALES` tells them apart by price: add each new price and never remove an old one. Mirror price changes in `GA_SINGLE_PRICES`. Referral and review rewards still count only bundles of four and eight.
+
 ### Scoped accounting reads
 Student transaction history reuses the management ledger projection, filters orders, adjustments and manual entries in SQL, and skips lesson and recurring expense aggregates. Preserve the existing endpoint response and financial rules.
 

@@ -372,17 +372,32 @@ async function loadStudentTools(){if(!student||admin)return;const owner=student.
 let trialIntent=false;try{trialIntent=sessionStorage.getItem('blissful-trial-intent')==='1'}catch{}
 function setTrialIntent(v){trialIntent=v;try{if(v)sessionStorage.setItem('blissful-trial-intent','1');else sessionStorage.removeItem('blissful-trial-intent')}catch{}$('#trialIntentHint').classList.toggle('hidden',!v||!!student)}
 function isTrialPass(order){
- return Number(order.quantity)===1&&Number(order.duration)===50&&Number(order.amount)>1;
+ return Number(order.quantity)===1&&Number(order.duration)===50&&Number(order.amount)>1&&!isOnePassSale(order);
 }
+// One pass bought on its own is a regular purchase, told from a trial by its price.
+function isOnePassSale(order){
+ return Number(order.quantity)===1&&onePassSales.some(([n,won])=>n===Number(order.duration)&&won===Number(order.amount));
+}
+function isRegularPass(order){
+ return Number(order.amount)>1&&(Number(order.quantity)>1||isOnePassSale(order));
+}
+// The checkout selection that an existing order came from.
+function orderItem(order){
+ const n=Number(order.duration),q=Number(order.quantity),item={n,q};
+ if(Number(order.amount)===1)item.bankTest=true;
+ else if(!isTrialPass(order)&&(![4,8].includes(q)||(Number(order.amount)!==bundlePrices[n]?.[q]&&Number(order.amount)===singlePrices[n]?.[q])))item.single=true;
+ return item;
+}
+function isTrialItem(item){return item.q===1&&!item.single}
 function blocksTrialPurchase(order){
- return (isTrialPass(order)||(Number(order.amount)>1&&[4,8].includes(Number(order.quantity))))&&
+ return (isTrialPass(order)||isRegularPass(order))&&
   ['paid','demo','processing','review','refund_pending','refunded'].includes(order.status);
 }
 function trialPurchaseError(orders=studentPassOrders(),trialMessage='체험 수업은 휴대폰 번호당 1회만 구매할 수 있습니다.'){
  let trial=false;
  for(const order of orders){
   if(order.status!=='bank_pending'&&!blocksTrialPurchase(order))continue;
-  if(Number(order.amount)>1&&[4,8].includes(Number(order.quantity)))return '체험 수강권은 처음 수강할 때만 이용할 수 있습니다.';
+  if(isRegularPass(order))return '체험 수강권은 처음 수강할 때만 이용할 수 있습니다.';
   if(isTrialPass(order))trial=true;
  }
  return trial?trialMessage:'';
