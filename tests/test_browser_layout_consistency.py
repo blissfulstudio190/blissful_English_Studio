@@ -173,6 +173,7 @@ class LayoutConsistency(unittest.TestCase):
         page.locator('#favbreadNav').click()
         expect(page.locator('#sevenBeatitudes')).to_be_visible()
         # After one day was chosen, the menu brings the whole list back.
+        page.get_by_role('button', name='날짜 검색', exact=True).click()
         day = page.get_by_label('일기 날짜 검색')
         day.fill('2026-12-01')
         page.locator('#favbreadNav').click()
@@ -237,10 +238,11 @@ class LayoutConsistency(unittest.TestCase):
         for width, height in ((1366, 850), (390, 844), (320, 700)):
             with self.subTest(width=width):
                 page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=passes')
-                prices = page.locator('#passPurchaseCard .bundle-option .bundle-price')
-                expect(prices).to_have_count(2)
-                tops = prices.evaluate_all('els=>els.map(e=>e.getBoundingClientRect().top)')
-                self.assertAlmostEqual(*tops, delta=1)
+                prices = page.locator('#passPurchaseCard .pass-row-quick')
+                expect(prices).to_have_count(3)
+                for pair in prices.all():
+                    tops = pair.locator('b').evaluate_all('els=>els.map(e=>e.getBoundingClientRect().top)')
+                    self.assertAlmostEqual(*tops, delta=1)
                 page.evaluate("view('profile')")
                 history, menu = page.locator('#passHistoryCard .history-heading'), page.locator('#profile .profile-grid')
                 expect(history).to_be_visible()
@@ -307,7 +309,7 @@ class LayoutConsistency(unittest.TestCase):
             for width, height in ((1366, 850), (390, 844)):
                 with self.subTest(width=width):
                     page = self.open(browser, client, width, height, '?page=daily-beatitudes')
-                    actions = page.locator('#dailyPosts .daily-actions>button:visible, #dailyPosts .comment-write-button:visible')
+                    actions = page.locator('#dailyPosts .daily-actions>button:visible, #dailyPosts .board-comment-toggle:visible')
                     expect(actions.first).to_be_visible()
                     sizes = actions.evaluate_all('els=>els.map(e=>[Math.round(e.getBoundingClientRect().height),getComputedStyle(e).fontSize])')
                     self.assertGreaterEqual(len(sizes), 3)

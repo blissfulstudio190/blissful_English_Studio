@@ -54,12 +54,23 @@ function studioSampleShell(){
  // Keep a clear simulation notice even when the sample is opened in a separate tab.
  document.addEventListener('DOMContentLoaded',()=>{
   if(window.top!==window)return;
+  if(window.studioVisitorSample){document.body.prepend(visitorSampleBar());return}
   const notice=make('div','student-preview-banner','샘플 학생 · 예약, 결제, 발송과 AI 결과는 모의 동작입니다. 새로고침하면 초기화됩니다.');
   document.body.prepend(notice);
  },{once:true});
 }
+// A visitor's way out of the sample: the real sign-up, sign-in and home pages.
+function visitorSampleBar(){
+ const bar=make('div','student-preview-banner visitor-sample-bar'),go=(label,href,cls='')=>{
+  const link=make('a',cls,label);link.href=href;link.dataset.leaveSample='';return link;
+ };
+ bar.setAttribute('role','region');bar.setAttribute('aria-label','둘러보기');
+ bar.append(make('span','','샘플 화면 · 저장 안 됨'),go('가입하기','/?page=signup','visitor-sample-join'),go('로그인','/?page=login'),go('나가기','/'));
+ return bar;
+}
 // Keep the sample in this frame. Signing back in resumes the same synthetic account.
 function studioSampleSignOut(){
+ if(window.studioVisitorSample){location.assign('/');return}
  const dialog=make('dialog','studio-compact-dialog');
  dialog.setAttribute('aria-label','샘플 로그아웃');
  dialog.append(make('p','','샘플 학생이 로그아웃했어요. 실제 계정은 그대로 유지돼요.'),

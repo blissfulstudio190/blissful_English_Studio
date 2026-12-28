@@ -8,7 +8,9 @@ import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from studio_pass_catalog import BUNDLE_EXPIRY_WEEKS, GRANT_EXPIRY_WEEKS, TRIAL_WEEKS
+from studio_pass_catalog import (
+    BUNDLE_EXPIRY_WEEKS, GRANT_EXPIRY_WEEKS, TRIAL_WEEKS, is_single_sale, regular_weeks,
+)
 
 KST = ZoneInfo('Asia/Seoul')
 
@@ -16,7 +18,9 @@ def install_paid_pass_window(c):
     """Only new payment records activate the cap. Never backfill earlier purchases."""
     # The payment row is written after issuance, in the same transaction.
     # Keep the original ceiling separate from the reschedulable first lesson.
-    c.execute("""CREATE TRIGGER IF NOT EXISTS paid_pass_window_v1
+    # Trials have no validity_weeks, so any quantity with them is a regular pass.
+    c.execute('DROP TRIGGER IF EXISTS paid_pass_window_v1')
+    c.execute("""CREATE TRIGGER IF NOT EXISTS paid_pass_window_v2
         AFTER INSERT ON accounting_payments
         BEGIN
           UPDATE pass_orders
@@ -24,7 +28,7 @@ def install_paid_pass_window(c):
                  validity_start_at = NEW.paid_at + 7 * 86400,
                  expires_at = NEW.paid_at + (1 + validity_weeks) * 7 * 86400
            WHERE id = NEW.order_id AND status = 'paid' AND amount > 1
-             AND quantity IN (4,8) AND validity_weeks IS NOT NULL
+             AND validity_weeks IS NOT NULL
              AND validity_deadline IS NULL AND validity_start_at IS NULL AND expires_at IS NULL;
         END""")
 
@@ -36,7 +40,7 @@ def expiry_at(n,issued=None,trial=False,quantity=None):
 def issued_pass_validity(n,amount,quantity,issued=None):
     """Initial duration. Payment recording caps regular starts. Grants stay uncapped."""
     if amount==0: return None,GRANT_EXPIRY_WEEKS.get(n)
-    if amount!=1 and quantity in BUNDLE_EXPIRY_WEEKS: return None,BUNDLE_EXPIRY_WEEKS[quantity]
+    if amount!=1 and (quantity>1 or is_single_sale(n,quantity,amount)): return None,regular_weeks(quantity)
     return expiry_at(n,issued=issued,trial=quantity==1,quantity=quantity),None
 
 def pass_booking_allocations(r):

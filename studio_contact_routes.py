@@ -1,16 +1,17 @@
 from email.message import EmailMessage
 
-from flask import jsonify, request
+from flask import jsonify, request, session
 
 import studio_account_mail as account_mail
+import studio_contact_agent as contact_agent
 import studio_notice_visibility as notice_visibility
 import studio_pass_orders as pass_orders
 import studio_request_context as context
 import studio_settings as settings
 from studio_contact import (
-    contact_email_address, contact_items, lookup_contact, new_contact, reply_contact,
+    contact_email_address, contact_items, contact_public_item, lookup_contact, new_contact, reply_contact,
 )
-from studio_items import StudioActionError
+from studio_items import StudioActionError, studio_text
 from studio_request_context import auth, body, error, review_request
 from studio_web import app
 
@@ -30,6 +31,22 @@ def send_contact_reply_email(address,reply_text,member):
         return 'failed_or_uncertain'
 
 
+def remember_guest_enquiry(account,ident):
+    # A guest has no account. This signed session alone may ask a person to follow up.
+    if not account: session['contact_enquiries']=[*session.get('contact_enquiries',[]),ident][-5:]
+
+
+def follow_up(c,x,owner,teacher):
+    """The asker's next step after an automatic answer, or None for any other request."""
+    if teacher: return None
+    if x.get('action')=='person':
+        mine=lambda row: row['owner']==owner if owner else row['id'] in session.get('contact_enquiries',[])
+        return contact_public_item(contact_agent.request_person(c,studio_text(x,'id',100),mine))
+    if x.get('action')=='resend' and owner:
+        return contact_public_item(contact_agent.resend_invoice(c,studio_text(x,'id',100),owner))
+    return None
+
+
 def register_routes(app):
     @app.route('/api/studio/contact',methods=['GET','POST'])
     def customer_contact():
@@ -47,13 +64,19 @@ def register_routes(app):
                 x=body()
                 action=x.get('action')
                 if action=='new' and not teacher:
-                    new_contact(c,account,x)
-                    return jsonify(ok=True)
-                if action=='lookup' and not teacher:
+                    ident=new_contact(c,account,x)
+                    # Only this explicit choice sends the enquiry's text to the provider.
+                    if x.get('ai') is not True: return jsonify(ok=True)
+                    remember_guest_enquiry(account,ident)
+                elif action=='lookup' and not teacher:
                     return jsonify(items=[lookup_contact(c,x)])
-                if action=='reply' and teacher:
+                elif action=='reply' and teacher:
                     state=reply_contact(c,x,notice_visibility.queue_content_notification,send_contact_reply_email)
                     return jsonify(ok=True,email_state=state)
-                return error('Invalid request.',403)
+                elif item:=follow_up(c,x,owner,teacher):
+                    return jsonify(ok=True,item=item)
+                else: return error('Invalid request.',403)
             except StudioActionError as e: return error(str(e),e.status)
             except (ValueError,TypeError,KeyError): return error('문의 내용을 확인해 주세요.')
+        # The enquiry is already saved, so no database connection waits for the provider.
+        return jsonify(ok=True,item=contact_public_item(contact_agent.answer(ident,app.logger)))

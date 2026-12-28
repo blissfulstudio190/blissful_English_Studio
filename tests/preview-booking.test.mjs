@@ -4,9 +4,10 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
 const source=name=>readFileSync(new URL('../frontend/js/'+name+'.js',import.meta.url),'utf8');
-const checkout=source('booking-and-account');
-const helpers=checkout.split('\n').filter(line=>/^(const (dateKey|expiryMillis|projectedPassExpiry|activePass)=|function (available|canCancel|canChange|canChangeSameDay|canChangeTo|localDebit|localRefund|weeklyDate|itemPrice)\()/.test(line)).join('\n')+
- '\n'+checkout.slice(checkout.indexOf('function trialNeedsPhone('),checkout.indexOf('function defaultCheckoutPaymentMethod('));
+const checkout=source('booking-and-account'),workspace=source('workspace-and-students');
+const helpers=checkout.split('\n').filter(line=>/^(const (dateKey|expiryMillis|projectedPassExpiry|activePass)=|function (available|canCancel|canChange|canChangeSameDay|canChangeTo|localDebit|localRefund|weeklyDate|itemPrice|regularPassWeeks)\()/.test(line)).join('\n')+
+ '\n'+checkout.slice(checkout.indexOf('function trialNeedsPhone('),checkout.indexOf('function defaultCheckoutPaymentMethod('))+
+ '\n'+workspace.slice(workspace.indexOf('function isTrialPass('),workspace.indexOf('function blocksTrialPurchase('));
 const code=[source('studio-dates'),helpers,source('preview-booking'),'studioSampleBooking'].join('\n;\n');
 
 function session(){
@@ -21,7 +22,7 @@ function session(){
  const state={me:{student},owner,ts,dateAt,today:dateAt(0),order,upcoming,completed,unavailable(){throw Error('unavailable')}};
  // Use the same slot, credit and expiry helpers as the actual page, with no network or storage.
  const handler=vm.runInNewContext(code,{student,config:{},studioSchedule,bundleExpiryWeeks:{1:2,4:6,8:10},
-  bundlePrices:{50:{4:190000},25:{4:100000}},trialPrice:30000})(state);
+  bundlePrices:{50:{4:190000},25:{4:100000}},trialPrice:24000,singlePrices:{25:{2:60000},50:{1:50000,5:238000}},onePassSales:[[50,50000]]})(state);
  function api(path,data){
   const [key,query]=path.split('?');
   return structuredClone(handler(key,new URLSearchParams(query),data,!!data));
@@ -49,6 +50,27 @@ test('Booking and calendar share one schedule, with atomic repeat debits, change
  assert.throws(()=>api('student/change',{id,action:'cancel'}));
  assert.deepEqual(api('student/history').events.slice(0,2).map(e=>e.action),['cancelled','rescheduled']);
  assert.equal(session().api('student/passes').orders[0].remaining,2);
+});
+
+test('A single 50-minute pass is priced and dated as a regular pass, never as the trial',()=>{
+ const {api}=session(),buy=extra=>api('passes/purchase',{method:'card',duration:50,accept:true,...extra});
+ const paid=order=>api('sample/settle-order',{id:order.id}).order;
+ const single=paid(buy({quantity:1,single:true})),trial=paid(buy({quantity:1}));
+ assert.deepEqual([single.amount,single.validity_weeks],[50000,6]);
+ assert.deepEqual([trial.amount,trial.validity_weeks],[24000,2]);
+ assert.equal(buy({quantity:5,single:true}).amount,238000);
+ assert.throws(()=>buy({quantity:5}));
+ assert.throws(()=>buy({quantity:11,single:true}));
+});
+
+test('A combined sample order has one total and becomes one pass per length once paid',()=>{
+ const {api}=session();
+ const order=api('passes/purchase',{method:'card',accept:true,items:[{duration:25,quantity:2},{duration:50,quantity:1}]});
+ assert.equal(order.amount,110000);assert.equal(order.items.length,2);
+ api('sample/settle-order',{id:order.id});
+ const paid=api('student/passes').orders.filter(o=>String(o.id).startsWith(order.id));
+ assert.deepEqual(paid.map(o=>[o.duration,o.quantity,o.remaining,o.amount,o.status]),[[25,2,2,60000,'paid'],[50,1,1,50000,'paid']]);
+ assert.throws(()=>api('passes/purchase',{method:'card',accept:true,items:[{duration:25,quantity:2},{duration:25,quantity:2}]}));
 });
 
 test('Card and bank samples only credit passes after explicit settlement, with refunds and no retained identifiers',()=>{

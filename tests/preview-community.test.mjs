@@ -73,6 +73,11 @@ test('explicit publication, audience, retraction and comment permissions',()=>{
  const {id}=comment({action:'add',text:'Nice!'});
  for(let n=0;n<2;n++)assert.equal(comment({action:'like',id,liked:true}).likes,1);
  assert.equal(comment({action:'delete',id}).id,other.id);
+ const likers=()=>request('friends',{action:'likers',post:sample.post_key}).people;
+ assert.equal(likers().map(p=>p.name).join(),'June,Alex');
+ request('diary/community/like',{post:sample.post_key,liked:true});
+ assert.equal(likers()[0].mine,true);assert.equal(likers().length,3);
+ request('diary/community/like',{post:sample.post_key,liked:false});
  assert.throws(()=>request('diary/community/delete',{post:sample.post_key}));
  request('diary/community/delete',{post:post.post_key});
  assert.equal(request('student/diary').items[0].visibility,'private');

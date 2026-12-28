@@ -38,7 +38,7 @@ function buildOrderReceipt(r,el,sample,cash=false){
  else initReceiptBody(el,sample?'테스트 영수증 — 실제 결제 없음':'영수증 · Payment Receipt',sample?'₩0 (테스트)':fmt(r.amount),true);
  const business=Array.isArray(config.business)?config.business:[];
  appendReceiptVat(el,sample?0:r.amount);
- const fields=[[r.paid_at?'결제 확인일시':'주문일시',receiptOrderDate({created:r.paid_at||r.created})],['구매자',student.name],['구매 항목',Number(r.amount)===1?'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)':'영어 수업 '+r.duration+'분 × '+r.quantity+'회'],['결제수단',receiptPaymentMethod(r)],['주문번호',receiptDisplayNumber(r)]];
+ const fields=[[r.paid_at?'결제 확인일시':'주문일시',receiptOrderDate({created:r.paid_at||r.created})],['구매자',student.name],['구매 항목',Number(r.amount)===1?'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)':'영어 수업 '+orderPasses(r)],['결제수단',receiptPaymentMethod(r)],['주문번호',receiptDisplayNumber(r)]];
  for(const [label,value] of fields){appendReceiptField(el,label,value)}
  if(!preview)appendReceiptIssuer(el,business);
  el.append(make('p','receipt-notice',preview?'실제 결제나 영수증 발급이 이루어지지 않았습니다.':sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가':'위 금액을 정히 영수하였습니다.'));
@@ -181,6 +181,7 @@ function openManualReceiptManager(owner){
  function field(label,name,type,value,max){const l=make('label','',label),input=make('input');input.type=type;input.name=name;input.value=value||'';input.required=true;if(max)input.maxLength=max;l.append(input);f.append(l);fields[name]=input;return input}
  field('구매자','buyer','text',owner.name||'',100);const paid=field('결제일','paid_on','date',today());paid.max=today();const itemLabel=make('label','','구매 수강권'),itemChoice=make('select');itemChoice.name='item_choice';itemChoice.required=true;itemChoice.append(new Option('수강권 선택',''));const addBundle=(group,name,price)=>{const option=new Option(name+' · '+fmt(price),name);option.dataset.price=String(price);group.append(option)};addBundle(itemChoice,'50분 체험 수업',trialPrice);
  for(const [minutes,quantities] of Object.entries(bundlePrices)){const group=make('optgroup');group.label=minutes+'분 수강권';for(const [quantity,price] of Object.entries(quantities)){addBundle(group,minutes+'분 수강권 × '+quantity+'회',price)}itemChoice.append(group)}
+ for(const [minutes,quantities] of Object.entries(singlePrices)){const group=make('optgroup');group.label=minutes+'분 낱개';for(const [quantity,price] of Object.entries(quantities))addBundle(group,minutes+'분 낱개 수강권 × '+quantity+'회',price);itemChoice.append(group)}
  itemChoice.append(new Option('기타 (직접 입력)','custom'));itemLabel.append(itemChoice);f.append(itemLabel);
  const customItem=field('기타 구매 항목','item','text','',160),customLabel=customItem.parentElement;
  const amount=field('결제금액 (원)','amount','number','');amount.min='1';amount.max='100000000';amount.step='1';

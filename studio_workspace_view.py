@@ -8,7 +8,7 @@ from studio_board import attach_daily_sources
 from studio_conversations import teacher_reply_counts
 from studio_http import private_json
 from studio_items import studio_read
-from studio_lesson_note_store import attach_note_metadata, unwritten_note_count
+from studio_lesson_note_store import PRIVATE_LESSON, attach_note_metadata, show_private_lessons, unwritten_note_count
 from studio_vocab_review import mastered_vocab_ids
 from studio_request_context import auth, error
 from studio_student_homework import attach_homework_status
@@ -21,11 +21,12 @@ def studio_workspace():
         if not a and not teacher: return error('Sign in first.',401)
         excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study','teacher_material_template')
         excluded+=('mistake','teacher_enrollment_history','learning_task','student_homework','learning_position')
-        excluded+=('vocab','scrap','lesson_annotation','student_lesson_note_edit') if teacher else ('teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
+        excluded+=('vocab','scrap','lesson_annotation','student_lesson_note_edit') if teacher else (PRIVATE_LESSON,'teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history')
         # Current pages load a note's file only when it is opened. Pages loaded before
         # this header existed still receive the complete attachment.
         deferred=request.headers.get('X-Studio-Attachments')=='deferred'
         items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded,attachments=not deferred)
+        show_private_lessons(items)
         if deferred:
             for row in items:
                 if row['kind']=='note' and row.get('attachment'): row['attachment']['note_id']=row['id']

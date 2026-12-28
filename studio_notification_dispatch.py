@@ -56,9 +56,11 @@ def deliver_channels(c, tally, limit, stamp, key, owner, email, push, title, con
                 ok = account_mail.deliver_email(msg)
         except Exception:
             ok = False
-        state = 'sent' if ok else 'failed_or_uncertain'
+        # None: the device had unsubscribed and was removed, so nothing needs attention.
+        state = 'expired' if ok is None else 'sent' if ok else 'failed_or_uncertain'
         c.execute('UPDATE notification_log SET state=? WHERE event_key=?', (state, event_key))
-        tally[state] += 1
+        if state in tally:
+            tally[state] += 1
 
 
 def dispatch_questions(c, tally, stamp, email):

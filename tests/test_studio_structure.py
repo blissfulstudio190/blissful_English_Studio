@@ -139,9 +139,32 @@ class StudioStructure(unittest.TestCase):
                 self.assertEqual(data['bundlePrices'][str(n)][str(q)],BUNDLE_PRICES[n,q])
                 self.assertIn(f'{q}회권 {weeks}주',page)
             self.assertIn(f'<td>{n}분</td><td>{BUNDLE_PRICES[n,4]:,}원</td><td>{BUNDLE_PRICES[n,8]:,}원</td>',page)
+        for n,q,total in ((25,1,30000),(25,3,90000),(25,4,100000),(25,7,175000),(25,8,192000),(25,9,217000),(50,1,50000),(50,3,150000),(50,4,190000),(50,5,238000),(50,7,334000),(50,8,370000),(50,9,418000),(50,12,562000),(100,1,95000),(100,4,360000),(100,5,450000),(100,8,700000),(100,9,790000)):
+            self.assertEqual(data['singlePrices'][str(n)][str(q)],total)
+        self.assertNotIn('13',data['singlePrices']['50'])
+        self.assertIn('1~4회 6주, 5~8회 10주, 9~12회 14주',page)
+        from studio_pass_catalog import SINGLE_PRICES, is_single_sale, is_trial
+        analytics=(ROOT/'frontend/analytics/shared.js').read_text(encoding='utf-8')
+        listed=json.loads(re.search(r'GA_SINGLE_PRICES=(\{.*?\});',analytics)[1].replace("'",'"'))
+        self.assertEqual(listed,{f'{n}:{q}':won for (n,q),won in SINGLE_PRICES.items()})
+        # Every current one-pass price is on the permanent list and never reads as a trial.
+        for n in (25,50,100):
+            self.assertTrue(is_single_sale(n,1,SINGLE_PRICES[n,1]))
+        self.assertTrue(is_trial(50,1,BUNDLE_PRICES[50,1]))
+        self.assertFalse(is_trial(50,1,SINGLE_PRICES[50,1]))
+        self.assertIn('<td>50분</td><td>50,000원</td><td>+48,000원</td>',page)
         self.assertIn('정규 4회권은 6주, 8회권은 10주',page)
         self.assertIn('₩24,000',str(home_assets()))
         self.assertNotIn('{{pass:',str(home_assets()))
+
+    def test_largest_purchase_fits_an_automatic_invoice(self):
+        import studio_order_items as order_items
+        from studio_card_invoices import _invoice_item
+        from studio_pass_catalog import SINGLE_LIMIT
+        from studio_payssam_browser import MAX_AMOUNT
+        items=order_items.requested([dict(duration=n,quantity=SINGLE_LIMIT) for n in (25,50,100)])
+        self.assertLessEqual(sum(i['amount'] for i in items),MAX_AMOUNT)
+        self.assertLessEqual(len(_invoice_item(25,12,1,code='A'*12,items=items)),100)
 
     def test_browser_operations_have_one_implementation(self):
         page=load_studio_page()
@@ -767,7 +790,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="buyBundle" data-action-icon="cart" type="button">구매하기</button>',page)
         self.assertIn('id="checkoutBack" type="button">수강권 변경</button>',page)
         self.assertIn("route==='cart'?'checkout'",page)
-        self.assertIn("beginPassCheckout({n,q})",page)
+        self.assertIn("beginPassCheckout(item)",page)
         self.assertIn("beginPassCheckout({n,q:4,bankTest:true})",page)
         self.assertIn("$('#checkoutBack').onclick=changeCheckoutPass",page)
         self.assertIn('restoreCheckoutSelection(x)',page)
@@ -896,7 +919,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('appendReceiptField(el,label,value)',manual)
         self.assertIn('/static/top-banner.webp',shared)
         self.assertIn('총 결제금액',shared)
-        self.assertIn("r.duration+'분 × '+r.quantity+'회'",receipt)
+        self.assertIn("'영어 수업 '+orderPasses(r)",receipt)
         self.assertIn('사업장 주소',issuer)
         for unnecessary in ('구매자 이메일','휴대폰 번호','회당 수강료','총 수업 시간','수강권 총액'):
             self.assertNotIn(unnecessary,receipt)
@@ -989,7 +1012,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="notificationForm"',notifications)
         self.assertIn("allowed=!!student&&!admin&&!student.guest_trial",page)
         self.assertIn('id="profilePhotoEdit"',page)
-        self.assertIn("String(person?.english_first_name||'').trim()",page)
+        self.assertIn("String(person?.english_first_name||person?.nickname||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)
         self.assertIn("paintAvatar(avatar,s.avatar,studentAvatarName(s))",page)
         self.assertIn("selectProfilePane(explicit?tab:navigationPreferences().profile,false)",page)
@@ -1148,8 +1171,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('details=registerMode',sync)
         self.assertIn("$('#'+id).classList.toggle('hidden',!details)",sync)
         self.assertIn('f.elements.birth_date.required=details',sync)
-        self.assertIn("for(const key of ['english_first_name','english_last_name'])",sync)
-        self.assertIn('f.elements[key].disabled=!details',sync)
+        self.assertIn('f.elements.nickname.required=details;f.elements.nickname.disabled=!details',sync)
+        self.assertIn('f.elements.phone.required=phoneCheck',sync)
         self.assertIn('f.elements.password.required=true',sync)
         self.assertIn('registerMode&&(!signupVerifiedEmail||signupVerifiedEmail!==x.email)',page)
         self.assertIn('id="signupCompletionHint"',page)
@@ -1167,7 +1190,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("f.elements.email.readOnly=signupBusy||signupLinkBusy||studentSubmitting;",page)
         self.assertNotIn('f.elements.email.readOnly=ready',page)
         self.assertNotIn('if(ready)f.elements.email.value=signupVerifiedEmail',page)
-        self.assertIn("signupVerifiedEmail='';signupEmailEdited=true;clearSignupUsernameCheck()",page)
+        self.assertIn("signupVerifiedEmail='';signupEmailEdited=true;",page)
         self.assertIn('(signupEmailEdited&&!email)',page)
         self.assertIn('email&&email===r.email',page)
         self.assertIn('await refreshSignupStatus(true)',page)
@@ -1230,10 +1253,10 @@ class StudioStructure(unittest.TestCase):
         self.assertTrue({'link','hidden'}.issubset(attrs.get('class','').split()))
         self.assertEqual(attrs.get('type'),'button')
         self.assertNotIn('<span class="header-menu-label">Student login</span>',page)
-        self.assertIn("$('#studentNav').hidden=!student||!!admin",page)
+        self.assertIn("$('#studentNav').hidden=!learningNavShown()",page)
         self.assertIn("$('#studentNav .header-menu-label').textContent='나의 학습'",page)
         self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
-        self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons')}",page)
+        self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons');else if(",page)
 
     def test_install_hover(self):
         page=load_studio_page()
@@ -1359,8 +1382,10 @@ class StudioStructure(unittest.TestCase):
         page=load_studio_page()
         self.assertNotIn('id="signupPublicUsername"',page)
         self.assertNotIn('id="signupUsernameCheck"',page)
-        self.assertIn('name="english_last_name"',page)
-        self.assertIn('name="english_first_name"',page)
+        # Sign-up asks for a nickname and a name, in the order My Profile shows them.
+        self.assertNotIn('name="english_last_name"',page)
+        self.assertNotIn('name="english_first_name"',page)
+        self.assertLess(page.index('id="signupNickname"'),page.index('id="newName"'))
         self.assertEqual(english_display_name('Karen','Park'),'Karen P')
         self.assertEqual(validate_english_name("Anne-Marie"),'Anne-Marie')
         with self.assertRaises(ValueError):
@@ -1386,6 +1411,5 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(validate_middle_initial('hj'),'HJ')
         with self.assertRaises(ValueError):
             validate_middle_initial('H.J.')
-        self.assertIn('id="signupMiddleField"',page)
-        self.assertIn("if(field==='english_middle_initial'){setSignupMiddleVisible(true)",page)
-        self.assertIn("input.required=visible",page)
+        self.assertNotIn('id="signupMiddleField"',page)
+        self.assertIn("'email','nickname','name','phone'",page)

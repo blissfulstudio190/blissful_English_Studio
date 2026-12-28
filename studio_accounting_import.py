@@ -187,6 +187,16 @@ def settle_payouts(rows, payments, table, near):
             row['possible'] = f"Pass payment · {waiting['day']} · {waiting['name']}"
 
 
+def combined_payment(row, payments, near):
+    """One deposit for passes of several lengths, recorded as orders <id>, <id>_2 and <id>_3."""
+    groups = {}
+    for p in payments:
+        if (row['kind'] == 'sale' and p['kind'] == 'purchase' and not p['used']
+                and near(row['day'], -3) <= p['day'] <= near(row['day'], 3)):
+            groups.setdefault(re.sub(r'_[23]$', '', p['id']), []).append(p)
+    return next((g for g in groups.values() if len(g) > 1 and sum(p['amount'] for p in g) == row['amount']), None)
+
+
 def match_payment(row, payments, near):
     kind = 'purchase' if row['kind'] == 'sale' else 'refund'
     nearby = [p for p in payments if not p['used'] and p['kind'] == kind and abs(p['amount']) == row['amount']
@@ -196,6 +206,10 @@ def match_payment(row, payments, near):
     if named:
         named['used'] = True
         row['recorded'] = f"Pass payment · {named['day']} · {named['name']}"
+    elif group := combined_payment(row, payments, near):
+        for payment in group:
+            payment['used'] = True
+        row['recorded'] = f"Pass payment · {group[0]['day']} · {group[0]['name']}"
     elif nearby:
         row['possible'] = f"Pass payment · {nearby[0]['day']} · {nearby[0]['name']}"
 

@@ -85,14 +85,11 @@
  #guestTrialForm>.fields>label:has(input[name=name]),
  #guestTrialForm>.fields>#guestTrialEmailField,
  #guestTrialForm>.fields>label:has(input[name=phone]),
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#newName,#newBirthDate,#signupPasswordLabel,#signupPasswordConfirmLabel){
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#newNickname,#newName,#newBirthDate,#newPhone,#signupPasswordLabel,#signupPasswordConfirmLabel){
   grid-column:auto;
  }
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#newPhone,#newEnglishNames,#signupEmailTools){
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#signupNicknameHint,#registerConsent,#signupEmailTools){
   grid-column:1/-1;
- }
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields>#newEnglishNames>.fields{
-  grid-template-columns:repeat(2,minmax(0,1fr));
  }
  #guestTrialForm #guestTrialFocusField,#guestTrialForm .fields>.check,
  #guestTrialForm .fields>button,#guestTrialForm #guestTrialCodeField{
@@ -105,7 +102,6 @@
  #authPage:has(#newName:not(.hidden)) #studentForm>.fields>*{
   grid-column:1/-1;
  }
- #authPage:has(#newName:not(.hidden)) #newEnglishNames>.fields{grid-template-columns:minmax(0,1fr)}
 }
 </style>
 
@@ -150,7 +146,7 @@
  #authPage:not(:has(#newName:not(.hidden)))>.auth-page{max-width:490px}
  #teacher #login{max-width:490px;margin-inline:auto}
  /* Limit long reading lines without narrowing the surrounding page or its tools. */
- :is(#board,#dailyBeatitudes,#sevenBeatitudes) :is(.post-text-column,.diary-comments)>p{max-inline-size:80ch}
+ :is(#board,#dailyBeatitudes,#sevenBeatitudes) :is(.post-text-column)>p{max-inline-size:80ch}
  #studentJournalPage :is(.diary-rich-editor,.diary-corrected-card,.read-aloud-passage){overflow-wrap:anywhere}
 
  #studentJournalPage .diary-study-flow{min-width:0}
@@ -596,7 +592,4 @@
 #authPage #loginToSignup #registerTab{display:inline-flex;align-items:center;gap:16px}
 #loginToSignup #registerTab::before{content:"";height:1em;border-left:1px solid var(--line)}
 #authPage #studentAuthCard #signupEmailTools:has(#signupEmailCode:disabled):has(#signupExistingCode.hidden):has(#signupHint:empty){display:none}
-@media(max-width:480px){
- #authPage #studentAuthCard #newEnglishNames>.fields{grid-template-columns:minmax(0,1fr)}
-}
 </style>

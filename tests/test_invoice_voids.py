@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 from flask import Flask, session
 
+import studio_order_items as order_items
 import studio_card_invoices as invoices
 import studio_invoice_queue as queue
 import studio_invoice_voids as voids
@@ -44,6 +45,7 @@ class InvoiceVoids(unittest.TestCase):
         """)
         queue.install(self.c)
         requests.install(self.c)
+        order_items.install(self.c)
         app = Flask(__name__)
         app.config.update(TESTING=True, SECRET_KEY='fixture')
         requests.register_routes(app)
