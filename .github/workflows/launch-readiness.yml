@@ -16,6 +16,8 @@ on:
       - 'tests/test_repository_dedup.py'
       - 'tests/analytics-internal.test.mjs'
       - 'tests/test_studio_operations.py'
+      - 'tests/analytics-internal.test.mjs'
+      - 'tests/test_push_expired_device.py'
       - 'tests/test_studio_accounting.py'
       - 'tests/test_accounting_import.py'
       - 'tests/test_accounting_fees.py'
