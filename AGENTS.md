@@ -30,6 +30,11 @@ Blissful's refactoring goal is reliable, low-cost ongoing website maintenance, n
 - No automatic merge, production deployment, irreversible schema changes or external charges without approval. Ask only for genuine blockers or approval-sensitive decisions.
 - Record completed changes, verification evidence, limitations and the next actionable task in the readiness document or PR.
 
+## GitHub Actions minutes
+- Open every pull request as a **draft** and keep it a draft while pushing work. Drafts run only the fast checks. Before marking it ready, run the affected browser tests locally, for example `python scripts/run-tests-parallel.py --workers 2 test_browser_diary.py`.
+- Mark it **Ready for review** when the work is finished: that starts the full browser, launch readiness and Android suites. Green checks on a draft are not full verification. If more than a small fix is needed, convert it back to a draft first.
+- Merge only after the full suites have passed on the final commit. Merging main into the branch first lets main skip repeating the identical code.
+
 ## Render deployment checks
 - For Blissful, check the `blissful_English` service in `blissfulstudio's workspace` and confirm its connected repository and branch. Keep Render on **After CI Checks Pass**. A merge alone does not authorize a manual deployment.
 - After a merge, inspect the actual merge SHA with `github_fetch_commit_workflow_runs` and **explicitly set `event: "push"`**. The default `pull_request` lookup only covers PR runs. Check the current `main` SHA separately if it advanced. A passing PR or an empty default lookup cannot establish deployment readiness.

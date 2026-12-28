@@ -1,6 +1,7 @@
 name: My Diary verification
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'frontend/js/speech-engine.js'
       - 'frontend/js/study-source.js'
@@ -229,66 +230,80 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
+# Every job is listed from the start and decides inside whether main repeats tested code, so Render
+# (After CI Checks Pass) can never see a moment without the pending browser suites. Draft pull
+# requests skip these suites; marking one ready runs them.
 jobs:
-  tested:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
+  workspace:
+    if: github.event.pull_request.draft != true
     permissions:
       contents: read
       actions: read
-    outputs:
-      skip: ${{ steps.same.outputs.skip }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: .github/actions
-      - id: same
-        uses: ./.github/actions/already-tested
-  workspace:
-    needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - id: same
+        if: github.event_name == 'push'
+        uses: ./.github/actions/already-tested
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install Flask playwright 'Pillow>=13.0,<14'
-      - run: python -m playwright install --with-deps chromium
-      - run: |
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: pip install Flask playwright 'Pillow>=13.0,<14'
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m playwright install --with-deps chromium
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: |
           for suite in weekly_topics weekly_topics_ui workspace_attention workspace_navigation teacher_settings_tabs directory_shortcuts member_settings exam_report browser_exam_report browser_opic student_notes browser_student_notes; do
             python -m unittest discover -s tests -p "test_${suite}.py" -v
           done
   verify:
-    needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
+    if: github.event.pull_request.draft != true
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - id: same
+        if: github.event_name == 'push'
+        uses: ./.github/actions/already-tested
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install Flask playwright 'Pillow>=13.0,<14'
-      - run: python -m py_compile studio_diary.py app.py
-      - run: python -m unittest discover -s tests -p test_studio_diary.py -v
-      - run: python -m unittest discover -s tests -p test_vocab_practice.py -v
-      - run: python -m unittest discover -s tests -p test_ai_dictionary.py -v
-      - run: python -m playwright install --with-deps chromium
-      - run: python -m unittest discover -s tests -p test_browser_action_icons.py -k test_feedback_actions_and_old_notes -v
-      - run: python -m playwright install --with-deps webkit
-      - run: >-
-          python scripts/run-tests-parallel.py --workers 3
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: pip install Flask playwright 'Pillow>=13.0,<14'
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m py_compile studio_diary.py app.py
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_studio_diary.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_vocab_practice.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_ai_dictionary.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m playwright install --with-deps chromium
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_browser_action_icons.py -k test_feedback_actions_and_old_notes -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m playwright install --with-deps webkit
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: >-
+          python scripts/run-tests-parallel.py --workers 2
+          --alone test_comparison_edits_the_original_and_applies_corrections
           --alone test_document_reader_shadowing_reuses_source_and_releases_microphone
           test_browser_diary.py test_browser_study_layout.py
-      - run: python -m unittest discover -s tests -p test_browser_attachments.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_browser_attachments.py -v
         env:
           STUDY_ENGINES: chromium,webkit
           STUDY_SCREENSHOTS: study-layout-screenshots
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - if: ${{ always() && steps.same.outputs.skip != 'true' }}
+        uses: actions/upload-artifact@v4
         with:
           name: responsive-study-layout
           path: study-layout-screenshots
