@@ -59,7 +59,7 @@ function studioSampleBooking(state){
   const update=lesson(data,data.date,row.duration,row.id);
   if((row.pass_allocations||[[row.pass_order]]).some(([id])=>expiryMillis(orders.find(o=>o.id===id))<seoulLessonMillis(update.date,update.end)))
    throw Error('수강권 유효기간 내의 날짜를 선택해 주세요.');
-  Object.assign(row,update);log('rescheduled',row,old);
+  Object.assign(row,update,{late_change:!canChange(row)});log('rescheduled',row,old);
   return {ok:true};
  }
  function purchase(data){

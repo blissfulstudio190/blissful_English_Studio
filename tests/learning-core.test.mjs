@@ -2430,6 +2430,10 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
  assert.equal(lesson.canChangeTo(sameDay,'2026-12-22'),false);
  assert.equal(lesson.canChangeTo({...sameDay,start:'14:59'},row.date),false);
  assert.equal(lesson.canChangeTo(paid,'2026-12-30'),true);
+ const moved={...paid,late_change:true};
+ assert.equal(lesson.canChange(moved),false);
+ assert.equal(lesson.canChangeTo(moved,'2026-12-30'),false);
+ assert.equal(lesson.canChangeTo(moved,moved.date),true);
  assert.equal(lesson.canCancel({...paid,date:row.date}),false);
  assert.equal(lesson.canCancel({...paid,pass_order:null}),false);
  assert.equal(lesson.canCancel({...paid,status:'pending'}),false);

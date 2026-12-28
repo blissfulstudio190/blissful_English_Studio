@@ -22,10 +22,10 @@ def change_booking():
                 if not booking_slots.cancellable(r): c.rollback();return error('수업 시작 전까지만 취소할 수 있습니다.',409)
             else:
                 d=parse_date(x.get('date',''))
-                if not r or not booking_slots.changeable_to(r,d): c.rollback();return error('다른 날짜로는 수업 시작 48시간 전까지, 같은 날 다른 시간으로는 5시간 전까지 변경할 수 있습니다.',409)
+                if not r or not booking_slots.changeable_to(c,r,d): c.rollback();return error('다른 날짜로는 수업 시작 48시간 전까지, 같은 날 다른 시간으로는 5시간 전까지 변경할 수 있습니다.',409)
             returned=0
             if action=='cancel':
-                returned=1 if booking_slots.changeable(r) else (0 if r['duration']==25 else 0.5)
+                returned=1 if booking_slots.changeable(c,r) else (0 if r['duration']==25 else 0.5)
                 if returned: refund_pass(c,r,returned)
                 c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
                 if returned==1: refresh_pass_windows(c,r)
