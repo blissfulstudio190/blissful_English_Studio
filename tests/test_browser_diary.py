@@ -11227,6 +11227,16 @@ class BrowserDiary(unittest.TestCase):
         def controls(page):
             return page.evaluate("""()=>[...document.querySelectorAll('main.wrap :is(button,summary,select,input,textarea,[role=tab])')]
                 .filter(e=>e.checkVisibility({visibilityProperty:true})).map(e=>e.tagName+'|'+(e.id||e.getAttribute('aria-label')||e.innerText.trim()))""")
+        def settled(page):
+            # A busy machine can take longer than any fixed pause: wait until the controls stop changing.
+            last,same=controls(page),0
+            for _ in range(40):
+                page.wait_for_timeout(200)
+                now=controls(page)
+                same=same+1 if now==last else 0
+                last=now
+                if same==3: break
+            return last
         views=('studentJournalPage','teacherReaderPage','studentMaterialsPage','sevenBeatitudes',
                'favbreadPage','dailyBeatitudes')
         seen={}
@@ -11236,6 +11246,9 @@ class BrowserDiary(unittest.TestCase):
                 errors=[]
                 page.on('pageerror',lambda e:errors.append(str(e)))
                 expect(page.locator('#gardenArt')).to_be_visible()
+                # These two appear only after the member's diary and Reader access are known.
+                for ready in ('#todayBlessingOpen','#studentReaderOpen'):
+                    expect(page.locator(ready)).to_be_visible(timeout=20000)
                 screens=seen[app]={}
                 for tab in ('#journeyTab','#vocabTab','[data-notebook-pane=notes]','[data-notebook-pane=vocab]',
                             '[data-notebook-pane=scrap]','#myMistakesOpen','#lessonNotesOpen','#speakingSimulationTab'):
@@ -11243,15 +11256,13 @@ class BrowserDiary(unittest.TestCase):
                     if tab.startswith('['):
                         page.locator('#vocabTab').dispatch_event('click')
                     page.locator(tab).dispatch_event('click')
-                    page.wait_for_timeout(600)
-                    screens[tab]=controls(page)
+                    screens[tab]=settled(page)
                     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
                 self.capture(page,'app-learning' if app else 'web-learning')
                 for name in views:
                     page.evaluate("id=>view(id)",name)
                     self.assertEqual(page.evaluate('currentStudioView'),'sevenBeatitudes' if name=='neighborsPage' else name)
-                    page.wait_for_timeout(600)
-                    screens[name]=controls(page)
+                    screens[name]=settled(page)
                     self.assertTrue(screens[name],name)
                     self.capture(page,('app-' if app else 'web-')+name)
                 self.assertFalse(errors)
