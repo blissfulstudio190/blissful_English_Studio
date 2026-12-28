@@ -13,6 +13,7 @@ from studio_http import PRIVATE_CACHE, private_json
 from studio_journal_music import register_music_catalog
 from studio_diary_design import current_design, public_card, valid_design, store_design
 from studio_diary_entries import journal_entries
+from studio_journal_stories import share_journal
 from studio_diary_sharing import FEED_SCOPES, set_visibility, unpublish
 from studio_journal_tracks import music_clip, valid_music
 from studio_diary_media import save_presentation
@@ -254,6 +255,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 c.execute('INSERT OR IGNORE INTO diary_manual_publications VALUES(?,?)', (owner,day))
             else:
                 c.execute('DELETE FROM diary_manual_publications WHERE owner=? AND day=?', (owner,day))
+        if visibility in FEED_SCOPES and owner != TEACHER_DIARY_OWNER:
+            share_journal(c, owner, day)
         if visibility == 'public':
             record_search_publication(c, owner, day, data.get('search_policy'), now().isoformat())
         # Only the user's explicit Save (including Private) confirms the diary.

@@ -7,10 +7,12 @@ from flask import Response, request
 
 import studio_request_context as context
 from studio_daily_question import STUDIO
+from studio_diary_community import TEACHER_DIARY_OWNER
 from studio_friend_directory import member_names, person
 from studio_garden_care import art_seed
 from studio_garden_reports import save_report
 from studio_http import PRIVATE_CACHE, private_json
+from studio_journal_stories import journal_payload
 from studio_story_cards import CHOICES, build, clean_photo, options
 
 LIFETIME = 86400
@@ -29,6 +31,9 @@ def schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS story_reactions(
         story TEXT NOT NULL, owner TEXT NOT NULL, emoji TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(story,owner))""")
     c.execute('CREATE TABLE IF NOT EXISTS story_votes(story TEXT NOT NULL, owner TEXT NOT NULL, choice INTEGER NOT NULL, PRIMARY KEY(story,owner))')
+    # Entries that already had their day as a story, so saving one again never repeats it.
+    c.execute('CREATE TABLE IF NOT EXISTS journal_stories(post TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL)')
+    c.execute('CREATE TRIGGER IF NOT EXISTS remove_member_journal_stories AFTER DELETE ON students BEGIN DELETE FROM journal_stories WHERE owner=OLD.id; END')
     c.execute("""CREATE TRIGGER IF NOT EXISTS remove_story_parts AFTER DELETE ON stories BEGIN
         DELETE FROM story_photos WHERE story=OLD.id;
         DELETE FROM story_reactions WHERE story=OLD.id;
@@ -57,7 +62,10 @@ def visible(c, me, teacher, only=''):
 
 def story_view(c, row, viewer, names):
     mine = row['owner'] == viewer
-    item = dict(id=row['id'], kind=row['kind'], payload=json.loads(row['payload']), created=row['created'],
+    payload = journal_payload(c, row, TEACHER_DIARY_OWNER if viewer == STUDIO else viewer, context.now().date().isoformat()) if row['kind'] == 'journal' else json.loads(row['payload'])
+    if payload is None:
+        return None
+    item = dict(id=row['id'], kind=row['kind'], payload=payload, created=row['created'],
                 expires=row['expires'], mine=mine, audience=row['audience'])
     reactions = c.execute('SELECT owner,emoji FROM story_reactions WHERE story=? ORDER BY created DESC', (row['id'],)).fetchall()
     item['reaction'] = next((r['emoji'] for r in reactions if r['owner'] == viewer), '')
@@ -84,7 +92,9 @@ def shared_profile(c, me, owner):
 def story_list(c, me, teacher):
     viewer, names, groups = STUDIO if teacher else me, member_names(c), {}
     for row in visible(c, me, teacher):
-        groups.setdefault(row['owner'], []).append(story_view(c, row, viewer, names))
+        view = story_view(c, row, viewer, names)
+        if view:
+            groups.setdefault(row['owner'], []).append(view)
     items = []
     for owner, stories in groups.items():
         if owner == STUDIO:
@@ -133,7 +143,7 @@ def respond(c, me, teacher, action, data):
         if row['owner'] == STUDIO or teacher:
             return context.error('신고할 수 없는 스토리예요.')
         payload = json.loads(row['payload'])
-        words = ' · '.join(str(payload[k]) for k in ('expression', 'meaning', 'word', 'text', 'weather') if payload.get(k)) or 'Greenhouse'
+        words = ' · '.join(str(payload[k]) for k in ('expression', 'meaning', 'word', 'text', 'weather') if payload.get(k)) or ('일기' if row['kind'] == 'journal' else 'Greenhouse')
         return save_report(c, 'story', ident, me, row['owner'], ('사진 · ' if row['kind'] == 'photo' else '') + words, data.get('reason'))
     elif row['owner'] == viewer:
         return context.error('내 스토리예요.')

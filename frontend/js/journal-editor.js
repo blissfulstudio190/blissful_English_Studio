@@ -29,36 +29,6 @@ const StudioJournalEditor=(function(){
    toggle.setAttribute('aria-pressed','false');toggle.classList.add('journal-decoration-toggle');parent.append(toggle);
   }
   parent.append(reading);
-  // Only older publications used a separate paginated projection.
-  if(item.journal_rich||!item.card_design)return;
-  const image=reading.querySelector('img');
-  const cardHost=node('details','','journal-card-disclosure');
-  cardHost.append(node('summary','카드 디자인 보기'));parent.append(cardHost);
-  let rendered=false;
-  async function showCard(){
-   if(rendered||!parent.contains(reading)||!cardHost.open)return;
-   await loadJournalPaper(item.card_design.layout);
-   if(rendered||!cardHost.open)return;
-   if(image&&!image.complete)return;
-   rendered=true;
-   const canvas=node('canvas'),pager=node('div','','journal-card-pager'),count=node('span');
-   canvas.setAttribute('role','img');count.setAttribute('aria-live','polite');
-   let page=0;
-   const previous=b('이전 카드',()=>paint(page-1)),next=b('다음 카드',()=>paint(page+1));
-   const projection={text:compact(text),title:item.topic_title,day:item.day,style:item.card_design,image:image?.naturalWidth?image:null};
-   function paint(index){
-    const pages=drawJournalCard(canvas,projection,index,0.75);
-    page=index;
-    count.textContent=(page+1)+' / '+pages;
-    previous.disabled=page===0;next.disabled=page===pages-1;pager.hidden=pages===1;
-   }
-   paint(0);
-   pager.append(previous,count,next);
-   const card=node('div','','journal-shared-card');card.append(canvas,pager);
-   cardHost.append(card);
-  }
-  cardHost.addEventListener('toggle',showCard);
-  if(image&&!image.complete){image.addEventListener('load',showCard,{once:true});image.addEventListener('error',showCard,{once:true})}
  }
  function pictureField(input,initial,initialPosition,onChange,active){
   const root=node('div','','diary-illustrated-editor'),toolbar=node('div','','board-actions'),file=StudioPhoto.createInput(),preview=node('div'),tail=node('textarea'),message=node('p','','tiny');

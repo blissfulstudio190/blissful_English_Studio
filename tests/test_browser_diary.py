@@ -854,7 +854,7 @@ class BrowserDiary(unittest.TestCase):
             # The titles share the colors of the removed/added marks.
             for word,background,color in (
                 ('Before','rgb(255, 229, 229)','rgb(137, 54, 56)'),
-                ('After','rgb(215, 239, 225)','rgb(21, 79, 40)'),
+                ('After','rgb(219, 232, 251)','rgb(27, 69, 132)'),
             ):
                 heading=page.get_by_role('heading',name=word,exact=True)
                 label=heading.locator('.journal-compare-word')
@@ -938,6 +938,16 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLess(page.locator('#learningTasks').bounding_box()['height'],height)
                     heading.click()
                     expect(page.locator('#learningTaskForm')).to_be_visible()
+                    # Finished tasks can go out of sight altogether, and come back, without folding the list.
+                    toggle=page.locator('#learningTaskDoneToggle')
+                    toggle.click()
+                    expect(page.locator('.learning-task-row.done')).to_have_count(0)
+                    expect(page.locator('.learning-task-recent,.learning-task-completed')).to_have_count(0)
+                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 2 Completed')
+                    expect(page.locator('#learningTaskForm')).to_be_visible()
+                    expect(toggle).to_have_attribute('aria-pressed','true')
+                    toggle.click()
+                    expect(toggle).to_have_attribute('aria-pressed','false')
                     # Recent completed rows remain visible without opening the archive.
                     expect(page.locator('.learning-task-row:visible')).to_have_count(2)
                     expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(1)
@@ -1317,7 +1327,7 @@ class BrowserDiary(unittest.TestCase):
                     page.set_content(styles+'<main class="wrap"><section id="myLessons">'+markup[start:end]+'</section></main>')
                     page.add_script_tag(content="""
                         const $=s=>document.querySelector(s),canUseVocabulary=()=>true,qaIdentity=()=>'student:fixture';
-                        const currentStudioView='myLessons';
+                        const currentStudioView='myLessons',config={};
                         function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
                         function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
                     """+UI_CONTROLS+painter+insights+progress+'// Shared text + icon action vocabulary.'+icons+"""
@@ -1335,15 +1345,14 @@ class BrowserDiary(unittest.TestCase):
                     }""")
                     self.assertTrue(result['fits'],(width,result))
                     self.assertAlmostEqual(result['card'],result['shell'],delta=2)
-                    # Today's Learning spans the dashboard before the private checklist at every viewport size.
+                    # 오늘의 10분 stands in the dashboard's cards, before the private checklist, at every viewport size.
                     self.assertAlmostEqual(result['tasks'],result['side'],delta=2)
                     self.assertAlmostEqual(result['taskX'],result['sideX'],delta=2)
                     self.assertAlmostEqual(result['taskRight'],result['sideX']+result['side'],delta=2)
                     self.assertGreaterEqual(result['taskY'],result['sideBottom']-1,(width,result))
-                    self.assertGreaterEqual(result['dailyY'],result['sideBottom']-1,(width,result))
+                    self.assertLessEqual(result['dailyBottom'],result['sideBottom']+1,(width,result))
                     self.assertGreaterEqual(result['taskY'],result['dailyBottom']-1,(width,result))
                     self.assertAlmostEqual(result['dailyX'],result['sideX'],delta=2)
-                    self.assertAlmostEqual(result['dailyRight'],result['taskRight'],delta=2)
                     expect(page.locator('.journey-top-grid #progressPasses')).to_have_count(0)
                     expect(page.locator('#studentProgress .journey-time-stack')).to_have_count(0)
                     expect(page.locator('#studentProgress .journey-next-head')).to_have_count(1)
@@ -1351,28 +1360,19 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.insight-goals')).to_have_count(0)
                     expect(page.locator('.insight-week-report')).to_be_hidden()
                     expect(page.locator('#todayLearning')).to_have_attribute('open','')
-                    expect(page.locator('#todayLearningList .today-learning-label')).to_have_text(['오늘의 일기','오늘의 복습','Homework'])
+                    daily_buttons=page.locator('#todayLearningList>.today-learning-action').all()
+                    self.assertEqual([b.inner_text() for b in daily_buttons],['일기','복습','Homework'])
+                    self.assertEqual([b.get_attribute('aria-label') for b in daily_buttons],['일기 · 완료','복습 · 복습할 표현 2개',None])
                     expect(page.locator('#todayLearningList')).not_to_contain_text('Recent class notes')
                     expect(page.locator('#learningReferenceList')).to_contain_text('Recent class notes')
-                    expect(page.locator('#todayLearningList [data-homework-state=completed]')).to_have_text('완료')
-                    expect(page.locator('#todayLearningList').get_by_role('button',name='복습하기')).to_be_visible()
-                    self.assertTrue(page.locator('#todayLearningList').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                    daily_buttons=page.locator('#todayLearningList>.today-learning-row>button').all()
-                    daily_sizes=[b.bounding_box() for b in daily_buttons]
-                    self.assertTrue(all(b['height']>=44 for b in daily_sizes),daily_sizes)
-                    self.assertTrue(all(b['width']<=100 for b in daily_sizes),daily_sizes)
-                    self.assertLessEqual(max(b['width'] for b in daily_sizes)-min(b['width'] for b in daily_sizes),1)
-                    expect(daily_buttons[2]).to_have_text('+ To-do List')
-                    daily_cards=page.locator('#todayLearningList>.today-learning-row').all()
-                    cards=[b.bounding_box() for b in daily_cards]
-                    if width>=757:
-                        self.assertLessEqual(max(b['y'] for b in cards)-min(b['y'] for b in cards),1)
-                        self.assertLessEqual(max(b['width'] for b in cards)-min(b['width'] for b in cards),1)
-                        self.assertLessEqual(max(b['y'] for b in daily_sizes)-min(b['y'] for b in daily_sizes),1)
-                    else:
-                        edges=[b['x']+b['width'] for b in daily_sizes]
-                        self.assertLessEqual(max(edges)-min(edges),1)
-                        self.assertTrue(all(a['y']<b['y'] for a,b in zip(cards,cards[1:])))
+                    def one_row(state):
+                        # Three equal buttons in one row, from edge to edge, with nothing cut off.
+                        boxes=[b.bounding_box() for b in daily_buttons];area=page.locator('#todayLearningList').bounding_box()
+                        for part in ('y','width','height'):self.assertLessEqual(max(b[part] for b in boxes)-min(b[part] for b in boxes),1,(state,width,boxes))
+                        self.assertTrue(all(b['height']>=44 for b in boxes),(state,width,boxes))
+                        self.assertAlmostEqual(boxes[0]['x'],area['x'],delta=1);self.assertAlmostEqual(boxes[-1]['x']+boxes[-1]['width'],area['x']+area['width'],delta=1)
+                        self.assertTrue(all(b.evaluate('e=>e.scrollWidth<=e.clientWidth+1') for b in daily_buttons),(state,width))
+                    one_row('no garden')
                     expect(page.locator('#myProgressTitle')).to_have_text('My Progress')
                     self.assertEqual(page.locator('#myProgressList').evaluate('e=>getComputedStyle(e).display'),'grid')
                     tiles=page.locator('#myProgressList .monthly-progress-metric').all()
@@ -1427,11 +1427,15 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(details['x']+details['width']<=calendar['x']+1 or
                                     details['y']>=calendar['y']+calendar['height']-1,(width,details,calendar))
                     reports=page.locator('.learning-study-grid').bounding_box()
+                    one_row('garden')
                     if width>=650:
                         self.assertAlmostEqual(garden['y'],lesson['y'],delta=2)
-                        # My Progress sits directly under the lesson, beside the taller garden.
-                        self.assertGreaterEqual(reports['y'],lesson['y']+lesson['height']-1)
-                        self.assertLessEqual(reports['y'],lesson['y']+lesson['height']+16)
+                        # 오늘의 10분 sits directly under the lesson and My Progress under it, beside the taller garden.
+                        ten=page.locator('.learning-daily').bounding_box()
+                        for above,below in ((lesson,ten),(ten,reports)):
+                            self.assertGreaterEqual(below['y'],above['y']+above['height']-1)
+                            self.assertLessEqual(below['y'],above['y']+above['height']+16)
+                        self.assertAlmostEqual(ten['width'],lesson['width'],delta=2)
                         self.assertAlmostEqual(reports['width'],lesson['width'],delta=2)
                         self.assertGreaterEqual(garden['x'],reports['x']+reports['width']-1)
                         # Both columns end together, with no empty area under the garden.
@@ -1451,60 +1455,18 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(opened['y'],garden['y']+garden['height']+16)
                     collection.evaluate("e=>{e.hidden=true;e.style.minHeight=''}")
 
-                    actions=page.locator('#learningQuickActions>button').all()
-                    self.assertEqual([b.inner_text() for b in actions],['Greenhouses 구경하기','새로운 표현 배워보기'])
-                    controls=page.locator('.learning-action-row button:visible').all()
-                    self.assertEqual([b.evaluate('e=>getComputedStyle(e).fontWeight') for b in controls],['400']*len(controls))
-                    self.assertEqual([b.get_attribute('data-action-icon') for b in controls],['journal-shared','expression','book-resume'])
-                    self.assertTrue(all(b.evaluate("e=>getComputedStyle(e,'::before').content !== 'none' && getComputedStyle(e,'::before').maskImage !== 'none'") for b in controls))
-                    boxes=[b.bounding_box() for b in controls]
-                    self.assertTrue(all(b['height']>=44 for b in boxes),(width,boxes))
-                    self.assertEqual([b.inner_text() for b in controls],['Greenhouses 구경하기','새로운 표현 배워보기','책 마저 읽기'])
-                    self.assertTrue(all(b.evaluate("e=>e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1") for b in controls),(width,boxes))
-                    # Three equal shortcuts stay in one row, ending on the edges of the cards above.
-                    self.assertAlmostEqual(boxes[0]['x'],cards[0]['x'],delta=1)
-                    self.assertAlmostEqual(boxes[-1]['x']+boxes[-1]['width'],cards[-1]['x']+cards[-1]['width'],delta=1)
-                    self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
-                    self.assertLessEqual(max(b['width'] for b in boxes)-min(b['width'] for b in boxes),1)
-                    if width>=757:
-                        for control in controls:
-                            self.assertTrue(control.evaluate("""e=>{const r=document.createRange();r.selectNodeContents(e);
-                                return r.getBoundingClientRect().height<=1.5*parseFloat(getComputedStyle(e).fontSize)}"""),(width,boxes))
-                    self.assertLessEqual(max(b['height'] for b in boxes)-min(b['height'] for b in boxes),2)
-                    for i,box in enumerate(boxes):
-                        for other in boxes[i+1:]:
-                            if abs(box['y']-other['y'])<=2:
-                                self.assertGreaterEqual(other['x'],box['x']+box['width']-1,(width,boxes))
-                    if width>=757:
-                        self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes),1)
-                        for card,box in zip(cards,boxes):
-                            self.assertAlmostEqual(card['x'],box['x'],delta=1)
-                            self.assertAlmostEqual(card['width'],box['width'],delta=1)
-                    # Members with nothing in progress keep the same three shortcuts.
-                    self.assertEqual(page.evaluate("""()=>{
-                        const saved=window.view,calls=[];window.view=(...args)=>calls.push(args);
-                        const button=document.querySelector('#continueReader');button.click();
-                        StudioLearningInsights.paint({insights:{}});const visible=!button.hidden;button.click();
-                        window.view=saved;return {visible,calls};
-                    }"""),{'visible':True,'calls':[['teacherReaderPage',False,{'resumeReader':True}],['teacherReaderPage']]})
-                    page.locator('#continueLearningActions').evaluate('e=>e.hidden=true')
-                    pair=[b.bounding_box() for b in actions]
-                    self.assertAlmostEqual(pair[-1]['x']+pair[-1]['width'],cards[-1]['x']+cards[-1]['width'],delta=1)
-                    page.locator('#continueLearningActions').evaluate('e=>e.hidden=false')
-                    self.assertGreaterEqual(actions[0].bounding_box()['y'],page.locator('#todayLearning').bounding_box()['y']+page.locator('#todayLearning').bounding_box()['height'])
+                    expect(page.locator('.learning-daily button')).to_have_count(3)
                     task_box=page.locator('#learningTasks').bounding_box()
                     daily_box=page.locator('.learning-daily').bounding_box()
                     self.assertGreaterEqual(task_box['y'],daily_box['y']+daily_box['height']-1)
-                    self.assertAlmostEqual(daily_box['width'],task_box['width'],delta=2)
-                    self.assertLessEqual(max(b.bounding_box()['y']+b.bounding_box()['height'] for b in actions),task_box['y']+1)
+                    self.assertAlmostEqual(daily_box['width'],page.locator('.journey-top-grid .progress-next').bounding_box()['width'],delta=2)
                     page.locator('#learningTaskDisclosure>summary').click()
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
                     expect(page.locator('#learningTaskForm')).to_be_hidden()
                     self.assertAlmostEqual(page.locator('#learningTasks').bounding_box()['width'],task_box['width'],delta=2)
                     expect(page.locator('.insight-goals')).to_have_count(0)
-                    # Account types without private tasks still use the available dashboard width.
+                    # Account types without private tasks keep the same dashboard width.
                     page.locator('#learningTasks').evaluate('e=>e.hidden=true')
-                    self.assertAlmostEqual(page.locator('.learning-daily').bounding_box()['width'],task_box['width'],delta=2)
                     self.assertTrue(page.evaluate("""()=>Math.abs(document.querySelector('.learning-dashboard-grid').getBoundingClientRect().width-document.querySelector('.learning-dashboard-side').getBoundingClientRect().width)<2"""))
                     # Verify no diary, draft resume, and confirmed completion at every width.
                     page.evaluate("""()=>{
@@ -1512,52 +1474,16 @@ class BrowserDiary(unittest.TestCase):
                         paintTodayLearning({journal_status:'',journal_done:false,insights:{vocab_due:2}});
                     }""")
                     journal=page.locator('#todayLearningList [data-learning-tone=journal]')
-                    expect(journal.locator('.homework-state')).to_have_count(0)
-                    expect(journal.get_by_role('button',name='일기 쓰기')).to_be_visible()
+                    expect(journal).to_have_text('일기');self.assertIsNone(journal.get_attribute('aria-label'))
                     page.evaluate("""()=>paintTodayLearning({journal_status:'in_progress',journal_done:false,
                        journal_draft_id:'2026-12-21~draft',insights:{vocab_due:2}})""")
-                    expect(journal.locator('.homework-state')).to_have_text('작성 중')
-                    journal.get_by_role('button',name='이어쓰기').click()
+                    expect(journal).to_have_attribute('aria-label','일기 · 작성 중')
+                    journal.click()
                     self.assertEqual(page.evaluate('window.testJournalPane'),'entry:2026-12-21~draft')
-                    self.assertTrue(journal.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                    page.evaluate("""()=>paintTodayLearning({journal_status:'completed',journal_done:true,
-                       insights:{vocab_due:2}})""")
-                    expect(journal.locator('.homework-state')).to_have_text('완료')
-                    expect(journal.get_by_role('button',name='일기 쓰기')).to_be_visible()
-                    # Empty cards use the entire card width for positive one-line questions.
-                    page.evaluate("()=>paintTodayLearning({journal_status:'',insights:{vocab_due:0}})")
-                    prompts=page.locator('#todayLearningList .today-learning-prompt')
-                    expect(prompts).to_have_text(['How do you feel today?','어떤 표현을 기억하고 싶나요?','오늘은 어떤 글을 읽어볼까요?'])
-                    for prompt in prompts.all():
-                        geometry=prompt.evaluate("""e=>{
-                            const b=e.getBoundingClientRect(),row=e.parentElement,r=row.getBoundingClientRect(),cs=getComputedStyle(row),
-                                range=document.createRange();range.selectNodeContents(e);
-                            return {lines:range.getClientRects().length,overflow:e.scrollWidth-e.clientWidth,prompt:e.textContent,width:b.width,
-                                left:b.left-r.left-parseFloat(cs.paddingLeft),right:r.right-b.right-parseFloat(cs.paddingRight)};
-                        }""")
-                        self.assertEqual(geometry['lines'],1,(width,geometry))
-                        self.assertLessEqual(geometry['overflow'],1,(width,geometry))
-                        self.assertAlmostEqual(geometry['left'],0,delta=2)
-                        self.assertAlmostEqual(geometry['right'],0,delta=2)
-                    if width==757:
-                        # Resize the panel in place, including both sides of the 43rem boundary.
-                        panel=page.locator('.learning-daily')
-                        review=page.locator('#todayLearningList [data-learning-tone=review] > button')
-                        review.focus()
-                        for inner_width,columns in ((687,1),(688,3)):
-                            panel.evaluate("(el,w)=>{el.style.boxSizing='content-box';el.style.width=w+'px'}",inner_width)
-                            self.assertEqual(page.locator('#todayLearningList').evaluate('e=>e.clientWidth'),inner_width)
-                            self.assertEqual(len({card.bounding_box()['x'] for card in daily_cards}),columns)
-                            for prompt in prompts.all():
-                                # 12 full-width Hangul glyphs, three spaces and punctuation.
-                                self.assertGreaterEqual(prompt.bounding_box()['width'],216)
-                                self.assertTrue(prompt.evaluate('e=>e.scrollWidth<=e.clientWidth+1 && e.clientHeight<=Math.ceil(parseFloat(getComputedStyle(e).lineHeight))'))
-                            expect(review).to_be_focused()
-                        panel.evaluate("el=>{el.style.removeProperty('width');el.style.removeProperty('box-sizing')}")
+                    daily_buttons=page.locator('#todayLearningList>.today-learning-action').all()
                     if width in (390,757):
                         page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
-                        self.assertEqual(len({card.bounding_box()['x'] for card in daily_cards}),1)
-                        self.assertTrue(prompts.evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)'))
+                        one_row('large text')
                         page.evaluate("document.documentElement.style.removeProperty('font-size')")
                     page.close()
             finally:
@@ -1595,31 +1521,6 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("renderLessonBody(note,{},{learner:false})")
                     expect(prompt).to_have_text('미등록')
                     page.close()
-            finally:
-                browser.close()
-
-    def test_homework_accept_control_is_explicit_and_disables_repeat_click(self):
-        tools=learning_tools_source()
-        control=tools[tools.index('const homeworkGoalNames='):tools.index('let learningTaskBusy=')]
-        with sync_playwright() as p:
-            browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
-            try:
-                page=browser.new_page(viewport={'width':390,'height':844})
-                page.set_content('<main></main>')
-                page.add_script_tag(content="""
-                    const qaIdentity=()=>'student:fixture',currentStudioView='myLessons';
-                    const calls=[],studioTaskAddLabel='+ To-do List';
-                    function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
-                    function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
-                    async function api(path,data){calls.push({path,data});return {items:[{id:'task',note_id:'note',goal:'shadow'}]}}
-                    function paintLearningTasks(items){window.items=items}
-                """+control+"""document.querySelector('main').append(homeworkAcceptControl('note',false));""")
-                self.assertEqual(page.evaluate('calls.length'),0)
-                page.get_by_role('button',name='+ To-do List').click()
-                expect(page.get_by_text('추가됨 ✓')).to_be_visible()
-                self.assertEqual(page.evaluate('calls'),[{'path':'learning/tasks','data':{'action':'accept_homework','note_id':'note'}}])
-                self.assertEqual(page.evaluate('window.items[0].goal'),'shadow')
-                expect(page.get_by_role('button',name='+ To-do List')).to_be_hidden()
             finally:
                 browser.close()
 
@@ -1666,11 +1567,24 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.learning-task-overflow')).to_have_count(0)
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
                     page.evaluate("paintLearningTasks([1,4,2,5,3].map(i=>({id:String(i),text:'Completed '+i,done:true,completed_at:'2026-12-19T09:0'+i+':00+09:00'})))")
-                    expect(page.locator('.learning-task-recent .learning-task-label span')).to_have_text(['Completed 5','Completed 4','Completed 3'])
-                    expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(2)
+                    expect(page.locator('.learning-task-recent .learning-task-label span')).to_have_text(['Completed 5','Completed 4'])
+                    expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(3)
                     expect(page.locator('.learning-task-completed .learning-task-row').first).to_be_hidden()
                     page.locator('.learning-task-completed>summary').click()
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
+                    # A long task shows two lines until 더 보기. Reading on does not tick it off.
+                    page.evaluate("paintLearningTasks([{id:'1',text:'Prepare every document for the meeting. '.repeat(7)},{id:'2',text:'Short task'}])")
+                    long=page.locator('.learning-task-row').first;words=long.locator('.learning-task-label>span')
+                    self.assertLessEqual(words.bounding_box()['height'],56)
+                    long.get_by_role('button',name='더 보기').click()
+                    self.assertTrue(words.evaluate('e=>e.scrollHeight<=e.clientHeight+2'))
+                    if width==390:self.assertGreater(words.bounding_box()['height'],80)
+                    expect(long.locator('input[type=checkbox]')).not_to_be_checked()
+                    long.get_by_role('button',name='접기').click()
+                    self.assertLessEqual(words.bounding_box()['height'],56)
+                    expect(page.locator('.learning-task-more:visible')).to_have_count(1)
+                    # Nothing is finished here, so there is nothing to hide.
+                    expect(page.locator('#learningTaskDoneToggle')).to_be_hidden()
                     page.close()
             finally:
                 browser.close()
@@ -1921,7 +1835,7 @@ class BrowserDiary(unittest.TestCase):
         }}});
         window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';queueMicrotask(()=>{this.ondataavailable?.({data:new Blob(['synthetic-voice'])});this.onstop?.()})}};
         """
-        extra='<button id="continueLearningActions"></button><button id="continueReader"></button><button id="studentReaderOpen"></button><form id="readerPolicyForm"><button></button></form><span id="readerPolicyStatus"></span><dialog id="learningToolsDialog"><div id="learningToolsBody"></div></dialog>'
+        extra='<button id="studentReaderOpen"></button><form id="readerPolicyForm"><button></button></form><span id="readerPolicyStatus"></span><dialog id="learningToolsDialog"><div id="learningToolsBody"></div></dialog>'
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1958,7 +1872,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.reader-information')).to_have_count(0)
                     expect(page.locator('#readerBookmark')).to_be_hidden()
                     expect(add_toggle).to_have_css('background-color','rgb(255, 255, 255)')
-                    expect(add_toggle).to_have_css('color','rgb(87, 64, 117)')
+                    expect(add_toggle).to_have_css('color','rgb(31, 41, 55)')
                     add_toggle.click()
                     expect(page.locator('#readerFolderNew')).to_be_hidden()
                     expect(upload_button).to_be_visible()
@@ -4221,6 +4135,83 @@ class BrowserDiary(unittest.TestCase):
             self.assertNotIn('Kept',member.get('/api/studio/workspace').get_data(as_text=True))
             self.assertEqual(member.post('/api/admin/lesson-note-draft',json=dict(owner='private-user',booking=booking),headers={'X-Booking-Request':'1'}).status_code,403)
 
+    def test_teacher_can_save_only_a_private_note(self):
+        """A memo needs no lesson content, and the student never sees that it exists."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('memo-user','Sample','memo@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                c.execute("INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,reason,status,student_id,created) "
+                          "VALUES('memo-lesson','2026-12-05','10:00','10:50',50,0,'Sample','','','','','paid','memo-user',?)",(time.time(),))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(teacher=True,review_scope=False)
+            member=studio.app.test_client()
+            with member.session_transaction() as session:
+                session.update(student_id='memo-user',student_version=0,review_scope=False)
+            post=lambda data:client.post('/api/studio/action',json=data,headers={'X-Booking-Request':'1'})
+            items=lambda who=client:[r for r in who.get('/api/studio/workspace').get_json()['items'] if r['kind'] in ('note','teacher_lesson_note','teacher_private_lesson')]
+            # An earlier lesson's homework is carried into each new note on its own.
+            self.assertEqual(post(dict(action='historical_note',owner='memo-user',lesson_date='2026-12-01',title='Earlier',text='Body',hw_today='Read page 3')).status_code,200)
+            self.assertEqual(post(dict(action='historical_note',owner='memo-user',lesson_date='2026-12-02',private_only=True)).status_code,400)
+            shared=items(member)
+            self.assertEqual(len(shared),1)
+            memos=lambda:sorted(r['text'] for r in items() if r['kind']=='teacher_lesson_note')
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+                for width,height in ((1440,900),(390,844)):
+                    page=browser.new_page(viewport=dict(width=width,height=height),service_workers='block')
+                    page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                    errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.goto(origin+'/?page=admin',wait_until='domcontentloaded')
+                    page.wait_for_function('sessionReady&&teacherEditorsReady')
+                    f=page.locator('#inlineNoteForm');memo=f.locator('[name=teacher_private]')
+                    save=lambda name='Save':f.get_by_role('button',name=name,exact=True).click()
+                    toast=page.locator('#studioToast')
+                    def write(text):
+                        if not memo.is_visible():f.locator('[data-note-details=private]>summary').click()
+                        memo.fill(text)
+                    # A lesson with a booking.
+                    page.evaluate("openAllStudentNotes('memo-user',false,'memo-lesson')")
+                    expect(f.locator('[name=hw_previous]')).to_have_value('Read page 3')
+                    write(f'Booked {width}');save();expect(toast).to_contain_text('Private note를 저장했어요')
+                    self.assertIn(f'Booked {width}',memos())
+                    # Saving again without a change is not an error.
+                    save('Save & Exit');expect(f).to_be_hidden()
+                    self.assertEqual(items(member),shared)
+                    # A date note without a booking.
+                    page.evaluate("openAllStudentNotes('memo-user',true)")
+                    expect(f).to_be_visible()
+                    f.locator('[data-note-details=lesson]').evaluate('e=>e.open=true')
+                    f.locator('[name=lesson_date]').fill('2026-12-10')
+                    write(f'Dated {width}');save()
+                    row=page.locator('#adminAllNotesList .teacher-list-row',has_text='비공개 메모만')
+                    expect(row).to_have_count(1)
+                    self.assertIn(f'Dated {width}',memos())
+                    write(f'Dated again {width}');save('Save & Exit');expect(f).to_be_hidden()
+                    self.assertIn(f'Dated again {width}',memos())
+                    self.assertEqual(items(member),shared)
+                    expect(page.locator('#adminNotePreview')).to_contain_text(f'Dated again {width}')
+                    expect(page.locator('#adminNotePreview').get_by_role('button',name='Send email')).to_have_count(0)
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                    page.locator('#adminNotePreview').get_by_role('button',name='Edit').click()
+                    if width==1440:
+                        # Emptying the memo removes the record that held only it.
+                        write('');save();expect(f).to_be_hidden();expect(row).to_have_count(0)
+                        self.assertEqual(memos(),[f'Booked {width}'])
+                    else:
+                        # Content turns the same record into a shared note; the memo stays private.
+                        f.locator('.rich-editor').fill('Shared text');save('Save & Exit');expect(f).to_be_hidden()
+                        expect(row).to_have_count(0)
+                        seen=items(member)
+                        self.assertEqual(sorted(r['text'] for r in seen),['Body','Shared text'])
+                        self.assertNotIn('Dated again',member.get('/api/studio/workspace').get_data(as_text=True))
+                        self.assertIn(f'Dated again {width}',memos())
+                    self.assertEqual(errors,[])
+                    page.close()
+
     def test_lesson_note_draft_conflict_is_resolved_in_the_editor(self):
         import time
         with self.studio_server() as (studio,origin), sync_playwright() as pw:
@@ -4764,6 +4755,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(content=UI_CONTROLS + transport[transport.index('async function studioJsonRequest('):transport.index('function renderDur(')])
                     page.add_script_tag(content=(ROOT/'frontend/js/study-notices.js').read_text())
                     page.add_script_tag(content=(ROOT/'frontend/js/journal-tools.js').read_text())
+                    page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                     page.add_script_tag(content=(ROOT/'frontend/js/journal-audio.js').read_text()+'\n'+(ROOT/'frontend/js/journal-music.js').read_text())
                     page.add_script_tag(content=study_layout_helpers())
                     page.add_script_tag(content=(ROOT/'frontend/js/compact-navigation.js').read_text())
@@ -4792,11 +4784,11 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate('window.studioSevenBeatitudes.load()')
                     expect(page.locator('#sevenBeatitudesStatus')).not_to_be_empty()
                     expect(page.get_by_role('button',name='다시 시도')).to_have_count(0)
-                    # A member never sees the board, only the entry they opened.
-                    page.evaluate("()=>{qaWho='student:alice';return studioSevenBeatitudes.load()}")
-                    self.assertEqual(page.evaluate('blessingRoutes.at(-1).id'),'favbreadPage')
+                    # Members read the same board. An entry opened by itself hides the filters.
+                    page.evaluate("()=>{window.paintAvatar=()=>{};window.englishDisplayName=()=>'Alice';qaWho='student:alice';return studioSevenBeatitudes.load()}")
+                    expect(date).to_be_visible()
                     page.evaluate("studioSevenBeatitudes.openPost('mine')")
-                    expect(page.get_by_role('button',name='← Favbread')).to_be_visible()
+                    expect(page.get_by_role('button',name='전체 일기')).to_be_visible()
                     expect(date).to_be_hidden()
                     expect(reset).to_be_hidden()
                     # Real feed rendering exposes delete on the author's card only.
@@ -4835,23 +4827,22 @@ class BrowserDiary(unittest.TestCase):
                     edit=mine.get_by_role('button',name='게시글 수정')
                     delete=mine.get_by_role('button',name='게시글 삭제')
                     expect(mine.locator('.journal-shared-text')).to_be_visible()
-                    # One name per card, on the date's line. No initial stands in for a missing photo.
+                    # One name per card, on the date's line, after the photo or its initial.
                     expect(mine.locator('.diary-feed-written')).to_have_text('Alice2026-12-15')
-                    for part in ('.diary-feed-identity strong','.diary-feed-date'):
-                        expect(mine.locator(part)).to_have_css('font-size','13px')
+                    expect(mine.locator('.diary-feed-identity strong')).to_have_css('font-size','15px')
+                    expect(mine.locator('.diary-feed-date')).to_have_css('font-size','13px')
                     # The mood has no box and sits on the name's line, just left of ⋮.
                     self.assertTrue(mine.evaluate('''e=>{
                         const mood=e.querySelector('.journal-mood-badge'),css=getComputedStyle(mood),mid=r=>(r.top+r.bottom)/2;
                         const [m,d,o]=[mood,e.querySelector('.diary-feed-date'),e.querySelector('.post-more')].map(x=>x.getBoundingClientRect());
                         return m.width>0&&css.backgroundColor==='rgba(0, 0, 0, 0)'&&css.borderTopWidth==='0px'&&
-                            Math.abs(mid(m)-mid(d))<=2&&Math.abs(mid(m)-mid(o))<=2&&m.left>=d.right&&m.right<=o.left+14;
+                            (innerWidth<=320||Math.abs(mid(m)-mid(d))<=2)&&m.right<=e.querySelector('.journal-full-open').getBoundingClientRect().left+14;
                     }'''),width)
-                    self.assertEqual(mine.evaluate('e=>[getComputedStyle(e).borderTopWidth,getComputedStyle(e).borderTopStyle,getComputedStyle(e).boxShadow]'),['1px','solid','none'])
-                    expect(mine.locator('.journal-shared-text')).to_have_css('border-top-width','0px')
+                    self.assertEqual(mine.evaluate('e=>[getComputedStyle(e).borderTopWidth,getComputedStyle(e).borderTopStyle,getComputedStyle(e).boxShadow]'),['0px','none','none'])
                     heading=mine.locator('.diary-feed-heading')
-                    expect(heading).to_have_css('background-color','rgb(239, 244, 236)')
-                    expect(mine).to_have_css('background-color','rgb(255, 255, 255)')
-                    expect(heading.locator('h3')).to_have_css('color','rgb(53, 88, 46)')
+                    # One entry reads as a photo post: no box, and the title under the hearts.
+                    expect(heading).to_have_css('background-color','rgba(0, 0, 0, 0)')
+                    expect(mine.locator('.diary-feed-caption h3')).to_have_css('color','rgb(53, 88, 46)')
                     like=mine.get_by_role('button',name='좋아요 · 2',exact=True)
                     like.click()
                     liked=mine.get_by_role('button',name='좋아요 취소 · 3',exact=True)
@@ -4923,7 +4914,6 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.evaluate('window.communityDeletes'),['mine','mine'])
                     # Full-public images are shared from the post itself. Test doubles
                     # record files locally, without opening a real share destination.
-                    page.add_script_tag(content=(ROOT/'frontend/js/journal-card.js').read_text())
                     page.evaluate("""async()=>{
                         const track='apple:12345678';
                         window.shareCalls=[];
@@ -4978,25 +4968,22 @@ class BrowserDiary(unittest.TestCase):
                         await studioSevenBeatitudes.load();
                     }""")
                     expect(cards.locator('.diary-feed-share')).to_have_count(0)
-                    # The name and date share the first line, options sit at its right end, and the
-                    # title keeps the full width. A song follows the writing.
+                    # The order of a photo feed: the writer and date, the page from edge to edge, then
+                    # hearts, comments and the song in one row, and the title under them.
                     def check_music_position(button):
-                        self.assertTrue(button.evaluate("""el=>{
+                        shape=button.evaluate("""el=>{
                             const post=el.closest('article'),box=s=>post.querySelector(s)?.getBoundingClientRect();
                             const card=post.getBoundingClientRect(),head=box('.diary-feed-heading'),body=box('.diary-feed-body');
-                            const author=box('.diary-feed-identity'),title=box('h3'),options=box('.post-more'),glyph=box('.post-more .studio-more-icon');
-                            const text=box('.journal-shared-text'),music=el.getBoundingClientRect(),reactions=box('.diary-feed-reactions');
-                            const inset=16;
-                            return Math.abs(head.left-card.left-post.clientLeft)<=1 && Math.abs(head.width-post.clientWidth)<=1 &&
-                                Math.abs(head.bottom-body.top)<=1 && author.bottom<=title.top+1 &&
-                                Math.abs(title.left-head.left-inset)<=1 && Math.abs(head.right-title.right-inset)<=1 &&
-                                Math.abs(text.left-title.left)<=1 && Math.abs(text.width-Math.min(title.width,parseFloat(getComputedStyle(post.querySelector('.journal-shared-text')).maxWidth)))<=1 &&
-                                (!options || glyph.width===18 && options.width>=44 && options.height>=44 && options.right<=card.right && options.top>=card.top) &&
-                                music.height>=44 && music.width>=44 && music.top>=text.bottom && music.bottom<=reactions.top+1 &&
-                                music.left>=body.left && music.right<=body.right && reactions.bottom<=card.bottom+1 &&
-                                post.querySelector('.journal-shared-text').textContent===communityRows[0].corrected &&
-                                el.scrollWidth<=el.clientWidth+1 && post.scrollWidth<=post.clientWidth+1;
-                        }"""),width)
+                            const options=box('.post-more'),glyph=box('.post-more .studio-more-icon'),text=box('.journal-shared-text');
+                            const music=el.getBoundingClientRect(),reactions=box('.diary-feed-reactions'),title=box('.diary-feed-caption h3');
+                            return {head:Math.abs(head.bottom-body.top)<=1,page:Math.abs(text.left-card.left)<=1&&Math.abs(text.width-card.width)<=1,
+                                options:!options||glyph.width===18&&options.width>=44&&options.height>=44&&options.right<=card.right,
+                                size:music.height>=44&&music.width>=44,row:reactions.top>=text.bottom-1&&music.top>=reactions.top-1&&music.bottom<=reactions.bottom+1,
+                                title:title.top>=reactions.bottom-1&&title.bottom<=card.bottom+1,inside:music.left>=card.left&&music.right<=card.right+1,
+                                text:post.querySelector('.journal-shared-text').textContent===communityRows[0].corrected,
+                                fits:el.scrollWidth<=el.clientWidth+1&&post.scrollWidth<=post.clientWidth+1};
+                        }""")
+                        self.assertTrue(all(shape.values()),(width,shape))
                     page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
                         content_type='text/html',body='<button>Play</button>'))
                     page.evaluate("""async()=>{
@@ -5023,9 +5010,9 @@ class BrowserDiary(unittest.TestCase):
                         expect(cards.locator('[popover]')).to_have_count(0)
                         expect(cards.frame_locator('iframe').get_by_role('button',name='Play')).to_be_visible()
                         self.assertEqual(frame.get_attribute('height'),'175')
-                        narrow=cards.locator('.diary-feed-body').bounding_box()['width']-32<=315
-                        self.assertAlmostEqual(frame.bounding_box()['width'],133 if narrow else 152,delta=1)
-                        self.assertAlmostEqual(frame.bounding_box()['height'],73 if narrow else 83,delta=1)
+                        # Below the hearts the player keeps its full size at every width.
+                        self.assertAlmostEqual(frame.bounding_box()['width'],152,delta=1)
+                        self.assertAlmostEqual(frame.bounding_box()['height'],83,delta=1)
                         check_music_position(disclosure)
                         self.assertLessEqual(frame.bounding_box()['x']+frame.bounding_box()['width'], cards.locator('.diary-feed-body').bounding_box()['x']+cards.locator('.diary-feed-body').bounding_box()['width']+1)
                     expect(actions).to_be_visible()
@@ -5089,12 +5076,12 @@ class BrowserDiary(unittest.TestCase):
                     expect(row).to_have_accessible_name('Last Tram · 재생')
                     title=cards.get_by_role('heading',name='Morning',exact=True)
                     expect(title.get_by_role('link')).to_have_count(1)
-                    expect(title).to_have_css('font-size','21px')
-                    expect(title.get_by_role('link')).to_have_css('font-size','21px')
+                    expect(title).to_have_css('font-size','18px')
+                    expect(title.get_by_role('link')).to_have_css('font-size','18px')
                     expect(title.get_by_role('link')).to_have_css('color','rgb(53, 88, 46)')
                     self.assertIn('none',title.get_by_role('link').evaluate('e=>getComputedStyle(e).textDecoration'))
                     expect(title.get_by_role('link')).to_have_css('font-weight','400')
-                    expect(cards.locator('.journal-shared-text p')).to_have_css('font-size','18px')
+                    self.assertGreaterEqual(cards.locator('.journal-shared-text p').first.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),18)
                     expect(row.locator('span').first).to_have_css('font-size','14px')
                     expect(row).to_have_css('font-weight','400')
                     self.assertTrue(row.evaluate("""button=>{
@@ -5109,58 +5096,57 @@ class BrowserDiary(unittest.TestCase):
                     }"""),width)
                     check_music_position(row)
                     if width==375:
-                        helpers=learning_tools_source()
-                        page.add_script_tag(content=helpers[helpers.index('function expandableStudyText('):helpers.index('function startRecordingClock(')])
                         page.evaluate("""async()=>{
                             communityRows[0].topic_title='A quiet walk on the last morning of winter, just before the first train arrived';
                             communityRows[0].corrected='I woke up before my alarm today. For once, I had time to sit by the window. '.repeat(10);
                             await studioSevenBeatitudes.load();
                         }""")
                         check_music_position(row)
-                        folded=cards.locator('.journal-shared-text')
-                        self.assertAlmostEqual(folded.bounding_box()['height'],5*18*1.7,delta=1)
+                        folded=cards.locator('.journal-pages')
+                        leaf=lambda:12*cards.locator('.journal-pages-track').evaluate('e=>parseFloat(getComputedStyle(e).lineHeight)')
+                        # Folding follows the first layout, a frame after the entry arrives.
+                        expect(cards.locator('.journal-folded')).to_have_count(1)
+                        self.assertAlmostEqual(folded.bounding_box()['height'],leaf(),delta=2)
                         # A long title wraps instead of being cut off.
-                        self.assertTrue(cards.locator('.diary-feed-heading h3').evaluate('''e=>{
+                        self.assertTrue(cards.locator('.diary-feed-caption h3').evaluate('''e=>{
                             const css=getComputedStyle(e);
                             return css.whiteSpace==='normal'&&e.scrollWidth<=e.clientWidth+1&&e.clientHeight>parseFloat(css.lineHeight)+1;
                         }'''))
 
-                        toggle=cards.locator('.study-text-expand')
+                        toggle=cards.locator('.journal-unfold')
                         expect(toggle).to_have_text('')
                         expect(toggle).to_have_attribute('aria-label','펼치기')
                         self.assertEqual(toggle.evaluate("e=>{const s=getComputedStyle(e),i=getComputedStyle(e,'::after');return [s.borderTopWidth,s.boxShadow,s.textDecorationLine,i.width,i.height]}"),['0px','none','none','18px','18px'])
                         toggle.click()
                         expect(toggle).to_have_attribute('aria-label','접기')
-                        self.assertGreater(folded.bounding_box()['height'],6*18*1.7)
+                        self.assertGreater(folded.bounding_box()['height'],leaf()*1.05)
                         toggle.click()
-                        # The gallery shows the whole entry; the list folds it again. The studio chooses between them.
-                        page.evaluate("()=>{qaWho='teacher';return studioSevenBeatitudes.load()}")
+                        # The gallery turns pages instead; the list folds again. The studio chooses between them.
+                        page.evaluate("()=>{qaWho='teacher';studioSevenBeatitudes.openBoard()}")
                         modes=page.locator('#sevenBeatitudesFilters .journal-modes')
                         modes.get_by_role('button',name='갤러리',exact=True).click()
                         expect(toggle).to_be_hidden()
-                        self.assertGreater(folded.bounding_box()['height'],6*18*1.7)
+                        expect(cards.locator('.journal-pager')).to_be_visible()
+                        expect(cards.locator('.journal-paged')).to_have_count(1)
+                        self.assertAlmostEqual(folded.bounding_box()['height'],leaf(),delta=16)
+                        cards.get_by_role('button',name='다음 장',exact=True).click()
+                        page.wait_for_function("()=>{const v=document.querySelector('#sevenBeatitudesFeed .journal-pages');return Math.abs(v.scrollLeft-v.querySelectorAll('.journal-page-mark')[1].offsetLeft)<=1}")
                         modes.get_by_role('button',name='목록',exact=True).click()
-                        self.assertAlmostEqual(folded.bounding_box()['height'],5*18*1.7,delta=1)
+                        # Folding follows the first layout, a frame after the entry arrives.
+                        expect(cards.locator('.journal-folded')).to_have_count(1)
+                        self.assertAlmostEqual(folded.bounding_box()['height'],leaf(),delta=2)
                         page.evaluate("()=>{qaWho='student:alice';studioSevenBeatitudes.openPost('mine')}")
                         expect(modes).to_be_hidden()
                         expect(folded).to_be_visible()
                         check_music_position(row)
-                        # The first photo stays visible on the right of a folded entry.
+                        # A photo at the fold is never cut.
                         page.evaluate("""async()=>{
                             const canvas=document.createElement('canvas');canvas.width=400;canvas.height=300;
                             communityRows[0].image_url=canvas.toDataURL();communityRows[0].image_position=0;
                             await studioSevenBeatitudes.load();
                         }""")
-                        preview=cards.locator('.community-photo-preview')
-                        expect(preview).to_be_visible()
-                        shown,text,edge=preview.bounding_box(),folded.bounding_box(),cards.locator('.diary-feed-body').bounding_box()
-                        self.assertAlmostEqual(shown['x']+shown['width'],edge['x']+edge['width']-16,delta=1)
-                        self.assertLessEqual(text['x']+text['width'],shown['x'])
-                        self.assertAlmostEqual(text['height'],5*18*1.7,delta=1)
-                        toggle.click()
-                        expect(preview).to_be_hidden()
-                        expect(folded.locator('img')).to_be_visible()
-                        toggle.click()
+                        expect(toggle).to_be_visible()
+                        self.assertTrue(cards.locator('.journal-shared-text img').evaluate("e=>e.getBoundingClientRect().bottom<=e.closest('.journal-pages').getBoundingClientRect().bottom+1"))
                         page.evaluate("communityRows[0].corrected='Members only';delete communityRows[0].image_url")
                     # Enlarged linked titles wrap below the author without overlapping.
                     page.evaluate("""async()=>{
@@ -5170,8 +5156,8 @@ class BrowserDiary(unittest.TestCase):
                         await studioSevenBeatitudes.load();
                     }""")
                     expect(row).to_have_text('Starlit Courtyard')
-                    expect(cards.locator('.diary-feed-heading h3')).to_have_css('font-size','42px')
-                    expect(cards.locator('.journal-shared-text p')).to_have_css('font-size','36px')
+                    expect(cards.locator('.diary-feed-caption h3')).to_have_css('font-size','36px')
+                    self.assertGreaterEqual(cards.locator('.journal-shared-text p').first.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),36)
                     expect(row).to_have_accessible_name('Starlit Courtyard · 재생')
                     check_music_position(row)
                     self.assertTrue(cards.locator('h3').evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width)
@@ -5192,7 +5178,7 @@ class BrowserDiary(unittest.TestCase):
                         await studioSevenBeatitudes.load();
                     }""")
                     expect(row).to_have_text('Sneaky Snitch')
-                    expect(title).to_have_css('font-size','21px')
+                    expect(title).to_have_css('font-size','18px')
                     credit=cards.locator('.music-credit')
                     expect(credit.get_by_role('link',name='Kevin MacLeod')).to_be_visible()
                     box=row.bounding_box()
@@ -5576,7 +5562,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#studentJournalPage .journal-practice-heading > .journal-media-tools')).to_be_visible()
                 expect(page.locator('.diary-editor-heading .diary-date-row input[type=date]')).to_be_visible()
                 expect(page.locator('.journal-media-tools').get_by_label('자유 주제')).to_have_count(0)
-                self.assertEqual(page.locator('.blessing-subnav>button[data-action-icon]').evaluate_all("els=>els.map(e=>e.dataset.actionIcon)"),['edit','book'])
+                self.assertEqual(page.locator('.blessing-subnav>button>.journal-button-icon').evaluate_all("els=>els.map(e=>e.dataset.actionIcon)"),['edit','book'])
                 page.locator('.journal-format>summary').click()
                 expect(page.locator('.diary-rich-toolbar')).to_be_hidden()
                 page.locator('.journal-format>summary').click()
@@ -5634,8 +5620,11 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.diary-recording-item audio')).to_be_visible()
                 page.locator('.diary-recording-item').get_by_role('button',name='삭제').click()
                 expect(page.get_by_text('지난 녹음 (0)',exact=True)).to_be_hidden()
-                expect(page.get_by_text('What made you smile today?',exact=True)).to_be_visible()
+                # A free entry leaves the topic out until the writer chooses it.
                 topic=page.locator('.diary-topic-box')
+                expect(topic).to_be_hidden()
+                page.locator('.journal-writing-modes').get_by_role('button',name='오늘의 주제',exact=True).click()
+                expect(page.get_by_text('What made you smile today?',exact=True)).to_be_visible()
                 example=topic.get_by_text('I met a friend today.',exact=True)
                 expect(topic).to_have_js_property('open',False)
                 expect(example).to_be_hidden()
@@ -5644,6 +5633,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(topic.get_by_text('오늘 미소 지은 일',exact=True)).to_be_visible()
                 topic.locator('summary').press('Enter')
                 expect(example).to_be_hidden()
+                page.locator('.journal-writing-modes').get_by_role('button',name='자유 주제',exact=True).click()
                 expect(page.locator('.diary-reading-section')).to_be_hidden()
                 expect(page.locator('.diary-shadowing-section')).to_be_visible()
                 reader_card=page.locator('.diary-reading-section')
@@ -5809,7 +5799,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('')
                 expect(topic).to_have_js_property('open',False)
                 page.get_by_role('textbox',name='Title (Topic)').fill('Evening journal')
-                expect(topic.locator('summary')).to_be_visible()
+                expect(topic).to_be_hidden()
                 expect(topic).to_have_js_property('open',False)
                 expect(page.get_by_label('디자인',exact=True)).to_be_hidden()
                 self.assertTrue(page.locator('.journal-media-tools').evaluate("el=>el.getBoundingClientRect().bottom<=document.querySelector('.diary-rich-editor').getBoundingClientRect().top"))
@@ -6182,7 +6172,7 @@ class BrowserDiary(unittest.TestCase):
                 browser.close()
 
     @contextmanager
-    def studio_server(self):
+    def studio_server(self,gardens=False):
         import os
         import tempfile
         import threading
@@ -6199,6 +6189,8 @@ class BrowserDiary(unittest.TestCase):
             # app can already be imported by a different browser case.
             database=os.environ['BOOKING_DB']
             self.enterContext(patch.object(studio.settings,'DB',database))
+            # Visiting other members' gardens is off on the website unless the studio turns it on.
+            self.enterContext(patch.object(studio.settings,'GARDEN_BROWSING',gardens))
             studio.init_schema(database)
             studio.init_workspace(database)
             studio.install_teacher_notice_triggers(database)
@@ -6240,14 +6232,12 @@ class BrowserDiary(unittest.TestCase):
                 page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
                 page.goto(origin+'/?page=my-lessons', wait_until='domcontentloaded', timeout=60000)
                 today = page.locator('#todayLearningList')
-                card = today.locator('[data-learning-tone=journal]')
-                guided = card.locator('.today-journal-topic')
+                card = guided = today.locator('[data-learning-tone=journal]')
                 journal = page.locator('#studentJournalPage')
                 panel = journal.locator('.diary-topic-box')
                 content = journal.locator('.diary-rich-editor').first
                 expect(guided).to_be_visible(timeout=20000)
-                expect(card.get_by_role('button')).to_have_count(1)
-                expect(guided).to_have_text('오늘의 주제로 일기쓰기')
+                expect(guided).to_have_text('일기')
                 # The topic appears in the editor, not on the dashboard card.
                 expect(card).not_to_contain_text('A Letter of Joy')
                 expect(today.locator('.journal-reflection')).to_have_count(0)
@@ -6265,7 +6255,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(journal).to_be_visible(timeout=15000)
                     expect(today).to_be_hidden()
                     expect(page.locator('dialog #studentJournalPage,#todayJournalDialog[open]')).to_have_count(0)
-                    expect(panel.locator(':scope > summary')).to_be_visible(timeout=15000)
+                    # The reading belongs to topic writing only.
+                    if button is free:expect(journal.locator('.journal-writing-modes [aria-pressed=true]')).to_have_text('자유 주제',timeout=15000)
+                    expect(panel.locator(':scope > summary')).to_be_visible(visible=button is not free,timeout=15000)
                     expect(panel).to_have_js_property('open',expanded)
                     expect(panel).to_contain_text('A Letter of Joy')
                     expect(content).to_be_visible()
@@ -6281,17 +6273,11 @@ class BrowserDiary(unittest.TestCase):
                         el=>!el.clientWidth||el.scrollWidth<=el.clientWidth+1)"""),(width,scale))
                     b = guided.bounding_box()
                     self.assertGreaterEqual(b['height'],44,(width,scale,b))
-                    # Every action has one height and color. The topic button fits its longer label.
-                    looks=today.locator('.today-learning-row button').evaluate_all('''items=>items.filter(e=>e.offsetWidth).map(e=>{
-                        const s=getComputedStyle(e);return [e.offsetHeight,s.backgroundColor,s.borderTopColor,s.color].join()})''')
+                    # Every action has one height.
+                    looks=today.locator('.today-learning-action').evaluate_all('''items=>items.filter(e=>e.offsetWidth).map(e=>{
+                        const s=getComputedStyle(e);return [e.offsetHeight,s.borderTopColor,s.color].join()})''')
                     self.assertGreaterEqual(len(looks),3)
                     self.assertEqual(len(set(looks)),1,(width,scale,looks))
-                    expect(card.locator('.today-learning-prompt')).to_have_text('How do you feel today?')
-                    if width==1366:
-                        actions = today.locator('.today-learning-row:not([data-learning-tone=journal])>button').all()
-                        self.assertTrue(actions)
-                        for action in actions:
-                            self.assertAlmostEqual(b['y'],action.bounding_box()['y'],delta=1)
 
                 open_editor(guided,False)
                 expect(journal.locator('.journal-writing-modes [aria-pressed=true]')).to_have_text('오늘의 주제')
@@ -6310,7 +6296,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(title_input).to_have_value('')
                 modes.get_by_role('button',name='오늘의 주제',exact=True).click()
                 expect(title_input).to_have_value(prompt['topic'])
-                # Free writing folded the topic, so open the reading again.
+                # Free writing closed the topic, so open the reading again.
                 expect(panel).to_have_js_property('open',False)
                 panel.locator(':scope > summary').click()
                 # Writing a title in this editor must not dismiss the reading.
@@ -6336,7 +6322,7 @@ class BrowserDiary(unittest.TestCase):
                 content.fill('I felt calm.')
                 expect(journal.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
                 return_to_dashboard()
-                expect(card.locator('.homework-state')).to_have_text('작성 중',timeout=15000)
+                expect(card).to_have_attribute('aria-label','일기 · 작성 중',timeout=15000)
 
                 # Continuing today's topic must not turn a renamed reflection into a free draft.
                 open_editor(guided,False)
@@ -6345,19 +6331,13 @@ class BrowserDiary(unittest.TestCase):
                 expect(journal.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
                 return_to_dashboard()
 
-                # The free draft stays independent as the learner opens and closes today's reading.
+                # The free draft stays independent and never shows today's reading.
                 open_editor(free,False)
                 expect(content).to_have_text('')
                 expect(title_input).to_have_value('')
                 self.assertFalse(title_input.get_attribute('placeholder'))
                 content.fill('A different day.')
-                summary = panel.locator(':scope > summary')
-                summary.click()
-                expect(panel.locator('.reflection-question')).to_be_visible()
-                expect(content).to_have_text('A different day.')
-                summary.click()
-                expect(panel).to_have_js_property('open',False)
-                expect(content).to_have_text('A different day.')
+                expect(panel).to_be_hidden()
                 expect(journal.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
                 saved = client.get('/api/student/diary').json['items']
                 self.assertCountEqual([(bool(row.get('free_topic')),row['original'].strip(),row['visibility']) for row in saved],
@@ -6376,20 +6356,12 @@ class BrowserDiary(unittest.TestCase):
                 journal.locator('.diary-publish-button').click()
                 expect(journal.locator('.diary-save-status')).to_contain_text('저장되었습니다',timeout=15000)
                 return_to_dashboard()
-                expect(card.locator('.homework-state')).to_have_text('완료',timeout=15000)
+                expect(card).to_have_attribute('aria-label','일기 · 완료',timeout=15000)
                 open_editor(guided,False)
                 expect(content).to_have_text('')
                 return_to_dashboard()
                 open_editor(free,False)
                 expect(content).to_have_text('A different day.',timeout=15000)
-
-                for label,section,heading in [('Greenhouses 구경하기','neighborsPage',None),
-                                              ('새로운 표현 배워보기','dailyBeatitudes','Toofish')]:
-                    return_to_dashboard()
-                    page.locator('#learningQuickActions').get_by_role('button',name=label,exact=True).click()
-                    target=page.locator('#'+section+' h1')
-                    expect(target).to_be_visible(timeout=15000)
-                    expect(target).to_have_text(heading or 'Greenhouses')
 
     def test_study_time_next_lesson_deadline_and_exam_results_in_the_real_dashboard(self):
         import json
@@ -6414,8 +6386,7 @@ class BrowserDiary(unittest.TestCase):
             page.context.add_cookies([dict(name=cookie.key, value=cookie.value, url=origin)])
             page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
             page.goto(origin+'/?page=my-lessons&tab=journey', wait_until='domcontentloaded', timeout=60000)
-            homework = page.locator('#todayLearningList [data-learning-tone=homework]')
-            homework.get_by_role('button', name='+ To-do List', exact=True).click(timeout=30000)
+            page.locator('#todayLearningList [data-learning-tone=homework]').click(timeout=30000)
             expect(page.locator('#learningTaskText')).to_be_focused()
             expect(page.locator('#learningTaskDeadline')).to_have_value(due)
             page.locator('#learningTaskText').fill('Bring one question')
@@ -6549,55 +6520,32 @@ class BrowserDiary(unittest.TestCase):
             expect(dialog.locator('iframe')).to_have_attribute('sandbox','allow-scripts')
             preview=dialog.frame_locator('iframe')
             daily=preview.locator('#todayLearningList')
-            guided=daily.locator('.today-journal-topic')
+            guided=daily.locator('[data-learning-tone=journal]')
             editor=preview.locator('#studentJournalPage')
             content=editor.locator('.diary-rich-editor').first
             panel=editor.locator('.diary-topic-box')
-            expect(guided).to_have_text('오늘의 주제로 일기쓰기',timeout=25000)
-            expect(daily.locator('[data-learning-tone=journal] button')).to_have_count(1)
+            expect(guided).to_have_text('일기',timeout=25000)
+            expect(daily.get_by_role('button')).to_have_count(3)
             reports=preview.locator('#myProgressReports')
             expect(reports.locator('summary')).to_have_text(['최근 자료','모의고사 결과'])
             homework=daily.locator('[data-learning-tone=homework]')
-            do=homework.get_by_role('button', name='숙제하기', exact=True)
-            add=homework.get_by_role('button', name='+ To-do List', exact=True)
-            review=daily.get_by_role('button',name='복습하기',exact=True)
+            review=daily.locator('[data-learning-tone=review]')
+            expect(homework).to_have_attribute('aria-label','Homework · 시작 전')
             for width in (320,390,844,1366):
                 page.set_viewport_size({'width':width,'height':900})
-                buttons=(guided,review,do,add)
-                controls=[button.bounding_box() for button in buttons]
-                for button,box in zip(buttons,controls):
-                    self.assertAlmostEqual(box['height'],44 if button in (guided,review) else 48,delta=1)
-                    self.assertTrue(button.evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
-                self.assertLessEqual(controls[1]['width'],100)
-                # Unfinished homework is the first and largest card, with the only filled button.
-                cards=daily.evaluate("""el=>[...el.children].map(row=>{const r=row.getBoundingClientRect();
-                    return {tone:row.dataset.learningTone,x:r.x,y:r.y,width:r.width,height:r.height}})""")
-                self.assertEqual([card['tone'] for card in cards],['homework','journal','review'])
-                self.assertAlmostEqual(cards[0]['width'],daily.bounding_box()['width'],delta=1)
-                self.assertTrue(all(card['y']>=cards[0]['y']+cards[0]['height'] for card in cards[1:]),(width,cards))
-                self.assertEqual(daily.locator('button.primary').all_text_contents(),['숙제하기'])
-                area=[card['width']*card['height'] for card in cards]
-                self.assertEqual(max(area),area[0],(width,cards))
-                if width>=844:
-                    self.assertAlmostEqual(cards[1]['y'],cards[2]['y'],delta=1)
-                    self.assertAlmostEqual(controls[0]['y'],controls[1]['y'],delta=1)
-                boxes=controls[2:]
-                if width>320:self.assertGreater(boxes[0]['width'],boxes[1]['width'],(width,boxes))
-                self.assertLessEqual(abs(boxes[0]['y']-boxes[1]['y']),1,(width,boxes))
-                self.assertGreaterEqual(boxes[1]['x'],boxes[0]['x']+boxes[0]['width']+7,(width,boxes))
+                boxes=[button.bounding_box() for button in (guided,review,homework)]
+                for part in ('y','width','height'):self.assertLessEqual(max(b[part] for b in boxes)-min(b[part] for b in boxes),1,(width,boxes))
+                self.assertGreaterEqual(boxes[0]['height'],44)
                 # The recent seven-day record belongs to the weekly overview.
                 preview.locator('#myProgressMenu>summary').click()
                 preview.locator('[data-progress-period=this_week]').click()
                 self.assertTrue(daily.evaluate('''el=>{
-                    const boxes=['#myProgressOverview','#todayLearning','#learningTasks','#mistakeProgress','#myProgressReports'].map(s=>el.ownerDocument.querySelector(s).getBoundingClientRect());
+                    const boxes=['#todayLearning','#myProgressOverview','#learningTasks','#mistakeProgress','#myProgressReports'].map(s=>el.ownerDocument.querySelector(s).getBoundingClientRect());
                     return boxes.every((box,i)=>box.width>0&&(!i||box.top>=boxes[i-1].bottom-1));
                 }'''),width)
                 summaries=[item.bounding_box() for item in reports.locator('summary').all()]
                 self.assertTrue(all(44<=item['height']<=45 for item in summaries),summaries)
                 self.assertAlmostEqual(summaries[1]['y']-summaries[0]['y']-summaries[0]['height'],1,delta=1)
-            add.click()
-            expect(homework.get_by_role('status')).to_have_text('추가됨 ✓')
-            expect(preview.locator('#learningTaskList')).to_contain_text('Write about your day.')
             self.assertEqual(daily.evaluate('()=>[self.origin,qaIdentity()]'),['null','student:preview-student'])
 
             def dashboard():
@@ -6611,7 +6559,8 @@ class BrowserDiary(unittest.TestCase):
                 for write,from_topic,text in drafts:
                     write()
                     expect(editor).to_be_visible(timeout=15000)
-                    expect(panel).to_be_visible()
+                    # The reading belongs to topic writing only.
+                    expect(panel).to_be_visible(visible=from_topic)
                     expect(panel).to_have_js_property('open',False)
                     title_input=editor.get_by_label('Title (Topic)',exact=True)
                     expect(title_input).to_have_value(panel.locator('.reflection-question').text_content() if from_topic else '')
@@ -6622,17 +6571,14 @@ class BrowserDiary(unittest.TestCase):
                         expect(editor.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
                     dashboard()
 
-            quick=preview.locator('#learningQuickActions')
-            expect(quick.get_by_role('button',name='Greenhouses 구경하기',exact=True)).to_be_visible()
             preview.locator('#favbreadNav').click()
-            expect(preview.locator('#favbreadBoard .garden-post')).to_have_count(1)
-            expect(preview.locator('#favbreadBoard > [role=status]')).to_be_empty()
+            expect(preview.locator('#sevenBeatitudesFeed .diary-feed-post').first).to_be_visible()
             preview.owner.element_handle().content_frame().evaluate(OPEN_SHARED_JOURNAL)
             shared=preview.locator('#sevenBeatitudesFeed .diary-feed-post').filter(has_text='A little joy on the bus')
             expect(shared).to_be_visible()
             expect(shared.locator('.journal-shared-text')).to_contain_text('That small kindness stayed with me all day.')
             dashboard()
-            quick.get_by_role('button',name='새로운 표현 배워보기',exact=True).click()
+            daily.evaluate("()=>view('dailyBeatitudes')")
             expression=preview.locator('#dailyPosts .daily-post').filter(has_text='look forward to')
             expect(expression).to_be_visible()
             expression.locator('.daily-title-toggle').click()
@@ -6641,7 +6587,7 @@ class BrowserDiary(unittest.TestCase):
             dashboard()
 
             tools=preview.locator('#learningToolsDialog')
-            daily.get_by_role('button',name='복습하기',exact=True).click()
+            review.click()
             expect(tools.locator('.vocab-review-item h3')).to_have_text('look forward to')
             tools.get_by_role('button',name='뜻 확인',exact=True).click()
             expect(tools.locator('.insight-answer')).to_have_text('기대하다')
@@ -6671,7 +6617,7 @@ class BrowserDiary(unittest.TestCase):
             page.get_by_role('button',name='학생 화면 보기',exact=True).click()
             expect(preview.locator('.student-preview-banner')).to_contain_text('읽기 전용',timeout=25000)
             expect(daily.locator('[data-learning-tone=journal]')).to_be_visible(timeout=15000)
-            expect(daily.locator('.today-journal-topic')).to_have_count(0)
+            expect(daily.locator('[data-learning-tone=journal]')).to_be_disabled()
             self.assertTrue(daily.evaluate("""async()=>{
                 const data=await studioPreviewRequest('student/diary');
                 if(!window.studioSelectedStudentPreview||data.items.length)return false;
@@ -6943,7 +6889,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(month).to_be_focused()
                 progress.get_by_role('button',name='오답노트',exact=True).click()
                 expect(stages.locator('.review-stage-count')).to_have_text(['12','8','5','3','24'])
-                for width,height,columns in [(320,740,None),(390,844,2),(844,390,5),(1366,900,5)]:
+                # Five equal boxes with two-digit counts no longer fit one row on a phone held sideways.
+                for width,height,columns in [(320,740,None),(390,844,2),(844,390,3),(1366,900,5)]:
                     page.set_viewport_size(dict(width=width,height=height))
                     info=stages.evaluate_all("""items=>items.map(e=>{
                         const b=e.getBoundingClientRect(),l=e.querySelector('.review-stage-label').getBoundingClientRect(),
@@ -6992,7 +6939,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.notebook-mistake-row')).to_have_count(3)
                 expect(page.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
                 page.locator('#learningToolsClose').click()
-                page.locator('#todayLearning').get_by_role('button',name='복습하기',exact=True).click()
+                page.locator('#todayLearning [data-learning-tone=review]').click()
                 expect(page.locator('#learningToolsDialog .review-stage-count')).to_have_text(['1','1','1','2','1'])
                 page.locator('#learningToolsDialog .review-stage-button').nth(4).click()
                 expect(page.locator('.vocab-review-item h3')).to_have_text('Expression 5')
@@ -7428,7 +7375,9 @@ class BrowserDiary(unittest.TestCase):
                     geometry_info=metrics.evaluate_all("""items=>items.map(e=>{const b=e.getBoundingClientRect(),l=e.querySelector('.review-stage-label').getBoundingClientRect(),k=e.querySelector('.review-stage-description').getBoundingClientRect(),n=e.lastElementChild.getBoundingClientRect();return {w:b.width,h:b.height,gap:n.left-l.right,right:b.right,nright:n.right,left:b.left,aligned:Math.abs(l.left-k.left)<=1,wrap:l.left<b.left||n.right>b.right||l.right>n.left}})""")
                     self.assertTrue(all(not x['wrap'] and x['aligned'] and x['gap']>=7.5 and x['h']>=44 and x['right']<=width+1 and x['left']>=-1 for x in geometry_info),geometry_info)
                     self.assertLess(max(x['w'] for x in geometry_info)-min(x['w'] for x in geometry_info),1)
-                self.assertEqual(metrics.nth(4).evaluate("e=>getComputedStyle(e).backgroundColor"),'rgb(223, 234, 248)')
+                # The box is white; the number and the count carry the stage's color.
+                self.assertEqual(metrics.nth(4).evaluate("e=>[e,e.querySelector('.review-stage-number'),e.querySelector('.review-stage-count')].map(x=>getComputedStyle(x).backgroundColor)"),
+                                 ['rgb(255, 255, 255)']+['rgb(223, 234, 248)']*2)
                 for period in ('today','this_week','all','month'):
                     page.locator('#myProgressMenu>summary').click()
                     page.locator(f'[data-progress-period={period}]').click()
@@ -7457,8 +7406,8 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(len(writes),1)
                 page.remove_listener('request',observe_mistakes)
                 page.locator('#learningToolsClose').click()
-                expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(3)
-                expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(2)
+                expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(2)
+                expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(3)
                 geometry('#learningTasks')
                 page.locator('#learningTasks').scroll_into_view_if_needed()
                 if screenshots:page.locator('#learningTasks').screenshot(path=str(Path(screenshots)/'todo-desktop.png'),animations='disabled')
@@ -7600,15 +7549,15 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate(OPEN_SHARED_JOURNAL)
                 post=page.locator('#sevenBeatitudesFeed .diary-feed-post').first
                 expect(post).to_be_visible()
-                expect(post.locator('.community-text-preview')).to_have_count(1)
+                expect(post.locator('.journal-folded')).to_have_count(1)
                 expect(post.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 expect(post.locator('.notebook-selection-tools')).to_be_hidden()
                 expect(post.locator('.notebook-bookmark')).to_be_hidden()
                 post.get_by_role('button',name='게시글 더보기').click()
                 expect(post.locator('.post-options .notebook-bookmark')).to_have_text('스크랩')
-                expect(post.locator('.study-text-expand')).to_have_css('border-top-width','0px')
+                expect(post.locator('.journal-unfold')).to_have_css('border-top-width','0px')
                 post.get_by_role('button',name='Shadowing',exact=True).click()
-                expect(post.locator('.community-text-preview')).to_have_count(0)
+                expect(post.locator('.journal-folded')).to_have_count(0)
                 expect(post.locator('.source-study-player .shadow-inline')).to_be_visible()
                 expect(post.locator('.post-options')).to_be_hidden()
                 post.get_by_role('button',name='게시글 더보기').click()
@@ -8021,11 +7970,17 @@ class BrowserDiary(unittest.TestCase):
                         before,after=page.locator('.journal-compare-original'),page.locator('.journal-compare-changes')
                         red,green=before.locator('del'),after.locator('.journal-diff ins')
                         expect(page.locator('[data-version]')).to_have_text(['내가 쓴 글','달라진 부분','다듬은 글'])
+                        # Tabs, correction views and 새 일기 each carry one tinted icon on a single line.
+                        expect(page.locator('.blessing-subnav>button')).to_have_count(3)
+                        self.assertTrue(page.evaluate('''()=>[...document.querySelectorAll('.blessing-subnav>button,[data-version],.diary-date-row>button.primary')].every(e=>{
+                            const tile=e.querySelectorAll('.journal-button-icon');
+                            return tile.length===1&&getComputedStyle(tile[0]).backgroundColor!=='rgba(0, 0, 0, 0)'&&e.offsetHeight<=46&&e.scrollWidth<=e.clientWidth+1;
+                        })'''),width)
                         button('달라진 부분').click()
                         expect(red).to_have_text(['in','d'])
                         expect(green).to_have_text(['e'])
                         expect(red.first).to_have_css('background-color','rgb(255, 229, 229)')
-                        expect(green.first).to_have_css('background-color','rgb(215, 239, 225)')
+                        expect(green.first).to_have_css('background-color','rgb(219, 232, 251)')
                         self.assertEqual(stored()['original'],original)
                         self.assertTrue(page.evaluate('''()=>{
                             const box=s=>document.querySelector(s).getBoundingClientRect();
@@ -8086,7 +8041,7 @@ class BrowserDiary(unittest.TestCase):
                             const after=box(find('.journal-compare-changes')),points=find('.journal-learning-points');
                             const cards=[...points.querySelectorAll('.journal-fix')],paint=e=>getComputedStyle(e).backgroundColor;
                             return box(points).top>=after.bottom&&Math.abs(box(points).right-after.right)<=1
-                                &&cards.every(card=>paint(card)!==paint(points))&&box(cards[1]).top-box(cards[0]).bottom>=8;
+                                &&cards.every(card=>paint(card)!==paint(points))&&Math.abs(box(cards[1]).top-box(cards[0]).bottom)<=1;
                         }'''),width)
                         for tab in ('내가 쓴 글','다듬은 글'):
                             button(tab).click()
@@ -8152,6 +8107,111 @@ class BrowserDiary(unittest.TestCase):
                         page.close()
                         client.post('/api/student/diary',json=dict(action='save',day=day,entry_id=stored()['entry_id'],original=original,rich=[rich,'']),headers=headers)
                         self.assertEqual(stored()['corrected'],corrected)
+
+    def test_the_original_stays_visible_beside_many_corrections(self):
+        """A long list of corrections used to push Before off the screen."""
+        import time
+        wrong='She have a old book about history of the city number %d.'
+        right='She has an old book about the history of the city number %d.'
+        original='\n'.join(wrong%i for i in range(1,13));corrected='\n'.join(right%i for i in range(1,13))
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('many','Writer','many@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='many',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            day=client.get('/api/student/diary').json['today']
+            headers={'X-Booking-Request':'1'}
+            visible='''()=>{
+                const pane=document.querySelector('.journal-compare-original'),line=pane.querySelector('.journal-diff');
+                const box=pane.getBoundingClientRect(),text=line.getBoundingClientRect(),top=document.querySelector('body>header').getBoundingClientRect().bottom;
+                const mark=['word','gap'].flatMap(n=>[...CSS.highlights.get('journal-current-'+n)||[]]).find(r=>r.startContainer.parentElement.closest('.journal-compare-original'))?.getBoundingClientRect();
+                return box.top>=Math.max(0,top)-1&&box.bottom<=innerHeight+1&&text.height>=80
+                    &&!!mark&&mark.top>=text.top-1&&mark.bottom<=text.bottom+1&&document.documentElement.scrollWidth<=innerWidth+1;
+            }'''
+            with pw.chromium.launch(headless=True) as browser:
+                for width,height,touch in ((390,844,True),(844,390,True),(820,1180,False),(1366,900,False)):
+                    with self.subTest(width=width):
+                        entry=client.get('/api/student/diary').json['items']
+                        body=dict(action='save',day=day,original=original)
+                        if entry:body['entry_id']=entry[0]['entry_id']
+                        self.assertEqual(client.post('/api/student/diary',json=body,headers=headers).status_code,200)
+                        with studio.db() as c:
+                            c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=?',(corrected,'','many'))
+                        context=browser.new_context(viewport=dict(width=width,height=height),service_workers='block',has_touch=touch,is_mobile=touch)
+                        context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                        page=context.new_page()
+                        page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                        errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+                        page.route('**/api/student/diary/topic?*',lambda r:r.fulfill(json=dict(topic=dict(day=day,topic='What do you love about your city?',example='',korean=''))))
+                        page.goto(origin,wait_until='domcontentloaded')
+                        page.wait_for_function("!!window.studentJournal && qaIdentity()==='student:many'")
+                        page.evaluate("view('studentJournalPage')")
+                        expect(page.locator('.diary-topic-box')).to_be_visible()
+                        page.get_by_role('button',name='달라진 부분',exact=True).click()
+                        expect(page.locator('.journal-writing-modes')).to_be_hidden()
+                        expect(page.locator('.diary-topic-box')).to_be_hidden()
+                        # No blank title line between the page heading and the tools.
+                        self.assertLessEqual(page.evaluate("()=>document.querySelector('.journal-media-tools').getBoundingClientRect().top-document.querySelector('.diary-editor-heading').getBoundingClientRect().bottom"),20)
+                        if width>=761:self.assertTrue(page.evaluate("()=>document.querySelector('.journal-compare-original').offsetWidth>document.querySelector('.journal-learning-points').offsetWidth"))
+                        for line in page.locator('.journal-comparison .journal-diff').all():expect(line).to_have_css('font-size','18px' if width<761 else '20px')
+                        rows=page.locator('.journal-fix');count=rows.count()
+                        self.assertGreater(count,30)
+                        # One tidy list: no gaps between rows, and no row taller than its buttons need.
+                        self.assertTrue(page.evaluate('''()=>{const rows=[...document.querySelectorAll('.journal-fix:not([hidden])')].map(e=>e.getBoundingClientRect());
+                            return rows.every((r,i)=>!i||Math.abs(r.top-rows[i-1].bottom)<=1)&&rows.filter(r=>r.height<=60).length>=rows.length*.8
+                                &&(innerWidth<761||Math.abs(document.querySelector('.journal-learning-points').getBoundingClientRect().top-document.querySelector('.journal-compare-original').getBoundingClientRect().top)<=1)}'''),width)
+                        next_page=page.get_by_role('button',name='다음 페이지',exact=True)
+                        expect(page.get_by_role('button',name='이전 페이지',exact=True)).to_be_disabled()
+                        next_page.click()
+                        expect(rows.nth(7)).to_be_hidden()
+                        expect(rows.nth(8)).to_be_visible()
+                        for index in (count//3,count//2):
+                            page.get_by_role('button',name=f'고칠 부분 {index//8+1} 페이지',exact=True).click()
+                            expect(page.locator('.journal-fix:visible')).to_have_count(8)
+                            expect(page.locator('.journal-fix-pager [aria-current]')).to_have_text(str(index//8+1))
+                            row=rows.nth(index)
+                            row.evaluate("(e,y)=>scrollBy({top:e.getBoundingClientRect().top+e.offsetHeight/2-innerHeight*y,behavior:'instant'})",.605)
+                            if not touch:row.hover()
+                            page.wait_for_function(visible)
+                            apply=row.locator('.journal-fix-apply')
+                            apply.click()
+                            expect(row.locator('.journal-fix-result')).to_have_text('적용했어요')
+                            self.assertTrue(page.evaluate(visible),(width,index))
+                        # A red word opens its own correction beside it, and a blue word covers missing ones.
+                        for selector in ('.journal-compare-original del','.journal-compare-changes ins'):
+                            marks=page.locator(selector);mark=marks.nth(marks.count()//3)
+                            word=mark.inner_text()
+                            (mark.tap if touch else mark.click)()
+                            current=page.locator('.journal-fix-current')
+                            expect(current).to_have_count(1)
+                            expect(current.locator('.journal-fix-change')).to_contain_text(word)
+                            expect(current.locator('.journal-fix-apply')).to_be_focused()
+                            page.wait_for_timeout(150)
+                            self.assertTrue(page.evaluate('''()=>{
+                                const row=document.querySelector('.journal-fix-current').getBoundingClientRect(),button=document.activeElement.getBoundingClientRect();
+                                const hit=document.elementFromPoint(button.left+button.width/2,button.top+button.height/2);
+                                const spot=['word','gap'].flatMap(n=>[...CSS.highlights.get('journal-current-'+n)||[]]).find(r=>r.startContainer.parentElement.closest('.journal-compare-original')).getBoundingClientRect(),pane=document.querySelector('.journal-compare-original').getBoundingClientRect();
+                                const near=innerWidth<761?row.top>=pane.bottom&&row.top<=pane.bottom+40:!document.activeElement.closest('.journal-many-fixes')||spot.top>=pane.top;
+                                return near&&row.top>=0&&row.bottom<=innerHeight&&document.activeElement.contains(hit);
+                            }'''),(width,selector))
+                        # Delete keeps the far left. Every other button sits together at the right, in one row where it fits.
+                        self.assertTrue(page.evaluate('''()=>{
+                            const box=s=>document.querySelector('.diary-study-actions '+s).getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
+                            const del=box('.journal-delete-action'),talk=box('.journal-pronunciation'),shadow=box('.journal-practice-toggle'),scope=box('select'),save=box('.diary-publish-button');
+                            const near=(a,b)=>b.left-a.right>=0&&b.left-a.right<=14&&Math.abs(mid(a)-mid(b))<=1;
+                            return del.right<talk.left&&Math.abs(mid(del)-mid(talk))<=1&&near(talk,shadow)&&near(scope,save)&&(innerWidth<761||near(shadow,scope));
+                        }'''),width)
+                        page.get_by_role('button',name='내가 쓴 글',exact=True).click()
+                        expect(page.locator('.diary-topic-box')).to_be_visible()
+                        page.get_by_role('button',name='달라진 부분',exact=True).click()
+                        # Typing in Before needs the whole pane, so it is no longer pinned.
+                        page.get_by_role('button',name='원문 수정',exact=True).click()
+                        self.assertFalse(page.evaluate("()=>['.journal-compare-original','.journal-compare-texts'].some(s=>getComputedStyle(document.querySelector(s)).position==='sticky')"))
+                        self.assertEqual(errors,[])
+                        context.close()
 
     @contextmanager
     def garden_member(self,points=3,level=None,**context):
@@ -8650,300 +8710,73 @@ class BrowserDiary(unittest.TestCase):
             with studio.db() as c:
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_water').fetchone()[0],1)
 
-    def test_ten_minute_practice_connects_reviews_speaking_and_the_garden(self):
-        """The real member flow: watering, recall, a correction, speaking, and growth earned once a day."""
-        import io
-        import os
+    def test_ten_minutes_card_stands_beside_the_garden(self):
+        """오늘의 10분 holds today's learning under the next lesson; the question of the day is gone."""
         import time
         preview=os.environ.get('TEN_MINUTE_PREVIEW')
-        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch(
-                args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']) as browser:
-            import studio_request_context
-            day=studio_request_context.now().date().isoformat()
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
             with studio.db() as c:
-                for key in ('walker','resting'):
-                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
-                              (key,'Sam',key+'@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
-                for n,(expression,meaning) in enumerate([('look forward to','기대하고 있다'),('run out of time','시간이 모자라다'),
-                                                         ('check in for a flight','탑승 수속을 하다'),('follow up','후속 조치를 하다')]):
-                    studio.studio_save(c,'vocab','walker',dict(expression=expression,meaning=meaning),'w%d'%n)
-                studio.studio_save(c,'mistake','walker',dict(before='I was waiting since two hours.',after='I was waiting for two hours.',
-                    explanation='길이를 말할 때는 for를 써요.',source_day='2026-12-01',next_review='2026-12-02',review_stage=0,review_cycle=5),'m1')
-                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
-                              [('walker','2026-11-%02d'%(n%28+1),'read','%064d'%n,time.time()) for n in range(20)])
-            def member(key):
-                client=studio.app.test_client()
-                with client.session_transaction() as sess:sess.update(student_id=key,student_version=0,review_scope=False)
-                cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
-                context=browser.new_context(viewport=dict(width=390,height=844),service_workers='block',reduced_motion='reduce')
-                context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
-                page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
-                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
-                page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
-                expect(page.locator('#todayLearning')).to_be_visible()
-                return page
-            errors=[]
-            def points(activity):
-                with studio.db() as c:
-                    return c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND activity=? AND day=?',('walker',activity,day)).fetchone()[0]
-            page=member('walker');box=page.locator('#tenMinutes')
-            press=lambda name:box.get_by_role('button',name=name,exact=True).click()
-            def fits(state):
-                for width,height,zoom in ((320,640,1),(844,390,1),(1366,900,1),(780,800,2),(390,844,1)):
-                    page.set_viewport_size(dict(width=width,height=height))
-                    page.evaluate('zoom=>document.documentElement.style.zoom=zoom',zoom)
-                    page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
-                    self.assertTrue(box.evaluate("""e=>{const edge=e.getBoundingClientRect();
-                        return e.scrollWidth<=e.clientWidth+1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1&&
-                        [...e.querySelectorAll('.ten-bar button,.ten-actions button,.ten-start')].every(b=>{const r=b.getBoundingClientRect();
-                         return r.height>=43.5&&r.left>=edge.left-1&&r.right<=edge.right+1&&b.scrollWidth<=b.clientWidth+2})}"""),(state,width))
-                page.evaluate("document.documentElement.style.zoom=''")
-            expect(box.locator('h3')).to_have_text('오늘의 10분')
-            expect(box.locator('li>span:first-child')).to_have_text(['표현 3개 떠올리기','문장 고쳐 쓰기','배운 표현으로 말하기'])
-            # Garden settings is the site's shared three-dot button, with its name kept for assistive technology.
-            dots=page.locator('#learningGarden').get_by_role('button',name='Greenhouse 메뉴',exact=True)
-            expect(dots).to_have_text('')
-            shape=dots.evaluate('''e=>{const r=e.getBoundingClientRect(),c=e.querySelector('.studio-more-icon').getBoundingClientRect();
-                return {w:r.width,h:r.height,icon:c.width,dx:c.x+c.width/2-r.x-r.width/2,dy:c.y+c.height/2-r.y-r.height/2}}''')
-            self.assertGreaterEqual(min(shape['w'],shape['h']),43.5,shape)  # drawn as large as it is touched
-            self.assertGreaterEqual(shape['icon'],14,shape)
-            self.assertLess(max(abs(shape['dx']),abs(shape['dy'])),1,shape)
-            # The stage and its meter are above the plant; steps still to fill are plain grey.
-            for width in (320,390,844,1366):
-                page.set_viewport_size(dict(width=width,height=844))
-                stage,meter,pot=(page.locator(s).bounding_box() for s in ('#gardenStage','#gardenProgress','#gardenArt'))
-                self.assertLessEqual(stage['y']+stage['height'],meter['y']+1,width)
-                self.assertLessEqual(meter['y']+meter['height'],pot['y']+1,width)
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('walker','Sam','walker@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                studio.studio_save(c,'vocab','walker',dict(expression='look forward to',meaning='기대하고 있다'),'w1')
+            client=studio.app.test_client()
+            with client.session_transaction() as sess:sess.update(student_id='walker',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            page=browser.new_page(viewport=dict(width=390,height=844),service_workers='block',reduced_motion='reduce')
+            errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
+            expect(page.locator('#todayLearning>summary')).to_have_text('오늘의 10분')
+            expect(page.locator('#gardenArt .garden-watercolor')).to_be_visible()
+            expect(page.locator('#dailyQuestion,#tenMinutes')).to_have_count(0)
+            expect(page.locator('#studentProgress')).not_to_contain_text('오늘의 질문')
+            expect(page.locator('#todayLearningList>button')).to_have_text(['일기','복습','Homework'])
+            expect(page.locator('.learning-daily button')).to_have_count(3)
+            # Reader keeps its own place in the tabs.
+            expect(page.locator('#studentReaderOpen')).to_be_visible()
+            measure="""()=>{const b=s=>{const r=document.querySelector('#studentProgress '+s).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};
+                return {next:b('.progress-next'),daily:b('.learning-daily'),garden:b('#learningGarden'),progress:b('.learning-study-grid'),tasks:b('#learningTasks'),
+                 rows:[...document.querySelectorAll('#todayLearningList>button')].map(e=>{const r=e.getBoundingClientRect(),t=e.firstChild.getBoundingClientRect();return [r.top,r.bottom,r.width,t.top,t.bottom,t.left+t.width/2-r.left-r.width/2]}),
+                 fits:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1}}"""
+            for width,height in ((320,640),(390,844),(700,900),(844,390),(1366,900)):
+                page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(100)
+                r=page.evaluate(measure);message=(width,r)
+                self.assertTrue(r['fits'],message)
+                # One left and right edge, one gap, and nothing empty between the cards.
+                for card in ('daily','progress'):
+                    self.assertAlmostEqual(r[card][0],r['next'][0],delta=1,msg=message)
+                    self.assertAlmostEqual(r[card][2],r['next'][2],delta=1,msg=message)
+                gap=r['daily'][1]-r['next'][3]
+                self.assertTrue(8<=gap<=14,message)
+                if width>=650:
+                    self.assertAlmostEqual(r['progress'][1]-r['daily'][3],gap,delta=1,msg=message)
+                    self.assertAlmostEqual(r['garden'][3],r['progress'][3],delta=2,msg=message)
+                    self.assertAlmostEqual(r['garden'][1]-44,r['next'][1],delta=2,msg=message)
+                else:self.assertGreaterEqual(r['garden'][1],r['daily'][3],message)
+                self.assertGreaterEqual(r['tasks'][1],r['progress'][3],message)
+                # Three equal buttons in one row, with icons and words at one height and centered.
+                rows=r['rows']
+                for part in range(5):self.assertLessEqual(max(x[part] for x in rows)-min(x[part] for x in rows),1,message)
+                self.assertTrue(all(abs(x[5])<=1 for x in rows),message)
+                if preview:page.screenshot(path=f'{preview}/ten-{width}.png',full_page=True)
+            # One arrow folds the list, not two side by side.
+            arrows=page.locator('#learningTaskDisclosure>summary').evaluate('''e=>[e,...e.querySelectorAll('*')].flatMap(x=>['::before','::after'].map(p=>getComputedStyle(x,p)))
+                .filter(c=>c.content!=='none'&&c.display!=='none'&&c.transform!=='none').length+e.querySelectorAll('.learning-task-chevron').length''')
+            self.assertLessEqual(arrows,1)
+            # Card titles have plain icons without color or highlight, and icons and words stay in line.
+            titles=page.locator('#studentProgress .card-title-icon')
+            expect(titles).to_have_text(['다음 수업','오늘의 10분','My Progress','To-do List','Review Path'])
+            looks=titles.evaluate_all('''es=>es.map(e=>{const r=document.createRange();r.selectNodeContents(e);
+                return [e.getBoundingClientRect().left,r.getBoundingClientRect().left,getComputedStyle(e).backgroundColor,getComputedStyle(e,'::after').backgroundColor]})''')
+            for part in (0,1):self.assertLessEqual(max(x[part] for x in looks)-min(x[part] for x in looks),1,looks)
+            self.assertEqual({(x[2],x[3]) for x in looks},{('rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)')})
+            # The watering message leads here.
             page.set_viewport_size(dict(width=390,height=844))
-            page.wait_for_function("!document.querySelector('#gardenProgress .garden-waiting')")
-            page.wait_for_timeout(400)
-            from PIL import Image
-            last=page.locator('#gardenProgress [data-garden-step="5"]')
-            pixels=Image.open(io.BytesIO(last.screenshot())).convert('RGB')
-            darkest=min(pixels.getdata(),key=sum)
-            self.assertLess(sum(darkest),660,darkest)
-            self.assertLess(max(darkest)-min(darkest),14,darkest)
-            # Every step here has one light green on a white card, with a white start button. Today's Learning keeps its three tones.
-            tones=lambda selector:page.locator(selector).evaluate_all('e=>e.map(x=>getComputedStyle(x).backgroundColor)')
-            self.assertEqual(tones('#tenMinutes .ten-steps li'),['rgb(227, 238, 223)']*3)
-            self.assertEqual(tones('#todayLearningList>.today-learning-row'),['rgb(248, 245, 237)','rgb(237, 243, 233)','rgb(240, 236, 246)'])
-            expect(box).to_have_css('background-color','rgb(255, 255, 255)')
-            expect(box.locator('.ten-start')).to_have_css('background-color','rgb(255, 255, 255)')
-            # Only the title text is highlighted, one color for each state. The cards stay white.
-            strokes=dict(green='rgb(211, 230, 203)',sky='rgb(205, 226, 250)',ivory='rgb(244, 233, 203)',lavender='rgb(229, 218, 244)')
-            def marked(text,color,card=box):
-                mark=card.locator('.title-mark')
-                expect(mark).to_have_text(text)
-                expect(mark).to_have_css('background-color',strokes[color])
-                expect(card).to_have_css('background-color','rgb(255, 255, 255)')
-                # The stroke keeps the title's own typeface and leaves its text on the card's left edge.
-                self.assertTrue(mark.evaluate('''e=>{const a=getComputedStyle(e),b=getComputedStyle(e.parentElement);
-                    return a.fontFamily===b.fontFamily&&a.fontWeight===b.fontWeight&&Math.abs(parseFloat(a.paddingLeft)+parseFloat(a.marginLeft))<.1}'''))
-                self.assertLess(mark.bounding_box()['width'],card.bounding_box()['width']*.75)
-                # Every card title in view has the same size, in every state of this card.
-                sizes=page.evaluate('''()=>Object.fromEntries(['.progress-next .title-mark','#tenMinutes h3 .title-mark','#myProgressTitle','#todayLearning>summary','.learning-task-heading>:first-child','#mistakeProgress h3','#learningSearchOpen']
-                    .map(s=>[s,document.querySelector('#studentProgress '+s)]).filter(([,e])=>e?.getClientRects().length).map(([s,e])=>[s,getComputedStyle(e).fontSize]))''')
-                self.assertGreaterEqual(len(sizes),5,sizes)
-                self.assertEqual(set(sizes.values()),{'18px'},sizes)
-            marked('오늘의 10분','green')
-            marked('다음 수업','lavender',page.locator('.journey-top-grid>.progress-next'))
-            # Outside the Greenhouse picture, every Korean text and number, footer included, shares one face in its one real weight, never a synthetic bold.
-            plain=page.evaluate('''()=>[...document.querySelectorAll('#studentProgress *,body>footer *')].filter(e=>!e.closest('#learningGarden,#gardenCollection')&&e.getClientRects().length&&
-                [...e.childNodes].some(n=>n.nodeType===3&&/[가-힣]/.test(n.data))).map(e=>[e.textContent.trim(),getComputedStyle(e)])
-                .filter(([,css])=>!css.fontFamily.startsWith('"Studio Georgia Latin", "Gowun Dodum"')||css.fontWeight!=='400').map(([text])=>text)''')
-            self.assertEqual(plain,[])
-            page.set_viewport_size(dict(width=320,height=844))
-            self.assertTrue(page.locator('#vocabTab span').evaluate("e=>getComputedStyle(e).fontFamily.startsWith('\"Studio Georgia Latin\"')"))
-            # Booking stands at the right edge, centered beside the title and its message.
-            for width in (320,390,700,1366):
-                page.set_viewport_size(dict(width=width,height=844))
-                r=page.evaluate('''()=>['.progress-next','.progress-next .title-mark','#progressNext>p','#progressNext>button'].map(s=>{
-                    const r=document.querySelector('.journey-top-grid '+s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom}})''')
-                card,title,text,book=r
-                self.assertLessEqual(card['right']-book['right'],14,(width,r))
-                self.assertGreaterEqual(book['x'],max(title['right'],text['right'])-1,(width,r))
-                self.assertLess(abs(book['y']+book['bottom']-card['y']-card['bottom'])/2,3,(width,r))
-                self.assertGreaterEqual(book['bottom']-book['y'],43.5,(width,r))
-            page.set_viewport_size(dict(width=390,height=844))
-            fits('card')
-            # On wide screens one large garden stands beside all three left cards. Today's Learning follows at full width.
-            def beside(state):
-                for width,height in ((1366,900),(844,390)):
-                    page.set_viewport_size(dict(width=width,height=height))
-                    r=page.evaluate('''()=>{const b=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};
-                        return {next:b('.journey-top-grid>.progress-next'),ten:b('#tenMinutes'),garden:b('#learningGarden'),progress:b('.learning-study-grid'),daily:b('.learning-daily')}}''')
-                    message=(state,width,r)
-                    # The line that says who can see it starts level with the first card, and the picture is under it.
-                    self.assertLess(abs(r['garden'][1]-44-r['next'][1]),2,message)
-                    self.assertLess(abs(r['garden'][3]-r['progress'][3]),2,message)
-                    for card in ('ten','progress'):
-                        self.assertLess(abs(r[card][0]-r['next'][0]),2,message)
-                        self.assertLess(abs(r[card][2]-r['next'][2]),2,message)
-                    self.assertGreaterEqual(r['progress'][1],r['ten'][3],message)
-                    self.assertGreaterEqual(r['daily'][1],r['garden'][3],message)
-                    self.assertLess(abs(r['daily'][0]-r['next'][0]),2,message)
-                    self.assertLess(abs(r['daily'][2]-r['garden'][2]),2,message)
-                    page.evaluate('scrollTo(0,150)');preview and page.screenshot(path=f'{preview}/{state}-{width}.png')
-                page.set_viewport_size(dict(width=390,height=844))
-                if preview:page.screenshot(path=preview+f'/{state}-390.png')
-            beside('card')
-            # The watering message leads here. Nothing opens over the page.
             page.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
             page.locator('.garden-water-popup').get_by_role('button',name='물주러 가기',exact=True).click()
             expect(page.locator('dialog[open]')).to_have_count(0)
-            expect(box.locator('h3')).to_have_text('영어로 뭐라고 했죠?')
-            expect(box).to_be_in_viewport()
-            expect(box).to_contain_text('기대하고 있다')
-            expect(box).not_to_contain_text('look forward to')
-            fits('recall')
-            press('정답 보기');expect(box.locator('.ten-shown')).to_have_text('look forward to')
-            fits('answer')
-            press('기억났어요');expect(box).to_contain_text('시간이 모자라다')
-            press('정답 보기');press('아직 어려워요');expect(box).to_contain_text('탑승 수속을 하다')
-            self.assertEqual(points('recall'),1)
-            press('정답 보기');press('기억났어요')
-            # Growth is told in the garden itself, never as a second plant in this card.
-            note=page.locator('#learningGarden #gardenGrowthNote')
-            expect(note).to_have_text('Greenhouse가 조금 자랐어요')
-            expect(page.locator('#gardenArt .garden-watercolor')).to_be_visible()
-            expect(box.locator('h3')).to_have_text('잘하셨어요')
-            expect(box.locator('.garden-watercolor')).to_have_count(0)
-            expect(box).not_to_contain_text('자랐어요')
-            expect(box).not_to_contain_text('남았어요')
-            self.assertEqual(points('recall'),1)
-            with studio.db() as c:
-                self.assertEqual({r['item_id']:r['stage'] for r in c.execute('SELECT * FROM vocab_review_schedule')},{'w0':1,'w1':0,'w2':1})
-            fits('between')
-            beside('between')
-            # A refresh of the overview keeps the member's place.
-            page.evaluate('refreshLearningOverview()')
-            expect(page.locator('#todayLearning')).to_be_visible()
-            expect(note).to_have_text('Greenhouse가 조금 자랐어요')
-            press('조금 더 하기');expect(note).to_be_empty()
-            field=box.get_by_label('다시 써 보면?')
-            field.fill('I was waiting during two hours');press('확인하기')
-            expect(box.locator('.ten-note')).to_have_text('길이를 말할 때는 for를 써요.')
-            fits('hint')
-            field.fill('i was waiting for two hours');press('확인하기')
-            expect(box.locator('.ten-note')).to_contain_text('스스로 고쳤어요')
-            press('다음');expect(box.locator('h3')).to_have_text('잘하셨어요');expect(note).to_have_text('Greenhouse가 조금 자랐어요')
-            self.assertEqual(points('correct'),1)
-            press('조금 더 하기')
-            expect(box.locator('h3')).to_have_text('소리 내어 말해 볼까요?')
-            expect(box.locator('.ten-expression')).to_have_text('look forward to')
-            expect(box.locator('.diary-record-icon')).to_be_visible()
-            fits('speak')
-            # The card closes in place. Nothing else has to be pressed, and it stays closed for the day.
-            press('다 했어요');expect(box.locator('h3')).to_have_text('Finished!')
-            finished=['표현 3개 떠올리기','문장 고쳐 쓰기','배운 표현으로 말하기']
-            expect(box).to_contain_text('오늘의 10분을 다 했어요')
-            expect(box.locator('li>span:first-child')).to_have_text(finished)
-            expect(box.get_by_role('img',name='완료')).to_have_count(3)
-            expect(box.get_by_role('button',name='10분 공부하기')).to_have_count(0)
-            # One expression is still due, so a quiet link remains.
-            expect(box.get_by_role('button',name='조금 더 하기',exact=True)).to_be_visible()
-            expect(box.locator('h3')).to_be_focused()
-            marked('Finished!','sky')
-            self.assertEqual(tones('#tenMinutes .ten-steps li'),['rgb(220, 234, 250)']*3)
-            fits('finished');beside('finished')
-            page.reload(wait_until='domcontentloaded')
-            expect(box.locator('h3')).to_have_text('Finished!')
-            expect(box.locator('li>span:first-child')).to_have_text(finished)
-            press('조금 더 하기');expect(box.locator('h3')).to_have_text('영어로 뭐라고 했죠?')
-            press('나중에 하기');expect(box.locator('h3')).to_have_text('Finished!')
-            # Tomorrow starts afresh.
-            with studio.db() as c:c.execute("UPDATE ten_minute_days SET day='2026-01-01'")
-            page.reload(wait_until='domcontentloaded')
-            expect(box.locator('h3')).to_have_text('오늘의 10분')
-            expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기','배운 표현으로 말하기'])
-            # Stopping after one step is enough, and nothing says what was left.
-            press('10분 공부하기');press('정답 보기');press('기억났어요');press('오늘은 여기까지 할게요')
-            expect(box.locator('h3')).to_have_text('오늘은 여기까지, 충분해요')
-            expect(box.locator('li>span:first-child')).to_have_text(['표현 1개 떠올리기'])
-            expect(box).not_to_contain_text('Finished!')
-            fits('enough');beside('enough')
-            # With nothing left to review the card stays. Reviews done today, wherever they were done, finish the day.
-            with studio.db() as c:
-                c.execute("UPDATE ten_minute_days SET day='2026-01-03' WHERE day<>'2026-01-01'")
-                before=[tuple(r) for r in c.execute('SELECT item_id,next_review FROM vocab_review_schedule')]
-                c.execute("UPDATE vocab_review_schedule SET next_review='2999-01-01'")
-                c.execute("INSERT INTO vocab_review_schedule(item_id,stage,next_review,last_review) VALUES('w3',1,'2999-01-01',?) ON CONFLICT(item_id) DO NOTHING",(day,))
-                added='w3' not in [r[0] for r in before]
-            page.reload(wait_until='domcontentloaded')
-            expect(box.locator('h3')).to_have_text('Finished!')
-            expect(box).to_contain_text('오늘 복습할 건 다 했어요')
-            expect(box.locator('li')).to_have_count(0)
-            expect(box.get_by_role('button')).to_have_count(0)
-            expect(box.locator('h3')).to_have_css('color','rgb(31, 41, 55)')
-            expect(box.locator('h3')).to_have_css('font-weight','400')
-            expect(box.locator('h3')).to_have_css('font-family',re.compile('^Georgia, "Studio Georgia Latin", "Gowun Dodum"'))
-            marked('Finished!','sky')
-            fits('nothing-due');beside('nothing-due')
-            # A short left column sets the height: no blank space is left under the My Progress figures.
-            for width,height in ((700,900),(982,1800),(1366,900)):
-                page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(100)
-                spare=page.evaluate("""()=>document.querySelector('.learning-study-grid').getBoundingClientRect().bottom-document.querySelector('#myProgressMore').getBoundingClientRect().bottom""")
-                self.assertLessEqual(spare,20,width)
-                # The menu and the drop are drawn at full finger size.
-                for part in ('.garden-settings','.garden-water-icon'):
-                    spot=page.locator('#learningGarden '+part).first.bounding_box()
-                    self.assertGreaterEqual(min(spot['width'],spot['height']),43.5,part)
-                if preview:page.screenshot(path=f'{preview}/short-{width}.png')
-            # The same empty schedule without a review today is a day to rest, not a finished one.
-            with studio.db() as c:
-                reviewed=[tuple(r) for r in c.execute('SELECT last_review,item_id FROM vocab_review_schedule')]
-                c.execute("UPDATE vocab_review_schedule SET last_review='2026-01-01'")
-                mistake=json.loads(c.execute("SELECT payload FROM studio_items WHERE id='m1'").fetchone()[0])
-                c.execute("UPDATE studio_items SET payload=? WHERE id='m1'",(json.dumps({**mistake,'last_review':'2026-01-01'}),))
-            page.reload(wait_until='domcontentloaded')
-            expect(box.locator('h3')).to_have_text('오늘은 쉬어 가는 날')
-            expect(box).not_to_contain_text('Finished!')
-            expect(box.get_by_role('button')).to_have_count(0)
-            expect(box.locator('h3')).to_have_css('color','rgb(31, 41, 55)')
-            expect(box.locator('h3')).to_have_css('font-weight','400')
-            expect(box.locator('h3')).to_have_css('font-family',re.compile('^"Studio Georgia Latin", "Gowun Dodum"'))
-            marked('오늘은 쉬어 가는 날','ivory')
-            fits('rest');beside('rest')
-            with studio.db() as c:c.executemany('UPDATE vocab_review_schedule SET last_review=? WHERE item_id=?',reviewed)
-            with studio.db() as c:
-                c.executemany('UPDATE vocab_review_schedule SET next_review=? WHERE item_id=?',[(when,item) for item,when in before])
-                if added:c.execute("DELETE FROM vocab_review_schedule WHERE item_id='w3'")
-            # A failed save says so and keeps what was done on the screen.
-            with studio.db() as c:
-                c.execute("UPDATE ten_minute_days SET day='2026-01-02' WHERE day<>'2026-01-01'")
-                c.execute("UPDATE vocab_review_schedule SET next_review='2026-01-01' WHERE item_id='w0'")
-            page.reload(wait_until='domcontentloaded')
-            press('10분 공부하기');press('정답 보기');press('기억났어요')
-            page.route('**/api/learning/ten-minutes',lambda r:r.abort())
-            press('오늘은 여기까지 할게요')
-            expect(box.get_by_role('status')).to_contain_text('완료 기록을 저장하지 못했어요.')
-            expect(box.locator('li')).to_have_count(1)
-            self.assertEqual(errors,[])
-            # A brand-new member has nothing to review, so the same card offers two first steps.
-            with studio.db() as c:
-                c.execute('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',('resting',day,'listen','f'*64,time.time()))
-            quiet=member('resting');start=quiet.locator('#tenMinutes')
-            expect(start.locator('h3')).to_have_text('처음이라면 하나씩')
-            expect(start.locator('li')).to_have_text(['영어로 한 문장 써 보기써 보기','오늘의 표현 들어 보기했어요 ✓'])
-            for width in (320,390,1366):
-                quiet.set_viewport_size(dict(width=width,height=844))
-                self.assertTrue(quiet.evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"))
-                self.assertGreaterEqual(start.get_by_role('button').bounding_box()['height'],43.5)
-            start.get_by_role('button',name='써 보기',exact=True).click()
-            expect(quiet.locator('#studentJournalPage')).to_be_visible()
-            # Once both are done there is still nothing to review, so the card says to rest.
-            quiet.evaluate("api('student/diary',{action:'save',day:'%s',original:'Hello.'})"%day)
-            quiet.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
-            expect(quiet.locator('#todayLearning')).to_be_visible()
-            expect(start.locator('h3')).to_have_text('오늘은 쉬어 가는 날')
-            # The garden stands beside the lesson, this card and My Progress.
-            quiet.set_viewport_size(dict(width=1366,height=900))
-            if preview:quiet.screenshot(path=preview+'/without-1366.png',full_page=True)
-            box=lambda s:quiet.locator(s).bounding_box()
-            progress,plant=box('.learning-study-grid'),box('#learningGarden')
-            self.assertAlmostEqual(progress['y']+progress['height'],plant['y']+plant['height'],delta=2)
-            more=box('#myProgressMore')
-            self.assertLessEqual(progress['y']+progress['height']-more['y']-more['height'],20)
+            expect(page.locator('#todayLearning>summary')).to_be_in_viewport()
             self.assertEqual(errors,[])
 
     def test_nickname_form_and_teacher_names(self):
@@ -9040,10 +8873,10 @@ class BrowserDiary(unittest.TestCase):
             page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
             page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
             page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
-            expect(page.locator('#todayLearning')).to_be_visible();expect(page.locator('#tenMinutes')).to_be_visible()
+            expect(page.locator('#todayLearning')).to_be_visible()
             expect(page.locator('#gardenArt .garden-watercolor')).to_be_visible()
             more,fold,panel=page.locator('#myProgressMore'),page.locator('#myProgressMore>summary'),page.locator('#myProgressPanel')
-            around=('#learningGarden','#gardenArt','.learning-study-grid','.learning-daily','#learningTasks')
+            around=('.learning-daily','#learningGarden','#gardenArt','.learning-study-grid','#learningTasks')
             boxes=lambda:[page.evaluate('s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.y+scrollY,r.width,r.height]}',s) for s in around]
             for width,height in ((1366,1000),(844,390),(700,900)):
                 page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(100)
@@ -9078,31 +8911,6 @@ class BrowserDiary(unittest.TestCase):
             page.locator('#myProgressTitle').click();page.locator('#learningTaskText').focus()
             expect(more).to_have_attribute('open','')
             self.assertEqual(errors,[])
-
-    def test_ten_minute_practice_opens_real_homework_and_continues(self):
-        import time
-        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
-            with studio.db() as c:
-                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
-                          ('writer','Sam','writer@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
-                studio.studio_save(c,'note','writer',dict(title='Travel',date='2026-12-22',lesson_date='2026-12-22',historical=True,
-                    text='Travel notes',hw_today='Write two sentences about your trip.'),'n1')
-            client=studio.app.test_client()
-            with client.session_transaction() as sess:sess.update(student_id='writer',student_version=0,review_scope=False)
-            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
-            page=browser.new_page(viewport=dict(width=390,height=844),service_workers='block')
-            page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
-            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
-            page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
-            box=page.locator('#tenMinutes')
-            expect(box.locator('li>span:first-child')).to_have_text(['숙제'])
-            box.get_by_role('button',name='10분 공부하기',exact=True).click()
-            expect(box.locator('.ten-homework')).to_have_text('Write two sentences about your trip.')
-            page.evaluate("api('learning/homework',{note_id:'n1',action:'complete',text:'I went to Jeju. It was fun.'})")
-            # Coming back after the existing homework form was submitted finishes the step.
-            page.evaluate('refreshLearningOverview()')
-            expect(box.locator('h3')).to_have_text('Finished!')
-            expect(box.locator('li>span:first-child')).to_have_text(['숙제'])
 
     def test_typos_get_a_red_line_in_topics_and_notes_without_changing_text(self):
         import os
@@ -9179,7 +8987,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         import time
         preview_path=os.environ.get('FRIEND_DISCOVERY_PREVIEW')
-        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+        with self.studio_server(gardens=True) as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
             def member(key):
                 with studio.db() as c:
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',
@@ -9206,9 +9014,9 @@ class BrowserDiary(unittest.TestCase):
             for width,height in ((320,740),(390,844),(844,390),(1366,900)):
                 b.set_viewport_size(dict(width=width,height=height));shown.scroll_into_view_if_needed()
                 self.assertTrue(b.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
-                seen,water,menu=(b.locator('#learningGarden .garden-heading '+s).bounding_box() for s in ('select','.garden-water-icon','.garden-settings'))
+                seen,water,menu=(b.locator('#learningGarden '+s).bounding_box() for s in ('.garden-heading select','.garden-water-icon','.garden-settings'))
                 self.assertGreaterEqual(seen['height'],43.5)
-                self.assertLessEqual(seen['y']+seen['height'],water['y']+1);self.assertLess(water['x'],menu['x'])
+                self.assertLessEqual(seen['y']+seen['height'],water['y']+1);self.assertLess(abs(seen['y']+seen['height']/2-menu['y']-menu['height']/2),1.5)
                 self.assertTrue(shown.evaluate('e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}'))
                 if preview_path:b.screenshot(path=os.path.join(preview_path,f'audience-{width}.png'))
             shown.select_option('private')
@@ -9256,7 +9064,7 @@ class BrowserDiary(unittest.TestCase):
             follows(a)
             expect(a.locator('#favbreadBoard [role=tab]')).to_have_text(['Greenhouse','Followers','Following','Messages'])
             expect(a.locator('#favbreadBoard')).to_contain_text('아직 팔로워가 없어요.')
-            self.assertIn('page=favbread',a.url)
+            self.assertIn('page=following',a.url)
             expect(a.locator('.neighbor-count')).to_have_count(0)
             tab(a,'Followers')
             a.keyboard.press('ArrowRight')
@@ -9332,8 +9140,8 @@ class BrowserDiary(unittest.TestCase):
             b.evaluate("view('myLessons',false,{learningTab:'journey'})")
             b.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위').select_option('public')
             expect(b.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
-            b.locator('#learningGarden').get_by_role('button',name='Greenhouse 메뉴').click()
-            share=b.get_by_role('button',name='링크 복사',exact=True);garden_menu=b.locator('#learningGarden').get_by_role('button',name='Greenhouse 메뉴')
+            share=b.get_by_role('button',name='링크 복사',exact=True);garden_menu=b.locator('#learningGarden').get_by_role('button',name='메시지 · 공유')
+            garden_menu.click()
             expect(share).to_be_visible()
             b.evaluate('''Object.defineProperty(navigator, 'clipboard', {value:{
                 writeText:async value=>{window.copied=value}
@@ -9351,7 +9159,7 @@ class BrowserDiary(unittest.TestCase):
             # A private Greenhouse has no address to share.
             own=b.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위')
             own.select_option('private');expect(own).to_be_enabled()
-            garden_menu.click();expect(b.get_by_role('button',name='Greenhouse 설정')).to_be_visible();expect(share).to_be_hidden()
+            garden_menu.click();expect(b.locator('.garden-strip-send').get_by_role('button',name='메시지',exact=True)).to_be_visible();expect(share).to_be_hidden()
             b.keyboard.press('Escape');own.select_option('public');expect(own).to_be_enabled()
             # A second tab already watered this garden. Reconcile the stale button quietly.
             b.locator('#gardenSettings').get_by_role('button',name='닫기').click()
@@ -9363,11 +9171,17 @@ class BrowserDiary(unittest.TestCase):
             dashboard=a.locator('#learningGarden')
             first_message=water_and_dismiss(dashboard.get_by_role('button',name='물주기',exact=True),'#gardenArt .garden-watercolor')
             expect(dashboard.get_by_role('button',name='물주기 완료',exact=True)).to_be_disabled()
-            # Old links to the retired community board reach the member's own page.
+            # Links to the community board open the shared journals; the member's own page is one step away.
             a.evaluate("view('sevenBeatitudes')")
+            expect(a.locator('#sevenBeatitudes')).to_be_visible(timeout=7000)
+            a.evaluate("view('favbreadPage')")
             expect(a.locator('#favbreadPage')).to_be_visible(timeout=7000)
-            expect(a.locator('#sevenBeatitudes')).to_be_hidden()
-            field.fill('')  # A finished search does not stay above the list.
+            # The page repeats the last search as it opens. Clearing the name then brings the whole list back.
+            expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(1)
+            a.wait_for_load_state('networkidle')
+            expect(field).to_be_editable()
+            field.fill('')
+            expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(0)
             follows(a);tab(a,'Following')
             # Reading the unread message clears it from the list and the menu.
             expect(a.locator('#favbreadNav .neighbor-count')).to_have_text('1')
@@ -9424,14 +9238,14 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#favbreadName')).to_be_empty()
             expect(a.locator('#favbreadNav')).to_be_hidden()
 
-    def test_stories_and_the_question_of_the_day(self):
+    def test_stories_and_member_pages(self):
         import io
         import os
         import time
         from PIL import Image
         from studio_items import studio_save
         preview=os.environ.get('STORIES_PREVIEW')
-        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+        with self.studio_server(gardens=True) as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
             with studio.db() as c:
                 for key,name in (('me','Mina'),('rose','Rose')):
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',
@@ -9443,7 +9257,6 @@ class BrowserDiary(unittest.TestCase):
                 studio_save(c,'vocab','me',dict(expression='bloom',meaning='꽃이 피다'))
                 studio_save(c,'vocab','rose',dict(expression='gentle',meaning='다정한'))
                 c.execute("INSERT INTO shared_notes VALUES('rose','vocab','members')")
-                c.execute('INSERT INTO daily_question_goal VALUES(1,2)')
             errors=[]
             def visit(key,path='/?page=my-lessons',width=390,height=844):
                 page=browser.new_page(service_workers='block',viewport=dict(width=width,height=height),reduced_motion='reduce')
@@ -9467,37 +9280,8 @@ class BrowserDiary(unittest.TestCase):
                     for b in box.locator('button:visible,summary:visible,select:visible').all():
                         self.assertGreaterEqual(b.bounding_box()['height'],43.5,(selector,width,b.inner_text()))
                     if preview:page.screenshot(path=f"{preview}/{selector.strip('#.').split('.')[-1]}-{width}.png")
-            # One tap answers, waters the plant and opens what others said.
-            me=visit('me')
-            card=me.locator('#dailyQuestion')
-            expect(card.locator('.daily-pick')).to_have_count(4,timeout=15000)
-            expect(card).to_contain_text('이번 주 함께 모은 답 0 / 2')
-            expect(card.locator('.daily-answer')).to_have_count(0)
-            fits(me,'#dailyQuestion');me.set_viewport_size(dict(width=390,height=844))
-            card.locator('.daily-pick').first.click()
-            expect(card).to_contain_text('내 Greenhouse에 물을 줬어요.')
-            expect(card.locator('.daily-pick').first).to_contain_text('1명')
-            expect(me.locator('#learningGarden .garden-received')).to_have_text('1')
-            expect(me.locator('.garden-butterflies')).to_have_count(0)
-            # One line, name hidden: members read it without a name. The goal is met, so butterflies come.
-            rose=visit('rose')
-            other=rose.locator('#dailyQuestion')
-            other.locator('summary',has_text='한 줄로 답하기').click(timeout=15000)
-            line=other.get_by_role('textbox',name='한 줄로 답하기')
-            expect(line).not_to_have_value('')
-            line.fill('Slow and happy.')
-            other.get_by_label('누가 볼까요').select_option('hidden')
-            other.get_by_role('button',name='답하기',exact=True).click()
-            expect(other).to_contain_text('나비가 찾아왔어요')
-            expect(rose.locator('.garden-butterflies svg')).to_have_count(3)
-            shot(rose,'butterflies')
-            me.reload(wait_until='domcontentloaded')
-            card.locator('summary',has_text='모두의 답 보기').click(timeout=15000)
-            expect(card.locator('.daily-answer')).to_contain_text('이름 숨김')
-            expect(card.locator('.daily-answer')).not_to_contain_text('Rose')
-            card.locator('.daily-heart').click()
-            expect(card.locator('.daily-heart')).to_have_attribute('aria-pressed','true')
-            fits(me,'#dailyQuestion');me.set_viewport_size(dict(width=390,height=844))
+            me,rose=visit('me'),visit('rose')
+            for page in (me,rose):expect(page.locator('#todayLearning')).to_be_visible(timeout=15000)
             # Stories: Greenhouses opens with the row. The studio has no circle of its own.
             me.evaluate("view('neighborsPage')")
             bar=me.locator('.story-bar')
@@ -9571,19 +9355,6 @@ class BrowserDiary(unittest.TestCase):
             expect(sheet.get_by_role('button',name='Mina 댓글 좋아요 1')).to_have_attribute('aria-pressed','true')
             shot(me,'profile')
             sheet.get_by_role('button',name='닫기').click()
-            # The teacher answers, sends a heart and edits the week in one place.
-            teacher=visit('teacher','/?page=neighbors',1366,900)
-            box=teacher.locator('.daily-teacher')
-            box.locator('summary').click(timeout=15000)
-            expect(box.locator('.daily-answer')).to_contain_text('Rose')
-            box.locator('.daily-heart').click()
-            expect(box.locator('.daily-heart')).to_have_attribute('aria-pressed','true')
-            expect(box.locator('fieldset')).to_have_count(7)
-            self.assertGreaterEqual(box.locator('fieldset:disabled').count(),1)
-            shot(teacher,'teacher')
-            for width in (390,1366):
-                teacher.set_viewport_size(dict(width=width,height=900))
-                self.assertTrue(teacher.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
             self.assertEqual(errors,[])
 
     def test_shared_notebooks_board_and_audience(self):
@@ -9675,19 +9446,144 @@ class BrowserDiary(unittest.TestCase):
                     page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(200)
                     # The wood starts at row 640 of 800 in the phone painting and row 622 of 750 in the wide-screen one.
                     seen=page.evaluate("""()=>{const card=document.querySelector('#learningGarden'),r=card.getBoundingClientRect(),[w,h,top]=innerWidth<1040?[1040,800,640]:[1200,750,622];
-                     const foot=svg=>{const m=svg.getScreenCTM();return r.bottom-286*m.d-m.f};
+                     const foot=svg=>{const m=svg.getScreenCTM();return r.top+card.clientTop+card.clientHeight-286*m.d-m.f};
                      return {bench:(h-top)*Math.max(card.clientWidth/w,card.clientHeight/h),
                       feet:[...card.querySelectorAll('#gardenArt svg.garden-watercolor,.greenhouse-plant:is([data-place="0"],[data-place="1"],[data-place="2"],[data-place="3"],[data-place="4"]) svg.garden-watercolor')].map(foot)}}""")
                     self.assertTrue(seen['feet'],(key,width))
                     for foot in seen['feet']:self.assertTrue(8<foot<seen['bench']-6,(key,width,seen))
                 page.close()
 
+    def test_own_greenhouse_has_an_action_row_like_a_photo(self):
+        import os
+        import time
+        preview=os.environ.get('GARDEN_FEED_PREVIEW')
+        with self.studio_server() as (studio,origin),sync_playwright() as p,p.chromium.launch() as browser:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',('me','me','me@example.invalid','','x',time.time(),1,studio.POLICY_VERSION,'Mina','Kim'))
+                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',[('me','2026-12-01','read',format(i,'064x'),time.time()) for i in range(255)])
+                c.executemany("INSERT INTO garden_water VALUES('me',?,'other')",[('2025-%02d-%02d'%(m,d),) for m in range(1,6) for d in range(1,26)])
+            page=browser.new_page(service_workers='block',viewport=dict(width=390,height=844));client=studio.app.test_client();errors=[]
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.add_init_script("navigator.share=async d=>{window.shared=d}")
+            with client.session_transaction() as state:state.update(student_id='me',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME']);page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            page.goto(origin,wait_until='domcontentloaded')
+            page.wait_for_function("()=>!!window.studentJournal&&qaIdentity()==='student:me'")
+            page.evaluate("view('myLessons',false,{learningTab:'journey'})")
+            card=page.locator('#learningGarden');expect(page.locator('#learningGarden:not(.greenhouse-loading) #gardenArt svg.garden-watercolor')).to_be_visible(timeout=20000)
+            drop=card.locator('.garden-water-icon');talk=card.get_by_role('button',name='댓글',exact=True);plane=card.get_by_role('button',name='메시지 · 공유')
+            paint=lambda:drop.locator('span').evaluate("e=>getComputedStyle(e,'::before').maskImage+getComputedStyle(e,'::before').webkitMaskImage")
+            def fits(state):
+                for width,height in ((320,740),(390,844),(844,390),(1366,900)):
+                    page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(200);card.evaluate("e=>e.scrollIntoView({block:'end'})")
+                    if preview:
+                        at=card.bounding_box();page.screenshot(path=f'{preview}/row-{state}-{width}.png',full_page=False,clip=dict(x=max(0,at['x']-8),y=max(0,at['y']-52),width=at['width']+16,height=at['height']+60))
+                    edge=card.bounding_box();row=[x.bounding_box() for x in (drop,card.locator('.garden-received'),talk,plane,card.locator('#gardenToggle'))]
+                    # The row stands on white, below the picture; the menu shares the line of the audience, at its right end.
+                    self.assertGreaterEqual(row[0]['y'],edge['y']+card.evaluate('e=>e.clientHeight')-.5)
+                    dots,seen=(card.locator('.garden-heading '+x).bounding_box() for x in ('.garden-settings','select'))
+                    self.assertLess(abs(dots['y']+dots['height']/2-seen['y']-seen['height']/2),1.5);self.assertLessEqual(dots['y']+dots['height'],edge['y']+.5)
+                    self.assertLess(abs(dots['x']+dots['width']-edge['x']-edge['width']),2.5);self.assertLessEqual(seen['x']+seen['width'],dots['x']+.5)
+                    # Lower left, in one line, in this order, with nothing on top of anything else.
+                    self.assertLess(row[0]['x']-edge['x'],16,(state,width));self.assertLess(edge['y']+edge['height']-row[0]['y']-row[0]['height'],16)
+                    for a,b in zip(row,row[1:]):self.assertLessEqual(a['x']+a['width'],b['x']+.5,(state,width,row))
+                    self.assertLessEqual(row[-1]['x']+row[-1]['width'],edge['x']+edge['width'])
+                    for x in (talk,plane,card.locator('#gardenToggle'),card.locator('.garden-settings')):
+                        self.assertTrue(x.evaluate("e=>{e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"),(state,width))
+                    for x in (drop,talk,plane):self.assertGreaterEqual(min(x.bounding_box()['width'],x.bounding_box()['height']),43.5)
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                page.set_viewport_size(dict(width=390,height=844))
+            self.assertIn("fill='none'",paint().replace('%27',"'"));fits('before')
+            drop.click();expect(page.locator('.garden-water-popup')).to_be_visible()
+            page.locator('.garden-water-popup').get_by_role('button',name='닫기',exact=True).click()
+            expect(drop).to_have_attribute('aria-label','물주기 완료');expect(drop).to_be_disabled()
+            expect(card.locator('.garden-received')).to_have_text('126')
+            self.assertNotIn("fill='none'",paint().replace('%27',"'"));fits('watered')
+            page.evaluate("()=>{const c=document.querySelector('#learningGarden');c.dataset.sky='night'}");fits('night');self.assertEqual(card.evaluate('e=>getComputedStyle(e).borderBottomColor'),'rgb(255, 255, 255)')
+            # Comments open under the picture, never in a popup, and stay open once one is written.
+            talk.click();panel=page.locator('.garden-comments');expect(panel).to_be_visible();expect(panel).to_contain_text('아직 댓글이 없어요.')
+            expect(page.locator('dialog[open]')).to_have_count(0)
+            self.assertGreaterEqual(panel.bounding_box()['y'],card.bounding_box()['y']+card.bounding_box()['height'])
+            expect(panel.get_by_label('댓글 남기기')).to_be_in_viewport()
+            # The bubble and the box to write in are round, not square.
+            expect(talk.locator('[data-action-icon=comment]')).to_be_visible()
+            for part in (panel.get_by_label('댓글 남기기'),panel.get_by_role('button',name='등록')):
+                self.assertTrue(part.evaluate('e=>parseFloat(getComputedStyle(e).borderTopLeftRadius)*2>=e.offsetHeight-1'),part.evaluate('e=>e.localName+getComputedStyle(e).borderTopLeftRadius+" "+e.offsetHeight'))
+            panel.get_by_label('댓글 남기기').fill('Growing well!');panel.get_by_role('button',name='등록').click()
+            expect(panel.locator('.garden-comment')).to_contain_text('Growing well!')
+            opened=card.get_by_role('button',name='댓글 1개',exact=True);expect(opened).to_have_attribute('aria-expanded','true');page.wait_for_timeout(500);expect(panel).to_be_visible()
+            if preview:
+                page.screenshot(path=preview+'/row-comments.png');panel.scroll_into_view_if_needed();page.screenshot(path=preview+'/row-round.png')
+                page.set_viewport_size(dict(width=1366,height=900));page.wait_for_timeout(300);page.screenshot(path=preview+'/row-comments-wide.png');page.set_viewport_size(dict(width=390,height=844))
+            opened.click();expect(panel).to_be_hidden()
+            self.assertEqual(plane.locator('span').evaluate('e=>{const m=new DOMMatrix(getComputedStyle(e).transform);return Math.round(Math.atan2(m.b,m.a)*180/Math.PI)}'),-45)
+            menu=card.locator('.garden-strip-send .garden-menu-items')
+            plane.click();expect(menu.get_by_role('button')).to_have_text(['메시지','공유하기','링크 복사'])
+            box=menu.bounding_box();self.assertGreaterEqual(box['x'],0);self.assertLessEqual(box['x']+box['width'],390)
+            if preview:page.screenshot(path=preview+'/row-menu.png')
+            menu.get_by_role('button',name='공유하기').click();page.wait_for_function('()=>window.shared')
+            self.assertRegex(page.evaluate('window.shared.url'),r'/\?page=home#garden=[a-f0-9]{16}$')
+            plane.click();menu.get_by_role('button',name='메시지',exact=True).click()
+            expect(page.locator('#favbreadPage')).to_be_visible();expect(page.get_by_role('tab',name='Messages')).to_have_attribute('aria-selected','true')
+            self.assertEqual(errors,[])
+
+    def test_member_connects_the_app_from_the_profile(self):
+        import os
+        import time
+        preview=os.environ.get('GARDEN_FEED_PREVIEW')
+        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            self.enterContext(patch.object(studio.settings,'FAVBREAD_APP_LINK',True))
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,nickname,nickname_key) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                          ('linker','Kim Mina','linker@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION,'minabread','minabread'))
+            client=studio.app.test_client()
+            with client.session_transaction() as sess:sess.update(student_id='linker',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            page=browser.new_page(service_workers='block',viewport=dict(width=390,height=844));errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+            page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+            page.goto(origin+'/?page=profile&tab=personal',wait_until='domcontentloaded')
+            card=page.locator('#appSettings');expect(card).to_be_visible(timeout=15000);expect(page.locator('#appConsent')).to_be_hidden()
+            # The app opened the site: one press agrees, and the way back carries a code only that app can use.
+            import hashlib
+            secret='v'*43;challenge=hashlib.sha256(secret.encode()).hexdigest()
+            page.goto(origin+'/?page=profile&app='+challenge,wait_until='domcontentloaded')
+            ask=page.locator('#appConsent');expect(ask).to_be_visible(timeout=15000);expect(page.locator('#passHistoryCard')).to_be_hidden();expect(page.locator('#profileMainMenu')).to_be_hidden();self.assertNotIn(challenge,page.url)
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                page.set_viewport_size(dict(width=width,height=height));self.assertTrue(ask.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
+                if preview:page.screenshot(path=f'{preview}/ask-{width}.png')
+            ask.get_by_role('button',name='연동하기').click()
+            back=ask.get_by_role('link',name='앱으로 돌아가기');expect(back).to_have_attribute('href',re.compile('^favbread://link'))
+            if preview:page.set_viewport_size(dict(width=390,height=844));page.screenshot(path=preview+'/asked.png')
+            code=back.get_attribute('href').split('code=')[1]
+            made=studio.app.test_client().post('/api/app/v1/connect',json=dict(code=code,verifier=secret,device='Galaxy S26'),headers={'X-Booking-Request':'1'})
+            self.assertEqual(made.status_code,200)
+            ask.get_by_role('button',name='닫기').click();expect(ask).to_be_hidden();expect(page.locator('#profileMainMenu')).to_be_visible()
+            page.goto(origin+'/?page=profile&tab=personal',wait_until='domcontentloaded');expect(card).to_contain_text('Galaxy S26',timeout=15000);expect(ask).to_be_hidden()
+            card.get_by_role('button',name='Galaxy S26 연결 끊기').click();expect(card.locator('#appDevices button')).to_have_count(0)
+            card.get_by_role('button',name='연결 코드 만들기').click()
+            code=card.locator('#appCode strong');expect(code).to_have_text(re.compile(r'^[2-9A-Z]{4}-[2-9A-Z]{4}$'))
+            made=studio.app.test_client().post('/api/app/v1/connect',json=dict(code=code.inner_text(),device='Galaxy S26'),headers={'X-Booking-Request':'1'})
+            self.assertEqual(made.json['member']['name'],'minabread')
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(card.locator('#appDevices')).to_contain_text('Galaxy S26')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                page.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(card.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
+                for item in card.locator('button:visible').all():self.assertGreaterEqual(item.bounding_box()['height'],43.5)
+                if preview:card.scroll_into_view_if_needed();card.screenshot(path=f'{preview}/app-{width}.png')
+            card.get_by_role('button',name='Galaxy S26 연결 끊기').click()
+            expect(card).to_contain_text('Galaxy S26 연결을 끊었어요.');expect(card.locator('#appDevices button')).to_have_count(0)
+            self.assertEqual(studio.app.test_client().get('/api/app/v1/me',headers={'Authorization':'Bearer '+made.json['key']}).status_code,401)
+            self.assertEqual(errors,[])
+
     def test_garden_feed_is_open_and_each_member_chooses_who_sees_it(self):
         import os
         import time
         preview=os.environ.get('GARDEN_FEED_PREVIEW')
         day='2026-12-20'
-        with self.studio_server() as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+        with self.studio_server(gardens=True) as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
             names=['Rose','Haneul','Minty','Tina','Dalbit','Slowan','Peach','Chloe','Lemon','Bomnal','Sunny','Bluebell','Nora','Olive','Plum','Quinn']
             with studio.db() as c:
                 people=[('me','Mina'),*((f'grower{i}',name) for i,name in enumerate(names))]
@@ -9815,8 +9711,8 @@ class BrowserDiary(unittest.TestCase):
             expect(posts).to_have_count(1)
             expect(posts).to_contain_text('I watered my plants and read a poem.')
             expect(me.get_by_role('button',name='전체 보기',exact=True)).to_be_hidden()
-            me.get_by_role('button',name='← Favbread',exact=True).click()
-            expect(me.locator('#favbreadPage')).to_be_visible()
+            me.get_by_role('button',name='전체 일기',exact=True).click()
+            expect(me.get_by_label('일기 날짜 검색')).to_be_visible()
             me.evaluate("view('neighborsPage')")
             expect(box).to_be_visible()
             # A follow request, message and comment arrive in the bell panel and lead to their place.
@@ -9904,7 +9800,7 @@ class BrowserDiary(unittest.TestCase):
             me.evaluate("view('myLessons',false,{learningTab:'journey'})")
             card=me.locator('#learningGarden')
             expect(card.get_by_role('button',name='받은 물 2, 누가 줬는지 보기',exact=True)).to_have_text('2')
-            expect(card.get_by_role('button',name='댓글 1',exact=True)).to_be_visible()
+            expect(card.get_by_role('button',name='댓글 1개',exact=True)).to_be_visible()
             card.get_by_role('button',name='받은 물 2, 누가 줬는지 보기',exact=True).click()
             # Slowan was blocked above, so only the other name shows.
             expect(me.locator('.friend-sheet .person')).to_contain_text('Peach')
@@ -9928,7 +9824,7 @@ class BrowserDiary(unittest.TestCase):
             expect(decorate).to_be_hidden()
             for width,height in [(390,844),(320,740),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height));dots.scroll_into_view_if_needed();dots.click();expect(decorate).to_be_visible()
-                box=me.locator('.garden-menu-items').bounding_box()
+                box=me.locator('.garden-heading .garden-menu-items').bounding_box()
                 self.assertGreaterEqual(box['x'],0);self.assertLessEqual(box['x']+box['width'],width);self.assertGreaterEqual(decorate.bounding_box()['height'],43.5)
                 if preview:me.screenshot(path=f'{preview}/menu-{width}.png')
                 me.keyboard.press('Escape');expect(decorate).to_be_hidden()
@@ -10377,6 +10273,62 @@ class BrowserDiary(unittest.TestCase):
                 editor.fill('')
                 self.assertIn('Write your thoughts here',editor.evaluate("e=>getComputedStyle(e,'::before').content"))
 
+    def test_journal_papers_fill_the_card(self):
+        import time
+        papers=['wildflower','eucalyptus','sunset','night','ringnote','airmail','news','craft','lined','grid','dotted']
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('writer','Student','writer@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='writer',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True) as browser:
+                page=browser.new_page(service_workers='block',viewport=dict(width=1366,height=900))
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                items=[]
+                # Formatted writing with stickers placed down the page, some across a page edge.
+                text=lambda i:'I walked by the river. '*(80 if i%2 else 2)
+                rich=lambda i:'<div><b>I walked</b>'+text(i)[8:]+'</div>'+(''.join('<span data-journal-sticker="bear" data-journal-placement="800,%d,160,0,1000,1"></span>'%y for y in range(0,1001,100)) if i%2 else '')
+                page.route('**/api/student/diary',lambda r:r.fulfill(json=dict(today='2026-12-18',ai_enabled=False,items=items)))
+                page.route('**/api/student/diary/topic?*',lambda r:r.fulfill(json=dict(topic=None)))
+                for start in (0,6):
+                    items[:]=[dict(day='2026-12-%02d'%(18-i),original=text(i),corrected='',topic_title=name,rich=[rich(i),''],
+                                   design=dict(layout=name),visibility='private') for i,name in enumerate(papers[start:start+6])]
+                    page.goto(origin,wait_until='domcontentloaded')
+                    page.wait_for_function("()=>!!window.studentJournal && qaIdentity()==='student:writer'")
+                    page.evaluate("view('studentJournalPage')")
+                    page.get_by_role('button',name='내 일기장').first.click()
+                    expect(page.locator('.journal-row')).to_have_count(len(items))
+                    # Cards open first. The icon in the title row shows the whole entry over the screen.
+                    expect(page.locator('#studentJournalPage .journal-modes [data-mode=gallery]')).to_have_attribute('aria-pressed','true')
+                    opener=page.locator('.journal-row').nth(1).get_by_role('button',name='전체보기',exact=True)
+                    for width in (320,1366):
+                        page.set_viewport_size(dict(width=width,height=900))
+                        opener.click()
+                        full=page.locator('dialog.journal-full')
+                        self.assertEqual(full.evaluate("e=>{const r=e.getBoundingClientRect();return [r.left,r.top,Math.round(r.height),e.scrollWidth<=e.clientWidth]}"),[0,0,900,True])
+                        self.assertEqual(full.locator('.journal-original').inner_text().count('river'),80)
+                        page.keyboard.press('Escape')
+                        expect(full).to_have_count(0)
+                        expect(opener).to_be_focused()
+                    for gallery in (False,True):
+                        page.locator('#studentJournalPage .journal-modes [data-mode=%s]'%('gallery' if gallery else 'list')).click()
+                        for width in (320,390,1366):
+                            page.set_viewport_size(dict(width=width,height=900))
+                            page.wait_for_timeout(100)
+                            found=page.locator('.journal-row').evaluate_all("""(rows,gallery)=>rows.map(row=>{
+                                const paper=row.querySelector('.journal-original'),box=paper.getBoundingClientRect(),css=getComputedStyle(paper),range=document.createRange();
+                                range.selectNodeContents(paper);const text=range.getClientRects()[0],line=parseFloat(css.lineHeight);
+                                const view=paper.querySelector('.journal-pages'),marks=view.querySelectorAll('.journal-page-mark').length,frame=paper.dataset.journalLayout;
+                                const placed=[...view.querySelectorAll('[data-journal-placement]')].every(el=>{const a=el.getBoundingClientRect(),b=view.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1&&el.getClientRects().length===1&&a.width<b.width});
+                                return [frame,Math.abs(box.width-row.clientWidth)<=1,text.left-box.left>=14,
+                                    paper.classList.contains(gallery?'journal-paged':'journal-folded')===(row.innerText.length>400)&&(marks>1)===(gallery&&row.innerText.length>400)&&(!gallery||placed)]})""",gallery)
+                            self.assertEqual(found,[[x['design']['layout'],True,True,True] for x in items],width)
+                            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+
     def test_journal_lists_shared_prompt_and_folded_apple_player(self):
         import re, time
         topic='When an unexpected chaos strikes your day, what is your reaction? How do you choose gratefulness in times of hardship?'
@@ -10442,13 +10394,50 @@ class BrowserDiary(unittest.TestCase):
                 titles="n=>n.map(e=>[getComputedStyle(e).color,getComputedStyle(e,'::before').backgroundImage.includes('/blissful-bookmark-icon.png')])"
                 topic_title,own_title=['rgb(53, 88, 46)',True],['rgb(53, 88, 46)',False]
                 self.assertEqual(page.locator('.journal-row .journal-entry-topic').evaluate_all(titles),[topic_title,own_title])
-                measure="""root=>{const title=root.querySelector('.journal-entry-topic,.diary-feed-heading h3'),text=root.querySelector('.journal-preview,.journal-shared-text');
+                measure="""root=>{const title=root.querySelector('.journal-entry-topic,.diary-feed-caption h3'),text=root.querySelector('.journal-preview,.journal-shared-text');
                     const lines=e=>Math.round(e.clientHeight/parseFloat(getComputedStyle(e).lineHeight));return [lines(title),lines(text)]}"""
+                lines="e=>{const t=e.querySelector('.journal-pages');return Math.floor(t.clientHeight/parseFloat(getComputedStyle(t).lineHeight)+.1)}"
+                page.locator('#studentJournalPage .journal-modes [data-mode=list]').click()
                 for w in (320,360,1366):
                     page.set_viewport_size(dict(width=w,height=780))
-                    self.assertEqual(row.evaluate(measure)[1],5,w)
+                    self.assertEqual(min(row.evaluate(lines),12) if w<1366 else 12,12,w)
+                    self.assertLessEqual(row.evaluate(lines),12,w)
                 page.set_viewport_size(dict(width=360,height=780))
-                row.click()
+                # Longer writing unfolds in the list itself; only the heading opens the entry.
+                short=page.locator('.journal-row').nth(1)
+                expect(short.locator('.journal-unfold')).to_be_hidden()
+                row.locator('.journal-pages').click()
+                self.assertGreater(row.evaluate(lines),12)
+                row.get_by_role('button',name='접기',exact=True).click()
+                self.assertEqual(row.evaluate(lines),12)
+                row.get_by_role('button',name='펼치기',exact=True).click()
+                self.assertGreater(row.evaluate(lines),12)
+                expect(row.locator('.journal-pager')).to_be_hidden()
+                # In the gallery it turns sideways inside its card.
+                page.locator('.journal-archive-tools').get_by_role('button',name='갤러리',exact=True).click()
+                expect(row.locator('.journal-unfold')).to_be_hidden()
+                expect(short.locator('.journal-pager')).to_be_hidden()
+                height=row.evaluate('e=>e.offsetHeight')
+                place,view=row.locator('.journal-pager-place'),row.locator('.journal-pages')
+                pages=row.locator('.journal-page-mark').count()
+                self.assertGreater(pages,2)
+                expect(place).to_have_attribute('aria-label',f'{pages}장 중 1장')
+                expect(row.get_by_role('button',name='이전 장',exact=True)).to_be_disabled()
+                for i in range(2,pages+1):
+                    row.get_by_role('button',name='다음 장',exact=True).click()
+                    expect(place).to_have_attribute('aria-label',f'{pages}장 중 {i}장')
+                    page.wait_for_function("i=>{const v=document.querySelector('.journal-pages'),m=v.querySelectorAll('.journal-page-mark')[i];return Math.abs(v.scrollLeft-m.offsetLeft)<=1}",arg=i-1)
+                expect(row.get_by_role('button',name='다음 장',exact=True)).to_be_disabled()
+                # The last page shows the last words, and the card never changes height.
+                self.assertTrue(view.evaluate("""e=>{const r=document.createRange();r.selectNodeContents(e.querySelector('.journal-pages-track'));
+                    const last=[...r.getClientRects()].at(-1),box=e.getBoundingClientRect();return last.left>=box.left-1&&last.right<=box.right+1&&last.bottom<=box.bottom+1}"""))
+                self.assertEqual(row.evaluate('e=>e.offsetHeight'),height)
+                # A swipe is ordinary scrolling, and the dots follow it.
+                view.evaluate("e=>e.scrollTo({left:0,behavior:'instant'})")
+                expect(place).to_have_attribute('aria-label',f'{pages}장 중 1장')
+                view.locator('.journal-pages-track').click()
+                expect(page.get_by_role('textbox',name='영어 일기')).to_have_count(0)
+                row.locator('.journal-card-heading').click()
                 expect(page.get_by_role('textbox',name='영어 일기')).to_contain_text(long_text.strip()[-40:])
                 toggle.click()
                 expect(frame).to_have_count(1)
@@ -10458,7 +10447,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(post).to_be_visible()
                 for w in (320,360,1366):
                     page.set_viewport_size(dict(width=w,height=780))
-                    self.assertEqual(post.evaluate(measure)[1],5,w)
+                    self.assertEqual(post.evaluate(lines),12,w)
                 page.set_viewport_size(dict(width=360,height=780))
                 # The studio still reads the whole board, with the topic of the day above it.
                 staff=studio.app.test_client()
@@ -10477,20 +10466,22 @@ class BrowserDiary(unittest.TestCase):
                 # The English question shows alone. A sample answer never appears on the board.
                 expect(prompt.locator('h3')).to_have_text(topic)
                 expect(prompt.locator('.community-topic-example')).to_have_count(0)
-                # Sage headings, white writing. Only the topic of the day is lavender.
-                self.assertEqual([x[0] for x in board.locator('.diary-feed-heading h3').evaluate_all(titles)],[own_title[0]]*3)
+                # Every card looks the same. Only the topic of the day is lavender.
+                self.assertEqual([x[0] for x in board.locator('.diary-feed-caption h3').evaluate_all(titles)],[own_title[0]]*3)
                 strips=board.locator('.diary-feed-heading').evaluate_all('n=>n.map(e=>getComputedStyle(e).backgroundColor)')
-                self.assertEqual(strips,['rgb(239, 244, 236)']*3)
+                self.assertEqual(len(set(strips)),1)
                 self.assertEqual(len(set(board.locator('.diary-feed-post').evaluate_all('n=>n.map(e=>getComputedStyle(e).backgroundColor+getComputedStyle(e).borderColor)'))),1)
-                expect(board.locator('.diary-feed-post').nth(1).locator('.study-text-expand')).to_be_hidden()
-                self.assertLessEqual(board.locator('.diary-feed-post').nth(2).evaluate(measure)[1],5)
+                expect(board.locator('.diary-feed-post').nth(1).locator('.journal-unfold')).to_be_hidden()
+                expect(board.locator('.diary-feed-post').nth(2).locator('.journal-pager')).to_be_visible()
+                board.locator('#sevenBeatitudesFilters [data-mode=list]').click()
+                self.assertEqual(board.locator('.diary-feed-post').nth(2).evaluate(lines),12)
                 post.locator('.journal-shared-text').click()
-                self.assertGreater(post.evaluate(measure)[1],5)
+                self.assertGreater(post.evaluate(lines),12)
                 post.get_by_role('button',name='접기',exact=True).click()
-                self.assertEqual(post.evaluate(measure)[1],5)
+                self.assertEqual(post.evaluate(lines),12)
                 # Without a song the row also holds 음악, and still fits a 360px phone.
                 page.evaluate("view('studentJournalPage')")
-                page.locator('.journal-row').nth(1).click() if page.locator('.journal-row').count() else page.get_by_label('일기 날짜',exact=True).fill('2026-12-17')
+                page.locator('.journal-row').nth(1).locator('.journal-card-heading').click() if page.locator('.journal-row').count() else page.get_by_label('일기 날짜',exact=True).fill('2026-12-17')
                 strip=page.locator('.journal-media-tools')
                 expect(strip.get_by_role('button',name='음악',exact=True)).to_be_visible()
                 self.assertTrue(strip.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),strip.evaluate('e=>[e.scrollWidth,e.clientWidth]'))
@@ -10579,7 +10570,7 @@ class BrowserDiary(unittest.TestCase):
                 mistakes=page.locator('#learningToolsDialog')
                 mistakes.locator('.study-shadow-toggle').first.click()
                 record('mistakes',mistakes)
-                page.goto(origin+'/?page=favbread',wait_until='domcontentloaded')
+                page.goto(origin+'/?page=following',wait_until='domcontentloaded')
                 page.wait_for_function("()=>typeof sessionReady!=='undefined'&&sessionReady")
                 page.evaluate(OPEN_SHARED_JOURNAL)
                 post=page.locator('.diary-feed-post').first
@@ -10835,7 +10826,7 @@ class BrowserDiary(unittest.TestCase):
                             tabs.locator('button').nth(i).click()
                         title=page.locator(selector)
                         expect(title).to_be_visible()
-                        expect(tabs.locator('button')).to_have_count(2)
+                        expect(tabs.locator('button')).to_have_count(3)
                         expect(tabs.locator('button').nth(i)).to_have_attribute('aria-current','page')
                         expect(page.locator('.journal-back-button,.journal-menu,.journal-search-toggle')).to_have_count(0)
                         if i==0:
@@ -10856,15 +10847,18 @@ class BrowserDiary(unittest.TestCase):
                                 expect(toggle).to_have_attribute('aria-pressed','true')
                                 topic=page.locator('.journal-entry-topic')
                                 expect(topic).to_have_text('Morning')
-                                expect(topic).to_have_css('font-size','21px')
+                                expect(topic).to_have_css('font-size','18px')
                                 expect(topic).to_have_css('font-weight','400')
-                                expect(page.locator('.journal-preview')).to_have_css('font-size','18px')
-                                # The same card as the shared journal: sage heading, white writing.
-                                self.assertEqual(page.locator('.journal-row').evaluate("e=>[getComputedStyle(e.querySelector('.journal-card-heading')).backgroundColor,getComputedStyle(e).backgroundColor]"),['rgb(239, 244, 236)','rgb(255, 255, 255)'])
+                                if mode=='gallery':expect(page.locator('.journal-preview')).to_have_css('font-size','18px')
+                                # A post of the photo feed, as in Favbread: who and when, the page, then the title.
+                                self.assertTrue(page.locator('.journal-row').evaluate("e=>{const [a,b,c]=['.journal-card-heading','.journal-original','.journal-card-caption'].map(s=>e.querySelector(s).getBoundingClientRect());return a.bottom<=b.top+1&&b.bottom<=c.top+1}"))
+                                expect(page.locator('.journal-card-byline')).to_be_visible(visible=mode=='list')
+                                expect(page.locator('.journal-profile .journal-member-photo')).to_be_visible()
+                                self.assertEqual(page.locator('.journal-row').evaluate("e=>[getComputedStyle(e.querySelector('.journal-card-heading')).backgroundColor,getComputedStyle(e).backgroundColor]"),['rgb(255, 255, 255)']*2 if mode=='gallery' else ['rgba(0, 0, 0, 0)']*2)
                                 if mode=='gallery':
                                     page.evaluate("document.documentElement.style.setProperty('font-size','200%','important')")
-                                    expect(topic).to_have_css('font-size','42px')
-                                    gallery=page.locator('.journal-gallery')
+                                    expect(topic).to_have_css('font-size','36px')
+                                    gallery=page.locator('#studentJournalPage .journal-gallery')
                                     self.assertTrue(gallery.evaluate("e=>e.querySelector('.journal-row').offsetWidth>=e.clientWidth-1"))
                                     page.evaluate("document.documentElement.style.removeProperty('font-size')")
                         for w,h in ((1366,900),(768,1024),(844,390),(667,375),(390,844),(320,740)):
@@ -11104,6 +11098,49 @@ class BrowserDiary(unittest.TestCase):
         if SCREENSHOTS:
             page.screenshot(path=str(Path(SCREENSHOTS)/(name+'.png')))
 
+    def test_the_number_beside_the_heart_lists_who_liked_an_entry(self):
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('reader')
+            post=page.locator('.diary-feed-post')
+            count=post.locator('.diary-feed-like-count')
+            expect(count).to_be_disabled()
+            post.get_by_role('button',name='좋아요 · 0',exact=True).click()
+            expect(count).to_have_text('1')
+            rows=post.locator('.diary-liker')
+            expect(rows).to_have_count(0)
+            count.click()
+            expect(rows).to_have_text(['June (나)'])
+            expect(count).to_have_attribute('aria-expanded','true')
+            # Taking the like back empties and closes the list.
+            post.get_by_role('button',name='좋아요 취소 · 1',exact=True).click()
+            expect(count).to_be_disabled()
+            expect(post.locator('.diary-likers')).to_be_hidden()
+            post.get_by_role('button',name='좋아요 · 0',exact=True).click()
+            expect(count).to_have_text('1')
+            own=visit('writer')
+            post=own.locator('.diary-feed-post')
+            count=post.locator('.diary-feed-like-count')
+            count.click()
+            row=post.locator('.diary-liker')
+            expect(row.locator('strong')).to_have_text('June')
+            for width in (320,390,1366):
+                own.set_viewport_size(dict(width=width,height=844))
+                self.assertTrue(post.evaluate('''e=>{
+                    const box=s=>e.querySelector(s).getBoundingClientRect(),card=e.getBoundingClientRect();
+                    const heart=box('.diary-feed-reaction svg'),number=box('.diary-feed-like-count'),list=box('.diary-likers'),talk=box('.diary-feed-reaction[aria-expanded]');
+                    return number.height>=44&&number.left>=heart.right&&number.right<=talk.left+1&&list.top>=number.bottom-1&&
+                        list.left>=card.left&&list.right<=card.right+1&&e.scrollWidth<=e.clientWidth+1&&
+                        e.querySelector('.diary-liker').offsetHeight<=48;
+                }'''),width)
+                row.evaluate("e=>e.scrollIntoView({block:'center'})")
+                self.capture(own,'likers-'+str(width))
+            row.get_by_role('button',name='June 팔로우',exact=True).click()
+            expect(row.get_by_role('button')).to_have_attribute('data-follow','requested')
+            count.click()
+            expect(post.locator('.diary-likers')).to_be_hidden()
+            # A visitor never gets the names.
+            self.assertEqual(studio.app.test_client().post('/api/friends',json=dict(action='likers',post='0'*64),headers={'X-Booking-Request':'1'}).status_code,403)
+
     def test_members_report_in_place_and_the_teacher_decides(self):
         with self.shared_journal_people() as (studio,visit):
             page=visit('reader')
@@ -11190,7 +11227,7 @@ class BrowserDiary(unittest.TestCase):
         def controls(page):
             return page.evaluate("""()=>[...document.querySelectorAll('main.wrap :is(button,summary,select,input,textarea,[role=tab])')]
                 .filter(e=>e.checkVisibility({visibilityProperty:true})).map(e=>e.tagName+'|'+(e.id||e.getAttribute('aria-label')||e.innerText.trim()))""")
-        views=('studentJournalPage','teacherReaderPage','studentMaterialsPage','neighborsPage',
+        views=('studentJournalPage','teacherReaderPage','studentMaterialsPage','sevenBeatitudes',
                'favbreadPage','dailyBeatitudes')
         seen={}
         for app in (False,True):
@@ -11212,7 +11249,7 @@ class BrowserDiary(unittest.TestCase):
                 self.capture(page,'app-learning' if app else 'web-learning')
                 for name in views:
                     page.evaluate("id=>view(id)",name)
-                    self.assertEqual(page.evaluate('currentStudioView'),name)
+                    self.assertEqual(page.evaluate('currentStudioView'),'sevenBeatitudes' if name=='neighborsPage' else name)
                     page.wait_for_timeout(600)
                     screens[name]=controls(page)
                     self.assertTrue(screens[name],name)
@@ -11303,31 +11340,25 @@ class BrowserDiary(unittest.TestCase):
                     editor.fill(text)
                     page.locator('.diary-publish-button').click()
                     expect(page.locator('.diary-save-status')).to_contain_text('저장되었습니다')
-                # The retired board leads a member home; the topic opens from My Learning.
-                expect(page.locator('#favbreadPage')).to_be_visible()
+                # Favbread is every shared journal; its topic opens the editor.
+                expect(page.locator('#sevenBeatitudes')).to_be_visible()
                 page.evaluate("view('studentJournalPage',false,{journalPane:{mode:'topic',day:today()}})")
                 # The teacher's example sentence starts the title. The writing stays empty.
                 expect(title).to_have_value('My family.')
                 expect(editor).to_have_text('')
                 modes.get_by_role('button',name='자유 주제',exact=True).click()
                 expect(title).to_have_value('')
-                # Free writing leaves only the Today's Reflection line. It still opens, and the topic brings it back.
+                # Free writing has no use for the topic. Choosing the topic brings the card back.
                 card=page.locator('.diary-topic-box')
                 question=card.locator('.journal-prompt')
-                expect(question).to_be_hidden()
-                expect(card.get_by_text("Today's Reflection",exact=True)).to_be_visible()
-                expect(card.locator('.journal-topic-heading img')).to_be_visible()
-                self.assertLessEqual(card.bounding_box()['height'],70)
-                card.locator(':scope>summary').click()
-                expect(question).to_be_visible()
-                expect(card.locator('.journal-topic-example')).to_be_visible()
-                card.locator(':scope>summary').click()
-                expect(question).to_be_hidden()
-                card.locator(':scope>summary').click()
+                expect(card).to_be_hidden()
                 modes.get_by_role('button',name='오늘의 주제',exact=True).click()
+                expect(question).to_be_visible()
+                card.locator(':scope>summary').click()
+                expect(card.locator('.journal-topic-example')).to_be_visible()
                 modes.get_by_role('button',name='자유 주제',exact=True).click()
                 expect(card).to_have_js_property('open',False)
-                expect(question).to_be_hidden()
+                expect(card).to_be_hidden()
                 page.set_viewport_size(dict(width=1280,height=700))
                 modes.get_by_role('button',name='오늘의 주제',exact=True).click()
                 expect(question).to_be_visible()
@@ -11350,9 +11381,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(title).to_have_value(named)
                 rows=client.get('/api/student/diary').json['items']
                 self.assertCountEqual([(r['custom_title'],bool(r.get('free_topic'))) for r in rows],[(topic+' My garden.',False),(named,True)])
-                # A day without a topic offers free writing only.
+                # A day without a topic has nothing to choose, so the paper takes the full width.
                 page.get_by_label('일기 날짜',exact=True).fill('2026-01-05')
-                expect(modes.get_by_role('button')).to_have_text(['자유 주제'])
+                expect(modes).to_be_hidden()
                 write('An old memory.')
                 expect(title).to_have_value('January 5, 2026 Reflection')
                 # Reopening keeps the saved title, hides the choice and starts at the top.
@@ -11372,7 +11403,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("document.querySelector('.journal-list').style.paddingTop='1200px'")
                 last.scroll_into_view_if_needed()
                 self.assertGreater(page.evaluate('scrollY'),300)
-                last.click()
+                last.locator('.journal-card-heading').click()
                 expect(title).to_have_value(topic+' My garden.')
                 expect(modes).to_be_hidden()
                 page.wait_for_function('scrollY===0')
@@ -11514,7 +11545,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertNotIn('music',public)
                 self.assertEqual(public['card_design']['layout'],'wildflower')
                 self.assertEqual(public['card_design']['mood'],'acoustic')
-                page.locator('.journal-row').click()
+                page.locator('.journal-row .journal-card-heading').click()
                 expect(scope).to_have_value('public')
                 expect(disclosure).to_have_text(song['title'])
                 expect(disclosure).to_have_attribute('aria-expanded','false')
@@ -11527,13 +11558,10 @@ class BrowserDiary(unittest.TestCase):
                 expect(consent).not_to_be_checked()
                 consent.press('Space')
                 expect(consent).to_be_checked()
-                page.locator('#sevenBeatitudes input[type=date]').evaluate("e=>e.value='2020-01-01'")
                 button('게시하기').click()
                 expect(page.locator('.journal-published')).to_contain_text('음악과 함께 게시했어요.')
                 button('Favbread에서 보기').click()
-                expect(page.locator('#favbreadPage')).to_be_visible()
-                page.locator('#favbreadBoard .garden-line').click()
-                page.locator('#favbreadBoard .garden-writing .garden-journal-link').click()
+                expect(page.locator('#sevenBeatitudes')).to_be_visible()
                 title='Apple Music · '+song['title']+' · '+song['artist']
                 published=page.locator('#sevenBeatitudesFeed .journal-apple-toggle')
                 expect(published).to_have_attribute('aria-expanded','false')
@@ -11563,7 +11591,7 @@ class BrowserDiary(unittest.TestCase):
                 # The only Play action is inside Apple's inline player.
                 expect(guest.locator('.journal-sound')).to_be_hidden()
                 expect(post.locator('.feed-music')).to_have_count(0)
-                frame=post.locator('.diary-feed-body .journal-apple-player iframe')
+                frame=post.locator('.diary-feed-tools .journal-apple-player iframe')
                 guest_disclosure=post.locator('.journal-apple-toggle')
                 expect(guest_disclosure).to_have_attribute('aria-expanded','false')
                 expect(frame).to_have_count(0)
@@ -11595,9 +11623,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertTrue(publish.evaluate("el=>el.closest('.diary-study-actions')!==null"))
                 expect(scope).to_have_value('public')
                 publish.click()
-                expect(page.locator('#favbreadPage')).to_be_visible()
-                page.locator('#favbreadBoard .garden-line').click()
-                page.locator('#favbreadBoard .garden-writing .garden-journal-link').click()
+                expect(page.locator('#sevenBeatitudes')).to_be_visible()
                 expect(page.locator('.diary-feed-post')).to_contain_text('Updated garden journal')
                 self.assertEqual(len(client.get('/api/student/diary').json['items']),1)
                 owner_post.get_by_role('button',name='게시글 더보기').click()

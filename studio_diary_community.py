@@ -6,7 +6,7 @@ from flask import Response, request
 import studio_settings as settings
 from studio_diary_design import read_published_card
 from studio_diary_schema import ensure_diary_schema as schema
-from studio_diary_sharing import MEMBER_POST, set_visibility
+from studio_diary_sharing import JOURNAL_ORDER, MEMBER_POST, set_visibility
 from studio_diary_topic_plan import topic_for
 from studio_journal_tracks import music_clip
 from studio_http import PRIVATE_CACHE
@@ -86,7 +86,7 @@ def latest_shared(c, owners, viewer, today):
             JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day
             LEFT JOIN students u ON u.id=d.owner
             WHERE {feed_filter(viewer)} AND d.owner IN ({','.join('?' * len(owners))})
-            ORDER BY s.shared_at DESC,d.day DESC""", (TEACHER_DIARY_OWNER, today, *owners)):
+            ORDER BY {JOURNAL_ORDER}""", (TEACHER_DIARY_OWNER, today, *owners)):
         found.setdefault(row['owner'], row['day'])
     result = {}
     for owner, day in found.items():
@@ -96,6 +96,20 @@ def latest_shared(c, owners, viewer, today):
     return result
 
 
+def shared_story(c, key, owner, viewer, today):
+    """One shared journal as a story: its title, first words and paper."""
+    post = visible_post(c, key, today, TEACHER_DIARY_OWNER, viewer=viewer, owner=owner)
+    if not post:
+        return None
+    text, title, card = c.execute(f"""SELECT {PUBLIC_DIARY_TEXT},dt.title,style.published_card FROM private_diary d
+        LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
+        LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
+        WHERE d.owner=? AND d.day=?""", (post['owner'], post['day'])).fetchone()
+    words = ' '.join((text or '').split())
+    return dict(post=key, title=title or '', text=words if len(words) <= 220 else words[:219].rsplit(' ', 1)[0] + '…',
+                layout=(read_published_card(card) or {}).get('layout', 'plain'))
+
+
 def recent_shared(c, owner, viewer, today, limit=5):
     """One writer's newest shared journals, for their profile: a title or the first words."""
     if not c.execute("SELECT 1 FROM sqlite_master WHERE name='diary_member_publications'").fetchone():
@@ -103,7 +117,7 @@ def recent_shared(c, owner, viewer, today, limit=5):
     rows = c.execute(f"""SELECT d.owner,d.day,{PUBLIC_DIARY_TEXT} AS text,dt.title FROM private_diary d
         JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day LEFT JOIN students u ON u.id=d.owner
         LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
-        WHERE {feed_filter(viewer)} AND d.owner=? ORDER BY s.shared_at DESC,d.day DESC LIMIT ?""",
+        WHERE {feed_filter(viewer)} AND d.owner=? ORDER BY {JOURNAL_ORDER} LIMIT ?""",
         (TEACHER_DIARY_OWNER, today, owner, limit))
     return [dict(post=post_key(r['owner'], r['day']), day=r['day'][:10], title=r['title'] or ' '.join((r['text'] or '').split())[:70])
             for r in rows]
@@ -212,7 +226,7 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                 LEFT JOIN diary_images image ON image.scope='student' AND image.owner=d.owner AND image.day=d.day
                 WHERE {feed_filter(viewer)} AND (?='' OR substr(d.day,1,10)=?)
                 AND (? IS NULL OR (d.owner=? AND d.day=?))
-                ORDER BY s.shared_at DESC,d.day DESC,s.owner LIMIT 21 OFFSET ?""",
+                ORDER BY {JOURNAL_ORDER} LIMIT 21 OFFSET ?""",
                 (viewer or '',member,SEARCH_POLICY,teacher_owner,today,day,day,only and only['owner'],only and only['owner'],only and only['day'],(int(page)-1)*20)).fetchall()
             labels=diary_display_names(c, teacher_display_name, teacher_owner)
             photos=author_photos(c, {row['owner'] for row in rows[:20]}) if viewer else {}

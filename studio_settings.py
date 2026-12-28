@@ -32,6 +32,8 @@ REVIEW_ID='toss_review_student_v1'
 REVIEW_CLIENT=os.environ.get('TOSS_TEST_CLIENT_KEY','').strip()
 REVIEW_SECRET=os.environ.get('TOSS_TEST_SECRET_KEY','').strip()
 REVIEW_DB=str(Path(DB).with_name('toss-review.sqlite3'))
+# Shows the Favbread connection to members. Keep it off until the app is out.
+FAVBREAD_APP_LINK=os.environ.get('FAVBREAD_APP_LINK')=='1'
 BANK_REQUESTED=os.environ.get('BANK_TRANSFER_ENABLED')=='1'
 BANK_ACCOUNT={key:os.environ.get(env,'').strip() for key,env in [('bank','BANK_TRANSFER_BANK'),('account','BANK_TRANSFER_ACCOUNT'),('holder','BANK_TRANSFER_HOLDER')]}
 BANK_ENABLED=BANK_REQUESTED and PUBLIC and not STAGING and not REVIEW_MODE and all(BANK_ACCOUNT.values())
@@ -118,5 +120,7 @@ GUEST_TRIAL_NO_SMS_ENABLED=os.environ.get('GUEST_TRIAL_NO_SMS_ENABLED','0' if PU
 
 # Signup needs only a verified email. The phone is verified only for a trial pass.
 # Never treat an unverified phone as verified or claim a guest's records.
+# Members look around one another's gardens in the TREEDAYS app. 1 brings that page back to the website.
+GARDEN_BROWSING=os.environ.get('GARDEN_BROWSING','0')=='1'
 SIGNUP_PHONE_VERIFICATION_REQUIRED=os.environ.get('SIGNUP_PHONE_VERIFICATION_REQUIRED','0')=='1'
 ATTEMPTS=defaultdict(deque)

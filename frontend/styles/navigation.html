@@ -19,8 +19,8 @@
     }
     &:is([aria-pressed=true],[aria-selected=true],[aria-current=page],[aria-expanded=true],
          [data-current-section],.active,.selected){
-     color:var(--studio-nav-strong);background:var(--studio-nav-selected);border-color:var(--studio-nav-edge);
-     outline:2px solid var(--studio-nav-edge)
+     color:var(--studio-nav-selected-ink);background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);
+     outline:2px solid var(--studio-nav-selected-edge)
     }
    }
    /* Draw the selected edge inwards without resizing mobile grid tracks. */
@@ -34,7 +34,7 @@
   &>button:not(.studio-adaptive-trigger){
    border:0;border-bottom:2px solid transparent;
    &:enabled:is([aria-pressed=true],[aria-selected=true],.active){
-    background:transparent;color:var(--studio-nav-strong);border-bottom-color:var(--studio-nav-accent);
+    background:transparent;color:var(--studio-nav-selected-ink);border-bottom-color:var(--studio-nav-selected-edge);
     &:not(:focus-visible){outline:none}
    }
   }

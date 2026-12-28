@@ -475,8 +475,7 @@ test('shared action icons preserve labels and skip existing and authored control
     removeAttribute(name) {if (name === 'data-action-icon') delete this.dataset.actionIcon},
   });
   const cases = [
-    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['책 마저 읽기','book-resume'], ['내 학습 검색','search'], ['학습 검색','search'],
-    ['Greenhouses 구경하기','journal-shared'], ['새로운 표현 배워보기','expression'],
+    ['수업 예약하기','calendar'], ['통합 검색','search'], ['단어장 복습 · 0','repeat'], ['내 학습 검색','search'], ['학습 검색','search'],
     ['오답노트 · 3','mistakes'], ['Urgent','urgent'], ['Important','star'],
     ['예약 확인','calendar'], ['수강권 충전','ticket'], ['저장','save'], ['삭제','trash'],
     ['이메일 보내기','mail'], ['Reader','book'], ['Shadowing','practice'], ['결제하기','wallet'],
@@ -567,56 +566,41 @@ test('mistake review names keep one shared five-R sequence for the progress filt
 const homeworkLabels=(source=>source.slice(source.indexOf('const homeworkActionLabels='),source.indexOf('function homeworkAvailable(')))(
   readFileSync(new URL('../frontend/js/student-homework.js',import.meta.url),'utf8'));
 
-test('Today’s Learning leads with unfinished homework and keeps direct owner-scoped actions, with references separate', () => {
+test('오늘의 10분 is three owner-scoped buttons in a fixed order, with references separate', () => {
   const source=learningToolsSource();
   const script=source.slice(source.indexOf('function paintTodayLearning('),source.indexOf('async function refreshLearningOverview()'));
-  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},children:[],append(...items){this.children.push(...items)},prepend(item){this.children=[item,...this.children.filter(child=>child!==item)]},classList:{add(){}},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}});
+  const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},attrs:{},children:[],append(...items){this.children.push(...items)},setAttribute(k,v){this.attrs[k]=v},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}});
   const ids=Object.fromEntries(['todayLearningList','learningReferenceList','learningReferences','todayLearning'].map(id=>['#'+id,make('div')]));
-  const calls=[];let owner='student:one';
-  const paint=vm.runInNewContext(homeworkLabels+script+';paintTodayLearning',{
-    $:key=>ids[key],make,studioLearningPrompts:sharedLearningPrompts,studioLearningInteractive:()=>true,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
+  const calls=[];let owner='student:one',interactive=true;
+  const paint=vm.runInNewContext(script+';paintTodayLearning',{
+    $:key=>ids[key],make,studioLearningInteractive:()=>interactive,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
     window:{StudioLearningInsights:{review:()=>calls.push('review')}},
-    studioTaskAddLabel:'+ To-do List',openLearningTaskForm:date=>calls.push(['task',date]),
-    view:(page,_flag,options)=>calls.push([page,options?.journalPane]),
-    showLessonNote:(booking,date,options)=>calls.push([booking,date,options?.noteId,options?.homework]),
-    homeworkAcceptControl:(noteId,accepted)=>Object.assign(make('div'),{noteId,accepted})
+    openLearningTaskForm:date=>calls.push(['task',date]),
+    view:(page,_flag,options)=>calls.push([page,JSON.stringify(options?.journalPane)]),
+    showLessonNote:(booking,date,options)=>calls.push([booking,date,options?.noteId,options?.homework])
   });
-  paint({topic:'Reflection',journal_done:true,insights:{vocab_due:2},homework:{text:'Write a sentence',booking:'booking',date:'2026-12-21',note_id:'note',status:'in_progress',accepted:false},recent_note:{booking:'class',date:'2026-12-20',title:'Prior lesson'}});
-  const rows=ids['#todayLearningList'].children;
-  assert.deepEqual(rows.map(row=>row.children[0].children[0].textContent),['Homework','오늘의 일기','오늘의 복습']);
-  assert.deepEqual(rows.map(row=>row.children[1].textContent),['이어 쓰기','일기 쓰기','복습하기']);
-  assert.match(rows[0].children[1].cls,/primary/);
-  assert.equal(rows[1].children[0].children[1].textContent,'완료');
-  assert.deepEqual(rows.map(row=>row.children.at(-1).textContent),['Write a sentence','Reflection','복습할 표현 2개']);
-  assert.equal(rows[0].children[2].noteId,'note');
-  rows.forEach(row=>row.children[1].click());
-  ids['#learningReferenceList'].children[0].children[1].click();
-  assert.deepEqual(calls,[['booking','2026-12-21','note',true],['studentJournalPage','new'],'review',['class','2026-12-20',undefined,undefined]]);
-  owner='student:two';rows[2].children[1].click();assert.equal(calls.length,4);
-  // Finished homework steps back to its usual place.
-  paint({insights:{vocab_due:0},homework:{text:'Write a sentence',booking:'booking',note_id:'note',status:'completed',completed:true}});
-  const done=ids['#todayLearningList'].children;
-  assert.deepEqual(done.map(row=>row.children[1].textContent),['일기 쓰기','복습 보기','숙제보기']);
-  assert.match(done[2].children[1].cls,/secondary/);
-  paint({journal_status:'in_progress',journal_done:false,journal_draft_id:'today~draft',insights:{vocab_due:0}});
-  const draft=ids['#todayLearningList'].children[0];
-  assert.equal(draft.children[0].children[1].textContent,'작성 중');
-  assert.equal(draft.children[1].textContent,'이어쓰기');
-  draft.children[1].click();
-  assert.deepEqual(calls.at(-1),['studentJournalPage','entry:today~draft']);
-  paint({journal_status:'',journal_done:false,insights:{vocab_due:0}});
-  assert.equal(ids['#todayLearningList'].children[0].children[0].children.length,1);
-  assert.equal(ids['#todayLearningList'].children[0].children[1].textContent,'일기 쓰기');
-  assert.equal(ids['#todayLearningList'].children[1].children[1].textContent,'복습 보기');
-  assert.equal(ids['#todayLearningList'].children[2].children[1].textContent,'+ To-do List');
-  const empty=ids['#todayLearningList'].children;
-  assert.deepEqual(empty.map(row=>row.children.at(-1).textContent),['How do you feel today?','어떤 표현을 기억하고 싶나요?','오늘은 어떤 글을 읽어볼까요?']);
-  assert.ok(empty.every(row=>row.children.at(-1).cls.includes('today-learning-prompt')));
-  assert.equal(ids['#learningReferences'].hidden,true);
-  assert.equal(ids['#todayLearning'].hidden,false);
-  paint({topic:'   ',insights:{vocab_due:0,next_lesson:{date:'2026-12-25'}},homework:{text:'  '}});
-  ids['#todayLearningList'].children[2].children[1].click();assert.deepEqual(calls.at(-1),['task','2026-12-25']);
-  assert.deepEqual(ids['#todayLearningList'].children.map(row=>row.children.at(-1).textContent),[sharedLearningPrompts.journal,sharedLearningPrompts.review,sharedLearningPrompts.homework]);
+  const buttons=()=>ids['#todayLearningList'].children,words=()=>buttons().map(b=>b.children[0].textContent),names=()=>buttons().map(b=>b.attrs['aria-label']);
+  paint({journal_done:true,insights:{vocab_due:2},homework:{text:'Write a sentence',booking:'booking',date:'2026-12-21',note_id:'note',status:'in_progress'},recent_note:{booking:'class',date:'2026-12-20',title:'Prior lesson'}});
+  assert.deepEqual(words(),['일기','복습','Homework']);
+  assert.deepEqual(names(),['일기 · 완료','복습 · 복습할 표현 2개','Homework · 작성 중']);
+  buttons().forEach(b=>b.click());ids['#learningReferenceList'].children[0].children[1].click();
+  assert.deepEqual(calls,[['studentJournalPage','"new"'],'review',['booking','2026-12-21','note',true],['class','2026-12-20',undefined,undefined]]);
+  owner='student:two';buttons()[1].click();assert.equal(calls.length,4);
+  paint({insights:{vocab_due:0},homework:{text:'Write a sentence',booking:'booking',note_id:'note'}});
+  assert.deepEqual(names(),[undefined,undefined,'Homework · 시작 전']);
+  paint({journal_status:'in_progress',journal_draft_id:'today~draft',insights:{vocab_due:0}});
+  buttons()[0].click();assert.deepEqual(calls.at(-1),['studentJournalPage','"entry:today~draft"']);
+  // A topic assigned for today opens in the editor; one for another day does not.
+  paint({day:'2026-12-21',journal_prompt:{day:'2026-12-21',topic:'Joy'},insights:{vocab_due:0}});
+  buttons()[0].click();assert.deepEqual(calls.at(-1),['studentJournalPage','{"mode":"topic","day":"2026-12-21"}']);
+  paint({day:'2026-12-21',journal_prompt:{day:'2026-12-20',topic:'Joy'},insights:{vocab_due:0}});
+  buttons()[0].click();assert.deepEqual(calls.at(-1),['studentJournalPage','"new"']);
+  assert.equal(ids['#learningReferences'].hidden,true);assert.equal(ids['#todayLearning'].hidden,false);
+  paint({insights:{vocab_due:0,next_lesson:{date:'2026-12-25'}},homework:{text:'  '}});
+  buttons()[2].click();assert.deepEqual(calls.at(-1),['task','2026-12-25']);
+  // The read-only preview shows the buttons without actions.
+  interactive=false;paint({insights:{vocab_due:1}});
+  assert.deepEqual(words(),['일기','Homework']);assert.ok(buttons().every(b=>b.disabled));
 });
 
 test('a topic fills an empty new title only when the writer chose the topic',()=>{
@@ -626,11 +610,11 @@ test('a topic fills an empty new title only when the writer chose the topic',()=
     for(const row of [undefined,{custom_title:''},{custom_title:'My own words'}]){
       const ctx={node:()=>({setAttribute(){},append(){}}),row,current:()=>true,e:1,topicTitle:'',filledTitle:'',journalTopicTitle:topic=>String(topic||'').trim(),
         dialog:{append(){}},writingModes:{},paintWriting(){},
-        guide:{append(){}},topicBox:{hidden:true,open:false},guided,renderJournalPrompt(box,t){box.question=t.topic}};
+        guide:{append(){},after(){}},topicBox:{open:false},guided,renderJournalPrompt(box,t){box.question=t.topic}};
       const {showTopic,titleField}=vm.runInNewContext(control+';({showTopic,titleField})',ctx);
       for(const topic of [null,'   ','What did you learn?']){
         showTopic({topic});
-        assert.equal(ctx.topicBox.hidden,!topic?.trim());
+        assert.equal(ctx.topicTitle,topic?.trim()||'');
       }
       assert.equal(titleField.value,guided&&!row?'What did you learn?':row?.custom_title||'');
       // The translation, reading and sample stay folded in every mode.

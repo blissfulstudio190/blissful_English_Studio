@@ -1553,6 +1553,7 @@ class BrowserSignup(unittest.TestCase):
         const qaIdentity=()=>'student:'+student.id,currentStudioView='profile';
         function rememberNavigationChoice(){} function placeReservationCard(){}
         function make(tag,cls,text){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
+        const studentApp={profile(){},consent(){}};
         const samples=[
             {sender:'student',text:'Hello!',created:1766100000},
             {sender:'student',text:'How are you?',created:1766100010,teacher_read:true},
@@ -2862,6 +2863,7 @@ class BrowserSignup(unittest.TestCase):
     def test_social_auth_responsive_signup_and_return(self):
         """Only the issuer is simulated. Serve the full registration UI from Flask."""
         from urllib.parse import parse_qs, urlsplit
+        shots=os.environ.get('STUDY_SCREENSHOTS')
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
             'PLAYWRIGHT_BROWSERS_PATH': os.environ.get('PLAYWRIGHT_BROWSERS_PATH', ''),
             'BOOKING_DB':str(Path(temp)/'social.sqlite3'),
@@ -2923,6 +2925,31 @@ class BrowserSignup(unittest.TestCase):
                         self.assertTrue(page.locator('#studentPassword').is_disabled())
                         self.assertFalse(page.locator('#signupPasswordConfirmLabel').is_visible())
                         self.assertTrue(page.locator('#studentForm [name=consent]').evaluate('x=>x.required&&!x.checked'))
+                        # Nickname, then name, as in My Profile. No English name, and no phone needed.
+                        self.assertEqual(page.locator('#studentForm [name^=english_]').count(),0)
+                        self.assertFalse(page.locator('#signupPhoneInput').evaluate('x=>x.required'))
+                        self.assertTrue(page.locator('#signupPhoneOptional').is_visible())
+                        for w,h in [(1366,900),(820,1024),(390,844),(844,390),(320,665)]:
+                            page.set_viewport_size({'width':w,'height':h})
+                            page.evaluate("document.documentElement.style.fontSize=innerWidth===320?'130%':''")
+                            box=lambda q:page.locator(q).bounding_box()
+                            nick,name,birth,phone,consent,submit=(box(q) for q in ('#signupNickname','#newName input','#newBirthDate input','#signupPhoneInput','#registerConsent','#studentSubmit'))
+                            if shots:page.locator('#studentAuthCard').screenshot(path=str(Path(shots)/f'signup-{w}.png'))
+                            if w in (1366,820,844):
+                                for left,right in ((nick,name),(birth,phone)):
+                                    self.assertAlmostEqual(left['y'],right['y'],delta=1);self.assertAlmostEqual(left['height'],right['height'],delta=1)
+                                self.assertAlmostEqual(nick['x'],birth['x'],delta=1);self.assertAlmostEqual(name['x'],phone['x'],delta=1)
+                            else:self.assertLess(nick['y'],name['y']);self.assertLess(birth['y'],phone['y'])
+                            self.assertGreater(consent['y'],phone['y']+phone['height']);self.assertGreater(submit['y'],consent['y'])
+                            self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),w)
+                        page.evaluate("document.documentElement.style.fontSize=''")
+                        page.fill('#signupNickname','Demo Teacher');page.fill('#newName input','데모');page.fill('#newBirthDate input','1990-01-01')
+                        page.check('#studentForm [name=consent]');page.click('#studentSubmit')
+                        page.wait_for_function("document.querySelector('#studentError').textContent.includes('선생님으로 보일')")
+                        self.assertTrue(page.locator('#signupNickname').evaluate('x=>x===document.activeElement'))
+                        page.fill('#signupNickname','Demo Sunny')
+                        self.assertEqual(page.inner_text('#signupNicknameHint'),'표시 이름: demo_sunny · 이름은 비공개')
+                        page.fill('#signupNickname','')
                         page.click('#socialCancel')
                         page.wait_for_selector('#studentPassword')
                         self.assertTrue(page.locator('#studentPassword').evaluate('x=>x.required&&!x.disabled'))

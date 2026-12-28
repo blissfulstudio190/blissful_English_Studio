@@ -167,12 +167,3 @@ def report(c, me, data, today):
     if not row:
         return context.error('이 답은 더 이상 볼 수 없어요.', 404)
     return save_report(c, 'answer', row['id'], me, row['owner'], row['text'], data.get('reason'))
-
-
-def notice_rows(c, me, reads, today):
-    """Only the teacher's heart is announced: one quiet reply to an answer."""
-    for row in c.execute("""SELECT a.id,a.text,h.created FROM daily_answers a JOIN daily_answer_hearts h ON h.answer=a.id AND h.owner=?
-            WHERE a.owner=? AND a.day>=?""", (STUDIO, me, (date.fromisoformat(today) - timedelta(days=7)).isoformat())):
-        key = 'daily_heart:' + row['id']
-        yield dict(id=key, title='스튜디오에서 내 답에 ♥를 눌렀어요', detail=row['text'][:80] or '오늘의 질문', created=row['created'],
-                   read=key in reads, target='daily_question', note_id='')

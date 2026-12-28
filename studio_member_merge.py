@@ -45,7 +45,7 @@ def merge_private_student_records(c, source, target):
     if not target['birth_date'] and source['birth_date']:
         c.execute('UPDATE students SET birth_date=? WHERE id=?',(source['birth_date'],new))
     # A private placeholder never has an authenticated session. Revoke any obsolete tokens.
-    for table,column in (('account_tokens','student_id'),('student_remember_sessions','student_id'),('student_invitations','student_id')):
+    for table,column in (('account_tokens','student_id'),('student_remember_sessions','student_id'),('app_link_codes','student_id'),('app_devices','student_id'),('student_invitations','student_id')):
         c.execute(f'DELETE FROM "{table}" WHERE "{column}"=?',(old,))
     # If future features add another owner table, fail closed rather than deleting its records.
     owner_columns={'owner','student_id','author_id','post_owner','author','referrer'}

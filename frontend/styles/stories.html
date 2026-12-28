@@ -27,6 +27,7 @@
  .story-stage{position:relative;flex:1 1 260px;min-height:220px;display:grid}
  .story-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-width:0;padding:24px 34px;border-radius:18px;overflow:hidden;text-align:center;color:#24453a;background:linear-gradient(#fffffcb8,#fffffcb8),var(--story-sky,none) center/cover #eef3ea}
  .story-card p{margin:0;max-width:100%;overflow-wrap:anywhere}.story-emoji{font-size:84px;line-height:1.1}
+ .story-card>.story-journal.story-journal{display:grid!important;place-content:center;text-align:center!important;align-self:stretch;flex:1 1 auto;min-height:0;padding:12px 16px;overflow:hidden;text-wrap:balance;font:400 clamp(18px,5vw,22px)/1.6 Georgia,"Gowun Dodum",serif!important}.story-card[data-kind=journal]{padding-block:16px}.story-card[data-kind=journal]>button{flex:none;min-height:44px}
  .story-big{font:400 clamp(24px,7vw,32px)/1.3 Georgia,"Gowun Dodum",serif}.story-small{font-size:17px;color:#3d5748}
  .story-card[data-kind=garden]{padding:0;background:#dfe9ea;justify-content:center}.story-card[data-kind=garden] .garden-scene{width:100%}
  .story-card[data-kind=photo]{position:relative;padding:0;background:#24312c}.story-card[data-kind=photo] img{width:100%;height:100%;object-fit:contain}
@@ -38,34 +39,10 @@
  .neighbor-surface .story-vote button{position:relative;isolation:isolate;overflow:hidden;display:flex;justify-content:space-between;gap:10px;width:100%;min-height:60px;font-size:20px;opacity:1}
  .story-vote button::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--w,0);background:#dfeadd;z-index:-1}.story-vote .mine{border:2px solid #315f50}
  .story-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.story-reactions{display:flex;flex:1 1 230px;gap:2px}
- .neighbor-surface .story-reactions button{flex:1;padding:0;min-width:44px;border-color:transparent;background:none;font-size:26px}.neighbor-surface .story-reactions button[aria-pressed=true]{background:#e4ede3;border-color:#315f50}
+ .neighbor-surface .story-reactions button{flex:1;padding:0;min-width:44px;border-color:transparent;background:none;font-size:26px}.neighbor-surface .story-reactions button[aria-pressed=true]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge)}
  .story-people{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 200px;align-items:center}
  .story-viewer [role=status]:empty{display:none}
 
- #dailyQuestion{padding:14px;border:1px solid var(--studio-surface-border,#e2e5e0);border-radius:10px;background:#fff;color:#24453a;scroll-margin-top:90px}
- #dailyQuestion[hidden]{display:none}
- .daily-head{display:grid;gap:2px}.daily-head small,.daily-goal small,.daily-answer small{font-size:14px;color:#51655b}
- :is(#dailyQuestion,.daily-teacher) h3{margin:0;font-family:var(--studio-display-font)!important;font-weight:400!important;font-size:1.4rem;line-height:1.3;color:#1f2937;outline:0}
- .daily-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;margin:10px 0}
- :is(#dailyQuestion,.daily-teacher) button.daily-pick{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:8px;width:100%;min-height:48px;margin:0;padding:6px 12px;border:1px solid #ccdad0;border-radius:12px;background:#fff;color:#24453a;font-weight:400;font-size:16px;text-align:start;opacity:1;box-shadow:none}
- @media(max-width:649px){#dailyQuestion .daily-picks{grid-template-columns:repeat(2,minmax(0,1fr))}#dailyQuestion button.daily-pick{padding:6px 8px;font-size:15px;line-height:1.3}}
- .daily-pick::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--w,0);background:#e4ede3;z-index:-1}
- .daily-pick i{font-style:normal;font-size:22px}.daily-pick span{min-width:0;overflow-wrap:anywhere}.daily-pick b{margin-left:auto;font-weight:600;white-space:nowrap}
- #dailyQuestion .daily-pick.mine{border:2px solid #315f50}
- :is(#dailyQuestion,.daily-teacher) details>summary{display:flex;align-items:center;min-height:44px;cursor:pointer;color:#315f50;font-size:16px}
- .daily-line{display:flex;flex-wrap:wrap;gap:8px}.daily-line input{flex:1 1 200px;min-width:0;min-height:44px;margin:0}.daily-line select{flex:0 1 210px;min-height:44px;margin:0;width:auto}
- .daily-line button{flex:none;width:auto;min-height:44px;margin:0}
- .daily-answer{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #e6ece4}.daily-answer>div:first-child{flex:1;min-width:0}.daily-answer p{margin:0;overflow-wrap:anywhere}
- .daily-answer-actions{display:flex;flex:none}
- .daily-answer-actions button{width:auto;min-width:44px;min-height:44px;margin:0;padding:0 6px;border:0!important;background:none!important;box-shadow:none;color:#51655b}.daily-answer-actions .daily-heart[aria-pressed=true]{color:#b3344f}
- .daily-erase>span[data-action-icon]::before{width:18px;height:18px;margin:0}
- .daily-goal{margin-top:8px}.daily-bar{height:8px;margin-top:4px;border-radius:5px;background:#eee8f4;overflow:hidden}.daily-bar i{display:block;height:100%;border-radius:5px;background:#7a5aa6}
- #dailyQuestion [role=status]:empty{display:none}
- .daily-teacher{margin-bottom:14px;padding:4px 14px 12px;border:1px solid #d5dfd3;border-radius:16px;background:#fff}
- .daily-week{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px;margin-top:16px}
- .daily-week fieldset{min-width:0;margin:0;padding:8px 10px 10px;border:1px solid #dae2d8;border-radius:12px;display:grid;gap:6px}.daily-week input{width:100%;margin:0}
- .daily-choice{display:grid;grid-template-columns:52px minmax(0,1fr);gap:6px}.neighbor-surface .daily-choice input:first-child{padding-inline:4px;text-align:center}
- .daily-goal-edit{display:flex;align-items:center;gap:8px;grid-column:1/-1}.neighbor-surface .daily-goal-edit input{flex:0 0 90px}.daily-week>p,.daily-week>button{grid-column:1/-1;justify-self:start;margin:0}
 
  .garden-comment-foot{display:flex;gap:4px}.garden-comment-foot:empty{display:none}
  .neighbor-surface button.garden-comment-like{min-width:44px;min-height:44px;margin:-6px 0;padding:0 6px;border:0;background:none;color:#51655b;font-size:14px}.neighbor-surface .garden-comment-like[aria-pressed=true]{color:#b3344f;background:none}

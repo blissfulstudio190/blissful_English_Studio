@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -11,6 +12,8 @@ from playwright.sync_api import sync_playwright, expect
 from test_browser_diary import journal_dropdown_script, study_layout_helpers
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from studio_page import compose_studio_page
 
 
 UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
@@ -2462,6 +2465,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         with self.subTest(width=width, menu=key):
                             trigger = page.locator(f'#reader{key}Toggle')
                             panel = page.locator(f'#reader{key}Menu > .studio-dropdown-panel')
+                            if key == 'Info':
+                                # Wider fonts must wrap the text instead of pushing the panel off a phone.
+                                page.locator('#readerLibraryPolicy').evaluate("e=>{e.textContent='마지막으로 연 날부터 90일간 비공개로 안전하게 보관'}")
                             trigger.scroll_into_view_if_needed()
                             before = anchors.evaluate_all(rects)
                             trigger.click()
@@ -2503,6 +2509,108 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(favorites).not_to_be_checked()
                 expect(reset).to_be_hidden()
                 expect(toggle).not_to_have_attribute('data-active', 'true')
+            finally:
+                browser.close()
+
+    def test_reader_library_colors_only_selected_buttons_and_title_icons(self):
+        items = [dict(id=name, name=name, filename=name, size=50, accessed=100-i, created=1, favorite=i == 0,
+                      progress=.1, position_page=2, folder='') for i, name in enumerate(('Zebra.pdf', 'Apple.txt'))]
+        items += [dict(items[0], id=f'Filed {folder}', name='Filed.pdf', folder=folder, accessed=90) for folder in ('Accounts for solicitors', 'BLP', '묵상')]
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = self.open_reader_page(browser, items)
+                for width in (1440, 390):
+                    page.set_viewport_size(dict(width=width, height=844))
+                    for selector in ('#readerAddToggle', '#readerFilterToggle', '#readerContinue',
+                                     '.reader-library-star[aria-pressed=false]', '.reader-library-menu > summary'):
+                        with self.subTest(width=width, selector=selector):
+                            expect(page.locator(selector).first).to_have_css('background-color', 'rgb(255, 255, 255)')
+                    resume = page.locator('#readerContinue')
+                    # The library title is plain; only the books in its icon are colored.
+                    title = page.locator('#readerLibrary > summary > .reader-library-title')
+                    expect(title).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+                    for icon, colored in ((title, 3), (resume, 2)):
+                        fills = icon.locator('path').evaluate_all('els => els.map(el => getComputedStyle(el).fill)')
+                        self.assertEqual(len(set(fills) - {'none'}), colored)
+                    self.assertLessEqual(page.locator('#readerLibrarySearch').bounding_box()['width'], 300)
+                    self.assertLess(resume.bounding_box()['width'], page.locator('#readerLibrary').bounding_box()['width'] * .75)
+                expect(page.locator('#readerLibrarySearch')).to_have_css('background-color', 'rgb(255, 255, 255)')
+                page.set_viewport_size(dict(width=1440, height=844))
+                lavender = 'rgb(238, 232, 245)'
+                for toggle in ('#readerAddToggle', '#readerFilterToggle', '#readerInfoToggle', '.reader-library-menu > summary'):
+                    toggle = page.locator(toggle).first
+                    toggle.click()
+                    expect(toggle).to_have_css('background-color', lavender)
+                    page.keyboard.press('Escape')
+                    expect(toggle).to_have_css('background-color', 'rgb(255, 255, 255)')
+                # With room: search, filter and 추가 on the page title row, 이어서 읽기 at the end of the library title row.
+                box = lambda s: page.locator(s).bounding_box()
+                row = [box(s) for s in ('#readerLibrarySearch', '#readerFilterToggle', '#readerAddToggle')]
+                for before, after in zip(row, row[1:]):
+                    self.assertAlmostEqual(before['y'], after['y'], delta=1)
+                    self.assertAlmostEqual(after['x'] - before['x'] - before['width'], 8, delta=1)
+                self.assertAlmostEqual(box('#readerLibrary > summary')['y'], box('#readerContinue')['y'], delta=1)
+                # ← → beside the Reader title follow the folders just visited.
+                back, forward = (page.get_by_role('button', name=n) for n in ('뒤로 가기', '앞으로 가기'))
+                chosen, cards = page.locator('.reader-folder[aria-pressed=true]'), page.locator('.reader-folder')
+                expect(back).to_be_disabled()
+                expect(forward).to_be_disabled()
+                arrow = box('#readerHistoryBack')
+                self.assertEqual((arrow['width'], arrow['height']), (32, 32))
+                self.assertAlmostEqual(arrow['y'] + 16, row[0]['y'] + row[0]['height'] / 2, delta=1)
+                names = cards.evaluate_all('els => els.map(el => el.title)')
+                cards.nth(0).click()
+                cards.nth(1).click()
+                self.assertAlmostEqual(box('#readerLibrarySearch')['x'], row[0]['x'], delta=1)
+                back.click()
+                expect(chosen).to_have_attribute('title', names[0])
+                back.click()
+                expect(chosen).to_have_count(0)
+                expect(back).to_be_disabled()
+                expect(forward).to_be_focused()
+                # A press just outside the drawn button still counts.
+                arrow = box('#readerHistoryForward')
+                page.mouse.click(arrow['x'] + 16, arrow['y'] - 5)
+                expect(chosen).to_have_attribute('title', names[0])
+                cards.nth(2).click()
+                expect(forward).to_be_disabled()
+                # Inside a folder the title leads out; outside it folds the library.
+                page.locator('#readerLibrary > summary').click()
+                expect(chosen).to_have_count(0)
+                expect(page.locator('#readerLibrarySearch')).to_be_visible()
+                page.locator('#readerLibrarySearch').fill('zebra')
+                page.set_viewport_size(dict(width=390, height=844))
+                expect(page.locator('#readerLibrary #readerLibrarySearch')).to_have_value('zebra')
+                expect(page.locator('#readerLibrarySearch')).to_be_focused()
+                page.locator('#readerLibrarySearch').fill('')
+                for width in (1440, 844, 390):
+                    page.set_viewport_size(dict(width=width, height=844))
+                    edge = lambda s, side: page.locator(s).first.evaluate('(el, side) => el.getBoundingClientRect()[side]', side)
+                    for side, names in (('left', ('#readerLibrary > summary > .reader-library-title',
+                                                  '.reader-folder' if width > 390 else '.reader-folder-cover', '.reader-library-row', '.reader-library-thumbnail')),
+                                        ('right', ('#readerContinue' if width > 390 else '#readerInfoToggle', '.reader-library-menu > summary', '.reader-library-row'))):
+                        with self.subTest(width=width, side=side):
+                            edges = [edge(name, side) for name in names]
+                            self.assertLessEqual(max(edges) - min(edges), 1, dict(zip(names, edges)))
+                    # One 8px rhythm between the title, the way back in, the folders and the list.
+                    if width > 390:
+                        # Three folders keep the width of one column each; the other places stay empty.
+                        cards = page.locator('.reader-folder').evaluate_all('els => els.map(el => el.getBoundingClientRect().width)')
+                        self.assertEqual(len(cards), 3)
+                        self.assertLessEqual(max(cards) - min(cards), 1)
+                        columns = 5 if width == 1440 else 3
+                        row = page.locator('.reader-library-row').first.bounding_box()['width']
+                        label = page.locator('.reader-folder-label', has_text='Accounts for solicitors')
+                        self.assertTrue(label.evaluate('el => el.scrollHeight <= el.clientHeight + 1'))
+                        heights = page.locator('.reader-folder').evaluate_all('els => els.map(el => el.getBoundingClientRect().height)')
+                        self.assertLessEqual(max(heights) - min(heights), 1)
+                        self.assertAlmostEqual(cards[0], (row - 8 * (columns - 1)) / columns, delta=1)
+                    stack = ['#readerInfoToggle', '#readerContinue', '#readerLibrarySearch'] if width == 390 else []
+                    for above, below in zip(stack, stack[1:]):
+                        self.assertAlmostEqual(edge(below, 'top') - edge(above, 'bottom'), 8, delta=1)
+                    self.assertAlmostEqual(edge('#readerLibraryList', 'top') - edge('.reader-folder' if width > 390 else '.reader-folder-caption', 'bottom'), 8, delta=1)
+                    self.assertAlmostEqual(edge('.reader-library-menu > summary', 'left') - edge('.reader-library-star', 'right'), 8, delta=1)
             finally:
                 browser.close()
 
@@ -2752,9 +2860,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 dialog.get_by_role('button', name='만들기').click()
                 expect(folders.locator('[aria-pressed=true] .reader-folder-label')).to_have_text('수업')
                 expect(rows).to_have_count(0)
-                folders.get_by_role('button', name='문서함').click()
+                page.get_by_role('button', name='뒤로 가기').click()
                 expect(rows).to_have_count(2)
-                expect(folders.locator('.reader-folder-edit')).to_be_hidden()
+                expect(folders.locator('.reader-folder-menu > summary')).to_have_count(1)
                 page.reload()
                 expect(folders.get_by_text('수업', exact=True)).to_be_visible()
                 expect(rows).to_have_count(2)
@@ -2772,20 +2880,35 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(lesson.locator('.reader-library-tags')).to_have_text('#reading')
                 expect(folders.locator('.reader-folder-count')).to_have_text('1')
                 expect(folders.locator('.reader-folder-sheet .reader-library-excerpt')).to_have_text('A quiet morning.')
-                folders.get_by_role('button', name='폴더 편집').click()
+                folders.locator('.reader-folder-menu > summary').click()
+                folders.get_by_role('button', name='이름 변경').click()
                 name.fill('복습')
                 dialog.get_by_role('button', name='저장').click()
                 expect(folders.locator('[aria-pressed=true] .reader-folder-label')).to_have_text('복습')
                 expect(lesson).to_have_count(1)
-                folders.get_by_role('button', name='폴더 편집').click()
-                remove = dialog.get_by_role('button', name='폴더 삭제')
+                # Outside the folder its menu works too, and renaming does not open it.
+                folders.locator('.reader-folder').click()
+                expect(folders.locator('.reader-folder')).to_be_focused()
+                expect(folders.locator('[aria-pressed=true]')).to_have_count(0)
+                menu = folders.locator('.reader-folder-menu > summary')
+                expect(menu).to_have_accessible_name('복습 폴더 관리')
+                self.assertGreaterEqual(min(menu.bounding_box()['width'], menu.bounding_box()['height']), 44)
+                menu.click()
+                folders.get_by_role('button', name='이름 변경').click()
+                name.fill('정리')
+                dialog.get_by_role('button', name='저장').click()
+                expect(folders.locator('.reader-folder-label')).to_have_text('정리')
+                expect(folders.locator('[aria-pressed=true]')).to_have_count(0)
+                remove = folders.get_by_role('button', name='폴더 삭제')
+                menu.click()
                 page.once('dialog', lambda confirm: confirm.dismiss())
                 remove.click()
-                expect(dialog).to_be_visible()
+                expect(folders.locator('.reader-folder-label')).to_have_text('정리')
+                menu.click()
                 page.once('dialog', lambda confirm: confirm.accept())
                 remove.click()
                 expect(rows).to_have_count(2)
-                expect(folders.get_by_text('복습', exact=True)).to_have_count(0)
+                expect(folders.get_by_text('정리', exact=True)).to_have_count(0)
                 expect(lesson.locator('.reader-library-tags')).to_have_text('#reading')
                 lesson.locator('.reader-library-document').click()
                 expect(page.locator('#readerPaper')).to_have_text('A quiet morning.')
@@ -3783,14 +3906,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     async function loadHistory(){}
                     function rememberNavigationChoice(){} function placeReservationCard(){}
                     function stopProfileVoice(){} function syncProfileEmailPassword(){}
-                    const studentSocial={profile(){}};function loadCertificates(){} function loadProfileLessonHistory(){}
+                    const studentSocial={profile(){}},studentApp={profile(){},consent(){}};function loadCertificates(){} function loadProfileLessonHistory(){}
                     let certificateGeneration=0;function clearCertificatePreview(){}
                     $('#profile').classList.remove('hidden');
                     $('#profileAvatar').textContent='A';
                 """ + navigation + photos + "selectProfilePane('history',false);")
                 menu=page.locator('#profileMainMenu')
-                sage='rgb(228, 237, 227)'
-                accent='rgb(82, 108, 90)'
+                lavender='rgb(238, 232, 245)'
+                accent='rgb(101, 80, 135)'
                 expect(page.locator('#profilePhotoEdit')).to_be_hidden()
                 buttons=menu.locator('button:visible')
                 order=['personal','history','certificates','reservations','messages','settings']
@@ -3822,7 +3945,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(messages).to_have_css('outline-color',accent)
                         messages.click()
                         expect(messages).to_have_attribute('aria-pressed','true')
-                        expect(messages).to_have_css('background-color',sage)
+                        expect(messages).to_have_css('background-color',lavender)
                         page.evaluate("selectProfilePane('history',false)")
                 # The photo belongs to 프로필 alone, and leads its details.
                 for pane in ('history','certificates','reservations','messages','voice','notifications'):
@@ -4778,7 +4901,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     outside = page.locator('#outsideNav').evaluate('e=>getComputedStyle(e).fontFamily')
                     self.assertIn('Studio Georgia Latin', outside)  # Every button shares the menu's type.
                     selected = page.locator('#teacherWorkspaceSideNav [aria-current=page]')
-                    self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(228, 237, 227)')
+                    self.assertEqual(selected.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(238, 232, 245)')
             finally:
                 browser.close()
 
@@ -4940,8 +5063,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     for width, height in ((320, 844), (390, 844), (844, 390), (1440, 900)):
                         page.set_viewport_size({'width': width, 'height': height})
                         if teacher and width == 1440:
-                            # The general 8px control gap must not override compact teacher navigation.
-                            expect(page.locator('#studioHeaderNav')).to_have_css('column-gap', '6px')
+                            # The teacher's tabs keep the same distance as the students' tabs.
+                            expect(page.locator('#studioHeaderNav')).to_have_css('column-gap', '12px')
                         if teacher:
                             bell = page.locator('#siteNoticeBell').bounding_box()
                             toggle = page.locator('#studioHeaderMenuToggle').bounding_box()
@@ -5076,7 +5199,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertIn(nav.evaluate('e=>getComputedStyle(e).justifyContent'), ('flex-start','flow-start','start'))
                 self.assertAlmostEqual(nav.evaluate('e=>parseFloat(getComputedStyle(e).paddingLeft)'),12,delta=1)
                 for selector in ('#aboutNav','#headerCommunity>summary','#headerStudentSignIn'):
-                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(255, 255, 255, 0.8)')
+                    self.assertEqual(page.locator(selector).evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
                 login = page.locator('#headerStudentSignIn').bounding_box()
                 self.assertAlmostEqual(login['x'] + login['width'], nb['x'] + nb['width'] - 12, delta=1)
                 self.assertEqual(page.locator('#headerCommunity').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgba(0, 0, 0, 0)')
@@ -5147,7 +5270,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         config={review:false,notificationsEnabled:false,pushEnabled:false};
                     function rememberNavigationChoice(){}
                     function placeReservationCard(){} function syncProfileEmailPassword(){}
-                    const studentSocial={profile(){}};
+                    const studentSocial={profile(){}},studentApp={profile(){},consent(){}};
                 """ + prefs + select_pane)
                 page.add_script_tag(path=ROOT / "frontend/js/shared-notifications.js")
                 page.evaluate("renderNotificationSettings()")
@@ -5190,7 +5313,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual(booking.locator('button[data-booking-pane]:visible').count(),2)
                     selected_pane=booking.locator(f'button[data-booking-pane={pane}]')
                     expect(selected_pane).to_have_attribute('aria-pressed','true')
-                    expect(selected_pane).to_have_css('background-color','rgb(228, 237, 227)')
+                    expect(selected_pane).to_have_css('background-color','rgb(238, 232, 245)')
                 page.evaluate("document.getElementById('student').dataset.bookingPane='new'")
                 self.assertEqual(page.locator('#student .date-time-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 show('myLessons')
@@ -5461,7 +5584,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
-                page.set_content(styles+'<main class="wrap">'+'<section id="favbreadPage"><section id="favbreadBoard" class="neighbor-surface"><div id="favbreadName"></div><div id="favbreadCounts" class="favbread-counts"></div></section></section>'+'</main>')
+                page.set_content(styles+'<main class="wrap">'+'<section id="favbreadPage"><h1><span></span></h1><section id="favbreadBoard" class="neighbor-surface"><div id="favbreadName"></div><div id="favbreadCounts" class="favbread-counts"></div></section></section>'+'</main>')
                 page.add_script_tag(content=UI_CONTROLS+"""
                   const student={},local=false,config={},currentStudioView='favbreadPage';
                   const englishDisplayName=()=>'Example',renderAvatar=()=>{};
@@ -5501,18 +5624,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_content(styles + '<main class="wrap"><section id="about">' + tabs + '</section></main>')
                 nav = page.locator('.about-tabbar')
                 current = nav.locator('button[aria-selected=true]')
-                expect(current).to_have_css('background-color', 'rgb(228, 237, 227)')
+                expect(current).to_have_css('background-color', 'rgb(238, 232, 245)')
                 expect(current).to_have_css('outline-offset', '-2px')
                 # Leave enough room for the trigger alone.
                 nav.evaluate("el => el.style.setProperty('width','60px','important')")
                 page.add_script_tag(content=UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text())
                 more = nav.locator('.studio-adaptive-trigger')
                 expect(more).to_have_attribute('data-current-section', '')
-                expect(more).to_have_css('background-color', 'rgb(228, 237, 227)')
+                expect(more).to_have_css('background-color', 'rgb(238, 232, 245)')
                 more.click()
                 selected = nav.locator('.studio-adaptive-menu button[aria-pressed=true]')
                 expect(selected).to_have_text(current.inner_text())
-                expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
+                expect(selected).to_have_css('background-color', 'rgb(238, 232, 245)')
                 expect(selected).not_to_have_attribute('aria-selected', 'true')
                 selected.press('Escape')
                 expect(more).to_be_focused()
@@ -5572,16 +5695,16 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual(rows_of(page.locator('#profileMainMenu')),[3,3] if phone else [6])
                     for nav in ('#profileMainMenu', '#myLessonTabs'):
                         selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
-                        expect(selected).to_have_css('background-color', 'rgb(228, 237, 227)')
-                        expect(selected).to_have_css('border-top-color', 'rgb(105, 131, 109)')
-                        expect(selected).to_have_css('color', 'rgb(48, 79, 59)')
+                        expect(selected).to_have_css('background-color', 'rgb(238, 232, 245)')
+                        expect(selected).to_have_css('border-top-color', 'rgb(101, 80, 135)')
+                        expect(selected).to_have_css('color', 'rgb(89, 69, 120)')
                         expect(selected).to_have_css('font-weight', '400')
                         expect(selected.locator('span')).to_have_css('font-family', re.compile('Studio Georgia Latin.*Gowun Dodum'))
                         idle = page.locator(nav + ' button:is([aria-pressed=false],[aria-selected=false])').first
                         expect(idle).to_have_css('background-color', 'rgba(255, 255, 255, 0.72)')
                         expect(idle).to_have_css('color', 'rgb(63, 71, 65)')
                     for sub in ('.profile-submenu:not([hidden]) [aria-pressed=true]', '#lessonWorkspaceTabs [aria-selected=true]'):
-                        expect(page.locator(sub)).to_have_css('border-bottom-color', 'rgb(82, 108, 90)')
+                        expect(page.locator(sub)).to_have_css('border-bottom-color', 'rgb(101, 80, 135)')
                     for materials in (False, True):
                         with self.subTest(width=width, materials=materials):
                             result = page.evaluate("""materials => {
@@ -6457,7 +6580,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#scrapCard')).to_be_visible()
                     expect(page.locator('#vocabCard')).to_be_hidden()
                     expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_attribute('aria-pressed','true')
-                    expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_css('background-color','rgb(228, 237, 227)')
+                    expect(nav.locator('[data-notebook-pane="scrap"]')).to_have_css('background-color','rgb(238, 232, 245)')
                     nav.locator('[data-notebook-pane="vocab"]').click()
                     self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                     self.assertEqual(page.locator('.booking-action-dock').evaluate('e=>getComputedStyle(e).position'),'static')
@@ -6509,7 +6632,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         }""")
 
                     def check_colors(current):
-                        # Every tab has its own readable icon tint. Only the current page is solid green.
+                        # Every tab has its own readable icon tint. Only the current page is lavender.
                         page.mouse.move(2, page.viewport_size['height']-2)
                         selectors = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav','#passNav','#profileNav']
                         fills = {}
@@ -6517,9 +6640,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             control = nav.locator(selector)
                             control.evaluate("e=>e.blur()")
                             fills[selector] = surface(control)['fill']
-                        self.assertEqual(fills, {s: 'rgb(47, 93, 70)' if s=='#'+current else 'rgba(0, 0, 0, 0)'
+                        self.assertEqual(fills, {s: 'rgb(238, 232, 245)' if s=='#'+current else 'rgba(0, 0, 0, 0)'
                                                  for s in selectors})
-                        expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(255, 255, 255)')
+                        expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(89, 69, 120)')
                         icons = nav.evaluate('''(nav,selectors)=>{
                             const light=c=>{const v=c.match(/\\d+/g).slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
                                 return .2126*v[0]+.7152*v[1]+.0722*v[2]};
@@ -6680,7 +6803,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             for dest in ('studentLogout',):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgb(255, 255, 255)')
-                            self.assertEqual(surface(toggle)['fill'], 'rgba(228, 237, 227, 0.92)')
+                            self.assertEqual(surface(toggle)['fill'], 'rgba(238, 232, 245, 0.92)')
                             expect(menu.locator('[data-shortcut]')).to_have_count(4)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
@@ -6693,7 +6816,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertTrue(menu.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                             page.keyboard.press('Escape')
                             expect(toggle).to_be_focused()
-                            expect(toggle.locator('svg')).to_have_css('color', 'rgb(48, 79, 59)')
+                            expect(toggle.locator('svg')).to_have_css('color', 'rgb(89, 69, 120)')
                             community = nav.locator('#headerCommunity > summary')
                             community.click()
                             expect(nav.locator('#headerCommunity .header-community-menu')).to_be_visible()
@@ -6713,7 +6836,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if width in (390,844):
                             profile = nav.locator('#profileNav')
                             profile.hover()
-                            expect(profile.locator('.header-menu-label')).to_have_css('color', 'rgb(48, 79, 59)')
+                            expect(profile.locator('.header-menu-label')).to_have_css('color', 'rgb(89, 69, 120)')
                         if width in (320,1280):
                             profile = nav.locator('#profileNav')
                             page.evaluate("""() => {
@@ -6737,7 +6860,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(control).to_have_css('box-shadow', 'none')
                             expect(control).to_have_css('opacity','1')
                             face = surface(control)
-                            edge = 'rgba(0, 0, 0, 0)' if selector in tabs else 'rgba(82, 108, 90, 0.25)'
+                            edge = ('rgb(101, 80, 135)' if selector == '#passNav' else 'rgba(0, 0, 0, 0)' if selector in tabs
+                                    else 'rgba(101, 80, 135, 0.25)')
                             self.assertEqual(face['border'], [edge, 'solid', '1px'])
                         check_colors('passNav')
                     for width, scale in ((844,2), (1280,2), (1280,1)):
@@ -7042,6 +7166,33 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for width in (320,390,1280):
                     page.set_viewport_size({'width':width,'height':844})
                     self.assertTrue(page.locator('#readerHighlightColor').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+            finally:browser.close()
+
+    def test_selected_reader_buttons_share_lavender_and_the_idle_highlighter_is_white(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page(viewport={'width':1280,'height':700})
+                page.set_content(re.sub(r'<script\b.*?</script>','',compose_studio_page(ROOT),flags=re.S))
+                page.evaluate("""()=>{const main=document.querySelector('#teacherReaderPage');
+                  main.innerHTML=`<div class="reader-workspace"><button class="secondary" id="readerHighlightToggle" data-study-icon="highlight" data-color="yellow"></button>
+                  <button class="secondary" id="peer" data-study-icon="type"></button>
+                  <div class="reader-settings-panel"><button class="secondary" id="setting" data-study-icon="repeat"></button></div>
+                  <button class="secondary" id="readerReadingMore" data-study-icon="tools"></button></div>`;
+                  for(let e=main;e;e=e.parentElement){e.classList.remove('hidden');e.hidden=false}}""")
+                paint="e=>{const s=getComputedStyle(e);return [s.backgroundColor,s.color,s.borderTopColor]}"
+                pen=page.locator('#readerHighlightToggle');stripes=set()
+                for color in ('yellow','green','pink','blue'):
+                    pen.evaluate('(e,c)=>{e.dataset.color=c;e.ariaPressed=e.ariaExpanded="false"}',color)
+                    self.assertEqual(pen.evaluate(paint)[0],page.locator('#peer').evaluate(paint)[0])
+                    stripes.add(pen.evaluate("e=>getComputedStyle(e,'::before').backgroundImage"))
+                    for state in ('aria-pressed','aria-expanded'):
+                        pen.evaluate('(e,s)=>{e.removeAttribute("aria-pressed");e.removeAttribute("aria-expanded");e.setAttribute(s,"true")}',state)
+                        self.assertEqual(pen.evaluate(paint),['rgb(238, 232, 245)','rgb(89, 69, 120)','rgb(101, 80, 135)'])
+                self.assertEqual(len(stripes),4)
+                for name,state in (('peer','aria-pressed'),('setting','aria-pressed'),('readerReadingMore','aria-expanded')):
+                    page.locator('#'+name).evaluate('(e,s)=>e.setAttribute(s,"true")',state)
+                    self.assertEqual(page.locator('#'+name).evaluate(paint),pen.evaluate(paint),name)
             finally:browser.close()
 
     def test_reader_public_labels_are_consistent(self):
@@ -7377,7 +7528,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(trigger).to_be_focused()
                 expect(panel).to_be_hidden()
 
-            def small_reader(selector):
+            def small_reader(selector, inset=(0, 0, '0px', '0px')):
                 """The Reader beside a text keeps one even row and the full Reader's order."""
                 for width, height in ((320, 640), (413, 800), (813, 325), (1280, 800)):
                     page.set_viewport_size(dict(width=width, height=height))
@@ -7396,11 +7547,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assertEqual({(round(e[5]), round(e[4])) for e in row if e[0] != 'slider'}, {(44, 44)}, row)
                 page.set_viewport_size(dict(width=413, height=800))
                 # The words start on the toolbar's own edge, without a second frame around them.
+                # In the feed they stand on the entry's own paper.
                 self.assertEqual(page.locator(selector).evaluate("""dock => {
                     const text = [...dock.closest('main').querySelectorAll('.material-reading-text,.lesson-note-main,.journal-shared-text')]
                         .find(e => e.offsetWidth), box = text.getBoundingClientRect(), edge = dock.getBoundingClientRect(), css = getComputedStyle(text);
                     return [Math.round(box.left - edge.left), Math.round(box.right - edge.right), css.borderLeftWidth, css.paddingLeft]
-                }"""), [0, 0, '0px', '0px'], selector)
+                }"""), list(inset), selector)
                 target = page.locator(selector + ' .reader-follow-position')
                 expect(target).to_be_disabled()
                 page.locator(selector + ' .learning-actions button').first.click()
@@ -7462,7 +7614,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
             row.locator('.reader-dock-settings>summary').click()
             row.locator('.study-mode-switch').click()
             check('#sevenBeatitudesFeed .study-read-dock', 1440, 900)
-            small_reader('#sevenBeatitudesFeed .study-read-dock')
+            # A shared entry stands on its paper, so its words keep the paper's margin.
+            small_reader('#sevenBeatitudesFeed .study-read-dock', (-4, 4, '0px', '16px'))
 
     def test_playback_landscape_and_focus(self):
         source = (ROOT / 'static/index.html').read_text()
@@ -7804,7 +7957,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     first, second = rows.nth(0), rows.nth(1)
                     field = page.get_by_role('textbox', name='할 일 내용')
                     text = first.locator('.learning-task-label>span')
-                    before, height = text.bounding_box(), first.bounding_box()['height']
+                    # A long task is cut to two lines. Once opened, editing it moves nothing.
+                    folded = text.bounding_box()['height']
+                    if first.locator('.learning-task-more').is_visible():
+                        first.get_by_role('button', name='더 보기').click()
+                        self.assertGreater(text.bounding_box()['height'], folded)
+                    before = text.bounding_box()
                     first.get_by_role('button', name='수정', exact=True).click()
                     expect(field).to_be_focused()
                     expect(field).to_have_value(long_text.strip())
@@ -7812,7 +7970,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     after = field.bounding_box()
                     for key in ('x', 'y', 'width', 'height'):
                         self.assertAlmostEqual(before[key], after[key], delta=2, msg=(width, key))
-                    self.assertAlmostEqual(first.bounding_box()['height'], height, delta=2)
+                    expect(first.locator('.learning-task-more')).to_be_hidden()
                     # Typing and clicking in the text never checks the task.
                     field.click()
                     page.keyboard.press('Space')
@@ -8621,9 +8779,9 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('.diary-writing-heading .journal-switch>button', 3)
             page.evaluate(OPEN_SHARED_JOURNAL)
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
-            # The way back and the sound share this row.
+            # An entry opened by itself keeps only the sound here. The way back is in the menu.
             expect(page.locator('#sevenBeatitudesFilters').get_by_role('button',name='친구',exact=True)).to_have_count(0)
-            check('#sevenBeatitudesFilters>:not([hidden],.journal-modes)', 2)
+            check('#sevenBeatitudesFilters>:not([hidden],.journal-modes)', 1)
             # Reproduce the wider fallback glyphs on Linux and keep the volume
             # control beside the toggle with a desktop-style scrollbar gutter.
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')

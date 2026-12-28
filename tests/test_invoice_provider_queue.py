@@ -65,6 +65,26 @@ class ProviderQueueTest(unittest.TestCase):
         self.assertEqual(self.state('new'), 'sent')
         self.assertEqual(self.state('old'), 'queued')
 
+    def test_student_resend_only_follows_a_failure_before_the_final_click(self):
+        self.add("new", "playwright")
+        self.c.execute("UPDATE card_invoice_jobs SET invoice_code='CODE'")
+        def resend(now=self.now+60):
+            return queue.resend(self.c, 'new', now, self.eligible, 'playwright')
+        for state in ('queued', 'offered', 'claimed', 'sending', 'sent', 'review', 'stopped'):
+            self.c.execute("UPDATE card_invoice_jobs SET state=?", (state,))
+            self.assertFalse(resend(), state)
+        self.c.execute("UPDATE card_invoice_jobs SET state='failed',provider='manual'")
+        self.assertFalse(resend())
+        self.c.execute("UPDATE card_invoice_jobs SET provider='playwright',attempts=4")
+        self.assertFalse(resend(self.now+queue.ORDER_WINDOW-60))
+        self.assertTrue(resend())
+        delivery = queue._next(self.c, self.now+61, self.eligible, provider='playwright')
+        claim = self.event('claim', delivery)
+        self.assertTrue(self.event('failed', delivery, claim))
+        self.assertIsNotNone(self.c.execute("SELECT 1 FROM teacher_notice_events WHERE id=?",
+                                            (invoice_notice_key('failed', 'new'),)).fetchone())
+        self.assertFalse(resend())
+
     def test_cancel_between_claim_and_authorize(self):
         self.add("new", "playwright")
         delivery = queue._next(self.c, self.now+1, self.eligible, provider='playwright')

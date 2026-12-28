@@ -85,14 +85,11 @@
  #guestTrialForm>.fields>label:has(input[name=name]),
  #guestTrialForm>.fields>#guestTrialEmailField,
  #guestTrialForm>.fields>label:has(input[name=phone]),
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#newName,#newBirthDate,#signupPasswordLabel,#signupPasswordConfirmLabel){
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#newNickname,#newName,#newBirthDate,#newPhone,#signupPasswordLabel,#signupPasswordConfirmLabel){
   grid-column:auto;
  }
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#newPhone,#newEnglishNames,#signupEmailTools){
+ #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#signupNicknameHint,#registerConsent,#signupEmailTools){
   grid-column:1/-1;
- }
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields>#newEnglishNames>.fields{
-  grid-template-columns:repeat(2,minmax(0,1fr));
  }
  #guestTrialForm #guestTrialFocusField,#guestTrialForm .fields>.check,
  #guestTrialForm .fields>button,#guestTrialForm #guestTrialCodeField{
@@ -105,7 +102,6 @@
  #authPage:has(#newName:not(.hidden)) #studentForm>.fields>*{
   grid-column:1/-1;
  }
- #authPage:has(#newName:not(.hidden)) #newEnglishNames>.fields{grid-template-columns:minmax(0,1fr)}
 }
 </style>
 
@@ -200,10 +196,9 @@
  #teacherReaderPage .reader-library-favorite-filter{display:flex;align-items:center;gap:6px;min-height:40px}
  #teacherReaderPage .reader-library-favorite-filter input{margin:0}
  #readerLibraryList{display:grid;gap:0;max-height:min(52vh,520px);overflow:auto}
- #teacherReaderPage .reader-library-row{display:grid;border-top:1px solid #d1d5db;border-inline-start:3px solid transparent;background:#fff}
- #teacherReaderPage .reader-library-row:nth-child(even){background:#f7f8fa}
- #teacherReaderPage .reader-library-row:hover{background:#f0edf6}
- #teacherReaderPage .reader-library-row[data-current=true]{background:#ece5f5;border-inline-start-color:#655087}
+ #teacherReaderPage .reader-library-row{display:grid;border-top:1px solid #d1d5db;--row-surface:#fff;background:var(--row-surface);box-shadow:-6px 0 var(--row-surface),6px 0 var(--row-surface)}
+ #teacherReaderPage .reader-library-row:hover{--row-surface:#f0edf6}
+ #teacherReaderPage .reader-library-row[data-current=true]{--row-surface:#ece5f5}
  #teacherReaderPage .reader-library-document{display:grid;align-items:center;color:var(--studio-text,#282b32);background:transparent;border:0;min-width:0;width:100%;margin:0;font-weight:400}
  #teacherReaderPage .reader-library-document:hover .reader-library-name{text-decoration:underline}
  #teacherReaderPage .reader-library-type{display:grid;place-items:center;min-width:var(--studio-ui-control);min-height:42px;padding:3px;border:1px solid #aeb6c0;border-radius:7px;font-weight:600;color:#354252;background:#e8ecf0}
@@ -534,7 +529,24 @@
 #socialSubmit{width:100%}
 #socialStatus,#socialSettingsStatus{color:#48385d;overflow-wrap:anywhere}
 #socialStatus[role=alert],#socialSettingsStatus[role=alert]{color:#95283f}
-#profile:not([data-active-pane=personal]) #socialSettings{display:none!important}
+#profile:not([data-active-pane=personal]) :is(#socialSettings,#appSettings),#appSettings[hidden],#appSettings [hidden]{display:none!important}
+#appConsent[hidden],#appConsent [hidden]{display:none!important}
+#appConsent{margin:12px 0;padding:18px;border:1px solid #cfe0d2;border-radius:16px;background:#eff4ec;word-break:keep-all}
+/* One question, nothing else beside it. Everything returns once it is answered. */
+#profile:has(#appConsent:not([hidden]))>:not(:has(#appConsent)),#appConsent:not([hidden])~*,.profile-top-menu:has(~#appConsent:not([hidden])){display:none!important}
+#appConsent h2{margin:0 0 6px;font-size:22px;line-height:1.35}
+#appConsent p{margin:0 0 12px;color:#40574a}#appConsent p[role=alert]{color:#95283f}
+#appConsent .studio-action-group{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+#appConsent :is(button,a){flex:1 1 140px;min-height:50px;margin:0}
+#appConsent a{display:grid;place-items:center;border-radius:var(--studio-control-radius);background:#315f50;color:#fff;text-decoration:none}
+#appSettings{min-width:0;margin-top:12px}
+#appSettings button{min-height:var(--studio-ui-control);white-space:normal}
+#appCode{word-break:keep-all;margin:8px 0;padding:12px 16px;border-radius:12px;background:#eff4ec;color:#40574a}
+#appCode strong{display:block;color:#234939;font-size:28px;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+#appDevices>div{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;border-bottom:1px solid var(--line,#ded8e6);min-height:var(--studio-ui-control)}
+#appDevices span{min-width:0;overflow-wrap:anywhere}
+#appDevices small{display:block;color:#59635a}
+#appSettingsStatus{color:#48385d}#appSettingsStatus[role=alert]{color:#95283f}
 #socialSettings{min-width:0;margin-top:12px}
 #socialLinked>div{border-bottom:1px solid var(--line,#ded8e6);min-height:var(--studio-ui-control)}
 #socialUnlink{margin-top:10px;max-width:28rem}
@@ -580,7 +592,4 @@
 #authPage #loginToSignup #registerTab{display:inline-flex;align-items:center;gap:16px}
 #loginToSignup #registerTab::before{content:"";height:1em;border-left:1px solid var(--line)}
 #authPage #studentAuthCard #signupEmailTools:has(#signupEmailCode:disabled):has(#signupExistingCode.hidden):has(#signupHint:empty){display:none}
-@media(max-width:480px){
- #authPage #studentAuthCard #newEnglishNames>.fields{grid-template-columns:minmax(0,1fr)}
-}
 </style>

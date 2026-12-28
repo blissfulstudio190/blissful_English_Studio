@@ -1,7 +1,9 @@
 from flask import jsonify
 
+import studio_app_devices as app_devices
 import studio_card_invoices as card_invoices
 import studio_checkout_policy as checkout_policy
+import studio_contact_agent as contact_agent
 import studio_push_delivery as push_delivery
 import studio_settings as settings
 import studio_social_providers as social_providers
@@ -31,6 +33,7 @@ def config():
     push = push_delivery.push_ready()
     return jsonify(
         speechProcessingLocation=speech_service.speech_processing_location(),
+        favbreadApp=app_devices.available(),
         socialProviders=social_providers.available(),
         signupPhoneVerificationRequired=settings.SIGNUP_PHONE_VERIFICATION_REQUIRED,
         guestTrialEnabled=bool((settings.GUEST_TRIAL_NO_SMS_ENABLED or settings.GUEST_TRIAL_ENABLED) and settings.PUBLIC and (not settings.STAGING) and (not settings.REVIEW_MODE)),
@@ -51,9 +54,11 @@ def config():
         nativePushEnabled=native_push_ready(notifications),
         pushEnabled=push,
         pushPublicKey=push_delivery.VAPID_PUBLIC if push else '',
+        gardenBrowsing=settings.GARDEN_BROWSING,
         public=settings.PUBLIC,
         policyVersion=settings.POLICY_VERSION,
         contact=settings.CONTACT,
+        contactAI=contact_agent.enabled(),
         business=site_content.public_business_details(),
     )
 

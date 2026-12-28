@@ -42,7 +42,7 @@ async function browserPushSubscription(timeoutMs = 0) {
     if (!isSignIn() || pending) return;
     const form = get('studentForm'), submit = get('studentSubmit');
     if (!form || !submit) return;
-    for (const name of ['english_first_name','english_last_name','english_middle_initial','name','phone','birth_date','code','password_confirmation','consent']) {
+    for (const name of ['nickname','name','phone','birth_date','code','password_confirmation','consent']) {
       const field = form.elements.namedItem(name);
       if (field) { field.required = false; field.disabled = true; field.setCustomValidity?.(''); }
     }

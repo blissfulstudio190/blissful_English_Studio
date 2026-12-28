@@ -3,6 +3,7 @@ import json
 import os
 import re
 import tempfile
+import time
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -81,7 +82,9 @@ class LayoutConsistency(unittest.TestCase):
                           (f'lesson{n}', start, start[:2] + ':50', stamp))
             for title in ('A short story', '새 단어 추가'):
                 reader_library_store(c, 'ha', title + '.txt', title.encode(), [dict(page=1, text='The river was quiet.')],
-                                     stamp, title=title)
+                                     time.time(), title=title)
+            # The page's clock stands still, so the documents were added on its day. Expiry keeps the real clock.
+            c.execute('UPDATE reader_library SET created=?,accessed=?', (stamp, stamp))
             c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES('post','daily_marketing','public_marketing',?,?)", (
                 json.dumps(dict(source='직접 작성', category='Daily English', url='', title='Make time for a walk',
                                 expression='make time', content='A short reflection.', published=True, cta=False,
@@ -145,6 +148,35 @@ class LayoutConsistency(unittest.TestCase):
 
     def test_teacher_pages_share_type_and_edges(self):
         self.check_views(self.client(teacher=True), TEACHER_VIEWS)
+
+    def test_favbread_opens_shared_journals_for_every_account(self):
+        """Members, trial guests, visitors and the studio all get the journal list, never a list of gardens."""
+        with self.studio.db() as c:
+            c.execute("""INSERT OR IGNORE INTO students(id,name,email,password_hash,created,verified)
+                         VALUES('trialguest_demo','Jamie Sample','trialguest_demo@guest.blissful.invalid','x',?,1)""", (self.now.timestamp(),))
+            c.commit()
+        browser = self.browse()
+        accounts = dict(member=dict(student_id='ha', student_version=0), trial=dict(student_id='trialguest_demo', student_version=0),
+                        visitor={}, studio=dict(teacher=True))
+        for account, session in accounts.items():
+            client = self.client(**session)
+            for route in ('favbread', 'seven-days-beatitudes', 'neighbors', 'following'):
+                # A member's followers and messages, and the studio's garden reports, keep their own pages.
+                if (account, route) in (('member', 'following'), ('studio', 'neighbors')):
+                    continue
+                with self.subTest(account=account, route=route):
+                    page = self.open(browser, client, 1366, 850, '?page=' + route)
+                    expect(page.locator('#sevenBeatitudes')).to_be_visible()
+                    expect(page.locator('#neighborsPage')).to_be_hidden()
+                    page.close()
+        page = self.open(browser, self.client(**accounts['member']), 1366, 850)
+        page.locator('#favbreadNav').click()
+        expect(page.locator('#sevenBeatitudes')).to_be_visible()
+        # After one day was chosen, the menu brings the whole list back.
+        day = page.get_by_label('일기 날짜 검색')
+        day.fill('2026-12-01')
+        page.locator('#favbreadNav').click()
+        expect(day).to_have_value('')
 
     def test_form_fields_and_body_text_keep_the_interface_font(self):
         page = self.open(self.browse(), self.client(teacher=True), 1366, 850, '?page=teacher-lesson-materials')

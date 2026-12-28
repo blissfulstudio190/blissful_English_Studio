@@ -108,6 +108,8 @@ on:
       - 'tests/test_browser_diary.py'
       - 'tests/test_browser_study_layout.py'
       - 'tests/test_browser_action_icons.py'
+      - 'scripts/run-tests-parallel.py'
+      - '.github/actions/**'
       - '.github/workflows/diary-verification.yml'
   push:
     branches: [main, test/private-diary-verification]
@@ -218,11 +220,34 @@ on:
       - 'tests/test_browser_diary.py'
       - 'tests/test_browser_study_layout.py'
       - 'tests/test_browser_action_icons.py'
+      - 'scripts/run-tests-parallel.py'
+      - '.github/actions/**'
       - '.github/workflows/diary-verification.yml'
 permissions:
   contents: read
+# A newer push to the same pull request replaces the older run. Runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
+  tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip: ${{ steps.same.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/actions
+      - id: same
+        uses: ./.github/actions/already-tested
   workspace:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -237,6 +262,8 @@ jobs:
             python -m unittest discover -s tests -p "test_${suite}.py" -v
           done
   verify:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -250,10 +277,12 @@ jobs:
       - run: python -m unittest discover -s tests -p test_vocab_practice.py -v
       - run: python -m unittest discover -s tests -p test_ai_dictionary.py -v
       - run: python -m playwright install --with-deps chromium
-      - run: python -m unittest discover -s tests -p test_browser_diary.py -v
       - run: python -m unittest discover -s tests -p test_browser_action_icons.py -k test_feedback_actions_and_old_notes -v
       - run: python -m playwright install --with-deps webkit
-      - run: python -m unittest discover -s tests -p test_browser_study_layout.py -v
+      - run: >-
+          python scripts/run-tests-parallel.py --workers 3
+          --alone test_document_reader_shadowing_reuses_source_and_releases_microphone
+          test_browser_diary.py test_browser_study_layout.py
       - run: python -m unittest discover -s tests -p test_browser_attachments.py -v
         env:
           STUDY_ENGINES: chromium,webkit
