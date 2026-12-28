@@ -38,7 +38,7 @@ function buildOrderReceipt(r,el,sample,cash=false){
  else initReceiptBody(el,sample?'테스트 영수증 — 실제 결제 없음':'영수증 · Payment Receipt',sample?'₩0 (테스트)':fmt(r.amount),true);
  const business=Array.isArray(config.business)?config.business:[];
  appendReceiptVat(el,sample?0:r.amount);
- const fields=[[r.paid_at?'결제 확인일시':'주문일시',receiptOrderDate({created:r.paid_at||r.created})],['구매자',student.name],['구매 항목',Number(r.amount)===1?'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)':'영어 수업 '+r.duration+'분 × '+r.quantity+'회'],['결제수단',receiptPaymentMethod(r)],['주문번호',receiptDisplayNumber(r)]];
+ const fields=[[r.paid_at?'결제 확인일시':'주문일시',receiptOrderDate({created:r.paid_at||r.created})],['구매자',student.name],['구매 항목',Number(r.amount)===1?'1원 결제 테스트 수강권 ('+r.duration+'분 × '+r.quantity+'회 · 실제 수업 예약 불가)':'영어 수업 '+orderPasses(r)],['결제수단',receiptPaymentMethod(r)],['주문번호',receiptDisplayNumber(r)]];
  for(const [label,value] of fields){appendReceiptField(el,label,value)}
  if(!preview)appendReceiptIssuer(el,business);
  el.append(make('p','receipt-notice',preview?'실제 결제나 영수증 발급이 이루어지지 않았습니다.':sample?'테스트용이며 결제 증빙으로 사용할 수 없습니다.':Number(r.amount)===1?'실제 1원 결제 확인용 · 실제 수업 예약 불가':'위 금액을 정히 영수하였습니다.'));

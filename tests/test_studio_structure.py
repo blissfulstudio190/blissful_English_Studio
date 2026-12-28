@@ -910,7 +910,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('appendReceiptField(el,label,value)',manual)
         self.assertIn('/static/top-banner.webp',shared)
         self.assertIn('총 결제금액',shared)
-        self.assertIn("r.duration+'분 × '+r.quantity+'회'",receipt)
+        self.assertIn("'영어 수업 '+orderPasses(r)",receipt)
         self.assertIn('사업장 주소',issuer)
         for unnecessary in ('구매자 이메일','휴대폰 번호','회당 수강료','총 수업 시간','수강권 총액'):
             self.assertNotIn(unnecessary,receipt)

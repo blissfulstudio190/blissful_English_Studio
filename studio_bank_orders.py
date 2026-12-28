@@ -8,6 +8,7 @@ import studio_cash_receipts as cash_receipts
 import studio_checkout_policy as checkout_policy
 from studio_order_policy import UNPAID_CARD
 from studio_notification_state import invoice_notice_key, record_order_notice
+import studio_order_items as order_items
 import studio_pass_checkout as pass_checkout
 import studio_invoice_queue as invoice_queue
 import studio_request_context as context
@@ -38,7 +39,8 @@ def register_routes(app):
         with context.db() as c:
             account,order,problem=authenticated_bank_order(c,ident)
             if problem: return problem
-            response=jsonify(order={key:order[key] for key in BANK_STATUS_FIELDS})
+            items=order_items.stored(c,ident)
+            response=jsonify(order={**{key:order[key] for key in BANK_STATUS_FIELDS},**({'items':items} if items else {})})
             response.headers['Cache-Control']='no-store'
             return response
 

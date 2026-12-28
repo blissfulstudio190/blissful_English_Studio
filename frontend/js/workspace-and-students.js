@@ -383,12 +383,16 @@ function isRegularPass(order){
 }
 // The checkout selection that an existing order came from.
 function orderItem(order){
+ if(order.items)return {items:order.items.map(i=>({n:i.duration,q:i.quantity}))};
  const n=Number(order.duration),q=Number(order.quantity),item={n,q};
  if(Number(order.amount)===1)item.bankTest=true;
- else if(!isTrialPass(order)&&(![4,8].includes(q)||(Number(order.amount)!==bundlePrices[n]?.[q]&&Number(order.amount)===singlePrices[n]?.[q])))item.single=true;
+ else if(!isTrialPass(order)&&![4,8].includes(q))item.single=true;
  return item;
 }
-function isTrialItem(item){return item.q===1&&!item.single}
+function isTrialItem(item){return !item.items&&item.q===1&&!item.single}
+// One selection holds one pass size, or items for several lengths paid together.
+function itemParts(item){return item.items?item.items.map(i=>({...i,single:true})).sort((a,b)=>a.n-b.n):[item]}
+function sameItem(a,b){const key=item=>JSON.stringify(itemParts(item).map(i=>[i.n,i.q]));return key(a)===key(b)}
 function blocksTrialPurchase(order){
  return (isTrialPass(order)||isRegularPass(order))&&
   ['paid','demo','processing','review','refund_pending','refunded'].includes(order.status);
@@ -406,8 +410,17 @@ function hasBookableTrial(){
  return studentPassOrders().some(o=>isTrialPass(o)&&o.status===(local?'demo':'paid')&&Number(o.remaining)>=1&&
   expiryMillis(o)>=Date.now()+5*3600000+50*60000);
 }
-function syncTrialAvailability(){const used=!!trialPurchaseError(),durationSelect=$('#bundleDuration'),quantitySelect=$('#bundleQuantity');const guest=!!student?.guest_trial;durationSelect.disabled=guest;$('#passPurchaseCard').classList.toggle('hidden',guest&&used);let option=durationSelect.querySelector('option[value="trial"]'),qOption=quantitySelect.querySelector('option[value="1"]');if(!student||used){if(durationSelect.value==='trial')durationSelect.value='50';if(quantitySelect.value==='1')quantitySelect.value='4';if(option)option.remove();if(qOption)qOption.remove()}else{if(!option){option=make('option','','체험 수업 · 50분');option.value='trial';durationSelect.append(option)}if(!qOption){qOption=make('option','','Trial lesson · 체험 수업 (50 min, 첫 수강 전용)');qOption.value='1';quantitySelect.prepend(qOption)}}if(guest&&!used){durationSelect.value='trial';quantitySelect.value='1'}const eligible=hasBookableTrial();$('#homeTrial').classList.toggle('hidden',!eligible);$('#homeTrial').disabled=!eligible;$('#trialBuy').classList.add('hidden');syncMemberPhone();if(guest){$('#bookNav').classList.toggle('hidden',!eligible);$('#bookNav').hidden=!eligible;}}
-async function openTrial(){if(admin)return;if(!student){$('#guestTrialOpen').click();return}window.blissfulAnalytics?.send('trial_interest');await openPassManager();if(!trialPurchaseError()){$('#bundleDuration').value='trial';bundleTotal()}}
+function syncTrialAvailability(){
+ const used=!!trialPurchaseError(),guest=!!student?.guest_trial,eligible=hasBookableTrial();
+ trialOffered=!!student&&!used;
+ if(!trialOffered)trialChosen=false;
+ else if(guest)chooseTrial();
+ $('#passPurchaseCard').classList.toggle('hidden',guest&&used);
+ $('#homeTrial').classList.toggle('hidden',!eligible);$('#homeTrial').disabled=!eligible;$('#trialBuy').classList.add('hidden');
+ syncMemberPhone();
+ if(guest){$('#bookNav').classList.toggle('hidden',!eligible);$('#bookNav').hidden=!eligible;}
+}
+async function openTrial(){if(admin)return;if(!student){$('#guestTrialOpen').click();return}window.blissfulAnalytics?.send('trial_interest');await openPassManager();if(!trialPurchaseError()){chooseTrial();renderPassRows()}}
 // Recovery uses the same phone verification as a purchase but never starts checkout.
 const guestForm=$('#guestTrialForm');
 let guestLookup='';
@@ -750,7 +763,7 @@ function renderCompactStudentPurchases(target,orders){
    const item=make('div','student-compact-order'),head=make('div','student-compact-order-line'),main=make('div','student-compact-order-main'),detail=make('div','student-compact-order-detail');
    detail.hidden=true;
    const status=orderStatusLabel(r,true);
-   main.append(make('b','',fmt(r.amount)),make('span','tiny',orderDate(r)),make('span','',r.duration+'분 × '+r.quantity+'회 · 잔여 '+r.remaining+'회'));
+   main.append(make('b','',fmt(r.amount)),make('span','tiny',orderDate(r)),make('span','',orderPasses(r)+' · 잔여 '+r.remaining+'회'));
    const toggle=button('상세','secondary',()=>{
     const open=detail.hidden;
     for(const d of list.querySelectorAll('.student-compact-order-detail')){

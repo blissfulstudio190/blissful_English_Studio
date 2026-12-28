@@ -22,7 +22,7 @@ function session(){
  const state={me:{student},owner,ts,dateAt,today:dateAt(0),order,upcoming,completed,unavailable(){throw Error('unavailable')}};
  // Use the same slot, credit and expiry helpers as the actual page, with no network or storage.
  const handler=vm.runInNewContext(code,{student,config:{},studioSchedule,bundleExpiryWeeks:{1:2,4:6,8:10},
-  bundlePrices:{50:{4:190000},25:{4:100000}},trialPrice:24000,singlePrices:{50:{1:50000,5:238000}},onePassSales:[[50,50000]]})(state);
+  bundlePrices:{50:{4:190000},25:{4:100000}},trialPrice:24000,singlePrices:{25:{2:60000},50:{1:50000,5:238000}},onePassSales:[[50,50000]]})(state);
  function api(path,data){
   const [key,query]=path.split('?');
   return structuredClone(handler(key,new URLSearchParams(query),data,!!data));
@@ -61,6 +61,16 @@ test('A single 50-minute pass is priced and dated as a regular pass, never as th
  assert.equal(buy({quantity:5,single:true}).amount,238000);
  assert.throws(()=>buy({quantity:5}));
  assert.throws(()=>buy({quantity:11,single:true}));
+});
+
+test('A combined sample order has one total and becomes one pass per length once paid',()=>{
+ const {api}=session();
+ const order=api('passes/purchase',{method:'card',accept:true,items:[{duration:25,quantity:2},{duration:50,quantity:1}]});
+ assert.equal(order.amount,110000);assert.equal(order.items.length,2);
+ api('sample/settle-order',{id:order.id});
+ const paid=api('student/passes').orders.filter(o=>String(o.id).startsWith(order.id));
+ assert.deepEqual(paid.map(o=>[o.duration,o.quantity,o.remaining,o.amount,o.status]),[[25,2,2,60000,'paid'],[50,1,1,50000,'paid']]);
+ assert.throws(()=>api('passes/purchase',{method:'card',accept:true,items:[{duration:25,quantity:2},{duration:25,quantity:2}]}));
 });
 
 test('Card and bank samples only credit passes after explicit settlement, with refunds and no retained identifiers',()=>{

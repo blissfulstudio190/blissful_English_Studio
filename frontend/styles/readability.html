@@ -3104,33 +3104,27 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 </style>
 <style id="studio-pass-choice-cards">
 @media screen{
- #passPurchaseCard #bundleDurationNative[hidden],#passPurchaseCard #bundleDurationChoices[hidden]{display:none!important}
- #passPurchaseCard .bundle-duration-choices{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap)}
- #passPurchaseCard .bundle-duration-choice{min-height:var(--studio-ui-control);flex:1 0 auto;width:auto;max-width:100%;margin:0;padding:var(--studio-action-padding-block) var(--studio-action-padding-compact);white-space:normal;}
- #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]{background:var(--ticket-surface)!important;border-color:var(--ticket-edge)!important;color:var(--ticket-ink)!important}
- #passPurchaseCard .bundle-option:not(.trial-option)[data-duration]{background:#fff!important}
- #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]:is([aria-pressed=true],:focus-visible){border-color:var(--ticket-ink)!important;box-shadow:inset 0 0 0 1px var(--ticket-ink)}
- #passPurchaseCard :is(.bundle-duration-choice,.bundle-option)[data-duration]:hover:not(:disabled){border-color:var(--ticket-ink)!important}
- #passPurchaseCard .bundle-option{display:grid;align-content:start;gap:3px;padding:8px 12px!important}
- /* The selected card's check must not push its price below the other card's. */
- #passPurchaseCard .bundle-option-heading{display:flex;align-items:center;justify-content:space-between;gap:5px;min-height:28px}
- #passPurchaseCard .bundle-option-heading strong{font-size:16px!important;font-weight:600}
- #passPurchaseCard .bundle-selected-icon{color:var(--ticket-ink)}
- #passPurchaseCard .bundle-option .bundle-price{font-size:clamp(19px,2vw,24px)!important;font-weight:700;color:var(--studio-ui-ink)}
- #passPurchaseCard .bundle-option .tiny{margin:0!important;line-height:1.4}
- #passPurchaseCard .single-pass-option{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-width:0;padding:0 12px 0 0;background:#fff;border:1px solid var(--ticket-edge);border-radius:12px;color:var(--ticket-ink)}
- #passPurchaseCard .single-pass-option.active{border-color:var(--ticket-ink);box-shadow:inset 0 0 0 1px var(--ticket-ink)}
- #passPurchaseCard .single-pass-choice{flex:1 1 auto;min-width:0;display:grid;justify-items:start;gap:3px;margin:0;padding:8px 0 8px 12px;background:transparent;border:0;border-radius:12px;box-shadow:none;color:inherit;text-align:left;white-space:normal}
- #passPurchaseCard .single-pass-choice strong{font-size:16px;font-weight:600}
- #passPurchaseCard .single-pass-choice .bundle-price{margin:0;font-size:clamp(19px,2vw,24px);font-weight:700;color:var(--studio-ui-ink)}
- #passPurchaseCard .single-pass-choice .tiny{margin:0;font-size:13px;line-height:1.4}
- #passPurchaseCard .single-pass-rates{display:flex;flex-wrap:wrap;gap:0 10px}
- #passPurchaseCard .single-pass-rates>span{white-space:nowrap}
- #passPurchaseCard .single-pass-count{flex:none;display:flex;align-items:center;gap:4px}
- #passPurchaseCard .single-pass-count button{width:44px;min-width:44px;min-height:44px;margin:0;padding:0;font-size:20px;line-height:1}
- #passPurchaseCard .single-pass-count output{min-width:2.6em;text-align:center;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--studio-ui-ink)}
+ #passPurchaseCard .pass-rows{display:grid;gap:var(--studio-control-gap);min-width:0}
+ #passPurchaseCard .pass-row{box-sizing:border-box;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;margin:0;padding:8px 12px;background:#fff;border:1px solid var(--ticket-edge);border-radius:12px;color:var(--ticket-ink)}
+ #passPurchaseCard .pass-row.active{background:var(--ticket-surface);border-color:var(--ticket-ink);box-shadow:inset 0 0 0 1px var(--ticket-ink)}
+ #passPurchaseCard .pass-row-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;min-width:0}
+ #passPurchaseCard .pass-row strong{font-size:18px;font-weight:600}
+ #passPurchaseCard .pass-row-price{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--studio-ui-ink)}
+ #passPurchaseCard .pass-row-head .tiny{margin:0;font-size:15px;line-height:1.4;font-variant-numeric:tabular-nums}
+ #passPurchaseCard .pass-row-count{display:flex;align-items:center;gap:4px}
+ #passPurchaseCard .pass-row-count button{width:44px;min-width:44px;min-height:44px;margin:0;padding:0;font-size:20px;line-height:1}
+ #passPurchaseCard .pass-row-count output{min-width:2.8em;text-align:center;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--studio-ui-ink)}
+ #passPurchaseCard .pass-row-quick{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-control-gap)}
+ #passPurchaseCard .pass-row-quick button{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 8px;min-width:0;min-height:44px;margin:0;padding:4px 6px;font-size:15px;line-height:1.3}
+ #passPurchaseCard .pass-row-quick b{font-weight:600;font-variant-numeric:tabular-nums}
+ #passPurchaseCard .pass-row-rates{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 12px;margin:0;font-size:13px;line-height:1.45}
+ #passPurchaseCard .pass-row-rates>span{white-space:nowrap}
+ #passPurchaseCard button.pass-row-trial{background:#fff!important;border-color:var(--ticket-edge)!important;color:var(--ticket-ink)!important;text-align:left;white-space:normal;min-height:44px}
+ #passPurchaseCard button.pass-row-trial.active{background:var(--ticket-surface)!important;border-color:var(--ticket-ink)!important}
+ #passPurchaseCard .pass-row-trial .tiny{grid-column:1/-1;margin:0;font-size:13px;line-height:1.45}
 }
-@media screen and (max-width:380px){#passPurchaseCard .bundle-option{padding:6px 8px!important}}
+@media screen and (max-width:380px){#passPurchaseCard .pass-row-quick button{flex-wrap:nowrap;gap:5px;padding:4px 2px;font-size:14px}}
+.bank-received-row b{word-break:keep-all}
 </style>
 
 <style id="learning-content-workspaces">
@@ -5513,7 +5507,6 @@ details.studio-feature-description[hidden]{display:none!important}
  #adminStudentDirectory .student-directory-heading #adminStudentCount{flex:1 1 auto;min-width:0}
  /* Informational cards are not plain action buttons. Keep their explanatory
     lines, but do not balance a short label onto unnecessary extra lines. */
- #passPurchaseCard .bundle-duration-choice,
  #speakingSetup :is(.speaking-choice,.speaking-mode)>button,
  #teacherTodayActions .teacher-dashboard-metric {
   text-wrap:wrap;word-break:keep-all;overflow-wrap:anywhere;
