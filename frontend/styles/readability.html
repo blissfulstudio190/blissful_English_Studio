@@ -1497,10 +1497,8 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   font-size:18px!important;line-height:1.75!important;overflow-wrap:anywhere
  }
  :is(#dailyBeatitudes,#sevenBeatitudes,#board) :is(.daily-post,.diary-feed-post,.board-post) :is(img,video){max-width:100%;height:auto}
- :is(#dailyBeatitudes,#sevenBeatitudes,#board,#dailyPostPopup) :is(.comment-form,.diary-comments) textarea{
-  box-sizing:border-box;min-width:0;max-width:100%;font-size:16px!important;line-height:1.5
- }
- :is(#dailyBeatitudes,#sevenBeatitudes,#board,#dailyPostPopup) :is(.daily-actions,.board-actions,.comment-form) button:not([hidden]){
+
+ :is(#dailyBeatitudes,#sevenBeatitudes,#board,#dailyPostPopup) :is(.daily-actions,.board-actions) button:not([hidden]){
   min-height:var(--studio-ui-control)!important;max-width:100%;white-space:normal
  }
  main.wrap :is(#dailyBeatitudes,#board) :is(.daily-filters,.board-compact-filters) :is(input,select){
@@ -2996,12 +2994,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:start;white-space:normal;overflow-wrap:anywhere;min-width:0}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .teacher-list-row>span{font-weight:650}
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) .material-lesson-date{font-weight:500;font-variant-numeric:tabular-nums;color:#58616a}
- #sevenBeatitudesFeed .diary-comment-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:7px 0!important;background:transparent;border:0;border-bottom:1px solid var(--studio-surface-border,#ddd);border-radius:0;margin:0}
- #sevenBeatitudesFeed .diary-comment-copy{flex:1;}
- #sevenBeatitudesFeed .diary-comment-author{display:block;font-size:.9rem;font-weight:650;color:#343d46}
- #sevenBeatitudesFeed .diary-comment-copy>p{margin:3px 0 0}
- #sevenBeatitudesFeed .diary-comment-actions{display:flex;flex:0 0 auto;align-items:center;gap:4px;flex-wrap:nowrap;margin:0}
- #sevenBeatitudesFeed .diary-comment-actions>button{width:auto;min-width:var(--studio-ui-control);margin:0}
  #speakingSimulationPanel #speakingFocusSummary{border:1px solid var(--studio-surface-border,#ddd);border-radius:8px;padding:12px;background:#f7f6fb}
  #speakingSimulationPanel .speaking-focus-list{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
  #speakingSimulationPanel .speaking-focus-item{border-bottom:1px solid var(--studio-surface-border,#ddd);padding:8px 0;overflow-wrap:anywhere}
@@ -3696,7 +3688,11 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 }
 </style>
 <style id="student-preview-banner-style">
-@media screen{.student-preview-banner{position:sticky;top:0;z-index:50;background:#e9e2f2;color:#514164;font-size:13px;text-align:center;padding:8px;overflow-wrap:anywhere}}
+@media screen{.student-preview-banner{position:sticky;top:0;z-index:50;background:#e9e2f2;color:#514164;font-size:13px;text-align:center;padding:8px;overflow-wrap:anywhere}
+ .visitor-sample-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 14px;padding:2px 8px;font-size:15px}
+ .visitor-sample-bar a{display:inline-flex;align-items:center;min-height:44px;color:#514164}
+ .visitor-sample-bar .visitor-sample-join{font-weight:600}
+}
 
 </style>
 <style id="studio-expression-writing-and-periods">
@@ -3818,9 +3814,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  }
  #studentJournalPage .journal-visibility{font:400 max(15px,.9375rem)/1.5 "Gowun Dodum",sans-serif!important;white-space:normal}
  #sevenBeatitudes #sevenBeatitudesBoard{padding:0;border:0;box-shadow:none;background:transparent}
- main.wrap #sevenBeatitudes #sevenBeatitudesFeed .diary-comment-composer :is(textarea,button){
-  min-height:var(--journal-control)!important;box-sizing:border-box;font:400 var(--journal-ui)/1.4 var(--journal-font)!important
- }
+
  :is(#studentJournalPage .journal-audience-content,#sevenBeatitudesFeed) :is(.journal-shared-text,.journal-shared-text p){
   font:400 var(--journal-body-size)/1.75 var(--studio-display-font)!important;font-synthesis:none;max-width:none
  }
@@ -4337,7 +4331,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
    document canvases, annotations, user-authored formatting, or print. */
 @media screen{
  body,main.wrap,dialog{font-size:var(--studio-ui-body);line-height:1.6}
- :is(main.wrap,dialog) :is(.tiny,.sub,small,.muted,.form-hint,.field-hint,.board-meta,.comment-error,.message,.notice,.success,[role=alert]):not(:is(
+ :is(main.wrap,dialog) :is(.tiny,.sub,small,.muted,.form-hint,.field-hint,.board-meta,.message,.notice,.success,[role=alert]):not(:is(
   .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-page-sheet *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
   font-size:var(--studio-ui-caption);line-height:1.5;overflow-wrap:anywhere
  }
@@ -4374,7 +4368,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-save-controls :is(button,select){font-size:16px!important}
  /* Preserve custom reading-size controls; the default text-only surfaces are
     generous compared with surrounding chrome. No generated text is changed. */
- main.wrap :is(.daily-text,.board-content,.diary-feed-body,.comment-text,.diary-comment-text,.diary-comment-content):not(:is(.studio-readable-source,.studio-readable-source *,.rich-render *,.rich-editor *)){
+ main.wrap :is(.daily-text,.board-content,.diary-feed-body):not(:is(.studio-readable-source,.studio-readable-source *,.rich-render *,.rich-editor *)){
   font-size:20px;line-height:1.75;color:var(--studio-ui-ink);overflow-wrap:anywhere
  }
  main.wrap :is(.lesson-note-main,.material-reading-text,.learning-passage,.read-aloud-passage,.learning-selected-passage,.lesson-hw-text):not(:is(.studio-readable-source,.studio-readable-source *,.rich-render *,.rich-editor *)){
@@ -4864,10 +4858,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .mistake-expression{font:400 22px/1.7 Georgia,serif;margin:2px 0}
  #learningToolsDialog .mistake-expression{font-family:Georgia,serif!important;font-weight:400!important;font-synthesis:none}
  .mistake-learning-point{font:400 18px/1.65 "Gowun Dodum",system-ui,sans-serif;overflow-wrap:anywhere;margin:4px 0}
- #sevenBeatitudesFeed :is(.diary-feed-heading,.diary-feed-body,.diary-comment-copy){min-width:0;overflow-wrap:anywhere}
- #sevenBeatitudesFeed .diary-comment-composer{display:flex;align-items:stretch;flex-wrap:wrap;gap:var(--studio-control-gap);margin-top:4px}
- #sevenBeatitudesFeed .diary-comment-composer textarea{flex:1 1 100px!important;min-width:0;min-height:var(--studio-ui-control);resize:vertical;margin:0}
- #sevenBeatitudesFeed .diary-comment-composer button{flex:0 0 auto;min-height:var(--studio-ui-control);max-width:100%;margin:0!important;white-space:nowrap;padding-inline:var(--studio-action-padding-inline)!important}
+ #sevenBeatitudesFeed :is(.diary-feed-heading,.diary-feed-body){min-width:0;overflow-wrap:anywhere}
  #studentJournalPage .diary-rich-editor{scroll-margin-block:72px 20vh}
  #studentJournalPage .diary-rich-editor:focus{scroll-margin-bottom:25dvh}
 }
@@ -5351,7 +5342,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  }
  #socialStudioDialog .social-share-grid { gap:var(--studio-control-gap) }
  #dailyPostPopup .daily-actions { gap:var(--studio-control-gap) }
- #dailyPostPopup .comment-write-button { min-height:var(--studio-ui-control) }
+
  @media(max-width:420px) {
   /* Copy is already in the label. An extra icon took a separate line at 320px. */
   #socialStudioDialog .social-share-grid>button[data-action-icon]::before { display:none }

@@ -22,7 +22,8 @@ def contact_reply_email(c,row):
     return account['email'] if account else ''
 
 def contact_public_item(row,teacher=False):
-    result={k:v for k,v in row.items() if k not in ('guest_digest','contact_email')}
+    result={k:v for k,v in row.items() if k not in ('guest_digest','contact_email','resend_order')}
+    if not teacher and row.get('resend_order'): result['can_resend']=True
     result['replies']=[dict(r) if teacher else {k:v for k,v in r.items() if k!='email_state'} for r in row.get('replies',[])]
     if teacher and row.get('contact_email'): result['contact_email']=row['contact_email']
     return result
@@ -56,8 +57,9 @@ def new_contact(c, account, data):
         except ValueError:
             raise StudioActionError('답변받으실 이메일 주소를 확인해 주세요.',400)
     c.execute('BEGIN IMMEDIATE')
-    studio_save(c,'customer_enquiry',account['id'] if account else 'guest:'+secrets.token_hex(16),payload)
+    ident=studio_save(c,'customer_enquiry',account['id'] if account else 'guest:'+secrets.token_hex(16),payload)
     c.commit()
+    return ident
 
 
 def lookup_contact(c, data):
@@ -100,6 +102,8 @@ def reply_contact(c, data, notify, deliver):
     reply=dict(id=secrets.token_hex(12),text=text,created=time.time(),
                email_state='sending' if address else 'no_email')
     payload['replies'].append(reply)
+    # A person has taken over: nothing is waiting, and no invoice may be sent beside theirs.
+    payload.pop('needs_person',None);payload.pop('resend_order',None)
     studio_save(c,'customer_enquiry',row['owner'],payload,ident)
     notify(c,'contact_reply_notice',reply['id'],owner=row['owner'])
     c.commit()

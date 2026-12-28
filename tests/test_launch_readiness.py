@@ -227,6 +227,36 @@ class LaunchReadiness(unittest.TestCase):
         call(b,'send',one,404,text='Hi');call(a,'chat',two,403)
         self.assertEqual(call(a,'count')['count'],0)
 
+    def test_greenhouse_replies_hang_under_one_comment_and_faces_stay_with_members(self):
+        import base64
+        import io
+        from PIL import Image
+        a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
+        def call(client,action,code='',status=200,**extra):
+            response=self.post(client,'/api/friends',dict(action=action,code=code,**extra));self.assertEqual(response.status_code,status,response.json);return response.json
+        one=call(a,'list')['code'];two=call(b,'list')['code'];call(a,'scope',audience='public');call(b,'scope',audience='public')
+        raw=io.BytesIO();Image.new('RGB',(256,256),'teal').save(raw,'JPEG')
+        with self.studio.db() as c:
+            for table in ('member_follows','friend_pairs','garden_comments'):c.execute('DELETE FROM '+table)
+            before=c.execute("SELECT avatar FROM students WHERE id='student_a'").fetchone()[0]
+            c.execute("UPDATE students SET avatar=? WHERE id='student_a'",('data:image/jpeg;base64,'+base64.b64encode(raw.getvalue()).decode(),))
+        try:
+            root=call(a,'comment',one,text='First')['comments'][0];self.assertIsNone(root['parent'])
+            rows=call(b,'comment',one,text='An answer',parent=root['id'])['comments'];answer=rows[-1]
+            self.assertEqual(answer['parent'],root['id'])
+            # Replies stay one level deep, and only under a comment of the same Greenhouse.
+            call(a,'comment',one,404,text='Too deep',parent=answer['id']);call(a,'comment',two,404,text='Elsewhere',parent=root['id'])
+            for bad in ('x',5,[]):call(a,'comment',one,404,text='Bad',parent=bad)
+            self.assertIsNone(answer['photo']);face=rows[0]['photo']
+            seen=b.get(face);self.assertEqual((seen.status_code,seen.mimetype),(200,'image/jpeg'));self.assertIn('no-store',seen.headers['Cache-Control'])
+            self.assertEqual(guest.get(face).status_code,404)
+            call(a,'scope',audience='private');self.assertEqual(b.get(face).status_code,404);call(a,'scope',audience='public')
+            # Removing the first comment keeps what others wrote under it.
+            left=call(a,'uncomment',one,id=root['id'])['comments']
+            self.assertEqual([(r['text'],r['parent']) for r in left],[('An answer',None)])
+        finally:
+            with self.studio.db() as c:c.execute("UPDATE students SET avatar=? WHERE id='student_a'",(before,));c.execute('DELETE FROM garden_comments')
+
     def test_owner_sees_who_watered_and_tags_reach_members(self):
         a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
         def call(client,action,code='',status=200,**extra):
@@ -1163,7 +1193,7 @@ class LaunchReadiness(unittest.TestCase):
             shown = teacher.get(path)
             self.assertIn('no-store', shown.headers['Cache-Control'])
             self.assertEqual({key: row['limit'] for key, row in rows(shown).items()},
-                             dict(openai=9000, azure_voice=3600, azure_pronunciation=None, sms=None))
+                             dict(openai=9000, claude=1000, azure_voice=3600, azure_pronunciation=None, sms=None))
             self.assertAlmostEqual(rows(shown)['openai']['used'], 1234 + before / 1e7)
             for invalid in (dict(service='openai', limit=-1), dict(service='openai', limit=100001), dict(service='sms', limit=1.5),
                             dict(service='sms', limit='10'), dict(service='toss', limit=1), dict(service=['sms'], limit=1), dict(service='sms')):
@@ -1209,6 +1239,26 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(stream.headers['Vary'], 'Cookie')
             self.assertEqual(stream.headers['Cache-Control'], 'private, no-store')
             self.assertEqual(stream.get_data(), b'firstsecond')
+
+    def test_visitors_get_only_the_sample_account_and_members_never_do(self):
+        response = self.studio.app.test_client().get('/explore?student_id=anyone')
+        page = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Sample Student', page)
+        self.assertIn('"visitor":true', page)
+        self.assertIn('sandbox allow-scripts', response.headers['Content-Security-Policy'])
+        self.assertIn('noindex', response.headers['X-Robots-Tag'])
+        self.assertIn('no-store', response.headers['Cache-Control'])
+        # The page is the same whether or not anyone has joined, so it can hold no member's data.
+        with self.studio.db() as c:
+            c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
+                         VALUES('explore-check','Zyxmember','zyx@example.invalid','01099998888','unused',1,1,?)""", (self.studio.POLICY_VERSION,))
+        self.assertEqual(self.studio.app.test_client().get('/explore').get_data(as_text=True), page)
+        # A signed-in person goes to their own pages instead.
+        for signed in (self.member(), self.teacher()):
+            self.assertEqual(signed.get('/explore').status_code, 302)
+        # The selected-student preview stays with the administrator.
+        self.assertEqual(self.studio.app.test_client().get('/teacher/student-preview').status_code, 403)
 
     def test_teacher_student_preview_bootstraps_only_the_sample_account(self):
         import json
@@ -6689,6 +6739,40 @@ class LaunchReadiness(unittest.TestCase):
             response=self.post(client,'/api/student/register',reg)
             self.assertEqual(response.status_code,403)
             self.assertEqual(response.json['field'],'email_verification')
+
+    def test_signup_takes_a_nickname_and_an_optional_phone(self):
+        s=self.studio
+        reg=dict(name='테스트',birth_date='1990-01-01',consent='on',policy_version=s.POLICY_VERSION,password='Synthetic7!')
+        created=[]
+        def register(email,**extra):
+            client=s.app.test_client()
+            with patch('studio_member_signup.email_verification.signup_grant',return_value={'email':email}):
+                return client,self.post(client,'/api/student/register',{**reg,'email':email,**extra})
+        try:
+            with patch('studio_request_context.throttled',return_value=False), \
+                 patch.object(s.settings,'SIGNUP_PHONE_VERIFICATION_REQUIRED',False):
+                # The nickname is the only public name, so it is asked for. A refusal creates no account.
+                for value,status in ((None,400),('  ',400),('12345',409),('Teacher Kim',409)):
+                    _,refused=register('nick-join@example.invalid',nickname=value,phone='')
+                    self.assertEqual((refused.status_code,refused.json['field']),(status,'nickname'),value)
+                with s.db() as c:self.assertFalse(c.execute("SELECT 1 FROM students WHERE email='nick-join@example.invalid'").fetchone())
+                # Two members may both leave the phone empty.
+                for email,nickname in (('nick-join@example.invalid','Join Sunny'),('nick-two@example.invalid','join.two')):
+                    client,joined=register(email,nickname=nickname,phone='')
+                    self.assertEqual(joined.status_code,200,joined.json)
+                    created.append(joined.json['student']['id'])
+                    self.assertEqual(joined.json['student']['nickname'],nickname.lower().replace(' ','_'))
+                    self.assertEqual((joined.json['student']['phone'],joined.json['student']['english_first_name']),('',None))
+                    self.assertEqual(client.get('/api/student/me').json['student']['id'],created[-1])
+                _,taken=register('nick-three@example.invalid',nickname='joinsunny')
+                self.assertEqual((taken.status_code,taken.json['field']),(409,'nickname'))
+                # A number that is entered is still checked, and is required once verification is on.
+                _,wrong=register('nick-three@example.invalid',nickname='third',phone='123')
+                self.assertEqual(wrong.json['field'],'phone')
+                with patch.object(s.settings,'SIGNUP_PHONE_VERIFICATION_REQUIRED',True):
+                    self.assertEqual(register('nick-three@example.invalid',nickname='third')[1].json['field'],'phone')
+        finally:
+            with s.db() as c:c.executemany('DELETE FROM students WHERE id=?',[(key,) for key in created])
 
     def test_restored_guest_phone_verification(self):
         s=self.studio

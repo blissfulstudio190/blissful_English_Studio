@@ -926,8 +926,9 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 </style>
 
 <style id="signup-phone-consent-spacing">
-/* Keep the phone, consent and verification status in one full-width signup field. */
-#authPage #studentForm #newPhone{grid-column:1/-1;min-width:0}
+/* The phone sits beside the birth date. Consent takes its own row below. */
+#authPage #studentForm #newPhone{min-width:0}
+#authPage #signupNicknameHint{margin:-4px 0 0}
 #authPage #newPhone>label,#authPage #signupPhoneCodeTools>label{display:block;margin:0 0 4px}
 #authPage #newPhone>div:first-of-type,#authPage #signupPhoneCodeTools>div{align-items:center;gap:8px;min-width:0}
 #authPage #newPhone :is(#signupPhoneInput,#signupPhoneCode){margin:0;min-height:var(--studio-ui-control);min-width:0;box-sizing:border-box}

@@ -84,6 +84,7 @@ def send_native_push(c, device, *, ready, transport=None):
         if data.get('details', {}).get('error') == 'DeviceNotRegistered':
             c.execute('DELETE FROM native_push_devices WHERE installation=? AND token=?',
                       (device['installation'],device['token']))
+            return None  # Already unregistered and now removed; not a failure.
         # Accepted provider ticket, not proof of eventual delivery to a phone.
         return data.get('status') == 'ok'
     except Exception:

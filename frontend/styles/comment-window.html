@@ -1,0 +1,94 @@
+<style id="comment-window-style">
+ /* One comments window for the whole site: a sheet from below on a phone, a column at the right on a computer. */
+ dialog.comment-window{--keyboard:0px;box-sizing:border-box;width:100%;max-width:640px;height:min(78dvh,calc(100dvh - var(--keyboard) - 12px));max-height:none;margin:auto auto var(--keyboard);padding:0;border:0;border-radius:24px 24px 0 0;overflow:hidden;background:#fff;color:#26262c;box-shadow:0 -6px 30px rgb(30 24 40/.18);font-size:16px}
+ dialog.comment-window[open]{display:flex;flex-direction:column}
+ dialog.comment-window::backdrop{background:rgb(24 22 30/.45)}
+ .comment-window-top{position:relative;flex:none;display:grid;place-items:center;min-height:62px;padding:12px 52px 0;touch-action:none}
+ .comment-window-top::before{content:"";position:absolute;top:10px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:#74727c}
+ .comment-window-top h2{margin:0;font-size:18px;line-height:1.4;color:inherit}
+ .comment-window button.comment-window-close.comment-window-close{position:absolute;right:6px;top:12px;display:grid;place-items:center;width:44px;height:44px;min-height:44px;margin:0;padding:0;border:0;border-radius:50%;background:none;color:#5a5863;box-shadow:none}
+ .comment-window-close>span[data-action-icon]::before{width:20px;height:20px;margin:0}
+ .comment-window-body{flex:1;min-height:0;display:flex}
+ .comment-window-body>.cmt-panel{flex:1}
+ .cmt-panel{display:flex;flex-direction:column;box-sizing:border-box;min-width:0;min-height:0;text-align:start}
+ .cmt-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 14px 14px}
+ .cmt-none{margin:34px 0;text-align:center;color:#6a6873;font-size:15px}
+ .cmt-entry{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:0 12px;align-items:start;padding:10px 0 2px}
+ .cmt-reply{grid-template-columns:30px minmax(0,1fr) auto;margin-left:52px;padding-top:6px}
+ .cmt-face{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;overflow:hidden;font-size:17px;line-height:1}
+ .cmt-reply .cmt-face{width:30px;height:30px;font-size:14px}
+ .cmt-face img{display:block;width:100%;height:100%;max-height:none!important;margin:0!important;object-fit:cover}
+ .cmt-head{display:flex;flex-wrap:wrap;align-items:center;gap:0 7px;min-height:22px;color:#6a6873;font-size:14px;line-height:1.4}
+ .cmt-panel .cmt-name.cmt-name{min-width:0;margin:0;font-size:15px;font-weight:600!important;line-height:1.4;color:#26262c;overflow-wrap:anywhere}
+ .cmt-panel p.cmt-text{margin:1px 0 0;font-size:16px;line-height:1.5;color:#26262c;white-space:pre-wrap;overflow-wrap:anywhere}
+ .cmt-panel button.garden-tag.garden-tag{display:inline;width:auto;min-height:0;margin:0;padding:0;border:0;background:none;color:#1e5f9b;font-size:inherit;line-height:inherit;box-shadow:none}
+ .cmt-panel strong.garden-tag{color:#1e5f9b}
+ /* Every control is bare text or a bare drawing. A finger still gets its full area. */
+ .cmt-panel :is(button.cmt-name,button.cmt-act,button.cmt-more,button.cmt-like,button.cmt-submit,button.cmt-answering-stop){box-sizing:border-box;width:auto;min-width:0;border:0;border-radius:8px;background:none;box-shadow:none}
+ /* Site-wide selected colors and automatic icons are for menu buttons, not for these small words. */
+ .cmt-panel.cmt-panel.cmt-panel button.cmt-like.cmt-like.cmt-like[aria-pressed]{background:none!important;border:0!important}
+ .cmt-panel button.cmt-act.cmt-act::before{display:none!important}
+ .cmt-panel button.cmt-name{min-height:0;padding:0;text-align:start}
+ .cmt-foot{display:flex;flex-wrap:wrap;gap:0 14px;margin:0}
+ .cmt-foot:empty{display:none}
+ .cmt-panel button.cmt-act.cmt-act{min-height:36px;margin:0;padding:0;color:#6a6873;font-size:14px;line-height:1.3}
+ .cmt-panel button.cmt-more.cmt-more{display:flex;align-items:center;gap:12px;min-height:40px;margin:0 0 0 52px;padding:0;color:#6a6873!important;font-size:14px}
+ .cmt-panel button.cmt-more.cmt-more:not(:focus-visible){border:0!important;background:none!important}
+ .cmt-more::before{content:"";flex:none;width:30px;height:1px;background:#c9c7cf}
+ .cmt-panel button.cmt-like.cmt-like{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;min-width:44px;min-height:44px;margin:0 -8px 0 0;padding:9px 0 0;color:#6a6873;font-size:13px;line-height:1.2}
+ .cmt-panel button.cmt-like.cmt-like:not(:focus-visible){border:0!important;background:none!important}
+ .cmt-like svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+ .cmt-panel button.cmt-like.cmt-like[aria-pressed=true]{background:none;color:#d33a55}
+ .cmt-like[aria-pressed=true] svg{fill:currentColor}
+ .cmt-likes{padding-top:10px;color:#6a6873;font-size:13px;white-space:nowrap}
+ .cmt-panel>.cmt-said{margin:0;padding:8px 14px;font-size:15px}
+ .cmt-panel>.cmt-said:empty{display:none}
+ .cmt-dock{flex:none;padding:2px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #dddbe2;background:#fff}
+ .cmt-panel .emoji-row{margin:0;gap:0}
+ .cmt-panel .emoji-row button{flex:1 0 38px;width:auto;min-width:38px;min-height:46px;margin:0;padding:0;border:0;border-radius:10px;background:none;box-shadow:none;color:#3d3b45;font-size:25px;line-height:1}
+ .cmt-panel .tag-list{margin:0 0 6px}
+ .cmt-panel .tag-list button{width:auto;min-height:44px;margin:0;padding:4px 14px;border:0;border-radius:22px;background:#f0eef4;color:#3d3b45;font-size:15px;box-shadow:none}
+ .cmt-answering{display:flex;align-items:center;justify-content:space-between;color:#6a6873;font-size:14px}
+ .cmt-answering[hidden]{display:none}
+ .cmt-panel button.cmt-answering-stop.cmt-answering-stop{display:grid;place-items:center;min-width:44px;min-height:40px;margin:0;padding:0;color:inherit}
+ .cmt-answering-stop>span::before{width:16px;height:16px;margin:0}
+ .cmt-line{display:flex;align-items:flex-end;gap:10px}
+ .cmt-line>.cmt-face{flex:none;margin-bottom:2px}
+ .cmt-field{flex:1;min-width:0;display:flex;align-items:flex-end;border:1.5px solid #d8d6de;border-radius:23px;background:#fff}
+ .cmt-field:focus-within{border-color:#8f7bb0}
+ .cmt-panel .cmt-field textarea{flex:1;box-sizing:border-box;width:100%;min-width:0;height:44px;min-height:44px;max-height:132px;margin:0;padding:10px 6px 10px 16px;border:0;border-radius:23px;outline:0;background:none;box-shadow:none;color:#26262c;font-size:16px;line-height:1.5;resize:none;field-sizing:content}
+ .cmt-panel button.cmt-submit.cmt-submit{flex:none;min-height:44px;margin:0;padding:0 16px 0 8px;color:#5b3f8c;font-size:16px;font-weight:600!important;white-space:nowrap}
+ .cmt-field:not(.has-text)>.cmt-submit{visibility:hidden}
+ .cmt-panel :is(.garden-report,.diary-report-form){display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:4px 0 8px;padding:10px;border:1px solid #e2deea;border-radius:12px;background:#faf9fc}
+ .cmt-panel :is(.garden-report,.diary-report-form) :is(select,button){width:auto;min-height:44px;margin:0;font-size:15px}
+ .cmt-panel :is(.garden-report,.diary-report-form) label{flex:1 1 200px;margin:0}
+ .cmt-panel .garden-report select{flex:1 1 140px}
+ .cmt-panel .diary-report-form select{width:100%;margin-top:4px}
+ .cmt-panel :is(.garden-report,.diary-report-form) p{flex:1 1 100%;margin:0}
+ .cmt-panel :is(.garden-report,.diary-report-form) p:empty{display:none}
+ .cmt-panel button:focus-visible{outline:3px solid #71559a;outline-offset:-2px}
+ /* Inside a visit the list grows with the page. */
+ .friend-sheet .cmt-panel{border:1px solid #e3e1e8;border-radius:16px;overflow:hidden;background:#fff}
+ .friend-sheet .cmt-list{max-height:min(380px,48dvh)}
+ /* The post stays in view on a computer, with its comments beside it. */
+ @media(min-width:900px){
+  dialog.comment-window{width:420px;height:calc(100dvh - 32px);margin:16px 16px 16px auto;border-radius:20px}
+  dialog.comment-window::backdrop{background:rgb(24 22 30/.18)}
+  .comment-window-top{min-height:56px;padding-top:0;border-bottom:1px solid #eae8ee}
+  .comment-window-top::before{display:none}
+  .comment-window button.comment-window-close.comment-window-close{top:6px}
+  #dailyPostPopupBody .daily-popup-comments.cmt-panel{padding:0!important;overflow:hidden;background:#fff}
+ }
+ @media(max-width:899.98px){#dailyPostPopupBody .daily-popup-comments.cmt-panel{padding:0!important}#dailyPostPopupBody .cmt-list{overflow:visible}}
+ @media(prefers-reduced-motion:no-preference){
+  dialog.comment-window[open]{animation:comment-window-in .24s ease-out}
+  @keyframes comment-window-in{from{translate:0 100%}}
+  @media(min-width:900px){@keyframes comment-window-in{from{translate:60px 0;opacity:0}}}
+ }
+ #dailyPostPopupBody .daily-popup-comments>.daily-popup-comments-title{margin:0;padding:12px 14px 4px;font-size:16px}
+ /* The bubble under a post, in every list. */
+ button.board-comment-toggle>span[data-action-icon]::before{width:22px;height:22px;margin:0}
+ button.board-comment-toggle.board-comment-toggle{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:44px;border-color:transparent;background:none;box-shadow:none}
+ .diary-feed-reaction>span[data-action-icon="comment"]{display:inline-flex}
+ #sevenBeatitudesFeed .diary-feed-reactions .diary-feed-reaction>span[data-action-icon="comment"]::before{width:24px;height:24px;margin:0}
+</style>

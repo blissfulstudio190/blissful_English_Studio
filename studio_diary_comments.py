@@ -1,10 +1,12 @@
 """Journal discussion with post and comment audience checks."""
+import base64
 import re
 import uuid
 from studio_diary_social import comment_item
-from flask import request
+from flask import Response, request
 from studio_diary_schema import ensure_diary_schema as schema
 from studio_diary_community import visible_post, diary_display_names
+from studio_http import PRIVATE_CACHE
 from studio_nicknames import nickname_owners
 
 
@@ -37,7 +39,14 @@ def add_comment(c, owner, day, author, data, now, reply):
         return reply(429,error='오늘의 댓글 작성 한도에 도달했습니다.')
     if c.execute('SELECT COUNT(*) FROM diary_comments WHERE post_owner=? AND day=?',(owner,day)).fetchone()[0]>=500:
         return reply(409,error='이 게시글의 댓글 한도에 도달했습니다.')
-    c.execute('INSERT INTO diary_comments VALUES(?,?,?,?,?,?)',(uuid.uuid4().hex,owner,day,author,value.strip(),now().isoformat()))
+    parent=data.get('parent')
+    if parent is not None and (not isinstance(parent,str) or not c.execute("""SELECT 1 FROM diary_comments WHERE id=? AND post_owner=? AND day=?
+            AND NOT EXISTS(SELECT 1 FROM diary_comment_replies r WHERE r.comment_id=diary_comments.id)""",(parent,owner,day)).fetchone()):
+        return reply(404,error='이미 삭제된 댓글이에요.')
+    ident=uuid.uuid4().hex
+    c.execute('INSERT INTO diary_comments VALUES(?,?,?,?,?,?)',(ident,owner,day,author,value.strip(),now().isoformat()))
+    if parent:
+        c.execute('INSERT INTO diary_comment_replies VALUES(?,?)',(ident,parent))
 
 
 def mutate_comment(c, owner, day, author, teacher, action, data, now, reply):
@@ -51,7 +60,23 @@ def mutate_comment(c, owner, day, author, teacher, action, data, now, reply):
 
 
 def register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_display_name,
-                            teacher_owner, now, reply):
+                            teacher_owner, now, reply, author_photos=lambda c,owners: {}):
+    @app.get('/api/diary/community/comment-photo')
+    def diary_comment_photo():
+        # Profile photos stay with signed-in members, even on a fully public post.
+        viewer,key,photo=diary_owner(),request.args.get('post',''),None
+        if viewer and re.fullmatch(r'[0-9a-f]{64}',key):
+            with db() as c:
+                schema(c)
+                post=visible_post(c,key,now().date().isoformat(),teacher_owner,viewer=viewer)
+                row=c.execute('SELECT author FROM diary_comments WHERE id=? AND post_owner=? AND day=?',
+                              (request.args.get('comment',''),post['owner'],post['day'])).fetchone() if post else None
+                photo=author_photos(c,[row['author']]).get(row['author']) if row else None
+        if not photo:
+            return reply(404,error='이미지가 없습니다.')
+        return Response(base64.b64decode(photo.partition(',')[2]),mimetype='image/jpeg',headers={
+            'Cache-Control':PRIVATE_CACHE,'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'})
+
     @app.route('/api/diary/community/comments',methods=['GET','POST'])
     def diary_comments():
         teacher=teacher_allowed()
@@ -80,15 +105,24 @@ def register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_displ
             labels=diary_display_names(c, teacher_display_name, teacher_owner)
             real_names=nickname_owners(c) if teacher else {}
             comments=[]
-            for row in c.execute("""SELECT dc.id,dc.author,dc.text,dc.created,
+            rows=c.execute("""SELECT dc.id,dc.author,dc.text,dc.created,
+                (SELECT r.parent_id FROM diary_comment_replies r WHERE r.comment_id=dc.id) AS parent,
                 (SELECT COUNT(*) FROM diary_comment_likes l WHERE l.comment_id=dc.id) AS likes,
                 EXISTS(SELECT 1 FROM diary_comment_likes l WHERE l.comment_id=dc.id AND l.owner=?) AS liked
                 FROM diary_comments dc WHERE dc.post_owner=? AND dc.day=?
                 AND (? OR NOT EXISTS(SELECT 1 FROM diary_member_comments mc WHERE mc.comment_id=dc.id))
                 ORDER BY dc.created DESC,dc.id DESC""",
-                (author or '',owner,day,bool(author))):
+                (author or '',owner,day,bool(author))).fetchall()
+            photos=author_photos(c,{row['author'] for row in rows}) if author and rows else {}
+            faces,shown={},{row['id'] for row in rows}
+            for row in rows:
+                if photos.get(row['author']):
+                    faces.setdefault(row['author'],f"/api/diary/community/comment-photo?post={key}&comment={row['id']}")
                 comments.append(comment_item(row, author, labels.get(row['author'], 'Member'),
                                              moderator=teacher))
+                # Whoever may read the post may read a reply, but never learn of a hidden comment above it.
+                comments[-1].update(parent=row['parent'] if row['parent'] in shown else None,
+                                    photo=faces.get(row['author']),owner=row['author']==owner)
                 if row['author'] in real_names:
                     comments[-1]['real_name']=real_names[row['author']]
             if len(comments)>3:
