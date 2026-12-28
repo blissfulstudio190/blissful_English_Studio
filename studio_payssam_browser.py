@@ -34,6 +34,9 @@ MERCHANT_UNCONFIRMED = "결제선생 사업장 확인 화면이 예상과 다릅
 # The phone sends from the same prepaid balance, so it cannot recover this one.
 NO_POINTS = "결제선생 발송 가능 건수가 부족합니다."
 
+# Covers the largest purchase: twelve passes of every length in one order.
+MAX_AMOUNT = 2_000_000
+
 
 class DeliveryBlocked(Exception):
     """A safe-to-display fixed reason; never use raw provider errors."""
@@ -318,7 +321,7 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
     if not (isinstance(name, str) and 1 <= len(name) <= 15 and name.isprintable()
             and isinstance(phone, str) and re.fullmatch(r"010[0-9]{8}", phone)
             and isinstance(item, str) and 1 <= len(item) <= 100 and item.isprintable()
-            and isinstance(amount, int) and 0 < amount <= 1_000_000):
+            and isinstance(amount, int) and 0 < amount <= MAX_AMOUNT):
         raise DeliveryBlocked("청구서 정보가 올바르지 않습니다.")
 
     # The business label can render before the rest of a just-opened dashboard.

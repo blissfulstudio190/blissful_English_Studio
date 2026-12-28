@@ -157,6 +157,15 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('₩24,000',str(home_assets()))
         self.assertNotIn('{{pass:',str(home_assets()))
 
+    def test_largest_purchase_fits_an_automatic_invoice(self):
+        import studio_order_items as order_items
+        from studio_card_invoices import _invoice_item
+        from studio_pass_catalog import SINGLE_LIMIT
+        from studio_payssam_browser import MAX_AMOUNT
+        items=order_items.requested([dict(duration=n,quantity=SINGLE_LIMIT) for n in (25,50,100)])
+        self.assertLessEqual(sum(i['amount'] for i in items),MAX_AMOUNT)
+        self.assertLessEqual(len(_invoice_item(25,12,1,code='A'*12,items=items)),100)
+
     def test_browser_operations_have_one_implementation(self):
         page=load_studio_page()
         for token in ('navigator.clipboard.writeText(', 'function prepareAvatar(', 'function smsPhoneKey(',
