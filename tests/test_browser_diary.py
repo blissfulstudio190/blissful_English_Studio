@@ -4135,6 +4135,83 @@ class BrowserDiary(unittest.TestCase):
             self.assertNotIn('Kept',member.get('/api/studio/workspace').get_data(as_text=True))
             self.assertEqual(member.post('/api/admin/lesson-note-draft',json=dict(owner='private-user',booking=booking),headers={'X-Booking-Request':'1'}).status_code,403)
 
+    def test_teacher_can_save_only_a_private_note(self):
+        """A memo needs no lesson content, and the student never sees that it exists."""
+        import time
+        with self.studio_server() as (studio,origin), sync_playwright() as pw:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('memo-user','Sample','memo@example.invalid','','unused',time.time(),1,studio.POLICY_VERSION))
+                c.execute("INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,reason,status,student_id,created) "
+                          "VALUES('memo-lesson','2026-12-05','10:00','10:50',50,0,'Sample','','','','','paid','memo-user',?)",(time.time(),))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(teacher=True,review_scope=False)
+            member=studio.app.test_client()
+            with member.session_transaction() as session:
+                session.update(student_id='memo-user',student_version=0,review_scope=False)
+            post=lambda data:client.post('/api/studio/action',json=data,headers={'X-Booking-Request':'1'})
+            items=lambda who=client:[r for r in who.get('/api/studio/workspace').get_json()['items'] if r['kind'] in ('note','teacher_lesson_note','teacher_private_lesson')]
+            # An earlier lesson's homework is carried into each new note on its own.
+            self.assertEqual(post(dict(action='historical_note',owner='memo-user',lesson_date='2026-12-01',title='Earlier',text='Body',hw_today='Read page 3')).status_code,200)
+            self.assertEqual(post(dict(action='historical_note',owner='memo-user',lesson_date='2026-12-02',private_only=True)).status_code,400)
+            shared=items(member)
+            self.assertEqual(len(shared),1)
+            memos=lambda:sorted(r['text'] for r in items() if r['kind']=='teacher_lesson_note')
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            with pw.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None) as browser:
+                for width,height in ((1440,900),(390,844)):
+                    page=browser.new_page(viewport=dict(width=width,height=height),service_workers='block')
+                    page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                    page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                    errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.goto(origin+'/?page=admin',wait_until='domcontentloaded')
+                    page.wait_for_function('sessionReady&&teacherEditorsReady')
+                    f=page.locator('#inlineNoteForm');memo=f.locator('[name=teacher_private]')
+                    save=lambda name='Save':f.get_by_role('button',name=name,exact=True).click()
+                    toast=page.locator('#studioToast')
+                    def write(text):
+                        if not memo.is_visible():f.locator('[data-note-details=private]>summary').click()
+                        memo.fill(text)
+                    # A lesson with a booking.
+                    page.evaluate("openAllStudentNotes('memo-user',false,'memo-lesson')")
+                    expect(f.locator('[name=hw_previous]')).to_have_value('Read page 3')
+                    write(f'Booked {width}');save();expect(toast).to_contain_text('Private note를 저장했어요')
+                    self.assertIn(f'Booked {width}',memos())
+                    # Saving again without a change is not an error.
+                    save('Save & Exit');expect(f).to_be_hidden()
+                    self.assertEqual(items(member),shared)
+                    # A date note without a booking.
+                    page.evaluate("openAllStudentNotes('memo-user',true)")
+                    expect(f).to_be_visible()
+                    f.locator('[data-note-details=lesson]').evaluate('e=>e.open=true')
+                    f.locator('[name=lesson_date]').fill('2026-12-10')
+                    write(f'Dated {width}');save()
+                    row=page.locator('#adminAllNotesList .teacher-list-row',has_text='비공개 메모만')
+                    expect(row).to_have_count(1)
+                    self.assertIn(f'Dated {width}',memos())
+                    write(f'Dated again {width}');save('Save & Exit');expect(f).to_be_hidden()
+                    self.assertIn(f'Dated again {width}',memos())
+                    self.assertEqual(items(member),shared)
+                    expect(page.locator('#adminNotePreview')).to_contain_text(f'Dated again {width}')
+                    expect(page.locator('#adminNotePreview').get_by_role('button',name='Send email')).to_have_count(0)
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                    page.locator('#adminNotePreview').get_by_role('button',name='Edit').click()
+                    if width==1440:
+                        # Emptying the memo removes the record that held only it.
+                        write('');save();expect(f).to_be_hidden();expect(row).to_have_count(0)
+                        self.assertEqual(memos(),[f'Booked {width}'])
+                    else:
+                        # Content turns the same record into a shared note; the memo stays private.
+                        f.locator('.rich-editor').fill('Shared text');save('Save & Exit');expect(f).to_be_hidden()
+                        expect(row).to_have_count(0)
+                        seen=items(member)
+                        self.assertEqual(sorted(r['text'] for r in seen),['Body','Shared text'])
+                        self.assertNotIn('Dated again',member.get('/api/studio/workspace').get_data(as_text=True))
+                        self.assertIn(f'Dated again {width}',memos())
+                    self.assertEqual(errors,[])
+                    page.close()
+
     def test_lesson_note_draft_conflict_is_resolved_in_the_editor(self):
         import time
         with self.studio_server() as (studio,origin), sync_playwright() as pw:
