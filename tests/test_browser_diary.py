@@ -11059,6 +11059,52 @@ class BrowserDiary(unittest.TestCase):
         if SCREENSHOTS:
             page.screenshot(path=str(Path(SCREENSHOTS)/(name+'.png')))
 
+    def test_visitors_read_every_public_entry_and_try_member_screens_with_samples(self):
+        from datetime import timedelta
+        with self.shared_journal_people() as (studio,visit):
+            with studio.db() as c:
+                for back in range(1,24):
+                    day=(studio.now().date()-timedelta(days=back)).isoformat()
+                    c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)',('writer',day,f'Public entry {back}.',day,day))
+                    c.execute("INSERT INTO diary_sharing VALUES('writer',?,'public',?)",(day,day))
+                    c.execute("INSERT INTO diary_member_publications VALUES('writer',?)",(day,))
+                c.execute("INSERT INTO shared_notes VALUES('writer','mistake','public'),('writer','vocab','members')")
+                for kind,payload in (('mistake',dict(before='I go home yesterday.',after='I went home yesterday.')),('vocab',dict(expression='members only word',meaning='x'))):
+                    c.execute('INSERT INTO studio_items(id,owner,kind,created,payload) VALUES(?,?,?,?,?)',('note-'+kind,'writer',kind,1,json.dumps(payload)))
+            page=visit('','/?page=home')
+            page.evaluate("view('sevenBeatitudes')")
+            posts=page.locator('#sevenBeatitudesFeed .diary-feed-post')
+            expect(posts).to_have_count(20)
+            page.locator('#sevenBeatitudesMore').click()
+            expect(posts).to_have_count(23)
+            # Each entry keeps the audience its writer chose, and a visitor gets no control over it.
+            self.assertNotIn('A stranger held the door',page.locator('#sevenBeatitudesFeed').inner_text())
+            self.assertEqual(page.locator('.diary-feed-edit').count(),0)
+            page.evaluate("view('sharedNotesPage')")
+            notes=page.locator('#sharedNotesPage')
+            expect(notes).to_contain_text('I went home yesterday.')
+            notes.get_by_role('tab',name='단어장').click()
+            expect(notes).to_contain_text('아직 공유된')
+            self.assertNotIn('members only word',notes.inner_text())
+            for width in (320,390,1366):
+                page=visit('','/?page=home',width)
+                for control in ('#studentNav','#headerStudentSignIn'):
+                    expect(page.locator(control)).to_be_visible()
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+                page.locator('#studentNav').click()
+                page.wait_for_url('**/explore**')
+                bar=page.locator('.visitor-sample-bar')
+                expect(bar).to_be_visible()
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+                self.capture(page,'explore-'+str(width))
+            for control,view in (('#bookNav','student'),('#passNav','passes'),('#profileNav','profile'),('#studentNav','myLessons')):
+                page.locator(control).click()
+                page.wait_for_function('id=>currentStudioView===id',arg=view)
+            for private in ('writer@example.invalid','Public entry','A stranger held the door'):
+                self.assertNotIn(private,page.content())
+            bar.get_by_role('link',name='가입하기').click()
+            page.wait_for_url('**page=signup**')
+
     def test_the_number_beside_the_heart_lists_who_liked_an_entry(self):
         with self.shared_journal_people() as (studio,visit):
             page=visit('reader')
