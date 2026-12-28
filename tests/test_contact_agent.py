@@ -167,7 +167,7 @@ class ContactAgent(unittest.TestCase):
 
     def test_failed_invoice_is_resent_once_and_uncertain_ones_never(self):
         client = self.client('alice')
-        with patch('studio_card_invoices.automatic', return_value=True), patch('studio_card_invoices.wake') as wake:
+        with patch('studio_card_invoices.automatic', return_value=True), patch('studio_invoice_resend.wake') as wake:
             self.order('a1', state='review')
             self.assertTrue(self.ask(client, 'invoice')[0]['needs_person'])
             self.order('a2', state='failed', age=30)
@@ -187,7 +187,7 @@ class ContactAgent(unittest.TestCase):
 
     def test_resend_is_rechecked_when_pressed(self):
         client = self.client('alice')
-        with patch('studio_card_invoices.automatic', return_value=True), patch('studio_card_invoices.wake') as wake:
+        with patch('studio_card_invoices.automatic', return_value=True), patch('studio_invoice_resend.wake') as wake:
             self.order('a1', state='failed')
             item, _ = self.ask(client, 'invoice')
             with self.studio.db() as c:

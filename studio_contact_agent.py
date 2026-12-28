@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-import studio_card_invoices as card_invoices
+import studio_invoice_resend as invoice_resend
 import studio_request_context as context
 import studio_settings as settings
 import studio_site_content as site_content
@@ -172,7 +172,7 @@ def invoice_reply(c, owner, now):
         return (f"{name} 청구서는 이미 발송됐어요. 끝자리 {row['last4']} 번호의 카카오톡과 문자(스팸함 포함)를 "
                 '확인해 주세요. 번호가 다르거나 청구서를 찾을 수 없으면 내 정보의 구매 내역에서 이 주문을 취소 요청한 뒤 '
                 '다시 주문해 주세요. 청구서가 두 개면 하나만 결제해 주세요.'), ''
-    if state == 'failed' and card_invoices.can_resend(c, order['id'], now):
+    if state == 'failed' and invoice_resend.can_resend(c, order['id'], now):
         return f'{name} 청구서가 아직 발송되지 않았어요. 아래 버튼을 누르시면 바로 다시 보내 드려요.', order['id']
     # Uncertain, expired and manual sends must be compared with the provider first.
     return None, ''
@@ -278,7 +278,7 @@ def resend_invoice(c, ident, owner):
     if not order or not c.execute('SELECT 1 FROM pass_orders WHERE id=? AND student_id=?', (order, owner)).fetchone():
         raise StudioActionError('문의를 찾을 수 없습니다.', 404)
     payload = {key: value for key, value in contact_payload(row).items() if key != 'resend_order'}
-    sent = card_invoices.resend(c, order, time.time())
+    sent = invoice_resend.resend(c, order, time.time())
     text = ('청구서를 다시 보내고 있어요. 3~5분 안에 카카오톡이나 문자로 도착해요.' if sent else
             '주문 상태가 바뀌어 자동으로 다시 보낼 수 없어요. 스튜디오에서 확인하고 답변드릴게요.')
     payload['replies'].append(dict(id=secrets.token_hex(12), text=text, created=time.time(),
@@ -289,5 +289,5 @@ def resend_invoice(c, ident, owner):
     studio_save(c, 'customer_enquiry', owner, payload, ident)
     c.commit()
     if sent:
-        card_invoices.wake()
+        invoice_resend.wake()
     return get_contact(c, ident)
