@@ -127,9 +127,10 @@
  .week-day:not(.current){display:none}
  .week-head{position:static;grid-template-columns:1fr 1fr;align-items:center;text-align:left}
  #weekCard .week-head select{min-height:44px;font-size:16px}
- /* Times run down the left column, then the right, with the student beside the time. */
- .week-times{display:block;columns:2;column-gap:6px}
- #weekCard .week-cell{gap:8px;height:44px;margin:0 0 4px;padding:0 10px;font-size:16px;break-inside:avoid}
+ /* One hour to a row: on the hour at the left, half past at the right, even when the day starts at half past. */
+ .week-times{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 6px}
+ #weekCard .week-cell{grid-column:1;gap:8px;height:44px;padding:0 10px;font-size:16px}
+ #weekCard .week-cell[data-key$=":30"]{grid-column:2}
  .week-actions{margin-left:0;width:100%}
  #weekCard .week-actions button{flex:1 1 auto}
  #weekCard .week-book :is(select,button){flex:1 1 40%}

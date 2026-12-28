@@ -98,15 +98,15 @@ class BrowserTimeBlocks(unittest.TestCase):
                                     for h, over, text in boxes), (name, boxes))
                 self.assertLessEqual(page.locator('#weekCard').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
                 expect(grid.locator('.week-day:visible')).to_have_count(1 if phone else 7)
-                # On a phone times read down the left column, then the right; on a computer each day is one column.
-                spots = grid.locator('.week-day.current .week-cell').evaluate_all(
-                    'els=>els.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.left),r.top,r.bottom]})')
-                lefts = [left for left, _, _ in spots]
-                self.assertEqual(len(set(lefts)), 2 if phone else 1, name)
-                self.assertEqual(lefts, sorted(lefts), name)
-                self.assertLessEqual(abs(lefts.count(lefts[0]) * (2 if phone else 1) - len(lefts)), 1, name)
-                self.assertTrue(all(b[1] >= a[2] for a, b in zip(spots, spots[1:]) if a[0] == b[0]), name)
-                self.assertAlmostEqual(spots[0][1], spots[lefts.index(lefts[-1])][1], delta=1, msg=name)
+                # On a phone each hour is one row, :00 left and :30 right; on a computer each day is one column.
+                spots = {key[-5:]: (left, top) for key, left, top in grid.locator('.week-day.current .week-cell').evaluate_all(
+                    'els=>els.map(e=>{const r=e.getBoundingClientRect();return [e.dataset.key,Math.round(r.left),Math.round(r.top)]})')}
+                self.assertEqual(len({left for left, _ in spots.values()}), 2 if phone else 1, name)
+                tops = [spots[f'{hour:02}:00'][1] for hour in range(9, 22)]
+                self.assertEqual(tops, sorted(set(tops)), name)
+                for hour in range(9, 22):
+                    on, half = spots[f'{hour:02}:00'], spots[f'{hour:02}:30']
+                    self.assertTrue(on[1] == half[1] and on[0] < half[0] if phone else on[1] < half[1], (name, hour))
                 # A long name is shortened; the time beside it never wraps.
                 heights = grid.locator('.week-day.current .week-time').evaluate_all('els=>els.map(e=>e.getBoundingClientRect().height)')
                 self.assertLess(max(heights) - min(heights), 1, name)
