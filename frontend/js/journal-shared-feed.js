@@ -90,11 +90,14 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   filters.replaceChildren(dateField.wrapper,resetDate,editTopic,feedModes,sound);
   const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();readings.length=0;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;reports.replaceChildren();reports.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}paintMember();dateField.wrapper.hidden=!!onlyPost;feedModes.hidden=!!onlyPost;heading.textContent=isTeacher()?'Shared Journals':'Favbread'}
-  // Likes and comments are the only actions below an entry. Comments load when opened.
+  // Likes and comments are the only actions below an entry. The heart likes it; the number beside it
+  // lists who did, as in a photo app. Names and comments load when opened.
   function addReactions(card,item){
    const owner=qaIdentity(),active=()=>card.isConnected&&currentStudioView==='sevenBeatitudes'&&owner===qaIdentity();
    const row=node('div','','diary-feed-reactions'),section=node('div','','diary-comments'),list=node('div'),message=node('p','','tiny');
    message.setAttribute('role','status');section.id='favbread-comments-'+(++actionsId);section.hidden=true;
+   const likers=node('div','','diary-likers');likers.id='favbread-likers-'+actionsId;likers.hidden=true;likers.setAttribute('role','group');likers.setAttribute('aria-label','좋아하는 사람');
+   let likersRequest=0;
    let likes=item.likes||0,liked=!!item.liked,total=item.comments||0,liking=false,busy=false,loaded=false;
    const like=b('',async()=>{
     if(liking||!active())return;
@@ -103,28 +106,46 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      const result=await studioJsonRequest('diary/community/like',{post:item.post_key,liked:!liked},undefined,{failureMessage:'좋아요를 저장하지 못했습니다.'});
      if(!active())return;
      liked=result.liked;likes=result.likes;message.textContent='';paint();
+     if(!likers.hidden)void showLikers();
     }catch(err){if(active())message.textContent=err.message}
     finally{liking=false;like.disabled=!canParticipate(owner)}
    },'diary-feed-reaction');
+   async function showLikers(){
+    const request=++likersRequest,names=node('div');
+    names.hidden=true;likers.append(names);
+    try{
+     await window.studioFriends.likers(names,item.post_key);
+     if(request===likersRequest&&active()){names.hidden=false;likers.replaceChildren(names);message.textContent=''}else names.remove();
+    }catch(err){if(request===likersRequest&&active()){message.textContent=err.message;foldLikers()}}
+   }
+   function foldLikers(){likersRequest++;likers.hidden=true;likers.replaceChildren();likeCount.setAttribute('aria-expanded','false')}
+   const likeCount=b('',()=>{
+    if(!likers.hidden)return foldLikers();
+    likers.hidden=false;likeCount.setAttribute('aria-expanded','true');void showLikers();
+   },'diary-feed-like-count');
+   likeCount.setAttribute('aria-expanded','false');likeCount.setAttribute('aria-controls',likers.id);
    const comment=b('',()=>{
     section.hidden=!section.hidden;comment.setAttribute('aria-expanded',String(!section.hidden));
     if(!section.hidden&&!loaded)requestComments();
    },'diary-feed-reaction');
    comment.setAttribute('aria-expanded','false');comment.setAttribute('aria-controls',section.id);
    like.disabled=!canParticipate(owner);
-   const likeCount=node('span'),commentCount=node('span');
-   like.append(journalReactionIcon(journalReactionPaths.like),likeCount);comment.append(journalReactionIcon(journalReactionPaths.comment),commentCount);
+   const commentCount=node('span');
+   like.append(journalReactionIcon(journalReactionPaths.like));comment.append(journalReactionIcon(journalReactionPaths.comment),commentCount);
    function paint(){
-    likeCount.textContent=likes;commentCount.textContent=total;
+    likeCount.textContent=likes;likeCount.disabled=!likes||!canParticipate(owner)||!window.studioFriends;
+    likeCount.setAttribute('aria-label','좋아하는 사람 '+likes+'명');
+    if(!likes)foldLikers();
+    commentCount.textContent=total;
     like.setAttribute('aria-pressed',String(liked));
     like.setAttribute('aria-label',(liked?'좋아요 취소':'좋아요')+' · '+likes);comment.setAttribute('aria-label','댓글 · '+total);
    }
-   paint();row.append(like,comment);
+   paint();row.append(like,likeCount,comment);
    const input=node('textarea');input.rows=1;input.maxLength=1000;input.setAttribute('aria-label','댓글 작성');
    const send=b('댓글 등록',()=>{if(!input.value.trim()||busy)return;requestComments({action:'add',text:input.value})});
    section.append(list);
    if(canParticipate(owner)){const composer=node('div','','diary-comment-composer');composer.append(input,send);section.append(composer)}
-   card.append(row,message,section);
+   card.append(row,message,likers,section);
    function render(comments){
     list.replaceChildren();
     for(const comment of comments){

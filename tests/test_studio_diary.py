@@ -639,30 +639,43 @@ class DiaryTests(unittest.TestCase):
         self.assertNotIn('music', feed()[0])
         self.assertEqual(self.get().json['items'][0]['design']['mood'], 'rainy')
 
-    def test_adding_music_resurfaces_a_post_but_repeat_confirmation_does_not(self):
+    def test_editing_and_sharing_again_keeps_the_journal_order(self):
         clip = dict(track='morning', start=2, length=10)
         card = dict(layout='lined', font='serif', ratio='square', photo='fit')
-        entry = self.post(action='save', original='Older.', design=dict(card, **clip)).json['item']
-        self.post('bob', action='save', original='Newer.')
-        self.publish('bob')
+        day = '2026-12-15'
+        first, second = day+'~'+'f'*32, day+'~'+'a'*32
 
-        def publish(music=None):
-            response = self.post(action='publish', visibility='public', share_consent=True,
-                                 updated=entry['updated'], card_design=card, music=music)
+        def write(text, when, entry_id=None, member='alice', music=None):
+            entry = self.post(member, action='save', day=when, entry_id=entry_id or when, original=text,
+                              design=dict(card, **(music or {}))).json['item']
+            response = self.post(member, action='publish', day=when, entry_id=entry_id or when, visibility='public',
+                                 share_consent=True, updated=entry['updated'], card_design=card, music=music)
             self.assertEqual(response.status_code, 200)
 
-        def first():
-            return self.client.get('/api/diary/community').json['items'][0]
+        def feed():
+            return [x['corrected'] for x in self.client.get('/api/diary/community').json['items']]
 
-        publish()
+        def mine():
+            return [x['original'] for x in self.get().json['items']]
+
+        write('First today.', day, first)
+        write('Second today.', day, second)
+        write('Yesterday.', '2026-12-14')
+        write('Bob today.', day, member='bob')
+        self.assertEqual(feed(), ['Bob today.', 'Second today.', 'First today.', 'Yesterday.'])
+        self.assertEqual(mine(), ['Second today.', 'First today.', 'Yesterday.'])
+
+        # Every edit takes the entry off the board until it is shared again, later than the others.
+        write('Yesterday, edited.', '2026-12-14')
+        write('First, edited.', day, first)
         with self.db() as c:
-            c.execute("UPDATE diary_sharing SET shared_at='2026-12-14' WHERE owner='alice'")
-            c.execute("UPDATE diary_sharing SET shared_at='2026-12-15' WHERE owner='bob'")
-        publish()
-        self.assertEqual(first()['corrected'], 'Newer.')
-        publish(clip)
-        self.assertEqual(first()['corrected'], 'Older.')
-        self.assertEqual(first()['music'], clip)
+            c.execute("UPDATE diary_sharing SET shared_at='2099' WHERE day IN (?,?)", ('2026-12-14', first))
+            c.execute("UPDATE private_diary SET updated='2099' WHERE day IN (?,?)", ('2026-12-14', first))
+        self.assertEqual(feed(), ['Bob today.', 'Second today.', 'First, edited.', 'Yesterday, edited.'])
+        self.assertEqual(mine(), ['Second today.', 'First, edited.', 'Yesterday, edited.'])
+        write('Yesterday, edited.', '2026-12-14', music=clip)
+        self.assertEqual(feed()[-1], 'Yesterday, edited.')
+        self.assertEqual(self.client.get('/api/diary/community').json['items'][-1]['music'], clip)
 
     def test_reviewed_mood_uses_the_post_audience_and_saved_snapshot(self):
         card = dict(layout='wildflower', font='serif', ratio='square', photo='fit')

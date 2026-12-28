@@ -1,37 +1,24 @@
 // Existing learning routes and study dialogs remain authoritative.
 // No private search results are stored in browser persistence.
 (function(){
- const host=document.getElementById('learningInsights'),quick=document.getElementById('learningQuickActions'),actions=document.getElementById('myProgressDetails');
- if(!host||!quick||!actions)return;
+ const host=document.getElementById('learningInsights'),actions=document.getElementById('myProgressDetails');
+ if(!host||!actions)return;
  const notebookLabels={vocab:'단어장',mistake:'오답노트',scrap:'스크랩',my_note:'내 노트'};
  const metric=(label,value)=>{const item=make('div','insight-metric');item.append(make('span','tiny',label),make('strong','',String(value)));return item};
  const addMetrics=(parent,values)=>{const grid=make('div','insight-metrics');for(const [key,value] of values)grid.append(metric(key,value));parent.append(grid)};
  const heading=(parent,text,icon)=>{const title=make('h3','',text);if(icon)title.dataset.actionIcon=icon;parent.append(title)};
  let savedExams,assignments,requestedExam=null;
  const searchOpen=document.getElementById('learningSearchOpen');
- const resume=document.getElementById('continueReader');
  function clear(){
   assignments?.remove();assignments=null;savedExams?.remove();savedExams=null;
   host.replaceChildren();actions.replaceChildren();actions.hidden=true;host.hidden=true;
-  quick.replaceChildren();quick.hidden=true;searchOpen.hidden=true;searchOpen.onclick=null;
-  resume.hidden=true;resume.onclick=null;
+  searchOpen.hidden=true;searchOpen.onclick=null;
  }
- // Bind the whole row to the same overview and remove old handlers when the owner changes.
- function shortcuts(data){
+ // Bound to the member whose overview it is.
+ function bindSearch(){
   if(!studioLearningInteractive())return;
   const owner=qaIdentity();
-  const run=fn=>()=>{if(owner===qaIdentity()&&canUseVocabulary()&&studioLearningInteractive())fn()};
-  const material=data.last_material_read||data.recent_material?.id;
-  // Always present, so the three shortcuts keep the columns of the cards above.
-  resume.onclick=run(data.latest_document?()=>view('teacherReaderPage',false,{resumeReader:true}):
-    material?()=>openMaterials('',material):()=>view('teacherReaderPage'));
-  resume.hidden=false;
-  const gardens=typeof config!=='undefined'&&config.gardenBrowsing;
-  quick.append(
-   button(gardens?'Greenhouses 구경하기':'공유 일기 읽기','secondary',run(()=>view(gardens?'neighborsPage':'sevenBeatitudes'))),
-   button('새로운 표현 배워보기','secondary',run(()=>view('dailyBeatitudes')))
-  );
-  quick.hidden=false;searchOpen.onclick=run(search);searchOpen.hidden=false;
+  searchOpen.onclick=()=>{if(owner===qaIdentity()&&canUseVocabulary()&&studioLearningInteractive())search()};searchOpen.hidden=false;
  }
  function weekPanel(week,studentMode){
   const details=make('details',studentMode?'insight-detail insight-week-report':'insight-detail'),summary=make('summary','',studentMode?'최근 7일 학습 기록':'최근 7일 학습 리포트');
@@ -49,7 +36,7 @@
  }
  function paint(data){
   clear();if(!data||!canUseVocabulary())return;
-  shortcuts(data);
+  bindSearch();
   const d=data.insights;if(!d)return;
   // The separate daily-goals editor is retired; tasks are the single planning surface.
   if(d.week)actions.append(weekPanel(d.week,true));

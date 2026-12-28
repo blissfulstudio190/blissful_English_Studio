@@ -12,6 +12,7 @@ import studio_request_context as context
 import studio_settings as settings
 import studio_signup_email as email_verification
 import studio_social_links as social_links
+from studio_nicknames import set_nickname
 from studio_notification_state import NOTIFICATION_KINDS, record_teacher_notice
 from studio_request_context import body, error, review_request, set_student
 from studio_security import new_password_error, password_hash, validate_english_name
@@ -54,17 +55,24 @@ def register_routes(app):
         # insert or invitation claim. A mismatch rolls back all three writes.
         social = 'social_ticket' in x
         if not social:
-            problem=new_password_error(password,email=email,username=x.get('english_first_name',''))
+            problem=new_password_error(password,email=email,username=str(x.get('nickname') or x.get('english_first_name') or ''))
             if problem: return invalid('password',problem)
         birthday=x.get('birth_date')
         problem=birth_date_error(birthday)
         if problem: return invalid('birth_date',problem)
+        # Optional: checkout and trial passes ask for a number when they need one.
         try:
-            phone=member_phone.trial_phone(phone)
+            if phone or settings.SIGNUP_PHONE_VERIFICATION_REQUIRED: phone=member_phone.trial_phone(phone)
         except (ValueError,TypeError): return invalid('phone','한국 휴대폰 번호(010)를 확인해 주세요.')
-        try: english_last=validate_english_name(x.get('english_last_name'))
+        nickname=x.get('nickname')
+        # Signup pages opened before this field existed still send an English name instead.
+        english_first=english_last=None
+        legacy=bool(x.get('english_first_name') or x.get('english_last_name'))
+        if not legacy and (not isinstance(nickname,str) or not nickname.strip()):
+            return invalid('nickname','닉네임을 입력해 주세요.')
+        try: english_last=validate_english_name(x.get('english_last_name')) if legacy else None
         except ValueError: return invalid('english_last_name','영문 성(Last name)을 올바르게 입력해 주세요.')
-        try: english_first=validate_english_name(x.get('english_first_name'))
+        try: english_first=validate_english_name(x.get('english_first_name')) if legacy else None
         except ValueError: return invalid('english_first_name','영문 이름(First name)을 올바르게 입력해 주세요.')
         ident=secrets.token_hex(16)
         # Not a password hash. The existing reset-by-email flow can set one later.
@@ -78,9 +86,9 @@ def register_routes(app):
                 grant=email_verification.signup_grant(c)
                 if not grant or grant['email']!=email:
                     c.rollback();return invalid('email_verification','이메일 인증이 만료되었거나 일치하지 않습니다. 다시 인증해 주세요.',403)
-                if member_phone.registered_member_phone(c,phone):
+                if phone and member_phone.registered_member_phone(c,phone):
                     return invalid('phone',member_phone.SIGNUP_PHONE_TAKEN,409)
-                try: middle=member_names.choose_student_middle_initial(c,english_first,english_last,x.get('english_middle_initial'))
+                try: middle=member_names.choose_student_middle_initial(c,english_first,english_last,x.get('english_middle_initial')) if legacy else None
                 except ValueError as e: return invalid('english_middle_initial',str(e),409)
                 if settings.SIGNUP_PHONE_VERIFICATION_REQUIRED:
                     verified_phone=member_phone.signup_phone_status(c)
@@ -89,12 +97,16 @@ def register_routes(app):
                 invite=c.execute("SELECT i.student_id FROM student_invitations i JOIN students s ON s.id=i.student_id WHERE i.email=? AND i.activated_at IS NULL AND s.verified=0 AND s.email LIKE '%@invite.blissful.invalid'",(email,)).fetchone() if not review_request() else None
                 if invite:
                     ident=invite['student_id']
-                    c.execute("UPDATE students SET name=?,email=?,phone=?,password_hash=?,created=?,verified=1,policy_version=?,consented_at=?,english_last_name=?,english_first_name=?,english_middle_initial=?,birth_date=? WHERE id=?",(name,email,phone,hashed,context.now().timestamp(),settings.POLICY_VERSION,time.time(),english_last,english_first,middle,birthday,ident))
+                    c.execute("UPDATE students SET name=?,email=?,phone=COALESCE(NULLIF(?,''),phone),password_hash=?,created=?,verified=1,policy_version=?,consented_at=?,english_last_name=?,english_first_name=?,english_middle_initial=?,birth_date=? WHERE id=?",(name,email,phone,hashed,context.now().timestamp(),settings.POLICY_VERSION,time.time(),english_last,english_first,middle,birthday,ident))
                     c.execute('UPDATE student_invitations SET activated_at=? WHERE student_id=?',(time.time(),ident))
-                    c.execute('UPDATE bookings SET name=?,email=?,phone=? WHERE student_id=?',(name,email,phone,ident))
+                    c.execute("UPDATE bookings SET name=?,email=?,phone=COALESCE(NULLIF(?,''),phone) WHERE student_id=?",(name,email,phone,ident))
                     record_teacher_notice(c,'signup:'+ident,'signup',ident,'',time.time())
                 else:
                     c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,consented_at,english_last_name,english_first_name,english_middle_initial,birth_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,name,email,phone,hashed,context.now().timestamp(),1,settings.POLICY_VERSION,time.time(),english_last,english_first,middle,birthday))
+                if nickname:
+                    try: set_nickname(c,ident,nickname)
+                    except ValueError as e:
+                        c.rollback();return invalid('nickname',str(e),409)
                 if social:
                     social_links.attach(c, ident, email, x['social_ticket'])
                 # Transactional payment/issuance and upcoming lesson reminders are on by default for new members.

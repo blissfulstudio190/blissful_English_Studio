@@ -834,11 +834,14 @@
 @media(min-width:650px){
  /* My Progress fills the space under the next lesson. Garden keeps the second column. */
  #studentProgress .learning-dashboard-side .journey-top-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto 1fr}
- #studentProgress .journey-top-grid>:is(.progress-next,.learning-study-grid){grid-column:1}
+ #studentProgress .journey-top-grid>:is(.progress-next,.learning-daily,.learning-study-grid){grid-column:1}
  /* Garden matches the left column. Its plant takes the spare height, and My Progress opens over the cards below without changing either column. */
  #studentProgress .journey-top-grid>#learningGarden{grid-column:2;grid-row:1/span 2;display:flex;flex-direction:column}
  #studentProgress .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
- #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>:is(.progress-next,.learning-study-grid){grid-column:1/-1}
+ #studentProgress .journey-top-grid:not(:has(>#learningGarden:not(.hidden)))>:is(.progress-next,.learning-daily,.learning-study-grid){grid-column:1/-1}
+ /* 오늘의 10분 stands under the next lesson. The garden keeps its place beside all three cards. */
+ #studentProgress .learning-dashboard-side .journey-top-grid:has(>.learning-daily #todayLearning:not([hidden])){grid-template-rows:auto auto 1fr}
+ #studentProgress .journey-top-grid:has(>.learning-daily #todayLearning:not([hidden]))>#learningGarden{grid-row:1/span 3}
  /* Phones open the collection under its garden; two columns keep it below both. */
  #studentProgress .journey-top-grid>:is(.garden-panel,#gardenCollection){grid-column:1/-1;order:1}
  #studentProgress .journey-top-grid>.learning-study-grid{align-self:stretch;display:flex;flex-direction:column}
@@ -1016,32 +1019,17 @@ svg.garden-waiting{opacity:0}
 @media(max-width:600px){#passHistoryCard .journey-bundles{grid-template-columns:minmax(0,1fr)}}
 #studentProgress .learning-work-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start;margin-top:10px}
 #studentProgress .learning-daily,#studentProgress .learning-work-grid>#learningTasks{min-width:0;border:1px solid var(--studio-surface-border);border-radius:10px;margin:0;padding:10px;background:var(--studio-surface)}
-#studentProgress .learning-daily:not(:has(#todayLearning:not([hidden]),#continueLearningActions>button:not([hidden]),#learningQuickActions:not([hidden]))){display:none}
+#studentProgress .learning-daily:not(:has(#todayLearning:not([hidden]))){display:none}
 /* Share control geometry between the learning dashboard and the instructor's
-   journal preview. Topic, reference and shortcut widths depend on their content. */
-#studentProgress :is(.learning-action-row>div,.today-learning-row,.today-learning-row>.homework-accept-control)>button,
-:is(#studentProgress,#diaryTopicManager) .today-journal-actions>button{
+   journal preview. Topic and reference widths depend on their content. */
+#studentProgress .today-learning-row>button,
+#diaryTopicManager .today-journal-actions>button{
  --learning-control-inset:var(--studio-action-padding-compact);
  box-sizing:border-box;min-width:0!important;max-width:100%;min-height:var(--studio-ui-control)!important;height:auto!important;
  margin:0!important;padding:2px var(--learning-control-inset)!important;font-size:var(--studio-ui-control-font)!important;line-height:1.35!important;
  text-align:center;justify-content:center;white-space:normal!important;word-break:keep-all;overflow-wrap:anywhere;box-shadow:none;
  border:1px solid var(--studio-surface-border)!important;border-radius:var(--studio-control-radius);color:var(--studio-ui-ink)!important
 }
-/* The three shortcuts share the column edges of the three cards above. */
-#studentProgress .learning-action-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;align-items:stretch;gap:var(--studio-control-gap);margin-top:var(--studio-control-gap);min-width:0}
-/* Trial and review accounts have no Reader shortcut, so their two shortcuts fill the row. */
-#studentProgress .learning-action-row:has(>#continueLearningActions[hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
-#studentProgress .learning-action-row>div:not([hidden]){display:contents;margin:0}
-#studentProgress .learning-action-row>div>button:not([hidden]){
- display:inline-flex!important;align-items:center;gap:5px;width:100%!important;text-wrap:balance!important;
- padding-block:1px!important;font:400 var(--studio-ui-control-font)/1.2 var(--studio-display-font)!important;background:var(--studio-surface-subtle,#f1f0f3)!important
-}
-#studentProgress .learning-action-row button[data-action-icon]::before{width:20px;height:20px;margin:0;flex:none}
-/* The outlined heart sits inside the book and needs a little more room to read clearly. */
-#studentProgress .learning-action-row button[data-action-icon=journal-shared]::before{width:24px;height:24px}
-#studentProgress .learning-action-row>div>button:not([hidden]):hover{background:var(--studio-sage-surface)!important}
-#studentProgress .learning-action-row button:focus-visible{outline:2px solid var(--studio-ui-play);outline-offset:1px}
-#studentProgress .learning-action-row [hidden],#studentProgress .learning-action-row:not(:has(>div:not([hidden])>button:not([hidden]))){display:none!important}
 #studentProgress .learning-daily #todayLearning{margin:0;padding:0;border:0}
 #studentProgress .learning-daily #todayLearning>summary{font:400 18px/1.35 Georgia,serif;padding:3px 0}
 
@@ -1148,8 +1136,6 @@ svg.garden-waiting{opacity:0}
 #learningTasks summary::-webkit-details-marker{display:none}
 #learningTasks .learning-task-heading{padding:2px 0;margin:0;font-size:18px;line-height:1.35;font-weight:600;cursor:pointer}
 #learningTasks #learningTaskCount{margin-inline-start:auto;font-size:16px;white-space:normal;text-align:end;line-height:1.3;font-variant-numeric:tabular-nums;font-weight:400}
-.learning-task-chevron{width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:0 5px 3px}
-#learningTaskDisclosure[open]>.learning-task-heading .learning-task-chevron,:is(.learning-task-overflow,.learning-task-completed)[open]>.learning-task-overflow-heading .learning-task-chevron{transform:rotate(225deg);margin-bottom:0}
 #learningTasks :is(.learning-task-overflow,.learning-task-completed){margin:4px 0 0;padding:0;border:0;background:transparent}
 #learningTasks .learning-task-overflow-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:16px;line-height:1.4;font-weight:600;color:var(--studio-ui-accent);padding:4px 0;cursor:pointer}
 #learningTasks .learning-task-completed>.learning-task-overflow-heading{color:var(--studio-ui-muted)}
@@ -1163,12 +1149,16 @@ svg.garden-waiting{opacity:0}
 #learningTasks :is(.learning-task-icon,.learning-task-flag):hover{border-color:var(--studio-ui-control-border)}
 .learning-task-priorities{flex:none;gap:3px}
 
-#learningTasks [data-task-priority=urgent]{--task-priority-ink:#a12635;--task-priority-surface:#fce8e8}
-#learningTasks [data-task-priority=important]{--task-priority-ink:#805000;--task-priority-surface:#fff1ce}
+#learningTasks [data-task-priority=urgent]{--task-priority-ink:#a12635;--task-line:#d98a90}
+#learningTasks [data-task-priority=important]{--task-priority-ink:#805000;--task-line:#dcb552}
 #learningTasks .learning-task-flag{position:relative}
 #learningTasks .learning-task-flag>[data-action-icon]{pointer-events:none}
 #learningTasks .learning-task-deadline-control{flex:none;margin:0;padding:0;border:0;background:transparent}
-#learningTasks .learning-task-deadline-control.has-date>summary{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
+/* Buttons carry color only on their border: urgent red, important yellow, the date green and add lavender. */
+#learningTaskForm .learning-task-flag{border-color:var(--task-line)}
+#learningTaskForm .learning-task-deadline-control>summary{border-color:#8fbb8b}
+#learningTasks .learning-task-deadline-control.has-date>summary{background:transparent;color:#3f7a45}
+#learningTaskForm>button[type=submit]{background:#fff!important;border:1.5px solid #b79ede!important;color:var(--studio-ui-ink)!important}
 #learningTasks .learning-task-deadline-control[open]>summary{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
 #learningTasks .learning-task-deadline-picker:not(.studio-dropdown-panel){position:absolute;z-index:6;inset-inline-end:0;top:calc(100% + 4px)}
 #learningTasks .learning-task-deadline-picker{display:grid;gap:0;width:236px;max-width:100%;min-width:0;padding:var(--studio-menu-inset) var(--studio-menu-item-x);box-sizing:border-box;border-width:1px;border-style:solid;border-radius:7px}
@@ -1189,7 +1179,7 @@ svg.garden-waiting{opacity:0}
 #learningTaskForm .learning-task-flag input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;accent-color:var(--task-priority-ink,var(--studio-ui-accent))}
 #learningTasks .learning-task-flag:focus-within{outline:2px solid var(--studio-ui-accent);outline-offset:2px}
 #learningTasks .learning-task-flag:has(input:checked),#learningTasks .learning-task-priority-option[aria-pressed=true]:not(:disabled){
- background:var(--task-priority-surface);border-color:var(--task-priority-ink);color:var(--task-priority-ink);
+ background:transparent!important;color:var(--task-priority-ink);
 }
 .learning-task-row{flex-wrap:wrap;padding:1px 5px;border-bottom:1px solid var(--studio-surface-border);min-height:32px;border-radius:4px;box-sizing:border-box}
 .learning-task-row+.learning-task-row{margin-top:1px}
@@ -1205,6 +1195,14 @@ svg.garden-waiting{opacity:0}
 .learning-task-label:has(.learning-task-deadline){grid-template-columns:18px minmax(0,1fr) auto}
 .learning-task-label .learning-task-deadline{white-space:nowrap}
 @media(max-width:420px){.learning-task-label:has(.learning-task-deadline){grid-template-columns:18px minmax(0,1fr)}.learning-task-label:has(.learning-task-deadline) input{grid-row:span 2}.learning-task-label .learning-task-deadline{grid-column:2;white-space:normal}}
+.learning-task-label>span.task-clamped{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#learningTasks .learning-task-more::before,#learningTasks .learning-task-label:has(>.learning-task-edit)>.learning-task-more{display:none!important}
+#learningTasks .learning-task-label>.learning-task-more:not([hidden]){grid-column:2;justify-self:start;width:auto;min-height:32px;margin:0;padding:0;font-size:16px}
+#learningTasks .learning-task-heading>:first-child{white-space:nowrap}
+#learningTasks #learningTaskDoneToggle{flex:none;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;margin:0}
+#learningTasks #learningTaskDoneToggle[hidden]{display:none!important}
+@media(max-width:420px){.learning-task-count-word{display:none}}
+#learningTasks:has(#learningTaskDisclosure:not([open])) #learningTaskDoneToggle{visibility:hidden}
 .learning-task-label input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--studio-ui-accent)}
 .learning-task-label span{min-width:0;color:var(--studio-ui-ink);font-weight:400;font-size:18px;line-height:1.5}
 /* Fields that replace their button. See openInlineFields. */
@@ -1215,9 +1213,19 @@ svg.garden-waiting{opacity:0}
 /* A white field with the same type, width and position as the words, so opening it moves nothing. */
 #learningTasks .learning-task-label>textarea.learning-task-edit{display:block;width:100%;min-width:0;min-height:0!important;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:2px;background:#fff!important;color:var(--studio-ui-ink);font:inherit;font-synthesis:weight style!important;font-size:18px;line-height:1.5;resize:none;overflow:hidden;overflow-wrap:anywhere;box-shadow:0 0 0 3px #fff;outline:2px solid var(--studio-ui-accent)!important;outline-offset:2px!important}
 #learningTasks .learning-task-actions{display:flex;align-items:center;justify-content:flex-end;flex:0 0 auto;flex-wrap:wrap;gap:2px;max-width:100%;margin-inline-start:auto}
-#learningTasks .learning-task-actions .learning-task-icon.has-date{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
 .learning-task-row.done .learning-task-label span{text-decoration:line-through;color:var(--studio-ui-muted)}
-#learningTasks .learning-task-row.done [data-task-priority]{--task-priority-ink:var(--studio-ui-muted);--task-priority-surface:#f1f3f5}
+/* In the list a chosen button has no box or border around it. */
+#learningTasks .learning-task-actions .learning-task-icon.has-date{color:#3f7a45}
+#learningTasks .learning-task-actions .learning-task-priority-option[aria-pressed=true]:not(:disabled){border-color:transparent}
+/* A choice for a new task, and the eye while finished tasks are hidden, show a stronger lavender border on the faintest lavender. */
+#learningTaskForm .learning-task-flag:has(input:checked),#learningTaskForm .learning-task-deadline-control.has-date>summary,#learningTasks #learningTaskDoneToggle[aria-pressed=true]{background:#faf7fe!important;border-color:#9a7cc9!important;box-shadow:inset 0 0 0 1px #9a7cc9}
+/* A chosen icon is filled inside its own shape, in the list and in the add row. Nothing is painted around it. */
+#learningTasks [data-task-priority=urgent]{--task-filled:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23bd5560%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20fill%3D%22%23fbd9da%22%20d%3D%22M12%203%202%2021h20L12%203z%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M12%2010v4m0%203h.01%22%2F%3E%3C%2Fsvg%3E")}
+#learningTasks [data-task-priority=important]{--task-filled:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23a87b1e%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20fill%3D%22%23ffefb8%22%20d%3D%22m12%203%202.8%205.7%206.2.9-4.5%204.4%201.1%206.2-5.6-3-5.6%203%201.1-6.2L3%209.6l6.2-.9z%22%2F%3E%3C%2Fsvg%3E")}
+#learningTasks :is(.learning-task-icon.has-date,.learning-task-deadline-control.has-date>summary){--task-filled:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%235e9763%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20fill%3D%22%23d9efd5%22%20d%3D%22M3%205h18v16H3z%22%2F%3E%3Cpath%20fill%3D%22none%22%20d%3D%22M7%202v6m10-6v6M3%2010h18%22%2F%3E%3C%2Fsvg%3E")}
+#learningTasks :is(.learning-task-priority-option[aria-pressed=true],.learning-task-flag:has(input:checked),.learning-task-icon.has-date,.learning-task-deadline-control.has-date>summary)>[data-action-icon]::before{
+ width:20px;height:20px;mask:none!important;-webkit-mask:none!important;background:var(--task-filled) center/contain no-repeat!important
+}
 #learningTaskStatus{margin:4px 0 0}
 #learningTaskStatus:empty,#learningOverviewStatus:empty{display:none}
 @media screen and (max-width:900px), screen and (pointer:coarse){
@@ -1267,7 +1275,7 @@ svg.garden-waiting{opacity:0}
 
 .insight-detail>summary{font-weight:600;cursor:pointer;min-height:32px}
 .insight-detail[open]>summary{margin-bottom:10px}
-.insight-quick,.reader-annotation-filters{display:flex;flex-wrap:wrap;align-items:end;gap:var(--studio-control-gap)}
+.reader-annotation-filters{display:flex;flex-wrap:wrap;align-items:end;gap:var(--studio-control-gap)}
 
 .insight-days{display:grid;gap:0;margin-top:8px}
 .insight-day{display:grid;grid-template-columns:65px 100px minmax(0,1fr);gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--studio-ui-control-border);font-size:14px}
@@ -1282,7 +1290,6 @@ svg.garden-waiting{opacity:0}
 .reader-annotation-row [data-highlight-color]{border-radius:6px}
 .reader-sentence-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 @media(max-width:620px){
- .insight-quick button{flex:1 1 120px;min-height:var(--studio-ui-control)}
  .insight-day{grid-template-columns:58px 1fr}
  .insight-day span:last-child{grid-column:2}
  .reader-sentence-controls button,.reader-annotation-filters select{min-height:var(--studio-ui-control)}
@@ -1670,6 +1677,11 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  [data-action-icon="book"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%206C9%203%205%203%202%204v15c4-1%207-1%2010%202%203-3%206-3%2010-2V4c-3-1-7-1-10%202v15%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="journal-shared"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%204.5C9%202%204.5%202%201%203v16.5c4-1%208-1%2011%202%203-3%207-3%2011-2V3c-3.5-1-8-1-11%201.5%22%2F%3E%3Cpath%20d%3D%22M12%2017.2l-4.7-4.8a2.9%202.9%200%200%201%204.7-3.5%202.9%202.9%200%200%201%204.7%203.5z%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="expression"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%204H3v13h4v4l5-4h9v-5M18%202c.4%202.6%201.4%203.6%204%204-2.6.4-3.6%201.4-4%204-.4-2.6-1.4-3.6-4-4%202.6-.4%203.6-1.4%204-4M7%209h4M7%2013h7%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="clock"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%203a9%209%200%201%200%200%2018%209%209%200%200%200%200-18zM12%207v5l3.5%202%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="progress"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%203v18h18M6%2015l5-5%204%204%206-8M16%206h5v5%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="path"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%227%20-.5%2034%2047%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%20transform%3D%22translate%2824%2014.3%29%20scale%281.21%29%22%3E%3Cpath%20stroke-width%3D%221.9%22%20d%3D%22M-4.700%2014.400C-5.300%2010.300-10.400%208.500-10.900%201.200-11.300-5.200-6.400-10.700%20.3-10.900%206.700-11%2011.100-6.100%2010.800%20.3%2010.500%207.400%205.500%209.900%204.900%2014.300%201.700%2014.700-1.500%2014.600-4.700%2014.400z%22%2F%3E%3Cpath%20fill%3D%22black%22%20stroke-width%3D%22.7%22%20d%3D%22M-5%2017.200C-1.700%2016.700%202%2016.700%205.200%2017%205.100%2019%204.900%2021%204.300%2022.600%203.900%2023.700%203%2024.200%202.100%2024.400%201.300%2026.200-1.400%2026.300-2.100%2024.500-3.400%2024.300-4.200%2023.600-4.500%2022.500-4.900%2020.800-5%2019-5%2017.200z%22%2F%3E%3Cpath%20stroke-width%3D%221.8%22%20d%3D%22M-1.900-4.700C-2.300-1.200-3.200%202.600-4.300%206.300M-5.200-2C-6.300-5.900%204.300-8.600%205-4.100%205.400-1.200%201.200%20.7-1.500%20.9-3.200%201-2.900-.6-1.500-.3%20.7%20.2%201.500%205.900%204%206%205.100%206%205.800%205.200%206.300%204.300%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")}
+ [data-action-icon="eye"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%2012s3.500-6.500%2010-6.500S22%2012%2022%2012s-3.500%206.500-10%206.500S2%2012%202%2012zM12%209a3%203%200%201%200%200%206%203%203%200%200%200%200-6z%22%2F%3E%3C%2Fsvg%3E")}
+ [data-action-icon="eye-off"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%2012s3.500-6.500%2010-6.500S22%2012%2022%2012s-3.500%206.500-10%206.500S2%2012%202%2012zM12%209a3%203%200%201%200%200%206%203%203%200%200%200%200-6zM4%204l16%2016%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="book-resume"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%206C9%204%205%204%202%205v14c4-1%207-1%2010%202%203-3%206-3%2010-2V5c-1-.3-2-.5-3-.6M12%206v15M12%206c1-.7%202-1.100%203-1.400M15%203h4v9l-2-1.700L15%2012z%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="ticket"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%206h18v4a2%202%200%200%200%200%204v4H3v-4a2%202%200%200%200%200-4V6zm12%201v2m0%202v2m0%202v2%22%2F%3E%3C%2Fsvg%3E")}
  [data-action-icon="cart"]{--study-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204h2l3%2012h11l2-8H6m3%2012h.01m9%200h.01%22%2F%3E%3C%2Fsvg%3E")}
@@ -2415,12 +2427,12 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  /* My Learning overview: Korean in Gowun Dodum, like its page title and tabs. The font has one weight. */
  #studentProgress{--studio-ui-font:var(--studio-display-font);--studio-font:var(--studio-display-font);font-family:var(--studio-display-font)}
  #studentProgress :is(h2,h3,h4,b,strong,label,button,summary){font-weight:400!important;font-synthesis:none!important}
- #studentProgress :is(.monthly-progress-metric,.monthly-progress-metric>*,.today-learning-row *,.learning-action-row button,.review-stage-description,#myProgressMore>summary,#myProgressMenu>summary,#myProgressPeriod button){font-family:var(--studio-display-font)!important}
+ #studentProgress :is(.monthly-progress-metric,.monthly-progress-metric>*,.today-learning-row *,.today-learning-action,.review-stage-description,#myProgressMore>summary,#myProgressMenu>summary,#myProgressPeriod button){font-family:var(--studio-display-font)!important}
  /* Every card title on the overview has one size, whatever the card's state. */
- #studentProgress :is(.journey-next-head>b,#tenMinutes h3,#myProgressTitle,#todayLearning>summary,.learning-task-heading>:first-child,#mistakeProgress .progress-summary-head h3,#learningReferences>summary){font-size:1.125rem!important;line-height:1.35!important}
+ #studentProgress :is(.journey-next-head>b,#myProgressTitle,#todayLearning>summary,.learning-task-heading>:first-child,#mistakeProgress .progress-summary-head h3,#learningReferences>summary){font-size:1.125rem!important;line-height:1.35!important}
  #studentProgress #myProgressReports #learningSearchOpen#learningSearchOpen{font-size:1.125rem!important;line-height:1.35!important}
- /* An English title keeps its apostrophe in the same face as its letters. */
- #studentProgress .learning-daily #todayLearning>summary{font-family:Georgia,var(--studio-display-font)!important}
+ /* A Korean title with a number: both in the display face. */
+ #studentProgress .learning-daily #todayLearning>summary{font-family:'Gowun Dodum',var(--studio-display-font)!important}
  /* The footer closes every page in the same type. */
  body>footer{--studio-ui-font:var(--studio-display-font);--studio-font:var(--studio-display-font);font-family:var(--studio-display-font)}
  body>footer #businessFooter :is(h2,button){font-weight:400!important;font-synthesis:none!important}
@@ -2430,6 +2442,12 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   padding:8px 10px!important;min-height:0;border-radius:10px
  }
  #studentProgress .progress-next .journey-next-head{display:contents!important}
+ /* Card titles: a plain icon and words in one shared place, so they line up down the cards. No color. */
+ #studentProgress .card-title-icon{display:inline-flex;align-items:center;justify-self:start;font-family:inherit}
+ #studentProgress .card-title-icon::before{flex:none;width:18px;height:18px;margin:0 8px 0 0}
+ /* The bulb is tall and holds a handwritten R, so it needs a little more height than the square icons. */
+ #studentProgress .card-title-icon[data-action-icon="path"]::before{position:relative;top:2px;width:18px;height:25px;margin-block:-3px}
+ #studentProgress .learning-daily #todayLearning>summary{display:flex;align-items:center;gap:6px;min-height:28px}
  #studentProgress .progress-next .journey-next-head>b{grid-column:1;grid-row:1;align-self:start;min-height:24px;font-size:16px;font-weight:600;white-space:nowrap;line-height:1.35}
  #studentProgress .progress-next .journey-calendar-icon{grid-row:1;grid-column:2;margin:0;width:44px!important;min-width:var(--studio-ui-control)!important;height:44px!important;min-height:var(--studio-ui-control)!important;padding:0!important}
  #studentProgress .progress-next #progressNext{grid-column:1/-1;grid-row:2;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
@@ -2587,105 +2605,37 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)[data-adaptive-nav]>button[data-adaptive-unused]:not([hidden]):not(.hidden){display:none!important}
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage) :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs)[data-adaptive-nav]>.studio-adaptive-trigger:not([data-adaptive-unused]){order:100;min-width:var(--studio-ui-control)!important;width:44px!important;padding:3px!important}
  #studentProgress .learning-daily{container:today-learning / inline-size}
- #studentProgress :is(#todayLearningList,#learningReferenceList){display:grid;gap:var(--studio-control-gap);margin-top:4px}
- #studentProgress :is(#todayLearningList,#learningReferenceList)>.today-learning-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,7rem);align-items:center;padding:8px;border:0;border-radius:8px;background:#f6f7f5;gap:4px var(--studio-control-gap);min-width:0}
- #studentProgress #todayLearningList>.today-learning-row[data-learning-tone=journal]{background:#f8f5ed}
- #studentProgress #todayLearningList>.today-learning-row[data-learning-tone=review]{background:#edf3e9}
- #studentProgress #todayLearningList>.today-learning-row[data-learning-tone=homework]{background:#f0ecf6}
- #studentProgress :is(#todayLearningList,#learningReferenceList)>.today-learning-row:not(:has(>button)){grid-template-columns:minmax(0,1fr)}
+ #studentProgress #learningReferenceList{display:grid;gap:var(--studio-control-gap);margin-top:4px}
+ /* 일기, 복습 and Homework: one row of equal buttons, however many there are. */
+ #studentProgress #todayLearningList{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--studio-control-gap);margin-top:6px}
+ #studentProgress #todayLearningList>.today-learning-action{
+  display:flex!important;align-items:center;justify-content:center;box-sizing:border-box;width:100%!important;min-width:0!important;min-height:52px!important;margin:0!important;padding:6px 4px!important;
+  border:1px solid var(--studio-surface-border)!important;border-radius:8px;box-shadow:none;color:#293230!important;font-size:1.0625rem!important;line-height:1.3!important;white-space:nowrap!important
+ }
+ #studentProgress .today-learning-action>span{display:flex;align-items:center;gap:8px;min-width:0}
+ #studentProgress .today-learning-action>span::before{width:22px;height:22px;margin:0!important;flex:none}
+ #studentProgress #todayLearningList>[data-learning-tone=journal]{background:#f8f5ed!important}
+ #studentProgress #todayLearningList>[data-learning-tone=review]{background:#edf3e9!important}
+ #studentProgress #todayLearningList>[data-learning-tone=homework]{background:#f0ecf6!important}
+ #studentProgress #todayLearningList>.today-learning-action:not(:disabled):hover{border-color:var(--studio-ui-ink)!important}
+ /* Phones: the icon above its word, like the tabs at the top of the page. */
+ @container today-learning (width < 30rem){
+  #studentProgress #todayLearningList>.today-learning-action{min-height:64px!important;font-size:min(1rem,5cqi)!important}
+  #studentProgress .today-learning-action>span{flex-direction:column;gap:4px}
+ }
+ #studentProgress #learningReferenceList>.today-learning-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,7rem);align-items:center;padding:8px;border:0;border-radius:8px;background:#f6f7f5;gap:4px var(--studio-control-gap);min-width:0}
  #studentProgress .today-learning-row .today-learning-info{grid-column:1;grid-row:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap}
- #studentProgress .today-learning-row:not(:has(>button)) .today-learning-info{grid-column:1/-1}
  #studentProgress .today-learning-row .today-learning-label{font:400 16px/1.35 var(--studio-display-font,Georgia,serif);color:#293230}
- #studentProgress .today-learning-row:not([data-learning-tone=homework]) .today-learning-label{font-family:'Gowun Dodum',sans-serif!important}
  #studentProgress .today-learning-row>.today-learning-detail{grid-column:1/-1;grid-row:2;min-width:0;font-size:14px;color:#41464b;margin:0;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- /* Questions use the entire card, with accessible wrapping only if text zoom or an exceptionally narrow viewport requires it. */
- #studentProgress .today-learning-row>.today-learning-prompt{white-space:normal;overflow:visible;text-overflow:clip;word-break:keep-all;overflow-wrap:anywhere}
- :is(#studentProgress,#diaryTopicManager) :is(.today-learning-row,.today-journal-actions)>button{background:#ffffffb3!important;font-weight:400!important}
- :is(#studentProgress,#diaryTopicManager) :is(.today-learning-row,.today-journal-actions)>button:hover{background:#fff!important}
+ :is(#studentProgress .today-learning-row,#diaryTopicManager .today-journal-actions)>button{background:#ffffffb3!important;font-weight:400!important}
+ :is(#studentProgress .today-learning-row,#diaryTopicManager .today-journal-actions)>button:hover{background:#fff!important}
  #studentProgress .today-learning-row>button{grid-column:2;grid-row:1;justify-self:end}
  #studentProgress #learningReferenceList .today-learning-row>button{width:100%!important}
- #studentProgress .today-journal-actions{grid-column:1/-1;grid-row:3;align-self:start}
  #diaryTopicManager .today-journal-actions{width:min(100%,22rem);margin-block:var(--studio-control-gap)}
- :is(#studentProgress,#diaryTopicManager) .today-journal-actions:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--studio-control-gap);min-width:0}
- /* The card heading already identifies the action. Do not wrap a second icon above its label. */
- #studentProgress #todayLearningList>.today-learning-row>button[data-action-icon]::before{display:none}
- /* Every action has one compact size, set by the longest label. */
- #studentProgress #todayLearningList>.today-learning-row>button,
- #studentProgress #todayLearningList .homework-accept-control>button,
- :is(#studentProgress,#diaryTopicManager) .today-journal-actions>button{
-  flex:none;width:6.1rem!important;padding-inline:3px!important;white-space:nowrap!important;
+ #diaryTopicManager .today-journal-actions:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--studio-control-gap);min-width:0}
+ #diaryTopicManager .today-journal-actions>button{
+  flex:none;width:auto!important;padding-inline:var(--studio-action-padding-inline)!important;white-space:nowrap!important;
   font-family:var(--studio-display-font)!important;font-weight:400!important;letter-spacing:-.025em
- }
- :is(#studentProgress,#diaryTopicManager) .today-journal-actions>button{width:auto!important;padding-inline:var(--studio-action-padding-inline)!important}
- /* Stack each card's heading above its detail and action on the phone. */
- @container today-learning (width < 43rem){
-  #studentProgress #todayLearningList>.today-learning-row:has(>button):not(:has(>.homework-accept-control,>.today-learning-prompt)){
-   grid-template-columns:minmax(0,1fr) auto;
-   &>.today-learning-info{grid-column:1/-1}
-   &>.today-learning-detail{grid-column:1;white-space:normal;overflow-wrap:anywhere}
-   &>button{grid-column:2;grid-row:2}
-  }
- }
- /* Narrow phones keep the shortcuts in one row with the icon above its label. */
- @container today-learning (width < 30rem){
-  #studentProgress .learning-action-row>div>button:not([hidden]){flex-direction:column;padding:6px 4px!important}
- }
- /* Enlarged text needs one shortcut per line, like the stacked cards. */
- @container today-learning (width < 16rem){
-  #studentProgress .learning-action-row{grid-template-columns:minmax(0,1fr)}
- }
- /* Use the actual dashboard width, not the viewport alone: wide desktop
-    shows three equal cards; narrow columns and text zoom stay stacked. */
-  @container today-learning (43rem <= width < 45rem){
-   /* Reserve 216px per prompt for full-em Hangul fallbacks at the 688px threshold. */
-   #studentProgress #todayLearningList>.today-learning-row{padding-inline:var(--studio-action-padding-compact)}
-  }
-  @container today-learning (min-width:43rem){
-   #studentProgress #todayLearningList{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
-   #studentProgress #todayLearningList>.today-learning-row{grid-template-columns:minmax(0,1fr);grid-row:1/span 3;grid-template-rows:subgrid;align-content:start;align-items:start;gap:4px}
-   #studentProgress #todayLearningList>.today-learning-row>button{grid-column:1;grid-row:3;align-self:start;justify-self:center}
-   #studentProgress #todayLearningList .today-journal-actions{justify-content:center}
-   #studentProgress #todayLearningList .today-learning-detail{align-self:center}
-   #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control){--homework-column:minmax(0,1fr)}
-  }
-
- /* Both homework actions share the primary action row on narrow and wide cards. */
- #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control){grid-template-columns:minmax(0,1fr) var(--homework-column,auto);column-gap:var(--studio-control-gap)}
- #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control)>.today-learning-info{grid-column:1/-1}
- #studentProgress #todayLearningList>.today-learning-row:has(>.homework-accept-control)>button{grid-column:1;grid-row:3;justify-self:end}
- #studentProgress #todayLearningList>.today-learning-row>.homework-accept-control{grid-column:2;grid-row:3;justify-content:flex-start}
- #studentProgress #todayLearningList .homework-accept-control>.tiny:not(:empty){
-  width:calc(4.5 * var(--studio-ui-control-font) + 2 * var(--studio-action-padding-compact) + 2px);max-width:100%;text-align:center
- }
- /* Unfinished homework is the first and largest card. The other cards share the next row. */
- #studentProgress #todayLearningList>.today-learning-row.today-homework-lead{
-  grid-column:1/-1;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto;gap:8px;padding:14px 16px;border:1px solid #cdbfe0
- }
- #studentProgress #todayLearningList>.today-homework-lead .homework-state{font-size:14px}
- #studentProgress #todayLearningList>.today-homework-lead>.today-learning-detail{
-  font-size:17px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4
- }
- #studentProgress #todayLearningList>.today-homework-lead>button.primary{
-  grid-column:1;grid-row:3;justify-self:stretch;width:auto!important;min-height:48px!important;font-size:17px!important;background:var(--studio-lavender-ink)!important;color:#fff!important
- }
- #studentProgress #todayLearningList>.today-homework-lead>.homework-accept-control{grid-column:2;grid-row:3}
- #studentProgress #todayLearningList>.today-homework-lead>.homework-accept-control>button{min-height:48px!important}
- @container today-learning (min-width:43rem){
-  #studentProgress #todayLearningList:has(>.today-homework-lead){grid-template-columns:repeat(2,minmax(0,1fr))}
-  /* Two cards leave room for the action beside its text, so no row is spent on a lone button. */
-  #studentProgress #todayLearningList:has(>.today-homework-lead)>.today-learning-row:not(.today-homework-lead){grid-row:2;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;align-items:center;padding:8px 16px}
-  #studentProgress #todayLearningList:has(>.today-homework-lead)>.today-learning-row:not(.today-homework-lead)>:is(.today-learning-info,.today-learning-detail){grid-column:1}
-  #studentProgress #todayLearningList:has(>.today-homework-lead)>.today-learning-row:not(.today-homework-lead)>:is(button,.today-journal-actions){grid-column:2;grid-row:1/span 2;align-self:center;justify-self:end}
-  #studentProgress #todayLearningList>.today-learning-row.today-homework-lead{grid-row:1;grid-template-columns:minmax(0,1fr) auto auto;align-items:center}
-  #studentProgress #todayLearningList>.today-homework-lead>.today-learning-info{grid-column:1}
-  #studentProgress #todayLearningList>.today-homework-lead>.today-learning-detail{grid-column:1;grid-row:2}
-  #studentProgress #todayLearningList>.today-homework-lead>button.primary{grid-column:2;grid-row:1/span 2;align-self:center;width:160px!important}
-  #studentProgress #todayLearningList>.today-homework-lead>.homework-accept-control{grid-column:3;grid-row:1/span 2}
- }
- #studentProgress .homework-accept-control>.tiny:empty{display:none}
- #studentProgress .homework-accept-control>.tiny{font-size:14px;line-height:1.35;color:var(--studio-ui-ink)}
- #studentProgress #todayLearningList .homework-accept-control>button{
-  background:#ffffffb3!important
  }
 
  :is(#studentJournalPage,#diaryTopicManager) .journal-reflection{
@@ -2713,7 +2663,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .journal-reflection summary::-webkit-details-marker{display:none}
 
  .homework-state,[data-homework-state]{font-size:11px;font-weight:600;white-space:nowrap;color:#525860}
- #todayLearningList .homework-state{margin-inline-start:6px}
  [data-homework-state=in_progress]{color:#87631d}
  [data-homework-state=completed]{color:#315f91}
 }
@@ -3548,7 +3497,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .previous-lesson-context>summary,.homework-note-options>summary{cursor:pointer;font-weight:600}
  .lesson-context-copy{display:grid;gap:6px;padding-top:8px}
  .homework-note-options .fields{padding-top:8px}
- .homework-accept-control{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
  .note-library-picker{gap:6px}
  .note-material-upload .check{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;font-size:15px}
  .note-material-upload .check input{flex:none;width:20px;height:20px;margin:0}
@@ -4426,12 +4374,12 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  main.wrap :is(.lesson-note-main,.material-reading-text,.learning-passage,.read-aloud-passage,.learning-selected-passage,.lesson-hw-text):not(:is(.studio-readable-source,.studio-readable-source *,.rich-render *,.rich-editor *)){
   font-size:var(--study-reading-size,22px);line-height:1.75;color:var(--studio-ui-ink)
  }
- #profile :is(.profile-details label,#publicIdHint),#studentProgress :is(.journey-next-meta,.journey-next-when,.today-learning-label,.progress-summary-head>h3),#todayLearningList .today-learning-row p,
+ #profile :is(.profile-details label,#publicIdHint),#studentProgress :is(.journey-next-meta,.journey-next-when,.today-learning-label,.progress-summary-head>h3),
  :is(#adminAllNotesPage,#adminMaterialsPage,#extras,#accountingPage,#teacherMessagesPage,#teacherProfile) :is(.tiny,.sub,.teacher-list-meta,.teacher-library-meta),
  :is(#myLessons,#studentMaterialsPage,#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes) :is(.tiny,.sub,.reader-library-tags):not(:is(.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.diary-rich-toolbar *,.rich-toolbar *,.studio-readable-source *,.diary-rich-editor *,.rich-editor *,.rich-render *)){
   font-size:16px!important;line-height:1.5
  }
- #studentProgress .journey-next-when,#todayLearningList .today-learning-label{font-size:17px;font-weight:600;white-space:normal}
+ #studentProgress .journey-next-when{font-size:17px;font-weight:600;white-space:normal}
  #student :is(.slot,.preview-time,.booking-tab-menu .profile-menu-button),#accountingPage .acct-tabs button{font-size:16px;line-height:1.4}
  #student :is(.slot,.preview-time){min-height:var(--studio-ui-control)}
  #notesPanel :is(.vocab-correction-feedback,.notebook-entry-actions>button){font-size:16px!important;line-height:1.45}
@@ -5569,23 +5517,30 @@ details.studio-feature-description[hidden]{display:none!important}
  .review-stage-wrap{container-type:inline-size;width:100%;min-width:0;margin:0}
  .review-stage-grid{display:grid;grid-template-columns:repeat(2,minmax(max-content,1fr));grid-template-areas:"s0 s1" "s3 s2" "s4 .";gap:14px;width:100%;margin:0;align-items:stretch}
  .review-stage-grid>button.review-stage-button{
-  --stage-bg:#f3e2df;--stage-ink:#74413e;--stage-arrow:#84917f;
-  display:grid!important;grid-template-columns:max-content minmax(max-content,1fr) auto;grid-template-areas:"number label count" ". description count";align-items:center!important;gap:2px 4px!important;position:relative;box-sizing:border-box;
+  --stage-bg:#f3e2df;--stage-ink:#74413e;--stage-line:#d3938b;--stage-arrow:#84917f;
+  display:grid!important;grid-template-columns:max-content minmax(max-content,1fr) auto;grid-template-areas:"number label count" ". description count";align-items:center!important;gap:4px 0!important;position:relative;box-sizing:border-box;
   width:100%!important;min-width:max-content!important;max-width:none!important;height:auto!important;min-height:50px!important;
-  padding:4px 6px!important;margin:0!important;border:1px solid transparent!important;border-radius:5px!important;box-shadow:none!important;
-  background:var(--stage-bg)!important;color:var(--stage-ink)!important;font-family:var(--studio-display-font,Georgia,serif)!important;font-size:max(14px,.875rem)!important;font-weight:400!important;
+  padding:6px 8px!important;margin:0!important;border:1px solid var(--studio-surface-border)!important;border-radius:8px!important;box-shadow:none!important;
+  background:#fff!important;color:var(--studio-ui-ink)!important;font-family:var(--studio-display-font,Georgia,serif)!important;font-size:max(14px,.875rem)!important;font-weight:400!important;
   white-space:nowrap!important;overflow:visible!important;line-height:1.2!important;
  }
  .review-stage-grid>button.review-stage-button>span{font:inherit!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
- .review-stage-number{grid-area:number;text-align:start;align-self:start}
- .review-stage-label{grid-area:label;text-align:start;justify-self:stretch}
- .review-stage-grid>button.review-stage-button>.review-stage-description{grid-area:description;text-align:start;justify-self:stretch;font-family:'Gowun Dodum',sans-serif!important;font-size:max(13px,.8125rem)!important;font-weight:400!important;line-height:1.35!important}
- .review-stage-count{grid-area:count;font-variant-numeric:tabular-nums;text-align:right;margin-inline-start:4px}
+ .review-stage-number{grid-area:number;align-self:center;margin-inline-end:6px;padding:1px .3em;border-radius:5px;background:var(--stage-bg);color:var(--stage-ink)}
+ /* The box stays white. Both numbers wear the stage's color like a highlighter; the English and Korean names have a line under them. */
+ .review-stage-label{grid-area:label;text-align:start;justify-self:start;align-self:center;text-decoration:underline 2px var(--stage-line);text-decoration-skip-ink:none;text-underline-offset:1px;color:var(--studio-ui-ink)}
+ .review-stage-grid>button.review-stage-button>.review-stage-description{grid-area:description;text-align:start;justify-self:start;text-decoration:underline 2px var(--stage-line);text-decoration-skip-ink:none;text-underline-offset:1.5px;font-family:'Gowun Dodum',sans-serif!important;font-size:max(13px,.8125rem)!important;font-weight:400!important;line-height:1.35!important}
+ .review-stage-grid>button.review-stage-button>.review-stage-count{grid-area:count;box-sizing:border-box;min-width:2em;padding:3px .3em;border-radius:7px;background:var(--stage-bg);color:var(--stage-ink);font-size:1.25rem!important;line-height:1.2!important;font-variant-numeric:tabular-nums;text-align:center;margin-inline-start:8px}
+ /* Two columns on a phone: a little less air, so every box keeps the same width with two-digit counts. */
+ @container (max-width:36.99rem){
+  .review-stage-grid>button.review-stage-button{padding-inline:5px!important}
+  .review-stage-number{margin-inline-end:4px;padding-inline:.15em}
+  .review-stage-grid>button.review-stage-button>.review-stage-count{font-size:1.0625rem!important;min-width:1.5em;padding-inline:.1em}
+ }
  .review-stage-button[data-review-stage="0"]{grid-area:s0;--stage-direction:right}
- .review-stage-grid>button[data-review-stage="1"]{grid-area:s1;--stage-bg:#f5ebd6;--stage-ink:#745a20}
- .review-stage-grid>button[data-review-stage="2"]{grid-area:s2;--stage-bg:#ece5f4;--stage-ink:#654c86}
- .review-stage-grid>button[data-review-stage="3"]{grid-area:s3;--stage-bg:#e2ebdc;--stage-ink:#476645}
- .review-stage-grid>button[data-review-stage="4"]{grid-area:s4;--stage-bg:#dfeaf8;--stage-ink:#345d91}
+ .review-stage-grid>button[data-review-stage="1"]{grid-area:s1;--stage-bg:#f5ebd6;--stage-ink:#745a20;--stage-line:#d2ae5c}
+ .review-stage-grid>button[data-review-stage="2"]{grid-area:s2;--stage-bg:#ece5f4;--stage-ink:#654c86;--stage-line:#aa8dcb}
+ .review-stage-grid>button[data-review-stage="3"]{grid-area:s3;--stage-bg:#e2ebdc;--stage-ink:#476645;--stage-line:#8bb07e}
+ .review-stage-grid>button[data-review-stage="4"]{grid-area:s4;--stage-bg:#dfeaf8;--stage-ink:#345d91;--stage-line:#7fa5d6}
  .review-stage-grid>button.review-stage-button[aria-pressed=true]{border-color:var(--stage-ink)!important;outline:1px solid var(--stage-ink);outline-offset:-2px}
  .review-stage-grid>button.review-stage-button:focus-visible{outline:2px solid var(--stage-ink);outline-offset:1px}
  .review-stage-grid>button.review-stage-button[data-action-icon]::before{display:none}
@@ -5593,14 +5548,15 @@ details.studio-feature-description[hidden]{display:none!important}
  .review-stage-button[data-review-stage="0"]::after{content:"→";left:100%;top:50%;transform:translateY(-50%)}
  .review-stage-button[data-review-stage="1"]::after,.review-stage-button[data-review-stage="3"]::after{content:"↓";top:100%;left:50%;transform:translateX(-50%)}
  .review-stage-button[data-review-stage="2"]::after{content:"←";right:100%;top:50%;transform:translateY(-50%)}
- @container (min-width:34rem){
+ @container (min-width:37rem){
   .review-stage-grid{grid-template-columns:repeat(3,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2" ". s4 s3"}
   .review-stage-button[data-review-stage="1"]::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
   .review-stage-button[data-review-stage="2"]::after{content:"↓";top:100%;left:50%;right:auto;transform:translateX(-50%)}
   .review-stage-button[data-review-stage="3"]::after{content:"←";right:100%;left:auto;top:50%;transform:translateY(-50%)}
  }
  /* The dashboard has room for all five steps in one row. */
- @container (min-width:46rem){
+ /* Five equal boxes with two-digit counts need 61rem; narrower cards use two rows. */
+ @container (min-width:61rem){
   #reviewPathOverview .review-stage-grid{grid-template-columns:repeat(5,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2 s3 s4"}
   #reviewPathOverview .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
  }

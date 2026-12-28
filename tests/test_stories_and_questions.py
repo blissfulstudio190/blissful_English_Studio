@@ -56,7 +56,8 @@ class StoriesAndQuestions(Fixture):
         seen = ask(self.t, 'today')['answers']
         self.assertEqual([(x['text'], x['audience']) for x in seen], [('Only for you.', 'teacher')])
         ask(self.t, 'heart', id=seen[0]['id'], liked=True)
-        self.assertEqual(self.notices(self.b, 'daily_question')[0]['detail'], 'Only for you.')
+        # 오늘의 질문 has no screen, so nothing about it is announced.
+        self.assertEqual(self.notices(self.b, 'daily_question'), [])
         ask(self.a, 'heart', 404, id=seen[0]['id'], liked=True)
         ask(self.a, 'erase', 404, id=seen[0]['id'])
         ask(self.b, 'erase', id=seen[0]['id'])
