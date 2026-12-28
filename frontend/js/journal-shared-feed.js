@@ -91,12 +91,15 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   const viewTools=node('div','','journal-feed-tools');viewTools.append(sound,feedModes);community.querySelector('.journal-heading').append(viewTools);
   const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();readings.length=0;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;reports.replaceChildren();reports.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}paintMember();dateField.wrapper.hidden=!!onlyPost;feedModes.hidden=!!onlyPost;heading.textContent=isTeacher()?'Shared Journals':'Favbread'}
-  // Likes and comments are the only actions below an entry. Comments load when opened.
+  // Likes and comments are the only actions below an entry. The heart likes it; the number beside it
+  // lists who did, as in a photo app. Names and comments load when opened.
   function addReactions(card,item){
    const owner=qaIdentity(),active=()=>card.isConnected&&currentStudioView==='sevenBeatitudes'&&owner===qaIdentity();
    const row=node('div','','diary-feed-reactions'),message=node('p','','tiny');
    message.setAttribute('role','status');
    let likes=item.likes||0,liked=!!item.liked,liking=false;
+   const likers=node('div','','diary-likers');likers.id='favbread-likers-'+(++actionsId);likers.hidden=true;likers.setAttribute('role','group');likers.setAttribute('aria-label','좋아하는 사람');
+   let likersRequest=0;
    const like=b('',async()=>{
     if(liking||!active())return;
     liking=true;like.disabled=true;
@@ -104,14 +107,30 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      const result=await studioJsonRequest('diary/community/like',{post:item.post_key,liked:!liked},undefined,{failureMessage:'좋아요를 저장하지 못했습니다.'});
      if(!active())return;
      liked=result.liked;likes=result.likes;message.textContent='';paint();
+     if(!likers.hidden)void showLikers();
     }catch(err){if(active())message.textContent=err.message}
     finally{liking=false;like.disabled=!canParticipate(owner)}
    },'diary-feed-reaction');
+   async function showLikers(){
+    const request=++likersRequest,names=node('div');
+    names.hidden=true;likers.append(names);
+    try{
+     await window.studioFriends.likers(names,item.post_key);
+     if(request===likersRequest&&active()){names.hidden=false;likers.replaceChildren(names);message.textContent=''}else names.remove();
+    }catch(err){if(request===likersRequest&&active()){message.textContent=err.message;foldLikers()}}
+   }
+   function foldLikers(){likersRequest++;likers.hidden=true;likers.replaceChildren();likeCount.setAttribute('aria-expanded','false')}
+   const likeCount=b('',()=>{
+    if(!likers.hidden)return foldLikers();
+    likers.hidden=false;likeCount.setAttribute('aria-expanded','true');void showLikers();
+   },'diary-feed-like-count');
+   likeCount.setAttribute('aria-expanded','false');likeCount.setAttribute('aria-controls',likers.id);
    like.disabled=!canParticipate(owner);
-   const likeCount=node('span');
-   like.append(journalReactionIcon(journalReactionPaths.like),likeCount);
+   like.append(journalReactionIcon(journalReactionPaths.like));
    function paint(){
-    likeCount.textContent=likes;
+    likeCount.textContent=likes;likeCount.disabled=!likes||!canParticipate(owner)||!window.studioFriends;
+    likeCount.setAttribute('aria-label','좋아하는 사람 '+likes+'명');
+    if(!likes)foldLikers();
     like.setAttribute('aria-pressed',String(liked));
     like.setAttribute('aria-label',(liked?'좋아요 취소':'좋아요')+' · '+likes);
    }
@@ -125,7 +144,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
     ...(canParticipate(owner)?{add:(text,extra)=>ask({action:'add',text,parent:extra.parent}),like:(c,liked)=>ask({action:'like',id:c.id,liked})}:{}),
     ...(owner.startsWith('student:')?{report:(anchor,c)=>openReport(anchor,item,c.id)}:{})
    });
-   paint();row.append(like,talk.toggle);card.append(row,message);
+   paint();row.append(like,likeCount,talk.toggle);card.append(row,message,likers);
   }
   let openedActions=null,actionsId=0;
   // Reporting opens in place under the entry or comment it names.

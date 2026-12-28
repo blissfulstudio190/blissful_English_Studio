@@ -350,15 +350,26 @@
  #sevenBeatitudesFeed .diary-feed-main>.source-study-tools{padding-inline:var(--card-inset)}
  #sevenBeatitudesFeed .diary-feed-main>.source-study-tools>.source-study-actions:empty{display:none}
  #sevenBeatitudesFeed .diary-feed-reactions{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;margin-top:auto;padding:0 8px}
- #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-reaction{
+ #sevenBeatitudesFeed .diary-feed-reactions>:is(.diary-feed-reaction,.diary-feed-like-count){
   display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto!important;min-width:44px;min-height:44px;margin:0;padding:0 8px!important;
   background:none!important;border:0;border-radius:8px;box-shadow:none;color:#5d5868!important;opacity:1;font:400 max(14px,.875rem)/1 'Gowun Dodum',sans-serif;font-variant-numeric:tabular-nums
  }
- #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-reaction::before{display:none}
+ #sevenBeatitudesFeed .diary-feed-reactions>:is(.diary-feed-reaction,.diary-feed-like-count)::before{display:none}
+ /* The heart and its number are two buttons that read as one pair. */
+ #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-reaction[aria-pressed]{justify-content:flex-start;min-width:34px;padding-right:0!important}
+ #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-like-count{justify-content:flex-start;min-width:36px;margin-inline-start:-4px;padding:0 8px 0 3px!important}
+ #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-like-count[aria-expanded=true]{color:var(--studio-fold-hover)!important}
  #sevenBeatitudesFeed .diary-feed-reactions svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
  #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-reaction:is([aria-pressed=true],[aria-expanded=true]){color:var(--studio-fold-hover)!important}
  #sevenBeatitudesFeed .diary-feed-reactions>button[aria-pressed=true] svg{fill:currentColor}
  @media(hover:hover){#sevenBeatitudesFeed .diary-feed-reactions>button:enabled:hover{color:var(--studio-fold-hover)!important}}
+ #sevenBeatitudesFeed .diary-likers:not([hidden]){max-height:308px;margin:0 var(--card-inset) 8px;overflow:auto;border-top:1px solid #e8e6ec}
+ #sevenBeatitudesFeed .diary-likers:not(:has(.diary-liker,p.tiny:not(:empty))){border-top:0}
+ #sevenBeatitudesFeed .diary-liker{display:flex;align-items:center;gap:8px;min-height:44px}
+ #sevenBeatitudesFeed .diary-liker>strong{flex:1 1 0;min-width:0;overflow-wrap:anywhere;font-weight:400;font-size:max(15px,.9375rem)}
+ #sevenBeatitudesFeed .diary-liker button{flex:none;width:auto!important;min-width:44px;min-height:44px;margin:0;padding:0 8px!important;border:0!important;background:none!important;box-shadow:none;color:#315f50!important}
+ #sevenBeatitudesFeed .diary-liker button.person-name{padding:0!important;font:inherit;color:inherit!important;text-align:start}
+ #sevenBeatitudesFeed .diary-likers p:empty{display:none}
 
  #sevenBeatitudesFeed .diary-feed-main>p[role=status]{margin:0 var(--card-inset) 8px}
  #sevenBeatitudesFeed .diary-feed-main>p[role=status]:empty{display:none}

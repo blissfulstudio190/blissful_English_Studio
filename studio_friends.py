@@ -16,6 +16,7 @@ from studio_garden_messages import message_schema
 from studio_garden_writing import open_writing, writing_schema
 from studio_garden_reports import decide, report_comment, report_list, report_messages, report_schema
 from studio_http import PRIVATE_CACHE, private_json
+from studio_post_likers import liker_list
 
 
 def schema(c):
@@ -71,10 +72,10 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','count','feed','search','discoverability','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send'):
+    if action not in ('list','count','feed','search','discoverability','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','likers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send'):
         return context.error('요청을 확인해 주세요.')
     teacher = context.auth()
-    if not me and action not in ('visit','feed') and not (teacher and action in ('read','comments','uncomment','reports','decide')):
+    if not me and action not in ('visit','feed') and not (teacher and action in ('read','comments','uncomment','reports','decide','likers')):
         return context.error('로그인 후 이용해 주세요.',403)
     if action == 'list':
         return directory(c, me)
@@ -88,6 +89,8 @@ def handle(c, me, data, today):
         return report_list(c) if action == 'reports' else decide(c, data)
     if action == 'waterers':
         return waterer_list(c, me)
+    if action == 'likers':
+        return liker_list(c, me, data.get('post'), today, teacher)
     if action == 'search':
         return search(c, me, data.get('query'))
     if action == 'discoverability':

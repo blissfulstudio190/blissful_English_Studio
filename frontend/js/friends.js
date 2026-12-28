@@ -676,6 +676,25 @@ window.studioFriends=(()=>{
   row.onclick=show;
   row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();row.click()}}
  }
+ // Who liked a shared journal, listed in place under its hearts.
+ async function likers(host,post){
+  const identity=qaIdentity(),current=()=>identity===qaIdentity()&&host.isConnected;
+  const {people}=await rpc('likers',{post});if(!current())return;
+  const said=make('p','tiny'),surface={status:said,token:()=>0,valid:current};said.setAttribute('role','status');
+  host.replaceChildren(...people.map(p=>{
+   const row=make('div','diary-liker'),name=make('strong','',p.name+(p.mine?' (나)':''));
+   const paint=()=>{
+    row.replaceChildren(name);
+    if(p.real_name)row.append(make('span','tiny diary-real-name',p.real_name));
+    if(p.state)row.append(followButton(p,(label,fn,cls)=>asyncButton(label,fn,cls,surface),state=>{p.state=state;if(current())paint()}));
+   };
+   if(p.visit&&browsing()){
+    const open=button(p.name,'link person-name',()=>visit(p.code));open.setAttribute('aria-label',p.name+'의 Greenhouse');name.replaceChildren(open)
+   }
+   paint();return row
+  }),said);
+  if(!people.length)host.prepend(make('p','tiny','표시할 회원이 없어요.'))
+ }
  // Writers on the board this member doesn't follow yet, beside the board. Nothing to suggest, nothing shown.
  async function suggest(host,posts){
   const identity=qaIdentity(),current=()=>identity===qaIdentity()&&host.isConnected,writers=new Map();
@@ -862,5 +881,5 @@ window.studioFriends=(()=>{
   if(dialog.open&&owner!==qaIdentity())dialog.close();
   if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();stripSaid.remove();butterflies(false);strip=mounted=stripTalk=stripSend=stripSaid=null;gardenMenu.parentElement?.querySelector('span:first-child')?.replaceChildren();gardenMenu.remove();gardenMenu=null}
  }
- return {open,openPage:loadPage,openPane:loadPane,openTab,openChat,suggest,visit,waterers,author,reportForm,scene:item=>feed.scene(item),followLine,showNews:()=>queueMicrotask(()=>setCount(news)),mount,link,sync,presentWaterMessage}
+ return {open,openPage:loadPage,openPane:loadPane,openTab,openChat,suggest,likers,visit,waterers,author,reportForm,scene:item=>feed.scene(item),followLine,showNews:()=>queueMicrotask(()=>setCount(news)),mount,link,sync,presentWaterMessage}
 })();

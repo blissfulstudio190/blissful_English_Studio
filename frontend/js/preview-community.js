@@ -198,6 +198,10 @@ function studioSampleCommunity(state){
   }
   const p=people.find(item=>item.code===code);
   if(action==='waterers')return {people:mine.watered?[{name:name(),mine:true,times:1,day:today}]:[]};
+  if(action==='likers'){
+   const post=favbread.find(item=>item.post_key===d.post);if(!post)return unavailable();
+   return {people:[...(post.liked?[{name:name(),mine:true}]:[]),...people.slice(1).filter(q=>q.state!=='blocked').slice(0,post.likes-Number(!!post.liked)).map(person)]};
+  }
   if(action==='tag')return {people:people.filter(q=>q.state!=='blocked'&&q.name.toLowerCase().startsWith((d.query||'').toLowerCase())).map(q=>({name:q.name,code:q.code}))};
   if(action==='visit'||action==='water'){
    const item=code===own?mine:p;

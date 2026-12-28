@@ -368,7 +368,7 @@ class SpeakingFeedbackTests(unittest.TestCase):
             # No limit is an explicit choice. Every other service keeps its own.
             paid.save_limit(c, 'openai', None, 4.0)
             self.assertTrue(openai_allowed(c, '2026-12-31', 10**15))
-            self.assertEqual([paid.limit_of(c, key) for key in paid.SERVICES], [None, 3600, None, None])
+            self.assertEqual([paid.limit_of(c, key) for key in paid.SERVICES], [None, 1000, 3600, None, None])
             paid.save_limit(c, 'sms', 40, 5.0)
             for expected in (True, True, False):
                 self.assertEqual(paid.allowed(c, 'sms', '2026-12-31', paid.SMS_MESSAGE), expected)

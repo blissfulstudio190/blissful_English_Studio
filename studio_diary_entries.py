@@ -2,7 +2,7 @@
 import json
 
 from studio_diary_design import unpack_design
-from studio_diary_sharing import FEED_SCOPES, MEMBER_POST
+from studio_diary_sharing import FEED_SCOPES, JOURNAL_ORDER, MEMBER_POST
 from studio_diary_social import post_key
 
 
@@ -63,5 +63,5 @@ def journal_entries(c, owner, day=None):
     if day is not None:
         query += ' AND d.day=?'
         params = (owner, day)
-    for row in c.execute(query + ' ORDER BY substr(d.day,1,10) DESC,d.updated DESC,d.day DESC LIMIT 366', params):
+    for row in c.execute(query + f' ORDER BY {JOURNAL_ORDER} LIMIT 366', params):
         yield journal_item(row)
