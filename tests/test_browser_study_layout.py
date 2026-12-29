@@ -4417,13 +4417,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         for name in ('새 자료 올리기', '자료실에서 선택'):
                             expect(materials.get_by_role('button', name=name)).to_be_visible()
                         expect(materials.locator('[name=attachment]')).to_be_visible()
-                        # Writing grows the editor, and the draft says who can see it.
+                        # Writing grows the editor, and the draft saves by itself.
                         editor = form.locator('.rich-editor')
                         before = editor.bounding_box()['height']
                         editor.fill('\n'.join('Line %s' % n for n in range(20)))
                         self.assertGreater(editor.bounding_box()['height'], before + 100)
                         page.clock.run_for(2500)
                         expect(panel).to_contain_text('초안 저장됨 · 학생에게는 아직 안 보임')
+                        # Automatic saving stays out of sight; a failure and its retry still show.
+                        status = panel.locator(':scope > span')
+                        expect(status).to_be_hidden()
+                        if os.environ.get('NOTES_SHOTS'):
+                            page.screenshot(path=os.environ['NOTES_SHOTS'] + '/lesson-%s.png' % width)
+                        page.route('**/api/admin/lesson-note-draft', lambda r: r.fulfill(status=500, json=dict(error='test')))
+                        editor.press_sequentially(' More')
+                        expect(status).to_have_text('저장 중…')
+                        expect(status).to_be_hidden()
+                        page.clock.run_for(2500)
+                        expect(status).to_contain_text('저장 실패')
+                        expect(status).to_be_visible()
+                        expect(panel.get_by_role('button', name='다시 저장')).to_be_visible()
                         page.close()
             finally:
                 browser.close()
