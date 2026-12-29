@@ -125,11 +125,22 @@ class TeacherAddress(unittest.TestCase):
         with patch.object(self.s.settings, 'TEACHER_URL', ''):
             self.assertEqual(self.browser.get('/', base_url=TEACHER).status_code, 200)
 
-    def test_teacher_links_open_where_the_teacher_signs_in(self):
-        import studio_teacher_address as address
-        self.assertEqual(address.teacher_origin(), TEACHER)
+    def test_teacher_mail_opens_where_the_teacher_signs_in(self):
+        import studio_notification_dispatch as dispatch
+        from collections import Counter
+        sent = []
+
+        def send(teacher_path, key):
+            with self.s.db() as c, patch.object(self.s.settings, 'MAIL_FROM', 'a@example.invalid'), \
+                    patch.object(dispatch.account_mail, 'deliver_email', lambda m: sent.append(m.get_content()) or True):
+                c.execute('CREATE TABLE IF NOT EXISTS notification_log(event_key TEXT PRIMARY KEY,claimed REAL NOT NULL,state TEXT NOT NULL)')
+                dispatch.deliver_channels(c, Counter(), 5, time.time(), key, 'tab-student', 'a@example.invalid',
+                                          False, 'T', 'C', teacher_path=teacher_path)
+            return sent[-1]
+        self.assertIn(TEACHER + '/?page=admin', send('/?page=admin', 'teacher-mail'))
+        self.assertNotIn(TEACHER, send('', 'student-mail'))
         with patch.object(self.s.settings, 'TEACHER_URL', ''):
-            self.assertEqual(address.teacher_origin(), MAIN)
+            self.assertIn(MAIN + '/?page=admin', send('/?page=admin', 'teacher-mail-off'))
 
     def test_a_mistyped_address_stops_the_deploy(self):
         env = dict(PATH=os.environ.get('PATH', os.defpath), PUBLIC_DEPLOYMENT='1', BOOKING_DB=str(Path(self.temp.name) / 'live.sqlite3'),

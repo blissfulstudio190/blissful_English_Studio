@@ -28,11 +28,6 @@ def active():
     return bool(settings.TEACHER_URL) and request.host.lower() == urlsplit(settings.TEACHER_URL).netloc.lower()
 
 
-def teacher_origin():
-    """Where links meant for the teacher should open."""
-    return settings.TEACHER_URL or settings.BASE_URL
-
-
 def separate_logins():
     if not active():
         return None
