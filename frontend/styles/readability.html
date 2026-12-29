@@ -479,6 +479,11 @@
  }
  #guestTrialPage .guest-trial-offer-summary{margin-bottom:12px}
  #guestTrialPage .guest-trial-offer-summary>h2{max-width:38%}
+ @media(max-width:600px){
+  /* Beside the title these captions become a thin column, so they go below it. */
+  #guestTrialPage :is(.guest-trial-heading .studio-heading-caption,.guest-trial-offer-summary){flex-wrap:wrap;row-gap:2px}
+  #guestTrialPage :is(.guest-trial-heading .studio-heading-caption,.guest-trial-offer-summary)>*{flex:1 0 100%;max-width:100%}
+ }
  #guestTrialPage .guest-trial-offer-summary>h2,
  #guestTrialPage .guest-trial-offer-summary .sub,
  #guestTrialForm .guest-trial-consent-row>label,

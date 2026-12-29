@@ -53,6 +53,18 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_missing_page_is_korean_for_people_and_plain_for_programs(self):
+        client = self.studio.app.test_client()
+        browser = {'Accept': 'text/html,application/xhtml+xml'}
+        page = client.get('/no-such-page', headers=browser)
+        self.assertEqual((page.status_code, page.mimetype), (404, 'text/html'))
+        self.assertIn('페이지를 찾을 수 없어요', page.get_data(as_text=True))
+        self.assertIn('href="/"', page.get_data(as_text=True))
+        for path, headers in (('/api/no-such-route', browser), ('/static/no-such-file.js', browser), ('/no-such-page', {'Accept': '*/*'})):
+            reply = client.get(path, headers=headers)
+            self.assertEqual(reply.status_code, 404)
+            self.assertNotIn('페이지를', reply.get_data(as_text=True))
+
     def test_withdrawal_name_requires_explicit_consent_and_is_admin_only(self):
         import studio_member_profile as profile
         s=self.studio

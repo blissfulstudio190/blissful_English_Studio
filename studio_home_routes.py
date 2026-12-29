@@ -48,7 +48,28 @@ def home_head(page, admin_entry):
         page = page.replace(tag, '', 1).replace('<script src="/analytics-client.js">', tag+'<script src="/analytics-client.js">', 1)
     return page
 
+NOT_FOUND_PAGE = '''<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>페이지를 찾을 수 없어요 | Blissful English Studio</title><style>
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;box-sizing:border-box;
+background:#fdfcfa;color:#312a3d;font:16px/1.6 "Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif;text-align:center;word-break:keep-all}
+img{width:72px;height:72px}h1{margin:0;font-size:22px;font-weight:400}p{margin:0}
+a{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:8px;background:#665087;color:#fff;text-decoration:none}
+</style></head><body><img src="/static/blissful-icon-192.png" alt=""><h1>페이지를 찾을 수 없어요</h1>
+<p>주소가 바뀌었거나 삭제된 페이지예요.</p><a href="/">홈으로 가기</a></body></html>'''
+
+
+def not_found(exc):
+    # Only a person opening a page gets the page; API calls and files keep the plain reply.
+    if (request.method not in ('GET', 'HEAD') or request.path.startswith(('/api/', '/static/', '/studio-assets/'))
+            or 'text/html' not in request.headers.get('Accept', '')):
+        return exc
+    return Response(NOT_FOUND_PAGE, status=404, mimetype='text/html')
+
+
 def register_routes(app):
+    app.register_error_handler(404, not_found)
+
     @app.get('/studio-assets/<group>-<digest>.css', defaults={'extension':'css'})
     @app.get('/studio-assets/<group>-<digest>.js', defaults={'extension':'js'})
     def studio_asset(group, digest, extension):
