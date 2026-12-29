@@ -165,6 +165,8 @@
  function paintState(target,text,error=false){
   if(target!==note)return;
   setStudioNotice(status,text,error?'error':'info');
+  // Saving is automatic, so its ordinary states stay out of sight. Problems still show.
+  status.toggleAttribute('data-quiet',!error&&['저장 중…','저장됨'].includes(text));
   retry.hidden=!error||target.conflict;resolve.hidden=!target.conflict;
   more.hidden=star.hidden=!target.exists;shareSelect.disabled=!target.exists;
  }
