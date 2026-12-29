@@ -15,6 +15,7 @@ import studio_notification_events as event_sources
 import studio_push_delivery as push_delivery
 import studio_request_context as context
 import studio_settings as settings
+import studio_teacher_address as teacher_address
 from studio_items import studio_read
 from studio_native_push import native_push_devices, native_push_ready, send_native_push
 from studio_notification_state import (
@@ -52,7 +53,7 @@ def deliver_channels(c, tally, limit, stamp, key, owner, email, push, title, con
                 msg = EmailMessage()
                 msg['From'], msg['To'] = settings.MAIL_FROM, email
                 msg['Subject'] = 'Blissful English Studio · ' + title
-                msg.set_content(content + '\n\n' + settings.BASE_URL + (teacher_path or '\nBlissful English Studio'))
+                msg.set_content(content + '\n\n' + (teacher_address.teacher_origin() + teacher_path if teacher_path else settings.BASE_URL + '\nBlissful English Studio'))
                 ok = account_mail.deliver_email(msg)
         except Exception:
             ok = False

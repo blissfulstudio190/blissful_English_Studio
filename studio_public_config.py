@@ -9,6 +9,7 @@ import studio_settings as settings
 import studio_social_providers as social_providers
 import studio_site_content as site_content
 import studio_speech_service as speech_service
+import studio_teacher_address as teacher_address
 from studio_native_push import native_push_ready
 from studio_request_context import review_request
 
@@ -56,6 +57,7 @@ def config():
         pushPublicKey=push_delivery.VAPID_PUBLIC if push else '',
         gardenBrowsing=settings.GARDEN_BROWSING,
         public=settings.PUBLIC,
+        shareOrigin=settings.BASE_URL if teacher_address.active() else '',
         policyVersion=settings.POLICY_VERSION,
         contact=settings.CONTACT,
         contactAI=contact_agent.enabled(),

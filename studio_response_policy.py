@@ -3,6 +3,7 @@ from flask import request
 import studio_canonical_address as canonical_address
 import studio_search_pages as search_pages
 import studio_settings as settings
+import studio_teacher_address as teacher_address
 
 
 def public_cache_policy(status):
@@ -37,6 +38,8 @@ def static_cache_policy(filename):
 
 
 def robots_policy(status):
+    if teacher_address.active():
+        return 'noindex, nofollow'
     # A noindex on the move itself would drop the page instead of transferring it.
     if canonical_address.moved(status):
         return None

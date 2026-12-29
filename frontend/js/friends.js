@@ -756,7 +756,7 @@ window.studioFriends=(()=>{
   if(profile?.who!==who){const {code,discoverable}=await rpc('list');if(who!==qaIdentity())throw Error('로그인 정보가 바뀌었어요.');profile={who,code,discoverable}}
   return profile
  }
- const gardenLink=()=>location.origin+'/?page=home#garden='+mounted.code;
+ const gardenLink=()=>(config.shareOrigin||location.origin)+'/?page=home#garden='+mounted.code;
  async function shareLink(){
   try{await navigator.share({title:'My Greenhouse',url:gardenLink()})}
   catch(e){if(e.name!=='AbortError')await copyLink()}
