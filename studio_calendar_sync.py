@@ -44,7 +44,7 @@ def google_event_payload(r):
     event={'id':google_event_id(r['id']),'summary':'Blissful · '+(r['name'] or 'Student')+' · '+loc,
       'start':{'dateTime':r['date']+'T'+r['start']+':00+09:00','timeZone':'Asia/Seoul'},
       'end':{'dateTime':r['date']+'T'+r['end']+':00+09:00','timeZone':'Asia/Seoul'},'location':r['meeting_url'] if online and r['meeting_url'] else loc,
-      'visibility':'private','description':'Blissful English Studio · '+str(r['duration'])+' min'+(' · No show' if r['status']=='no_show' else ''),
+      'visibility':'private','description':'Blissful English Studio · '+str(r['duration'])+' min'+((' · Absent' if r['attendance']=='absent' else ' · No show') if r['status']=='no_show' else ''),
       'extendedProperties':{'private':{'blissfulBookingId':r['id']}}}
     return event
 

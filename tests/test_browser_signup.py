@@ -595,6 +595,7 @@ class BrowserSignup(unittest.TestCase):
         manual = fragment('rich-text.js', 'function renderManualCalendar(){', 'function renderManualDurations(')
         holidays = fragment('workspace-and-students.js', 'function holidayName(', 'function areaName(')
         teacher = fragment('workspace-and-students.js', 'function drawAdminCalendar(){', 'async function openCalendarNote(')
+        attendance = fragment('workspace-and-students.js', 'const ATTENDANCE=', 'async function markStudentAttendance(')
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = browser.new_page(timezone_id='America/Toronto')
             page.clock.set_fixed_time('2028-02-27T16:00:00Z')  # Feb 28 in Seoul
@@ -627,7 +628,7 @@ class BrowserSignup(unittest.TestCase):
                 function renderSlots(){} function summary(){}
                 window.studioHomeCalendar.connect({isGuest:()=>false,getSlots:async()=>({slots:[]})});
                 window.studioHomeCalendar.reset();
-            """ + holidays + booking + manual + teacher + """
+            """ + attendance + holidays + booking + manual + teacher + """
                 renderCal();renderManualCalendar();drawAdminCalendar();
             """)
             for grid in ('homeCalendar','calendar','manualCalendar','adminCalendarGrid'):

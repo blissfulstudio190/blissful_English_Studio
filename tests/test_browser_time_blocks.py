@@ -155,7 +155,7 @@ class BrowserTimeBlocks(unittest.TestCase):
             self.assertEqual(errors, [])
 
 
-    def test_absences_are_recorded_together_from_the_calendar(self):
+    def test_attendance_is_marked_together_from_the_calendar(self):
         s = self.studio
         lessons = (('gone1', '2026-12-28', '10:00', 'ana', 'Ana Sample', 'paid'), ('gone2', '2026-12-29', '09:00', 'ben', 'Ben Sample', 'paid'),
                    ('came', '2026-12-28', '15:00', 'cho', 'Cho Sample', 'paid'), ('later', '2026-12-29', '20:00', 'ana', 'Ana Sample', 'paid'))
@@ -185,15 +185,15 @@ class BrowserTimeBlocks(unittest.TestCase):
             # A lesson that has not ended keeps its own actions.
             cell('2026-12-29', '20:00').click()
             expect(bar.get_by_role('button', name='예약 취소', exact=True)).to_be_visible()
-            expect(bar).not_to_contain_text('결석')
+            expect(bar).not_to_contain_text('Present')
             # Yesterday is one step back. The week stops at the first lesson.
             cell('2026-12-29', '09:00').click()
-            expect(bar.get_by_role('button', name='결석 처리', exact=True)).to_be_visible()
+            expect(bar.get_by_role('button', name='Absent', exact=True)).to_be_visible()
             page.locator('#weekPrev').click()
             expect(page.locator('#weekPrev')).to_be_disabled()
             cell('2026-12-28', '10:00').click()
             cell('2026-12-28', '15:00').click()
-            expect(bar.get_by_role('button', name='2건 결석 처리', exact=True)).to_be_visible()
+            expect(bar.get_by_role('button', name='Absent', exact=True)).to_be_visible()
             for name, width, height in (('desktop', 1460, 1000), ('phone', 320, 800), ('phone-390', 390, 844), ('landscape', 844, 390)):
                 page.set_viewport_size(dict(width=width, height=height))
                 if width <= 760:
@@ -205,26 +205,52 @@ class BrowserTimeBlocks(unittest.TestCase):
                     cell('2026-12-28', '10:00').evaluate("e=>e.scrollIntoView({block:'center'})")
                     page.screenshot(path=f'{preview}/absence-{name}.png')
             page.set_viewport_size(dict(width=1460, height=1000))
-            # One confirmation for both. The time stays on the calendar, marked absent.
-            bar.get_by_role('button', name='2건 결석 처리', exact=True).click()
-            expect(bar).to_contain_text('Ana Sample, Cho Sample 결석 처리했어요')
-            self.assertEqual(len(asked), 1)
+            # One press for both, no popup. The time stays on the calendar with its mark.
+            bar.get_by_role('button', name='Absent', exact=True).click()
+            expect(bar).to_contain_text('Ana Sample, Cho Sample · Absent')
+            self.assertEqual(asked, [])
             expect(cell('2026-12-28', '10:00')).to_have_class('week-cell absent')
-            expect(cell('2026-12-28', '10:00')).to_contain_text('Ana Sample')
-            expect(cell('2026-12-28', '10:30')).to_contain_text('결석')
-            self.assertTrue(all(grid.locator('.absent .week-name').evaluate_all('els=>els.map(e=>e.scrollWidth<=e.clientWidth)')))
+            expect(cell('2026-12-28', '10:30')).to_contain_text('Absent')
+            expect(page.locator('.admin-cal-event.absent')).to_have_count(2)
+
+            def reviewable(owner, ident):
+                with s.db() as c:
+                    return s.review_rewards.review_completed_booking(c, owner, ident) is not None
+
+            self.assertFalse(reviewable('ana', 'gone1'))
+            self.assertTrue(reviewable('ben', 'gone2'))  # Not marked.
+            # A mark is changed by choosing the lesson again.
+            for name, state, review in (('No show', 'absent', False), ('Present', 'booked', True), ('No show', 'absent', False), ('Present', 'booked', True)):
+                cell('2026-12-28', '10:00').click()
+                expect(bar.locator('[aria-pressed=true]')).to_have_count(1)
+                bar.get_by_role('button', name=name, exact=True).click()
+                expect(cell('2026-12-28', '10:00')).to_have_class('week-cell '+state)
+                expect(cell('2026-12-28', '10:30')).to_contain_text(name)
+                self.assertEqual(reviewable('ana', 'gone1'), review)
+            self.assertTrue(all(grid.locator('.week-name').evaluate_all('els=>els.map(e=>e.scrollWidth<=e.clientWidth)')))
             if preview:
                 page.screenshot(path=f'{preview}/absence-done.png')
-            cell('2026-12-28', '10:00').click()
-            expect(bar).to_contain_text('노쇼 · 결석')
-            expect(bar.get_by_role('button', name='결석 처리', exact=True)).to_have_count(0)
-            expect(page.locator('.admin-cal-event.absent')).to_have_count(2)
             with s.db() as c:
-                self.assertEqual(dict(c.execute('SELECT id,status FROM bookings WHERE student_id IS NOT NULL').fetchall()),
-                                 {'gone1': 'no_show', 'came': 'no_show', 'gone2': 'paid', 'later': 'paid'})
-                # The absent student can no longer review that lesson.
-                self.assertIsNone(s.review_rewards.review_completed_booking(c, 'ana', 'gone1'))
-                self.assertIsNotNone(s.review_rewards.review_completed_booking(c, 'ben', 'gone2'))
+                self.assertEqual([r[0] for r in c.execute("SELECT action FROM booking_events WHERE booking_id='gone1' ORDER BY id")],
+                                 ['booked', 'absent', 'no_show', 'present', 'no_show', 'present'])
+            sent = {'X-Booking-Request': '1'}
+
+            def mark(ident, value, who=client):
+                return who.post('/api/admin/no-show', json={'id': ident, 'mark': value}, headers=sent).status_code
+
+            self.assertEqual([mark('later', 'present'), mark('missing', 'absent'), mark('gone1', 'other')], [409, 409, 400])
+            self.assertIn(mark('came', 'present', s.app.test_client()), (401, 403))
+            # Present goes back to what the lesson's pass says. The pass is never charged or returned.
+            with s.db() as c:
+                for status in ('paid', 'demo'):
+                    c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES(?,'ana',50,4,3,0,?,0)", ('order_'+status, status))
+                    c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,student_id,pass_order)
+                                 VALUES(?,'2026-12-27','10:00','10:50',50,'Ana Sample','no_show','ana',?)""", ('of_'+status, 'order_'+status))
+            for status in ('paid', 'demo'):
+                self.assertEqual(mark('of_'+status, 'present'), 200)
+                with s.db() as c:
+                    self.assertEqual(c.execute('SELECT status FROM bookings WHERE id=?', ('of_'+status,)).fetchone()[0], status)
+                    self.assertEqual(c.execute('SELECT remaining FROM pass_orders WHERE id=?', ('order_'+status,)).fetchone()[0], 3)
             self.assertEqual(errors, [])
 
     def test_lesson_is_added_from_the_calendar(self):
