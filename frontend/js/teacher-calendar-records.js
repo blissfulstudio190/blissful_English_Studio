@@ -20,7 +20,7 @@ async function refresh(){
 
 // The week view opens and closes time. Selection is a set of 'date time' keys in one
 // state (open or closed), so the save bar always has a single, clear action.
-const weekView={start:null,day:null,from:540,to:1320,picked:new Map(),closing:false,lesson:null,note:null,drag:null,saving:false,booking:{},people:null};
+const weekView={start:null,day:null,from:540,to:1320,picked:new Map(),closing:false,lesson:null,absent:new Map(),note:null,drag:null,saving:false,booking:{},people:null};
 function weekDate(day,offset){const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10)}
 function weekDates(){return Array.from({length:7},(_,i)=>weekDate(weekView.start,i))}
 function weekLabel(date){return studentDateLabel(date)}
@@ -29,9 +29,16 @@ function weekCell(date,t,rows){
  const at=rows.filter(r=>mins(r.start)<t+30&&mins(r.end)>t),lesson=at.find(r=>r.status!=='blocked'),block=at.find(r=>r.status==='blocked');
  const past=seoulLessonMillis(date,hm(t))+1800000<=Date.now()||date>weekDate(today(),90);
  const inside=openRanges(date).some(([a,b])=>a<=t&&t+30<=b);
- return {date,t,lesson,block,past,state:lesson?'booked':block||!inside?'closed':'open'};
+ return {date,t,lesson,block,past,state:lesson?(lesson.status==='no_show'?'absent':'booked'):block||!inside?'closed':'open'};
 }
-function weekLessonName(row){return isConfirmedLesson(row)?teacherBookingName(row):'결제 확인 중'}
+function weekLessonName(row){return isConfirmedLesson(row)||row.status==='no_show'?teacherBookingName(row):'결제 확인 중'}
+// The absence label sits in the second half hour, where the name cannot push it out.
+function weekCellName({lesson,state,t},first){
+ const name=first?weekLessonName(lesson):'';
+ if(state!=='absent')return name;
+ if(mins(lesson.end)-mins(lesson.start)<=30)return '결석 · '+name;
+ return name||(t<mins(lesson.start)+60?'결석':'');
+}
 function weekReason(cell){return cell.block?blockSourceLabel(cell.block)+(cell.block.reason?' · '+cell.block.reason:''):'운영 시간 외'}
 function blockSourceLabel(row){return row.block_source==='weekly'?'매주 반복 차단':row.block_source==='fixed'?'고정 일정':'직접 닫음'}
 function weekPicked(){
@@ -47,10 +54,12 @@ function weekRangeText(times){
  const text=times.slice(0,3).map(x=>weekLabel(x.date)+' '+hm(x.start)+'–'+hm(x.end)).join(', ');
  return text+(times.length>3?' 외 '+(times.length-3)+'곳':'');
 }
-function clearWeekSelection(){weekView.picked.clear();weekView.lesson=null;weekView.booking={}}
+function clearWeekSelection(){weekView.picked.clear();weekView.absent.clear();weekView.lesson=null;weekView.booking={}}
+// Past weeks stay reachable as far back as the first lesson, to record absences.
+function weekFloor(){return adminCalendarRows.reduce((first,r)=>r.student_id&&showsOnTeacherCalendar(r)&&r.date<first?r.date:first,today())}
 function showWeek(date){
- const first=today(),last=weekDate(first,90);
- const day=date<first?first:date>last?last:date;
+ const first=today(),floor=weekFloor(),last=weekDate(first,90);
+ const day=date<floor?floor:date>last?last:date;
  weekView.start=weekDate(first,7*Math.floor((seoulLessonMillis(day,'12:00')-seoulLessonMillis(first,'12:00'))/604800000));weekView.day=day;
  clearWeekSelection();weekView.note=null;drawWeek();
 }
@@ -58,8 +67,7 @@ function openWeekAt(date){showWeek(date);$('#weekCard').scrollIntoView({block:'s
 function drawWeek(){
  if(!admin)return;
  weekView.start||=today();weekView.day||=weekView.start;
- if(weekView.start<today()){weekView.start=today();weekView.day=today()}
- const dates=weekDates(),rows=new Map(dates.map(d=>[d,adminCalendarRows.filter(r=>r.date===d&&occupiesCalendarSlot(r))]));
+ const dates=weekDates(),rows=new Map(dates.map(d=>[d,adminCalendarRows.filter(r=>r.date===d&&showsOnTeacherCalendar(r))]));
  // Always include opening hours and lessons, even outside the usual span.
  let from=weekView.from,to=weekView.to;
  for(const d of dates){
@@ -68,7 +76,7 @@ function drawWeek(){
  }
  to=Math.min(to,1410);
  $('#weekTitle').textContent=weekLabel(dates[0]).replace(/ \(.*$/,'')+' – '+weekLabel(dates[6]).replace(/ \(.*$/,'');
- $('#weekPrev').disabled=dates[0]<=today();$('#weekNext').disabled=weekDate(weekView.start,7)>weekDate(today(),90);
+ $('#weekPrev').disabled=dates[0]<=weekFloor();$('#weekNext').disabled=weekDate(weekView.start,7)>weekDate(today(),90);
  $('#weekEarlier').hidden=from<=0;$('#weekLater').hidden=to>=1410;
  $('#weekStrip').replaceChildren(...dates.map(d=>{
   const b=button(weekLabel(d).match(/\((.)\)/)[1]+' '+Number(d.slice(8)),'secondary',()=>{weekView.day=d;drawWeek()});b.setAttribute('aria-label',weekLabel(d));b.setAttribute('aria-pressed',String(d===weekView.day));markHoliday(b,d);return b;
@@ -79,7 +87,7 @@ function drawWeek(){
   column.dataset.date=date;column.setAttribute('aria-label',weekLabel(date));markHoliday(name,date);
   const place=make('select');place.setAttribute('aria-label',weekLabel(date)+' 대면 장소');
   for(const [value,label] of [['','영등포·방배'],['yeongdeungpo','영등포'],['bangbae','방배']]){const o=make('option','',label);o.value=value;place.append(o)}
-  place.value=restrictedLocation(date)||'';place.disabled=date>weekDate(today(),90);
+  place.value=restrictedLocation(date)||'';place.disabled=date<today()||date>weekDate(today(),90);
   place.onchange=()=>saveWeek('admin/availability/location',{date,location:place.value||null},weekLabel(date)+' 장소를 바꿨어요');
   head.append(name,place);column.append(head);
   const times=make('div','week-times');
@@ -87,28 +95,30 @@ function drawWeek(){
    const cell=weekCell(date,t,rows.get(date)),key=weekKey(date,t),b=button('','week-cell '+cell.state);
    const first=cell.lesson&&(t===from||!(mins(cell.lesson.start)<t));
    b.append(make('span','week-time',hm(t)));
-   if(cell.lesson)b.append(make('span','week-name',first?weekLessonName(cell.lesson):''));
+   if(cell.lesson)b.append(make('span','week-name',weekCellName(cell,first)));
    b.dataset.key=key;b.disabled=cell.past&&!cell.lesson;
-   b.setAttribute('aria-label',weekLabel(date)+' '+hm(t)+' '+(cell.lesson?weekLessonName(cell.lesson):cell.state==='open'?'열림':'닫힘 · '+weekReason(cell)));
+   b.setAttribute('aria-label',weekLabel(date)+' '+hm(t)+' '+(cell.lesson?weekLessonName(cell.lesson)+(cell.state==='absent'?' · 결석':''):cell.state==='open'?'열림':'닫힘 · '+weekReason(cell)));
    if(!b.disabled)live.set(key,cell);
    times.append(b);
   }
   column.append(times);return column;
  }));
  weekView.cells=live;
+ for(const id of weekView.absent.keys()){const row=adminCalendarRows.find(r=>r.id===id);if(canMarkStudentNoShow(row))weekView.absent.set(id,row);else weekView.absent.delete(id)}
  // Drop a selected time that changed underneath, for example a new booking.
  for(const [key] of weekView.picked){const cell=live.get(key);if(cell&&cell.state===(weekView.closing?'open':'closed'))weekView.picked.set(key,cell);else weekView.picked.delete(key)}
  paintWeek();
 }
 function paintWeek(){
  for(const b of $('#weekGrid').querySelectorAll('.week-cell')){
-  const cell=weekView.cells.get(b.dataset.key),on=weekView.picked.has(b.dataset.key)||!!cell?.lesson&&cell.lesson.id===weekView.lesson?.id;
+  const cell=weekView.cells.get(b.dataset.key),on=weekView.picked.has(b.dataset.key)||!!cell?.lesson&&(cell.lesson.id===weekView.lesson?.id||weekView.absent.has(cell.lesson.id));
   b.classList.toggle('picked',on);b.setAttribute('aria-pressed',String(on));
  }
  const bar=$('#weekBar');
  // Keep the reason field and its focus while the selection grows.
  const reason=bar.querySelector('input')?.value||'';
  bar.replaceChildren();
+ if(weekView.absent.size)return paintWeekAbsence(bar,[...weekView.absent.values()].sort(compareLessonStart));
  if(weekView.lesson)return paintWeekLesson(bar,weekView.lesson);
  const times=weekPicked();
  if(!times.length){
@@ -204,9 +214,32 @@ async function addWeekLesson(data,name){
  }finally{weekView.saving=false;weekView.people=null}
  try{await refresh()}catch(e){weekView.note={text:e.message,error:true};drawWeek()}
 }
+// Ended lessons are chosen together, so several absences need one confirmation.
+function paintWeekAbsence(bar,rows){
+ const one=rows.length===1?rows[0]:null,actions=make('div','week-actions');
+ bar.append(make('strong','',one?weekLessonName(one):'수업 '+rows.length+'건'),make('span','',one?weekLabel(one.date)+' '+one.start+'–'+one.end+' · '+lessonModeLabel(one):rows.map(weekAbsenceText).join(', ')));
+ if(one)actions.append(button('Lesson notes','secondary',()=>openCalendarNote(one)));
+ actions.append(button(one?'결석 처리':rows.length+'건 결석 처리','danger',()=>saveWeekAbsence(rows)),button('선택 취소','secondary',()=>{clearWeekSelection();paintWeek()}));
+ bar.append(actions);
+}
+function weekAbsenceText(row){return weekLessonName(row)+' '+weekLabel(row.date)+' '+row.start}
+async function saveWeekAbsence(rows){
+ if(weekView.saving||!confirm(rows.map(weekAbsenceText).join('\n')+'\n\n결석으로 처리할까요? 수강권은 반환되지 않고, 학생은 이 수업의 후기를 쓸 수 없습니다.'))return;
+ weekView.saving=true;
+ for(const el of $('#weekBar').querySelectorAll('button'))el.disabled=true;
+ const done=[],failed=[];
+ for(const row of rows){
+  try{await markStudentNoShow(row);done.push(row)}catch(e){failed.push(weekAbsenceText(row)+': '+e.message)}
+ }
+ weekView.saving=false;clearWeekSelection();
+ weekView.note={text:[done.length?done.map(weekLessonName).join(', ')+' 결석 처리했어요':'',...failed].filter(Boolean).join(' · '),error:!!failed.length};
+ notifyTeacherAttentionChanged();
+ try{await refreshAdminChange()}catch(e){weekView.note={text:weekView.note.text+' · '+e.message,error:true};drawWeek()}
+}
 function paintWeekLesson(bar,row){
  bar.append(make('strong','',weekLessonName(row)),make('span','',weekLabel(row.date)+' '+row.start+'–'+row.end+' · '+lessonModeLabel(row)));
  const actions=make('div','week-actions');
+ if(row.status==='no_show')bar.append(studentNoShowLabel());
  if(row.student_id&&isConfirmedLesson(row))actions.append(button('Lesson notes','secondary',()=>openCalendarNote(row)));
  if(adminCanChange(row))actions.append(button('예약 변경','secondary',()=>openAdminChange(row)),button('예약 취소','secondary',async()=>{
   if(!confirm(weekLessonName(row)+' · '+row.date+' '+row.start+(row.pass_order?'\n예약을 취소하고 수강권 1회를 돌려줄까요?':'\n예약을 취소할까요? 자동 환불은 되지 않습니다.')))return;
@@ -217,10 +250,16 @@ function paintWeekLesson(bar,row){
 }
 function pickWeekCells(cells,closing){
  if(weekView.closing!==closing)weekView.picked.clear();
- weekView.closing=closing;weekView.lesson=null;weekView.note=null;weekView.booking.error='';
+ weekView.closing=closing;weekView.lesson=null;weekView.absent.clear();weekView.note=null;weekView.booking.error='';
  for(const cell of cells)weekView.picked.set(weekKey(cell.date,cell.t),cell);
 }
 function tapWeekCell(cell){
+ if(canMarkStudentNoShow(cell.lesson)){
+  const {id}=cell.lesson,chosen=weekView.absent.has(id);
+  weekView.picked.clear();weekView.lesson=null;weekView.note=null;
+  if(chosen)weekView.absent.delete(id);else weekView.absent.set(id,cell.lesson);
+  return paintWeek();
+ }
  if(cell.lesson){const same=weekView.lesson?.id===cell.lesson.id;clearWeekSelection();weekView.lesson=same?null:cell.lesson;return paintWeek()}
  const key=weekKey(cell.date,cell.t);
  if(weekView.picked.has(key)){weekView.picked.delete(key);return paintWeek()}

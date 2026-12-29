@@ -646,13 +646,18 @@ $('#aboutNav').onclick=()=>{selectAboutTab('studioPrices');view('about')};$('#ab
 
 let adminMonthDate=new Date(today()+'T12:00:00'),adminCalendarRows=[];
 function canMarkStudentNoShow(r){return !!(admin&&r&&r.student_id&&!r.historical&&isCompletedLesson(r))}
+async function markStudentNoShow(r){
+ if(!local)return api('admin/no-show',{id:r.id});
+ const rows=load(),x=rows.find(x=>x.id===r.id&&x.student_id===r.student_id);
+ if(!canMarkStudentNoShow(x))throw Error('종료된 확정 수업만 결석 처리할 수 있습니다.');
+ x.status='no_show';save(rows);
+}
 function studentNoShowButton(r){
  const b=button('Mark No show · 결석 처리','danger',async()=>{
   if(b.disabled||!canMarkStudentNoShow(r)||!confirm(r.date+' '+r.start+'–'+r.end+' 수업을 No show로 기록할까요? 수강권은 반환되지 않으며 완료 수업시간에 포함되지 않습니다.'))return;
   b.disabled=true;
   try{
-   if(local){const rows=load(),x=rows.find(x=>x.id===r.id&&x.student_id===r.student_id);if(!canMarkStudentNoShow(x))throw Error('종료된 확정 수업만 결석 처리할 수 있습니다.');x.status='no_show';save(rows)}
-   else await api('admin/no-show',{id:r.id});
+   await markStudentNoShow(r);
   }catch(e){studioProblem(e.message);b.disabled=false;return}
   r.status='no_show';b.textContent='노쇼 · 결석';
   notifyTeacherAttentionChanged();
@@ -1017,7 +1022,7 @@ function drawAdminCalendar(){
  $('#adminMonthLabel').textContent=studioMonthTitle(year,month);
  const events=new Map();
  for(const row of adminCalendarRows){
-  if(!occupiesCalendarSlot(row))continue;
+  if(!showsOnTeacherCalendar(row))continue;
   if(!events.has(row.date))events.set(row.date,[]);
   events.get(row.date).push(row);
  }
@@ -1031,12 +1036,12 @@ function drawAdminCalendar(){
   }));
   cell.append(head);
   for(const row of (events.get(date)||[]).sort((a,b)=>a.start.localeCompare(b.start))){
-   const lesson=isConfirmedLesson(row)&&row.student_id,blocked=row.status==='blocked';
-   const name=blocked?'Blocked':teacherBookingName(row);
+   const lesson=isConfirmedLesson(row)&&row.student_id,blocked=row.status==='blocked',absent=row.status==='no_show';
+   const name=blocked?'Blocked':teacherBookingName(row)+(absent?' · 결석':'');
    const place=row.lesson_mode==='online'?'온라인':row.lesson_location==='bangbae'?'서초':'영등포';
-   const event=button(row.start+' '+name,'admin-cal-event'+(blocked?' blocked':''),()=>{
+   const event=button(row.start+' '+name,'admin-cal-event'+(blocked?' blocked':absent?' absent':''),()=>{
     if(lesson)openCalendarNote(row);
-    else if(blocked)openWeekAt(row.date);
+    else if(blocked||absent)openWeekAt(row.date);
     else $('#records').scrollIntoView({block:'start'});
    });
    if(lesson)event.append(make('span','admin-cal-place',' · '+place));

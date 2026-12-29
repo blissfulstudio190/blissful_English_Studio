@@ -155,6 +155,78 @@ class BrowserTimeBlocks(unittest.TestCase):
             self.assertEqual(errors, [])
 
 
+    def test_absences_are_recorded_together_from_the_calendar(self):
+        s = self.studio
+        lessons = (('gone1', '2026-12-28', '10:00', 'ana', 'Ana Sample', 'paid'), ('gone2', '2026-12-29', '09:00', 'ben', 'Ben Sample', 'paid'),
+                   ('came', '2026-12-28', '15:00', 'cho', 'Cho Sample', 'paid'), ('later', '2026-12-29', '20:00', 'ana', 'Ana Sample', 'paid'))
+        with s.db() as c:
+            for ident, day, start, owner, name, status in lessons:
+                c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,student_id,lesson_location)
+                             VALUES(?,?,?,?,50,?,?,?,'yeongdeungpo')""", (ident, day, start, start[:2]+':50', name, status, owner))
+        client = s.app.test_client()
+        with client.session_transaction() as sess:
+            sess['teacher'] = True
+        errors, asked = [], []
+        fixed = datetime(2026, 12, 29, 13, 0, tzinfo=s.KST)
+        preview = os.environ.get('TIME_BLOCK_PREVIEW')
+        with patch('studio_request_context.now', return_value=fixed), \
+                sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(viewport={'width': 1460, 'height': 1000}, service_workers='block')
+            page.clock.set_fixed_time(fixed)
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.on('dialog', lambda d: (asked.append(d.message), d.accept()))
+            page.route('**/*', self.serve(client))
+            page.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
+            grid, bar = page.locator('#weekGrid'), page.locator('#weekBar')
+
+            def cell(date, time):
+                return grid.locator(f'[data-key="{date} {time}"]')
+
+            # A lesson that has not ended keeps its own actions.
+            cell('2026-12-29', '20:00').click()
+            expect(bar.get_by_role('button', name='예약 취소', exact=True)).to_be_visible()
+            expect(bar).not_to_contain_text('결석')
+            # Yesterday is one step back. The week stops at the first lesson.
+            cell('2026-12-29', '09:00').click()
+            expect(bar.get_by_role('button', name='결석 처리', exact=True)).to_be_visible()
+            page.locator('#weekPrev').click()
+            expect(page.locator('#weekPrev')).to_be_disabled()
+            cell('2026-12-28', '10:00').click()
+            cell('2026-12-28', '15:00').click()
+            expect(bar.get_by_role('button', name='2건 결석 처리', exact=True)).to_be_visible()
+            for name, width, height in (('desktop', 1460, 1000), ('phone', 320, 800), ('phone-390', 390, 844), ('landscape', 844, 390)):
+                page.set_viewport_size(dict(width=width, height=height))
+                if width <= 760:
+                    page.locator('#weekStrip button').last.click()
+                boxes = bar.locator('button').evaluate_all('els=>els.map(e=>{const r=e.getBoundingClientRect(),b=e.closest(".week-bar").getBoundingClientRect();return [r.height,r.left>=b.left&&r.right<=b.right+1]})')
+                self.assertTrue(all(h >= 44 and inside for h, inside in boxes), (name, boxes))
+                self.assertLessEqual(page.locator('#weekCard').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
+                if preview:
+                    cell('2026-12-28', '10:00').evaluate("e=>e.scrollIntoView({block:'center'})")
+                    page.screenshot(path=f'{preview}/absence-{name}.png')
+            page.set_viewport_size(dict(width=1460, height=1000))
+            # One confirmation for both. The time stays on the calendar, marked absent.
+            bar.get_by_role('button', name='2건 결석 처리', exact=True).click()
+            expect(bar).to_contain_text('Ana Sample, Cho Sample 결석 처리했어요')
+            self.assertEqual(len(asked), 1)
+            expect(cell('2026-12-28', '10:00')).to_have_class('week-cell absent')
+            expect(cell('2026-12-28', '10:00')).to_contain_text('Ana Sample')
+            expect(cell('2026-12-28', '10:30')).to_contain_text('결석')
+            self.assertTrue(all(grid.locator('.absent .week-name').evaluate_all('els=>els.map(e=>e.scrollWidth<=e.clientWidth)')))
+            if preview:
+                page.screenshot(path=f'{preview}/absence-done.png')
+            cell('2026-12-28', '10:00').click()
+            expect(bar).to_contain_text('노쇼 · 결석')
+            expect(bar.get_by_role('button', name='결석 처리', exact=True)).to_have_count(0)
+            expect(page.locator('.admin-cal-event.absent')).to_have_count(2)
+            with s.db() as c:
+                self.assertEqual(dict(c.execute('SELECT id,status FROM bookings WHERE student_id IS NOT NULL').fetchall()),
+                                 {'gone1': 'no_show', 'came': 'no_show', 'gone2': 'paid', 'later': 'paid'})
+                # The absent student can no longer review that lesson.
+                self.assertIsNone(s.review_rewards.review_completed_booking(c, 'ana', 'gone1'))
+                self.assertIsNotNone(s.review_rewards.review_completed_booking(c, 'ben', 'gone2'))
+            self.assertEqual(errors, [])
+
     def test_lesson_is_added_from_the_calendar(self):
         import studio_checkout_policy
         s, day = self.studio, '2026-12-29'
