@@ -47,7 +47,8 @@ Return one note per picture, in the order given.
 - meaning: the Korean lettering for that English, exactly as written. If the picture has no Korean, translate naturally in 해요체.
 - words: if the picture has a word list, exactly those entries. Otherwise up to three expressions from text worth learning.
   Write each expression as it appears in text, and give its short Korean meaning in this sentence.
-If a picture has no English lettering, return empty strings and an empty list. Never invent lettering you cannot read."""
+A cover with only a title, series or episode name has no story lettering.
+If a picture has no English story lettering, return empty strings and an empty list. Never invent lettering you cannot read."""
 NOTE = {'type': 'object', 'additionalProperties': False, 'required': ['text', 'meaning', 'words'], 'properties': {
     'text': {'type': 'string'}, 'meaning': {'type': 'string'},
     'words': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False, 'required': ['expression', 'meaning'],
