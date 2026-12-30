@@ -700,9 +700,13 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   }
  }
  let lastPick='',libraryTop=0;
- function edit(choice){
+ // A retired clip opens as the same passage of the full recording.
+ function currentTrack(choice){
   const replacement=tracks[choice.track]?.replacement;
-  if(replacement)choice=choice.length?{...choice,track:replacement}:{track:replacement,start:0,length:tracks[choice.track].seconds};
+  return !replacement?choice:choice.length?{...choice,track:replacement}:{track:replacement,start:0,length:tracks[choice.track].seconds};
+ }
+ function edit(choice){
+  choice=currentTrack(choice);
   lastPick=choice.track;libraryTop=contents.scrollTop;
   showVolume(false);
   pause();
@@ -721,8 +725,10 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   if(tracks[draft.track]?.source)external.replaceChildren(musicCredit(draft.track));else external.replaceChildren();
   paint();updatePlay();sheet.scrollTop=0;clipPlay.focus({preventScroll:true});
  }
+ // One press adds the song. Pressing the song already chosen opens its passage.
  function choose(id){
-  edit(id===selection.track?{...selection}:isAppleSong(id)?{track:id}:{track:id,start:0,length:10});
+  if(id===selection.track)edit({...selection});
+  else commit(isAppleSong(id)?{track:id}:currentTrack({track:id,start:0,length:10}));
  }
  function preview(id,button){
   if(!isAppleSong(id)){play(draft.track===id?draft:{track:id});return}

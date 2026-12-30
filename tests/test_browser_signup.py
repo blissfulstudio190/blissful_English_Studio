@@ -3145,9 +3145,11 @@ class StudentLanding(unittest.TestCase):
                             if os.environ.get('LANDING_SHOTS'):
                                 page.wait_for_timeout(1000)
                                 page.screenshot(path=os.environ['LANDING_SHOTS']+f"/landing-{size['width']}.png")
-                            for path in ('/','/?page=login'):
+                            # Members meet Toofish first. The visitors' booking calendar is not their home.
+                            for path in ('/','/?page=login','/?page=home'):
                                 page.goto(origin+path)
-                                expect(page.locator('#myLessons')).to_be_visible()
+                                expect(page.locator('#dailyBeatitudes')).to_be_visible()
+                                expect(page.locator('#account')).to_be_hidden()
                             page.goto(origin+'/?page=booking')
                             expect(page.locator('#student')).to_be_visible()
                             self.assertEqual(page.evaluate("""()=>{const old=student;

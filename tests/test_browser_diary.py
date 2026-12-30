@@ -5825,12 +5825,14 @@ class BrowserDiary(unittest.TestCase):
                     const view=el.getBoundingClientRect(),last=[...el.querySelectorAll('.music-trending .journal-track')].at(-1).getBoundingClientRect();
                     return last.top>=view.top-1&&last.bottom<=view.bottom+1;
                 }"""))
-                # Returning from a song keeps the reading position.
-                position=results.evaluate('el=>el.scrollTop')
-                trends.get_by_role('button',name='Hot 10 선택',exact=True).click()
-                sheet.get_by_role('button',name='‹ 곡 목록').click()
-                self.assertAlmostEqual(results.evaluate('el=>el.scrollTop'),position,delta=2)
                 expect(trends).to_contain_text('Apple Music KR · 2026-12-20 / Billboard Hot 100 · 2026-12-19')
+                # A song from the chart goes in with one press, and can be taken off again.
+                trends.get_by_role('button',name='Hot 10 선택',exact=True).click()
+                expect(sheet).to_be_hidden()
+                page.get_by_role('button',name='음악',exact=True).click()
+                sheet.locator('.music-remove').click()
+                page.get_by_role('button',name='음악',exact=True).click()
+                sheet.get_by_role('button',name='Trending Now',exact=True).click()
                 sheet.get_by_role('button',name='All',exact=True).click()
                 expect(trends.locator('.journal-track:visible')).to_have_count(4)
                 apple_tab=sheet.get_by_role('button',name='Apple Music',exact=True)
@@ -5854,10 +5856,8 @@ class BrowserDiary(unittest.TestCase):
                     page.wait_for_function('q=>musicQueries.at(-1)?.includes(q)',arg=query)
                     expect(genre.locator('option:checked')).to_have_text(label)
                     expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
+                # One press adds the song. There is nothing to confirm.
                 sheet.get_by_role('button',name='Pop Test 선택').click()
-                expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
-                expect(sheet.get_by_label('음악 시작 지점')).to_be_hidden()
-                sheet.get_by_role('button',name='완료').click()
                 apple=page.locator('.journal-practice-heading .journal-apple-attachment iframe')
                 disclosure=heading.locator('.journal-apple-toggle')
                 expect(sheet).to_be_hidden()
@@ -5887,10 +5887,18 @@ class BrowserDiary(unittest.TestCase):
                 expect(apple).to_have_count(0)
                 sheet.locator('.music-current-choice').click()
                 expect(sheet.locator('iframe')).to_have_attribute('src','https://embed.music.apple.com/us/song/12345678')
+                expect(sheet.get_by_label('음악 시작 지점')).to_be_hidden()
                 sheet.get_by_role('button',name='‹ 곡 목록').click()
                 expect(sheet.locator('iframe')).to_have_count(0)
                 sheet.get_by_role('searchbox').fill('Vivaldi')
                 expect(sheet.locator('.journal-track:visible')).to_have_count(2)
+                def pick(title):
+                    # The song is in the entry at once. Its passage opens from the song itself.
+                    sheet.get_by_role('button',name=title+' 선택').click()
+                    expect(sheet).to_be_hidden()
+                    heading.get_by_role('button',name=title,exact=True).click()
+                pick('Winter · Largo')
+                sheet.get_by_role('searchbox').fill('Vivaldi')
                 sheet.get_by_role('button',name='Winter · Largo 선택').click()
                 expect(sheet.get_by_role('searchbox')).to_be_hidden()
                 sheet.get_by_role('button',name='‹ 곡 목록').click()
@@ -5898,7 +5906,6 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='Studio',exact=True).click()
                 expect(sheet.locator('.journal-track')).to_have_count(30)
                 expect(sheet.locator('.journal-track').first).to_contain_text('Sneaky Snitch')
-                old_queries=page.evaluate('musicQueries.length')
                 sheet.get_by_role('searchbox').fill('Morning Light')
                 expect(sheet.locator('.journal-track')).to_have_count(1)
                 sheet.get_by_role('searchbox').clear()
@@ -5911,7 +5918,8 @@ class BrowserDiary(unittest.TestCase):
                     'items=>new Set(items.map(item=>item.getAttribute("aria-label"))).size'),300)
                 sheet.get_by_role('searchbox').fill('Monkeys Spinning Monkeys')
                 expect(sheet.locator('.journal-track')).to_have_count(1)
-                sheet.get_by_role('button',name='Monkeys Spinning Monkeys 선택').click()
+                pick('Monkeys Spinning Monkeys')
+                sheet.locator('.music-current-choice').click()
                 expect(sheet.locator('.music-credit')).to_contain_text('CC BY 4.0')
                 expect(sheet.locator('.music-credit')).to_contain_text('Kevin MacLeod')
                 start=sheet.get_by_label('시작(초)',exact=True)
@@ -5934,7 +5942,8 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('searchbox').clear()
                 genre.select_option(label='Jazz')
                 expect(sheet.locator('.journal-track')).to_have_count(30)
-                sheet.get_by_role('button',name='Last Tram 선택').click()
+                pick('Last Tram')
+                sheet.locator('.music-current-choice').click()
                 expect(sheet.locator('.music-bars i')).to_have_count(76)
                 current=sheet.locator('.music-current')
                 self.assertTrue(current.evaluate('''el=>{
@@ -5945,8 +5954,8 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='15초',exact=True).click()
                 expect(sheet.get_by_label('음악 시작 지점')).to_have_attribute('max','5')
                 sheet.get_by_role('button',name='‹ 곡 목록').click()
-                expect(genre).to_have_value('jazz')
-                genre.select_option('')
+                sheet.get_by_role('button',name='Studio',exact=True).click()
+                old_queries=page.evaluate('musicQueries.length')
                 sheet.get_by_role('searchbox').fill('보사노바')
                 expect(sheet.locator('.journal-track')).to_have_count(5)
                 sheet.get_by_role('searchbox').clear()
@@ -5958,7 +5967,8 @@ class BrowserDiary(unittest.TestCase):
                 sheet.get_by_role('button',name='All',exact=True).click()
                 sheet.get_by_role('searchbox').fill('아침')
                 expect(sheet.locator('.journal-track:visible')).to_have_count(1)
-                sheet.get_by_role('button',name='Morning Light 선택').click()
+                pick('Morning Light')
+                sheet.locator('.music-current-choice').click()
                 sheet.get_by_role('button',name='5초',exact=True).click()
                 sheet.get_by_label('음악 시작 지점').press('ArrowRight')
                 expect(sheet.locator('output')).to_have_text(['0:01 – 0:06','40%'])
@@ -5978,14 +5988,16 @@ class BrowserDiary(unittest.TestCase):
                 expect(song_title).to_have_attribute('aria-haspopup','dialog')
                 expect(page.get_by_role('button',name='음악',exact=True)).to_have_count(0)
                 song_title.press('Enter')
-                sheet.get_by_role('button',name='Moonlight 선택').click()
+                # Leaving the passage unconfirmed keeps the one already chosen.
+                sheet.locator('.music-current-choice').click()
+                sheet.get_by_role('button',name='15초',exact=True).click()
                 sheet.get_by_role('button',name='취소').click()
                 song_title.click()
                 expect(sheet.locator('.music-filters button')).to_have_text(['All','Trending Now','Apple Music','Studio','Favorites','Recent'])
                 expect(sheet.get_by_text('Studio 음원 보기',exact=True)).to_have_count(0)
                 sheet.get_by_role('button',name='Recent',exact=True).click()
-                expect(sheet.locator('.journal-track')).to_have_count(3)
-                expect(sheet.get_by_role('button',name='Window Rain 선택')).to_be_visible()
+                expect(sheet.locator('.journal-track')).to_have_count(6)
+                expect(sheet.get_by_role('button',name='Last Tram 선택')).to_be_visible()
                 expect(sheet.get_by_role('button',name='Morning Light 선택')).to_be_visible()
                 expect(sheet.get_by_role('button',name='Pop Test 선택')).to_be_visible()
                 self.assertEqual(page.evaluate('errorsForMusic'),[])
@@ -6047,13 +6059,11 @@ class BrowserDiary(unittest.TestCase):
                 expect(editor).to_have_text('My second journal today.')
                 self.assertEqual(page.evaluate('[items[0].design.start,items[0].design.length]'),[4,5])
                 scope.select_option('public')
-                consent=page.get_by_label('음악도 함께 공개 · Morning Light')
-                expect(consent).not_to_be_checked()
-                consent.check()
-                scope.select_option('member_only')
-                expect(consent).not_to_be_checked()
+                # Music in the entry is shared with it. The note says so, and nothing asks.
+                note=page.locator('#journalVisibilityNote')
+                expect(note).to_contain_text('음악과 표시 이름은')
+                expect(page.locator('.diary-publish-panel input[type=checkbox]')).to_have_count(0)
                 scope.select_option('private')
-                expect(consent).to_be_hidden()
                 song_title.click()
                 sheet.get_by_role('button',name='음악 제거').click()
                 expect(attached).to_be_hidden()
@@ -11046,7 +11056,7 @@ class BrowserDiary(unittest.TestCase):
             # Replacing an Apple attachment must leave exactly one control. Reopening
             # and canceling the picker must preserve the existing credit and button.
             sheet.get_by_role('button',name='Lobby Time 선택',exact=True).click()
-            sheet.locator('.music-confirm').click()
+            expect(sheet).to_be_hidden()
             player=page.locator('.journal-music > .journal-music-player')
             credit=page.locator('.journal-song-credit a').first
             expect(player).to_have_count(1)
@@ -11104,6 +11114,37 @@ class BrowserDiary(unittest.TestCase):
                     if person!='teacher' and 'seven-days' in path:page.evaluate(OPEN_SHARED_JOURNAL)
                     return page
                 yield studio,visit
+
+    def test_comment_box_stays_above_the_phone_keyboard(self):
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('reader')
+            self.assertIn('interactive-widget=resizes-content',page.locator('meta[name=viewport]').get_attribute('content'))
+            page.locator('#sevenBeatitudesFeed button[aria-label^="댓글"]').first.click()
+            box=page.locator('.comment-window textarea')
+            expect(box).to_be_visible()
+            page.evaluate("Promise.all(document.querySelector('.comment-window').getAnimations().map(a=>a.finished))")
+            self.assertAlmostEqual(page.locator('.comment-window').evaluate('e=>e.getBoundingClientRect().bottom'),844,delta=1)
+            box.click()
+            # A keyboard that covers the page instead of resizing it. The browser bar has come
+            # back, so the page is measured 56px shorter than the space the sheet is placed in.
+            for seen,offset in ((380,0),(380,40),(250,0)):
+                page.evaluate('''([height,offsetTop])=>{
+                    Object.defineProperties(visualViewport,{height:{configurable:true,value:height},offsetTop:{configurable:true,value:offsetTop}});
+                    Object.defineProperty(window,'innerHeight',{configurable:true,value:788});
+                    visualViewport.dispatchEvent(new Event('resize'))}''',[seen,offset])
+                sheet,field=page.evaluate("['.comment-window','.comment-window textarea'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.top,r.bottom]})")
+                self.assertAlmostEqual(sheet[1],seen+offset,delta=1)
+                self.assertGreaterEqual(sheet[0],offset)
+                self.assertLessEqual(field[1],seen+offset)
+                self.assertGreater(field[0],offset)
+            # A keyboard that resizes the page.
+            page.reload();page.wait_for_function("()=>typeof sessionReady!=='undefined'&&sessionReady")
+            page.evaluate(OPEN_SHARED_JOURNAL)
+            page.locator('#sevenBeatitudesFeed button[aria-label^="댓글"]').first.click()
+            box.click();page.set_viewport_size(dict(width=390,height=400))
+            page.wait_for_function("document.querySelector('.comment-window').getBoundingClientRect().bottom<=401")
+            expect(box).to_be_focused()
+            self.assertLessEqual(box.evaluate('e=>e.getBoundingClientRect().bottom'),400)
 
     def capture(self,page,name):
         if SCREENSHOTS:
@@ -11533,7 +11574,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("document.documentElement.style.removeProperty('font-size')")
                 page.set_viewport_size(dict(width=390,height=850))
                 # Integrated path: discover a song through the new genre filter,
-                # then publish the selected card and opt-in song from the same editor.
+                # then publish the selected card and song from the same editor.
                 with page.expect_response(lambda r:'/api/diary/music?' in r.url and 'q=Jazz' in r.url and r.ok):
                     sheet.get_by_label('음악 장르').select_option(label='Jazz')
                 expect(sheet.get_by_label('음악 장르')).to_have_value('jazz')
@@ -11550,6 +11591,9 @@ class BrowserDiary(unittest.TestCase):
                     }"""),width)
                 page.set_viewport_size({'width':390,'height':850})
                 sheet.get_by_role('button',name=song['title']+' 선택',exact=True).click()
+                expect(sheet).to_be_hidden()
+                button('음악').click()
+                sheet.locator('.music-current-choice').click()
                 for width in (320,460,1366):
                     page.set_viewport_size({'width':width,'height':850})
                     self.assertTrue(sheet.locator('.music-heading button:visible').evaluate_all("""buttons=>
@@ -11606,12 +11650,12 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(article.inner_text().strip(),('A walk in the garden. '*25).strip())
                 page.set_viewport_size({'width':320,'height':850})
                 self.assertTrue(panel.evaluate("p=>p.scrollWidth<=p.clientWidth && p.getBoundingClientRect().right<=innerWidth"))
-                consent=panel.get_by_role('checkbox')
-                expect(consent).not_to_be_checked()
+                expect(panel.get_by_role('checkbox')).to_have_count(0)
+                expect(panel.locator('#journalVisibilityNote')).to_contain_text('음악과 표시 이름은')
                 button('게시하기').click()
-                expect(page.locator('.journal-published')).to_contain_text('전체 공개로 게시했어요.')
+                expect(page.locator('.journal-published')).to_contain_text('음악과 함께 게시했어요.')
                 public=studio.app.test_client().get('/api/diary/community').json['items'][0]
-                self.assertNotIn('music',public)
+                self.assertEqual(public['music']['track'],song['track'])
                 self.assertEqual(public['card_design']['layout'],'wildflower')
                 self.assertEqual(public['card_design']['mood'],'acoustic')
                 page.locator('.journal-row .journal-card-heading').click()
@@ -11619,14 +11663,6 @@ class BrowserDiary(unittest.TestCase):
                 expect(disclosure).to_have_text(song['title'])
                 expect(disclosure).to_have_attribute('aria-expanded','false')
                 expect(page.locator('.journal-apple-attachment iframe')).to_have_count(0)
-                expect(consent).not_to_be_checked()
-                consent.check()
-                expect(consent).to_be_checked()
-                expect(consent).to_be_focused()
-                consent.press('Space')
-                expect(consent).not_to_be_checked()
-                consent.press('Space')
-                expect(consent).to_be_checked()
                 button('게시하기').click()
                 expect(page.locator('.journal-published')).to_contain_text('음악과 함께 게시했어요.')
                 button('Favbread에서 보기').click()

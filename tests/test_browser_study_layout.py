@@ -334,7 +334,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     session.update(student=person if role=='student' else None,teacher=role=='teacher')
                     page.goto('https://studio.test/')
                     # Wait for the authenticated initial route before navigating away.
-                    landing='teacher' if role=='teacher' else 'myLessons'
+                    landing='teacher' if role=='teacher' else 'dailyBeatitudes'
                     page.wait_for_function("""([role,landing]) => sessionReady && (!(student||admin)||!!window.studentJournal) &&
                         qaIdentity()===(role==='teacher'?'teacher':'student:fictional') &&
                         currentStudioView===landing""",arg=[role,landing])
@@ -5092,9 +5092,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         panels = [('#siteNoticeBell', '#siteNoticeDialog')]
                         if not teacher and width in (320, 1440):
                             panels.append(('#studioHeaderMenuToggle', '#studioHeaderNav .studio-adaptive-menu'))
-                        if not teacher and width == 1440:
-                            # On a phone the community pages are inside ☰, under the bottom menu's rules.
-                            panels.append(('#headerCommunity>summary', '#headerCommunity .header-community-menu'))
                         for trigger, panel in panels:
                             with self.subTest(role=role, width=width, panel=panel):
                                 page.locator(trigger).click()
@@ -6639,10 +6636,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 try:
                     page = browser.new_page(service_workers='block', viewport=dict(width=1280, height=800))
                     page.route('**/*', serve)
-                    page.goto('https://studio.test/?page=home')
+                    page.goto('https://studio.test/?page=about')
                     nav = page.locator('#studioHeaderNav')
                     expect(page.locator('#studentNav')).to_be_visible()
-                    expect(page.locator('#account')).to_be_visible()
+                    expect(page.locator('#about')).to_be_visible()
 
                     def surface(control):
                         # Compact controls paint the button inside a full-height hit area.
@@ -6656,7 +6653,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     def check_colors(current):
                         # Every tab has its own readable icon tint. Only the current page is lavender.
                         page.mouse.move(2, page.viewport_size['height']-2)
-                        selectors = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav','#passNav','#profileNav']
+                        selectors = ['#dailyNav','#studentNav','#favbreadNav','#bookNav','#passNav','#profileNav']
                         fills = {}
                         for selector in selectors:
                             control = nav.locator(selector)
@@ -6692,7 +6689,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         metrics = page.locator('body > header').evaluate("""header => {
                             const box = el => el.getBoundingClientRect();
                             const logo = header.querySelector('#homeNav');
-                            const controls = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav',
+                            const controls = ['#dailyNav','#studentNav','#favbreadNav','#bookNav',
                                 '#passNav','#profileNav','#siteNoticeBell','#studioHeaderMenuToggle'];
                             return {
                                 bottom:box(header).bottom, width:box(header).width, logo:box(logo).toJSON(),
@@ -6811,7 +6808,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 for key, name in [('studentNav','나의 학습'),('bookNav','수업 예약'),
                                                   ('passNav','수강권 충전'), ('profileNav','내 정보')]:
                                     expect(nav.locator('#'+key)).to_have_accessible_name(name)
-                                expect(nav.locator('#headerCommunity > summary')).to_have_accessible_name('커뮤니티')
+                                expect(nav.locator('#dailyNav')).to_have_accessible_name('Toofish')
                         if width in (390,987):
                             toggle = page.locator('#studioHeaderMenuToggle')
                             toggle.click()
@@ -6823,7 +6820,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(menu.locator('[data-shortcut]')).to_have_count(3 if width <= 600 else 4)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
-                            expect(menu.locator('summary')).to_have_count(1 if width <= 600 else 0)
+                            expect(menu.locator('summary')).to_have_count(1)
                             for moved in ('studentNav', 'profileNav'):
                                 expect(menu.locator(f'[data-overflow-source={moved}]')).to_have_count(0)
                             if scale == 1:
@@ -6839,12 +6836,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(toggle.locator('svg')).to_have_css('color', 'rgb(89, 69, 120)')
                             if width <= 600:
                                 continue
-                            community = nav.locator('#headerCommunity > summary')
-                            community.click()
-                            expect(nav.locator('#headerCommunity .header-community-menu')).to_be_visible()
-                            expect(nav.locator('#dailyNav')).to_have_css('border-top-width','0px')
+                            # Community opens inside the menu, without Toofish, which is in the row.
+                            toggle.click()
+                            menu.locator('summary').click()
+                            expect(menu.locator('.header-community-menu')).to_be_visible()
+                            expect(menu.get_by_text('Toofish',exact=True)).to_have_count(0)
                             page.keyboard.press('Escape')
-                            expect(community).to_be_focused()
+                            expect(toggle).to_be_focused()
                     nav.locator('#profileNav').click()
                     expect(page.locator('#profile')).to_be_visible()
                     page.locator('#passNav').click()
@@ -6876,7 +6874,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertLessEqual(avatar['x']+avatar['width'],button['x']+button['width'])
                             page.evaluate("StudioCompactNavigation.setAvatar(null)")
                             expect(profile.locator('svg')).to_be_visible()
-                        tabs = () if width <= 600 else ('#studentNav','#bookNav','#passNav','#profileNav','#headerCommunity > summary')
+                        tabs = () if width <= 600 else ('#studentNav','#bookNav','#passNav','#profileNav','#dailyNav')
                         for selector in ('#siteNoticeBell','#studioHeaderMenuToggle',*tabs):
                             control = page.locator(selector)
                             expect(control).to_have_css('box-shadow', 'none')
@@ -6989,14 +6987,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 logo=page.locator('.global-banner').bounding_box()
                                 menu=page.locator('#studioHeaderNav').bounding_box()
                                 self.assertEqual(result['shown'],6)
-                                community_button=page.locator('#headerCommunity > summary')
-                                expect(community_button).to_be_visible()
+                                expect(page.locator('#headerCommunity > summary')).to_be_hidden()
                                 expect(toggle).to_have_attribute('aria-label','더보기')
-                                community_box=community_button.bounding_box()
-                                first,own=(page.locator(s).bounding_box()['x'] for s in ('#studentNav','#favbreadNav'))
-                                self.assertLess(first,own)
-                                self.assertGreater(community_box['x'],own)
-                                self.assertLess(community_box['x'],page.locator('#bookNav').bounding_box()['x'])
+                                order=[page.locator(s).bounding_box()['x'] for s in ('#dailyNav','#studentNav','#favbreadNav','#bookNav')]
+                                self.assertEqual(order,sorted(order))
                                 for dest in primary:
                                     expect(page.locator('#'+dest)).to_be_visible()
                                 self.assertTrue('studentLogout' in result['over'] and 'profileNav' not in result['over'])
@@ -7021,7 +7015,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(toggle).to_be_visible()
                                 toggle.click()
                                 expect(toggle).to_have_attribute('aria-expanded','true')
-                                expected_order=['aboutNav','studentLogout'] if role=='student' else result['over']
+                                expected_order=['aboutNav','headerCommunity','studentLogout'] if role=='student' else result['over']
                                 self.assertEqual(page.locator('.studio-adaptive-menu > [data-overflow-source]').evaluate_all('els=>els.map(e=>e.dataset.overflowSource)'),expected_order)
                                 menu = page.locator('#studioHeaderNav .studio-adaptive-menu')
                                 expect(menu).to_have_css('width', '176px' if role=='student' else '220px')

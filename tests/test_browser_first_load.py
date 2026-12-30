@@ -97,6 +97,10 @@ class BrowserFirstLoad(unittest.TestCase):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             held = []
             page = self.open(browser, '/', held, 'first')
+            expect(page.locator('#dailyBeatitudes')).to_be_visible()
+            self.assertEqual(page.evaluate('[typeof window.studentJournal,currentStudioView]'), ['undefined', 'dailyBeatitudes'])
+            self.assertEqual(self.errors, [])
+            page = self.open(browser, '/?page=my-lessons', held, 'first')
             expect(page.locator('#todayLearning')).to_be_visible()
             self.assertEqual(page.evaluate('[typeof window.studentJournal,currentStudioView]'), ['undefined', 'myLessons'])
             page.locator('#vocabTab').click()

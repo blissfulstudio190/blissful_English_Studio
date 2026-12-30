@@ -341,6 +341,8 @@ function view(id,replaceRoute=false,options={}){
  if(id==='adminMaterialsPage'&&!options.studentOwner)id='teacherLibraryPage';
  if(typeof leaveTeacherLibrary==='function'&&!leaveTeacherLibrary(id,replaceRoute))return false;
  if(id==='cart')id='checkout';
+ // The visitors' home page is a booking calendar. A member's home is their own first page.
+ if(id==='account'&&student&&!admin&&studentHomeView()!=='student')id=studentHomeView();
  if(id==='board'||id==='moderator')id='sevenBeatitudes';
  // The website is for journals. Gardens are visited in the app, so only the teacher's reports still open here.
  if(id==='neighborsPage'&&!config.gardenBrowsing&&!admin)id='sevenBeatitudes';

@@ -125,13 +125,13 @@ async function ensureStudioScripts(identity,publicFeed=false,study=true){
 }
 // These landing pages work without the Reader and journal. Show them first, then load
 // that code. A press made in between starts the load at once and runs when it is ready.
-const studioLightViews=new Set(['account','student','teacher']);
+const studioLightViews=new Set(['account','student','teacher','dailyBeatitudes']);
 function opensLightView(){
  if(initialPublicPage||window.studioMockExam||location.hash)return false;
  // A mock test saved before signing up opens its result first (takeClaimedMockResult).
  try{if(localStorage.getItem('studio-mock-claim'))return false}catch{}
  const query=new URLSearchParams(location.search),page=viewForRoute(query.get('page'));
- // A signed-in member without a specific page opens the learning overview. Its other tabs need the study code.
+ // A signed-in member without a specific page opens Toofish. In My Learning only the overview works without the study code.
  const first=student&&(!page||page==='loginPage'||page==='signupPage')?studentHomeView():page;
  return [...query.keys()].every(key=>key==='page')&&(!first||studioLightViews.has(first)||first==='myLessons'&&!!student&&preferredLearningTab()==='journey');
 }
@@ -1223,8 +1223,8 @@ function trialRow(){
  return row;
 }
 let cartItem=null, activeWindow=null, requesting=false;
-// Members start with learning. Trial guests and payment reviewers start with booking.
-function studentHomeView(){return student?.guest_trial||config.review?'student':'myLessons'}
+// Members start with Toofish. Trial guests and payment reviewers start with booking.
+function studentHomeView(){return student?.guest_trial||config.review?'student':'dailyBeatitudes'}
 const studioRoutes={account:'home',student:'booking',myLessons:'my-lessons',studentJournalPage:'my-journal',profile:'profile',passes:'passes',checkout:'order',orderReceived:'order-received',studentMaterialsPage:'materials',studentNotePage:'lesson-note',studentHomeworkPage:'homework',loginPage:'login',signupPage:'signup',teacher:'admin',dailyBeatitudes:'daily-beatitudes',sevenBeatitudes:'seven-days-beatitudes',neighborsPage:'neighbors',favbreadPage:'following',sharedNotesPage:'shared-notes',about:'about',reviews:'reviews',guestTrialPage:'trial',teacherNotesPage:'teacher-lesson-notes',teacherLibraryPage:'teacher-lesson-materials',adminAllNotesPage:'teacher-note',adminMaterialsPage:'teacher-material',teacherProfile:'teacher-profile',teacherMessagesPage:'teacher-messages',accountingPage:'accounting',teacherReaderPage:'reader',extras:'students'};
 const studentPrivateViews=new Set(['student','myLessons','profile','passes','checkout','orderReceived','studentMaterialsPage','studentNotePage','studentHomeworkPage','studentJournalPage','neighborsPage','favbreadPage']);
 const viewForRoute=route=>route==='cart'?'checkout':route==='board'||route==='favbread'?'sevenBeatitudes':Object.keys(studioRoutes).find(id=>studioRoutes[id]===route)||(route==='content-studio'?'dailyBeatitudes':null);
