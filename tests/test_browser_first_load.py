@@ -51,6 +51,54 @@ class BrowserFirstLoad(unittest.TestCase):
         page.goto('https://studio.test' + path, wait_until='commit')
         return page
 
+    def test_a_server_that_is_down_shows_a_maintenance_page_and_returns(self):
+        state = dict(page=None, health=None)
+
+        def gateway(environ, start):
+            # Stands in for the host: it answers for the studio while the studio is down.
+            path = environ['PATH_INFO']
+            status = state['health'] if path == '/healthz' else state['page']
+            if status:
+                start(f'{status} Down', [('Content-Type', 'text/html')])
+                return [b'<p>host error</p>']
+            return self.studio.app(environ, start)
+        server = make_server('127.0.0.1', 0, gateway, threaded=True)
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        origin = f'http://127.0.0.1:{server.server_port}'
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            context = browser.new_context(viewport=dict(width=360, height=740))
+            context.route(lambda url: not url.startswith(origin), lambda route: route.abort())
+            page = context.new_page()
+            page.goto(origin + '/', wait_until='load')
+            page.evaluate("""async()=>{await navigator.serviceWorker.register('/service-worker.js',{scope:'/'});
+              if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}))}""")
+            notice = page.get_by_role('heading', name='잠시 점검 중이에요')
+            for status in (502, 503, 504):
+                state.update(page=status, health=status)
+                self.assertEqual(page.goto(origin + '/?page=login').status, 503)
+                expect(notice).to_be_visible()
+                expect(page.get_by_text('host error')).to_have_count(0)
+            for width, height in ((360, 740), (844, 390), (1280, 900)):
+                page.set_viewport_size(dict(width=width, height=height))
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+                if os.environ.get('FIRST_LOAD_SHOTS'):
+                    page.screenshot(path=f"{os.environ['FIRST_LOAD_SHOTS']}/maintenance-{width}.png")
+            # The studio is back: the same address opens without a tap.
+            state.update(page=None, health=None)
+            expect(notice).to_have_count(0, timeout=20000)
+            self.assertTrue(page.url.endswith('/?page=login'))
+            expect(page.locator('#studioMain')).to_be_visible(timeout=20000)
+            # A single page that fails while the studio works keeps its own answer.
+            state.update(page=503)
+            page.goto(origin + '/?page=login')
+            expect(page.get_by_text('host error')).to_be_visible()
+            # No connection at all keeps the connection message.
+            state.update(page=None)
+            context.set_offline(True)
+            page.goto(origin + '/')
+            expect(page.get_by_text('인터넷 연결을 확인해 주세요.')).to_be_visible()
+
     def test_gowun_dodum_needs_no_installed_font_or_google(self):
         # A real local server, so the font's own headers reach the sandboxed preview.
         server = make_server('127.0.0.1', 0, self.studio.app, threaded=True)
