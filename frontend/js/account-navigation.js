@@ -163,6 +163,7 @@ function selectProfilePane(pane,refreshHistory=true){
   syncProfileEmailPassword();studentSocial.profile();studentApp.profile();
  }
  if(previous==='voice'&&pane!=='voice')stopProfileVoice();
+ if(pane==='history')window.studioProAccount?.open();
  if(pane==='learning')renderStudyNoticeSettings($('#profileStudyNoticeSettings'));
  if(pane==='privacy')void window.studioFriends?.openAccount();
  if(previous==='messages'&&pane!=='messages')window.clearProfileDirectMessages?.();

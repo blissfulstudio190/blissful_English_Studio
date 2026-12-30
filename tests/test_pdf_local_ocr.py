@@ -41,12 +41,12 @@ class ReaderLibraryTests(unittest.TestCase):
         self.assertEqual(reader_library_store(c,'alice','duplicate.txt',b'Hello',pages,stamp),first)
         self.assertEqual(reader_library_list(c,'bob'),[])
         self.assertNotEqual(reader_library_store(c,'teacher','hello.txt',b'Hello',pages,stamp),first)
-        for i in range(29):
+        for i in range(49):
             reader_library_store(c,'alice',str(i)+'.txt',str(i).encode(),pages,stamp)
-        self.assertEqual(len(reader_library_list(c,'alice')),30)
+        self.assertEqual(len(reader_library_list(c,"alice")),50)
         with self.assertRaises(ValueError):
             reader_library_store(c,'alice','extra.txt',b'extra',pages,stamp)
-        reader_library_prune(c,stamp+180*86400)
+        reader_library_prune(c,stamp+90*86400)
         self.assertEqual(reader_library_list(c,'alice'),[])
         self.assertEqual(len(reader_library_list(c,'teacher')),1)
         reader_library_store(c,'bob','hello.txt',b'Hello',pages,stamp)
@@ -73,8 +73,8 @@ class ReaderLibraryTests(unittest.TestCase):
             reader_library_store(c,'alice','three.txt',b'three',pages,stamp)
         c.execute('UPDATE reader_library_policy SET student_limit=1 WHERE id=1')
         self.assertEqual(len(reader_library_list(c,'alice')),2)
-        self.assertEqual(reader_library_expiring(c,'alice',stamp+172*86400),[])
-        warning=reader_library_expiring(c,'alice',stamp+173*86400)
+        self.assertEqual(reader_library_expiring(c,'alice',stamp+82*86400),[])
+        warning=reader_library_expiring(c,'alice',stamp+83*86400)
         self.assertIn(first,[row['id'] for row in warning])
-        self.assertEqual(reader_library_expiring(c,'bob',stamp+173*86400),[])
-        self.assertEqual(reader_library_expiring(c,'alice',stamp+180*86400),[])
+        self.assertEqual(reader_library_expiring(c,'bob',stamp+83*86400),[])
+        self.assertEqual(reader_library_expiring(c,'alice',stamp+90*86400),[])
