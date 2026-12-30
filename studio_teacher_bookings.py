@@ -33,7 +33,7 @@ def studio_completed(c,owner,booking=None,regular=False):
 
 
 def without_passes(c, owner, status, lesson):
-    """A student holding any usable pass, or a returned part that fits this lesson, must be booked with it."""
+    """A student holding any usable pass, or a returned half that fits this lesson, must be booked with it."""
     return not leftover_orders(c, owner, lesson, status) and not any(sum(r['remaining'] for r in usable_orders(c, owner, duration, status)) >= 1
                    for duration in settings.PRICES)
 

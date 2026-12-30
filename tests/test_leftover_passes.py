@@ -48,14 +48,15 @@ class LeftoverPasses(unittest.TestCase):
             passes.debit_pass(self.c, 'owner', 25, 'paid')
         self.assertEqual((passes.refund_pass(self.c, row, 1), self.left('fifty')), (0.5, 4.5))
 
-    def test_half_of_a_100_minute_pass_books_50_then_a_late_cancel_books_25(self):
+    def test_half_of_a_100_minute_pass_books_50_and_is_never_split_further(self):
         self.add('hundred', 100, 0.5)
         with self.assertRaises(ValueError):
             passes.debit_pass(self.c, 'owner', 25, 'paid')
         alloc = passes.debit_pass(self.c, 'owner', 50, 'paid')
         self.assertEqual(alloc, [['hundred', 0.5]])
-        self.assertEqual(passes.refund_pass(self.c, self.booking(50, alloc), 0.5), 0.25)
-        self.assertEqual(passes.debit_pass(self.c, 'owner', 25, 'paid'), [['hundred', 0.25]])
+        # A late cancellation of that lesson has no smaller unit to return.
+        self.assertEqual((passes.refund_pass(self.c, self.booking(50, alloc), 0.5), self.left('hundred')), (0, 0))
+        self.assertEqual((passes.refund_pass(self.c, self.booking(50, alloc), 1), self.left('hundred')), (0.5, 0.5))
 
     def test_matching_passes_go_first_and_halves_still_combine(self):
         self.add('fifty', 50, 0.5)

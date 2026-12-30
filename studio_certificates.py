@@ -118,7 +118,7 @@ def allocation_share(row, eligible_ids):
     if not isinstance(allocations, list):
         raise ValueError()
     parts = [part for part in allocations if isinstance(part, list) and len(part) == 2]
-    # A lesson booked with the returned part of a longer pass is still one whole lesson.
+    # A lesson booked with the returned half of a longer pass is still one whole lesson.
     units = sum(float(part[1]) for part in parts)
     return sum(float(part[1]) for part in parts if part[0] in eligible_ids) / units if units else 0
 

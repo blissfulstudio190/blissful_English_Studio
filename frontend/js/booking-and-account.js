@@ -359,10 +359,10 @@ const expiryLabel=r=>seoulDateTimeLabel(expiryMillis(r))||
  (r.validity_weeks?'첫 수업일부터 '+r.validity_weeks+'주 (미개시)':'유효기간 정보 없음');
 function allOrders(){try{return JSON.parse(previewStore.getItem('blissful-pass-orders-v1')||'[]')}catch{return []}}
 function saveOrders(r){previewStore.setItem('blissful-pass-orders-v1',JSON.stringify(r))}
-// Same rule as leftover_share on the server: a returned half of a 50-minute pass is one 25-minute lesson.
-function leftoverShare(order,n){const share=n/Number(order.duration);return share<1&&Math.floor(Number(order.remaining)/share)%2===1?share:0}
-// Matching passes first, then one returned part of a longer pass. Units are what the lesson takes.
-function lessonOrders(orders,n){const own=orders.filter(o=>Number(o.duration)===Number(n)&&Number(o.remaining)>0);if(own.reduce((a,o)=>a+Number(o.remaining),0)>=1)return {orders:own,units:1};const part=orders.filter(o=>leftoverShare(o,n)).sort((a,b)=>a.duration-b.duration||expiryMillis(a)-expiryMillis(b)||a.created-b.created)[0];return part?{orders:[part],units:leftoverShare(part,n)}:{orders:[],units:0}}
+// Same rule as leftover_orders on the server: a returned half of a 50-minute pass is one 25-minute lesson.
+function leftoverShare(order,n){return Number(order.duration)===2*n&&Number(order.remaining)*2%2===1?0.5:0}
+// Matching passes first, then one returned half of a longer pass. Units are what the lesson takes.
+function lessonOrders(orders,n){const own=orders.filter(o=>Number(o.duration)===Number(n)&&Number(o.remaining)>0);if(own.reduce((a,o)=>a+Number(o.remaining),0)>=1)return {orders:own,units:1};const part=orders.filter(o=>leftoverShare(o,n)).sort((a,b)=>expiryMillis(a)-expiryMillis(b)||a.created-b.created)[0];return part?{orders:[part],units:leftoverShare(part,n)}:{orders:[],units:0}}
 function lessonCredits(n){const orders=studentPassOrders().filter(activePass);return Math.floor(balance(n))+orders.filter(o=>leftoverShare(o,n)).length}
 function leftoverUnits(n){const {orders:[part],units}=lessonOrders(studentPassOrders().filter(activePass),n);return units&&units<1?part.duration+'분권 '+units+'회':''}
 function balance(n){return studentPassOrders().filter(r=>Number(r.duration)===Number(n)&&activePass(r)).reduce((a,r)=>a+Number(r.remaining),0)}
@@ -525,9 +525,11 @@ $('#bookingSuccessLearning').onclick=()=>{
 function showReceipt(text){$('#receipt').textContent=text;$('#receipt').classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'})}
 function canCancel(r){return !!r?.pass_order&&isConfirmedLesson(r)&&seoulLessonMillis(r.date,r.start)>Date.now()}
 function localDebit(orders,owner,n,until=Date.now()){let {orders:os,units:left}=lessonOrders(orders.filter(o=>o.student_id===owner&&activePass(o)&&projectedPassExpiry(o,until-n*60000)>=until&&o.remaining>0).sort((a,b)=>expiryMillis(a)-expiryMillis(b)||a.created-b.created),n);if(!os.length)throw Error('예약하려면 해당 시간의 수강권 1회가 필요합니다.');let alloc=[];for(let o of os){let take=Math.min(left,Number(o.remaining));if(o.validity_weeks&&(!o.validity_start_at||o.validity_start_at*1000>Date.now())){o.expires_at=projectedPassExpiry(o,until-n*60000)/1000;o.validity_start_at=o.expires_at-o.validity_weeks*7*86400;}o.remaining-=take;left-=take;alloc.push([o.id,take]);if(!left)break}return alloc}
-// Units taken from the pass: 1, or the returned part a shorter lesson was booked with.
+// Half a pass is the smallest unit, so a lesson booked with a half returns that half or nothing.
+function returnedPasses(r,fraction){const units=fraction*bookingUnits(r);return units<0.5?0:units}
+// Units taken from the pass: 1, or the returned half a shorter lesson was booked with.
 function bookingUnits(r){return r.pass_units||(r.pass_allocations||[[r.pass_order,1]]).reduce((a,[,used])=>a+used,0)}
-function localRefund(orders,x,fraction){let alloc=x.pass_allocations||[[x.pass_order,1]],returned=fraction*alloc.reduce((a,[,used])=>a+used,0),left=returned;for(let [id,used] of alloc){let amount=Math.min(left,used);if(!amount)break;let o=orders.find(o=>o.id===id&&o.student_id===x.student_id&&Number(o.duration)>=Number(x.duration)&&['paid','demo'].includes(o.status));if(!o||Number(o.remaining)+amount>Number(o.quantity))throw Error('수강권 잔여 횟수를 확인해 주세요.');o.remaining=Number(o.remaining)+amount;left-=amount}if(left)throw Error('수강권 잔여 횟수를 확인해 주세요.');return returned}
+function localRefund(orders,x,fraction){let alloc=x.pass_allocations||[[x.pass_order,1]],returned=returnedPasses(x,fraction),left=returned;for(let [id,used] of alloc){let amount=Math.min(left,used);if(!amount)break;let o=orders.find(o=>o.id===id&&o.student_id===x.student_id&&Number(o.duration)>=Number(x.duration)&&['paid','demo'].includes(o.status));if(!o||Number(o.remaining)+amount>Number(o.quantity))throw Error('수강권 잔여 횟수를 확인해 주세요.');o.remaining=Number(o.remaining)+amount;left-=amount}if(left)throw Error('수강권 잔여 횟수를 확인해 주세요.');return returned}
 // Within 48 hours a lesson may still move to another open time on its own date.
 // It then keeps the late cancellation terms (late_change), even if its new start is further away.
 function canChangeSameDay(r){return !!r.pass_order&&isConfirmedLesson(r)&&seoulLessonMillis(r.date,r.start)-Date.now()>=5*3600000}
