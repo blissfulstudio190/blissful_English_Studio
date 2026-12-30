@@ -50,6 +50,8 @@
  /* Each destination keeps one icon color on every screen. The lavender button
     surface alone marks the current one, so labels stay in the shared ink. */
  #lessonNotesOpen,#profileMainMenu [data-profile-pane=certificates]{--menu-tint:var(--studio-tint-lime);--menu-tint-ink:var(--studio-tint-lime-ink)}
+ /* English and Korean together on every tab (owner request, December 30, 2026). The accessible name stays English. */
+ #myLessonTabs>button>span[data-ko]::after{content:attr(data-ko);content:attr(data-ko)/"";display:block;font-size:13px;line-height:1.3;color:var(--studio-ui-muted)}
  #journeyTab{--menu-tint:var(--studio-tint-blue);--menu-tint-ink:var(--studio-tint-blue-ink)}
  #profileMainMenu [data-profile-pane=reservations]{--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
  #todayBlessingOpen{--menu-tint:var(--studio-tint-pink);--menu-tint-ink:var(--studio-tint-pink-ink)}

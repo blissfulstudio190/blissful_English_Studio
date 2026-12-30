@@ -1,7 +1,7 @@
 """The guest homepage's Content section: the newest public Toofish posts as a picture grid.
 
 Content, Learning and Booking are three sections of one page (owner request, December 30,
-2026). They are switched only when there is a post to show; otherwise the page keeps all of
+2026), for visitors and members alike. They are switched only when there is a post to show; otherwise the page keeps all of
 its sections open, one below the other.
 """
 import base64
@@ -24,13 +24,13 @@ from studio_media_budget import WorkBudget
 
 POSTS = 9
 SECTIONS = (
-    ('content', '콘텐츠', '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/>'),
-    ('learning', '학습', '<path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Zm0 0v13"/>'),
-    ('booking', '예약', '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
+    ('content', 'Content', '콘텐츠', '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/>'),
+    ('learning', 'Learning', '학습', '<path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Zm0 0v13"/>'),
+    ('booking', 'Booking', '예약', '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
 )
 HEADING, MORE, NEXT = '오늘의 영어', '전체 보기', '이 표현, 이렇게 익혀요'
 # Labels drawn in the page's subset display font. Post text uses installed fonts.
-LABELS = HEADING + MORE + NEXT + ''.join(label for _, label, _ in SECTIONS)
+LABELS = HEADING + MORE + NEXT + ''.join(korean for _, _, korean, _ in SECTIONS)
 SHORT_CATEGORIES = {'Daily English': 'Daily Conversation', 'Movie English': 'Movie Clips',
                     'Book Recommendations (책과 함께 커피한잔)': 'Book Recommendations', 'Studio news': 'Studio News'}
 
@@ -76,18 +76,40 @@ def tile(post):
             + '</span><span class="home-post-category">' + escape(category) + '</span></a></li>')
 
 
-def home_feed():
+# What each activity gives the plant: reading content is sunlight, studying is water, a diary is food.
+GIFTS = (
+    ('sun', '햇빛', '읽기', '<circle cx="12" cy="12" r="4"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>'),
+    ('water', '물', '학습', '<path d="M12 3.5c3.5 4.2 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2-5.8 5.5-10Z"/>'),
+    ('food', '양분', '일기', '<path d="M12 20v-9M12 11c0-3.5 2.5-6 7-6 0 4.5-2.5 7-7 7M12 14c0-2.8-2-4.8-6-4.8 0 3.6 2 5.6 6 5.6"/>'),
+)
+
+
+def plant_strip():
+    gifts = ''.join(
+        '<button type="button" data-gift="' + name + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + icon
+        + '</svg><span>' + label + '</span><small>' + action + '</small></button>' for name, label, action, icon in GIFTS)
+    return ('<div id="plantCare" role="region" aria-label="내 식물" hidden><button type="button" id="plantCarePlant"></button>'
+            '<div class="plant-care-body"><p id="plantCareState" role="status"></p>'
+            '<div class="plant-care-gifts">' + gifts + '</div></div>'
+            '<div class="plant-care-social"><button type="button" class="link" id="plantCareVisitors" hidden></button>'
+            '<button type="button" class="link" id="plantCareVisit">다른 Greenhouse에 물 주기</button></div></div>')
+
+
+def home_feed(role):
+    """The section switch above the pages and the Content section, or two empty strings."""
     try:
-        posts = public_posts()
+        posts = public_posts() if role in ('guest', 'member') else []
     except sqlite3.Error:
-        return ''
+        posts = []
     if not posts:
-        return ''
+        return '', ''
     tabs = ''.join(
         '<button type="button" data-home-open="' + name + '"' + (' aria-current="true"' if name == 'content' else '')
-        + '><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + icon + '</svg><span>' + label + '</span></button>'
-        for name, label, icon in SECTIONS)
-    return ('<nav id="homeSections" aria-label="홈 화면" data-section="content">' + tabs + '</nav>'
+        + '><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + icon + '</svg><span><b lang="en">' + label + '</b><small>' + korean + '</small></span></button>'
+        for name, label, korean, icon in SECTIONS)
+    member = role == 'member'
+    return ('<nav id="homeSections" aria-label="콘텐츠, 학습, 예약" data-section="content" data-for="'
+            + ('student' if member else 'guest') + '">' + tabs + '</nav>' + (plant_strip() if member else ''),
             '<section class="card" id="homeFeed" data-home-panel="content" aria-labelledby="homeFeedTitle">'
             '<div class="home-feed-heading"><h2 id="homeFeedTitle">' + HEADING + '</h2>'
             '<a class="link" href="/?page=daily-beatitudes">' + MORE + '</a></div>'

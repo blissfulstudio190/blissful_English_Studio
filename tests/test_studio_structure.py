@@ -206,10 +206,10 @@ class StudioStructure(unittest.TestCase):
         # My Journal is inserted right after Overview, so Reader stands directly to its right.
         order=['journeyTab','studentReaderOpen','lessonNotesOpen','vocabTab','speakingSimulationTab']
         self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
-        self.assertIn('<span>My Notebook</span>',tabs)
+        self.assertIn('<span data-ko="내 노트">My Notebook</span>',tabs)
         self.assertIn('aria-label="My Notebook"',tabs)
-        self.assertIn('<span>Overview</span>',tabs)
-        self.assertIn('<span>My Lessons</span>',tabs)
+        self.assertIn('<span data-ko="한눈에 보기">Overview</span>',tabs)
+        self.assertIn('<span data-ko="수업 일지">My Lessons</span>',tabs)
         self.assertNotIn('id="learningInboxOpen"',tabs)
         self.assertEqual(len(re.findall(r'<button id="[^"]+"',tabs)),5)
         lesson_tabs=page[page.index('id="lessonWorkspaceTabs"'):page.index('id="lessonNotesTabPanel"')]

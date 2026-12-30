@@ -53,6 +53,7 @@ function openDailyPostPopup(p,fromAdmin=false){
  card.replaceChildren(textPane);const count=mediaPane.childElementCount;if(count){const columns=count===1?1:Math.ceil(Math.sqrt(count));mediaPane.style.setProperty('--media-columns',columns);mediaPane.style.setProperty('--media-rows',Math.ceil(count/columns));card.classList.add('popup-has-media');card.append(mediaPane)}
  if(comments){comments.classList.add('daily-popup-comments');comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}
  body.replaceChildren(card);
+ const readingEnd=make('span','daily-reading-end');readingEnd.setAttribute('aria-hidden','true');textPane.append(readingEnd);window.studioPlantCare?.reading(p,readingEnd);
  if(!dialog.open){dialog.showModal();dialog.scrollTop=0;$('#dailyPostPopupClose').focus({preventScroll:true})}
  // The list falls silent before the opened post starts its own music.
  document.dispatchEvent(new Event('studio:journal-preview'));playPostMusic(true);

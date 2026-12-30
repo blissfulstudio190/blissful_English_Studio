@@ -83,7 +83,7 @@ class HomeSectionTests(unittest.TestCase):
         self.assertLess(page.index('id="homeFeed"'), page.index('id="guestAccessCard"'))
         self.assertLess(len(page.encode()), 66_000)
 
-    def test_a_signed_in_member_gets_no_guest_sections(self):
+    def test_the_teacher_gets_no_sections(self):
         self.post('one')
         client = self.app.test_client()
         with patch('studio_home_routes.auth', return_value=True):
@@ -174,6 +174,135 @@ class HomeSectionTests(unittest.TestCase):
             page.locator('#homeFeed li a').first.click()
             expect(page.locator('#dailyPostPopup')).to_be_visible()
             expect(page.locator('#dailyPostPopup')).to_contain_text("Let's touch base.")
+            browser.close()
+
+
+    def member(self):
+        import studio_diary_schema
+        with self.context.db() as c:
+            studio_diary_schema.ensure_diary_schema(c)
+            for ident in ('ha', 'no'):
+                c.execute("""INSERT OR IGNORE INTO students(id,name,email,password_hash,created,verified)
+                             VALUES(?,'Casey Sample',?,'x',1,1)""", (ident, ident + '@example.invalid'))
+            for table in ('learning_garden', 'garden_water', 'private_diary'):
+                c.execute(f'DELETE FROM {table}')
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session.update(student_id='ha', student_version=0)
+        return client
+
+    @staticmethod
+    def send(client, path, data):
+        return client.post(path, json=data, headers={'X-Booking-Request': '1'})
+
+    def write(self, client, text='I went for a walk.', entry='a' * 32):
+        day = client.get('/api/student/diary').json['today']
+        saved = self.send(client, '/api/student/diary', dict(action='save', day=day, entry_id=day + '~' + entry, title='Walk', original=text, visibility='private'))
+        self.assertEqual(saved.status_code, 200, saved.json)
+        return day, saved.json
+
+    def test_reading_studying_and_writing_each_give_the_plant_something(self):
+        client, path = self.member(), '/api/studio/garden'
+        self.post('open')
+        self.post('draft', published=False)
+        self.assertEqual(client.get(path).json['gifts'], dict(sun=False, water=False, food=False))
+        self.assertEqual(self.send(client, path, dict(post='draft')).status_code, 404)
+        self.assertEqual(self.send(client, path, dict(post=['open'])).status_code, 404)
+        read = self.send(client, path, dict(post='open')).json
+        self.assertEqual((read['awarded'], read['gifts']), (True, dict(sun=True, water=False, food=False)))
+        self.assertFalse(self.send(client, path, dict(post='open')).json['awarded'])
+        # Eleven study activities fill the day; a diary still counts.
+        for n in range(12):
+            study = self.send(client, path, dict(activity='read', item_hash=f'{n:064x}')).json
+        self.assertEqual((study['today'], study['gifts']), (12, dict(sun=True, water=True, food=False)))
+        # An autosave is not a finished diary.
+        day, saved = self.write(client)
+        self.assertFalse(client.get(path).json['gifts']['food'])
+        for again in range(2):
+            done = self.send(client, '/api/student/diary', dict(action='publish', day=day, entry_id=day + '~' + 'a' * 32, visibility='private', manual_review=True))
+            self.assertEqual(done.status_code, 200, done.json)
+        full = client.get(path).json
+        self.assertEqual((full['gifts'], full['counts']['diary'], full['today']), (dict(sun=True, water=True, food=True), 1, 13))
+        with self.context.db() as c:
+            c.execute("INSERT INTO garden_water VALUES('ha',?,'no')", (day,))
+            c.execute("INSERT INTO garden_water VALUES('ha',?,'ha')", (day,))
+        self.assertEqual(client.get(path).json['visitors'], 1)
+
+    def test_members_get_the_same_three_sections_and_their_plant(self):
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect, sync_playwright
+        client = self.member()
+        for i in range(9):
+            self.post(f'm{i}', created=i, expression='Take your time.', content='천천히 하셔도 괜찮아요.')
+
+        def serve(route):
+            request, url = route.request, urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            reply = client.open(url.path + ('?' + url.query if url.query else ''), method=request.method,
+                                data=request.post_data_buffer, headers={
+                                    k: v for k, v in request.headers.items() if k in ('content-type', 'x-booking-request')})
+            route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type)
+        shots = os.environ.get('HOME_SHOTS')
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            for width, height in ((320, 700), (390, 844), (844, 390), (1366, 900)):
+                with self.subTest(width=width):
+                    self.member()
+                    page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block')
+                    errors = []
+                    page.on('pageerror', lambda e: errors.append(str(e)))
+                    page.route('**/*', serve)
+                    page.goto('https://studio.test/')
+                    bar, tabs, plant = page.locator('#homeSections'), page.locator('#homeSections button'), page.locator('#plantCare')
+                    expect(page.locator('#homeFeed')).to_be_visible()
+                    expect(page.locator('#homeCalendar')).to_be_hidden()
+                    expect(plant).to_be_visible()
+                    expect(page.locator('#plantCarePlant>svg')).to_be_visible()
+                    edges = []
+                    for at, section in enumerate(('#account', '#myLessons', '#student')):
+                        tabs.nth(at).click()
+                        expect(page.locator(section)).to_be_visible()
+                        expect(tabs.nth(at)).to_have_attribute('aria-current', 'true')
+                        self.assertEqual(page.locator('#homeSections [aria-current]').count(), 1)
+                        expect(page.locator('#homeNav .studio-compact-wordmark')).to_be_visible()
+                        expect(plant).to_be_visible(visible=section != '#student')
+                        page.wait_for_timeout(600)
+                        box = bar.bounding_box()
+                        edges.append((round(box['x'] / 9), round(box['y']), round(box['width'] / 16)))
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                        if shots:
+                            page.screenshot(path=f'{shots}/m{width}-{at}.png')
+                    # The switch stays at one height, and moves sideways by a scrollbar at most.
+                    self.assertLessEqual(max(edge[1] for edge in edges) - min(edge[1] for edge in edges), 2, edges)
+                    self.assertLessEqual(max(edge[0] for edge in edges) - min(edge[0] for edge in edges), 1, edges)
+                    for mark in page.locator('.plant-care-gifts button').all():
+                        self.assertTrue(mark.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    tabs.first.click()
+                    # Reading to the end gives sunlight; nothing has to be pressed.
+                    page.locator('#homeFeed li a').first.click()
+                    expect(page.locator('#dailyPostPopup')).to_be_visible()
+                    page.locator('.daily-reading-end').evaluate("e=>e.scrollIntoView()")
+                    expect(page.locator('[data-gift=sun]')).to_have_class('given', timeout=12000)
+                    page.locator('#dailyPostPopupClose').click()
+                    expect(tabs.first).to_have_attribute('aria-current', 'true')
+                    expect(page.locator('#plantCareState')).to_have_text('햇빛을 받았어요')
+                    # The food mark opens a new diary, and saving it feeds the plant where it stands.
+                    page.locator('[data-gift=food]').click()
+                    expect(page.locator('#studentJournalPage .diary-publish-button')).to_be_visible()
+                    expect(plant).to_be_visible()
+                    page.evaluate("t=>{const e=document.querySelector('#studentJournalPage [contenteditable=true]');e.focus();document.execCommand('insertText',false,t)}", 'I went for a walk today.')
+                    page.locator('#studentJournalPage .diary-publish-button').click()
+                    expect(page.locator('[data-gift=food]')).to_have_class('given')
+                    expect(page.locator('#plantCareState')).to_have_text('햇빛과 양분을 받았어요')
+                    if shots:
+                        page.wait_for_timeout(2000)
+                        page.evaluate('scrollTo(0,0)')
+                        page.screenshot(path=f'{shots}/m{width}-3.png')
+                    page.locator('#plantCarePlant').click()
+                    expect(page.locator('#myLessons')).to_be_visible()
+                    self.assertEqual(errors, [])
+                    page.close()
             browser.close()
 
 

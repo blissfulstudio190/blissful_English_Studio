@@ -6,7 +6,7 @@ from flask import request
 
 import studio_request_context as context
 import studio_settings as settings
-from studio_garden_progress import GARDEN_LIMIT, garden_progress, garden_level_progress
+from studio_garden_progress import GARDEN_GIFTS, GARDEN_LIMIT, garden_progress, garden_level_progress
 from studio_garden_care import care, garden_layouts, garden_look, garden_seeds, plant_seed, save_garden_layout, save_garden_look, settle_plant
 from studio_garden_writing import own_sky
 from studio_garden_messages import manage_water_messages, message_order, water_messages
@@ -51,7 +51,9 @@ def award_garden_activity(c, owner, day, activity, item_hash, *, once=False):
                           (owner, activity, item_hash)).fetchone():
         return False
     used = c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND day=?', (owner, day)).fetchone()[0]
-    if used >= GARDEN_LIMIT:
+    # A busy day of study never keeps the plant from the day's first sunlight or food.
+    if used >= GARDEN_LIMIT and (activity not in GARDEN_GIFTS or c.execute(
+            'SELECT 1 FROM learning_garden WHERE owner=? AND day=? AND activity=?', (owner, day, activity)).fetchone()):
         return False
     before = garden_level_progress(c, owner)
     awarded = c.execute('INSERT OR IGNORE INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
@@ -67,6 +69,19 @@ def award_review(c, owner, day, activity):
     """One growth point a day for reviewing, whatever the member remembered."""
     digest = hashlib.sha256(('review:' + activity).encode()).hexdigest()
     return award_garden_activity(c, owner, day, activity, digest)
+
+
+def award_content(c, owner, day, post):
+    """Sunlight for reading one public Toofish post, once a day for each post."""
+    if not isinstance(post, str) or not c.execute("""SELECT 1 FROM studio_items WHERE id=? AND kind='daily_marketing'
+            AND owner='public_marketing' AND json_extract(payload,'$.published')=1""", (post,)).fetchone():
+        return None
+    return award_garden_activity(c, owner, day, 'content', hashlib.sha256(('content:' + post).encode()).hexdigest())
+
+
+def award_diary(c, owner, day, entry):
+    """Food for a diary finished today, once for each diary."""
+    return award_garden_activity(c, owner, day, 'diary', hashlib.sha256(('diary:' + entry).encode()).hexdigest(), once=True)
 
 
 def register_routes(app):
@@ -106,10 +121,14 @@ def register_routes(app):
                 elif 'layout' in x:
                     if not save_garden_layout(c,owner,garden_level_progress(c,owner),x['layout']):
                         return error('화분 위치를 저장하지 못했어요. 새로고침한 뒤 다시 옮겨 주세요.',409)
+                elif 'post' in x:
+                    awarded=award_content(c,owner,day,x['post'])
+                    if awarded is None: return error('글을 찾을 수 없어요.',404)
                 elif activity not in ('read','listen','shadow') or not isinstance(item,str) or not re.fullmatch(r'[a-f0-9]{64}',item): return error('Invalid learning activity.')
                 else: awarded=award_garden_activity(c,owner,day,activity,item)
             progress=garden_progress(c,owner,day,persist=True)
             progress.update(care(c,owner,day,owner))
+            progress['visitors']=c.execute('SELECT COUNT(*) FROM garden_water WHERE owner=? AND day=? AND visitor<>?',(owner,day,owner)).fetchone()[0]
             progress['seeds']=garden_seeds(c,owner,progress)
             progress['layouts']=garden_layouts(c,owner)
             progress['look']=garden_look(c,owner)

@@ -226,7 +226,9 @@ class LayoutConsistency(unittest.TestCase):
         times = [f'{hour}:{minute:02d}' for hour in range(12, 22) for minute in (0, 30)]
         for width, height in ((390, 844), (320, 700)):
             with self.subTest(width=width):
-                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=home')
+                # Members book in their own page, so the home calendar belongs to visitors.
+                page = self.open(browser, self.client(), width, height, '?page=home')
+                page.locator('#homeSections [data-home-open=booking]').click()
                 slots = page.locator('#homeSlots')
                 expect(slots.locator('button').first).to_be_visible()
                 slots.evaluate("(e,times)=>e.replaceChildren(...times.map(t=>make('button','preview-time',t)))", times)

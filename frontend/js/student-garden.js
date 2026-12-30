@@ -549,6 +549,7 @@ function movablePot(element,potOf){
 movablePot($('#gardenArt'),()=>growingPot);
 greenhousePhone.addEventListener('change',()=>{if(gardenOwner&&gardenSeenMaster!==null)paintGreenhouse(gardenSeenMaster)});
 function paintGarden(d){
+ window.studioPlantCare?.paint(d);
  gardenOrder=d.variety_order;
  // A repaint while a choice is still being saved must not bring the old one back.
  if(d.look&&!gardenDecorate.shown())gardenLook=d.look;

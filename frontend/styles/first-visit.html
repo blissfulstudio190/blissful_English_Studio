@@ -141,24 +141,29 @@
 </style>
 
 <style id="home-sections">
-/* Guest homepage: Content, Learning and Booking, one at a time (owner request, December 30, 2026). */
+/* Content, Learning and Booking, one at a time and in the same place for visitors and members
+   (owner request, December 30, 2026). */
 #homeSections,#account>.home-next{display:none}
 @media screen{
- body[data-studio-session-role="guest"] #homeSections{
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0 0 12px;padding:4px;
+ #homeSections[data-for="guest"]:has(~#account:not(.hidden)),
+ #homeSections[data-for="student"]:has(~:is(#account,#dailyBeatitudes,#myLessons,#studentJournalPage,#student):not(.hidden)){
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;box-sizing:border-box;width:100%;max-width:var(--studio-page-booking);margin:0 auto 12px;padding:4px;
   position:sticky;top:0;z-index:5;border:1px solid var(--line,#ded5e6);border-radius:12px;background:#fff
  }
  #homeSections button{
-  display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:48px;margin:0;padding:6px 8px;
+  display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:52px;margin:0;padding:4px 8px;
   border:1px solid transparent;border-radius:9px;background:transparent;color:var(--studio-ui-secondary);
   font:400 17px/1.3 var(--studio-display-font);font-synthesis:none;white-space:nowrap
  }
+ #homeSections button>span{display:grid;justify-items:start;gap:0;line-height:1.25}
+ #homeSections b{font-weight:400}
+ #homeSections small{font:400 13px/1.25 var(--studio-display-font);color:var(--studio-ui-muted)}
  #homeSections button[aria-current]{background:var(--studio-lavender-surface,#eee8f5);border-color:var(--studio-ui-accent);color:var(--studio-lavender-ink,#463360)}
  #homeSections svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
- body[data-studio-session-role="guest"] #account:has(>#homeSections[data-section="content"])>[data-home-panel]:not([data-home-panel="content"]),
- body[data-studio-session-role="guest"] #account:has(>#homeSections[data-section="learning"])>[data-home-panel]:not([data-home-panel="learning"]),
- body[data-studio-session-role="guest"] #account:has(>#homeSections[data-section="booking"])>[data-home-panel]:not([data-home-panel="booking"]){display:none!important}
- body:not([data-studio-session-role="guest"]) #homeFeed{display:none}
+ #homeSections[data-section="content"]~#account>[data-home-panel]:not([data-home-panel="content"]),
+ #homeSections[data-section="learning"]~#account>[data-home-panel]:not([data-home-panel="learning"]),
+ #homeSections[data-section="booking"]~#account>[data-home-panel]:not([data-home-panel="booking"]){display:none!important}
+ #homeSections[data-for="teacher"]~#account>#homeFeed{display:none}
 
  #account #homeFeed{margin:0 0 12px;padding:14px 16px!important}
  #homeFeed .home-feed-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--studio-ui-control)}
@@ -181,14 +186,19 @@
  #homeFeed .home-post-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:16px;line-height:1.4}
  #homeFeed .home-post-category{font:400 13px/1.45 "Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--studio-ui-muted)}
  #homeFeed .home-next{display:block;margin:16px auto 0;min-height:var(--studio-ui-control)}
- body[data-studio-session-role="guest"] #account:has(>#homeSections)>.home-next{display:block;width:auto;margin:0 auto 12px;min-height:48px;padding:8px 20px}
+ #homeSections[data-for="guest"]~#account>.home-next{display:block;width:auto;margin:0 auto 12px;min-height:48px;padding:8px 20px}
 }
 @media screen and (max-width:760px){
  #account #homeFeed{padding:12px!important}
  #homeFeed ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}
  #homeFeed .home-post-title{font-size:15px}
+ #homeSections button{padding-inline:4px;gap:6px}
  /* Two columns: leave no single post in the last row. */
  #homeFeed li:nth-child(9){display:none}
+}
+@media screen and (max-width:360px){
+ #homeSections button{gap:4px;padding-inline:2px;font-size:15px}
+ #homeSections svg{width:18px;height:18px}
 }
 </style>
 

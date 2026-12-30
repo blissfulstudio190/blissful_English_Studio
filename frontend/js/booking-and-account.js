@@ -1189,7 +1189,8 @@ function trialRow(){
 }
 let cartItem=null, activeWindow=null, requesting=false;
 // Members start with learning. Trial guests and payment reviewers start with booking.
-function studentHomeView(){return student?.guest_trial||config.review?'student':'myLessons'}
+// Members start with content, like visitors. A trial student starts with the lesson to book.
+function studentHomeView(){return student?.guest_trial||config.review?'student':document.getElementById('homeFeed')?'account':'myLessons'}
 const studioRoutes={account:'home',student:'booking',myLessons:'my-lessons',studentJournalPage:'my-journal',profile:'profile',passes:'passes',checkout:'order',orderReceived:'order-received',studentMaterialsPage:'materials',studentNotePage:'lesson-note',studentHomeworkPage:'homework',loginPage:'login',signupPage:'signup',teacher:'admin',dailyBeatitudes:'daily-beatitudes',sevenBeatitudes:'seven-days-beatitudes',neighborsPage:'neighbors',favbreadPage:'following',sharedNotesPage:'shared-notes',about:'about',reviews:'reviews',guestTrialPage:'trial',teacherNotesPage:'teacher-lesson-notes',teacherLibraryPage:'teacher-lesson-materials',adminAllNotesPage:'teacher-note',adminMaterialsPage:'teacher-material',teacherProfile:'teacher-profile',teacherMessagesPage:'teacher-messages',accountingPage:'accounting',teacherReaderPage:'reader',extras:'students'};
 const studentPrivateViews=new Set(['student','myLessons','profile','passes','checkout','orderReceived','studentMaterialsPage','studentNotePage','studentHomeworkPage','studentJournalPage','neighborsPage','favbreadPage']);
 const viewForRoute=route=>route==='cart'?'checkout':route==='board'||route==='favbread'?'sevenBeatitudes':Object.keys(studioRoutes).find(id=>studioRoutes[id]===route)||(route==='content-studio'?'dailyBeatitudes':null);
