@@ -15,7 +15,7 @@ window.StudioBottomMenu=(()=>{
  }
  const places=[
   ['toofish','Toofish','컨텐츠',()=>view('dailyBeatitudes')],
-  ['garden','Garden','정원',showGarden],
+  ['garden','Treedays','정원',showGarden],
   ['journal','Journal','일기쓰기',()=>view('studentJournalPage',false,{journalPane:'new'})],
   ['learning','My Learning','나의 학습',()=>view('myLessons',false,{learningTab:'journey'})],
   ['profile','Profile','내 정보',()=>view('profile')]

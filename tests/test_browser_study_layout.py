@@ -6709,7 +6709,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             places = bar.locator('button').evaluate_all('''els=>els.map(e=>{const b=e.getBoundingClientRect();
                                 return [e.innerText,b.width,b.height,b.bottom,[...e.children].every(c=>{const r=c.getBoundingClientRect();
                                     return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top&&r.bottom<=b.bottom})]})''')
-                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['Toofish 컨텐츠', 'Garden 정원', 'Journal 일기쓰기',
+                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['Toofish 컨텐츠', 'Treedays 정원', 'Journal 일기쓰기',
                                                                           'My Learning 나의 학습', 'Profile 내 정보'])
                             self.assertTrue(all(w >= 44 and h >= 54 and bottom <= height and fits for _, w, h, bottom, fits in places), places)
                             self.assertLessEqual(max(p[1] for p in places)-min(p[1] for p in places), 1 if width >= 350 else 16)
