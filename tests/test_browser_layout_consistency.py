@@ -208,6 +208,58 @@ class LayoutConsistency(unittest.TestCase):
         page.locator('.studio-adaptive-menu').get_by_role('button', name='수강 후기', exact=True).click()
         expect(page.locator('#reviews')).to_be_visible()
 
+    def test_shadowing_follows_the_column_of_the_opened_post(self):
+        """Opening practice keeps the post's own size and face, and the player stays low in a narrow column."""
+        browser = self.browse()
+        measure = """()=>{const q=s=>document.querySelector('#dailyPostPopup '+s),c=getComputedStyle(q('.daily-text')),p=q('.practice-steps');
+            const shown=[...p?.querySelectorAll('button,summary')||[]].filter(e=>e.checkVisibility()&&!e.closest('.reader-settings-panel'));
+            const row=e=>Math.round((e.getBoundingClientRect().top+e.getBoundingClientRect().bottom)/2);
+            return {type:c.fontSize+c.fontFamily+c.lineHeight,heights:shown.map(e=>Math.round(e.getBoundingClientRect().height)),
+                rows:new Set(shown.map(row)).size,fits:shown.every(e=>e.scrollWidth<=e.clientWidth+1),
+                inside:!p||shown.every(e=>e.getBoundingClientRect().right<=p.getBoundingClientRect().right)}}"""
+        for width, height in ((1440, 900), (1280, 720), (768, 1024), (360, 740), (320, 640)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=daily-beatitudes')
+                expect(page.locator('#dailyPosts .daily-post').first).to_be_visible()
+                page.evaluate("openDailyPostPopup({...dailyRows[0],content:'I walk every evening.\\nIt clears my head.\\nI feel better at home.'})")
+                before = page.evaluate(measure)
+                toggle = page.locator('#dailyPostPopup .study-shadow-toggle')
+                toggle.click()
+                expect(page.locator('#dailyPostPopup .practice-steps')).to_be_visible()
+                page.locator('#dailyPostPopup .practice-step-stop').evaluate('e=>{e.hidden=false}')
+                after = page.evaluate(measure)
+                self.assertEqual(after['type'], before['type'])
+                self.assertEqual(set(after['heights']), {44})
+                self.assertLessEqual(after['rows'], 2)
+                self.assertTrue(after['fits'] and after['inside'], after)
+                # A size counts only once the member picks it, and 기본 gives the post's own size back.
+                size = page.locator('#dailyPostPopup .study-reading-size select')
+                self.assertEqual(size.input_value(), '')
+                size.evaluate("e=>{e.value='28';e.dispatchEvent(new Event('change'))}")
+                expect(page.locator('#dailyPostPopup .daily-text')).to_have_css('font-size', '28px')
+                self.assertEqual(page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('studio:reading-size')).length"), 1)
+                size.evaluate("e=>{e.value='';e.dispatchEvent(new Event('change'))}")
+                self.assertEqual(page.evaluate(measure)['type'], before['type'])
+                self.assertEqual(page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('studio:reading-size')).length"), 0)
+                page.close()
+
+    def test_titles_and_row_actions_fit_their_card(self):
+        browser = self.browse()
+        for width, height in ((1920, 1080), (1366, 850), (390, 844)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height)
+                page.evaluate("view('student')")
+                expect(page.locator('#student .booking-reserve-step h2')).to_have_css('font-size', '17px')
+                expect(page.locator('#student .booking-picker .step h2').first).to_have_css('font-size', '17px')
+                page.evaluate("view('reviews')")
+                self.assertLess(page.locator('#reviews .reviews-heading h1').bounding_box()['height'], 45)
+                actions = page.evaluate("""()=>{view('myLessons',false,{learningTab:'lessons'});const box=make('div','lesson-record-actions');
+                    box.append(button('수업 일지 보기','secondary'),button('숙제하기','primary'));$('#studentRecords').append(box);
+                    return [...box.children].map(e=>e.getBoundingClientRect().width)}""")
+                self.assertLessEqual(max(actions), 220.5)
+                self.assertAlmostEqual(*actions, delta=1)
+                page.close()
+
     def test_a_payment_question_is_asked_in_place(self):
         """The order stays on screen, and the studio learns it was about paying."""
         page = self.open(self.browse(), self.client(student_id='ha', student_version=0), 390, 844, '?page=passes')

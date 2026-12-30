@@ -1501,7 +1501,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  #studentJournalPage .journal-switch button{min-height:var(--studio-ui-control)}
  #studentJournalPage :is(.journal-format,.journal-more,.journal-lesson,.journal-switch){min-width:0;max-width:100%}
  #studentJournalPage.diary-compact-dialog .journal-row{padding:10px 8px}
- :is(#dailyBeatitudes,#sevenBeatitudes,#board) :is(.daily-text,.board-content,.diary-feed-body),#dailyPostPopupBody .daily-text{
+ :is(#dailyBeatitudes,#sevenBeatitudes,#board) :is(.daily-text,.board-content,.diary-feed-body):not(.studio-readable-source),#dailyPostPopupBody .daily-text:not(.studio-readable-source){
   font-size:18px!important;line-height:1.75!important;overflow-wrap:anywhere
  }
  :is(#dailyBeatitudes,#sevenBeatitudes,#board) :is(.daily-post,.diary-feed-post,.board-post) :is(img,video){max-width:100%;height:auto}
@@ -4767,6 +4767,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   .study-read-dock:has(.study-settings-dropdown)>:is(.reader-dock-row,.diary-seek){grid-column:1/-1;max-width:100%}
  }
  .source-study-player{container-type:inline-size}
+ /* A passage that the player shows itself follows its column until the member picks a size. */
+ .source-study-player :is(.learning-passage,.read-aloud-passage):not(.studio-readable-source){font-size:clamp(18px,10px + 2.4cqi,20px)!important;line-height:1.7}
  .source-study-player:empty{display:none}
  .source-study-actions{justify-content:space-between;margin-block:2px;min-width:0}
  .source-study-actions>button.study-shadow-toggle{margin-inline-start:auto!important}
