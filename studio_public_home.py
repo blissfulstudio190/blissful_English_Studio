@@ -5,6 +5,7 @@ from html.parser import HTMLParser
 from urllib.parse import quote
 
 from studio_assets import fingerprint
+from studio_home_labels import LABELS
 from studio_page import ROOT, compose_studio_page, public_page_shell
 
 STYLE = re.compile(r'<style\b[^>]*>(.*?)</style>', re.S)
@@ -127,7 +128,7 @@ def home_assets():
     markup = re.sub(r'<img class="studio-banner-art"[^>]*>',
         rf'<picture><source {wide_banner} srcset="{wide_src}" width="1900" height="140">\g<0></picture>',
         markup, count=1)
-    markup = markup.replace('<body>', '<body data-light-home data-studio-session-role="guest" class="studio-visitor-nav">', 1)
+    markup = markup.replace('<body>', '<body data-light-home data-gardens="/studio-assets/gardens-'+garden_script()[0]+'.js" data-studio-session-role="guest" class="studio-visitor-nav">', 1)
     # Preserve role-specific header behavior without initializing private forms.
     parser = HomeIds()
     parser.feed(markup)
@@ -140,17 +141,23 @@ def home_assets():
         raise ValueError('Missing public control boundary')
     script_source = native + compose_studio_page(ROOT, '\n;\n'.join(
         '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->'
-        for name in ('public-home.js', 'home-calendar.js', 'compact-navigation.js')))
+        for name in ('home-sections.js', 'public-home.js', 'home-calendar.js', 'compact-navigation.js')))
     # The standalone guest page has no secondary workspace tabs.
     script_source = script_source.partition('// STUDIO_WORKSPACE_TABS')[0]
     # Whole-line comments document the source, not the guest download.
     script_source = re.sub(r'^[ \t]*//.*\n', '', script_source, flags=re.M)
+    # Indentation is for reading the source. These files hold no text that spans lines.
+    if '`' in script_source:
+        raise ValueError('The light homepage script cannot hold template literals')
+    script_source = re.sub(r'^[ \t]+', '', script_source, flags=re.M)
     # Include every possible class token referenced by the guest code, even
     # tokens also used as ordinary JS variables. Dynamic classes are retained.
-    classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source))
-    # Published reviews are added per request, after this cached shell is built.
-    ids = parser.ids | {'homeReviews', 'homeReviewsTitle'}
-    classes |= {'home-reviews-heading', 'home-review-stars', 'home-review-text'}
+    drawn = compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/js/greenhouse-scene.js -->')
+    classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source+drawn))
+    # Published posts and reviews are added per request, after this cached shell is built.
+    ids = parser.ids | {'homeReviews', 'homeReviewsTitle', 'homeSections', 'homeFeed', 'homeFeedKind', 'homeFeedMore', 'homePosts', 'homeOther', 'homeOtherStatus'}
+    classes |= {'given', 'grew', 'home-practice-plant', 'home-practice-body', 'home-practice-say', 'home-practice-meaning',
+                'home-practice-steps', 'home-practice-next', 'home-gardens', 'home-diaries', 'home-feed-heading', 'home-post-face', 'home-post-title', 'home-post-category', 'home-reviews-heading', 'home-review-stars', 'home-review-text'}
     css = fingerprint(home_css(styles, ids, classes))
     script = fingerprint(script_source)
     full_head = STYLE.sub('', full_head)
@@ -160,12 +167,19 @@ def home_assets():
     full_head = full_head.replace('family=Nanum+Gothic:wght@400;700&amp;', '').replace('Noto+Sans+KR:wght@400;500;600;700', 'Noto+Sans+KR:wght@400..700')
     full_head = full_head.replace('<script src="/analytics-client.js"></script>',
         '<script defer src="/analytics-client.js"></script>')
-    public_chars = ''.join(sorted(set(re.findall(r'[가-힣ㄱ-ㅎㅏ-ㅣ]', markup+script_source+full_head)) | set(chr(n) for n in range(32,127)) | set('·‹›₩…–—×✕✓년월일부터화수목금토오전낮후밤시분')))
+    public_chars = ''.join(sorted(set(re.findall(r'[가-힣ㄱ-ㅎㅏ-ㅣ]', markup+script_source+full_head+LABELS)) | set(chr(n) for n in range(32,127)) | set('·‹›₩…–—×✕✓년월일부터화수목금토오전낮후밤시분')))
     full_head = full_head.replace('display=swap"', 'display=swap&amp;text='+quote(public_chars, safe='')+'"')
     full_head += '<link rel="stylesheet" href="/studio-assets/home-'+css[0]+'.css">'
     full_head += '<link rel="preload" as="script" href="/studio-assets/home-'+script[0]+'.js">'
     page = full_head+'</head>'+markup+'<script src="/studio-assets/home-'+script[0]+'.js" defer></script></body></html>'
     return page, css, script
+
+
+@lru_cache(maxsize=1)
+def garden_script():
+    """The greenhouse artwork, fetched only after the light homepage is ready."""
+    return fingerprint(compose_studio_page(ROOT, '\n;\n'.join(
+        '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->' for name in ('garden-art.js', 'greenhouse-scene.js', 'home-practice.js', 'home-gardens.js'))))
 
 
 def home_template():

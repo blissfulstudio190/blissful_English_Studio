@@ -119,7 +119,7 @@ class StudioStructure(unittest.TestCase):
         self.assertTrue((art/'greenhouse-pick-sky.webp').is_file())
         # The usual sky comes first, and its one gradient is the same on the card and in the feed.
         self.assertEqual(skies[0],['soft','기본'])
-        for part in ('js/student-garden.js','styles/member-settings.html'):
+        for part in ('js/greenhouse-scene.js','styles/member-settings.html'):
             self.assertEqual((ROOT/'frontend'/part).read_text(encoding='utf-8').count('linear-gradient(#bcd9ed,#e6f1f4 68%)'),1,part)
         for key,_ in skies:
             name={'dawn-1':'dawn','rain-1':'rain','rainbow-1':'rainbow'}.get(key,key)
@@ -196,7 +196,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="myMistakesOpen"',notes)
         self.assertIn('aria-controls="vocabCard"',notes)
         self.assertIn('aria-controls="scrapCard"',notes)
-        self.assertIn('aria-haspopup="dialog"',notes)
+        # Mistakes open on the page like the other three, not in a dialog.
+        self.assertIn('aria-controls="mistakesCard"',notes)
+        self.assertNotIn('aria-haspopup="dialog"',notes[:notes.index('notes-columns')])
         tools=learning_tools_source()
         self.assertNotIn('선택한 수업 자료가 없어요.',tools)
         self.assertNotIn('새 자료가 등록되면 이곳에서 확인할 수 있어요.',tools)
@@ -206,10 +208,10 @@ class StudioStructure(unittest.TestCase):
         # My Journal is inserted right after Overview, so Reader stands directly to its right.
         order=['journeyTab','studentReaderOpen','lessonNotesOpen','vocabTab','speakingSimulationTab']
         self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
-        self.assertIn('<span>My Notebook</span>',tabs)
+        self.assertIn('<span data-ko="내 노트">My Notebook</span>',tabs)
         self.assertIn('aria-label="My Notebook"',tabs)
-        self.assertIn('<span>Overview</span>',tabs)
-        self.assertIn('<span>My Lessons</span>',tabs)
+        self.assertIn('<span data-ko="한눈에 보기">Overview</span>',tabs)
+        self.assertIn('<span data-ko="수업 일지">My Lessons</span>',tabs)
         self.assertNotIn('id="learningInboxOpen"',tabs)
         self.assertEqual(len(re.findall(r'<button id="[^"]+"',tabs)),5)
         lesson_tabs=page[page.index('id="lessonWorkspaceTabs"'):page.index('id="lessonNotesTabPanel"')]
@@ -233,13 +235,16 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(home.count('<h1'),1)
         self.assertIn('<h2>영어로 소통하는 즐거움</h2>',home)
         self.assertIn('<h3>50분 체험 수업</h3>',home)
-        # Visitors see what members can use between lessons, as information rather than extra buttons.
+        # Visitors see members' public Greenhouses, never example cards or the sample student.
         learning=home.split('id="homeLearning"',1)[1].split('</section>',1)[0]
-        self.assertEqual(learning.count('<li '),6)
-        self.assertNotIn('<button',learning)
-        # Introduction, learning examples, then the calendar.
+        self.assertIn('id="homeGardenList"',learning)
+        self.assertNotIn('<h2',learning)
+        self.assertNotIn('/explore',home)
+        # The real calendar comes before the introduction and its trial offer, with no popup in between.
+        # They load later, so they stand below everything they could otherwise push down.
         self.assertLess(home.index('id="guestAccessCard"'),home.index('id="homeLearning"'))
-        self.assertLess(home.index('id="homeLearning"'),home.index('id="homeCalendarTitle"'))
+        self.assertLess(home.index('id="homeCalendarTitle"'),home.index('id="guestAccessCard"'))
+        self.assertNotIn('<dialog',home)
         self.assertIn('영등포구청역 · 방배동 · 온라인',home)
         self.assertIn('id="guestTrialOpen" type="button">체험 수업 예약하기',home)
         self.assertIn('class="link" id="heroRegister"',home)
@@ -1004,7 +1009,7 @@ class StudioStructure(unittest.TestCase):
         profile=(ROOT/'frontend/pages/student-profile.html').read_text(encoding='utf-8')
         settings=profile.split('data-profile-submenu="settings"',1)[1].split('</nav>',1)[0]
         self.assertEqual(re.findall(r'data-profile-pane="([^"]+)"',settings),
-                         ['voice','learning','notifications'])
+                         ['voice','learning','notifications','privacy'])
         self.assertIn('aria-controls="profileStudyNoticeSettings"',settings)
         self.assertIn('aria-controls="profileNotifications"',settings)
         notifications=profile.split('id="profileNotifications"',1)[1].split('id="withdrawDetails"',1)[0]
@@ -1369,7 +1374,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("void notifyMissingBookingPass(selected,'',duration)",page)
         self.assertIn('onMemberSlot:async(d,t)',page)
         self.assertIn('if(passOrdersOwner!==owner)',page)
-        self.assertIn("const missing=t&&d?!slotCredit(d,t,n):balance(n)<1",page)
+        self.assertIn("const missing=t&&d?!slotCredit(d,t,n):lessonCredits(n)<1",page)
         self.assertIn("if(missing)purchasePassNotice()",page)
         self.assertIn('즐거운 영어의 시작, 수강권을 준비해 주세요.',page)
         self.assertIn('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.',page)

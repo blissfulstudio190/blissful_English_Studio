@@ -67,15 +67,15 @@
   #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden.garden-decorating{margin-top:0}
   #studentProgress #learningGarden.garden-decorating .garden-heading>span:first-child{display:none}
  }
- #gardenSearchable{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;margin:0;padding:0;border:0;background:none;box-shadow:none;color:#253e35;font-size:16px;font-weight:400;line-height:1.3;text-align:left}
- #gardenSearchable>i{flex:none;position:relative;width:44px;height:26px;border-radius:13px;background:#8b958e;transition:background .15s}
- #gardenSearchable>i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
- #gardenSearchable[aria-checked=true]>i{background:#315f50}
- #gardenSearchable[aria-checked=true]>i::after{transform:translateX(18px)}
- #gardenSearchable:focus-visible{outline:3px solid #71559a;outline-offset:2px}
+ button.studio-switch.studio-switch{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;margin:0;padding:0;border:0;background:none;box-shadow:none;color:#253e35;font-size:16px;font-weight:400;line-height:1.3;text-align:left}
+ .studio-switch>i{flex:none;position:relative;width:44px;height:26px;border-radius:13px;background:#8b958e;transition:background .15s}
+ .studio-switch>i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+ .studio-switch[aria-checked=true]>i{background:#315f50}
+ .studio-switch[aria-checked=true]>i::after{transform:translateX(18px)}
+ .studio-switch:focus-visible{outline:3px solid #71559a;outline-offset:2px}
  #gardenSettingsStatus:empty{display:none}
  #gardenSettingsStatus .copy-field{box-sizing:border-box;width:100%;min-height:44px;margin-top:8px;font-size:16px}
- @media(prefers-reduced-motion:reduce){#gardenSearchable>i,#gardenSearchable>i::after{transition:none}}
+ @media(prefers-reduced-motion:reduce){.studio-switch>i,.studio-switch>i::after{transition:none}}
  /* One row at the lower left, like the row under a photo. Each control is a bare icon with 44px for a finger. */
  #learningGarden .friend-strip :is(button,summary):is(.garden-water-icon,.garden-received,.garden-post-comment,.garden-strip-send>summary){position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;width:auto;min-width:44px;min-height:44px;margin:0;padding:2px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--row-ink,#3b413c);font-size:16px;line-height:1}
  #learningGarden .friend-strip :is(button,summary):focus-visible{outline:3px solid #71559a;outline-offset:-2px}
@@ -182,6 +182,8 @@
  .friend-sheet [role=status]{color:#754328;margin-top:8px}
 
  .diary-feed-byline[role=button]{cursor:pointer}
+ .diary-feed-byline .feed-follow{flex:none;color:#665087;font-size:14px}
+ .diary-feed-byline .feed-follow[hidden]{display:none}
  .diary-feed-byline[role=button]:is(:hover,:focus-visible) strong{text-decoration:underline}
  @media(max-height:450px){dialog.friend-sheet{padding:10px}.friend-sheet .thread{max-height:35dvh}}
 
@@ -329,8 +331,9 @@
  #favbreadBoard .neighbor-blocked{border-top:1px solid #dae2d8}
  #favbreadBoard .neighbor-blocked>summary{min-height:var(--studio-ui-control);display:flex;align-items:center;cursor:pointer;color:#51655b;font-size:14px}
  .neighbor-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#a34a5f;color:#fff;font:600 12px/1 system-ui,sans-serif;flex:none}
- #favbreadNav:has(>.neighbor-count){position:relative}
- #favbreadNav>.neighbor-count{position:absolute;top:-6px;right:-6px}
+ :is(#favbreadNav,#headerCommunity>summary):has(>.neighbor-count){position:relative}
+ #headerCommunity>summary>.neighbor-count{position:absolute;top:-6px;right:-6px}
+ #favbreadNav>.neighbor-count{margin-inline-start:auto}
  .neighbor-surface .person button.person-name{display:block;min-width:0;min-height:44px;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#9db8a6;overflow-wrap:anywhere}
  /* A member with up to three buttons stays on one line on the narrowest phones; a long name wraps beside them. */
  @media(max-width:400px){.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4))){flex-wrap:nowrap;gap:4px}.neighbor-surface .friend-line.person:not(:has(>button:nth-of-type(4)))>strong{flex:1 1 0;min-width:0}.neighbor-surface .friend-line.person>button:not([data-studio-more]){flex:0 1 auto;min-width:0;padding-inline:5px!important;font-size:14px;white-space:nowrap}}

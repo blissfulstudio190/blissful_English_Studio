@@ -261,6 +261,8 @@ window.studioFriends=(()=>{
  }
  // Other members' gardens are visited in the app. Here a member opens only their own.
  const browsing=()=>!!config.gardenBrowsing||qaIdentity()==='teacher';
+ // A visitor's one entry stays the shared journals.
+ const visitor=()=>!student&&qaIdentity()!=='teacher';
  const visit=(key,back=null)=>load('Greenhouse','visit',{code:key},d=>{if(d.mine||browsing())garden(d,key,back);else body.replaceChildren(make('p','','다른 회원의 Greenhouse는 TREEDAYS 앱으로 옮기고 있어요.'))},back);
  // What a member shares, folded under their Greenhouse. Empty parts stay out.
  function shelf(d){
@@ -406,7 +408,7 @@ window.studioFriends=(()=>{
    };
    tabs[key]=tab;panels[key]=panel;lists[key]=make('div');list.append(tab)
   }
-  if(!browsing())paneHost.append(favbreadBar('messages'));
+  paneHost.append(favbreadBar('messages'));
   paneHost.append(list,...Object.values(panels),pane.status);buildSearch();for(const key of keys)panels[key].append(lists[key]);selectTab(keys[0])
  }
  function buildSearch(){
@@ -424,7 +426,7 @@ window.studioFriends=(()=>{
     const r=await rpc('search',{query});
     if(!pane.valid(id)||current!==request)return;
     setStudioNotice(pane.status);show(r.people);
-    results.replaceChildren(...(r.people.length?r.people.map(p=>person(p,pane)):[make('small','','검색 결과가 없어요. 이름을 확인해 주세요.')]))
+    results.replaceChildren(...(r.people.length?r.people.map(p=>person(p,pane)):[make('small','','검색 결과가 없어요. 닉네임을 정확히 입력해 주세요.')]))
    }catch(e){if(pane.valid(id)&&current===request)setStudioNotice(pane.status,e.message,'error')}
    finally{if(current===request){find.disabled=false;input.readOnly=false}}
   };
@@ -450,7 +452,7 @@ window.studioFriends=(()=>{
   if(blocked.length){const box=make('details','neighbor-blocked');box.append(make('summary','','차단 목록 '+blocked.length),...rows(blocked));lists.followers.append(box)}
   const waiting=sent.filter(p=>!found.has(p.code)),listed=following.filter(p=>!found.has(p.code));
   lists.following.replaceChildren(...named('보낸 요청',waiting),...(waiting.length&&listed.length?named('Following',listed):rows(listed)));
-  if(!sent.length&&!following.length)lists.following.append(empty('아직 팔로우하는 회원이 없어요. 이름으로 찾거나 공유 일기에서 이름을 눌러 보세요.'));
+  if(!sent.length&&!following.length)lists.following.append(empty('아직 팔로우하는 회원이 없어요. 닉네임으로 찾거나 공유 일기에서 이름을 눌러 보세요.'));
   const talks=people.filter(p=>p.last).sort((a,b)=>b.last.created-a.last.created);
   lists.messages.replaceChildren(...(talks.length?talks.map(talkRow):[empty('아직 메시지가 없어요. Following에서 말을 걸어 보세요.')]));
   tabNews('messages',unread);tabNews('followers',asked.length);
@@ -532,25 +534,7 @@ window.studioFriends=(()=>{
     }
    }
   }
-  // One greenhouse per card, under the background its owner chose.
-  function scene(item){
-   const box=make('div','garden-scene greenhouse-loading'),view=greenhouseBackground(item.look?.sky);
-   box.dataset.room=greenhouseRoom(item.look);box.dataset.sky=view.sky;box.style.setProperty('--sky',greenhouseSkyArt(view));
-   if(view.sky==='night'){
-    box.append(make('div','garden-scene-lamp'))
-   }
-   const pot=(place,svg,growing)=>{
-    const plant=make('div','garden-scene-pot'+(growing?' growing':''));plant.dataset.place=place;plant.innerHTML=svg;box.append(plant)
-   };
-   for(const p of item.pots)pot(p.place,glazedPlant(StudioGardenArt.plant(3,57,p.slot,item.seed,'feed'+p.place),p.glaze));
-   const g=StudioGardenArt.growth('',item.phase,item.variety_offset||(item.new_seed?30:0),null,item.seed);
-   pot(item.growing_place,StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true,item.look?.pot||greenhousePot),true);
-   box.setAttribute('role','img');
-   box.setAttribute('aria-label',g.phase+(item.wilt?', 시들었어요':'')+(item.pots.length?', 다 키운 화분 '+item.pots.length+'개':''));
-   // The styles are known once the card is on the page.
-   queueMicrotask(()=>revealGreenhouse(box));
-   return box
-  }
+  const scene=item=>greenhouseScene(item,revealGreenhouse);
   function card(item,shownHere=onPage,changed=()=>{}){
    const box=make('article','garden-post'),head=make('div','garden-post-head'),name=item.name?button(item.name,'garden-post-name',()=>void visit(item.code)):'',
     actions=make('div','garden-post-actions'),said=make('p','tiny');
@@ -606,10 +590,15 @@ window.studioFriends=(()=>{
  async function loadPage(){
   if(!onPage())return;
   if(feedOwner===null)feed.build(pageHost.querySelector('#neighborsBoard'));
+  // On a phone the gardens and the journals are one place, with one menu.
+  // The menu lives in a script that members load after the page.
+  void (typeof favbreadBar==='function'?Promise.resolve():ensureStudioScripts({student,teacher:admin},true)).then(()=>{
+   if(member()&&!pageHost.querySelector('.journal-feed-rail'))pageHost.querySelector('.hero').after(favbreadBar('gardens'))
+  }).catch(()=>{});
   if(feedOwner!==qaIdentity()){feedOwner=qaIdentity();feed.clear()}
   void feed.fill();
   void window.studioStories?.mount(pageHost.querySelector('#neighborsBoard'));
-  if(!member()){void loadReports();return}
+  if(!member()){pageHost.querySelector('.journal-feed-rail')?.remove();void loadReports();return}
   reportBox?.remove();
   const identity=qaIdentity();
   // Only for my own audience at the top of the feed.
@@ -618,7 +607,7 @@ window.studioFriends=(()=>{
  async function loadPane(){
   if(!onPane())return;
   buildPane();
-  document.querySelector('#favbreadPage h1>span').textContent=browsing()?'Favbread':'팔로우 · 메시지';
+  document.querySelector('#favbreadPage h1>span').textContent='팔로우 · 메시지';
   if(paneOwner!==qaIdentity()){paneOwner=qaIdentity();clearPane();selectTab(Object.keys(tabs)[0])}
   paintMe();
   const id=++paneEpoch;if(!paneReady)setStudioNotice(pane.status,'불러오는 중…');
@@ -638,7 +627,7 @@ window.studioFriends=(()=>{
   if(!navButton)return;
   const identity=member()?qaIdentity():'',visible=browsable();
   const listed=visible&&(browsing()||!identity&&!student);navButton.hidden=!listed;navButton.classList.toggle('hidden',!listed);
-  const label=navButton.querySelector('.header-menu-label')||navButton;label.textContent=browsing()?'Greenhouses':'Favbread';if(paneNav){paneNav.hidden=!identity;paneNav.classList.toggle('hidden',!identity)}
+  const label=navButton.querySelector('.header-menu-label')||navButton;label.textContent=browsing()&&!visitor()?'Treedays':'Favbread';if(paneNav){paneNav.hidden=!identity;paneNav.classList.toggle('hidden',!identity)}
   if(identity===navOwner)return;
   navOwner=identity;setCount(0);
   // Another member must never see the previous lists.
@@ -646,11 +635,11 @@ window.studioFriends=(()=>{
   if(feedOwner!==null&&feedOwner!==qaIdentity()&&onPage())void loadPage();
   if(identity)void refreshCount()
  }
- const explore=()=>{if(feedOwner!==null)feed.clear();if(browsing())view('neighborsPage');else allJournals()};
+ const explore=()=>{if(feedOwner!==null)feed.clear();if(browsing()&&!visitor())view('neighborsPage');else allJournals()};
  // The menu always opens the whole list, also after one entry or one day was open.
  const allJournals=()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes');
  if(navButton)navButton.onclick=explore;
- if(paneNav)paneNav.onclick=()=>browsing()?view('favbreadPage'):allJournals();
+ if(paneNav)paneNav.onclick=allJournals;
  // Where a notification leads.
  function openTab(key){if(dialog.open)dialog.close();view('favbreadPage');if(tabs)selectTab(key)}
  async function openChat(code,name=''){
@@ -670,9 +659,12 @@ window.studioFriends=(()=>{
   }).catch(()=>{});
   return line
  }
- function author(row,post,name){
+ // The name opens the member. A small Follow says so until this reader follows them.
+ function author(row,post,name,follow=''){
+  const hint=make('span','feed-follow'),mark=state=>{hint.hidden=!['none','requested'].includes(state);hint.textContent=state==='requested'?'Requested':'Follow'};
+  hint.lang='en';hint.setAttribute('aria-hidden','true');mark(follow);row.append(hint);
   row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',name+' 팔로우'+(browsing()?' 및 Greenhouse':''));
-  const show=()=>load(name,'author',{post},p=>body.append(person(p,{...sheet,back:show,done:show})));
+  const show=()=>load(name,'author',{post},p=>{mark(p.state);body.append(person(p,{...sheet,back:show,done:show}))});
   row.onclick=show;
   row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();row.click()}}
  }
@@ -790,6 +782,25 @@ window.studioFriends=(()=>{
    finally{searchable.disabled=false}
   };
  }
+ // 내 정보 → 설정: a private account answers each follow itself. The server narrows what was wider, so the open controls follow.
+ const accountPrivate=document.getElementById('accountPrivate'),accountStatus=document.getElementById('accountPrivateStatus');
+ async function openAccount(){
+  const who=qaIdentity();accountPrivate.disabled=true;setStudioNotice(accountStatus);
+  try{const d=await rpc('list');if(who!==qaIdentity())return;accountPrivate.setAttribute('aria-checked',String(!!d.private));accountPrivate.disabled=false}
+  catch(e){if(who===qaIdentity())setStudioNotice(accountStatus,e.message,'error')}
+ }
+ if(accountPrivate)accountPrivate.onclick=async()=>{
+  const who=qaIdentity(),next=accountPrivate.getAttribute('aria-checked')!=='true';
+  accountPrivate.setAttribute('aria-checked',String(next));accountPrivate.disabled=true;setStudioNotice(accountStatus);
+  try{
+   const r=await rpc('account',{private:next});if(who!==qaIdentity())return;
+   accountPrivate.setAttribute('aria-checked',String(!!r.private));
+   if(mounted&&strip?.dataset.owner===who)mounted.audience=r.audience;
+   for(const other of document.querySelectorAll('select[data-garden-audience]'))other.value=r.audience;
+   window.studioNoteBoards?.reload();studioToast(r.private?'비공개 계정으로 바꿨어요.':'공개 계정으로 바꿨어요.')
+  }catch(e){if(who===qaIdentity()){accountPrivate.setAttribute('aria-checked',String(!next));setStudioNotice(accountStatus,e.message,'error')}}
+  finally{accountPrivate.disabled=false}
+ };
  // The week's shared goal is met: three butterflies visit everyone who took part.
  function butterflies(on){
   const host=document.getElementById('learningGarden'),shown=host.querySelector('.garden-butterflies');
@@ -881,5 +892,5 @@ window.studioFriends=(()=>{
   if(dialog.open&&owner!==qaIdentity())dialog.close();
   if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();stripSaid.remove();butterflies(false);strip=mounted=stripTalk=stripSend=stripSaid=null;gardenMenu.parentElement?.querySelector('span:first-child')?.replaceChildren();gardenMenu.remove();gardenMenu=null}
  }
- return {open,openPage:loadPage,openPane:loadPane,openTab,openChat,suggest,likers,visit,waterers,author,reportForm,scene:item=>feed.scene(item),followLine,showNews:()=>queueMicrotask(()=>setCount(news)),mount,link,sync,presentWaterMessage}
+ return {open,openPage:loadPage,openPane:loadPane,openTab,openChat,openAccount,suggest,likers,visit,waterers,author,reportForm,scene:item=>feed.scene(item),followLine,showNews:()=>queueMicrotask(()=>setCount(news)),mount,link,sync,presentWaterMessage}
 })();

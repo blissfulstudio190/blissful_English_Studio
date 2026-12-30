@@ -323,11 +323,17 @@ const appleSongs=new Map(journalPicks.map(([id,title,artist])=>{
 function studioOriginal(song){
  return 'https://incompetech.com/music/royalty-free/mp3-royaltyfree/'+encodeURIComponent(song.source);
 }
+// Songs that need a credit: source streams from Incompetech; credit names the site of a locally hosted artist.
+const creditedSong=id=>!!(journalTracks[id]?.source||journalTracks[id]?.credit);
 function musicCredit(id){
  const local=journalTracks[id];
  const credit=make('span','music-credit tiny');
- credit.append(newTabLink(studioOriginal(local),local.artist,''),
-  ' · ',newTabLink('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0',''),' · 구간 편집');
+ // This artist asks for one exact line. Slide posts keep it in ⋯ with the other credits.
+ if(local.credit){
+  credit.append('Music: '+local.title+' by '+local.artist+' - ',newTabLink(local.credit,local.credit,''));
+ }else credit.append(newTabLink(studioOriginal(local),local.artist,''));
+ credit.append(
+  ' · ',newTabLink('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0',''),' · 일부만 사용');
  return credit;
 }
 function journalSong(id){
@@ -426,7 +432,7 @@ function mountJournalMusic(controls,credits,id,b,onPlay,onChoose,onAppleToggle){
  }else button.append(title,action);
  player.classList.add('journal-music-player');
  controls.prepend(player);
- if(journalTracks[id].source)credits.append(musicCredit(id));
+ if(creditedSong(id))credits.append(musicCredit(id));
  return {player,button,action,title};
 }
 
@@ -639,7 +645,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   for(const row of rows){
    if(isAppleSong(row.id))continue;
    setPlay(row.listen,row.id);
-   if(!editing&&row.id===playing?.track&&tracks[row.id]?.source){
+   if(!editing&&row.id===playing?.track&&creditedSong(row.id)){
     if(!row.credit){row.credit=musicCredit(row.id);row.row.append(row.credit)}
    }else if(row.credit){row.credit.remove();row.credit=null}
   }
@@ -718,7 +724,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
    sheet.scrollTop=0;done.focus({preventScroll:true});return;
   }
   current.replaceChildren(artwork(draft.track),description(draft.track,journalSong(draft.track).artist||'Blissful Studio'),clipPlay);
-  if(tracks[draft.track]?.source)external.replaceChildren(musicCredit(draft.track));else external.replaceChildren();
+  if(creditedSong(draft.track))external.replaceChildren(musicCredit(draft.track));else external.replaceChildren();
   paint();updatePlay();sheet.scrollTop=0;clipPlay.focus({preventScroll:true});
  }
  function choose(id){
@@ -1220,7 +1226,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   add(card,clip,controls=card){
    let post=null;
    if(clip&&journalSong(clip.track)){
-    const credits=controls.closest('.diary-feed-body')||card;
+    const credits=controls.closest('.diary-feed-body,.post-music')||card;
     post={card,clip,...mountJournalMusic(controls,credits,clip.track,b,()=>listen(post),null,expanded=>toggleApple(post,expanded))};
     if(post.slot)applePosts.set(post.slot,post);
     else{

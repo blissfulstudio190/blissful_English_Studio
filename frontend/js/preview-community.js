@@ -165,7 +165,7 @@ function studioSampleCommunity(state){
  }
  const mine=state.gardenPreferences={watered:false,drops:0,wilt:0,audience:'public'};
  const own='0101010101010101';
- let discoverable=false;
+ let discoverable=false,closed=false;
  const people=[
   {name:'Mina',code:'0202020202020202',state:'following',follower:'following',unread:1},
   {name:'June',code:'0303030303030303',state:'none',follower:'requested'},
@@ -183,7 +183,7 @@ function studioSampleCommunity(state){
  function friends(d){
   const {code,action}=d;
   switch(action){
-   case 'list':return {...mine,code:own,discoverable,people:people.filter(p=>p.state!=='none'||p.follower!=='none'||threads.get(p.code)?.length).map(person)};
+   case 'list':return {...mine,code:own,discoverable,private:closed,people:people.filter(p=>p.state!=='none'||p.follower!=='none'||threads.get(p.code)?.length).map(person)};
    case 'count':return {count:people.reduce((n,p)=>n+(p.follower==='requested')+(p.unread||0),0)};
    case 'feed':return {more:false,after:'',items:people.filter(p=>p.state!=='blocked').map(p=>({code:p.code,state:p.state,...garden(p,p.code)}))};
    case 'search':{
@@ -192,8 +192,12 @@ function studioSampleCommunity(state){
    }
    case 'author':return d.post===favbread.find(item=>!item.can_delete)?.post_key?person(people[0]):unavailable();
    case 'scope':
-    if(!['private','members','public','friends'].includes(d.audience))return unavailable();
+    if(!['private','members','public','friends'].includes(d.audience)||closed&&['members','public'].includes(d.audience))return unavailable();
     mine.audience=d.audience;return {audience:mine.audience};
+   case 'account':
+    closed=!!d.private;
+    if(closed){if(mine.audience!=='private')mine.audience='friends'}else for(const p of people)if(p.follower==='requested')p.follower='following';
+    return {private:closed,audience:mine.audience};
    case 'discoverability':discoverable=!!d.enabled;return {discoverable};
   }
   const p=people.find(item=>item.code===code);

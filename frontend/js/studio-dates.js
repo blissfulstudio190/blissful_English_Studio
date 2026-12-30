@@ -51,6 +51,14 @@ function seoulDateTimeLabel(millis,{padded=false}={}){
 // Conversations retain their own display conventions (grouped date/time in
 // lesson messages; compact date and time for friend chat). Both use Seoul time.
 let conversationDayFormatter, conversationTimeFormatter, conversationShortFormatter;
+function lessonReferenceText({date,start,end,moved_from:from,cancelled,requested}){
+ if(from)return weekLabel(from.date)+' '+from.start+' → '+(from.date===date?'':weekLabel(date)+' ')+start+' 변경';
+ return weekLabel(date)+' '+start+(cancelled?' 수업 취소':requested?' 수업 변경 요청':'–'+end+' 수업');
+}
+// What a teacher's message is about: a lesson, or a change to the student's passes.
+function messageReferenceText({lesson,passes}){
+ return lesson?lessonReferenceText(lesson):passes?passes.duration+'분권 '+Math.abs(passes.delta)+'회 '+(passes.delta>0?'추가':'차감')+' · '+passes.before+'회 → '+passes.after+'회':'';
+}
 function seoulConversationDay(created){
  const millis=studioTimestampMillis(created);
  if(!Number.isFinite(millis)||millis<=0)return '';
@@ -84,6 +92,10 @@ function isScheduledLesson(row){
 }
 function occupiesCalendarSlot(row){
  return row.status==='blocked'||isScheduledLesson(row);
+}
+// An absence keeps its place on the teacher calendar but never blocks a time.
+function showsOnTeacherCalendar(row){
+ return occupiesCalendarSlot(row)||row.status==='no_show';
 }
 function isUpcomingLesson(row){
  return isScheduledLesson(row)&&!lessonHasEnded(row);

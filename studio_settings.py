@@ -126,7 +126,7 @@ GUEST_TRIAL_NO_SMS_ENABLED=os.environ.get('GUEST_TRIAL_NO_SMS_ENABLED','0' if PU
 
 # Signup needs only a verified email. The phone is verified only for a trial pass.
 # Never treat an unverified phone as verified or claim a guest's records.
-# Members look around one another's gardens in the TREEDAYS app. 1 brings that page back to the website.
-GARDEN_BROWSING=os.environ.get('GARDEN_BROWSING','0')=='1'
+# Members look around one another's gardens on the website too, within each owner's audience. 0 closes that page.
+GARDEN_BROWSING=os.environ.get('GARDEN_BROWSING','1')=='1'
 SIGNUP_PHONE_VERIFICATION_REQUIRED=os.environ.get('SIGNUP_PHONE_VERIFICATION_REQUIRED','0')=='1'
 ATTEMPTS=defaultdict(deque)

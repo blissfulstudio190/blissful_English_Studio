@@ -242,6 +242,10 @@ import studio_attachment_sources
 studio_attachment_sources.register_routes(app)
 import studio_attachment_files
 studio_attachment_files.register_routes(app)
+import studio_post_slides
+studio_post_slides.register_routes(app)
+import studio_home_feed
+studio_home_feed.register_routes(app)
 import studio_teacher_material_library
 studio_teacher_material_library.register_routes(app)
 shared_recordings.register_routes(app)

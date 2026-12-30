@@ -59,7 +59,7 @@ def home_reviews():
     if not rows: return ''
     cards=''.join('<li><p class="home-review-stars" role="img" aria-label="별점 5점 만점에 {0}점">{1}</p><p class="home-review-text">{2}</p><p class="tiny">수강 인증 회원{3}</p></li>'.format(
         int(r['rating']),'★'*int(r['rating']),escape(r['text'].strip()),' · '+escape(r['gift_notice']) if r['gift_notice'] else '') for r in rows)
-    return '<section class="card" id="homeReviews" aria-labelledby="homeReviewsTitle"><div class="home-reviews-heading"><h2 id="homeReviewsTitle">수강 후기</h2><a class="link" href="/?page=reviews">전체 보기</a></div><ul>'+cards+'</ul></section>'
+    return '<section class="card" id="homeReviews" data-home-panel="booking" aria-labelledby="homeReviewsTitle"><div class="home-reviews-heading"><h2 id="homeReviewsTitle">수강 후기</h2><a class="link" href="/?page=reviews">전체 보기</a></div><ul>'+cards+'</ul></section>'
 
 
 def moderate_review(c, owner, data):

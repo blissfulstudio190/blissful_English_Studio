@@ -502,6 +502,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         pages = ''.join((ROOT / 'frontend/pages' / (name + '.html')).read_text() for name in (
             'home', 'trial', 'pass-purchase', 'community-board', 'teacher-accounting', 'teacher-profile'))
+        pages = pages.replace('{{pass:price:50:1}}', '24,000').replace('{{pass:weeks:1}}', '3')
         selectors = ('#guestIntro h2', '#guestTrialTitle', '.guest-trial-offer-summary h2',
                      '.pass-page-title', '#board .community-page-heading h1', '.acct-ledger-section h3')
         with sync_playwright() as p:
@@ -527,7 +528,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for width, height in ((320, 740), (390, 844), (844, 390), (1280, 900)):
                     page.set_viewport_size({'width': width, 'height': height})
                     for selector in selectors:
-                        if selector in ('#guestIntro h2', '.acct-ledger-section h3') and width <= 480:
+                        if selector in ('#guestIntro h2', '#guestTrialTitle', '.guest-trial-offer-summary h2', '.acct-ledger-section h3') and width <= 480:
                             # On a phone these captions would be a thin column beside the title, so they go below it.
                             self.assertTrue(page.locator(selector).evaluate("""heading=>{
                                 const caption=heading.nextElementSibling, text=document.createRange();text.selectNodeContents(heading);
@@ -1142,7 +1143,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                 page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                 expect(page.locator('.journal-apple-toggle')).to_have_text('Love Options')
-                self.assertFalse(page.get_by_label('Title (Topic)').get_attribute('placeholder'))
+                expect(page.get_by_label('Title (Topic)')).to_have_attribute('placeholder','Title')
                 for width in (320, 430, 667):
                     page.set_viewport_size(dict(width=width, height=800))
                     for expanded in (False, True):
@@ -3630,7 +3631,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         dialog = re.search(r'<dialog id="directDialog".*?</dialog>', shell, re.S).group()
-        controller = STUDIO_DATES + (ROOT / 'frontend/js/supplementary-03.js').read_text()
+        names = re.search(r'^const studentNameCollator=.*?^function compareStudentNames.*?$',
+                          (ROOT / 'frontend/js/workspace-and-students.js').read_text(), re.M | re.S).group()
+        controller = STUDIO_DATES + names + '\n' + (ROOT / 'frontend/js/supplementary-03.js').read_text()
         fixtures = """
         <button id="directTeacherOpen">Open messages</button>
         <button id="studentLogout"></button><button id="teacherLogout"></button>
@@ -3643,7 +3646,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         """ + UI_CONTROLS + """
         const qaIdentity=()=>window.testRole||'teacher',local=false,orderDate=()=>'',syncSiteNotices=()=>{};
         const currentStudioView='teacherMessagesPage',openProfile=()=>{},selectProfilePane=()=>{};
-        const people=[{id:'a',name:'Sample A',username:'sample-a',unread:2},{id:'b',name:'Sample B',username:'sample-b',unread:0}];
+        // The server order is deliberately not alphabetical.
+        const people=[{id:'b',name:'Sample B',username:'sample-b',unread:0},{id:'a',name:'Sample A',username:'sample-a',unread:2}];
         const rows={a:[{id:'incoming',sender:'student',text:'Hello teacher',created:1766100000,teacher_read:false},
                        {id:'outgoing',sender:'teacher',text:'Hello student',created:1766100010,student_read:false}],b:[]};
         window.requests=[];
@@ -3665,6 +3669,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content=stub + '\n' + controller)
                 page.locator('#directTeacherOpen').click()
                 expect(page.locator('#directStudents .direct-student-row')).to_have_count(2)
+                expect(page.locator('#directStudents .direct-student-name')).to_have_text(['Sample A', re.compile('^Sample B')])
                 expect(page.locator('#directDirectory')).to_be_visible()
                 expect(page.locator('#directDialog .direct-main')).not_to_be_visible()
                 expect(page.locator('#directStudents .direct-unread')).to_have_text('2')
@@ -4417,13 +4422,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         for name in ('새 자료 올리기', '자료실에서 선택'):
                             expect(materials.get_by_role('button', name=name)).to_be_visible()
                         expect(materials.locator('[name=attachment]')).to_be_visible()
-                        # Writing grows the editor, and the draft says who can see it.
+                        # Writing grows the editor, and the draft saves by itself.
                         editor = form.locator('.rich-editor')
                         before = editor.bounding_box()['height']
                         editor.fill('\n'.join('Line %s' % n for n in range(20)))
                         self.assertGreater(editor.bounding_box()['height'], before + 100)
                         page.clock.run_for(2500)
                         expect(panel).to_contain_text('초안 저장됨 · 학생에게는 아직 안 보임')
+                        # Automatic saving stays out of sight; a failure and its retry still show.
+                        status = panel.locator(':scope > span')
+                        expect(status).to_be_hidden()
+                        if os.environ.get('NOTES_SHOTS'):
+                            page.screenshot(path=os.environ['NOTES_SHOTS'] + '/lesson-%s.png' % width)
+                        page.route('**/api/admin/lesson-note-draft', lambda r: r.fulfill(status=500, json=dict(error='test')))
+                        editor.press_sequentially(' More')
+                        expect(status).to_have_text('저장 중…')
+                        expect(status).to_be_hidden()
+                        page.clock.run_for(2500)
+                        expect(status).to_contain_text('저장 실패')
+                        expect(status).to_be_visible()
+                        expect(panel.get_by_role('button', name='다시 저장')).to_be_visible()
                         page.close()
             finally:
                 browser.close()
@@ -5073,8 +5091,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertLessEqual(toggle['x'] + toggle['width'], bell['x'])
                         panels = [('#siteNoticeBell', '#siteNoticeDialog')]
                         if not teacher and width in (320, 1440):
-                            panels.extend([('#studioHeaderMenuToggle', '#studioHeaderNav .studio-adaptive-menu'),
-                                           ('#headerCommunity>summary', '#headerCommunity .header-community-menu')])
+                            panels.append(('#studioHeaderMenuToggle', '#studioHeaderNav .studio-adaptive-menu'))
+                        if not teacher and width == 1440:
+                            # On a phone the community pages are inside ☰, under the bottom menu's rules.
+                            panels.append(('#headerCommunity>summary', '#headerCommunity .header-community-menu'))
                         for trigger, panel in panels:
                             with self.subTest(role=role, width=width, panel=panel):
                                 page.locator(trigger).click()
@@ -5094,7 +5114,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     expect(menu.locator('#siteNoticeList')).to_have_css('gap', '6px')
                                     self.assertEqual(menu.locator('#siteNoticeFilter').is_visible(), teacher)
                                     self.assertTrue(menu.evaluate("""panel => {
+                                        // Rows scrolled out of the list are not on screen.
+                                        const list = panel.querySelector('#siteNoticeList'), seen = list.getBoundingClientRect();
                                         const buttons = [...panel.querySelectorAll('button,select')]
+                                            .filter(b => { const r = b.getBoundingClientRect();
+                                                return !list.contains(b) || (r.top >= seen.top && r.bottom <= seen.bottom); })
                                             .map(b => b.getBoundingClientRect()).filter(b => b.width);
                                         return panel.getBoundingClientRect().bottom <= innerHeight &&
                                             buttons.every((a, i) => buttons.slice(i + 1).every(b =>
@@ -6632,7 +6656,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     def check_colors(current):
                         # Every tab has its own readable icon tint. Only the current page is lavender.
                         page.mouse.move(2, page.viewport_size['height']-2)
-                        selectors = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav','#passNav','#profileNav']
+                        selectors = ['#studentNav','#headerCommunity > summary','#bookNav','#passNav','#profileNav']
                         fills = {}
                         for selector in selectors:
                             control = nav.locator(selector)
@@ -6646,7 +6670,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 return .2126*v[0]+.7152*v[1]+.0722*v[2]};
                             return selectors.map(s=>{const c=getComputedStyle(nav.querySelector(s+'>svg'));
                                 return [c.backgroundColor,(light(c.backgroundColor)+.05)/(light(c.color)+.05)]})}''', selectors)
-                        self.assertEqual(len({tint for tint,_ in icons}), 6, icons)
+                        self.assertEqual(len({tint for tint,_ in icons}), 5, icons)
                         self.assertTrue(all(contrast>=4.5 for _,contrast in icons), icons)
 
                     def check_display_labels(container):
@@ -6668,7 +6692,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         metrics = page.locator('body > header').evaluate("""header => {
                             const box = el => el.getBoundingClientRect();
                             const logo = header.querySelector('#homeNav');
-                            const controls = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav',
+                            const controls = ['#studentNav','#headerCommunity > summary','#bookNav',
                                 '#passNav','#profileNav','#siteNoticeBell','#studioHeaderMenuToggle'];
                             return {
                                 bottom:box(header).bottom, width:box(header).width, logo:box(logo).toJSON(),
@@ -6697,32 +6721,25 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             };
                         }""")
                         row, logo = metrics['row'], metrics['logo']
-                        labels = row[:6]
+                        labels = row[:5]  # Favbread is inside 커뮤니티.
                         if width <= 600:
-                            # Phones: logo, bell and more first, then six equal labelled tabs.
-                            words = nav.locator('.header-menu-label[data-short]').evaluate_all("""els => els
-                                .filter(e => e.getClientRects().length && !e.closest('.studio-adaptive-menu'))
-                                .map(e => { const b = e.closest('button,summary').getBoundingClientRect(), r = e.getBoundingClientRect();
-                                    return r.width > 10 && r.left >= b.left-1 && r.right <= b.right+1 && r.bottom <= b.bottom+1 })""")
-                            self.assertEqual(words, [True]*6)
-                            self.assertEqual({round(b['h']) for b in labels}, {48}, row)
-                            # The narrowest phones give the two longer words more room.
-                            narrow = width < 370
-                            self.assertTrue(all(b['w'] >= 44 for b in labels), row)
-                            if not narrow:
-                                self.assertLessEqual(max(b['w'] for b in labels)-min(b['w'] for b in labels), 1, row)
-                            self.assertLessEqual(max(b['y'] for b in labels)-min(b['y'] for b in labels), 1, row)
-                            for left, right in zip(labels, labels[1:]):
-                                self.assertAlmostEqual(right['x']-left['right'], 0 if narrow else 2, delta=1, msg=str(row))
-                            self.assertAlmostEqual(labels[0]['x'], 12, delta=1)
-                            self.assertAlmostEqual(labels[-1]['right'], metrics['width']-12, delta=1)
-                            self.assertTrue(all(b['w'] == b['h'] == 44 and b['right'] <= metrics['width']-11 for b in row[6:]), row)
-                            self.assertGreater(labels[0]['y'], logo['bottom']-7)
-                            self.assertGreater(row[6]['x'], logo['right'])
-                            self.assertTrue(all(b['hit'] for b in row), row)
-                            self.assertLessEqual(metrics['bottom'], 110)
+                            # Phones: logo, bell and ☰ above. Five equal places, each in English and Korean, at the foot.
+                            bar = page.locator('#studioBottomMenu')
+                            expect(bar).to_be_visible()
+                            self.assertEqual([b['w'] for b in labels], [0]*5, row)
+                            places = bar.locator('button').evaluate_all('''els=>els.map(e=>{const b=e.getBoundingClientRect();
+                                return [e.innerText,b.width,b.height,b.bottom,[...e.children].every(c=>{const r=c.getBoundingClientRect();
+                                    return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top&&r.bottom<=b.bottom})]})''')
+                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['Toofish 컨텐츠', 'Treedays 나의 학습', 'Favbread 일기·소셜',
+                                                                          'Booking 수업 예약', 'Profile 내 정보'])
+                            self.assertTrue(all(w >= 44 and h >= 54 and bottom <= height and fits for _, w, h, bottom, fits in places), places)
+                            self.assertLessEqual(max(p[1] for p in places)-min(p[1] for p in places), 1 if width >= 350 else 16)
+                            self.assertTrue(all(b['w'] == b['h'] == 44 and b['hit'] and b['right'] <= metrics['width']-11 for b in row[5:]), row)
+                            self.assertGreater(row[5]['x'], logo['right'])
+                            self.assertLessEqual(metrics['bottom'], 64)
                             self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                             return
+                        expect(page.locator('#studioBottomMenu')).to_be_hidden()
                         self.assertEqual(len({b['clipped'] for b in labels}), 1, row)
                         icons_only = labels[0]['clipped']
                         mobile = width <= 760 or (width <= 960 and height <= 500)
@@ -6761,7 +6778,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertAlmostEqual(button['faceW'],button['w'],delta=1,msg=str(button))
                         if icons_only:
                             available = metrics['width']-24-(logo['width']+12 if metrics['wordmark'] else 0)
-                            target = min(44, (available - 6*action_gap - 6)/8)
+                            target = min(44, (available - 5*action_gap - 6)/7)
                             for button in row:
                                 self.assertAlmostEqual(button['w'],target,delta=.2,msg=str(button))
                             self.assertEqual({b['icon'] for b in labels},{26},row)
@@ -6790,10 +6807,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 path = Path(os.environ['STUDY_SCREENSHOTS']) / f'header-{engine}-{width}-{scale}.png'
                                 nav.screenshot(path=str(path), animations='disabled')
                             check_student_row(width, height, home=True, scale=scale)
-                            for key, name in [('studentNav','나의 학습'),('bookNav','수업 예약'),
-                                              ('passNav','수강권 충전'), ('profileNav','내 정보')]:
-                                expect(nav.locator('#'+key)).to_have_accessible_name(name)
-                            expect(nav.locator('#headerCommunity > summary')).to_have_accessible_name('커뮤니티')
+                            if width > 600:
+                                for key, name in [('studentNav','나의 학습'),('bookNav','수업 예약'),
+                                                  ('passNav','수강권 충전'), ('profileNav','내 정보')]:
+                                    expect(nav.locator('#'+key)).to_have_accessible_name(name)
+                                expect(nav.locator('#headerCommunity > summary')).to_have_accessible_name('커뮤니티')
                         if width in (390,987):
                             toggle = page.locator('#studioHeaderMenuToggle')
                             toggle.click()
@@ -6802,10 +6820,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgb(255, 255, 255)')
                             self.assertEqual(surface(toggle)['fill'], 'rgba(238, 232, 245, 0.92)')
-                            expect(menu.locator('[data-shortcut]')).to_have_count(4)
+                            expect(menu.locator('[data-shortcut]')).to_have_count(3 if width <= 600 else 4)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
-                            expect(menu.locator('summary')).to_have_count(0)
+                            expect(menu.locator('summary')).to_have_count(1 if width <= 600 else 0)
+                            for moved in ('studentNav', 'profileNav'):
+                                expect(menu.locator(f'[data-overflow-source={moved}]')).to_have_count(0)
+                            if scale == 1:
+                                self.assertLess(menu.bounding_box()['height'], height / 2)
                             anchor = toggle.bounding_box()
                             panel = menu.bounding_box()
                             self.assertAlmostEqual(panel['x']+panel['width'],anchor['x']+anchor['width'],delta=2)
@@ -6815,6 +6837,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             page.keyboard.press('Escape')
                             expect(toggle).to_be_focused()
                             expect(toggle.locator('svg')).to_have_css('color', 'rgb(89, 69, 120)')
+                            if width <= 600:
+                                continue
                             community = nav.locator('#headerCommunity > summary')
                             community.click()
                             expect(nav.locator('#headerCommunity .header-community-menu')).to_be_visible()
@@ -6831,11 +6855,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         with self.subTest(engine=engine, width=width, height=height, page='passes'):
                             check_student_row(width, height, home=False)
-                        if width in (390,844):
+                        if width == 844:
                             profile = nav.locator('#profileNav')
                             profile.hover()
                             expect(profile.locator('.header-menu-label')).to_have_css('color', 'rgb(89, 69, 120)')
-                        if width in (320,1280):
+                        if width == 1280:
                             profile = nav.locator('#profileNav')
                             page.evaluate("""() => {
                                 const canvas = document.createElement('canvas');
@@ -6895,7 +6919,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
             ('student', 'studio-member-nav',
-             ('studentNav','favbreadNav','bookNav','passNav'),
+             ('studentNav','bookNav','passNav'),
              ('aboutNav','profileNav','studentLogout')),
             ('teacher', 'teacher-workspace',
              ('adminCalendarNav','extraNav','teacherReaderNav'),
@@ -6964,14 +6988,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             if role=='student':
                                 logo=page.locator('.global-banner').bounding_box()
                                 menu=page.locator('#studioHeaderNav').bounding_box()
-                                self.assertEqual(result['shown'],6)
+                                self.assertEqual(result['shown'],5)
                                 community_button=page.locator('#headerCommunity > summary')
                                 expect(community_button).to_be_visible()
                                 expect(toggle).to_have_attribute('aria-label','더보기')
                                 community_box=community_button.bounding_box()
-                                first,own=(page.locator(s).bounding_box()['x'] for s in ('#studentNav','#favbreadNav'))
-                                self.assertLess(first,own)
-                                self.assertGreater(community_box['x'],own)
+                                # Favbread is inside 커뮤니티, first in its list.
+                                self.assertGreater(community_box['x'],page.locator('#studentNav').bounding_box()['x'])
+                                self.assertEqual(page.locator('.header-community-menu>button').first.get_attribute('id'),'favbreadNav')
                                 self.assertLess(community_box['x'],page.locator('#bookNav').bounding_box()['x'])
                                 for dest in primary:
                                     expect(page.locator('#'+dest)).to_be_visible()

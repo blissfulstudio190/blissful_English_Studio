@@ -35,7 +35,7 @@ function studioSampleBooking(state){
   const balances=orders.map(r=>({...r})),pending=[];
   for(let i=0;i<count;i++){
    const date=weeklyDate(data.date,i),row=lesson(data,date,duration);
-   const alloc=localDebit(balances,owner,duration,seoulLessonMillis(date,row.end));
+   const alloc=localDebit(balances,owner,duration,seoulLessonMillis(date,row.end),count===1?data.pass_order:'');
    pending.push({...row,student_id:owner,status:'paid',focus:data.focus,amount:0,pass_order:alloc[0][0],pass_allocations:alloc});
   }
   balances.forEach((r,i)=>Object.assign(orders[i],r));
@@ -51,9 +51,9 @@ function studioSampleBooking(state){
   const old={...row};
   if(data.action==='cancel'){
    const fraction=canChange(row)?1:row.duration===25?0:0.5;
-   if(fraction)localRefund(orders,row,fraction);
+   const returned=fraction?localRefund(orders,row,fraction):0;
    row.status='cancelled';log('cancelled',row,old);
-   return {ok:true,pass_returned:fraction};
+   return {ok:true,pass_returned:returned};
   }
   if(data.action!=='reschedule'||!canChangeTo(row,data.date))return unavailable();
   const update=lesson(data,data.date,row.duration,row.id);

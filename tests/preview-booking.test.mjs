@@ -5,7 +5,8 @@ import vm from 'node:vm';
 
 const source=name=>readFileSync(new URL('../frontend/js/'+name+'.js',import.meta.url),'utf8');
 const checkout=source('booking-and-account'),workspace=source('workspace-and-students');
-const helpers=checkout.split('\n').filter(line=>/^(const (dateKey|expiryMillis|projectedPassExpiry|activePass)=|function (available|canCancel|canChange|canChangeSameDay|canChangeTo|localDebit|localRefund|weeklyDate|itemPrice|regularPassWeeks)\()/.test(line)).join('\n')+
+const helpers=checkout.split('\n').filter(line=>/^(const (dateKey|expiryMillis|projectedPassExpiry|activePass)=|function (available|canCancel|canChange|canChangeSameDay|canChangeTo|canChangeAnyDay|localDebit|localRefund|leftoverShare|bookingUnits|returnedPasses|weeklyDate|itemPrice|regularPassWeeks)\()/.test(line)).join('\n')+
+ '\n'+checkout.slice(checkout.indexOf('function lessonOrders('),checkout.indexOf('function lessonCredits('))+
  '\n'+checkout.slice(checkout.indexOf('function trialNeedsPhone('),checkout.indexOf('function defaultCheckoutPaymentMethod('))+
  '\n'+workspace.slice(workspace.indexOf('function isTrialPass('),workspace.indexOf('function blocksTrialPurchase('));
 const code=[source('studio-dates'),helpers,source('preview-booking'),'studioSampleBooking'].join('\n;\n');
@@ -117,4 +118,19 @@ test('Sample slot alerts, certificates and calendar subscriptions stay within th
  assert.match(certificate.subject_detail,/비즈니스 영어/);
  assert.equal(certificate.attended,1);assert.equal(certificate.minutes,50);
  assert.match(certificate.issuer[0].value,/증빙 불가/);
+});
+
+test('A returned half of a 50-minute pass books one 25-minute lesson',()=>{
+ const {api,dateAt}=session(),balance=()=>api('student/passes').orders[0].remaining;
+ const book=(duration,start)=>api('book',{duration,date:dateAt(1),start,lesson_mode:'online'});
+ const cancel=start=>api('student/change',{id:api('student/history').records.find(r=>r.date===dateAt(1)&&r.start===start&&r.status==='paid').id,action:'cancel'}).pass_returned;
+ assert.throws(()=>book(25,'14:00'),/수강권/);
+ book(50,'14:00');
+ assert.equal(cancel('14:00'),0.5);
+ assert.equal(balance(),1.5);
+ book(25,'15:00');
+ assert.equal(balance(),1);
+ assert.throws(()=>book(25,'16:00'),/수강권/);
+ assert.equal(cancel('15:00'),0);
+ assert.equal(balance(),1);
 });

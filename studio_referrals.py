@@ -24,7 +24,7 @@ def submit_referral(c, owner, data):
         ref = c.execute('SELECT s.id FROM referral_codes r JOIN students s ON s.id=r.student_id WHERE r.code=?',
                         (code.upper(),)).fetchone()
     if not ref or ref['id'] == owner or c.execute("SELECT 1 FROM studio_items WHERE kind='referral' AND owner=? LIMIT 1", (owner,)).fetchone():
-        raise ValueError('Invalid code or referral already submitted.')
+        raise ValueError('추천 코드가 올바르지 않거나 이미 등록했어요.')
     studio_save(c, 'referral', owner, dict(referrer=ref['id'], state='pending'))
 
 
