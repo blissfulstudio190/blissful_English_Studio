@@ -8,7 +8,8 @@ import studio_notice_visibility as notice_visibility
 import studio_pass_orders as pass_orders
 import studio_request_context as context
 from studio_conversations import (
-    direct_message_students, direct_threads, mark_messages_read, question_threads, send_direct_messages, send_note_question,
+    direct_message_students, direct_threads, mark_messages_read, question_threads, react_to_message,
+    send_direct_messages, send_note_question,
 )
 from studio_notification_state import record_teacher_notice
 from studio_items import StudioActionError, studio_read, studio_save, studio_text
@@ -71,6 +72,8 @@ def register_routes(app):
                             record_teacher_notice(c,'direct_message:'+message_id,'direct_message',owner,'',time.time())
                     elif x.get('action')=='read':
                         mark_messages_read(c, 'direct_message', owner, messages, teacher, x.get('ids',[]), 2000)
+                    elif x.get('action')=='react':
+                        react_to_message(c, owner, messages, teacher, x.get('id'), x.get('reaction'))
                     else: return error('Invalid action.')
                     c.commit()
                     return jsonify(ok=True)

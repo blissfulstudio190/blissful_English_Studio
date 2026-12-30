@@ -31,6 +31,10 @@ function studioSampleAccount(state){
   }else if(data?.action==='read'&&Array.isArray(data.ids)){
    for(const row of rows)if(row.sender==='teacher'&&data.ids.includes(row.id))row.student_read=true;
    noticeAction({ids:notices.filter(r=>r.message_id&&data.ids.includes(r.message_id)).map(r=>r.id)});
+  }else if(data?.action==='react'){
+   const row=rows.find(r=>r.id===data.id&&r.sender==='teacher');
+   if(!row)return unavailable();
+   row.reaction=data.reaction;
   }else if(data)return unavailable();
   return {ok:true,messages:rows};
  }
