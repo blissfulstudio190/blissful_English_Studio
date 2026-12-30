@@ -35,6 +35,11 @@ function collectSlideNotes(form,post){
   })};
  }):[];
 }
+// The teacher's own 공부하기 questions. The form counts pictures by their place; the server keeps them by picture.
+function showQuiz(form,post){
+ const place=id=>post.slides.findIndex(s=>s.id===id);
+ form.elements.quiz.value=post.quiz?JSON.stringify(Object.fromEntries(Object.entries(post.quiz).map(([level,list])=>[level,list.map(({slide,...q})=>({...q,cut:place(slide)})).filter(q=>q.cut>=0)]))):'';
+}
 const slideWordKey=word=>word.expression+'='+word.meaning;
 // The words of the picture on screen, with their meanings, beside the caption. A cover without words of its
 // own shows the first words of the post. The space stays the same while the reader swipes.
@@ -277,3 +282,5 @@ if(document.getElementById('dailyAdminForm')?.elements.slides){
  // The fields are cleared after the event.
  form.addEventListener('reset',()=>setTimeout(()=>paintSlideNotesReady(form)));
 }
+// The preview uses the lesson itself, which loads with the study code.
+$('#dailyQuizOpen')?.addEventListener('click',()=>{const form=$('#dailyAdminForm');ensureStudioScripts({teacher:true},true).then(()=>{if(canManagePosts())openQuizEditor(form)}).catch(e=>setStudioNotice($('#dailyAdminStatus'),e.message,'error'))});

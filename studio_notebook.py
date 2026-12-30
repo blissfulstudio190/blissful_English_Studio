@@ -4,7 +4,7 @@ import time
 
 from studio_board import scrap_snapshot
 from studio_items import StudioActionError, decode_item, studio_save, studio_text
-from studio_post_slides import add_slide_scrap
+from studio_post_slides import LEVELS, add_slide_scrap
 from studio_question_rules import attempt_id
 from studio_vocab_details import dictionary_details, folder_name, normalized, same_meaning
 from studio_vocab_review import set_vocab_mastered
@@ -128,7 +128,10 @@ def lesson_place(data):
         raise ValueError('Invalid lesson progress.')
     if not isinstance(missed, list) or len(missed) > 5 or any(not isinstance(word, str) or len(word) > 200 for word in missed):
         raise ValueError('Invalid lesson progress.')
-    return dict(step=step, total=total, done=done, missed=missed)
+    level = lesson.get('level', 'normal')
+    if level not in LEVELS:
+        raise ValueError('Invalid lesson progress.')
+    return dict(step=step, total=total, done=done, missed=missed, level=level)
 
 
 def add_expression(db, owner, data, restricted):
