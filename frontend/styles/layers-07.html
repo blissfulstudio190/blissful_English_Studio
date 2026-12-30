@@ -249,7 +249,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
 /* On a computer the text beside a picture is close-set: body no larger than the title, and one short step between blocks
    (owner request, December 30, 2026). Touch screens keep their 44px rows. */
 @media(min-width:801px){
- main.wrap #dailyPosts>.daily-post .daily-text.daily-text,#dailyPostPopupBody>.daily-post .daily-text.daily-text{font-size:16px!important;line-height:1.5!important}
+ main.wrap #dailyPosts>.daily-post .daily-text.daily-text:not(.studio-readable-source),#dailyPostPopupBody>.daily-post .daily-text.daily-text:not(.studio-readable-source){font-size:16px!important;line-height:1.5!important}
  #dailyPostPopupBody>.has-slides .daily-text{margin-top:0}
  .has-slides .post-words{margin-top:6px;padding-top:6px}
  #dailyPosts>.has-slides .post-content-layout{margin:0}
