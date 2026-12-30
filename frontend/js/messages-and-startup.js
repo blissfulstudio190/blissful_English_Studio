@@ -137,9 +137,8 @@ function openTeacherMessageLink(){if(qaIdentity()==='teacher'&&new URLSearchPara
 function qaTimestamp(t){return new Date(Number(t)*1000).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Seoul'})}
 function syncQuestionNav(){const teacher=qaIdentity()==='teacher',nav=$('#teacherMessagesNav');$('#teacherReaderNav').hidden=!teacher;$('#teacherReaderNav').classList.toggle('hidden',!teacher);window.teacherReader?.syncIdentity();$('#teacherProfileNav').hidden=!teacher;$('#teacherProfileNav').classList.toggle('hidden',!teacher);nav.hidden=!teacher;nav.classList.toggle('hidden',!teacher);if(qaRole!==qaIdentity()){clearTeacherMessages();qaRole=qaIdentity();qaEpoch++;qaNoteId=null;qaMode='';$('#qaMessages').replaceChildren();$('#qaNoteContent').replaceChildren();$('#qaAttachment').replaceChildren();$('#qaInboxList').replaceChildren();$('#qaForm').reset();if($('#noteQuestionDialog').open)$('#noteQuestionDialog').close()}if(teacher)refreshQuestionBadge();else $('#teacherMessageBadge').hidden=true;syncSiteNotices()}
 function paintUnreadQuestions(unread){
- const count=Number(unread)||0,badge=$('#teacherMessageBadge'),today=$('#teacherTodayUnread');
+ const count=Number(unread)||0,badge=$('#teacherMessageBadge');
  badge.textContent=String(count);badge.hidden=!count;
- if(today)today.textContent=String(count);
  $('#teacherMessagesNav').setAttribute('aria-label','Messages · '+count+' unread');
 }
 async function refreshQuestionBadge(){if(qaIdentity()!=='teacher'||qaPollBusy)return;qaPollBusy=true;const epoch=qaEpoch,listEpoch=teacherMsgListEpoch;try{const d=await qaRequest('note-inbox');if(qaIdentity()!=='teacher'||epoch!==qaEpoch||listEpoch!==teacherMsgListEpoch)return;paintUnreadQuestions(unreadMessages(d));if(teacherMessagesActive()){const rows=teacherMessageRows(d);if(JSON.stringify(rows)!==JSON.stringify(teacherMsgRows)){teacherMsgRows=rows;paintTeacherMessageThreads()}}if(qaMode==='inbox'&&$('#noteQuestionDialog').open&&epoch===qaEpoch){qaInboxRows=d.threads;paintQuestionInbox()}}catch{}finally{qaPollBusy=false}}

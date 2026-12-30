@@ -210,8 +210,6 @@ class WorkspaceNavigation(unittest.TestCase):
             nav('teacher').click()
             summary = page.locator('#teacherUnwrittenTitle')
             expect(summary).to_contain_text('0건')
-            expect(page.locator('#teacherQuickActions button')).to_have_text(
-                ['Add Booking', 'Lesson Notes', 'Lesson Materials', 'Students'])
             lesson = dict(id='ended', student_id='test', name='Casey', status='paid',
                           start='12:00', end='12:50', date='2026-12-10', duration=50,
                           lesson_note_status='unwritten')
@@ -219,6 +217,13 @@ class WorkspaceNavigation(unittest.TestCase):
             attention.update(notes=1)
             page.evaluate("notifyTeacherAttentionChanged()")
             expect(missing).to_have_text('1')
+            expect(summary).to_contain_text('1건')
+            # One count on the calendar page. The menu shows it again on every other page.
+            expect(missing).to_be_hidden()
+            nav('extras').click()
+            expect(missing).to_be_visible()
+            nav('teacher').click()
+            expect(missing).to_be_hidden()
             expect(summary).to_contain_text('1건')
             expect(page.locator('#teacherUnwrittenNotes')).to_be_hidden()
             summary.click()

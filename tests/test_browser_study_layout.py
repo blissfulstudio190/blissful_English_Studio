@@ -345,7 +345,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if view_id=='passes':
                             expect(page.locator('.pass-row')).to_have_count(4)
                         if view_id=='teacher':
-                            expect(page.locator('#teacherQuickActions button')).to_have_count(4)
+                            expect(page.locator('#records')).to_be_visible()
                         if view_id=='extras':
                             account=page.locator('#activeStudentsTab')
                             withdrawals=page.locator('#withdrawnStudentsTab')
