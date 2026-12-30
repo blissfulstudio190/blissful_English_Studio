@@ -77,7 +77,7 @@ def financial_integrity(c):
     out = {}
     order_cols = columns('pass_orders')
     booking_cols = columns('bookings')
-    if {'paymentKey','status','amount','quantity','remaining'} <= order_cols:
+    if {'paymentKey','status','amount','quantity','remaining','duration'} <= order_cols:
         out['duplicate_payment_reference'] = count("""SELECT COUNT(*) FROM (
             SELECT paymentKey FROM pass_orders
             WHERE COALESCE(paymentKey,'')<>'' AND amount>0
@@ -85,7 +85,8 @@ def financial_integrity(c):
             GROUP BY paymentKey HAVING COUNT(*)>1)""")
         out['invalid_pass_units'] = count("""SELECT COUNT(*) FROM pass_orders
             WHERE quantity<=0 OR quantity<>CAST(quantity AS INTEGER)
-              OR remaining*4<>CAST(remaining*4 AS INTEGER)""")
+              OR remaining*(CASE duration WHEN 100 THEN 4 ELSE 2 END)
+                 <>CAST(remaining*(CASE duration WHEN 100 THEN 4 ELSE 2 END) AS INTEGER)""")
     if 'order_id' in columns('bank_cash_receipts'):
         out['orphan_receipt'] = count("""SELECT COUNT(*) FROM bank_cash_receipts b
             LEFT JOIN pass_orders p ON b.order_id=p.id WHERE p.id IS NULL""")
