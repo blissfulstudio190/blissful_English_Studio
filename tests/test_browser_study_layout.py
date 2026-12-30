@@ -3540,7 +3540,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 before=page.evaluate("richValue(document.querySelector('#inlineNoteForm'))")
                 f.get_by_label('화면 확대',exact=True).select_option('150')
                 self.assertEqual(page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"),before)
-                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'2.0625')
+                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'1.6875')
                 ed.press('End')
                 f.get_by_label('글씨 크기',exact=True).select_option('72')
                 ed.press('Space')

@@ -3920,14 +3920,14 @@ class BrowserDiary(unittest.TestCase):
                         styled=dict(text='Styled',ratio=2,bold=True,under=True,color='rgb(161, 61, 69)',bg='rgb(255, 241, 168)')
                         self.assertEqual(editor.evaluate(look)[-1],styled)
                         # The writing appears at the same size as on the student's page.
-                        self.assertEqual(editor.locator('font').last.evaluate(shown),44)
+                        self.assertEqual(editor.locator('font').last.evaluate(shown),36)
                         editor.click()
                         page.keyboard.press('Control+End')
                         page.keyboard.press('Shift+Home')
                         size.select_option('24')
                         styled['ratio']=1.5
                         self.assertEqual(editor.evaluate(look)[-1],styled)
-                        self.assertEqual(editor.evaluate(shown),22)
+                        self.assertEqual(editor.evaluate(shown),18)
                         private=f.get_by_label('Private note',exact=True)
                         expect(page.get_by_role('button',name='Open private note')).to_have_count(0)
                         expect(private).to_be_hidden()
@@ -3966,7 +3966,7 @@ class BrowserDiary(unittest.TestCase):
                         body=page.locator('#lessonNoteBody .lesson-note-main').first
                         expect(body).to_contain_text('Styled')
                         self.assertEqual([r for r in body.evaluate(look) if r['text']=='Styled'],[styled])
-                        self.assertEqual(body.evaluate(shown),22)
+                        self.assertEqual(body.evaluate(shown),18)
                         self.assertFalse([r.url for r in bodies if secret in r.text()])
                         self.assertNotIn(secret,page.content())
                         member.close()

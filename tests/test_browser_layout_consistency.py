@@ -257,7 +257,7 @@ class LayoutConsistency(unittest.TestCase):
                 self.assertLessEqual(max(actions), 220.5)
                 self.assertAlmostEqual(*actions, delta=1)
                 # 저장 and 등록하기 stop at 320px in a wide form and fill a phone; buying keeps its own size.
-                page.evaluate("view('reviews');document.querySelector('#reviewForm').classList.remove('hidden')")
+                page.evaluate("async()=>{view('reviews');await loadReviews();document.querySelector('#reviewForm').classList.remove('hidden')}")
                 form = page.locator('#reviewForm')
                 submit = form.locator('button.primary').bounding_box()['width']
                 if width < 600:
