@@ -1,5 +1,5 @@
 """Teacher-only sign-in to Payssam. Request bodies hold a password: never log them."""
-import studio_card_invoices as card_invoices
+import studio_invoice_resend as invoice_resend
 import studio_payssam_connect as connect
 import studio_payssam_session as payssam_session
 import studio_request_context as context
@@ -36,5 +36,6 @@ def register_routes(app):
             return error(str(exc), 409)
         if reply['step'] == 'connected':
             payssam_session.renewed(settings.DB)
-            card_invoices.login_renewed()
+            # Waiting invoices go out now instead of at the worker's next turn.
+            invoice_resend.wake()
         return private_json(reply)

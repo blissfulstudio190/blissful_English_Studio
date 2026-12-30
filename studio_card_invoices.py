@@ -245,11 +245,6 @@ def _worker():
         _wake.wait(min(WORKER_POLL_SECONDS, pause) if pause else WORKER_POLL_SECONDS)
 
 
-def login_renewed():
-    """Wake the worker, so waiting work does not stand by for its next turn."""
-    _wake.set()
-
-
 def start_worker():
     if (_queue_enabled() and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE
             and (payssam_browser.requested() or _device())):
