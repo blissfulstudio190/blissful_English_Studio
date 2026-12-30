@@ -138,8 +138,8 @@ function postSlides(post){
  if(tools)tools.paint(post.slides[0]);
  wrap.tools=tools;
  if(total<2)return wrap;
- const count=make('span','post-slides-count'),dots=make('div','post-slides-dots');
- dots.setAttribute('aria-hidden','true');dots.append(...post.slides.map(()=>make('span')));
+ const count=make('span','post-slides-count'),bar=make('div','post-slides-bar');
+ bar.setAttribute('aria-hidden','true');bar.append(make('span'));
  let at=0,width=0;
  const go=i=>track.scrollTo({left:i*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
  const arrow=(label,text,step)=>{const b=button(text,'post-slides-arrow',()=>go(at+step));b.setAttribute('aria-label',label);b.title=label;return b};
@@ -147,7 +147,7 @@ function postSlides(post){
  function paint(){
   tools?.paint(post.slides[at]);
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
-  [...dots.children].forEach((dot,i)=>dot.classList.toggle('on',i===at));
+  bar.firstChild.style.width=(at+1)/total*100+'%';
   // Prepare the next image, so a quick swipe does not meet an empty frame.
   if(track.children[at+1])track.children[at+1].loading='eager';
  }
@@ -164,7 +164,7 @@ function postSlides(post){
   if(step){e.preventDefault();go(Math.max(0,Math.min(total-1,at+step)))}
  });
  // Below the picture: a corner of it may hold a logo, and its foot the subtitles.
- const foot=make('div','post-slides-foot');foot.append(dots,count);
+ const foot=make('div','post-slides-foot');foot.append(bar,count);
  wrap.append(back,next,foot);paint();return wrap;
 }
 // Android and desktop Chrome refuse more than 10 files in one share. Safari, also behind Chrome on an iPhone, takes them all.
