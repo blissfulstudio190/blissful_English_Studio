@@ -26,7 +26,7 @@ function savedCalendarView(){
  try{const saved=localStorage.getItem(calendarViewKey);if(['day','week','month'].includes(saved))return saved}catch{}
  return matchMedia('(max-width:760px)').matches?'day':'week';
 }
-const weekView={mode:savedCalendarView(),start:null,day:null,from:540,to:1320,picked:new Map(),closing:false,lesson:null,ended:new Map(),note:null,drag:null,saving:false,booking:{},people:null};
+const weekView={mode:savedCalendarView(),start:null,day:null,from:540,to:1320,picked:new Map(),closing:false,lesson:null,ended:new Map(),note:null,drag:null,saving:false,booking:{},people:null,contact:null};
 function weekDate(day,offset){const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10)}
 function weekMonday(date){return weekDate(date,-((new Date(date+'T00:00:00Z').getUTCDay()+6)%7))}
 function weekDates(){return Array.from({length:7},(_,i)=>weekDate(weekView.start,i))}
@@ -61,7 +61,7 @@ function weekRangeText(times){
  const text=times.slice(0,3).map(x=>weekLabel(x.date)+' '+hm(x.start)+'–'+hm(x.end)).join(', ');
  return text+(times.length>3?' 외 '+(times.length-3)+'곳':'');
 }
-function clearWeekSelection(){weekView.picked.clear();weekView.ended.clear();weekView.lesson=null;weekView.booking={}}
+function clearWeekSelection(){weekView.picked.clear();weekView.ended.clear();weekView.lesson=null;weekView.booking={};weekView.contact=null}
 // Past weeks stay reachable as far back as the first lesson, to mark attendance.
 function weekFloor(){return adminCalendarRows.reduce((first,r)=>r.student_id&&showsOnTeacherCalendar(r)&&r.date<first?r.date:first,today())}
 function showWeek(date){
@@ -155,7 +155,12 @@ function paintWeek(){
  const bar=$('#weekBar');
  // Keep the reason field and its focus while the selection grows.
  const reason=bar.querySelector('input')?.value||'';
+ // An open message stays as it is, unsent words included, while its lesson is selected.
+ const chosen=weekView.lesson||(weekView.ended.size===1?[...weekView.ended.values()][0]:null);
+ if(weekView.contact?.id!==chosen?.id)weekView.contact=null;
+ const contact=weekView.contact,writing=contact?.panel.contains(document.activeElement)?document.activeElement:null,read=contact?.panel.firstChild.scrollTop;
  bar.replaceChildren();
+ if(contact)queueMicrotask(()=>{if(weekView.contact!==contact||!contact.panel.isConnected)return;contact.panel.firstChild.scrollTop=read;writing?.focus({preventScroll:true})});
  if(weekView.ended.size)return paintWeekAttendance(bar,[...weekView.ended.values()].sort(compareLessonStart));
  if(weekView.lesson)return paintWeekLesson(bar,weekView.lesson);
  const times=weekPicked();
@@ -254,6 +259,41 @@ async function addWeekLesson(data,name){
  }finally{weekView.saving=false;weekView.people=null}
  try{await refresh()}catch(e){weekView.note={text:e.message,error:true};drawWeek()}
 }
+// Write to the student without leaving the calendar. The message carries the lesson it is about.
+function weekContactButton(row){
+ const open=weekView.contact?.id===row.id,b=button('메시지','secondary',()=>{
+  weekView.contact=open?null:weekContact(row);paintWeek();
+  if(!open)weekView.contact.panel.querySelector('textarea').focus({preventScroll:true});
+ });
+ b.setAttribute('aria-expanded',String(open));return b;
+}
+function canMessageStudent(row){return !!row.student_id&&!row.student_id.startsWith('trial')}
+function weekContact(row){
+ const panel=make('div','week-contact'),log=make('div','week-contact-log'),form=make('form','week-contact-form'),text=make('textarea'),send=submitButton('보내기'),status=make('span','week-contact-status');
+ const contact={id:row.id,panel},owner=row.student_id,current=()=>weekView.contact===contact&&qaIdentity()==='teacher';
+ log.setAttribute('role','log');log.setAttribute('aria-label',weekLessonName(row)+' 메시지');log.tabIndex=0;
+ text.name='text';text.required=true;text.maxLength=3000;text.rows=2;text.setAttribute('aria-label',weekLessonName(row)+'에게 메시지');text.placeholder='메시지';
+ status.setAttribute('role','status');
+ form.append(make('span','direct-lesson',lessonReferenceText(row)),text,send,status);panel.append(log,form);
+ const load=async()=>{
+  const {messages}=await api('studio/direct-messages?owner='+encodeURIComponent(owner));if(!current())return;
+  log.replaceChildren();renderDirectConversation(log,messages,'teacher');log.scrollTop=log.scrollHeight;
+  const ids=messages.filter(m=>m.sender==='student'&&!m.teacher_read).map(m=>m.id);
+  if(ids.length){await api('studio/direct-messages',{owner,action:'read',ids});if(current())syncSiteNotices()}
+ };
+ const attempt=async work=>{try{await work();return true}catch(e){status.textContent=e.message;return false}};
+ form.onsubmit=async e=>{
+  e.preventDefault();const value=text.value.trim();if(!value||send.disabled)return;
+  send.disabled=true;text.readOnly=true;status.textContent='';
+  if(await attempt(()=>api('studio/direct-messages',{owner,action:'send',text:value,booking:row.id}))){
+   text.value='';notifyTeacherAttentionChanged();await attempt(load);
+  }
+  send.disabled=false;text.readOnly=false;
+ };
+ if(local){send.disabled=true;status.textContent='실제 웹사이트에서 메시지를 보낼 수 있습니다.'}
+ else void attempt(load);
+ return contact;
+}
 // Ended lessons are chosen together, so one press marks several students. A mark can be
 // changed by choosing the lesson again.
 function paintWeekAttendance(bar,rows){
@@ -264,8 +304,9 @@ function paintWeekAttendance(bar,rows){
   b.setAttribute('aria-pressed',String(rows.every(r=>lessonAttendance(r)===mark)));actions.append(b);
  }
  if(one&&isConfirmedLesson(one))actions.append(button('Lesson notes','secondary',()=>openCalendarNote(one)));
+ if(one&&canMessageStudent(one))actions.append(weekContactButton(one));
  actions.append(button('선택 취소','secondary',()=>{clearWeekSelection();paintWeek()}));
- bar.append(actions);
+ bar.append(actions);if(weekView.contact)bar.append(weekView.contact.panel);
 }
 function weekAttendanceText(row){return weekLessonName(row)+' '+weekLabel(row.date)+' '+row.start}
 async function saveWeekAttendance(rows,mark){
@@ -284,12 +325,13 @@ function paintWeekLesson(bar,row){
  bar.append(make('strong','',weekLessonName(row)),make('span','',weekLabel(row.date)+' '+row.start+'–'+row.end+' · '+lessonModeLabel(row)));
  const actions=make('div','week-actions');
  if(row.student_id&&isConfirmedLesson(row))actions.append(button('Lesson notes','secondary',()=>openCalendarNote(row)));
+ if(canMessageStudent(row))actions.append(weekContactButton(row));
  if(adminCanChange(row))actions.append(button('예약 변경','secondary',()=>openAdminChange(row)),button('예약 취소','secondary',async()=>{
   if(!confirm(weekLessonName(row)+' · '+row.date+' '+row.start+(row.pass_order?'\n예약을 취소하고 수강권 1회를 돌려줄까요?':'\n예약을 취소할까요? 자동 환불은 되지 않습니다.')))return;
   try{await applyAdminChange(row,'cancel');weekView.lesson=null;weekView.note={text:'예약을 취소했어요'};await refreshAdminChange()}
   catch(e){weekView.lesson=null;weekView.note={text:e.message,error:true};paintWeek()}
  }));
- actions.append(button('닫기','secondary',()=>{weekView.lesson=null;paintWeek()}));bar.append(actions);
+ actions.append(button('닫기','secondary',()=>{weekView.lesson=null;paintWeek()}));bar.append(actions);if(weekView.contact)bar.append(weekView.contact.panel);
 }
 function pickWeekCells(cells,closing){
  if(weekView.closing!==closing)weekView.picked.clear();
