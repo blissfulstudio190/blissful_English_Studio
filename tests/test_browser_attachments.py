@@ -430,7 +430,8 @@ class AttachmentBrowser(unittest.TestCase):
             title = first.locator('.daily-title-toggle')
             if width > 900:
                 # Beside each other on a computer: the whole post fits one screen under the header.
-                self.assertAlmostEqual(a['width'], feed['width'] - 16, delta=2)
+                # The card is only as wide as its picture and text (owner decision, December 31, 2026).
+                self.assertAlmostEqual(a['width'], picture['width'] + 446, delta=2)
                 self.assertGreaterEqual(title.bounding_box()['x'], picture['x'] + picture['width'])
                 # Close to the picture and easy to read across (owner request, December 30, 2026).
                 self.assertTrue(360 <= first.locator('.daily-text').bounding_box()['width'] <= 401)
@@ -676,7 +677,7 @@ class AttachmentBrowser(unittest.TestCase):
             page.set_viewport_size(dict(width=width, height=height))
             page.evaluate("view('dailyBeatitudes')")
             page.wait_for_load_state('networkidle')
-            slides = page.locator('#dailyPosts .daily-post', has_text='Cut words').locator('.post-slides')
+            slides = page.locator('#dailyPosts .daily-post', has_text='Cut words')
             words = slides.get_by_role('button', name='단어추가', exact=True)
             every = slides.get_by_role('button', name='모든단어 단어장에 추가')
             expect(words).to_have_count(0)
@@ -1017,7 +1018,7 @@ class AttachmentBrowser(unittest.TestCase):
             # A reader of the post never receives the answers the teacher wrote.
             self.assertFalse(page.evaluate("'quiz' in dailyRows.find(p=>p.title==='Three levels')"))
             post = page.locator('#dailyPosts .daily-post', has_text='Three levels')
-            post.locator('.post-slides').get_by_role('button', name='스크랩', exact=True).click()
+            post.get_by_role('button', name='스크랩', exact=True).click()
             page.locator('#studioToast').get_by_role('button', name='공부하기').click()
             lesson = page.locator('#learningToolsDialog .scrap-lesson')
             count, choose = lesson.locator('.scrap-lesson-count'), lesson.locator('.scrap-lesson-levels button')
@@ -1133,6 +1134,45 @@ class AttachmentBrowser(unittest.TestCase):
             expect(words).to_contain_text('이 그림에는 새 단어가 없어요.')
             self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
             self.assertEqual(self.errors, [])
+
+    def test_buttons_stand_below_the_words_and_no_empty_band_is_left(self):
+        """On a computer the card is as wide as its picture and text, with the buttons at the foot of the text."""
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        for title, published in (('Shown post', True), ('Draft post', False)):
+            teacher.evaluate("$('#inlineDailyEditor').open=true")
+            form = teacher.locator('#dailyAdminForm')
+            form.locator('[name=title]').fill(title)
+            form.locator('.rich-editor').fill('What is he up to?')
+            form.locator('[name=published]').set_checked(published)
+            form.locator('[name=slides]').set_input_files(self.pictures(2))
+            expect(form.locator('.attachment-file-name')).to_have_count(2)
+            form.locator('button[type=submit]').first.click()
+            expect(teacher.locator('#dailyPosts .daily-post', has_text=title)).to_be_visible()
+        # A draft has no buttons yet, so it keeps no empty row for them.
+        expect(teacher.locator('#dailyPosts .daily-post', has_text='Draft post').locator('.post-slides-side')).to_be_hidden()
+        for width, height in ((1524, 600), (1280, 720), (1920, 1080), (820, 1000), (390, 844)):
+            with self.subTest(width=width):
+                page = self.open(width, student_id='file_student')
+                page.set_viewport_size(dict(width=width, height=height))
+                page.evaluate("view('dailyBeatitudes')")
+                page.wait_for_load_state('networkidle')
+                card = page.locator('#dailyPosts .daily-post', has_text='Shown post')
+                box = lambda s: card.locator(s).bounding_box()
+                outer, picture, foot, side, text = card.bounding_box(), box('.post-slides-track'), box('.post-slides-foot'), box('.post-slides-side'), box('.daily-text')
+                if width > 900:
+                    self.assertGreaterEqual(side['x'], picture['x'] + picture['width'])
+                    self.assertGreater(side['y'], text['y'] + text['height'])
+                    self.assertAlmostEqual(side['y'] + side['height'], foot['y'] + foot['height'], delta=1)
+                    self.assertLessEqual(picture['x'] - outer['x'], 16)
+                    self.assertLessEqual(outer['x'] + outer['width'] - text['x'] - text['width'], 16)
+                    self.assertLessEqual(outer['height'], height - page.locator('body>header').bounding_box()['height'])
+                else:
+                    # A phone and a tablet keep the buttons right under the picture, before the caption.
+                    self.assertAlmostEqual(side['y'], foot['y'] + foot['height'], delta=1)
+                    self.assertLess(side['y'], text['y'])
+                self.fits(page)
+                self.assertEqual(self.errors, [])
 
     def test_only_the_first_and_last_pictures_offer_every_word(self):
         teacher = self.open(teacher=True)
