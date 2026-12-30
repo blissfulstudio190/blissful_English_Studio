@@ -35,7 +35,7 @@ function notifyTeacherAttentionChanged(){
 // shortcut. These are UI labels only; route IDs, saved source kinds, and data
 // contracts must never depend on their wording.
 const studioJournalLabels=Object.freeze({
- diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Shared Journals',
+ diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Favbread',
  learning:'My Journal',topic:'오늘의 주제로 일기쓰기'
 });
 function syncStudioJournalLabels(root=document){

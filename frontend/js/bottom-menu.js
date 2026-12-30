@@ -5,6 +5,8 @@ window.StudioBottomMenu=(()=>{
  // Journals lead in Favbread. The gardens are one of the ways into them, inside its own menu.
  // The three services carry their own brand marks. My Learning and the member's own page use line icons.
  const logo={toofish:'/static/toofish-logo.svg',treedays:'/static/treedays-logo.svg',favbread:'/static/favbread-logo.svg'};
+ // In the bar the marks stand without their coloured tile, so the open place has one shade and the others none.
+ const plain=key=>logo[key].replace('-logo','-mark');
  const icon={
   learning:'<path d="M12 6c-3-3-6-3-10-2v15c4-1 7-1 10 2 3-3 6-3 10-2V4c-4-1-7-1-10 2v15"/>',
   profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'
@@ -30,7 +32,7 @@ window.StudioBottomMenu=(()=>{
   for(const [key,name,go] of places){
    const item=button('','link',()=>go());
    item.dataset.place=key;
-   if(logo[key]){const mark=make('img');mark.src=logo[key];mark.alt='';item.append(mark)}
+   if(logo[key]){const mark=make('img');mark.src=plain(key);mark.alt='';item.append(mark)}
    else item.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+icon[key]+'</svg>';
    item.append(make('span','bottom-menu-name',name));
    // Requests to answer and unread messages show on Favbread, as they do on 커뮤니티 on wider screens.
@@ -45,7 +47,7 @@ window.StudioBottomMenu=(()=>{
  const studio=()=>document.body.dataset.studioSessionRole==='teacher';
  // A visitor's menu has Toofish and Favbread. 나의 학습 is a member's My Learning; a trial student has no such page name.
  const member=()=>document.body.dataset.studioSessionRole==='student'&&!student?.guest_trial;
- const named=page=>page==='dailyBeatitudes'||page==='sevenBeatitudes'?!studio()||page==='dailyBeatitudes':['neighborsPage','myLessons'].includes(page)&&member()||page==='neighborsPage'&&studio();
+ const named=page=>page==='dailyBeatitudes'||page==='sevenBeatitudes'||['neighborsPage','myLessons'].includes(page)&&member()||page==='neighborsPage'&&studio();
  // My Learning has no mark of its own, so its name stands there alone.
  const service=(on,page)=>on&&(logo[owner[page]]||owner[page]==='learning')?owner[page]:'';
  function name(key,page){

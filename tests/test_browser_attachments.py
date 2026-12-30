@@ -801,10 +801,13 @@ class AttachmentBrowser(unittest.TestCase):
             expect(card.locator('.post-slides-count')).to_have_text('2 / 3')
             card.get_by_role('button', name='스크랩', exact=True).click()
             expect(card.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            # The notice that confirms a scrap opens its practice. Clear this one picture's notice,
+            # so the next one can only be the whole post's, however long that takes to save.
+            toast = page.locator('#studioToast')
+            expect(toast).to_contain_text('스크랩에 추가되었습니다')
+            toast.evaluate("e=>{e.classList.remove('show');e.replaceChildren()}")
             card.get_by_role('button', name='게시글 더보기').click()
             page.locator('.post-slides-sheet').get_by_role('button', name='글 전체 스크랩').click()
-            # The notice that confirms a scrap opens its practice.
-            toast = page.locator('#studioToast')
             expect(toast).to_contain_text('스크랩에 추가되었습니다')
             page.wait_for_load_state('networkidle')
             self.shot(page, f'lesson-toast-{width}')
@@ -1296,6 +1299,13 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_function('view=>currentStudioView===view', arg=view)
             expect(item).to_have_attribute('aria-current', 'page')
             expect(bar.locator('[aria-current]')).to_have_count(1)
+            # One shade behind the open place, none behind the others, and no tile inside a mark.
+            shades = bar.locator('button').evaluate_all('''els=>els.map(e=>[e.hasAttribute('aria-current'),
+                getComputedStyle(e).backgroundColor!=='rgba(0, 0, 0, 0)',
+                getComputedStyle(e.firstChild).backgroundColor!=='rgba(0, 0, 0, 0)'])''')
+            self.assertTrue(all(shaded == current and not tile for current, shaded, tile in shades), shades)
+            self.assertEqual(bar.locator('img').evaluate_all("els=>els.map(e=>[e.getAttribute('src'),e.naturalWidth>0])"),
+                             [[f'/static/{name}-mark.svg', True] for name in ('toofish', 'treedays', 'favbread')])
             self.fits(page)
         # Booking is in ☰, right after the passes, and no place at the foot is marked while it is open.
         page.locator('#studioHeaderMenuToggle').click()
@@ -1333,6 +1343,28 @@ class AttachmentBrowser(unittest.TestCase):
         self.assertEqual(self.errors, [])
         teacher = self.open(390, teacher=True)
         expect(teacher.locator('#studioBottomMenu')).to_have_count(0)
+
+    def test_teacher_menu_has_favbread_and_the_pages_no_second_row(self):
+        page = self.open(390, teacher=True)
+        # The open place stands in the header itself, so start from one that is only in ☰.
+        page.evaluate("view('reviews')")
+        page.locator('#studioHeaderMenuToggle').click()
+        menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
+        self.assertEqual(menu.locator('[data-overflow-source]').evaluate_all(
+            "els=>els.map(e=>e.dataset.overflowSource).filter(id=>['dailyNav','neighborsNav','favbreadNav'].includes(id))"),
+            ['dailyNav', 'neighborsNav', 'favbreadNav'])
+        menu.get_by_role('button', name='Favbread', exact=True).click()
+        page.wait_for_function("currentStudioView==='sevenBeatitudes'")
+        favbread = page.locator('#favbreadNav')
+        expect(favbread).to_be_visible()
+        expect(favbread).to_have_attribute('aria-current', 'page')
+        # The open place has its mark's own color, so the mark shows no second shade.
+        expect(favbread).to_have_css('background-color', 'rgb(247, 233, 203)')
+        for view in ('sevenBeatitudes', 'dailyBeatitudes', 'reviews'):
+            page.evaluate('view=>window.view(view)', view)
+            expect(page.locator(f'#{view} [aria-label="Community sections"]')).to_have_count(0)
+            self.fits(page)
+        self.assertEqual(self.errors, [])
 
     def test_gardens_are_one_way_into_the_journals(self):
         from studio_diary_schema import ensure_diary_schema
