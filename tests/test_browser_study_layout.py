@@ -345,7 +345,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if view_id=='passes':
                             expect(page.locator('.pass-row')).to_have_count(4)
                         if view_id=='teacher':
-                            expect(page.locator('#teacherTodayActions button')).to_have_count(3)
+                            expect(page.locator('#teacherQuickActions button')).to_have_count(4)
                         if view_id=='extras':
                             account=page.locator('#activeStudentsTab')
                             withdrawals=page.locator('#withdrawnStudentsTab')
@@ -390,8 +390,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     boxes=same_row(selector,2)
                                     self.assertTrue(all(b['w']<=160 for b in boxes),boxes)
                                 else:
-                                    boxes=same_row('#teacherTodayActions button',3)
-                                    self.assertTrue(all(b['h']<=96 for b in boxes),boxes)
+                                    # Today stays one line high above the calendar.
+                                    boxes=same_row('.teacher-today-line button',1)
+                                    self.assertTrue(all(b['h']<=48 for b in boxes),boxes)
+                                    same_row('.week-tools button',2)
                                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
                                 if os.environ.get('STUDY_SCREENSHOTS') and width==390:
                                     page.locator('#'+view_id).screenshot(path=str(Path(os.environ['STUDY_SCREENSHOTS'])/f'compact-{view_id}.png'),animations='disabled')
@@ -4152,17 +4154,25 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.clock.install(time=datetime(2025, 5, 16, 13, 45, tzinfo=timezone(timedelta(hours=9))))
                 page.route('**/*', serve)
                 page.goto('https://studio.test/?page=teacher')
-                rows = page.locator('#teacherTodayLessons .teacher-today-row')
-                expect(rows).to_have_count(2)
-                # The finished lesson asks only for its note. Nothing loads until the teacher opens a brief.
-                expect(rows.nth(0).locator('.lesson-prep')).to_have_count(0)
-                prep = rows.nth(1).locator('.lesson-prep')
+                chips, opened = page.locator('.teacher-today-chip'), page.locator('#teacherTodayOpen')
+                expect(chips).to_have_text(['09:00two', '18:00one'])
+                # The finished lesson asks only for its note. Nothing loads until the teacher opens a lesson.
+                expect(opened).to_be_hidden()
+                chips.nth(0).click()
+                expect(opened.get_by_role('button', name='Lesson Note')).to_be_visible()
+                expect(opened.locator('.lesson-prep')).to_have_count(0)
+                prep = opened.locator('.lesson-prep')
                 self.assertEqual(asked, [])
                 fail.append(1)
-                prep.locator('summary').click()
+                chips.nth(1).click()
+                expect(chips.nth(0)).to_have_attribute('aria-expanded', 'false')
                 expect(prep).to_contain_text('Try again.')
                 prep.locator('summary').click(); fail.clear(); prep.locator('summary').click()
                 expect(prep.locator('.lesson-prep-start')).to_have_text(brief['start'])
+                self.assertEqual(asked, [('GET', 'soon')] * 2)
+                # A refresh underneath keeps the lesson open and asks for nothing again.
+                page.evaluate('refresh()')
+                expect(chips.nth(1)).to_have_attribute('aria-expanded', 'true')
                 self.assertEqual(asked, [('GET', 'soon')] * 2)
                 expect(prep).to_contain_text('Homework · Finished')
                 expect(prep).to_contain_text('Practiced on 4 of the last 7 days · Last lesson 2025-05-09 · Travel')
@@ -4173,15 +4183,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.set_viewport_size(dict(width=width, height=900))
                     page.wait_for_function('() => document.documentElement.scrollWidth <= innerWidth + 1')
                     self.assertGreaterEqual(prep.locator('summary').bounding_box()['height'], 44)
-                    note = rows.nth(1).get_by_role('button', name='Lesson Note').or_(rows.nth(1).get_by_role('button', name='Review note'))
-                    self.assertLess(note.bounding_box()['y'], prep.bounding_box()['y'])
-                    # Time and name share one line; the lesson type and the brief start under the name.
-                    for row in rows.all():
-                        time, name = row.locator(':scope > strong').bounding_box(), row.locator(':scope > div > strong').bounding_box()
-                        kind = row.locator(':scope > div > span').bounding_box()
-                        self.assertAlmostEqual(time['y'] + time['height'] / 2, name['y'] + name['height'] / 2, delta=1)
-                        self.assertAlmostEqual(kind['x'], name['x'], delta=1)
-                        self.assertLess(kind['height'], 30)
+                    note, name = opened.get_by_role('button', name='Review note').bounding_box(), opened.locator('.teacher-today-info strong').bounding_box()
+                    self.assertLess(note['y'], prep.bounding_box()['y'])
+                    self.assertGreaterEqual(note['height'], 44)
+                    self.assertLessEqual(name['x'] + name['width'], note['x'])
                     self.assertAlmostEqual(prep.locator('summary').bounding_box()['x'], name['x'], delta=1)
                     if os.environ.get('NOTE_SHOTS'):
                         page.screenshot(path='/tmp/prep-%s.png' % width)
@@ -4230,7 +4235,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.route('**/*', serve)
                 page.goto('https://studio.test/?page=teacher')
                 card = page.locator('#teacherLiveLesson')
-                expect(page.locator('#teacherTodayLessons .teacher-today-row')).to_have_count(2)
+                expect(page.locator('.teacher-today-chip')).to_have_count(2)
                 expect(card).to_be_hidden()
                 page.clock.run_for(6 * 60000)
                 expect(card).to_contain_text('분 뒤 시작')
