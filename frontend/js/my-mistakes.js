@@ -132,7 +132,7 @@ async function paintMyMistakes(host,current,onlyId='',initialStage='all',initial
  }
  await paint();
 }
-for(const label of document.querySelectorAll('#notesPanel [data-notebook-label]'))notebookLabel(label,label.dataset.notebookLabel);
+for(const label of document.querySelectorAll(':is(#notebookNavigation,#notesPanel) [data-notebook-label]'))notebookLabel(label,label.dataset.notebookLabel);
 let mistakePane=0,mistakePaneOwner='';
 function clearMistakePane(){
  const host=$('#mistakesCard');mistakePane++;mistakePaneOwner='';
@@ -150,9 +150,9 @@ function showMistakePane(){
 // Private notes never stay on the page after the account changes.
 function syncMistakePane(){if(mistakePaneOwner&&mistakePaneOwner!==qaIdentity())clearMistakePane()}
 function selectNotebookPane(pane){
- const root=$('#notesPanel');if(!root?.querySelector('[data-notebook-pane]'))return;
+ const root=$('#notesPanel'),panes=document.querySelectorAll('#notebookNavigation [data-notebook-pane]');if(!root||!panes.length)return;
  if(activeInlineStudy&&root.contains(activeInlineStudy))suspendInlineStudy();
- for(const control of root.querySelectorAll('[data-notebook-pane]')){
+ for(const control of panes){
   const selected=control.dataset.notebookPane===pane;
   control.setAttribute('aria-pressed',String(selected));
   document.getElementById(control.getAttribute('aria-controls')).hidden=!selected;
@@ -160,5 +160,5 @@ function selectNotebookPane(pane){
  window.studioNotes?.paneChanged(pane);
  if(pane==='mistake')showMistakePane();else clearMistakePane();
 }
-for(const control of document.querySelectorAll('[data-notebook-pane]'))control.onclick=()=>selectNotebookPane(control.dataset.notebookPane);
+for(const control of document.querySelectorAll('[data-notebook-pane]'))control.onclick=()=>{activateMyLessonTab('vocab');selectNotebookPane(control.dataset.notebookPane)};
 

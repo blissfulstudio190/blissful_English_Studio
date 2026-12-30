@@ -448,7 +448,7 @@ class AttachmentBrowser(unittest.TestCase):
             if width == 360:
                 # On a phone the header stays as it is and only the bottom menu marks the current page.
                 header = page.locator('body>header').bounding_box()
-                for place in ('treedays', 'booking', 'profile', 'toofish'):
+                for place in ('treedays', 'learning', 'profile', 'toofish'):
                     page.locator(f'#studioBottomMenu [data-place={place}]').click()
                     expect(page.locator('#studioBottomMenu [aria-current=page]')).to_have_attribute('data-place', place)
                     expect(page.locator('#studioHeaderMenuToggle')).not_to_have_attribute('data-current-section', '')
@@ -1024,7 +1024,7 @@ class AttachmentBrowser(unittest.TestCase):
         expect(bar).to_be_visible()
         # Toofish opens the content home once there is a public post, and its own page before that.
         content = 'account' if page.locator('#homeFeed').count() else 'dailyBeatitudes'
-        for place, view in (('toofish', content), ('treedays', 'myLessons'), ('booking', 'student'),
+        for place, view in (('toofish', content), ('treedays', 'neighborsPage'), ('learning', 'myLessons'),
                             ('profile', 'profile'), ('favbread', 'sevenBeatitudes')):
             item = bar.locator(f'[data-place={place}]')
             item.click()
@@ -1032,6 +1032,20 @@ class AttachmentBrowser(unittest.TestCase):
             expect(item).to_have_attribute('aria-current', 'page')
             expect(bar.locator('[aria-current]')).to_have_count(1)
             self.fits(page)
+        # Booking is in ☰, right after the passes, and no place at the foot is marked while it is open.
+        page.locator('#studioHeaderMenuToggle').click()
+        menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
+        self.assertEqual(menu.locator('[data-overflow-source]').evaluate_all('els=>els.slice(0,2).map(e=>e.dataset.overflowSource)'), ['passNav', 'bookNav'])
+        menu.locator('[data-overflow-source=bookNav]').click()
+        page.wait_for_function("currentStudioView==='student'")
+        expect(bar.locator('[aria-current]')).to_have_count(0)
+        # With other gardens off, Treedays leads to the member's own Greenhouse.
+        page.evaluate('config.gardenBrowsing=false')
+        bar.locator('[data-place=treedays]').click()
+        page.wait_for_function("currentStudioView==='myLessons'")
+        page.evaluate('config.gardenBrowsing=true')
+        bar.locator('[data-place=favbread]').click()
+        page.wait_for_function("currentStudioView==='sevenBeatitudes'")
         # Favbread opens on the journals. Its own menu sits at the top of the page, not under the bar.
         rail = page.locator('#sevenBeatitudes .journal-feed-rail')
         expect(rail).to_have_css('position', 'static')
@@ -1134,20 +1148,23 @@ class AttachmentBrowser(unittest.TestCase):
                     page.set_viewport_size(dict(width=width, height=900))
                     # The header stays in reach while the list scrolls.
                     self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('body>header')).position"), 'sticky')
-                    # 나의 학습 is not written again under Treedays.
+                    # 나의 학습 is not written again under My Learning.
                     page.evaluate("view('myLessons')")
                     self.assertLessEqual(page.locator('#historyGreeting').bounding_box()['height'], 2)
                     page.evaluate("view('dailyBeatitudes')")
                     # One light row over the posts holds the caption and the search.
                     self.assertLessEqual(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 2)
                     self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 48)
-                    for target, label in (('myLessons', 'Treedays'), ('neighborsPage', 'Treedays'), ('sevenBeatitudes', 'Favbread'),
+                    for target, label in (('myLessons', 'My Learning'), ('neighborsPage', 'Treedays'), ('sevenBeatitudes', 'Favbread'),
                                           ('student', None), ('dailyBeatitudes', 'Toofish')):
                         page.evaluate('id=>view(id)', target)
                         if label:
                             expect(brand.locator('span').first).to_have_text(label)
                             self.assertIn('Georgia', brand.locator('span').first.evaluate('e=>getComputedStyle(e).fontFamily'))
-                            expect(brand.locator('img')).to_have_attribute('src', f'/static/{label.lower()}-logo.svg')
+                            if label == 'My Learning':
+                                expect(brand.locator('img')).to_be_hidden()
+                            else:
+                                expect(brand.locator('img')).to_have_attribute('src', f'/static/{label.lower()}-logo.svg')
                         else:
                             expect(brand).to_be_hidden()
                 elif name == 'student':
