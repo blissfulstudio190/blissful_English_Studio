@@ -128,10 +128,9 @@ def lesson_place(data):
         raise ValueError('Invalid lesson progress.')
     if not isinstance(missed, list) or len(missed) > 5 or any(not isinstance(word, str) or len(word) > 200 for word in missed):
         raise ValueError('Invalid lesson progress.')
-    level = lesson.get('level', 'normal')
-    if level not in LEVELS:
+    if 'level' in lesson and lesson['level'] not in LEVELS:
         raise ValueError('Invalid lesson progress.')
-    return dict(step=step, total=total, done=done, missed=missed, level=level)
+    return dict(step=step, total=total, done=done, missed=missed, **({'level': lesson['level']} if 'level' in lesson else {}))
 
 
 def add_expression(db, owner, data, restricted):

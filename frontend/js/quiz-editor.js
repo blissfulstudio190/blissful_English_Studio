@@ -48,7 +48,7 @@ function openQuizEditor(form){
   tabs.replaceChildren(...scrapLevels.map(([key,name])=>{const b=button(name+' '+levels[key].length,'secondary',()=>{level=key;at=0;paint()});b.setAttribute('aria-pressed',String(key===level));return b}));
   const list=levels[level];at=Math.min(at,Math.max(0,list.length-1));
   numbers.replaceChildren(...list.map((q,i)=>{const b=button(String(i+1),'secondary',()=>{at=i;paint()});b.setAttribute('aria-label',(i+1)+'번 문제');b.setAttribute('aria-pressed',String(i===at));return b}));
-  if(list.length<SCRAP_LESSON_QUESTIONS&&cuts.length)numbers.append(button('+ 문제 추가','secondary',()=>{
+  if(list.length<SCRAP_LESSON_QUESTIONS&&cuts.length)numbers.append(button('문제 추가','secondary',()=>{
    edited=true;const from=cuts.findIndex(c=>c.text||c.words?.length);
    list.push({cut:Math.max(0,from),kind:level==='hard'?'type':'choice',sentence:'',answer:'',hint:'',wrong:[]});at=list.length-1;paint();
   }));
