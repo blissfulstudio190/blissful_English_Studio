@@ -283,6 +283,69 @@ class HomeSectionTests(unittest.TestCase):
             c.execute("INSERT INTO garden_water VALUES('ha',?,'ha')", (day,))
         self.assertEqual(client.get(path).json['visitors'], 1)
 
+    def test_a_visitor_practises_a_real_expression_without_sending_anything(self):
+        from playwright.sync_api import expect, sync_playwright
+        from werkzeug.serving import make_server
+        self.post('korean', created=9, expression='속마음', content='한국어만 있는 글')
+        self.post('two', created=8, expression="Let's touch base.", content='Let\'s touch base next week.\n다음 주에 다시 이야기해요.')
+        self.post('one', created=7, expression='Get it off <b>your</b> chest.', content='속마음을 털어놓다')
+        server = make_server('127.0.0.1', 0, self.app, threaded=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        origin = f'http://127.0.0.1:{server.server_port}'
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'])
+            for path in ('/', '/?page=home'):
+                for width in (320, 390, 1366):
+                    with self.subTest(path=path, width=width):
+                        page = browser.new_page(viewport=dict(width=width, height=844), service_workers='block')
+                        errors, sent = [], []
+                        page.on('pageerror', lambda e: errors.append(str(e)))
+                        page.on('request', lambda r: sent.append(r.url) if r.method == 'POST' else None)
+                        page.route('**/*', lambda r: r.continue_() if r.request.url.startswith((origin + '/', 'blob:')) else r.abort())
+                        page.add_init_script("""window.spoken=[];speechSynthesis.speak=line=>{spoken.push(line.text);setTimeout(()=>line.onend?.(),30)};
+                            window.tracks=[];const ask=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+                            navigator.mediaDevices.getUserMedia=async o=>{const s=await ask(o);tracks.push(...s.getTracks());return s}""")
+                        page.goto(origin + path)
+                        page.locator('#homeSections button').nth(1).click()
+                        card = page.locator('#homePractice')
+                        expect(card.locator('.home-practice-say')).to_have_text("Let's touch base.")
+                        expect(card.locator('.home-practice-meaning')).to_be_hidden()
+                        listen, say, mean = (card.locator(f'[data-step={step}]') for step in ('listen', 'say', 'mean'))
+                        for step in (listen, say, mean):
+                            self.assertGreaterEqual(step.bounding_box()['height'], 44)
+                        young = card.locator('.home-practice-plant').inner_html()
+                        before = len(sent)
+                        listen.click()
+                        expect(listen).to_have_class('given')
+                        self.assertEqual(page.evaluate('spoken'), ["Let's touch base."])
+                        say.click()
+                        expect(say).to_have_text('그만 말하기')
+                        page.wait_for_timeout(400)
+                        say.click()
+                        expect(say).to_have_class('given')
+                        # The microphone is off again, and nothing left the device.
+                        self.assertTrue(page.evaluate("tracks.length===1&&tracks.every(t=>t.readyState==='ended')"))
+                        mean.click()
+                        expect(card.locator('.home-practice-meaning')).to_have_text('다음 주에 다시 이야기해요.')
+                        self.assertNotIn('friends', ' '.join(sent[before:]))
+                        self.assertEqual(sent[before:], [])
+                        self.assertNotEqual(card.locator('.home-practice-plant').inner_html(), young)
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                        if os.environ.get('HOME_SHOTS'):
+                            page.wait_for_timeout(900)
+                            page.screenshot(path=f"{os.environ['HOME_SHOTS']}/practice-{width}.png")
+                        card.get_by_role('button', name='다음 표현').click()
+                        expect(card.locator('.home-practice-say')).to_have_text('Get it off <b>your</b> chest.')
+                        # Leaving the section ends a recording.
+                        say.click()
+                        expect(say).to_have_text('그만 말하기')
+                        page.locator('#homeSections button').first.click()
+                        page.wait_for_function("tracks.every(t=>t.readyState==='ended')")
+                        self.assertEqual(errors, [])
+                        page.close()
+            browser.close()
+
     def test_members_get_the_same_three_sections_and_their_plant(self):
         from urllib.parse import urlsplit
         from playwright.sync_api import expect, sync_playwright

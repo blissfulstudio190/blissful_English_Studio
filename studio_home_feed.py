@@ -48,7 +48,7 @@ def public_posts():
         return [dict(row) for row in c.execute("""
             SELECT id, length(payload) AS version,
                    json_extract(payload,'$.title') AS title, json_extract(payload,'$.expression') AS expression,
-                   json_extract(payload,'$.category') AS category, json_extract(payload,'$.url') AS url,
+                   json_extract(payload,'$.category') AS category, substr(json_extract(payload,'$.content'),1,600) AS content, json_extract(payload,'$.url') AS url,
                    COALESCE(json_array_length(payload,'$.slides'),0) AS slides,
                    COALESCE(json_array_length(payload,'$.cards'),0) AS cards,
                    (instr(COALESCE(json_extract(payload,'$.rich'),''),'data:image/')>0
@@ -57,6 +57,15 @@ def public_posts():
             FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
               AND json_valid(payload) AND json_extract(payload,'$.published')=1
             ORDER BY created DESC, id LIMIT ?""", (POSTS,))]
+
+
+def practice(post):
+    """The English expression of a post and the Korean its writer explains it with, for the practice card."""
+    expression = str(post['expression'] or '').strip()
+    if not re.search('[A-Za-z]', expression) or re.search('[가-힣]', expression) or len(expression) > 120:
+        return ''
+    meaning = next((line.strip() for line in str(post['content'] or '').splitlines() if re.search('[가-힣]', line)), '')
+    return ' data-say="' + escape(expression) + '" data-meaning="' + escape((meaning or str(post['title'] or '')).strip()[:120]) + '"'
 
 
 def tile(post):
@@ -75,7 +84,7 @@ def tile(post):
     pages = max(post['slides'], post['cards'])
     if pages > 1:
         face += '<small>1/' + str(pages) + '</small>'
-    return ('<li><a href="/?page=daily-beatitudes&amp;post=' + quote(post['id'], safe='') + '"><span class="home-post-face">'
+    return ('<li><a href="/?page=daily-beatitudes&amp;post=' + quote(post['id'], safe='') + '"' + practice(post) + '><span class="home-post-face">'
             + face + '</span><span class="home-post-title">' + escape(title or expression)
             + '</span><span class="home-post-category">' + escape(category) + '</span></a></li>')
 

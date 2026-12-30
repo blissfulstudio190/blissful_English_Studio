@@ -170,12 +170,14 @@ class LayoutConsistency(unittest.TestCase):
                     expect(page.locator('#neighborsPage')).to_be_hidden()
                     page.close()
         page = self.open(browser, self.client(**accounts['member']), 1366, 850)
+        page.locator('#headerCommunity>summary').click()
         page.locator('#favbreadNav').click()
         expect(page.locator('#sevenBeatitudes')).to_be_visible()
         # After one day was chosen, the menu brings the whole list back.
         page.get_by_role('button', name='날짜 검색', exact=True).click()
         day = page.get_by_label('일기 날짜 검색')
         day.fill('2026-12-01')
+        page.locator('#headerCommunity>summary').click()
         page.locator('#favbreadNav').click()
         expect(day).to_have_value('')
 

@@ -39,6 +39,7 @@
  function show(name){
   if(!nav)return;
   mark(name);
+  if(name!=='learning')window.studioHomePractice?.stop();
   if(name==='learning'&&nav.dataset.for==='guest')gardens();
   try{sessionStorage.setItem(key,name)}catch{}
  }

@@ -6633,7 +6633,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     def check_colors(current):
                         # Every tab has its own readable icon tint. Only the current page is lavender.
                         page.mouse.move(2, page.viewport_size['height']-2)
-                        selectors = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav','#passNav','#profileNav']
+                        selectors = ['#studentNav','#headerCommunity > summary','#bookNav','#passNav','#profileNav']
                         fills = {}
                         for selector in selectors:
                             control = nav.locator(selector)
@@ -6669,7 +6669,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         metrics = page.locator('body > header').evaluate("""header => {
                             const box = el => el.getBoundingClientRect();
                             const logo = header.querySelector('#homeNav');
-                            const controls = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav',
+                            const controls = ['#studentNav','#headerCommunity > summary','#bookNav',
                                 '#passNav','#profileNav','#siteNoticeBell','#studioHeaderMenuToggle'];
                             return {
                                 bottom:box(header).bottom, width:box(header).width, logo:box(logo).toJSON(),
@@ -6896,7 +6896,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
             ('student', 'studio-member-nav',
-             ('studentNav','favbreadNav','bookNav','passNav'),
+             ('studentNav','bookNav','passNav'),
              ('aboutNav','profileNav','studentLogout')),
             ('teacher', 'teacher-workspace',
              ('adminCalendarNav','extraNav','teacherReaderNav'),
@@ -6965,14 +6965,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             if role=='student':
                                 logo=page.locator('.global-banner').bounding_box()
                                 menu=page.locator('#studioHeaderNav').bounding_box()
-                                self.assertEqual(result['shown'],6)
+                                self.assertEqual(result['shown'],5)
                                 community_button=page.locator('#headerCommunity > summary')
                                 expect(community_button).to_be_visible()
                                 expect(toggle).to_have_attribute('aria-label','더보기')
                                 community_box=community_button.bounding_box()
-                                first,own=(page.locator(s).bounding_box()['x'] for s in ('#studentNav','#favbreadNav'))
-                                self.assertLess(first,own)
-                                self.assertGreater(community_box['x'],own)
+                                # Favbread is inside 커뮤니티, first in its list.
+                                self.assertGreater(community_box['x'],page.locator('#studentNav').bounding_box()['x'])
+                                self.assertEqual(page.locator('.header-community-menu>button').first.get_attribute('id'),'favbreadNav')
                                 self.assertLess(community_box['x'],page.locator('#bookNav').bounding_box()['x'])
                                 for dest in primary:
                                     expect(page.locator('#'+dest)).to_be_visible()

@@ -35,7 +35,7 @@ window.studioHomeGardens=(()=>{
   host.replaceChildren(...rows);host.hidden=!rows.length;status.textContent=words;status.hidden=!!rows.length;
  }
  return {
-  show(){if(!started&&byId('homeGardenList')){started=true;void fill('treedays',byId('homeGardenList'),byId('homeGardenStatus'))}},
+  show(){window.studioHomePractice?.show();if(!started&&byId('homeGardenList')){started=true;void fill('treedays',byId('homeGardenList'),byId('homeGardenStatus'))}},
   choose(kind){
    const mine=++turn,other=byId('homeOther'),status=byId('homeOtherStatus');
    byId('homePosts').hidden=kind!=='toofish';other.hidden=status.hidden=true;other.replaceChildren();

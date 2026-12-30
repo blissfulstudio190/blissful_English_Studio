@@ -388,6 +388,7 @@ function view(id,replaceRoute=false,options={}){
  if(id==='guestTrialPage')setGuestTrialMode(lookup);
  if(id==='checkout')renderCheckout();
  if(id==='orderReceived')renderBankOrderReceived();
+ if(id!=='account')window.studioHomePractice?.stop();
  window.studioHomeSections?.follow(id,student?'student':admin?'teacher':'guest');
  displayStudioSection(auth?'authPage':id);
  void window.studioPlantCare?.visit(id);
