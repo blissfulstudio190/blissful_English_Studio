@@ -238,7 +238,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(rows.nth(0).get_by_role('button')).to_have_count(0)
                 session.update(student=dict(id='fictional',name='Example'),teacher=False)
                 page.goto('https://studio.test/')
-                expect(page.locator('#myLessons')).to_be_visible()
+                expect(page.locator('#dailyBeatitudes')).to_be_visible()
                 page.evaluate("openProfile()")
                 page.evaluate("selectProfilePane('personal')")
                 page.locator('#withdrawDetails summary').click(timeout=7000)

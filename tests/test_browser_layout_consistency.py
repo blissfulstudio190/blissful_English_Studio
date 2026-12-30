@@ -175,9 +175,11 @@ class LayoutConsistency(unittest.TestCase):
         day.fill('2026-12-01')
         page.locator('#favbreadNav').click()
         expect(day).to_have_value('')
-        # Other members' gardens have their own entry in the community menu.
-        page.locator('#headerCommunity>summary').click()
-        page.locator('#neighborsNav').click()
+        # Other members' gardens have their own entry in the community part of ☰.
+        page.locator('#studioHeaderMenuToggle').click()
+        menu = page.locator('#studioHeaderNav .studio-adaptive-menu')
+        menu.locator('summary').click()
+        menu.get_by_role('button', name='Treedays').click()
         expect(page.locator('#neighborsPage')).to_be_visible()
         expect(page.locator('#neighborsNav')).to_have_text('Treedays')
         # A visitor's entry keeps leading to the shared journals.
@@ -257,7 +259,7 @@ class LayoutConsistency(unittest.TestCase):
         times = [f'{hour}:{minute:02d}' for hour in range(12, 22) for minute in (0, 30)]
         for width, height in ((390, 844), (320, 700)):
             with self.subTest(width=width):
-                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=home')
+                page = self.open(browser, self.client(), width, height, '?page=home')
                 slots = page.locator('#homeSlots')
                 expect(slots.locator('button').first).to_be_visible()
                 slots.evaluate("(e,times)=>e.replaceChildren(...times.map(t=>make('button','preview-time',t)))", times)
