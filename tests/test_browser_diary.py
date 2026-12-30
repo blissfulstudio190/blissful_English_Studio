@@ -11752,7 +11752,7 @@ class BrowserDiary(unittest.TestCase):
         styles=''.join((ROOT/path).read_text() for path in layers)
         # Run the production markup and full cascade, without live account data.
         calendar=(ROOT/'frontend/pages/teacher-calendar.html').read_text()
-        calendar_heading=re.search(r'<div class="month teacher-calendar-toolbar">.*?</div></div>',calendar).group(0)
+        calendar_heading=re.search(r'<div class="week-toolbar">.*?</div></div>',calendar).group(0)
         acct=(ROOT/'frontend/pages/teacher-accounting.html').read_text()
         accounting_headings=re.findall(r'<div class="studio-heading-caption"><h3>(?:Needs attention|Teaching commitments)</h3>.*?</div>',acct)
         with sync_playwright() as p, p.chromium.launch(headless=True) as browser:

@@ -39,12 +39,12 @@ function displayBookingEvents(el,nav,rows,page=1){
  const profile=el.id==='bookingEventList';
  const date=profile?profileLessonTime:(d,t,end)=>d?d+' '+(t||'')+(end?'–'+end:''):'';
  for(const e of batch.items){
-  const title=({booked:'예약 완료',rescheduled:'예약 변경',cancelled:'예약 취소',no_show:'노쇼',legacy_booked:'기존 예약',legacy_cancelled:'기존 취소',legacy_no_show:'노쇼 · 기존 기록'})[e.action]||e.action;
+  const title=({booked:'예약 완료',rescheduled:'예약 변경',cancelled:'예약 취소',no_show:'노쇼',present:'출석',absent:'결석',legacy_booked:'기존 예약',legacy_cancelled:'기존 취소',legacy_no_show:'노쇼 · 기존 기록'})[e.action]||e.action;
   const detail=e.action==='rescheduled'?date(e.old_date,e.old_start,e.old_end)+' → '+date(e.new_date,e.new_start,e.new_end):date(e.new_date||e.old_date,e.new_start||e.old_start,e.new_end||e.old_end);
   const actor=e.actor==='admin'?'관리자':e.actor==='student'?'회원':'시스템';
   const meta=e.actor==='legacy'?'기존 기록 · 상세 변경 시점 미확인':actor+(e.created?' · '+seoulTimestamp(e.created):'');
   if(profile){
-   const tone=e.action==='rescheduled'?'changed':/(cancelled|no_show)$/.test(e.action)?'cancelled':'';
+   const tone=e.action==='rescheduled'?'changed':/(cancelled|no_show|absent)$/.test(e.action)?'cancelled':'';
    el.append(profileHistoryRow(detail,meta,title,tone));
   }else el.append(extraCard(title,detail+'\n'+meta));
  }

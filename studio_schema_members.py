@@ -43,6 +43,7 @@ def booking_locations(c):
     if 'lesson_mode' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN lesson_mode TEXT NOT NULL DEFAULT 'in_person'")
     if 'lesson_location' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN lesson_location TEXT NOT NULL DEFAULT 'yeongdeungpo'")
     if 'meeting_url' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN meeting_url TEXT NOT NULL DEFAULT ''")
+    if 'attendance' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN attendance TEXT NOT NULL DEFAULT ''")
     if 'meeting_updated' not in booking_cols: c.execute("ALTER TABLE bookings ADD COLUMN meeting_updated REAL NOT NULL DEFAULT 0")
 
 def member_profile(c):

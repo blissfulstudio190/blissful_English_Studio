@@ -1,0 +1,94 @@
+// Toofish picture slides: one image at a time, swiped sideways like an Instagram post.
+// The server side is studio_post_slides.py; the editor reuses the shared attachment list.
+const POST_SLIDES_MAX=20;
+function postSlidesField(form){
+ return attachmentField(form.elements.slides,/\.(png|jpe?g)$/i,{max:POST_SLIDES_MAX,unit:'장',sorted:true});
+}
+async function collectPostSlides(form,post){
+ if(!form.elements.slides)return;
+ delete post.slides;
+ const {attachment_files,attachment}=await postSlidesField(form).collect();
+ if(attachment_files)post.slides=attachment_files;
+ else if(attachment!==undefined)post.slides=attachment?[{id:attachment.id,name:attachment.name,data:attachment.data},...(attachment.more||[])]:[];
+}
+function postSlideUrl(post,slide){
+ if(slide.data)return 'data:image/'+(/\.png$/i.test(slide.name)?'png':'jpeg')+';base64,'+slide.data;
+ return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id);
+}
+function postSlides(post){
+ const total=post.slides.length,wrap=make('div','post-slides'),track=make('div','post-slides-track');
+ wrap.setAttribute('role','group');wrap.setAttribute('aria-roledescription','carousel');wrap.setAttribute('aria-label',post.title+' · 이미지 '+total+'장');
+ track.tabIndex=0;track.setAttribute('aria-label','옆으로 넘겨 보기');
+ track.append(...post.slides.map((slide,i)=>{
+  const img=make('img');img.src=postSlideUrl(post,slide);img.alt=post.title+' '+(i+1)+' / '+total;
+  img.loading=i<2?'eager':'lazy';img.decoding='async';img.draggable=false;return img;
+ }));
+ wrap.append(track);
+ if(total<2)return wrap;
+ const count=make('span','post-slides-count'),dots=make('div','post-slides-dots');
+ dots.setAttribute('aria-hidden','true');dots.append(...post.slides.map(()=>make('span')));
+ let at=0,width=0;
+ const go=i=>track.scrollTo({left:i*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+ const arrow=(label,text,step)=>{const b=button(text,'post-slides-arrow',()=>go(at+step));b.setAttribute('aria-label',label);b.title=label;return b};
+ const back=arrow('이전 이미지','‹',-1),next=arrow('다음 이미지','›',1);
+ function paint(){
+  count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
+  [...dots.children].forEach((dot,i)=>dot.classList.toggle('on',i===at));
+  // Prepare the next image, so a quick swipe does not meet an empty frame.
+  if(track.children[at+1])track.children[at+1].loading='eager';
+ }
+ track.addEventListener('scroll',()=>{
+  // The browser scrolls on its own while the frame changes size; that is not a swipe.
+  if(track.clientWidth!==width)return;
+  const now=Math.max(0,Math.min(total-1,Math.round(track.scrollLeft/(track.clientWidth||1))));
+  if(now!==at){at=now;paint()}
+ },{passive:true});
+ // A resized or rotated screen keeps the same image in view.
+ new ResizeObserver(()=>{width=track.clientWidth;track.scrollTo({left:at*width,behavior:'instant'})}).observe(track);
+ track.addEventListener('keydown',e=>{
+  const step={ArrowLeft:-1,ArrowRight:1}[e.key];
+  if(step){e.preventDefault();go(Math.max(0,Math.min(total-1,at+step)))}
+ });
+ wrap.append(count,back,next,dots);paint();return wrap;
+}
+async function postSlideFiles(post){
+ return Promise.all(post.slides.map(async(slide,i)=>{
+  const response=await fetch(postSlideUrl(post,slide));
+  if(!response.ok)throw Error();
+  const blob=await response.blob(),png=blob.type==='image/png';
+  return new File([blob],'Toofish-'+String(i+1).padStart(2,'0')+(png?'.png':'.jpg'),{type:png?'image/png':'image/jpeg'});
+ }));
+}
+// The pictures themselves go to Instagram, KakaoTalk or the photo album, not a link.
+function postSlideShareControls(post){
+ if(!post.slides?.length||!post.published||post.shareable===false)return [];
+ const status=make('p','message post-slides-status');status.setAttribute('role','status');
+ let files=null,busy=false;
+ async function run(task){
+  if(busy)return;
+  if(window.studioSampleSession){status.textContent='샘플 공유를 완료했어요. 외부로 전송되지 않아요.';return}
+  busy=true;status.textContent=files?'':'이미지를 준비하는 중…';
+  try{files||=await postSlideFiles(post);status.textContent='';await task()}
+  catch(e){
+   if(e.name==='AbortError')status.textContent='';
+   // Phones accept the share sheet only right after a tap. The images are ready for the next one.
+   else if(e.name==='NotAllowedError')status.textContent='이미지가 준비됐어요. 사진으로 공유를 한 번 더 눌러 주세요.';
+   else status.textContent='이미지를 준비하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  }finally{busy=false}
+ }
+ const share=button('사진으로 공유','secondary',()=>void run(async()=>{
+  if(!navigator.share||!navigator.canShare?.({files})){status.textContent='이 기기에서는 사진 공유를 지원하지 않아요. 사진 저장을 눌러 주세요.';return}
+  await navigator.share({files});
+ }));
+ const save=button('사진 저장','secondary',()=>void run(async()=>{
+  for(const file of files){
+   const link=make('a'),url=URL.createObjectURL(file);link.href=url;link.download=file.name;link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),60000);
+   await new Promise(done=>setTimeout(done,150));
+  }
+  status.textContent='이미지 '+files.length+'장을 저장했어요.';
+ }));
+ return [share,save,status];
+}
+// The list must exist before the editor takes its first unsaved-changes snapshot.
+if(document.getElementById('dailyAdminForm')?.elements.slides)postSlidesField(document.getElementById('dailyAdminForm'));

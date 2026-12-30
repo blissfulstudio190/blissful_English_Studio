@@ -85,6 +85,10 @@ function isScheduledLesson(row){
 function occupiesCalendarSlot(row){
  return row.status==='blocked'||isScheduledLesson(row);
 }
+// An absence keeps its place on the teacher calendar but never blocks a time.
+function showsOnTeacherCalendar(row){
+ return occupiesCalendarSlot(row)||row.status==='no_show';
+}
 function isUpcomingLesson(row){
  return isScheduledLesson(row)&&!lessonHasEnded(row);
 }

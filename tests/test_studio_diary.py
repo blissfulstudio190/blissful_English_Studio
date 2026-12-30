@@ -440,12 +440,12 @@ class DiaryTests(unittest.TestCase):
             charts.refresh(cache, datetime(2026, 12, day, hour, tzinfo=charts._KST), catalog, _songs)
         kr = [dict(kind='songs', id=str(76000+i), name=f'Track {i}', artistName='Singer') for i in range(25)]
         hot = [dict(song=f'Track {i}', artist='Singer', this_week=i+1) for i in range(10)]
-        source = {'date':'2026-12-19','data':hot}
+        source, stamp = {'date':'2026-12-19','data':hot}, {}
         def provider(url):
             if url == charts._HOT_100:
                 return source
             self.assertEqual(url, charts._KR)
-            return {'feed':{'results':kr}}
+            return {'feed':dict(stamp, results=kr)}
         def resolve(url):
             from urllib.parse import parse_qs, urlsplit
             title = parse_qs(urlsplit(url).query)['term'][0].removesuffix(' Singer')
@@ -480,7 +480,11 @@ class DiaryTests(unittest.TestCase):
             refresh(24, 12)
             self.assertEqual(charts.snapshot(cache)['dates']['kr'], '2026-12-24')
             self.assertEqual(catalog.call_count, 10)
+            # Apple stamps the feed like an email, in UTC. 23:32 is already the next day in Korea.
+            stamp['updated'] = 'Wed, 23 Dec 2026 23:32:56 +0000'
+            self.assertEqual(charts._feed_day(stamp['updated']).isoformat(), '2026-12-24')
             # Stale or malformed data on one side must not freeze both sides.
+            stamp['updated'] = 'Thu, 24 Dec 2026 23:32:56 +0000'
             source['date'] = '2026-12-05'
             refresh(25)
             self.assertEqual(charts.snapshot(cache)['dates'], {'kr':'2026-12-25','billboard':'2026-12-26'})

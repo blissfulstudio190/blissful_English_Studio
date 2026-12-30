@@ -53,6 +53,18 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_missing_page_is_korean_for_people_and_plain_for_programs(self):
+        client = self.studio.app.test_client()
+        browser = {'Accept': 'text/html,application/xhtml+xml'}
+        page = client.get('/no-such-page', headers=browser)
+        self.assertEqual((page.status_code, page.mimetype), (404, 'text/html'))
+        self.assertIn('페이지를 찾을 수 없어요', page.get_data(as_text=True))
+        self.assertIn('href="/"', page.get_data(as_text=True))
+        for path, headers in (('/api/no-such-route', browser), ('/static/no-such-file.js', browser), ('/no-such-page', {'Accept': '*/*'})):
+            reply = client.get(path, headers=headers)
+            self.assertEqual(reply.status_code, 404)
+            self.assertNotIn('페이지를', reply.get_data(as_text=True))
+
     def test_withdrawal_name_requires_explicit_consent_and_is_admin_only(self):
         import studio_member_profile as profile
         s=self.studio
@@ -2213,6 +2225,17 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(text(guest.get(read)), 'two')
             self.assertEqual(self.post(teacher, '/api/admin/daily-beatitudes/save', dict(daily, id=saved.json['id'], published=False)).status_code, 200)
             self.assertEqual((guest.get(read).status_code, text(teacher.get(read))), (404, 'two'))
+
+            # Toofish slides follow the post too, and give its shared link a picture.
+            from test_post_slides import picture
+            slide = self.post(teacher, '/api/admin/attachment-file', dict(name='01.jpg', data=base64.b64encode(picture()).decode())).json['id']
+            url = '/api/post-slide/%s/%s' % (saved.json['id'], slide)
+            for published, status in ((False, 404), (True, 200)):
+                self.assertEqual(self.post(teacher, '/api/admin/daily-beatitudes/save', dict(daily, id=saved.json['id'], published=published, slides=[slide])).status_code, 200)
+                self.assertEqual((guest.get(url).status_code, teacher.get(url).data), (status, picture()))
+            self.assertEqual(guest.get(url).mimetype, 'image/jpeg')
+            self.assertEqual(guest.get('/api/post-slide/%s/%s' % (saved.json['id'], one)).status_code, 404)
+            self.assertIn(url, guest.get('/public/beatitudes/' + saved.json['id']).get_data(as_text=True))
 
             # Accounting receipts.
             entry = dict(kind='expense', day='2026-01-02', description='Several receipts', category='Other', amount=1000,

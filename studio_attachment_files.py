@@ -120,6 +120,9 @@ def remove_unused(c, stamp):
         SELECT json_extract(f.value,'$.id') FROM studio_items i,
             json_each(CASE WHEN json_valid(i.payload) THEN i.payload ELSE '{}' END,'$.attachment.more') f
             WHERE json_extract(f.value,'$.id') IS NOT NULL
+        UNION SELECT json_extract(f.value,'$.id') FROM studio_items i,
+            json_each(CASE WHEN json_valid(i.payload) THEN i.payload ELSE '{}' END,'$.slides') f
+            WHERE i.kind='daily_marketing' AND json_extract(f.value,'$.id') IS NOT NULL
         UNION SELECT json_extract(f.value,'$.id') FROM board_posts p,
             json_each(CASE WHEN json_valid(p.attachment) THEN p.attachment ELSE '{}' END,'$.more') f
             WHERE json_extract(f.value,'$.id') IS NOT NULL

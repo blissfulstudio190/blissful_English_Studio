@@ -4,13 +4,14 @@ function studioMonthTitle(year,month){
  return year+'년 '+(month+1)+'월';
 }
 
-function studioMonthGrid(year,month,dayCell,headingTag='span'){
+function studioMonthGrid(year,month,dayCell,headingTag='span',mondayFirst=false){
  const fragment=document.createDocumentFragment();
  for(const name of '일월화수목금토'){
   fragment.append(make(headingTag,'dow',name));
  }
+ if(mondayFirst)fragment.append(fragment.firstChild);
  const first=new Date(Date.UTC(year,month,1)),last=new Date(Date.UTC(year,month+1,0)).getUTCDate();
- for(let i=0;i<first.getUTCDay();i++)fragment.append(make(headingTag));
+ for(let i=(first.getUTCDay()+(mondayFirst?6:0))%7;i>0;i--)fragment.append(make(headingTag));
  const prefix=first.toISOString().slice(0,8);
  for(let day=1;day<=last;day++)fragment.append(dayCell(prefix+String(day).padStart(2,'0'),day));
  return fragment;

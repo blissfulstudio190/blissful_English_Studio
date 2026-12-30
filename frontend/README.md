@@ -13,7 +13,11 @@
 - This is source modularization, not a migration to independent browser modules or smaller network payloads.
 
 - `attachment-field.js`: the one file list for teacher document fields. Use `attachmentField(input)` with `set(saved)`, `await collect()` and `snapshot()`; read files with `attachmentList`. The server side is `studio_attachment_files.py`: the first file stays inline in `attachment`, further files are `more` entries stored in `attachment_files`.
+- `post-slides.js`: Toofish picture slides, up to 20 JPG or PNG files swiped one at a time, and sharing or saving the pictures themselves. The editor uses `attachmentField` with `setFiles(saved)`. The server side is `studio_post_slides.py`: the post's `slides` lists `{id, name}` and the bytes stay in `attachment_files`.
 - `accounting.js`: existing financial UI and student transaction controls; `teacher-calendar-records.js`: teacher calendar refresh and block controls. These were separated from SMS/authentication source without changing the composed script.
+
+### Teacher calendar
+Studio Workspace has one calendar with Day, Week and Month (owner request, December 30, 2026). Weeks run from Monday to Sunday, in Month too; student calendars still start on Sunday. A computer opens on Week, a phone on Day, and the device keeps the last choice. `drawCalendar` in `teacher-calendar-records.js` paints the chosen view. The form above it closes or opens time every week or for dates without choosing cells first, and uses the same `/api/admin/availability` request as the cells. Breaks in the regular week are listed under the form and open again there. Lessons inside chosen dates stay and are listed after saving. Past weeks open back to the first lesson; ended lessons are chosen there and marked Present, Absent or No show together.
 
 ## Backend
 `studio_security.py`: credential helpers; `studio_markup.py`: rich-text sanitizer; `studio_learning_rules.py`: pure learning rules; `studio_documents.py`: bounded document extraction and shared PDF lock. Accounting HTTP endpoints are registered by `studio_accounting_routes.py` with explicit application dependencies; the existing endpoint names and transaction boundaries are preserved. Other routes remain in `app.py` until extracted with equivalent regression coverage.

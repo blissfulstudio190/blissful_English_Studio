@@ -595,6 +595,7 @@ class BrowserSignup(unittest.TestCase):
         manual = fragment('rich-text.js', 'function renderManualCalendar(){', 'function renderManualDurations(')
         holidays = fragment('workspace-and-students.js', 'function holidayName(', 'function areaName(')
         teacher = fragment('workspace-and-students.js', 'function drawAdminCalendar(){', 'async function openCalendarNote(')
+        attendance = fragment('workspace-and-students.js', 'const ATTENDANCE=', 'async function markStudentAttendance(')
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = browser.new_page(timezone_id='America/Toronto')
             page.clock.set_fixed_time('2028-02-27T16:00:00Z')  # Feb 28 in Seoul
@@ -627,14 +628,16 @@ class BrowserSignup(unittest.TestCase):
                 function renderSlots(){} function summary(){}
                 window.studioHomeCalendar.connect({isGuest:()=>false,getSlots:async()=>({slots:[]})});
                 window.studioHomeCalendar.reset();
-            """ + holidays + booking + manual + teacher + """
+            """ + attendance + holidays + booking + manual + teacher + """
                 renderCal();renderManualCalendar();drawAdminCalendar();
             """)
             for grid in ('homeCalendar','calendar','manualCalendar','adminCalendarGrid'):
                 cells=page.locator('#'+grid+' > *')
-                expect(cells).to_have_count(7+2+29)  # Tuesday start, leap year
-                expect(cells.nth(7)).to_be_empty()
-                expect(cells.nth(8)).to_be_empty()
+                blanks=1 if grid=='adminCalendarGrid' else 2  # The teacher's weeks start on Monday.
+                expect(cells).to_have_count(7+blanks+29)  # Tuesday start, leap year
+                expect(cells.first).to_have_text('월' if blanks==1 else '일')
+                for i in range(blanks):
+                    expect(cells.nth(7+i)).to_be_empty()
                 self.assertTrue(cells.last.evaluate('e=>e.matches(".studio-public-holiday") || !!e.querySelector(".studio-public-holiday")'))
             for grid in ('homeCalendar','calendar','manualCalendar'):
                 days=page.locator('#'+grid+' .day')
