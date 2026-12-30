@@ -405,6 +405,78 @@ class BrowserTimeBlocks(unittest.TestCase):
             expect(bar.get_by_role('button', name='선택한 날만 닫기')).to_be_visible()
             self.assertEqual(errors, [])
 
+    def test_student_is_messaged_about_a_lesson_from_the_calendar(self):
+        s = self.studio
+        with s.db() as c:
+            c.execute("""INSERT OR REPLACE INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
+                         VALUES('casey','Casey Sample','casey@example.invalid','','unused',1,1,?)""", (s.POLICY_VERSION,))
+            c.execute("DELETE FROM studio_items WHERE owner='casey'")
+            for ident, day, start, end in (('soon', '2027-01-05', '20:00', '20:50'), ('next', '2027-01-06', '18:30', '19:20')):
+                c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,created,student_id,lesson_location)
+                             VALUES(?,?,?,?,50,'Casey Sample','paid',1,'casey','yeongdeungpo')""", (ident, day, start, end))
+        client, member = s.app.test_client(), s.app.test_client()
+        with client.session_transaction() as sess:
+            sess['teacher'] = True
+        with member.session_transaction() as sess:
+            sess.update(student_id='casey', student_version=0)
+        self.assertEqual(member.post('/api/studio/direct-messages', json=dict(action='send', text='선생님, 조금 늦을 수도 있어요.'),
+                                     headers={'X-Booking-Request': '1'}).status_code, 200)
+        errors, fixed = [], datetime(2027, 1, 5, 12, 0, tzinfo=s.KST)
+        shots = os.environ.get('TIME_BLOCK_PREVIEW')
+        with patch('studio_request_context.now', return_value=fixed), \
+                sync_playwright() as pw, pw.chromium.launch() as browser:
+            for width, height in ((1460, 900), (390, 844), (320, 640)):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={'width': width, 'height': height}, service_workers='block')
+                    page.clock.set_fixed_time(fixed)
+                    page.on('pageerror', lambda e: errors.append(str(e)))
+                    page.route('**/*', self.serve(client))
+                    page.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
+                    bar = page.locator('#weekBar')
+                    lesson = page.locator('#weekGrid [data-key="2027-01-05 20:00"]')
+                    lesson.click()
+                    contact = bar.get_by_role('button', name='메시지', exact=True)
+                    contact.click()
+                    text = bar.locator('textarea')
+                    expect(text).to_be_focused()
+                    expect(bar.locator('.week-contact-form .direct-lesson')).to_have_text('1월 5일 (화) 20:00–20:50 수업')
+                    expect(bar.locator('.week-contact-log')).to_contain_text('조금 늦을 수도 있어요.')
+                    # A refresh underneath keeps the unsent words and the cursor.
+                    text.fill('괜찮아요')
+                    page.evaluate('drawWeek()')
+                    expect(text).to_have_value('괜찮아요')
+                    expect(text).to_be_focused()
+                    bar.get_by_role('button', name='보내기', exact=True).click()
+                    sent = bar.locator('.direct-message-row.mine').last
+                    expect(sent.locator('.direct-lesson')).to_have_text('1월 5일 (화) 20:00–20:50 수업')
+                    expect(sent).to_contain_text('괜찮아요')
+                    expect(text).to_have_value('')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    box = bar.bounding_box()
+                    self.assertLessEqual(box['height'], height * .8)
+                    for control in bar.locator('button,textarea').all():
+                        inner = control.bounding_box()
+                        self.assertGreaterEqual(inner['height'], 43.5)
+                        self.assertLessEqual(inner['x'] + inner['width'], box['x'] + box['width'])
+                    if shots:
+                        page.screenshot(path=f'{shots}/contact-{width}.png')
+                    # Another lesson starts its own message.
+                    page.evaluate("setCalendarView('week')")
+                    page.locator('#weekGrid [data-key="2027-01-06 18:30"]').click()
+                    expect(bar.locator('.week-contact')).to_have_count(0)
+                    page.close()
+            page = browser.new_page(viewport={'width': 390, 'height': 844}, service_workers='block')
+            page.clock.set_fixed_time(fixed)
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', self.serve(member))
+            page.goto('https://studio.test/?page=about', wait_until='domcontentloaded')
+            page.wait_for_function("qaIdentity()==='student:casey'")
+            page.evaluate("openDirectMessage()")
+            expect(page.locator('#profileDirectMessages .direct-lesson').first).to_have_text('1월 5일 (화) 20:00–20:50 수업')
+            if shots:
+                page.screenshot(path=f'{shots}/contact-student.png')
+        self.assertEqual(errors, [])
+
     def test_time_is_closed_from_the_form_every_week_and_for_dates(self):
         s, preview = self.studio, os.environ.get('TIME_BLOCK_PREVIEW')
         fixed = datetime(2027, 2, 3, 12, 0, tzinfo=s.KST)  # Wednesday

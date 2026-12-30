@@ -138,6 +138,21 @@
  #weekCard .week-book select{flex:1 1 180px;width:auto;min-width:0;min-height:44px;margin:0;font-size:16px}
  #weekCard .week-book select[hidden]{display:none}
  .week-book-note{flex-basis:100%;color:var(--studio-ui-error)}
+ .week-contact{display:grid;flex:1 0 100%;gap:8px;min-width:0;padding-top:8px;border-top:1px solid #e3dbec}
+ .week-contact-log{max-height:min(220px,30vh);overflow-y:auto;overscroll-behavior:contain;font-size:15px;line-height:1.5}
+ .week-contact-log:empty{display:none}
+ .week-contact-log .direct-message-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:3px 0}
+ .week-contact-log .direct-message-row.mine{align-items:flex-end}
+ .week-contact-log .direct-bubble{max-width:75%;padding:8px 12px;border-radius:12px;background:#f0edf5;color:#29272b;overflow-wrap:anywhere}
+ .week-contact-log .direct-bubble.mine{background:#e5ecdf;color:#273326}
+ .week-contact-log .direct-bubble p{margin:0;white-space:pre-wrap}
+ .week-contact-log .direct-date-separator{text-align:center}
+ #weekCard .week-contact-log :is(.direct-date-separator,.direct-message-meta){font-size:13px;line-height:1.35;color:#59525f}
+ .week-contact-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 8px;margin:0}
+ .week-contact-form :is(.direct-lesson,.week-contact-status){grid-column:1/-1}
+ .week-contact-form textarea{width:100%;min-height:52px;max-height:30vh;margin:0;font-size:16px;resize:vertical}
+ .week-contact-status{color:var(--studio-ui-error)}
+ .week-contact-status:empty{display:none}
  .week-actions,.week-kept{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
  .week-actions{margin-left:auto}
  .week-kept{flex-basis:100%}
@@ -145,6 +160,9 @@
  #weekCard .week-bar button[aria-pressed=true]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)}
  #weekCard .week-bar button{width:auto;margin:0;min-height:44px;font-size:16px}
 }
+/* The lesson a message is about, in the calendar, the inbox and 내 정보. */
+.direct-lesson{display:block;width:fit-content;max-width:100%;padding-left:8px;border-left:3px solid #a78cc9;font-size:14px;line-height:1.4;color:#4b3b62}
+.direct-bubble .direct-lesson{margin-bottom:4px}
 /* The site menu scrolls away in short landscape. */
 @media screen and (orientation:landscape) and (max-height:540px){.week-head,.week-strip{top:0}}
 @media screen and (pointer:coarse){#weekCard .week-cell{height:44px}#weekCard :is(.week-head select,.week-more){min-height:44px}}
@@ -166,6 +184,7 @@
  #weekCard .week-date{min-height:44px}
  #weekCard[data-view=week] .week-cell{justify-content:center;height:44px;padding:0;font-size:13px}
  .week-actions{margin-left:0;width:100%}
+ .week-contact-log{max-height:18vh}
  #weekCard .week-actions button{flex:1 1 auto}
  #weekCard .week-book :is(select,button){flex:1 1 40%}
 }

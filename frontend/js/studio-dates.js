@@ -51,6 +51,7 @@ function seoulDateTimeLabel(millis,{padded=false}={}){
 // Conversations retain their own display conventions (grouped date/time in
 // lesson messages; compact date and time for friend chat). Both use Seoul time.
 let conversationDayFormatter, conversationTimeFormatter, conversationShortFormatter;
+function lessonReferenceText(lesson){return weekLabel(lesson.date)+' '+lesson.start+'–'+lesson.end+' 수업'}
 function seoulConversationDay(created){
  const millis=studioTimestampMillis(created);
  if(!Number.isFinite(millis)||millis<=0)return '';
