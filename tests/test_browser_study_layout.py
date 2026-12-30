@@ -1401,7 +1401,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.set_content(styles+markup)
                     for selector,size in {'#normalCopy':17,'#formLabel':16,'#normalInput':16,'#helperCopy':16,
                                           '#formAction':16,'#studentInfo':16,'#profileLabel':16,'#teacherInfo':16,
-                                          '#materialCopy':20,'#communityCopy':18,'.reader-library-name':18,
+                                          '#materialCopy':22,'#communityCopy':18,'.reader-library-name':18,
                                           '.reader-library-meta':16}.items():
                         self.assertGreaterEqual(page.locator(selector).evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),size,(width,selector))
                     self.assertEqual(page.locator('#authored').evaluate('e=>getComputedStyle(e).fontSize'),'12px')
