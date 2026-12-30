@@ -27,9 +27,9 @@ function collectSlideNotes(form,post){
   })};
  }):[];
 }
-// The words of the picture on screen, and the buttons that keep them or the picture, for members.
+// The buttons that keep the words of the picture on screen, or the picture, for members. The picture itself shows the words.
 function postCutTools(post){
- const bar=make('div','post-cut-tools'),quick=make('div','post-cut-quick'),owner=student?.id,done=new Set(),kept=new Set(post.scrapped_slides||[]);
+ const quick=make('div','post-cut-quick'),owner=student?.id,done=new Set(),kept=new Set(post.scrapped_slides||[]);
  const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[w.expression+'='+w.meaning,{...w,sentence:s.text}])))];
  const allowed=()=>student?.id===owner&&canUseVocabulary();
  let shown=null;
@@ -51,12 +51,6 @@ function postCutTools(post){
  }
  function paint(slide){
   shown=slide;const actions=[];
-  const parts=(slide.words||[]).map(word=>{
-   const key=word.expression+'='+word.meaning,saved=done.has(key);
-   const chip=button('','secondary post-cut-word',()=>void run(chip,async()=>notebookSavedNotice('vocab',await save(key,{...word,sentence:slide.text}))));
-   chip.append(make('span','post-cut-mark',saved?'✓':'＋'),make('span','',word.expression),make('span','post-cut-meaning',word.meaning));
-   chip.setAttribute('aria-label',word.expression+(saved?' · 단어장에 있음':' · 단어장에 추가'));chip.disabled=saved;return chip;
-  });
   const rest=(slide.words||[]).map(word=>[word.expression+'='+word.meaning,{...word,sentence:slide.text}]).filter(([key])=>!done.has(key));
   if(rest.length){
    const every=button('단어추가','secondary post-cut-all',()=>void run(every,()=>addAll(rest)));
@@ -73,10 +67,10 @@ function postCutTools(post){
   // The shared notebook button is icon-only at a fixed width; this one names the picture it keeps.
   scrap.append(notebookGlyph('scrap'),make('span','',has?'스크랩됨':'스크랩'));
   scrap.setAttribute('aria-label',has?'스크랩 완료':'스크랩');scrap.disabled=has;actions.push(scrap);
-  bar.replaceChildren(...parts);quick.replaceChildren(...actions);
+  quick.replaceChildren(...actions);
  }
  const all=episode.length?button('이 화 단어 모두 추가','secondary',()=>void run(all,()=>addAll(episode)).finally(()=>{all.disabled=false})):null;
- return {bar,quick,all,paint};
+ return {quick,all,paint};
 }
 // As on Instagram: comment and the study buttons under the picture, everything else in a small list behind ⋯.
 function postSlideActions(actions,tools){
@@ -90,6 +84,10 @@ function postSlideMenu(post,items){
   // Sharing keeps the sheet open for its status; other choices close it before they act.
   for(const item of list)item.classList.add('post-sheet-item');
   sheet.append(...list);
+  // Credits the licences ask for, out of the way of the story.
+  const credit=open.closest('.daily-post')?.querySelector('.post-music .music-credit');
+  if(credit){const song=make('p','tiny post-sheet-note','음악 · ');song.append(...credit.cloneNode(true).childNodes);sheet.append(song)}
+  const rights=studioCopyrightLine();rights.classList.add('post-sheet-note');sheet.append(rights);
   sheet.addEventListener('click',event=>{
    if(event.target===sheet)sheet.close();
    else if(event.target.closest('button')&&!event.target.closest('[data-sheet-stay]'))sheet.close();
@@ -99,7 +97,7 @@ function postSlideMenu(post,items){
   document.body.append(sheet);sheet.showModal();
   // A short list beside the button, so the post stays in view. It opens upward when there is more room there.
   const at=open.getBoundingClientRect(),edge=8,below=innerHeight-at.bottom-edge,up=below<sheet.offsetHeight&&at.top>below;
-  sheet.style.maxHeight=Math.max(120,(up?at.top:below)-edge)+'px';
+  sheet.style.setProperty('max-height',Math.max(120,(up?at.top:below)-edge)+'px','important');
   sheet.style.left=Math.max(edge,at.right-sheet.offsetWidth)+'px';
   sheet.style.top=(up?at.top-sheet.offsetHeight:at.bottom)+'px';
  }),'게시글 더보기');
@@ -109,7 +107,7 @@ function postSlideHeader(post,meta,menu){
  const logo=make('img','post-slides-logo'),name=make('div','post-slides-name');
  logo.src='/static/toofish-logo.svg';logo.alt='';
  name.append(make('span','','Toofish'),make('div','post-slides-info'));
- name.lastChild.append(...[...meta.childNodes].filter(node=>node.textContent!==post.source));meta.replaceChildren(logo,name,menu);
+ name.lastChild.append(...[...meta.childNodes].slice(1).filter(node=>node.textContent!==post.source));meta.replaceChildren(logo,name,menu);
 }
 function scrapSlidePicture(r){
  const img=make('img','scrap-slide');img.alt=r.title;img.loading='lazy';img.onerror=()=>img.remove();
@@ -131,7 +129,7 @@ function postSlides(post){
  const tools=canUseVocabulary()&&post.published?postCutTools(post):null;
  if(tools)tools.paint(post.slides[0]);
  wrap.tools=tools;
- if(total<2){if(tools)wrap.append(tools.bar);return wrap}
+ if(total<2)return wrap;
  const count=make('span','post-slides-count'),dots=make('div','post-slides-dots');
  dots.setAttribute('aria-hidden','true');dots.append(...post.slides.map(()=>make('span')));
  let at=0,width=0;
@@ -159,7 +157,7 @@ function postSlides(post){
  });
  // Below the picture: a corner of it may hold a logo, and its foot the subtitles.
  const foot=make('div','post-slides-foot');foot.append(dots,count);
- wrap.append(back,next,foot,...(tools?[tools.bar]:[]));paint();return wrap;
+ wrap.append(back,next,foot);paint();return wrap;
 }
 async function postSlideFiles(post){
  return Promise.all(post.slides.map(async(slide,i)=>{

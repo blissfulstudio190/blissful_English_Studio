@@ -13,11 +13,18 @@
  #studioBottomMenu>button.link:focus-visible{outline:3px solid #624886;outline-offset:-3px}
  body.studio-bottom-menu{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
  body.studio-bottom-menu #studioToast{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
- body.studio-bottom-menu main.wrap .journal-feed-rail:not([hidden]){bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+ /* Favbread's own menu moves from the foot of the phone to the top of its page, under the bottom menu's place. */
+ body.studio-bottom-menu main.wrap .journal-feed-rail:not([hidden]){position:static;translate:none;grid-template-columns:repeat(var(--rail-items,5),minmax(0,1fr));width:100%;margin:0 0 8px!important;padding:0;border-radius:0;background:none;box-shadow:none}
+ body.studio-bottom-menu main.wrap .journal-feed-rail .journal-feed-menu.journal-feed-menu{gap:1px;border-radius:10px!important;font-size:12px!important}
+ body.studio-bottom-menu main.wrap .journal-feed-rail .journal-feed-menu>svg{width:22px;height:22px}
+ body.studio-bottom-menu main.wrap .journal-feed-rail .journal-feed-menu>.journal-member-photo{width:22px!important;height:22px!important;font-size:12px}
+ body.studio-bottom-menu main.wrap .journal-feed-menu>span:not([class]){position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+ body.studio-bottom-menu:has(main.wrap>section:not(.hidden) .journal-feed-rail:not([hidden])) footer{padding-bottom:0!important}
  body.studio-bottom-menu[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){grid-template-rows:44px;grid-template-columns:repeat(4,minmax(0,1fr)) 44px 44px!important;gap:0 4px!important}
  /* Two columns keep the list low, so the page behind it stays in view. */
  body.studio-bottom-menu[data-studio-session-role="student"] #studioHeaderNav .studio-adaptive-menu:not([hidden]){width:min(312px,calc(100vw - 24px));grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
  body.studio-bottom-menu #studioHeaderNav .studio-adaptive-menu>details[open]{grid-column:1/-1}
- /* Typing and playback need the foot of the screen. */
- body.studio-bottom-menu:is(:has(.reader-control-dock.reader-dock-active),:has(:is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button]),textarea,[contenteditable=true]):focus)) #studioBottomMenu{display:none}
+ /* Typing, playback and a mock exam need the foot of the screen. The bar waits a moment before it returns, so it never slides under a finger that is pressing a button there. */
+ #studioBottomMenu{transition:visibility 0s .4s}
+ body.studio-bottom-menu:is(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden)),:has(.reader-control-dock.reader-dock-active),:has(:is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button]),textarea,[contenteditable=true]):focus)) #studioBottomMenu{visibility:hidden;transition:none}
 </style>

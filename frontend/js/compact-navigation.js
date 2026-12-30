@@ -210,10 +210,10 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    menu.prepend(...shortcuts);
   }
   if(window.StudioBottomMenu?.active()){
-   // The bottom menu already has these. Booking and passes come first in what is left.
+   // The bottom menu already has these. Passes come first in what is left.
    const item=id=>menu.querySelector('[data-overflow-source="'+id+'"]');
-   item('studentNav')?.remove();item('profileNav')?.remove();menu.querySelector('[data-shortcut=personal]')?.remove();
-   menu.prepend(...['bookNav','passNav','favbreadNav','headerCommunity'].map(item).filter(Boolean));
+   for(const id of ['studentNav','profileNav','favbreadNav','bookNav'])item(id)?.remove();menu.querySelector('[data-shortcut=personal]')?.remove();
+   menu.prepend(...['passNav','headerCommunity'].map(item).filter(Boolean));
   }
   alignPanel(menu,toggle);
  }
