@@ -9,7 +9,7 @@ from io import BytesIO
 import json
 import re
 
-from flask import Response
+from flask import Response, request
 from PIL import Image
 
 import studio_request_context as context
@@ -114,12 +114,16 @@ def register_routes(app):
     @context.learning_resource
     def scrap_slide(c, teacher, member, ident):
         """The picture kept in a member's own scrap, or in a student's for the teacher."""
-        row = c.execute("""SELECT json_extract(payload,'$.slide.id') file FROM studio_items
-            WHERE id=? AND kind='scrap' AND (? OR owner=?)""",
+        row = c.execute("""SELECT json_extract(payload,'$.slide.id') file,json_extract(payload,'$.slides') files
+            FROM studio_items WHERE id=? AND kind='scrap' AND (? OR owner=?)""",
                         (ident, int(bool(teacher)), member['id'] if member else '')).fetchone()
-        if not row or not row['file']:
+        # A whole kept post names one of its own pictures; a single cut has only one.
+        wanted = request.args.get('file')
+        kept = [slide['id'] for slide in json.loads(row['files'] or '[]')] if row else []
+        file = wanted if wanted in kept else row['file'] if row and not wanted else None
+        if not file:
             return context.error('이미지를 찾을 수 없습니다.', 404)
-        return picture_response(stored_file(c, row['file'])['data'])
+        return picture_response(stored_file(c, file)['data'])
 
     @app.get('/api/post-slide/<post>/<ident>')
     def post_slide(post, ident):

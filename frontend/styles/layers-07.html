@@ -132,8 +132,8 @@
 .post-slides-track{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;aspect-ratio:4/5;border-radius:10px;background:#f4f1f7}
 .post-slides-track::-webkit-scrollbar{display:none}
 .post-slides-track>img{flex:0 0 100%;width:100%;height:100%;min-width:0;object-fit:contain;scroll-snap-align:start;scroll-snap-stop:always;border-radius:0;margin:0}
-.post-slides-foot{position:relative;min-height:24px;display:flex;align-items:center;justify-content:center;padding:0 52px}
-.post-slides-count{position:absolute;right:2px;color:#51475d;font-size:13px;line-height:24px;white-space:nowrap}
+.post-slides-foot{position:relative;min-height:24px;display:flex;align-items:center;justify-content:center;padding:0 64px}
+.post-slides-count{position:absolute;right:2px;color:#3f364b;font-size:15px;line-height:24px;white-space:nowrap}
 .post-slides button.post-slides-arrow{position:absolute;top:calc(38% - 22px);width:44px;height:44px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.88);color:#2b2230;font-size:26px;line-height:1;display:grid;place-items:center}
 .post-slides button.post-slides-arrow[hidden]{display:none}
 .post-slides-arrow[aria-label="이전 이미지"]{left:8px}.post-slides-arrow[aria-label="다음 이미지"]{right:8px}
@@ -205,6 +205,16 @@
 @media(min-width:601px){
  #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)){box-sizing:border-box;width:100%;max-width:600px;justify-self:center}
  #dailyPosts>.has-slides>.post-slides{max-width:min(560px,max(320px,60dvh))}
+}
+/* On a computer the words stand beside the picture, so picture, progress and buttons fit one screen under the header. */
+@media(min-width:901px) and (min-height:560px){
+ #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)){max-width:none}
+ #dailyPosts>.has-slides:not(:has(.post-editing)){--slides-chrome:176px;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:18px;align-items:start}
+ #dailyPosts>.has-slides:has(>.post-slides>.post-music:not(:empty)){--slides-chrome:212px}
+ #dailyPosts>.has-slides:not(:has(.post-editing))>*{grid-column:2;min-width:0}
+ #dailyPosts>.has-slides:not(:has(.post-editing))>.post-slides{grid-column:1;grid-row:1/-1;width:min(480px,calc((100dvh - var(--slides-chrome))*.8));max-width:none;margin:0}
+ #dailyPosts>.has-slides .post-slides-track{cursor:zoom-in}
+ #dailyPosts>.has-slides .daily-text{-webkit-line-clamp:10}
 }
 /* A picture post on a phone reads like Instagram: the picture edge to edge, then its caption and one tidy block of actions. */
 @media(max-width:600px){

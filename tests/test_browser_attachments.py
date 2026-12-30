@@ -378,9 +378,18 @@ class AttachmentBrowser(unittest.TestCase):
             feed = page.locator('#dailyPosts').bounding_box()
             self.assertAlmostEqual(a['x'] + a['width'] / 2, feed['x'] + feed['width'] / 2, delta=2)
             picture = first.locator('.post-slides-track').bounding_box()
-            if width > 600:
+            title = first.locator('.daily-title-toggle')
+            if width > 900:
+                # Beside each other on a computer: the whole post fits one screen under the header.
+                self.assertAlmostEqual(a['width'], feed['width'] - 16, delta=2)
+                self.assertGreaterEqual(title.bounding_box()['x'], picture['x'] + picture['width'])
+                self.assertGreaterEqual(first.locator('.daily-text').bounding_box()['width'], 180)
+                self.assertLessEqual(first.bounding_box()['height'], height - page.locator('body>header').bounding_box()['height'])
+                self.assertGreaterEqual(picture['width'], 400)
+            elif width > 600:
                 self.assertLessEqual(a['width'], 601)
                 self.assertLessEqual(picture['height'], max(400, height * .75) + 1)
+            expect(first.locator('.post-slides-info')).to_contain_text('년')
             # One thin bar follows the page instead of a dot for every picture.
             bar = first.locator('.post-slides-bar')
             share = "b=>b.firstChild.getBoundingClientRect().width/b.getBoundingClientRect().width"
@@ -391,6 +400,30 @@ class AttachmentBrowser(unittest.TestCase):
             self.fits(page)
             first.scroll_into_view_if_needed()
             self.shot(page, f'slides-column-{width}')
+            # The opened post goes on from the same picture, and the list from where the reader stopped.
+            popup = page.locator('#dailyPostPopup')
+            if width > 900:
+                first.locator('.post-slides-track').click()
+            else:
+                first.locator('.post-slides-track').click()
+                expect(popup).to_be_hidden()
+                title.click()
+            count = popup.locator('.post-slides-count')
+            expect(count).to_have_text('2 / 4')
+            seen = "t=>Math.round(t.scrollLeft/t.clientWidth)"
+            self.assertEqual(popup.locator('.post-slides-track').evaluate(seen), 1)
+            popup.locator('.post-slides-track').press('ArrowRight')
+            expect(count).to_have_text('3 / 4')
+            # A refresh of the opened post keeps the picture too.
+            page.evaluate('refreshDailyPostPopup(dailyRows)')
+            expect(count).to_have_text('3 / 4')
+            close = popup.locator('#dailyPostPopupClose')
+            self.assertEqual(close.inner_text().strip(), '닫기')
+            box = close.bounding_box()
+            self.assertLessEqual(box['x'] + box['width'], page.evaluate('document.documentElement.clientWidth'))
+            close.click()
+            expect(first.locator('.post-slides-count')).to_have_text('3 / 4')
+            self.assertEqual(first.locator('.post-slides-track').evaluate(seen), 2)
             self.assertEqual(self.errors, [])
 
     def test_toofish_post_plays_background_music(self):
@@ -602,6 +635,118 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_function("document.querySelector('#scrapList .scrap-slide')?.naturalWidth>0")
             self.fits(page)
             self.shot(page, f'cuts-scrap-{width}')
+            self.assertEqual(self.errors, [])
+
+    def test_scrapped_cuts_open_as_practice_in_my_scraps(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('Seven dollars')
+        form.locator('.rich-editor').fill('A guard and his lunch.')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(3))
+        expect(form.locator('.attachment-file-name')).to_have_count(3)
+        form.locator('.post-cut-notes summary').click()
+        form.locator('[name=slide_notes]').fill(
+            "\nThis man is surrounded by cash. / He can’t afford a decent lunch. | 현금에 둘러싸인 남자. / 점심 한 끼 제대로 사 먹을 돈이 없어요."
+            " | can't afford=~을 살 형편이 안 되다; decent=괜찮은, 제대로 된\nAnd no, he isn't a bank robber. | 아, 은행 강도는 아니에요. | bank robber=은행 강도; rob=털다")
+        form.locator('button[type=submit]').first.click()
+        expect(teacher.locator('#dailyPosts .daily-post', has_text='Seven dollars')).to_be_visible()
+
+        for width, height in ((360, 740), (844, 390), (1280, 800)):
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap')")
+            page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            card = page.locator('#dailyPosts .daily-post', has_text='Seven dollars')
+            card.locator('.post-slides-track').press('ArrowRight')
+            expect(card.locator('.post-slides-count')).to_have_text('2 / 3')
+            card.get_by_role('button', name='스크랩', exact=True).click()
+            expect(card.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            card.get_by_role('button', name='게시글 더보기').click()
+            page.locator('.post-slides-sheet').get_by_role('button', name='글 전체 스크랩').click()
+            page.wait_for_load_state('networkidle')
+            page.evaluate("view('myLessons')")
+            page.evaluate("activateMyLessonTab('vocab')")
+            page.evaluate("selectNotebookPane('scrap')")
+            # Opening the notebook reads it again and redraws the list.
+            page.wait_for_load_state('networkidle')
+            # The kept cut practises itself; the kept post practises every cut that has words.
+            whole = page.get_by_role('button', name='Seven dollars 공부하기', exact=True)
+            single = page.get_by_role('button', name='Seven dollars · 2 / 3 공부하기', exact=True)
+            expect(single).to_be_visible()
+            expect(whole).to_be_visible()
+            page.wait_for_function("[...document.querySelectorAll('#scrapList .scrap-slide')].every(i=>i.naturalWidth)")
+            whole.scroll_into_view_if_needed()
+            self.fits(page)
+            self.shot(page, f'lesson-list-{width}')
+            whole.click()
+            lesson = page.locator('#learningToolsDialog .scrap-lesson')
+            count, picks = lesson.locator('.scrap-lesson-count'), lesson.locator('.scrap-lesson-pick')
+            expect(count).to_have_text('읽기 1 / 6')
+            page.wait_for_function("document.querySelector('.scrap-lesson-picture img')?.naturalWidth>0")
+            # A curly apostrophe in the picture still matches the straight one in the word list.
+            self.assertEqual(picks.all_inner_texts(), ['can’t afford', 'decent'])
+            korean = lesson.locator('.scrap-lesson-korean')
+            expect(korean).to_be_hidden()
+            self.shot(page, f'lesson-read-{width}')
+            lesson.get_by_role('button', name='한국어 보기').click()
+            expect(korean).to_be_visible()
+            picks.nth(1).click()
+            expect(lesson.locator('.scrap-lesson-word')).to_contain_text('괜찮은, 제대로 된')
+            lesson.get_by_role('button', name='decent 단어 저장').click()
+            expect(lesson.get_by_role('button', name='decent 저장됨')).to_be_disabled()
+            box = page.locator('#learningToolsDialog').evaluate('d=>[d.scrollWidth-d.clientWidth,d.getBoundingClientRect().right-innerWidth]')
+            self.assertLessEqual(max(box), 1, width)
+            self.shot(page, f'lesson-word-{width}')
+            # The shared shadowing player opens in place and leaves with its cut.
+            lesson.locator('.study-shadow-toggle').click()
+            expect(lesson.locator('.source-study-player')).not_to_be_empty()
+            self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1, width)
+            self.shot(page, f'lesson-shadow-{width}')
+            forward = lesson.locator('.scrap-lesson-nav .primary')
+            forward.click()
+            expect(count).to_have_text('읽기 2 / 6')
+            expect(lesson.locator('.source-study-player')).to_be_empty()
+            # "rob" is not a match inside "robber", so it stands on its own.
+            self.assertEqual(picks.all_inner_texts(), ['bank robber', 'rob'])
+            expect(korean).to_be_hidden()
+            forward.click()
+            for step, (word, sentence) in enumerate((("can't afford", 'He can’t afford a decent lunch.'), ('decent', 'He can’t afford a decent lunch.'),
+                                                     ('bank robber', "And no, he isn't a bank robber."), ('rob', 'rob')), 3):
+                expect(count).to_have_text(f'퀴즈 {step} / 6')
+                expect(forward).to_be_disabled()
+                # The lettered picture would give the answer away.
+                expect(lesson).to_have_class('scrap-lesson is-quiz is-asking')
+                options = lesson.locator('.scrap-lesson-options button')
+                expect(options).to_have_count(3)
+                if step == 3:
+                    options.filter(has_not_text=word).first.click()
+                    expect(lesson.locator('.scrap-lesson-status')).to_have_text('다시 골라 보세요.')
+                    expect(forward).to_be_disabled()
+                    self.shot(page, f'lesson-quiz-{width}')
+                lesson.locator('.scrap-lesson-options').get_by_role('button', name=word, exact=True).click()
+                expect(lesson.locator('.scrap-lesson-english')).to_have_text(sentence)
+                expect(lesson).to_have_class('scrap-lesson is-quiz')
+                forward.click()
+            expect(count).to_have_text('완료')
+            expect(lesson.locator('.scrap-lesson-word')).to_have_count(4)
+            self.shot(page, f'lesson-done-{width}')
+            page.locator('#learningToolsClose').click()
+            expect(page.locator('#learningToolsDialog')).to_be_hidden()
+            with self.studio.db() as c:
+                rows = c.execute("SELECT payload FROM studio_items WHERE owner='file_student' AND kind='vocab'").fetchall()
+            self.assertEqual([json.loads(r['payload'])['expression'] for r in rows], ['decent'])
+            single.click()
+            expect(count).to_have_text('읽기 1 / 3')
+            source = page.evaluate("document.querySelector('#scrapList .scrap-slide[src*=file]').getAttribute('src')")
+            self.assertEqual(page.request.get(self.url + source[1:]).status, 200)
+            self.assertEqual(page.request.get(self.url + source[1:-32] + 'f' * 32).status, 404)
+            with self.studio.app.test_client() as stranger:
+                self.assertIn(stranger.get(source).status_code, (401, 403, 404))
             self.assertEqual(self.errors, [])
 
     def test_phone_bottom_menu_reaches_five_places_and_steps_aside(self):

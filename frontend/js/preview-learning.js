@@ -135,7 +135,7 @@ function studioSampleLearning(state){
    if(action==='scrap_add'||action==='daily_scrap_add'){
      const daily=action==='daily_scrap_add',p=required(postFor(daily,data.post_id)),post_id=(daily?'daily:':'')+p.id;
      if(byKind('scrap').some(r=>r.post_id===post_id))return {already_saved:true};
-     const item=addItem('scrap',{post_id,source_type:daily?'daily':'board',post_created:p.created,text:p.content,title:p.title,expression:p.expression});
+     const item=addItem('scrap',{post_id,source_type:daily?'daily':'board',post_created:p.created,text:p.content,title:p.title,expression:p.expression,...(p.slides?.length?{slides:p.slides}:{})});
      p.scrapped=true;return {ok:true,id:item.id};
    }
    if(['vocab_update','scrap_update','vocab_delete','scrap_delete'].includes(action)){
