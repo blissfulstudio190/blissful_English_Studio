@@ -6977,6 +6977,20 @@ class LaunchReadiness(unittest.TestCase):
             with s.db() as c:
                 self.assertEqual(c.execute("SELECT SUM(remaining) FROM pass_orders WHERE student_id='member'").fetchone()[0],0)
 
+            # A late cancellation returns half a pass, so the teacher can add or remove halves.
+            def adjust(delta):
+                return self.post(teacher,'/api/studio/action',dict(action='adjust',owner='member',duration=50,delta=delta)).status_code
+            def left():
+                with s.db() as c: return c.execute("SELECT SUM(remaining) FROM pass_orders WHERE student_id='member'").fetchone()[0]
+            self.assertEqual((adjust('1'),adjust('0.5'),left()),(200,200,1.5))
+            self.assertEqual((adjust('-0.5'),left()),(200,1))
+            self.assertEqual((adjust('0.5'),adjust('-1.5'),left()),(200,200,0))
+            for wrong in ('0.25','-0.5','0','nan','inf',''):
+                self.assertEqual((adjust(wrong),left()),(400,0),wrong)
+            with s.db() as c:
+                self.assertEqual([r[0] for r in c.execute("SELECT delta FROM pass_adjustments WHERE student_id='member' ORDER BY rowid")],[1,1,0.5,-0.5,0.5,-1.5])
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM pass_orders WHERE remaining<0 OR remaining>quantity').fetchone()[0],0)
+
     def test_signup_code_link_purchase_and_booking_flow(self):
         import re
         from datetime import timedelta

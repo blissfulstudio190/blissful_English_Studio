@@ -62,9 +62,17 @@ def teacher_manual_booking(c, owner, target, data):
                allocations[0][0] if allocations else None, json.dumps(allocations), mode, location))
 
 
+def half_steps(value):
+    """Late cancellations return half a pass, so balances and adjustments move in steps of 0.5."""
+    amount = float(value)
+    if not (amount * 2).is_integer():
+        raise ValueError('수강권은 0.5회 단위로 조정할 수 있습니다.')
+    return int(amount) if amount.is_integer() else amount
+
+
 def teacher_pass_adjustment(c, owner, data):
     duration = int(data.get('duration',0))
-    delta = int(data.get('delta',0))
+    delta = half_steps(data.get('delta',0))
     reason = studio_text(data, 'reason', 200, required=False) or 'Manual pass adjustment'
     if duration not in settings.PRICES or delta == 0 or abs(delta) > 100:
         raise ValueError('Invalid adjustment.')

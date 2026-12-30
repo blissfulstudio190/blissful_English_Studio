@@ -93,7 +93,9 @@ class BrowserSignup(unittest.TestCase):
             form = dialog.locator('#adjustForm')
             expect(dialog.locator('#adminPassAdjustOwner')).to_contain_text('테스트 가')
             form.locator('select').select_option('50')
-            form.locator('[name=delta]').fill('1')
+            for value, accepted in [('0.5', True), ('-0.5', True), ('0.3', False), ('1', True)]:
+                form.locator('[name=delta]').fill(value)
+                self.assertEqual(form.evaluate('f=>f.checkValidity()'), accepted, value)
             form.locator('[name=reason]').fill('50분 1회 수강권')
             for width, height in [(1280, 800), (320, 720), (844, 390), (390, 844)]:
                 page.set_viewport_size(dict(width=width, height=height))
