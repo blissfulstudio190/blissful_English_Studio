@@ -571,7 +571,7 @@ const teacherWorkspaceActions=(()=>{
   settings('notifications','Notification Settings','알림 설정 이메일 푸시 웹 휴대폰 알림'),
   settings('integrations','Integrations','연동 Google Calendar 구글 캘린더 동기화 결제 서비스 결제 테스트 계정'),
   settings('system','System','시스템 관리자 변경 기록 database backup DB 백업 복구 System health 상태'),
-  entry('dailyBeatitudes','Toofish','book',()=>view('dailyBeatitudes'),'오늘의 글 커뮤니티','Community'),
+  entry('dailyBeatitudes','Toofish','toofish',()=>view('dailyBeatitudes'),'오늘의 글 커뮤니티','Community'),
   entry('reviews','Reviews','message',()=>view('reviews'),'수강후기 후기 리뷰 리뷰 관리 커뮤니티','Community'),
   entry('direct','Direct Messages','mail',()=>window.openDirectMessage(),'개인 메시지 쪽지 채팅 대화','Messages'),
   entry('manual','Add Booking','calendar',()=>openTeacherBookingPicker(),'수동 예약 예약 추가 수업예약','Calendar')

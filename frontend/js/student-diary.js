@@ -137,7 +137,9 @@
      else editor(today);
     });
    });
-   button.append(iconTile(icon,tint),node('span',name,'journal-tab-name'),node('span',label,'journal-tab-label'));
+   const mark=key==='shared'?node('img','','journal-button-icon'):iconTile(icon,tint);
+   if(key==='shared'){mark.src='/static/favbread-logo.svg';mark.alt='';mark.style.setProperty('--tile','#f7e9cb')}
+   button.append(mark,node('span',name,'journal-tab-name'),node('span',label,'journal-tab-label'));
    button.setAttribute('aria-label',name+' '+label);
    button.setAttribute('aria-current',key===active?'page':'false');
    tabs.append(button);

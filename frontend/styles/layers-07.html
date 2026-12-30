@@ -152,7 +152,15 @@
 .post-slides .post-cut-quick>button{background:none}
 .post-cut-quick{display:flex;flex:1;align-items:center;gap:4px}.post-cut-quick>.post-cut-scrap{margin-left:auto!important}
 .daily-meta:has(>.post-slides-more){display:flex;flex-wrap:nowrap;align-items:center;gap:10px}
-.post-slides-logo{flex:none;width:36px;height:36px;border-radius:50%}
+.post-slides-face{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;overflow:hidden;font-size:16px;line-height:1}
+.post-slides-face>img{display:block;width:100%;height:100%;object-fit:cover}
+/* The page title already names the board, and its search opens from one icon. */
+main.wrap #dailyFeed#dailyFeed .daily-filters.daily-search-closed{display:none!important}
+main.wrap #dailyFeed#dailyFeed>.month>h2{position:absolute;width:1px;height:1px;margin:0!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+main.wrap #dailyFeed#dailyFeed>.month:not(:has(>:not(h2,[hidden]))){margin:0!important;padding:0!important;min-height:0!important}
+main.wrap #dailyBeatitudes .community-page-heading>.studio-heading-caption{flex:1 1 0;min-width:0}
+main.wrap #dailyBeatitudes .daily-search-toggle{display:grid;place-items:center;flex:none;width:44px!important;min-width:44px;height:44px;min-height:44px!important;margin:0;padding:0!important;border:0;border-radius:50%;background:none;color:#5b4674;box-shadow:none}
+main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#efe8f7}
 .post-slides-name{flex:1;min-width:0;line-height:1.35}.post-slides-info{display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px}
 :is(.daily-post,.daily-popup-header).has-slides .daily-meta>.post-slides-more{flex:none;width:44px;min-width:44px;height:44px;margin:0;padding:0;border:0!important;background:none!important;box-shadow:none!important;display:grid;place-items:center}
 .post-slides .post-slides-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0;min-height:44px}

@@ -96,7 +96,10 @@ class WorkspaceNavigation(unittest.TestCase):
             for key in duplicates:
                 expect(header.locator('#'+key)).to_be_hidden()
             expect(header.locator('#aboutNav')).to_have_text('About')
-            expect(header.locator('#dailyNav')).to_have_accessible_name('Toofish')
+            # The studio's menu names the services too, each with its own mark.
+            for tab, name in (('#dailyNav', 'Toofish'), ('#neighborsNav', 'Treedays')):
+                expect(header.locator(tab)).to_have_accessible_name(name)
+                expect(header.locator(tab+'>img')).to_have_attribute('src', '/static/'+name.lower()+'-logo.svg')
             # A page without the rail keeps every destination in the header.
             page.evaluate("view('teacherReaderPage')")
             expect(rail).to_be_hidden()

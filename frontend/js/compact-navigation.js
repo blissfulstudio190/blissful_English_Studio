@@ -1,6 +1,6 @@
 // Responsive, role-aware navigation. Keep the real destinations mounted and expose
 // only overflowing destinations through a compact menu, with their original actions.
-function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,tucked=()=>false,pinPrimary=()=>false,maxVisible=()=>Infinity,fixedGrid=()=>false,onOpen=()=>{}}){
+function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,pinPrimary=()=>false,maxVisible=()=>Infinity,menuOnly=()=>false,fixedGrid=()=>false,onOpen=()=>{}}){
  const menu=make('div','studio-adaptive-menu');menu.hidden=true;
  root.append(menu);root.setAttribute('data-adaptive-nav','');
  trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
@@ -98,14 +98,15 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    const gap=parseFloat(style.columnGap)||4;
    const sizes=new Map(items.map(el=>[el,Math.max(el.getBoundingClientRect().width,el.scrollWidth)]));
    actual=items.filter(el=>sizes.get(el)>0);
-   const order=[...actual].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
-   const shown=actual.filter(el=>!tucked(el)),more=Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth);
-   const total=shown.reduce((sum,el)=>sum+sizes.get(el),0)+Math.max(shown.length-1,0)*gap+(shown.length<actual.length?more+gap:0);
+   const inline=actual.filter(el=>!menuOnly(el));
+   const order=[...inline].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
+   const total=inline.reduce((sum,el)=>sum+sizes.get(el),0)+Math.max(inline.length-1,0)*gap;
+   const more=inline.length<actual.length?Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth)+gap:0;
    const limit=maxVisible(available);
-   if(total<=available+0.5&&shown.length<=limit)shown.forEach(el=>kept.add(el));
+   if(total+more<=available+0.5&&inline.length<=limit)inline.forEach(el=>kept.add(el));
    else{
-    let remaining=available-more;
-    for(const el of order){if(tucked(el))continue;const cost=sizes.get(el)+gap;if(kept.size<limit&&cost<=remaining+0.5){kept.add(el);remaining-=cost}}
+    let remaining=available-Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth);
+    for(const el of order){const cost=sizes.get(el)+gap;if(kept.size<limit&&cost<=remaining+0.5){kept.add(el);remaining-=cost}}
    }
    apply();
    for(const el of order)if(kept.has(el)&&!contentsFit(el)){kept.delete(el);apply()}
@@ -153,23 +154,40 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const primary={student:['studentNav','favbreadNav','dailyNav','neighborsNav','bookNav','passNav','profileNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['studentNav','dailyNav','neighborsNav','passNav','headerStudentSignIn']};
- // Always in ☰, so the row keeps the main destinations.
- const extra=['sharedNotesNav','reviewNav'];
- // A trial student's phone has five tabs and no bottom menu. Favbread and Treedays wait in ☰ there.
- const phone=matchMedia('(max-width:600px)');
+ const primary={student:['dailyNav','studentNav','favbreadNav','bookNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
-  student:{...shared,favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
+  student:{...shared,account:'dailyNav',neighborsPage:'studentNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
-  guest:{...shared,sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
+  guest:{...shared,neighborsPage:'',sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link')];
- let role='',page='';
+ let role='';
  const portrait=document.createElement('img');
  portrait.alt='';portrait.hidden=true;document.getElementById('profileNav')?.prepend(portrait);
  portrait.onerror=()=>{portrait.hidden=true};
+ // Everyone sees Toofish, Treedays and Favbread themselves, in the bottom menu's order. Nothing is behind
+ // a 커뮤니티 button, and the class reviews are in ☰ (owner request, December 30, 2026).
+ const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
+ const services={student:['dailyNav','studentNav','favbreadNav','aboutNav','neighborsNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','neighborsNav','aboutNav','sharedNotesNav','reviewNav']};
+ const lesson=document.getElementById('studentNav'),lessonMark=document.createElement('img'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
+ lessonMark.className='header-menu-icon';lessonMark.src='/static/treedays-logo.svg';lessonMark.alt='';lessonMark.hidden=true;lesson?.prepend(lessonMark);
+ function placeServices(){
+  for(const [home,children] of homes)home.append(...children);
+  const order=services[role];
+  if(order)homes[0][0].prepend(...order.map(id=>document.getElementById(id)).filter(Boolean));
+ }
+ // A member's learning page is Treedays, as on the phone. A trial student's button opens their bookings.
+ function nameLesson(){
+  if(!lesson)return;
+  const member=role==='student'&&!(typeof student==='object'&&student?.guest_trial);
+  lessonMark.hidden=!member;
+  if(member){lesson.dataset.service='treedays';lesson.title=lessonName;if(lessonLabel.textContent!=='Treedays')lessonLabel.textContent='Treedays'}
+  else{lesson.removeAttribute('data-service');lesson.removeAttribute('title');if(lessonLabel.textContent==='Treedays')lessonLabel.textContent=lessonName}
+ }
+ // A narrow visitor's row keeps 로그인 and 나의 학습 first, then the services.
+ const rank={headerStudentSignIn:4,studentNav:3,dailyNav:2};
  const normalTitle=toggle.title;
  const profileShortcuts=[
   ['personal','프로필','M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21v-2a8 8 0 0 1 16 0v2'],
@@ -208,15 +226,19 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
     const item=button('','link studio-adaptive-item',()=>visitPane(pane));
     item.dataset.shortcut=pane;
     item.innerHTML='<svg class="header-menu-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="'+d+'"/></svg><span class="header-menu-label">'+label+'</span>';
+    if(pane==='personal'&&!portrait.hidden){const face=portrait.cloneNode();face.className='header-menu-icon menu-portrait';item.firstChild.replaceWith(face)}
     return item;
    });
    menu.prepend(...shortcuts);
   }
+  // 프로필 above already opens the member's page. Passes come first.
+  menu.querySelector('[data-overflow-source=profileNav]')?.remove();
+  const pass=menu.querySelector('[data-overflow-source=passNav]');if(pass)menu.prepend(pass);
   window.StudioBottomMenu?.tidy(menu);
   alignPanel(menu,toggle);
  }
  const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,// With the bottom menu on screen, only its own button is marked as the current page.
-  active:el=>!window.StudioBottomMenu?.active()&&el.getAttribute('aria-current')==='page',priority:el=>el.hasAttribute('data-compact-primary'),tucked:el=>extra.includes(el.id),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
+  active:el=>!window.StudioBottomMenu?.active()&&(el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]')),priority:el=>el.hasAttribute('data-compact-primary')?role==='guest'&&rank[el.id]||1:0,pinPrimary:()=>role==='student',menuOnly:el=>role==='guest'&&el.id==='reviewNav'||role==='teacher'&&['sharedNotesNav','reviewNav'].includes(el.id),maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
  nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary],#siteNoticeBell'))strip.close()});
  function alignOpenMenus(){
   if(role==='student')alignPanel(nav.querySelector(':scope > .studio-adaptive-menu'),toggle);
@@ -229,11 +251,10 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   else if(portrait.getAttribute('src')!==photo){portrait.hidden=false;portrait.src=photo}
  }
  function sync(view){
-  page=view;
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   // The bottom menu takes over on a member's phone. The header then keeps the bell and ☰.
   window.StudioBottomMenu?.sync(view);
-  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:(primary[nextRole]||primary.guest).filter(id=>!phone.matches||!['favbreadNav','neighborsNav'].includes(id)),activeId=views[nextRole]?.[view];
+  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:[...primary[nextRole]||primary.guest,...(nextRole==='student'&&typeof student==='object'&&student?.guest_trial?['passNav']:[])],activeId=views[nextRole]?.[view];
   for(const link of links){
    link.toggleAttribute('data-compact-primary',destinations.includes(link.id));
    const selected=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');
@@ -241,6 +262,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   }
   if(role!==nextRole){
    role=nextRole;
+   placeServices();
    const panel=nav.querySelector(':scope > .studio-adaptive-menu');
    panel.removeAttribute('style');
    panel.id='studioHeaderOptions';toggle.setAttribute('aria-controls',panel.id);
@@ -248,13 +270,12 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    toggle.title=role==='student'?'더보기':normalTitle;
    strip.close();
   }
+  nameLesson();
   placeNotices();
   setAvatar(typeof student==='object'?student?.avatar:null);
   strip.schedule();
  }
  window.StudioCompactNavigation=Object.freeze({sync,setAvatar});
- // Turning a phone changes which tabs and menus it has.
- phone.addEventListener('change',()=>sync(page));
  toggle.hidden=false;
  new MutationObserver(()=>{const expanded=toggle.getAttribute('aria-expanded')==='true';path?.setAttribute('d',expanded?'M6 6l12 12M18 6L6 18':'M4 6h16M4 12h16M4 18h16')}).observe(toggle,{attributes:true,attributeFilter:['aria-expanded']});
  sync(typeof currentStudioView==='string'?currentStudioView:'account');

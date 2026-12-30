@@ -224,6 +224,8 @@ body:not(:has(#accountingPage:not(.hidden)))>main.wrap{padding-bottom:2px!import
 #authPage .auth-page{margin-bottom:0}
 body>footer{padding-top:0!important;margin-top:0!important}
 body>footer .footer-home-brand{margin-top:0!important}
+/* A phone already shows the logo at the top, so the foot of the page has none (owner request, December 30, 2026). */
+@media(max-width:600px){body>footer .footer-home-brand{display:none!important}}
 /* Preserve normal scrolling and clearance below the footer for fixed controls.
    Do not squeeze long content into a fixed viewport or hide any legal links. */
 
@@ -431,8 +433,7 @@ html:has(main.wrap>section[id]:not(.hidden,[hidden],.writing-focus,.note-editor-
 }
 </style>
 <style id="consolidated-compact-ux">
-/* Shared compact navigation, without changing core payment controls. */
-.header-nav #studentNav svg{width:18px;height:18px;flex:none}
+/* Shared compact navigation, without changing core payment controls. */.header-nav #studentNav svg{width:18px;height:18px;flex:none}
 /* Equal-width responsive student and visitor navigation, including community.
    Keep admin layout and banner/body spacing independent. */
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{
@@ -627,6 +628,7 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 .cash-receipt-help .cash-receipt-info{display:inline-flex;justify-content:center;align-items:center;cursor:pointer;color:#796393;min-width:26px;min-height:26px;list-style:none;font-size:17px}
 .cash-receipt-info::-webkit-details-marker{display:none}
 .cash-receipt-help p{padding:8px 10px;background:#f4eff8;border:1px solid #e4dbea;border-radius:7px;margin:4px 0!important}
+
 </style>
 
 <style id="community-brand-refresh">

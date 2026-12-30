@@ -1,4 +1,5 @@
 """Several files in the real app: teacher forms, the student's view and the student's own title."""
+import base64
 import json
 import os
 import tempfile
@@ -409,9 +410,9 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate('refreshDailyPostPopup(dailyRows)')
             expect(count).to_have_text('3 / 4')
             close = popup.locator('#dailyPostPopupClose')
-            # Toofish is named once, in one row with the date, the menu and the close button.
+            # The writer is named once, in one row with the date, the menu and the close button.
             row = [popup.locator(s).bounding_box() for s in ('.post-slides-name', '.post-slides-more', '#dailyPostPopupClose')]
-            self.assertEqual(popup.get_by_text('Toofish', exact=True).count(), 1)
+            self.assertEqual((popup.get_by_text('Blissful', exact=True).count(), popup.get_by_text('Toofish', exact=True).count()), (1, 0))
             self.assertEqual(popup.locator('#dailyPostPopupTitle').bounding_box()['width'], 1)
             # That row has the color of the site header and reaches both edges.
             header, color = popup.locator('.daily-popup-header'), "e=>getComputedStyle(e).backgroundColor"
@@ -781,6 +782,143 @@ class AttachmentBrowser(unittest.TestCase):
         expect(page.locator('#neighborsPage')).to_contain_text(line)
         self.fits(page)
         self.assertEqual(self.errors, [])
+
+    def test_post_names_its_writer_and_search_opens_from_the_title(self):
+        # Imported here: the test database must be set before studio modules load.
+        import studio_attachment_files as attachment_files
+        from studio_items import studio_save
+        slide = self.pictures(1)[0]
+        photo = 'data:image/jpeg;base64,' + base64.b64encode(slide['buffer']).decode()
+        with self.studio.db() as c:
+            before = tuple(c.execute('SELECT username,avatar FROM teacher_identity WHERE id=1').fetchone())
+            c.execute("UPDATE teacher_identity SET username='Blissful',avatar=? WHERE id=1", (photo,))
+            for title in ('Writer post', 'Another post'):
+                stored = attachment_files.store_file(c, slide['name'], slide['buffer'])
+                studio_save(c, 'daily_marketing', 'public_marketing', dict(
+                    source='직접 작성', category='Daily English', title=title, content='Text.', published=True,
+                    slides=[dict(id=stored, name=slide['name'])]))
+            c.commit()
+        def restore():
+            with self.studio.db() as c:
+                c.execute('UPDATE teacher_identity SET username=?,avatar=? WHERE id=1', before)
+                c.commit()
+        self.addCleanup(restore)
+        for name, width, who in (('visitor', 390, {}), ('student', 320, dict(student_id='file_student')),
+                                 ('student', 1280, dict(student_id='file_student')), ('teacher', 390, dict(teacher=True))):
+            with self.subTest(who=name, width=width):
+                page = self.open(width, '?page=daily-beatitudes', **who)
+                page.evaluate("view('dailyBeatitudes')")
+                card = page.locator('#dailyPosts .daily-post', has_text='Writer post')
+                expect(card.locator('.post-slides-name>span')).to_have_text('Blissful')
+                self.assertEqual(card.locator('.post-slides-face img').get_attribute('src'),
+                                 photo if who else '/static/blissful-icon-192.png')
+                expect(page.locator('#dailyBeatitudes h1')).to_have_text('Toofish')
+                # A phone shows the studio's logo once, at the top.
+                expect(page.locator('footer .footer-home-brand')).to_be_visible(visible=width > 600)
+                toggle, box = page.get_by_role('button', name='게시글 검색'), page.locator('#dailySearch')
+                expect(box).to_be_hidden()
+                self.assertGreaterEqual(min(toggle.bounding_box()[k] for k in ('width', 'height')), 44)
+                if name == 'student' and width == 320:
+                    # A member's phone: the name stands between the studio's logo and the bell, and no title band.
+                    brand = page.locator('#serviceHeaderBrand')
+                    for phone in (320, 360, 375, 390, 412, 430, 480, 600):
+                        page.set_viewport_size(dict(width=phone, height=800))
+                        for target in ('myLessons', 'sevenBeatitudes', 'dailyBeatitudes'):
+                            page.evaluate('id=>view(id)', target)
+                            row = [page.locator(s).bounding_box() for s in ('#homeNav', '#serviceHeaderBrand', '#siteNoticeBell')]
+                            self.assertGreaterEqual(row[1]['x'], row[0]['x'] + row[0]['width'], (phone, target))
+                            self.assertLessEqual(row[1]['x'] + row[1]['width'], row[2]['x'] + 1, (phone, target))
+                            # The mark and the name sit together inside one tinted button shape.
+                            inside = brand.evaluate("e=>{const b=e.getBoundingClientRect();return [...e.children].filter(c=>c.getClientRects().length).every(c=>{const r=c.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right-4&&r.top>=b.top&&r.bottom<=b.bottom})}")
+                            self.assertTrue(inside, (phone, target))
+                            self.assertNotEqual(brand.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgba(0, 0, 0, 0)')
+                            if SHOTS:
+                                page.screenshot(path=f'{SHOTS}/size-{phone}-{target}.png', clip=dict(x=0, y=0, width=phone, height=60))
+                    page.set_viewport_size(dict(width=width, height=900))
+                    # The header stays in reach while the list scrolls.
+                    self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('body>header')).position"), 'sticky')
+                    # 나의 학습 is not written again under Treedays.
+                    page.evaluate("view('myLessons')")
+                    self.assertLessEqual(page.locator('#historyGreeting').bounding_box()['height'], 2)
+                    page.evaluate("view('dailyBeatitudes')")
+                    # One light row over the posts holds the caption and the search.
+                    self.assertLessEqual(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 2)
+                    self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 48)
+                    for target, label in (('myLessons', 'Treedays'), ('neighborsPage', 'Treedays'), ('sevenBeatitudes', 'Favbread'),
+                                          ('student', None), ('dailyBeatitudes', 'Toofish')):
+                        page.evaluate('id=>view(id)', target)
+                        if label:
+                            expect(brand.locator('span').first).to_have_text(label)
+                            self.assertIn('Georgia', brand.locator('span').first.evaluate('e=>getComputedStyle(e).fontFamily'))
+                            expect(brand.locator('img')).to_have_attribute('src', f'/static/{label.lower()}-logo.svg')
+                        else:
+                            expect(brand).to_be_hidden()
+                elif name == 'student':
+                    # On a computer the menu itself names the open service, so no title band repeats it.
+                    names = {'dailyBeatitudes': '#dailyNav', 'myLessons': '#studentNav', 'sevenBeatitudes': '#favbreadNav'}
+                    for wide in (800, 1280):
+                        page.set_viewport_size(dict(width=wide, height=900))
+                        for target, current in names.items():
+                            page.evaluate('id=>view(id)', target)
+                            page.wait_for_timeout(300)
+                            row = [page.locator(s).bounding_box() for s in
+                                   ('#homeNav', *names.values(), '#bookNav', '#siteNoticeBell', '#studioHeaderMenuToggle')]
+                            row = [row[0], *sorted(row[1:4], key=lambda b: b['x']), *row[4:]]
+                            for left, right in zip(row, row[1:]):
+                                self.assertGreaterEqual(right['x'] + 1, left['x'] + left['width'], (wide, target))
+                            self.assertGreaterEqual(min(b['width'] for b in row), 43, (wide, target))
+                            for tab in names.values():
+                                expect(page.locator(tab)).to_have_attribute('aria-current', 'page') if tab == current else \
+                                    expect(page.locator(tab)).not_to_have_attribute('aria-current', 'page')
+                                # Every name is in the site's own letters. Every one has its mark, and only the open one its color.
+                                self.assertIn('Georgia', page.locator(tab + '>.header-menu-label').evaluate('e=>getComputedStyle(e).fontFamily'))
+                                expect(page.locator(tab + '>img')).to_be_visible()
+                                self.assertEqual(page.locator(tab).evaluate('e=>getComputedStyle(e).backgroundColor') != 'rgba(0, 0, 0, 0)', tab == current)
+                            if target == 'myLessons':
+                                self.assertLessEqual(page.locator('#historyGreeting').bounding_box()['height'], 2)
+                            expect(page.locator('#serviceHeaderBrand')).to_be_hidden()
+                            self.fits(page)
+                    # Between a phone and a computer the buttons show their marks only, so the title band returns.
+                    page.set_viewport_size(dict(width=700, height=900))
+                    page.evaluate("view('dailyBeatitudes')")
+                    self.assertGreater(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 20)
+                    page.set_viewport_size(dict(width=1280, height=900))
+                    self.assertLess(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 3)
+                elif not name.startswith('teacher') and width <= 600:
+                    # A visitor's menu already names the open service, so the page does not name it again.
+                    for target, tab, title in (('sevenBeatitudes', '#neighborsNav', '.community-page-heading'), ('dailyBeatitudes', '#dailyNav', 'h1')):
+                        page.evaluate('id=>view(id)', target)
+                        expect(page.locator(tab)).to_be_visible()
+                        expect(page.locator(tab)).to_have_attribute('aria-current', 'page')
+                        self.assertLessEqual(page.locator(f'#{target} {title}').first.bounding_box()['height'], 2)
+                    # Members' gardens have no tab for a visitor, so that page keeps its own title.
+                    page.evaluate("view('neighborsPage')")
+                    self.assertGreater(page.locator('#neighborsPage h1').bounding_box()['height'], 20)
+                    page.evaluate("view('dailyBeatitudes')")
+                    self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 48)
+                else:
+                    # The name stays on one line and the search button at the right end of the title band.
+                    self.assertLess(page.locator('#dailyBeatitudes h1>span').evaluate('e=>e.getClientRects().length'), 2)
+                    ends = [page.locator(s).evaluate('e=>e.getBoundingClientRect().right') for s in ('#dailyBeatitudes>.hero', '#dailySearchToggle')]
+                    self.assertLess(ends[0] - ends[1], 16)
+                self.fits(page)
+                self.shot(page, f'toofish-closed-{name}-{width}')
+                if SHOTS:
+                    page.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
+                    self.shot(page, f'toofish-foot-{name}-{width}')
+                    page.evaluate('scrollTo(0,0)')
+                toggle.click()
+                expect(toggle).to_have_attribute('aria-expanded', 'true')
+                expect(box).to_be_focused()
+                box.fill('Another')
+                expect(card).to_have_count(0)
+                self.fits(page)
+                self.shot(page, f'toofish-open-{name}-{width}')
+                # A closed search never leaves the list quietly filtered.
+                toggle.click()
+                expect(box).to_be_hidden()
+                expect(card).to_be_visible()
+                self.assertEqual(self.errors, [])
 
 
 if __name__ == '__main__':
