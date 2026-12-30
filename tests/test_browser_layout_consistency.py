@@ -256,6 +256,17 @@ class LayoutConsistency(unittest.TestCase):
                     return [...box.children].map(e=>e.getBoundingClientRect().width)}""")
                 self.assertLessEqual(max(actions), 220.5)
                 self.assertAlmostEqual(*actions, delta=1)
+                # 저장 and 등록하기 stop at 320px in a wide form and fill a phone; buying keeps its own size.
+                page.evaluate("view('reviews');document.querySelector('#reviewForm').classList.remove('hidden')")
+                form = page.locator('#reviewForm')
+                submit = form.locator('button.primary').bounding_box()['width']
+                if width < 600:
+                    self.assertGreater(submit, 300)
+                else:
+                    self.assertAlmostEqual(submit, 320, delta=1)
+                page.evaluate("document.querySelector('#acctDialog,#recoveryDialog').showModal()")
+                wide = page.locator('dialog[open] button:is(.primary,.full):visible').evaluate_all('b=>b.map(e=>e.offsetWidth)')
+                self.assertLessEqual(max(wide, default=0), 320)
                 page.close()
 
     def test_a_payment_question_is_asked_in_place(self):

@@ -4502,8 +4502,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 # The size control needs no homework or open player, and hand-sized words keep their proportion.
                 size = body.get_by_label('수업 일지 글자 크기')
                 expect(size).to_be_visible()
-                expect(original).to_have_css('font-size', '22px')
-                expect(original.locator('font')).to_have_css('font-size', '44px')
+                expect(original).to_have_css('font-size', '18px')
+                expect(original.locator('font')).to_have_css('font-size', '36px')
                 size.select_option('32')
                 expect(original).to_have_css('font-size', '32px')
                 expect(original.locator('font')).to_have_css('font-size', '64px')
@@ -8370,7 +8370,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 listen = entry.locator('.vocab-pronunciation').get_by_role('button', name='Practice', exact=True)
                 expect(listen).to_have_count(0)
                 expect(player).to_be_hidden()
-                expect(title).to_have_css('font-size', '22px')
+                expect(title).to_have_css('font-size', '18px')
                 expect(entry.get_by_role('button', name='원문 보기')).to_have_text('원문')
                 for width, height in ((320,740),(390,844),(844,390),(1440,900)):
                     with self.subTest(width=width):

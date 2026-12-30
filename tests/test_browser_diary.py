@@ -7163,7 +7163,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(first.locator('.vocab-entry-heading>b')).to_be_hidden()
                 first.get_by_role('button',name='영어 표현 보기',exact=True).click()
                 expect(first.locator('.vocab-entry-heading>b')).to_be_visible()
-                expect(first.locator('.vocab-entry-heading>b')).to_have_css('font-size','22px')
+                expect(first.locator('.vocab-entry-heading>b')).to_have_css('font-size','18px')
                 expect(first.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 def check_practice(scope,beside=0):
                     bar=scope.locator('.source-study-actions').first
@@ -7241,7 +7241,7 @@ class BrowserDiary(unittest.TestCase):
                 capture('scraps-mobile','#scrapList')
                 page.evaluate("openMyMistakes()")
                 mistake=page.locator('.notebook-mistake-row').first
-                expect(mistake.locator('.mistake-after .mistake-expression')).to_have_css('font-size','22px')
+                expect(mistake.locator('.mistake-after .mistake-expression')).to_have_css('font-size','18px')
                 expect(mistake.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 writing=mistake.get_by_role('button',name='영작하기',exact=True)
                 expect(mistake.locator('.vocab-writing-panel')).to_be_hidden()

@@ -261,7 +261,7 @@ function renderStudentLessonEdit(parent,n,saved,view='changes'){
 function lessonTextSize(workspace){
     const size=studyReadingSizeControl(()=>[],{label:'수업 일지 글자 크기'}),select=size.element.querySelector('select');
     // Without a chosen size the page's own default applies.
-    const apply=()=>workspace.style.setProperty('--study-reading-size',(select.value||22)+'px');
+    const apply=()=>workspace.style.setProperty('--study-reading-size',(select.value||18)+'px');
     select.addEventListener('change',apply);size.refresh();apply();
     return size.element;
 }
