@@ -88,7 +88,7 @@ class BrowserFirstLoad(unittest.TestCase):
             state.update(page=None, health=None)
             expect(notice).to_have_count(0, timeout=20000)
             self.assertTrue(page.url.endswith('/?page=login'))
-            self.assertTrue(page.evaluate("!!document.querySelector('#studioMain,main')&&!document.body.textContent.includes('점검 중이에요')"))
+            expect(page.locator('#studioMain')).to_be_visible(timeout=20000)
             # A single page that fails while the studio works keeps its own answer.
             state.update(page=503)
             page.goto(origin + '/?page=login')
