@@ -105,8 +105,8 @@ function postPdfWords(post){
  const words=post.slides?.length?[]:[...new Map((post.pdf_cuts||[]).flatMap(cut=>(cut.words||[]).map(w=>[slideWordKey(w),{...w,sentence:cut.text}]))).values()];
  if(!words.length)return null;
  const owner=student?.id,done=post.added_words||=new Set(),allowed=()=>student?.id===owner&&canUseVocabulary()&&post.published;
- const panel=make('section','post-words post-pdf-words'),list=make('ul','post-words-list'),all=button('+ 모든단어','secondary',()=>void keep(words));
- all.setAttribute('aria-label','모든단어 단어장에 추가');panel.append(make('h4','post-words-title','이 글의 단어'),list,all);let busy=false;
+ const panel=make('section','post-words post-pdf-words'),list=make('ul','post-words-list'),all=button('모든단어','secondary',()=>void keep(words));
+ all.setAttribute('aria-label','모든단어 단어장에 추가');panel.append(make('h4','post-words-title','이 글의 단어'),list);let busy=false;
  function paint(){
   list.replaceChildren(...words.map(word=>postWordRow(word,allowed()?word=>void keep([word]):null,done.has(slideWordKey(word)),busy)));
   all.hidden=!allowed()||words.filter(word=>!done.has(slideWordKey(word))).length<2;all.disabled=busy;
@@ -120,11 +120,11 @@ function postPdfWords(post){
   }catch(e){if(allowed())studioProblem(e.message)}
   finally{busy=false;paint()}
  }
- paint();return panel;
+ panel.addAll=all;paint();return panel;
 }
-// The words of the picture on screen, with their meanings, beside the caption: always open. Only the first and
-// last pictures also hold every word of the post, folded until asked for (owner decision, December 30, 2026).
-function postSlideWords(post,save=null){
+// The words of the picture on screen, with their meanings, beside the caption: always open. In the opened post the first
+// and last pictures also hold every word, folded until asked for; the list leaves that out (owner decision, December 31, 2026).
+function postSlideWords(post,open,save=null){
  const panel=make('section','post-words'),every=[...new Map(post.slides.flatMap(s=>s.words||[]).map(w=>[slideWordKey(w),w])).values()];
  if(!every.length)return null;
  panel.style.setProperty('--word-rows',Math.max(...post.slides.map(s=>s.words?.length||0)));
@@ -137,7 +137,7 @@ function postSlideWords(post,save=null){
   // Another picture starts folded again; keeping a word does not fold the list.
   if(slide!==shown)show(false);shown=slide;
   const line=word=>postWordRow(word,save,done.has(slideWordKey(word)),busy);
-  title.hidden=list.hidden=ends&&!words.length;fold.hidden=!ends;
+  title.hidden=list.hidden=ends&&!words.length;fold.hidden=!open||!ends;panel.hidden=!open&&list.hidden;
   list.replaceChildren(...words.map(line));
   if(!words.length)list.append(make('li','post-word-none','이 그림에는 새 단어가 없어요.'));
   all.replaceChildren(...ends?every.map(line):[]);
@@ -145,12 +145,12 @@ function postSlideWords(post,save=null){
  return {panel,paint};
 }
 // The buttons that keep the words of the picture on screen, or the picture, for members. The picture itself shows the words.
-function postCutTools(post){
+function postCutTools(post,open){
  // The list and the opened post share what was already added.
  const quick=make('div','post-cut-quick'),owner=student?.id,done=post.added_words||=new Set(),kept=new Set(post.scrapped_slides||[]);
  const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[slideWordKey(w),{...w,sentence:s.text}])))];
  const allowed=()=>student?.id===owner&&canUseVocabulary();
- const words=postSlideWords(post,word=>{const item=episode.find(([key])=>key===slideWordKey(word));void run(()=>addAll([item]))});
+ const words=postSlideWords(post,open,word=>{const item=episode.find(([key])=>key===slideWordKey(word));void run(()=>addAll([item]))});
  let shown=null,busy=false;
  async function save(key,word){
   const already=await keepPostWord(word,owner);done.add(key);return already;
@@ -257,7 +257,7 @@ function postSlideUrl(post,slide){
  return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id);
 }
 // The list and the opened post hand the place over, so a reader goes on from the same picture.
-function postSlides(post,start=0){
+function postSlides(post,start=0,open=false){
  const total=post.slides.length,first=Math.min(start,total-1),wrap=make('div','post-slides'),track=make('div','post-slides-track');
  wrap.setAttribute('role','group');wrap.setAttribute('aria-roledescription','carousel');wrap.setAttribute('aria-label',post.title+' · 이미지 '+total+'장');
  track.tabIndex=0;track.setAttribute('aria-label','옆으로 넘겨 보기');
@@ -268,10 +268,10 @@ function postSlides(post,start=0){
   return img;
  }));
  wrap.append(track);
- const tools=canUseVocabulary()&&post.published?postCutTools(post):null;
+ const tools=canUseVocabulary()&&post.published?postCutTools(post,open):null;
  if(tools)tools.paint(post.slides[first]);
  // Visitors and the teacher read the words without the buttons.
- const reading=tools?null:postSlideWords(post);reading?.paint(post.slides[first]);
+ const reading=tools?null:postSlideWords(post,open);reading?.paint(post.slides[first]);
  wrap.tools=tools;wrap.words=(tools?.words||reading)?.panel;
  if(total<2)return wrap;
  const count=make('span','post-slides-count'),bar=make('div','post-slides-bar'),following=dailyRows.find(p=>p.id===post.next_episode);

@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -1078,7 +1079,7 @@ class AttachmentBrowser(unittest.TestCase):
                       (post, json.dumps(payload), time.time() + 60))
         self.addCleanup(self.forget_pdf_post, post)
         loaded = 'i=>i.complete&&i.naturalWidth>0'
-        for width in (390, 1280):
+        for width in (320, 390, 1280):
             with self.subTest(width=width):
                 with self.studio.db() as c:
                     c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap')")
@@ -1094,6 +1095,7 @@ class AttachmentBrowser(unittest.TestCase):
                 page = self.open(width, student_id='file_student')
                 page.evaluate("view('dailyBeatitudes')")
                 card = page.locator(f'#dailyPosts .daily-post[data-post-id="{post}"]')
+                expect(card.locator('.daily-popup-button')).to_have_count(0)
                 cover = card.locator('.post-pdf-cover')
                 cover.scroll_into_view_if_needed()
                 page.wait_for_function(loaded, arg=cover.element_handle())
@@ -1108,9 +1110,15 @@ class AttachmentBrowser(unittest.TestCase):
                 self.shot(page, f'pdf-open-{width}')
                 words.get_by_role('button', name='fell down 단어장에 추가', exact=True).click()
                 expect(words.get_by_role('button', name='fell down 단어장에 추가됨')).to_be_disabled()
-                words.get_by_role('button', name='모든단어 단어장에 추가').click()
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['모든단어', 'Shadowing', 'PDF', '공유'])
+                mark, date = (page.locator('#dailyPostPopup .daily-popup-header').locator(s).bounding_box() for s in ('.notebook-bookmark', '.daily-meta>.tiny:last-of-type'))
+                self.assertLess(mark['y'], date['y'] + date['height'])
+                opened.get_by_role('button', name='모든단어 단어장에 추가').click()
                 expect(words.get_by_role('button', name='disappeared 단어장에 추가됨')).to_be_disabled()
-                expect(words.get_by_role('button', name='모든단어 단어장에 추가')).to_be_hidden()
+                expect(opened.get_by_role('button', name='모든단어 단어장에 추가')).to_be_hidden()
+                opened.locator('.study-shadow-toggle').click()
+                expect(opened.locator('.source-study-player .learning-practice')).to_be_visible()
+                opened.locator('.study-shadow-toggle').click()
                 with self.studio.db() as c:
                     kept = [json.loads(row[0]) for row in c.execute("SELECT payload FROM studio_items WHERE owner='file_student' AND kind='vocab'")]
                 self.assertEqual({(w['expression'], w['source_sentence']) for w in kept},
@@ -1133,6 +1141,14 @@ class AttachmentBrowser(unittest.TestCase):
                 self.shot(page, f'pdf-quiz-{width}')
                 page.locator('#learningToolsClose').click()
                 page.evaluate("dailyPostPopup.open&&dailyPostPopup.close()")
+                # Once kept, the thanks button joins the same row; the list has one row too.
+                self.one_row(card.locator('.daily-actions>button:visible'), [re.compile('.*'), '공유', '♡'])
+                card.locator('.daily-title-toggle').click()
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['모든단어', 'Shadowing', 'PDF', '공유', '♡'])
+                # The comments are named once, however often the post is opened.
+                expect(page.locator('#dailyPostPopup .daily-popup-comments-title')).to_have_count(1)
+                self.shot(page, f'pdf-kept-{width}')
+                page.evaluate("dailyPostPopup.close()")
                 page.evaluate("view('myLessons')")
                 page.evaluate("activateMyLessonTab('vocab')")
                 page.evaluate("selectNotebookPane('scrap')")
@@ -1163,6 +1179,16 @@ class AttachmentBrowser(unittest.TestCase):
         self.assertEqual((saved['pdf_study']['cuts'], saved['quiz']['normal'][0]['slide']), (cuts, '1' * 32))
         self.assertIn('stood up', saved['quiz']['normal'][0]['wrong'])
         self.assertEqual(self.errors, [])
+
+    def one_row(self, buttons, names):
+        expect(buttons).to_have_text(names)
+        boxes = [button.bounding_box() for button in buttons.all()]
+        self.assertLessEqual(max(b['y'] for b in boxes) - min(b['y'] for b in boxes), 1, boxes)
+        self.assertLessEqual(max(b['height'] for b in boxes) - min(b['height'] for b in boxes), 1, boxes)
+        self.assertGreaterEqual(min(min(b['width'], b['height']) for b in boxes), 44, boxes)
+        self.assertLessEqual(max(b['width'] for b in boxes), 130, boxes)
+        # A label is one line inside its button.
+        self.assertEqual(buttons.evaluate_all('all=>all.filter(b=>b.scrollWidth>b.clientWidth+1||b.scrollHeight>b.clientHeight+1).map(b=>b.textContent)'), [])
 
     def forget_pdf_post(self, post):
         with self.studio.db() as c:
@@ -1198,21 +1224,25 @@ class AttachmentBrowser(unittest.TestCase):
                 card = page.locator('#dailyPostPopup .daily-post')
             words, track = card.locator('.post-words'), card.locator('.post-slides-track')
             rows, fold = words.locator('.post-word:visible'), words.locator('.post-words-fold')
-            # The first picture has no words of its own: every word of the post waits behind one fold.
+            # The first picture has no words of its own. The opened post keeps every word behind one fold; the list has none.
             expect(rows).to_have_count(0)
-            expect(fold).to_have_text('단어 전체보기 (8개)')
-            expect(fold).to_have_attribute('aria-expanded', 'false')
-            fold.click()
-            expect(rows).to_have_count(8)
-            self.fits(page)
-            fold.click()
-            expect(rows).to_have_count(0)
+            if width == 1280:
+                expect(words).to_be_hidden()
+            else:
+                expect(fold).to_have_text('단어 전체보기 (8개)')
+                expect(fold).to_have_attribute('aria-expanded', 'false')
+                fold.click()
+                expect(rows).to_have_count(8)
+                self.fits(page)
+                fold.click()
+                expect(rows).to_have_count(0)
             if width == 1280:
                 # All of it still fits one screen under the header, without covering the picture.
                 self.assertLessEqual(card.bounding_box()['height'], height - page.locator('body>header').bounding_box()['height'])
-                self.assertGreaterEqual(words.bounding_box()['x'], track.bounding_box()['x'] + track.bounding_box()['width'])
             track.press('ArrowRight')
             expect(rows).to_have_count(2)
+            if width == 1280:
+                self.assertGreaterEqual(words.bounding_box()['x'], track.bounding_box()['x'] + track.bounding_box()['width'])
             expect(fold).to_be_hidden()
             expect(rows.first).to_contain_text('wait for~를 기다리다')
             size = words.bounding_box()['height']
@@ -1264,9 +1294,10 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('dailyBeatitudes')")
             page.wait_for_load_state('networkidle')
             card = page.locator('#dailyPosts .daily-post', has_text='Many words')
-            if width == 390:
-                card.locator('.daily-title-toggle').click()
-                card = page.locator('#dailyPostPopup .daily-post')
+            # The list repeats no 전체보기 on each post; the title and the picture open it.
+            expect(card.locator('.post-words-fold:visible, .daily-popup-button')).to_have_count(0)
+            card.locator('.daily-title-toggle').click()
+            card = page.locator('#dailyPostPopup .daily-post')
             text = card.locator('.daily-text')
             self.assertEqual(text.evaluate('e=>getComputedStyle(e).fontSize'), '16px')
             self.assertEqual(text.locator('.daily-text-korean').inner_text().strip(), '무슨 생각일까요?')
@@ -1279,7 +1310,7 @@ class AttachmentBrowser(unittest.TestCase):
                     expect(fold).to_have_attribute('aria-expanded', 'false')
                     fold.click()
                     expect(rows).to_have_count(own + 6)
-                    expect(page.locator('dialog[open]')).to_have_count(1 if width == 390 else 0)
+                    expect(page.locator('dialog[open]')).to_have_count(1)
                     if at == 1 and width > 900:
                         self.assertLessEqual(rows.nth(1).bounding_box()['y'] - rows.nth(0).bounding_box()['y'], 34)
                     self.fits(page)

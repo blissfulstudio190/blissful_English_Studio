@@ -121,8 +121,9 @@ def home_feed(role):
             + ('student' if role == 'member' else 'guest') + '">' + tabs + '</nav>',
             '<section class="card" id="homeFeed" data-home-panel="content" aria-label="콘텐츠">'
             '<div class="home-feed-heading"><img id="homeFeedMark" src="/static/toofish-logo.svg" alt="" width="28" height="28"><select id="homeFeedKind" aria-label="콘텐츠 선택">' + services + '</select>'
-            '<a class="link" id="homeFeedMore" href="/?page=daily-beatitudes">' + MORE + '</a></div>'
-            '<ul id="homePosts">' + ''.join(tile(post, following.get(post['id'])) for post in posts) + '</ul><ul id="homeOther" hidden></ul><p class="tiny" id="homeOtherStatus" role="status" hidden></p></section>')
+            '</div>'
+            '<ul id="homePosts">' + ''.join(tile(post, following.get(post['id'])) for post in posts) + '</ul><ul id="homeOther" hidden></ul><p class="tiny" id="homeOtherStatus" role="status" hidden></p>'
+            '<a class="link" id="homeFeedMore" href="/?page=daily-beatitudes">' + MORE + '</a></section>')
 
 
 def first_picture(c, saved, number=1):
