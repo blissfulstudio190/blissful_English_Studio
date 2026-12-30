@@ -325,7 +325,8 @@ function bindStudioDropdown(details,panel,{align='end',enabled=()=>true,dock=nul
   // Viewport rectangles include CSS zoom. Fixed coordinates use the panel's CSS units.
   // offsetWidth is rounded, so a tiny difference is not zoom.
   const zoom=rect.width/summary.offsetWidth,scale=Math.abs(zoom-1)<.02?1:zoom;
-  const width=document.documentElement.clientWidth/scale,height=innerHeight/scale;
+  // A reserved scrollbar can narrow the page without narrowing the root's client width.
+  const root=document.documentElement,width=Math.min(root.clientWidth,root.scrollWidth)/scale,height=innerHeight/scale;
   const left=rect.left/scale,top=rect.top/scale,bottom=rect.bottom/scale;
   // Source playback must remain anchored under its sticky toolbar. The other
   // menus can also move to a side or use the browser's top layer.

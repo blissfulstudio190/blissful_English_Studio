@@ -76,6 +76,8 @@ if STAGING:
 if PUBLIC and (len(ADMIN)<20 or hashlib.sha256(ADMIN.encode()).hexdigest()==PREVIEW_ADMIN_HASH): raise RuntimeError('Set a strong unique ADMIN_KEY (20+ characters) before public deployment.')
 
 BASE_URL=os.environ.get('PUBLIC_BASE_URL','').rstrip('/')
+# Optional second address for the teacher. See docs/TEACHER_ADDRESS.md.
+TEACHER_URL=os.environ.get('PUBLIC_TEACHER_URL','').strip().rstrip('/') if PUBLIC and not STAGING and not REVIEW_MODE else ''
 SMTP_HOST=os.environ.get('SMTP_HOST',''); SMTP_PORT=int(os.environ.get('SMTP_PORT','587'))
 SMTP_USER=os.environ.get('SMTP_USER',''); SMTP_PASSWORD=os.environ.get('SMTP_PASSWORD',''); MAIL_FROM=os.environ.get('MAIL_FROM','')
 BREVO_API_KEY=os.environ.get('BREVO_API_KEY','').strip()
@@ -94,6 +96,10 @@ if PUBLIC:
     if not (u.scheme=='https' and u.netloc and not u.path and not u.query and not u.fragment and MAIL_READY): raise RuntimeError('Configure HTTPS PUBLIC_BASE_URL and authenticated email delivery.')
     if not POLICY_APPROVED or POLICY_VERSION.startswith('draft') or not CONTACT or not all((POLICY_DIR/n).is_file() and not (POLICY_DIR/n).read_text(encoding='utf-8').lstrip().startswith('DRAFT') for n in ('privacy.txt','terms.txt','refund.txt')): raise RuntimeError('Publish reviewed policy files, set POLICY_VERSION, POLICIES_APPROVED=1 and STUDIO_CONTACT.')
     if not DEMO and (CLIENT.startswith('test_') != SECRET.startswith('test_')): raise RuntimeError('Use matching test or live payment keys.')
+
+if TEACHER_URL:
+    u=urlsplit(TEACHER_URL)
+    if u.scheme!='https' or not u.netloc or u.username or u.password or u.path or u.query or u.fragment or u.netloc.lower()==urlsplit(BASE_URL).netloc.lower(): raise RuntimeError('PUBLIC_TEACHER_URL must be an HTTPS address different from PUBLIC_BASE_URL.')
 
 SESSION_KEY=os.environ.get('SESSION_SECRET','')
 
