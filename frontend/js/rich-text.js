@@ -410,7 +410,7 @@ function openShareDialog(p,page){
  add('instagram','Instagram',pictures?()=>void photos.share():async()=>{
   if(await socialCopy(url('instagram')))status.textContent='링크를 복사했어요. 인스타그램 스토리 링크 스티커 또는 메시지에 붙여넣어 주세요.';
  },pictures?'Instagram · 사진으로 공유':'Instagram · 링크 복사');
- if(photos.total)add('save','사진 저장',()=>void photos.save());
+ if(photos.total&&photos.savable)add('save','사진 저장',()=>void photos.save());
  add('kakao','카카오톡',()=>socialKakao(p,page));
  add('naver','네이버 블로그',()=>socialOpen('https://share.naver.com/web/shareView?url='+encodeURIComponent(url('naver'))+'&title='+encodeURIComponent(p.title)));
  add('threads','Threads',()=>socialOpen('https://www.threads.com/intent/post?text='+encodeURIComponent(p.title+'\n'+url('threads'))));
@@ -421,7 +421,7 @@ function openShareDialog(p,page){
  if(actions.childElementCount%4)actions.classList.add('three');
  status.textContent=!pictures?'공개 게시글의 제목과 원문 링크만 공유합니다.':photos.total>photos.limit
   ?'Instagram을 누르면 사진이 '+photos.limit+'장씩 전달돼요. '+photos.total+'장을 한 게시물로 올리려면 사진 저장 후 인스타그램에서 골라 주세요.'
-  :'Instagram을 누르고 공유 창에서 Instagram을 고르면 사진이 게시물로 올라가요.';
+  :photos.native?'Instagram을 누르면 사진 '+photos.total+'장이 한 번에 넘어가요.':'Instagram을 누르고 공유 창에서 Instagram을 고르면 사진이 게시물로 올라가요.';
  if(pictures)photos.prepare();
 }
 function shareControls(p,page){

@@ -18,7 +18,7 @@ class FavbreadShareModule : Module() {
     Name("FavbreadShare")
     AsyncFunction("share") { encoded: List<String>, promise: Promise ->
       val activity = appContext.currentActivity
-      if (activity == null || encoded.size !in 1..10 || encoded.sumOf { it.length.toLong() } > 5500000L) {
+      if (activity == null || encoded.size !in 1..20 || encoded.sumOf { it.length.toLong() } > 16000000L) {
         promise.resolve("failed")
         return@AsyncFunction
       }

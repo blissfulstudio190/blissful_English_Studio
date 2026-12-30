@@ -3,6 +3,8 @@
  const transport=window.ReactNativeWebView;
  if(!isStudioNativeApp()||!transport||typeof transport.postMessage!=='function')return;
  const routeTabs={account:'home',myLessons:'learning',studentJournalPage:'learning',studentMaterialsPage:'learning',studentNotePage:'learning',studentHomeworkPage:'learning',neighborsPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',sharedNotesPage:'favbread',teacherReaderPage:'learning',student:'booking',sevenBeatitudes:'favbread',profile:'profile'};
+ // Screens whose posts can go to Instagram as pictures.
+ const shareViews=new Set(['account','dailyBeatitudes','sevenBeatitudes']);
  const excluded=new Set(['cart','passes','checkout','orderReceived','loginPage','signupPage','guestTrialPage']);
  let capability='',background=false,last='',media=null,signedOut=false;
  const send=x=>{if(capability)transport.postMessage(JSON.stringify({v:1,capability,...x}))};
@@ -17,6 +19,7 @@
   const r=role();if(r==='pending')return;
   const state={type:'state',role:r,owner:['member','teacher'].includes(r)?qaIdentity():'',tab:routeTabs[currentStudioView]||null,hideTabs:excluded.has(currentStudioView)||!!document.querySelector('dialog[open],.reader-focus-mode:not(.hidden)')};
   state.reader=currentStudioView==='teacherReaderPage';
+  state.share=shareViews.has(currentStudioView);
   state.pushEnabled=!!config.nativePushEnabled;
   const serialized=JSON.stringify(state);
   if(!capability||serialized===last)return;
@@ -78,7 +81,7 @@
  }
  let postShare=false,pendingShare=null;
  function sharePost(images){
-  if(!postShare||pendingShare||currentStudioView!=='sevenBeatitudes'||!capability)return Promise.resolve('failed');
+  if(!postShare||pendingShare||!shareViews.has(currentStudioView)||!capability)return Promise.resolve('failed');
   sync();
   const owner=['member','teacher'].includes(role())?qaIdentity():'';
   const id='post_'+crypto.getRandomValues(new Uint32Array(4)).join('_');

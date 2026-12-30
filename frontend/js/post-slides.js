@@ -170,9 +170,25 @@ function postSlides(post){
 // Android and desktop Chrome refuse more than 10 files in one share. Safari, also behind Chrome on an iPhone, takes them all.
 const photoShareLimit=()=>/Chrome\//.test(navigator.userAgent)?10:POST_SLIDES_MAX;
 const photoSources=post=>post.slides?.length?post.slides.map(slide=>postSlideUrl(post,slide)):previewImages(post);
+// The app hands a whole post to Instagram at once: 1080 × 1350 JPEGs, together at most 16 million base64 characters.
+async function nativePhotos(files){
+ const canvas=make('canvas'),ctx=canvas.getContext('2d');canvas.width=1080;canvas.height=1350;
+ try{
+  for(const quality of [.92,.8,.65]){
+   const images=[];
+   for(const file of files){
+    const picture=await createImageBitmap(file),scale=Math.min(1080/picture.width,1350/picture.height),w=picture.width*scale,h=picture.height*scale;
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,1080,1350);ctx.drawImage(picture,(1080-w)/2,(1350-h)/2,w,h);picture.close();
+    images.push(canvas.toDataURL('image/jpeg',quality).split(',')[1]);
+   }
+   if(images.reduce((n,image)=>n+image.length,0)<=16000000)return images;
+  }
+  throw Error();
+ }finally{canvas.width=canvas.height=0}
+}
 // The pictures themselves go to Instagram, KakaoTalk or the photo album, not a link.
 function photoShare(post,status){
- const sources=photoSources(post),total=sources.length,limit=photoShareLimit(),ready=new Map();
+ const sources=photoSources(post),total=sources.length,app=window.StudioNativeBridge,native=!!app?.canSharePost?.(),limit=native?POST_SLIDES_MAX:photoShareLimit(),ready=new Map();
  const brand=post.slides?.length?'Toofish-':'Blissful-';
  let sent=0,busy=false;
  async function load(i){
@@ -197,12 +213,21 @@ function photoShare(post,status){
   }finally{busy=false}
  }
  return {
-  total,limit,
-  supported:()=>!!(navigator.share&&navigator.canShare?.({files:[new File([''],'a.jpg',{type:'image/jpeg'})]})),
+  total,limit,native,
+  // The app's web view cannot save files.
+  savable:!isStudioNativeApp(),
+  supported:()=>native||!!(navigator.share&&navigator.canShare?.({files:[new File([''],'a.jpg',{type:'image/jpeg'})]})),
   // Ready before the tap, so the share sheet opens at once.
   prepare(){files(0,limit).catch(()=>{})},
   share:()=>run(async()=>{
    const end=Math.min(total,sent+limit),batch=await files(sent,end);
+   if(native){
+    const result=await app.sharePost(await nativePhotos(batch));
+    if(result==='unavailable')status.textContent='Instagram 앱을 설치하거나 최신 버전으로 업데이트해 주세요.';
+    else if(['opened','cancelled'].includes(result))status.textContent='';
+    else throw Error();
+    return;
+   }
    if(!navigator.share||!navigator.canShare?.({files:batch})){status.textContent='이 기기에서는 사진 공유를 지원하지 않아요. 사진 저장을 눌러 주세요.';return}
    await navigator.share({files:batch});
    status.textContent=end<total?(sent+1)+'–'+end+'번째 이미지를 보냈어요. 다시 누르면 '+(end+1)+'–'+Math.min(total,end+limit)+'번째 이미지를 보내요.':'';
@@ -225,7 +250,7 @@ function postSlideShareControls(post){
  const share=button('사진으로 공유','secondary',()=>void photos.share());
  const save=button('사진 저장','secondary',()=>void photos.save());
  share.dataset.sheetStay=save.dataset.sheetStay='1';
- return [share,save,status];
+ return photos.savable?[share,save,status]:photos.native?[share,status]:[];
 }
 // The list must exist before the editor takes its first unsaved-changes snapshot.
 if(document.getElementById('dailyAdminForm')?.elements.slides)postSlidesField(document.getElementById('dailyAdminForm'));

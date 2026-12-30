@@ -84,15 +84,26 @@ test('post images are bounded and require the active Favbread session', async()=
  const post=e.outgoing.at(-1);
  assert.equal(post.type,'share-post');
  assert.ok(readBridgeMessage(JSON.stringify(post),origin,origin,capability));
- assert.equal(postShareAllowed({...state,tab:'favbread'},post),true);
- assert.equal(postShareAllowed(state,post),false);
- assert.equal(postShareAllowed({...state,tab:'favbread',owner:'student:bob'},post),false);
- assert.equal(postShareAllowed({...state,tab:'favbread',hideTabs:true},post),false);
- for(const images of [[],Array(11).fill('/9j/AA=='),['data:text/html,hi'],['/9j/@@=='],[null]]){
+ // The website says which screens hold posts; its share window hides the tabs.
+ assert.equal(e.outgoing.findLast(x=>x.type==='state').share,true);
+ assert.equal(postShareAllowed({...state,share:true,hideTabs:true},post),true);
+ assert.equal(postShareAllowed({...state,tab:'favbread'},post),false);
+ assert.equal(postShareAllowed({...state,share:false},post),false);
+ assert.equal(postShareAllowed({...state,share:true,owner:'student:bob'},post),false);
+ assert.equal(readBridgeMessage(message({...state,share:'true'}),origin,origin,capability),null);
+ // A whole Instagram post is 20 pictures; other messages keep the smaller limit.
+ assert.ok(readBridgeMessage(message({...post,images:Array(20).fill('/9j/'+'A'.repeat(700000))}),origin,origin,capability));
+ assert.equal(readBridgeMessage(message({...post,images:Array(20).fill('/9j/'+'A'.repeat(900000))}),origin,origin,capability),null);
+ assert.equal(readBridgeMessage(message({...state,padding:'x'.repeat(6000000)}),origin,origin,capability),null);
+ for(const images of [[],Array(21).fill('/9j/AA=='),['data:text/html,hi'],['/9j/@@=='],[null]]){
   assert.equal(readBridgeMessage(message({...post,images}),origin,origin,capability),null);
  }
  e.receive({type:'post-share-result',id:post.id,result:'opened'});
  assert.equal(await shared,'opened');
+ e.context.currentStudioView='dailyBeatitudes';
+ const toofish=e.bridge.sharePost(['/9j/AA==']);
+ e.receive({type:'post-share-result',id:e.outgoing.at(-1).id,result:'cancelled'});
+ assert.equal(await toofish,'cancelled');
  e.context.currentStudioView='teacherReaderPage';
  assert.equal(await e.bridge.sharePost(['/9j/AA==']),'failed');
 });

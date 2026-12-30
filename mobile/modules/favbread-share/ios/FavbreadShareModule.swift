@@ -5,8 +5,8 @@ public final class FavbreadShareModule: Module {
   public func definition() -> ModuleDefinition {
     Name("FavbreadShare")
     AsyncFunction("share") { (encoded: [String], promise: Promise) in
-      guard (1...10).contains(encoded.count),
-            encoded.reduce(0, { $0 + $1.utf8.count }) <= 5_500_000 else {
+      guard (1...20).contains(encoded.count),
+            encoded.reduce(0, { $0 + $1.utf8.count }) <= 16_000_000 else {
         promise.resolve("failed")
         return
       }

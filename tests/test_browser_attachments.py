@@ -1,4 +1,5 @@
 """Several files in the real app: teacher forms, the student's view and the student's own title."""
+import base64
 import json
 import os
 import tempfile
@@ -49,14 +50,17 @@ class AttachmentBrowser(unittest.TestCase):
         cls.env.stop()
         cls.temp.cleanup()
 
-    def open(self, width=1280, path='', **identity):
+    def open(self, width=1280, path='', app=False, **identity):
         client = self.studio.app.test_client()
         with client.session_transaction() as session:
             session.update(identity or dict(visitor=True))
         cookie = client.get_cookie('session') or next(iter(client._cookies.values()))
-        context = self.browser.new_context(viewport=dict(width=width, height=900), service_workers='block', reduced_motion='reduce')
+        context = self.browser.new_context(viewport=dict(width=width, height=900), service_workers='block', reduced_motion='reduce',
+                                           **(dict(user_agent='Mozilla/5.0 Chrome/140 BlissfulStudioApp/1.0') if app else {}))
         self.addCleanup(context.close)
         context.add_cookies([dict(name=cookie.key, value=cookie.value, url=self.url)])
+        if app:
+            context.add_init_script('window.sent=[];window.ReactNativeWebView={postMessage:x=>window.sent.push(JSON.parse(x))}')
         page = context.new_page()
         page.set_default_timeout(8000)
         self.errors = []
@@ -376,6 +380,45 @@ class AttachmentBrowser(unittest.TestCase):
             self.fits(page)
             first.scroll_into_view_if_needed()
             self.shot(page, f'slides-column-{width}')
+            self.assertEqual(self.errors, [])
+
+    def test_the_app_hands_twenty_pictures_to_instagram_at_once(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('App episode')
+        form.locator('.rich-editor').fill('Twenty pictures.')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(20))
+        form.locator('button[type=submit]').first.click()
+        expect(teacher.locator('#dailyPosts .daily-post', has_text='App episode').locator('.post-slides img')).to_have_count(20)
+        for ready in (True, False):
+            page = self.open(390, student_id='file_student', app=True)
+            page.evaluate("""ready=>StudioNativeBridge.receive({type:'init',capability:'ab'.repeat(32),postShare:ready})""", ready)
+            page.evaluate("view('dailyBeatitudes')")
+            page.locator('#dailyPosts .daily-post', has_text='App episode').get_by_role('button', name='게시글 더보기').click()
+            sheet = page.locator('.post-slides-sheet')
+            # The app's web view cannot save files, so it does not offer to.
+            expect(sheet.get_by_role('button', name='사진 저장')).to_have_count(0)
+            expect(sheet.get_by_role('button', name='사진으로 공유')).to_have_count(1 if ready else 0)
+            sheet.get_by_role('button', name='공유 · Share').click()
+            dialog = page.locator('#socialStudioDialog')
+            expect(dialog.locator('.social-share-grid>button')).to_have_count(8)
+            if not ready:
+                expect(dialog.get_by_role('button', name='Instagram · 링크 복사')).to_be_visible()
+                continue
+            expect(dialog.locator('.social-share-status')).to_have_text('Instagram을 누르면 사진 20장이 한 번에 넘어가요.')
+            self.shot(page, 'share-app')
+            dialog.get_by_role('button', name='Instagram · 사진으로 공유').click()
+            page.wait_for_function("window.sent.some(x=>x.type==='share-post')")
+            post = page.evaluate("window.sent.find(x=>x.type==='share-post')")
+            self.assertEqual(len(post['images']), 20)
+            self.assertLessEqual(sum(map(len, post['images'])), 16000000)
+            for image in post['images']:
+                self.assertEqual(Image.open(BytesIO(base64.b64decode(image))).size, (1080, 1350))
+            page.evaluate("id=>StudioNativeBridge.receive({type:'post-share-result',capability:'ab'.repeat(32),id,result:'opened'})", post['id'])
+            expect(dialog.locator('.social-share-status')).to_have_text('')
             self.assertEqual(self.errors, [])
 
     def test_toofish_post_plays_background_music(self):

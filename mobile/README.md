@@ -95,7 +95,9 @@ Reader now also offers private cross-device bookmarks, embedded PDF table of con
 
 - Reader now supports page-coordinate Sticky Notes and Typewriter text (private overlay data; original PDF bytes remain unchanged), with the previous range-linked notes kept only as legacy records. Text and Word documents can be edited as a new, simple DOCX study copy with font, font size, foreground and highlight color; complex source objects/layout are not reproduced. Lesson material and note attachments and body text offer entry points to the same Reader, and selection actions can save vocabulary without leaving playback. Verification is recorded in the PR.
 
-### Favbread Instagram sharing
+### Instagram sharing
+
+In a Toofish post open **⋯ → 공유 · Share → Instagram**. The app sends all of its pictures, up to 20, in one intent, where Android Chrome stops at 10. The website draws each one as a 1080 × 1350 JPEG first. How many pictures Instagram accepts from another app has to be checked on a real phone.
 
 On a public Favbread post choose **⋯ → Instagram 공유**. A rebuilt Android app passes the rendered JPEGs to the Instagram package via ACTION_SEND or ACTION_SEND_MULTIPLE. Its FileProvider grants temporary read access only to the generated cache files. Old exports are cleaned after one hour or on a subsequent export if the process exits. No gallery or media permission is required. On iOS the app presents the system activity sheet for the same images. The user selects Instagram and confirms the actual post. The installed Instagram version determines accepted formats, destinations and multi-image support.
 
