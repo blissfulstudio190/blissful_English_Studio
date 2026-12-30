@@ -239,7 +239,7 @@ class PaymentReceiptTests(unittest.TestCase):
         order, = ledger_orders(self.db, 'owner')
         self.assertEqual((order['source'], order['method'], order['paid_at']), ('live', 'Card', self.paid))
         self.assertEqual((order['remaining'], order['status']), (4, 'paid'))
-        self.assertEqual(order['expires_at'], self.paid + 49 * 86400)
+        self.assertEqual(order['expires_at'], self.paid + 56 * 86400)
         self.assertEqual(self.counts(), (1, 0))
         original = self.read(self.owner)
         self.assertEqual(original['paid_on'], datetime.fromtimestamp(self.paid, settings.KST).date().isoformat())

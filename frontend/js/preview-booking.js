@@ -94,7 +94,7 @@ function studioSampleBooking(state){
     const parts=items.map((part,at)=>at?{...row,id:row.id+'_'+(at+1),display_number:row.display_number+'-'+(at+1)}:row);
     for(const [at,pass] of parts.entries()){
      const {duration,quantity,amount}=items[at];Object.assign(pass,{duration,quantity,amount});
-     const trial=isTrialPass(pass),weeks=trial?bundleExpiryWeeks[1]:regularPassWeeks(quantity),anchor=paid+(trial?0:604800);
+     const trial=isTrialPass(pass),weeks=trial?bundleExpiryWeeks[1]:regularPassWeeks(quantity),anchor=paid+(trial?0:2*604800);
      Object.assign(pass,{status:'paid',remaining:quantity,payment_live:1,paid_at:paid,validity_weeks:weeks,
       validity_start_at:anchor,expires_at:anchor+weeks*604800,watch_payment:false});
     }

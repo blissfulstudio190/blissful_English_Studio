@@ -1425,7 +1425,7 @@ class BrowserSignup(unittest.TestCase):
                 self.assertEqual(page.evaluate('lastView'),'checkout')
                 self.assertEqual(page.locator('#orderTotal').inner_text(),'₩700,000')
                 for selector in ('#bundleValidity','#orderItem'):
-                    self.assertIn('첫 수업부터 10주 · 결제 7일 후 자동 시작',page.locator(selector).inner_text())
+                    self.assertIn('첫 수업부터 10주 · 결제 2주 후 자동 시작',page.locator(selector).inner_text())
                 self.assertFalse(page.locator('#purchaseAccept').is_checked())
                 self.assertFalse(page.locator('#checkoutPolicyDetails').evaluate('e=>e.open'))
                 self.assertEqual(page.locator('#paymentChoice').input_value(),'card')

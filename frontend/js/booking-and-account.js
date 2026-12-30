@@ -1169,7 +1169,7 @@ function regularPassWeeks(q){return 2+4*Math.ceil(q/4)}
 function bundleValidityText(item){
  if(isTrialItem(item))return '결제 완료일부터 '+bundleExpiryWeeks[1]+'주';
  const weeks=[...new Set(itemParts(item).map(i=>regularPassWeeks(i.q)))].sort((a,b)=>a-b);
- return '첫 수업부터 '+weeks.join('·')+'주 · 결제 7일 후 자동 시작';
+ return '첫 수업부터 '+weeks.join('·')+'주 · 결제 2주 후 자동 시작';
 }
 // Every length is chosen on one screen and paid together. A trial is bought on its own.
 let passCounts={},trialChosen=false,trialOffered=false;

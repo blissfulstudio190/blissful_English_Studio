@@ -3384,7 +3384,7 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('DELETE FROM pass_expiry_events WHERE order_id=?',(ident,))
                 c.execute('DELETE FROM pass_orders WHERE id=?',(ident,))
 
-    def test_paid_window_cannot_slide_past_day_seven(self):
+    def test_paid_window_cannot_slide_past_two_weeks(self):
         import studio_passes as passes
         s=self.studio
         day=86400
@@ -3400,10 +3400,10 @@ class LaunchReadiness(unittest.TestCase):
                                  VALUES(?,?,25,?,?,100000,'paid',?,?)""",(ident,ident,q,q,paid-day,weeks))
                     self.assertIsNone(order()['validity_deadline'])
                     c.execute("INSERT INTO accounting_payments VALUES(?,?,'Card',1)",(ident,paid))
-                    deadline=paid+7*day
+                    deadline=paid+14*day
                     expiry=deadline+weeks*7*day
                     self.assertEqual((order()['validity_start_at'],order()['expires_at']),(deadline,expiry))
-                    for start in (paid+day,deadline-1,deadline,deadline+1,paid+12*day):
+                    for start in (paid+day,deadline-1,deadline,deadline+1,paid+19*day):
                         anchor,until,valid=passes.pass_window(c,order(),start)
                         self.assertEqual((anchor,until,valid),(min(start,deadline),min(start,deadline)+weeks*7*day,True))
                     self.assertTrue(passes.usable_orders(c,ident,25,'paid',expiry))
@@ -3413,7 +3413,7 @@ class LaunchReadiness(unittest.TestCase):
                     c.execute("""INSERT INTO bookings(id,student_id,date,start,end,duration,status,pass_order)
                                  VALUES(?,?,'2032-05-02','12:00','12:25',25,'paid',?)""",(ident,ident,ident))
                     booking=c.execute('SELECT * FROM bookings WHERE id=?',(ident,)).fetchone()
-                    c.execute("UPDATE bookings SET date='2032-05-12' WHERE id=?",(ident,))
+                    c.execute("UPDATE bookings SET date='2032-05-19' WHERE id=?",(ident,))
                     passes.refresh_pass_windows(c,booking)
                     self.assertEqual(order()['validity_start_at'],deadline)
                     c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
@@ -4702,7 +4702,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIn('수업당 정원은 최대 8명입니다.',page)
                 self.assertIn('독서모임은 최대 4명입니다.',page)
                 for policy in (page,client.get('/policy/refund').get_data(as_text=True)):
-                    self.assertIn('첫 수업이 늦어지면, 유효기간은 결제 7일 뒤부터 시작돼요.',policy)
+                    self.assertIn('첫 수업이 늦어지면, 유효기간은 결제 2주 뒤부터 시작돼요.',policy)
                     self.assertNotIn('수업 전이라도',policy)
                 self.assertIn('대면 또는 온라인으로 영어 수업을 제공합니다.',page)
                 self.assertNotIn('성인',page)
@@ -5650,7 +5650,7 @@ class LaunchReadiness(unittest.TestCase):
                         self.assertTrue(settle_payssam(c, ident, paid, 'payssam:'+code))
                     row = c.execute('SELECT * FROM pass_orders WHERE id=?', (ident,)).fetchone()
                     self.assertEqual((row['status'], row['remaining'], row['validity_weeks']), ('paid', count, weeks))
-                    self.assertAlmostEqual(row['expires_at'], paid+(weeks+1)*7*86400, delta=1)
+                    self.assertAlmostEqual(row['expires_at'], paid+(weeks+2)*7*86400, delta=1)
                     self.assertEqual(policy.trial_purchase_blocker(c, 'galaxy_fixture'), 'regular')
                     self.assertFalse(policy.pending_trial_orders(c, 'galaxy_fixture'))
                     c.commit()
@@ -5704,7 +5704,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(len({r['paymentKey'] for r in rows}), 3)
                 self.assertEqual(len({r['display_number'] for r in rows}), 3)
                 for r in rows:
-                    self.assertAlmostEqual(r['expires_at'], paid+7*7*86400, delta=1)
+                    self.assertAlmostEqual(r['expires_at'], paid+8*7*86400, delta=1)
                     self.assertEqual(len(s.usable_orders(c, 'galaxy_fixture', r['duration'], 'paid')), 1)
                 self.assertEqual(policy.trial_purchase_blocker(c, 'galaxy_fixture'), 'regular')
             self.assertFalse(any('items' in o for o in member.get('/api/student/passes').json['orders'] if o['status'] == 'paid'))
@@ -6370,9 +6370,9 @@ class LaunchReadiness(unittest.TestCase):
                     row=c.execute('SELECT * FROM pass_orders WHERE id=?',(ident,)).fetchone()
                     self.assertEqual((row['status'],row['remaining']),('paid',4))
                     paid_at=c.execute('SELECT paid_at FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()[0]
-                    self.assertEqual(row['validity_deadline'],paid_at+7*86400)
+                    self.assertEqual(row['validity_deadline'],paid_at+14*86400)
                     self.assertEqual(row['validity_start_at'],row['validity_deadline'])
-                    self.assertEqual(row['expires_at'],paid_at+49*86400)
+                    self.assertEqual(row['expires_at'],paid_at+56*86400)
                     self.assertEqual(row['validity_weeks'],6)
                     self.assertEqual(c.execute('SELECT method,live FROM accounting_payments WHERE order_id=?',(ident,)).fetchone()['live'],1)
                     self.assertEqual(len(s.usable_orders(c,'student_a',25,'paid')),1)

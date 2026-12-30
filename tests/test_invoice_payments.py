@@ -110,7 +110,7 @@ class InvoicePayments(unittest.TestCase):
                          (self.ident, self.paid['paid_at'], 'Card', 1))
         row, = history.order_rows(self.c, 'owner', include_receipts=True)
         self.assertEqual((row['remaining'],row['payment_live'],row['validity_weeks']), (4,1,6))
-        self.assertEqual(row['validity_start_at'],self.paid['paid_at']+7*86400)
+        self.assertEqual(row['validity_start_at'],self.paid['paid_at']+14*86400)
         self.assertNotIn('watch_payment',row)
         self.assertEqual(self.c.execute('SELECT count(*) FROM manual_payment_receipts').fetchone()[0], 1)
         for action in ('hold','complete'):

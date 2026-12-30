@@ -223,7 +223,7 @@ def passes_reply(c, owner, now):
         if order['expires_at'] and order['expires_at'] < now:
             continue
         until = (datetime.fromtimestamp(order['expires_at'], settings.KST).strftime('%Y년 %m월 %d일까지')
-                 if order['expires_at'] else '유효기간은 첫 수업 날(늦으면 결제 7일 뒤)부터 시작')
+                 if order['expires_at'] else '유효기간은 첫 수업 날(늦으면 결제 2주 뒤)부터 시작')
         lines.append(f"• {order['duration']}분 수강권 {order['remaining']:g}회 · {until}")
     if not lines:
         return '지금 사용할 수 있는 수강권이 없어요.', ''

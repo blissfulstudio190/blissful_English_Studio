@@ -20,14 +20,16 @@ def install_paid_pass_window(c):
     # The payment row is written after issuance, in the same transaction.
     # Keep the original ceiling separate from the reschedulable first lesson.
     # Trials have no validity_weeks, so any quantity with them is a regular pass.
-    c.execute('DROP TRIGGER IF EXISTS paid_pass_window_v1')
-    c.execute("""CREATE TRIGGER IF NOT EXISTS paid_pass_window_v2
+    # Purchases recorded under v2 keep their stored seven-day start.
+    for old in ('paid_pass_window_v1', 'paid_pass_window_v2'):
+        c.execute('DROP TRIGGER IF EXISTS ' + old)
+    c.execute("""CREATE TRIGGER IF NOT EXISTS paid_pass_window_v3
         AFTER INSERT ON accounting_payments
         BEGIN
           UPDATE pass_orders
-             SET validity_deadline = NEW.paid_at + 7 * 86400,
-                 validity_start_at = NEW.paid_at + 7 * 86400,
-                 expires_at = NEW.paid_at + (1 + validity_weeks) * 7 * 86400
+             SET validity_deadline = NEW.paid_at + 14 * 86400,
+                 validity_start_at = NEW.paid_at + 14 * 86400,
+                 expires_at = NEW.paid_at + (2 + validity_weeks) * 7 * 86400
            WHERE id = NEW.order_id AND status = 'paid' AND amount > 1
              AND validity_weeks IS NOT NULL
              AND validity_deadline IS NULL AND validity_start_at IS NULL AND expires_at IS NULL;
