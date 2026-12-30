@@ -125,6 +125,41 @@ class TeacherSettings(unittest.TestCase):
             self.assertCountEqual(page.evaluate("calls.map(([path])=>path)"),
                                   ['config','admin/calendar/status'] * 3 + ['admin/bank-test-members','admin/paid-services','admin/storage'])
 
+    def test_payssam_card_is_open_only_while_a_sign_in_is_needed(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = settings_fixture(browser)
+            page.evaluate("""()=>{
+              window.payssam={available:true,needed:true};window.qaIdentity=()=>'teacher';window.refreshSiteNotices=()=>{};
+              window.setStudioNotice=(node,text)=>{node.textContent=text};
+              const other=api;window.payssamApi=async(path,data)=>path!=='admin/payssam-connect'?other(path,data):
+                !data?structuredClone(payssam):data.action==='start'?{step:'login',notice:'',token:'t'}:{step:'connected',notice:''};
+            }""")
+            page.add_script_tag(content=source('frontend/js/payssam-connect.js').replace('api(', 'payssamApi('))
+            card, state = page.locator('#payssamConnectCard'), page.locator('#payssamConnectState')
+            enter = "selectTeacherSettingsTab('profile');selectTeacherSettingsTab('integrations')"
+            page.evaluate(enter)
+            expect(state).to_have_text('다시 연결 필요')
+            expect(card).to_have_attribute('open', '')
+            # Coming back to the tab must not close a sign-in that has begun.
+            page.locator('#payssamConnectStart').click()
+            page.locator('#payssamConnectLogin [name=name]').fill('teacher')
+            page.evaluate('payssam.needed=false')
+            page.evaluate(enter)
+            expect(state).to_have_text('연결됨')
+            expect(page.locator('#payssamConnectLogin')).to_be_visible()
+            page.locator('#payssamConnectLogin [name=password]').fill('synthetic')
+            page.locator('#payssamConnectLogin').get_by_role('button', name='로그인').click()
+            expect(card).not_to_have_attribute('open', '')
+            expect(card.locator('summary')).to_be_focused()
+            # Connected: folded on entry, and it stays open when the teacher opens it.
+            page.evaluate(enter)
+            expect(card).not_to_have_attribute('open', '')
+            card.locator('summary').click()
+            page.wait_for_timeout(200)
+            expect(card).to_have_attribute('open', '')
+            page.evaluate(enter)
+            expect(card).not_to_have_attribute('open', '')
+
     def test_stopped_deposit_checks_are_not_shown_as_switched_off(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = settings_fixture(browser)
