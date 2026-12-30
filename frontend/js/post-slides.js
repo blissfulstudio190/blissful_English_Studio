@@ -49,7 +49,9 @@ function postSlides(post){
   const step={ArrowLeft:-1,ArrowRight:1}[e.key];
   if(step){e.preventDefault();go(Math.max(0,Math.min(total-1,at+step)))}
  });
- wrap.append(count,back,next,dots);paint();return wrap;
+ // Below the picture: a corner of it may hold a logo, and its foot the subtitles.
+ const foot=make('div','post-slides-foot');foot.append(dots,count);
+ wrap.append(back,next,foot);paint();return wrap;
 }
 async function postSlideFiles(post){
  return Promise.all(post.slides.map(async(slide,i)=>{

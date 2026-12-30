@@ -164,7 +164,7 @@ def seo_shared_rows(section, ident=None):
                 except (ValueError,TypeError): continue
                 if not isinstance(p,dict) or p.get('published') is not True: continue
                 rows.append(dict(id=r['id'],created=r['created'],published=True,comments=[],attachment=None,
-                    shareable=p.get('shareable',True),promotion=p.get('promotion',False),cta=p.get('cta',False),cards=p.get('cards',[]),slides=p.get('slides',[]),studio_video=bool(p.get('studio_video')),
+                    shareable=p.get('shareable',True),promotion=p.get('promotion',False),cta=p.get('cta',False),cards=p.get('cards',[]),slides=p.get('slides',[]),music=p.get('music'),studio_video=bool(p.get('studio_video')),
                     **{k:str(p.get(k) or '') for k in ('title','content','category','expression','url','source','rich')}))
     return sorted(rows,key=lambda r:(bool(r.get('pinned')),r['created']),reverse=True)
 

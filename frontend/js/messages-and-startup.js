@@ -497,6 +497,7 @@ async function collectPostMedia(form,post){
  delete post.attachment;
  Object.assign(post,await attachmentField(form.elements.attachment).collect());
  await collectPostSlides(form,post);
+ collectPostMusic(form,post);
  await collectRegularVideo(form,post);
  return canManagePosts();
 }
