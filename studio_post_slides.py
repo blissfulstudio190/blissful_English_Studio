@@ -19,6 +19,8 @@ from studio_items import StudioActionError, studio_save, studio_text
 MAX_SLIDES = 20
 NOTE_LIMITS = dict(text=600, meaning=600)
 MAX_WORDS = 6
+MAX_QUESTIONS = 5
+LEVELS = ('easy', 'normal', 'hard')
 TYPES = {'JPEG': 'image/jpeg', 'PNG': 'image/png'}
 
 
@@ -64,6 +66,10 @@ def slide_note(note):
     return {key: value for key, value in saved.items() if value}
 
 
+def has_note(slide):
+    return bool(slide.get('text') or slide.get('words'))
+
+
 def noted_slides(slides, notes):
     """Attach the editor's notes in picture order. An older form that sends none keeps them."""
     if notes is None:
@@ -71,7 +77,58 @@ def noted_slides(slides, notes):
     if not isinstance(notes, list) or len(notes) > len(slides):
         raise ValueError('컷 설명이 이미지보다 많아요. 한 줄에 한 컷씩 적어 주세요.')
     notes = notes + [{}] * (len(slides) - len(notes))
-    return [dict(id=slide['id'], name=slide['name'], **slide_note(note)) for slide, note in zip(slides, notes)]
+    # `read` says that the pictures were already read once, so a cover without lettering is not paid for again.
+    return [dict(id=slide['id'], name=slide['name'], **slide_note(note), **({'read': True} if slide.get('read') else {}))
+            for slide, note in zip(slides, notes)]
+
+
+def quiz_levels(x, slides, old):
+    """The teacher's own practice questions, by picture. None keeps them automatic; a removed picture takes its own along."""
+    if 'quiz' not in x:
+        kept, known = old.get('quiz'), {slide['id'] for slide in slides}
+        return {level: [q for q in kept.get(level, []) if q['slide'] in known] for level in LEVELS} if kept else None
+    if x['quiz'] is None:
+        return None
+    if not isinstance(x['quiz'], dict) or set(x['quiz']) - set(LEVELS):
+        raise ValueError('공부하기 문제를 확인해 주세요.')
+    return {level: [quiz_question(q, slides) for q in quiz_list(x['quiz'].get(level, []))] for level in LEVELS}
+
+
+def quiz_list(questions):
+    if not isinstance(questions, list) or len(questions) > MAX_QUESTIONS or not all(isinstance(q, dict) for q in questions):
+        raise ValueError(f'공부하기 문제는 난이도마다 {MAX_QUESTIONS}개까지 만들 수 있어요.')
+    return questions
+
+
+def quiz_question(q, slides):
+    cut, kind, wrong = q.get('cut'), q.get('kind'), q.get('wrong')
+    if type(cut) is not int or not 0 <= cut < len(slides) or kind not in ('choice', 'type') or not isinstance(wrong, list) or len(wrong) > 3:
+        raise ValueError('공부하기 문제를 확인해 주세요.')
+    answer, sentence, hint = studio_text(q, 'answer', 200), studio_text(q, 'sentence', 600, False), studio_text(q, 'hint', 200, False)
+    plain = lambda text: text.replace('‘', "'").replace('’', "'").casefold().strip()
+    wrong = [text.strip() for text in wrong if isinstance(text, str) and text.strip()]
+    if sentence and plain(answer) not in plain(sentence) or not (sentence or hint):
+        raise ValueError('공부하기 문제의 문장 안에 정답이 그대로 들어 있어야 해요.')
+    if any(len(text) > 200 for text in wrong) or kind == 'choice' and (not wrong or len({plain(t) for t in [answer, *wrong]}) <= len(wrong)):
+        raise ValueError('공부하기 문제의 보기를 확인해 주세요.')
+    return dict(slide=slides[cut]['id'], kind=kind, sentence=sentence, answer=answer, hint=hint, wrong=wrong)
+
+
+def attach_quizzes(db, scraps):
+    """Give each kept picture the questions its public post has now, so a teacher's correction reaches every member."""
+    pictures = {}
+    for item in scraps:
+        for slide in item.get('slides') or ([item['slide']] if item.get('slide') else []):
+            pictures.setdefault(slide['id'], []).append(item)
+    if not pictures:
+        return
+    for row in db.execute("""SELECT json_extract(payload,'$.quiz') quiz, json_extract(payload,'$.slides') slides FROM studio_items
+            WHERE kind='daily_marketing' AND owner='public_marketing' AND json_type(payload,'$.published')='true'
+              AND json_type(payload,'$.quiz')='object'"""):
+        quiz = json.loads(row['quiz'])
+        for slide in json.loads(row['slides'] or '[]'):
+            for item in pictures.get(slide['id'], []):
+                item['quiz'] = quiz
 
 
 def post_series(x, old):

@@ -2,7 +2,7 @@
 /* Toofish is blue, Treedays green and Favbread bread-brown, from their own marks (owner request, December 30, 2026).
    Each page shows its color in the title band and the chosen controls. Reading areas stay white. */
 #dailyBeatitudes,#studioBottomMenu>[data-place=toofish],#dailyNav,#serviceHeaderBrand[data-service=toofish]{--brand-ink:#35518a;--brand-tint:#dfe6f5;--brand-soft:#f1f4fb}
-#neighborsPage,#myLessons,#studioBottomMenu>[data-place=treedays],#neighborsNav,#studentNav[data-service],#serviceHeaderBrand[data-service=treedays]{--brand-ink:#35694a;--brand-tint:#dcebdc;--brand-soft:#eff6ef}
+#neighborsPage,#myLessons,#studioBottomMenu>:is([data-place=treedays],[data-place=learning]),#neighborsNav,#studentNav[data-service],#serviceHeaderBrand:is([data-service=treedays],[data-service=learning]){--brand-ink:#35694a;--brand-tint:#dcebdc;--brand-soft:#eff6ef}
 #sevenBeatitudes,#favbreadPage,#studioBottomMenu>[data-place=favbread],#favbreadNav,body[data-studio-session-role=guest] #neighborsNav,#serviceHeaderBrand[data-service=favbread]{--brand-ink:#7a4a26;--brand-tint:#f7e9cb;--brand-soft:#fdf6e7}
 @media screen{
  /* The names use the site's own heading letters, in the service's color (owner request, December 30, 2026). */
@@ -33,6 +33,8 @@
  #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;box-sizing:border-box;height:44px;padding:0 9px 0 4px;border-radius:8px;background:var(--brand-tint);--name-size:19px}
  /* A little smaller than the studio's own logo beside it (owner request, December 30, 2026). */
  #serviceHeaderBrand>img{width:32px;height:32px;margin-right:5px}
+ #serviceHeaderBrand>img[hidden]{display:none}
+ #serviceHeaderBrand>img[hidden]+span{margin-left:5px}
  /* The title stays for screen readers; the header shows it. */
  body.service-in-header main.wrap #neighborsPage#neighborsPage>.hero.hero,
  body.service-in-header main.wrap #myLessons#myLessons #historyGreeting,

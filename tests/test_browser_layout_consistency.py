@@ -137,6 +137,13 @@ class LayoutConsistency(unittest.TestCase):
                     page.evaluate('([v,t])=>view(v,false,t?{learningTab:t}:{})', [view, tab])
                     page.wait_for_timeout(250)
                     result = page.evaluate(AUDIT)
+                    # A tab row folds into its menu a moment after the page shows, later on a busy machine.
+                    # Whatever still sticks out after three seconds fails.
+                    for _ in range(12):
+                        if not result['outside']:
+                            break
+                        page.wait_for_timeout(250)
+                        result = page.evaluate(AUDIT)
                     self.assertEqual(result['type'], [])
                     self.assertEqual(result['outside'], [])
                     self.assertLessEqual(result['sideways'], 1)

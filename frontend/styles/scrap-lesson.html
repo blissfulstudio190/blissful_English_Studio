@@ -33,12 +33,12 @@
 .scrap-lesson-content>:is(div,p){width:100%}
 .scrap-lesson-content>button{width:auto}
 .scrap-lesson .scrap-lesson-english{font:400 26px/1.6 Georgia,serif;color:var(--studio-ui-ink);white-space:pre-line;overflow-wrap:anywhere}
-.scrap-lesson .scrap-lesson-pick{display:inline;width:auto;min-width:0;min-height:0;margin:0;padding:2px 5px;border:0;border-bottom:3px solid #d9a400;border-radius:5px;background:#fff3c9;color:inherit;font:inherit;text-align:left;white-space:normal;box-shadow:none}
-.scrap-lesson .scrap-lesson-pick[aria-pressed=true]{background:#ffdc5e}
+.scrap-lesson .scrap-lesson-pick{display:inline;width:auto;min-width:0;min-height:0;margin:0;padding:2px 5px;border:0;border-bottom:2px solid var(--studio-ui-accent);border-radius:5px 5px 0 0;background:transparent;color:inherit;font:inherit;text-align:left;white-space:normal;box-shadow:none}
+.scrap-lesson .scrap-lesson-pick[aria-pressed=true]{background:var(--studio-lavender-surface)}
 .scrap-lesson-words{display:flex;flex-wrap:wrap;gap:8px}
 .scrap-lesson .scrap-lesson-words>.scrap-lesson-pick{min-height:var(--studio-ui-control);padding:4px 12px;font:400 20px/1.4 Georgia,serif}
 .scrap-lesson :is(.scrap-lesson-korean,.scrap-lesson-ask){font-size:18px;line-height:1.6;color:var(--studio-ui-ink);white-space:pre-line}
-.scrap-lesson-word{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:12px;background:#fff8e0}
+.scrap-lesson-word{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--studio-surface-border,#ddd);border-radius:12px;background:#fff}
 .scrap-lesson-word>div{display:grid;min-width:0;overflow-wrap:anywhere;color:var(--studio-ui-ink)}
 .scrap-lesson-word b{font:400 21px/1.4 Georgia,serif}.scrap-lesson-word span{font-size:17px;line-height:1.5}
 .scrap-lesson .scrap-lesson-word>button{flex:none;width:auto;margin:0}
@@ -63,5 +63,29 @@
  .scrap-lesson-picture>.scrap-slide{max-height:calc(100dvh - 130px)}
  .scrap-lesson-picture{overflow:hidden;border-radius:10px}
  .scrap-lesson.is-asking .scrap-slide{filter:blur(16px)}
+}
+.scrap-lesson-levels,.quiz-editor-levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+:is(.scrap-lesson-levels,.quiz-editor-levels)>button.secondary{width:100%;min-width:0;min-height:44px;margin:0;padding:4px 8px}
+:is(.scrap-lesson-levels,.quiz-editor-levels,.quiz-editor-numbers)>button[aria-pressed=true]{background:var(--studio-nav-selected)!important;border-color:var(--studio-nav-selected-edge)!important;color:var(--studio-nav-selected-ink)!important}
+.scrap-lesson-write{display:flex;gap:8px}
+.scrap-lesson .scrap-lesson-write>input{flex:1;min-width:0;min-height:52px;margin:0;font:400 20px/1.4 Georgia,serif}
+.scrap-lesson .scrap-lesson-write>button{flex:none;width:auto;min-height:52px;margin:0}
+/* The teacher's preview: one question as a member sees it, and its fields. */
+#quizEditorDialog{width:min(980px,calc(100% - 16px));max-width:none;box-sizing:border-box}
+#quizEditorDialog>*+*{margin-top:12px}
+.quiz-editor-numbers{display:flex;flex-wrap:wrap;gap:6px}
+.quiz-editor-numbers>button{width:auto;min-width:44px;min-height:44px;margin:0}
+#quizEditorDialog .quiz-editor-preview{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--studio-surface-border,#ddd);border-radius:12px;background:#fdfcfe}
+#quizEditorDialog .quiz-editor-preview>*{margin:0}
+.quiz-editor-fields{display:grid;gap:10px}
+.quiz-editor-fields>label{min-width:0;margin:0}
+.quiz-editor-fields :is(input,textarea,select){width:100%;box-sizing:border-box}
+.quiz-editor-fields>button{justify-self:start;width:auto;margin:0}
+@media(min-width:761px){
+ #quizEditorDialog[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 20px;align-items:start}
+ #quizEditorDialog>*{grid-column:1/-1;margin-top:0!important}
+ #quizEditorDialog>.quiz-editor-preview{grid-column:1}
+ #quizEditorDialog>.quiz-editor-fields{grid-column:2;grid-row:4}
+ #quizEditorDialog>.quiz-editor-preview{grid-row:4}
 }
 </style>

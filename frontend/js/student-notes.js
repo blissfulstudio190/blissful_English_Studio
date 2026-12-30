@@ -3,7 +3,7 @@
 (function(){
  const root=$('#studentNotesCard'),form=$('#studentNoteForm');
  if(!root||!form)return;
- const paneButton=$('#notesPanel [data-notebook-pane=notes]'),listView=$('#studentNotesList'),editorView=$('#studentNoteEditor');
+ const paneButton=$('#notebookNavigation [data-notebook-pane=notes]'),listView=$('#studentNotesList'),editorView=$('#studentNoteEditor');
  const MAX_FILES=5,MAX_TEXT=50000,fileTypes='.pdf,.docx,.txt,.png,.jpg,.jpeg,.xlsx,.pptx,.hwp,.hwpx';
  const sourceKinds=[['note','수업 일지'],['lesson_material','수업 자료'],['speaking','OPIc · TOEIC'],['journal','일기']];
  const visibilities=[['private','나만 보기'],['teacher','스튜디오와 공유']];

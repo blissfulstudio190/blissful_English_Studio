@@ -12,21 +12,23 @@ async function collectPostSlides(form,post){
  else if(attachment!==undefined)post.slides=attachment?[{id:attachment.id,name:attachment.name,data:attachment.data},...(attachment.more||[])]:[];
 }
 // One line per picture: English | Korean | word=meaning; word=meaning. An empty line leaves a picture without a note.
+const slideNoteLine=s=>[s.text||'',s.meaning||'',(s.words||[]).map(w=>w.expression+'='+w.meaning).join('; ')].map(t=>t.replace(/\s*\n\s*/g,' / ')).join(' | ').replace(/ {2}/g,' ').replace(/^[ |]+$/,'');
 function showSlideNotes(form,slides=[]){
- const lines=slides.map(s=>[s.text||'',s.meaning||'',(s.words||[]).map(w=>w.expression+'='+w.meaning).join('; ')].map(t=>t.replace(/\s*\n\s*/g,' / ')).join(' | ').replace(/ {2}/g,' ').replace(/^[ |]+$/,''));
- form.elements.slide_notes.value=lines.join('\n').trimEnd();paintSlideNotesReady(form);
+ const lines=slides.map(slideNoteLine);
+ form.elements.slide_notes.value=form.elements.slide_notes.dataset.shown=lines.join('\n').trimEnd();paintSlideNotesReady(form);
 }
 // Members can practise only the pictures that have English or words, so the teacher sees which ones still lack them.
 function paintSlideNotesReady(form){
  const status=form.querySelector('.post-cut-ready'),total=postSlidesField(form).count();
  const lines=form.elements.slide_notes.value.trimEnd().split('\n'),missing=[];
  for(let i=0;i<total;i++){const [text='',,words='']=(lines[i]||'').split('|').map(t=>t.trim());if(!text&&!words)missing.push(i+1)}
- status.hidden=!total;
+ status.hidden=!total;form.querySelector('.post-cut-ai').hidden=!missing.length||local||!config.slideNotesAI;
+ status.dataset.noticeState='info';
  status.textContent=!total?'':lines.length>total?'컷 설명이 이미지보다 많아요. 한 줄에 한 컷씩 적어 주세요.':total+'컷 중 '+(total-missing.length)+'컷 공부 가능'+(missing.length?' · 설명 없는 컷 '+missing.join(', ')+'번':'');
 }
-function collectSlideNotes(form,post){
+function readSlideNotes(form){
  const lines=form.elements.slide_notes.value.trimEnd();
- post.slide_notes=lines?lines.split('\n').map((line,i)=>{
+ return lines?lines.split('\n').map((line,i)=>{
   const [text='',meaning='',words='']=line.split('|').map(t=>t.trim());
   return {text:text.replace(/ \/ /g,'\n'),meaning:meaning.replace(/ \/ /g,'\n'),words:words.split(';').map(w=>w.trim()).filter(Boolean).map(w=>{
    const at=w.indexOf('=');
@@ -34,6 +36,45 @@ function collectSlideNotes(form,post){
    return {expression:w.slice(0,at).trim(),meaning:w.slice(at+1).trim()};
   })};
  }):[];
+}
+function collectSlideNotes(form,post){
+ const lines=form.elements.slide_notes.value.trimEnd();
+ // Untouched notes stay out of the request, so an open editor never erases what AI wrote meanwhile.
+ if(form.elements.id.value&&!post.slides&&lines===(form.elements.slide_notes.dataset.shown||'')){delete post.slide_notes;return}
+ post.slide_notes=readSlideNotes(form);
+}
+// The teacher's own 공부하기 questions. The form counts pictures by their place; the server keeps them by picture.
+function showQuiz(form,post){
+ const place=id=>post.slides.findIndex(s=>s.id===id);
+ form.elements.quiz.value=post.quiz?JSON.stringify(Object.fromEntries(Object.entries(post.quiz).map(([level,list])=>[level,list.map(({slide,...q})=>({...q,cut:place(slide)})).filter(q=>q.cut>=0)]))):'';
+}
+// Claude reads the pictures that have no note yet. The teacher checks the draft before saving; written lines stay.
+async function draftSlideNotes(form,control){
+ if(control.disabled||!canManagePosts())return;
+ const notes=form.elements.slide_notes,status=form.querySelector('.post-cut-ready'),field=postSlidesField(form);
+ const post=form.elements.id.value,same=()=>canManagePosts()&&form.elements.id.value===post&&field.count()===total;
+ const total=field.count();let done=0,problem='';
+ control.disabled=notes.readOnly=true;
+ try{
+  const ids=await field.upload(),lines=notes.value.split('\n');
+  const empty=ids.map((id,i)=>({id,i})).filter(({i})=>{const [text='',,words='']=(lines[i]||'').split('|').map(t=>t.trim());return !text&&!words});
+  for(let at=0;at<empty.length;at+=4){
+   const batch=empty.slice(at,at+4);
+   setStudioNotice(status,'AI가 그림을 읽는 중… '+at+' / '+empty.length+'컷');
+   const {notes:drafts}=await api('admin/slide-notes',{slides:batch.map(s=>s.id)});
+   if(!same()){done=0;return}
+   while(lines.length<total)lines.push('');
+   batch.forEach(({i},n)=>{const line=slideNoteLine(drafts[n]);if(line){lines[i]=line;done++}});
+   notes.value=lines.join('\n').trimEnd();
+  }
+ }catch(e){problem=e.message}
+ finally{
+  control.disabled=notes.readOnly=false;
+  if(done){form.querySelector('.post-cut-notes').open=true;notes.dispatchEvent(new Event('input',{bubbles:true}))}else paintSlideNotesReady(form);
+  if(problem)setStudioNotice(status,problem,'error');
+  else if(!done&&same())setStudioNotice(status,'그림에서 영어 글자를 찾지 못했어요.');
+  else if(done)setStudioNotice(status,status.textContent+' · AI가 쓴 내용을 확인해 주세요.');
+ }
 }
 const slideWordKey=word=>word.expression+'='+word.meaning;
 // The words of the picture on screen, with their meanings, beside the caption. A cover without words of its
@@ -154,6 +195,22 @@ function postSlideHeader(post,meta,menu){
  name.append(make('span','',dailyAuthor.username),make('div','post-slides-info'));
  name.lastChild.append(...[...meta.childNodes].slice(1).filter(node=>node.textContent!==post.source));meta.replaceChildren(face,name,menu);
 }
+// "Swipe" is how the pictures work, not what the post is about: the arrows, bar and count already say it.
+// A last line that only says so stays in the saved text and out of the introduction.
+const SWIPE_LINE=/(^|\n)[^\S\n]*옆으로[^\S\n]*넘겨[^\S\n]*(보세요|주세요)[.!~]*\s*$/;
+const withoutSwipeLine=text=>SWIPE_LINE.test(text||'')?text.replace(SWIPE_LINE,'').trimEnd():text||'';
+function dropSwipeLine(body){
+ const texts=[],walk=document.createTreeWalker(body,NodeFilter.SHOW_TEXT);
+ while(walk.nextNode())if(walk.currentNode.data.trim())texts.push(walk.currentNode);
+ const last=texts.at(-1);if(!last||!SWIPE_LINE.test(last.data))return;
+ last.data=withoutSwipeLine(last.data);
+ // Its empty line goes too.
+ for(let node=last;node!==body&&!node.textContent.trim()&&!node.querySelector?.('img');){
+  const parent=node.parentNode;
+  while(node.previousSibling&&(node.previousSibling.nodeName==='BR'||!node.previousSibling.textContent.trim()&&!node.previousSibling.querySelector?.('img')&&node.previousSibling.nodeName!=='IMG'))node.previousSibling.remove();
+  node.remove();node=parent;
+ }
+}
 function postSlideUrl(post,slide){
  if(slide.data)return 'data:image/'+(/\.png$/i.test(slide.name)?'png':'jpeg')+';base64,'+slide.data;
  return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id);
@@ -273,7 +330,10 @@ function postSlideShareControls(post){
 // The list must exist before the editor takes its first unsaved-changes snapshot.
 if(document.getElementById('dailyAdminForm')?.elements.slides){
  const form=document.getElementById('dailyAdminForm');postSlidesField(form);
+ form.querySelector('.post-cut-ai').onclick=e=>void draftSlideNotes(form,e.currentTarget);
  form.addEventListener('input',()=>paintSlideNotesReady(form));
  // The fields are cleared after the event.
  form.addEventListener('reset',()=>setTimeout(()=>paintSlideNotesReady(form)));
 }
+// The preview uses the lesson itself, which loads with the study code.
+$('#dailyQuizOpen')?.addEventListener('click',()=>{const form=$('#dailyAdminForm');ensureStudioScripts({teacher:true},true).then(()=>{if(canManagePosts())openQuizEditor(form)}).catch(e=>setStudioNotice($('#dailyAdminStatus'),e.message,'error'))});

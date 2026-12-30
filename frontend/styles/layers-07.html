@@ -188,7 +188,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
 }
 .post-cut-quick svg{width:18px;height:18px;flex:none}
 .scrap-slide{display:block;width:100%;max-width:320px;height:auto;margin:8px 0;border-radius:10px}
-.post-cut-notes{margin:0 0 12px}.post-cut-notes textarea{width:100%;box-sizing:border-box}
+.post-cut-notes{margin:0 0 12px}#dailyAdminForm .post-cut-ai{width:auto;margin:0 0 12px}.post-cut-notes textarea{width:100%;box-sizing:border-box}
 @media(hover:none){.post-slides button.post-slides-arrow{display:none}}
 /* One line each for the name, the actions and the song. */
 #dailyBeatitudes .has-slides .daily-meta,#dailyPostPopup .has-slides .daily-meta{gap:8px;margin:0 0 6px}
@@ -222,16 +222,18 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
 .post-word-none{color:#665d70;font-size:14px;line-height:44px}
 .post-words .post-word>button.post-word-add{flex:none;width:44px;min-width:44px;height:44px;min-height:44px;margin:0;padding:0;border-radius:50%;font-size:20px;line-height:1}
 @media(max-width:900px),(max-height:559px){#dailyPosts .post-words{display:none}}
-/* On a computer the words stand beside the picture, so picture, progress and buttons fit one screen under the header. */
+/* On a computer the words stand beside the picture, so picture, progress and buttons fit one screen under the header.
+   The text keeps a comfortable line and stays close to the picture, however wide the page is. */
 @media(min-width:901px) and (min-height:560px){
  #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)){max-width:none}
- #dailyPosts>.has-slides:not(:has(.post-editing)){--slides-chrome:176px;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto auto 1fr;column-gap:18px;align-items:start}
+ #dailyPosts>.has-slides:not(:has(.post-editing)){--slides-chrome:176px;display:grid;grid-template-columns:auto minmax(0,400px);grid-template-rows:auto auto auto auto 1fr;column-gap:24px;justify-content:center;align-items:start}
  #dailyPosts>.has-slides:has(>.post-slides>.post-music:not(:empty)){--slides-chrome:212px}
  #dailyPosts>.has-slides:not(:has(.post-editing))>*{grid-column:2;min-width:0}
  #dailyPosts>.has-slides:not(:has(.post-editing))>.post-slides{grid-column:1;grid-row:1/-1;width:min(560px,44vw,calc((100dvh - var(--slides-chrome))*.8));max-width:none;margin:0}
  #dailyPosts>.has-slides .post-slides-track{cursor:zoom-in}
  #dailyPosts>.has-slides .daily-text{-webkit-line-clamp:10}
- #dailyPosts>.has-slides:has(>.post-words) .daily-text{-webkit-line-clamp:3}
+ main.wrap #dailyPosts>.has-slides .daily-text.daily-text{margin-top:6px;font-size:16px!important;line-height:1.55!important}
+ #dailyPosts>.has-slides:has(>.post-words) .daily-text{-webkit-line-clamp:5}
 }
 /* A picture post on a phone reads like Instagram: the picture edge to edge, then its caption and one tidy block of actions. */
 @media(max-width:600px){

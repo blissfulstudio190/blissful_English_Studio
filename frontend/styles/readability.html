@@ -2912,8 +2912,8 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 <style id="studio-learning-page-refinements">
 /* Local page layouts only: keep the approved shared typography, widths and controls. */
 @media screen{
- #notesPanel .notebook-navigation{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap);align-items:stretch;margin:0 0 8px}
- #notesPanel .notebook-navigation>button{flex:0 1 auto;min-width:0;white-space:nowrap;justify-content:center;min-height:var(--studio-ui-control)}
+ #notebookNavigation.notebook-navigation:not(.hidden){display:flex;flex-wrap:wrap;gap:var(--studio-control-gap);align-items:stretch;margin:0 0 8px}
+ #notebookNavigation.notebook-navigation>button{flex:0 1 auto;min-width:0;white-space:nowrap;justify-content:center;min-height:var(--studio-ui-control)}
  #notesPanel .notes-columns{display:grid;grid-template-columns:minmax(0,1fr)!important;}
  #notesPanel .notes-columns>.card[hidden]{display:none!important}
  #notesPanel .notes-columns>.card{max-width:100%;height:auto;max-height:none;overflow:visible}
