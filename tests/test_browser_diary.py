@@ -5913,9 +5913,11 @@ class BrowserDiary(unittest.TestCase):
                 for count in range(60,301,30):
                     load_more.click()
                     expect(sheet.locator('.journal-track')).to_have_count(count)
+                load_more.click()
+                expect(sheet.locator('.journal-track')).to_have_count(301)
                 expect(load_more).to_be_hidden()
                 self.assertEqual(sheet.locator('.journal-track .music-pick').evaluate_all(
-                    'items=>new Set(items.map(item=>item.getAttribute("aria-label"))).size'),300)
+                    'items=>new Set(items.map(item=>item.getAttribute("aria-label"))).size'),301)
                 sheet.get_by_role('searchbox').fill('Monkeys Spinning Monkeys')
                 expect(sheet.locator('.journal-track')).to_have_count(1)
                 pick('Monkeys Spinning Monkeys')
