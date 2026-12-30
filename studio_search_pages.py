@@ -87,7 +87,12 @@ def seo_apply_head(page,title,description,path,kind='page',post=None):
           meta('og:locale','ko_KR',True),meta('og:title',title,True),meta('og:description',description,True),meta('og:url',url,True),
           meta('twitter:card','summary'),meta('twitter:title',title),meta('twitter:description',description)]
     # The banner is representative of the studio, not each independent article.
-    if kind in ('home','about','article'):
+    slides=(post or {}).get('slides')
+    if slides:
+        # A shared link shows the post's own first picture.
+        cover=origin+'/api/post-slide/'+post['id']+'/'+slides[0]['id']
+        tags.extend([meta('og:image',cover,True),meta('og:image:alt',post['title'],True),meta('twitter:image',cover)])
+    elif kind in ('home','about','article'):
         tags.extend([meta('og:image',origin+'/static/top-banner.webp',True),meta('og:image:alt','Blissful English Studio 영어회화 스튜디오 배너',True),meta('twitter:image',origin+'/static/top-banner.webp')])
     if kind=='home':
         # The environment token keeps the original address verified; Google allows several tags.
@@ -159,7 +164,7 @@ def seo_shared_rows(section, ident=None):
                 except (ValueError,TypeError): continue
                 if not isinstance(p,dict) or p.get('published') is not True: continue
                 rows.append(dict(id=r['id'],created=r['created'],published=True,comments=[],attachment=None,
-                    shareable=p.get('shareable',True),promotion=p.get('promotion',False),cta=p.get('cta',False),cards=p.get('cards',[]),studio_video=bool(p.get('studio_video')),
+                    shareable=p.get('shareable',True),promotion=p.get('promotion',False),cta=p.get('cta',False),cards=p.get('cards',[]),slides=p.get('slides',[]),studio_video=bool(p.get('studio_video')),
                     **{k:str(p.get(k) or '') for k in ('title','content','category','expression','url','source','rich')}))
     return sorted(rows,key=lambda r:(bool(r.get('pinned')),r['created']),reverse=True)
 
