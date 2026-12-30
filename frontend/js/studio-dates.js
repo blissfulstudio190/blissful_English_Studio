@@ -51,9 +51,9 @@ function seoulDateTimeLabel(millis,{padded=false}={}){
 // Conversations retain their own display conventions (grouped date/time in
 // lesson messages; compact date and time for friend chat). Both use Seoul time.
 let conversationDayFormatter, conversationTimeFormatter, conversationShortFormatter;
-function lessonReferenceText({date,start,end,moved_from:from,cancelled}){
+function lessonReferenceText({date,start,end,moved_from:from,cancelled,requested}){
  if(from)return weekLabel(from.date)+' '+from.start+' → '+(from.date===date?'':weekLabel(date)+' ')+start+' 변경';
- return weekLabel(date)+' '+start+'–'+end+' 수업'+(cancelled?' 취소':'');
+ return weekLabel(date)+' '+start+(cancelled?' 수업 취소':requested?' 수업 변경 요청':'–'+end+' 수업');
 }
 // What a teacher's message is about: a lesson, or a change to the student's passes.
 function messageReferenceText({lesson,passes}){

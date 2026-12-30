@@ -6443,15 +6443,37 @@ class LaunchReadiness(unittest.TestCase):
                 with s.db() as c: c.execute("UPDATE bookings SET start='21:00',end='21:50' WHERE id='contact-lesson'")
                 about=teacher.get(path+'?owner='+owner+'&booking=contact-lesson').json['lesson']
                 self.assertEqual((about['start'],about['moved_from']),('21:00',dict(date='2030-01-07',start='20:00',end='20:50')))
+                # A teacher's request lets the student move a lesson inside the usual limits, once.
+                from datetime import timedelta
+                soon=s.now()+timedelta(hours=3)
+                if soon.date()==s.now().date():
+                    with s.db() as c:
+                        c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES('contact-pass',?,50,4,3,0,'paid',?)",(owner,time.time()))
+                        c.execute("UPDATE bookings SET date=?,start=?,end='23:59',pass_order='contact-pass',pass_allocations='[[\"contact-pass\",1]]' WHERE id='contact-lesson'",(str(soon.date()),soon.strftime('%H:%M')))
+                        import studio_booking_slots as rules
+                        row=lambda: c.execute("SELECT * FROM bookings WHERE id='contact-lesson'").fetchone()
+                        later=str(soon.date()+timedelta(days=5))
+                        self.assertFalse(rules.changeable_to(c,row(),later))
+                    self.assertEqual(self.post(teacher,path,dict(action='send',owner=owner,text='제가 급한 일이 생겼어요.',booking='contact-lesson',request=True)).status_code,200)
+                    asked=member.get(path).json['messages'][-1]
+                    self.assertEqual((asked['lesson']['requested'],asked['change_open']),(True,True))
+                    self.assertTrue(member.get('/api/student/history').json['records'][0]['change_requested'])
+                    with s.db() as c:
+                        self.assertTrue(rules.changeable_to(c,row(),later))
+                        c.execute("UPDATE bookings SET start='00:00' WHERE id='contact-lesson'")
+                        self.assertFalse(rules.reschedule_requested(c,row()))
+                    self.assertFalse(member.get(path).json['messages'][-1]['change_open'])
                 with s.db() as c: c.execute("UPDATE bookings SET status='cancelled' WHERE id='contact-lesson'")
+                self.assertEqual(self.post(teacher,path,dict(action='send',owner=owner,text='x',booking='contact-lesson',request=True)).status_code,409)
                 self.assertTrue(teacher.get(path+'?owner='+owner+'&booking=contact-lesson').json['lesson']['cancelled'])
                 self.assertNotIn('lesson',member.get(path+'?booking=contact-lesson').json)
-                last=member.get(path).json['messages'][-2:]
+                last=[m for m in member.get(path).json['messages'] if m['text'] in ('Can we start later?','Sure')]
                 self.assertEqual(last[0]['lesson'],dict(id='contact-lesson',date='2030-01-07',start='20:00',end='20:50'))
                 self.assertNotIn('lesson',last[1])
         finally:
             with s.db() as c:
                 c.execute("DELETE FROM bookings WHERE id IN ('contact-lesson','contact-other')")
+                c.execute("DELETE FROM pass_orders WHERE id='contact-pass'")
                 c.execute("DELETE FROM teacher_notice_events WHERE id IN (SELECT 'direct_message:'||id FROM studio_items WHERE owner=? AND kind='direct_message')",(owner,))
                 c.execute("DELETE FROM studio_items WHERE owner=?",(owner,))
                 c.execute("DELETE FROM students WHERE id=?",(owner,))

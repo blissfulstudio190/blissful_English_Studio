@@ -51,7 +51,21 @@ def changeable(c,r):
     return bool(r['pass_order'] and r['status'] in ('paid','demo') and context.booking_start(r)-context.now()>=timedelta(hours=48))
 
 
+def reschedule_requested(c,r):
+    """The teacher asked to move this lesson and it has not moved since."""
+    return bool(c.execute("""SELECT 1 FROM studio_items WHERE kind='direct_message' AND owner=?
+        AND json_extract(payload,'$.lesson.requested')=1 AND json_extract(payload,'$.lesson.id')=?
+        AND json_extract(payload,'$.lesson.date')=? AND json_extract(payload,'$.lesson.start')=?""",
+        (r['student_id'],r['id'],r['date'],r['start'])).fetchone())
+
+
+def request_open(c,r):
+    return bool(r and r['pass_order'] and r['status'] in ('paid','demo') and context.booking_start(r)>context.now() and reschedule_requested(c,r))
+
+
 def changeable_to(c,r,day):
+    # The usual limits are for changes the student wants, not for one the teacher asked for.
+    if request_open(c,r): return True
     # Within 48 hours a lesson may still move to another open time on its own date.
     if changeable(c,r): return True
     return bool(r['pass_order'] and r['status'] in ('paid','demo') and str(day)==r['date'] and context.booking_start(r)-context.now()>=timedelta(hours=5))

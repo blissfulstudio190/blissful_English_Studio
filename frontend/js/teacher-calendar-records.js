@@ -282,10 +282,17 @@ function weekContact(row){
  text.name='text';text.required=true;text.maxLength=3000;text.rows=2;text.setAttribute('aria-label',weekLessonName(row)+'에게 메시지');text.placeholder='메시지';
  status.setAttribute('role','status');
  const about=make('span','direct-lesson',lessonReferenceText(row));
- form.append(about,text,send,status);panel.append(log,form);
+ const ask=button('변경 요청','secondary',()=>{asking=!asking;showAbout();text.focus({preventScroll:true})}),head=make('div','week-contact-about');
+ let asking=false,lesson=row;
+ const showAbout=()=>{
+  about.textContent=lessonReferenceText(asking?{date:row.date,start:row.start,end:row.end,requested:true}:lesson);
+  ask.setAttribute('aria-pressed',String(asking));text.placeholder=asking?'변경이 필요한 이유':'메시지';
+ };
+ ask.hidden=!adminCanChange(row);showAbout();head.append(about,ask);
+ form.append(head,text,send,status);panel.append(log,form);
  const load=async()=>{
-  const {messages,lesson}=await api('studio/direct-messages?owner='+encodeURIComponent(owner)+'&booking='+encodeURIComponent(row.id));if(!current())return;
-  about.textContent=lessonReferenceText(lesson);
+  const data=await api('studio/direct-messages?owner='+encodeURIComponent(owner)+'&booking='+encodeURIComponent(row.id));if(!current())return;
+  const {messages}=data;lesson=data.lesson;showAbout();
   log.replaceChildren();renderDirectConversation(log,messages,'teacher');log.scrollTop=log.scrollHeight;
   const ids=messages.filter(m=>m.sender==='student'&&!m.teacher_read).map(m=>m.id);
   if(ids.length){await api('studio/direct-messages',{owner,action:'read',ids});if(current())syncSiteNotices()}
@@ -294,8 +301,8 @@ function weekContact(row){
  form.onsubmit=async e=>{
   e.preventDefault();const value=text.value.trim();if(!value||send.disabled)return;
   send.disabled=true;text.readOnly=true;status.textContent='';
-  if(await attempt(()=>api('studio/direct-messages',{owner,action:'send',text:value,booking:row.id}))){
-   text.value='';notifyTeacherAttentionChanged();await attempt(load);
+  if(await attempt(()=>api('studio/direct-messages',{owner,action:'send',text:value,booking:row.id,request:asking}))){
+   text.value='';asking=false;notifyTeacherAttentionChanged();await attempt(load);
   }
   send.disabled=false;text.readOnly=false;
  };

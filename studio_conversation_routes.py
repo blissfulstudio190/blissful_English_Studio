@@ -3,6 +3,7 @@ import time
 
 from flask import jsonify, request
 
+import studio_booking_slots as booking_slots
 import studio_notice_visibility as notice_visibility
 import studio_pass_orders as pass_orders
 import studio_request_context as context
@@ -15,15 +16,18 @@ from studio_lesson_note_store import attach_note_metadata
 from studio_request_context import body, error, review_request, teacher_required
 
 
-def lesson_reference(c, owner, booking):
+def lesson_reference(c, owner, booking, requested=False):
     """The lesson as it stood when the message was sent, so a later change never rewrites it.
 
     A cancellation, or a new time from the last week, is part of what the message is about.
     """
-    row=c.execute('SELECT id,date,start,end,status FROM bookings WHERE id=? AND student_id=?',(booking,owner)).fetchone()
+    row=c.execute('SELECT * FROM bookings WHERE id=? AND student_id=?',(booking,owner)).fetchone()
     if not row: raise StudioActionError('수업을 찾을 수 없습니다. 달력을 새로고침해 주세요.',404)
-    lesson=dict(row)
-    if lesson.pop('status')=='cancelled': return dict(lesson,cancelled=True)
+    lesson={key:row[key] for key in ('id','date','start','end')}
+    if requested:
+        if not booking_slots.admin_changeable(row): raise StudioActionError('예정된 수업만 변경을 요청할 수 있습니다.',409)
+        return dict(lesson,requested=True)
+    if row['status']=='cancelled': return dict(lesson,cancelled=True)
     moved=c.execute("""SELECT old_date,old_start,old_end FROM booking_events WHERE booking_id=? AND action='rescheduled'
                        AND created>? AND (old_date<>new_date OR old_start<>new_start) ORDER BY id DESC LIMIT 1""",
                     (booking,time.time()-7*86400)).fetchone()
@@ -57,7 +61,7 @@ def register_routes(app):
                     if x.get('action')=='send':
                         text=studio_text(x,'text',3000)
                         booking=studio_text(x,'booking',100,False) if teacher else ''
-                        lesson=dict(lesson=lesson_reference(c,owner,booking)) if booking else {}
+                        lesson=dict(lesson=lesson_reference(c,owner,booking,x.get('request') is True)) if booking else {}
                         if len(messages)>=2000: return error('Conversation limit reached.',409)
                         if context.throttled('direct_message'): return error('Please try again later.',429)
                         message_id=studio_save(c,'direct_message',owner,dict(text=text,sender='teacher' if teacher else 'student',teacher_read=teacher,student_read=not teacher,**lesson))
@@ -71,6 +75,11 @@ def register_routes(app):
                     c.commit()
                     return jsonify(ok=True)
                 about=studio_text(x,'booking',100,False) if teacher else ''
+                for m in messages:
+                    asked=m.get('lesson') or {}
+                    if not asked.get('requested'): continue
+                    row=c.execute('SELECT * FROM bookings WHERE id=? AND student_id=?',(asked['id'],owner)).fetchone()
+                    m['change_open']=booking_slots.request_open(c,row) and (row['date'],row['start'])==(asked['date'],asked['start'])
                 return jsonify(messages=sorted(messages,key=lambda m:(m['created'],m['id'])),
                                **(dict(lesson=lesson_reference(c,owner,about)) if about else {}))
         except StudioActionError as e: return error(str(e),e.status)

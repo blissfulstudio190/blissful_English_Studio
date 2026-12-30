@@ -42,6 +42,7 @@ function renderDirectConversation(target,rows,self){
   const item=make('div','direct-message-row'+(mine?' mine':'')),bubble=make('div','direct-bubble'+(mine?' mine':''));
   const about=messageReferenceText(m);if(about)bubble.append(make('span','direct-lesson',about));
   bubble.append(make('p','',m.text));item.append(bubble);
+  if(self==='student'&&m.change_open)bubble.append(button('다른 시간 고르기','secondary',()=>openRequestedChange(m.lesson.id)));
   const labels=[],next=rows[i+1];
   // In 내 정보 the time and receipt share the last bubble of each minute.
   const showTime=self==='student'
@@ -52,6 +53,15 @@ function renderDirectConversation(target,rows,self){
   if(labels.length)item.append(make('span','tiny direct-message-meta',labels.join(' · ')));
   target.append(item);lastSender=m.sender;lastTime=time;
  });
+}
+async function openRequestedChange(id){
+ const identity=qaIdentity(),note=$('#profileDirectStatus');note.textContent='';
+ try{
+  const {records}=await api('student/history');if(qaIdentity()!==identity)return;
+  const r=records.find(x=>x.id===id);
+  if(!r?.change_requested)return loadProfileMessages();
+  startLessonChange(r);
+ }catch(e){note.textContent=e.message}
 }
 function shownStudents(){
  const q=search.value.trim().toLowerCase();
