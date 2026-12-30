@@ -7956,8 +7956,14 @@ class LaunchReadiness(unittest.TestCase):
         with s.db() as c:
             c.execute("INSERT INTO bookings(id,date,start,end,status,student_id,lesson_mode,lesson_location) VALUES('here',?,'15:00','15:50','paid','student_a','in_person','yeongdeungpo')",(day,))
         endpoint='/api/admin/availability/location'
-        self.assertEqual([r['id'] for r in self.post(teacher,endpoint,dict(date=day,location='bangbae')).json['lessons']],['here'])
         from studio_schedule import lesson_location
+        paused=self.post(teacher,endpoint,dict(date=day,location='bangbae'))
+        self.assertEqual(paused.status_code,400)
+        self.assertIn('현재 예약을 받지 않습니다',paused.json['error'])
+        # The rule for a restricted day still holds once the place is open again.
+        for module in ('studio_time_blocks','studio_schedule'):
+            reopened=patch(module+'.PAUSED_LOCATIONS',[]);reopened.start();self.addCleanup(reopened.stop)
+        self.assertEqual([r['id'] for r in self.post(teacher,endpoint,dict(date=day,location='bangbae')).json['lessons']],['here'])
         with s.db() as c:
             self.assertEqual(lesson_location(c,day,'in_person','bangbae'),'bangbae')
             with self.assertRaisesRegex(ValueError,'방배'): lesson_location(c,day,'in_person','yeongdeungpo')

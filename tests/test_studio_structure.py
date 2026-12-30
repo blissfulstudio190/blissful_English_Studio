@@ -245,7 +245,8 @@ class StudioStructure(unittest.TestCase):
         self.assertLess(home.index('id="guestAccessCard"'),home.index('id="homeLearning"'))
         self.assertLess(home.index('id="homeCalendarTitle"'),home.index('id="guestAccessCard"'))
         self.assertNotIn('<dialog',home)
-        self.assertIn('영등포구청역 · 방배동 · 온라인',home)
+        self.assertIn('영등포구청역 · 온라인',home)
+        self.assertNotIn('방배',home)
         self.assertIn('id="guestTrialOpen" type="button">체험 수업 예약하기',home)
         self.assertIn('class="link" id="heroRegister"',home)
         for action in ('guestRecover','homePrices','homeFaq'):
@@ -341,7 +342,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('서울 영등포구 당산로32길 9 316호',about)
         self.assertIn('href="https://naver.me/56XsntXd" target="_blank" rel="noopener noreferrer"',about)
         self.assertNotIn('드림캐쳐스 영등포구청역 공유오피스 내',about)
-        self.assertIn('서초 · 방배역',about)
+        self.assertNotIn('방배',about)
         self.assertIn('Google Meet',about)
 
     def test_pass_domain_owns_validity_and_allocations(self):
@@ -1099,8 +1100,16 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(open_ranges(c,date(2026,12,14)),[[720,1320]])
         self.assertEqual(open_ranges(c,date(2027,1,1)),[[840,1320]])
         self.assertEqual(lesson_location(c,date(2027,1,5),'in_person'),'yeongdeungpo')
-        self.assertEqual(lesson_location(c,date(2027,2,2),'in_person','bangbae'),'bangbae')
-        self.assertEqual(lesson_location(c,date(2027,2,3),'in_person','bangbae'),'bangbae')
+        # 방배 is paused: no new lesson there, but one already booked may stay.
+        self.assertEqual(SCHEDULE['pausedLocations'],['bangbae'])
+        with self.assertRaisesRegex(ValueError,'현재 예약을 받지 않습니다'):
+            lesson_location(c,date(2027,2,2),'in_person','bangbae')
+        self.assertEqual(lesson_location(c,date(2027,2,2),'in_person','bangbae',kept='bangbae'),'bangbae')
+        self.assertEqual(lesson_location(c,date(2027,2,2),'in_person'),'yeongdeungpo')
+        c.execute("INSERT OR REPLACE INTO schedule_days VALUES('2027-02-03',NULL,'bangbae')")
+        with self.assertRaisesRegex(ValueError,'현재 예약을 받지 않습니다'):
+            lesson_location(c,date(2027,2,3),'in_person')
+        self.assertEqual(lesson_location(c,date(2027,2,3),'online'),'online')
         with self.assertRaises(ValueError):
             lesson_location(c,date(2026,12,15),'in_person','bangbae')
         self.assertEqual(SCHEDULE['holidays']['2026-12-25'],'성탄절')
@@ -1136,7 +1145,7 @@ class StudioStructure(unittest.TestCase):
             day=date(2027,1,1)+timedelta(days=offset)
             self.assertEqual(open_ranges(c,day),[list(expected[day.weekday()])])
         # Closed time belongs in the database, where the teacher can see and open it.
-        self.assertEqual(set(SCHEDULE),{'weekly','days','holidays','holidayYears'})
+        self.assertEqual(set(SCHEDULE),{'weekly','days','holidays','holidayYears','pausedLocations'})
 
     def test_minimal_business_footer_layout(self):
         page=load_studio_page()
