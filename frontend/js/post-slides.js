@@ -107,8 +107,8 @@ function postSlideMenu(post,items){
 }
 function postSlideHeader(post,meta,menu){
  const logo=make('img','post-slides-logo'),name=make('div','post-slides-name');
- logo.src='/static/blissful-home-v3-192.png';logo.alt='';
- name.append(make('span','','Blissful English Studio'),make('div','post-slides-info'));
+ logo.src='/static/toofish-logo.svg';logo.alt='';
+ name.append(make('span','','Toofish'),make('div','post-slides-info'));
  name.lastChild.append(...[...meta.childNodes].filter(node=>node.textContent!==post.source));meta.replaceChildren(logo,name,menu);
 }
 function scrapSlidePicture(r){
