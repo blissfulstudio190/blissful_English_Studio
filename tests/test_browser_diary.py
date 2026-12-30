@@ -11189,7 +11189,8 @@ class BrowserDiary(unittest.TestCase):
                 row.evaluate("e=>e.scrollIntoView({block:'center'})")
                 self.capture(own,'likers-'+str(width))
             row.get_by_role('button',name='June 팔로우',exact=True).click()
-            expect(row.get_by_role('button')).to_have_attribute('data-follow','requested')
+            # An open account is followed at once. Only a private one is asked first.
+            expect(row.get_by_role('button')).to_have_attribute('data-follow','following')
             count.click()
             expect(post.locator('.diary-likers')).to_be_hidden()
             # A visitor never gets the names.
