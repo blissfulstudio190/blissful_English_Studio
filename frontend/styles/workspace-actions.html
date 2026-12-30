@@ -167,6 +167,8 @@
  #weekCard .week-actions button{flex:1 1 auto}
  #weekCard .week-book :is(select,button){flex:1 1 40%}
 }
+/* The narrowest phones: seven times side by side, with room for wider system fonts. */
+@media screen and (max-width:359px){.week-grid{gap:1px}#weekCard[data-view=week] .week-cell{font-size:12px;letter-spacing:-.03em}}
 /* Long lists below the first screen are drawn as they come near. `auto` keeps their
    last real height, so the page length and scroll position stay the same. */
 #teacher :is(#records,.admin-cal-grid-wrap,#calendarUpcoming){content-visibility:auto;contain-intrinsic-size:auto 420px}
