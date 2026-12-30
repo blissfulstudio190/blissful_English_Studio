@@ -5,7 +5,7 @@ window.studioStories=(()=>{
  const rpc=(action,extra={})=>studioJsonRequest('stories',{action,...extra},undefined,{noStore:true});
  const teacher=()=>qaIdentity()==='teacher',member=()=>qaIdentity().startsWith('student:')&&!student?.guest_trial;
  const usable=()=>!local&&!config.review&&(teacher()||member());
- let bar,panel,groups=[],owner='',run=0,closed=false,expiry=0;
+ let bar,composer=null,drafts={},groups=[],owner='',run=0,closed=false,expiry=0;
  const seenKey=()=>'studio-stories-seen:'+qaIdentity();
  function seen(){try{return new Set(JSON.parse(localStorage.getItem(seenKey())||'[]'))}catch{return new Set()}}
  function markSeen(id){const ids=[...seen().add(id)].slice(-200);try{localStorage.setItem(seenKey(),JSON.stringify(ids))}catch{}}
@@ -30,13 +30,19 @@ window.studioStories=(()=>{
    const item=button('','story-circle'+(group&&group.stories.some(s=>!known.has(s.id))?' fresh':''),fn);
    item.append(avatar(group),make('span','story-name',label));return item
   };
-  const mine=groups.find(g=>g.mine),add=circle('내 스토리',null,()=>compose());
-  add.classList.add('story-add');add.setAttribute('aria-label','스토리 올리기');add.setAttribute('aria-expanded',String(!panel.hidden));
-  bar.replaceChildren(add,...groups.map(group=>{
-   const item=circle(group.mine&&!group.studio?'나':group.name,group,()=>group.mine?void openOwn():openLive(group));
-   item.setAttribute('aria-label',(group===mine?'내':group.name)+' 스토리 보기');return item
+  // My circle opens my story, and its plus writes another. Before the first one, the whole circle writes.
+  const mine=groups.find(g=>g.mine),plus=()=>{const badge=make('span','story-plus','+');badge.setAttribute('aria-hidden','true');return badge};
+  const own=make('div','story-own'),me=circle('내 스토리',mine||null,()=>mine?void openOwn():void compose());
+  if(!mine)me.querySelector('.story-face').replaceWith(avatar(teacher()?{studio:true}:{name:myName(),seed:140}));
+  me.setAttribute('aria-label',mine?'내 스토리 보기':'스토리 올리기');own.append(me);
+  if(mine){const add=button('','story-add',()=>void compose());add.setAttribute('aria-label','스토리 올리기');add.append(plus());own.append(add)}
+  else{me.classList.add('story-add-first');me.setAttribute('aria-haspopup','dialog');me.append(plus())}
+  bar.replaceChildren(own,...groups.filter(g=>g!==mine).map(group=>{
+   const item=circle(group.name,group,()=>openLive(group));
+   item.setAttribute('aria-label',group.name+' 스토리 보기');return item
   }))
  }
+ const myName=()=>student?.nickname||student?.english_first_name||student?.name||'나';
  function take(d){groups=d.groups||[];closed=!!d.private;paint()}
  async function load(){
   if(!bar?.isConnected||!usable())return;
@@ -45,76 +51,141 @@ window.studioStories=(()=>{
  }
  // The row stands at the top of Greenhouses, for members and the teacher.
  function mount(host){
-  if(!bar){bar=make('div','story-bar neighbor-surface');bar.setAttribute('role','group');bar.setAttribute('aria-label','스토리');panel=make('section','story-composer neighbor-surface');panel.hidden=true;panel.setAttribute('aria-label','스토리 올리기')}
-  if(owner!==qaIdentity()){owner=qaIdentity();groups=[];run++;bar.replaceChildren();panel.replaceChildren();panel.hidden=true}
-  if(!usable()){bar.remove();panel.remove();return}
-  bar.hidden=false;if(bar.parentElement!==host)host.prepend(bar,panel);
+  if(!bar){bar=make('div','story-bar neighbor-surface');bar.setAttribute('role','group');bar.setAttribute('aria-label','스토리')}
+  if(owner!==qaIdentity()){owner=qaIdentity();groups=[];drafts={};run++;bar.replaceChildren();composer?.close()}
+  if(!usable()){bar.remove();return}
+  bar.hidden=false;if(bar.parentElement!==host)host.prepend(bar);
   paint();void load()
  }
- const kinds=()=>teacher()?[['note','✏️ 한 문장'],['weather','☀️ 기분 날씨'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸']]:
-  [...(config.gardenBrowsing?[['garden','🪴 내 Greenhouse']]:[]),['weather','☀️ 기분 날씨'],['word','📒 단어 하나'],['sentence','📖 좋았던 문장'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸']];
- // Composing opens in place under the row. One tap picks a card, one more shares it.
- async function compose(start=''){
-  if(!usable())return;
-  if(!start&&!panel.hidden){panel.hidden=true;paint();return}
-  const identity=qaIdentity(),current=()=>identity===qaIdentity()&&panel.isConnected&&!panel.hidden;
-  panel.hidden=false;paint();
-  const picks=make('div','story-kinds'),body=make('div','story-body'),said=make('p','tiny'),foot=make('div','story-foot'),scope=make('select');
-  said.setAttribute('role','status');picks.setAttribute('role','group');picks.setAttribute('aria-label','스토리 종류');
-  scope.setAttribute('aria-label','누가 볼까요');for(const [value,title] of [['friends','팔로워만'],...(closed?[]:[['members','회원 전체']])])scope.add(new Option(title,value));
-  try{scope.value=localStorage.getItem('studio-story-scope')||'friends'}catch{}
-  if(!scope.value)scope.value='friends';
-  let chosen=null;
-  const send=button('스토리에 올리기','primary',async()=>{
-   const extra=chosen?.();if(!extra){setStudioNotice(said,'먼저 하나를 골라 주세요.');return}
-   send.disabled=true;setStudioNotice(said);
-   try{
-    const d=await rpc('post',{...extra,audience:scope.value});if(!current())return;
-    try{localStorage.setItem('studio-story-scope',scope.value)}catch{}
-    panel.hidden=true;panel.replaceChildren();take(d);studioToast('올렸어요. 24시간 뒤에 사라져요.')
-   }catch(e){if(current())setStudioNotice(said,e.message,'error')}finally{send.disabled=false}
-  });
-  foot.append(...(teacher()?[]:[scope]),send,button('닫기','',()=>{panel.hidden=true;paint();bar.querySelector('.story-add')?.focus()}));
-  panel.replaceChildren(picks,body,foot,said);
-  // A list of buttons where one is chosen.
-  const list=(items,label,pick)=>{
-   const row=make('div','story-options');row.setAttribute('role','group');row.setAttribute('aria-label',label);
-   items.forEach((item,index)=>{const b=button(item,'',()=>{for(const other of row.children)other.setAttribute('aria-pressed',String(other===b));pick(index)});b.setAttribute('aria-pressed','false');row.append(b)});
-   return row
-  };
-  const field=(label,max,lang='en')=>{const input=make('input');input.maxLength=max;input.lang=lang;input.placeholder=label;input.setAttribute('aria-label',label);input.autocomplete='off';return input};
-  let saved=null;
+ const titles={garden:'내 Greenhouse',weather:'기분 날씨',word:'단어 하나',sentence:'좋았던 문장',choice:'둘 중 하나',photo:'사진과 단어',blank:'오늘의 빈칸',note:'한 문장'};
+ // What each card looks like, shown instead of a list of names.
+ const samples={garden:'My green\ncorner',weather:'A calm\nday.',word:'bloom',sentence:'“A line\nto keep”',choice:'Coffee\nor Tea',photo:'peaceful',note:'One line\nfor today'};
+ const skies={word:'day-4',sentence:'dawn-1',choice:'sunset-5',blank:'day-2',answer:'dawn-2',note:'day-1'};
+ const kinds=()=>teacher()?['note','weather','choice','photo']:[...(config.gardenBrowsing?['garden']:[]),'weather','word','sentence','choice','photo'];
+ const fillable=kind=>kind==='blank'||kinds().includes(kind);
+ const leaves='<svg class="story-leaves" viewBox="0 0 170 178" aria-hidden="true"><path d="M92 178C92 110 96 70 110 24" stroke="#7fa083" stroke-width="3" fill="none"/><path d="M93 142C48 140 30 112 26 84C68 86 92 106 93 142M95 104C132 100 156 76 160 42C118 48 96 68 95 104" fill="#54755f"/><path d="M99 72C70 64 62 40 66 18C92 28 104 46 99 72" fill="#7fa083"/></svg>';
+ // Composing has two steps in one dialog (owner decision, December 30, 2026): pick a card, then fill it at the size others will see.
+ // `start` opens a card at once, and `n` the same question another member answered.
+ async function compose(start='',n=-1){
+  if(!usable()||composer)return;
+  const identity=qaIdentity(),dialog=composer=make('dialog','story-composer neighbor-surface'),current=()=>identity===qaIdentity()&&dialog.open;
+  dialog.dataset.ownerView=currentStudioView;
+  dialog.addEventListener('close',()=>{if(composer===dialog)composer=null;if(identity===qaIdentity())bar?.querySelector('.story-add,.story-add-first')?.focus({preventScroll:true})},{once:true});
+  const icon=(name,label,fn)=>{const b=button('','story-close',fn);b.setAttribute('aria-label',label);b.append(typeof name==='string'?teacherActionIcon(name):name);return b};
+  const shut=()=>icon('close','닫기',()=>dialog.close());
+  let turn=0,saved=null;
   const options=async()=>saved||=await rpc('options');
-  async function choose(kind){
-   chosen=null;setStudioNotice(said);body.replaceChildren();
-   for(const b of picks.children)b.setAttribute('aria-pressed',String(b.dataset.kind===kind));
-   if(kind==='garden'){chosen=()=>({kind});body.append(make('p','','지금 내 Greenhouse 모습이 그대로 올라가요.'));return}
-   if(kind==='weather'){body.append(list(data.weather.map(([,face,en])=>face+' '+en),'오늘의 기분',n=>{chosen=()=>({kind,weather:data.weather[n][0]})}));return}
-   if(kind==='choice'){body.append(list(data.choice.map(pair=>pair.join('  or  ')),'질문',n=>{chosen=()=>({kind,choice:n})}));return}
-   if(kind==='note'){const text=field('한 문장',160);body.append(text);chosen=()=>text.value.trim()&&{kind,text:text.value.trim()};text.focus();return}
-   if(kind==='blank'){
-    const text=field('이어서 쓰기',120);let index=-1;text.hidden=true;
-    body.append(list(data.blank.map(s=>s.trim()+' …'),'문장 시작',n=>{index=n;text.hidden=false;text.placeholder=data.blank[n];text.focus()}),text);
-    chosen=()=>index>=0&&text.value.trim()&&{kind,blank:index,text:text.value.trim()};return
-   }
-   if(kind==='photo'){
-    const file=make('input'),word=field('영어 단어 하나 (예: peaceful)',40),shot=make('img','story-shot');let photo='';
-    file.type='file';file.accept='image/*';file.setAttribute('aria-label','사진 고르기');shot.alt='고른 사진';shot.hidden=true;
-    file.onchange=async()=>{photo='';shot.hidden=true;setStudioNotice(said);if(!file.files[0])return;try{photo=await shrink(file.files[0]);if(!shot.isConnected)return;shot.src=photo;shot.hidden=false}catch{setStudioNotice(said,'이 사진은 열 수 없어요. 다른 사진을 골라 주세요.','error')}};
-    body.append(file,shot,word,make('p','tiny','얼굴, 집 주소, 차 번호가 보이지 않는지 한 번 봐 주세요. 사진의 위치 정보는 지워져요.'));
-    chosen=()=>photo&&word.value.trim()&&{kind,photo,word:word.value.trim()};return
-   }
-   const waiting=make('p','tiny','불러오는 중…');body.append(waiting);
-   try{
-    const d=await options();if(!current()||!waiting.isConnected)return;waiting.remove();
-    const rows=kind==='word'?d.words:d.sentences;
-    if(!rows.length){body.append(make('p','',kind==='word'?'단어장에 저장한 단어가 아직 없어요.':'Reader에서 스크랩한 짧은 문장이 아직 없어요.'));return}
-    body.append(list(rows.map(r=>kind==='word'?r.expression+(r.meaning?' · '+r.meaning.slice(0,40):''):r.text),kind==='word'?'내 단어장':'내 스크랩',n=>{chosen=()=>({kind,item:rows[n].id})}))
-   }catch(e){if(waiting.isConnected){waiting.remove();setStudioNotice(said,e.message,'error')}}
+  function pick(){
+   turn++;dialog.dataset.step='pick';dialog.setAttribute('aria-label','스토리 올리기');
+   const head=make('div','story-pick-head'),day=Math.floor(Date.now()/864e5)%data.blank.length,tiles=make('div','story-tiles');
+   head.append(make('h2','','오늘은 어떤 이야기를 남길까요?'),shut());
+   const lead=button('','story-lead',()=>fill('blank',day));lead.innerHTML=leaves;lead.setAttribute('aria-label',titles.blank);
+   const line=make('span','story-lead-line',data.blank[day]);line.lang='en';line.append(make('i'));lead.append(make('span','story-lead-title',titles.blank),line);
+   tiles.append(...kinds().map(kind=>{
+    const tile=button('','story-tile',()=>fill(kind)),art=make('span','story-tile-art',samples[kind]);
+    tile.dataset.kind=kind;art.lang='en';art.setAttribute('aria-hidden','true');tile.append(art,make('span','',titles[kind]));return tile
+   }));
+   dialog.replaceChildren(head,lead,tiles);dialog.scrollTop=0;
+   if(dialog.open)lead.focus({preventScroll:true})
   }
-  picks.append(...kinds().map(([kind,label])=>{const b=button(label,'',()=>void choose(kind));b.dataset.kind=kind;b.setAttribute('aria-pressed','false');return b}));
-  if(start)void choose(start);else picks.firstElementChild.focus({preventScroll:true});
-  panel.scrollIntoView({block:'nearest'})
+  function fill(kind,first=-1){
+   const mine=++turn,here=()=>mine===turn&&current();
+   dialog.dataset.step='fill';dialog.setAttribute('aria-label',titles[kind]);
+   const head=make('div','story-fill-head'),stage=make('div','story-stage'),tools=make('div','story-tools'),said=make('p','tiny'),foot=make('div','story-foot'),scope=make('select');
+   const arrow=make('span','','‹');arrow.setAttribute('aria-hidden','true');
+   head.append(icon(arrow,'다른 스토리 고르기',pick),make('h2','',titles[kind]),shut());
+   said.setAttribute('role','status');
+   scope.setAttribute('aria-label','누가 볼까요');for(const [value,title] of [['friends','팔로워만'],...(closed?[]:[['members','회원 전체']])])scope.add(new Option(title,value));
+   try{scope.value=localStorage.getItem('studio-story-scope')||'friends'}catch{}
+   if(!scope.value)scope.value='friends';
+   let ready=()=>null,ask='먼저 골라 주세요';
+   const send=button('','primary',async()=>{
+    const extra=ready();if(!extra||send.dataset.busy)return;
+    send.dataset.busy='1';send.disabled=true;setStudioNotice(said);
+    try{
+     const d=await rpc('post',{...extra,audience:scope.value});if(identity!==qaIdentity())return;
+     try{localStorage.setItem('studio-story-scope',scope.value)}catch{}
+     delete drafts[kind];take(d);if(dialog.open)dialog.close();studioToast('올렸어요. 24시간 뒤에 사라져요.')
+    }catch(e){if(here())setStudioNotice(said,e.message,'error')}finally{delete send.dataset.busy;check()}
+   });
+   const check=()=>{const ok=!!ready();send.disabled=!ok||!!send.dataset.busy;send.textContent=ok?'스토리에 올리기':ask};
+   const show=card=>{stage.replaceChildren(card);check()};
+   const card=(sky,...parts)=>{const box=make('div','story-card');box.dataset.kind=kind;box.style.setProperty('--story-sky',greenhouseSkyArt(greenhouseBackground(sky)));box.append(...parts);return box};
+   const words=(cls,value,lang='en')=>{const line=make('p',cls,value);line.lang=lang;return line};
+   // One of several, chosen under the card and drawn on it.
+   const list=(items,label,choose,chosen=-1)=>{
+    const row=make('div','story-options');row.setAttribute('role','group');row.setAttribute('aria-label',label);
+    const press=index=>{[...row.children].forEach((b,at)=>b.setAttribute('aria-pressed',String(at===index)));choose(index)};
+    row.append(...items.map((item,index)=>button(item,'',()=>press(index))));tools.append(row);
+    for(const b of row.children)b.setAttribute('aria-pressed','false');
+    if(chosen>=0)press(chosen);return row
+   };
+   // Writing happens on the card itself and grows with the words.
+   const writing=(label,max,value,changed)=>{
+    const area=make('textarea','story-write');area.maxLength=max;area.rows=1;area.lang='en';area.value=value;area.placeholder='여기를 채워 보세요';area.setAttribute('aria-label',label);area.autocomplete='off';
+    const grow=()=>{area.style.height='auto';area.style.height=area.scrollHeight+'px'};
+    area.oninput=()=>{if(/\n/.test(area.value))area.value=area.value.replace(/\s*\n\s*/g,' ');grow();changed(area.value);check()};
+    requestAnimationFrame(grow);return area
+   };
+   dialog.replaceChildren(head,stage,...(kind==='garden'?[]:[tools]),said,foot);
+   foot.append(...(teacher()?[]:[scope]),send);
+   if(kind==='garden'){
+    ready=()=>({kind});const art=make('div','story-garden-art');art.innerHTML=leaves;
+    show(card('day-1',art,words('story-small','지금 내 Greenhouse 모습이 그대로 올라가요.','ko')))
+   }else if(kind==='weather'){
+    show(card('day-1',words('story-big','오늘 기분은 어때요?','ko')));
+    list(data.weather.map(([,emoji,en])=>emoji+' '+en),'오늘의 기분',at=>{const key=data.weather[at][0];ready=()=>({kind,weather:key});show(face({kind,payload:{weather:key}}))},first)
+   }else if(kind==='choice'){
+    list(data.choice.map(pair=>pair.join('  or  ')),'질문',at=>{
+     ready=()=>({kind,choice:at});const pair=make('div','story-vote');pair.append(...data.choice[at].map(label=>{const side=make('p','',label);side.lang='en';return side}));
+     show(card(skies.choice,words('story-small','This or that?'),pair))
+    },Math.max(0,first))
+   }else if(kind==='note'||kind==='blank'){
+    ask='먼저 채워 주세요';
+    const draft=drafts[kind]||={text:'',index:0},area=writing(kind==='note'?'한 문장':'이어서 쓰기',kind==='note'?160:120,draft.text,value=>{draft.text=value});
+    if(first>=0)draft.index=first;
+    if(kind==='note'){ready=()=>draft.text.trim()&&{kind,text:draft.text.trim()};tools.remove();show(card(skies.note,area))}
+    else{
+     const start=words('story-big',data.blank[draft.index].trim());ready=()=>draft.text.trim()&&{kind,blank:draft.index,text:draft.text.trim()};
+     tools.append(button('다른 질문','',()=>{draft.index=(draft.index+1)%data.blank.length;start.textContent=data.blank[draft.index].trim();area.focus()}));
+     show(card(skies.blank,start,area))
+    }
+    area.focus({preventScroll:true})
+   }else if(kind==='photo'){
+    const file=make('input'),word=make('input','story-word'),shot=make('img','story-shot'),label=make('label','story-photo-pick','사진 고르기');let photo='',load=0;
+    ask='사진과 단어를 넣어 주세요';
+    file.type='file';file.accept='image/*';file.setAttribute('aria-label','사진 고르기');label.append(file);
+    word.maxLength=40;word.lang='en';word.placeholder='영어 단어 하나 (예: peaceful)';word.setAttribute('aria-label',word.placeholder);word.autocomplete='off';word.oninput=check;
+    shot.alt='고른 사진';shot.hidden=true;
+    file.onchange=async()=>{
+     if(!file.files[0])return;const now=++load;photo='';shot.hidden=true;setStudioNotice(said);check();
+     try{const made=await shrink(file.files[0]);if(!here()||now!==load)return;photo=made;shot.src=photo;shot.hidden=false;label.firstChild.data='사진 바꾸기';label.classList.add('chosen')}
+     catch{if(here()&&now===load)setStudioNotice(said,'이 사진은 열 수 없어요. 다른 사진을 골라 주세요.','error')}
+     check()
+    };
+    ready=()=>photo&&word.value.trim()&&{kind,photo,word:word.value.trim()};
+    tools.append(make('p','tiny','얼굴, 집 주소, 차 번호가 보이지 않는지 한 번 봐 주세요. 사진의 위치 정보는 지워져요.'));
+    show(card('day-1',shot,label,word))
+   }else void (async()=>{
+    const waiting=words('story-small','불러오는 중…','ko');show(card(skies[kind],waiting));
+    try{
+     const d=await options();if(!here())return;
+     const rows=kind==='word'?d.words:d.sentences;
+     if(!rows.length){waiting.textContent=kind==='word'?'단어장에 저장한 단어가 아직 없어요.':'Reader에서 스크랩한 짧은 문장이 아직 없어요.';return}
+     list(rows.map(r=>kind==='word'?r.expression:r.text),kind==='word'?'내 단어장':'내 스크랩',at=>{ready=()=>({kind,item:rows[at].id});show(face({kind,payload:rows[at]}))},0)
+    }catch(e){if(here()){waiting.textContent='';setStudioNotice(said,e.message,'error')}}
+   })();
+   dialog.scrollTop=0;check();
+   if(dialog.open&&!dialog.contains(document.activeElement))head.firstElementChild.focus({preventScroll:true})
+  }
+  pick();showTemporaryDialog(dialog);
+  if(start)fill(start,n);else dialog.querySelector('.story-lead').focus({preventScroll:true})
+ }
+ // The same question, for the reader to answer next.
+ function again(s){
+  if(!fillable(s.kind))return null;
+  const p=s.payload,at=s.kind==='blank'?data.blank.findIndex(text=>p.text.startsWith(text)):s.kind==='choice'?data.choice.findIndex(pair=>pair.join()===p.options.join()):-1;
+  return button(s.kind==='blank'?'나도 채우기':'나도 올리기','primary story-again',()=>{viewer.close();void compose(s.kind,at)})
  }
  // Photos are redrawn small before they leave the device; the server encodes them once more.
  async function shrink(file){
@@ -138,7 +209,7 @@ window.studioStories=(()=>{
   else if(story.kind==='weather'){const [,emoji,en,ko,art]=weather(p.weather);sky(art);card.append(make('span','story-emoji',emoji));text('story-big',en);text('story-small',ko,'ko')}
   else if(story.kind==='photo'){const photo=make('img');photo.src='/api/stories/photo?id='+encodeURIComponent(story.id);photo.alt='사진 · '+p.word;card.append(photo);text('story-word',p.word)}
   else{
-   sky({word:'day-4',sentence:'dawn-1',choice:'sunset-5',blank:'day-2',answer:'dawn-2',note:'day-1'}[story.kind]||'day-1');
+   sky(skies[story.kind]||'day-1');
    if(story.kind==='word'){text('story-big',p.expression);text('story-small',p.meaning,'ko')}
    else if(story.kind==='choice'){text('story-small','This or that?');card.append(vote(story))}
    else if(story.kind==='answer'){text('story-small',p.q);text('story-big',p.text)}
@@ -224,7 +295,7 @@ window.studioStories=(()=>{
   }else{
    const row=make('div','story-reactions');row.setAttribute('role','group');row.setAttribute('aria-label','반응');
    for(const emoji of data.reactions){const b=button(emoji,'',()=>void act('react',{emoji:s.reaction===emoji?'':emoji}));b.setAttribute('aria-pressed',String(s.reaction===emoji));row.append(b)}
-   foot.append(row);
+   foot.append(row);const more=again(s);if(more)foot.append(more);
    if(group.message){const write=button('메시지','',()=>{viewer.close();void studioFriends.openChat(group.code,group.name)});foot.append(write)}
    if(teacher())foot.append(button('내리기','',()=>{if(ask('스토리를 내릴까요?'))void act('delete')}));
    else if(!group.studio)foot.append(button('신고','link garden-comment-report',()=>studioFriends.reportForm(foot,reason=>rpc('report',{id:s.id,reason}))))
@@ -256,6 +327,6 @@ window.studioStories=(()=>{
  // Who looked may have changed since the row was drawn.
  async function openOwn(){await load();const mine=groups.find(g=>g.mine);if(mine&&!viewer)open(mine)}
  function openMine(){home();return openOwn()}
- function sync(){if(viewer&&owner!==qaIdentity())viewer.close()}
+ function sync(){if(owner!==qaIdentity()){viewer?.close();composer?.close()}}
  return {mount,share,openMine,sync}
 })();

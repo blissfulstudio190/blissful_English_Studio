@@ -32,17 +32,17 @@ function postCutTools(post){
  const quick=make('div','post-cut-quick'),owner=student?.id,done=new Set(),kept=new Set(post.scrapped_slides||[]);
  const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[w.expression+'='+w.meaning,{...w,sentence:s.text}])))];
  const allowed=()=>student?.id===owner&&canUseVocabulary();
- let shown=null;
+ let shown=null,busy=false;
  async function save(key,word){
   const item={expression:word.expression,meaning:word.meaning,...(word.sentence?{source_sentence:word.sentence.replace(/\n/g,' ')}:{}),source_kind:'community'};
   const result=local?saveLocalExcerpt('vocab',item):await api('studio/action',{...item,action:'vocab_add',account:owner});
   done.add(key);return !!result?.already_saved;
  }
- async function run(control,task){
-  if(!allowed()||control.disabled)return;
-  control.disabled=true;
+ async function run(task){
+  if(!allowed()||busy)return;
+  busy=true;for(const b of quick.children)b.disabled=true;
   try{await task()}catch(e){if(allowed())studioProblem(e.message)}
-  finally{if(allowed())paint(shown)}
+  finally{busy=false;if(allowed())paint(shown)}
  }
  async function addAll(words){
   let added=0;
@@ -52,11 +52,18 @@ function postCutTools(post){
  function paint(slide){
   shown=slide;const actions=[];
   const rest=(slide.words||[]).map(word=>[word.expression+'='+word.meaning,{...word,sentence:slide.text}]).filter(([key])=>!done.has(key));
+  // The first and last pictures also keep every word of the post, unless this picture has them all.
+  const left=episode.filter(([key])=>!done.has(key));
+  if((slide===post.slides[0]||slide===post.slides.at(-1))&&left.length>rest.length){
+   const whole=button('','secondary post-cut-all',()=>void run(()=>addAll(left)));
+   whole.append(notebookGlyph('vocab'),make('span','','+ 모든단어'));whole.setAttribute('aria-label','모든단어 단어장에 추가');
+   actions.push(whole);
+  }
   if(rest.length){
-   const every=button('단어추가','secondary post-cut-all',()=>void run(every,()=>addAll(rest)));
+   const every=button('단어추가','secondary',()=>void run(()=>addAll(rest)));
    actions.push(every);
   }
-  const has=kept.has(slide.id),scrap=button('','secondary post-cut-scrap',()=>void run(scrap,async()=>{
+  const has=kept.has(slide.id),scrap=button('','secondary post-cut-scrap',()=>void run(async()=>{
    if(local){
     const rows=extraRows(),number=post.slides.indexOf(slide)+1;
     if(rows.filter(r=>r.kind==='scrap'&&r.owner===owner).length>=300)throw Error('최대 300개까지 스크랩할 수 있습니다.');
@@ -67,10 +74,11 @@ function postCutTools(post){
   // The shared notebook button is icon-only at a fixed width; this one names the picture it keeps.
   scrap.append(notebookGlyph('scrap'),make('span','',has?'스크랩됨':'스크랩'));
   scrap.setAttribute('aria-label',has?'스크랩 완료':'스크랩');scrap.disabled=has;actions.push(scrap);
+  // A swipe during a save must not offer a second one.
+  if(busy)for(const b of actions)b.disabled=true;
   quick.replaceChildren(...actions);
  }
- const all=episode.length?button('이 화 단어 모두 추가','secondary',()=>void run(all,()=>addAll(episode)).finally(()=>{all.disabled=false})):null;
- return {quick,all,paint};
+ return {quick,paint};
 }
 // As on Instagram: comment and the study buttons under the picture, everything else in a small list behind ⋯.
 function postSlideActions(actions,tools){
@@ -130,8 +138,8 @@ function postSlides(post){
  if(tools)tools.paint(post.slides[0]);
  wrap.tools=tools;
  if(total<2)return wrap;
- const count=make('span','post-slides-count'),dots=make('div','post-slides-dots');
- dots.setAttribute('aria-hidden','true');dots.append(...post.slides.map(()=>make('span')));
+ const count=make('span','post-slides-count'),bar=make('div','post-slides-bar');
+ bar.setAttribute('aria-hidden','true');bar.append(make('span'));
  let at=0,width=0;
  const go=i=>track.scrollTo({left:i*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
  const arrow=(label,text,step)=>{const b=button(text,'post-slides-arrow',()=>go(at+step));b.setAttribute('aria-label',label);b.title=label;return b};
@@ -139,7 +147,7 @@ function postSlides(post){
  function paint(){
   tools?.paint(post.slides[at]);
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
-  [...dots.children].forEach((dot,i)=>dot.classList.toggle('on',i===at));
+  bar.firstChild.style.width=(at+1)/total*100+'%';
   // Prepare the next image, so a quick swipe does not meet an empty frame.
   if(track.children[at+1])track.children[at+1].loading='eager';
  }
@@ -156,7 +164,7 @@ function postSlides(post){
   if(step){e.preventDefault();go(Math.max(0,Math.min(total-1,at+step)))}
  });
  // Below the picture: a corner of it may hold a logo, and its foot the subtitles.
- const foot=make('div','post-slides-foot');foot.append(dots,count);
+ const foot=make('div','post-slides-foot');foot.append(bar,count);
  wrap.append(back,next,foot);paint();return wrap;
 }
 // Android and desktop Chrome refuse more than 10 files in one share. Safari, also behind Chrome on an iPhone, takes them all.
