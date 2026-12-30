@@ -729,6 +729,13 @@ class StudioStructure(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertNotRegex(path.read_text(encoding='utf-8'), r'(?m)^(<{7}|={7}|>{7})')
 
+    def test_notices_call_the_board_by_its_present_name(self):
+        from studio_notice_visibility import CONTENT_NOTIFICATION_TEXT
+        self.assertEqual(CONTENT_NOTIFICATION_TEXT['beatitudes_notice'],
+                         ('Toofish에 새 글이 등록되었어요', 'Toofish에서 확인해 주세요.'))
+        for title, detail in CONTENT_NOTIFICATION_TEXT.values():
+            self.assertNotIn('Beatitudes', title + detail)
+
     def test_student_message_composer_and_preview_label(self):
         page=load_studio_page()
         composer = page.split('id="profileDirectForm"',1)[1].split('</form>',1)[0]

@@ -45,9 +45,16 @@
  /* Toofish keeps one light row over its posts: what it is, and the search at the end. */
  body.service-in-header main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero{margin-bottom:0!important;padding:0 4px!important;background:none!important}
 }
-@media screen and (min-width:410px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:112px;--name-size:20px}}
+@media screen and (min-width:410px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:108px}}
 @media screen and (min-width:440px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:136px}}
-@media screen and (max-width:389px){#serviceHeaderBrand:not([hidden]){left:97px;--name-size:17px}#serviceHeaderBrand>img{width:28px;height:28px;margin-right:4px}}
+/* What a service is, in two short lines right of its name (owner request, December 31, 2026). A narrower phone has no room there and keeps it on the page. */
+#serviceHeaderBrand>small{display:none}
+@media screen and (min-width:380px) and (max-width:600px){
+ #serviceHeaderBrand>small:not(:empty){position:absolute;left:calc(100% + 6px);display:block;color:#4a5872;font:400 12px/1.35 "Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.3px;white-space:pre}
+ body.studio-bottom-menu.service-in-header main.wrap #dailyBeatitudes#dailyBeatitudes>.hero .community-intro{position:absolute;width:1px;height:1px;margin:0!important;overflow:hidden;clip-path:inset(50%)}
+}
+@media screen and (max-width:439px){#serviceHeaderBrand:not([hidden]){--name-size:17px}#serviceHeaderBrand>img{width:28px;height:28px;margin-right:4px}}
+@media screen and (max-width:409px){#serviceHeaderBrand:not([hidden]){left:max(97px,calc(13px + 22vw))}}
 @media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px;padding:0 6px 0 2px;--name-size:16px}#serviceHeaderBrand>img{width:26px;height:26px;margin-right:3px}}
 @media screen{
  /* Every service has its own mark and the open one its own color; the other places are plain text (owner request, December 30, 2026). */

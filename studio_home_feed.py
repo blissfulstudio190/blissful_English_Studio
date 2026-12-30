@@ -14,13 +14,14 @@ import re
 import sqlite3
 from urllib.parse import quote
 
-from flask import Response, request
+from flask import Response, jsonify, request
 from PIL import Image, ImageOps
 
 import studio_request_context as context
 import studio_settings as settings
 from studio_attachment_files import stored_file
-from studio_post_slides import next_episodes
+from studio_board import saved_post_ids
+from studio_post_slides import next_episodes, saved_slide_ids
 from studio_home_labels import MORE, SECTIONS, SERVICES
 from studio_markup import IMAGE_DATA
 from studio_media_budget import WorkBudget
@@ -160,7 +161,30 @@ def thumbnail(raw, large=False):
     return _thumbnails[key]
 
 
+def member_tools(c, owner):
+    """The words of each picture on the home, and what this member already kept of them."""
+    saved, cuts = saved_post_ids(c, owner), saved_slide_ids(c, owner)
+    posts = []
+    for row in c.execute("""
+            SELECT id, created, json_extract(payload,'$.title') AS title, json_extract(payload,'$.slides') AS slides
+            FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
+              AND json_valid(payload) AND json_extract(payload,'$.published')=1
+            ORDER BY created DESC, id LIMIT ?""", (POSTS,)):
+        slides = json.loads(row['slides'] or '[]')
+        posts.append(dict(id=row['id'], created=row['created'], title=row['title'], published=True, slides=slides,
+                          scrapped='daily:' + row['id'] in saved, scrapped_slides=[s['id'] for s in slides if s['id'] in cuts]))
+    return posts
+
+
 def register_routes(app):
+    @app.get('/api/home-post-tools')
+    def home_post_tools():
+        with context.db() as c:
+            account = context.student(c)
+            if not account or account['guest_trial']:
+                return context.error('로그인이 필요합니다.', 401)
+            return jsonify(posts=member_tools(c, account['id']))
+
     @app.get('/api/post-thumbnail/<post>')
     def post_thumbnail(post):
         """A small picture, only while the post itself is public."""

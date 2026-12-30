@@ -1487,8 +1487,8 @@ class AttachmentBrowser(unittest.TestCase):
                             row = [page.locator(s).bounding_box() for s in ('#homeNav', '#serviceHeaderBrand', '#siteNoticeBell')]
                             self.assertGreaterEqual(row[1]['x'], row[0]['x'] + row[0]['width'], (phone, target))
                             self.assertLessEqual(row[1]['x'] + row[1]['width'], row[2]['x'] + 1, (phone, target))
-                            # The mark and the name sit together inside one tinted button shape.
-                            inside = brand.evaluate("e=>{const b=e.getBoundingClientRect();return [...e.children].filter(c=>c.getClientRects().length).every(c=>{const r=c.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right-4&&r.top>=b.top&&r.bottom<=b.bottom})}")
+                            # The mark and the name sit together inside one tinted button shape. The caption stands after it.
+                            inside = brand.evaluate("e=>{const b=e.getBoundingClientRect();return [...e.children].filter(c=>c.tagName!=='SMALL'&&c.getClientRects().length).every(c=>{const r=c.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right-4&&r.top>=b.top&&r.bottom<=b.bottom})}")
                             self.assertTrue(inside, (phone, target))
                             self.assertNotEqual(brand.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgba(0, 0, 0, 0)')
                             if SHOTS:

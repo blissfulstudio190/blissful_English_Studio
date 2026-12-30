@@ -12,6 +12,16 @@
  #studioBottomMenu>button.link[aria-current=page]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink)}
  #studioBottomMenu>button.link[aria-current=page]>svg{stroke-width:2.2}
  #studioBottomMenu>button.link:focus-visible{outline:3px solid #624886;outline-offset:-3px}
+ /* Until the scripts know the member, a phone shows only the short header with the studio's name. The rows of menu
+    buttons and the page's own title used to stand there for a moment and then disappear. */
+ @media(max-width:600px){
+  body[data-studio-starting]>header{box-sizing:border-box;height:58px!important;min-height:0!important;overflow:hidden}
+  body[data-studio-starting]>header>#homeNav#homeNav#homeNav#homeNav img.studio-compact-wordmark{position:absolute!important;top:6px!important;left:12px!important;width:min(22vw,116px)!important;height:44px!important}
+  body[data-studio-starting]>header>nav,body[data-studio-starting] main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#neighborsPage)>.hero{opacity:0;animation:studio-start-late 0s 10s forwards}
+  body[data-studio-starting]>header>#homeNav#homeNav#homeNav{position:static!important;overflow:visible!important}
+  body[data-studio-starting] #dailyBeatitudes #dailyFilters#dailyFilters#dailyFilters{display:none!important}
+ }
+ @keyframes studio-start-late{to{opacity:1}}
  /* The bottom menu already leads to content and learning, and ☰ to booking. */
  body.studio-bottom-menu #homeSections[data-for],#homeSections[data-for="student"]{display:none!important}
  body.studio-bottom-menu{padding-bottom:calc(55px + env(safe-area-inset-bottom,0px))}
