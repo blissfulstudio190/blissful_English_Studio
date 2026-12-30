@@ -3,12 +3,15 @@
  /* The open and dismiss buttons share a card, but keep separate hit targets. */
  #siteNoticeDialog{
   position:fixed;inset:56px 12px auto auto;margin:0;padding:4px;box-sizing:border-box;
-  width:min(480px,calc(100% - 16px));max-width:calc(100% - 16px);max-height:calc(100dvh - 66px);overflow:auto;
+  width:min(480px,calc(100% - 16px));max-width:calc(100% - 16px);max-height:min(560px,60dvh);overflow:hidden;
   background:var(--studio-surface);color:var(--studio-ui-ink);border:1px solid #dfd2ec;
   border-radius:var(--studio-card-radius);box-shadow:0 14px 45px #352b4826
  }
- @media (max-width:600px){#siteNoticeDialog{inset:44px 8px auto auto}}
- #siteNoticeDialog[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-menu-gap)}
+ @media (max-width:600px){#siteNoticeDialog{inset:44px 8px auto auto;max-height:50dvh}}
+ /* The panel covers half the screen at most. Its title and tools stay while the list scrolls. */
+ #siteNoticeDialog[open]{display:flex;flex-direction:column;gap:var(--studio-menu-gap)}
+ #siteNoticeDialog>*{flex:none}
+ #siteNoticeDialog>#siteNoticeList{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
  #siteNoticeDialog :is(.notice-heading,.notice-tools,#siteNoticeList,.site-notice-item,#siteNoticePager){
   margin:0;gap:var(--studio-menu-gap)
  }

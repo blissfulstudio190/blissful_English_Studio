@@ -340,6 +340,7 @@
  .journal-music p:empty{display:none}
  @media(max-width:540px){
   .journal-music .music-sheet{margin:auto 0 0;border-radius:22px 22px 0 0;padding:12px 14px max(16px,env(safe-area-inset-bottom))}
-  .journal-music .music-library{height:min(700px,calc(90dvh - 88px))}
+  /* The entry stays in view above the sheet. */
+  .journal-music .music-library{height:calc(60dvh - 88px)}
  }
 </style>
