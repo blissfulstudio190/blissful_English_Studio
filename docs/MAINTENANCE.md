@@ -389,6 +389,17 @@ The file is encrypted (AES-256-GCM) before it leaves. Seven daily copies replace
   timing; do not infer a root cause from counts alone. Keep backup/restore
   evidence and review it without restoring to the live database.
 
+### Automatic maintenance page
+
+`python maintenance-switch.py` runs every minute as its own Render Cron Job, so it works while the site is down.
+It shows the maintenance page while Render swaps in a new version, or after three failed health checks,
+and removes it after three good ones. A page switched on by hand has no `?auto=1` mark and is never touched.
+
+Settings, on that Cron Job only: `RENDER_API_KEY` (it can manage the whole Render account, so never put it on the
+web service or in the repository), `RENDER_SERVICE_ID`, `PUBLIC_BASE_URL`, `PRIVATE_BASE_URL` (the web service's
+internal address and port) and `MAINTENANCE_SWITCH`. Until the last is `on`, the job only logs what it would do.
+To stop it, suspend the Cron Job, then check that Maintenance Mode is off on the web service.
+
 ### Public mobile startup and bounded document rendering
 
 The canonical unauthenticated homepage is composed from the same header,
