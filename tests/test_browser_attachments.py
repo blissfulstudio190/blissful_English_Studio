@@ -935,7 +935,7 @@ class AttachmentBrowser(unittest.TestCase):
                           (len(title) if title != 'Holmes two B' else 100, title))
                 c.commit()
         # Editing keeps the series, and the names already used are offered.
-        teacher.evaluate('loadDaily()')
+        teacher.evaluate("loadDaily().then(()=>{$('#dailySearch').value='Holmes three';renderDaily()})")
         self.edit(teacher.locator('#dailyPosts .daily-post', has_text='Holmes three'))
         expect(teacher.locator('#dailyAdminForm [name=series]')).to_have_value('Sherlock Holmes')
         expect(teacher.locator('#dailyAdminForm [name=episode]')).to_have_value('3')
