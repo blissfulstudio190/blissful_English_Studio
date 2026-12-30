@@ -1014,7 +1014,6 @@ function paintCalendarUpcoming(rows){const el=$('#calendarUpcoming');el.replaceC
 function drawAdminCalendar(){
  if(!admin)return;
  const year=adminMonthDate.getFullYear(),month=adminMonthDate.getMonth(),current=today();
- $('#adminMonthLabel').textContent=studioMonthTitle(year,month);
  const events=new Map();
  for(const row of adminCalendarRows){
   if(!occupiesCalendarSlot(row))continue;
@@ -1029,6 +1028,8 @@ function drawAdminCalendar(){
   head.append(label,button('+','',()=>{
    openWeekAt(date);
   }));
+  // The empty part of a day opens it too.
+  cell.onclick=e=>{if(!e.target.closest('button'))openWeekAt(date)};
   cell.append(head);
   for(const row of (events.get(date)||[]).sort((a,b)=>a.start.localeCompare(b.start))){
    const lesson=isConfirmedLesson(row)&&row.student_id,blocked=row.status==='blocked';
@@ -1044,7 +1045,7 @@ function drawAdminCalendar(){
    cell.append(event);
   }
   return cell;
- },'div'));
+ },'div',true));
 }
 // Calendar, directory and date index use the same page and versioned draft.
 async function openCalendarNote(r){
@@ -1052,7 +1053,6 @@ async function openCalendarNote(r){
  await openAllStudentNotes(r.student_id,false,r.id);
 }
 $('#adminAllNotesSearch').oninput=paintAllStudentNotes;$('#invitedStudentsView').onclick=()=>{if(!admin||student||!extraData)return;invitedStudentDirectory=!invitedStudentDirectory;studentDirectoryPage=1;renderAdminStudentList(extraData)};$('#adminEnrollmentFilter').onchange=()=>{studentDirectoryPage=1;if(admin&&extraData)renderAdminStudentList(extraData)};$('#adminStudentSort').onchange=()=>{studentDirectoryPage=1;if(admin&&extraData)renderAdminStudentList(extraData)};$('#adminStudentSearch').oninput=()=>{studentDirectoryPage=1;if(admin&&extraData)renderAdminStudentList(extraData)};$('#adminStudentBack').onclick=()=>{if(!admin)return;resetStudentDirectory();window.scrollTo({top:0,behavior:'auto'});loadExtras().catch(e=>setStudioNotice($('#extraStatus'),e.message,'error'))};
-$('#adminPrevMonth').onclick=()=>{adminMonthDate=new Date(adminMonthDate.getFullYear(),adminMonthDate.getMonth()-1,1);drawAdminCalendar()};$('#adminNextMonth').onclick=()=>{adminMonthDate=new Date(adminMonthDate.getFullYear(),adminMonthDate.getMonth()+1,1);drawAdminCalendar()};$('#adminToday').onclick=()=>{adminMonthDate=new Date(today()+'T12:00:00');drawAdminCalendar()};
 $('#adminModeratorNav').onclick=()=>view('moderator');$('#adminDailyModeratorNav').onclick=()=>view('dailyModerator');$('#adminCalendarNav').onclick=()=>view('teacher');$('#accountingNav').onclick=()=>view('accountingPage');
 
 function adminCanChange(r){return !!r?.student_id&&isConfirmedLesson(r)&&seoulLessonMillis(r.date,r.start)>Date.now()}

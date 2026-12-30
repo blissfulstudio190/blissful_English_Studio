@@ -14,14 +14,21 @@ async function refresh(){
   [rows,schedule]=await Promise.all([loadTeacherBookings(showSummary),showSummary&&!local?api('admin/availability'):null]);
  }finally{if(epoch===teacherCalendarEpoch)teacherCalendarBusy=false}
  if(epoch!==teacherCalendarEpoch||!admin||student)return;
- adminCalendarRows=rows;applySchedule(schedule);drawWeek();drawAdminCalendar();paintCalendarUpcoming(rows);
+ adminCalendarRows=rows;applySchedule(schedule);drawCalendar();paintCalendarUpcoming(rows);
  if(showSummary&&currentStudioView==='teacher')paintTeacherToday(rows);
  el.replaceChildren();rows=rows.filter(isUpcomingLesson);if(!rows.length){el.textContent='예정된 예약이 없습니다.';return}rows.sort(compareLessonStart).forEach(r=>{let row=document.createElement('div');row.className='admin-row';let left=document.createElement('div'),name=document.createElement('b'),desc=document.createElement('div'),meta=document.createElement('div');name.textContent=teacherBookingName(r);desc.className='tiny';desc.textContent=`${r.date} · ${r.start}–${r.end}`;meta.className='tiny';meta.textContent=[r.email,r.phone,r.amount?fmt(r.amount):''].filter(Boolean).join(' · ');left.append(name,desc,meta);let status=document.createElement('span');status.className='pill';status.textContent=r.status;row.append(left,status);left.append(make('p','tiny',lessonModeLabel(r)));if(r.lesson_mode==='online'&&adminCanChange(r))left.append(onlineMeetingAdmin(r));if(['demo','pending','failed'].includes(r.status)||(r.pass_order&&r.status==='paid')){row.append(button('Remove','danger',async()=>{if(!confirm('Remove this entry?'))return;try{if(local){let rows=load(),x=rows.find(x=>x.id===r.id);if(x?.pass_order&&isConfirmedLesson(x)){let orders=allOrders();localRefund(orders,x,1);x.status='cancelled';saveOrders(orders);save(rows)}else save(rows.filter(x=>x.id!==r.id))}else await api('admin/remove',{id:r.id});await refresh()}catch(e){$('#adminError').textContent=e.message}}))}el.append(row)})}
 
 // The week view opens and closes time. Selection is a set of 'date time' keys in one
 // state (open or closed), so the save bar always has a single, clear action.
-const weekView={start:null,day:null,from:540,to:1320,picked:new Map(),closing:false,lesson:null,note:null,drag:null,saving:false,booking:{},people:null};
+// Day, Week and Month are one calendar. A computer opens on Week and a phone on Day.
+const calendarViewKey='blissful-teacher-calendar-view';
+function savedCalendarView(){
+ try{const saved=localStorage.getItem(calendarViewKey);if(['day','week','month'].includes(saved))return saved}catch{}
+ return matchMedia('(max-width:760px)').matches?'day':'week';
+}
+const weekView={mode:savedCalendarView(),start:null,day:null,from:540,to:1320,picked:new Map(),closing:false,lesson:null,note:null,drag:null,saving:false,booking:{},people:null};
 function weekDate(day,offset){const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10)}
+function weekMonday(date){return weekDate(date,-((new Date(date+'T00:00:00Z').getUTCDay()+6)%7))}
 function weekDates(){return Array.from({length:7},(_,i)=>weekDate(weekView.start,i))}
 function weekLabel(date){return studentDateLabel(date)}
 function weekKey(date,t){return date+' '+hm(t)}
@@ -49,37 +56,67 @@ function weekRangeText(times){
 }
 function clearWeekSelection(){weekView.picked.clear();weekView.lesson=null;weekView.booking={}}
 function showWeek(date){
- const first=today(),last=weekDate(first,90);
- const day=date<first?first:date>last?last:date;
- weekView.start=weekDate(first,7*Math.floor((seoulLessonMillis(day,'12:00')-seoulLessonMillis(first,'12:00'))/604800000));weekView.day=day;
- clearWeekSelection();weekView.note=null;drawWeek();
+ // A week always runs from Monday to Sunday.
+ const first=weekMonday(today()),last=weekDate(today(),90);
+ weekView.day=date<first?first:date>last?last:date;weekView.start=weekMonday(weekView.day);
+ clearWeekSelection();weekView.note=null;drawCalendar();
 }
-function openWeekAt(date){showWeek(date);$('#weekCard').scrollIntoView({block:'start'})}
+function openWeekAt(date){setCalendarView('day',date);$('#weekStrip').scrollIntoView({block:'center'})}
+function setCalendarView(mode,date){
+ // Leaving a month opens the chosen day in it, today, or its first day.
+ if(!date&&weekView.mode==='month'){
+  const month=dateKey(adminMonthDate).slice(0,7);
+  date=weekView.day?.startsWith(month)?weekView.day:today().startsWith(month)?today():month+'-01';
+ }
+ weekView.mode=mode;try{localStorage.setItem(calendarViewKey,mode)}catch{}
+ if(mode==='month')adminMonthDate=new Date((weekView.day||today()).slice(0,7)+'-01T12:00:00');
+ showWeek(date||weekView.day||today());
+}
+function moveCalendar(step){
+ if(weekView.mode==='day')return showWeek(weekDate(weekView.day,step));
+ if(weekView.mode==='week'){const start=weekDate(weekView.start,7*step);return showWeek(start<=today()&&today()<weekDate(start,7)?today():start)}
+ adminMonthDate=new Date(adminMonthDate.getFullYear(),adminMonthDate.getMonth()+step,1);drawCalendar();
+}
+function drawCalendar(){
+ if(!admin)return;
+ const month=weekView.mode==='month';
+ $('#weekCard').dataset.view=weekView.mode;
+ for(const b of $('#calendarViews').children)b.setAttribute('aria-pressed',String(b.dataset.value===weekView.mode));
+ $('#monthView').hidden=!month;$('#weekStrip').hidden=weekView.mode!=='day';$('#weekGrid').hidden=month;
+ paintTimeOff();drawWeek();
+ if(!month)return;
+ $('#weekTitle').textContent=studioMonthTitle(adminMonthDate.getFullYear(),adminMonthDate.getMonth());
+ $('#weekPrev').disabled=$('#weekNext').disabled=false;$('#weekEarlier').hidden=$('#weekLater').hidden=true;
+ drawAdminCalendar();
+}
 function drawWeek(){
  if(!admin)return;
- weekView.start||=today();weekView.day||=weekView.start;
- if(weekView.start<today()){weekView.start=today();weekView.day=today()}
+ const firstWeek=weekMonday(today()),lastDay=weekDate(today(),90),single=weekView.mode==='day';
+ if(!weekView.start||weekView.start<firstWeek){weekView.day=today();weekView.start=firstWeek}
  const dates=weekDates(),rows=new Map(dates.map(d=>[d,adminCalendarRows.filter(r=>r.date===d&&occupiesCalendarSlot(r))]));
  // Always include opening hours and lessons, even outside the usual span.
  let from=weekView.from,to=weekView.to;
- for(const d of dates){
+ for(const d of single?[weekView.day]:dates){
   for(const [a,b] of openRanges(d)){from=Math.min(from,a);to=Math.max(to,b)}
   for(const r of rows.get(d))if(r.status!=='blocked'){from=Math.min(from,Math.floor(mins(r.start)/30)*30);to=Math.max(to,Math.ceil(mins(r.end)/30)*30)}
  }
  to=Math.min(to,1410);
- $('#weekTitle').textContent=weekLabel(dates[0]).replace(/ \(.*$/,'')+' – '+weekLabel(dates[6]).replace(/ \(.*$/,'');
- $('#weekPrev').disabled=dates[0]<=today();$('#weekNext').disabled=weekDate(weekView.start,7)>weekDate(today(),90);
+ $('#weekTitle').textContent=single?weekLabel(weekView.day):weekLabel(dates[0]).replace(/ \(.*$/,'')+' – '+weekLabel(dates[6]).replace(/ \(.*$/,'');
+ $('#weekPrev').disabled=(single?weekView.day:dates[0])<=firstWeek;$('#weekNext').disabled=weekDate(single?weekView.day:weekView.start,single?1:7)>lastDay;
  $('#weekEarlier').hidden=from<=0;$('#weekLater').hidden=to>=1410;
  $('#weekStrip').replaceChildren(...dates.map(d=>{
-  const b=button(weekLabel(d).match(/\((.)\)/)[1]+' '+Number(d.slice(8)),'secondary',()=>{weekView.day=d;drawWeek()});b.setAttribute('aria-label',weekLabel(d));b.setAttribute('aria-pressed',String(d===weekView.day));markHoliday(b,d);return b;
+  const b=button(weekLabel(d).match(/\((.)\)/)[1]+' '+Number(d.slice(8)),'secondary',()=>showWeek(d));b.setAttribute('aria-label',weekLabel(d));b.setAttribute('aria-pressed',String(d===weekView.day));b.disabled=d>lastDay;b.classList.toggle('today',d===today());markHoliday(b,d);return b;
  }));
  const live=new Map();
- $('#weekGrid').replaceChildren(...dates.map(date=>{
-  const column=make('section','week-day'+(date===weekView.day?' current':'')),head=make('div','week-head'),name=make('b','',weekLabel(date));
+ $('#weekGrid').replaceChildren(...(weekView.mode==='month'?[]:single?[weekView.day]:dates).map(date=>{
+  const column=make('section','week-day'+(date===today()?' today':'')),head=make('div','week-head'),name=single?make('b'):button('','week-date',()=>setCalendarView('day',date));
+  // Seven columns on a phone have room for the weekday and the day only.
+  name.append(make('span','week-date-full',weekLabel(date)),make('span','week-date-short',weekLabel(date).match(/\((.)\)/)[1]+' '+Number(date.slice(8))));
+  if(!single)name.setAttribute('aria-label',weekLabel(date)+' 하루 보기');
   column.dataset.date=date;column.setAttribute('aria-label',weekLabel(date));markHoliday(name,date);
   const place=make('select');place.setAttribute('aria-label',weekLabel(date)+' 대면 장소');
   for(const [value,label] of [['','영등포·방배'],['yeongdeungpo','영등포'],['bangbae','방배']]){const o=make('option','',label);o.value=value;place.append(o)}
-  place.value=restrictedLocation(date)||'';place.disabled=date>weekDate(today(),90);
+  place.value=restrictedLocation(date)||'';place.disabled=date<today()||date>lastDay;
   place.onchange=()=>saveWeek('admin/availability/location',{date,location:place.value||null},weekLabel(date)+' 장소를 바꿨어요');
   head.append(name,place);column.append(head);
   const times=make('div','week-times');
@@ -115,6 +152,7 @@ function paintWeek(){
   const note=weekView.note;if(!note)return;
   const text=make('span','',note.text);text.setAttribute('role',note.error?'alert':'status');bar.append(text);
   if(note.undo)bar.append(button('되돌리기','secondary',()=>undoWeek(note.undo)));
+  if(note.also)bar.append(button('그 '+note.also.days+'일도 '+(note.also.open?'열기':'닫기'),'secondary',()=>saveDates(note.also.ranges,note.also.open,'')));
   if(note.lessons?.length){const list=make('div','week-kept');list.append(make('b','','그대로 둔 수업 '+note.lessons.length+'건'));for(const x of note.lessons){const row=adminCalendarRows.find(r=>r.id===x.id);list.append(button(weekLabel(x.date)+' '+x.start+(row?' '+weekLessonName(row):''),'secondary',()=>{showWeek(x.date);if(row){weekView.lesson=row;paintWeek()}}))}bar.append(list)}
   return;
  }
@@ -245,17 +283,122 @@ document.addEventListener('pointerup',()=>{const drag=weekView.drag;weekView.dra
 document.addEventListener('pointercancel',()=>{weekView.drag=null});
 $('#weekGrid').addEventListener('click',e=>{const cell=weekCellFrom(e.target);if(cell&&!weekView.dragged)tapWeekCell(cell)});
 function applySchedule(schedule){if(schedule?.weekly&&schedule.days)Object.assign(studioSchedule,schedule)}
-async function saveWeek(path,data,text){
+async function saveWeek(path,data,text,kept=[]){
  if(weekView.saving)return;weekView.saving=true;
- for(const el of $('#weekBar').querySelectorAll('button'))el.disabled=true;
+ for(const el of [...$('#weekBar').querySelectorAll('button'),$('#timeOffSave'),...$('#timeOffRules').querySelectorAll('button')])el.disabled=true;
+ let saved=false;
  try{
   const result=await api(path,data);applySchedule(result.schedule);clearWeekSelection();
-  weekView.note={text:text+(result.kept?.length?' · 따로 정한 '+result.kept.length+'일은 그대로예요':''),undo:result.undo,lessons:result.lessons};
+  weekView.note={text:text+(result.kept?.length?' · 따로 정한 '+result.kept.length+'일은 그대로예요':''),undo:result.undo,lessons:[...kept,...result.lessons||[]],also:weekExceptions(data,result.kept)};saved=true;
  }catch(e){clearWeekSelection();weekView.note={text:e.message,error:true}}
  finally{weekView.saving=false}
  // Reload after a refusal too: another change may have made this view outdated.
- try{await refresh()}catch(e){weekView.note={text:e.message,error:true};drawWeek()}
+ try{await refresh()}catch(e){weekView.note={text:e.message,error:true};drawCalendar()}
+ return saved;
 }
 function undoWeek(undo){return saveWeek('admin/availability/undo',{undo},'되돌렸어요')}
-$('#weekPrev').onclick=()=>showWeek(weekDate(weekView.start,-7));$('#weekNext').onclick=()=>showWeek(weekDate(weekView.start,7));$('#weekToday').onclick=()=>showWeek(today());
+$('#weekPrev').onclick=()=>moveCalendar(-1);$('#weekNext').onclick=()=>moveCalendar(1);
+$('#weekToday').onclick=()=>{adminMonthDate=new Date(today()+'T12:00:00');showWeek(today())};
+for(const b of $('#calendarViews').children)b.onclick=()=>setCalendarView(b.dataset.value);
 $('#weekEarlier').onclick=()=>{weekView.from=Math.max(0,weekView.from-120);drawWeek()};$('#weekLater').onclick=()=>{weekView.to=Math.min(1410,weekView.to+120);drawWeek()};
+
+// Closing time without looking for it on the calendar: every week or on chosen dates.
+const timeOff={open:false,weekly:true,days:new Set()};
+const weekdayNames='월화수목금토일';
+function weekdayOf(date){return (new Date(date+'T00:00:00Z').getUTCDay()+6)%7}
+function weekdayText(days){return [...days].length===7?'매일':[...days].sort().map(i=>weekdayNames[i]).join('·')}
+function weeklyText(days){return [...days].length===7?'매일':'매주 '+weekdayText(days)}
+function rangeText(start,end){return start===0&&end===1410?'하루 종일':hm(start)+'–'+hm(end)}
+// Dates with their own hours keep them after a weekly change. One more press includes them.
+function weekExceptions(data,kept){
+ if(data.scope!=='week'||!kept?.length)return null;
+ const ranges=kept.flatMap(date=>data.times.filter(x=>weekdayOf(x.date)===weekdayOf(date)).map(x=>({date,start:mins(x.start),end:mins(x.end)})));
+ return {days:kept.length,ranges,open:data.open};
+}
+function saveWeekly(days,start,end,open){
+ const times=[...days].sort().map(i=>({date:weekDate(today(),(i-weekdayOf(today())+7)%7),start:hm(start),end:hm(end)}));
+ return saveWeek('admin/availability',{times,open,scope:'week',reason:''},weeklyText(days)+' '+rangeText(start,end)+(open?' 열었어요':' 닫았어요'));
+}
+// Lessons inside the chosen time stay, and are listed after saving.
+function saveDates(ranges,open,reason){
+ const times=[],lessons=new Map();
+ for(const {date,start,end} of ranges){
+  const rows=adminCalendarRows.filter(r=>r.date===date&&occupiesCalendarSlot(r));
+  for(let t=start;t<end;t+=30){
+   const cell=weekCell(date,t,rows),last=times.at(-1);
+   if(cell.lesson&&!cell.past)lessons.set(cell.lesson.id,cell.lesson);
+   if(cell.lesson||cell.past)continue;
+   if(last?.date===date&&last.end===t)last.end=t+30;else times.push({date,start:t,end:t+30});
+  }
+ }
+ const kept=[...lessons.values()].sort(compareLessonStart);
+ if(!times.length||times.length>200){
+  clearWeekSelection();weekView.note={text:times.length?'기간을 나누어 저장해 주세요':kept.length?'선택한 시간에 모두 수업이 있어요':'이미 지난 시간이에요',error:true,lessons:kept};paintWeek();return false;
+ }
+ const dates=[...new Set(times.map(x=>x.date))],plain=d=>weekLabel(d).replace(/ \(.*$/,'');
+ const text=(dates.length>1?plain(dates[0])+' – '+plain(dates.at(-1)):weekLabel(dates[0]))+' '+rangeText(ranges[0].start,ranges[0].end)+(open?' 열었어요':' 닫았어요');
+ return saveWeek('admin/availability',{times:times.map(x=>({date:x.date,start:hm(x.start),end:hm(x.end)})),open,scope:'date',reason},text,kept);
+}
+function timeOffChoice(){
+ const f=$('#timeOffForm').elements,all=!timeOff.open&&f.allday.checked;
+ const start=all?0:Number(f.start.value),end=all?1410:Number(f.end.value),verb=timeOff.open?' 열기':' 닫기';
+ if(timeOff.weekly)return timeOff.days.size?{start,end,label:weeklyText(timeOff.days)+' '+rangeText(start,end)+verb}:{label:'요일을 선택하세요'};
+ const from=f.from.value,until=f.until.value||from;
+ if(!from)return {label:'날짜를 선택하세요'};
+ if(until<from||from<today()||until>weekDate(today(),90))return {label:'날짜를 확인하세요'};
+ const plain=d=>weekLabel(d).replace(/ \(.*$/,'');
+ return {start,end,from,until,label:(until===from?weekLabel(from):plain(from)+' – '+plain(until))+' '+rangeText(start,end)+verb};
+}
+function paintTimeOff(){
+ const form=$('#timeOffForm'),f=form.elements,press=(id,on)=>{for(const b of $(id).children)b.setAttribute('aria-pressed',String(on(b.dataset.value)))};
+ if(!f.start.options.length){
+  for(let t=0;t<=1410;t+=30){if(t<1410)f.start.append(new Option(hm(t),t));if(t)f.end.append(new Option(hm(t),t))}
+  f.start.value='840';f.end.value='900';
+ }
+ press('#timeOffAction',v=>(v==='open')===timeOff.open);press('#timeOffRepeat',v=>(v==='week')===timeOff.weekly);press('#timeOffDays',v=>timeOff.days.has(Number(v)));
+ $('#timeOffDays').hidden=!timeOff.weekly;$('#timeOffDates').hidden=timeOff.weekly;$('#timeOffAllDay').hidden=timeOff.open;f.reason.hidden=timeOff.open||timeOff.weekly;
+ f.from.min=f.until.min=today();f.from.max=f.until.max=weekDate(today(),90);
+ f.start.disabled=f.end.disabled=!timeOff.open&&f.allday.checked;
+ const choice=timeOffChoice();$('#timeOffSave').textContent=choice.label;$('#timeOffSave').disabled=weekView.saving||choice.start===undefined;
+ // The regular week in one line. A break inside it can be opened again right here.
+ const hours=new Map(),breaks=new Map(),add=(map,key,day)=>map.set(key,[...map.get(key)||[],day]);
+ studioSchedule.weekly.forEach((ranges,day)=>{
+  add(hours,ranges.length?hm(ranges[0][0])+'–'+hm(ranges.at(-1)[1]):'휴무',day);
+  for(let i=1;i<ranges.length;i++)add(breaks,ranges[i-1][1]+' '+ranges[i][0],day);
+ });
+ const rules=$('#timeOffRules');rules.replaceChildren(make('b','','매주 수업'));
+ for(const [text,days] of hours)rules.append(make('span','',weekdayText(days)+' '+text));
+ if(!breaks.size)return;
+ rules.append(make('b','','매주 닫음'));
+ for(const [key,days] of breaks){
+  const [start,end]=key.split(' ').map(Number),text=weekdayText(days)+' '+rangeText(start,end);
+  const b=button(text+' ✕','secondary',()=>saveWeekly(days,start,end,true));b.setAttribute('aria-label','매주 '+text+' 다시 열기');rules.append(b);
+ }
+}
+$('#timeOffForm').addEventListener('click',e=>{
+ const b=e.target.closest('.studio-segments>button');if(!b)return;
+ const value=b.dataset.value,group=b.parentElement.id;
+ if(group==='timeOffAction')timeOff.open=value==='open';
+ else if(group==='timeOffRepeat')timeOff.weekly=value==='week';
+ else if(!timeOff.days.delete(Number(value)))timeOff.days.add(Number(value));
+ paintTimeOff();
+});
+$('#timeOffForm').addEventListener('change',e=>{
+ const f=e.currentTarget.elements,start=Number(f.start.value),end=Number(f.end.value);
+ // The other end follows, so the range is always valid.
+ if(end<=start){if(e.target===f.end)f.start.value=String(Math.max(0,end-60));else f.end.value=String(Math.min(1410,start+60))}
+ if(e.target===f.from&&(!f.until.value||f.until.value<f.from.value))f.until.value=f.from.value;
+ paintTimeOff();
+});
+$('#timeOffForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const f=e.currentTarget.elements,choice=timeOffChoice();if(weekView.saving||choice.start===undefined)return;
+ let saved;
+ if(timeOff.weekly)saved=await saveWeekly(timeOff.days,choice.start,choice.end,timeOff.open);
+ else{
+  const ranges=[];for(let date=choice.from;date<=choice.until;date=weekDate(date,1))ranges.push({date,start:choice.start,end:choice.end});
+  saved=await saveDates(ranges,timeOff.open,f.reason.value);
+ }
+ if(saved){timeOff.days.clear();f.from.value=f.until.value=f.reason.value='';f.allday.checked=false}
+ paintTimeOff();
+});
