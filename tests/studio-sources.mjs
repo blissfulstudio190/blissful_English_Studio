@@ -12,5 +12,6 @@ export const learningToolsSource=()=>['inline-study.js',
  'notebook-capture.js',
  'learning-tools.js',
  'vocabulary-notebook.js',
+ 'scrap-lesson.js',
  'student-reservations.js']
  .map(name=>readFileSync(new URL('../frontend/js/'+name,import.meta.url),'utf8')).join('');
