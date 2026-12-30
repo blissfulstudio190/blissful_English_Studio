@@ -167,27 +167,46 @@ class LayoutConsistency(unittest.TestCase):
                     expect(page.locator('#neighborsPage')).to_be_hidden()
                     page.close()
         page = self.open(browser, self.client(**accounts['member']), 1366, 850)
-        page.locator('#headerCommunity>summary').click()
+        # The three services stand in the menu themselves, in the phone's order. Nothing is behind 커뮤니티.
+        places = [page.locator(s) for s in ('#dailyNav', '#studentNav', '#favbreadNav', '#bookNav')]
+        for place, label in zip(places, ('Toofish', 'Treedays', 'Favbread', '수업 예약')):
+            expect(place).to_be_visible()
+            expect(place).to_have_text(label)
+        lefts = [place.bounding_box()['x'] for place in places]
+        self.assertEqual(lefts, sorted(lefts))
         page.locator('#favbreadNav').click()
         expect(page.locator('#sevenBeatitudes')).to_be_visible()
+        expect(page.locator('#favbreadNav')).to_have_attribute('aria-current', 'page')
         # After one day was chosen, the menu brings the whole list back.
         page.get_by_role('button', name='날짜 검색', exact=True).click()
         day = page.get_by_label('일기 날짜 검색')
         day.fill('2026-12-01')
-        page.locator('#headerCommunity>summary').click()
         page.locator('#favbreadNav').click()
         expect(day).to_have_value('')
-        # Other members' gardens have their own entry in the community menu.
-        page.locator('#headerCommunity>summary').click()
-        page.locator('#neighborsNav').click()
+        # Other members' gardens and the class reviews are in ☰, beside passes and the member's own page.
+        page.locator('#studioHeaderMenuToggle').click()
+        menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
+        for label in ('수강권 충전', '프로필', '정원 구경', '수강 후기', '로그아웃'):
+            expect(menu.get_by_role('button', name=label, exact=True)).to_be_visible()
+        menu.get_by_role('button', name='수강 후기', exact=True).click()
+        expect(page.locator('#reviews')).to_be_visible()
+        page.locator('#studioHeaderMenuToggle').click()
+        menu.get_by_role('button', name='정원 구경', exact=True).click()
         expect(page.locator('#neighborsPage')).to_be_visible()
-        expect(page.locator('#neighborsNav')).to_have_text('Treedays')
+        page.locator('#studentNav').click()
+        expect(page.locator('#myLessons')).to_be_visible()
         # A visitor's entry keeps leading to the shared journals.
         page = self.open(browser, self.client(), 1366, 850, '?page=about')
-        page.locator('#headerCommunity>summary').click()
         expect(page.locator('#neighborsNav')).to_have_text('Favbread')
         page.locator('#neighborsNav').click()
         expect(page.locator('#sevenBeatitudes')).to_be_visible()
+        # A visitor's ☰ ends the row, after 로그인, and holds the class reviews.
+        toggle = page.locator('#studioHeaderMenuToggle')
+        self.assertGreater(toggle.bounding_box()['x'], page.locator('#headerStudentSignIn').bounding_box()['x'])
+        expect(page.locator('#reviewNav')).to_be_hidden()
+        toggle.click()
+        page.locator('.studio-adaptive-menu').get_by_role('button', name='수강 후기', exact=True).click()
+        expect(page.locator('#reviews')).to_be_visible()
 
     def test_a_payment_question_is_asked_in_place(self):
         """The order stays on screen, and the studio learns it was about paying."""

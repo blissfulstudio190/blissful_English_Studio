@@ -114,7 +114,7 @@
  for(const [value,label] of visibilities)shareSelect.add(new Option(label,value));
  const pdf=button('PDF 저장','secondary',()=>printNote());pdf.setAttribute('aria-label','PDF 저장');pdf.title='PDF 저장 · 인쇄';
  const remove=button('노트 삭제','secondary',()=>void deleteNote());remove.setAttribute('aria-label','노트 삭제');
- const resolve=button('내 내용을 새 노트로 저장','secondary',()=>void forkNote());resolve.hidden=true;
+ const resolve=button('새 노트로 저장','secondary',()=>void forkNote());resolve.hidden=true;
  const retry=button('다시 저장','secondary',()=>void flush());retry.hidden=true;
  // Less frequent actions share one menu, away from the writing controls.
  const more=make('details','student-note-more'),moreButton=studioMoreControl(make('summary'),'노트 메뉴'),moreMenu=make('div','student-note-menu');

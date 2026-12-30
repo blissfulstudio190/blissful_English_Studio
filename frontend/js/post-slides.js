@@ -65,11 +65,38 @@ async function draftSlideNotes(form,control){
   else if(done)setStudioNotice(status,status.textContent+' · AI가 쓴 내용을 확인해 주세요.');
  }
 }
+const slideWordKey=word=>word.expression+'='+word.meaning;
+// The words of the picture on screen, with their meanings, beside the caption. A cover without words of its
+// own shows the first words of the post. The space stays the same while the reader swipes.
+function postSlideWords(post,save=null){
+ const panel=make('section','post-words'),every=[...new Map(post.slides.flatMap(s=>s.words||[]).map(w=>[slideWordKey(w),w])).values()];
+ if(!every.length)return null;
+ const rows=Math.max(...post.slides.map(s=>s.words?.length||0),Math.min(3,every.length));
+ panel.style.setProperty('--word-rows',rows);
+ const title=make('h4','post-words-title'),list=make('ul','post-words-list');panel.append(title,list);
+ function paint(slide,done=new Set(),busy=false){
+  const cover=slide===post.slides[0]&&!slide.words?.length,words=cover?every.slice(0,rows):slide.words||[];
+  title.textContent=cover?'이 글의 단어 '+every.length+'개':'이 그림의 단어';
+  list.replaceChildren(...words.map(word=>{
+   const row=make('li','post-word'),text=make('span','post-word-text');
+   const name=make('strong','',word.expression);name.lang='en';text.append(name,make('span','',word.meaning));row.append(text);
+   if(save){
+    const kept=done.has(slideWordKey(word)),add=button(kept?'✓':'+','secondary post-word-add',()=>save(word));
+    add.setAttribute('aria-label',word.expression+(kept?' 단어장에 추가됨':' 단어장에 추가'));add.disabled=kept||busy;row.append(add);
+   }
+   return row;
+  }));
+  if(!words.length)list.append(make('li','post-word-none','이 그림에는 새 단어가 없어요.'));
+ }
+ return {panel,paint};
+}
 // The buttons that keep the words of the picture on screen, or the picture, for members. The picture itself shows the words.
 function postCutTools(post){
- const quick=make('div','post-cut-quick'),owner=student?.id,done=new Set(),kept=new Set(post.scrapped_slides||[]);
- const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[w.expression+'='+w.meaning,{...w,sentence:s.text}])))];
+ // The list and the opened post share what was already added.
+ const quick=make('div','post-cut-quick'),owner=student?.id,done=post.added_words||=new Set(),kept=new Set(post.scrapped_slides||[]);
+ const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[slideWordKey(w),{...w,sentence:s.text}])))];
  const allowed=()=>student?.id===owner&&canUseVocabulary();
+ const words=postSlideWords(post,word=>{const item=episode.find(([key])=>key===slideWordKey(word));void run(()=>addAll([item]))});
  let shown=null,busy=false;
  async function save(key,word){
   const item={expression:word.expression,meaning:word.meaning,...(word.sentence?{source_sentence:word.sentence.replace(/\n/g,' ')}:{}),source_kind:'community'};
@@ -78,7 +105,7 @@ function postCutTools(post){
  }
  async function run(task){
   if(!allowed()||busy)return;
-  busy=true;for(const b of quick.children)b.disabled=true;
+  busy=true;for(const b of [...quick.children,...words?.panel.querySelectorAll('button')||[]])b.disabled=true;
   try{await task()}catch(e){if(allowed())studioProblem(e.message)}
   finally{busy=false;if(allowed())paint(shown)}
  }
@@ -89,7 +116,7 @@ function postCutTools(post){
  }
  function paint(slide){
   shown=slide;const actions=[];
-  const rest=(slide.words||[]).map(word=>[word.expression+'='+word.meaning,{...word,sentence:slide.text}]).filter(([key])=>!done.has(key));
+  const rest=(slide.words||[]).map(word=>[slideWordKey(word),{...word,sentence:slide.text}]).filter(([key])=>!done.has(key));
   // The first and last pictures also keep every word of the post, unless this picture has them all.
   const left=episode.filter(([key])=>!done.has(key));
   if((slide===post.slides[0]||slide===post.slides.at(-1))&&left.length>rest.length){
@@ -114,9 +141,9 @@ function postCutTools(post){
   scrap.setAttribute('aria-label',has?'스크랩 완료':'스크랩');scrap.disabled=has;actions.push(scrap);
   // A swipe during a save must not offer a second one.
   if(busy)for(const b of actions)b.disabled=true;
-  quick.replaceChildren(...actions);
+  quick.replaceChildren(...actions);words?.paint(slide,done,busy);
  }
- return {quick,paint};
+ return {quick,paint,words};
 }
 // As on Instagram: comment and the study buttons under the picture, everything else in a small list behind ⋯.
 function postSlideActions(actions,tools){
@@ -131,7 +158,7 @@ function postSlideMenu(post,items){
   for(const item of list)item.classList.add('post-sheet-item');
   sheet.append(...list);
   // Credits the licences ask for, out of the way of the story.
-  const credit=open.closest('.daily-post')?.querySelector('.post-music .music-credit');
+  const credit=(open.closest('.daily-post')||$('#dailyPostPopupBody'))?.querySelector('.post-music .music-credit');
   if(credit){const song=make('p','tiny post-sheet-note',credit.textContent.startsWith('Music:')?'':'음악 · ');song.append(...credit.cloneNode(true).childNodes);sheet.append(song)}
   const rights=studioCopyrightLine();rights.classList.add('post-sheet-note');sheet.append(rights);
   sheet.addEventListener('click',event=>{
@@ -150,10 +177,12 @@ function postSlideMenu(post,items){
  open.setAttribute('aria-haspopup','dialog');return open;
 }
 function postSlideHeader(post,meta,menu){
- const logo=make('img','post-slides-logo'),name=make('div','post-slides-name');
- logo.src='/static/toofish-logo.svg';logo.alt='';
- name.append(make('span','','Toofish'),make('div','post-slides-info'));
- name.lastChild.append(...[...meta.childNodes].slice(1).filter(node=>node.textContent!==post.source));meta.replaceChildren(logo,name,menu);
+ // The board is Toofish; the post is written by the studio's own profile (owner decision, December 30, 2026).
+ const face=make('span','post-slides-face'),name=make('div','post-slides-name');face.setAttribute('aria-hidden','true');
+ if(dailyAuthor.avatar)paintAvatar(face,dailyAuthor.avatar,dailyAuthor.username);
+ else{const icon=make('img');icon.src='/static/blissful-icon-192.png';icon.alt='';face.append(icon)}
+ name.append(make('span','',dailyAuthor.username),make('div','post-slides-info'));
+ name.lastChild.append(...[...meta.childNodes].slice(1).filter(node=>node.textContent!==post.source));meta.replaceChildren(face,name,menu);
 }
 function postSlideUrl(post,slide){
  if(slide.data)return 'data:image/'+(/\.png$/i.test(slide.name)?'png':'jpeg')+';base64,'+slide.data;
@@ -171,7 +200,9 @@ function postSlides(post,start=0){
  wrap.append(track);
  const tools=canUseVocabulary()&&post.published?postCutTools(post):null;
  if(tools)tools.paint(post.slides[first]);
- wrap.tools=tools;
+ // Visitors and the teacher read the words without the buttons.
+ const reading=tools?null:postSlideWords(post);reading?.paint(post.slides[first]);
+ wrap.tools=tools;wrap.words=(tools?.words||reading)?.panel;
  if(total<2)return wrap;
  const count=make('span','post-slides-count'),bar=make('div','post-slides-bar');
  bar.setAttribute('aria-hidden','true');bar.append(make('span'));
@@ -180,7 +211,7 @@ function postSlides(post,start=0){
  const arrow=(label,text,step)=>{const b=button(text,'post-slides-arrow',()=>go(at+step));b.setAttribute('aria-label',label);b.title=label;return b};
  const back=arrow('이전 이미지','‹',-1),next=arrow('다음 이미지','›',1);
  function paint(){
-  tools?.paint(post.slides[at]);
+  tools?.paint(post.slides[at]);reading?.paint(post.slides[at]);
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
   bar.firstChild.style.width=(at+1)/total*100+'%';
   // Prepare the next image, so a quick swipe does not meet an empty frame.
@@ -202,7 +233,7 @@ function postSlides(post,start=0){
  const foot=make('div','post-slides-foot');foot.append(bar,count);
  wrap.append(back,next,foot);paint();
  wrap.slideAt=()=>at;
- wrap.showSlide=i=>{if(i===at)return;at=i;paint();track.scrollTo({left:at*track.clientWidth,behavior:'instant'})};
+ wrap.showSlide=i=>{at=i;paint();track.scrollTo({left:at*track.clientWidth,behavior:'instant'})};
  return wrap;
 }
 // Android and desktop Chrome refuse more than 10 files in one share. Safari, also behind Chrome on an iPhone, takes them all.
