@@ -92,7 +92,12 @@ class MaintenanceSwitchTests(unittest.TestCase):
         self.assertEqual(self.run_switch(site), 1)
         self.assertNotIn('secret-key', self.out.getvalue())
         with contextlib.redirect_stderr(self.out):
-            self.assertEqual(switch.main(env={}), 1)
+            self.assertEqual(switch.main(env=dict(MAINTENANCE_SWITCH='on')), 1)
+
+    def test_trial_waits_quietly_for_its_key(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(switch.main(env={}), 0)
+        self.assertIn('waiting for RENDER_API_KEY', out.getvalue())
 
 
 if __name__ == '__main__':

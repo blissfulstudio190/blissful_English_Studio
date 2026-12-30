@@ -107,8 +107,13 @@ def step(site, sleep):
 
 
 def main(env=None, site=None, sleep=time.sleep, clock=time.monotonic):
+    env = os.environ if env is None else env
+    if not site and not env.get('RENDER_API_KEY') and env.get('MAINTENANCE_SWITCH') != 'on':
+        # A new trial job must not send a failure notice every minute while it waits for its key.
+        print('Trial: waiting for RENDER_API_KEY.')
+        return 0
     try:
-        site = site or Site(os.environ if env is None else env)
+        site = site or Site(env)
         end = clock() + LIMIT
         while step(site, sleep):
             # A trial changes nothing, so waiting would repeat the same line.
