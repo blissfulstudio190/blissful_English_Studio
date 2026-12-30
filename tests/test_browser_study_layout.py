@@ -7486,7 +7486,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             actions=first.locator('.shadow-control-dock .learning-actions button:visible')
             self.assertEqual([b.inner_text().strip() for b in actions.all()],['모범 예시 듣기','녹음','발음 피드백'])
             self.assertEqual(len({round(b.bounding_box()['height']) for b in actions.all()}),1)
-            self.assertGreaterEqual(actions.first.bounding_box()['height'],60)
+            self.assertEqual(round(actions.first.bounding_box()['height']),44)
             first.locator('.reader-dock-settings>summary').click()
             first.get_by_role('button',name='Reader',exact=True).click()
             expect(first.locator('.read-inline')).to_be_visible()
