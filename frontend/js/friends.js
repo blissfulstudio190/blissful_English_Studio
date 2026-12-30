@@ -424,7 +424,7 @@ window.studioFriends=(()=>{
     const r=await rpc('search',{query});
     if(!pane.valid(id)||current!==request)return;
     setStudioNotice(pane.status);show(r.people);
-    results.replaceChildren(...(r.people.length?r.people.map(p=>person(p,pane)):[make('small','','검색 결과가 없어요. 이름을 확인해 주세요.')]))
+    results.replaceChildren(...(r.people.length?r.people.map(p=>person(p,pane)):[make('small','','검색 결과가 없어요. 닉네임을 정확히 입력해 주세요.')]))
    }catch(e){if(pane.valid(id)&&current===request)setStudioNotice(pane.status,e.message,'error')}
    finally{if(current===request){find.disabled=false;input.readOnly=false}}
   };
@@ -450,7 +450,7 @@ window.studioFriends=(()=>{
   if(blocked.length){const box=make('details','neighbor-blocked');box.append(make('summary','','차단 목록 '+blocked.length),...rows(blocked));lists.followers.append(box)}
   const waiting=sent.filter(p=>!found.has(p.code)),listed=following.filter(p=>!found.has(p.code));
   lists.following.replaceChildren(...named('보낸 요청',waiting),...(waiting.length&&listed.length?named('Following',listed):rows(listed)));
-  if(!sent.length&&!following.length)lists.following.append(empty('아직 팔로우하는 회원이 없어요. 이름으로 찾거나 공유 일기에서 이름을 눌러 보세요.'));
+  if(!sent.length&&!following.length)lists.following.append(empty('아직 팔로우하는 회원이 없어요. 닉네임으로 찾거나 공유 일기에서 이름을 눌러 보세요.'));
   const talks=people.filter(p=>p.last).sort((a,b)=>b.last.created-a.last.created);
   lists.messages.replaceChildren(...(talks.length?talks.map(talkRow):[empty('아직 메시지가 없어요. Following에서 말을 걸어 보세요.')]));
   tabNews('messages',unread);tabNews('followers',asked.length);
@@ -670,9 +670,12 @@ window.studioFriends=(()=>{
   }).catch(()=>{});
   return line
  }
- function author(row,post,name){
+ // The name opens the member. A small Follow says so until this reader follows them.
+ function author(row,post,name,follow=''){
+  const hint=make('span','feed-follow'),mark=state=>{hint.hidden=!['none','requested'].includes(state);hint.textContent=state==='requested'?'Requested':'Follow'};
+  hint.lang='en';hint.setAttribute('aria-hidden','true');mark(follow);row.append(hint);
   row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',name+' 팔로우'+(browsing()?' 및 Greenhouse':''));
-  const show=()=>load(name,'author',{post},p=>body.append(person(p,{...sheet,back:show,done:show})));
+  const show=()=>load(name,'author',{post},p=>{mark(p.state);body.append(person(p,{...sheet,back:show,done:show}))});
   row.onclick=show;
   row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();row.click()}}
  }

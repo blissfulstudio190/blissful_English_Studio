@@ -320,9 +320,9 @@ async function renderSlots(){
       const open=new Set(list);let blocked=0;
       const candidates=[];for(const [lo,hi] of openRanges(d))for(let m=lo;m+len<=hi;m+=30){const t=hm(m);if(seoulLessonMillis(d,t)<Date.now()+5*3600000)continue;candidates.push(t)}
       if(slotWatchChoice&&(open.has(slotWatchChoice.start)||!candidates.includes(slotWatchChoice.start)))slotWatchChoice=null;
-      for(const t of candidates){const free=open.has(t);if(!free)blocked++;const b=button(labelTime(t),'slot '+(free?'watch-open':'watch-busy')+(!free&&slotWatchChoice?.start===t?' watch-selected':''),()=>{if(free)return;slotWatchChoice={date:d,start:t,duration:len};for(const child of el.children){const active=child.dataset.time===t;child.classList.toggle('watch-selected',active);child.setAttribute('aria-pressed',String(active))}syncSlotWatch()});
+      for(const t of candidates){const free=open.has(t);if(!free)blocked++;const b=button(studentTimeLabel(t),'slot '+(free?'watch-open':'watch-busy')+(!free&&slotWatchChoice?.start===t?' watch-selected':''),()=>{if(free)return;slotWatchChoice={date:d,start:t,duration:len};for(const child of el.children){const active=child.dataset.time===t;child.classList.toggle('watch-selected',active);child.setAttribute('aria-pressed',String(active))}syncSlotWatch()});
         if(free)b.append(make('span','slot-availability',' 예약 가능'));
-        b.dataset.time=t;b.disabled=free;b.setAttribute('aria-label',labelTime(t)+(free?' · 현재 예약 가능':' · 빈자리 알림 선택'));b.setAttribute('aria-pressed',String(!free&&slotWatchChoice?.start===t));el.append(b)}
+        b.dataset.time=t;b.disabled=free;b.setAttribute('aria-label',studentTimeLabel(t)+(free?' · 현재 예약 가능':' · 빈자리 알림 선택'));b.setAttribute('aria-pressed',String(!free&&slotWatchChoice?.start===t));el.append(b)}
       $('#slotHint').textContent=blocked?'보라색 시간에 신청할 수 있어요.':'신청 가능한 시간이 없어요.';syncSlotWatch();return;
     }
     el.classList.add('slot-duration-'+len);
@@ -337,15 +337,15 @@ async function renderSlots(){
     }
     [...cells].sort().forEach(t=>{
       const isStart=starts.has(t),blocked=isStart&&!eligible(t);
-      let b=button(labelTime(t),'slot'+(!isStart?' continuation-slot':''),()=>{
+      let b=button(studentTimeLabel(t),'slot'+(!isStart?' continuation-slot':''),()=>{
         if(!isStart)return;
         if(!eligible(t)){start=t;paint(start,true);summary();$('#slotHint').textContent='';void notifyMissingBookingPass(d,t,len);return;}
         $('#slotHint').classList.remove('pass-required');start=t;paint(start);summary();
       });
       b.dataset.time=t;
-      if(!isStart){b.disabled=true;b.setAttribute('aria-label',labelTime(t)+' · 수업 구간, 시작 시간 선택 불가');}
-      else if(blocked)b.setAttribute('aria-label',labelTime(t)+(isStudioNativeApp()?' · 수강권 필요':' · 수강권 충전 필요'));
-      else {b.setAttribute('aria-label',labelTime(t)+' 시작 · '+labelTime(hm(mins(t)+len))+' 종료');
+      if(!isStart){b.disabled=true;b.setAttribute('aria-label',studentTimeLabel(t)+' · 수업 구간, 시작 시간 선택 불가');}
+      else if(blocked)b.setAttribute('aria-label',studentTimeLabel(t)+(isStudioNativeApp()?' · 수강권 필요':' · 수강권 충전 필요'));
+      else {b.setAttribute('aria-label',studentTimeLabel(t)+' 시작 · '+studentTimeLabel(hm(mins(t)+len))+' 종료');
 
       }
       el.append(b);
@@ -491,7 +491,7 @@ function ensureWeeklyAvailability(plan){const key=weeklyKey();if(!key){weeklyAva
 function weeklyMax(){let plan=weeklyPlan();if(!plan.length){if(!weeklyKey())weeklyAvailability={key:'',state:'idle',days:{}};return 0;}ensureWeeklyAvailability(plan);let max=0;for(let x of plan){if(x.status!=='eligible'||(weeklyAvailability.state==='ready'&&!weeklyAvailability.days[x.d]))break; if(weeklyAvailability.state!=='ready'&&max>=1)break;max++}return max}
 function syncWeekly(){let box=$('#weeklyBooking'),check=$('#weeklyRepeat'),sel=$('#weeklyCount'),plan=weeklyPlan(),max=weeklyMax(),prev=Number(sel.value)||2;box.classList.toggle('hidden',!!editing);if(editing||max<2)check.checked=false;check.disabled=!!editing||max<2||busy;sel.replaceChildren();for(let i=2;i<=max;i++){let opt=make('option','',i+'회');opt.value=i;sel.append(opt)}if(max>=2)sel.value=String(Math.min(max,Math.max(2,prev)));sel.disabled=busy;let remaining=Math.floor(balance(duration));const hint=$('#weeklyLimitHint');hint.textContent=!student||editing?'':remaining<2?'잔여 수강권 '+balance(duration)+'회 · 반복 예약은 2회 이상부터 가능합니다.':!selected||!start?'날짜와 시간을 먼저 선택해 주세요.':weeklyAvailability.state==='loading'?'반복 예약 가능 날짜 확인 중…':weeklyAvailability.state==='error'?'반복 예약 가능 날짜를 확인하지 못했습니다. 날짜를 다시 선택해 주세요.':'잔여 수강권 '+balance(duration)+'회 · 최대 '+max+'회 예약 가능 (첫 수업 포함)';$('#weeklyOptions').classList.toggle('hidden',!check.checked);const list=$('#weeklyDates');list.replaceChildren();if(check.checked){plan.slice(0,weeklyCount()).forEach(x=>list.append(make('span','weekly-available',studentDateLabel(x.d)+' '+start+' · 예약 가능')))}let issues=$('#weeklyIssues');issues.replaceChildren();if(student&&!editing&&start&&selected&&remaining>=2)for(let x of plan){let reason=x.status==='eligible'?(weeklyAvailability.state==='ready'&&weeklyAvailability.days[x.d]===false?'예약 불가 (이미 예약되었거나 운영시간 제한)':''):x.status;if(reason)issues.append(make('p','tiny weekly-unavailable',x.d+' '+start+' · '+reason))}return weeklyCount()}
 $('#weeklyRepeat').onchange=summary;$('#weeklyCount').onchange=summary;
-function summary(){let valid=lessonDurations().includes(duration),need=!editing&&valid&&(start&&selected?!slotCredit(selected,start,duration):balance(duration)<1);$('#sumDuration').textContent=valid?duration+'분':'미선택';$('#sumDate').textContent=valid&&selected?studentDateLabel(selected):'미선택';$('#sumTime').textContent=valid&&start?start+' – '+hm(mins(start)+duration):'미선택';const repeats=syncWeekly();$('#sumPrice').textContent=valid?(editing?'추가 차감 없음':repeats+'회'):'—';$('#bookingBalance').textContent=editing?'기존 예약 · 추가 차감 없음':'';const pay=$('#pay');pay.type='submit';pay.classList.remove('buy-first');pay.onclick=null;pay.disabled=slotWatchMode||!student||!valid||busy||need||!start;const buy=$('#bookingBuyPass');const buying=!!student&&!admin&&need&&!slotWatchMode&&!isStudioNativeApp();buy.classList.toggle('hidden',!buying);pay.classList.toggle('hidden',buying);buy.onclick=async()=>{await openPassManager();if(student&&!admin&&!editing)purchasePassNotice()};const dateLabel=valid&&selected?studentDateLabel(selected):'';const timeLabel=valid&&start?start:'';pay.textContent=busy?'예약 처리 중…':editing?'예약 변경하기':repeats>1?'매주 '+repeats+'회 예약하기':'예약하기'}
+function summary(){let valid=lessonDurations().includes(duration),need=!editing&&valid&&(start&&selected?!slotCredit(selected,start,duration):balance(duration)<1);$('#sumDuration').textContent=valid?duration+'분':'미선택';$('#sumDate').textContent=valid&&selected?studentDateLabel(selected):'미선택';$('#sumTime').textContent=valid&&start?studentTimeRange(start,hm(mins(start)+duration)):'미선택';const repeats=syncWeekly();$('#sumPrice').textContent=valid?(editing?'추가 차감 없음':repeats+'회'):'—';$('#bookingBalance').textContent=editing?'기존 예약 · 추가 차감 없음':'';const pay=$('#pay');pay.type='submit';pay.classList.remove('buy-first');pay.onclick=null;pay.disabled=slotWatchMode||!student||!valid||busy||need||!start;const buy=$('#bookingBuyPass');const buying=!!student&&!admin&&need&&!slotWatchMode&&!isStudioNativeApp();buy.classList.toggle('hidden',!buying);pay.classList.toggle('hidden',buying);buy.onclick=async()=>{await openPassManager();if(student&&!admin&&!editing)purchasePassNotice()};const dateLabel=valid&&selected?studentDateLabel(selected):'';const timeLabel=valid&&start?start:'';pay.textContent=busy?'예약 처리 중…':editing?'예약 변경하기':repeats>1?'매주 '+repeats+'회 예약하기':'예약하기'}
 let bookingSuccessOwner=null;
 function showBookingSuccess(payload,count,wasEdit){
  const dialog=$('#bookingSuccessDialog');
@@ -505,7 +505,7 @@ function showBookingSuccess(payload,count,wasEdit){
  $('#bookingSuccessRepeat').textContent=wasEdit?'추가 차감 없음':'매주 '+count+'회 예약 · 수강권 '+count+'회 사용';
  $('#bookingSuccessRefresh').hidden=true;
  dialog.hidden=false;
- dialog.scrollIntoView({block:'nearest',behavior:'instant'});
+ revealBelowHeader(dialog);
 }
 function clearBookingSuccess(){const panel=$('#bookingSuccessDialog');panel.hidden=true;bookingSuccessOwner=null;}
 $('#bookingSuccessClose').onclick=clearBookingSuccess;

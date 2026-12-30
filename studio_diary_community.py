@@ -1,6 +1,7 @@
 """Audience-filtered journal feeds, excluding private feedback."""
 import base64
 from studio_diary_social import feed_item, post_key
+from studio_friend_rules import follow_states
 import re
 from flask import Response, request
 import studio_settings as settings
@@ -231,6 +232,7 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
             labels=diary_display_names(c, teacher_display_name, teacher_owner)
             photos=author_photos(c, {row['owner'] for row in rows[:20]}) if viewer else {}
             real_names=nickname_owners(c) if viewer==teacher_owner else {}
+            follows=follow_states(c, viewer, {row['owner'] for row in rows[:20]}-{teacher_owner}) if viewer!=teacher_owner else {}
             items=[]
             for row in rows[:20]:
                 item = feed_item(row, viewer, labels.get(row['owner'], 'Member'))
@@ -238,6 +240,8 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                     item['real_name']=real_names[row['owner']]
                 if photos.get(row['owner']):
                     item['author_photo']='/api/diary/community/photo?post='+item['post_key']
+                if row['owner'] in follows:
+                    item['follow'] = follows[row['owner']]
                 if row['uses_topic']:
                     item['uses_topic'] = True
                 if viewer and row['owner'] == teacher_owner:

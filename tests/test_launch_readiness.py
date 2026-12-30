@@ -877,6 +877,59 @@ class LaunchReadiness(unittest.TestCase):
             with self.studio.db() as db:
                 db.executemany('DELETE FROM students WHERE id=?',[(key,) for key in keys])
 
+    def test_writer_hears_about_likes_and_comments_on_a_shared_journal(self):
+        import studio_diary_notices as notices
+        from studio_diary_social import post_key
+        me,friend,day='student_a','student_b',self.studio.now().date().isoformat()
+        at=self.studio.now().isoformat()
+        def rows(who=me):
+            with self.studio.db() as c: return [(r['title'],r['target'],r['note_id'],r['detail']) for r in notices.notice_rows(c,who,set())]
+        try:
+            with self.studio.db() as c:
+                c.execute('INSERT INTO diary_post_likes VALUES(?,?,?)',(me,day,me))
+                c.execute('INSERT INTO diary_comments VALUES(?,?,?,?,?,?)',('own',me,day,me,'Mine',at))
+            self.assertEqual(rows(),[])
+            with self.studio.db() as c:
+                c.execute('INSERT INTO diary_post_likes VALUES(?,?,?)',(me,day,friend))
+                c.execute('INSERT INTO diary_comments VALUES(?,?,?,?,?,?)',('theirs',me,day,friend,'Lovely day',at))
+            post=post_key(me,day)
+            self.assertEqual([r[:3] for r in rows()],[('내 일기를 좋아해요','journal_post',post),('내 일기에 새 댓글','journal_comment',post)])
+            self.assertIn('Lovely day',rows()[1][3])
+            # An answer on a journal I can no longer open stays silent.
+            with self.studio.db() as c: c.execute('INSERT INTO diary_comment_replies VALUES(?,?)',('own','theirs'))
+            self.assertEqual(rows(friend),[])
+            # Taking a like back, or a block, removes its news.
+            with self.studio.db() as c: c.execute('DELETE FROM diary_post_likes WHERE owner=?',(friend,))
+            self.assertEqual([r[1] for r in rows()],['journal_comment'])
+            with self.studio.db() as c: c.execute("INSERT INTO friend_pairs(a,b,sender,state,thread,changed) VALUES(?,?,?,'blocked','t-notice',0)",(me,friend,me))
+            self.assertEqual(rows(),[])
+        finally:
+            with self.studio.db() as c:
+                c.execute("DELETE FROM friend_pairs WHERE thread='t-notice'");c.execute('DELETE FROM diary_comments WHERE post_owner=?',(me,));c.execute('DELETE FROM diary_post_likes WHERE post_owner=?',(me,))
+
+    def test_nickname_is_found_by_default_and_opens_nothing_else(self):
+        keys=('nick-a','nick-b','nick-c');a,b,_=(self.member(k) for k in keys)
+        def call(client,action,status=200,**data):
+            r=self.post(client,'/api/friends',dict(action=action,**data));self.assertEqual(r.status_code,status,r.data);return r.json
+        with self.studio.db() as db:
+            for key,nick in zip(keys,('nick_a','quiet_reader',None)):
+                db.execute('''INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,nickname,nickname_key,english_first_name,english_last_name)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''',(key,'Private',key+'@example.invalid','','unused',time.time(),1,self.studio.POLICY_VERSION,
+                    nick,nick and nick.replace('_',''),'Rosalind','Hill'))
+        try:
+            # Someone who never opened the community is found too, without opening their Greenhouse or messages.
+            found=call(a,'search',query='quiet_reader')['people']
+            self.assertEqual([(p['name'],p['visit'],p['message']) for p in found],[('quiet_reader',False,False)])
+            self.assertEqual(call(a,'search',query='quiet')['people'],[])
+            # Members without a nickname stay hidden until they allow it.
+            self.assertEqual(call(a,'search',query='Rosalind')['people'],[])
+            self.assertTrue(call(b,'list')['discoverable'])
+            call(b,'discoverability',enabled=False)
+            self.assertFalse(call(b,'list')['discoverable'])
+            self.assertEqual(call(a,'search',query='quiet_reader')['people'],[])
+        finally:
+            with self.studio.db() as db: db.executemany('DELETE FROM students WHERE id=?',[(k,) for k in keys])
+
     def test_garden_projection_shared_and_public_visit_read_only(self):
         from studio_garden_progress import garden_progress
         from studio_garden_care import appearance
