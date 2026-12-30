@@ -9,6 +9,24 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_obvious_labels_are_said_once_in_one_language(self):
+        """닫기, not 닫기 · Close (owner decision, December 30, 2026)."""
+        pairs=(('닫기','Close'),('공유','Share'),('수정','Edit'),('수정','Save changes'),('수정 저장','Save'),
+            ('저장','Save'),('삭제','Delete'),('취소','Cancel'),('등록','Publish post'),('글쓰기','Publish post'),
+            ('보내기','Send'),('작성','Write'),('제목','Title'),('내용','Post'),('분류','Category'),
+            ('내 노트','My Notes'),('학생 노트','Student Notes'),('수업 일지','Lesson notes'),
+            ('비공개 메모','Private note'),('노쇼','Mark No show'),('읽어주기','Read Aloud'),('듣기','Listening'),
+            ('굵게','Bold'),('기울임','Italic'),('밑줄','Underline'),('전체','All months'),('꽃말','Flower meaning'))
+        root=ROOT
+        files=[*root.glob('frontend/js/*.js'),*root.glob('frontend/pages/*.html'),root/'static/index.html']
+        self.assertGreater(len(files),50)
+        doubled=[]
+        for ko,en in pairs:
+            ko,en=re.escape(ko),re.escape(en)
+            double=re.compile(rf'(?:{ko}\s*[·/(]\s*{en}\b|\b{en}\s*[·/(]\s*{ko})')
+            doubled+=[(path.name,m[0]) for path in files for m in double.finditer(path.read_text(encoding='utf-8'))]
+        self.assertEqual(doubled,[])
+
     def test_gelasio_is_served_by_the_studio_in_place_of_georgia(self):
         fonts = ROOT / 'static/fonts'
         for name in ('gelasio.woff2', 'gelasio-italic.woff2'):
@@ -247,7 +265,7 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('<dialog',home)
         self.assertIn('영등포구청역 · 온라인',home)
         self.assertNotIn('방배',home)
-        self.assertIn('id="guestTrialOpen" type="button">체험 수업 예약하기',home)
+        self.assertIn('id="guestTrialOpen" type="button">체험 예약',home)
         self.assertIn('class="link" id="heroRegister"',home)
         for action in ('guestRecover','homePrices','homeFaq'):
             self.assertIn('id="'+action+'"',home)
@@ -622,7 +640,7 @@ class StudioStructure(unittest.TestCase):
     def test_about_price_actions_grouped(self):
         page=load_studio_page()
         self.assertIn('id="about-price-action-spacing"',page)
-        self.assertIn('<div class="about-price-actions"><button class="secondary" id="aboutTrialStart" type="button">체험수업 신청하기</button><button class="primary" id="aboutStart" type="button">회원가입</button></div>',page)
+        self.assertIn('<div class="about-price-actions"><button class="secondary" id="aboutTrialStart" type="button">체험 신청</button><button class="primary" id="aboutStart" type="button">회원가입</button></div>',page)
 
     def test_toofish_brand_uses_single_caption_and_brand_marks(self):
         page = load_studio_page()
@@ -723,7 +741,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('회원 로그인',page)
         self.assertIn("'내 수정본'",page)
         self.assertNotIn('학생 수정본',page)
-        self.assertIn("review?'Student Notes · 학생 노트':'My Notes · 내 노트'",page)
+        self.assertIn("review?'Student Notes':'내 노트'",page)
         self.assertNotIn('teacher approval',page)
         self.assertIn('학생 관리 메뉴',page)
         for path in ('policies/privacy.txt','policies/terms.txt','static/account-deletion.html',

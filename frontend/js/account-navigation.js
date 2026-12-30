@@ -182,7 +182,7 @@ function openProfile(from='myLessons'){if(!student)return;$('#withdrawForm').res
 $('#profileNav').onclick=()=>openProfile();
 
 $('#withdrawForm').onsubmit=async e=>{
- e.preventDefault();if(!student)return;const f=e.target,password=f.elements.password.value,withdraw_reason=f.elements.withdraw_reason.value||'prefer_not',withdraw_detail='',retain_name_v1=f.elements.retain_name_v1.checked,btn=$('#withdrawSubmit'),errBox=$('#withdrawError');if(btn.disabled)return;errBox.textContent='';if(!f.elements.confirm.checked){errBox.textContent='Please confirm account closure. / 탈퇴에 동의해 주세요.';return;}btn.disabled=true;
+ e.preventDefault();if(!student)return;const f=e.target,password=f.elements.password.value,withdraw_reason=f.elements.withdraw_reason.value||'prefer_not',withdraw_detail='',retain_name_v1=f.elements.retain_name_v1.checked,btn=$('#withdrawSubmit'),errBox=$('#withdrawError');if(btn.disabled)return;errBox.textContent='';if(!f.elements.confirm.checked){errBox.textContent='탈퇴에 동의해 주세요.';return;}btn.disabled=true;
  try{
   if(window.studioSampleSession){
    f.reset();btn.disabled=false;

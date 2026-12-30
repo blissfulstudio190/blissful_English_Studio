@@ -35,7 +35,7 @@ function showStudentMaterial(r,{targetPage=null}={}){releaseMaterialPreview();co
  p.append(lessonAttachmentActions(a,'lesson_material',{targetPage,materialId:r.id,title:r.title}));
  // The old material PDF annotation records remain downloadable with the original.
  if(r.legacy_pdf_annotations){
-  const exportButton=button('기존 주석 포함 PDF 다운로드','secondary',async()=>{
+  const exportButton=button('PDF (주석 포함)','secondary',async()=>{
    const identity=qaIdentity();exportButton.disabled=true;
    try{const result=await learningApi('materials/'+encodeURIComponent(r.id)+'/pdf-study?page=1&export=1');if(identity===qaIdentity()&&exportButton.isConnected)pdfAnnotationDownload(result)}
    catch(e){if(exportButton.isConnected)centerNotice(e.message)}
@@ -58,7 +58,7 @@ function showStudentMaterial(r,{targetPage=null}={}){releaseMaterialPreview();co
   }),status);
   manual.append(notebookLabel(make('summary','','사전 검색'),'dictionary'),dictionary);p.append(manual);
  }
- const notes=make('div','material-student-notes');paintMaterialStudentNotes(notes,(studentMaterialData.student_notes||[]).filter(n=>n.material_id===r.id));p.append(notes,button('+ My Notes · 내 노트','secondary',()=>addMaterialStudentNote(r,refreshStudentMaterials,p)))}
+ const notes=make('div','material-student-notes');paintMaterialStudentNotes(notes,(studentMaterialData.student_notes||[]).filter(n=>n.material_id===r.id));p.append(notes,button('+ 내 노트','secondary',()=>addMaterialStudentNote(r,refreshStudentMaterials,p)))}
 $('#studentMaterialsBack').onclick=()=>activateMyLessonTab('journey');$('#studentMaterialsSearch').oninput=()=>{studentMaterialEpoch++;studentMaterialDetailEpoch++;studentMaterialPage=1;studentMaterialSelected='';clearTimeout(studentMaterialSearchTimer);studentMaterialSearchTimer=setTimeout(()=>refreshStudentMaterials(),250)};
 
 // Attached documents render only in the shared Reader.
@@ -133,14 +133,14 @@ async function contactDesk(host,live,topic=''){
    setStudioNotice(status,window.studioSampleSession?'샘플 문의를 저장했어요. 이메일은 발송되지 않아요.':'문의가 접수되었습니다. 이메일로 답변을 보내드리겠습니다.','success');
    if(member&&!topic)await refresh();
   });
-  const aiSubmit=submitButton('AI 답변 바로 받기');
+  const aiSubmit=submitButton('AI 답변');
   if(ai){
    const send=form.querySelector('button[type="submit"]'),actions=make('div','learning-actions');
    // Enter uses the first button, so the text is never sent to the provider by accident.
    send.className='secondary';send.before(actions);actions.append(send,aiSubmit);
    aiSubmit.onclick=()=>{askAI=true};send.onclick=()=>{askAI=false};
    form.addEventListener('invalid',()=>{askAI=false},true);
-   actions.after(make('p','tiny','‘AI 답변 바로 받기’를 누르면 제목과 문의 내용이 Anthropic(미국)의 Claude로 전송되는 데 동의하는 것으로 봐요. 이름, 연락처, 주문 정보는 보내지 않아요.'));
+   actions.after(make('p','tiny','‘AI 답변’를 누르면 제목과 문의 내용이 Anthropic(미국)의 Claude로 전송되는 데 동의하는 것으로 봐요. 이름, 연락처, 주문 정보는 보내지 않아요.'));
   }
   if(!member){form.elements.email.type='email';form.elements.email.autocomplete='email';form.elements.name.autocomplete='name';}
  }
