@@ -381,7 +381,54 @@ function socialDialog(title){
  showTemporaryDialog(d);
  return d;
 }
-function shareControls(p,page){if(!socialShareable(p,page))return [];if(window.studioSampleSession)return [button('SNS 공유','secondary',()=>studioToast('샘플 공유를 완료했어요. 외부로 전송되지 않아요.'))];return [button('링크 복사','secondary',()=>socialCopy(socialURL(p,page))),button('공유 · Share','secondary',()=>{const d=socialDialog('공유하기');d.append(make('p','sub',p.title));const actions=make('div','social-share-grid');d.append(actions);const add=(name,fn)=>actions.append(button(name,'secondary',fn));add('카카오톡',()=>socialKakao(p,page));add('네이버 블로그',()=>socialOpen('https://share.naver.com/web/shareView?url='+encodeURIComponent(socialURL(p,page,'naver'))+'&title='+encodeURIComponent(p.title)));add('Threads',()=>socialOpen('https://www.threads.com/intent/post?text='+encodeURIComponent(p.title+'\n'+socialURL(p,page,'threads'))));add('Facebook',()=>socialOpen('https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(socialURL(p,page,'facebook'))));add('X',()=>socialOpen('https://twitter.com/intent/tweet?text='+encodeURIComponent(p.title)+'&url='+encodeURIComponent(socialURL(p,page,'x'))));add('Instagram · 링크 복사',async()=>{await socialCopy(socialURL(p,page,'instagram'));d.querySelector('.social-share-status').textContent='인스타그램 스토리 링크 스티커 또는 메시지에 붙여넣어 주세요.'});add('기타 앱 · 더보기',async()=>{try{if(navigator.share){await navigator.share({title:p.title,url:socialURL(p,page)});return}}catch(e){if(e.name==='AbortError')return}await socialCopy(socialURL(p,page))});add('제목 + 링크 복사',()=>socialCopy(p.title+'\n'+socialURL(p,page)));d.append(make('p','tiny social-share-status','공개 게시글의 제목과 원문 링크만 공유합니다.'))})]}
+// White glyphs on each service's own color, 24 × 24.
+const socialGlyphs={
+ instagram:'M8 3h8a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5ZM12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8ZM17.2 6.7v.1',
+ kakao:'M12 4C6.900 4 2.800 7.200 2.800 11.200c0 2.600 1.700 4.800 4.300 6.100l-.9 3.300c-.1.3.2.5.5.3l3.900-2.600c.5.1.9.1 1.400.1 5.100 0 9.200-3.200 9.200-7.200S17.100 4 12 4Z',
+ naver:'M14.850 12.560 8.920 4H4v16h5.150v-8.560L15.080 20H20V4h-5.150Z',
+ threads:'M18.263 11.097c-.03-3.486-1.920-5.586-5.111-5.586-2.130 0-3.922.963-4.863 2.499l2.062 1.438c.535-.843 1.272-1.543 2.628-1.543 1.528 0 2.318.85 2.544 2.431a15 15 0 0 0-2.236-.173c-4.125 0-6.068 1.867-6.068 4.336s1.943 3.990 4.804 3.990c3.139 0 5.013-2.115 5.781-4.735.798.361 1.348 1.204 1.348 2.470 0 3.387-3.907 5.232-7.220 5.232-4.885 0-8.077-3.207-8.077-8.424 0-6.392 4.223-10.487 9.900-10.487 3.808 0 5.690 1.671 6.970 3.914l2.108-1.475C21.440 2.078 18.331 0 13.663 0 6.227 0 1.168 5.277 1.168 12.934c0 7 4.953 11.066 10.856 11.066 4.878 0 9.809-2.846 9.809-7.716 0-2.545-1.460-4.231-3.569-5.187m-6.330 4.855c-1.077 0-2.026-.512-2.026-1.453 0-1.483 1.822-1.934 3.606-1.934.678 0 1.340.045 1.927.173-.422 1.927-1.671 3.215-3.508 3.214Z',
+ facebook:'M13.500 22v-8h3l.6-3.800h-3.600V8c0-1.100.5-2 2-2h1.700V2.700C16.500 2.600 15.600 2.500 14.700 2.500c-3 0-4.900 1.800-4.900 5.100v2.600H6.500V14h3.300v8Z',
+ x:'M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.330l8.016-9.318L16.749 24h6.993Zm-2.837 3.299-.929-1.329L3.076 1.560h3.182l5.965 8.532.929 1.329 7.754 11.090h-3.182Z',
+ save:'M12 3v12M7 10.500l5 5l5-5M4 20h16',
+ more:'M12 15V3M7.500 7L12 2.500L16.500 7M6 11H5v10h14V11h-1',
+ copy:'M9 8h11v13H9ZM15 8V3H4v13h5'
+};
+function socialIconButton(kind,name,label,fn){
+ const control=button('','secondary social-share-icon',fn),tile=make('span','social-share-tile');
+ const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');path.setAttribute('d',socialGlyphs[kind]);icon.append(path);
+ tile.dataset.service=kind;tile.append(icon);control.append(tile,make('span','',name));
+ control.setAttribute('aria-label',label);control.title=label;return control;
+}
+function openShareDialog(p,page){
+ const d=socialDialog('공유하기'),actions=make('div','social-share-grid'),status=make('p','tiny social-share-status');
+ status.setAttribute('role','status');d.append(make('p','sub',p.title),actions,status);
+ const add=(kind,name,fn,label=name)=>actions.append(socialIconButton(kind,name,label,fn)),url=source=>socialURL(p,page,source);
+ const copy=async text=>{if(await socialCopy(text))status.textContent='복사했어요.'};
+ const photos=photoShare(p,status),pictures=photos.total>0&&photos.supported();
+ // Instagram takes the pictures as a post. Without pictures, or where files cannot be shared, it gets the link.
+ add('instagram','Instagram',pictures?()=>void photos.share():async()=>{
+  if(await socialCopy(url('instagram')))status.textContent='링크를 복사했어요. 인스타그램 스토리 링크 스티커 또는 메시지에 붙여넣어 주세요.';
+ },pictures?'Instagram · 사진으로 공유':'Instagram · 링크 복사');
+ if(photos.total)add('save','사진 저장',()=>void photos.save());
+ add('kakao','카카오톡',()=>socialKakao(p,page));
+ add('naver','네이버 블로그',()=>socialOpen('https://share.naver.com/web/shareView?url='+encodeURIComponent(url('naver'))+'&title='+encodeURIComponent(p.title)));
+ add('threads','Threads',()=>socialOpen('https://www.threads.com/intent/post?text='+encodeURIComponent(p.title+'\n'+url('threads'))));
+ add('facebook','Facebook',()=>socialOpen('https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(url('facebook'))));
+ add('x','X',()=>socialOpen('https://twitter.com/intent/tweet?text='+encodeURIComponent(p.title)+'&url='+encodeURIComponent(url('x'))));
+ add('more','기타 앱',async()=>{try{if(navigator.share){await navigator.share({title:p.title,url:url()});return}}catch(e){if(e.name==='AbortError')return}await copy(url())},'기타 앱 · 더보기');
+ add('copy','링크 복사',()=>copy(p.title+'\n'+url()),'제목 + 링크 복사');
+ if(actions.childElementCount%4)actions.classList.add('three');
+ status.textContent=!pictures?'공개 게시글의 제목과 원문 링크만 공유합니다.':photos.total>photos.limit
+  ?'Instagram을 누르면 사진이 '+photos.limit+'장씩 전달돼요. '+photos.total+'장을 한 게시물로 올리려면 사진 저장 후 인스타그램에서 골라 주세요.'
+  :'Instagram을 누르고 공유 창에서 Instagram을 고르면 사진이 게시물로 올라가요.';
+ if(pictures)photos.prepare();
+}
+function shareControls(p,page){
+ if(!socialShareable(p,page))return [];
+ if(window.studioSampleSession)return [button('SNS 공유','secondary',()=>studioToast('샘플 공유를 완료했어요. 외부로 전송되지 않아요.'))];
+ return [button('링크 복사','secondary',()=>socialCopy(socialURL(p,page))),button('공유 · Share','secondary',()=>openShareDialog(p,page))];
+}
 function socialB64(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(blob)})}
 function previewImages(p){const images=[];if(p.rich){const fragment=richFragment(p.rich);for(const img of fragment.querySelectorAll('img'))images.push(img.src)}const a=p.attachment,ext=a?.name?.match(/\.(png|jpe?g)$/i)?.[1]?.toLowerCase();if(ext&&typeof a.data==='string'&&a.data.length<=STUDIO_UPLOAD_ENCODED&&/^[A-Za-z0-9+/=]+$/.test(a.data))images.push('data:image/'+(ext==='png'?'png':'jpeg')+';base64,'+a.data);return [...new Set(images)]}
 function mediaPreviewFrame(media,p,source,playNow=false){const iframe=make('iframe',media.vertical?'daily-vertical':'');const url=new URL(media.embed);if(source==='TikTok')url.searchParams.set('autoplay','0');if(source==='YouTube')url.searchParams.set('autoplay',playNow?'1':'0');iframe.src=url.href;iframe.title=(p.title||source)+' · '+source+' 미리보기';iframe.loading='lazy';iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.allow=(playNow?'autoplay; ':'')+'encrypted-media; fullscreen; picture-in-picture; clipboard-write';iframe.allowFullscreen=true;if(media.vertical){const frame=make('div','media-frame-compact');frame.append(iframe);return frame}return iframe}

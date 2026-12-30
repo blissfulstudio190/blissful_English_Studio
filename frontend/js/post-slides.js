@@ -159,43 +159,63 @@ function postSlides(post){
  const foot=make('div','post-slides-foot');foot.append(dots,count);
  wrap.append(back,next,foot);paint();return wrap;
 }
-async function postSlideFiles(post){
- return Promise.all(post.slides.map(async(slide,i)=>{
-  const response=await fetch(postSlideUrl(post,slide));
-  if(!response.ok)throw Error();
-  const blob=await response.blob(),png=blob.type==='image/png';
-  return new File([blob],'Toofish-'+String(i+1).padStart(2,'0')+(png?'.png':'.jpg'),{type:png?'image/png':'image/jpeg'});
- }));
-}
+// Android and desktop Chrome refuse more than 10 files in one share. Safari, also behind Chrome on an iPhone, takes them all.
+const photoShareLimit=()=>/Chrome\//.test(navigator.userAgent)?10:POST_SLIDES_MAX;
+const photoSources=post=>post.slides?.length?post.slides.map(slide=>postSlideUrl(post,slide)):previewImages(post);
 // The pictures themselves go to Instagram, KakaoTalk or the photo album, not a link.
-function postSlideShareControls(post){
- if(!post.slides?.length||!post.published||post.shareable===false)return [];
- const status=make('p','message post-slides-status');status.setAttribute('role','status');
- let files=null,busy=false;
+function photoShare(post,status){
+ const sources=photoSources(post),total=sources.length,limit=photoShareLimit(),ready=new Map();
+ const brand=post.slides?.length?'Toofish-':'Blissful-';
+ let sent=0,busy=false;
+ async function load(i){
+  const response=await fetch(sources[i]);
+  if(!response.ok)throw Error();
+  const blob=await response.blob(),kind=blob.type.match(/^image\/(png|webp|gif)$/)?.[1]||'jpeg';
+  return new File([blob],brand+String(i+1).padStart(2,'0')+'.'+kind.replace('jpeg','jpg'),{type:'image/'+kind});
+ }
+ // Each picture is fetched once. A failed one is fetched again on the next tap.
+ const file=i=>{if(!ready.has(i)){const task=load(i);task.catch(()=>ready.delete(i));ready.set(i,task)}return ready.get(i)};
+ const files=(from,to)=>Promise.all(sources.slice(from,to).map((_,i)=>file(from+i)));
  async function run(task){
   if(busy)return;
   if(window.studioSampleSession){status.textContent='샘플 공유를 완료했어요. 외부로 전송되지 않아요.';return}
-  busy=true;status.textContent=files?'':'이미지를 준비하는 중…';
-  try{files||=await postSlideFiles(post);status.textContent='';await task()}
+  busy=true;status.textContent='이미지를 준비하는 중…';
+  try{await task()}
   catch(e){
    if(e.name==='AbortError')status.textContent='';
    // Phones accept the share sheet only right after a tap. The images are ready for the next one.
-   else if(e.name==='NotAllowedError')status.textContent='이미지가 준비됐어요. 사진으로 공유를 한 번 더 눌러 주세요.';
+   else if(e.name==='NotAllowedError')status.textContent='이미지가 준비됐어요. 한 번 더 눌러 주세요.';
    else status.textContent='이미지를 준비하지 못했어요. 잠시 후 다시 시도해 주세요.';
   }finally{busy=false}
  }
- const share=button('사진으로 공유','secondary',()=>void run(async()=>{
-  if(!navigator.share||!navigator.canShare?.({files})){status.textContent='이 기기에서는 사진 공유를 지원하지 않아요. 사진 저장을 눌러 주세요.';return}
-  await navigator.share({files});
- }));
- const save=button('사진 저장','secondary',()=>void run(async()=>{
-  for(const file of files){
-   const link=make('a'),url=URL.createObjectURL(file);link.href=url;link.download=file.name;link.click();
-   setTimeout(()=>URL.revokeObjectURL(url),60000);
-   await new Promise(done=>setTimeout(done,150));
-  }
-  status.textContent='이미지 '+files.length+'장을 저장했어요.';
- }));
+ return {
+  total,limit,
+  supported:()=>!!(navigator.share&&navigator.canShare?.({files:[new File([''],'a.jpg',{type:'image/jpeg'})]})),
+  // Ready before the tap, so the share sheet opens at once.
+  prepare(){files(0,limit).catch(()=>{})},
+  share:()=>run(async()=>{
+   const end=Math.min(total,sent+limit),batch=await files(sent,end);
+   if(!navigator.share||!navigator.canShare?.({files:batch})){status.textContent='이 기기에서는 사진 공유를 지원하지 않아요. 사진 저장을 눌러 주세요.';return}
+   await navigator.share({files:batch});
+   status.textContent=end<total?(sent+1)+'–'+end+'번째 이미지를 보냈어요. 다시 누르면 '+(end+1)+'–'+Math.min(total,end+limit)+'번째 이미지를 보내요.':'';
+   sent=end<total?end:0;
+  }),
+  save:()=>run(async()=>{
+   for(const picture of await files(0,total)){
+    const link=make('a'),url=URL.createObjectURL(picture);link.href=url;link.download=picture.name;link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    await new Promise(done=>setTimeout(done,150));
+   }
+   status.textContent='이미지 '+total+'장을 저장했어요.';
+  })
+ };
+}
+function postSlideShareControls(post){
+ if(!post.slides?.length||!post.published||post.shareable===false)return [];
+ const status=make('p','message post-slides-status');status.setAttribute('role','status');
+ const photos=photoShare(post,status);
+ const share=button('사진으로 공유','secondary',()=>void photos.share());
+ const save=button('사진 저장','secondary',()=>void photos.save());
  share.dataset.sheetStay=save.dataset.sheetStay='1';
  return [share,save,status];
 }
