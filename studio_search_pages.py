@@ -8,7 +8,7 @@ from html import escape
 from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree as ET
 
-from flask import Response, abort, redirect, render_template_string
+from flask import Response, abort, redirect
 
 import studio_member_sessions as member_sessions
 import studio_request_context as context
@@ -209,27 +209,25 @@ def journal_search_enabled():
 
 
 def journal_search_html(post, path):
+    """One published journal inside the regular site, under its header and menus.
+
+    The page carries the published text for search engines and for visitors without
+    JavaScript. The site's own feed then draws the entry with its paper, stickers and
+    photos, from the same public API and visibility rules as the Favbread board."""
     title = post['title'] or 'Daily Beatitude'
-    # Standalone, server-rendered text-only view for indexing and search visitors.
-    # The ordinary community remains the interactive home of the post.
-    page = render_template_string("""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ title }}</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/static/fonts/gelasio.css?v=1"><link rel="stylesheet" href="/static/fonts/gowun-dodum.css">
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f8f7f4;color:#312e35;font:16px/1.7 system-ui,sans-serif}
-main,nav{max-width:760px;margin:auto;padding:20px}nav{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
-a{color:#594578}article{background:white;border:1px solid #e6e1eb;border-radius:16px;padding:clamp(18px,4vw,36px)}
-h1,h2{font-family:'Studio Georgia Latin','Gowun Dodum',sans-serif;font-weight:400;font-synthesis:none}
-h1{font-size:clamp(24px,5vw,36px);line-height:1.3;margin:0 0 8px;overflow-wrap:anywhere}
-time{color:#6b6571;font-size:14px}.journal-text{white-space:pre-wrap;overflow-wrap:anywhere;font:18px/1.8 Georgia,serif}
-</style></head><body><nav aria-label="Studio"><a href="/">Blissful English Studio</a>
-<a href="/?page=neighbors">Treedays</a></nav><main><article>
-<h1>{{ title }}</h1><time datetime="{{ post.day }}">{{ post.day }}</time>
-<p class="journal-text">{{ post.content }}</p></article></main></body></html>""",
-        title=title, post=post)
-    return seo_apply_head(page, title+' | Favbread | Blissful English Studio',
+    page = seo_apply_head(site_content.studio_page_with_business(), title+' | Favbread | Blissful English Studio',
                           ' '.join(post['content'].split())[:155], path)
+    page = select_initial_studio_view(page, 'sevenBeatitudes')
+    marker = '<div id="sevenBeatitudesFeed" aria-live="polite">'
+    if marker not in page: raise ValueError('Favbread feed missing')
+    article = ('<article class="journal-card diary-feed-post"><h3>'+escape(title)+'</h3><time datetime="'+escape(post['day'], quote=True)+'">'
+               +escape(post['day'])+'</time><p style="white-space:pre-wrap">'+escape(post['content'])+'</p></article>')
+    page = page.replace(marker, marker+article, 1)
+    data = site_content.seo_json(dict(view='sevenBeatitudes', section='journal', post=path.rsplit('/', 1)[1], review=False))
+    page = page.replace('</head>', '<script type="application/json" id="publicPageData">'+data+'</script></head>', 1)
+    response = Response(member_sessions.add_studio_bootstrap(page), mimetype='text/html')
+    response.vary.add('Cookie')
+    return response
 
 
 def register_routes(app):
@@ -255,7 +253,7 @@ def register_routes(app):
             rows = search_publications(c, context.now().date().isoformat(), key)
         if not rows:
             abort(404)
-        return Response(journal_search_html(rows[0], '/public/journal/'+key), mimetype='text/html')
+        return journal_search_html(rows[0], '/public/journal/'+key)
 
     @app.get('/public/<section>/<ident>')
     def seo_article(section,ident):

@@ -225,7 +225,8 @@
 }
 #learningGarden .garden-heading>span:first-child{flex:1;min-width:0}
 /* Who can see it is written above the picture, not on it. Its row belongs to the card, so the cards beside keep their lines. */
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden:has(.garden-heading select){margin-top:44px}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden:has(.garden-heading>span:not([hidden]) select){margin-top:44px}
+#studentProgress #learningGarden .garden-heading>span:first-child[hidden]{display:none!important}
 #studentProgress #learningGarden .garden-heading>span:first-child{position:absolute;left:-12px;right:0;top:-59px;z-index:3}
 @media(min-width:650px){#studentProgress #learningGarden .garden-heading>span:first-child{left:-16px;top:-63px}}
 #studentProgress #learningGarden .garden-heading{justify-content:flex-end}
@@ -264,8 +265,9 @@
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenToggle{color:#3b413c}
 /* The menu ends the line that says who can see the Greenhouse. */
 #studentProgress #learningGarden .garden-heading{min-height:0}
-#studentProgress #learningGarden .garden-heading>.garden-menu{position:absolute;right:-12px;top:-59px;z-index:3}
+#studentProgress #learningGarden .garden-heading>.garden-menu{position:absolute;right:-12px;top:-15px;z-index:3}
+#studentProgress #learningGarden .garden-heading>span:first-child:not([hidden])~.garden-menu{top:-59px}
 #studentProgress #learningGarden .garden-heading>span:first-child{right:34px}
 #studentProgress #learningGarden .garden-heading .garden-settings{color:#26352f!important}
-@media(min-width:650px){#studentProgress #learningGarden .garden-heading>.garden-menu{right:-16px;top:-63px}}
+@media(min-width:650px){#studentProgress #learningGarden .garden-heading>.garden-menu{right:-16px;top:-19px}#studentProgress #learningGarden .garden-heading>span:first-child:not([hidden])~.garden-menu{top:-63px}}
 </style>

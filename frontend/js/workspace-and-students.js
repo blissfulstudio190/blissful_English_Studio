@@ -519,7 +519,7 @@ $('#trialBuy').onclick=openTrial;$('#homeTrial').onclick=()=>{if(!hasBookableTri
 function studentAvatarName(person){return String(person?.english_first_name||person?.nickname||'').trim()||String(person?.public_id||person?.username||'').trim()||'Student';}
 function renderAvatar(){
  window.StudioCompactNavigation?.setAvatar?.(student?.avatar);
- for(const el of [$('#profileAvatar'),$('#favbreadAvatar')])if(el)paintMyAvatar(el);
+ if($('#profileAvatar'))paintMyAvatar($('#profileAvatar'));
 }
 function paintMyAvatar(el){
  el.replaceChildren();
@@ -1116,7 +1116,8 @@ let activeLearningTab='journey';
 function paintNotebookNavigation(active){
  const lessons=active!=='vocab';
  $('#notebookNavigation').classList.toggle('hidden',!canViewMyNotes()||!inNotebook(active));
- $('#lessonNotesOpen').setAttribute('aria-pressed',String(lessons));
+ $('#lessonNotesOpen').setAttribute('aria-pressed',String(active==='lessons'));
+ $('#lessonMaterialsOpen').setAttribute('aria-pressed',String(active==='materials'));
  for(const pane of document.querySelectorAll('#notebookNavigation [data-notebook-pane]'))
   pane.setAttribute('aria-pressed',String(!lessons&&!$('#'+pane.getAttribute('aria-controls')).hidden));
  $('#vocabTab').setAttribute('aria-controls',lessons?'lessonWorkspace':'notesPanel');
@@ -1137,6 +1138,7 @@ function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy(
  window.blissfulAnalytics?.learningTab(active);
  $('#myLessonTabs').classList.toggle('hidden',!allowed);
  $('#learningInboxOpen').classList.toggle('hidden',!materialsAllowed);
+ $('#lessonMaterialsOpen').hidden=!materialsAllowed;
  $('#lessonWorkspaceTabs').classList.toggle('hidden',!materialsAllowed);
  $('#speakingSimulationTab').classList.toggle('hidden',!materialsAllowed||!!window.studioSelectedStudentPreview);
  $('#vocabForm').querySelectorAll('input,textarea,button').forEach(el=>el.disabled=!!config.review);
@@ -1152,7 +1154,7 @@ function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy(
  window.studioSpeakingSimulation?.sync();
  if(active==='vocab')window.studioNotes?.enter();else window.studioNotes?.leave();
  if(active==='speaking')ensureSpeakingScripts();
- syncMobileNav();
+ syncMobileNav();window.StudioBottomMenu?.mark();
 }
 function activateMyLessonTab(tab,focus=false){if(!canViewMyNotes()||(tab==='speaking'&&(config.review||publicPage)))return;if(tab!=='speaking'&&currentStudioView==='myLessons'&&window.studioSpeakingSimulation?.canLeave()===false)return;if(tab==='materials'){if(config.review||publicPage)return;openMaterials().catch(e=>$('#studentMaterialsList').textContent=e.message);if(focus)$('#learningInboxOpen').focus();return;}
  if(currentStudioView!=='myLessons'){view('myLessons',false,{learningTab:tab,focusTab:focus});return;}

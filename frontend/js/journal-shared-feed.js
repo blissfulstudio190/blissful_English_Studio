@@ -34,31 +34,34 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   // A garden in the app opens its writer's journal here: ?page=seven-days-beatitudes&post=…
   const linked=new URLSearchParams(location.search);
   if(linked.get('page')==='seven-days-beatitudes'&&/^[0-9a-f]{64}$/.test(linked.get('post')||''))onlyPost=linked.get('post');
-  // The page of a photo feed: stories over one column, the menu, then the member's own corner.
+  // An entry's own address, /public/journal/…, opens the same single view.
+  if(typeof initialPublicPage!=='undefined'&&initialPublicPage?.section==='journal')onlyPost=initialPublicPage.post;
+  // The page of a photo feed: stories over one column, then the member's own corner.
   let searching=false;
-  const rail=favbreadBar('home',{home:()=>{onlyPost='';dateFilter.value='';searching=false;loadCommunity()},search:()=>search(!searching||!!onlyPost)});
-  const back=rail.querySelector('[data-feed-menu=home]'),find=rail.querySelector('[data-feed-menu=search]');
+  let memberFeed=false;
+  const find=b('',()=>search(!searching),'journal-feed-find');
+  find.append(journalReactionIcon('M10.8 17.6a6.8 6.8 0 1 0 0-13.6 6.8 6.8 0 0 0 0 13.6ZM16 16l4.6 4.6'));find.title='날짜 검색';find.setAttribute('aria-label',find.title);
   function search(on){
    searching=on;
    if(onlyPost||!on&&dateFilter.value){onlyPost='';dateFilter.value='';void loadCommunity()}else paintSearch();
    if(on){filters.scrollIntoView({block:'center'});dateFilter.focus({preventScroll:true})}
   }
-  // A member opens the date field from the menu. Everyone else has no menu and always sees it.
+  // A member opens the date field beside the view switch. Everyone else always sees it.
   function paintSearch(){
-   const shown=rail.hidden||searching||!!dateFilter.value;
-   filters.classList.toggle('journal-search-closed',!shown);find.setAttribute('aria-expanded',String(shown));
-   back.setAttribute('aria-current',onlyPost||shown?'false':'page')
+   const shown=!memberFeed||searching||!!dateFilter.value;
+   filters.classList.toggle('journal-search-closed',!shown);find.setAttribute('aria-expanded',String(shown))
   }
   const board=document.getElementById('sevenBeatitudesBoard'),stories=node('div','','journal-feed-stories'),aside=node('aside','','journal-feed-aside'),center=node('div','','journal-feed-center');
   const me=node('div','','journal-feed-me'),avatar=node('span','','profile-avatar'),myName=node('strong'),suggested=node('section','','journal-feed-suggested neighbor-surface');
   avatar.setAttribute('aria-hidden','true');me.append(avatar,myName);suggested.hidden=true;
   center.append(...[...board.children].filter(part=>part.id!=='sevenBeatitudesFilters'&&part!==topic));
   aside.append(me,document.getElementById('sevenBeatitudesFilters'),topic,suggested);
-  board.append(stories,rail,aside,center);
+  board.append(stories,aside,center);
   function paintMember(){
    const member=eligible()&&!isTeacher();
-   for(const part of [rail,me])part.hidden=!member;
-   if(member&&typeof paintMyAvatar==='function'){paintMyAvatar(avatar);paintMyAvatar(rail.querySelector('.journal-member-photo')||avatar);myName.textContent=journalMemberName()}
+   memberFeed=member;me.hidden=!member;
+   find.hidden=!member||!!onlyPost;
+   if(member&&typeof paintMyAvatar==='function'){paintMyAvatar(avatar);myName.textContent=journalMemberName()}
    if(!member){suggested.replaceChildren();suggested.hidden=true}
    paintSearch();
   }
@@ -87,7 +90,11 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   editTopic.title='일기 주제 관리';editTopic.setAttribute('aria-label',editTopic.title);
   filters.replaceChildren(dateField.wrapper,resetDate,editTopic);
   // How the feed is shown stands beside its name.
-  const viewTools=node('div','','journal-feed-tools');viewTools.append(sound,feedModes);community.querySelector('.journal-heading').append(viewTools);
+  const viewTools=node('div','','journal-feed-tools');viewTools.append(sound,find,feedModes);
+  // On a phone the header names the place, so the switch ends the stories' row instead of taking its own.
+  const pageHeading=community.querySelector('.journal-heading'),phone=matchMedia('(max-width:600px)');
+  const placeTools=()=>{if(phone.matches)stories.after(viewTools);else pageHeading.append(viewTools)};
+  phone.addEventListener('change',placeTools);placeTools();
   const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();readings.length=0;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;reports.replaceChildren();reports.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}paintMember();dateField.wrapper.hidden=!!onlyPost;feedModes.hidden=!!onlyPost;}
   // Likes and comments are the only actions below an entry. The heart likes it; the number beside it
@@ -383,7 +390,6 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      const feedback=node('p','','community-delete-error');feedback.setAttribute('role','alert');
      const options=publicPostActions(card,item,feedback,study);
      if(options){heading.append(options);body.append(feedback)}
-     heading.append(journalFullView(node,b,{title:headingTitle.textContent,meta:name+' · '+item.day,render:host=>{renderSharedEntry(host,item);host.querySelector(':scope>.journal-decoration-toggle')?.remove()}}));
      soundtrack.add(card,item.music,tools);
      addReactions(main,item);
      // Hearts, comments, the entry's song and the fold arrow share one row below the page.

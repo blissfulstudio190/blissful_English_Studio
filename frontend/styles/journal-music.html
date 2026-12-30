@@ -30,6 +30,8 @@
  #studentJournalPage .journal-apple-toggle{max-width:100%}
  #studentJournalPage .journal-apple-toggle>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
  .journal-apple-attachment>.journal-apple-player[hidden]{display:none!important}
+ /* Loading ahead of the tap: at its own size, unseen and out of the layout. */
+ .journal-apple-attachment>.journal-apple-player.journal-apple-warm[hidden]{display:block!important;position:fixed!important;inset:0 auto auto 0;width:272px!important;margin:0!important;visibility:hidden;pointer-events:none}
  /* Folded: a 44px window onto Apple's own play/pause button at the lower left of
     its 320 × 175 player. The frame is never moved, removed or reloaded. */
  .journal-apple-attachment:has(>.journal-apple-mini){flex-direction:row-reverse!important;align-items:center!important}

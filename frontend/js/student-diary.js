@@ -76,7 +76,13 @@
   return studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true});
  }
  async function openPage(pane='diary'){
-  if(!eligible()||!activePage()||identity===qaIdentity())return;
+  if(!eligible()||!activePage())return;
+  if(identity===qaIdentity()){
+   // The menu at the foot and ☰ stay on screen here, so they also move between writing and the list.
+   const listed=!!dialog.querySelector('.journal-archive-heading'),go=pane==='archive'&&!listed?journal:pane==='new'&&listed?()=>newJournal(today):null;
+   if(go&&!beforeLeave(go,()=>{}))go();
+   return
+  }
   clear();identity=qaIdentity();
   if(cursorOwner!==identity){journalCursors.clear();cursorOwner=identity}
   const e=epoch;dialog.append(node('p','불러오는 중…'));
@@ -163,12 +169,12 @@
   const heading=node('div','','community-page-heading');
   heading.append(node('h2',studioJournalLabels[pane]),node('span',editing?'일상과 생각을 영어로':'일기 모음','community-intro'));
   header.append(heading,actions);
-  dialog.append(blessingTabs(pane,leave),header);
+  dialog.append(blessingTabs(pane,leave),header);window.StudioBottomMenu?.mark();
   return {header,actions};
  }
  const openFavbread=()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openBoard():view('sevenBeatitudes');
  function journal(){
-  stop();const e=++epoch;dirty=false;dialog.replaceChildren();
+  stop();const e=++epoch;dirty=false;dialog.replaceChildren();dialog.classList.remove('journal-finding');
   const {actions:headingActions}=journalHeading('archive',next=>next());
   const month=node('select');month.setAttribute('aria-label','일기 작성 연월');const all=node('option','전체 기간');all.value='';month.append(all);
   for(const m of [...new Set(items.map(x=>x.day.slice(0,7)))].sort().reverse()){const o=node('option',studioMonthLabel(m));o.value=m;month.append(o)}
@@ -182,8 +188,6 @@
   // The member's own page of a photo feed: photo, name and counts, then every entry as a post.
   const profile=node('div','','journal-profile'),about=node('div','','journal-profile-about'),myName=journalMemberName();
   about.append(node('strong',myName),summary);profile.append(journalMemberPhoto(node),about);
-  const follows=window.studioFriends?.followLine?.();if(follows)about.append(follows);
-  dialog.append(favbreadBar('me'));
   if(items.length){tools.append(profile,search,modes);dialog.append(tools)}else if(!isTeacher())dialog.append(profile);
   dialog.append(list,pager);
   let page=1,mode='gallery';
@@ -234,7 +238,7 @@
     byline.append(journalMemberPhoto(node),node('strong',myName));meta.append(byline,date);
     if(mood)meta.append(mood);
     meta.append(vis,journalEditMark());heading.title=caption.title='일기 수정';heading.append(meta);caption.append(topic);
-    row.append(heading,body,caption,journalFullView(node,b,{title:topic.textContent,meta:item.day,render:host=>host.append(journalOriginal(node,item))}));
+    row.append(heading,body,caption);
     if(item.post_key){
      const received=b('',()=>{if(current(e))void openShared(item.post_key)},'journal-row-reactions');
      received.setAttribute('aria-label','하트 '+(item.likes||0)+'개, 댓글 '+(item.comments||0)+'개 보기');
@@ -1058,8 +1062,9 @@
   const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!draftQueue.flight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
   function paint(){if(busy)return;
    const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');
-   visibilityState.hidden=scope===(row?.visibility||'private');
-   visibilityState.textContent='현재: '+visibilityLabel(row?.visibility);
+   const unposted=!row||row.completed===false;
+   visibilityState.hidden=!row||!unposted&&scope===row.visibility;
+   visibilityState.textContent=unposted?'아직 게시 전이에요':'현재: '+visibilityLabel(row.visibility);
    retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!draftQueue.flight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
    publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!compared&&(!row?.corrected||draftChanged());
    if(versions.hidden){setBeforeEditing(false);version='original'}picture.formatting.hidden=version!=='original';

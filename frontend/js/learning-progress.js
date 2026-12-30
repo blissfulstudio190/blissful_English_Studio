@@ -1,5 +1,5 @@
 let learningOverviewSequence=0;
-function clearLearningOverview(){parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;todayJournalPane='new';window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
@@ -375,6 +375,7 @@ function paintMistakeProgress(snapshot,cohorts){
 }
 // 오늘의 10분 is three equal buttons in one row: 일기, 복습 and Homework. Their state is in the accessible
 // name. References are not daily assignments.
+let todayJournalPane='new';
 function paintTodayLearning(d){
  const list=$('#todayLearningList'),references=$('#learningReferenceList'),identity=qaIdentity();
  list.replaceChildren();references.replaceChildren();
@@ -395,8 +396,8 @@ function paintTodayLearning(d){
  const journalDraft=journalState==='in_progress'&&d.journal_draft_id;
  // A topic assigned for today opens in the editor. Free writing stays in My Journal.
  const assigned=d.day&&d.journal_prompt?.day===d.day&&d.journal_prompt.topic?.trim();
- action('journal','일기','note',states[journalState],interactive?()=>view('studentJournalPage',false,
-  {journalPane:assigned?{mode:'topic',day:d.day}:journalDraft?'entry:'+journalDraft:'new'}):null);
+ todayJournalPane=assigned?{mode:'topic',day:d.day}:journalDraft?'entry:'+journalDraft:'new';
+ action('journal','일기','note',states[journalState],interactive?()=>view('studentJournalPage',false,{journalPane:todayJournalPane}):null);
  if(Number.isInteger(d.insights?.vocab_due)&&interactive){
   const due=d.insights.vocab_due;
   action('review','복습','repeat',due?'복습할 표현 '+due+'개':'',()=>void window.StudioLearningInsights?.review());

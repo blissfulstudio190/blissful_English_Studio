@@ -1,12 +1,11 @@
 <style id="service-brand-identity">
 /* Toofish is blue, Treedays green and Favbread bread-brown, from their own marks (owner request, December 30, 2026).
    Each page shows its color in the title band and the chosen controls. Reading areas stay white. */
-#dailyBeatitudes,#studioBottomMenu>[data-place=toofish],#dailyNav,#serviceHeaderBrand[data-service=toofish]{--brand-ink:#35518a;--brand-tint:#dfe6f5;--brand-soft:#f1f4fb}
-#neighborsPage,#myLessons,#studioBottomMenu>:is([data-place=treedays],[data-place=learning]),#neighborsNav,#studentNav[data-service],#serviceHeaderBrand:is([data-service=treedays],[data-service=learning]){--brand-ink:#35694a;--brand-tint:#dcebdc;--brand-soft:#eff6ef}
-#sevenBeatitudes,#favbreadPage,#studioBottomMenu>[data-place=favbread],#favbreadNav,body[data-studio-session-role=guest] #neighborsNav,#serviceHeaderBrand[data-service=favbread]{--brand-ink:#7a4a26;--brand-tint:#f7e9cb;--brand-soft:#fdf6e7}
+#dailyBeatitudes,#studioBottomMenu>[data-place=toofish],#dailyNav{--brand-ink:#35518a;--brand-tint:#dfe6f5;--brand-soft:#f1f4fb}
+#neighborsPage,#favbreadPage,#myLessons,#studioBottomMenu>:is([data-place=treedays],[data-place=learning]),#neighborsNav,#studentNav[data-service]{--brand-ink:#35694a;--brand-tint:#dcebdc;--brand-soft:#eff6ef}
+#sevenBeatitudes,#messagesPage,#studioBottomMenu>[data-place=favbread],#favbreadNav,body[data-studio-session-role=guest] #neighborsNav{--brand-ink:#7a4a26;--brand-tint:#f7e9cb;--brand-soft:#fdf6e7}
 @media screen{
  /* The names use the site's own heading letters, in the service's color (owner request, December 30, 2026). */
- #serviceHeaderBrand>span{flex:none;color:var(--brand-ink);font-family:var(--studio-display-font)!important;font-size:var(--name-size,19px);font-weight:400;line-height:1.2;white-space:nowrap}
  main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero,
  main.wrap #neighborsPage#neighborsPage>.hero.hero,main.wrap #favbreadPage#favbreadPage>.hero.hero,
  main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading{box-sizing:border-box;margin-bottom:8px!important;padding:6px 10px!important;border:0!important;border-radius:14px;background:var(--brand-soft)!important}
@@ -22,7 +21,6 @@
  main.wrap #dailyBeatitudes .daily-search-toggle{color:var(--brand-ink)!important}
  main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:var(--brand-tint)}
  main.wrap #dailyBeatitudes #dailyFilters{border-color:var(--brand-tint)!important;background:var(--brand-soft)!important}
- main.wrap :is(#sevenBeatitudes,#neighborsPage,#favbreadPage) .journal-feed-rail .journal-feed-menu.journal-feed-menu[aria-current=page]{background:var(--brand-tint)!important;color:var(--brand-ink)!important}
  #studioBottomMenu>button.link[data-place][aria-current=page]{background:var(--brand-soft,var(--studio-nav-selected));color:var(--brand-ink,var(--studio-nav-selected-ink))}
 }
 @media screen and (max-width:600px){
@@ -30,11 +28,7 @@
  main.wrap #dailyFeed#dailyFeed:has(.has-slides):has(>.daily-search-closed){padding-top:0!important;border-top:0!important}
 }
 @media screen{
- #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;box-sizing:border-box;height:44px;padding:0 9px 0 4px;border-radius:8px;background:var(--brand-tint);--name-size:19px}
  /* A little smaller than the studio's own logo beside it (owner request, December 30, 2026). */
- #serviceHeaderBrand>img{width:32px;height:32px;margin-right:5px}
- #serviceHeaderBrand>img[hidden]{display:none}
- #serviceHeaderBrand>img[hidden]+span{margin-left:5px}
  /* The title stays for screen readers; the header shows it. */
  body.service-in-header main.wrap #neighborsPage#neighborsPage>.hero.hero,
  body.service-in-header main.wrap #myLessons#myLessons #historyGreeting,
@@ -45,10 +39,6 @@
  /* Toofish keeps one light row over its posts: what it is, and the search at the end. */
  body.service-in-header main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero{margin-bottom:0!important;padding:0 4px!important;background:none!important}
 }
-@media screen and (min-width:410px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:112px;--name-size:20px}}
-@media screen and (min-width:440px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:136px}}
-@media screen and (max-width:389px){#serviceHeaderBrand:not([hidden]){left:97px;--name-size:17px}#serviceHeaderBrand>img{width:28px;height:28px;margin-right:4px}}
-@media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px;padding:0 6px 0 2px;--name-size:16px}#serviceHeaderBrand>img{width:26px;height:26px;margin-right:3px}}
 @media screen{
  /* Every service has its own mark and the open one its own color; the other places are plain text (owner request, December 30, 2026). */
  #studioHeaderNav img.header-menu-icon[hidden]{display:none!important}

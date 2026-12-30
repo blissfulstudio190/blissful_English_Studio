@@ -38,7 +38,7 @@ def home_head(page, admin_entry):
         initial_view = 'teacher' if admin_entry else {
             'board':'sevenBeatitudes', 'seven-days-beatitudes':'sevenBeatitudes',
             'daily-beatitudes':'dailyBeatitudes', 'content-studio':'dailyBeatitudes',
-            'about':'about', 'signup':'signupPage', 'login':'loginPage', 'reviews':'reviews', 'neighbors':'neighborsPage' if settings.GARDEN_BROWSING else 'sevenBeatitudes', 'favbread':'sevenBeatitudes', 'following':'favbreadPage', 'shared-notes':'sharedNotesPage'
+            'about':'about', 'signup':'signupPage', 'login':'loginPage', 'reviews':'reviews', 'neighbors':'neighborsPage' if settings.GARDEN_BROWSING else 'sevenBeatitudes', 'favbread':'sevenBeatitudes', 'following':'favbreadPage', 'messages':'messagesPage', 'shared-notes':'sharedNotesPage'
         }.get(request.args.get('page'))
         return select_initial_studio_view(page, initial_view)
     # Preserve launcher branding, canonical URL and metadata before styles/scripts.

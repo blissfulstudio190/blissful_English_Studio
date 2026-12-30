@@ -113,22 +113,6 @@ function journalReading(node,b,root,{gallery=false,onFold=()=>{}}={}){
  };
 }
 
-// The whole entry on the whole screen, from the icon in the card's title row.
-function journalFullView(node,b,{title,meta,render}){
- const open=b('',()=>{
-  const dialog=node('dialog','','journal-full'),head=node('div','','journal-full-heading'),words=node('div'),host=node('div','','journal-full-body');
-  const close=b('',()=>dialog.close(),'journal-full-close');
-  close.append(journalLineIcon('M6 6L18 18M18 6L6 18'));close.setAttribute('aria-label','전체보기 닫기');close.title='닫기';
-  words.append(node('h2',title),node('span',meta));head.append(words,close);
-  render(host);dialog.append(head,host);dialog.setAttribute('aria-label',title);
-  dialog.addEventListener('close',()=>open.focus({preventScroll:true}),{once:true});
-  open.closest('.journal-card').append(dialog);showTemporaryDialog(dialog);
- },'journal-full-open');
- open.append(journalLineIcon('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'));
- open.setAttribute('aria-label','전체보기');open.title='전체보기';
- return open;
-}
-
 // The shared dropdown keeps keyboard focus and closes when the user clicks elsewhere.
 function journalDropdown(node,label,panel,align='end'){
  const menu=node('details','','journal-picker'),trigger=node('summary',label,'journal-media-action');

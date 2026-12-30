@@ -70,7 +70,8 @@
   const identity=qaIdentity(),epoch=learningOpen(title,mode,'',{compact:true});
   return ()=>epoch===learningEpoch&&identity===qaIdentity()&&learningDialog.open;
  }
- function search(){
+ // ☰ passes what was typed there, so the answer is already on its way.
+ function search(asked=''){
   const current=openInsight('나의 학습 검색','search');
   if(!current)return;
   const form=make('form','insight-search-form'),input=make('input'),go=submitButton('검색');
@@ -117,7 +118,7 @@
    }catch(err){if(active())status.textContent=err.message}
    finally{if(active())go.disabled=false}
   };
-  input.focus();
+  if(typeof asked==='string'&&asked.trim().length>1){input.value=asked.trim().slice(0,100);form.requestSubmit()}else input.focus();
  }
  function openResult(r){
   learningDialog.close();
@@ -202,5 +203,5 @@
    });box.append(build)}
   parent.append(box);
  }
- window.StudioLearningInsights=Object.freeze({paint,clear,exams,teacherSummary,review});
+ window.StudioLearningInsights=Object.freeze({paint,clear,exams,teacherSummary,review,search});
 })();

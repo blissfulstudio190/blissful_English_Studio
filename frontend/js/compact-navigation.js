@@ -157,7 +157,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const primary={student:['dailyNav','studentNav','favbreadNav','bookNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
-  student:{...shared,account:'dailyNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
+  student:{...shared,account:'dailyNav',favbreadPage:'neighborsNav',messagesPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',sevenBeatitudes:'favbreadNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
   guest:{...shared,neighborsPage:'',sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
@@ -167,10 +167,10 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const portrait=document.createElement('img');
  portrait.alt='';portrait.hidden=true;document.getElementById('profileNav')?.prepend(portrait);
  portrait.onerror=()=>{portrait.hidden=true};
- // Everyone sees Toofish, Treedays and Favbread themselves, in the bottom menu's order. Nothing is behind
+ // Everyone sees Toofish, Favbread and Treedays themselves, in the bottom menu's order. Nothing is behind
  // a 커뮤니티 button, and the class reviews are in ☰ (owner request, December 30, 2026).
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
- const services={student:['dailyNav','neighborsNav','favbreadNav','studentNav','aboutNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','neighborsNav','favbreadNav','aboutNav','sharedNotesNav','reviewNav']};
+ const services={student:['dailyNav','favbreadNav','neighborsNav','studentNav','profileNav','aboutNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','favbreadNav','neighborsNav','aboutNav','sharedNotesNav','reviewNav']};
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const lesson=document.getElementById('studentNav'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
  // STUDIO_MEMBER_ONLY_END
@@ -262,7 +262,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   // The bottom menu takes over on a member's phone. The header then keeps the bell and ☰.
   window.StudioBottomMenu?.sync(view);
-  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:[...primary[nextRole]||primary.guest,...(nextRole==='student'&&typeof student==='object'&&student?.guest_trial?['passNav']:nextRole==='student'?['neighborsNav']:[])],activeId=views[nextRole]?.[view];
+  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:[...primary[nextRole]||primary.guest,...(nextRole==='student'&&typeof student==='object'&&student?.guest_trial?['passNav']:nextRole==='student'?['neighborsNav','profileNav']:[])],activeId=views[nextRole]?.[view];
   for(const link of links){
    link.toggleAttribute('data-compact-primary',destinations.includes(link.id));
    const selected=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');

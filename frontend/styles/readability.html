@@ -1057,7 +1057,7 @@ svg.garden-waiting{opacity:0}
 .studio-segments{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
 :is(#studentProgress,main) .studio-segments>button{width:auto!important;min-height:var(--studio-ui-control)!important;margin:0!important;padding:4px min(8px,1.6vw)!important;font:400 max(14px,.875rem)/1.2 Georgia,"Gowun Dodum",serif!important;font-synthesis:none;white-space:nowrap}
 .studio-segments>button[hidden]{display:none!important}
-.studio-segments>button[aria-pressed=true]{color:var(--studio-nav-selected-ink)!important;background:var(--studio-nav-selected)!important;border-color:var(--studio-nav-selected-edge)!important}
+.studio-segments>button:is([aria-pressed=true],[aria-current]){color:var(--studio-nav-selected-ink)!important;background:var(--studio-nav-selected)!important;border-color:var(--studio-nav-selected-edge)!important}
 /* One period control in the heading. Its menu lists current periods, all records and past months. */
 #studentProgress #myProgressMenu{position:relative;margin:0;padding:0;border:0;background:none}
 #studentProgress #myProgressMenu>summary{

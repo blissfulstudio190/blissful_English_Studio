@@ -208,7 +208,7 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
-    def test_only_a_private_account_makes_a_follow_wait(self):
+    def test_only_a_closed_account_or_garden_makes_a_follow_wait(self):
         a,b=self.member(),self.member('student_b')
         call=lambda client,path='/api/friends',**data:self.post(client,path,data).json
         with self.studio.db() as c:
@@ -216,6 +216,11 @@ class LaunchReadiness(unittest.TestCase):
         code=call(a,action='list')['code'];call(a,action='scope',audience='public')
         call(a,path='/api/shared-notes',action='audience',kind='vocab',audience='friends')
         call(a,action='scope',audience='friends')
+        # A garden kept from other members answers first. Opening it lets in whoever was waiting, and later follows at once.
+        self.assertEqual(call(b,action='request',code=code)['state'],'requested')
+        call(a,action='scope',audience='private');self.assertEqual(call(b,action='list')['people'][0]['state'],'requested')
+        call(a,action='scope',audience='public');self.assertEqual(call(b,action='list')['people'][0]['state'],'following')
+        call(b,action='unfollow',code=code)
         self.assertEqual(call(b,action='request',code=code)['state'],'following')
         call(b,action='unfollow',code=code)
         # Closing the account narrows what was wider, and nothing can be widened until it opens again.
@@ -925,7 +930,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(results(private),[])
             call(a,'discoverability',enabled=True)
             self.assertEqual(results('Zelda'),[])
-            self.assertEqual(call(b,'count').json,{'count':0})
+            self.assertEqual(call(b,'count').json,{'count':0,'messages':0})
             call(b,'account',private=True)
             call(a,'request',code=other['code'])
             self.assertEqual((call(a,'count').json['count'],call(b,'count').json['count'],call(c,'count').json['count']),(0,1,0))
@@ -4415,7 +4420,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('<section id="account">',home)
             self.assertNotIn('<section class="hidden" id="board">',home)
 
-    def test_favbread_search_routes_are_public_text_only_and_revoke_immediately(self):
+    def test_favbread_search_routes_open_in_the_site_and_revoke_immediately(self):
         from studio_diary_community import post_key
         from studio_diary_search import SEARCH_POLICY
         import studio_request_context as context
@@ -4464,6 +4469,10 @@ class LaunchReadiness(unittest.TestCase):
                             'Secret legal name', '<script>alert(1)</script>', 'untrusted.example'):
                 self.assertNotIn(private, html)
             self.assertIn('name="robots" content="index, follow', html)
+            # The entry stands in the regular site: its header, with Favbread open.
+            self.assertIn('<section id="sevenBeatitudes">', html)
+            self.assertIn('id="favbreadNav"', html)
+            self.assertIn('Cookie', response.headers['Vary'])
             self.assertNotIn('X-Robots-Tag', response.headers)
             self.assertIn('no-store', response.headers['Cache-Control'])
             self.assertIn(self.studio.seo_origin()+path, urls())

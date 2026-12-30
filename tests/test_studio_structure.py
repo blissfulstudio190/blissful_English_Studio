@@ -231,7 +231,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('<span data-ko="한눈에 보기">Overview</span>',tabs)
         # Lesson notes and materials sit in My Notebook with the other four.
         notebook=page[page.index('id="notebookNavigation"'):page.index('id="notesPanel"')]
-        self.assertEqual(re.findall(r'>([^<>]+)</button>',notebook),['노트','단어장','스크랩','오답노트','레슨노트'])
+        self.assertEqual(re.findall(r'>([^<>]+)</button>',notebook),['레슨노트','수업 자료','단어장','노트북','오답노트','스크랩'])
         self.assertIn('id="lessonNotesOpen"',notebook)
         self.assertNotIn('id="learningInboxOpen"',tabs)
         self.assertEqual(len(re.findall(r'<button id="[^"]+"',tabs[:tabs.index('id="speakingSimulationTab"')+40])),4)
@@ -1024,7 +1024,7 @@ class StudioStructure(unittest.TestCase):
         route_source = page.split('const studioRoutes={',1)[1].split('};',1)[0]
         routes = dict(re.findall(r"(\w+):'([^']+)'", route_source))
         for view, route in {'myLessons':'my-lessons','profile':'profile','passes':'passes',
-                            'studentJournalPage':'my-journal','favbreadPage':'following','sevenBeatitudes':'seven-days-beatitudes'}.items():
+                            'studentJournalPage':'my-journal','favbreadPage':'following','messagesPage':'messages','sevenBeatitudes':'seven-days-beatitudes'}.items():
             self.assertEqual(routes.get(view), route)
         private_source = page.split('const studentPrivateViews=new Set([',1)[1].split(']);',1)[0]
         self.assertIn('studentJournalPage', re.findall(r"'([^']+)'", private_source))

@@ -495,7 +495,7 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertEqual(first.locator('.post-slides-track').evaluate(seen), 2)
             self.assertEqual(self.errors, [])
             if width == 360:
-                # On a phone the header stays as it is and only the bottom menu marks the current page.
+                # On a phone the header stays as it is and only the row of places marks the current page.
                 header = page.locator('body>header').bounding_box()
                 for place in ('treedays', 'learning', 'profile', 'toofish'):
                     page.locator(f'#studioBottomMenu [data-place={place}]').click()
@@ -1245,7 +1245,7 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertIsNone(page.evaluate("t=>dailyRows.find(p=>p.title===t).next_episode", title))
             self.assertEqual(self.errors, [])
 
-    def test_phone_bottom_menu_reaches_five_places_and_steps_aside(self):
+    def test_phone_header_reaches_five_places_and_stays_in_view(self):
         page = self.open(390, student_id='file_student')
         page.set_viewport_size(dict(width=390, height=844))
         bar = page.locator('#studioBottomMenu')
@@ -1265,9 +1265,9 @@ class AttachmentBrowser(unittest.TestCase):
                 getComputedStyle(e.firstChild).backgroundColor!=='rgba(0, 0, 0, 0)'])''')
             self.assertTrue(all(shaded == current and not tile for current, shaded, tile in shades), shades)
             self.assertEqual(bar.locator('img').evaluate_all("els=>els.map(e=>[e.getAttribute('src'),e.naturalWidth>0])"),
-                             [[f'/static/{name}-mark.svg', True] for name in ('toofish', 'treedays', 'favbread')])
+                             [[f'/static/{name}-mark.svg', True] for name in ('toofish', 'favbread', 'treedays')])
             self.fits(page)
-        # Booking is in ☰, right after the passes, and no place at the foot is marked while it is open.
+        # Booking is in ☰, right after the passes, and no place is marked while it is open.
         page.locator('#studioHeaderMenuToggle').click()
         menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
         self.assertEqual(menu.locator('[data-overflow-source]').evaluate_all('els=>els.slice(0,2).map(e=>e.dataset.overflowSource)'), ['passNav', 'bookNav'])
@@ -1281,21 +1281,29 @@ class AttachmentBrowser(unittest.TestCase):
         page.evaluate('config.gardenBrowsing=true')
         bar.locator('[data-place=favbread]').click()
         page.wait_for_function("currentStudioView==='sevenBeatitudes'")
-        # Favbread opens on the journals. Its own menu sits at the top of the page, not under the bar.
-        rail = page.locator('#sevenBeatitudes .journal-feed-rail')
-        expect(rail).to_have_css('position', 'static')
-        rail.locator('[data-feed-menu=new]').click()
+        # Favbread opens on the journals. The six things a member does are at the foot of the phone on every page.
+        rail = page.locator('#studioTaskMenu')
+        expect(rail).to_have_css('position', 'fixed')
+        foot = rail.bounding_box()
+        self.assertAlmostEqual(foot['y'] + foot['height'], 844, delta=1)
+        self.assertLess(foot['height'], 48)
+        self.assertGreaterEqual(min(min(b.bounding_box()[k] for k in ('width', 'height')) for b in rail.get_by_role('button').all()), 43.5)
+        rail.locator('[data-task=sun]').click()
         page.wait_for_function("currentStudioView==='studentJournalPage'")
-        # Writing has the whole screen. The bar returns afterwards.
-        editor = page.locator('#studentJournalPage [contenteditable=true]').first
-        editor.click()
-        expect(bar).to_be_hidden()
-        editor.evaluate('e=>e.blur()')
+        # The places stay at the top while someone writes and while the page scrolls, and nothing covers its foot.
+        page.locator('#studentJournalPage [contenteditable=true]').first.click()
         expect(bar).to_be_visible()
+        # The menu at the foot makes room for the keyboard and returns afterwards.
+        expect(rail).to_be_hidden()
+        page.locator('#studentJournalPage [contenteditable=true]').first.evaluate('e=>e.blur()')
+        expect(rail).to_be_visible()
         page.evaluate("view('dailyBeatitudes')")
-        # Posts may still be arriving, so scroll until the foot of the page is clear of the bar.
         page.wait_for_function('''()=>{scrollTo(0,document.documentElement.scrollHeight);
-            return document.querySelector('footer').getBoundingClientRect().bottom<=document.querySelector('#studioBottomMenu').getBoundingClientRect().top+1}''')
+            return document.querySelector('footer').getBoundingClientRect().bottom<=innerHeight+1}''')
+        box = bar.bounding_box()
+        self.assertGreaterEqual(box['y'], 0)
+        self.assertLessEqual(box['y'] + box['height'], 64)
+        page.evaluate('scrollTo(0,0)')
         page.set_viewport_size(dict(width=844, height=390))
         expect(bar).to_be_hidden()
         # Learning is reached one way: the home's three buttons once it has posts, the top menu before that.
@@ -1312,7 +1320,7 @@ class AttachmentBrowser(unittest.TestCase):
         menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
         self.assertEqual(menu.locator('[data-overflow-source]').evaluate_all(
             "els=>els.map(e=>e.dataset.overflowSource).filter(id=>['dailyNav','neighborsNav','favbreadNav'].includes(id))"),
-            ['dailyNav', 'neighborsNav', 'favbreadNav'])
+            ['dailyNav', 'favbreadNav', 'neighborsNav'])
         menu.get_by_role('button', name='Favbread', exact=True).click()
         page.wait_for_function("currentStudioView==='sevenBeatitudes'")
         favbread = page.locator('#favbreadNav')
@@ -1341,9 +1349,9 @@ class AttachmentBrowser(unittest.TestCase):
         self.open(390, student_id='neighbor').evaluate("api('friends',{action:'list'})")
         page = self.open(390, student_id='file_student')
         page.locator('#studioBottomMenu [data-place=favbread]').click()
-        page.locator('#sevenBeatitudes [data-feed-menu=gardens]').click()
+        page.locator('#studioBottomMenu [data-place=treedays]').click()
         page.wait_for_function("currentStudioView==='neighborsPage'")
-        expect(page.locator('#neighborsPage .journal-feed-rail [data-feed-menu=home]')).to_be_visible()
+        expect(page.locator('#studioTaskMenu [data-task=profile]')).to_be_visible()
         bubble = page.locator('#neighborsPage .garden-line').first
         expect(bubble).to_contain_text('A stranger')
         bubble.click()
@@ -1387,21 +1395,18 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(box).to_be_hidden()
                 self.assertGreaterEqual(min(toggle.bounding_box()[k] for k in ('width', 'height')), 44)
                 if name == 'student' and width == 320:
-                    # A member's phone: the name stands between the studio's logo and the bell, and no title band.
-                    brand = page.locator('#serviceHeaderBrand')
-                    for phone in (320, 360, 375, 390, 412, 430, 480, 600):
+                    # A member's phone: the five places name the open service, so no page repeats it in a title band.
+                    bar = page.locator('#studioBottomMenu')
+                    for phone in (320, 360, 390, 430, 600):
                         page.set_viewport_size(dict(width=phone, height=800))
-                        for target in ('myLessons', 'sevenBeatitudes', 'dailyBeatitudes'):
-                            page.evaluate('id=>view(id)', target)
-                            row = [page.locator(s).bounding_box() for s in ('#homeNav', '#serviceHeaderBrand', '#siteNoticeBell')]
-                            self.assertGreaterEqual(row[1]['x'], row[0]['x'] + row[0]['width'], (phone, target))
-                            self.assertLessEqual(row[1]['x'] + row[1]['width'], row[2]['x'] + 1, (phone, target))
-                            # The mark and the name sit together inside one tinted button shape.
-                            inside = brand.evaluate("e=>{const b=e.getBoundingClientRect();return [...e.children].filter(c=>c.getClientRects().length).every(c=>{const r=c.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right-4&&r.top>=b.top&&r.bottom<=b.bottom})}")
-                            self.assertTrue(inside, (phone, target))
-                            self.assertNotEqual(brand.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgba(0, 0, 0, 0)')
-                            if SHOTS:
-                                page.screenshot(path=f'{SHOTS}/size-{phone}-{target}.png', clip=dict(x=0, y=0, width=phone, height=60))
+                        places = [b.bounding_box() for b in bar.get_by_role('button').all()]
+                        self.assertGreaterEqual(min(b['height'] for b in places), 43.5, phone)
+                        self.assertGreaterEqual(min(b['width'] for b in places), 43.5 if phone >= 360 else 38, phone)
+                        self.assertTrue(bar.evaluate('e=>[...e.children].every(b=>b.scrollWidth<=b.clientWidth+1)'), phone)
+                        logo = page.locator('#homeNav').bounding_box()
+                        # One row: the logo, the five places, then ☰.
+                        self.assertGreaterEqual(places[0]['x'] + 1, logo['x'] + logo['width'], phone)
+                        self.assertAlmostEqual(places[0]['y'], logo['y'], delta=4, msg=phone)
                     page.set_viewport_size(dict(width=width, height=900))
                     # The header stays in reach while the list scrolls.
                     self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('body>header')).position"), 'sticky')
@@ -1415,25 +1420,17 @@ class AttachmentBrowser(unittest.TestCase):
                     for target, label in (('myLessons', 'My Learning'), ('neighborsPage', 'Treedays'), ('sevenBeatitudes', 'Favbread'),
                                           ('student', None), ('dailyBeatitudes', 'Toofish')):
                         page.evaluate('id=>view(id)', target)
-                        if label:
-                            expect(brand.locator('span').first).to_have_text(label)
-                            self.assertIn('Georgia', brand.locator('span').first.evaluate('e=>getComputedStyle(e).fontFamily'))
-                            if label == 'My Learning':
-                                expect(brand.locator('img')).to_be_hidden()
-                            else:
-                                expect(brand.locator('img')).to_have_attribute('src', f'/static/{label.lower()}-logo.svg')
-                        else:
-                            expect(brand).to_be_hidden()
+                        expect(bar.locator('[aria-current=page]')).to_have_text([label] if label else [])
                 elif name == 'student':
                     # On a computer the menu itself names the open service, so no title band repeats it.
-                    names = {'dailyBeatitudes': '#dailyNav', 'neighborsPage': '#neighborsNav', 'sevenBeatitudes': '#favbreadNav', 'myLessons': '#studentNav'}
+                    names = {'dailyBeatitudes': '#dailyNav', 'sevenBeatitudes': '#favbreadNav', 'neighborsPage': '#neighborsNav', 'myLessons': '#studentNav'}
                     for wide in (800, 900, 1280):
                         page.set_viewport_size(dict(width=wide, height=900))
                         for target, current in names.items():
                             page.evaluate('id=>view(id)', target)
                             page.wait_for_timeout(300)
                             row = [page.locator(s).bounding_box() for s in
-                                   ('#homeNav', *names.values(), '#bookNav', '#siteNoticeBell', '#studioHeaderMenuToggle')]
+                                   ('#homeNav', *names.values(), '#profileNav', '#bookNav', '#siteNoticeBell', '#studioHeaderMenuToggle')]
                             for left, right in zip(row, row[1:]):
                                 self.assertGreaterEqual(right['x'] + 1, left['x'] + left['width'], (wide, target))
                             self.assertGreaterEqual(min(b['width'] for b in row), 43, (wide, target))
@@ -1447,7 +1444,6 @@ class AttachmentBrowser(unittest.TestCase):
                                 self.assertEqual(page.locator(tab).evaluate('e=>getComputedStyle(e).backgroundColor') != 'rgba(0, 0, 0, 0)', tab == current)
                             if target == 'myLessons':
                                 self.assertLessEqual(page.locator('#historyGreeting').bounding_box()['height'], 2)
-                            expect(page.locator('#serviceHeaderBrand')).to_be_hidden()
                             self.fits(page)
                     # Between a phone and a computer the buttons show their marks only, so the title band returns.
                     page.set_viewport_size(dict(width=700, height=900))

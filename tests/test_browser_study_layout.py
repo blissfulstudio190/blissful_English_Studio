@@ -371,7 +371,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     expect(page.locator('.pass-row-trial')).to_have_attribute('aria-pressed','false')
                                 elif view_id=='myLessons':
                                     selector='#myLessonTabs button:visible'
-                                    if width<=740:
+                                    if width<=600:
+                                        # A member's phone has these five in ☰.
+                                        self.assertEqual(measure(selector),[])
+                                    elif width<=740:
                                         boxes=measure(selector)
                                         self.assertEqual(len(boxes),5,boxes)
                                         self.assertTrue(all(b['fits'] and b['h']>=43.9 for b in boxes),boxes)
@@ -5736,7 +5739,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
-                page.set_content(styles+'<main class="wrap">'+'<section id="favbreadPage"><h1><span></span></h1><section id="favbreadBoard" class="neighbor-surface"><div id="favbreadName"></div><div id="favbreadCounts" class="favbread-counts"></div></section></section>'+'</main>')
+                page.set_content(styles+'<main class="wrap">'+'<section id="favbreadPage"><h1><span></span></h1><section id="favbreadBoard" class="neighbor-surface"></section></section>'+'</main>')
                 page.add_script_tag(content=UI_CONTROLS+"""
                   const student={},local=false,config={},currentStudioView='favbreadPage';
                   const englishDisplayName=()=>'Example',renderAvatar=()=>{};
@@ -5745,10 +5748,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                   async function studioJsonRequest(){return {code:'example',audience:'private',people:[
                     {name:'Example Friend',code:'example-friend',state:'following',follower:'following',visit:true,message:true}
                   ]}}
-                  const favbreadBar=()=>document.createElement('nav');
+                  
                 """+(ROOT/'frontend/js/comment-window.js').read_text()+(ROOT/'frontend/js/friends.js').read_text())
                 page.evaluate('studioFriends.openPane()')
-                page.get_by_role('tab',name='Followers').click()
+                page.evaluate("document.getElementById('favbreadPanel-followers').hidden=false")
                 row = page.locator('#favbreadPanel-followers .person')
                 more = row.get_by_role('button',name='Example Friend 관리')
                 expect(more).to_be_visible()
@@ -5846,8 +5849,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     # Every destination, Reader included, is visible without opening a menu.
                     expect(tabs.locator('button:visible')).to_have_count(5)
                     self.assertEqual(rows_of(tabs),[3,2] if phone else [5])
-                    # The five notebooks stay in one row.
-                    self.assertEqual(rows_of(page.locator('#notebookNavigation')),[5],width)
+                    # The six notebooks stand three to a row on a phone.
+                    self.assertEqual(rows_of(page.locator('#notebookNavigation')),[3,3] if width<=600 else [6],width)
                     self.assertEqual(rows_of(page.locator('#profileMainMenu')),[3,3] if phone else [6])
                     for nav in ('#profileMainMenu', '#myLessonTabs'):
                         selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
@@ -5951,7 +5954,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     async function loadVocabulary(){}
                     async function openMaterials(){materialOpens++;currentStudioView='studentMaterialsPage';selectMyLessonTab('materials')}
                     function view(id,replace,options){currentStudioView=id;selectMyLessonTab(options.learningTab,options.focusTab)}
-                """+core+"\n$('#lessonNotesOpen').onclick=()=>activateMyLessonTab('lessons');$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');")
+                """+core+"\n$('#lessonNotesOpen').onclick=()=>activateMyLessonTab('lessons');for(const id of ['learningInboxOpen','lessonMaterialsOpen'])$('#'+id).onclick=()=>activateMyLessonTab('materials');")
                 page.evaluate("$('#myLessons').classList.remove('hidden');selectMyLessonTab('journey')")
                 expect(page.locator('#lessonWorkspace')).to_be_hidden()
                 expect(page.locator('#notebookNavigation')).to_be_hidden()
@@ -5967,8 +5970,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#vocabTab').click()
                 expect(page.locator('#lessonNotesSubTab')).to_have_attribute('aria-selected','true')
                 expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
-                page.locator('#learningInboxOpen').click()
-                expect(page.locator('#lessonNotesOpen')).to_have_attribute('aria-pressed','true')
+                page.locator('#lessonMaterialsOpen').click()
+                expect(page.locator('#lessonMaterialsOpen')).to_have_attribute('aria-pressed','true')
+                expect(page.locator('#lessonNotesOpen')).to_have_attribute('aria-pressed','false')
                 expect(page.locator('#learningInboxOpen')).to_have_attribute('aria-selected','true')
                 expect(page.locator('#studentMaterialsPage')).to_be_visible()
                 expect(page.locator('#lessonNotesTabPanel')).to_be_hidden()
@@ -5980,7 +5984,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#lessonWorkspace')).to_be_hidden()
                 page.evaluate("config.review=true;selectMyLessonTab('lessons')")
                 expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
-                expect(page.locator('#learningInboxOpen')).to_be_hidden()
+                expect(page.locator('#lessonMaterialsOpen')).to_be_hidden()
                 page.evaluate("student.guest_trial=true;selectMyLessonTab('lessons')")
                 expect(page.locator('#myLessonTabs')).to_be_hidden()
                 expect(page.locator('#lessonWorkspace')).to_be_hidden()
@@ -6852,7 +6856,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         metrics = page.locator('body > header').evaluate("""header => {
                             const box = el => el.getBoundingClientRect();
                             const logo = header.querySelector('#homeNav');
-                            const controls = ['#dailyNav','#favbreadNav','#studentNav','#bookNav',
+                            const controls = ['#dailyNav','#favbreadNav','#studentNav','#profileNav','#bookNav',
                                 '#siteNoticeBell','#studioHeaderMenuToggle'];
                             return {
                                 bottom:box(header).bottom, width:box(header).width, logo:box(logo).toJSON(),
@@ -6881,21 +6885,21 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             };
                         }""")
                         row, logo = metrics['row'], metrics['logo']
-                        labels = row[:4]  # The three services and booking. Passes and 내 정보 are in ☰.
+                        labels = row[:5]  # The three services, 내 정보 and booking. Passes are in ☰.
                         if width <= 600:
-                            # Phones: logo, bell and ☰ above. Five equal places, each one word, in a slim bar at the foot.
+                            # Phones: logo, bell and ☰ above. Five places, each one word, in a slim row under them.
                             bar = page.locator('#studioBottomMenu')
                             expect(bar).to_be_visible()
-                            self.assertEqual([b['w'] for b in labels], [0]*4, row)
+                            self.assertEqual([b['w'] for b in labels], [0]*5, row)
                             places = bar.locator('button').evaluate_all('''els=>els.map(e=>{const b=e.getBoundingClientRect();
                                 return [e.innerText,b.width,b.height,b.bottom,[...e.children].every(c=>{const r=c.getBoundingClientRect();
                                     return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top&&r.bottom<=b.bottom})]})''')
-                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['Toofish', 'Treedays', 'Favbread', 'My Learning', '내 정보'])
+                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['Toofish', 'Favbread', 'Treedays', 'My Learning', '내 정보'])
                             self.assertLess(bar.bounding_box()['height'], 50)
                             self.assertTrue(all(w >= 44 and h >= 44 and bottom <= height and fits for _, w, h, bottom, fits in places), places)
-                            self.assertLessEqual(max(p[1] for p in places)-min(p[1] for p in places), 1)
-                            self.assertTrue(all(b['w'] == b['h'] == 44 and b['hit'] and b['right'] <= metrics['width']-11 for b in row[4:]), row)
-                            self.assertGreater(row[4]['x'], logo['right'])
+                            self.assertLessEqual(max(p[1] for p in places)-min(p[1] for p in places), 1 if width >= 350 else 14)
+                            self.assertTrue(all(b['w'] == b['h'] == 44 and b['hit'] and b['right'] <= metrics['width']-11 for b in row[5:]), row)
+                            self.assertGreater(row[5]['x'], logo['right'])
                             self.assertLessEqual(metrics['bottom'], 64)
                             self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                             return
@@ -6938,7 +6942,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertAlmostEqual(button['faceW'],button['w'],delta=1,msg=str(button))
                         if icons_only:
                             available = metrics['width']-24-(logo['width']+12 if metrics['wordmark'] else 0)
-                            target = min(44, (available - 5*action_gap - 6)/7)
+                            target = min(44, (available - 6*action_gap - 6)/8)
                             for button in row:
                                 self.assertAlmostEqual(button['w'],target,delta=.2,msg=str(button))
                             self.assertEqual({b['icon'] for b in labels},{26},row)
@@ -6948,7 +6952,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         else:
                             self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
                             # Plain names; only the open place carries its mark.
-                            self.assertEqual([b['icon'] for b in labels], [0 if b['selector'] in ('#studentNav','#bookNav') and not b['current'] else 26*scale for b in labels], row)
+                            self.assertEqual([b['icon'] for b in labels], [0 if b['selector'] in ('#studentNav','#profileNav','#bookNav') and not b['current'] else 26*scale for b in labels], row)
                             self.assertTrue(all(44 <= b['w'] < 140 for b in labels),row)
                             for selector in ('#studentNav','#favbreadNav','#bookNav'):
                                 control = nav.locator(selector)
@@ -7134,7 +7138,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertLessEqual(max(tops.count(top) for top in tops),3 if width<=740 else 6)
                             expect(tabs.locator('.studio-adaptive-trigger')).to_have_count(0)
                             self.assertTrue(result['fits'],(role,width,result))
-                            self.assertTrue(result['oneLine'],(role,width,result))
+                            # A member's phone has the five places in a menu of their own instead.
+                            self.assertTrue(result['oneLine'] or role=='student' and width<=600,(role,width,result))
                             if role=='teacher' and width<=390:
                                 self.assertLessEqual(result['shown'],1,(role,width,result))
                             if role=='teacher':

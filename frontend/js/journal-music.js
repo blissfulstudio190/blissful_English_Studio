@@ -408,16 +408,19 @@ function mountJournalMusic(controls,credits,id,b,onPlay,onChoose,onAppleToggle){
   function setExpanded(expanded){
    const mini=!expanded&&!!slot.dataset.track;
    slot.hidden=!expanded&&!mini;
-   slot.classList.toggle('journal-apple-mini',mini);
+   slot.classList.toggle('journal-apple-mini',mini);slot.classList.remove('journal-apple-warm');
    title.setAttribute('aria-expanded',String(expanded));
    refresh();
   }
   function stop(){showApple(slot,null);setExpanded(false)}
+  // Load the frame while the attachment is still closed, so that opening it is immediate.
+  // Nothing plays: Apple's player waits for its own Play button.
+  function warm(on){if(slot.hidden){slot.classList.toggle('journal-apple-warm',on);showApple(slot,on?id:null)}}
   player.addEventListener('journal-stop',stop);
   player.append(title,slot);
   controls.prepend(player);
   setExpanded(false);
-  return {player,slot,title,refresh,setExpanded,stop};
+  return {player,slot,title,refresh,setExpanded,stop,warm};
  }
  const button=b('',onPlay,'journal-song'),action=document.createElement('span');
  const player=onChoose?document.createElement('div'):button;
@@ -1108,7 +1111,18 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   }
   if(expandedApple===post){post.setExpanded(true);return}
   releaseApple();follow();select(post,true,true);
+  clearTimeout(warmCheck);if(warmed!==post)warmed?.warm(false);warmed=warmNext=null;
   expandedApple=post;post.setExpanded(true);
+ }
+ // Apple's player is a whole page and takes seconds to arrive. Fetch it for the one entry
+ // the reader stays on, never for entries that only scroll past or on a data-saving phone.
+ let warmed=null,warmNext=null,warmCheck=0;
+ function warmApple(post){
+  const next=post?.warm&&!globalThis.studioSampleSession&&!navigator.connection?.saveData?post:null;
+  if(next===warmNext)return;
+  warmNext=next;clearTimeout(warmCheck);
+  if(next!==warmed){warmed?.warm(false);warmed=null}
+  if(next&&!warmed)warmCheck=setTimeout(()=>{if(active()&&!expandedApple&&next.card.isConnected){warmed=next;next.warm(true)}},400);
  }
  function checkAppleFocus(){
   clearTimeout(focusCheck);
@@ -1155,7 +1169,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  function suspend(){
   following=false;muteClips();
   clearTimeout(focusCheck);
-  releaseApple();
+  releaseApple();if(!document.hidden)warmApple(null);
   window.removeEventListener('blur',checkAppleFocus);
   cancelAnimationFrame(frame);frame=0;
   window.removeEventListener('scroll',schedule,true);
@@ -1184,7 +1198,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  function update(){
   frame=0;
   if(!following||!active()||document.hidden){suspend();return}
-  let best=null,distance=Infinity,currentVisible=false;
+  let best=null,distance=Infinity,currentVisible=false,song=null,songGap=Infinity;
   const topEdge=Math.max(0,header?.getBoundingClientRect().bottom||0);
   const middle=(innerHeight+topEdge)/2;
   for(const [card,post] of posts){
@@ -1195,9 +1209,11 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    if(post&&post===current)currentVisible=true;
    const gap=Math.max(top-middle,middle-bottom,0);
    if(gap<distance){best=post;distance=gap}
+   if(post?.slot&&gap<songGap){song=post;songGap=gap}
   }
   // Keep a chosen preview playing until its whole post leaves the viewport.
   if(expandedApple&&currentVisible)return;
+  warmApple(song);
   // A silent post wins the same way as a musical post.
   select(best,false,!currentVisible);
  }

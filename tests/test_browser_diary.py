@@ -4616,7 +4616,8 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate('emitTimeUpdate()')
                 self.assertIsNone(page.evaluate('state()[0][0]'))
                 self.assertTrue(page.evaluate('state()[0][2]'))
-                # Visible Apple posts stay closed until explicitly expanded.
+                # Visible Apple posts stay closed until explicitly expanded. The player of the entry being read
+                # is fetched ahead, unseen and silent, so that opening it does not start a download.
                 page.route('https://embed.music.apple.com/**',lambda route:route.fulfill(
                     content_type='text/html',body='<button onclick="this.textContent=\'Pause\'">Play</button>'))
                 page.evaluate("""()=>{
@@ -4629,10 +4630,13 @@ class BrowserDiary(unittest.TestCase):
                 }""")
                 disclosure=page.locator('article').first.locator('.journal-apple-toggle')
                 expect(disclosure).to_have_attribute('aria-expanded','false')
-                expect(page.locator('iframe')).to_have_count(0)
+                expect(page.locator('iframe')).to_have_count(1);expect(page.locator('iframe')).to_be_hidden()
+                expect(page.frame_locator('iframe').locator('button')).to_have_text('Play')
+                page.locator('iframe').evaluate('e=>e.ready=true')
                 disclosure.click()
                 expect(disclosure).to_have_attribute('aria-expanded','true')
                 expect(page.locator('iframe')).to_be_visible()
+                self.assertTrue(page.locator('iframe').evaluate('e=>e.ready'))
                 self.assertTrue(page.evaluate('state()[0][2]'))
                 page.evaluate('player.clear()')
                 expect(page.locator('iframe')).to_have_count(0)
@@ -4646,7 +4650,7 @@ class BrowserDiary(unittest.TestCase):
                 }""")
                 page.wait_for_function('player.toggle.hidden && player.volume.hidden')
                 expect(disclosure).to_have_attribute('aria-expanded','false')
-                expect(page.locator('iframe')).to_have_count(0)
+                expect(page.locator('iframe')).to_be_hidden()
                 disclosure.click()
                 expect(page.locator('iframe')).to_have_count(1)
                 frame=page.frame_locator('iframe')
@@ -4837,7 +4841,7 @@ class BrowserDiary(unittest.TestCase):
                         const mood=e.querySelector('.journal-mood-badge'),css=getComputedStyle(mood),mid=r=>(r.top+r.bottom)/2;
                         const [m,d,o]=[mood,e.querySelector('.diary-feed-date'),e.querySelector('.post-more')].map(x=>x.getBoundingClientRect());
                         return m.width>0&&css.backgroundColor==='rgba(0, 0, 0, 0)'&&css.borderTopWidth==='0px'&&
-                            (innerWidth<=320||Math.abs(mid(m)-mid(d))<=2)&&m.right<=e.querySelector('.journal-full-open').getBoundingClientRect().left+14;
+                            (innerWidth<=320||Math.abs(mid(m)-mid(d))<=2)&&m.right<=o.left+14;
                     }'''),width)
                     self.assertEqual(mine.evaluate('e=>[getComputedStyle(e).borderTopWidth,getComputedStyle(e).borderTopStyle,getComputedStyle(e).boxShadow]'),['0px','none','none'])
                     heading=mine.locator('.diary-feed-heading')
@@ -5679,6 +5683,8 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 confirmations="requests.filter(x=>x?.action==='publish').map(x=>[x.visibility,x.share_consent])"
                 self.assertEqual(page.evaluate(confirmations),[])
+                # Nothing is shared until 게시하기, although the choice starts on 전체 공개.
+                page.get_by_label('공개 범위',exact=True).select_option('private')
                 page.get_by_role('button',name='저장',exact=True).click()
                 expect(page.get_by_text('저장되었습니다.',exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
@@ -6300,7 +6306,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(panel.locator('.reflection-reading')).to_contain_text(prompt['example'])
                 expect(panel.locator('.reflection-question')).to_have_text(prompt['topic'])
                 expect(content).to_have_text('')
-                expect(journal.get_by_label('공개 범위',exact=True)).to_have_value('private')
+                expect(journal.get_by_label('공개 범위',exact=True)).to_have_value('public')
                 title_input=journal.get_by_label('Title (Topic)',exact=True)
                 expect(title_input).to_have_value(prompt['topic'])
                 expect(title_input).to_have_attribute('placeholder','Title')
@@ -9024,9 +9030,10 @@ class BrowserDiary(unittest.TestCase):
                 return page
             a=member('Alice')
             b=member('May')
-            # The card itself always shows who can see the Greenhouse. New ones start as 전체 공개, and it changes in place.
+            # ⋮ on the card opens who can see the Greenhouse. New ones start as 전체 공개, and it changes in place.
             b.locator('#gardenSettings').get_by_role('button',name='닫기').click();expect(b.locator('#gardenSettings')).to_be_hidden()
-            shown=b.locator('#learningGarden .garden-heading select')
+            shown=b.locator('#learningGarden .garden-heading select');expect(shown).to_be_hidden()
+            b.locator('#learningGarden .garden-settings').click();b.get_by_role('button',name='공개 범위',exact=True).click();expect(shown).to_be_visible()
             expect(shown).to_have_value('public');expect(shown).to_have_attribute('aria-label','내 Greenhouse 공개 범위')
             for width,height in ((320,740),(390,844),(844,390),(1366,900)):
                 b.set_viewport_size(dict(width=width,height=height));shown.evaluate("e=>e.scrollIntoView({block:'center'})")
@@ -9048,13 +9055,11 @@ class BrowserDiary(unittest.TestCase):
             # The open dialog, or the Neighbors page behind it.
             surface='.friend-sheet[open], body:not(:has(.friend-sheet[open])) #favbreadBoard'
             def btn(page,name):
-                # The feed menu under the page has its own 메시지.
-                return page.locator(surface).get_by_role('button',name=name,exact=True).and_(page.locator(':not(.journal-feed-menu)'))
+                return page.locator(surface).get_by_role('button',name=name,exact=True)
             def tab(page,name):
-                page.locator('#favbreadBoard').get_by_role('tab',name=name).click()
+                page.locator('#favbreadBoard .people-row').get_by_role('button',name=name).click()
             def follows(page):
-                page.evaluate("view('favbreadPage')")
-                tab(page,'Followers')
+                page.evaluate("studioFriends.openTab('followers')")
             def water_and_dismiss(button, plant):
                 popup=a.locator('.garden-water-popup')
                 expect(popup).to_have_count(0)
@@ -9080,19 +9085,25 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#learningGarden')).to_be_visible(timeout=7000)
             expect(a.locator('#learningGarden').get_by_role('button',name=re.compile('친구|이웃'))).to_have_count(0)
             follows(a)
-            expect(a.locator('#favbreadBoard [role=tab]')).to_have_text(['Greenhouse','Followers','Following','Messages'])
+            expect(a.locator('#studioTaskMenu .task-name')).to_have_text(['햇빛받기Journal','물주기Review','흙갈아주기Reading','노트장','메시지','My profile'])
             expect(a.locator('#favbreadBoard')).to_contain_text('아직 팔로워가 없어요.')
             self.assertIn('page=following',a.url)
             expect(a.locator('.neighbor-count')).to_have_count(0)
-            tab(a,'Followers')
-            a.keyboard.press('ArrowRight')
-            expect(a.get_by_role('tab',name='Following')).to_be_focused()
+            expect(a.locator('#favbreadBoard .people-row [aria-current=page]')).to_have_text('Followers')
             # My own Greenhouse comes first. 꾸미기 opens the choices beside the living plant.
-            tab(a,'Greenhouse')
-            expect(a.locator('#favbreadName')).to_have_text('Alice')
+            a.evaluate("studioFriends.openTab('garden')")
             expect(a.locator('#favbreadBoard .garden-post')).to_have_count(1)
-            a.locator('#favbreadBoard').get_by_role('button',name='꾸미기',exact=True).click()
-            expect(a.locator('#gardenDecorate')).to_be_visible()
+            # The way to the flower, and every pot are in view without opening anything.
+            expect(a.get_by_role('progressbar',name='꽃 필 때까지')).to_be_visible()
+            expect(a.locator('.garden-tool')).to_have_count(3)
+            panel=a.locator('#favbreadBoard #gardenDecorate');expect(panel).to_be_visible()
+            pots=panel.locator('.garden-choice:visible');expect(pots.first).to_have_attribute('data-part','pot')
+            a.locator('[data-garden-look=room]').click();expect(pots).to_have_count(3)
+            pots.nth(2).click();expect(a.locator('#favbreadBoard .garden-scene')).to_have_attribute('data-room','walnut')
+            # Who may see it is a setting behind ⋮.
+            expect(a.locator('#favbreadBoard').get_by_label('내 Greenhouse 공개 범위')).to_be_hidden()
+            a.locator('#favbreadBoard').get_by_role('button',name='내 정원 설정').click()
+            expect(a.locator('#favbreadBoard').get_by_label('내 Greenhouse 공개 범위')).to_be_visible()
             follows(a);tab(a,'Following')
             field=a.get_by_placeholder('이름 (예: Jiyoung)',exact=True)
             # No separate garden name anywhere: members appear under their own names. Settings open in place, without a dialog.
@@ -9150,12 +9161,12 @@ class BrowserDiary(unittest.TestCase):
             expect(btn(a,'May 팔로우 요청 취소')).to_be_visible()
             expect(b.locator('#learningGarden')).to_be_visible(timeout=7000)
             follows(b)
-            expect(b.locator('#favbreadNav .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1',timeout=7000)
+            expect(b.locator('#neighborsNav .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1',timeout=7000)
             # One received request is announced on the menu and its tab until it is answered.
-            expect(b.locator('#favbreadPanel-followers')).to_contain_text('받은 요청 1')
+            expect(b.locator('#favbreadPanel-followers')).to_contain_text('받은 요청')
             btn(b,'수락').click()
             expect(b.locator('.neighbor-count')).to_have_count(0)
-            expect(b.locator('#favbreadCounts')).to_contain_text('1Followers')
+            expect(b.locator('#favbreadPanel-followers .person')).to_have_count(1)
             # Following back is a separate choice, and an open audience needs no answer.
             expect(btn(b,'Alice 팔로우')).to_have_text('Follow back')
             btn(b,'메시지').click()
@@ -9658,8 +9669,52 @@ class BrowserDiary(unittest.TestCase):
             menu.get_by_role('button',name='공유하기').click();page.wait_for_function('()=>window.shared')
             self.assertRegex(page.evaluate('window.shared.url'),r'/\?page=home#garden=[a-f0-9]{16}$')
             plane.click();menu.get_by_role('button',name='메시지',exact=True).click()
-            expect(page.locator('#favbreadPage')).to_be_visible();expect(page.get_by_role('tab',name='Messages')).to_have_attribute('aria-selected','true')
+            expect(page.locator('#messagesPage')).to_be_visible();expect(page.locator('#studioTaskMenu [data-task=messages]')).to_have_attribute('aria-current','page')
             self.assertEqual(errors,[])
+
+    def test_an_entrys_own_page_keeps_its_paper_and_the_sites_header(self):
+        import json,time
+        from studio_diary_community import post_key
+        from studio_diary_search import SEARCH_POLICY
+        with self.studio_server() as (studio,origin),sync_playwright() as p,p.chromium.launch() as browser, \
+                patch('studio_search_pages.seo_enabled',return_value=True),patch('studio_search_pages.journal_search_available',return_value=True):
+            day=studio.now().date().isoformat();key=post_key('karen',day)
+            with studio.db() as c:
+                for ident,name in (('me','Mina'),('karen','Karen')):
+                    c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,ident,ident+'@example.invalid','','x',time.time(),1,studio.POLICY_VERSION,name,'Kim'))
+            client=studio.app.test_client()
+            with client.session_transaction() as state:state.update(student_id='me',student_version=0,review_scope=False)
+            client.get('/api/diary/community')
+            with studio.db() as c:
+                for ident in ('me','karen'):
+                    c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)',(ident,day,'I baked bread today.' if ident=='karen' else 'Another entry.',day,day))
+                    c.execute('INSERT INTO diary_sharing VALUES(?,?,?,?)',(ident,day,'public',day))
+                card=dict(layout='news',font='sans-serif',ratio='post',photo='fit',align='center',mood='happy')
+                c.execute('INSERT INTO diary_designs(owner,day,layout,font,ratio,photo,alignment,mood,published_card) VALUES(?,?,?,?,?,?,?,?,?)',('karen',day,'news','sans-serif','post','fit','center','happy',json.dumps(card)))
+                c.execute('INSERT INTO diary_titles(owner,day,title) VALUES(?,?,?)',('karen',day,'bread and me'))
+                c.execute('INSERT INTO diary_search_publications(owner,day,post_key,policy_revision,confirmed_at) VALUES(?,?,?,?,?)',('karen',day,key,SEARCH_POLICY,day))
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            for member in (False,True):
+                for width,height in ((390,844),(1366,850)):
+                    with self.subTest(member=member,width=width):
+                        context=browser.new_context(service_workers='block',viewport=dict(width=width,height=height));page=context.new_page();errors=[]
+                        page.on('pageerror',lambda e:errors.append(str(e)))
+                        if member:context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                        page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                        page.goto(origin+'/public/journal/'+key,wait_until='domcontentloaded')
+                        entry=page.locator('#sevenBeatitudesFeed .journal-card[data-journal-layout=news]')
+                        expect(entry).to_be_visible(timeout=20000);expect(page.locator('#sevenBeatitudesFeed .journal-card')).to_have_count(1)
+                        expect(entry.locator('.journal-card-page')).to_contain_text('I baked bread today.')
+                        expect(entry).to_contain_text('bread and me');expect(entry).to_contain_text('Happy')
+                        expect(page.locator('header').first).to_be_visible();expect(page.locator('#sevenBeatitudes')).to_be_visible()
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+                        if member:
+                            # The menu leaves the single entry for the whole board.
+                            page.evaluate("studioSevenBeatitudes.openPost('')")
+                            expect(page.locator('#sevenBeatitudesFeed .journal-card')).to_have_count(2)
+                        self.assertEqual(errors,[]);context.close()
+            context=browser.new_context(java_script_enabled=False);page=context.new_page();page.goto(origin+'/public/journal/'+key)
+            expect(page.locator('#sevenBeatitudesFeed')).to_contain_text('I baked bread today.');context.close()
 
     def test_favbread_is_laid_out_like_a_photo_app_and_replies_work(self):
         import time
@@ -9681,25 +9736,28 @@ class BrowserDiary(unittest.TestCase):
             page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
             page.goto(origin+'/?page=favbread',wait_until='domcontentloaded')
             feed=page.locator('#sevenBeatitudesFeed .diary-feed-post');expect(feed).to_have_count(2,timeout=20000)
-            bar=page.locator('#sevenBeatitudes .journal-feed-rail');expect(page.locator('#sevenBeatitudes .story-bar')).to_be_visible()
-            self.assertEqual(bar.get_by_role('button').evaluate_all("els=>els.map(e=>e.getAttribute('aria-label'))"),['전체 일기','날짜 검색','새 일기','메시지','내 프로필'])
+            bar=page.locator('#studioTaskMenu');expect(page.locator('#sevenBeatitudes .story-bar')).to_be_visible()
+            self.assertEqual(bar.get_by_role('button').evaluate_all("els=>els.map(e=>e.getAttribute('aria-label'))"),['햇빛받기 · Journal','물주기 · Review','흙갈아주기 · Reading','노트장','메시지','My profile'])
             for width,height in ((320,740),(390,844),(844,390),(1366,850)):
                 page.set_viewport_size(dict(width=width,height=height));page.evaluate('scrollTo(0,0)');page.wait_for_timeout(250)
-                title,modes,stories,first=(page.locator('#sevenBeatitudes '+x).first.bounding_box() for x in ('h1','.journal-modes','.story-bar','.diary-feed-post'))
+                title,stories,first=(page.locator('#sevenBeatitudes '+x).first.bounding_box() for x in ('h1','.story-bar','.diary-feed-post'))
+                # A phone shows one column either way, so it has no 목록 · 갤러리 and keeps the date search in ☰.
+                if width<=600:
+                    expect(page.locator('#sevenBeatitudes .journal-modes')).to_be_hidden();expect(page.locator('#sevenBeatitudes .journal-feed-find')).to_be_hidden()
+                else:modes=page.locator('#sevenBeatitudes .journal-modes').bounding_box()
                 # The view stands beside the name, and the feed starts right under the stories.
-                if width<=600 or width>960:
+                if width<=600:pass
+                elif width>960:
                     # The header names the service, so the view switch has the row to itself. A phone on its side
                     # shows only marks up there, so its page keeps the title.
-                    expect(page.locator('#serviceHeaderBrand')).to_have_text('Favbread')
                     self.assertAlmostEqual(modes['x']+modes['width'],page.locator('#sevenBeatitudes').bounding_box()['x']+page.locator('#sevenBeatitudes').bounding_box()['width'],delta=2)
                 else:
                     self.assertLess(abs(title['y']+title['height']/2-modes['y']-modes['height']/2),4,width);self.assertGreater(modes['x'],title['x'])
-                # On a phone Favbread's own menu sits between the stories and the first journal.
-                self.assertLess(first['y']-stories['y']-stories['height'],24+(bar.bounding_box()['height'] if width<=600 else 0),width)
+                # On a phone the menu is at the foot and on wider screens a row under the header, and the first journal starts right under the stories.
+                self.assertLess(first['y']-stories['y']-stories['height'],24,width)
                 box=bar.bounding_box()
-                if width<=600:self.assertLessEqual(box['y']+box['height'],first['y']+1)
-                elif width<1040:self.assertAlmostEqual(box['y']+box['height'],height-(6 if height<=540 and width>height else 12),delta=1)
-                else:self.assertLess(box['x']+box['width'],first['x'])
+                if width<=600:self.assertAlmostEqual(box['y']+box['height'],height,delta=1)
+                else:self.assertLessEqual(box['y']+box['height'],stories['y'])
                 for item in bar.get_by_role('button').all():self.assertGreaterEqual(min(item.bounding_box()[x] for x in ('width','height')),43.5)
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),width)
             page.set_viewport_size(dict(width=390,height=844))
@@ -9712,11 +9770,45 @@ class BrowserDiary(unittest.TestCase):
             # The reply stays when the comment above it goes.
             expect(talk.locator('.cmt-entry')).to_have_count(1);expect(talk.locator('.cmt-entry')).to_contain_text('Again!')
             talk.get_by_role('button',name='댓글 닫기').click()
-            bar.get_by_role('button',name='날짜 검색').click();expect(page.get_by_label('일기 날짜 검색')).to_be_in_viewport()
-            bar.get_by_role('button',name='날짜 검색').click();expect(page.get_by_label('일기 날짜 검색')).to_be_hidden()
-            bar.get_by_role('button',name='내 프로필').click()
-            page.locator('.journal-profile').get_by_role('button',name='팔로워 0').click()
-            expect(page.get_by_role('tab',name='Followers')).to_have_attribute('aria-selected','true')
+            page.get_by_role('button',name='날짜 검색',exact=True).click();expect(page.get_by_label('일기 날짜 검색')).to_be_in_viewport()
+            page.get_by_role('button',name='날짜 검색',exact=True).click();expect(page.get_by_label('일기 날짜 검색')).to_be_hidden()
+            # The same six buttons stand at the foot everywhere, and each opens its own place.
+            tasks=page.locator('#studioTaskMenu')
+            def task(name):tasks.get_by_role('button',name=name).click()
+            task('노트장');expect(page.locator('#myLessons')).to_be_visible();self.assertIn('tab=vocab',page.url)
+            expect(page.locator('#notebookNavigation>button:visible')).to_have_text(['레슨노트','수업 자료','단어장','노트북','오답노트','스크랩'])
+            expect(tasks.locator('[aria-current=page]')).to_have_attribute('data-task','notes')
+            page.locator('#lessonMaterialsOpen').click();expect(page.locator('#studentMaterialsPage')).to_be_visible()
+            task('메시지');expect(page.locator('#messagesPage')).to_be_visible();self.assertIn('page=messages',page.url)
+            expect(page.locator('#studioBottomMenu [aria-current=page]')).to_have_attribute('data-place','favbread')
+            task('물주기 · Review');expect(page.locator('#reviewPathOverview')).to_be_in_viewport(timeout=9000)
+            task('흙갈아주기 · Reading');expect(page.locator('#teacherReaderPage')).to_be_visible()
+            task('햇빛받기 · Journal');expect(page.locator('#studentJournalPage [contenteditable=true]').first).to_be_visible();expect(page.locator('.journal-profile')).to_have_count(0)
+            # My Learning's own pages are in ☰ on a phone, also while the journal page is already open.
+            page.evaluate("view('myLessons',false,{learningTab:'journey'})");expect(page.locator('#myLessonTabs')).to_be_hidden()
+            page.evaluate("view('studentJournalPage',false,{journalPane:'new'})");expect(page.locator('#studentJournalPage [contenteditable=true]').first).to_be_visible()
+            # ☰ finds a menu by its Korean or English words, and passes anything longer to the learning search.
+            page.locator('#studioHeaderMenuToggle').click();ask=page.get_by_role('searchbox',name='메뉴와 내 학습 검색');expect(ask).to_be_visible()
+            expect(page.locator('footer #contactCenterOpen')).to_be_hidden();expect(page.locator('.studio-adaptive-menu [data-seldom=contact]')).to_be_visible()
+            ask.fill('구매');expect(page.locator('.studio-adaptive-menu [data-learning]').first).to_be_hidden()
+            page.locator('.menu-found').get_by_role('button',name='구매내역',exact=True).click();expect(page.locator('#profile .profile-page-title')).to_have_attribute('data-pane-name','구매내역')
+            page.locator('#studioHeaderMenuToggle').click();ask.fill('river');page.locator('.menu-found').get_by_role('button').last.click()
+            expect(page.get_by_label('학습 검색어')).to_have_value('river');page.keyboard.press('Escape')
+            page.locator('#studioBottomMenu [data-place=treedays]').click()
+            page.locator('#studioHeaderMenuToggle').click();learning=page.locator('.studio-adaptive-menu [data-learning]')
+            self.assertEqual([t.strip() for t in learning.all_inner_texts()],['Overview','My Journal','Reader','My Notebook','OPIc / TOSS'])
+            learning.filter(has_text='My Journal').click();expect(page.locator('.journal-profile')).to_be_visible()
+            expect(tasks.locator('[aria-current=page]')).to_have_attribute('data-task','profile')
+            # 내 정보's own six are in ☰, and the foot stays the same.
+            page.locator('#studioBottomMenu [data-place=profile]').click();expect(page.locator('#profileMainMenu')).to_be_hidden();expect(tasks).to_be_visible()
+            page.locator('#studioHeaderMenuToggle').click();mine=page.locator('.studio-adaptive-menu [data-shortcut]')
+            expect(mine).to_have_text(['프로필','구매내역','수강내역','예약','메시지','설정']);mine.filter(has_text='수강내역').click()
+            expect(page.locator('#profile .profile-page-title')).to_have_attribute('data-pane-name','수강내역')
+            page.locator('#studioHeaderMenuToggle').click();expect(page.locator('.studio-adaptive-menu [data-shortcut][aria-current=page]')).to_have_text('수강내역');page.keyboard.press('Escape')
+            task('My profile');expect(page.locator('#favbreadPanel-garden')).to_be_visible()
+            people=page.locator('#favbreadPage .people-row');expect(people.get_by_role('button')).to_have_text(['내 정원','내 일기장','Followers','Following'])
+            people.get_by_role('button',name='Followers').click()
+            expect(page.locator('#favbreadPanel-followers')).to_be_visible();expect(page.locator('#favbreadPanel-garden')).to_be_hidden()
             self.assertEqual(errors,[])
 
     def test_member_connects_the_app_from_the_profile(self):
@@ -9829,8 +9921,7 @@ class BrowserDiary(unittest.TestCase):
             self.assertIn('returnPage=neighbors',guest.url)
             # A member also sees gardens open to members, waters them and follows in place.
             me=visit('me')
-            scope=me.locator('#neighborsBoard').get_by_label('내 Greenhouse 공개 범위')
-            expect(scope).to_have_value('friends')
+            expect(me.locator('#neighborsBoard').get_by_label('내 Greenhouse 공개 범위')).to_have_count(0)
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height))
                 self.assertTrue(me.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
@@ -9846,8 +9937,6 @@ class BrowserDiary(unittest.TestCase):
                     size=picture.bounding_box();self.assertAlmostEqual(size['width']/size['height'],1 if picture.locator('xpath=..').locator('.garden-line').count() else 1.3,delta=.02)
                 columns=me.locator('.garden-post').evaluate_all('es=>new Set(es.map(e=>Math.round(e.getBoundingClientRect().left))).size')
                 self.assertEqual(columns,1 if width<=560 else 2)
-                own=me.locator('.garden-feed-own>span')
-                self.assertAlmostEqual(centre(own)[1],centre(scope)[1],delta=3)
                 post=me.locator('.garden-post').nth(1);edges=post.bounding_box()
                 self.assertLess(post.get_by_role('button',name='물주기',exact=True).bounding_box()['x']-edges['x'],10)
                 manage=me.locator('.garden-post').nth(1).locator('[data-studio-more]')
@@ -9856,8 +9945,12 @@ class BrowserDiary(unittest.TestCase):
             everything(me,17)
             # The member's own garden leads the feed, without the actions meant for other people.
             first=me.locator('.garden-post').first
-            expect(first).to_contain_text('내 Greenhouse');expect(first.locator('.garden-post-name')).to_contain_text('Mina')
-            expect(first.locator('.garden-post-neighbor,.garden-post-send,[data-studio-more]')).to_have_count(0)
+            expect(first).not_to_contain_text('내 Greenhouse');expect(first.locator('.garden-post-name')).to_contain_text('Mina')
+            expect(first.locator('.garden-post-neighbor,.garden-post-send')).to_have_count(0)
+            # Who may see it waits behind ⋮.
+            mine=first.locator('.garden-post-head [data-studio-more]');mine.click()
+            expect(first.get_by_label('내 Greenhouse 공개 범위')).to_be_visible();expect(mine).to_have_attribute('aria-expanded','true')
+            mine.click();expect(first.get_by_label('내 Greenhouse 공개 범위')).to_be_hidden()
             expect(first.get_by_role('button',name='물주기',exact=True)).to_be_enabled()
             if preview:me.screenshot(path=preview+'/feed-full.png',full_page=True)
             self.assertIn('sky-sunset-5',me.get_by_role('article',name='Rose의').locator('.garden-scene').evaluate('e=>getComputedStyle(e).backgroundImage'))
@@ -9927,8 +10020,8 @@ class BrowserDiary(unittest.TestCase):
                 if preview and title=='새 팔로우 요청':me.wait_for_timeout(300);me.screenshot(path=preview+'/notices.png')
                 row.click()
             notice('새 팔로우 요청')
-            expect(me.get_by_role('tab',name='Followers')).to_have_attribute('aria-selected','true')
-            expect(me.locator('#favbreadPanel-followers')).to_contain_text('받은 요청 1')
+            expect(me.locator('#favbreadBoard .people-row [aria-current=page]')).to_contain_text('Followers')
+            expect(me.locator('#favbreadPanel-followers')).to_contain_text('받은 요청')
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height))
                 self.assertTrue(me.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
@@ -9947,7 +10040,7 @@ class BrowserDiary(unittest.TestCase):
             expect(sheet.locator('.bubble.emoji')).to_contain_text('❤️')
             if preview:me.wait_for_timeout(300);me.screenshot(path=preview+'/chat.png')
             sheet.get_by_role('button',name='닫기').click()
-            me.get_by_role('tab',name='Messages').click()
+            me.evaluate('studioFriends.openMessages()')
             expect(me.locator('.talk-row')).to_contain_text('나: ❤️')
             if preview:me.screenshot(path=preview+'/inbox.png')
             # @ offers names, and the picked one becomes a link.
@@ -9988,9 +10081,11 @@ class BrowserDiary(unittest.TestCase):
             blocked.get_by_role('button',name='Slowan 관리').click()
             blocked.get_by_role('button',name='차단').click()
             expect(blocked).to_have_count(0)
-            # Opening one's own garden to everyone is one choice at the top, and it takes effect at once.
-            scope.select_option('public')
-            expect(me.locator('#neighborsBoard')).to_contain_text('공개 범위를 저장했어요.')
+            # Opening one's own garden to everyone is one choice behind ⋮ on 내 정원, and it takes effect at once.
+            me.evaluate("studioFriends.openTab('garden')")
+            me.locator('#favbreadBoard').get_by_role('button',name='내 정원 설정').click()
+            me.locator('#favbreadBoard').get_by_label('내 Greenhouse 공개 범위').select_option('public')
+            expect(me.locator('#favbreadBoard')).to_contain_text('공개 범위를 저장했어요.')
             # The member's own card: the audience as one icon, and decorating under it.
             me.evaluate("view('myLessons',false,{learningTab:'journey'})")
             card=me.locator('#learningGarden')
@@ -10113,6 +10208,7 @@ class BrowserDiary(unittest.TestCase):
             self.assertEqual(there.evaluate(seoul),me.evaluate(seoul));self.assertEqual([v['sky'] for v in there.evaluate(seoul)],['day','night'])
             abroad.close()
             self.assertEqual(me.evaluate("[7,11,13,17,23].map(h=>greenhouseBackground('auto',new Date(2026,5,21,h)).sky)"),['dawn','dawn','day','day','night'])
+            garden.locator('.garden-settings').click();me.get_by_role('button',name='공개 범위',exact=True).click()
             card.select_option('members');expect(me.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
             expect(card).to_have_value('members')
             card.select_option('public');expect(card).to_be_enabled()
@@ -10498,18 +10594,9 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("view('studentJournalPage')")
                     page.get_by_role('button',name='내 일기장').first.click()
                     expect(page.locator('.journal-row')).to_have_count(len(items))
-                    # Cards open first. The icon in the title row shows the whole entry over the screen.
+                    # Cards open first. Turning the pages reaches the whole entry, so no card has a full-screen button.
                     expect(page.locator('#studentJournalPage .journal-modes [data-mode=gallery]')).to_have_attribute('aria-pressed','true')
-                    opener=page.locator('.journal-row').nth(1).get_by_role('button',name='전체보기',exact=True)
-                    for width in (320,1366):
-                        page.set_viewport_size(dict(width=width,height=900))
-                        opener.click()
-                        full=page.locator('dialog.journal-full')
-                        self.assertEqual(full.evaluate("e=>{const r=e.getBoundingClientRect();return [r.left,r.top,Math.round(r.height),e.scrollWidth<=e.clientWidth]}"),[0,0,900,True])
-                        self.assertEqual(full.locator('.journal-original').inner_text().count('river'),80)
-                        page.keyboard.press('Escape')
-                        expect(full).to_have_count(0)
-                        expect(opener).to_be_focused()
+                    expect(page.locator('.journal-row').get_by_role('button',name='전체보기')).to_have_count(0)
                     for gallery in (False,True):
                         page.locator('#studentJournalPage .journal-modes [data-mode=%s]'%('gallery' if gallery else 'list')).click()
                         for width in (320,390,1366):
@@ -11022,21 +11109,15 @@ class BrowserDiary(unittest.TestCase):
                             tabs.locator('button').nth(i).click()
                         title=page.locator(selector)
                         expect(title).to_be_visible()
-                        # Under 1040px the member's own page has Favbread's floating bar in place of the three tabs.
-                        bar=page.locator('#studentJournalPage .journal-feed-rail')
-                        if i and page.viewport_size['width']<1040:
-                            expect(tabs).to_have_count(0)
-                            expect(bar.get_by_role('button',name='내 프로필')).to_have_attribute('aria-current','page')
-                        else:
-                            expect(tabs.locator('button')).to_have_count(3)
-                            expect(tabs.locator('button').nth(i)).to_have_attribute('aria-current','page')
+                        expect(tabs.locator('button')).to_have_count(3)
+                        expect(tabs.locator('button').nth(i)).to_have_attribute('aria-current','page')
                         expect(page.locator('.journal-back-button,.journal-menu,.journal-search-toggle')).to_have_count(0)
                         if i==0:
                             expect(title).to_have_text('Daily Blessing')
                             expect(page.locator('.diary-editor-heading .community-intro')).to_have_text('일상과 생각을 영어로')
                             scope=page.get_by_label('공개 범위',exact=True)
                             self.assertEqual(scope.locator('option').all_text_contents(),['나만 보기','회원만 공개','전체 공개'])
-                            expect(scope).to_have_value('private')
+                            expect(scope).to_have_value('public')
                         if i==1:
                             expect(page.locator('.journal-archive-heading .community-intro')).to_have_text('일기 모음')
                             page.set_viewport_size(dict(width=320,height=740))
@@ -11512,7 +11593,7 @@ class BrowserDiary(unittest.TestCase):
     def test_store_app_shows_every_learning_screen_the_website_has(self):
         """The app may leave out purchases only. Learning screens keep every control."""
         def controls(page):
-            return page.evaluate("""()=>[...document.querySelectorAll(':is(main.wrap,#serviceHeaderBrand) :is(button,summary,select,input,textarea,[role=tab])')]
+            return page.evaluate("""()=>[...document.querySelectorAll('main.wrap :is(button,summary,select,input,textarea,[role=tab])')]
                 .filter(e=>e.checkVisibility({visibilityProperty:true})).map(e=>e.tagName+'|'+(e.id||e.getAttribute('aria-label')||e.innerText.trim()))""")
         def settled(page):
             # A busy machine can take longer than any fixed pause: wait until the controls stop changing.
@@ -11525,7 +11606,7 @@ class BrowserDiary(unittest.TestCase):
                 if same==3: break
             return last
         views=('studentJournalPage','teacherReaderPage','studentMaterialsPage','sevenBeatitudes',
-               'favbreadPage','dailyBeatitudes')
+               'favbreadPage','messagesPage','dailyBeatitudes')
         seen={}
         for app in (False,True):
             with self.shared_journal_people(app_marker=app) as (studio,visit):
@@ -11858,7 +11939,7 @@ class BrowserDiary(unittest.TestCase):
                 title='Apple Music · '+song['title']+' · '+song['artist']
                 published=page.locator('#sevenBeatitudesFeed .journal-apple-toggle')
                 expect(published).to_have_attribute('aria-expanded','false')
-                expect(page.locator('#sevenBeatitudesFeed .journal-apple-player iframe')).to_have_count(0)
+                expect(page.locator('#sevenBeatitudesFeed .journal-apple-player iframe')).to_be_hidden()
                 published.click()
                 expect(page.locator('#sevenBeatitudesFeed .journal-apple-player iframe')).to_have_attribute('title',title)
 
@@ -11887,7 +11968,7 @@ class BrowserDiary(unittest.TestCase):
                 frame=post.locator('.diary-feed-tools .journal-apple-player iframe')
                 guest_disclosure=post.locator('.journal-apple-toggle')
                 expect(guest_disclosure).to_have_attribute('aria-expanded','false')
-                expect(frame).to_have_count(0)
+                expect(frame).to_be_hidden()
                 guest_disclosure.click()
                 expect(frame).to_be_visible()
                 expect(frame).to_have_attribute('title',title)

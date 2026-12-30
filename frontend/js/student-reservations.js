@@ -53,7 +53,7 @@ function paginateLessonNotes(){
  studioPager(nav,batch,p=>{notesPage=p;paginateLessonNotes()});
 }
 
-$('#lessonNotesOpen').onclick=()=>activateMyLessonTab('lessons');
+$('#lessonNotesOpen').onclick=()=>activateMyLessonTab('lessons');$('#lessonMaterialsOpen').onclick=()=>activateMyLessonTab('materials');
 $('#lessonNotesYear').onchange=()=>{notesPage=1;paginateLessonNotes()};
 
 function openJourneyReservations(){if(!student||admin)return;view('student');selectBookingPane('upcoming');}
