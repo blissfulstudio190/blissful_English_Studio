@@ -7,6 +7,7 @@ from studio_friend_rules import FOLLOW_JOINS, follow_state, person_view, relatio
 from studio_http import private_json
 from studio_nicknames import name_key
 
+PRIVATE_ACCOUNT = '비공개 계정이에요. 내 정보 → 설정 → 계정 공개에서 비공개를 끄면 넓힐 수 있어요.'
 SCOPES = ('private', 'friends', 'members', 'public')
 
 
@@ -44,7 +45,7 @@ def directory(c, me):
             view['message'] = True
             view['last'] = dict(text=row['last_text'][:80], mine=row['last_sender'] == me, created=row['last_created'])
         people.append(view)
-    return private_json(code=mine['code'], audience=mine['audience'], people=people,
+    return private_json(code=mine['code'], audience=mine['audience'], private=bool(mine['private']), people=people,
                         discoverable=bool(mine['searchable' if has_nickname(c, me) else 'discoverable']))
 
 

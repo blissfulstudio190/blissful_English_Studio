@@ -107,5 +107,10 @@ window.studioNoteBoards=(()=>{
   if(tabs){run++;busy=false;list.replaceChildren();own.replaceChildren();if(onPage())openPage()}
  }
  if(nav)nav.onclick=()=>view('sharedNotesPage');
- return {openPage,audience,sync}
+ // The account setting can narrow both notebooks.
+ function reload(){
+  settings=null;const selects=document.querySelectorAll('select[data-shared-notes]');
+  if(selects.length)readSettings().then(d=>{for(const select of selects)select.value=d[select.dataset.sharedNotes]}).catch(()=>{})
+ }
+ return {openPage,audience,reload,sync}
 })();

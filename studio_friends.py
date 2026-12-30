@@ -6,9 +6,9 @@ from flask import Response, request
 
 import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
-from studio_friend_directory import SCOPES, directory, member_names, profile, search
-from studio_friend_messages import can_message, change, messages
-from studio_friend_rules import follow_schema, follow_state, news_count, permitted, person_view, standing
+from studio_friend_directory import PRIVATE_ACCOUNT, SCOPES, directory, member_names, profile, search
+from studio_friend_messages import can_message, change, messages, set_account
+from studio_friend_rules import account_schema, follow_schema, follow_state, news_count, permitted, person_view, standing
 from studio_garden_care import water_schema
 from studio_garden_comments import change_comment, comment_list, comment_photo, comment_schema, mark_comment
 from studio_garden_feed import feed, garden_visit, taggable, waterer_list
@@ -32,6 +32,7 @@ def schema(c):
     # Members still shown under an English name stay hidden until they allow it.
     if 'searchable' not in {r['name'] for r in c.execute('PRAGMA table_info(friend_profiles)')}:
         c.execute('ALTER TABLE friend_profiles ADD COLUMN searchable INTEGER NOT NULL DEFAULT 1 CHECK(searchable IN (0,1))')
+    account_schema(c)
     # Older databases keep a garden_name column. Nothing reads it: a member appears under their own name.
     c.execute("""CREATE TABLE IF NOT EXISTS friend_pairs(
         a TEXT, b TEXT, sender TEXT, state TEXT, thread TEXT UNIQUE, changed REAL,
@@ -76,7 +77,7 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','count','feed','search','discoverability','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','likers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send'):
+    if action not in ('list','count','feed','search','discoverability','account','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','likers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send'):
         return context.error('요청을 확인해 주세요.')
     teacher = context.auth()
     if not me and action not in ('visit','feed') and not (teacher and action in ('read','comments','uncomment','reports','decide','likers')):
@@ -104,10 +105,16 @@ def handle(c, me, data, today):
         profile(c, me)
         c.execute('UPDATE friend_profiles SET discoverable=?,searchable=? WHERE owner=?', (int(enabled), int(enabled), me))
         return private_json(discoverable=enabled)
+    if action == 'account':
+        if type(data.get('private')) is not bool:
+            return context.error('계정 공개 설정을 확인해 주세요.')
+        profile(c, me)
+        return set_account(c, me, data['private'])
     if action == 'scope':
         if data.get('audience') not in SCOPES:
             return context.error('공개 범위를 확인해 주세요.')
-        profile(c,me)
+        if profile(c,me)['private'] and data['audience'] in ('members','public'):
+            return context.error(PRIVATE_ACCOUNT,409)
         c.execute('UPDATE friend_profiles SET audience=? WHERE owner=?',(data['audience'],me))
         return directory(c,me)
     target = None

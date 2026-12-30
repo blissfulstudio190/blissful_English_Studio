@@ -1,4 +1,4 @@
-"""Stories: one small card for a day. Nothing here asks for a sentence of one's own, and nobody sees a view count."""
+"""Stories: one small card for a day. Nothing here asks for a sentence of one's own, and only its owner learns who looked."""
 import json
 import time
 import uuid
@@ -9,6 +9,7 @@ import studio_request_context as context
 from studio_daily_question import STUDIO
 from studio_diary_community import TEACHER_DIARY_OWNER
 from studio_friend_directory import member_names, person
+from studio_friend_rules import private_account
 from studio_garden_care import art_seed
 from studio_garden_reports import save_report
 from studio_http import PRIVATE_CACHE, private_json
@@ -31,6 +32,10 @@ def schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS story_reactions(
         story TEXT NOT NULL, owner TEXT NOT NULL, emoji TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(story,owner))""")
     c.execute('CREATE TABLE IF NOT EXISTS story_votes(story TEXT NOT NULL, owner TEXT NOT NULL, choice INTEGER NOT NULL, PRIMARY KEY(story,owner))')
+    # Who looked, for the story's owner alone. It leaves with the story.
+    c.execute('CREATE TABLE IF NOT EXISTS story_views(story TEXT NOT NULL, owner TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(story,owner))')
+    c.execute('CREATE TRIGGER IF NOT EXISTS remove_story_views AFTER DELETE ON stories BEGIN DELETE FROM story_views WHERE story=OLD.id; END')
+    c.execute('CREATE TRIGGER IF NOT EXISTS remove_member_story_views AFTER DELETE ON students BEGIN DELETE FROM story_views WHERE owner=OLD.id; END')
     # Entries that already had their day as a story, so saving one again never repeats it.
     c.execute('CREATE TABLE IF NOT EXISTS journal_stories(post TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL)')
     c.execute('CREATE TRIGGER IF NOT EXISTS remove_member_journal_stories AFTER DELETE ON students BEGIN DELETE FROM journal_stories WHERE owner=OLD.id; END')
@@ -60,6 +65,20 @@ def visible(c, me, teacher, only=''):
         dict(now=time.time(), me=STUDIO if teacher else me or '', studio=STUDIO, teacher=bool(teacher), only=only)).fetchall()
 
 
+def viewers(c, story, names):
+    """Everyone who looked, the latest first, with the emoji they sent. A block hides them, as everywhere else."""
+    rows = c.execute("""WITH seen(owner,at) AS (SELECT owner,created FROM story_views WHERE story=:id
+            UNION ALL SELECT owner,created FROM story_reactions WHERE story=:id)
+        SELECT v.owner,MIN(v.at) AS at,r.emoji,p.code FROM seen v
+        LEFT JOIN story_reactions r ON r.story=:id AND r.owner=v.owner
+        LEFT JOIN friend_profiles p ON p.owner=v.owner
+        LEFT JOIN friend_pairs f ON f.a=MIN(v.owner,:me) AND f.b=MAX(v.owner,:me)
+        WHERE v.owner<>:me AND COALESCE(f.state,'')<>'blocked' GROUP BY v.owner ORDER BY at DESC,v.owner""",
+                     dict(id=story['id'], me=story['owner'])).fetchall()
+    return [dict(name='스튜디오' if r['owner'] == STUDIO else names.get(r['owner'], 'Member'), emoji=r['emoji'] or '', code=r['code'] or '')
+            for r in rows]
+
+
 def story_view(c, row, viewer, names):
     mine = row['owner'] == viewer
     payload = journal_payload(c, row, TEACHER_DIARY_OWNER if viewer == STUDIO else viewer, context.now().date().isoformat()) if row['kind'] == 'journal' else json.loads(row['payload'])
@@ -67,15 +86,11 @@ def story_view(c, row, viewer, names):
         return None
     item = dict(id=row['id'], kind=row['kind'], payload=payload, created=row['created'],
                 expires=row['expires'], mine=mine, audience=row['audience'])
-    reactions = c.execute('SELECT owner,emoji FROM story_reactions WHERE story=? ORDER BY created DESC', (row['id'],)).fetchall()
-    item['reaction'] = next((r['emoji'] for r in reactions if r['owner'] == viewer), '')
     if mine:
-        # Only the owner learns who answered, never how many merely looked.
-        item['reactions'] = []
-        for r in reactions:
-            code = c.execute('SELECT code FROM friend_profiles WHERE owner=?', (r['owner'],)).fetchone()
-            item['reactions'].append(dict(name='스튜디오' if r['owner'] == STUDIO else names.get(r['owner'], 'Member'), emoji=r['emoji'],
-                                          code=code['code'] if code else ''))
+        item['viewers'] = viewers(c, row, names)
+    else:
+        sent = c.execute('SELECT emoji FROM story_reactions WHERE story=? AND owner=?', (row['id'], viewer)).fetchone()
+        item['reaction'] = sent['emoji'] if sent else ''
     if row['kind'] == 'choice':
         votes = c.execute('SELECT owner,choice FROM story_votes WHERE story=?', (row['id'],)).fetchall()
         item['vote'] = next((r['choice'] for r in votes if r['owner'] == viewer), None)
@@ -104,7 +119,7 @@ def story_list(c, me, teacher):
         items.append(dict(name=names.get(owner, 'Member'), studio=False, mine=owner == viewer, seed=art_seed(owner), stories=stories,
                           code=view.get('code', ''), visit=view.get('visit', False), message=view.get('message', False)))
     items.sort(key=lambda g: (not g['mine'], not g['studio'], -g['stories'][-1]['created']))
-    return private_json(groups=items)
+    return private_json(groups=items, private=not teacher and private_account(c, me))
 
 
 def post(c, me, teacher, data, today):
@@ -123,18 +138,22 @@ def post(c, me, teacher, data, today):
         return context.error('올릴 내용을 다시 골라 주세요.')
     ident = uuid.uuid4().hex
     c.execute('INSERT INTO stories VALUES(?,?,?,?,?,?,?)', (ident, owner, kind, json.dumps(payload, ensure_ascii=False),
-                                                            'members' if teacher else audience, now, now + LIFETIME))
+                                                            'members' if teacher else 'friends' if private_account(c, me) else audience, now, now + LIFETIME))
     if photo:
         c.execute('INSERT INTO story_photos VALUES(?,?)', (ident, photo))
     return None
 
 
 def respond(c, me, teacher, action, data):
-    """React, vote, delete or report. Each needs a story this viewer can still see."""
+    """Mark as seen, react, vote, delete or report. Each needs a story this viewer can still see."""
     viewer, ident = STUDIO if teacher else me, data.get('id')
     row = isinstance(ident, str) and ident and next(iter(visible(c, me, teacher, ident)), None)
     if not row:
         return context.error('이미 사라진 스토리예요.', 404)
+    if action == 'seen':
+        if row['owner'] != viewer:
+            c.execute('INSERT OR IGNORE INTO story_views VALUES(?,?,?)', (ident, viewer, time.time()))
+        return private_json(ok=True)
     if action == 'delete':
         if not teacher and row['owner'] != me:
             return context.error('내 스토리만 지울 수 있어요.', 403)
@@ -178,7 +197,7 @@ def register_routes(app):
     def stories():
         data = request.get_json(silent=True)
         action = data.get('action') if isinstance(data, dict) else None
-        if action not in ('list', 'options', 'post', 'react', 'vote', 'delete', 'report') or context.review_request():
+        if action not in ('list', 'options', 'post', 'seen', 'react', 'vote', 'delete', 'report') or context.review_request():
             return context.error('요청을 확인해 주세요.')
         today = context.now().date().isoformat()
         with context.db() as c:
