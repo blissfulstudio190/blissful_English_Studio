@@ -71,6 +71,33 @@ class PostSlides(unittest.TestCase):
         attach_daily_sources(self.c, [older])
         self.assertNotIn('slides', older)
 
+    def test_the_teacher_questions_follow_their_pictures(self):
+        pictures = [dict(id=c * 32, name='x.jpg') for c in 'ab']
+        good = dict(cut=1, kind='choice', sentence='He can’t afford it.', answer="can't afford", hint='뜻', wrong=['decent', ''])
+        saved = slides.quiz_levels(dict(quiz=dict(easy=[good])), pictures, {})
+        self.assertEqual(saved, dict(easy=[dict(slide='b' * 32, kind='choice', sentence=good['sentence'], answer="can't afford", hint='뜻', wrong=['decent'])], normal=[], hard=[]))
+        for wrong in (dict(cut=2), dict(cut=True), dict(kind='essay'), dict(answer=''), dict(sentence='Nothing here.'), dict(sentence='', hint=''),
+                      dict(wrong=[]), dict(wrong=["Can't afford"]), dict(wrong=['a', 'b', 'c', 'd']), dict(wrong='decent')):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                slides.quiz_levels(dict(quiz=dict(easy=[dict(good, **wrong)])), pictures, {})
+        for quiz in ([], dict(expert=[]), dict(easy=[good] * 6), dict(easy='x')):
+            with self.subTest(quiz=quiz), self.assertRaises(ValueError):
+                slides.quiz_levels(dict(quiz=quiz), pictures, {})
+        # An older form keeps them, a removed picture takes its own along, and None returns to automatic questions.
+        self.assertEqual(slides.quiz_levels({}, pictures, dict(quiz=saved)), saved)
+        self.assertEqual(slides.quiz_levels({}, pictures[:1], dict(quiz=saved))['easy'], [])
+        self.assertIsNone(slides.quiz_levels(dict(quiz=None), pictures, dict(quiz=saved)))
+        # Only a public post's questions reach a kept picture.
+        studio_save(self.c, 'daily_marketing', 'public_marketing', dict(title='T', published=True, slides=pictures, quiz=saved), 'post')
+        kept, other = dict(slide=pictures[1]), dict(slide=dict(id='c' * 32))
+        attach_daily_sources(self.c, [kept, other])
+        self.assertEqual(kept['quiz'], saved)
+        self.assertNotIn('quiz', other)
+        self.c.execute("UPDATE studio_items SET payload=json_set(payload,'$.published',json('false')) WHERE id='post'")
+        kept.pop('quiz')
+        attach_daily_sources(self.c, [kept])
+        self.assertNotIn('quiz', kept)
+
 
 if __name__ == '__main__':
     unittest.main()

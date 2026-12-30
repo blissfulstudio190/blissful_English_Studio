@@ -528,6 +528,7 @@ async function collectPostMedia(form,post){
  collectPostMusic(form,post);
  if(form.elements.slide_notes)collectSlideNotes(form,post);
  if(form.elements.series){post.series=form.elements.series.value.trim();post.episode=form.elements.episode.value?Number(form.elements.episode.value):null}
+ if(form.elements.quiz)post.quiz=form.elements.quiz.value?JSON.parse(form.elements.quiz.value):null;
  await collectRegularVideo(form,post);
  return canManagePosts();
 }
