@@ -26,11 +26,9 @@ function paintSlideNotesReady(form){
  status.dataset.noticeState='info';
  status.textContent=!total?'':lines.length>total?'컷 설명이 이미지보다 많아요. 한 줄에 한 컷씩 적어 주세요.':total+'컷 중 '+(total-missing.length)+'컷 공부 가능'+(missing.length?' · 설명 없는 컷 '+missing.join(', ')+'번':'');
 }
-function collectSlideNotes(form,post){
+function readSlideNotes(form){
  const lines=form.elements.slide_notes.value.trimEnd();
- // Untouched notes stay out of the request, so an open editor never erases what AI wrote meanwhile.
- if(form.elements.id.value&&!post.slides&&lines===(form.elements.slide_notes.dataset.shown||'')){delete post.slide_notes;return}
- post.slide_notes=lines?lines.split('\n').map((line,i)=>{
+ return lines?lines.split('\n').map((line,i)=>{
   const [text='',meaning='',words='']=line.split('|').map(t=>t.trim());
   return {text:text.replace(/ \/ /g,'\n'),meaning:meaning.replace(/ \/ /g,'\n'),words:words.split(';').map(w=>w.trim()).filter(Boolean).map(w=>{
    const at=w.indexOf('=');
@@ -38,6 +36,17 @@ function collectSlideNotes(form,post){
    return {expression:w.slice(0,at).trim(),meaning:w.slice(at+1).trim()};
   })};
  }):[];
+}
+function collectSlideNotes(form,post){
+ const lines=form.elements.slide_notes.value.trimEnd();
+ // Untouched notes stay out of the request, so an open editor never erases what AI wrote meanwhile.
+ if(form.elements.id.value&&!post.slides&&lines===(form.elements.slide_notes.dataset.shown||'')){delete post.slide_notes;return}
+ post.slide_notes=readSlideNotes(form);
+}
+// The teacher's own 공부하기 questions. The form counts pictures by their place; the server keeps them by picture.
+function showQuiz(form,post){
+ const place=id=>post.slides.findIndex(s=>s.id===id);
+ form.elements.quiz.value=post.quiz?JSON.stringify(Object.fromEntries(Object.entries(post.quiz).map(([level,list])=>[level,list.map(({slide,...q})=>({...q,cut:place(slide)})).filter(q=>q.cut>=0)]))):'';
 }
 // Claude reads the pictures that have no note yet. The teacher checks the draft before saving; written lines stay.
 async function draftSlideNotes(form,control){
@@ -317,3 +326,5 @@ if(document.getElementById('dailyAdminForm')?.elements.slides){
  // The fields are cleared after the event.
  form.addEventListener('reset',()=>setTimeout(()=>paintSlideNotesReady(form)));
 }
+// The preview uses the lesson itself, which loads with the study code.
+$('#dailyQuizOpen')?.addEventListener('click',()=>{const form=$('#dailyAdminForm');ensureStudioScripts({teacher:true},true).then(()=>{if(canManagePosts())openQuizEditor(form)}).catch(e=>setStudioNotice($('#dailyAdminStatus'),e.message,'error'))});
