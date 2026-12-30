@@ -134,8 +134,8 @@
  .journal-card .journal-short [data-journal-placement]{scale:.7}
  /* Painted papers: the artwork keeps to the corners, scaled to the page. */
  .journal-card .journal-card-page:is([data-journal-layout=wildflower],[data-journal-layout=eucalyptus]){background-size:var(--page-art),var(--page-art)!important}
- .journal-card .journal-card-page:is([data-journal-layout=sunset],[data-journal-layout=night]){--page-top:52px!important;--page-foot:21px!important}
- .journal-card .journal-card-page[data-journal-layout=sunset]{background-size:max(100%,560px) 60px!important}
+ .journal-card .journal-card-page:is([data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=pool],[data-journal-layout=sea],[data-journal-layout=aurora],[data-journal-layout=snow],[data-journal-layout=cherry],[data-journal-layout=track]){--page-top:52px!important;--page-foot:21px!important}
+ .journal-card .journal-card-page:is([data-journal-layout=sunset],[data-journal-layout=pool],[data-journal-layout=sea],[data-journal-layout=aurora],[data-journal-layout=snow],[data-journal-layout=cherry],[data-journal-layout=track]){background-size:max(100%,560px) 60px!important}
  .journal-card .journal-card-page[data-journal-layout=night]{background-size:34px 34px,max(100%,560px) 60px!important}
  .journal-card .journal-card-page[data-journal-layout=airmail]{--page-top:60px;--page-foot:24px}
  .journal-card .journal-card-page:is([data-journal-layout=news],[data-journal-layout=craft]){--page-top:26px;--page-foot:20px;--page-side:16px}
@@ -150,7 +150,7 @@
   :is(#studentJournalPage .journal-list,#sevenBeatitudes #sevenBeatitudesFeed) .journal-card .journal-card-page.journal-card-page,
   :is(#studentJournalPage .journal-list,#sevenBeatitudes #sevenBeatitudesFeed) .journal-card .journal-card-page.journal-card-page .journal-pages-track>:is(p,.journal-rich-fragment,.journal-original-part){font-size:var(--page-size)!important;line-height:1.65!important}
   #studentJournalPage .journal-list.journal-list .journal-row:not(:has(.journal-row-reactions,.journal-unfold:not([hidden]),.journal-pager:not([hidden]))) .journal-original.journal-card-page.journal-card-page{min-height:calc(var(--page-height) + 44px)}
-  .journal-card .journal-card-page:is([data-journal-layout=sunset],[data-journal-layout=night]){--page-foot:14px!important}
+  .journal-card .journal-card-page:is([data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=pool],[data-journal-layout=sea],[data-journal-layout=aurora],[data-journal-layout=snow],[data-journal-layout=cherry],[data-journal-layout=track]){--page-foot:14px!important}
  }
 
  .journal-row{position:relative}
@@ -158,7 +158,7 @@
  main.wrap .journal-card .journal-card-page.journal-card-page[data-journal-layout=ringnote]{--page-top:12px!important;--page-foot:12px!important}
  /* Long writing runs the full width, so it starts below the artwork instead of between the corners. */
  main.wrap .journal-card .journal-card-page.journal-card-page:is([data-journal-layout=wildflower],[data-journal-layout=eucalyptus]):not(.journal-short){--page-art:144px 60px!important;--page-top:58px!important;--page-foot:48px!important}
- main.wrap .journal-card .journal-card-page.journal-card-page:is([data-journal-layout=sunset],[data-journal-layout=night]):not(.journal-short){--page-top:60px!important;--page-foot:14px!important}
+ main.wrap .journal-card .journal-card-page.journal-card-page:is([data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=pool],[data-journal-layout=sea],[data-journal-layout=aurora],[data-journal-layout=snow],[data-journal-layout=cherry],[data-journal-layout=track]):not(.journal-short){--page-top:60px!important;--page-foot:14px!important}
  main.wrap .journal-card .journal-card-page.journal-card-page[data-journal-layout=airmail]:not(.journal-short){--page-top:76px!important;--page-foot:20px!important}
  main.wrap .journal-card .journal-card-page.journal-card-page:is([data-journal-layout=news],[data-journal-layout=craft]){--page-top:26px!important;--page-foot:20px!important}
  :is(#studentJournalPage .journal-list,#sevenBeatitudes #sevenBeatitudesFeed) .journal-card .journal-card-page.journal-card-page.journal-card-page:is([data-journal-layout=news],[data-journal-layout=craft],[data-journal-layout=ringnote]){padding-block:8px!important}

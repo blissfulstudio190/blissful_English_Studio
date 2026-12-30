@@ -6,7 +6,8 @@ from studio_journal_tracks import music_clip, valid_music
 
 OPTIONS = {
     'layout': ('plain', 'lined', 'grid', 'dotted', 'ringnote', 'wildflower',
-               'eucalyptus', 'sunset', 'night', 'airmail', 'news', 'craft'),
+               'eucalyptus', 'sunset', 'night', 'airmail', 'news', 'craft',
+               'pool', 'sea', 'aurora', 'snow', 'cherry', 'track'),
     'font': ('serif', 'sans-serif', 'monospace'),
     'ratio': ('square', 'portrait', 'post'),
     'photo': ('fit', 'fill'),
