@@ -569,7 +569,10 @@ class AttachmentBrowser(unittest.TestCase):
         teacher.route('https://embed.music.apple.com/**', lambda route: route.fulfill(content_type='text/html', body='<p>Player</p>'))
         teacher.route('**/api/diary/music?*', lambda route: route.fulfill(json=dict(items=[dict(track='apple:1234567', title='Example Song', artist='Example Artist')])))
         teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'apple:1234567'})")
-        form.locator('button[type=submit]').first.click()
+        # Captions nobody touched are left out of the save, so the server keeps its own.
+        with teacher.expect_request('**/api/admin/daily-beatitudes/save') as saved:
+            form.locator('button[type=submit]').first.click()
+        self.assertNotIn('slide_notes', saved.value.post_data_json)
         apple = card.locator('.post-music .journal-apple-toggle')
         expect(apple).to_contain_text('Example Song')
         expect(card.locator('iframe')).to_have_count(0)
@@ -708,7 +711,28 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('[name=slide_notes]').fill(
             "\nThis man is surrounded by cash. / He can’t afford a decent lunch. | 현금에 둘러싸인 남자. / 점심 한 끼 제대로 사 먹을 돈이 없어요."
             " | can't afford=~을 살 형편이 안 되다; decent=괜찮은, 제대로 된\nAnd no, he isn't a bank robber. | 아, 은행 강도는 아니에요. | bank robber=은행 강도; rob=털다")
-        # The first picture has no words yet, and the teacher can see that.
+        # Claude drafts only the picture that has no words yet; the written lines stay as they are.
+        written = form.locator('[name=slide_notes]').input_value()
+        draft = form.get_by_role('button', name='AI로 빈 컷 채우기')
+        expect(draft).to_be_hidden()
+        asked = []
+        def answer(route):
+            asked.append(route.request.post_data_json['slides'])
+            route.fulfill(json=dict(notes=[dict(text='We need extra help.\nNow.', meaning='도움이 더 필요해요.', words=[dict(expression='extra', meaning='추가의')])]))
+        teacher.route('**/api/admin/slide-notes', answer)
+        teacher.evaluate("()=>{config.slideNotesAI=true;paintSlideNotesReady($('#dailyAdminForm'))}")
+        draft.scroll_into_view_if_needed()
+        self.shot(teacher, 'lesson-ai-before')
+        draft.click()
+        expect(form.locator('.post-cut-ready')).to_have_text('3컷 중 3컷 공부 가능 · AI가 쓴 내용을 확인해 주세요.')
+        expect(draft).to_be_hidden()
+        self.assertEqual([len(ids) for ids in asked], [1])
+        self.assertEqual(form.locator('[name=slide_notes]').input_value(),
+                         'We need extra help. / Now. | 도움이 더 필요해요. | extra=추가의' + written)
+        self.shot(teacher, 'lesson-ai-after')
+        form.locator('[name=slide_notes]').fill(written)
+        expect(draft).to_be_visible()
+        # The first picture has no words again, and the teacher can see that.
         expect(form.locator('.post-cut-ready')).to_have_text('3컷 중 2컷 공부 가능 · 설명 없는 컷 1번')
         form.locator('.post-cut-notes').scroll_into_view_if_needed()
         self.shot(teacher, 'lesson-teacher')
@@ -752,8 +776,11 @@ class AttachmentBrowser(unittest.TestCase):
             state = entry.locator('.scrap-card-state')
             expect(state).to_have_text('단어 4개 · 공부 전')
             # Two kept pictures fit on one phone screen, and a row has no second player or open rights notice.
-            for row in page.locator('#scrapList .scrap-card').all():
-                self.assertLess(row.bounding_box()['height'], 170, width)
+            # Measured in one step, because the list may redraw between two reads.
+            heights = page.locator('#scrapList .scrap-card').evaluate_all('rows=>rows.map(r=>r.getBoundingClientRect().height)')
+            self.assertEqual(len(heights), 2)
+            for height in heights:
+                self.assertTrue(0 < height < 170, (width, heights))
             expect(page.locator('#scrapList .study-shadow-toggle')).to_have_count(0)
             expect(page.locator('#scrapList .studio-rights-notice:visible')).to_have_count(0)
             entry.scroll_into_view_if_needed()

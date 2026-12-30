@@ -5,6 +5,7 @@ from flask import jsonify, request
 
 import studio_notice_visibility as notice_visibility
 import studio_request_context as context
+import studio_slide_captions as slide_captions
 import studio_social_media as social_media
 import studio_teacher_profile as teacher_profile
 from studio_board import attach_discussion, saved_post_ids
@@ -110,7 +111,10 @@ def register_routes(app):
                     notice_visibility.queue_content_notification(c,'beatitudes_notice',ident)
                     if payload['promotion']: notice_visibility.queue_content_notification(c,'promotion_notice',ident)
                 c.commit()
-            return jsonify(ok=True,id=ident)
+            # The post is already public; its empty cuts are written a little later.
+            drafting=len(slide_captions.unread(payload)) if slide_captions.enabled() and not context.in_review_scope() else 0
+            if drafting: slide_captions.wake()
+            return jsonify(ok=True,id=ident,drafting=drafting)
         except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
     @app.post('/api/admin/daily-beatitudes/delete')
