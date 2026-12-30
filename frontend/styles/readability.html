@@ -4768,9 +4768,9 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  }
  .source-study-player{container-type:inline-size}
  /* A form's button stops at 320px in a wide form. Signing in, booking and paying keep the full width,
-    and so does the button that closes a lesson's column. */
+    and so does every button outside a form, such as a stack of choices or a lesson's 다음. */
  @media(min-width:600px){
-  :is(main.wrap,dialog) button:is(.primary,.full,#resendVerification):not(#studentSubmit,#socialSubmit,#loginForm>*,#homeBook,#guestTrialOpen,#guestSmsSend,#guestSmsVerify,#checkoutPay,#buyBundle,#pay,#bookingBuyPass,.scrap-lesson-nav>*){max-width:320px}
+  :is(main.wrap,dialog) form button:is(.primary,.full,#resendVerification):not(#studentSubmit,#socialSubmit,#loginForm>*,#guestSmsSend,#guestSmsVerify,#checkoutPay,#buyBundle,#pay,#bookingBuyPass){max-width:320px}
  }
  /* A passage that the player shows itself follows its column until the member picks a size. */
  .source-study-player :is(.learning-passage,.read-aloud-passage):not(.studio-readable-source){font-size:clamp(18px,10px + 2.4cqi,20px)!important;line-height:1.7}
