@@ -117,10 +117,6 @@ function postSlideHeader(post,meta,menu){
  name.append(make('span','','Toofish'),make('div','post-slides-info'));
  name.lastChild.append(...[...meta.childNodes].slice(1).filter(node=>node.textContent!==post.source));meta.replaceChildren(logo,name,menu);
 }
-function scrapSlidePicture(r){
- const img=make('img','scrap-slide');img.alt=r.title;img.loading='lazy';img.onerror=()=>img.remove();
- img.src=r.slide.data?postSlideUrl({id:''},r.slide):'/api/studio/scrap-slide/'+encodeURIComponent(r.id);return img;
-}
 function postSlideUrl(post,slide){
  if(slide.data)return 'data:image/'+(/\.png$/i.test(slide.name)?'png':'jpeg')+';base64,'+slide.data;
  return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id);
