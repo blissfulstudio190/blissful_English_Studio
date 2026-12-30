@@ -15,6 +15,13 @@ from studio_lesson_note_store import attach_note_metadata
 from studio_request_context import body, error, review_request, teacher_required
 
 
+def lesson_reference(c, owner, booking):
+    """The lesson as it stood when the message was sent, so a later change never rewrites it."""
+    row=c.execute('SELECT id,date,start,end FROM bookings WHERE id=? AND student_id=?',(booking,owner)).fetchone()
+    if not row: raise StudioActionError('수업을 찾을 수 없습니다. 달력을 새로고침해 주세요.',404)
+    return dict(row)
+
+
 def register_routes(app):
     # Private lesson-note conversations. The note owner is always derived server-side.
     @app.route('/api/studio/direct-messages', methods=['GET','POST'])
@@ -40,9 +47,11 @@ def register_routes(app):
                 if request.method=='POST':
                     if x.get('action')=='send':
                         text=studio_text(x,'text',3000)
+                        booking=studio_text(x,'booking',100,False) if teacher else ''
+                        lesson=dict(lesson=lesson_reference(c,owner,booking)) if booking else {}
                         if len(messages)>=2000: return error('Conversation limit reached.',409)
                         if context.throttled('direct_message'): return error('Please try again later.',429)
-                        message_id=studio_save(c,'direct_message',owner,dict(text=text,sender='teacher' if teacher else 'student',teacher_read=teacher,student_read=not teacher))
+                        message_id=studio_save(c,'direct_message',owner,dict(text=text,sender='teacher' if teacher else 'student',teacher_read=teacher,student_read=not teacher,**lesson))
                         if teacher:
                             notice_visibility.queue_content_notification(c,'direct_message_notice',message_id,owner=owner)
                         else:
