@@ -22,9 +22,10 @@ function paintSlideNotesReady(form){
  const status=form.querySelector('.post-cut-ready'),total=postSlidesField(form).count();
  const lines=form.elements.slide_notes.value.trimEnd().split('\n'),missing=[];
  for(let i=0;i<total;i++){const [text='',,words='']=(lines[i]||'').split('|').map(t=>t.trim());if(!text&&!words)missing.push(i+1)}
- status.hidden=!total;form.querySelector('.post-cut-ai').hidden=!missing.length||local||!config.slideNotesAI;
+ const passages=total?0:lines.filter(line=>line.trim()).length;
+ status.hidden=!total&&!passages;form.querySelector('.post-cut-ai').hidden=!missing.length||local||!config.slideNotesAI;
  status.dataset.noticeState='info';
- status.textContent=!total?'':lines.length>total?'컷 설명이 이미지보다 많아요. 한 줄에 한 컷씩 적어 주세요.':total+'컷 중 '+(total-missing.length)+'컷 공부 가능'+(missing.length?' · 설명 없는 컷 '+missing.join(', ')+'번':'');
+ status.textContent=!total?(passages?'PDF 공부 카드 '+passages+'개':''):lines.length>total?'컷 설명이 이미지보다 많아요. 한 줄에 한 컷씩 적어 주세요.':total+'컷 중 '+(total-missing.length)+'컷 공부 가능'+(missing.length?' · 설명 없는 컷 '+missing.join(', ')+'번':'');
 }
 function readSlideNotes(form){
  const lines=form.elements.slide_notes.value.trimEnd();
@@ -45,7 +46,7 @@ function collectSlideNotes(form,post){
 }
 // The teacher's own 공부하기 questions. The form counts pictures by their place; the server keeps them by picture.
 function showQuiz(form,post){
- const place=id=>post.slides.findIndex(s=>s.id===id);
+ const cuts=post.slides?.length?post.slides:post.pdf_cuts||[],place=id=>cuts.findIndex(s=>s.id===id);
  form.elements.quiz.value=post.quiz?JSON.stringify(Object.fromEntries(Object.entries(post.quiz).map(([level,list])=>[level,list.map(({slide,...q})=>({...q,cut:place(slide)})).filter(q=>q.cut>=0)]))):'';
 }
 // Claude reads the pictures that have no note yet. The teacher checks the draft before saving; written lines stay.
@@ -77,9 +78,53 @@ async function draftSlideNotes(form,control){
  }
 }
 const slideWordKey=word=>word.expression+'='+word.meaning;
-// The words of the picture on screen, with their meanings, beside the caption: always open. Only the first and
-// last pictures also hold every word of the post, folded until asked for (owner decision, December 30, 2026).
-function postSlideWords(post,save=null){
+function postWordRow(word,save,kept,busy){
+ const row=make('li','post-word'),text=make('span','post-word-text');
+ const name=make('strong','',word.expression);name.lang='en';text.append(name,make('span','',word.meaning));row.append(text);
+ if(save){
+  const add=button(kept?'✓':'+','secondary post-word-add',()=>save(word));
+  add.setAttribute('aria-label',word.expression+(kept?' 단어장에 추가됨':' 단어장에 추가'));add.disabled=kept||busy;row.append(add);
+ }
+ return row;
+}
+// Keeps one word of a post in the member's vocabulary. True when it was there already.
+async function keepPostWord(word,owner){
+ const item={expression:word.expression,meaning:word.meaning,...(word.sentence?{source_sentence:word.sentence.replace(/\n/g,' ')}:{}),source_kind:'community'};
+ const result=local?saveLocalExcerpt('vocab',item):await api('studio/action',{...item,action:'vocab_add',account:owner});
+ return !!result?.already_saved;
+}
+const pdfPageUrl=(post,page)=>'/api/post-thumbnail/'+encodeURIComponent(post)+'?large=1&page='+page;
+// The first page of a post's PDF, so the post shows what it holds (owner request, December 30, 2026).
+function pdfCover(post){
+ if(local||!post.published||post.slides?.length||![post.attachment,...post.attachment?.more||[]].some(file=>/\.pdf$/i.test(file?.name||'')))return null;
+ const img=make('img','post-pdf-cover');img.alt=post.title+' PDF 첫 쪽';img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();
+ img.src=pdfPageUrl(post.id,1);return img;
+}
+// Every word chosen from a post's PDF, under the opened post. Members keep one, or all of them.
+function postPdfWords(post){
+ const words=post.slides?.length?[]:[...new Map((post.pdf_cuts||[]).flatMap(cut=>(cut.words||[]).map(w=>[slideWordKey(w),{...w,sentence:cut.text}]))).values()];
+ if(!words.length)return null;
+ const owner=student?.id,done=post.added_words||=new Set(),allowed=()=>student?.id===owner&&canUseVocabulary()&&post.published;
+ const panel=make('section','post-words post-pdf-words'),list=make('ul','post-words-list'),all=button('모든단어','secondary',()=>void keep(words));
+ all.setAttribute('aria-label','모든단어 단어장에 추가');panel.append(make('h4','post-words-title','이 글의 단어'),list);let busy=false;
+ function paint(){
+  list.replaceChildren(...words.map(word=>postWordRow(word,allowed()?word=>void keep([word]):null,done.has(slideWordKey(word)),busy)));
+  all.hidden=!allowed()||words.filter(word=>!done.has(slideWordKey(word))).length<2;all.disabled=busy;
+ }
+ async function keep(chosen){
+  if(!allowed()||busy)return;
+  busy=true;paint();let added=0;
+  try{
+   for(const word of chosen)if(allowed()&&!done.has(slideWordKey(word))){if(!await keepPostWord(word,owner))added++;done.add(slideWordKey(word))}
+   if(allowed())added?savedNotice('단어 '+added+'개를 단어장에 추가했습니다'):notebookSavedNotice('vocab',true);
+  }catch(e){if(allowed())studioProblem(e.message)}
+  finally{busy=false;paint()}
+ }
+ panel.addAll=all;paint();return panel;
+}
+// The words of the picture on screen, with their meanings, beside the caption: always open. In the opened post the first
+// and last pictures also hold every word, folded until asked for; the list leaves that out (owner decision, December 31, 2026).
+function postSlideWords(post,open,save=null){
  const panel=make('section','post-words'),every=[...new Map(post.slides.flatMap(s=>s.words||[]).map(w=>[slideWordKey(w),w])).values()];
  if(!every.length)return null;
  panel.style.setProperty('--word-rows',Math.max(...post.slides.map(s=>s.words?.length||0)));
@@ -91,16 +136,8 @@ function postSlideWords(post,save=null){
   const words=slide.words||[],ends=slide===post.slides[0]||slide===post.slides.at(-1);
   // Another picture starts folded again; keeping a word does not fold the list.
   if(slide!==shown)show(false);shown=slide;
-  const line=word=>{
-   const row=make('li','post-word'),text=make('span','post-word-text');
-   const name=make('strong','',word.expression);name.lang='en';text.append(name,make('span','',word.meaning));row.append(text);
-   if(save){
-    const kept=done.has(slideWordKey(word)),add=button(kept?'✓':'+','secondary post-word-add',()=>save(word));
-    add.setAttribute('aria-label',word.expression+(kept?' 단어장에 추가됨':' 단어장에 추가'));add.disabled=kept||busy;row.append(add);
-   }
-   return row;
-  };
-  title.hidden=list.hidden=ends&&!words.length;fold.hidden=!ends;
+  const line=word=>postWordRow(word,save,done.has(slideWordKey(word)),busy);
+  title.hidden=list.hidden=ends&&!words.length;fold.hidden=!open||!ends;panel.hidden=!open&&list.hidden;
   list.replaceChildren(...words.map(line));
   if(!words.length)list.append(make('li','post-word-none','이 그림에는 새 단어가 없어요.'));
   all.replaceChildren(...ends?every.map(line):[]);
@@ -108,17 +145,15 @@ function postSlideWords(post,save=null){
  return {panel,paint};
 }
 // The buttons that keep the words of the picture on screen, or the picture, for members. The picture itself shows the words.
-function postCutTools(post){
+function postCutTools(post,open){
  // The list and the opened post share what was already added.
  const quick=make('div','post-cut-quick'),owner=student?.id,done=post.added_words||=new Set(),kept=new Set(post.scrapped_slides||[]);
  const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[slideWordKey(w),{...w,sentence:s.text}])))];
  const allowed=()=>student?.id===owner&&canUseVocabulary();
- const words=postSlideWords(post,word=>{const item=episode.find(([key])=>key===slideWordKey(word));void run(()=>addAll([item]))});
+ const words=postSlideWords(post,open,word=>{const item=episode.find(([key])=>key===slideWordKey(word));void run(()=>addAll([item]))});
  let shown=null,busy=false;
  async function save(key,word){
-  const item={expression:word.expression,meaning:word.meaning,...(word.sentence?{source_sentence:word.sentence.replace(/\n/g,' ')}:{}),source_kind:'community'};
-  const result=local?saveLocalExcerpt('vocab',item):await api('studio/action',{...item,action:'vocab_add',account:owner});
-  done.add(key);return !!result?.already_saved;
+  const already=await keepPostWord(word,owner);done.add(key);return already;
  }
  async function run(task){
   if(!allowed()||busy)return;
@@ -222,7 +257,7 @@ function postSlideUrl(post,slide){
  return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id);
 }
 // The list and the opened post hand the place over, so a reader goes on from the same picture.
-function postSlides(post,start=0){
+function postSlides(post,start=0,open=false){
  const total=post.slides.length,first=Math.min(start,total-1),wrap=make('div','post-slides'),track=make('div','post-slides-track');
  wrap.setAttribute('role','group');wrap.setAttribute('aria-roledescription','carousel');wrap.setAttribute('aria-label',post.title+' · 이미지 '+total+'장');
  track.tabIndex=0;track.setAttribute('aria-label','옆으로 넘겨 보기');
@@ -233,10 +268,10 @@ function postSlides(post,start=0){
   return img;
  }));
  wrap.append(track);
- const tools=canUseVocabulary()&&post.published?postCutTools(post):null;
+ const tools=canUseVocabulary()&&post.published?postCutTools(post,open):null;
  if(tools)tools.paint(post.slides[first]);
  // Visitors and the teacher read the words without the buttons.
- const reading=tools?null:postSlideWords(post);reading?.paint(post.slides[first]);
+ const reading=tools?null:postSlideWords(post,open);reading?.paint(post.slides[first]);
  wrap.tools=tools;wrap.words=(tools?.words||reading)?.panel;
  if(total<2)return wrap;
  const count=make('span','post-slides-count'),bar=make('div','post-slides-bar'),following=dailyRows.find(p=>p.id===post.next_episode);

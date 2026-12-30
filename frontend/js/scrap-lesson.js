@@ -4,7 +4,8 @@ const SCRAP_LESSON_QUESTIONS=5;
 // 쉬움 shows the Korean sentence and two choices, 보통 three choices, and 어려움 asks the member to write the word.
 const scrapLevels=[['easy','쉬움'],['normal','보통'],['hard','어려움']],scrapWrongChoices={easy:1,normal:2,hard:0};
 const scrapLevel=value=>scrapLevels.some(([key])=>key===value)?value:'normal';
-const scrapLessonCuts=r=>(r.slides?.length?r.slides:r.slide?[r.slide]:[]).filter(s=>s.text||s.words?.length);
+// A post with a PDF and no pictures is studied from the passages chosen from it (studio_pdf_study.py).
+const scrapLessonCuts=r=>(r.slides?.length?r.slides:r.slide?[r.slide]:r.pdf_cuts||[]).filter(s=>s.text||s.words?.length);
 // Each word once, in reading order.
 function scrapLessonWords(cuts){
  const words=[];
@@ -18,6 +19,7 @@ function scrapLessonPlace(r,cuts=scrapLessonCuts(r)){
  return {step,total,done:!!saved.done,text:saved.done?'완료':!step?'공부 전':step<cuts.length?(step+1)+'번째까지':'퀴즈 푸는 중'};
 }
 function scrapSlideSource(r,slide){
+ if(slide.page)return pdfPageUrl(String(r.post_id).replace(/^daily:/,''),slide.page);
  if(slide.data)return postSlideUrl({id:''},slide);
  // An older scrap of a whole post shows the pictures of the post itself while it is public.
  if(r.slides_live)return postSlideUrl({id:String(r.post_id).replace(/^daily:/,'')},slide);
@@ -261,7 +263,7 @@ function openScrapLesson(r){
 }
 // A kept picture as one short row: picture, title, progress and 공부하기. Everything else waits behind ⋯.
 function scrapSlideCard(entry,r,detail,{save,remove}){
- const slide=r.slide||r.slides[0],cuts=scrapLessonCuts(r),copy=make('div','scrap-card-copy'),row=make('div','scrap-card-actions');
+ const slide=r.slide||r.slides?.[0]||{page:1},cuts=scrapLessonCuts(r),copy=make('div','scrap-card-copy'),row=make('div','scrap-card-actions');
  const ready=cuts.length&&canUseVocabulary()&&studioLearningInteractive(),words=scrapLessonWords(cuts).length;
  copy.append(make('h3','',r.title));
  if(cuts.length)copy.append(make('p','scrap-card-state',(words?'단어 '+words+'개 · ':'')+scrapLessonPlace(r,cuts).text));
