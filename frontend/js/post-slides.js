@@ -195,6 +195,22 @@ function postSlideHeader(post,meta,menu){
  name.append(make('span','',dailyAuthor.username),make('div','post-slides-info'));
  name.lastChild.append(...[...meta.childNodes].slice(1).filter(node=>node.textContent!==post.source));meta.replaceChildren(face,name,menu);
 }
+// "Swipe" is how the pictures work, not what the post is about: the arrows, bar and count already say it.
+// A last line that only says so stays in the saved text and out of the introduction.
+const SWIPE_LINE=/(^|\n)[^\S\n]*옆으로[^\S\n]*넘겨[^\S\n]*(보세요|주세요)[.!~]*\s*$/;
+const withoutSwipeLine=text=>SWIPE_LINE.test(text||'')?text.replace(SWIPE_LINE,'').trimEnd():text||'';
+function dropSwipeLine(body){
+ const texts=[],walk=document.createTreeWalker(body,NodeFilter.SHOW_TEXT);
+ while(walk.nextNode())if(walk.currentNode.data.trim())texts.push(walk.currentNode);
+ const last=texts.at(-1);if(!last||!SWIPE_LINE.test(last.data))return;
+ last.data=withoutSwipeLine(last.data);
+ // Its empty line goes too.
+ for(let node=last;node!==body&&!node.textContent.trim()&&!node.querySelector?.('img');){
+  const parent=node.parentNode;
+  while(node.previousSibling&&(node.previousSibling.nodeName==='BR'||!node.previousSibling.textContent.trim()&&!node.previousSibling.querySelector?.('img')&&node.previousSibling.nodeName!=='IMG'))node.previousSibling.remove();
+  node.remove();node=parent;
+ }
+}
 function postSlideUrl(post,slide){
  if(slide.data)return 'data:image/'+(/\.png$/i.test(slide.name)?'png':'jpeg')+';base64,'+slide.data;
  return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id);
