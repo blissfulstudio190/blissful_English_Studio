@@ -72,7 +72,6 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   let feedMode='gallery';
   // One entry opened by itself reads in the single column.
   const inGallery=()=>feedMode==='gallery'&&!onlyPost;
-  const heading=community.querySelector('.community-page-heading h1>span');
   const feedModes=node('div','','journal-modes');feedModes.setAttribute('role','group');feedModes.setAttribute('aria-label','일기 보기 방식');
   for(const [id,name] of journalViewModes){
    const button=b(name,()=>{feedMode=id;paintFeedMode()});button.dataset.mode=id;feedModes.append(button);
@@ -90,7 +89,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   // How the feed is shown stands beside its name.
   const viewTools=node('div','','journal-feed-tools');viewTools.append(sound,feedModes);community.querySelector('.journal-heading').append(viewTools);
   const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();readings.length=0;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;reports.replaceChildren();reports.hidden=true;more.hidden=true;status.textContent=''};
-  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}paintMember();dateField.wrapper.hidden=!!onlyPost;feedModes.hidden=!!onlyPost;heading.textContent=isTeacher()?'Shared Journals':'Favbread';heading.previousElementSibling.hidden=isTeacher()}
+  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}paintMember();dateField.wrapper.hidden=!!onlyPost;feedModes.hidden=!!onlyPost;}
   // Likes and comments are the only actions below an entry. The heart likes it; the number beside it
   // lists who did, as in a photo app. Names and comments load when opened.
   function addReactions(card,item){

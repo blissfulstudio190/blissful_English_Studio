@@ -52,7 +52,7 @@
 @media screen{
  /* Every service has its own mark and the open one its own color; the other places are plain text (owner request, December 30, 2026). */
  #studioHeaderNav img.header-menu-icon[hidden]{display:none!important}
- body[data-studio-session-role="teacher"]>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) :is(.nav-left,.nav-right)>:is(button#dailyNav,button#neighborsNav).link[aria-current=page]{
+ body[data-studio-session-role="teacher"]>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) :is(.nav-left,.nav-right)>:is(button#dailyNav,button#neighborsNav,button#favbreadNav).link[aria-current=page]{
   --header-fill:var(--brand-tint)!important;--header-border:transparent!important;
   &:not(:focus-visible){outline:0}
   &>.header-menu-label{color:var(--brand-ink)}

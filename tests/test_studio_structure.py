@@ -658,6 +658,13 @@ class StudioStructure(unittest.TestCase):
             self.assertIn(f'src="/static/{name}-logo.svg"', button)
             self.assertNotIn('<svg', button)
             self.assertNotIn(f'{name}-wordmark', page)
+        # The bottom menu's marks are the same drawings without the coloured tile.
+        for name in ('toofish', 'treedays', 'favbread'):
+            logo, mark = ((ROOT / f'static/{name}-{kind}.svg').read_text() for kind in ('logo', 'mark'))
+            tile = re.search(r'<rect [^>]*fill="(#\w+)"', logo).group(1)
+            self.assertNotIn(tile, mark)
+            drawing = [part for part in re.findall(r'<(?:path|circle|rect)[^>]*>', logo) if f'fill="{tile}"' not in part]
+            self.assertEqual(re.findall(r'<(?:path|circle|rect)[^>]*>', mark), drawing)
         # All five loaves are orange, in a brown basket (owner request, December 30, 2026).
         basket = (ROOT / 'static/favbread-logo.svg').read_text()
         self.assertEqual((basket.count('stroke="#e08b5f"'), basket.count('stroke="#7a4a26"')), (5, 1))
@@ -667,13 +674,12 @@ class StudioStructure(unittest.TestCase):
         for label in ('Toofish','Favbread','영어로 만나는 더 넓은 바다','배움을 나누고 성장을 기록하는 공간','함께한 시간, 마음에 남은 이야기'):
             self.assertIn(label,page)
         self.assertIn('id="community-brand-refresh"',page)
-        self.assertNotIn('data-admin-community="board"',page)
         # Favbread is each member's own page. The shared-journal board is only for the studio.
         self.assertIn('id="favbreadNav"',page)
         self.assertNotIn('id="sevenBeatitudesNav"',page)
         self.assertIn('id="boardNav" type="button" hidden',page)
         self.assertEqual(page.count('Daily Blessing'),1)
-        self.assertIn("diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Shared Journals'",page)
+        self.assertIn("diary:'Daily Blessing',archive:'7 Days of Beatitudes',community:'Favbread'",page)
         self.assertIn('<span class="header-menu-label" data-studio-journal-label="diary"></span>',page)
         self.assertIn('<option value="journal" data-studio-journal-label="diary"></option>',page)
         self.assertNotIn('my ' + 'blessings',page.lower())
@@ -982,10 +988,8 @@ class StudioStructure(unittest.TestCase):
     def test_compact_admin_workspace(self):
         page = load_studio_page()
         self.assertIn('id="compact-admin-workspace"', page)
-        self.assertEqual(page.count('aria-label="Community sections"'), 3)
-        for target in ('sevenBeatitudes', 'dailyBeatitudes', 'reviews'):
-            self.assertEqual(page.count('data-admin-community="' + target + '"'), 3)
-        self.assertIn("if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)", page)
+        # Toofish, Favbread and Reviews are in the teacher's menu, so their pages have no second row for them.
+        self.assertNotIn('admin-community', page)
         self.assertIn('id="teacherIdentityCard"><summary data-action-icon="user">프로필</summary>', page)
         self.assertIn('id="teacherCalendarSyncCard"><summary data-action-icon="calendar">Google Calendar</summary>', page)
         self.assertIn('id="orderTotal"', page)
