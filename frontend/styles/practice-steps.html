@@ -86,9 +86,13 @@
   #notesPanel #scrapCard .list-filters>.search-filter{grid-column:auto}
  }
  @media(max-width:480px){
-  #notesPanel .notebook-navigation{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
-  #notesPanel .notebook-navigation>button{width:100%;padding-inline:2px!important}
-  #notesPanel .notebook-navigation>button>svg{display:none}
+  #notebookNavigation.notebook-navigation:not(.hidden){gap:4px}
+  #notebookNavigation.notebook-navigation>button{flex:1 1 auto;width:auto;padding-inline:2px!important}
+  #notebookNavigation.notebook-navigation>button>svg,#notebookNavigation.notebook-navigation>button::before{display:none!important}
+ }
+ @media(max-width:359px){
+  #notebookNavigation.notebook-navigation:not(.hidden){gap:2px}
+  #notebookNavigation.notebook-navigation>button{padding-inline:0!important}
  }
 }
 @media screen and (max-width:760px),screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){

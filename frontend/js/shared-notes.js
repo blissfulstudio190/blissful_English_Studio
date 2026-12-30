@@ -19,6 +19,8 @@ window.studioNoteBoards=(()=>{
  function audience(which){
   const row=make('label','shared-notes-scope'),select=make('select'),owner=qaIdentity();
   row.append(make('span','','공개 범위'),select);
+  // From the notebook itself this leads to what other members share.
+  const line=make('div','shared-notes-line'),others=button('다른 회원 '+kinds[which],'link',()=>{line.closest('dialog')?.close();kind=which;view('sharedNotesPage')});
   select.setAttribute('aria-label','내 '+kinds[which]+' 공개 범위');select.dataset.sharedNotes=which;select.disabled=true;
   for(const [value,title] of Object.entries(scopes))select.add(new Option(title,value));
   const current=()=>row.isConnected&&owner===qaIdentity();
@@ -34,7 +36,8 @@ window.studioNoteBoards=(()=>{
    }catch(e){if(current()){select.value=settings?.[which]||'private';studioProblem(e.message)}}
    finally{select.disabled=false}
   };
-  return row
+  if(onPage())return row;
+  line.append(row,others);return line
  }
  function card(item){
   const box=make('article','shared-note'+(item.hidden?' is-hidden':'')),head=make('div','shared-note-head'),said=make('p','tiny');
@@ -101,12 +104,14 @@ window.studioNoteBoards=(()=>{
  function sync(){
   if(!nav)return;
   nav.hidden=!open();nav.classList.toggle('hidden',!open());
+  // A member's button opens their own notebooks. The board is one step further, beside each audience.
+  nav.querySelector('.header-menu-label').textContent=member()?'내 노트':'오답노트 · 단어장';
   if(owner===qaIdentity())return;
   owner=qaIdentity();settings=null;
   // Never leave one member's board for the next person on this browser.
   if(tabs){run++;busy=false;list.replaceChildren();own.replaceChildren();if(onPage())openPage()}
  }
- if(nav)nav.onclick=()=>view('sharedNotesPage');
+ if(nav)nav.onclick=()=>member()?view('myLessons',false,{learningTab:'vocab'}):view('sharedNotesPage');
  // The account setting can narrow both notebooks.
  function reload(){
   settings=null;const selects=document.querySelectorAll('select[data-shared-notes]');
