@@ -88,7 +88,7 @@ class SlideCaptions(unittest.TestCase):
 
     def test_the_monthly_limit_stops_the_request(self):
         with self.studio.db() as c:
-            self.paid.charge(c, 'claude', self.studio.now().date().isoformat(), 10 * self.paid.NANO)
+            self.paid.charge(c, 'claude', self.studio.now().date().isoformat(), 100 * self.paid.NANO)
         response, call = self.ask([self.slide])
         self.assertEqual(response.status_code, 429)
         call.assert_not_called()

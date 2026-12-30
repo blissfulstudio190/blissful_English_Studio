@@ -8,7 +8,7 @@ NANO = 1000000000
 # Prices are list prices without tax, checked on 2026-12-25.
 SERVICES = {
     'openai': dict(label='OpenAI', currency='USD', default=9000, maximum=100000),
-    'claude': dict(label='Claude', currency='USD', default=1000, maximum=100000),
+    'claude': dict(label='Claude', currency='USD', default=10000, maximum=100000),
     'azure_voice': dict(label='Azure 음성 생성', currency='USD', default=3600, maximum=100000),
     'azure_pronunciation': dict(label='Azure 발음 확인', currency='USD', default=None, maximum=100000),
     'sms': dict(label='인증 문자', currency='KRW', default=None, maximum=1000000),
