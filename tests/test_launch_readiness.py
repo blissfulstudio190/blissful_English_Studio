@@ -6434,8 +6434,21 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertTrue(member.get(path).json['messages'][0]['teacher_read'])
                 self.assertEqual(self.post(teacher,path,{'action':'send','owner':owner,'text':'Hello student'}).status_code,200)
                 self.assertEqual([m['sender'] for m in member.get(path).json['messages']],['student','teacher'])
+                # From the calendar, the message carries the lesson as it was when it was sent.
+                with s.db() as c:
+                    for ident,who in (('contact-lesson',owner),('contact-other','student_b')):
+                        c.execute("INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id) VALUES(?,'2030-01-07','20:00','20:50',50,0,'','','','','paid',?,?)",(ident,time.time(),who))
+                about=dict(action='send',owner=owner,text='Can we start later?',booking='contact-lesson')
+                self.assertEqual(self.post(teacher,path,about).status_code,200)
+                self.assertEqual(self.post(teacher,path,dict(about,booking='contact-other')).status_code,404)
+                self.assertEqual(self.post(member,path,dict(action='send',text='Sure',booking='contact-other')).status_code,200)
+                with s.db() as c: c.execute("UPDATE bookings SET start='21:00',end='21:50' WHERE id='contact-lesson'")
+                last=member.get(path).json['messages'][-2:]
+                self.assertEqual(last[0]['lesson'],dict(id='contact-lesson',date='2030-01-07',start='20:00',end='20:50'))
+                self.assertNotIn('lesson',last[1])
         finally:
             with s.db() as c:
+                c.execute("DELETE FROM bookings WHERE id IN ('contact-lesson','contact-other')")
                 c.execute("DELETE FROM teacher_notice_events WHERE id IN (SELECT 'direct_message:'||id FROM studio_items WHERE owner=? AND kind='direct_message')",(owner,))
                 c.execute("DELETE FROM studio_items WHERE owner=?",(owner,))
                 c.execute("DELETE FROM students WHERE id=?",(owner,))
