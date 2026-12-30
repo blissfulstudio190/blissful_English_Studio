@@ -1,0 +1,151 @@
+"""A PDF on a Toofish post: its page as a picture, and study cuts chosen from what it says.
+
+A post with a PDF and no picture slides keeps `pdf_study`: {file, cuts}. Each cut is a short passage with an
+{id, page, text, meaning, words}, the shape of a picture slide's note, so vocabulary, scraps and the practice
+levels treat both alike. Claude writes the cuts once a post is public (studio_slide_captions.py) and the
+teacher can change them. Another PDF starts again.
+"""
+import base64
+from contextlib import closing
+import hashlib
+from io import BytesIO
+import json
+import secrets
+
+from studio_attachment_files import stored_file
+from studio_documents import PDF_RENDER_LOCK, pdf_page_text
+from studio_items import studio_save
+from studio_post_slides import slide_note
+
+MAX_CUTS = 6
+MAX_EDITED = 20
+# Enough of a story to choose from, and a fixed most that one document can cost.
+TEXT_PAGES, TEXT_LIMIT, SCAN_PAGES = 40, 24000, 8
+PAGE_EDGE = 1400
+
+
+def _pdf_entry(post):
+    """The first PDF of the attachment: its stored id, or '' for the inline file."""
+    attachment = post.get('attachment') or {}
+    for ident, name in [('', attachment.get('name')), *((f['id'], f['name']) for f in attachment.get('more') or [])]:
+        if str(name or '').lower().endswith('.pdf'):
+            return ident
+    return None
+
+
+def pdf_key(post):
+    """Names the file, so its cuts are never kept for a different one."""
+    ident = _pdf_entry(post)
+    return hashlib.sha256(post['attachment'].get('data', '').encode()).hexdigest()[:32] if ident == '' else ident
+
+
+def pdf_bytes(c, post):
+    ident = _pdf_entry(post)
+    if ident is None:
+        return None
+    return stored_file(c, ident)['data'] if ident else base64.b64decode(post['attachment']['data'])
+
+
+def _open(raw, work):
+    import pypdfium2 as pdfium
+    if not raw.startswith(b'%PDF-'):
+        raise ValueError('Invalid PDF.')
+    if not PDF_RENDER_LOCK.acquire(timeout=8):
+        raise TimeoutError('PDF reader is busy.')
+    try:
+        with closing(pdfium.PdfDocument(raw)) as doc:
+            return work(doc)
+    except pdfium.PdfiumError as exc:
+        raise ValueError('Invalid PDF.') from exc
+    finally:
+        PDF_RENDER_LOCK.release()
+
+
+def _render(doc, number, edge):
+    if not 1 <= number <= len(doc):
+        raise ValueError('Page not found.')
+    with closing(doc[number - 1]) as page:
+        width, height = page.get_size()
+        if not 0 < width <= 20000 or not 0 < height <= 20000:
+            raise ValueError('Unsupported PDF page dimensions.')
+        with closing(page.render(scale=min(4, edge / max(width, height)))) as bitmap:
+            return bitmap.to_pil().convert('RGB')
+
+
+def page_picture(raw, number=1, edge=PAGE_EDGE):
+    return _open(raw, lambda doc: _render(doc, number, edge))
+
+
+def page_jpeg(image):
+    out = BytesIO()
+    image.save(out, 'JPEG', quality=88)
+    return out.getvalue()
+
+
+def document_parts(raw):
+    """(pages, texts, pictures): the words of the first pages, or pictures of them when it is a scan."""
+    def read(doc):
+        texts, used = [], 0
+        for index in range(min(len(doc), TEXT_PAGES)):
+            with closing(doc[index]) as page:
+                text = pdf_page_text(page, False)[0].replace('\x00', '')[:TEXT_LIMIT - used]
+            if text.strip():
+                texts.append((index + 1, text))
+                used += len(text)
+            if used >= TEXT_LIMIT:
+                break
+        if used >= 200:
+            return len(doc), texts, []
+        return len(doc), [], [(n, page_jpeg(_render(doc, n, PAGE_EDGE))) for n in range(1, min(len(doc), SCAN_PAGES) + 1)]
+    return _open(raw, read)
+
+
+def post_cuts(post):
+    """What can be studied: the pictures, or the passages of the PDF."""
+    return post.get('slides') or (post.get('pdf_study') or {}).get('cuts') or []
+
+
+def saved_study(x, post, old):
+    """The PDF's cuts after a save. None leaves them to Claude."""
+    key = None if post['slides'] else pdf_key(post)
+    if not key:
+        return None
+    kept = old.get('pdf_study') or {}
+    if kept.get('file') != key:
+        kept = {}
+    notes = x.get('slide_notes')
+    if notes is None or not notes and not kept:
+        return kept or None
+    if not isinstance(notes, list) or len(notes) > MAX_EDITED:
+        raise ValueError(f'PDF의 공부 카드는 {MAX_EDITED}개까지 넣을 수 있어요.')
+    before = kept.get('cuts') or []
+    places = [(cut['id'], cut['page']) for cut in before] + [(secrets.token_hex(16), 1) for _ in notes[len(before):]]
+    return dict(file=key, cuts=[dict(id=ident, page=page, **slide_note(note)) for (ident, page), note in zip(places, notes)])
+
+
+def waiting(post):
+    return bool(post.get('published') is True and not post.get('slides') and not post.get('pdf_study') and pdf_key(post))
+
+
+def next_document(c):
+    """The newest public post whose PDF nobody has read. A post is marked once read, so it is not loaded again."""
+    for row in c.execute("""SELECT id,payload FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
+            AND json_type(payload,'$.published')='true' AND COALESCE(json_array_length(payload,'$.slides'),0)=0
+            AND COALESCE(json_type(payload,'$.pdf_study'),'null')='null'
+            AND (json_extract(payload,'$.attachment.name') LIKE '%.pdf' OR EXISTS(
+                SELECT 1 FROM json_each(payload,'$.attachment.more') WHERE json_extract(value,'$.name') LIKE '%.pdf'))
+            ORDER BY created DESC"""):
+        post = json.loads(row['payload'])
+        if waiting(post):
+            return row['id'], post
+    return None, None
+
+
+def keep_cuts(c, ident, key, cuts):
+    """Write the cuts, unless the PDF was replaced or the teacher wrote some meanwhile."""
+    row = c.execute("""SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing'
+        AND owner='public_marketing'""", (ident,)).fetchone()
+    post = json.loads(row['payload']) if row else {}
+    if post and not post.get('slides') and not post.get('pdf_study') and pdf_key(post) == key:
+        post['pdf_study'] = dict(file=key, cuts=[dict(cut, id=secrets.token_hex(16)) for cut in cuts])
+        studio_save(c, 'daily_marketing', 'public_marketing', post, ident)

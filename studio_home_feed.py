@@ -20,6 +20,7 @@ from PIL import Image, ImageOps
 import studio_request_context as context
 import studio_settings as settings
 from studio_attachment_files import stored_file
+from studio_pdf_study import page_picture, pdf_bytes
 from studio_post_slides import next_episodes
 from studio_home_labels import MORE, SECTIONS, SERVICES
 from studio_markup import IMAGE_DATA
@@ -44,7 +45,9 @@ def public_posts():
                    COALESCE(json_array_length(payload,'$.cards'),0) AS cards,
                    (instr(COALESCE(json_extract(payload,'$.rich'),''),'data:image/')>0
                     OR lower(COALESCE(json_extract(payload,'$.attachment.name'),'')) GLOB '*.png'
-                    OR lower(COALESCE(json_extract(payload,'$.attachment.name'),'')) GLOB '*.jp*g') AS picture
+                    OR lower(COALESCE(json_extract(payload,'$.attachment.name'),'')) GLOB '*.jp*g'
+                    OR json_extract(payload,'$.attachment.name') LIKE '%.pdf'
+                    OR EXISTS(SELECT 1 FROM json_each(payload,'$.attachment.more') WHERE json_extract(value,'$.name') LIKE '%.pdf')) AS picture
             FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
               AND json_valid(payload) AND json_extract(payload,'$.published')=1
             ORDER BY created DESC, id LIMIT ?""", (POSTS,))]
@@ -136,18 +139,28 @@ def first_picture(c, saved, number=1):
     if re.search(r'\.(png|jpe?g)$', attachment.get('name') or '', re.I) and attachment.get('data'):
         return base64.b64decode(attachment['data'])
     cards = saved.get('cards') or []
-    return base64.b64decode(cards[0]['image']) if cards else None
+    # A PDF shows its first page (owner request, December 30, 2026).
+    return base64.b64decode(cards[0]['image']) if cards else pdf_bytes(c, saved)
 
 
-def thumbnail(raw, large=False):
+def study_page(c, saved, number):
+    """A page of the PDF: the first, or one that a study passage comes from. No other page is drawn."""
+    cuts = (saved.get('pdf_study') or {}).get('cuts') or []
+    return pdf_bytes(c, saved) if number == 1 or any(cut['page'] == number for cut in cuts) else None
+
+
+def thumbnail(raw, large=False, page=1):
     """A cropped square for the grid, or the whole picture for a phone's full-width post."""
-    key, box = (hashlib.sha256(raw).digest(), large), (1080, 1350) if large else (960, 960)
+    key, box = (hashlib.sha256(raw).digest(), large, page), (1080, 1350) if large else (960, 960)
     if key not in _thumbnails:
-        with Image.open(BytesIO(raw)) as image:
-            if image.width * image.height > 16000000:
-                raise ValueError('Picture is too large.')
-            image.draft('RGB', box)
-            picture = ImageOps.exif_transpose(image).convert('RGBA')
+        if raw.startswith(b'%PDF-'):
+            picture = page_picture(raw, page, max(box)).convert('RGBA')
+        else:
+            with Image.open(BytesIO(raw)) as image:
+                if image.width * image.height > 16000000:
+                    raise ValueError('Picture is too large.')
+                image.draft('RGB', box)
+                picture = ImageOps.exif_transpose(image).convert('RGBA')
         picture.thumbnail(box)
         flat = Image.new('RGB', picture.size, 'white')
         flat.paste(picture, mask=picture)
@@ -168,10 +181,10 @@ def register_routes(app):
             row = c.execute("""SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing'
                 AND owner='public_marketing'""", (post,)).fetchone()
             saved = json.loads(row['payload']) if row else {}
-            raw = None
+            raw, page = None, request.args.get('page', 0, int)
             if saved.get('published') is True:
                 try:
-                    raw = first_picture(c, saved, request.args.get('slide', 1, int))
+                    raw = study_page(c, saved, page) if page else first_picture(c, saved, request.args.get('slide', 1, int))
                 except (ValueError, KeyError, TypeError):
                     pass
         if not raw:
@@ -180,7 +193,9 @@ def register_routes(app):
             if not acquired:
                 return context.error('잠시 후 다시 시도해 주세요.', 503)
             try:
-                small = thumbnail(raw, request.args.get('large') == '1')
+                small = thumbnail(raw, request.args.get('large') == '1', page or 1)
+            except TimeoutError:
+                return context.error('잠시 후 다시 시도해 주세요.', 503)
             except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
                 return context.error('이미지를 찾을 수 없습니다.', 404)
         # studio_response_policy keeps it out of shared caches.

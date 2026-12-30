@@ -71,6 +71,9 @@ def scrap_snapshot(db, ident, daily):
         if source.get('published') is not True:
             return None
         slides = dict(slides=source['slides']) if source.get('slides') else {}
+        cuts = (source.get('pdf_study') or {}).get('cuts')
+        if cuts:
+            slides['pdf_cuts'] = cuts
         return dict(slides, post_id='daily:' + ident, source_type='daily', title=source['title'], text=source['content'],
                     expression=source.get('expression', ''), category=source['category'], post_created=row['created'],
                     rich=source.get('rich'), attachment=source.get('attachment'), cards=source.get('cards', []),
@@ -106,7 +109,7 @@ def attach_daily_sources(db, scraps):
         attach_quizzes(db, scraps)
         return
     keys = [item['post_id'][6:] for item in daily]
-    rows = db.execute("""SELECT id, json_extract(payload,'$.source','$.url','$.studio_video','$.slides') AS fields
+    rows = db.execute("""SELECT id, json_extract(payload,'$.source','$.url','$.studio_video','$.slides','$.pdf_study.cuts') AS fields
                          FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
                          AND id IN (SELECT value FROM json_each(?)) AND json_type(payload,'$.published')='true'""",
                       (json.dumps(keys),))
@@ -118,6 +121,9 @@ def attach_daily_sources(db, scraps):
             # A post kept before its pictures were copied uses the ones still public.
             if sources[key][3] and 'slides' not in item:
                 item.update(slides=sources[key][3], slides_live=True)
+            # The passages of a PDF may be written, or corrected, after the post was kept.
+            if sources[key][4] is not None:
+                item['pdf_cuts'] = sources[key][4]
         else:
             item['studio_video'] = False
     attach_quizzes(db, scraps)
