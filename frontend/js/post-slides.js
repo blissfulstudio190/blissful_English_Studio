@@ -77,18 +77,21 @@ async function draftSlideNotes(form,control){
  }
 }
 const slideWordKey=word=>word.expression+'='+word.meaning;
-// The words of the picture on screen, with their meanings, beside the caption. A cover without words of its
-// own shows the first words of the post. The space stays the same while the reader swipes.
+// The words of the picture on screen, with their meanings, beside the caption: always open. Only the first and
+// last pictures also hold every word of the post, folded until asked for (owner decision, December 30, 2026).
 function postSlideWords(post,save=null){
  const panel=make('section','post-words'),every=[...new Map(post.slides.flatMap(s=>s.words||[]).map(w=>[slideWordKey(w),w])).values()];
  if(!every.length)return null;
- const rows=Math.max(...post.slides.map(s=>s.words?.length||0),Math.min(3,every.length));
- panel.style.setProperty('--word-rows',rows);
- const title=make('h4','post-words-title'),list=make('ul','post-words-list');panel.append(title,list);
+ panel.style.setProperty('--word-rows',Math.max(...post.slides.map(s=>s.words?.length||0)));
+ const title=make('h4','post-words-title','이 그림의 단어'),list=make('ul','post-words-list'),all=make('ul','post-words-all');
+ const subject='단어 전체보기 ('+every.length+'개)',fold=button('','post-words-fold',()=>show(all.hidden));
+ const show=open=>{all.hidden=!open;studioFoldControl(fold,open,subject)};
+ let shown=null;panel.append(title,list,fold,all);
  function paint(slide,done=new Set(),busy=false){
-  const cover=slide===post.slides[0]&&!slide.words?.length,words=cover?every.slice(0,rows):slide.words||[];
-  title.textContent=cover?'이 글의 단어 '+every.length+'개':'이 그림의 단어';
-  list.replaceChildren(...words.map(word=>{
+  const words=slide.words||[],ends=slide===post.slides[0]||slide===post.slides.at(-1);
+  // Another picture starts folded again; keeping a word does not fold the list.
+  if(slide!==shown)show(false);shown=slide;
+  const line=word=>{
    const row=make('li','post-word'),text=make('span','post-word-text');
    const name=make('strong','',word.expression);name.lang='en';text.append(name,make('span','',word.meaning));row.append(text);
    if(save){
@@ -96,8 +99,11 @@ function postSlideWords(post,save=null){
     add.setAttribute('aria-label',word.expression+(kept?' 단어장에 추가됨':' 단어장에 추가'));add.disabled=kept||busy;row.append(add);
    }
    return row;
-  }));
+  };
+  title.hidden=list.hidden=ends&&!words.length;fold.hidden=!ends;
+  list.replaceChildren(...words.map(line));
   if(!words.length)list.append(make('li','post-word-none','이 그림에는 새 단어가 없어요.'));
+  all.replaceChildren(...ends?every.map(line):[]);
  }
  return {panel,paint};
 }
@@ -221,8 +227,10 @@ function postSlides(post,start=0){
  wrap.setAttribute('role','group');wrap.setAttribute('aria-roledescription','carousel');wrap.setAttribute('aria-label',post.title+' · 이미지 '+total+'장');
  track.tabIndex=0;track.setAttribute('aria-label','옆으로 넘겨 보기');
  track.append(...post.slides.map((slide,i)=>{
-  const img=make('img');img.src=postSlideUrl(post,slide);img.alt=post.title+' '+(i+1)+' / '+total;
-  img.loading=Math.abs(i-first)<2?'eager':'lazy';img.decoding='async';img.draggable=false;return img;
+  const img=make('img');img.alt=post.title+' '+(i+1)+' / '+total;img.decoding='async';img.draggable=false;
+  // The browser fetches the first picture once its post is near the screen. The others wait for load().
+  if(i===first){img.loading='lazy';img.src=postSlideUrl(post,slide)}
+  return img;
  }));
  wrap.append(track);
  const tools=canUseVocabulary()&&post.published?postCutTools(post):null;
@@ -236,7 +244,11 @@ function postSlides(post,start=0){
  const on=following?button('다음 화 ›','post-slides-next',()=>openNextEpisode(following.id)):null;
  if(on){on.setAttribute('aria-label','다음 화: '+following.title);on.title=following.title}
  bar.setAttribute('aria-hidden','true');bar.append(make('span'));
- let at=first,width=0;
+ let at=first,width=0,seen=false;
+ // Only the pictures around this one: the next two are ready before the finger moves.
+ function load(){
+  for(const i of [at,at+1,at+2,at-1]){const img=track.children[i];if(img&&!img.hasAttribute('src'))img.src=postSlideUrl(post,post.slides[i])}
+ }
  const go=i=>track.scrollTo({left:i*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
  const arrow=(label,text,step)=>{const b=button(text,'post-slides-arrow',()=>go(at+step));b.setAttribute('aria-label',label);b.title=label;return b};
  const back=arrow('이전 이미지','‹',-1),next=arrow('다음 이미지','›',1);
@@ -245,8 +257,7 @@ function postSlides(post,start=0){
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
   bar.firstChild.style.width=(at+1)/total*100+'%';
   if(on)on.hidden=!(bar.hidden=at===total-1);
-  // Prepare the next image, so a quick swipe does not meet an empty frame.
-  if(track.children[at+1])track.children[at+1].loading='eager';
+  if(seen)load();
  }
  track.addEventListener('scroll',()=>{
   // The browser scrolls on its own while the frame changes size; that is not a swipe.
@@ -263,6 +274,8 @@ function postSlides(post,start=0){
  // Below the picture: a corner of it may hold a logo, and its foot the subtitles.
  const foot=make('div','post-slides-foot');foot.append(bar,...(on?[on]:[]),count);
  wrap.append(back,next,foot);paint();
+ // A post further down the feed loads nothing more until the reader comes near it.
+ new IntersectionObserver((entries,watch)=>{if(entries.some(e=>e.isIntersecting)){watch.disconnect();seen=true;load()}},{rootMargin:'200px'}).observe(track);
  wrap.slideAt=()=>at;
  wrap.showSlide=i=>{at=i;paint();track.scrollTo({left:at*track.clientWidth,behavior:'instant'})};
  return wrap;

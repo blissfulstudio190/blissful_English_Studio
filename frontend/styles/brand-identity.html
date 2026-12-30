@@ -63,8 +63,8 @@
   & :is(#dailyNav,#studentNav[data-service],#favbreadNav,#neighborsNav)[data-compact-primary].link:not(.hidden):not([hidden]){order:0}
   /* One calm row: only the open place has a color. Where names do not fit, the marks stand in for them. */
   & :is(.nav-left,.nav-right)>button.link[aria-current=page]:not(:focus-visible){outline:0!important;--header-border:transparent!important}
-  @container student-actions (width >= max(600px,39.5rem)) and (not style(--studio-icon-row:1)){
-   & :is(.nav-left,.nav-right)>button.link:not([aria-current=page],#dailyNav,#studentNav[data-service],#favbreadNav,#neighborsNav)>.header-menu-icon{display:none!important}
+  @container student-actions (width >= max(690px,43.5rem)) and (not style(--studio-icon-row:1)){
+   & :is(.nav-left,.nav-right)>button.link:not([aria-current=page],#dailyNav,#favbreadNav,#neighborsNav)>.header-menu-icon{display:none!important}
   }
   @media(min-width:761px) and (min-height:501px),(min-width:961px){
    body[data-studio-session-role=guest] & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([aria-current=page],#dailyNav,#neighborsNav)>.header-menu-icon{display:none!important}

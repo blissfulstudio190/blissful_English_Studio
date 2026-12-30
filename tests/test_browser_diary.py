@@ -8692,6 +8692,8 @@ class BrowserDiary(unittest.TestCase):
             member=new_page(student_id='sprout',student_version=0)
             member.evaluate("view('myLessons',false,{learningTab:'journey'})")
             expect(member.locator('#gardenAdmin')).to_be_hidden()
+            # The popup links to 오늘의 10분 only when that card is on the page, and it loads by its own request.
+            expect(member.locator('#todayLearning')).to_be_visible()
             member.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
             expect(member.locator('.garden-water-en')).to_have_text(english)
             expect(member.locator('.garden-water-ko')).to_have_text('정원이 자라고 있어요.')
