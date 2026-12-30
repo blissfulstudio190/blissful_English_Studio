@@ -11,7 +11,7 @@ import studio_teacher_profile as teacher_profile
 from studio_board import attach_discussion, saved_post_ids
 from studio_attachment_files import chosen_attachment
 from studio_journal_tracks import valid_music
-from studio_post_slides import chosen_slides, next_episodes, noted_slides, post_series, saved_slide_ids
+from studio_post_slides import chosen_slides, next_episodes, noted_slides, post_series, quiz_levels, saved_slide_ids
 from studio_items import studio_read, studio_save, studio_text
 from studio_markup import clean_rich
 from studio_request_context import auth, body, error, teacher_required
@@ -73,7 +73,7 @@ def register_routes(app):
     @teacher_required('Admin access required.')
     def daily_admin():
         with context.db() as c:
-            posts = [daily_public_fields(row) for row in studio_read(c, 'daily_marketing', 'public_marketing')]
+            posts = [dict(daily_public_fields(row), quiz=row.get('quiz')) for row in studio_read(c, 'daily_marketing', 'public_marketing')]
             # Drafts are never the next episode, so the teacher sees the same order as the readers.
             following = next_episodes([post for post in posts if post['published'] is True])
             for post in posts: post['next_episode'] = following[post['id']]['id'] if post['id'] in following else None
@@ -99,6 +99,7 @@ def register_routes(app):
                 payload['music']=x['music'] if 'music' in x else (old or {}).get('music')
                 payload['slides']=noted_slides(chosen_slides(c,x,(old or {}).get('slides')),x.get('slide_notes'))
                 payload.update(post_series(x,old or {}))
+                payload['quiz']=quiz_levels(x,payload['slides'],old or {})
                 if old and old.get('cards'): payload['cards']=old['cards']
                 if video is not None: payload['studio_video']=bool(video)
                 elif old and old.get('studio_video'): payload['studio_video']=True
