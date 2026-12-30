@@ -308,6 +308,46 @@ class AttachmentBrowser(unittest.TestCase):
         expect(sheet.locator('.post-slides-status')).to_have_text('이미지 19장을 저장했어요.', timeout=15000)
         self.assertEqual(sorted(downloads), [f'Toofish-{n:02d}.jpg' for n in range(1, 20)])
 
+    def test_picture_posts_are_read_one_at_a_time(self):
+        teacher = self.open(teacher=True)
+        for title in ('Column one', 'Column two'):
+            teacher.evaluate("view('dailyBeatitudes')")
+            teacher.evaluate("$('#inlineDailyEditor').open=true")
+            form = teacher.locator('#dailyAdminForm')
+            form.locator('[name=title]').fill(title)
+            form.locator('.rich-editor').fill('Read one at a time.')
+            form.locator('[name=published]').check()
+            form.locator('[name=slides]').set_input_files(self.pictures(4))
+            expect(form.locator('.attachment-file-name')).to_have_count(4)
+            form.locator('button[type=submit]').first.click()
+            expect(teacher.locator('#dailyPosts .daily-post', has_text=title)).to_be_visible()
+        for width, height in ((360, 740), (768, 1024), (844, 390), (1280, 720), (1920, 1080)):
+            page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            first, second = (page.locator('#dailyPosts .daily-post', has_text=t) for t in ('Column two', 'Column one'))
+            a, b = sorted((first.bounding_box(), second.bounding_box()), key=lambda box: box['y'])
+            self.assertAlmostEqual(a['x'], b['x'], delta=1)
+            self.assertGreaterEqual(b['y'], a['y'] + a['height'])
+            feed = page.locator('#dailyPosts').bounding_box()
+            self.assertAlmostEqual(a['x'] + a['width'] / 2, feed['x'] + feed['width'] / 2, delta=2)
+            picture = first.locator('.post-slides-track').bounding_box()
+            if width > 600:
+                self.assertLessEqual(a['width'], 601)
+                self.assertLessEqual(picture['height'], max(400, height * .75) + 1)
+            # One thin bar follows the page instead of a dot for every picture.
+            bar = first.locator('.post-slides-bar')
+            share = "b=>b.firstChild.getBoundingClientRect().width/b.getBoundingClientRect().width"
+            self.assertAlmostEqual(bar.evaluate(share), .25, delta=.02)
+            first.locator('.post-slides-track').press('ArrowRight')
+            expect(first.locator('.post-slides-count')).to_have_text('2 / 4')
+            self.assertAlmostEqual(bar.evaluate(share), .5, delta=.02)
+            self.fits(page)
+            first.scroll_into_view_if_needed()
+            self.shot(page, f'slides-column-{width}')
+            self.assertEqual(self.errors, [])
+
     def test_toofish_post_plays_background_music(self):
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")

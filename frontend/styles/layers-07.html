@@ -137,8 +137,9 @@
 .post-slides button.post-slides-arrow{position:absolute;top:calc(38% - 22px);width:44px;height:44px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.88);color:#2b2230;font-size:26px;line-height:1;display:grid;place-items:center}
 .post-slides button.post-slides-arrow[hidden]{display:none}
 .post-slides-arrow[aria-label="이전 이미지"]{left:8px}.post-slides-arrow[aria-label="다음 이미지"]{right:8px}
-.post-slides-dots{display:flex;justify-content:center;gap:clamp(2px,1vw,5px);min-width:0;height:20px;align-items:center}
-.post-slides-dots>span{width:6px;height:6px;border-radius:50%;background:#d3cbdc}.post-slides-dots>span.on{background:#6b4a97}
+.post-slides-bar{flex:1;max-width:220px;height:3px;border-radius:999px;background:#e3dcea;overflow:hidden}
+.post-slides-bar>span{display:block;height:100%;border-radius:inherit;background:#6b4a97;transition:width .2s}
+@media(prefers-reduced-motion:reduce){.post-slides-bar>span{transition:none}}
 .daily-actions>.post-slides-status{flex:1 0 100%;margin:0}.daily-actions>.post-slides-status:empty{display:none}
 #dailyPostPopupBody .popup-slides-tile>.post-slides{margin:0;width:min(100%,calc((100dvh - 178px)*.8));max-width:none}
 #dailyPostPopupBody .popup-slides-tile>.post-slides:has(>.post-music:not(:empty)){width:min(100%,calc((100dvh - 226px)*.8))}
@@ -184,6 +185,12 @@
 #dailyPosts>.has-slides .daily-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
 #dailyPosts>.has-slides .daily-title-toggle::after{content:none!important}
 .post-slides-sheet>.post-sheet-note{border-top:1px solid #ece5f1;padding-block:8px;font-size:12px!important;line-height:1.45!important}
+/* Picture posts are read one at a time: a list that holds one is a single centred column, and the whole picture fits the screen. */
+#dailyPosts:has(>.has-slides){grid-template-columns:minmax(0,1fr)!important}
+@media(min-width:601px){
+ #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)){box-sizing:border-box;width:100%;max-width:600px;justify-self:center}
+ #dailyPosts>.has-slides>.post-slides{max-width:min(560px,max(320px,60dvh))}
+}
 /* A picture post on a phone reads like Instagram: the picture edge to edge, then its caption and one tidy block of actions. */
 @media(max-width:600px){
  main.wrap #dailyFeed:has(.has-slides){padding-inline:0;border-inline:0;border-radius:0;margin-inline:-12px}
