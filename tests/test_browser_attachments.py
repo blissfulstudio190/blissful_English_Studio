@@ -384,7 +384,8 @@ class AttachmentBrowser(unittest.TestCase):
                 # Beside each other on a computer: the whole post fits one screen under the header.
                 self.assertAlmostEqual(a['width'], feed['width'] - 16, delta=2)
                 self.assertGreaterEqual(title.bounding_box()['x'], picture['x'] + picture['width'])
-                self.assertGreaterEqual(first.locator('.daily-text').bounding_box()['width'], 480)
+                # Close to the picture and easy to read across (owner request, December 30, 2026).
+                self.assertTrue(360 <= first.locator('.daily-text').bounding_box()['width'] <= 401)
                 self.assertLessEqual(first.bounding_box()['height'], height - page.locator('body>header').bounding_box()['height'])
                 self.assertGreaterEqual(picture['width'], 400)
             elif width > 600:
@@ -931,6 +932,52 @@ class AttachmentBrowser(unittest.TestCase):
             expect(words).to_contain_text('이 그림에는 새 단어가 없어요.')
             self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
             self.assertEqual(self.errors, [])
+
+    def test_picture_post_introduction_is_short_and_narrow(self):
+        story = 'Holmes taps the pavement, asks for directions he doesn\'t need, and goes to a concert. What is he up to?\n길바닥을 두드리고, 다 아는 길을 묻고, 갑자기 음악회까지. 홈즈는 대체 무슨 생각일까요?'
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('The Red-Headed League · Episode 2: The Boring Bits')
+        form.locator('.rich-editor').fill(story + '\n옆으로 넘겨 보세요.')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(4))
+        expect(form.locator('.attachment-file-name')).to_have_count(4)
+        form.locator('.post-cut-notes summary').click()
+        form.locator('[name=slide_notes]').fill('\nI will wait. | 기다릴게. | wait for=~를 기다리다; loud=시끄러운; pavement=인도, 보도')
+        form.locator('button[type=submit]').first.click()
+        expect(teacher.locator('#dailyPosts .daily-post', has_text='Boring Bits')).to_be_visible()
+        for width in (1920, 1280, 1024, 360):
+            page = self.open(width, student_id='file_student')
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            card = page.locator('#dailyPosts .daily-post', has_text='Boring Bits')
+            text = card.locator('.daily-text')
+            expect(text).to_contain_text('Holmes taps')
+            expect(text).not_to_contain_text('옆으로')
+            card.scroll_into_view_if_needed()
+            self.shot(page, f'intro-{width}')
+            if width > 900:
+                box, track, words = (card.locator(s).bounding_box() for s in ('.daily-text', '.post-slides-track', '.post-words'))
+                self.assertLessEqual(max(box['width'], words['width']), 401)
+                self.assertLessEqual(box['x'] - track['x'] - track['width'], 32)
+                # Both languages show in the list, no larger than the title.
+                self.assertLessEqual(text.evaluate('e=>e.scrollHeight-e.clientHeight'), 1)
+                self.assertEqual(text.evaluate('e=>getComputedStyle(e).fontSize'), '16px')
+            card.locator('.daily-title-toggle').click()
+            opened = page.locator('#dailyPostPopup .daily-text')
+            expect(opened).to_contain_text('무슨 생각일까요?')
+            expect(opened).not_to_contain_text('옆으로')
+            self.assertTrue(opened.evaluate("e=>e.innerText===e.innerText.trimEnd()"))
+            self.shot(page, f'intro-open-{width}')
+            self.fits(page)
+            self.assertEqual(self.errors, [])
+        # The writer's own text is unchanged, and other sentences that mention swiping stay.
+        with self.studio.db() as c:
+            saved = c.execute("SELECT payload FROM studio_items WHERE kind='daily_marketing' AND json_extract(payload,'$.title') LIKE '%Boring Bits%'").fetchone()[0]
+        self.assertIn('옆으로 넘겨 보세요.', json.loads(saved)['content'])
+        self.assertEqual(page.evaluate("withoutSwipeLine('책장을 옆으로 넘겨 보세요.')"), '책장을 옆으로 넘겨 보세요.')
 
     def test_phone_bottom_menu_reaches_five_places_and_steps_aside(self):
         page = self.open(390, student_id='file_student')
