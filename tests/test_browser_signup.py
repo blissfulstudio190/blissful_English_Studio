@@ -631,7 +631,7 @@ class BrowserSignup(unittest.TestCase):
                 adminCalendarRows.push({start:'12:00',end:'12:30',id:'block',date:'2028-02-29',status:'blocked'});
                 let weekDay='';const blockSourceLabel=()=>'직접 닫음';
                 function openWeekAt(day){weekDay=day}
-                function openCalendarNote(r){opened=r.id}
+                function tapWeekLesson(r){opened=r.id}
                 function refreshManualSlots(){refreshes++}
                 function renderSlots(){} function summary(){}
                 window.studioHomeCalendar.connect({isGuest:()=>false,getSlots:async()=>({slots:[]})});
