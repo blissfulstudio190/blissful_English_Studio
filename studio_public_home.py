@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 from urllib.parse import quote
 
 from studio_assets import fingerprint
-from studio_home_feed import LABELS
+from studio_home_labels import LABELS
 from studio_page import ROOT, compose_studio_page, public_page_shell
 
 STYLE = re.compile(r'<style\b[^>]*>(.*?)</style>', re.S)

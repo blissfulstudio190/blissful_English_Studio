@@ -365,7 +365,7 @@
  main.wrap #studentJournalPage .journal-heading-actions>button.primary{
   background:var(--studio-ui-accent,#624886)!important;border-color:transparent!important;color:white!important
  }
- main.wrap #studentJournalPage .journal-heading-actions>button.primary:hover{background:#513772!important}
+ main.wrap #studentJournalPage .journal-heading-actions>button.primary:hover{background:var(--studio-tint-lavender,#f0e7f8)!important}
  main.wrap #studentJournalPage .journal-search{flex:1 1 16em}
  main.wrap #studentJournalPage .journal-archive-tools{column-gap:16px!important}
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) .journal-modes{
@@ -3803,7 +3803,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #studentJournalPage .journal-preview-heading>strong{
   font:400 max(23px,1.4375rem)/1.35 var(--studio-display-font)!important;font-synthesis:none;overflow-wrap:anywhere
  }
- main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea{min-height:var(--studio-ui-control)!important;padding:8px 4px!important;border:0;border-bottom:1px solid var(--studio-surface-border)!important;border-radius:0;background:transparent!important;box-shadow:none}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea{min-height:var(--studio-ui-control)!important;padding:8px 18px!important;border:1px solid var(--studio-surface-border)!important;border-radius:10px;background:#fff!important;box-shadow:none}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea:focus{outline:2px solid var(--studio-ui-accent);outline-offset:2px}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading{align-items:center;justify-content:space-between;gap:6px!important;margin:0!important}
  #studentJournalPage .diary-writing-heading h3{font-size:15px!important}
@@ -3950,6 +3950,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #inlineNoteForm .lesson-note-actions{align-items:stretch}
  .lesson-note-actions .note-save-actions:not([hidden]){flex:1 1 100%;margin:0}
  #inlineNoteForm .note-draft-panel{flex:1 1 100%}
+ #inlineNoteForm .note-draft-panel:not(:has(>:not([hidden]))){display:none}
 }
 @media screen and (max-height:540px) and (orientation:landscape){
  #inlineNoteForm .lesson-note-actions,#inlineNoteForm .note-writing-toolbar{position:static}

@@ -1291,6 +1291,12 @@ function receivedBankReference(){
  try{const r=JSON.parse(sessionStorage.getItem(sessionStorageKey('bank-order-received'))||'null');if(r?.owner===student?.id&&typeof r.id==='string')return r}catch{}
  return null;
 }
+// One box survives redrawing, so a question being written is kept when the order's state changes.
+let receivedQuestion=null;
+function receivedPaymentQuestion(){
+ if(!receivedQuestion){receivedQuestion=make('details','checkout-disclosure payment-question card');receivedQuestion.append(make('summary','','결제 문의하기'),make('div'));paymentQuestion(receivedQuestion)}
+ return receivedQuestion;
+}
 function ensureBankOrderReceived(){
  let section=$('#orderReceived');if(section)return section;
  section=make('section','hidden');section.id='orderReceived';
@@ -1414,6 +1420,7 @@ async function deleteCardOrder(order){
 }
 function renderBankOrderReceived(){
  const section=ensureBankOrderReceived();section.replaceChildren();
+ queueMicrotask(()=>{if(section.childElementCount)section.append(receivedPaymentQuestion())});
  const order=receivedOrderById(receivedBankReference()?.id);
  const card=make('div','card bank-received-card');
  if(order?.payment_method==='card'){renderCardOrderReceived(section,card,order);return;}

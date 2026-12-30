@@ -204,7 +204,8 @@ class HomeSectionTests(unittest.TestCase):
                         expect(page.locator('#homeFeedMore')).to_have_attribute('href', '/?page=board')
                         kind.select_option('treedays', force=True)
                         expect(page.locator('#homeOther .garden-scene')).to_have_count(1)
-                        expect(page.locator('#homeFeedMore')).to_be_hidden()
+                        expect(page.locator('#homeFeedMore')).to_have_attribute('href', '/?page=neighbors')
+                        expect(page.locator('#homeFeedMore')).to_be_visible()
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
                         kind.select_option('toofish', force=True)
                         expect(page.locator('#homePosts')).to_be_visible()
@@ -224,6 +225,12 @@ class HomeSectionTests(unittest.TestCase):
             page.locator('#dailyPostPopupClose').click()
             page.locator('#studentNav').click()
             expect(page.locator('#homeGardenList .garden-scene')).to_have_count(1)
+            # 전체 보기 beside Treedays opens the gardens for a visitor too.
+            page.goto(origin + '/')
+            page.locator('#homeFeedKind').select_option('treedays', force=True)
+            page.locator('#homeFeedMore').click()
+            page.wait_for_url('**page=neighbors**')
+            expect(page.locator('#neighborsPage .garden-scene').first).to_be_visible()
             # A time leads straight to the trial, without a popup.
             page.route('**/api/slots?*', lambda r: r.fulfill(json=dict(slots=['20:00'])))
             page.goto(origin + '/#booking')

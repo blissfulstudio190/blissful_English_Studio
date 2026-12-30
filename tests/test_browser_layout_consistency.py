@@ -150,7 +150,7 @@ class LayoutConsistency(unittest.TestCase):
         self.check_views(self.client(teacher=True), TEACHER_VIEWS)
 
     def test_favbread_opens_shared_journals_for_every_account(self):
-        """Members, trial guests, visitors and the studio all get the journal list, never a list of gardens."""
+        """Members, trial guests, visitors and the studio all get the journal list. Gardens are on Treedays."""
         with self.studio.db() as c:
             c.execute("""INSERT OR IGNORE INTO students(id,name,email,password_hash,created,verified)
                          VALUES('trialguest_demo','Jamie Sample','trialguest_demo@guest.blissful.invalid','x',?,1)""", (self.now.timestamp(),))
@@ -160,10 +160,7 @@ class LayoutConsistency(unittest.TestCase):
                         visitor={}, studio=dict(teacher=True))
         for account, session in accounts.items():
             client = self.client(**session)
-            for route in ('favbread', 'seven-days-beatitudes', 'neighbors', 'following'):
-                # A member's followers and messages, and the studio's garden reports, keep their own pages.
-                if (account, route) in (('member', 'following'), ('studio', 'neighbors')):
-                    continue
+            for route in ('favbread', 'seven-days-beatitudes'):
                 with self.subTest(account=account, route=route):
                     page = self.open(browser, client, 1366, 850, '?page=' + route)
                     expect(page.locator('#sevenBeatitudes')).to_be_visible()
@@ -180,6 +177,40 @@ class LayoutConsistency(unittest.TestCase):
         page.locator('#headerCommunity>summary').click()
         page.locator('#favbreadNav').click()
         expect(day).to_have_value('')
+        # Other members' gardens have their own entry in the community menu.
+        page.locator('#headerCommunity>summary').click()
+        page.locator('#neighborsNav').click()
+        expect(page.locator('#neighborsPage')).to_be_visible()
+        expect(page.locator('#neighborsNav')).to_have_text('Treedays')
+        # A visitor's entry keeps leading to the shared journals.
+        page = self.open(browser, self.client(), 1366, 850, '?page=about')
+        page.locator('#headerCommunity>summary').click()
+        expect(page.locator('#neighborsNav')).to_have_text('Favbread')
+        page.locator('#neighborsNav').click()
+        expect(page.locator('#sevenBeatitudes')).to_be_visible()
+
+    def test_a_payment_question_is_asked_in_place(self):
+        """The order stays on screen, and the studio learns it was about paying."""
+        page = self.open(self.browse(), self.client(student_id='ha', student_version=0), 390, 844, '?page=passes')
+        box = page.locator('#passes .payment-question')
+        box.locator('summary').click()
+        expect(box.get_by_label('제목')).to_have_count(0)
+        box.get_by_label('문의 내용').fill('청구서가 아직 안 왔어요.')
+        box.get_by_role('button', name='문의 보내기').click()
+        expect(box.locator('[role=status], .message').filter(has_text='접수')).to_be_visible()
+        expect(page.locator('dialog[open]')).to_have_count(0)
+        with self.studio.db() as c:
+            row = c.execute("SELECT payload FROM studio_items WHERE owner='ha' AND payload LIKE '%청구서가 아직%' OR payload LIKE '%\\ucccad\\uad6c\\uc11c%'").fetchone()
+        self.assertEqual(json.loads(row[0])['title'], '결제 문의')
+
+    def test_notifications_cover_at_most_half_a_phone(self):
+        page = self.open(self.browse(), self.client(student_id='ha', student_version=0), 390, 844)
+        # Measured at once: the page itself redraws the open list.
+        height, scrolls, closable = page.evaluate("""()=>{const [panel,list,close]=['siteNoticeDialog','siteNoticeList','siteNoticeClose'].map(id=>document.getElementById(id));
+            panel.showModal();list.replaceChildren(...Array.from({length:12},(_,i)=>{const p=document.createElement('p');p.textContent='알림 '+i;p.style.minHeight='90px';return p}));
+            return [panel.offsetHeight,list.scrollHeight>list.clientHeight,close.getBoundingClientRect().top>=0]}""")
+        self.assertLessEqual(height, 422)
+        self.assertTrue(scrolls and closable)
 
     def test_form_fields_and_body_text_keep_the_interface_font(self):
         page = self.open(self.browse(), self.client(teacher=True), 1366, 850, '?page=teacher-lesson-materials')

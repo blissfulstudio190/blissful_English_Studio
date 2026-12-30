@@ -345,7 +345,7 @@
   }
   const titleField=node('textarea'),titleLine=node('div','','diary-title-field');
   titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
-  titleField.setAttribute('aria-label','Title (Topic)');
+  titleField.setAttribute('aria-label','Title (Topic)');titleField.placeholder='Title';
   titleField.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)event.preventDefault()};
   titleLine.append(titleField);guide.after(writingModes);paintWriting();
   if(guided)showTopic(approvedTopic);

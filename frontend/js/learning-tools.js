@@ -66,6 +66,12 @@ async function openContact(){
  const identity=qaIdentity(),teacher=identity==='teacher',member=identity.startsWith('student:');
  const caption=teacher?'':member?'등록된 이메일로 답변을 보내드리며, 이곳에서도 확인하실 수 있습니다.':'입력하신 이메일로 답변을 보내드립니다. 이메일 주소를 정확히 입력하고 민감한 개인정보는 작성하지 마세요.';
  const e=learningOpen('고객센터','contact',caption,{compact:!teacher,captionRequired:!teacher&&!member});
+ await contactDesk(learningBody,()=>e===learningEpoch);
+}
+// The same questions and answers, in the customer centre or in place on a payment page.
+// With a topic, the title is already known and only this visit's question is listed.
+async function contactDesk(host,live,topic=''){
+ const identity=qaIdentity(),teacher=identity==='teacher',member=identity.startsWith('student:');
  const list=make('div','learning-list'),deliveryLabels={sending:'이메일 발송 처리 중 (확인 필요)',sent:'이메일 발송 접수 완료',failed_or_uncertain:'이메일 발송 결과 확인 필요',unavailable:'이메일 발송 설정 확인 필요',no_email:'기존 문의 · 이메일 주소 없음',on_screen:'화면에서 바로 답변 · 이메일 없음'};
  const ai=!teacher&&!!config.contactAI&&!window.studioSampleSession;
  const state=r=>r.needs_person||!r.replies.length?(teacher&&r.needs_person?'직접 답변 필요':'답변 대기'):r.replies.at(-1).author==='ai'?'AI 답변':'답변 완료';
@@ -75,7 +81,7 @@ async function openContact(){
   const row=make('div','learning-actions'),status=make('p','message'),buttons=[];status.setAttribute('role','status');
   const act=(label,cls,action)=>buttons.push(button(label,cls,async()=>{
    for(const b of buttons)b.disabled=true;
-   try{const result=await learningApi('contact',{action,id:r.id});if(e===learningEpoch){show(result.item);list.firstElementChild?.scrollIntoView({block:'end'})}}
+   try{const result=await learningApi('contact',{action,id:r.id});if(live()){show(result.item);list.firstElementChild?.scrollIntoView({block:'end'})}}
    catch(err){for(const b of buttons)b.disabled=false;setStudioNotice(status,err.message,'error')}
   }));
   if(r.can_resend)act('청구서 다시 보내기','primary','resend');
@@ -86,7 +92,7 @@ async function openContact(){
  function show(item){entries=[item,...entries.filter(r=>r.id!==item.id)];paint(entries,item.id)}
  let entries=[];
  function paint(items,opened=''){
-  if(e!==learningEpoch)return;
+  if(!live())return;
   entries=items;list.replaceChildren();
   for(const r of items){
    const d=make('details','learning-entry');d.open=r.id===opened;
@@ -107,25 +113,25 @@ async function openContact(){
  }
  async function refresh(){const d=await learningApi('contact');paint(d.items)}
  if(!teacher){
-  const fields=[['제목','title','input',160],['문의 내용','text','textarea',6000]];
+  const fields=[...(topic?[]:[['제목','title','input',160]]),['문의 내용','text','textarea',6000]];
   if(!member)fields.unshift(['이름','name','input',100],['이메일','email','input',200]);
   let askAI=false;
-  const form=learningForm(learningBody,fields,'문의 보내기',async(x,status,f)=>{
+  const form=learningForm(host,fields,'문의 보내기',async(x,status,f)=>{
    const instant=askAI;askAI=false;
    if(instant){
     aiSubmit.disabled=true;setStudioNotice(status,'답변을 찾고 있어요…');
     try{
-     const {item}=await learningApi('contact',{...x,action:'new',ai:true});f.reset();
-     if(e!==learningEpoch)return;
+     const {item}=await learningApi('contact',{...(topic?{title:topic}:{}),...x,action:'new',ai:true});f.reset();
+     if(!live())return;
      const answered=item.replies.length>0;
      setStudioNotice(status,answered?'아래에 답변이 도착했어요.':'문의가 접수되었습니다. 스튜디오에서 직접 확인하고 이메일로 답변드릴게요.','success');
      show(item);if(answered)list.firstElementChild?.scrollIntoView({block:'nearest'});
     }finally{aiSubmit.disabled=false}
     return;
    }
-   await learningApi('contact',{...x,action:'new'});f.reset();
+   await learningApi('contact',{...(topic?{title:topic}:{}),...x,action:'new'});f.reset();
    setStudioNotice(status,window.studioSampleSession?'샘플 문의를 저장했어요. 이메일은 발송되지 않아요.':'문의가 접수되었습니다. 이메일로 답변을 보내드리겠습니다.','success');
-   if(member)await refresh();
+   if(member&&!topic)await refresh();
   });
   const aiSubmit=submitButton('AI 답변 바로 받기');
   if(ai){
@@ -138,9 +144,20 @@ async function openContact(){
   }
   if(!member){form.elements.email.type='email';form.elements.email.autocomplete='email';form.elements.name.autocomplete='name';}
  }
- learningBody.append(list);
- if(member||teacher)try{await refresh()}catch(err){list.textContent=err.message}
+ host.append(list);
+ if((member||teacher)&&!topic)try{await refresh()}catch(err){list.textContent=err.message}
 }
+// A question asked while paying opens under the order, so the payment screen stays as it is.
+function paymentQuestion(box){
+ let owner=null;const host=box.querySelector('div');
+ box.ontoggle=()=>{
+  if(!box.open||owner===qaIdentity())return;
+  owner=qaIdentity();host.replaceChildren();
+  const asked=owner;void contactDesk(host,()=>asked===qaIdentity(),'결제 문의');
+ };
+ return box;
+}
+document.querySelectorAll('[data-payment-question]').forEach(paymentQuestion);
 $('#contactCenterOpen').onclick=openContact;$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');
 function syncLearningNav(){window.studioNotes?.sync();syncMistakePane();window.studioFriends?.sync();studioComments.sync();window.studioNoteBoards?.sync();window.studioStories?.sync();window.studioSpeakingSimulation?.sync();if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenRequest++;resetGarden()}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>{if(learningDialog.open)learningDialog.close();stopPractice()});

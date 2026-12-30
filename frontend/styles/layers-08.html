@@ -133,6 +133,12 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #checkout .checkout-disclosure>summary::-webkit-details-marker{display:none}
 #checkout .checkout-disclosure>summary:focus-visible{outline:2px solid var(--studio-ui-accent,#605079);outline-offset:2px}
 #checkout .refund-summary p{margin:5px 0}
+.payment-question{margin:10px 0 0;border-top:1px solid var(--studio-surface-border,#dedbe3)}
+:is(#passes,#orderReceived) .payment-question>summary{display:flex;align-items:center;min-height:var(--studio-ui-control);cursor:pointer;font-size:16px;font-weight:600;line-height:1.4;color:var(--studio-ui-ink,#1f2937)}
+:is(#passes,#orderReceived) .payment-question>summary:focus-visible{outline:2px solid var(--studio-ui-accent,#605079);outline-offset:2px}
+.payment-question textarea{min-height:88px}
+.payment-question .learning-passage{font-size:16px!important;line-height:1.6!important}
+#orderReceived .payment-question{border-top:1px solid var(--studio-surface-border,#dedbe3);padding-block:4px}
 #checkout #cashReceiptFields{margin:8px 0;border-top:1px solid var(--studio-surface-border,#dedbe3);border-bottom:1px solid var(--studio-surface-border,#dedbe3)}
 #checkout #cashReceiptSelection{margin-inline-start:auto;color:var(--studio-ui-muted,#4b5563);font-size:13px;font-weight:400;text-align:right}
 #checkout #cashReceiptFields[open]{padding-bottom:10px}
@@ -555,6 +561,7 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 
 <style id="draft-and-navigation-fixes">
 .note-draft-panel{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:2px 0 8px;color:#64765f}
+.note-draft-panel>[hidden]{display:none!important}
 .note-draft-panel .note-draft-history{position:relative;margin:0;padding:0}
 .note-draft-history summary{cursor:pointer;color:#75618e}
 .note-draft-history[open]{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
