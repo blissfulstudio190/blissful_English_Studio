@@ -114,12 +114,18 @@ function journalReading(node,b,root,{gallery=false,onFold=()=>{}}={}){
 }
 
 // The whole entry on the whole screen, from the icon in the card's title row.
-function journalFullView(node,b,{title,meta,render}){
+// The writer can go straight to editing from there.
+function journalFullView(node,b,{title,meta,render,edit}){
  const open=b('',()=>{
   const dialog=node('dialog','','journal-full'),head=node('div','','journal-full-heading'),words=node('div'),host=node('div','','journal-full-body');
   const close=b('',()=>dialog.close(),'journal-full-close');
   close.append(journalLineIcon('M6 6L18 18M18 6L6 18'));close.setAttribute('aria-label','전체보기 닫기');close.title='닫기';
-  words.append(node('h2',title),node('span',meta));head.append(words,close);
+  words.append(node('h2',title),node('span',meta));head.append(words);
+  if(edit){
+   const change=b('',()=>{dialog.close();edit()},'journal-full-edit');
+   change.append(journalEditMark(),node('span','수정'));change.setAttribute('aria-label','일기 수정');head.append(change);
+  }
+  head.append(close);
   render(host);dialog.append(head,host);dialog.setAttribute('aria-label',title);
   dialog.addEventListener('close',()=>open.focus({preventScroll:true}),{once:true});
   open.closest('.journal-card').append(dialog);showTemporaryDialog(dialog);
@@ -255,7 +261,7 @@ function journalMoodPicker(node,b,initial,changed){
  return {...picker,get value(){return value}};
 }
 
-const journalPapers={plain:'기본',lined:'줄 노트',grid:'모눈 노트',dotted:'도트 노트',ringnote:'링 노트',airmail:'편지지',wildflower:'들꽃',eucalyptus:'잎사귀',sunset:'노을',night:'밤하늘',news:'신문지',craft:'크래프트'};
+const journalPapers={plain:'기본',lined:'줄 노트',grid:'모눈 노트',dotted:'도트 노트',ringnote:'링 노트',airmail:'편지지',wildflower:'들꽃',eucalyptus:'잎사귀',sunset:'노을',night:'밤하늘',news:'신문지',craft:'크래프트',pool:'수영장',sea:'바닷가',track:'운동장',cherry:'벚꽃',snow:'겨울',aurora:'오로라'};
 // A paper with matching stickers: [sticker, horizontal place, size, angle]. A tape's size is a share of the page.
 const journalSets=[
  ['들꽃 산책','wildflower',[['tape-sage',250,42,0],['wc-fern',590,80,0],['wc-poppy',760,84,0],['wc-lavender',925,80,4]]],
@@ -264,6 +270,9 @@ const journalSets=[
  ['별밤','night',[['tape-grid',250,42,0],['word-goodday',590,84,0],['wc-moon',760,80,0],['star',925,56,10]]],
  ['콜라주','news',[['tape-kraft',250,42,0],['receipt',590,84,354],['newsprint',760,84,4],['wax',925,64,0]]],
  ['공부 노트','ringnote',[['clip',90,72,14],['pencil',590,70,8],['book',760,78,0],['check',925,60,6]]],
+ ['수영하는 날','pool',[['goggles',90,76,352],['swimmer',590,84,0],['swimring',760,80,0],['towel',925,68,6]]],
+ ['바다 산책','sea',[['shell',90,72,350],['whale',590,84,0],['palm',760,84,0],['starfish',925,68,10]]],
+ ['운동 일기','track',[['dumbbell',90,76,348],['sneaker',590,84,0],['sportbottle',760,80,6],['medal',925,72,0]]],
 ];
 function journalDecorations({node,b,picker,initial,readText,changed,active,applySet}){
  const mood=journalMoodPicker(node,b,initial?.mood,changed);
@@ -336,7 +345,9 @@ function journalLines(ctx,text,width){
 }
 
 // Shared pictures carry the same paper as the entry. The art is loaded before drawing.
-const journalPaperArt={wildflower:'wildflower-top',eucalyptus:'eucalyptus-top',sunset:'sunset-top',night:'night-top',news:'page-news',craft:'page-craft',airmail:'postage'};
+const journalPaperArt={wildflower:'wildflower-top',eucalyptus:'eucalyptus-top',sunset:'sunset-top',night:'night-top',news:'page-news',craft:'page-craft',airmail:'postage',pool:'pool-top',sea:'sea-top',aurora:'aurora-top',snow:'snow-top',cherry:'cherry-top',track:'track-top'};
+// Papers painted as one band across the top of the page.
+const journalBandPapers=new Set(['sunset','night','pool','sea','aurora','snow','cherry','track']);
 const journalPaperImages=new Map();
 function loadJournalPaper(layout){
  const name=journalPaperArt[layout];
@@ -366,7 +377,7 @@ function drawJournalFrame(ctx,layout,height){
   page();if(ready)ctx.drawImage(image,w-300,58,230,110);
  }else if(ready&&(layout==='news'||layout==='craft')){
   ctx.fillStyle=ctx.createPattern(image,'repeat');ctx.fillRect(0,0,w,height);page();
- }else if(ready&&(layout==='sunset'||layout==='night')){ctx.drawImage(image,0,0,w,236);return 170}
+ }else if(ready&&journalBandPapers.has(layout)){ctx.drawImage(image,0,0,w,236);return 170}
  else if(ready){ctx.drawImage(image,0,0,528,220);return 170}
  return 0;
 }
@@ -375,6 +386,7 @@ function drawJournalCard(canvas,{text,title,day,image,style},index,scale=1){
  const {layout,font,ratio}=style;
  const themes={
   wildflower:['#fdfbf5','#3f4a3a'],eucalyptus:['#fdfbf5','#37493f'],sunset:['#fdfaf4','#5a3f42'],night:['#fbfaf6','#2f3a5c'],airmail:['#fbf7ee','#453b2c'],ringnote:['#fefdf9','#3f3c36'],news:['#fdfbf5','#3d362e'],craft:['#fdfbf5','#46382a'],
+  pool:['#fafdfd','#24505c'],sea:['#fdfbf5','#2c4f56'],track:['#fdfaf6','#5a3a30'],cherry:['#fefafa','#5c3a42'],snow:['#fbfcfd','#33465a'],aurora:['#fbfafc','#30365a'],
   plain:['#ffffff','#222b35'],lined:['#fffefa','#2f3340'],grid:['#ffffff','#2f3340'],dotted:['#ffffff','#2f3340']
  };
  const [paper,ink]=themes[layout]||themes.plain;

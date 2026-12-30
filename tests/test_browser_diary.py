@@ -346,6 +346,22 @@ class BrowserDiary(unittest.TestCase):
                 cdp.detach()
                 moved=image.get_attribute('data-journal-placement')
                 self.assertNotEqual(moved,photo_place)
+                # A selected mark follows the finger at once. An unselected one leaves the swipe to the page.
+                def swipe():
+                    at=image.bounding_box();x,y=at['x']+at['width']/2,at['y']+at['height']/2;touch=page.context.new_cdp_session(page)
+                    touch.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+                    for step in (12,24,36):touch.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x-step,'y':y-step}]})
+                    touch.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});touch.detach()
+                self.assertEqual(image.evaluate('e=>getComputedStyle(e).touchAction'),'none')
+                swipe()
+                self.assertNotEqual(image.get_attribute('data-journal-placement'),moved)
+                page.get_by_role('button',name='실행 취소',exact=True).click()
+                self.assertEqual(image.get_attribute('data-journal-placement'),moved)
+                page.mouse.click(1,1)
+                expect(image).not_to_have_attribute('data-journal-selected','true')
+                self.assertEqual(image.evaluate('e=>getComputedStyle(e).touchAction'),'manipulation')
+                swipe()
+                self.assertEqual(image.get_attribute('data-journal-placement'),moved)
                 # The shared undo and redo buttons include decoration edits.
                 undo=page.get_by_role('button',name='실행 취소',exact=True)
                 undo.click()
@@ -5678,11 +5694,19 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 confirmations="requests.filter(x=>x?.action==='publish').map(x=>[x.visibility,x.share_consent])"
                 self.assertEqual(page.evaluate(confirmations),[])
+                # A new entry starts as 전체 공개 in the menu. Autosave alone never shares it.
+                scope=page.get_by_label('공개 범위',exact=True)
+                expect(scope).to_have_value('public')
+                scope.select_option('private')
                 page.get_by_role('button',name='저장',exact=True).click()
-                expect(page.get_by_text('저장되었습니다.',exact=True)).to_be_visible()
+                # A private save ends at the list too, and a finished entry opens with its own audience.
+                expect(page.locator('.journal-published')).to_have_text('저장되었습니다.')
+                expect(page.locator('.journal-list')).to_be_visible()
                 self.assertEqual(page.evaluate('items[0].visibility'),'private')
                 self.assertEqual(page.evaluate(confirmations),[['private',False]])
-                scope=page.get_by_label('공개 범위',exact=True)
+                page.locator('.journal-card-heading').first.click()
+                expect(scope).to_have_value('private')
+                page.locator('.journal-practice-toggle').click()
                 scope.select_option('public')
                 expect(page.locator('.diary-publish-panel')).to_contain_text('비회원도')
                 expect(page.get_by_role('button',name='게시하기',exact=True)).to_be_enabled()
@@ -5766,8 +5790,9 @@ class BrowserDiary(unittest.TestCase):
                 self.assertNotIn('image',plain_save)
                 self.assertNotIn('design',plain_save)
                 page.get_by_role('button',name='저장',exact=True).click()
-                expect(page.get_by_text('저장되었습니다.',exact=True)).to_be_visible()
+                expect(page.locator('.journal-published')).to_have_text('저장되었습니다.')
                 self.assertEqual(page.evaluate('items[0].original'),'I has another book.')
+                page.locator('.journal-card-heading').first.click()
                 self.assertTrue(page.evaluate("StudioStudyNotices.remembered('correction',qaIdentity())"))
                 editor.fill('I has another book. ')
                 page.evaluate("StudioStudyNotices.clear('correction',qaIdentity())")
@@ -6012,7 +6037,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.journal-music audio')).to_have_js_property('paused',True)
                 page.get_by_role('button',name='다꾸',exact=True).click()
                 expect(page.locator('.journal-decor-panel .journal-sticker-panel')).to_have_count(0)
-                expect(page.locator('.journal-border-option')).to_have_count(12)
+                expect(page.locator('.journal-border-option')).to_have_count(18)
                 expect(page.get_by_text('★ 현재 디자인 저장')).to_have_count(0)
                 expect(page.locator('.journal-card-panel, .journal-export-fields')).to_have_count(0)
                 page.get_by_role('button',name='들꽃',exact=True).click()
@@ -6297,7 +6322,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(panel.locator('.reflection-reading')).to_contain_text(prompt['example'])
                 expect(panel.locator('.reflection-question')).to_have_text(prompt['topic'])
                 expect(content).to_have_text('')
-                expect(journal.get_by_label('공개 범위',exact=True)).to_have_value('private')
+                expect(journal.get_by_label('공개 범위',exact=True)).to_have_value('public')
                 title_input=journal.get_by_label('Title (Topic)',exact=True)
                 expect(title_input).to_have_value(prompt['topic'])
                 expect(title_input).to_have_attribute('placeholder','Title')
@@ -6364,8 +6389,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(panel).to_have_js_property('open',False,timeout=15000)
                 expect(content).to_have_text('I felt calm.')
                 expect(journal.get_by_label('Title (Topic)',exact=True)).to_have_value('A quiet moment of joy')
+                journal.get_by_label('공개 범위',exact=True).select_option('private')
                 journal.locator('.diary-publish-button').click()
-                expect(journal.locator('.diary-save-status')).to_contain_text('저장되었습니다',timeout=15000)
+                expect(journal.locator('.journal-published')).to_contain_text('저장되었습니다',timeout=15000)
                 return_to_dashboard()
                 expect(card).to_have_attribute('aria-label','일기 · 완료',timeout=15000)
                 open_editor(guided,False)
@@ -7539,7 +7565,9 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_label('공개 범위',exact=True).select_option('private')
                 page.get_by_role('button',name='저장',exact=True).click()
                 # Navigation is guarded while the manual save is still in flight.
-                expect(page.locator('#studentJournalPage .diary-save-status')).to_have_text('저장되었습니다.')
+                expect(page.locator('#studentJournalPage .journal-published')).to_have_text('저장되었습니다.')
+                page.locator('#studentJournalPage .journal-card-heading').first.click()
+                expect(editor).to_be_visible()
                 capture('journal-desktop','#studentJournalPage')
                 # Cursor bookmark restoration is session-local and never saves text separately.
                 editor.evaluate("""e=>{e.focus();const r=document.createRange();r.setStart(e.firstChild,10);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);e.dispatchEvent(new KeyboardEvent('keyup'))}""")
@@ -7645,10 +7673,10 @@ class BrowserDiary(unittest.TestCase):
                         panel=page.locator(selector)
                         expect(panel).to_be_visible()
                         if trigger=='다꾸':
-                            # Drawing, twelve papers and six sets, without scrolling or opening anything.
-                            expect(panel.locator('button:visible')).to_have_count(19)
+                            # Drawing, eighteen papers and nine sets, without opening anything.
+                            expect(panel.locator('button:visible')).to_have_count(28)
                         elif trigger=='스티커':
-                            for pack in ('수채화','빈티지','테이프','메모지','글자','스탬프','소품','일상','자연','카페','캐릭터','움직임'):
+                            for pack in ('수채화','빈티지','테이프','메모지','글자','스탬프','소품','일상','자연','카페','운동','구기','수영장','바다','여행','축하','캐릭터','움직임'):
                                 button(pack).click()
                                 expect(panel.locator('.journal-sticker-choice:visible')).to_have_count(6)
                         else:
@@ -7842,7 +7870,7 @@ class BrowserDiary(unittest.TestCase):
                             lines.every(l=>r.top>=l.bottom-3||r.bottom<=l.top+3||r.left>=l.right-1||r.right<=l.left+1);
                     });
                 }"""
-                sets=(('들꽃 산책','wildflower'),('숲속 티켓','eucalyptus'),('노을 편지','sunset'),('콜라주','news'),('별밤','night'),('공부 노트','ringnote'))
+                sets=(('들꽃 산책','wildflower'),('숲속 티켓','eucalyptus'),('노을 편지','sunset'),('콜라주','news'),('수영하는 날','pool'),('바다 산책','sea'),('운동 일기','track'),('별밤','night'),('공부 노트','ringnote'))
                 for name,layout in sets:
                     button('다꾸').click();button(name).click()
                     expect(paper).to_have_attribute('data-journal-layout',layout)
@@ -7924,9 +7952,9 @@ class BrowserDiary(unittest.TestCase):
                     }
                     return seen;
                 }""")
-                self.assertEqual([pages for _,pages,_ in pictures],[1]*12)
+                self.assertEqual([pages for _,pages,_ in pictures],[1]*18)
                 sizes={name:size for name,_,size in pictures}
-                for name in ('wildflower','eucalyptus','sunset','night','news','craft','airmail','ringnote'):
+                for name in ('wildflower','eucalyptus','sunset','night','news','craft','airmail','ringnote','pool','sea','aurora','snow','cherry','track'):
                     self.assertGreater(sizes[name],sizes['plain']*1.5,sizes)
                 # Every painted sticker and paper has its file, and none is missing.
                 self.assertEqual(page.evaluate("""async()=>{
@@ -10335,7 +10363,7 @@ class BrowserDiary(unittest.TestCase):
 
     def test_journal_papers_fill_the_card(self):
         import time
-        papers=['wildflower','eucalyptus','sunset','night','ringnote','airmail','news','craft','lined','grid','dotted']
+        papers=['wildflower','eucalyptus','sunset','night','ringnote','airmail','news','craft','lined','grid','dotted','pool','sea','aurora','snow','cherry','track']
         with self.studio_server() as (studio,origin), sync_playwright() as pw:
             with studio.db() as c:
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
@@ -10354,7 +10382,7 @@ class BrowserDiary(unittest.TestCase):
                 rich=lambda i:'<div><b>I walked</b>'+text(i)[8:]+'</div>'+(''.join('<span data-journal-sticker="bear" data-journal-placement="800,%d,160,0,1000,1"></span>'%y for y in range(0,1001,100)) if i%2 else '')
                 page.route('**/api/student/diary',lambda r:r.fulfill(json=dict(today='2026-12-18',ai_enabled=False,items=items)))
                 page.route('**/api/student/diary/topic?*',lambda r:r.fulfill(json=dict(topic=None)))
-                for start in (0,6):
+                for start in (0,6,12):
                     items[:]=[dict(day='2026-12-%02d'%(18-i),original=text(i),corrected='',topic_title=name,rich=[rich(i),''],
                                    design=dict(layout=name),visibility='private') for i,name in enumerate(papers[start:start+6])]
                     page.goto(origin,wait_until='domcontentloaded')
@@ -10374,6 +10402,19 @@ class BrowserDiary(unittest.TestCase):
                         page.keyboard.press('Escape')
                         expect(full).to_have_count(0)
                         expect(opener).to_be_focused()
+                    # The whole view leads straight to editing.
+                    if start==0:
+                        for width in (320,390,1366):
+                            page.set_viewport_size(dict(width=width,height=900))
+                            opener.click()
+                            change=full.get_by_role('button',name='일기 수정',exact=True)
+                            a,b=change.bounding_box(),full.get_by_role('button',name='전체보기 닫기',exact=True).bounding_box()
+                            self.assertGreaterEqual(a['height'],44);self.assertAlmostEqual(a['y'],b['y'],delta=1)
+                            self.assertLessEqual(a['x']+a['width'],b['x']);self.assertLessEqual(b['x']+b['width'],width)
+                            change.click()
+                            expect(full).to_have_count(0)
+                            expect(page.get_by_role('textbox',name='영어 일기')).to_contain_text('I walked by the river.')
+                            page.get_by_role('button',name='내 일기장').first.click()
                     for gallery in (False,True):
                         page.locator('#studentJournalPage .journal-modes [data-mode=%s]'%('gallery' if gallery else 'list')).click()
                         for width in (320,390,1366):
@@ -11501,8 +11542,9 @@ class BrowserDiary(unittest.TestCase):
                 modes=page.locator('.journal-writing-modes')
                 def write(text):
                     editor.fill(text)
+                    page.get_by_label('공개 범위',exact=True).select_option('private')
                     page.locator('.diary-publish-button').click()
-                    expect(page.locator('.diary-save-status')).to_contain_text('저장되었습니다')
+                    expect(page.locator('.journal-published')).to_contain_text('저장되었습니다')
                 # Favbread is every shared journal; its topic opens the editor.
                 expect(page.locator('#sevenBeatitudes')).to_be_visible()
                 page.evaluate("view('studentJournalPage',false,{journalPane:{mode:'topic',day:today()}})")
@@ -11540,6 +11582,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(title).to_have_value('')
                 modes.get_by_role('button',name='자유 주제',exact=True).click()
                 write('A quiet evening.')
+                # Every save ends at the list, whose own menu starts the next entry.
+                page.locator('.journal-card-heading').first.click()
+                page.wait_for_function("()=>document.querySelector('.diary-title-field textarea')?.value.includes('Reflection')")
                 named=f'{today:%B} {today.day}, {today.year} Reflection'
                 expect(title).to_have_value(named)
                 rows=client.get('/api/student/diary').json['items']
@@ -11548,6 +11593,7 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_label('일기 날짜',exact=True).fill('2026-01-05')
                 expect(modes).to_be_hidden()
                 write('An old memory.')
+                page.locator('.journal-row').filter(has_text='An old memory.').locator('.journal-card-heading').click()
                 expect(title).to_have_value('January 5, 2026 Reflection')
                 # Reopening keeps the saved title, hides the choice and starts at the top.
                 page.get_by_role('button',name=re.compile('내 일기장')).first.click()
