@@ -52,7 +52,7 @@ def deliver_channels(c, tally, limit, stamp, key, owner, email, push, title, con
                 msg = EmailMessage()
                 msg['From'], msg['To'] = settings.MAIL_FROM, email
                 msg['Subject'] = 'Blissful English Studio · ' + title
-                msg.set_content(content + '\n\n' + settings.BASE_URL + (teacher_path or '\nBlissful English Studio'))
+                msg.set_content(content + '\n\n' + ((settings.TEACHER_URL or settings.BASE_URL) + teacher_path if teacher_path else settings.BASE_URL + '\nBlissful English Studio'))
                 ok = account_mail.deliver_email(msg)
         except Exception:
             ok = False
