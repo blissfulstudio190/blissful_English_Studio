@@ -54,11 +54,12 @@ function postCutTools(post){
   });
   const rest=all.filter(([key])=>!done.has(key));
   if(all.length>1&&rest.length){
-   const every=button('이 화 단어 '+rest.length+'개 모두 추가','secondary post-cut-all',()=>void run(every,async()=>{
+   const every=button('','secondary post-cut-all',()=>void run(every,async()=>{
     let added=0;
     for(const [key,word] of rest)if(allowed()&&!await save(key,word))added++;
     if(allowed())savedNotice(added?'단어 '+added+'개를 단어장에 추가했습니다':'모두 이미 단어장에 있습니다');
    }));
+   every.textContent='이 화 단어 '+rest.length+'개 추가';
    parts.push(every);
   }
   const has=kept.has(slide.id),scrap=button('','secondary post-cut-scrap',()=>void run(scrap,async()=>{

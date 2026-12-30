@@ -145,10 +145,13 @@
 /* On a phone the pictures come first, as in an Instagram post. */
 @media(max-width:800px){#dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile){display:flex!important;flex-direction:column}#dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-media-pane:has(.popup-slides-tile){order:-1;padding:0 0 8px}}
 /* Study tools for the picture on screen: its words and one scrap button. */
-.post-cut-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:44px;margin:4px 0}
-.post-slides .post-cut-tools>button{display:inline-flex;align-items:center;gap:6px;width:auto;max-width:100%;min-height:44px;margin:0;padding:4px 10px;font-size:15px;line-height:1.3;text-align:left;overflow-wrap:anywhere}
+.post-cut-tools{display:flex;flex-wrap:wrap;gap:10px 6px;align-items:center;min-height:44px;margin:2px 0 6px}
+/* Slim to the eye, 44px to the finger: the row gap belongs to the buttons. */
+.post-slides .post-cut-tools>button{position:relative;display:inline-flex;align-items:center;gap:5px;width:auto;max-width:100%;min-height:34px!important;margin:0;padding:3px 11px;border:0;border-radius:999px;background:#f3edf9;font-size:14px!important;line-height:1.3;text-align:left;overflow-wrap:anywhere;box-shadow:none}
+.post-slides .post-cut-tools>button::after{content:'';position:absolute;inset:-5px 0}
+.post-slides .post-cut-tools>:is(.post-cut-all,.post-cut-scrap){background:none;border:1px solid #d8cce6}
 .post-cut-mark{color:#6b4a97}.post-cut-meaning{color:#554b5d}
-.post-cut-scrap svg{width:22px;height:22px;flex:none}
+.post-cut-scrap svg{width:18px;height:18px;flex:none}
 .scrap-slide{display:block;width:100%;max-width:320px;height:auto;margin:8px 0;border-radius:10px}
 .post-cut-notes{margin:0 0 12px}.post-cut-notes textarea{width:100%;box-sizing:border-box}
 @media(hover:none){.post-slides button.post-slides-arrow{display:none}}
@@ -165,7 +168,10 @@
  #dailyPosts>.has-slides .post-slides-count{right:14px}
  #dailyPosts>.has-slides :is(.post-music,.post-cut-tools){padding-inline:14px}
  main.wrap #dailyPosts>.has-slides .daily-text,#dailyPostPopupBody>.has-slides .daily-text{font-size:16px!important;line-height:1.55!important}
- :is(#dailyPosts,#dailyPostPopupBody) .has-slides .daily-actions>button{font-size:15px;padding-inline:8px}
+ #dailyBeatitudes #dailyPosts .has-slides .daily-actions,#dailyPostPopup #dailyPostPopupBody .has-slides .daily-actions{gap:10px 6px}
+ #dailyBeatitudes #dailyPosts .has-slides .daily-actions>button:not([hidden]),#dailyPostPopup #dailyPostPopupBody .has-slides .daily-actions>button:not([hidden]){position:relative;min-height:34px!important;height:34px;padding:2px 8px;font-size:14px}
+ :is(#dailyPosts,#dailyPostPopupBody) .has-slides .daily-actions>button:not(.study-text-expand)::after{content:'';position:absolute;inset:-5px 0}
+ #dailyBeatitudes #dailyPosts .has-slides .daily-actions>:is(.board-comment-toggle,.study-text-expand):not([hidden]),#dailyPostPopup #dailyPostPopupBody .has-slides .daily-actions>.board-comment-toggle:not([hidden]){display:inline-flex;align-items:center;justify-content:center;width:38px!important;min-width:38px!important;max-height:34px;padding:0;margin:0}
  #dailyPosts>.has-slides .daily-actions>button:not(.study-text-expand,.board-comment-toggle){flex:1 1 28%}
 }
 @media(max-width:800px){
