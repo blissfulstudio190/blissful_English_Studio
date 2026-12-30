@@ -61,6 +61,20 @@ test('TXT input, duplicate detection, folders, tags and independent edited copy'
  assert.equal(original.pages[0].text,'기쁨 😊 in the morning.');
  assert.equal(library({action:'annotate',id,page:1,start:3,end:5}).annotations[0].quote,'😊');
 });
+test('A sample text is edited in place, and a highlight is only dropped after asking',()=>{
+ const {library}=session(),[text,pdf]=library().items;
+ library({action:'annotate',id:text.id,page:1,start:0,end:4});
+ assert.equal(library({action:'download',id:text.id}).annotations.length,1);
+ library({action:'edit_text',id:text.id,text:'So Paul wrote.'});
+ const [mark]=library({action:'open',id:text.id}).annotations;
+ assert.deepEqual([mark.start,mark.end],[3,7]);
+ assert.equal(library({action:'edit_text',id:text.id,text:'New words.'}).lost,1);
+ assert.equal(library({action:'open',id:text.id}).pages[0].text,'So Paul wrote.');
+ library({action:'edit_text',id:text.id,text:'New words.',drop_marks:true});
+ assert.equal(library({action:'open',id:text.id}).pages[0].text,'New words.');
+ assert.throws(()=>library({action:'edit_text',id:text.id,text:' '}));
+ assert.throws(()=>library({action:'edit_text',id:pdf.id,text:'No'}));
+});
 test('Bookmarks, highlight, notes and reversible edits stay on the selected sample document',()=>{
  const {library}=session(),[text,pdf]=library().items;
  const act=(action,x={})=>library({action,id:text.id,...x});
