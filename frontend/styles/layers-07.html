@@ -144,6 +144,13 @@
 #dailyPostPopupBody .popup-slides-tile>.post-slides:has(>.post-music:not(:empty)){width:min(100%,calc((100dvh - 226px)*.8))}
 /* On a phone the pictures come first, as in an Instagram post. */
 @media(max-width:800px){#dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile){display:flex!important;flex-direction:column}#dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-media-pane:has(.popup-slides-tile){order:-1;padding:0 0 8px}}
+/* Study tools for the picture on screen: its words and one scrap button. */
+.post-cut-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:44px;margin:4px 0}
+.post-slides .post-cut-tools>button{display:inline-flex;align-items:center;gap:6px;width:auto;max-width:100%;min-height:44px;margin:0;padding:4px 10px;font-size:15px;line-height:1.3;text-align:left;overflow-wrap:anywhere}
+.post-cut-mark{color:#6b4a97}.post-cut-meaning{color:#554b5d}
+.post-cut-scrap svg{width:22px;height:22px;flex:none}
+.scrap-slide{display:block;width:100%;max-width:320px;height:auto;margin:8px 0;border-radius:10px}
+.post-cut-notes{margin:0 0 12px}.post-cut-notes textarea{width:100%;box-sizing:border-box}
 @media(hover:none){.post-slides button.post-slides-arrow{display:none}}
 /* A picture post on a phone reads like Instagram: the picture edge to edge, then its caption and one tidy block of actions. */
 @media(max-width:600px){
@@ -156,7 +163,7 @@
  #dailyPosts>.has-slides .post-slides-track{border-radius:0}
  #dailyPosts>.has-slides .post-slides-foot{padding-inline:58px}
  #dailyPosts>.has-slides .post-slides-count{right:14px}
- #dailyPosts>.has-slides .post-music{padding-inline:14px}
+ #dailyPosts>.has-slides :is(.post-music,.post-cut-tools){padding-inline:14px}
  main.wrap #dailyPosts>.has-slides .daily-text,#dailyPostPopupBody>.has-slides .daily-text{font-size:16px!important;line-height:1.55!important}
  :is(#dailyPosts,#dailyPostPopupBody) .has-slides .daily-actions>button{font-size:15px;padding-inline:8px}
  #dailyPosts>.has-slides .daily-actions>button:not(.study-text-expand,.board-comment-toggle){flex:1 1 28%}

@@ -11,6 +11,75 @@ async function collectPostSlides(form,post){
  if(attachment_files)post.slides=attachment_files;
  else if(attachment!==undefined)post.slides=attachment?[{id:attachment.id,name:attachment.name,data:attachment.data},...(attachment.more||[])]:[];
 }
+// One line per picture: English | Korean | word=meaning; word=meaning. An empty line leaves a picture without a note.
+function showSlideNotes(form,slides=[]){
+ const lines=slides.map(s=>[s.text||'',s.meaning||'',(s.words||[]).map(w=>w.expression+'='+w.meaning).join('; ')].map(t=>t.replace(/\s*\n\s*/g,' / ')).join(' | ').replace(/ {2}/g,' ').replace(/^[ |]+$/,''));
+ form.elements.slide_notes.value=lines.join('\n').trimEnd();
+}
+function collectSlideNotes(form,post){
+ const lines=form.elements.slide_notes.value.trimEnd();
+ post.slide_notes=lines?lines.split('\n').map((line,i)=>{
+  const [text='',meaning='',words='']=line.split('|').map(t=>t.trim());
+  return {text:text.replace(/ \/ /g,'\n'),meaning:meaning.replace(/ \/ /g,'\n'),words:words.split(';').map(w=>w.trim()).filter(Boolean).map(w=>{
+   const at=w.indexOf('=');
+   if(at<1||!w.slice(at+1).trim())throw Error((i+1)+'번째 줄의 단어를 단어=뜻 형식으로 적어 주세요.');
+   return {expression:w.slice(0,at).trim(),meaning:w.slice(at+1).trim()};
+  })};
+ }):[];
+}
+// The words and the scrap button of the picture on screen, for members.
+function postCutTools(post){
+ const bar=make('div','post-cut-tools'),owner=student?.id,done=new Set(),kept=new Set(post.scrapped_slides||[]);
+ const all=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[w.expression+'='+w.meaning,{...w,sentence:s.text||''}]))).entries()];
+ const allowed=()=>student?.id===owner&&canUseVocabulary();
+ let shown=null;
+ async function save(key,word){
+  const item={expression:word.expression,meaning:word.meaning,...(word.sentence?{source_sentence:word.sentence.replace(/\n/g,' ')}:{}),source_kind:'community'};
+  const result=local?saveLocalExcerpt('vocab',item):await api('studio/action',{...item,action:'vocab_add',account:owner});
+  done.add(key);return !!result?.already_saved;
+ }
+ async function run(control,task){
+  if(!allowed()||control.disabled)return;
+  control.disabled=true;
+  try{await task()}catch(e){if(allowed())studioProblem(e.message)}
+  finally{if(allowed())paint(shown)}
+ }
+ function paint(slide){
+  shown=slide;
+  const parts=(slide.words||[]).map(word=>{
+   const key=word.expression+'='+word.meaning,saved=done.has(key);
+   const chip=button('','secondary post-cut-word',()=>void run(chip,async()=>notebookSavedNotice('vocab',await save(key,{...word,sentence:slide.text}))));
+   chip.append(make('span','post-cut-mark',saved?'✓':'＋'),make('span','',word.expression),make('span','post-cut-meaning',word.meaning));
+   chip.setAttribute('aria-label',word.expression+(saved?' · 단어장에 있음':' · 단어장에 추가'));chip.disabled=saved;return chip;
+  });
+  const rest=all.filter(([key])=>!done.has(key));
+  if(all.length>1&&rest.length){
+   const every=button('이 화 단어 '+rest.length+'개 모두 추가','secondary post-cut-all',()=>void run(every,async()=>{
+    let added=0;
+    for(const [key,word] of rest)if(allowed()&&!await save(key,word))added++;
+    if(allowed())savedNotice(added?'단어 '+added+'개를 단어장에 추가했습니다':'모두 이미 단어장에 있습니다');
+   }));
+   parts.push(every);
+  }
+  const has=kept.has(slide.id),scrap=button('','secondary post-cut-scrap',()=>void run(scrap,async()=>{
+   if(local){
+    const rows=extraRows(),number=post.slides.indexOf(slide)+1;
+    if(rows.filter(r=>r.kind==='scrap'&&r.owner===owner).length>=300)throw Error('최대 300개까지 스크랩할 수 있습니다.');
+    extraPut(rows,'scrap',owner,{title:post.title+' · '+number+' / '+post.slides.length,text:[slide.text,slide.meaning].filter(Boolean).join('\n')||post.title,source_type:'slide',source_kind:'community',post_created:post.created,slide});
+   }else await api('studio/action',{action:'slide_scrap_add',post_id:post.id,slide_id:slide.id});
+   kept.add(slide.id);post.scrapped_slides=[...kept];notebookSavedNotice('scrap');
+  }));
+  // The shared notebook button is icon-only at a fixed width; this one names the picture it keeps.
+  scrap.append(notebookGlyph('scrap'),make('span','',has?'스크랩됨':'이 컷 스크랩'));
+  scrap.setAttribute('aria-label',has?'이 컷 스크랩 완료':'이 컷 스크랩');scrap.disabled=has;parts.push(scrap);
+  bar.replaceChildren(...parts);
+ }
+ return {bar,paint};
+}
+function scrapSlidePicture(r){
+ const img=make('img','scrap-slide');img.alt=r.title;img.loading='lazy';img.onerror=()=>img.remove();
+ img.src=r.slide.data?postSlideUrl({id:''},r.slide):'/api/studio/scrap-slide/'+encodeURIComponent(r.id);return img;
+}
 function postSlideUrl(post,slide){
  if(slide.data)return 'data:image/'+(/\.png$/i.test(slide.name)?'png':'jpeg')+';base64,'+slide.data;
  return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id);
@@ -24,7 +93,9 @@ function postSlides(post){
   img.loading=i<2?'eager':'lazy';img.decoding='async';img.draggable=false;return img;
  }));
  wrap.append(track);
- if(total<2)return wrap;
+ const tools=canUseVocabulary()&&post.published?postCutTools(post):null;
+ if(tools)tools.paint(post.slides[0]);
+ if(total<2){if(tools)wrap.append(tools.bar);return wrap}
  const count=make('span','post-slides-count'),dots=make('div','post-slides-dots');
  dots.setAttribute('aria-hidden','true');dots.append(...post.slides.map(()=>make('span')));
  let at=0,width=0;
@@ -32,6 +103,7 @@ function postSlides(post){
  const arrow=(label,text,step)=>{const b=button(text,'post-slides-arrow',()=>go(at+step));b.setAttribute('aria-label',label);b.title=label;return b};
  const back=arrow('이전 이미지','‹',-1),next=arrow('다음 이미지','›',1);
  function paint(){
+  tools?.paint(post.slides[at]);
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
   [...dots.children].forEach((dot,i)=>dot.classList.toggle('on',i===at));
   // Prepare the next image, so a quick swipe does not meet an empty frame.
@@ -51,7 +123,7 @@ function postSlides(post){
  });
  // Below the picture: a corner of it may hold a logo, and its foot the subtitles.
  const foot=make('div','post-slides-foot');foot.append(dots,count);
- wrap.append(back,next,foot);paint();return wrap;
+ wrap.append(back,next,foot,...(tools?[tools.bar]:[]));paint();return wrap;
 }
 async function postSlideFiles(post){
  return Promise.all(post.slides.map(async(slide,i)=>{

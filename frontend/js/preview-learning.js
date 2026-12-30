@@ -126,6 +126,12 @@ function studioSampleLearning(state){
      const item=addItem('scrap',{...origin,text:value,title:'Saved excerpt',source_type:'excerpt',memo:text(data.memo)});
      return {ok:true,id:item.id};
    }
+   if(action==='slide_scrap_add'){
+     const p=required(postFor(true,data.post_id)),slide=required((p.slides||[]).find(s=>s.id===data.slide_id));
+     if(byKind('scrap').some(r=>r.slide?.id===slide.id))return {already_saved:true};
+     const item=addItem('scrap',{source_type:'slide',source_kind:'community',post_created:p.created,title:p.title,text:[slide.text,slide.meaning].filter(Boolean).join('\n')||p.title,slide});
+     return {ok:true,id:item.id};
+   }
    if(action==='scrap_add'||action==='daily_scrap_add'){
      const daily=action==='daily_scrap_add',p=required(postFor(daily,data.post_id)),post_id=(daily?'daily:':'')+p.id;
      if(byKind('scrap').some(r=>r.post_id===post_id))return {already_saved:true};

@@ -1,4 +1,5 @@
 """Several files in the real app: teacher forms, the student's view and the student's own title."""
+import json
 import os
 import tempfile
 import threading
@@ -397,6 +398,82 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('button[type=submit]').first.click()
         expect(card.locator('.post-music')).to_be_hidden()
 
+    def test_toofish_words_and_single_cuts_go_to_my_notes(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('Cut words')
+        form.locator('.rich-editor').fill('Learn from each cut.')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(3))
+        expect(form.locator('.attachment-file-name')).to_have_count(3)
+        form.locator('.post-cut-notes summary').click()
+        notes = form.locator('[name=slide_notes]')
+        lines = "\nHe can't afford lunch. / Sadly. | 점심 사 먹을 돈이 없어요. | can't afford=~을 살 형편이 안 되다; decent=괜찮은\n | | hesitate"
+        notes.fill(lines)
+        form.locator('button[type=submit]').first.click()
+        expect(teacher.locator('#dailyAdminStatus')).to_contain_text('3번째 줄')
+        notes.fill(lines + '=망설이다')
+        self.shot(teacher, 'cuts-form')
+        form.locator('button[type=submit]').first.click()
+        card = teacher.locator('#dailyPosts .daily-post', has_text='Cut words')
+        expect(card).to_be_visible()
+        expect(card.locator('.post-cut-tools')).to_have_count(0)
+        card.get_by_role('button', name='Edit · 수정').click()
+        expect(notes).to_have_value(lines + '=망설이다')
+        self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+        post = teacher.evaluate("dailyRows.find(p=>p.title==='Cut words').id")
+
+        visitor = self.open(360, f'public/beatitudes/{post}')
+        expect(visitor.locator('#dailyPostPopup .post-slides-count')).to_have_text('1 / 3')
+        expect(visitor.locator('.post-cut-tools')).to_have_count(0)
+
+        for width, height in ((360, 740), (844, 390), (1280, 900)):
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap')")
+            page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            slides = page.locator('#dailyPosts .daily-post', has_text='Cut words').locator('.post-slides')
+            words = slides.locator('.post-cut-word')
+            expect(words).to_have_count(0)
+            slides.locator('.post-slides-track').press('ArrowRight')
+            expect(words).to_have_count(2)
+            slides.locator('.post-cut-tools').scroll_into_view_if_needed()
+            self.fits(page)
+            self.shot(page, f'cuts-card-{width}')
+            words.first.click()
+            expect(words.first).to_be_disabled()
+            slides.get_by_role('button', name='이 화 단어 2개 모두 추가').click()
+            expect(words.nth(1)).to_be_disabled()
+            slides.get_by_role('button', name='이 컷 스크랩', exact=True).click()
+            expect(slides.get_by_role('button', name='이 컷 스크랩 완료')).to_be_disabled()
+            with self.studio.db() as c:
+                saved = [dict(kind=r['kind'], **json.loads(r['payload'])) for r in
+                         c.execute("SELECT kind,payload FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap') ORDER BY created")]
+            vocab = [r for r in saved if r['kind'] == 'vocab']
+            self.assertEqual([r['expression'] for r in vocab], ["can't afford", 'decent', 'hesitate'])
+            self.assertEqual(vocab[0]['source_sentence'], "He can't afford lunch. Sadly.")
+            scrap = next(r for r in saved if r['kind'] == 'scrap')
+            self.assertEqual((scrap['title'], scrap['source_type']), ('Cut words · 2 / 3', 'slide'))
+            # A new visit still shows this cut as kept, and My Notes shows its picture.
+            page.reload()
+            page.wait_for_function('sessionReady&&!!student')
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            slides.locator('.post-slides-track').press('ArrowRight')
+            expect(slides.get_by_role('button', name='이 컷 스크랩 완료')).to_be_disabled()
+            page.evaluate("view('myLessons')")
+            page.evaluate("activateMyLessonTab('vocab')")
+            page.evaluate("selectNotebookPane('scrap')")
+            picture = page.locator('#scrapList .scrap-slide')
+            expect(picture).to_be_visible()
+            page.wait_for_function("document.querySelector('#scrapList .scrap-slide')?.naturalWidth>0")
+            self.fits(page)
+            self.shot(page, f'cuts-scrap-{width}')
+            self.assertEqual(self.errors, [])
 
 
 if __name__ == '__main__':
