@@ -44,25 +44,10 @@
  body:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]) #account #homeBook{display:none}
  #account .home-times #homeSlotTitle{margin-top:0!important}
 
- /* Real Greenhouses and diaries that members opened to everyone. */
+ /* A visitor's Learning section: real Greenhouses that members opened to everyone. */
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]) #homeLearning{display:none}
  #account #homeLearning{margin:0 0 12px;padding:14px 16px!important}
- #account #homeLearning:not(:has(>:not([hidden]))){display:none}
- #homeLearning .home-real+.home-real{margin-top:16px}
- #homeLearning h2{margin:0;font:400 1.25rem/1.35 var(--studio-display-font)!important;font-synthesis:none!important}
- #homeLearning .home-feed-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--studio-ui-control)}
- #homeLearning .home-feed-heading>a{display:inline-flex;align-items:center;padding-inline:8px 0;min-height:var(--studio-ui-control);font-size:14px;color:#635174}
- #homeLearning ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;list-style:none;margin:8px 0 0;padding:0}
- /* Six Greenhouses are one row on a computer. */
- @media (min-width:961px){#homeLearning #homeGardenList{grid-template-columns:repeat(6,minmax(0,1fr))}}
- #homeLearning .home-feed-heading+ul{margin-top:0}
- #homeLearning li{min-width:0}
- #homeGardenList .garden-scene{border-radius:10px}
- #homeDiaryList a{display:grid;align-content:start;gap:4px;box-sizing:border-box;height:100%;padding:12px;border-radius:10px;background:#faf7ed;color:var(--studio-ui-ink);text-decoration:none}
- /* Members can write any Hangul syllable, so use installed fonts, not the page's subset. */
- #homeDiaryList :is(b,span){display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font:400 16px/1.5 "Studio Georgia Latin","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
- #homeDiaryList b{-webkit-line-clamp:1;font-size:17px}
- #homeDiaryList span{-webkit-line-clamp:3;color:var(--studio-ui-muted)}
+ #account #homeLearning:not(:has(>:is(ul:not(:empty),p:not([hidden])))){display:none}
  #account #homeReviews{margin:12px 0 0;padding:14px 16px!important}
  #homeReviews .home-reviews-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--studio-ui-control)}
  #homeReviews h2{margin:0;font:400 1.25rem/1.35 var(--studio-display-font)!important;font-synthesis:none!important}
@@ -111,10 +96,6 @@
  }
 }
 @media screen and (max-width:760px){
- #homeLearning ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- #homeLearning #homeDiaryList{grid-template-columns:minmax(0,1fr)}
-}
-@media screen and (max-width:760px){
  #account :is(#guestAccessCard:not(.hidden),#homeLearning),#account #homeReviews{padding:12px!important}
 }
 </style>
@@ -146,17 +127,33 @@
 
  #account #homeFeed{margin:0 0 12px;padding:14px 16px!important}
  #homeFeed .home-feed-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--studio-ui-control)}
- #homeFeed h2{margin:0;font:400 1.25rem/1.35 var(--studio-display-font)!important;font-synthesis:none!important}
- #homeFeed .home-feed-heading>a{display:inline-flex;align-items:center;padding-inline:8px 0;min-height:var(--studio-ui-control);font-size:14px;color:#635174}
- #homeFeed ul{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 12px;list-style:none;margin:4px 0 0;padding:0}
- #homeFeed li{min-width:0}
- #homeFeed li>a{display:grid;gap:2px;color:var(--studio-ui-ink);text-decoration:none;border-radius:10px}
+ /* The dropdown is the only title: Toofish first. */
+ #homeFeed #homeFeedKind{width:auto;max-width:100%;min-height:var(--studio-ui-control);margin:0 0 0 -10px;padding-block:4px;padding-inline-start:8px;border-color:transparent;background-color:transparent;font:400 1.25rem/1.35 var(--studio-display-font)!important;color:var(--studio-ui-ink)}
+ #homeFeed .home-feed-heading>a[hidden]{display:none}
+ #homeFeed .home-feed-heading>a:not([hidden]){display:inline-flex;align-items:center;padding-inline:8px 0;min-height:var(--studio-ui-control);font-size:14px;color:#635174}
+ #homePosts:not([hidden]){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 12px;list-style:none;margin:4px 0 0;padding:0}
+ #homePosts li{min-width:0}
+ :is(.home-gardens,.home-diaries):not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;list-style:none;margin:4px 0 0;padding:0}
+ #homeGardenList.home-gardens{margin:0}
+ /* Six Greenhouses are one row on a computer. */
+ @media (min-width:961px){.home-gardens:not([hidden]){grid-template-columns:repeat(6,minmax(0,1fr))}}
+ @media (max-width:760px){
+  .home-gardens:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .home-diaries:not([hidden]){grid-template-columns:minmax(0,1fr);gap:8px}
+ }
+ :is(.home-gardens,.home-diaries)>li{min-width:0}
+ .home-gardens .garden-scene{border-radius:10px}
+ .home-diaries a{display:grid;align-content:start;gap:4px;box-sizing:border-box;height:100%;padding:12px;border-radius:10px;background:#faf7ed;color:var(--studio-ui-ink);text-decoration:none}
+ .home-diaries :is(b,span){display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font:400 16px/1.5 "Studio Georgia Latin","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+ .home-diaries b{-webkit-line-clamp:1;font-size:17px}
+ .home-diaries span{-webkit-line-clamp:3;color:var(--studio-ui-muted)}
+ #homePosts li>a{display:grid;gap:2px;color:var(--studio-ui-ink);text-decoration:none;border-radius:10px}
  #homeFeed .home-post-face{
   position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;margin:0 0 6px;padding:12px;overflow:hidden;
   border-radius:10px;background:#f3f6f1;text-align:center
  }
- #homeFeed li:nth-child(3n+2) .home-post-face{background:#f6f3fa}
- #homeFeed li:nth-child(3n) .home-post-face{background:#faf7ed}
+ #homePosts li:nth-child(3n+2) .home-post-face{background:#f6f3fa}
+ #homePosts li:nth-child(3n) .home-post-face{background:#faf7ed}
  /* Posts can hold any Hangul syllable, so use installed fonts, not the page's subset. */
  #homeFeed :is(.home-post-face>b,.home-post-title){font-family:"Studio Georgia Latin","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-weight:400;word-break:keep-all;overflow-wrap:anywhere}
  #homeFeed .home-post-face>b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;font-size:clamp(16px,1.5vw,20px);line-height:1.35}
@@ -167,7 +164,7 @@
 }
 @media screen and (max-width:760px){
  #account #homeFeed{padding:12px!important}
- #homeFeed ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}
+ #homePosts:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}
  #homeFeed .home-post-title{font-size:15px}
  #homeSections button{padding-inline:4px;gap:6px}
 }

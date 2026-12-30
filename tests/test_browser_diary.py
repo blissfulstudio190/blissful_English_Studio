@@ -11139,9 +11139,9 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator(control)).to_be_visible()
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
                 page.locator('#studentNav').click()
-                # The learning item leads to members' real public entries, not to a sample student.
-                expect(page.locator('#homeDiaryList li').first).to_be_visible()
-                self.assertNotIn('A stranger held the door',page.locator('#homeDiaryList').inner_text())
+                # The learning item stays on the real homepage instead of opening a sample student.
+                expect(page.locator('#account')).to_be_visible()
+                self.assertNotIn('/explore',page.url)
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
                 page=visit('','/explore',width)
                 bar=page.locator('.visitor-sample-bar')

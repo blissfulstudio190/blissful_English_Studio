@@ -10,7 +10,7 @@ window.studioPlantCare=(()=>{
  const eligible=()=>!!student&&!admin&&!student.guest_trial&&!local&&!config.review;
  const open={
   // On the content home, the newest post is the next step.
-  sun:()=>currentStudioView==='account'?document.querySelector('#homeFeed li a')?.click():view('account'),
+  sun:()=>currentStudioView==='account'?document.querySelector('#homePosts li a')?.click():view('account'),
   water:()=>{view('myLessons',false,{learningTab:'journey'});document.getElementById('todayLearning')?.scrollIntoView({block:'center'})},
   food:()=>view('studentJournalPage',false,{journalPane:'new'})
  };

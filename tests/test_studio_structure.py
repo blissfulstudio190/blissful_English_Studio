@@ -235,10 +235,10 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(home.count('<h1'),1)
         self.assertIn('<h2>영어로 소통하는 즐거움</h2>',home)
         self.assertIn('<h3>50분 체험 수업</h3>',home)
-        # Visitors see members' public Greenhouses and diaries, never example cards or the sample student.
+        # Visitors see members' public Greenhouses, never example cards or the sample student.
         learning=home.split('id="homeLearning"',1)[1].split('</section>',1)[0]
         self.assertIn('id="homeGardenList"',learning)
-        self.assertIn('id="homeDiaryList"',learning)
+        self.assertNotIn('<h2',learning)
         self.assertNotIn('/explore',home)
         # The real calendar comes before the introduction and its trial offer, with no popup in between.
         # They load later, so they stand below everything they could otherwise push down.

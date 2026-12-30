@@ -151,8 +151,8 @@ def home_assets():
     drawn = compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/js/greenhouse-scene.js -->')
     classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source+drawn))
     # Published posts and reviews are added per request, after this cached shell is built.
-    ids = parser.ids | {'homeReviews', 'homeReviewsTitle', 'homeSections', 'homeFeed', 'homeFeedTitle'}
-    classes |= {'home-feed-heading', 'home-post-face', 'home-post-title', 'home-post-category', 'home-reviews-heading', 'home-review-stars', 'home-review-text'}
+    ids = parser.ids | {'homeReviews', 'homeReviewsTitle', 'homeSections', 'homeFeed', 'homeFeedKind', 'homeFeedMore', 'homePosts', 'homeOther', 'homeOtherStatus'}
+    classes |= {'home-gardens', 'home-diaries', 'home-feed-heading', 'home-post-face', 'home-post-title', 'home-post-category', 'home-reviews-heading', 'home-review-stars', 'home-review-text'}
     css = fingerprint(home_css(styles, ids, classes))
     script = fingerprint(script_source)
     full_head = STYLE.sub('', full_head)

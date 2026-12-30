@@ -18,6 +18,7 @@ from flask import Response
 from PIL import Image, ImageOps
 
 import studio_request_context as context
+import studio_settings as settings
 from studio_attachment_files import stored_file
 from studio_markup import IMAGE_DATA
 from studio_media_budget import WorkBudget
@@ -28,9 +29,12 @@ SECTIONS = (
     ('learning', 'Learning', '학습', '<path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Zm0 0v13"/>'),
     ('booking', 'Booking', '예약', '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
 )
-HEADING, MORE = 'Toofish', '전체 보기'
+MORE = '전체 보기'
+# The dropdown stands where a title would: Toofish first, the others in the same place.
+SERVICES = (('toofish', 'Toofish', '/?page=daily-beatitudes'), ('favbread', 'Favbread', '/?page=board'),
+            ('treedays', 'Treedays', '/?page=neighbors'))
 # Labels drawn in the page's subset display font. Post text uses installed fonts.
-LABELS = HEADING + MORE + ''.join(korean for _, _, korean, _ in SECTIONS)
+LABELS = MORE + ''.join(korean for _, _, korean, _ in SECTIONS)
 SHORT_CATEGORIES = {'Daily English': 'Daily Conversation', 'Movie English': 'Movie Clips',
                     'Book Recommendations (책과 함께 커피한잔)': 'Book Recommendations', 'Studio news': 'Studio News'}
 
@@ -108,12 +112,15 @@ def home_feed(role):
         + '><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + icon + '</svg><span><b lang="en">' + label + '</b><small>' + korean + '</small></span></button>'
         for name, label, korean, icon in SECTIONS)
     member = role == 'member'
+    # Where visiting gardens is off, Treedays has no page of its own to open.
+    services = ''.join('<option value="' + key + '" data-more="' + ('' if key == 'treedays' and not settings.GARDEN_BROWSING else escape(href))
+                       + '">' + label + '</option>' for key, label, href in SERVICES)
     return ('<nav id="homeSections" aria-label="콘텐츠, 학습, 예약" data-section="content" data-for="'
             + ('student' if member else 'guest') + '">' + tabs + '</nav>' + (plant_strip() if member else ''),
-            '<section class="card" id="homeFeed" data-home-panel="content" aria-labelledby="homeFeedTitle">'
-            '<div class="home-feed-heading"><h2 id="homeFeedTitle">' + HEADING + '</h2>'
-            '<a class="link" href="/?page=daily-beatitudes">' + MORE + '</a></div>'
-            '<ul>' + ''.join(map(tile, posts)) + '</ul></section>')
+            '<section class="card" id="homeFeed" data-home-panel="content" aria-label="콘텐츠">'
+            '<div class="home-feed-heading"><select id="homeFeedKind" aria-label="콘텐츠 선택">' + services + '</select>'
+            '<a class="link" id="homeFeedMore" href="/?page=daily-beatitudes">' + MORE + '</a></div>'
+            '<ul id="homePosts">' + ''.join(map(tile, posts)) + '</ul><ul id="homeOther" hidden></ul><p class="tiny" id="homeOtherStatus" role="status" hidden></p></section>')
 
 
 def first_picture(c, saved):

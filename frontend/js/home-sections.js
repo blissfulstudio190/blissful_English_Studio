@@ -14,12 +14,27 @@
   }
  }
  // The real gardens are drawn once their section is on screen. The light page fetches their artwork first.
+ const kind=document.getElementById('homeFeedKind');
  function gardens(){
-  if(window.studioHomeGardens){if(!nav||nav.dataset.section==='learning')window.studioHomeGardens.show();return}
+  const drawn=window.studioHomeGardens;
+  if(drawn){
+   if(!nav||nav.dataset.section==='learning')drawn.show();
+   if(kind&&kind.dataset.shown!==kind.value){kind.dataset.shown=kind.value;void drawn.choose(kind.value)}
+   return;
+  }
   const source=document.body.dataset.gardens;if(!source)return;
   delete document.body.dataset.gardens;
-  const script=document.createElement('script');script.src=source;script.onload=()=>{if(!nav||nav.dataset.section==='learning')window.studioHomeGardens?.show()};
+  const script=document.createElement('script');script.src=source;script.onload=gardens;
   document.body.append(script);
+ }
+ if(kind){
+  // A page opened with Back starts at Toofish again, like the list below it.
+  kind.value=kind.dataset.shown='toofish';
+  kind.onchange=()=>{
+   const more=document.getElementById('homeFeedMore'),href=kind.selectedOptions[0].dataset.more;
+   more.hidden=!href;if(href)more.href=href;
+   gardens();
+  };
  }
  function show(name){
   if(!nav)return;
@@ -62,7 +77,7 @@
   if(tab)open(tab.dataset.homeOpen);
  });
  for(const id of ['homeNav','footerHomeNav'])document.getElementById(id)?.addEventListener('click',()=>{if(nav.dataset.for==='guest')show('content')});
- for(const image of document.querySelectorAll('#homeFeed img')){
+ for(const image of document.querySelectorAll('#homePosts img')){
   image.addEventListener('error',()=>image.remove());
   if(image.complete&&!image.naturalWidth)image.remove();
  }
