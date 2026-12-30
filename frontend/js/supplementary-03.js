@@ -31,6 +31,43 @@ function syncTeacherSend(){
 }
 function saveDraft(){if(owner)drafts.set(owner,teacherComposer.value)}
 
+// A heart or a like on a message from the other side, saved with the message itself.
+const REACTIONS={heart:['❤️','하트'],like:['👍','좋아요']};
+function messageReaction(m,item,bubble,self){
+ const host=make('div','direct-reactions'),mine=m.sender===self;
+ let open=false,busy=false,problem='';
+ const add=make('button','direct-react-add');add.type='button';add.setAttribute('aria-label','반응 남기기');add.title='반응 남기기';
+ add.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"/></svg>';
+ const toggle=()=>{open=!open;problem='';paint();(open?host.querySelector('button'):trigger())?.focus({preventScroll:true});if(open)host.scrollIntoView({block:'nearest'})};
+ const trigger=()=>host.querySelector('.direct-reaction')||add;
+ async function save(reaction){
+  if(busy)return;
+  const before=m.reaction||'',focused=host.contains(document.activeElement);
+  busy=true;open=false;problem='';m.reaction=reaction;paint();if(focused)trigger().focus({preventScroll:true});
+  try{await api('studio/direct-messages',{action:'react',id:m.id,reaction,...(self==='teacher'?{owner:m.owner}:{})})}
+  catch(e){m.reaction=before;problem=e.message;paint()}
+  finally{busy=false}
+ }
+ function paint(){
+  const shown=REACTIONS[m.reaction];host.replaceChildren();
+  add.hidden=!!shown;add.setAttribute('aria-expanded',String(open));
+  if(open)for(const [key,[mark,name]] of Object.entries(REACTIONS)){
+   const b=make('button','direct-react-choice',mark),on=m.reaction===key;b.type='button';b.setAttribute('aria-label',name);b.title=name;
+   b.setAttribute('aria-pressed',String(on));b.onclick=()=>save(on?'':key);host.append(b);
+  }else if(shown){
+   const b=make(mine?'span':'button','direct-reaction',shown[0]);b.setAttribute(mine?'role':'type',mine?'img':'button');
+   b.setAttribute('aria-label',mine?'받은 반응: '+shown[1]:'내 반응: '+shown[1]+', 바꾸기');if(!mine)b.onclick=toggle;host.append(b);
+  }
+  if(problem){const note=make('span','tiny',problem);note.setAttribute('role','alert');host.append(note)}
+ }
+ if(!mine){
+  add.onclick=toggle;bubble.append(add);
+  // Two quick taps leave a heart, as on a picture in Greenhouses.
+  bubble.ondblclick=e=>{if(e.target.closest('button'))return;getSelection()?.removeAllRanges();if(m.reaction!=='heart')void save('heart')};
+  item.onkeydown=e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();toggle()}};
+ }
+ paint();item.append(host);
+}
 // One conversation renderer. Dates are grouped in KST; no message text is interpolated as HTML.
 function renderDirectConversation(target,rows,self){
  const timestamp=m=>{const n=Number(m.created);return Number.isFinite(n)&&n>0?studioTimestampMillis(n):0};
@@ -43,6 +80,7 @@ function renderDirectConversation(target,rows,self){
   const about=messageReferenceText(m);if(about)bubble.append(make('span','direct-lesson',about));
   bubble.append(make('p','',m.text));item.append(bubble);
   if(self==='student'&&m.change_open)bubble.append(button('다른 시간 고르기','secondary',()=>openRequestedChange(m.lesson.id)));
+  if(m.id)messageReaction(m,item,bubble,self);
   const labels=[],next=rows[i+1];
   // In 내 정보 the time and receipt share the last bubble of each minute.
   const showTime=self==='student'

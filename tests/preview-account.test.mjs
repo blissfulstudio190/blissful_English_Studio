@@ -54,6 +54,8 @@ test('Sample messages, lesson questions, contact and notices are independent',()
  assert.equal(request('studio/notification-center').unread,1);
  request('studio/direct-messages',{action:'read',ids:[messages[0].id]});
  assert.equal(request('studio/notification-center').unread,0);
+ request('studio/direct-messages',{action:'react',id:messages[0].id,reaction:'heart'});
+ assert.equal(request('studio/direct-messages').messages[0].reaction,'heart');
  request('studio/direct-messages',{action:'send',text:'Thank you.'});
  request('studio/note-conversation',{action:'send',note_id:'a',text:'What is a gerund?'});
  assert.equal(request('studio/note-conversation?note_id=a').messages.length,1);
