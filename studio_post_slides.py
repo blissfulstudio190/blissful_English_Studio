@@ -64,6 +64,10 @@ def slide_note(note):
     return {key: value for key, value in saved.items() if value}
 
 
+def has_note(slide):
+    return bool(slide.get('text') or slide.get('words'))
+
+
 def noted_slides(slides, notes):
     """Attach the editor's notes in picture order. An older form that sends none keeps them."""
     if notes is None:
@@ -71,7 +75,34 @@ def noted_slides(slides, notes):
     if not isinstance(notes, list) or len(notes) > len(slides):
         raise ValueError('컷 설명이 이미지보다 많아요. 한 줄에 한 컷씩 적어 주세요.')
     notes = notes + [{}] * (len(slides) - len(notes))
-    return [dict(id=slide['id'], name=slide['name'], **slide_note(note)) for slide, note in zip(slides, notes)]
+    # `read` says that the pictures were already read once, so a cover without lettering is not paid for again.
+    return [dict(id=slide['id'], name=slide['name'], **slide_note(note), **({'read': True} if slide.get('read') else {}))
+            for slide, note in zip(slides, notes)]
+
+
+def post_series(x, old):
+    """The series a post belongs to and its episode. An older form that sends neither keeps them."""
+    if 'series' not in x and 'episode' not in x:
+        return dict(series=old.get('series') or '', episode=old.get('episode'))
+    series, episode = studio_text(x, 'series', 80, False), x.get('episode')
+    if not series and episode in (None, ''):
+        return dict(series='', episode=None)
+    if not series or type(episode) is not int or not 1 <= episode <= 9999:
+        raise ValueError('시리즈 이름과 몇 화인지 숫자로 함께 적어 주세요.')
+    return dict(series=series, episode=episode)
+
+
+def next_episodes(posts):
+    """Each post's next one in its own series: by episode, then in the order they were posted."""
+    series = {}
+    for post in posts:
+        if post.get('series') and post.get('episode'):
+            series.setdefault(' '.join(post['series'].split()).casefold(), []).append(post)
+    following = {}
+    for episodes in series.values():
+        episodes.sort(key=lambda post: (post['episode'], post['created'], post['id']))
+        following.update((post['id'], after) for post, after in zip(episodes, episodes[1:]))
+    return following
 
 
 def saved_slide_ids(db, owner):
