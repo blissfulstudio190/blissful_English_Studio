@@ -246,7 +246,9 @@ studio_attachment_sources.register_routes(app)
 import studio_attachment_files
 studio_attachment_files.register_routes(app)
 import studio_post_slides
+import studio_slide_captions
 studio_post_slides.register_routes(app)
+studio_slide_captions.register_routes(app)
 import studio_home_feed
 studio_home_feed.register_routes(app)
 import studio_teacher_material_library
@@ -280,6 +282,7 @@ app.after_request(calendar_sync.calendar_sync_after_booking)
 social_media.register_routes(app)
 social_publishing.register_routes(app)
 app.after_request(health_routes.record_system_incident)
+studio_slide_captions.start_worker()
 
 if os.environ.get('RENDER')=='true' and calendar_sync.google_calendar_enabled():
     threading.Thread(target=calendar_sync.calendar_retry_worker,name='calendar-retry',daemon=True).start()
