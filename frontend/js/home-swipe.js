@@ -1,0 +1,38 @@
+// A phone turns a post's pictures right on the content home, as in a photo app, without opening the post.
+// The server gives each picture post its picture count and, for a series, the episode that comes next.
+(function(){
+ 'use strict';
+ const phone=matchMedia('(max-width:600px)');
+ function mount(link){
+  const face=link.firstElementChild,first=face.querySelector('picture'),count=face.querySelector('small'),total=Number(link.dataset.slides);
+  if(!first||!count||link.dataset.swipe)return;
+  link.dataset.swipe='1';
+  const track=document.createElement('span'),source=first.querySelector('source').srcset,item=link.parentNode;
+  track.className='home-post-track';first.before(track);track.append(first);
+  for(let i=1;i<total;i++){const image=document.createElement('img');image.alt='';image.decoding='async';track.append(image)}
+  // Below the picture, so it never covers the artwork.
+  count.className='home-post-count';face.after(count);
+  let at=0,next=null;
+  if(link.dataset.next){
+   next=document.createElement('a');next.className='home-post-next';next.hidden=true;
+   next.href='/?page=daily-beatitudes&post='+encodeURIComponent(link.dataset.next);next.textContent='다음 화 · '+link.dataset.nextTitle;
+   item.append(next);
+  }
+  function paint(){
+   count.textContent=(at+1)+'/'+total;
+   // The next two pictures are ready before the finger moves.
+   for(const i of [at,at+1,at+2]){const image=track.children[i];if(i&&image&&!image.src)image.src=source+'&slide='+(i+1)}
+   // Opening the post goes on from this picture.
+   const url=new URL(link.href);if(at)url.searchParams.set('slide',at+1);else url.searchParams.delete('slide');link.href=url.pathname+url.search;
+   if(next)next.hidden=at<total-1;
+  }
+  track.addEventListener('scroll',()=>{
+   const now=Math.round(track.scrollLeft/(track.clientWidth||1));
+   if(now!==at&&now>=0&&now<total){at=now;paint()}
+  },{passive:true});
+  // The first swipe needs its picture, but a post nobody reaches loads nothing more.
+  new IntersectionObserver((seen,watch)=>{if(seen.some(e=>e.isIntersecting)){watch.disconnect();paint()}}).observe(track);
+ }
+ const start=()=>{if(phone.matches)for(const link of document.querySelectorAll('#homePosts a[data-slides]'))mount(link)};
+ phone.addEventListener('change',start);start();
+})();

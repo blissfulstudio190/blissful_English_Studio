@@ -541,15 +541,18 @@ class DiaryTests(unittest.TestCase):
         with (root/'static/journal/credits.csv').open(encoding='utf-8') as f:
             records=list(csv.DictReader(f))
         legacy={'spring','winter','variation1','variation25'}
-        self.assertEqual(len(TRACKS.keys()-legacy),300)
-        self.assertEqual(len(records),280)
-        self.assertEqual(len({r['source'] for r in records}),280)
-        self.assertEqual(len({r['id'] for r in records}),280)
+        self.assertEqual(len(TRACKS.keys()-legacy),301)
+        self.assertEqual(len(records),281)
+        self.assertEqual(len({r['source'] for r in records}),281)
+        self.assertEqual(len({r['id'] for r in records}),281)
         for old in legacy:
             self.assertEqual(TRACKS[old],45)
             self.assertGreater(TRACKS[old+'full'],45)
             self.assertIn("replacement:'"+old+"full'",script)
             self.assertTrue((root/'static/journal'/(old+'full.mp3')).is_file())
+        # This artist's licence asks for the credit line, and the recording is served from here.
+        self.assertIn("title:'Signs To Nowhere',artist:'Shane Ivers',credit:'https://www.silvermansound.com'",script)
+        self.assertGreater((root/'static/journal/signstonowhere.mp3').stat().st_size,1000000)
         streams=[]
         for r in records:
             key=r['id']

@@ -538,7 +538,33 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_function('window.live.size===0')
             self.assertEqual(self.errors, [])
 
+        # A song hosted here with its own credit line really plays, and the line stays in ⋯.
+        teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'signstonowhere',start:20,length:30})")
+        form.locator('button[type=submit]').first.click()
         card = teacher.locator('#dailyPosts .daily-post', has_text='Music episode')
+        expect(card.locator('.post-music')).to_contain_text('Signs To Nowhere')
+        page = self.open(390, f'public/beatitudes/{post}')
+        # The player is never added to the page, so keep each one that starts.
+        page.evaluate('''()=>{window.started=new Set();const play=HTMLMediaElement.prototype.play;
+            HTMLMediaElement.prototype.play=function(){window.started.add(this);return play.call(this)}}''')
+        page.evaluate("$('#dailyPostPopup').open&&$('#dailyPostPopup').close()")
+        page.evaluate("view('dailyBeatitudes')")
+        page.locator('#dailyPosts .daily-post', has_text='Music episode').locator('.daily-title-toggle').click()
+        popup = page.locator('#dailyPostPopup')
+        song = popup.locator('.post-music .journal-song')
+        if song.get_attribute('aria-pressed') != 'true':
+            song.click()
+        page.wait_for_function("()=>[...window.started].some(a=>!a.paused&&a.currentTime>20.1&&a.currentSrc.endsWith('/signstonowhere.mp3'))")
+        expect(popup.locator('.post-music .music-credit')).to_be_hidden()
+        self.shot(page, 'music-signs')
+        popup.locator('.post-slides-more').click()
+        sheet = page.locator('.post-slides-sheet')
+        expect(sheet).to_contain_text('Music: Signs To Nowhere by Shane Ivers - https://www.silvermansound.com')
+        expect(sheet).to_contain_text('CC BY 4.0')
+        self.shot(page, 'music-signs-credit')
+        self.assertEqual(self.errors, [])
+        self.edit(card)
+
         # An Apple Music song stays folded until its title is tapped, then plays in Apple's own frame.
         teacher.route('https://embed.music.apple.com/**', lambda route: route.fulfill(content_type='text/html', body='<p>Player</p>'))
         teacher.route('**/api/diary/music?*', lambda route: route.fulfill(json=dict(items=[dict(track='apple:1234567', title='Example Song', artist='Example Artist')])))
@@ -682,6 +708,10 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('[name=slide_notes]').fill(
             "\nThis man is surrounded by cash. / He can’t afford a decent lunch. | 현금에 둘러싸인 남자. / 점심 한 끼 제대로 사 먹을 돈이 없어요."
             " | can't afford=~을 살 형편이 안 되다; decent=괜찮은, 제대로 된\nAnd no, he isn't a bank robber. | 아, 은행 강도는 아니에요. | bank robber=은행 강도; rob=털다")
+        # The first picture has no words yet, and the teacher can see that.
+        expect(form.locator('.post-cut-ready')).to_have_text('3컷 중 2컷 공부 가능 · 설명 없는 컷 1번')
+        form.locator('.post-cut-notes').scroll_into_view_if_needed()
+        self.shot(teacher, 'lesson-teacher')
         form.locator('button[type=submit]').first.click()
         expect(teacher.locator('#dailyPosts .daily-post', has_text='Seven dollars')).to_be_visible()
 
@@ -699,7 +729,14 @@ class AttachmentBrowser(unittest.TestCase):
             expect(card.get_by_role('button', name='스크랩 완료')).to_be_disabled()
             card.get_by_role('button', name='게시글 더보기').click()
             page.locator('.post-slides-sheet').get_by_role('button', name='글 전체 스크랩').click()
+            # The notice that confirms a scrap opens its practice.
+            toast = page.locator('#studioToast')
+            expect(toast).to_contain_text('스크랩에 추가되었습니다')
             page.wait_for_load_state('networkidle')
+            self.shot(page, f'lesson-toast-{width}')
+            toast.get_by_role('button', name='공부하기').click()
+            expect(page.locator('#learningToolsDialog .scrap-lesson-count')).to_have_text('읽기 1 / 6')
+            page.locator('#learningToolsClose').click()
             page.evaluate("view('myLessons')")
             page.evaluate("activateMyLessonTab('vocab')")
             page.evaluate("selectNotebookPane('scrap')")
@@ -711,8 +748,32 @@ class AttachmentBrowser(unittest.TestCase):
             expect(single).to_be_visible()
             expect(whole).to_be_visible()
             page.wait_for_function("[...document.querySelectorAll('#scrapList .scrap-slide')].every(i=>i.naturalWidth)")
-            whole.scroll_into_view_if_needed()
+            entry = page.locator('#scrapList .scrap-card').filter(has=whole)
+            state = entry.locator('.scrap-card-state')
+            expect(state).to_have_text('단어 4개 · 공부 전')
+            # Two kept pictures fit on one phone screen, and a row has no second player or open rights notice.
+            for row in page.locator('#scrapList .scrap-card').all():
+                self.assertLess(row.bounding_box()['height'], 170, width)
+            expect(page.locator('#scrapList .study-shadow-toggle')).to_have_count(0)
+            expect(page.locator('#scrapList .studio-rights-notice:visible')).to_have_count(0)
+            entry.scroll_into_view_if_needed()
             self.fits(page)
+            more = entry.locator('.vocab-management > summary')
+            more.click()
+            self.shot(page, f'lesson-menu-{width}')
+            entry.get_by_role('button', name='메모 추가').click()
+            entry.get_by_label('스크랩 메모').fill('Friday lunch')
+            entry.get_by_role('button', name='저장', exact=True).click()
+            expect(entry.locator('.scrap-memo-preview')).to_have_text('Friday lunch')
+            page.wait_for_load_state('networkidle')
+            more.click()
+            entry.get_by_role('button', name='글 보기').click()
+            expect(entry.locator('.scrap-card-detail')).to_contain_text('A guard and his lunch.')
+            expect(entry.locator('.studio-rights-notice')).to_be_visible()
+            self.fits(page)
+            more.click()
+            entry.get_by_role('button', name='글 접기').click()
+            expect(entry.locator('.scrap-card-detail')).to_be_hidden()
             self.shot(page, f'lesson-list-{width}')
             whole.click()
             lesson = page.locator('#learningToolsDialog .scrap-lesson')
@@ -745,6 +806,14 @@ class AttachmentBrowser(unittest.TestCase):
             # "rob" is not a match inside "robber", so it stands on its own.
             self.assertEqual(picks.all_inner_texts(), ['bank robber', 'rob'])
             expect(korean).to_be_hidden()
+            # Closing keeps the place, on the server too.
+            page.locator('#learningToolsClose').click()
+            expect(state).to_have_text('단어 4개 · 2번째까지')
+            page.wait_for_load_state('networkidle')
+            whole.click()
+            expect(count).to_have_text('읽기 2 / 6')
+            expect(lesson.locator('.scrap-lesson-resume')).to_be_visible()
+            self.shot(page, f'lesson-resume-{width}')
             forward.click()
             for step, (word, sentence) in enumerate((("can't afford", 'He can’t afford a decent lunch.'), ('decent', 'He can’t afford a decent lunch.'),
                                                      ('bank robber', "And no, he isn't a bank robber."), ('rob', 'rob')), 3):
@@ -754,7 +823,7 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(lesson).to_have_class('scrap-lesson is-quiz is-asking')
                 options = lesson.locator('.scrap-lesson-options button')
                 expect(options).to_have_count(3)
-                if step == 3:
+                if step < 6:
                     options.filter(has_not_text=word).first.click()
                     expect(lesson.locator('.scrap-lesson-status')).to_have_text('다시 골라 보세요.')
                     expect(forward).to_be_disabled()
@@ -763,14 +832,30 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(lesson.locator('.scrap-lesson-english')).to_have_text(sentence)
                 expect(lesson).to_have_class('scrap-lesson is-quiz')
                 forward.click()
+            # Words answered wrong come back until they are right.
             expect(count).to_have_text('완료')
+            expect(lesson.get_by_role('heading', name='틀린 단어 3개')).to_be_visible()
+            expect(lesson.locator('.scrap-lesson-word')).to_have_count(3)
+            # "decent" is in the notebook already, so two are left to keep.
+            self.shot(page, f'lesson-missed-{width}')
+            lesson.get_by_role('button', name='틀린 단어 모두 저장').click()
+            expect(lesson.get_by_role('button', name="can't afford 저장됨")).to_be_disabled()
+            lesson.get_by_role('button', name='틀린 단어 다시 풀기').click()
+            for step, word in enumerate(("can't afford", 'decent', 'bank robber'), 1):
+                expect(count).to_have_text(f'다시 풀기 {step} / 3')
+                lesson.locator('.scrap-lesson-options').get_by_role('button', name=word, exact=True).click()
+                forward.click()
+            expect(lesson.get_by_role('heading', name='공부를 마쳤어요')).to_be_visible()
             expect(lesson.locator('.scrap-lesson-word')).to_have_count(4)
             self.shot(page, f'lesson-done-{width}')
             page.locator('#learningToolsClose').click()
             expect(page.locator('#learningToolsDialog')).to_be_hidden()
             with self.studio.db() as c:
                 rows = c.execute("SELECT payload FROM studio_items WHERE owner='file_student' AND kind='vocab'").fetchall()
-            self.assertEqual([json.loads(r['payload'])['expression'] for r in rows], ['decent'])
+            self.assertEqual(sorted(json.loads(r['payload'])['expression'] for r in rows), ['bank robber', "can't afford", 'decent'])
+            expect(state).to_have_text('단어 4개 · 완료')
+            page.wait_for_load_state('networkidle')
+            self.shot(page, f'lesson-list-{width}')
             single.click()
             expect(count).to_have_text('읽기 1 / 3')
             source = page.evaluate("document.querySelector('#scrapList .scrap-slide[src*=file]').getAttribute('src')")
@@ -845,6 +930,67 @@ class AttachmentBrowser(unittest.TestCase):
             track.press('ArrowRight')
             expect(words).to_contain_text('이 그림에는 새 단어가 없어요.')
             self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
+            self.assertEqual(self.errors, [])
+
+    def test_the_last_picture_leads_to_the_right_next_episode(self):
+        """Posts out of order, one episode in two parts and a second series: only the true next one is offered."""
+        teacher = self.open(teacher=True)
+        plan = (('Holmes one', 'Sherlock Holmes', 1), ('Anne one', 'Anne of Green Gables', 1), ('Holmes three', 'Sherlock Holmes', 3),
+                ('Holmes two A', 'Sherlock Holmes', 2), ('Holmes two B', 'sherlock  holmes', 2), ('Alone', '', None))
+        for title, series, episode in plan:
+            teacher.evaluate("view('dailyBeatitudes')")
+            teacher.evaluate("$('#inlineDailyEditor').open=true")
+            form = teacher.locator('#dailyAdminForm')
+            form.locator('[name=title]').fill(title)
+            form.locator('.rich-editor').fill('Read on.')
+            form.locator('[name=published]').check()
+            form.locator('[name=slides]').set_input_files(self.pictures(2))
+            expect(form.locator('.attachment-file-name')).to_have_count(2)
+            form.locator('[name=series]').fill(series)
+            if series and title == 'Holmes one':
+                form.locator('button[type=submit]').first.click()
+                expect(teacher.locator('#dailyAdminStatus')).to_contain_text('몇 화인지')
+            form.locator('[name=episode]').fill(str(episode or ''))
+            if title == 'Alone':
+                self.shot(teacher, 'series-form')
+            form.locator('button[type=submit]').first.click()
+            expect(teacher.locator('#dailyPosts .daily-post', has_text=title)).to_be_visible()
+            with self.studio.db() as c:
+                # Posting order must not depend on two posts sharing one second.
+                c.execute("UPDATE studio_items SET created=created-1000+? WHERE kind='daily_marketing' AND json_extract(payload,'$.title')=?",
+                          (len(title) if title != 'Holmes two B' else 100, title))
+                c.commit()
+        # Editing keeps the series, and the names already used are offered.
+        teacher.evaluate("loadDaily().then(()=>{$('#dailySearch').value='Holmes three';renderDaily()})")
+        self.edit(teacher.locator('#dailyPosts .daily-post', has_text='Holmes three'))
+        expect(teacher.locator('#dailyAdminForm [name=series]')).to_have_value('Sherlock Holmes')
+        expect(teacher.locator('#dailyAdminForm [name=episode]')).to_have_value('3')
+        self.assertIn('Anne of Green Gables', teacher.locator('#dailySeries option').evaluate_all('all=>all.map(o=>o.value)'))
+        for width, height in ((390, 844), (1280, 800)):
+            page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            popup = page.locator('#dailyPostPopup')
+            page.evaluate("openDailyPostPopup(dailyRows.find(p=>p.title==='Holmes one'))")
+            for title, following in (('Holmes one', 'Holmes two A'), ('Holmes two A', 'Holmes two B'), ('Holmes two B', 'Holmes three'), ('Holmes three', None)):
+                expect(popup.locator('.post-text-column')).to_contain_text(title)
+                expect(popup.locator('.post-slides-count')).to_have_text('1 / 2')
+                on = popup.locator('.post-slides-next')
+                expect(on.filter(visible=True)).to_have_count(0)
+                popup.locator('.post-slides-track').press('ArrowRight')
+                expect(popup.locator('.post-slides-count')).to_have_text('2 / 2')
+                if not following:
+                    expect(on).to_have_count(0)
+                    expect(popup.locator('.post-slides-bar')).to_be_visible()
+                    break
+                expect(on).to_have_accessible_name('다음 화: ' + following)
+                self.fits(page)
+                self.shot(page, f'series-next-{width}')
+                on.click()
+            page.locator('#dailyPostPopupClose').click()
+            for title in ('Anne one', 'Alone'):
+                self.assertIsNone(page.evaluate("t=>dailyRows.find(p=>p.title===t).next_episode", title))
             self.assertEqual(self.errors, [])
 
     def test_phone_bottom_menu_reaches_five_places_and_steps_aside(self):
