@@ -9502,8 +9502,8 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size(dict(width=width,height=height));page.evaluate('scrollTo(0,0)');page.wait_for_timeout(250)
                 title,modes,stories,first=(page.locator('#sevenBeatitudes '+x).first.bounding_box() for x in ('h1','.journal-modes','.story-bar','.diary-feed-post'))
                 # The view stands beside the name, and the feed starts right under the stories.
-                if width<=600:
-                    # A phone names the tab beside the studio's logo, so the view switch has the row to itself.
+                if width<=600 or width>=800:
+                    # The service is named beside the studio's logo, so the view switch has the row to itself.
                     expect(page.locator('#serviceHeaderBrand')).to_have_text('Favbread')
                     self.assertAlmostEqual(modes['x']+modes['width'],page.locator('#sevenBeatitudes').bounding_box()['x']+page.locator('#sevenBeatitudes').bounding_box()['width'],delta=2)
                 else:

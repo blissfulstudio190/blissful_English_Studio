@@ -36,8 +36,9 @@
  main.wrap #dailyBeatitudes>.hero .community-intro{font-size:13px!important;line-height:1.35!important}
  main.wrap #dailyFeed#dailyFeed:has(.has-slides):has(>.daily-search-closed){padding-top:0!important;border-top:0!important}
 }
-@media screen and (max-width:600px){
+@media screen{
  #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;height:44px;--word-height:26px}
+ @media(min-width:601px){#serviceHeaderBrand:not([hidden]){--word-height:32px}#serviceHeaderBrand>img{width:36px!important;height:36px!important;margin-right:8px!important}}
  /* A little smaller than the studio's own logo beside it (owner request, December 30, 2026). */
  #serviceHeaderBrand>img{width:32px;height:32px;margin-right:5px}
  #serviceHeaderBrand .daily-search-toggle{display:grid;place-items:center;flex:none;width:44px!important;min-width:44px;height:44px;min-height:44px!important;margin:0;padding:0!important;border:0;border-radius:50%;background:none;box-shadow:none}

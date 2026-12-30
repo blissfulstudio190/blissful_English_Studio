@@ -610,6 +610,28 @@ class AttachmentBrowser(unittest.TestCase):
                             expect(brand.locator('img')).to_have_attribute('src', f'/static/{label.lower()}-logo.svg')
                         else:
                             expect(brand).to_be_hidden()
+                elif name == 'student':
+                    # On a computer the menu starts after the name, nothing overlaps and nothing leaves the screen.
+                    for wide in (800, 1280):
+                        page.set_viewport_size(dict(width=wide, height=900))
+                        page.wait_for_timeout(300)
+                        row = [page.locator(s).bounding_box() for s in ('#homeNav', '#serviceHeaderBrand', '#studioHeaderNav')]
+                        for left, right in zip(row, row[1:]):
+                            self.assertGreaterEqual(right['x'], left['x'] + left['width'], wide)
+                        for tool in ('#siteNoticeBell', '#studioHeaderMenuToggle'):
+                            self.assertGreaterEqual(page.locator(tool).bounding_box()['width'], 43, (wide, tool))
+                        self.fits(page)
+                        self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 2)
+                    # Between a phone and a computer there is no room, so the title band returns.
+                    page.set_viewport_size(dict(width=700, height=900))
+                    expect(page.locator('#serviceHeaderBrand')).to_be_hidden()
+                    self.assertGreater(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 40)
+                    page.set_viewport_size(dict(width=1280, height=900))
+                    expect(page.locator('#serviceHeaderBrand')).to_be_visible()
+                    page.evaluate("view('student')")
+                    expect(page.locator('#serviceHeaderBrand')).to_be_hidden()
+                    self.assertEqual(page.evaluate("document.querySelector('#studioHeaderNav').style.marginLeft"), '')
+                    page.evaluate("view('dailyBeatitudes')")
                 else:
                     # The name stays on one line and the search button at the right end of the title band.
                     self.assertLess(page.locator('#dailyBeatitudes h1>span').evaluate('e=>e.getClientRects().length'), 2)

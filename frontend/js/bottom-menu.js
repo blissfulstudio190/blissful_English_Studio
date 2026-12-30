@@ -1,7 +1,7 @@
 // A member's five main places at the foot of a phone, as in a photo-sharing app. Everything
 // else stays in ☰ at the top (compact-navigation.js), with the header's own buttons.
 window.StudioBottomMenu=(()=>{
- const phone=matchMedia('(max-width:600px)');
+ const phone=matchMedia('(max-width:600px)'),roomy=matchMedia('(min-width:800px)');
  // Journals lead in Favbread. The gardens are one of the ways into them, inside its own menu.
  // The three services carry their own brand marks. Booking and the member's own page use line icons.
  const logo={toofish:'/static/toofish-logo.svg',treedays:'/static/treedays-logo.svg',favbread:'/static/favbread-logo.svg'};
@@ -39,7 +39,19 @@ window.StudioBottomMenu=(()=>{
   window.studioFriends?.showNews();
  }
  // The open tab's mark and name stand right of the studio's logo, so its page needs no title band.
- // Toofish keeps its search there too (owner request, December 30, 2026).
+ // Toofish keeps its search there too (owner request, December 30, 2026). A visitor's banner has the
+ // contact details in that place and a small tablet its menu buttons, so those keep the title band.
+ const wide={dailyBeatitudes:'toofish',neighborsPage:'treedays',sevenBeatitudes:'favbread'};
+ const service=(on,page)=>on?(logo[owner[page]]?owner[page]:''):!roomy.matches||!qaIdentity()||page==='sevenBeatitudes'&&qaIdentity()==='teacher'?'':wide[page]||'';
+ // On wider screens the menu starts after the name and moves what no longer fits into ☰.
+ function seat(){
+  const header=document.querySelector('body>header'),nav=document.getElementById('studioHeaderNav'),home=document.getElementById('homeNav');
+  if(!brand||brand.hidden||phone.matches||!home){for(const side of ['margin-left','width'])nav?.style.removeProperty(side);brand?.style.removeProperty('left');brand?.style.removeProperty('top');return}
+  const outer=header.getBoundingClientRect(),at=home.getBoundingClientRect();
+  brand.style.left=Math.round(at.right-outer.left+12)+'px';brand.style.top=Math.round(at.top-outer.top+(at.height-44)/2)+'px';
+  const room=Math.ceil(brand.offsetWidth+12)+'px';
+  nav.style.setProperty('margin-left',room,'important');nav.style.setProperty('width','calc(100% - '+room+')','important');
+ }
  function name(key,page){
   const search=document.getElementById('dailySearchToggle'),band=document.querySelector('#dailyBeatitudes .community-page-heading');
   if(key&&!brand){
@@ -47,6 +59,7 @@ window.StudioBottomMenu=(()=>{
    const mark=make('img');mark.alt='';
    const label=make('span');label.lang='en';label.setAttribute('aria-hidden','true');
    brand.append(mark,label);document.querySelector('body>header').append(brand);
+   const watch=new ResizeObserver(seat);watch.observe(brand);watch.observe(document.getElementById('homeNav'));window.addEventListener('resize',seat);
   }
   document.body.classList.toggle('service-in-header',!!key);
   if(brand)brand.hidden=!key;
@@ -54,10 +67,11 @@ window.StudioBottomMenu=(()=>{
    brand.dataset.service=key;brand.firstChild.src=logo[key];brand.children[1].textContent=places.find(place=>place[0]===key)[1];
   }
   const place=key&&page==='dailyBeatitudes'?brand:band;if(search&&place&&search.parentElement!==place)place.append(search);
+  seat();
  }
  function sync(page){
   const on=active();
-  name(on&&logo[owner[page]]?owner[page]:'',page);
+  name(service(on,page),page);
   document.body.classList.toggle('studio-bottom-menu',on);
   if(on&&!bar)build();
   if(bar){bar.hidden=!on;if(on)paint(page)}
@@ -73,6 +87,6 @@ window.StudioBottomMenu=(()=>{
   }
   menu.prepend(...['passNav','headerCommunity'].map(item).filter(Boolean));
  }
- phone.addEventListener('change',()=>window.StudioCompactNavigation?.sync(currentStudioView));
+ for(const size of [phone,roomy])size.addEventListener('change',()=>window.StudioCompactNavigation?.sync(currentStudioView));
  return Object.freeze({active,sync,tidy});
 })();
