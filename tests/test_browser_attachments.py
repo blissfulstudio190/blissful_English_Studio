@@ -979,6 +979,67 @@ class AttachmentBrowser(unittest.TestCase):
         self.assertIn('옆으로 넘겨 보세요.', json.loads(saved)['content'])
         self.assertEqual(page.evaluate("withoutSwipeLine('책장을 옆으로 넘겨 보세요.')"), '책장을 옆으로 넘겨 보세요.')
 
+    def test_the_last_picture_leads_to_the_right_next_episode(self):
+        """Posts out of order, one episode in two parts and a second series: only the true next one is offered."""
+        teacher = self.open(teacher=True)
+        plan = (('Holmes one', 'Sherlock Holmes', 1), ('Anne one', 'Anne of Green Gables', 1), ('Holmes three', 'Sherlock Holmes', 3),
+                ('Holmes two A', 'Sherlock Holmes', 2), ('Holmes two B', 'sherlock  holmes', 2), ('Alone', '', None))
+        for title, series, episode in plan:
+            teacher.evaluate("view('dailyBeatitudes')")
+            teacher.evaluate("$('#inlineDailyEditor').open=true")
+            form = teacher.locator('#dailyAdminForm')
+            form.locator('[name=title]').fill(title)
+            form.locator('.rich-editor').fill('Read on.')
+            form.locator('[name=published]').check()
+            form.locator('[name=slides]').set_input_files(self.pictures(2))
+            expect(form.locator('.attachment-file-name')).to_have_count(2)
+            form.locator('[name=series]').fill(series)
+            if series and title == 'Holmes one':
+                form.locator('button[type=submit]').first.click()
+                expect(teacher.locator('#dailyAdminStatus')).to_contain_text('몇 화인지')
+            form.locator('[name=episode]').fill(str(episode or ''))
+            if title == 'Alone':
+                self.shot(teacher, 'series-form')
+            form.locator('button[type=submit]').first.click()
+            expect(teacher.locator('#dailyPosts .daily-post', has_text=title)).to_be_visible()
+            with self.studio.db() as c:
+                # Posting order must not depend on two posts sharing one second.
+                c.execute("UPDATE studio_items SET created=created-1000+? WHERE kind='daily_marketing' AND json_extract(payload,'$.title')=?",
+                          (len(title) if title != 'Holmes two B' else 100, title))
+                c.commit()
+        # Editing keeps the series, and the names already used are offered.
+        teacher.evaluate("loadDaily().then(()=>{$('#dailySearch').value='Holmes three';renderDaily()})")
+        self.edit(teacher.locator('#dailyPosts .daily-post', has_text='Holmes three'))
+        expect(teacher.locator('#dailyAdminForm [name=series]')).to_have_value('Sherlock Holmes')
+        expect(teacher.locator('#dailyAdminForm [name=episode]')).to_have_value('3')
+        self.assertIn('Anne of Green Gables', teacher.locator('#dailySeries option').evaluate_all('all=>all.map(o=>o.value)'))
+        for width, height in ((390, 844), (1280, 800)):
+            page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            popup = page.locator('#dailyPostPopup')
+            page.evaluate("openDailyPostPopup(dailyRows.find(p=>p.title==='Holmes one'))")
+            for title, following in (('Holmes one', 'Holmes two A'), ('Holmes two A', 'Holmes two B'), ('Holmes two B', 'Holmes three'), ('Holmes three', None)):
+                expect(popup.locator('.post-text-column')).to_contain_text(title)
+                expect(popup.locator('.post-slides-count')).to_have_text('1 / 2')
+                on = popup.locator('.post-slides-next')
+                expect(on.filter(visible=True)).to_have_count(0)
+                popup.locator('.post-slides-track').press('ArrowRight')
+                expect(popup.locator('.post-slides-count')).to_have_text('2 / 2')
+                if not following:
+                    expect(on).to_have_count(0)
+                    expect(popup.locator('.post-slides-bar')).to_be_visible()
+                    break
+                expect(on).to_have_accessible_name('다음 화: ' + following)
+                self.fits(page)
+                self.shot(page, f'series-next-{width}')
+                on.click()
+            page.locator('#dailyPostPopupClose').click()
+            for title in ('Anne one', 'Alone'):
+                self.assertIsNone(page.evaluate("t=>dailyRows.find(p=>p.title===t).next_episode", title))
+            self.assertEqual(self.errors, [])
+
     def test_phone_bottom_menu_reaches_five_places_and_steps_aside(self):
         page = self.open(390, student_id='file_student')
         page.set_viewport_size(dict(width=390, height=844))

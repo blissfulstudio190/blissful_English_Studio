@@ -139,6 +139,9 @@
 .post-slides-arrow[aria-label="이전 이미지"]{left:8px}.post-slides-arrow[aria-label="다음 이미지"]{right:8px}
 .post-slides-bar{flex:1;max-width:220px;height:3px;border-radius:999px;background:#e3dcea;overflow:hidden}
 .post-slides-bar>span{display:block;height:100%;border-radius:inherit;background:#6b4a97;transition:width .2s}
+.post-slides-bar[hidden],.post-slides button.post-slides-next[hidden]{display:none}
+.post-slides button.post-slides-next{position:relative;width:auto;min-width:0;min-height:0!important;height:24px;margin:0;padding:0 14px;border:0;border-radius:999px;background:#6b4a97;color:#fff;font-size:14px!important;line-height:24px;white-space:nowrap}
+.post-slides button.post-slides-next::after{content:'';position:absolute;inset:-14px -8px -6px}
 @media(prefers-reduced-motion:reduce){.post-slides-bar>span{transition:none}}
 .daily-actions>.post-slides-status{flex:1 0 100%;margin:0}.daily-actions>.post-slides-status:empty{display:none}
 #dailyPostPopupBody .popup-slides-tile>.post-slides{margin:0;width:min(100%,calc((100dvh - 178px)*.8));max-width:none}
