@@ -379,7 +379,7 @@ function setNoteLibrarySelection(form,r){
  const status=form.querySelector('[data-note-library-status]');
  if(status){
   status.textContent=r.attachment?'Selected: '+attachmentSummary(r.attachment):'Selected: '+r.title;
-  if(!r.attachment&&r.text){const add=button('Insert text into Today’s Lesson','secondary compact-action',()=>{insert();add.remove()});status.append(' ',add)}
+  if(!r.attachment&&r.text){const add=button('Insert','secondary compact-action',()=>{insert();add.remove()});status.append(' ',add)}
  }
  form.dispatchEvent(new Event('input',{bubbles:true}));
 }

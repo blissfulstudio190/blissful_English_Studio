@@ -502,7 +502,7 @@ class MockExams(unittest.TestCase):
                 shot('teacher-results', desk)
 
                 # Sign-up is offered after the result; signing in moves the exam and opens it.
-                join = page.get_by_role('button', name='회원가입하고 결과 저장')
+                join = page.get_by_role('button', name='가입하고 저장')
                 expect(join).to_be_enabled()
                 join.scroll_into_view_if_needed()
                 shot('join')
@@ -522,7 +522,7 @@ class MockExams(unittest.TestCase):
                     {'student_id': 'member', 'student_version': 0, 'review_scope': False})
                 context.add_cookies([dict(name='session', value=member, url=base)])
                 page.goto(base + '/?page=booking')
-                more = page.get_by_role('button', name='나머지 AI 피드백 받기').first
+                more = page.get_by_role('button', name='나머지 피드백').first
                 expect(more).to_be_visible()
                 more.scroll_into_view_if_needed()
                 shot('member-result')

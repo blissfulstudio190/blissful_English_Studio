@@ -265,7 +265,7 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('<dialog',home)
         self.assertIn('영등포구청역 · 온라인',home)
         self.assertNotIn('방배',home)
-        self.assertIn('id="guestTrialOpen" type="button">체험 수업 예약하기',home)
+        self.assertIn('id="guestTrialOpen" type="button">체험 예약',home)
         self.assertIn('class="link" id="heroRegister"',home)
         for action in ('guestRecover','homePrices','homeFaq'):
             self.assertIn('id="'+action+'"',home)
@@ -641,7 +641,7 @@ class StudioStructure(unittest.TestCase):
     def test_about_price_actions_grouped(self):
         page=load_studio_page()
         self.assertIn('id="about-price-action-spacing"',page)
-        self.assertIn('<div class="about-price-actions"><button class="secondary" id="aboutTrialStart" type="button">체험수업 신청하기</button><button class="primary" id="aboutStart" type="button">회원가입</button></div>',page)
+        self.assertIn('<div class="about-price-actions"><button class="secondary" id="aboutTrialStart" type="button">체험 신청</button><button class="primary" id="aboutStart" type="button">회원가입</button></div>',page)
 
     def test_toofish_brand_uses_single_caption_and_icon_shape(self):
         page = load_studio_page()

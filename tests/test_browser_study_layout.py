@@ -7300,7 +7300,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         .sheet {height:620px;position:relative;margin:0}
                         .overlay {position:absolute;inset:0;overflow:hidden}
                         .word {position:absolute;top:180px;left:40px;height:18px;width:80px;overflow:hidden}
-                        </style><header>Reader</header><div class="reader-control-dock"><button id="return" hidden>읽던 위치로 가기</button></div>
+                        </style><header>Reader</header><div class="reader-control-dock"><button id="return" hidden>이어 읽기</button></div>
                         <div id="pane"><div class="sheet"><div class="overlay"><span class="word">first</span></div></div>
                         <div class="sheet"><div class="overlay"><span class="word">current</span></div></div>
                         <div class="sheet"><div class="overlay"><span class="word">next</span></div></div></div>""")
@@ -7357,7 +7357,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         #pane {height:600px;width:440px;overflow:auto;position:relative}
                         .spacer {height:1160px}
                         .reader-settings-panel {position:fixed;inset:0;background:white;z-index:5}
-                        </style><div class="reader-control-dock"><button id="return">읽던 위치로 가기</button></div>
+                        </style><div class="reader-control-dock"><button id="return">이어 읽기</button></div>
                         <div id="pane"><div class="spacer"></div><p id="word">Current highlighted word.</p></div>
                         <div style="height:600px"></div><div class="reader-settings-panel" hidden></div>""")
                         page.add_script_tag(content=source+"""
@@ -7561,7 +7561,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         '.learning-actions>button,.diary-seek input,.reader-follow-position,.reader-dock-settings>summary')].map(e => {
                         const r = e.getBoundingClientRect(); return [e.title || 'slider', r.left, r.right, r.top + r.height / 2, r.height, r.width]
                     }).sort((a, b) => a[1] - b[1])""")
-                    self.assertEqual([e[0] for e in row][-3:], ['slider', '읽던 위치로 가기', '재생 설정'], (selector, width))
+                    self.assertEqual([e[0] for e in row][-3:], ['slider', '이어 읽기', '재생 설정'], (selector, width))
                     for a, b in zip(row, row[1:]):
                         self.assertAlmostEqual(a[3], b[3], delta=1, msg=row)
                         if 'slider' not in (a[0], b[0]):

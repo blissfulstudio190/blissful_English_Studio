@@ -1066,7 +1066,7 @@ class BrowserSignup(unittest.TestCase):
                     page.get_by_role('button',name='저장',exact=True).click()
                     if mode=='expired':
                         page.locator('#passExpiryDialog input[type=password]').fill('test')
-                        page.get_by_role('button',name='관리자 로그인 다시 확인').click()
+                        page.get_by_role('button',name='다시 로그인').click()
                     if mode=='offline':
                         page.get_by_text('로그인 상태를 확인할 수 없어요.',exact=False).wait_for()
                         self.assertFalse(page.locator('#passExpiryDialog input[type=password]').is_visible())
@@ -2393,11 +2393,11 @@ class BrowserSignup(unittest.TestCase):
                         self.assertEqual(teacher.get_by_text('다시 주문',exact=True).count(),0)
                         self.assertIn(label+' 접수',teacher.text_content())
                         self.assertEqual(teacher.get_by_text('요청 거절',exact=True).count(),1)
-                        self.assertEqual(teacher.get_by_text('청구서 취소 확인 후 주문 취소',exact=True).count(),int(kind=='cancel'))
+                        self.assertEqual(teacher.get_by_role('button',name='주문 취소',exact=True).count(),int(kind=='cancel'))
                         self.assertEqual(teacher.get_by_text('환불 처리 시작',exact=True).count(),int(kind=='refund'))
                         if kind=='cancel':
                             page.evaluate('window.loadExtras=async()=>{}')
-                            teacher.get_by_text('청구서 취소 확인 후 주문 취소',exact=True).click()
+                            teacher.get_by_role('button',name='주문 취소',exact=True).click()
                             self.assertEqual(page.evaluate('calls[1]'),['admin/order-request',dict(id='demo',request_id=57,action='cancel',verified=True)])
                 page.evaluate("""()=>{
                     student={id:'s'};admin=false;activeOrder={id:'blocked',payment_method:'card',status:'card_pending',
