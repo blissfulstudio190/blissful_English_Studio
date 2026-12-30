@@ -1371,7 +1371,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("void notifyMissingBookingPass(selected,'',duration)",page)
         self.assertIn('onMemberSlot:async(d,t)',page)
         self.assertIn('if(passOrdersOwner!==owner)',page)
-        self.assertIn("const missing=t&&d?!slotCredit(d,t,n):balance(n)<1",page)
+        self.assertIn("const missing=t&&d?!slotCredit(d,t,n):lessonCredits(n)<1",page)
         self.assertIn("if(missing)purchasePassNotice()",page)
         self.assertIn('즐거운 영어의 시작, 수강권을 준비해 주세요.',page)
         self.assertIn('영어로 더 많은 이야기를 나눠요! 수강권을 충전해 주세요.',page)

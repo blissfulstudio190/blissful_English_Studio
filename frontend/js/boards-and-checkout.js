@@ -138,7 +138,7 @@ async function notifyMissingBookingPass(d,t,n){
  const owner=student.id,viewAtRequest=currentStudioView;
  if(passOrdersOwner!==owner){try{await loadPasses()}catch(e){if(passOrdersOwner!==owner){if(student?.id===owner&&currentStudioView===viewAtRequest)centerNotice('수강권 정보를 확인하지 못했습니다. 다시 시도해 주세요.');return false}}}
  if(student?.id!==owner||admin||editing||currentStudioView!==viewAtRequest)return false;
- const missing=t&&d?!slotCredit(d,t,n):balance(n)<1;
+ const missing=t&&d?!slotCredit(d,t,n):lessonCredits(n)<1;
  if(missing)purchasePassNotice();
  return missing;
 }

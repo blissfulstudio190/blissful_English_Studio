@@ -35,7 +35,7 @@ def operational_integrity(c, current):
 
 
 def _valid_booking_allocation(orders, owner, duration, primary, raw):
-    """Validate the existing one-credit contract, including split half credits."""
+    """Validate one lesson's credit: split half credits, or the returned half of one longer pass."""
     import json
     try:
         alloc = json.loads(raw) if raw else [[primary, 1]]
@@ -53,10 +53,11 @@ def _valid_booking_allocation(orders, owner, duration, primary, raw):
             return False
         if type(units) not in (int, float) or units not in (0.5, 1):
             return False
-        if orders.get(oid) != (owner, duration):
+        holder, minutes = orders.get(oid, (None, 0))
+        if holder != owner or minutes < duration or (minutes > duration and len(alloc) > 1):
             return False
         seen.add(oid)
-        total += units
+        total += units * minutes / duration
     return total == 1 and isinstance(primary, str) and primary in seen
 
 
