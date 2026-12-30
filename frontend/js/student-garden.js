@@ -61,7 +61,7 @@ function gardenPicture(host,svg,label,description,mature=false){
  picture.id=meaning.id+(mature?'Mature':'Plant');
  picture.setAttribute('aria-controls',meaning.id);
  picture.setAttribute('aria-expanded',String(!meaning.hidden));
- picture.title=description+' · Flower meaning / 꽃말';
+ picture.title=description+' · 꽃말';
  picture.setAttribute('aria-label',picture.title);
  picture.onclick=()=>{
   meaning.hidden=!meaning.hidden;

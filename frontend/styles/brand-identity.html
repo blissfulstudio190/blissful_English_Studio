@@ -1,0 +1,85 @@
+<style id="service-brand-identity">
+/* Toofish is blue, Treedays green and Favbread bread-brown, from their own marks (owner request, December 30, 2026).
+   Each page shows its color in the title band and the chosen controls. Reading areas stay white. */
+#dailyBeatitudes,#studioBottomMenu>[data-place=toofish],#dailyNav,#serviceHeaderBrand[data-service=toofish]{--brand-ink:#35518a;--brand-tint:#dfe6f5;--brand-soft:#f1f4fb}
+#neighborsPage,#myLessons,#studioBottomMenu>[data-place=treedays],#neighborsNav,#studentNav[data-service],#serviceHeaderBrand[data-service=treedays]{--brand-ink:#35694a;--brand-tint:#dcebdc;--brand-soft:#eff6ef}
+#sevenBeatitudes,#favbreadPage,#studioBottomMenu>[data-place=favbread],#favbreadNav,body[data-studio-session-role=guest] #neighborsNav,#serviceHeaderBrand[data-service=favbread]{--brand-ink:#7a4a26;--brand-tint:#f7e9cb;--brand-soft:#fdf6e7}
+@media screen{
+ /* The names use the site's own heading letters, in the service's color (owner request, December 30, 2026). */
+ #serviceHeaderBrand>span{flex:none;color:var(--brand-ink);font-family:var(--studio-display-font)!important;font-size:var(--name-size,19px);font-weight:400;line-height:1.2;white-space:nowrap}
+ main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero,
+ main.wrap #neighborsPage#neighborsPage>.hero.hero,main.wrap #favbreadPage#favbreadPage>.hero.hero,
+ main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading{box-sizing:border-box;margin-bottom:8px!important;padding:6px 10px!important;border:0!important;border-radius:14px;background:var(--brand-soft)!important}
+ main.wrap :is(#dailyBeatitudes,#neighborsPage,#sevenBeatitudes,#favbreadPage)>.hero h1,
+ main.wrap :is(#dailyBeatitudes,#neighborsPage,#sevenBeatitudes,#favbreadPage)>.hero h1>span{color:var(--brand-ink)!important}
+ main.wrap :is(#dailyBeatitudes,#neighborsPage,#sevenBeatitudes,#favbreadPage)>.hero h1>img{width:30px;height:30px;flex:none}
+ /* The name never breaks; a narrow phone wraps the caption instead. */
+ main.wrap #dailyBeatitudes>.hero>.community-page-heading{width:100%;max-width:none;box-sizing:border-box}
+ main.wrap #dailyBeatitudes>.hero .studio-heading-caption>h1{flex:none;max-width:none;white-space:nowrap}
+ main.wrap #dailyBeatitudes>.hero .studio-heading-caption>h1>span{overflow-wrap:normal}
+ main.wrap #dailyBeatitudes>.hero .daily-search-toggle{margin-left:auto}
+ main.wrap #dailyBeatitudes>.hero .daily-search-toggle>span::before{margin:0}
+ main.wrap #dailyBeatitudes .daily-search-toggle{color:var(--brand-ink)!important}
+ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:var(--brand-tint)}
+ main.wrap #dailyBeatitudes #dailyFilters{border-color:var(--brand-tint)!important;background:var(--brand-soft)!important}
+ main.wrap :is(#sevenBeatitudes,#neighborsPage,#favbreadPage) .journal-feed-rail .journal-feed-menu.journal-feed-menu[aria-current=page]{background:var(--brand-tint)!important;color:var(--brand-ink)!important}
+ #studioBottomMenu>button.link[data-place][aria-current=page]{background:var(--brand-soft,var(--studio-nav-selected));color:var(--brand-ink,var(--studio-nav-selected-ink))}
+}
+@media screen and (max-width:600px){
+ main.wrap #dailyBeatitudes>.hero .community-intro{font-size:13px!important;line-height:1.35!important}
+ main.wrap #dailyFeed#dailyFeed:has(.has-slides):has(>.daily-search-closed){padding-top:0!important;border-top:0!important}
+}
+@media screen{
+ #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;box-sizing:border-box;height:44px;padding:0 9px 0 4px;border-radius:8px;background:var(--brand-tint);--name-size:19px}
+ /* A little smaller than the studio's own logo beside it (owner request, December 30, 2026). */
+ #serviceHeaderBrand>img{width:32px;height:32px;margin-right:5px}
+ /* The title stays for screen readers; the header shows it. */
+ body.service-in-header main.wrap #neighborsPage#neighborsPage>.hero.hero,
+ body.service-in-header main.wrap #myLessons#myLessons #historyGreeting,
+ body.service-in-header main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero h1,
+ body.service-in-header main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading>.community-page-heading.community-page-heading{position:absolute;width:1px;height:1px;min-height:0;margin:0!important;padding:0!important;overflow:hidden;clip-path:inset(50%)}
+ /* Favbread keeps its list and gallery switch in that row. */
+ body.service-in-header main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading{justify-content:flex-end!important;margin-bottom:4px!important;padding:0!important;background:none!important}
+ /* Toofish keeps one light row over its posts: what it is, and the search at the end. */
+ body.service-in-header main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero{margin-bottom:0!important;padding:0 4px!important;background:none!important}
+}
+@media screen and (min-width:410px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:112px;--name-size:20px}}
+@media screen and (min-width:440px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:136px}}
+@media screen and (max-width:389px){#serviceHeaderBrand:not([hidden]){left:97px;--name-size:17px}#serviceHeaderBrand>img{width:28px;height:28px;margin-right:4px}}
+@media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px;padding:0 6px 0 2px;--name-size:16px}#serviceHeaderBrand>img{width:26px;height:26px;margin-right:3px}}
+@media screen{
+ /* Every service has its own mark and the open one its own color; the other places are plain text (owner request, December 30, 2026). */
+ #studioHeaderNav img.header-menu-icon[hidden]{display:none!important}
+ body[data-studio-session-role="teacher"]>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) :is(.nav-left,.nav-right)>:is(button#dailyNav,button#neighborsNav).link[aria-current=page]{
+  --header-fill:var(--brand-tint)!important;--header-border:transparent!important;
+  &:not(:focus-visible){outline:0}
+  &>.header-menu-label{color:var(--brand-ink)}
+ }
+ #studioHeaderNav .menu-portrait{border-radius:50%;object-fit:cover}
+ body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) {
+  /* The bottom menu's order. A visitor's ☰ stands at the end of the row, after 로그인. */
+  & :is(#dailyNav,#studentNav[data-service],#favbreadNav,#neighborsNav)[data-compact-primary].link:not(.hidden):not([hidden]){order:0}
+  /* One calm row: only the open place has a color. Where names do not fit, the marks stand in for them. */
+  & :is(.nav-left,.nav-right)>button.link[aria-current=page]:not(:focus-visible){outline:0!important;--header-border:transparent!important}
+  @container student-actions (width >= max(600px,39.5rem)) and (not style(--studio-icon-row:1)){
+   & :is(.nav-left,.nav-right)>button.link:not([aria-current=page],#dailyNav,#studentNav[data-service],#favbreadNav,#neighborsNav)>.header-menu-icon{display:none!important}
+  }
+  @media(min-width:761px) and (min-height:501px),(min-width:961px){
+   body[data-studio-session-role=guest] & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([aria-current=page],#dailyNav,#neighborsNav)>.header-menu-icon{display:none!important}
+  }
+  @media(max-width:600px){
+   body[data-studio-session-role=guest] &{--studio-action-gap:5px;
+    & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([hidden],.hidden){width:44px!important;min-width:44px!important;padding-inline:0!important}
+    /* The open place always has room for its word, so it never moves into ☰. */
+    & :is(.nav-left,.nav-right)>button.link[aria-current=page]:not([hidden],.hidden){width:max-content!important;min-width:52px!important;padding-inline:4px!important;flex:none!important}
+   }
+  }
+  & #studioHeaderMenuToggle:not([data-adaptive-unused]){order:102!important}
+  &:not(:has(#headerStudentSignIn:not([hidden],.hidden,[data-adaptive-overflow]),#siteNoticeBar:not([hidden]))) #studioHeaderMenuToggle:not([data-adaptive-unused]){margin-left:auto!important}
+  & :is(#dailyNav,#favbreadNav,#neighborsNav,#studentNav[data-service]).link[aria-current=page][data-compact-primary]{
+   --header-fill:var(--brand-tint)!important;--header-border:transparent!important;
+   &>.header-menu-label{color:var(--brand-ink)}
+  }
+ }
+}
+</style>

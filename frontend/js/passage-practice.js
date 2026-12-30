@@ -5,16 +5,16 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  status.setAttribute('role','status');
  const liveSource=options.liveSource,wordSource=options.wordSource,source=richSource||make('p','read-aloud-passage',text),{speed,voice,volume}=createStudyAudioSettings();
  for(const [label,el] of [['속도',speed],['음성',voice],['음량',volume]]){const l=make('label','',label);l.append(el);controls.append(l)}
- const releaseVoiceOptions=bindStudyVoiceOptions(voice,false);if(inline&&!options.externalReadingSize&&!wordSource&&!options.hideHeading)panel.append(make('h3','',diaryReader?'Reader':'Read Aloud · 읽어주기'));panel.append(controls);panel.append(actions,status);if(!richSource&&!liveSource&&!wordSource)panel.append(source);(inlineParent||learningBody).append(panel);
+ const releaseVoiceOptions=bindStudyVoiceOptions(voice,false);if(inline&&!options.externalReadingSize&&!wordSource&&!options.hideHeading)panel.append(make('h3','',diaryReader?'Reader':'읽어주기'));panel.append(controls);panel.append(actions,status);if(!richSource&&!liveSource&&!wordSource)panel.append(source);(inlineParent||learningBody).append(panel);
  const current=()=>!dead&&(!options.isCurrent||options.isCurrent())&&(inline?panel.isConnected&&(canUseVocabulary()||qaIdentity()==='teacher'):epoch===learningEpoch)&&identity===qaIdentity();
  const follow=createStudyReadingFollow({target:()=>activeTarget,enabled:()=>current()&&isStudyPlaybackActive(readingState),onChange:()=>paintFollow()});
- const back=button('읽던 위치로 가기','secondary reader-follow-position',()=>{
+ const back=button('이어 읽기','secondary reader-follow-position',()=>{
   if(!current())return;
   if(isStudyPlaybackActive(readingState)){if(activeTarget)follow.returnToTarget();return}
   if(!lastTarget)return;
   studyScrollTarget(lastTarget,null,{force:true});returnTarget.returned();
  });
- studyIcon(back,'target','읽던 위치로 가기');
+ studyIcon(back,'target','이어 읽기');
  const shown=target=>!!target&&!!studyFollowElement(target)?.isConnected&&!!target.getClientRects().length;
  const returnTarget=createStudyReturnTarget({control:back,follow,
   reading:()=>isStudyPlaybackActive(readingState),
