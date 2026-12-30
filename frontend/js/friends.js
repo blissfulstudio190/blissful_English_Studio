@@ -534,25 +534,7 @@ window.studioFriends=(()=>{
     }
    }
   }
-  // One greenhouse per card, under the background its owner chose.
-  function scene(item){
-   const box=make('div','garden-scene greenhouse-loading'),view=greenhouseBackground(item.look?.sky);
-   box.dataset.room=greenhouseRoom(item.look);box.dataset.sky=view.sky;box.style.setProperty('--sky',greenhouseSkyArt(view));
-   if(view.sky==='night'){
-    box.append(make('div','garden-scene-lamp'))
-   }
-   const pot=(place,svg,growing)=>{
-    const plant=make('div','garden-scene-pot'+(growing?' growing':''));plant.dataset.place=place;plant.innerHTML=svg;box.append(plant)
-   };
-   for(const p of item.pots)pot(p.place,glazedPlant(StudioGardenArt.plant(3,57,p.slot,item.seed,'feed'+p.place),p.glaze));
-   const g=StudioGardenArt.growth('',item.phase,item.variety_offset||(item.new_seed?30:0),null,item.seed);
-   pot(item.growing_place,StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true,item.look?.pot||greenhousePot),true);
-   box.setAttribute('role','img');
-   box.setAttribute('aria-label',g.phase+(item.wilt?', 시들었어요':'')+(item.pots.length?', 다 키운 화분 '+item.pots.length+'개':''));
-   // The styles are known once the card is on the page.
-   queueMicrotask(()=>revealGreenhouse(box));
-   return box
-  }
+  const scene=item=>greenhouseScene(item,revealGreenhouse);
   function card(item,shownHere=onPage,changed=()=>{}){
    const box=make('article','garden-post'),head=make('div','garden-post-head'),name=item.name?button(item.name,'garden-post-name',()=>void visit(item.code)):'',
     actions=make('div','garden-post-actions'),said=make('p','tiny');

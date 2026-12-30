@@ -1020,7 +1020,7 @@ class BrowserDiary(unittest.TestCase):
         look=(ROOT/'frontend/shared/greenhouse-look.json').read_text()
         body=body.replace('<!-- STUDIO_INCLUDE:frontend/shared/greenhouse-look.json -->',look)
         tools=learning_tools_source()
-        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        art=(ROOT/'frontend/js/garden-art.js').read_text()+(ROOT/'frontend/js/greenhouse-scene.js').read_text()
         controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
         def serve(route):
             route.fulfill(path=ROOT/'static/garden'/route.request.url.split('/')[-1].split('?')[0],content_type='image/webp')
@@ -1099,7 +1099,7 @@ class BrowserDiary(unittest.TestCase):
         body=(ROOT/'frontend/pages/student-learning.html').read_text()
         body=body[body.index('<div id="journeyPanel"'):body.index('<div id="notesPanel"')]
         tools=learning_tools_source()
-        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        art=(ROOT/'frontend/js/garden-art.js').read_text()+(ROOT/'frontend/js/greenhouse-scene.js').read_text()
         controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
         teacher=(ROOT/'frontend/js/teacher-workspace.js').read_text()
         teacher=teacher[teacher.index('async function renderTeacherGarden('):teacher.index('async function openStudentLearning(')]
@@ -4472,7 +4472,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
-        self.assertEqual(layers[-7:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','first-visit','bottom-menu')])
+        self.assertEqual(layers[-8:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','first-visit','plant-care','bottom-menu')])
         self.assertIn('frontend/styles/layers-09.html',layers)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
         markup="""<main class="wrap">
@@ -6582,6 +6582,7 @@ class BrowserDiary(unittest.TestCase):
                         expect(editor.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
                     dashboard()
 
+            preview.locator('#headerCommunity>summary').click()
             preview.locator('#favbreadNav').click()
             expect(preview.locator('#sevenBeatitudesFeed .diary-feed-post').first).to_be_visible()
             preview.owner.element_handle().content_frame().evaluate(OPEN_SHARED_JOURNAL)
@@ -8911,7 +8912,7 @@ class BrowserDiary(unittest.TestCase):
             shown=b.locator('#learningGarden .garden-heading select')
             expect(shown).to_have_value('public');expect(shown).to_have_attribute('aria-label','내 Greenhouse 공개 범위')
             for width,height in ((320,740),(390,844),(844,390),(1366,900)):
-                b.set_viewport_size(dict(width=width,height=height));shown.scroll_into_view_if_needed()
+                b.set_viewport_size(dict(width=width,height=height));shown.evaluate("e=>e.scrollIntoView({block:'center'})")
                 self.assertTrue(b.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
                 seen,water,menu=(b.locator('#learningGarden '+s).bounding_box() for s in ('.garden-heading select','.garden-water-icon','.garden-settings'))
                 self.assertGreaterEqual(seen['height'],43.5)
@@ -9032,7 +9033,7 @@ class BrowserDiary(unittest.TestCase):
             expect(btn(a,'May 팔로우 요청 취소')).to_be_visible()
             expect(b.locator('#learningGarden')).to_be_visible(timeout=7000)
             follows(b)
-            expect(b.locator('#favbreadNav .neighbor-count')).to_have_text('1',timeout=7000)
+            expect(b.locator('#headerCommunity>summary .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1',timeout=7000)
             # One received request is announced on the menu and its tab until it is answered.
             expect(b.locator('#favbreadPanel-followers')).to_contain_text('받은 요청 1')
             btn(b,'수락').click()
@@ -9101,7 +9102,7 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(0)
             follows(a);tab(a,'Following')
             # Reading the unread message clears it from the list and the menu.
-            expect(a.locator('#favbreadNav .neighbor-count')).to_have_text('1')
+            expect(a.locator('#headerCommunity>summary .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1')
             btn(a,'메시지 1').click()
             expect(a.locator('.friend-sheet .bubble')).to_contain_text('Hi Alice!')
             btn(a,'닫기').click()
@@ -11183,10 +11184,13 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator(control)).to_be_visible()
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
                 page.locator('#studentNav').click()
-                page.wait_for_url('**/explore**')
+                # The learning item stays on the real homepage instead of opening a sample student.
+                expect(page.locator('#account')).to_be_visible()
+                self.assertNotIn('/explore',page.url)
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+                page=visit('','/explore',width)
                 bar=page.locator('.visitor-sample-bar')
                 expect(bar).to_be_visible()
-                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
                 self.capture(page,'explore-'+str(width))
             for control,view in (('#bookNav','student'),('#passNav','passes'),('#profileNav','profile'),('#studentNav','myLessons')):
                 page.locator(control).click()

@@ -550,6 +550,8 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,1)',(key,key,key+'@example.invalid','','x',1))
             c.execute('UPDATE students SET verified=1')
             c.execute('DELETE FROM friend_profiles')
+            # Diaries saved by other tests water their writers' plants.
+            c.execute('DELETE FROM learning_garden')
         def clean():
             with self.studio.db() as c:
                 c.execute("DELETE FROM students WHERE id IN ('student_c','student_d') OR id LIKE 'feed\\_%' ESCAPE '\\'")
@@ -998,7 +1000,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIsNone(c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone())
             member = self.member(owner)
             teacher_garden = self.teacher().get('/api/admin/student-learning?view=garden&owner='+owner).json['garden']
-            self.assertEqual(teacher_garden,{k:v for k,v in expected.items() if k not in ('today','limit')})
+            self.assertEqual(teacher_garden,{k:v for k,v in expected.items() if k not in ('today','limit','gifts')})
             profile = self.post(member,'/api/friends',{'action':'scope','audience':'public'}).json
             guest = self.studio.app.test_client()
             rendered = self.post(guest,'/api/friends',{'action':'visit','code':profile['code']})
@@ -2779,9 +2781,9 @@ class LaunchReadiness(unittest.TestCase):
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
             teacher_garden=self.teacher().get(teacher_path).json['garden']
             self.assertNotIn('garden_name',growth)
-            private_fields={'awarded','wilt','watered','drops','seeds','layouts','audience','look','writing_sky','code','comments','party'}
+            private_fields={'awarded','wilt','watered','drops','seeds','layouts','audience','look','writing_sky','code','comments','party','visitors'}
             expected={key:value for key,value in growth.items() if key not in private_fields}
-            self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
+            self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit','gifts')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))
             with studio.db() as c:
                 self.assertEqual(selected_snapshot(c,owner)['garden'],expected)
@@ -4671,7 +4673,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('<meta name="description" content="'+expected+'">',page)
             self.assertIn('<meta property="og:description" content="'+expected+'">',page)
             # Education credentials belong on the introduction page, not the home card.
-            guest_card=page.split('id="guestIntro"',1)[1].split('id="homeLearning"',1)[0]
+            guest_card=page.split('id="guestIntro"',1)[1].split('</section>',1)[0]
             for credential in ('토론토대학','런던대학','LLB','TESOL'):
                 self.assertNotIn(credential,guest_card)
         with patch('studio_search_pages.seo_enabled', return_value=True):

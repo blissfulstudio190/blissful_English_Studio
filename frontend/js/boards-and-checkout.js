@@ -152,14 +152,6 @@ function renderHomeCalendar(){
  });
  const book=$('#homeBook');
  book.textContent=admin?'관리 화면으로 이동':'예약하러 가기';
- if(admin||student){
-  book.removeAttribute('aria-haspopup');
-  book.removeAttribute('aria-controls');
-  if($('#guestBookingChoice').open)$('#guestBookingChoice').close();
- }else{
-  book.setAttribute('aria-haspopup','dialog');
-  book.setAttribute('aria-controls','guestBookingChoice');
- }
  if(!reusedInitialCalendar)window.studioHomeCalendar.reset();
 }
 $('#homeBook').onclick=()=>{if(admin){view('teacher');return}if(!student){window.studioHomeCalendar.requestBooking();return}resetEdit();duration=homeDuration;selected=homeDate;start='';let t=selected.split('-').map(Number);year=t[0];month=t[1]-1;view('student');void notifyMissingBookingPass(selected,'',duration)};
