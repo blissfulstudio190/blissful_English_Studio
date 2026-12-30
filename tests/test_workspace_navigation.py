@@ -96,7 +96,7 @@ class WorkspaceNavigation(unittest.TestCase):
             for key in duplicates:
                 expect(header.locator('#'+key)).to_be_hidden()
             expect(header.locator('#aboutNav')).to_have_text('About')
-            expect(header.locator('#headerCommunity>summary')).to_have_accessible_name('Community')
+            expect(header.locator('#dailyNav')).to_have_accessible_name('Toofish')
             # A page without the rail keeps every destination in the header.
             page.evaluate("view('teacherReaderPage')")
             expect(rail).to_be_hidden()
@@ -106,7 +106,7 @@ class WorkspaceNavigation(unittest.TestCase):
             tint = "e=>getComputedStyle(e.querySelector(':scope>svg,:scope>[data-action-icon]')).backgroundColor"
             for tab, key in (('#adminCalendarNav', 'teacher'), ('#extraNav', 'extras'), ('#accountingNav', 'accountingPage'),
                              ('#teacherMessagesNav', 'teacherMessagesPage'), ('#teacherReaderNav', 'teacherReaderPage'),
-                             ('#teacherProfileNav', 'teacherProfile'), ('#headerCommunity>summary', 'sevenBeatitudes')):
+                             ('#teacherProfileNav', 'teacherProfile')):
                 self.assertEqual(header.locator(tab).evaluate(tint), nav(key).evaluate(tint), key)
                 self.assertNotEqual(header.locator(tab).evaluate(tint), 'rgba(0, 0, 0, 0)', key)
             # Related destinations have related colors, never the same one.

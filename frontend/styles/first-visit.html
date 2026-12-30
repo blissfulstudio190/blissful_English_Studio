@@ -216,8 +216,7 @@
    The Reader keeps the one-row icon header, so its text starts as high as before. */
 @media screen and (max-width:600px){
  body:not([data-studio-session-role="teacher"]):not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
-  & :is(.nav-left,.nav-right,.header-student-session)>button.link:has(>[data-short]):not([data-adaptive-overflow],[hidden],.hidden),
-  & #headerCommunity:not([data-adaptive-overflow],[hidden],.hidden)>summary{
+  & :is(.nav-left,.nav-right,.header-student-session)>button.link:has(>[data-short]):not([data-adaptive-overflow],[hidden],.hidden){
    display:flex!important;flex-direction:column;align-items:center;justify-content:center;
    gap:2px!important;padding:0!important;height:48px!important;min-height:48px!important;
    &>.header-menu-label{
@@ -229,12 +228,9 @@
  }
  /* Visitors: the same single row as before, wide enough for each word. */
  body:not([data-studio-session-role="student"],[data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
-  & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-adaptive-overflow],[hidden],.hidden),
-  & #headerCommunity:not([data-adaptive-overflow],[hidden],.hidden){
+  & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-adaptive-overflow],[hidden],.hidden){
    height:48px!important;width:52px!important;min-width:44px!important;flex:0 1 52px!important
   }
-  & #headerCommunity:not([data-adaptive-overflow],[hidden],.hidden){width:56px!important;flex-basis:56px!important}
-  & #headerCommunity>summary{width:100%!important;min-width:0!important}
  }
  /* Students without the bottom menu, such as a trial student: five equal tabs under the logo, notices and more. */
  body[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
@@ -245,13 +241,13 @@
    grid-template-columns:repeat(5,minmax(0,1fr))!important;grid-template-rows:44px 48px;justify-content:stretch!important;gap:4px 2px!important;
    &>#siteNoticeBar:not([hidden]){grid-area:1/4/2/5;justify-self:end;width:44px!important;height:44px!important}
    & #studioHeaderMenuToggle:not([hidden]){grid-area:1/5/2/6;justify-self:end;width:44px!important;height:44px!important}
-   & #studentNav{grid-area:2/1} & #headerCommunity{grid-area:2/2} & #bookNav{grid-area:2/3} & #passNav{grid-area:2/4} & #profileNav{grid-area:2/5}
-   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity):not([hidden],.hidden){width:100%!important;height:48px!important;flex:none!important}
-   & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary){
+   & #studentNav{grid-area:2/1} & #dailyNav{grid-area:2/2} & #bookNav{grid-area:2/3} & #passNav{grid-area:2/4} & #profileNav{grid-area:2/5}
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,button#favbreadNav,button#dailyNav,button#neighborsNav):not([hidden],.hidden){width:100%!important;height:48px!important;flex:none!important}
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,button#favbreadNav,button#dailyNav,button#neighborsNav){
     background:transparent!important;border-color:transparent!important;
     &::before{width:100%;height:100%;aspect-ratio:auto;border-color:transparent;background:transparent}
     &::after{content:none}
-    &:is([aria-current="page"],[aria-expanded="true"],#headerCommunity[open]>summary,#headerCommunity:has([aria-current="page"])>summary)::before{border-color:var(--header-border);background:var(--header-fill)}
+    &:is([aria-current="page"],[aria-expanded="true"])::before{border-color:var(--header-border);background:var(--header-fill)}
    }
    & #profileNav[data-compact-primary] img:not([hidden]){width:22px;height:22px}
    & #profileNav[data-compact-primary]:has(img:not([hidden]))>svg{display:none}
@@ -273,24 +269,25 @@
   --studio-header-width:max-content;border-bottom-color:transparent!important;
   @media(min-width:541px){--studio-action-gap:12px}
   @media(min-width:761px){
-   & :is(:is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]),#headerCommunity>summary):not(.hidden,[hidden]){padding-inline:5px!important;gap:4px!important}
+   & :is(:is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]),button#favbreadNav,button#dailyNav,button#neighborsNav):not(.hidden,[hidden]){padding-inline:5px!important;gap:4px!important}
   }
   & :is(#studentNav,#extraNav){--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
   & #aboutNav{--menu-tint:var(--studio-tint-mint);--menu-tint-ink:var(--studio-tint-mint-ink)}
   & :is(#bookNav,#adminCalendarNav){--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
   & #favbreadNav{--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
+  & #neighborsNav{--menu-tint:var(--studio-tint-lime);--menu-tint-ink:var(--studio-tint-lime-ink)}
   & #teacherJournalNav{--menu-tint:var(--studio-tint-pink);--menu-tint-ink:var(--studio-tint-pink-ink)}
-  & #headerCommunity{--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
+  & #dailyNav{--menu-tint:var(--studio-tint-lavender);--menu-tint-ink:var(--studio-tint-lavender-ink)}
   & #teacherMessagesNav{--menu-tint:var(--studio-tint-orchid);--menu-tint-ink:var(--studio-tint-orchid-ink)}
   & #passNav{--menu-tint:var(--studio-tint-ivory);--menu-tint-ink:var(--studio-tint-ivory-ink)}
   & #accountingNav{--menu-tint:var(--studio-tint-gold);--menu-tint-ink:var(--studio-tint-gold-ink)}
   & #teacherReaderNav{--menu-tint:var(--studio-tint-peach);--menu-tint-ink:var(--studio-tint-peach-ink)}
   & :is(#profileNav,#headerStudentSignIn){--menu-tint:var(--studio-tint-teal);--menu-tint-ink:var(--studio-tint-teal-ink)}
   & #teacherProfileNav{--menu-tint:var(--studio-tint-slate);--menu-tint-ink:var(--studio-tint-slate-ink)}
-  & :is(:is(.nav-left,.nav-right,.header-student-session)>button.link,#headerCommunity>summary){
+  & :is(:is(.nav-left,.nav-right,.header-student-session)>button.link,button#favbreadNav,button#dailyNav,button#neighborsNav){
    --header-border:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;
-   &:not(:hover,:focus-visible,[aria-expanded="true"],#headerCommunity[open]>summary){--header-fill:transparent}
-   &:is([aria-current="page"],#headerCommunity:has([aria-current="page"])>summary){
+   &:not(:hover,:focus-visible,[aria-expanded="true"]){--header-fill:transparent}
+   &:is([aria-current="page"],button#dailyNav[aria-current="page"]){
     --header-fill:var(--studio-nav-selected);--header-border:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)!important;
     &:not(:focus-visible){outline:2px solid var(--studio-nav-selected-edge);outline-offset:-2px}
    }
@@ -300,16 +297,16 @@
    }
   }
   /* The icon-only row keeps one size, so enlarged text cannot fill the button. */
-  @container student-actions (width < max(730px,46rem)) or style(--studio-icon-row:1){
-   & :is(:is(.nav-left,.nav-right)>button.link,#headerCommunity>summary)>svg.header-menu-icon{width:26px!important}
+  @container student-actions (width < max(800px,50rem)) or style(--studio-icon-row:1){
+   & :is(:is(.nav-left,.nav-right)>button.link,button#favbreadNav,button#dailyNav,button#neighborsNav)>svg.header-menu-icon{width:26px!important}
   }
  }
  @media(max-width:760px), (max-width:960px) and (max-height:500px){
-  body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) :is(:is(.nav-left,.nav-right,.header-student-session)>button.link,#headerCommunity>summary)>svg.header-menu-icon{width:26px!important}
+  body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) :is(:is(.nav-left,.nav-right,.header-student-session)>button.link,button#favbreadNav,button#dailyNav,button#neighborsNav)>svg.header-menu-icon{width:26px!important}
  }
  /* The phone tile leaves room for the word below it, and enlarged text never widens the row. */
  @media(max-width:600px){
-  body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) :is(:is(.nav-left,.nav-right,.header-student-session)>button.link,#headerCommunity>summary){
+  body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) :is(:is(.nav-left,.nav-right,.header-student-session)>button.link,button#favbreadNav,button#dailyNav,button#neighborsNav){
    gap:1px!important;
    &>svg.header-menu-icon{width:24px!important;padding:2px}
   }

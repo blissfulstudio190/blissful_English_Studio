@@ -399,6 +399,12 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertEqual(popup.locator('.post-slides-track').evaluate(seen), 1)
             popup.locator('.post-slides-track').press('ArrowRight')
             expect(count).to_have_text('3 / 4')
+            if width > 900:
+                # The post on the left, its words and then the comments on the right.
+                shown, words, comments = (popup.locator(s).bounding_box() for s in ('.daily-popup-media-pane', '.daily-popup-text-pane', '.daily-popup-comments'))
+                self.assertLessEqual(shown['x'] + shown['width'], min(words['x'], comments['x']))
+                self.assertLessEqual(words['y'] + words['height'], comments['y'] + 1)
+                self.assertGreaterEqual(comments['height'], shown['height'] * .3)
             # A refresh of the opened post keeps the picture too.
             page.evaluate('refreshDailyPostPopup(dailyRows)')
             expect(count).to_have_text('3 / 4')

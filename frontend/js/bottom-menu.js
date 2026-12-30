@@ -31,7 +31,7 @@ window.StudioBottomMenu=(()=>{
    if(logo[key]){const mark=make('img');mark.src=logo[key];mark.alt='';item.append(mark)}
    else item.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+icon[key]+'</svg>';
    item.append(make('span','bottom-menu-name',name),make('span','bottom-menu-note',note));
-   // Requests to answer and unread messages show on Favbread, as they do on 커뮤니티 on wider screens.
+   // Requests to answer and unread messages show on Favbread, as they do in the header on wider screens.
    if(key==='favbread')item.dataset.favbreadNews='';
    bar.append(item);
   }
@@ -48,13 +48,9 @@ window.StudioBottomMenu=(()=>{
  function tidy(menu){
   if(!active())return;
   const item=id=>menu.querySelector('[data-overflow-source="'+id+'"]');
-  for(const id of ['studentNav','profileNav','favbreadNav','bookNav'])item(id)?.remove();
+  for(const id of ['studentNav','profileNav','favbreadNav','dailyNav','bookNav'])item(id)?.remove();
   menu.querySelector('[data-shortcut=personal]')?.remove();
-  for(const copy of menu.querySelectorAll('.header-community-menu>button')){
-   if(['Favbread','Toofish'].includes(copy.querySelector('.header-menu-label')?.textContent))copy.remove();
-  }
-  menu.prepend(...['passNav','headerCommunity'].map(item).filter(Boolean));
+  menu.prepend(...['passNav','neighborsNav','sharedNotesNav','reviewNav'].map(item).filter(Boolean));
  }
- phone.addEventListener('change',()=>window.StudioCompactNavigation?.sync(currentStudioView));
  return Object.freeze({active,sync,tidy});
 })();

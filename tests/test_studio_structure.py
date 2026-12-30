@@ -582,11 +582,12 @@ class StudioStructure(unittest.TestCase):
         for basis in ('calc((100% - 36px) / 7)', 'calc((100% - 18px) / 4)', 'calc((100% - 12px) / 3)', 'calc((100% - 6px) / 2)'):
             self.assertIn('--studio-nav-item-basis:'+basis,css)
         self.assertIn('flex:1 1 var(--studio-nav-item-basis)!important',css)
-        self.assertIn('#headerCommunity:not(.hidden):not([hidden])',css)
         self.assertIn('gap:6px!important;padding:5px 8px!important',css)
-        self.assertIn('#headerCommunity>.header-community-menu{left:auto;right:0}',css)
         self.assertIn('body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav',css)
-        self.assertIn('id="headerCommunity"',page)
+        # Favbread, Toofish and Treedays are tabs of their own, without a 커뮤니티 button around them.
+        self.assertNotIn('headerCommunity',page)
+        order=[page.index('id="'+key+'"') for key in ('favbreadNav','dailyNav','neighborsNav')]
+        self.assertEqual(order,sorted(order))
 
     def test_learning_card_alignment(self):
         page=load_studio_page()

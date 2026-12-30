@@ -1,6 +1,6 @@
 // Responsive, role-aware navigation. Keep the real destinations mounted and expose
 // only overflowing destinations through a compact menu, with their original actions.
-function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,pinPrimary=()=>false,maxVisible=()=>Infinity,fixedGrid=()=>false,onOpen=()=>{}}){
+function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,tucked=()=>false,pinPrimary=()=>false,maxVisible=()=>Infinity,fixedGrid=()=>false,onOpen=()=>{}}){
  const menu=make('div','studio-adaptive-menu');menu.hidden=true;
  root.append(menu);root.setAttribute('data-adaptive-nav','');
  trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
@@ -99,12 +99,13 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    const sizes=new Map(items.map(el=>[el,Math.max(el.getBoundingClientRect().width,el.scrollWidth)]));
    actual=items.filter(el=>sizes.get(el)>0);
    const order=[...actual].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
-   const total=actual.reduce((sum,el)=>sum+sizes.get(el),0)+Math.max(actual.length-1,0)*gap;
+   const shown=actual.filter(el=>!tucked(el)),more=Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth);
+   const total=shown.reduce((sum,el)=>sum+sizes.get(el),0)+Math.max(shown.length-1,0)*gap+(shown.length<actual.length?more+gap:0);
    const limit=maxVisible(available);
-   if(total<=available+0.5&&actual.length<=limit)actual.forEach(el=>kept.add(el));
+   if(total<=available+0.5&&shown.length<=limit)shown.forEach(el=>kept.add(el));
    else{
-    let remaining=available-Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth);
-    for(const el of order){const cost=sizes.get(el)+gap;if(kept.size<limit&&cost<=remaining+0.5){kept.add(el);remaining-=cost}}
+    let remaining=available-more;
+    for(const el of order){if(tucked(el))continue;const cost=sizes.get(el)+gap;if(kept.size<limit&&cost<=remaining+0.5){kept.add(el);remaining-=cost}}
    }
    apply();
    for(const el of order)if(kept.has(el)&&!contentsFit(el)){kept.delete(el);apply()}
@@ -152,7 +153,11 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const primary={student:['studentNav','bookNav','passNav','profileNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['studentNav','passNav','headerStudentSignIn']};
+ const primary={student:['studentNav','favbreadNav','dailyNav','neighborsNav','bookNav','passNav','profileNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['studentNav','dailyNav','neighborsNav','passNav','headerStudentSignIn']};
+ // Always in ☰, so the row keeps the main destinations.
+ const extra=['sharedNotesNav','reviewNav'];
+ // A trial student's phone has five tabs and no bottom menu. Favbread and Treedays wait in ☰ there.
+ const phone=matchMedia('(max-width:600px)');
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
   student:{...shared,favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
@@ -160,9 +165,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   guest:{...shared,sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
- const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link,#headerCommunity')];
- let role='';
- const communityMenu=nav.querySelector('#headerCommunity');
+ const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link')];
+ let role='',page='';
  const portrait=document.createElement('img');
  portrait.alt='';portrait.hidden=true;document.getElementById('profileNav')?.prepend(portrait);
  portrait.onerror=()=>{portrait.hidden=true};
@@ -197,7 +201,6 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  }
  function arrangeMenu(menu){
   if(role!=='student')return;
-  if(communityMenu)communityMenu.open=false;
   const profile=document.getElementById('profileNav');
   if(profile){
 
@@ -213,20 +216,11 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   alignPanel(menu,toggle);
  }
  const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,// With the bottom menu on screen, only its own button is marked as the current page.
-  active:el=>!window.StudioBottomMenu?.active()&&(el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]')),priority:el=>el.hasAttribute('data-compact-primary'),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
+  active:el=>!window.StudioBottomMenu?.active()&&el.getAttribute('aria-current')==='page',priority:el=>el.hasAttribute('data-compact-primary'),tucked:el=>extra.includes(el.id),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
  nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary],#siteNoticeBell'))strip.close()});
- const communityButton=communityMenu?.querySelector('summary');
- const communityPanel=communityMenu?.querySelector('.header-community-menu');
  function alignOpenMenus(){
   if(role==='student')alignPanel(nav.querySelector(':scope > .studio-adaptive-menu'),toggle);
-  if(communityMenu?.open)alignPanel(communityPanel,communityButton);
  }
- communityMenu?.addEventListener('toggle',()=>{
-  if(communityMenu.open){strip.close();alignOpenMenus()}
- });
- communityMenu?.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&communityMenu.open){communityMenu.open=false;communityButton.focus()}
- });
  window.addEventListener('resize',alignOpenMenus);
  if(typeof ResizeObserver==='function')new ResizeObserver(alignOpenMenus).observe(nav);
  function setAvatar(value){
@@ -235,10 +229,11 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   else if(portrait.getAttribute('src')!==photo){portrait.hidden=false;portrait.src=photo}
  }
  function sync(view){
+  page=view;
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   // The bottom menu takes over on a member's phone. The header then keeps the bell and ☰.
   window.StudioBottomMenu?.sync(view);
-  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:primary[nextRole]||primary.guest,activeId=views[nextRole]?.[view];
+  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:(primary[nextRole]||primary.guest).filter(id=>!phone.matches||!['favbreadNav','neighborsNav'].includes(id)),activeId=views[nextRole]?.[view];
   for(const link of links){
    link.toggleAttribute('data-compact-primary',destinations.includes(link.id));
    const selected=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');
@@ -246,7 +241,6 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   }
   if(role!==nextRole){
    role=nextRole;
-   if(communityMenu)communityMenu.open=false;
    const panel=nav.querySelector(':scope > .studio-adaptive-menu');
    panel.removeAttribute('style');
    panel.id='studioHeaderOptions';toggle.setAttribute('aria-controls',panel.id);
@@ -254,16 +248,13 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    toggle.title=role==='student'?'더보기':normalTitle;
    strip.close();
   }
-  if(communityButton){
-   communityMenu.toggleAttribute('data-compact-primary',role==='student'&&!bottom);
-   communityButton.setAttribute('aria-label','커뮤니티');
-  }
-
   placeNotices();
   setAvatar(typeof student==='object'?student?.avatar:null);
   strip.schedule();
  }
  window.StudioCompactNavigation=Object.freeze({sync,setAvatar});
+ // Turning a phone changes which tabs and menus it has.
+ phone.addEventListener('change',()=>sync(page));
  toggle.hidden=false;
  new MutationObserver(()=>{const expanded=toggle.getAttribute('aria-expanded')==='true';path?.setAttribute('d',expanded?'M6 6l12 12M18 6L6 18':'M4 6h16M4 12h16M4 18h16')}).observe(toggle,{attributes:true,attributeFilter:['aria-expanded']});
  sync(typeof currentStudioView==='string'?currentStudioView:'account');
