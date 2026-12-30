@@ -39,6 +39,22 @@ function collectSlideNotes(form,post){
   })};
  }):[];
 }
+// "Swipe" is how the pictures work, not what the post is about: the arrows, bar and count already say it.
+// A last line that only says so stays in the saved text and out of the introduction.
+const SWIPE_LINE=/(^|\n)[^\S\n]*옆으로[^\S\n]*넘겨[^\S\n]*(보세요|주세요)[.!~]*\s*$/;
+const withoutSwipeLine=text=>SWIPE_LINE.test(text||'')?text.replace(SWIPE_LINE,'').trimEnd():text||'';
+function dropSwipeLine(body){
+ const texts=[],walk=document.createTreeWalker(body,NodeFilter.SHOW_TEXT);
+ while(walk.nextNode())if(walk.currentNode.data.trim())texts.push(walk.currentNode);
+ const last=texts.at(-1);if(!last||!SWIPE_LINE.test(last.data))return;
+ last.data=withoutSwipeLine(last.data);
+ // Its empty line goes too.
+ for(let node=last;node!==body&&!node.textContent.trim()&&!node.querySelector?.('img');){
+  const parent=node.parentNode;
+  while(node.previousSibling&&(node.previousSibling.nodeName==='BR'||!node.previousSibling.textContent.trim()&&!node.previousSibling.querySelector?.('img')&&node.previousSibling.nodeName!=='IMG'))node.previousSibling.remove();
+  node.remove();node=parent;
+ }
+}
 // Claude reads the pictures that have no note yet. The teacher checks the draft before saving; written lines stay.
 async function draftSlideNotes(form,control){
  if(control.disabled||!canManagePosts())return;
@@ -68,40 +84,20 @@ async function draftSlideNotes(form,control){
  }
 }
 const slideWordKey=word=>word.expression+'='+word.meaning;
-// The words of the picture on screen, with their meanings, beside the caption. A cover without words of its
-// own shows the words of the post. Beside the picture on a computer the list goes on with the other words of the
-// post as far as the picture reaches; the rest unfolds in place. Elsewhere only the cover folds.
-const slideWordsBeside=matchMedia('(min-width:901px) and (min-height:560px)');
+// The words of the picture on screen, with their meanings, beside the caption: always open. Only the first and
+// last pictures also hold every word of the post, folded until asked for (owner decision, December 30, 2026).
 function postSlideWords(post,save=null){
  const panel=make('section','post-words'),every=[...new Map(post.slides.flatMap(s=>s.words||[]).map(w=>[slideWordKey(w),w])).values()];
  if(!every.length)return null;
- const few=Math.max(...post.slides.map(s=>s.words?.length||0),Math.min(3,every.length));
- panel.style.setProperty('--word-rows',few);
- const title=make('h4','post-words-title'),list=make('ul','post-words-list'),otherTitle=make('h4','post-words-title','이 글의 다른 단어'),others=make('ul','post-words-others');
- let cover=false,open=false,pictures=null;
- const fold=studioFoldControl(button('','post-words-fold',()=>{open=!open;fit()}),false,'나머지 단어');
- panel.append(title,list,otherTitle,others,fold);
- function fit(){
-  if(!panel.isConnected)return;
-  const beside=slideWordsBeside.matches&&!!panel.closest('#dailyPosts'),own=[...list.querySelectorAll('.post-word')],more=[...others.children];
-  panel.classList.toggle('is-beside',beside);
-  for(const node of [...own,...more,otherTitle,others,fold])node.hidden=false;
-  const rows=beside?[...own,...more]:own,least=cover?few:own.length;
-  let shown=Math.min(least,rows.length);
-  if(beside&&rows.length){
-   const end=pictures.getBoundingClientRect().bottom,bottoms=rows.map(row=>row.getBoundingClientRect().bottom),room=end-fold.offsetHeight;
-   shown=bottoms.at(-1)<=end+1?rows.length:Math.max(shown,bottoms.filter(bottom=>bottom<=room).length);
-  }
-  const rest=rows.length-shown;
-  fold.hidden=!rest;
-  if(rest)studioFoldControl(fold,open,'나머지 단어 '+rest+'개');
-  if(!open)for(const row of rows.slice(shown))row.hidden=true;
-  otherTitle.hidden=others.hidden=!beside||!more.some(row=>!row.hidden);
- }
+ panel.style.setProperty('--word-rows',Math.max(...post.slides.map(s=>s.words?.length||0)));
+ const title=make('h4','post-words-title','이 그림의 단어'),list=make('ul','post-words-list'),all=make('ul','post-words-all');
+ const subject='단어 전체보기 ('+every.length+'개)',fold=button('','post-words-fold',()=>show(all.hidden));
+ const show=open=>{all.hidden=!open;studioFoldControl(fold,open,subject)};
+ let shown=null;panel.append(title,list,fold,all);
  function paint(slide,done=new Set(),busy=false){
-  cover=slide===post.slides[0]&&!slide.words?.length;
-  const words=cover?every:slide.words||[],here=new Set(words.map(slideWordKey));
-  title.textContent=cover?'이 글의 단어 '+every.length+'개':'이 그림의 단어';
+  const words=slide.words||[],ends=slide===post.slides[0]||slide===post.slides.at(-1);
+  // Another picture starts folded again; keeping a word does not fold the list.
+  if(slide!==shown)show(false);shown=slide;
   const line=word=>{
    const row=make('li','post-word'),text=make('span','post-word-text');
    const name=make('strong','',word.expression);name.lang='en';text.append(name,make('span','',word.meaning));row.append(text);
@@ -111,13 +107,11 @@ function postSlideWords(post,save=null){
    }
    return row;
   };
+  title.hidden=list.hidden=ends&&!words.length;fold.hidden=!ends;
   list.replaceChildren(...words.map(line));
   if(!words.length)list.append(make('li','post-word-none','이 그림에는 새 단어가 없어요.'));
-  others.replaceChildren(...every.filter(word=>!here.has(slideWordKey(word))).map(line));
-  fit();
+  all.replaceChildren(...ends?every.map(line):[]);
  }
- // The room depends on the picture's height and on where the caption ends.
- panel.fitBeside=(slides,caption)=>{pictures=slides;const watch=new ResizeObserver(fit);watch.observe(slides);watch.observe(caption)};
  return {panel,paint};
 }
 // The buttons that keep the words of the picture on screen, or the picture, for members. The picture itself shows the words.
