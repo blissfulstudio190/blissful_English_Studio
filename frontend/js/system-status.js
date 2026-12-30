@@ -193,6 +193,7 @@ const loadStorageUsage=(()=>{
    else calendar.open=true;
    $('#teacherPaymentServices').open=true;
    void showPaymentModes();
+   void window.StudioPayssamConnect?.refresh();
   }
   if(!local){
    const url=new URL(location.href);

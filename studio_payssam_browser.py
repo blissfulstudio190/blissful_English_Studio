@@ -117,30 +117,45 @@ def _saved_state():
 
 def _remember_session(page):
     """Keep provider-renewed cookies. Best effort: never affects a delivery."""
-    path, temp = _session_file(), None
-    if not path:
-        return
     try:
-        state = _clean(page.context.storage_state())
-        if not state:
-            return
+        if _session_file():
+            save_session(page.context.storage_state())
+    except Exception:
+        pass  # Never log browser or session details.
+
+
+def save_session(data):
+    """Replace the private copy with provider state only, readable by this account."""
+    path, temp, state = _session_file(), None, _clean(data)
+    if not (path and state):
+        raise ValueError("No session to keep.")
+    try:
         # mkstemp creates the file readable by this account only.
         fd, temp = tempfile.mkstemp(prefix=path.name, dir=path.parent)
         with os.fdopen(fd, "w", encoding="utf-8") as output:
             json.dump({"seed": _seed(), "state": state}, output)
         os.replace(temp, path)
         temp = None
-    except Exception:
-        pass  # Never log browser or session details.
     finally:
         if temp:
             Path(temp).unlink(missing_ok=True)
 
 
-def _forget_session():
+def _forget_session(expired):
+    # The teacher may have signed in again while this browser was still failing.
     path = _session_file()
-    if path:
+    if path and _saved_state() == expired:
         path.unlink(missing_ok=True)
+
+
+def memory_available():
+    """On the shared service, refuse a launch when headroom is insufficient."""
+    try:
+        maximum = Path("/sys/fs/cgroup/memory.max").read_text().strip()
+        current = int(Path("/sys/fs/cgroup/memory.current").read_text())
+        return maximum == "max" or int(maximum) - current >= 300 * 1024 * 1024
+    except (OSError, ValueError):
+        return True
 
 
 def _state():
@@ -390,14 +405,8 @@ def manager_page(*, verify=True):
         raise DeliveryBlocked("결제선생 로그인 연결이 필요합니다.")
     saved = _saved_state()
     state = saved or seed
-    # On the shared service, refuse a launch when headroom is insufficient.
-    try:
-        maximum = Path("/sys/fs/cgroup/memory.max").read_text().strip()
-        current = int(Path("/sys/fs/cgroup/memory.current").read_text())
-        if maximum != "max" and int(maximum) - current < 300 * 1024 * 1024:
-            raise DeliveryRetryable("서버 메모리 여유가 부족합니다.")
-    except (OSError, ValueError):
-        pass
+    if not memory_available():
+        raise DeliveryRetryable("서버 메모리 여유가 부족합니다.")
     from playwright.sync_api import sync_playwright
     # Only start a browser while a queue job is leased; always release it.
     with sync_playwright() as runtime:
@@ -422,7 +431,7 @@ def manager_page(*, verify=True):
                     # Login is only checked before a final grant. Retry once from
                     # the operator's own secret if the renewed copy has expired.
                     if saved and str(exc).startswith(LOGIN_REQUIRED):
-                        _forget_session()
+                        _forget_session(saved)
                         raise DeliveryRetryable(LOGIN_REQUIRED) from None
                     raise
             finally:
