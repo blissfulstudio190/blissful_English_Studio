@@ -1021,7 +1021,7 @@ function paintTeacherToday(rows){
  $('#teacherUnwrittenTitle').textContent='미작성 수업 노트 · '+count+'건 (오늘 '+todayCount+'건)';
  panel.hidden=false;panel.open=keepOpen;
  metric('미작성 노트',count,()=>{panel.open=true;panel.scrollIntoView({block:'nearest'});renderTeacherUnwrittenNotes()},'lavender');
- const message=metric('미확인 질문',$('#teacherMessageBadge').hidden?0:$('#teacherMessageBadge').textContent,openQuestionInbox,'neutral');
+ const message=metric('미확인 메시지',$('#teacherMessageBadge').hidden?0:$('#teacherMessageBadge').textContent,openQuestionInbox,'neutral');
  message.querySelector('strong').id='teacherTodayUnread';
  renderTeacherUnwrittenNotes();
 }
