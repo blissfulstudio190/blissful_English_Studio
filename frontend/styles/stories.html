@@ -18,12 +18,13 @@
  dialog.story-viewer[open]{display:flex;flex-direction:column;gap:10px}
  dialog.story-viewer::backdrop{background:#1a302e99}
  @media(max-width:460px){dialog.story-viewer{height:100dvh;border-radius:0}}
- .story-dots{display:flex;gap:4px}.story-dots i{flex:1;height:4px;border-radius:3px;background:#dfe5dc}.story-dots i.on{background:#7a5aa6}
+ .story-dots{display:flex;gap:4px}.story-dots i{flex:1;height:4px;border-radius:3px;background:#dfe5dc}.story-dots i.on{background:#7a5aa6}.story-dots i.now{overflow:hidden}.story-dots b{display:block;height:100%;background:#7a5aa6;transform:scaleX(0);transform-origin:left}
  .story-who{display:flex;align-items:center;gap:8px;margin-top:8px}.story-who .story-face{width:36px;height:36px;font-size:16px;border-width:2px;flex:none}
  .story-who :is(strong,button.link){font-size:16px;font-weight:600;overflow-wrap:anywhere}.story-who time{font-size:13px;color:#536057}
  .neighbor-surface .story-who button.link{border:0;background:none;padding:0;text-align:start}
- .neighbor-surface button.story-close{margin-left:auto;flex:none;display:grid;place-items:center;width:44px;padding:0;border:0;background:none}
- .story-close>span[data-action-icon]::before{width:22px;height:22px;margin:0}
+ .story-card{-webkit-touch-callout:none;user-select:none}.neighbor-surface button.story-pause{margin-left:auto}
+ .neighbor-surface button:is(.story-pause,.story-close){flex:none;display:grid;place-items:center;width:44px;padding:0;border:0;background:none}
+ :is(.story-pause,.story-close)>span[data-action-icon]::before{width:22px;height:22px;margin:0}
  .story-stage{position:relative;flex:1 1 260px;min-height:220px;display:grid}
  .story-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-width:0;padding:24px 34px;border-radius:18px;overflow:hidden;text-align:center;color:#24453a;background:linear-gradient(#fffffcb8,#fffffcb8),var(--story-sky,none) center/cover #eef3ea}
  .story-card p{margin:0;max-width:100%;overflow-wrap:anywhere}.story-emoji{font-size:84px;line-height:1.1}
@@ -41,6 +42,9 @@
  .story-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.story-reactions{display:flex;flex:1 1 230px;gap:2px}
  .neighbor-surface .story-reactions button{flex:1;padding:0;min-width:44px;border-color:transparent;background:none;font-size:26px}.neighbor-surface .story-reactions button[aria-pressed=true]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge)}
  .story-people{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 200px;align-items:center}
+ .story-viewers{flex:0 1 auto;max-height:38%;min-height:54px;margin:0;padding:0;overflow:auto;list-style:none;border-top:1px solid #dae2d8}.story-viewers[hidden]{display:none}
+ .story-viewers li{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;overflow-wrap:anywhere}.story-sent{flex:none;font-size:22px}
+ .neighbor-surface .story-viewers button.link{min-height:44px;padding:0;border:0;background:none;box-shadow:none;text-align:start;font-size:16px}
  .story-viewer [role=status]:empty{display:none}
 
 .neighbor-surface button.garden-post-name{flex:1;min-width:0;padding:0;border:0;background:none;text-align:start;font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}

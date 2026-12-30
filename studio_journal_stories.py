@@ -7,6 +7,7 @@ import time
 
 from studio_diary_community import shared_story
 from studio_diary_social import post_key
+from studio_friend_rules import private_account
 
 
 def share_journal(c, owner, day):
@@ -16,8 +17,8 @@ def share_journal(c, owner, day):
     # Shared once. Saving again never restarts the day, and a story its writer removed stays removed.
     key, now = post_key(owner, day), time.time()
     if c.execute('INSERT OR IGNORE INTO journal_stories VALUES(?,?)', (key, owner)).rowcount:
-        c.execute("INSERT OR IGNORE INTO stories VALUES(?,?,'journal',?,'members',?,?)",
-                  (key, owner, json.dumps(dict(post=key)), now, now + LIFETIME))
+        c.execute("INSERT OR IGNORE INTO stories VALUES(?,?,'journal',?,?,?,?)",
+                  (key, owner, json.dumps(dict(post=key)), 'friends' if private_account(c, owner) else 'members', now, now + LIFETIME))
 
 
 def journal_payload(c, row, viewer, today):

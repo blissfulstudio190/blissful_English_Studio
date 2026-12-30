@@ -8875,7 +8875,7 @@ class BrowserDiary(unittest.TestCase):
         import os
         import re
         import time
-        preview_path=os.environ.get('FRIEND_DISCOVERY_PREVIEW')
+        preview_path,account_preview=(os.environ.get(key) for key in ('FRIEND_DISCOVERY_PREVIEW','ACCOUNT_PREVIEW'))
         with self.studio_server(gardens=True) as (studio,origin), sync_playwright() as pw, pw.chromium.launch() as browser:
             def member(key):
                 with studio.db() as c:
@@ -8924,7 +8924,10 @@ class BrowserDiary(unittest.TestCase):
             def tab(page,name):
                 page.locator('#favbreadBoard').get_by_role('tab',name=name).click()
             def follows(page):
-                page.locator('#favbreadNav').click()
+                # A phone has Favbread in its bottom menu, with messages in Favbread's own menu.
+                if page.locator('#favbreadNav').is_visible():page.locator('#favbreadNav').click()
+                else:
+                    page.locator('#studioBottomMenu [data-place=favbread]').click();page.locator('#sevenBeatitudes [data-feed-menu=messages]').click()
                 tab(page,'Followers')
             def water_and_dismiss(button, plant):
                 popup=a.locator('.garden-water-popup')
@@ -9008,6 +9011,15 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('.friend-results')).to_contain_text('검색 결과가 없어요')
             field.fill('May')
             btn(a,'찾기').click()
+            # 내 정보 → 설정: May closes her account, so the follow waits for her answer.
+            b.set_viewport_size(dict(width=390,height=844))
+            b.evaluate("view('profile',false,{settingsTab:'privacy'})")
+            closed=b.get_by_role('switch',name='비공개 계정')
+            expect(closed).to_be_enabled();expect(closed).to_have_attribute('aria-checked','false')
+            closed.click();expect(b.locator('#studioToast')).to_have_text('비공개 계정으로 바꿨어요.')
+            expect(closed).to_have_attribute('aria-checked','true')
+            if account_preview:b.wait_for_timeout(400);b.screenshot(path=account_preview)
+            b.evaluate("view('myLessons',false,{learningTab:'journey'})")
             btn(a,'May 팔로우').click()
             expect(btn(a,'May 팔로우 요청 취소')).to_be_visible()
             expect(b.locator('#learningGarden')).to_be_visible(timeout=7000)
@@ -9027,7 +9039,15 @@ class BrowserDiary(unittest.TestCase):
             btn(b,'닫기').click()
             expect(btn(b,'메시지')).to_be_visible()
             b.evaluate("view('myLessons',false,{learningTab:'journey'})")
-            b.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위').select_option('public')
+            # A private account cannot open its Greenhouse wider; the reason says where to change it.
+            wide=b.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위')
+            expect(wide).to_have_value('friends');wide.select_option('public')
+            expect(b.locator('.garden-audience-notice')).to_contain_text('내 정보 → 설정 → 계정 공개');expect(wide).to_have_value('friends')
+            b.evaluate("view('profile',false,{settingsTab:'privacy'})")
+            expect(closed).to_be_enabled();expect(closed).to_have_attribute('aria-checked','true')
+            closed.click();expect(b.locator('#studioToast')).to_have_text('공개 계정으로 바꿨어요.')
+            b.evaluate("view('myLessons',false,{learningTab:'journey'})")
+            wide.select_option('public')
             expect(b.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
             share=b.get_by_role('button',name='링크 복사',exact=True);garden_menu=b.locator('#learningGarden').get_by_role('button',name='메시지 · 공유')
             garden_menu.click()
@@ -9199,10 +9219,11 @@ class BrowserDiary(unittest.TestCase):
             composer.get_by_label('영어 단어 하나 (예: peaceful)').fill('peaceful')
             composer.get_by_role('button',name='스토리에 올리기').click()
             expect(composer).to_be_hidden()
-            # The neighbor reads at their own pace, votes, and sends one emoji. Nothing moves by itself.
+            # The neighbor pauses the cards, votes, and sends one emoji.
             rose.evaluate("view('neighborsPage')")
             rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기').click()
             seen=rose.locator('.story-viewer')
+            seen.get_by_role('button',name='잠시 멈추기').click()
             expect(seen.locator('.story-card[data-kind=word]')).to_contain_text('bloom')
             for n,kind in enumerate(('word','garden','weather','choice','photo')):
                 expect(seen.locator('.story-card[data-kind='+kind+']')).to_be_visible()
@@ -9228,11 +9249,40 @@ class BrowserDiary(unittest.TestCase):
             for _ in range(4):
                 if viewer.locator('.story-card[data-kind=photo]').count():break
                 viewer.get_by_role('button',name='다음 스토리').click()
-            expect(viewer.locator('.story-people')).to_contain_text('👏 Rose')
+            viewer.get_by_role('button',name='본 사람 1').click()
+            expect(viewer.locator('.story-viewers li')).to_have_text('Rose👏')
+            fits(me,'.story-viewer');me.set_viewport_size(dict(width=390,height=844))
             shot(me,'mine')
             viewer.get_by_role('button',name='삭제').click()
             expect(viewer.locator('.story-card[data-kind=photo]')).to_have_count(0)
             viewer.get_by_role('button',name='닫기').click()
+            # Left alone, the cards move on by themselves and the last one closes the viewer.
+            rose.reload(wait_until='domcontentloaded');rose.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
+            rose.evaluate("view('neighborsPage')")
+            finish="()=>document.querySelector('.story-dots b').getAnimations()[0].finish()"
+            state="()=>document.querySelector('.story-dots b').getAnimations()[0].playState"
+            rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기').click()
+            first=seen.locator('.story-card').get_attribute('data-kind')
+            rose.wait_for_function('('+state+")()==='running'")
+            # A finger on the card and an open report form both hold it.
+            card=seen.locator('.story-card').bounding_box()
+            rose.mouse.move(card['x']+card['width']/2,card['y']+20);rose.mouse.down()
+            self.assertEqual(rose.evaluate(state),'paused')
+            rose.mouse.up();self.assertEqual(rose.evaluate(state),'running')
+            seen.get_by_role('button',name='신고').click();self.assertEqual(rose.evaluate(state),'paused')
+            seen.get_by_role('button',name='취소').click();self.assertEqual(rose.evaluate(state),'running')
+            rose.evaluate(finish)
+            expect(seen.locator('.story-card[data-kind='+first+']')).to_have_count(0)
+            for _ in range(8):
+                if not seen.count():break
+                rose.evaluate(finish);rose.wait_for_timeout(150)
+            expect(seen).to_have_count(0)
+            # A circle leaves an open page when its day is over, without a reload.
+            with studio.db() as c:c.execute("UPDATE stories SET expires=?",(time.time()+6,))
+            rose.reload(wait_until='domcontentloaded');rose.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
+            rose.evaluate("view('neighborsPage')")
+            expect(rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기')).to_have_count(0,timeout=12000)
+            expect(rose.locator('.story-circle')).to_have_count(1)
             # A name opens that member's page: the Greenhouse and what they share.
             me.get_by_role('article',name='Rose의').get_by_role('button',name='Rose',exact=True).click()
             sheet=me.locator('.friend-sheet')
@@ -11144,7 +11194,8 @@ class BrowserDiary(unittest.TestCase):
                 row.evaluate("e=>e.scrollIntoView({block:'center'})")
                 self.capture(own,'likers-'+str(width))
             row.get_by_role('button',name='June 팔로우',exact=True).click()
-            expect(row.get_by_role('button')).to_have_attribute('data-follow','requested')
+            # An open account is followed at once. Only a private one is asked first.
+            expect(row.get_by_role('button')).to_have_attribute('data-follow','following')
             count.click()
             expect(post.locator('.diary-likers')).to_be_hidden()
             # A visitor never gets the names.

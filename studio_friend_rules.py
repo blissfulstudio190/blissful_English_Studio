@@ -27,6 +27,30 @@ def follow_schema(c):
           FROM friend_pairs WHERE state='pending'""")
 
 
+def private_account(c, owner):
+    """비공개 계정: follows wait for an answer, and nothing the member keeps here reaches past followers."""
+    return bool(c.execute('SELECT 1 FROM friend_profiles WHERE owner=? AND private=1', (owner,)).fetchone())
+
+
+def narrow(c, owner):
+    """Nothing a private account keeps reaches past its followers. 나만 보기 stays as it is."""
+    for table in ('friend_profiles', 'shared_notes', 'stories'):
+        if c.execute('SELECT 1 FROM sqlite_master WHERE name=?', (table,)).fetchone():
+            c.execute(f"UPDATE {table} SET audience='friends' WHERE owner=? AND audience IN ('members','public')", (owner,))
+
+
+def account_schema(c):
+    """Members who had to answer every follow until now keep doing so, as a private account they can open."""
+    if 'private' in {r['name'] for r in c.execute('PRAGMA table_info(friend_profiles)')}:
+        return
+    c.execute('ALTER TABLE friend_profiles ADD COLUMN private INTEGER NOT NULL DEFAULT 0 CHECK(private IN (0,1))')
+    c.execute("UPDATE friend_profiles SET private=1 WHERE audience IN ('private','friends')")
+    if c.execute("SELECT 1 FROM sqlite_master WHERE name='shared_notes'").fetchone():
+        c.execute("UPDATE friend_profiles SET private=1 WHERE owner IN (SELECT owner FROM shared_notes WHERE audience='friends')")
+    for row in c.execute('SELECT owner FROM friend_profiles WHERE private=1').fetchall():
+        narrow(c, row['owner'])
+
+
 def follow_state(c, follower, followed):
     row = c.execute('SELECT state FROM member_follows WHERE follower=? AND followed=?', (follower, followed)).fetchone()
     return row['state'] if row else 'none'
