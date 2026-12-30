@@ -22,17 +22,21 @@
   .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon{flex:none!important}
  }
  @container (max-width:359.98px){
-  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon{padding-inline:4px!important}
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:is(.practice-record.diary-record-icon,.speech-feedback-action:not(.practice-record)){min-width:44px!important;min-inline-size:44px!important;padding:4px!important}
  }
  @container (max-width:339.98px){
   .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon::before{display:none!important}
+ }
+ @container (max-width:279.98px){
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon{font-size:14px!important}
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:not([hidden]){font-size:14px!important}
  }
  .practice-steps .reader-settings-panel>button.study-dock-toggle{width:auto!important;inline-size:auto!important;max-width:100%!important;max-inline-size:100%!important;gap:6px!important;padding:4px 10px!important;font-size:16px!important}
 }
 @media screen{
  .reader-control-dock.practice-steps:not(.study-mini-dock){
   &>.reader-dock-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;min-width:0}
-  .learning-actions{display:flex!important;flex-wrap:nowrap!important;flex:1 0 100%;align-items:stretch;gap:6px!important;margin:0!important;min-width:0}
+  .learning-actions{display:flex!important;flex-wrap:nowrap!important;flex:1 0 100%;align-items:stretch!important;gap:6px!important;margin:0!important;min-width:0}
   .learning-actions>button:not([hidden]){
    display:flex!important;flex:1 1 auto!important;align-items:center;justify-content:center;gap:5px;
    width:auto!important;height:auto!important;min-width:0!important;min-height:44px!important;margin:0!important;padding:4px 8px!important;

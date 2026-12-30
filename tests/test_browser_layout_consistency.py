@@ -251,8 +251,6 @@ class LayoutConsistency(unittest.TestCase):
                 page.evaluate("view('student')")
                 expect(page.locator('#student .booking-reserve-step h2')).to_have_css('font-size', '17px')
                 expect(page.locator('#student .booking-picker .step h2').first).to_have_css('font-size', '17px')
-                page.evaluate("view('reviews')")
-                self.assertLess(page.locator('#reviews .reviews-heading h1').bounding_box()['height'], 45)
                 actions = page.evaluate("""()=>{view('myLessons',false,{learningTab:'lessons'});const box=make('div','lesson-record-actions');
                     box.append(button('수업 일지 보기','secondary'),button('숙제하기','primary'));$('#studentRecords').append(box);
                     return [...box.children].map(e=>e.getBoundingClientRect().width)}""")

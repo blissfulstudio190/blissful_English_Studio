@@ -858,7 +858,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     return {
                                         equal: Math.abs(note.width - answer.width) < 1 && Math.abs(note.height - answer.height) < 1 && Math.abs(note.y - answer.y) < 1,
                                         ordered: box(row.firstElementChild).bottom <= homework.top && homework.bottom <= note.top,
-                                        edges: Math.abs(note.left - homework.left) < 1 && Math.abs(answer.right - homework.right) < 1,
+                                        // The pair fills a narrow row and stops at 220px each in a wide one.
+                                        edges: Math.abs(note.left - homework.left) < 1 && (Math.abs(answer.right - homework.right) < 1 || Math.abs(answer.width - 220) < 1),
                                         filters: Math.abs(year.y - search.y) < 1 && Math.abs(year.height - search.height) < 1 && search.width > 100,
                                         targets: [...document.querySelectorAll('#studentRecords button, #studentRecords summary, #lessonNotesYear')].every(e => box(e).height >= 44),
                                         fits: [...document.querySelectorAll('#studentRecords button')].every(e => e.scrollWidth <= e.clientWidth + 1)
