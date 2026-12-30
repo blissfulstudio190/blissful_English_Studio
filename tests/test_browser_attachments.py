@@ -587,7 +587,7 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(box).to_be_hidden()
                 self.assertGreaterEqual(min(toggle.bounding_box()[k] for k in ('width', 'height')), 44)
                 if name == 'student' and width == 320:
-                    # A member's phone: name and search stand between the studio's logo and the bell, and no title band.
+                    # A member's phone: the name stands between the studio's logo and the bell, and no title band.
                     brand = page.locator('#serviceHeaderBrand')
                     for phone in (320, 360, 375, 390, 412, 430, 480, 600):
                         page.set_viewport_size(dict(width=phone, height=800))
@@ -601,7 +601,9 @@ class AttachmentBrowser(unittest.TestCase):
                     page.set_viewport_size(dict(width=width, height=900))
                     # The header stays in reach while the list scrolls.
                     self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('body>header')).position"), 'sticky')
-                    self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 2)
+                    # One light row over the posts holds the caption and the search.
+                    self.assertLessEqual(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 2)
+                    self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 48)
                     for target, label in (('myLessons', 'Treedays'), ('neighborsPage', 'Treedays'), ('sevenBeatitudes', 'Favbread'),
                                           ('student', None), ('dailyBeatitudes', 'Toofish')):
                         page.evaluate('id=>view(id)', target)
@@ -611,27 +613,32 @@ class AttachmentBrowser(unittest.TestCase):
                         else:
                             expect(brand).to_be_hidden()
                 elif name == 'student':
-                    # On a computer the menu starts after the name, nothing overlaps and nothing leaves the screen.
+                    # On a computer the menu itself names the open service, so no title band repeats it.
+                    names = {'dailyBeatitudes': '#dailyNav', 'myLessons': '#studentNav', 'sevenBeatitudes': '#favbreadNav'}
                     for wide in (800, 1280):
                         page.set_viewport_size(dict(width=wide, height=900))
-                        page.wait_for_timeout(300)
-                        row = [page.locator(s).bounding_box() for s in ('#homeNav', '#serviceHeaderBrand', '#studioHeaderNav')]
-                        for left, right in zip(row, row[1:]):
-                            self.assertGreaterEqual(right['x'], left['x'] + left['width'], wide)
-                        for tool in ('#siteNoticeBell', '#studioHeaderMenuToggle'):
-                            self.assertGreaterEqual(page.locator(tool).bounding_box()['width'], 43, (wide, tool))
-                        self.fits(page)
-                        self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 2)
-                    # Between a phone and a computer there is no room, so the title band returns.
+                        for target, current in names.items():
+                            page.evaluate('id=>view(id)', target)
+                            page.wait_for_timeout(300)
+                            row = [page.locator(s).bounding_box() for s in
+                                   ('#homeNav', *names.values(), '#bookNav', '#siteNoticeBell', '#studioHeaderMenuToggle')]
+                            row = [row[0], *sorted(row[1:4], key=lambda b: b['x']), *row[4:]]
+                            for left, right in zip(row, row[1:]):
+                                self.assertGreaterEqual(right['x'] + 1, left['x'] + left['width'], (wide, target))
+                            self.assertGreaterEqual(min(b['width'] for b in row), 43, (wide, target))
+                            for tab in names.values():
+                                expect(page.locator(tab)).to_have_attribute('aria-current', 'page') if tab == current else \
+                                    expect(page.locator(tab)).not_to_have_attribute('aria-current', 'page')
+                                drawn = page.locator(tab + '>.header-menu-label').evaluate("e=>getComputedStyle(e).backgroundImage.includes('wordmark')")
+                                self.assertEqual(drawn, tab == current, (wide, target, tab))
+                            expect(page.locator('#serviceHeaderBrand')).to_be_hidden()
+                            self.fits(page)
+                    # Between a phone and a computer the buttons show their marks only, so the title band returns.
                     page.set_viewport_size(dict(width=700, height=900))
-                    expect(page.locator('#serviceHeaderBrand')).to_be_hidden()
-                    self.assertGreater(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 40)
-                    page.set_viewport_size(dict(width=1280, height=900))
-                    expect(page.locator('#serviceHeaderBrand')).to_be_visible()
-                    page.evaluate("view('student')")
-                    expect(page.locator('#serviceHeaderBrand')).to_be_hidden()
-                    self.assertEqual(page.evaluate("document.querySelector('#studioHeaderNav').style.marginLeft"), '')
                     page.evaluate("view('dailyBeatitudes')")
+                    self.assertGreater(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 20)
+                    page.set_viewport_size(dict(width=1280, height=900))
+                    self.assertLess(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 3)
                 else:
                     # The name stays on one line and the search button at the right end of the title band.
                     self.assertLess(page.locator('#dailyBeatitudes h1>span').evaluate('e=>e.getClientRects().length'), 2)

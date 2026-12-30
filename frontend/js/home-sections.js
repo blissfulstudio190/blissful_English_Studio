@@ -52,7 +52,7 @@
   if(role==='student'){if(memberViews[id])mark(memberViews[id]);}
   else if(before!==role)show('content');
  }
- // Where the switch stands, the header does not repeat 학습 and 예약.
+ // Where the switch stands, a visitor's header does not repeat 학습 and 예약. A member's menu always shows all its places.
  const covers=id=>!!nav&&(nav.dataset.for==='student'?id in memberViews:nav.dataset.for==='guest'&&id==='account');
  window.studioHomeSections={show,follow,covers};
  if(!nav){

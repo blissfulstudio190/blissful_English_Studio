@@ -38,11 +38,12 @@ window.StudioBottomMenu=(()=>{
   document.body.append(bar);
   window.studioFriends?.showNews();
  }
- // The open tab's mark and name stand right of the studio's logo, so its page needs no title band.
- // Toofish keeps its search there too (owner request, December 30, 2026). A visitor's banner has the
- // contact details in that place and a small tablet its menu buttons, so those keep the title band.
+ // On a member's phone the open tab's mark and name stand right of the studio's logo, so its page needs no title
+ // band. On a computer the open service is drawn in the menu itself. The studio's own menu has no services, so
+ // there the name stands beside the logo too (owner request, December 30, 2026).
  const wide={dailyBeatitudes:'toofish',neighborsPage:'treedays',sevenBeatitudes:'favbread'};
- const service=(on,page)=>on?(logo[owner[page]]?owner[page]:''):!roomy.matches||!qaIdentity()||page==='sevenBeatitudes'&&qaIdentity()==='teacher'?'':wide[page]||'';
+ const studio=()=>document.body.dataset.studioSessionRole==='teacher';
+ const service=(on,page)=>on?(logo[owner[page]]?owner[page]:''):studio()&&roomy.matches&&page!=='sevenBeatitudes'?wide[page]||'':'';
  // On wider screens the menu starts after the name and moves what no longer fits into ☰.
  function seat(){
   const header=document.querySelector('body>header'),nav=document.getElementById('studioHeaderNav'),home=document.getElementById('homeNav');
@@ -53,7 +54,6 @@ window.StudioBottomMenu=(()=>{
   nav.style.setProperty('margin-left',room,'important');nav.style.setProperty('width','calc(100% - '+room+')','important');
  }
  function name(key,page){
-  const search=document.getElementById('dailySearchToggle'),band=document.querySelector('#dailyBeatitudes .community-page-heading');
   if(key&&!brand){
    brand=make('div');brand.id='serviceHeaderBrand';
    const mark=make('img');mark.alt='';
@@ -61,12 +61,11 @@ window.StudioBottomMenu=(()=>{
    brand.append(mark,label);document.querySelector('body>header').append(brand);
    const watch=new ResizeObserver(seat);watch.observe(brand);watch.observe(document.getElementById('homeNav'));window.addEventListener('resize',seat);
   }
-  document.body.classList.toggle('service-in-header',!!key);
+  document.body.classList.toggle('service-in-header',!!key||roomy.matches&&!studio()&&!!wide[page]);
   if(brand)brand.hidden=!key;
   if(key&&brand.dataset.service!==key){
    brand.dataset.service=key;brand.firstChild.src=logo[key];brand.children[1].textContent=places.find(place=>place[0]===key)[1];
   }
-  const place=key&&page==='dailyBeatitudes'?brand:band;if(search&&place&&search.parentElement!==place)place.append(search);
   seat();
  }
  function sync(page){
@@ -80,12 +79,8 @@ window.StudioBottomMenu=(()=>{
  function tidy(menu){
   if(!active())return;
   const item=id=>menu.querySelector('[data-overflow-source="'+id+'"]');
-  for(const id of ['studentNav','profileNav','favbreadNav','bookNav'])item(id)?.remove();
+  for(const id of ['dailyNav','studentNav','profileNav','favbreadNav','bookNav'])item(id)?.remove();
   menu.querySelector('[data-shortcut=personal]')?.remove();
-  for(const copy of menu.querySelectorAll('.header-community-menu>button')){
-   if(['Favbread','Toofish'].includes(copy.querySelector('.header-menu-label')?.textContent))copy.remove();
-  }
-  menu.prepend(...['passNav','headerCommunity'].map(item).filter(Boolean));
  }
  for(const size of [phone,roomy])size.addEventListener('change',()=>window.StudioCompactNavigation?.sync(currentStudioView));
  return Object.freeze({active,sync,tidy});

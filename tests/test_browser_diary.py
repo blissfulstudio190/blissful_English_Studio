@@ -6572,7 +6572,6 @@ class BrowserDiary(unittest.TestCase):
                         expect(editor.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
                     dashboard()
 
-            preview.locator('#headerCommunity>summary').click()
             preview.locator('#favbreadNav').click()
             expect(preview.locator('#sevenBeatitudesFeed .diary-feed-post').first).to_be_visible()
             preview.owner.element_handle().content_frame().evaluate(OPEN_SHARED_JOURNAL)
@@ -6604,7 +6603,8 @@ class BrowserDiary(unittest.TestCase):
             expect(result).to_contain_text('My own story.')
             result.click()
             expect(content).to_have_text('My own story.')
-            preview.locator('#profileNav').click()
+            preview.locator('#studioHeaderMenuToggle').click()
+            preview.locator('.studio-adaptive-menu').get_by_role('button',name='프로필',exact=True).click()
             preview.locator('[data-profile-group="personal"]').click()
             preview.get_by_role('button',name='Google 연결 해제',exact=True).click()
             expect(preview.locator('#socialUnlink input')).to_be_hidden()
@@ -9023,7 +9023,7 @@ class BrowserDiary(unittest.TestCase):
             expect(btn(a,'May 팔로우 요청 취소')).to_be_visible()
             expect(b.locator('#learningGarden')).to_be_visible(timeout=7000)
             follows(b)
-            expect(b.locator('#headerCommunity>summary .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1',timeout=7000)
+            expect(b.locator('#favbreadNav .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1',timeout=7000)
             # One received request is announced on the menu and its tab until it is answered.
             expect(b.locator('#favbreadPanel-followers')).to_contain_text('받은 요청 1')
             btn(b,'수락').click()
@@ -9092,7 +9092,7 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(0)
             follows(a);tab(a,'Following')
             # Reading the unread message clears it from the list and the menu.
-            expect(a.locator('#headerCommunity>summary .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1')
+            expect(a.locator('#favbreadNav .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1')
             btn(a,'메시지 1').click()
             expect(a.locator('.friend-sheet .bubble')).to_contain_text('Hi Alice!')
             btn(a,'닫기').click()
@@ -11156,8 +11156,12 @@ class BrowserDiary(unittest.TestCase):
                 bar=page.locator('.visitor-sample-bar')
                 expect(bar).to_be_visible()
                 self.capture(page,'explore-'+str(width))
-            for control,view in (('#bookNav','student'),('#passNav','passes'),('#profileNav','profile'),('#studentNav','myLessons')):
-                page.locator(control).click()
+            for control,view in (('#bookNav','student'),('수강권 충전','passes'),('프로필','profile'),('#studentNav','myLessons')):
+                if control.startswith('#'):page.locator(control).click()
+                else:
+                    # Passes and the member's own page are in ☰.
+                    page.locator('#studioHeaderMenuToggle').click()
+                    page.locator('.studio-adaptive-menu').get_by_role('button',name=control,exact=True).click()
                 page.wait_for_function('id=>currentStudioView===id',arg=view)
             for private in ('writer@example.invalid','Public entry','A stranger held the door'):
                 self.assertNotIn(private,page.content())

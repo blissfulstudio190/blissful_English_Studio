@@ -226,7 +226,8 @@ function syncAdminNavigation(){
 document.querySelectorAll('[data-admin-community]').forEach(b=>b.addEventListener('click',()=>{if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)}));
 // Members open their own learning page; visitors see members' public Greenhouses and diaries.
 // The three section buttons already lead to learning and booking on the pages that show them.
-function menuCovered(){return !admin&&!!window.studioHomeSections?.covers(currentStudioView)}
+// A member's menu always shows the three services and booking, as the phone's bottom menu does.
+function menuCovered(){return !admin&&!student&&!!window.studioHomeSections?.covers(currentStudioView)}
 function learningNavShown(){return !menuCovered()&&!admin&&(!!student||!config.review&&!publicPage)}
 function syncSessionActions(){
  // Label role-gated destinations before making them visible, even while the study bundle loads.

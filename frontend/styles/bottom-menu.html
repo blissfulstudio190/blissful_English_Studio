@@ -31,7 +31,7 @@
  body.studio-bottom-menu[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle)>#siteNoticeBar:not([hidden]){grid-area:1/5/2/6}
  body.studio-bottom-menu[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([hidden]){grid-area:1/6/2/7}
  /* Two columns keep the list low, so the page behind it stays in view. */
- body.studio-bottom-menu[data-studio-session-role="student"] #studioHeaderNav .studio-adaptive-menu:not([hidden]){width:min(312px,calc(100vw - 24px));grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ body[data-studio-session-role="student"] #studioHeaderNav#studioHeaderNav .studio-adaptive-menu:not([hidden]){width:min(312px,calc(100vw - 24px));grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
  body.studio-bottom-menu #studioHeaderNav .studio-adaptive-menu>details[open]{grid-column:1/-1}
  /* Typing, playback and a mock exam need the foot of the screen. The bar waits a moment before it returns, so it never slides under a finger that is pressing a button there. */
  #studioBottomMenu{transition:visibility 0s .4s}
