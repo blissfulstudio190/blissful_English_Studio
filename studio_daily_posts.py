@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 from flask import jsonify, request
 
 import studio_notice_visibility as notice_visibility
+import studio_pdf_study as pdf_study
 import studio_request_context as context
 import studio_slide_captions as slide_captions
 import studio_social_media as social_media
@@ -44,7 +45,7 @@ def daily_url(source, value):
 
 
 def daily_public_fields(r):
-    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False),'cards':r.get('cards',[]),'slides':r.get('slides',[]),'series':r.get('series') or '','episode':r.get('episode'),'music':r.get('music'),'studio_video':bool(r.get('studio_video'))}
+    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False),'cards':r.get('cards',[]),'slides':r.get('slides',[]),'pdf_cuts':(r.get('pdf_study') or {}).get('cuts') or [],'series':r.get('series') or '','episode':r.get('episode'),'music':r.get('music'),'studio_video':bool(r.get('studio_video'))}
 
 
 def daily_author(c, photo):
@@ -97,9 +98,12 @@ def register_routes(app):
                 old=next((r for r in studio_read(c,'daily_marketing','public_marketing') if r['id']==ident),None) if ident else None
                 payload['attachment']=chosen_attachment(c,x,(old or {}).get('attachment'))
                 payload['music']=x['music'] if 'music' in x else (old or {}).get('music')
-                payload['slides']=noted_slides(chosen_slides(c,x,(old or {}).get('slides')),x.get('slide_notes'))
+                payload['slides']=chosen_slides(c,x,(old or {}).get('slides'))
+                payload['pdf_study']=pdf_study.saved_study(x,payload,old or {})
+                # Without pictures the editor's lines are the passages of the PDF.
+                if payload['slides'] or not pdf_study.pdf_key(payload): payload['slides']=noted_slides(payload['slides'],x.get('slide_notes'))
                 payload.update(post_series(x,old or {}))
-                payload['quiz']=quiz_levels(x,payload['slides'],old or {})
+                payload['quiz']=quiz_levels(x,pdf_study.post_cuts(payload),old or {})
                 if old and old.get('cards'): payload['cards']=old['cards']
                 if video is not None: payload['studio_video']=bool(video)
                 elif old and old.get('studio_video'): payload['studio_video']=True
@@ -113,8 +117,9 @@ def register_routes(app):
                 c.commit()
             # The post is already public; its empty cuts are written a little later.
             drafting=len(slide_captions.unread(payload)) if slide_captions.enabled() and not context.in_review_scope() else 0
-            if drafting: slide_captions.wake()
-            return jsonify(ok=True,id=ident,drafting=drafting)
+            reading=slide_captions.enabled() and not context.in_review_scope() and pdf_study.waiting(payload)
+            if drafting or reading: slide_captions.wake()
+            return jsonify(ok=True,id=ident,drafting=drafting,reading=reading)
         except (ValueError,TypeError,KeyError) as e: return error(str(e))
 
     @app.post('/api/admin/daily-beatitudes/delete')

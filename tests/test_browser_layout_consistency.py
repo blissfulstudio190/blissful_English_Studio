@@ -503,19 +503,21 @@ class LayoutConsistency(unittest.TestCase):
     def test_post_actions_have_one_height(self):
         browser = self.browse()
         for client in (self.client(student_id='ha', student_version=0), self.client(teacher=True)):
-            for width, height in ((1366, 850), (390, 844)):
+            for width, height in ((1366, 850), (390, 844), (360, 740)):
                 with self.subTest(width=width):
                     page = self.open(browser, client, width, height, '?page=daily-beatitudes')
                     actions = page.locator('#dailyPosts .daily-actions>button:visible, #dailyPosts .board-comment-toggle:visible')
                     expect(actions.first).to_be_visible()
                     sizes = actions.evaluate_all('els=>els.map(e=>[Math.round(e.getBoundingClientRect().height),getComputedStyle(e).fontSize])')
-                    self.assertGreaterEqual(len(sizes), 3)
+                    # A reader has comments and 공유; its window copies the link (owner request, December 31, 2026).
+                    self.assertGreaterEqual(len(sizes), 2)
                     self.assertEqual({size[0] for size in sizes}, {44})
-                    if width == 390 and actions.count() == 3:
-                        # Enlarging these must not push Share onto a row of its own.
-                        tops = page.locator('#dailyPosts .daily-actions>:is(button,.tiny):visible').evaluate_all(
+                    # No button stands on a row of its own, in the teacher's longer row either.
+                    for row in page.locator('#dailyPosts .daily-actions:visible').all():
+                        tops = row.locator(':scope>:is(button,.tiny):visible').evaluate_all(
                             'els=>els.map(e=>{const r=e.getBoundingClientRect();return Math.round(r.top+r.height/2)})')
                         self.assertLessEqual(max(tops) - min(tops), 2, tops)
+                        self.assertLessEqual(row.evaluate('e=>e.scrollWidth-e.clientWidth'), 1)
                     page.close()
 
     def test_controls_and_titles_fit_the_window(self):

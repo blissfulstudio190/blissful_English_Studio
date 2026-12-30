@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -13,6 +14,7 @@ from unittest.mock import patch
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
+from pdf_fixture import STORY, text_pdf
 from touch_swipe import swipe
 
 SHOTS = os.environ.get('ATTACHMENT_SHOTS')
@@ -830,6 +832,7 @@ class AttachmentBrowser(unittest.TestCase):
             expect(state).to_have_text('단어 4개 · 공부 전')
             # Two kept pictures fit on one phone screen, and a row has no second player or open rights notice.
             # Measured in one step, because the list may redraw between two reads.
+            page.wait_for_function("(r=>r.length===2&&r.every(x=>x.offsetHeight))([...document.querySelectorAll('#scrapList .scrap-card')])")
             heights = page.locator('#scrapList .scrap-card').evaluate_all('rows=>rows.map(r=>r.getBoundingClientRect().height)')
             self.assertEqual(len(heights), 2)
             for height in heights:
@@ -1063,6 +1066,136 @@ class AttachmentBrowser(unittest.TestCase):
             expect(count).to_have_text('퀴즈 3 / 3')
             self.assertEqual(self.errors, [])
 
+    def test_a_pdf_post_shows_its_first_page_and_is_studied(self):
+        cuts = [dict(id='1' * 32, page=2, text='He fell down on the floor at once.', meaning='그는 바로 바닥에 쓰러졌어요.',
+                     words=[dict(expression='fell down', meaning='쓰러졌다'), dict(expression='at once', meaning='바로')]),
+                dict(id='2' * 32, page=3, text="The Duke's only son has disappeared.", meaning='공작의 외아들이 사라졌어요.',
+                     words=[dict(expression='disappeared', meaning='사라졌다')])]
+        raw, post = text_pdf(*STORY), 'pdf' + '0' * 20
+        payload = dict(source='직접 작성', category='Daily English', url='', title="Sherlock Holmes and the Duke's Son", content='함께 읽어 보세요.',
+                       expression='', published=True, rich=None, slides=[], attachment=dict(name='Story.pdf', data=base64.b64encode(raw).decode()))
+        from studio_pdf_study import pdf_key
+        payload['pdf_study'] = dict(file=pdf_key(payload), cuts=cuts)
+        with self.studio.db() as c:
+            c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES(?,'daily_marketing','public_marketing',?,?)",
+                      (post, json.dumps(payload), time.time() + 60))
+        self.addCleanup(self.forget_pdf_post, post)
+        loaded = 'i=>i.complete&&i.naturalWidth>0'
+        for width in (320, 390, 1280):
+            with self.subTest(width=width):
+                with self.studio.db() as c:
+                    c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap')")
+                home = self.browser.new_page(viewport=dict(width=width, height=900))
+                self.addCleanup(home.close)
+                home.goto(self.url)
+                picture = home.locator(f'#homePosts a[href$="{post}"] img')
+                picture.scroll_into_view_if_needed()
+                home.wait_for_function("i=>i.complete&&i.naturalWidth>0", arg=picture.element_handle())
+                face = picture.evaluate("i=>{const a=i.getBoundingClientRect(),b=i.closest('.home-post-face').getBoundingClientRect();return [a.width-b.width,a.height-b.height]}")
+                self.assertLessEqual(max(map(abs, face)), 2)
+                self.shot(home, f'pdf-home-{width}')
+                page = self.open(width, student_id='file_student')
+                page.evaluate("view('dailyBeatitudes')")
+                card = page.locator(f'#dailyPosts .daily-post[data-post-id="{post}"]')
+                expect(card.locator('.daily-popup-button')).to_have_count(0)
+                cover = card.locator('.post-pdf-cover')
+                cover.scroll_into_view_if_needed()
+                page.wait_for_function(loaded, arg=cover.element_handle())
+                self.fits(page)
+                self.shot(page, f'pdf-board-{width}')
+                card.locator('.daily-title-toggle').click()
+                opened = page.locator('#dailyPostPopupBody .daily-post')
+                words = opened.locator('.post-pdf-words')
+                expect(words.locator('.post-word strong')).to_have_text(['fell down', 'at once', 'disappeared'])
+                self.assertLessEqual(page.locator('#dailyPostPopup').evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+                words.scroll_into_view_if_needed()
+                self.shot(page, f'pdf-open-{width}')
+                words.get_by_role('button', name='fell down 단어장에 추가', exact=True).click()
+                expect(words.get_by_role('button', name='fell down 단어장에 추가됨')).to_be_disabled()
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['모든단어', 'Shadowing', 'PDF', '공유'])
+                mark, date = (page.locator('#dailyPostPopup .daily-popup-header').locator(s).bounding_box() for s in ('.notebook-bookmark', '.daily-meta>.tiny:last-of-type'))
+                self.assertLess(mark['y'], date['y'] + date['height'])
+                opened.get_by_role('button', name='모든단어 단어장에 추가').click()
+                expect(words.get_by_role('button', name='disappeared 단어장에 추가됨')).to_be_disabled()
+                expect(opened.get_by_role('button', name='모든단어 단어장에 추가')).to_be_hidden()
+                opened.locator('.study-shadow-toggle').click()
+                expect(opened.locator('.source-study-player .learning-practice')).to_be_visible()
+                opened.locator('.study-shadow-toggle').click()
+                with self.studio.db() as c:
+                    kept = [json.loads(row[0]) for row in c.execute("SELECT payload FROM studio_items WHERE owner='file_student' AND kind='vocab'")]
+                self.assertEqual({(w['expression'], w['source_sentence']) for w in kept},
+                                 {(w['expression'], cut['text']) for cut in cuts for w in cut['words']})
+                # Keeping the post leads straight to its practice, with the page beside each passage.
+                page.locator('#dailyPostPopup .notebook-bookmark').click()
+                page.locator('#studioToast').get_by_role('button', name='공부하기').click()
+                lesson = page.locator('#learningToolsDialog .scrap-lesson')
+                expect(lesson.locator('.scrap-lesson-count')).to_have_text('읽기 1 / 5')
+                scan = lesson.locator('.scrap-lesson-picture img')
+                self.assertIn('page=2', scan.get_attribute('src'))
+                page.wait_for_function(loaded, arg=scan.element_handle())
+                self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+                self.shot(page, f'pdf-lesson-{width}')
+                lesson.get_by_role('button', name='쉬움', exact=True).click()
+                for _ in range(2):
+                    lesson.locator('.scrap-lesson-nav .primary').click()
+                expect(lesson.locator('.scrap-lesson-options button')).to_have_count(2)
+                expect(lesson.locator('.scrap-lesson-english')).to_contain_text('빈칸')
+                self.shot(page, f'pdf-quiz-{width}')
+                page.locator('#learningToolsClose').click()
+                page.evaluate("dailyPostPopup.open&&dailyPostPopup.close()")
+                # Once kept, the thanks button joins the same row; the list has one row too.
+                self.one_row(card.locator('.daily-actions>button:visible'), [re.compile('.*'), '공유', '♡'])
+                card.locator('.daily-title-toggle').click()
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['모든단어', 'Shadowing', 'PDF', '공유', '♡'])
+                # The comments are named once, however often the post is opened.
+                expect(page.locator('#dailyPostPopup .daily-popup-comments-title')).to_have_count(1)
+                self.shot(page, f'pdf-kept-{width}')
+                page.evaluate("dailyPostPopup.close()")
+                page.evaluate("view('myLessons')")
+                page.evaluate("activateMyLessonTab('vocab')")
+                page.evaluate("selectNotebookPane('scrap')")
+                kept = page.locator('#scrapList .scrap-card')
+                expect(kept.locator('.scrap-card-state')).to_contain_text('단어 3개')
+                page.wait_for_function(loaded, arg=kept.locator('.scrap-slide').element_handle())
+                self.assertEqual(self.errors, [])
+        # A visitor reads the words and the page without the member's buttons.
+        guest = self.open(390, path='?page=daily-beatitudes&post=' + post)
+        words = guest.locator('#dailyPostPopupBody .post-pdf-words')
+        expect(words.locator('.post-word')).to_have_count(3)
+        expect(words.locator('button:visible')).to_have_count(0)
+        # The teacher corrects a passage and its questions in the same editor as a picture post.
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.locator(f'#dailyPosts .daily-post[data-post-id="{post}"]').get_by_role('button', name='Edit', exact=True).click()
+        form = teacher.locator('#dailyAdminForm')
+        expect(form.locator('.post-cut-ready')).to_have_text('PDF 공부 카드 2개')
+        form.get_by_role('button', name='공부하기 문제 미리보기').click()
+        dialog = teacher.locator('#quizEditorDialog')
+        expect(dialog.locator('.quiz-editor-levels button')).to_have_text(['쉬움 3', '보통 3', '어려움 3'])
+        dialog.get_by_label('틀린 보기 1').fill('stood up')
+        dialog.get_by_role('button', name='완료').click()
+        form.locator('button[type=submit]').first.click()
+        expect(teacher.locator('#dailyAdminForm [name=id]')).to_have_value('')
+        with self.studio.db() as c:
+            saved = json.loads(c.execute('SELECT payload FROM studio_items WHERE id=?', (post,)).fetchone()[0])
+        self.assertEqual((saved['pdf_study']['cuts'], saved['quiz']['normal'][0]['slide']), (cuts, '1' * 32))
+        self.assertIn('stood up', saved['quiz']['normal'][0]['wrong'])
+        self.assertEqual(self.errors, [])
+
+    def one_row(self, buttons, names):
+        expect(buttons).to_have_text(names)
+        boxes = [button.bounding_box() for button in buttons.all()]
+        self.assertLessEqual(max(b['y'] for b in boxes) - min(b['y'] for b in boxes), 1, boxes)
+        self.assertLessEqual(max(b['height'] for b in boxes) - min(b['height'] for b in boxes), 1, boxes)
+        self.assertGreaterEqual(min(min(b['width'], b['height']) for b in boxes), 44, boxes)
+        self.assertLessEqual(max(b['width'] for b in boxes), 130, boxes)
+        # A label is one line inside its button.
+        self.assertEqual(buttons.evaluate_all('all=>all.filter(b=>b.scrollWidth>b.clientWidth+1||b.scrollHeight>b.clientHeight+1).map(b=>b.textContent)'), [])
+
+    def forget_pdf_post(self, post):
+        with self.studio.db() as c:
+            c.execute('DELETE FROM studio_items WHERE id=?', (post,))
+
     def test_each_picture_shows_its_words_beside_it(self):
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")
@@ -1093,21 +1226,25 @@ class AttachmentBrowser(unittest.TestCase):
                 card = page.locator('#dailyPostPopup .daily-post')
             words, track = card.locator('.post-words'), card.locator('.post-slides-track')
             rows, fold = words.locator('.post-word:visible'), words.locator('.post-words-fold')
-            # The first picture has no words of its own: every word of the post waits behind one fold.
+            # The first picture has no words of its own. The opened post keeps every word behind one fold; the list has none.
             expect(rows).to_have_count(0)
-            expect(fold).to_have_text('단어 전체보기 (8개)')
-            expect(fold).to_have_attribute('aria-expanded', 'false')
-            fold.click()
-            expect(rows).to_have_count(8)
-            self.fits(page)
-            fold.click()
-            expect(rows).to_have_count(0)
+            if width == 1280:
+                expect(words).to_be_hidden()
+            else:
+                expect(fold).to_have_text('단어 전체보기 (8개)')
+                expect(fold).to_have_attribute('aria-expanded', 'false')
+                fold.click()
+                expect(rows).to_have_count(8)
+                self.fits(page)
+                fold.click()
+                expect(rows).to_have_count(0)
             if width == 1280:
                 # All of it still fits one screen under the header, without covering the picture.
                 self.assertLessEqual(card.bounding_box()['height'], height - page.locator('body>header').bounding_box()['height'])
-                self.assertGreaterEqual(words.bounding_box()['x'], track.bounding_box()['x'] + track.bounding_box()['width'])
             track.press('ArrowRight')
             expect(rows).to_have_count(2)
+            if width == 1280:
+                self.assertGreaterEqual(words.bounding_box()['x'], track.bounding_box()['x'] + track.bounding_box()['width'])
             expect(fold).to_be_hidden()
             expect(rows.first).to_contain_text('wait for~를 기다리다')
             size = words.bounding_box()['height']
@@ -1249,9 +1386,10 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('dailyBeatitudes')")
             page.wait_for_load_state('networkidle')
             card = page.locator('#dailyPosts .daily-post', has_text='Many words')
-            if width == 390:
-                card.locator('.daily-title-toggle').click()
-                card = page.locator('#dailyPostPopup .daily-post')
+            # The list repeats no 전체보기 on each post; the title and the picture open it.
+            expect(card.locator('.post-words-fold:visible, .daily-popup-button')).to_have_count(0)
+            card.locator('.daily-title-toggle').click()
+            card = page.locator('#dailyPostPopup .daily-post')
             text = card.locator('.daily-text')
             self.assertEqual(text.evaluate('e=>getComputedStyle(e).fontSize'), '16px')
             self.assertEqual(text.locator('.daily-text-korean').inner_text().strip(), '무슨 생각일까요?')
@@ -1264,7 +1402,7 @@ class AttachmentBrowser(unittest.TestCase):
                     expect(fold).to_have_attribute('aria-expanded', 'false')
                     fold.click()
                     expect(rows).to_have_count(own + 6)
-                    expect(page.locator('dialog[open]')).to_have_count(1 if width == 390 else 0)
+                    expect(page.locator('dialog[open]')).to_have_count(1)
                     if at == 1 and width > 900:
                         self.assertLessEqual(rows.nth(1).bounding_box()['y'] - rows.nth(0).bounding_box()['y'], 34)
                     self.fits(page)

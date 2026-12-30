@@ -1,0 +1,181 @@
+"""A PDF post: its first page as a picture and passages chosen once by a mocked provider."""
+import base64
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+
+from pdf_fixture import STORY, text_pdf
+
+PASSAGES = [dict(page=2, text='He fell down on the floor at once.', meaning='그는 바로 바닥에 쓰러졌어요.',
+                 words=[dict(expression='fell down', meaning='쓰러졌다'), dict(expression='at once', meaning='바로')]),
+            dict(page=99, text="The Duke's only son has disappeared.", meaning='공작의 외아들이 사라졌어요.',
+                 words=[dict(expression='disappeared', meaning='사라졌다')])]
+
+
+def provider(notes, stop='end_turn'):
+    return BytesIO(json.dumps(dict(stop_reason=stop, usage=dict(input_tokens=2000, output_tokens=100),
+                                   content=[dict(type='text', text=json.dumps(dict(notes=notes)))])).encode())
+
+
+class PdfStudy(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        env = patch.dict(os.environ, {
+            'BOOKING_DB': str(Path(cls.temp.name) / 'test.sqlite3'), 'PUBLIC_DEPLOYMENT': '0', 'STAGING_MODE': '0',
+            'RENDER': 'false', 'REVIEW_MODE': '0', 'TOSS_CLIENT_KEY': '', 'TOSS_SECRET_KEY': '',
+            'ADMIN_KEY': 'local-regression-only-password',
+            'SESSION_SECRET': 'local-regression-only-session-secret-1234', 'ANTHROPIC_API_KEY': 'mock'}, clear=True)
+        env.start()
+        cls.addClassCleanup(env.stop)
+        import app as studio
+        import studio_slide_captions as captions
+        cls.studio, cls.captions = studio, captions
+        with studio.db() as c:
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                      ('reader', 'Reader Example', 'reader@example.invalid', '', 'unused', 1, 1, studio.POLICY_VERSION))
+
+    def setUp(self):
+        with self.studio.db() as c:
+            c.execute('DELETE FROM studio_items')
+            c.execute('DROP TABLE IF EXISTS studio_service_usage')
+
+    def client(self, **identity):
+        client = self.studio.app.test_client()
+        with client.session_transaction() as sess:
+            sess.update(identity)
+        return client
+
+    def save(self, raw=None, name='Story.PDF', status=200, published=True, **extra):
+        if raw is not None:
+            extra['attachment'] = dict(name=name, data=base64.b64encode(raw).decode())
+        with patch.object(self.captions, 'wake') as wake:
+            response = self.client(teacher=True).post('/api/admin/daily-beatitudes/save', json=dict(dict(
+                source='직접 작성', category='Daily English', title='Holmes', content='읽어 보세요.', expression='', url='',
+                published=published, cta=False, shareable=True), **extra), headers={'X-Booking-Request': '1'})
+        self.assertEqual(response.status_code, status, response.data)
+        return response.json, wake
+
+    def fill(self, *answers):
+        failed, results = {}, []
+        with patch.object(self.captions, 'urlopen', side_effect=answers) as call:
+            for _ in range(6):
+                results.append(self.captions.fill_next(failed))
+                if not results[-1]:
+                    break
+        return results, call
+
+    def shown(self):
+        return self.client().get('/api/daily-beatitudes').json['posts'][0]
+
+    def test_the_first_page_is_the_picture_while_the_post_is_public(self):
+        saved, _ = self.save(text_pdf(*STORY))
+        client, path = self.client(), '/api/post-thumbnail/' + saved['id']
+        page = client.get('/').get_data(as_text=True)
+        self.assertIn(path + '?v=', page)
+        for query, size in (('', (480, 480)), ('?large=1', (1043, 1350)), ('?large=1&page=1', (1043, 1350))):
+            with Image.open(BytesIO(client.get(path + query).data)) as image:
+                self.assertEqual(image.format, 'WEBP')
+                self.assertLessEqual(max(a - b for a, b in zip(image.size, size)), 1, image.size)
+                self.assertGreater(len(image.convert('RGB').getcolors(1 << 20)), 1)
+        # Only the first page and the pages of the passages are drawn.
+        self.assertEqual(client.get(path + '?page=2').status_code, 404)
+        self.fill(provider(PASSAGES))
+        self.assertEqual([client.get(f'{path}?page={n}').status_code for n in (1, 2, 3, 4)], [200, 200, 200, 404])
+        self.save(id=saved['id'], published=False)
+        self.assertEqual([client.get(path + q).status_code for q in ('', '?page=1')], [404, 404])
+        for raw in (b'%PDF-broken', b'plain text'):
+            broken, _ = self.save(raw)
+            self.assertEqual(client.get('/api/post-thumbnail/' + broken['id']).status_code, 404)
+
+    def test_a_public_pdf_is_read_once(self):
+        saved, wake = self.save(text_pdf(*STORY), published=False)
+        self.assertFalse(saved['reading'])
+        wake.assert_not_called()
+        self.assertEqual(self.fill()[0], [False])
+        saved, wake = self.save(id=saved['id'])
+        self.assertTrue(saved['reading'])
+        wake.assert_called_once()
+        results, call = self.fill(provider(PASSAGES))
+        self.assertEqual((results, call.call_count), ([True, False], 1))
+        sent = json.loads(call.call_args[0][0].data)
+        self.assertIn('Page 2\nA strange visitor', json.dumps(sent, ensure_ascii=False).replace('\\n', '\n').replace('\\r', ''))
+        self.assertNotIn('Story.PDF', json.dumps(sent))
+        cuts = self.shown()['pdf_cuts']
+        # A page number outside the document becomes its last page.
+        self.assertEqual([(cut['page'], cut['words'][0]['expression']) for cut in cuts], [(2, 'fell down'), (3, 'disappeared')])
+        again, wake = self.save(id=saved['id'])
+        self.assertFalse(again['reading'])
+        self.assertEqual(self.shown()['pdf_cuts'], cuts)
+        self.assertEqual(self.fill()[0], [False])
+
+    def test_a_scan_is_sent_as_pictures(self):
+        out = BytesIO()
+        Image.new('RGB', (600, 800), 'white').save(out, 'PDF', save_all=True, append_images=[Image.new('RGB', (600, 800), 'white')] * 119)
+        self.save(out.getvalue())
+        _, call = self.fill(provider([]))
+        content = json.loads(call.call_args[0][0].data)['messages'][0]['content']
+        self.assertEqual(sum(block['type'] == 'image' for block in content), 20)
+        self.assertEqual([block['text'] for block in content if block['type'] == 'text'][:-1], [f'Page {n}' for n in range(1, 100, 5)])
+        self.assertEqual(self.shown()['pdf_cuts'], [])
+
+    def test_a_long_book_is_read_up_to_page_100(self):
+        self.save(text_pdf(*([f'This is the story on page number {n}.'] for n in range(1, 121))))
+        _, call = self.fill(provider(PASSAGES))
+        content = json.loads(call.call_args[0][0].data)['messages'][0]['content']
+        self.assertEqual(len(content), 101)
+        self.assertIn('page number 100.', content[99]['text'])
+
+    def test_failures_and_broken_files_end(self):
+        self.save(b'%PDF-broken')
+        results, call = self.fill()
+        self.assertEqual((results, call.call_count), ([True, False], 0))
+        self.save(text_pdf(*STORY))
+        self.assertEqual(self.fill(TimeoutError())[0], [None])
+        results, call = self.fill(provider(PASSAGES, 'max_tokens'), provider(PASSAGES, 'refusal'))
+        self.assertEqual((results, call.call_count), ([True, True, False], 2))
+
+    def test_teacher_changes_stay_and_another_pdf_starts_again(self):
+        saved, _ = self.save(text_pdf(*STORY))
+        self.fill(provider(PASSAGES))
+        before = self.shown()['pdf_cuts']
+        note = dict(text='He asked for a glass of milk.', meaning='', words=[dict(expression='asked for', meaning='부탁했다')])
+        question = dict(cut=0, kind='choice', sentence=note['text'], answer='asked for', hint='부탁했다', wrong=['paid for'])
+        self.save(id=saved['id'], slide_notes=[note, dict(before[1], words=[])], quiz=dict(easy=[question], normal=[], hard=[]))
+        after = self.shown()['pdf_cuts']
+        self.assertEqual([cut['id'] for cut in after], [cut['id'] for cut in before])
+        self.assertEqual((after[0]['text'], after[0]['page']), (note['text'], 2))
+        self.assertNotIn('quiz', self.shown())
+        # The same questions reach a member who kept the post, and the passages follow a correction.
+        member = self.client(student_id='reader')
+        response = member.post('/api/studio/action', json=dict(action='daily_scrap_add', post_id=saved['id']), headers={'X-Booking-Request': '1'})
+        self.assertEqual(response.status_code, 200, response.data)
+        kept = lambda: next(item for item in member.get('/api/studio/workspace').json['items'] if item['kind'] == 'scrap')
+        self.assertEqual((kept()['pdf_cuts'], kept()['quiz']['easy'][0]['slide']), (after, before[0]['id']))
+        self.save(id=saved['id'], slide_notes=[dict(note, text='He asked for milk.')], quiz=None)
+        self.assertEqual([cut['text'] for cut in kept()['pdf_cuts']], ['He asked for milk.'])
+        self.assertNotIn('quiz', kept())
+        self.save(id=saved['id'], slide_notes=[note] * 21, status=400)
+        # A replaced PDF drops the old passages and questions, and is read anew.
+        replaced, _ = self.save(text_pdf(*STORY[1:]), id=saved['id'], quiz=dict(easy=[question], normal=[], hard=[]))
+        self.assertTrue(replaced['reading'])
+        self.assertEqual(self.shown()['pdf_cuts'], [])
+
+    def test_a_kept_post_gets_the_passages_written_later(self):
+        saved, _ = self.save(text_pdf(*STORY))
+        member = self.client(student_id='reader')
+        member.post('/api/studio/action', json=dict(action='daily_scrap_add', post_id=saved['id']), headers={'X-Booking-Request': '1'})
+        self.fill(provider(PASSAGES))
+        kept = next(item for item in member.get('/api/studio/workspace').json['items'] if item['kind'] == 'scrap')
+        self.assertEqual(len(kept['pdf_cuts']), 2)
+
+
+if __name__ == '__main__':
+    unittest.main()
