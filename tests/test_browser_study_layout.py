@@ -2468,6 +2468,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         with self.subTest(width=width, menu=key):
                             trigger = page.locator(f'#reader{key}Toggle')
                             panel = page.locator(f'#reader{key}Menu > .studio-dropdown-panel')
+                            if key == 'Info':
+                                # Wider fonts must wrap the text instead of pushing the panel off a phone.
+                                page.locator('#readerLibraryPolicy').evaluate("e=>{e.textContent='마지막으로 연 날부터 90일간 비공개로 안전하게 보관'}")
                             trigger.scroll_into_view_if_needed()
                             before = anchors.evaluate_all(rects)
                             trigger.click()

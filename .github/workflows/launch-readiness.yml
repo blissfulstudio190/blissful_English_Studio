@@ -118,6 +118,8 @@ jobs:
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_stories_and_questions.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_pro_accounts.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_app_devices.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_mock_exams.py -v

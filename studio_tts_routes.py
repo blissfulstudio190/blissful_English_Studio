@@ -8,6 +8,7 @@ import studio_request_context as context
 import studio_settings as settings
 import studio_speech_service as speech_service
 from studio_items import StudioActionError, studio_text
+from studio_pro import FreeVoiceUsed
 from studio_request_context import body, error
 from studio_media_budget import WorkBudget
 from studio_speech_cache import BUSY_MESSAGE, SpeechCache, SpeechCacheBusy
@@ -82,6 +83,7 @@ def register_routes(app):
                 response.headers.update(headers)
                 return response
             return Response(raw,mimetype=mime,headers=headers)
+        except FreeVoiceUsed as e: return jsonify(error=str(e),reason='free_voice_used'),429
         except StudioActionError as e: return error(str(e),e.status)
         except SpeechCacheBusy as e: return error(str(e),429)
         except (ValueError,TypeError) as e: return error(str(e),400)
