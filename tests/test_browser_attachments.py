@@ -800,10 +800,13 @@ class AttachmentBrowser(unittest.TestCase):
             expect(card.locator('.post-slides-count')).to_have_text('2 / 3')
             card.get_by_role('button', name='스크랩', exact=True).click()
             expect(card.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            # The notice that confirms a scrap opens its practice. Clear this one picture's notice,
+            # so the next one can only be the whole post's, however long that takes to save.
+            toast = page.locator('#studioToast')
+            expect(toast).to_contain_text('스크랩에 추가되었습니다')
+            toast.evaluate("e=>{e.classList.remove('show');e.replaceChildren()}")
             card.get_by_role('button', name='게시글 더보기').click()
             page.locator('.post-slides-sheet').get_by_role('button', name='글 전체 스크랩').click()
-            # The notice that confirms a scrap opens its practice.
-            toast = page.locator('#studioToast')
             expect(toast).to_contain_text('스크랩에 추가되었습니다')
             page.wait_for_load_state('networkidle')
             self.shot(page, f'lesson-toast-{width}')
