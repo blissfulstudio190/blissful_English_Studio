@@ -56,7 +56,8 @@ class StoriesAndQuestions(Fixture):
         seen = ask(self.t, 'today')['answers']
         self.assertEqual([(x['text'], x['audience']) for x in seen], [('Only for you.', 'teacher')])
         ask(self.t, 'heart', id=seen[0]['id'], liked=True)
-        self.assertEqual(self.notices(self.b, 'daily_question')[0]['detail'], 'Only for you.')
+        # 오늘의 질문 has no screen, so nothing about it is announced.
+        self.assertEqual(self.notices(self.b, 'daily_question'), [])
         ask(self.a, 'heart', 404, id=seen[0]['id'], liked=True)
         ask(self.a, 'erase', 404, id=seen[0]['id'])
         ask(self.b, 'erase', id=seen[0]['id'])
@@ -114,17 +115,25 @@ class StoriesAndQuestions(Fixture):
         shown = self.stories(self.a)
         self.assertEqual([s['kind'] for s in shown], ['word', 'garden'])
         self.assertEqual(shown[0]['payload'], dict(expression='bloom', meaning='꽃이 피다'))
-        self.assertNotIn('reactions', shown[0])
+        self.assertNotIn('viewers', shown[0])
         self.assertEqual([s['kind'] for s in self.stories(self.t)], ['garden'])
-        # One quiet reaction reaches the owner; there is no number of viewers anywhere.
+        # Only the owner learns who looked. Looking twice, or at one's own, adds nobody.
         ident = shown[0]['id']
+        looked = lambda: [(v['name'], v['emoji']) for v in self.stories(self.b)[0]['viewers']]
+        self.assertEqual(looked(), [])
+        for client in (self.a, self.a, self.b):
+            self.call(client, 'stories', 'seen', id=ident)
+        self.call(self.guest, 'stories', 'seen', 403, id=ident)
+        self.call(self.t, 'stories', 'seen', 404, id=ident)
+        self.assertEqual([emoji for _, emoji in looked()], [''])
+        self.assertEqual(self.notices(self.b, 'stories'), [])
         self.call(self.a, 'stories', 'react', 400, id=ident, emoji='💩')
         self.call(self.a, 'stories', 'react', id=ident, emoji='👏')
-        self.assertEqual([r['emoji'] for r in self.stories(self.b)[0]['reactions']], ['👏'])
+        self.assertEqual([emoji for _, emoji in looked()], ['👏'])
         self.assertIn('👏', self.notices(self.b, 'stories')[0]['detail'])
         self.call(self.a, 'stories', 'delete', 403, id=ident)
         self.call(self.a, 'friends', 'block', code=self.two)
-        self.assertEqual((self.stories(self.a), self.stories(self.b)[0]['id']), ([], ident))
+        self.assertEqual((self.stories(self.a), self.stories(self.b)[0]['id'], looked()), ([], ident, []))
         self.call(self.a, 'friends', 'unblock', code=self.two)
         with self.studio.db() as c:
             c.execute('UPDATE stories SET expires=?', (time.time() - 1,))
@@ -132,7 +141,7 @@ class StoriesAndQuestions(Fixture):
         self.call(self.b, 'stories', 'react', 404, id=ident, emoji='👏')
         self.call(self.t, 'stories', 'post', kind='weather', weather='sunny')
         with self.studio.db() as c:
-            self.assertEqual(c.execute("SELECT (SELECT COUNT(*) FROM stories WHERE owner='student_b')+(SELECT COUNT(*) FROM story_reactions)").fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT (SELECT COUNT(*) FROM stories WHERE owner='student_b')+(SELECT COUNT(*) FROM story_reactions)+(SELECT COUNT(*) FROM story_views)").fetchone()[0], 0)
 
     def test_photo_story_drops_location_and_stays_with_its_viewers(self):
         from PIL import Image

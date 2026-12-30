@@ -33,6 +33,16 @@ def garden_level_progress(c, owner, *, persist=True):
     return result
 
 
+# Reading a Toofish post is sunlight and a finished diary is food. Every other activity is water.
+GARDEN_GIFTS = {'content': 'sun', 'diary': 'food'}
+
+
+def gifts_today(c, owner, day):
+    given = {GARDEN_GIFTS.get(row['activity'], 'water') for row in c.execute(
+        'SELECT DISTINCT activity FROM learning_garden WHERE owner=? AND day=?', (owner, day))}
+    return {gift: gift in given for gift in ('sun', 'water', 'food')}
+
+
 def garden_progress(c, owner, day=None, *, persist=False):
     rows = c.execute('''SELECT activity, COUNT(*) AS n, SUM(day=?) AS today
                         FROM learning_garden WHERE owner=? GROUP BY activity''', (day, owner)).fetchall()
@@ -41,5 +51,5 @@ def garden_progress(c, owner, day=None, *, persist=False):
     result = garden_level_progress(c, owner, persist=persist)
     result.update(points=total, counts=counts, variety_order=garden_order(c, owner, result))
     if day is not None:
-        result.update(today=sum(row['today'] or 0 for row in rows), limit=GARDEN_LIMIT)
+        result.update(today=sum(row['today'] or 0 for row in rows), limit=GARDEN_LIMIT, gifts=gifts_today(c, owner, day))
     return result

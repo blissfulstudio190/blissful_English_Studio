@@ -15,6 +15,13 @@ function button(text,cls,fn){
 }
 
 // STUDIO_APP_CONTROLS
+// Show the start of a panel, never behind the header that stays on top while scrolling.
+function revealBelowHeader(el){
+ const header=document.querySelector('header'),covered=header&&/sticky|fixed/.test(getComputedStyle(header).position)?header.offsetHeight:0;
+ el.style.scrollMarginTop=covered+8+'px';
+ const {top,bottom}=el.getBoundingClientRect();
+ if(top<covered||bottom>innerHeight&&top>innerHeight*.4)el.scrollIntoView({block:'start',behavior:'instant'});
+}
 // Shared by the teacher roster, navigation, and message and booking actions.
 function teacherActionIcon(icon){
  const glyph=make('span');glyph.dataset.icon='';glyph.dataset.actionIcon=icon;glyph.setAttribute('aria-hidden','true');
@@ -82,9 +89,6 @@ function studioJournalActions(start){
  actions.append(button(studioJournalLabels.topic,'secondary compact-action today-journal-topic',start));
  return actions;
 }
-
-// One label for adding homework, assigned or self-set, to the private checklist.
-const studioTaskAddLabel='+ To-do List';
 
 // Notebook graphics are fixed artwork. All user content stays in text nodes.
 // Use the same paths for menu labels and compact actions. Shadowing keeps
@@ -297,7 +301,7 @@ function studioPager(host,{page,total},onChange,mode='numbers'){
  host.replaceChildren();
  if(total<=1)return;
  const history=mode==='history';
- const [back,forward]=({compact:['‹','›'],journal:['이전','다음'],english:['‹ Previous','Next ›']})[mode]||['‹ 이전','다음 ›'];
+ const [back,forward]=({compact:['‹','›'],arrows:['‹','›'],journal:['이전','다음'],english:['‹ Previous','Next ›']})[mode]||['‹ 이전','다음 ›'];
  const prev=button(back,'secondary',()=>onChange(page-1));
  const next=button(forward,'secondary',()=>onChange(page+1));
  if(!history&&mode!=='journal'&&mode!=='english'){
@@ -307,10 +311,10 @@ function studioPager(host,{page,total},onChange,mode='numbers'){
  prev.disabled=page<=1;
  next.disabled=page>=total;
  host.append(prev);
- if(history||mode==='numbers'){
-  const list=({progressCalendar:'다음 수업',lessonNotesPager:'수업 일지',vocabPager:'표현 노트',reviewPager:'수강 후기'})[host.id]||'목록';
+ if(history||mode==='numbers'||mode==='arrows'){
+  const list=({progressCalendar:'다음 수업',lessonNotesPager:'수업 일지',vocabPager:'표현 노트',reviewPager:'수강 후기',journalFixPager:'고칠 부분'})[host.id]||'목록';
   let last=0;
-  for(const n of studioPageNumbers(page,total,history)){
+  for(const n of studioPageNumbers(page,total,history||mode==='arrows')){
    if(last&&n>last+1)host.append(make('span','tiny','…'));
    const active=n===page;
    const action=button(String(n),'secondary'+(active?(history?' active':' page-current'):''),()=>onChange(n));

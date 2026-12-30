@@ -1,20 +1,22 @@
 """Community routes: follows, member messages and audience-checked Greenhouses."""
+import base64
 import re
 
-from flask import request
+from flask import Response, request
 
 import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
-from studio_friend_directory import SCOPES, directory, member_names, profile, search
-from studio_friend_messages import can_message, change, messages
-from studio_friend_rules import follow_schema, follow_state, news_count, permitted, person_view, standing
+from studio_friend_directory import PRIVATE_ACCOUNT, SCOPES, directory, member_names, profile, search
+from studio_friend_messages import can_message, change, messages, set_account
+from studio_friend_rules import account_schema, follow_schema, follow_state, news_count, permitted, person_view, standing
 from studio_garden_care import water_schema
-from studio_garden_comments import change_comment, comment_list, comment_schema, mark_comment
+from studio_garden_comments import change_comment, comment_list, comment_photo, comment_schema, mark_comment
 from studio_garden_feed import feed, garden_visit, taggable, waterer_list
 from studio_garden_messages import message_schema
 from studio_garden_writing import open_writing, writing_schema
 from studio_garden_reports import decide, report_comment, report_list, report_messages, report_schema
-from studio_http import private_json
+from studio_http import PRIVATE_CACHE, private_json
+from studio_post_likers import liker_list
 
 
 def schema(c):
@@ -26,6 +28,11 @@ def schema(c):
     # Existing members are never enrolled in name discovery automatically.
     if 'discoverable' not in {r['name'] for r in c.execute('PRAGMA table_info(friend_profiles)')}:
         c.execute('ALTER TABLE friend_profiles ADD COLUMN discoverable INTEGER NOT NULL DEFAULT 0 CHECK(discoverable IN (0,1))')
+    # A nickname can be found unless its owner turned that off (owner decision, December 30, 2026).
+    # Members still shown under an English name stay hidden until they allow it.
+    if 'searchable' not in {r['name'] for r in c.execute('PRAGMA table_info(friend_profiles)')}:
+        c.execute('ALTER TABLE friend_profiles ADD COLUMN searchable INTEGER NOT NULL DEFAULT 1 CHECK(searchable IN (0,1))')
+    account_schema(c)
     # Older databases keep a garden_name column. Nothing reads it: a member appears under their own name.
     c.execute("""CREATE TABLE IF NOT EXISTS friend_pairs(
         a TEXT, b TEXT, sender TEXT, state TEXT, thread TEXT UNIQUE, changed REAL,
@@ -70,10 +77,10 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','count','feed','search','discoverability','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send'):
+    if action not in ('list','count','feed','search','discoverability','account','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','likers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send'):
         return context.error('요청을 확인해 주세요.')
     teacher = context.auth()
-    if not me and action not in ('visit','feed') and not (teacher and action in ('read','comments','uncomment','reports','decide')):
+    if not me and action not in ('visit','feed') and not (teacher and action in ('read','comments','uncomment','reports','decide','likers')):
         return context.error('로그인 후 이용해 주세요.',403)
     if action == 'list':
         return directory(c, me)
@@ -87,6 +94,8 @@ def handle(c, me, data, today):
         return report_list(c) if action == 'reports' else decide(c, data)
     if action == 'waterers':
         return waterer_list(c, me)
+    if action == 'likers':
+        return liker_list(c, me, data.get('post'), today, teacher)
     if action == 'search':
         return search(c, me, data.get('query'))
     if action == 'discoverability':
@@ -94,12 +103,18 @@ def handle(c, me, data, today):
         if type(enabled) is not bool:
             return context.error('이름 검색 설정을 확인해 주세요.')
         profile(c, me)
-        c.execute('UPDATE friend_profiles SET discoverable=? WHERE owner=?', (int(enabled), me))
+        c.execute('UPDATE friend_profiles SET discoverable=?,searchable=? WHERE owner=?', (int(enabled), int(enabled), me))
         return private_json(discoverable=enabled)
+    if action == 'account':
+        if type(data.get('private')) is not bool:
+            return context.error('계정 공개 설정을 확인해 주세요.')
+        profile(c, me)
+        return set_account(c, me, data['private'])
     if action == 'scope':
         if data.get('audience') not in SCOPES:
             return context.error('공개 범위를 확인해 주세요.')
-        profile(c,me)
+        if profile(c,me)['private'] and data['audience'] in ('members','public'):
+            return context.error(PRIVATE_ACCOUNT,409)
         c.execute('UPDATE friend_profiles SET audience=? WHERE owner=?',(data['audience'],me))
         return directory(c,me)
     target = None
@@ -142,6 +157,20 @@ def handle(c, me, data, today):
 
 
 def register_routes(app):
+    @app.get('/api/friends/comment-photo')
+    def garden_comment_photo():
+        code, ident, photo = request.args.get('garden', ''), request.args.get('comment', ''), None
+        with context.db() as c:
+            me, teacher = context.learning_member_id(c), context.auth()
+            # Profile photos stay with signed-in members, as in the shared journals.
+            target = c.execute('SELECT * FROM friend_profiles WHERE code=?', (code,)).fetchone() if (me or teacher) and not context.review_request() else None
+            if target and permitted(target['audience'], me, target['owner'], standing(c, me, target['owner'])[1]):
+                photo = comment_photo(c, target['owner'], me, ident)
+        if not photo:
+            return context.error('찾을 수 없어요.', 404)
+        return Response(base64.b64decode(photo.partition(',')[2]), mimetype='image/jpeg', headers={
+            'Cache-Control': PRIVATE_CACHE, 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin'})
+
     @app.post('/api/friends')
     def friends():
         data = request.get_json(silent=True)

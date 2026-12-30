@@ -4,11 +4,14 @@ Shared by student booking, teacher booking, refunds and rescheduling.
 No Flask request, session or global database dependencies.
 """
 import json
+import math
 import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from studio_pass_catalog import BUNDLE_EXPIRY_WEEKS, GRANT_EXPIRY_WEEKS, TRIAL_WEEKS
+from studio_pass_catalog import (
+    BUNDLE_EXPIRY_WEEKS, GRANT_EXPIRY_WEEKS, TRIAL_WEEKS, is_single_sale, regular_weeks,
+)
 
 KST = ZoneInfo('Asia/Seoul')
 
@@ -16,7 +19,9 @@ def install_paid_pass_window(c):
     """Only new payment records activate the cap. Never backfill earlier purchases."""
     # The payment row is written after issuance, in the same transaction.
     # Keep the original ceiling separate from the reschedulable first lesson.
-    c.execute("""CREATE TRIGGER IF NOT EXISTS paid_pass_window_v1
+    # Trials have no validity_weeks, so any quantity with them is a regular pass.
+    c.execute('DROP TRIGGER IF EXISTS paid_pass_window_v1')
+    c.execute("""CREATE TRIGGER IF NOT EXISTS paid_pass_window_v2
         AFTER INSERT ON accounting_payments
         BEGIN
           UPDATE pass_orders
@@ -24,7 +29,7 @@ def install_paid_pass_window(c):
                  validity_start_at = NEW.paid_at + 7 * 86400,
                  expires_at = NEW.paid_at + (1 + validity_weeks) * 7 * 86400
            WHERE id = NEW.order_id AND status = 'paid' AND amount > 1
-             AND quantity IN (4,8) AND validity_weeks IS NOT NULL
+             AND validity_weeks IS NOT NULL
              AND validity_deadline IS NULL AND validity_start_at IS NULL AND expires_at IS NULL;
         END""")
 
@@ -36,7 +41,7 @@ def expiry_at(n,issued=None,trial=False,quantity=None):
 def issued_pass_validity(n,amount,quantity,issued=None):
     """Initial duration. Payment recording caps regular starts. Grants stay uncapped."""
     if amount==0: return None,GRANT_EXPIRY_WEEKS.get(n)
-    if amount!=1 and quantity in BUNDLE_EXPIRY_WEEKS: return None,BUNDLE_EXPIRY_WEEKS[quantity]
+    if amount!=1 and (quantity>1 or is_single_sale(n,quantity,amount)): return None,regular_weeks(quantity)
     return expiry_at(n,issued=issued,trial=quantity==1,quantity=quantity),None
 
 def pass_booking_allocations(r):
@@ -91,11 +96,34 @@ def refresh_pass_windows(c,booking):
 def lesson_end(d,s,n):
     return (datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)+timedelta(minutes=n)).timestamp()
 
-def usable_orders(c,owner,n,status,until=None):
+def usable_orders(c,owner,n,status,until=None,length=None):
     stamp=time.time(); cutoff=max(stamp,until or 0)
     rows=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND amount<>1 AND status=? ORDER BY expires_at IS NULL,expires_at,created,id',(owner,n,status)).fetchall()
-    start=until-n*60 if until is not None else None
+    start=until-(length or n)*60 if until is not None else None
     return [r for r in rows if (window:=pass_window(c,r,start,stamp=stamp))[2] and (window[1] is None or window[1]>=cutoff)]
+
+def has_leftover_half(order):
+    """A late cancellation returned half of this pass. Whole passes are never split."""
+    return order['remaining']*2%2==1
+
+def leftover_orders(c,owner,n,status,until=None):
+    """Half of a pass twice as long is one n-minute lesson."""
+    return [r for r in usable_orders(c,owner,2*n,status,until,n) if has_leftover_half(r)]
+
+def lesson_orders(c,owner,n,status,until=None,chosen=None):
+    """Passes for one lesson and the units it takes, whichever expires first.
+
+    A matching pass goes first when a returned half would not run out any sooner.
+    A chosen pass must cover the lesson by itself.
+    """
+    orders=usable_orders(c,owner,n,status,until); half=leftover_orders(c,owner,n,status,until)
+    if chosen:
+        whole=[o for o in orders if o['id']==chosen and o['remaining']>=1]
+        return (whole,1) if whole else ([o for o in half if o['id']==chosen],0.5)
+    half=half[:1]
+    if sum(o['remaining'] for o in orders)<1: return half,0.5
+    if half and (half[0]['expires_at'] or math.inf)<(orders[0]['expires_at'] or math.inf): return half,0.5
+    return orders,1
 
 def allocations_valid(c,r,d,s):
     if not r['pass_order']: return True
@@ -107,10 +135,10 @@ def allocations_valid(c,r,d,s):
         if not valid or (expiry is not None and expiry<end): return False
     return True
 
-def debit_pass(c,owner,n,status,until=None):
-    orders=usable_orders(c,owner,n,status,until)
-    if sum(o['remaining'] for o in orders)<1: raise ValueError('You need one full matching pass valid through the lesson end.')
-    left=1; alloc=[]
+def debit_pass(c,owner,n,status,until=None,chosen=None):
+    orders,left=lesson_orders(c,owner,n,status,until,chosen)
+    if not orders: raise ValueError('You need one full matching pass valid through the lesson end.')
+    alloc=[]
     for o in orders:
         take=min(left,o['remaining'])
         anchor,expiry,valid=pass_window(c,o,until-n*60 if until is not None else None)
@@ -122,13 +150,16 @@ def debit_pass(c,owner,n,status,until=None):
 
 def refund_pass(c,r,fraction):
     alloc=pass_booking_allocations(r)
-    # Credit the first allocation(s) up to the refund amount; credits stay in half-pass units.
-    left=fraction
+    # Credit the first allocation(s) up to the refund amount. Half a pass is the smallest unit,
+    # so a lesson booked with a half returns that half or nothing.
+    returned=fraction*sum(used for _,used in alloc)
+    if returned<0.5: return 0
+    left=returned
     for oid,used in alloc:
         amount=min(left,used)
         if not amount: break
-        changed=c.execute("UPDATE pass_orders SET remaining=remaining+? WHERE id=? AND student_id=? AND duration=? AND remaining+?<=quantity AND status IN ('paid','demo')",(amount,oid,r['student_id'],r['duration'],amount))
+        changed=c.execute("UPDATE pass_orders SET remaining=remaining+? WHERE id=? AND student_id=? AND duration>=? AND remaining+?<=quantity AND status IN ('paid','demo')",(amount,oid,r['student_id'],r['duration'],amount))
         if changed.rowcount!=1: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
         left-=amount
     if left: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
-
+    return returned

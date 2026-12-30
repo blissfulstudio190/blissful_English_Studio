@@ -10,10 +10,12 @@ import studio_checkout_policy as checkout_policy
 import studio_member_phone as member_phone
 from studio_notification_state import INVOICE_REQUEST_PREFIX, record_teacher_notice
 import studio_order_numbers as order_numbers
+import studio_order_items as order_items
 import studio_order_policy as order_policy
 import studio_invoice_queue as invoice_queue
 import studio_request_context as context
 import studio_settings as settings
+from studio_pass_catalog import SINGLE_PRICES
 from studio_bank_matching import (
     bank_confirmed_predecessor, bank_history_matches, bank_match_name, bank_name_keys,
 )
@@ -51,17 +53,17 @@ def trial_phone_eligibility(c, current):
         if same: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
 
 
-def pending_card_order(c, owner, duration, quantity, amount, requested_phone):
+def pending_card_order(c, owner, duration, quantity, amount, requested_phone, items=()):
     """Resume the newest matching invoice, including after an older request is declined."""
     order = c.execute(f"""SELECT p.id,p.created,j.state,j.recipient_phone,monitor.state AS payment_state,
                ({order_policy.UNPAID_CARD}) AS unpaid
         FROM pass_orders p LEFT JOIN card_invoice_jobs j ON j.order_id=p.id
         LEFT JOIN card_invoice_payments monitor ON monitor.order_id=j.order_id
         WHERE p.student_id=? AND p.payment_method='card' AND p.status='card_pending'
-          AND p.duration=? AND p.quantity=? AND p.amount=?
+          AND p.duration=? AND p.quantity=? AND p.amount=? AND {order_items.ITEMS} IS ?
           AND NOT {order_policy.RELEASED_CARD}
         ORDER BY p.created DESC,p.rowid DESC LIMIT 1""",
-        (owner, duration, quantity, amount)).fetchone()
+        (owner, duration, quantity, amount, order_items.as_text(items))).fetchone()
     if not order:
         return None
     original = order['recipient_phone']
@@ -94,10 +96,10 @@ def trial_order_check(c, current, method, amount):
         return jsonify(id=pending[0]['id'], amount=amount, status='pending', customerKey=pending[0]['customerKey'])
 
 
-def pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice):
+def pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice, items=()):
     existing_bank=c.execute("SELECT id,bank_auto,amount,duration,quantity,bank_depositor,created FROM pass_orders WHERE student_id=? AND status='bank_pending'",(current['id'],)).fetchone()
     if existing_bank:
-        if existing_bank['bank_auto']==1 and existing_bank['amount']==amount and existing_bank['duration']==n and existing_bank['quantity']==q and bank_match_name(existing_bank['bank_depositor'])==bank_match_name(depositor):
+        if existing_bank['bank_auto']==1 and existing_bank['amount']==amount and existing_bank['duration']==n and existing_bank['quantity']==q and order_items.stored(c,existing_bank['id'])==list(items) and bank_match_name(existing_bank['bank_depositor'])==bank_match_name(depositor):
             if checkout_policy.cash_receipts_enabled() and 'cash_receipt_type' in x:
                 c.execute("DELETE FROM bank_cash_receipts WHERE order_id=? AND status='waiting_payment'",(existing_bank['id'],))
                 cash_receipts.remember(c,existing_bank['id'],receipt_choice)
@@ -108,9 +110,9 @@ def pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice):
         return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
 
 
-def place_order(c, current, x, method, n, q, test_pass, depositor):
+def place_order(c, current, x, method, n, q, test_pass, depositor, single=False, items=()):
     bank, card = method == 'bank', method == 'card'
-    amount = 1 if test_pass else settings.BUNDLE_PRICES[n, q]
+    amount = sum(i['amount'] for i in items) if items else 1 if test_pass else (SINGLE_PRICES if single else settings.BUNDLE_PRICES)[n, q]
     if test_pass and (current['guest_trial'] or not checkout_policy.bank_test_allowed(c,current['id'])): return error('관리자가 허용한 테스트 계정만 구매할 수 있습니다.',403)
     receipt_choice=cash_receipts.choice(x,amount) if bank and checkout_policy.cash_receipts_enabled() else None
     automatic = card and card_invoices.automatic()
@@ -122,21 +124,21 @@ def place_order(c, current, x, method, n, q, test_pass, depositor):
             recipient = card_invoices.checkout_recipient(x, current['phone'])
         except ValueError:
             return error('청구서 받을 휴대전화 번호를 확인해 주세요.', 422)
-    if q == 1:
+    if q == 1 and not single and not items:
         existing = trial_order_check(c, current, method, amount)
         if existing is not None:
             return existing
     pending = None
     if card:
-        pending = pending_card_order(c, current['id'], n, q, amount, recipient if 'invoice_phone' in x else None)
+        pending = pending_card_order(c, current['id'], n, q, amount, recipient if 'invoice_phone' in x else None, items)
     elif bank:
-        pending = pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice)
+        pending = pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice, items)
     if pending is not None:
         return pending
-    return create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice, recipient)
+    return create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice, recipient, items)
 
 
-def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice, recipient):
+def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choice, recipient, items=()):
     bank, card = method == 'bank', method == 'card'
     prefix, status = _ORDER_TYPES[method]
     ident = prefix + secrets.token_hex(16)
@@ -144,6 +146,7 @@ def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choic
     created=context.now().timestamp()
     display_number=order_numbers.new_order_display_number(c,current['english_first_name'],current['english_last_name'],created)
     c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created,display_number) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,current['id'],n,q,0,amount,status,cust,None,created,display_number))
+    order_items.remember(c, ident, items)
     if bank:
         c.execute("UPDATE pass_orders SET payment_method='bank',bank_depositor=?,bank_auto=? WHERE id=?",(depositor,1,ident))
         cash_receipts.remember(c,ident,receipt_choice)
@@ -154,7 +157,7 @@ def create_pass_order(c, current, method, n, q, amount, depositor, receipt_choic
         # Only a new order reaches here. Resuming the same invoice cannot alert twice.
         request_key = INVOICE_REQUEST_PREFIX + ident
         record_teacher_notice(c, request_key, 'purchase', current['id'],
-                              f'{display_number} · {n}분 × {q}회 · {amount:,}원', created)
+                              f'{display_number} · {order_items.label(items or [dict(duration=n, quantity=q)])} · {amount:,}원', created)
     c.execute('INSERT INTO purchase_consents VALUES(?,?,?)',(ident,settings.POLICY_VERSION,time.time()));c.commit()
     extra = {'bankAccount': settings.BANK_ACCOUNT, 'bank_auto': 1} if bank else {}
     if card:
@@ -211,18 +214,22 @@ def purchase():
         bank = method == 'bank'
         depositor=str(x.get('depositor','')).strip() if bank else ''
         if bank and not 1<=len(depositor)<=60: return error('입금자명을 입력해 주세요.')
+        items=order_items.requested(x.get('items')) or []
+        if items: x={**x,'duration':items[0]['duration'],'quantity':items[0]['quantity'],'single':True}
         n=int(x.get('duration',0)); q=int(x.get('quantity',0))
         test_pass=x.get('bank_test_pass') is True
         if test_pass and (not bank or n not in (25,50,100) or q!=4): return error('테스트 수강권을 확인해 주세요.')
-        if (n,q) not in settings.BUNDLE_PRICES: return error('수강권을 선택해 주세요.')
+        single=x.get('single') is True
+        if single and test_pass: return error('테스트 수강권을 확인해 주세요.')
+        if (n,q) not in (SINGLE_PRICES if single else settings.BUNDLE_PRICES): return error('수강권을 선택해 주세요.')
         with context.db() as c:
             # Read eligibility once under the same lock as duplicate detection and insertion.
             c.execute('BEGIN IMMEDIATE')
             account=context.student(c)
             if not account: return error('로그인해 주세요.',401)
-            if account['guest_trial'] and (n,q)!=(50,1): return error('비회원은 50분 체험 수강권만 구매할 수 있습니다.',403)
+            if account['guest_trial'] and (single or (n,q)!=(50,1)): return error('비회원은 50분 체험 수강권만 구매할 수 있습니다.',403)
             if x.get('policy_version')!=settings.POLICY_VERSION or x.get('accept') is not True or account['policy_version']!=settings.POLICY_VERSION: return error('이용약관과 환불규정에 동의해 주세요.',403)
-            return place_order(c, account, x, method, n, q, test_pass, depositor)
+            return place_order(c, account, x, method, n, q, test_pass, depositor, single, items)
     except (ValueError,TypeError) as e:
         return error(str(e))
 

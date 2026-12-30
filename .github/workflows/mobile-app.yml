@@ -1,6 +1,7 @@
 name: Mobile app contracts
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'mobile/**'
       - 'frontend/pages/home.html'
@@ -22,6 +23,10 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request replaces the older run. Runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   mobile-contracts:
     runs-on: ubuntu-latest
@@ -59,6 +64,7 @@ jobs:
           CI: '1'
 
   android-rehearsal:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:

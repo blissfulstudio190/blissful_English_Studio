@@ -32,7 +32,7 @@ def unwritten_note_count(db, now):
 def teacher_booking_rows(db, *, include_notes_at=None):
     """Only the active calendar needs note flags. Never return note contents."""
     fields = ("id,date,start,end,duration,amount,name,email,phone,focus,reason,status,"
-              "pass_order,student_id,lesson_mode,lesson_location,meeting_url,block_source,block_series")
+              "attendance,pass_order,student_id,lesson_mode,lesson_location,meeting_url,block_source,block_series")
     if include_notes_at is None:
         return db.execute(f'SELECT {fields} FROM bookings ORDER BY date,start')
     return _calendar_query(db, include_notes_at,
@@ -58,13 +58,37 @@ def attach_note_metadata(db, notes):
             note['student_name'] = name
 
 
+# A dated lesson that so far holds only the teacher's memo. It keeps its own kind so
+# no student query for notes can return it, and becomes a note once content is saved.
+PRIVATE_LESSON = 'teacher_private_lesson'
+
+
+def private_lesson(db, owner, booking):
+    row = db.execute("""SELECT id,payload FROM studio_items WHERE owner=? AND kind=?
+                        AND json_extract(payload,'$.booking')=? LIMIT 1""",
+                     (owner, PRIVATE_LESSON, booking)).fetchone()
+    return dict(json.loads(row['payload']), id=row['id']) if row else {}
+
+
+def remove_private_lesson(db, owner, booking):
+    db.execute("DELETE FROM studio_items WHERE owner=? AND kind=? AND json_extract(payload,'$.booking')=?",
+               (owner, PRIVATE_LESSON, booking))
+
+
+def show_private_lessons(items):
+    """Teacher screens list these beside the notes, marked as holding only a memo."""
+    for item in items:
+        if item['kind'] == PRIVATE_LESSON:
+            item.update(kind='note', private_only=True)
+
+
 def teacher_note_allowed(db, owner, booking):
     return db.execute("""
         SELECT 1 FROM bookings WHERE id=? AND student_id=? AND status IN ('paid','demo','no_show','cancelled')
         UNION ALL
         SELECT 1 FROM studio_items WHERE kind='note' AND owner=?
             AND json_type(payload,'$.historical')='true' AND json_extract(payload,'$.booking')=?
-        LIMIT 1""", (booking, owner, owner, booking)).fetchone() is not None
+        LIMIT 1""", (booking, owner, owner, booking)).fetchone() is not None or bool(private_lesson(db, owner, booking))
 
 
 def saved_note(db, owner, booking, *, historical=False):
@@ -86,3 +110,5 @@ def save_private_note(db, owner, booking, text):
     elif row:
         db.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='teacher_lesson_note'",
                    (row['id'], owner))
+    if not text:
+        remove_private_lesson(db, owner, booking)

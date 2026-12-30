@@ -218,10 +218,18 @@ const studioJournalStyles=`
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .diary-save-status:empty{display:none!important}
  #studentJournalPage.diary-compact-dialog .journal-editor-meta .journal-correction-actions{display:flex;align-items:center;gap:8px;flex:1 0 100%;margin:0}
  #studentJournalPage.diary-compact-dialog .journal-correction-actions:not(:has(button:not([hidden]))){display:none}
+ /* One row under the paper: Delete at the far left, the count and saved state, then every other button together. */
+ @media(min-width:761px){
+  #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-correction-actions:has(button:not([hidden])){display:contents}
+  #studentJournalPage.diary-compact-dialog .journal-correction-actions>*{order:2}
+  #studentJournalPage.diary-compact-dialog .journal-correction-actions>.journal-delete-action{order:-1;margin-right:0!important}
+  #studentJournalPage.diary-compact-dialog .journal-correction-actions>.diary-ai-correction{margin-left:0!important}
+  #studentJournalPage.diary-compact-dialog .diary-study-actions .journal-editor-meta{column-gap:8px}
+  #studentJournalPage.diary-compact-dialog .journal-editor-meta::after{content:"";order:1;flex:1 1 0}
+ }
  #studentJournalPage.diary-compact-dialog .journal-editor-meta button[data-study-icon=refresh]{min-width:44px!important;padding:0!important}
  #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:var(--studio-control-gap,8px);flex-wrap:wrap;max-width:100%;justify-content:flex-end}
  #studentJournalPage.diary-compact-dialog .journal-save-controls .journal-delete-action{margin-right:0!important}
- main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea{padding-inline-start:0!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.journal-writing-focus{margin-left:auto!important}
  #studentJournalPage.diary-compact-dialog .journal-mood-options button{font-weight:400!important}
  @media(max-width:390px){
@@ -280,7 +288,7 @@ const studioJournalStyles=`
  :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout="dotted"]:not([data-journal-layout="plain"]){
   background-image:radial-gradient(circle,#c3cad8 1.2px,transparent 1.4px);background-size:18px 18px
  }
- [data-journal-layout="lined"] :is(.diary-rich-editor,.journal-rich-fragment),:is(.journal-shared-text,.journal-original,.diary-corrected-card)[data-journal-layout="lined"]>p{
+ [data-journal-layout="lined"] :is(.diary-rich-editor,.journal-rich-fragment),:is(.journal-shared-text,.journal-original,.diary-corrected-card)[data-journal-layout="lined"]>p,[data-journal-layout="lined"] .journal-pages-track>p{
   background-image:linear-gradient(transparent calc(100% - 1px),#dcdfeb 0)!important;background-size:100% 1lh!important;background-origin:content-box!important;background-repeat:repeat!important
  }
  /* Painted papers. The artwork stays in the border, so writing always sits on a calm page. */
@@ -377,7 +385,7 @@ const studioJournalStyles=`
   background:#f1ecf8;color:#5e477c;box-shadow:none;outline:1px solid #c9bbdb;outline-offset:-1px
  }
  #studentJournalPage .journal-mood-options button[aria-pressed=true]:focus-visible{outline:2px solid #624886;outline-offset:-2px}
- #studentJournalPage .journal-decor-panel{width:min(30rem,calc(100vw - 28px))}
+ #studentJournalPage .journal-decor-panel{width:min(30rem,calc(100vw - 28px));max-height:min(375px,32dvh)!important}
  #studentJournalPage .journal-picker .journal-border-option{flex-direction:column;justify-content:flex-start;gap:4px;padding:6px 2px;text-align:center;font-size:14px}
  #studentJournalPage .journal-picker .journal-border-option[aria-pressed=true]{box-shadow:inset 0 0 0 2px #795e97}
  #studentJournalPage .journal-border-sample{

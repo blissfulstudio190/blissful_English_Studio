@@ -152,7 +152,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const primary={student:['studentNav','favbreadNav','bookNav','passNav','profileNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['aboutNav','passNav','headerStudentSignIn']};
+ const primary={student:['studentNav','bookNav','passNav','profileNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
   student:{...shared,favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
@@ -209,6 +209,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    });
    menu.prepend(...shortcuts);
   }
+  window.StudioBottomMenu?.tidy(menu);
   alignPanel(menu,toggle);
  }
  const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary'),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
@@ -234,7 +235,9 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  }
  function sync(view){
   const nextRole=document.body.dataset.studioSessionRole||'guest';
-  const destinations=primary[nextRole]||primary.guest,activeId=views[nextRole]?.[view];
+  // The bottom menu takes over on a member's phone. The header then keeps the bell and ☰.
+  window.StudioBottomMenu?.sync(view);
+  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:primary[nextRole]||primary.guest,activeId=views[nextRole]?.[view];
   for(const link of links){
    link.toggleAttribute('data-compact-primary',destinations.includes(link.id));
    const selected=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');
@@ -251,7 +254,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    strip.close();
   }
   if(communityButton){
-   communityMenu.toggleAttribute('data-compact-primary',role==='student');
+   communityMenu.toggleAttribute('data-compact-primary',role==='student'&&!bottom);
    communityButton.setAttribute('aria-label','커뮤니티');
   }
 

@@ -1,0 +1,19 @@
+name: Already tested
+description: >-
+  Says whether this push to main is byte-for-byte the code that the same workflow
+  already passed on its pull request. Any doubt or API error answers no, so tests run.
+outputs:
+  skip:
+    description: "'true' only when the identical files already passed"
+    value: ${{ steps.compare.outputs.skip }}
+runs:
+  using: composite
+  steps:
+    - id: compare
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        SHA: ${{ github.sha }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+      run: bash "$GITHUB_ACTION_PATH/compare.sh"

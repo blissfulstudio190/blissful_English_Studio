@@ -22,6 +22,8 @@ def book():
         requested_location=x.get('lesson_location')
         count=x.get('repeat_count',1)
         if type(count) is not int or not 1<=count<=13: return error('예약 횟수를 확인해 주세요.')
+        chosen=x.get('pass_order') or None
+        if chosen and (not isinstance(chosen,str) or count!=1): return error('사용할 수강권을 확인해 주세요.')
         if n not in settings.VALID_DURATIONS or len(focus)>80: return error('Invalid lesson.')
         dates=[d+timedelta(weeks=i) for i in range(count)]
         if dates[-1]>context.now().date()+timedelta(days=90): return error('90일 이내의 날짜만 예약할 수 있습니다.')
@@ -40,7 +42,7 @@ def book():
             status='paid' if review_request() or checkout_policy.real_pass_mode() else 'demo'; ids=[]; ts=context.now().timestamp(); trial_count=0
             try:
                 for day in dates:
-                    alloc=debit_pass(c,account['id'],n,status,lesson_end(day,s,n))
+                    alloc=debit_pass(c,account['id'],n,status,lesson_end(day,s,n),chosen)
                     if n == 50 and all(c.execute(f'SELECT 1 FROM pass_orders p WHERE p.id=? AND {TRIAL_PASS}',
                                                (oid,)).fetchone() for oid, _ in alloc):
                         trial_count += 1

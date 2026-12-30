@@ -25,6 +25,7 @@ from studio_notification_state import record_order_notice, invoice_notice_key
 
 import studio_cash_receipts as cash_receipts
 import studio_bank_matching as bank_matching
+import studio_order_items as order_items
 import studio_bank_relay as bank_relay
 
 TOKEN = "a" * 64
@@ -101,6 +102,8 @@ class BankRelayTests(unittest.TestCase):
                                                        process_cash_receipt_queue=process_cash_receipt_queue),
                        notice_visibility=SimpleNamespace(queue_content_notification=notify),
                        context=SimpleNamespace(db=db, student=self.ns['student']))
+        self.ns['order_items'] = order_items
+        order_items.install(self.c)
         self.ns.update(parse_deposits=bank_relay.parse_deposits, bank_candidates=bank_relay.bank_candidates,
                        issue_paid_receipt=issue_paid_receipt)
         names={"reconcile_deposits","bankapi_preview","student_bank_order_cancel_request","student_bank_order_delete",

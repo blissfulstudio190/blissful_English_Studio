@@ -132,7 +132,7 @@ function studioSampleCommunity(state){
   if(write){
    const target=comments.find(item=>item.id===d.id);
    if(d.action==='add'&&d.text?.trim()&&d.text.length<=1000){
-    comments.unshift({id:sequence++,text:d.text.trim(),display_name:name(),can_delete:true,likes:0,liked:false});
+    comments.unshift({id:String(sequence++),text:d.text.trim(),display_name:name(),created:stamp(),parent:d.parent||null,can_delete:true,likes:0,liked:false});
    }else if(d.action==='like'&&target)react(target,'likes',d.liked);
    else if(d.action==='delete'&&target?.can_delete)comments.splice(comments.indexOf(target),1);
    else return unavailable();
@@ -165,7 +165,7 @@ function studioSampleCommunity(state){
  }
  const mine=state.gardenPreferences={watered:false,drops:0,wilt:0,audience:'public'};
  const own='0101010101010101';
- let discoverable=false;
+ let discoverable=false,closed=false;
  const people=[
   {name:'Mina',code:'0202020202020202',state:'following',follower:'following',unread:1},
   {name:'June',code:'0303030303030303',state:'none',follower:'requested'},
@@ -183,7 +183,7 @@ function studioSampleCommunity(state){
  function friends(d){
   const {code,action}=d;
   switch(action){
-   case 'list':return {...mine,code:own,discoverable,people:people.filter(p=>p.state!=='none'||p.follower!=='none'||threads.get(p.code)?.length).map(person)};
+   case 'list':return {...mine,code:own,discoverable,private:closed,people:people.filter(p=>p.state!=='none'||p.follower!=='none'||threads.get(p.code)?.length).map(person)};
    case 'count':return {count:people.reduce((n,p)=>n+(p.follower==='requested')+(p.unread||0),0)};
    case 'feed':return {more:false,after:'',items:people.filter(p=>p.state!=='blocked').map(p=>({code:p.code,state:p.state,...garden(p,p.code)}))};
    case 'search':{
@@ -192,12 +192,20 @@ function studioSampleCommunity(state){
    }
    case 'author':return d.post===favbread.find(item=>!item.can_delete)?.post_key?person(people[0]):unavailable();
    case 'scope':
-    if(!['private','members','public','friends'].includes(d.audience))return unavailable();
+    if(!['private','members','public','friends'].includes(d.audience)||closed&&['members','public'].includes(d.audience))return unavailable();
     mine.audience=d.audience;return {audience:mine.audience};
+   case 'account':
+    closed=!!d.private;
+    if(closed){if(mine.audience!=='private')mine.audience='friends'}else for(const p of people)if(p.follower==='requested')p.follower='following';
+    return {private:closed,audience:mine.audience};
    case 'discoverability':discoverable=!!d.enabled;return {discoverable};
   }
   const p=people.find(item=>item.code===code);
   if(action==='waterers')return {people:mine.watered?[{name:name(),mine:true,times:1,day:today}]:[]};
+  if(action==='likers'){
+   const post=favbread.find(item=>item.post_key===d.post);if(!post)return unavailable();
+   return {people:[...(post.liked?[{name:name(),mine:true}]:[]),...people.slice(1).filter(q=>q.state!=='blocked').slice(0,post.likes-Number(!!post.liked)).map(person)]};
+  }
   if(action==='tag')return {people:people.filter(q=>q.state!=='blocked'&&q.name.toLowerCase().startsWith((d.query||'').toLowerCase())).map(q=>({name:q.name,code:q.code}))};
   if(action==='visit'||action==='water'){
    const item=code===own?mine:p;
@@ -209,7 +217,7 @@ function studioSampleCommunity(state){
    if(code!==own&&(!p||p.state==='blocked'))return unavailable();
    if(action==='comment'){
     if(!d.text?.trim()||d.text.length>500)return unavailable();
-    talks.set(code,[...remarks(code),{id:String(sequence++),name:name(),text:d.text.trim(),created:stamp(),mine:true,owner:code===own,can_delete:true,
+    talks.set(code,[...remarks(code),{id:String(sequence++),name:name(),text:d.text.trim(),created:stamp(),parent:d.parent||null,mine:true,owner:code===own,can_delete:true,
      tags:people.filter(q=>d.tags?.includes(q.code)).map(q=>({name:q.name,code:q.code}))}])
    }
    if(action==='uncomment')talks.set(code,remarks(code).filter(item=>item.id!==d.id));

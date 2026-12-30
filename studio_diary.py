@@ -13,6 +13,7 @@ from studio_http import PRIVATE_CACHE, private_json
 from studio_journal_music import register_music_catalog
 from studio_diary_design import current_design, public_card, valid_design, store_design
 from studio_diary_entries import journal_entries
+from studio_garden_routes import award_diary
 from studio_journal_stories import share_journal
 from studio_diary_sharing import FEED_SCOPES, set_visibility, unpublish
 from studio_journal_tracks import music_clip, valid_music
@@ -215,7 +216,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                           DIARY_MAX_CHARS, lambda req, timeout: urlopen(req, timeout=timeout))
     register_diary_topic_months(app, db, teacher_allowed, now, reply, valid_day, DIARY_MAX_CHARS)
     register_diary_comments(app, db, diary_owner, teacher_allowed, teacher_display_name,
-                            TEACHER_DIARY_OWNER, now, reply)
+                            TEACHER_DIARY_OWNER, now, reply, author_photos)
     register_diary_reports(app, db, diary_owner, teacher_allowed, teacher_display_name,
                            TEACHER_DIARY_OWNER, now, reply)
     register_diary_community(app, db, diary_owner, teacher_display_name,
@@ -262,8 +263,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         # Only the user's explicit Save (including Private) confirms the diary.
         # Editing/autosaving an already confirmed entry does not undo the fact
         # that it was written; deleting the entry removes its confirmation.
-        c.execute('UPDATE private_diary SET completed_at=COALESCE(completed_at,?) WHERE owner=? AND day=?',
-                  (now().isoformat(), owner, day))
+        first = c.execute('UPDATE private_diary SET completed_at=? WHERE owner=? AND day=? AND completed_at IS NULL',
+                          (now().isoformat(), owner, day)).rowcount == 1
+        if first and owner != TEACHER_DIARY_OWNER:
+            award_diary(c, owner, now().date().isoformat(), day)
         c.commit()
         return reply(ok=True,visibility=visibility)
 

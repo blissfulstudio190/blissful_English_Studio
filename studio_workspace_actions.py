@@ -2,6 +2,7 @@ import json
 
 from flask import jsonify, session
 
+import studio_conversations as conversations
 import studio_lesson_reviews as lesson_reviews
 import studio_notice_visibility as notice_visibility
 import studio_referrals as referrals
@@ -65,7 +66,11 @@ def teacher_studio_action(c, owner, target, action, data):
     elif action == 'manual':
         teacher_bookings.teacher_manual_booking(c, owner, target, data)
     elif action == 'adjust':
-        teacher_bookings.teacher_pass_adjustment(c, owner, data)
+        change = teacher_bookings.teacher_pass_adjustment(c, owner, data)
+        message = studio_text(data, 'message', 3000, required=False)
+        if message:
+            conversations.message_student(c, owner, message, context.throttled,
+                                          notice_visibility.queue_content_notification, passes=change)
     elif action == 'reward':
         referrals.reward_referral(c, owner, data)
     elif action == 'moderate':

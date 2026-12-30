@@ -25,15 +25,20 @@ $('#inlineNoteForm').onsubmit=async e=>{
   const files=attachmentField(f.elements.attachment);
   const x={action:t.historical?'historical_note':'note',owner:t.owner,booking:t.n?.booking||'',...noteDraftSnapshot(f),...await files.collect()};
   if(t.historical){if(!t.n?.booking)x.draft_booking='new-date-note';x.lesson_date=f.elements.lesson_date.value;x.lesson_start=f.elements.lesson_start.value;if(!validHistoricalDate(x.lesson_date,x.lesson_start))throw Error('Choose a valid lesson date.');}
-  if(!StudioLessonNoteFields.hasContent(x)&&!files.count()&&!('attachment_files' in x)&&x.booking&&'teacher_private' in x){
-   await savePrivateNoteOnly(f,t.owner,x.booking,x.teacher_private);
+  const memo=f.elements.teacher_private.value,memoOnly=onlyPrivateNote(f,x,files,!!t.n&&!t.n.unwritten&&!t.n.private_only);
+  // A date note has no booking to hold the memo, so its date is saved with it, unseen by the student.
+  const dated=t.historical&&(!x.booking||!!t.n.private_only);
+  if(memoOnly&&x.booking&&(!dated||!memo.trim())){
+   await savePrivateNoteOnly(f,t.owner,x.booking,memo);
    if(!admin||t!==inlineNoteTarget||t.owner!==allNotesOwner)return;
    setStudioNotice(status);studioToast('Private note를 저장했어요');
-   if(exit){resetNoteWritingLayout();detachNoteDraft(f);inlineNoteTarget=null;f.classList.add('hidden')}
+   if(exit||dated){resetNoteWritingLayout();detachNoteDraft(f);inlineNoteTarget=null;f.classList.add('hidden')}
    await renderAllStudentNotes();
    return;
   }
-  if(!StudioLessonNoteFields.hasContent(x)&&!files.count())throw Error('수업 내용 또는 숙제를 입력해 주세요.');
+  if(dated)x.private_only=memoOnly&&!!memo.trim();
+  if(!x.private_only&&!StudioLessonNoteFields.hasContent(x)&&!files.count())throw Error('수업 내용, 숙제 또는 비공개 메모를 입력해 주세요.');
+  if(x.private_only)x.hw_previous='';
   if(!admin||t!==inlineNoteTarget)return;
   await pauseNoteDraft(f);
   if(!admin||student||t!==inlineNoteTarget||t.owner!==allNotesOwner){resumeNoteDraft(f);return}
@@ -49,7 +54,7 @@ $('#inlineNoteForm').onsubmit=async e=>{
   files.set(t.n.attachment);
   if(exit){resetNoteWritingLayout();inlineNoteTarget=null;f.classList.add('hidden')}
   else{setStudioNotice(status);beginNoteDraft(f,t.owner,key)}
-  studioToast('저장했어요');
+  studioToast(x.private_only?'Private note를 저장했어요':'저장했어요');
   await renderAllStudentNotes();
   if(!exit&&inlineNoteTarget===t&&created){
    enhanceTeacherNoteForm(f,t.n,allNotesData,t.owner,key,allNoteBookings);
@@ -134,7 +139,7 @@ async function renderTeacherGarden(el,owner,epoch){
 async function openStudentLearning(owner,el){if(!isManagedStudent(owner))return;let box=el.querySelector('.student-learning-review');if(!box){box=make('div','card student-learning-review');el.append(box)}box.textContent='Loading…';try{const d=await teacherStudentLearning(owner);if(!isManagedStudent(owner)||!box.isConnected)return;box.replaceChildren(make('h2','','Student Notes & Scraps'));window.StudioLearningInsights?.teacherSummary(box,d,owner);const notes=d.items.filter(r=>r.kind==='vocab'),scraps=d.items.filter(r=>r.kind==='scrap');const cols=make('div','student-learning-columns'),left=make('section'),right=make('section');left.append(make('h3','','Student Notes · '+notes.length));right.append(make('h3','','Scraps · '+scraps.length));cols.append(left,right);box.append(cols);
  function recording(parent,n){const r=d.recordings?.[n.id];if(!r)return;const shared=make('div','shared-recording-box');sharedRecordingPlayer(shared,n.id,r);parent.append(shared)}
  if(!notes.length)left.append(make('p','tiny','아직 작성한 노트가 없습니다.'));for(const n of notes){const item=extraCard(n.expression,n.meaning);item.prepend(make('p','tiny','Student Note'+(n.material_id?' · 수업 자료':'')+' · '+qaTimestamp(n.created)));recording(item,n);left.append(item)}
- if(!scraps.length)right.append(make('p','tiny','스크랩이 없습니다.'));for(const n of scraps){const item=make('div','card extra-item'),details=make('details'),body=make('div','extra-text');renderRich(body,n.text,n.rich);details.append(make('summary','',n.title),body);if(n.attachment)details.append(attachButton(n.attachment,'lesson_note',{scrap_id:n.id}));item.append(details);recording(item,n);right.append(item)}box.scrollIntoView({block:'start',behavior:'smooth'})}catch(err){if(isManagedStudent(owner)&&box.isConnected)box.textContent=err.message}}
+ if(!scraps.length)right.append(make('p','tiny','스크랩이 없습니다.'));for(const n of scraps){const item=make('div','card extra-item'),details=make('details'),body=make('div','extra-text');renderRich(body,n.text,n.rich);details.append(make('summary','',n.title),...(n.slide?[scrapSlidePicture(n)]:[]),body);if(n.attachment)details.append(attachButton(n.attachment,'lesson_note',{scrap_id:n.id}));item.append(details);recording(item,n);right.append(item)}box.scrollIntoView({block:'start',behavior:'smooth'})}catch(err){if(isManagedStudent(owner)&&box.isConnected)box.textContent=err.message}}
 $('#teacherLogout').addEventListener('click',()=>{clearTeacherWorkspace('teacherNotesPage');activeLibrary?.dispose();teacherNotesFilters=null;clearTeacherWorkspace('adminAllNotesPage');clearTeacherWorkspace('adminMaterialsPage');resetTeacherQaPanel();$('#adminStudentDetails').replaceChildren()});
 
 
@@ -690,7 +695,7 @@ const teacherWorkspaceActions=(()=>{
       const [data,rows]=await records;if(!valid())return;
       const roster=new Map(data.students.map(s=>[s.id,s]));
       const names=new Map(data.students.map(s=>[s.id,teacherStudentName(s,data.students)]));
-      for(const s of data.students.filter(s=>matchesTeacherStudent(query,s)).slice(0,5))result(names.get(s.id),'Student',()=>openManagedStudent(s.id));
+      for(const s of data.students.filter(s=>matchesTeacherStudent(query,s)).sort(compareStudentNames).slice(0,5))result(names.get(s.id),'Student',()=>openManagedStudent(s.id));
       for(const r of rows.filter(r=>isConfirmedLesson(r)&&r.student_id&&matchesSearch(query,names.get(r.student_id)||r.name,r.date,r.start)).slice(0,5))result(names.get(r.student_id)||r.name,r.date+' '+r.start,()=>openCalendarNote(r));
       for(const note of data.items.filter(n=>n.kind==='note'&&n.booking&&roster.has(n.owner)&&matchesTeacherNote(query,n,names.get(n.owner))).slice(0,5)){
        result(note.title||'Lesson Note',names.get(note.owner),()=>openTeacherPickedLesson({student:roster.get(note.owner),note}));

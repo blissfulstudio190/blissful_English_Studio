@@ -1,11 +1,11 @@
-// Stories: small cards that last a day. Everything can be shared without writing a sentence, and nobody sees a view count.
+// Stories: small cards that last a day. Everything can be shared without writing a sentence, and only its owner learns who looked.
 window.studioStories=(()=>{
  'use strict';
  const data=JSON.parse(document.getElementById('storyChoices')?.textContent||'{}');
  const rpc=(action,extra={})=>studioJsonRequest('stories',{action,...extra},undefined,{noStore:true});
  const teacher=()=>qaIdentity()==='teacher',member=()=>qaIdentity().startsWith('student:')&&!student?.guest_trial;
  const usable=()=>!local&&!config.review&&(teacher()||member());
- let bar,panel,groups=[],owner='',run=0;
+ let bar,panel,groups=[],owner='',run=0,closed=false,expiry=0;
  const seenKey=()=>'studio-stories-seen:'+qaIdentity();
  function seen(){try{return new Set(JSON.parse(localStorage.getItem(seenKey())||'[]'))}catch{return new Set()}}
  function markSeen(id){const ids=[...seen().add(id)].slice(-200);try{localStorage.setItem(seenKey(),JSON.stringify(ids))}catch{}}
@@ -16,8 +16,16 @@ window.studioStories=(()=>{
   else{face.textContent=group?group.name.slice(0,1).toUpperCase():'+';if(group)face.style.setProperty('--hue',String((group.seed||0)%360))}
   return face
  }
+ // A page left open keeps nothing past its day, journals included.
+ function current(){
+  const now=Date.now()/1000;
+  groups=groups.map(g=>g.stories.every(s=>s.expires>now)?g:{...g,stories:g.stories.filter(s=>s.expires>now)}).filter(g=>g.stories.length)
+ }
  function paint(){
   if(!bar)return;
+  if(!viewer)current();
+  clearTimeout(expiry);
+  if(groups.length)expiry=setTimeout(paint,Math.max(1000,Math.min(86400000,Math.min(...groups.flatMap(g=>g.stories.map(s=>s.expires)))*1000-Date.now()+500)));
   const known=seen(),circle=(label,group,fn)=>{
    const item=button('','story-circle'+(group&&group.stories.some(s=>!known.has(s.id))?' fresh':''),fn);
    item.append(avatar(group),make('span','story-name',label));return item
@@ -25,11 +33,11 @@ window.studioStories=(()=>{
   const mine=groups.find(g=>g.mine),add=circle('내 스토리',null,()=>compose());
   add.classList.add('story-add');add.setAttribute('aria-label','스토리 올리기');add.setAttribute('aria-expanded',String(!panel.hidden));
   bar.replaceChildren(add,...groups.map(group=>{
-   const item=circle(group.mine&&!group.studio?'나':group.name,group,()=>open(group));
+   const item=circle(group.mine&&!group.studio?'나':group.name,group,()=>group.mine?void openOwn():openLive(group));
    item.setAttribute('aria-label',(group===mine?'내':group.name)+' 스토리 보기');return item
   }))
  }
- function take(d){groups=d.groups||[];paint()}
+ function take(d){groups=d.groups||[];closed=!!d.private;paint()}
  async function load(){
   if(!bar?.isConnected||!usable())return;
   const id=++run,identity=qaIdentity();
@@ -44,7 +52,7 @@ window.studioStories=(()=>{
   paint();void load()
  }
  const kinds=()=>teacher()?[['note','✏️ 한 문장'],['weather','☀️ 기분 날씨'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸']]:
-  [...(config.gardenBrowsing?[['garden','🪴 내 Greenhouse']]:[]),['weather','☀️ 기분 날씨'],['word','📒 단어 하나'],['sentence','📖 좋았던 문장'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸'],['answer','💬 오늘의 답']];
+  [...(config.gardenBrowsing?[['garden','🪴 내 Greenhouse']]:[]),['weather','☀️ 기분 날씨'],['word','📒 단어 하나'],['sentence','📖 좋았던 문장'],['choice','🔀 This or That'],['photo','📷 사진과 단어'],['blank','🌱 빈칸']];
  // Composing opens in place under the row. One tap picks a card, one more shares it.
  async function compose(start=''){
   if(!usable())return;
@@ -53,7 +61,7 @@ window.studioStories=(()=>{
   panel.hidden=false;paint();
   const picks=make('div','story-kinds'),body=make('div','story-body'),said=make('p','tiny'),foot=make('div','story-foot'),scope=make('select');
   said.setAttribute('role','status');picks.setAttribute('role','group');picks.setAttribute('aria-label','스토리 종류');
-  scope.setAttribute('aria-label','누가 볼까요');for(const [value,title] of [['friends','팔로워만'],['members','회원 전체']])scope.add(new Option(title,value));
+  scope.setAttribute('aria-label','누가 볼까요');for(const [value,title] of [['friends','팔로워만'],...(closed?[]:[['members','회원 전체']])])scope.add(new Option(title,value));
   try{scope.value=localStorage.getItem('studio-story-scope')||'friends'}catch{}
   if(!scope.value)scope.value='friends';
   let chosen=null;
@@ -99,10 +107,6 @@ window.studioStories=(()=>{
    const waiting=make('p','tiny','불러오는 중…');body.append(waiting);
    try{
     const d=await options();if(!current()||!waiting.isConnected)return;waiting.remove();
-    if(kind==='answer'){
-     if(!d.answer){body.append(make('p','','오늘의 질문에 한 줄로 답하면 여기서 올릴 수 있어요.'));return}
-     body.append(make('p','story-quote',d.answer));chosen=()=>({kind});return
-    }
     const rows=kind==='word'?d.words:d.sentences;
     if(!rows.length){body.append(make('p','',kind==='word'?'단어장에 저장한 단어가 아직 없어요.':'Reader에서 스크랩한 짧은 문장이 아직 없어요.'));return}
     body.append(list(rows.map(r=>kind==='word'?r.expression+(r.meaning?' · '+r.meaning.slice(0,40):''):r.text),kind==='word'?'내 단어장':'내 스크랩',n=>{chosen=()=>({kind,item:rows[n].id})}))
@@ -150,16 +154,37 @@ window.studioStories=(()=>{
    b.disabled=shown;row.append(b)
   });return row
  }
- // The viewer moves only when the reader taps. No timer hurries anyone who reads slowly.
- let viewer,group,index=0;
- const story=()=>group?.stories[index];
+ // Cards move on by themselves and the last one closes the viewer (owner decision, December 28, 2026).
+ // Longer words stay longer. Anything the reader is doing holds the card, and so does the pause button.
+ let viewer,group,index=0,clock=null,shown='';
+ const holds=new Set(),sent=new Set(),story=()=>group?.stories[index];
+ function hold(why,on=true){if(on)holds.add(why);else holds.delete(why);if(clock){if(holds.size)clock.pause();else clock.play()}}
+ function reading(s){
+  const words=JSON.stringify(Object.entries(s.payload).filter(([key])=>['text','title','expression','meaning','word','q','options'].includes(key)).map(([,value])=>value)).split(/\s+/).length;
+  return Math.min(20000,Math.max(s.kind==='choice'?8000:6000,3000+words*400))
+ }
+ function play(fill,ms,from){
+  const mine=clock=fill.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:ms,fill:'forwards'});
+  mine.currentTime=from;mine.onfinish=()=>{if(clock===mine){clock=null;step(1)}};if(holds.size)mine.pause()
+ }
+ // A browser question stops the page but not the clock, so the card's time is put back afterwards.
+ function ask(text){
+  const at=clock?.currentTime;hold('ask');const yes=confirm(text);
+  if(clock)clock.currentTime=at;if(!yes)hold('ask',false);return yes
+ }
  function open(next){
   group=next;const known=seen(),fresh=next.stories.findIndex(s=>!known.has(s.id));index=Math.max(0,fresh);
   viewer=make('dialog','story-viewer neighbor-surface');viewer.setAttribute('aria-label',next.name+' 스토리');viewer.dataset.ownerView=currentStudioView;
-  const mine=viewer,identity=qaIdentity();
+  const mine=viewer,identity=qaIdentity(),off=new AbortController(),{signal}=off;
+  holds.clear();shown='';if(document.hidden)holds.add('hidden');
+  document.addEventListener('visibilitychange',()=>hold('hidden',document.hidden),{signal});
+  // A finger or the mouse resting on the card holds it, as in photo apps.
+  viewer.addEventListener('pointerdown',e=>{if(e.target.closest('.story-card')&&!e.target.closest('button'))hold('press')});
+  for(const type of ['pointerup','pointercancel','blur'])window.addEventListener(type,()=>hold('press',false),{signal});
+  viewer.addEventListener('click',()=>{if(viewer===mine)hold('report',!!mine.querySelector('.garden-report select'))});
   viewer.onkeydown=e=>{if(e.target.matches('select,input'))return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)};
   showTemporaryDialog(viewer);
-  viewer.addEventListener('close',()=>{if(viewer===mine)viewer=null;if(identity===qaIdentity())paint()},{once:true});
+  viewer.addEventListener('close',()=>{off.abort();if(viewer===mine){clock?.cancel();clock=viewer=null}if(identity===qaIdentity())paint()},{once:true});
   render()
  }
  function step(by){
@@ -169,32 +194,50 @@ window.studioStories=(()=>{
  }
  function render(notice=''){
   const s=story();if(!viewer||!s)return;
+  const from=s.id===shown?Math.min(clock?.currentTime||0,reading(s)-2500):0,onPause=document.activeElement?.classList.contains('story-pause');
+  clock?.cancel();clock=null;shown=s.id;for(const why of ['press','people','report','ask','busy','photo'])holds.delete(why);
   markSeen(s.id);
+  const told=qaIdentity()+s.id;
+  if(!s.mine&&!sent.has(told)){sent.add(told);rpc('seen',{id:s.id}).catch(()=>sent.delete(told))}
   const top=make('div','story-top'),dots=make('div','story-dots'),said=make('p','tiny',notice),foot=make('div','story-actions'),stage=make('div','story-stage');
+  let list=null;
   said.setAttribute('role','status');
-  dots.append(...group.stories.map((_,n)=>make('i',n<=index?'on':'')));dots.setAttribute('role','img');dots.setAttribute('aria-label',(index+1)+' / '+group.stories.length);
+  dots.append(...group.stories.map((_,n)=>make('i',n<index?'on':n===index?'now':'')));const fill=make('b');dots.children[index].append(fill);dots.setAttribute('role','img');dots.setAttribute('aria-label',(index+1)+' / '+group.stories.length);
   const name=make('div','story-who'),who=group.code&&group.visit?button(group.name,'link',()=>{viewer.close();void studioFriends.visit(group.code)}):make('strong','',group.name);
   name.append(avatar(group),who,make('time','',seoulConversationTime(s.created,true)));
+  const pause=button('','story-pause',()=>{hold('button',!holds.has('button'));mark()}),mark=()=>{const still=holds.has('button');pause.replaceChildren(teacherActionIcon(still?'play':'pause'));pause.setAttribute('aria-label',still?'계속 넘기기':'잠시 멈추기')};
+  mark();name.append(pause);
   const close=button('','story-close',()=>viewer.close());close.setAttribute('aria-label','닫기');close.append(teacherActionIcon('close'));name.append(close);top.append(dots,name);
   const back=button('','story-step back',()=>step(-1)),next=button('','story-step next',()=>step(1));back.append('‹');next.append('›');back.setAttribute('aria-label','이전 스토리');next.setAttribute('aria-label','다음 스토리');
   back.disabled=!index&&groups[0]===group;stage.append(face(s),back,next);
   if(s.mine){
-   const people=make('div','story-people');people.append(...(s.reactions||[]).map(r=>{const chip=r.code?button(r.emoji+' '+r.name,'',()=>{viewer.close();void studioFriends.openChat(r.code)}):make('span','',r.emoji+' '+r.name);return chip}));
-   if(!people.childElementCount)people.append(make('small','',s.audience==='friends'?'팔로워에게 보이는 중이에요.':'회원에게 보이는 중이에요.'));
-   foot.append(people,button('삭제','',()=>{if(confirm('스토리를 삭제할까요?'))void act('delete')}))
+   const seenBy=s.viewers||[],people=make('div','story-people'),names=make('ul','story-viewers');names.hidden=true;names.id='storyViewers';names.setAttribute('aria-label','본 사람');
+   names.append(...seenBy.map(p=>{
+    const row=make('li');row.append(p.code&&!teacher()?button(p.name,'link',()=>{viewer.close();void studioFriends.openChat(p.code)}):make('span','',p.name));
+    if(p.emoji)row.append(make('span','story-sent',p.emoji));return row
+   }));
+   if(!seenBy.length)names.append(make('li','','아직 본 사람이 없어요.'));
+   const count=button('본 사람 '+seenBy.length,'',()=>{names.hidden=!names.hidden;count.setAttribute('aria-expanded',String(!names.hidden));hold('people',!names.hidden)});
+   count.setAttribute('aria-expanded','false');count.setAttribute('aria-controls','storyViewers');
+   people.append(count,make('small','',s.audience==='friends'?'팔로워에게 보여요':'회원에게 보여요'));
+   foot.append(people,button('삭제','',()=>{if(ask('스토리를 삭제할까요?'))void act('delete')}));list=names
   }else{
    const row=make('div','story-reactions');row.setAttribute('role','group');row.setAttribute('aria-label','반응');
    for(const emoji of data.reactions){const b=button(emoji,'',()=>void act('react',{emoji:s.reaction===emoji?'':emoji}));b.setAttribute('aria-pressed',String(s.reaction===emoji));row.append(b)}
    foot.append(row);
    if(group.message){const write=button('메시지','',()=>{viewer.close();void studioFriends.openChat(group.code,group.name)});foot.append(write)}
-   if(teacher())foot.append(button('내리기','',()=>{if(confirm('스토리를 내릴까요?'))void act('delete')}));
+   if(teacher())foot.append(button('내리기','',()=>{if(ask('스토리를 내릴까요?'))void act('delete')}));
    else if(!group.studio)foot.append(button('신고','link garden-comment-report',()=>studioFriends.reportForm(foot,reason=>rpc('report',{id:s.id,reason}))))
   }
-  viewer.replaceChildren(top,stage,foot,said);
-  (viewer.dataset.ready?next:close).focus({preventScroll:true});viewer.dataset.ready='1'
+  viewer.replaceChildren(top,stage,foot,...(list?[list]:[]),said);
+  (onPause?pause:viewer.dataset.ready?next:close).focus({preventScroll:true});viewer.dataset.ready='1';
+  const photo=stage.querySelector('[data-kind=photo]>img');
+  if(photo&&!photo.complete){hold('photo');for(const type of ['load','error'])photo.addEventListener(type,()=>{if(photo.isConnected)hold('photo',false)},{once:true})}
+  play(fill,reading(s),from)
  }
  async function act(action,extra={}){
   const s=story(),identity=qaIdentity(),dialog=viewer;if(!s)return;
+  hold('busy');
   try{
    const d=await rpc(action,{id:s.id,...extra});if(identity!==qaIdentity())return;
    const key=group.studio?'studio':group.name+'|'+(group.seed||'');take(d);
@@ -203,13 +246,16 @@ window.studioStories=(()=>{
    if(!same){dialog.close();return}
    group=same;const at=same.stories.findIndex(x=>x.id===s.id);index=at>=0?at:Math.min(index,same.stories.length-1);
    render(action==='react'&&extra.emoji?'마음을 전했어요.':'')
-  }catch(e){if(dialog?.open){const said=dialog.querySelector(':scope>[role=status]');setStudioNotice(said,e.message,'error')}}
+  }catch(e){if(dialog?.open){const said=dialog.querySelector(':scope>[role=status]');setStudioNotice(said,e.message,'error');hold('ask',false);hold('busy',false)}}
  }
  // Stories stand above the shared journals, or above Greenhouses where those are open.
  const home=()=>view(config.gardenBrowsing||teacher()?'neighborsPage':'sevenBeatitudes');
- // From the watering message or the day's answer: straight to a ready card.
+ // From the watering message: straight to a ready card.
  function share(kind){home();if(bar?.isConnected)void compose(kind)}
- async function openMine(){home();await load();const mine=groups.find(g=>g.mine);if(mine)open(mine)}
+ function openLive(old){paint();const found=groups.find(g=>g===old||g.stories.some(s=>old.stories.includes(s)));if(found)open(found)}
+ // Who looked may have changed since the row was drawn.
+ async function openOwn(){await load();const mine=groups.find(g=>g.mine);if(mine&&!viewer)open(mine)}
+ function openMine(){home();return openOwn()}
  function sync(){if(viewer&&owner!==qaIdentity())viewer.close()}
  return {mount,share,openMine,sync}
 })();

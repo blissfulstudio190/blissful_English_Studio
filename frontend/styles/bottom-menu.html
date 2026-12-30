@@ -1,0 +1,39 @@
+<style>
+ /* A member's phone: five places in reach of the thumb, and one short header row. */
+ #studioBottomMenu{position:fixed;z-index:900;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));box-sizing:border-box;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid #e2dae9}
+ #studioBottomMenu[hidden]{display:none}
+ #studioBottomMenu>button.link{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;min-width:0;min-height:54px;margin:0;padding:3px 0;border:0;border-radius:10px;background:none;box-shadow:none;color:#4a4353;text-decoration:none;white-space:nowrap}
+ #studioBottomMenu>button.link>:is(svg,img){width:24px;height:24px;flex:none}
+ #studioBottomMenu>button.link>img{width:27px;height:27px;margin:-2px 0 -1px}
+ #studioBottomMenu>button.link>.bottom-menu-name{font-size:12px;line-height:15px}
+ #studioBottomMenu>button.link>.bottom-menu-note{font-size:11px;line-height:13px;color:#665d70}
+ #studioBottomMenu>button.link{position:relative}
+ #studioBottomMenu .neighbor-count{position:absolute;top:0;left:calc(50% + 8px)}
+ #studioBottomMenu>button.link[aria-current=page]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink)}
+ #studioBottomMenu>button.link[aria-current=page]>svg{stroke-width:2.2}
+ @media(max-width:349px){#studioBottomMenu{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.24fr) minmax(0,1fr);padding-inline:2px}#studioBottomMenu>button.link>.bottom-menu-name{font-size:11.5px;letter-spacing:-.02em}}
+ #studioBottomMenu>button.link:focus-visible{outline:3px solid #624886;outline-offset:-3px}
+ /* The bottom menu already leads to content, learning and booking. */
+ body.studio-bottom-menu #homeSections[data-for]{display:none!important}
+ body.studio-bottom-menu{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+ /* Treedays in the bar already leads back to the lessons. */
+ body.studio-bottom-menu #teacherReaderPage:not(.reader-focus-mode) #studentReaderBack{display:none}
+ body.studio-bottom-menu .reader-follow-position.study-return-floating{bottom:calc(76px + env(safe-area-inset-bottom,0px))!important}
+ body.studio-bottom-menu #studioToast{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+ /* Favbread's own menu moves from the foot of the phone to the top of its page, under the bottom menu's place. */
+ body.studio-bottom-menu main.wrap .journal-feed-rail:not([hidden]){position:static;translate:none;grid-template-columns:repeat(var(--rail-items,5),minmax(0,1fr));width:100%;margin:0 0 8px!important;padding:0;border-radius:0;background:none;box-shadow:none}
+ body.studio-bottom-menu main.wrap .journal-feed-rail .journal-feed-menu.journal-feed-menu{gap:1px;border-radius:10px!important;font-size:12px!important}
+ body.studio-bottom-menu main.wrap .journal-feed-rail .journal-feed-menu>svg{width:22px;height:22px}
+ body.studio-bottom-menu main.wrap .journal-feed-rail .journal-feed-menu>.journal-member-photo{width:22px!important;height:22px!important;font-size:12px}
+ body.studio-bottom-menu main.wrap .journal-feed-menu>span:not([class]){position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+ body.studio-bottom-menu:has(main.wrap>section:not(.hidden) .journal-feed-rail:not([hidden])) footer{padding-bottom:0!important}
+ body.studio-bottom-menu[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){grid-template-rows:44px;grid-template-columns:repeat(4,minmax(0,1fr)) 44px 44px!important;gap:0 4px!important}
+ body.studio-bottom-menu[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle)>#siteNoticeBar:not([hidden]){grid-area:1/5/2/6}
+ body.studio-bottom-menu[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([hidden]){grid-area:1/6/2/7}
+ /* Two columns keep the list low, so the page behind it stays in view. */
+ body.studio-bottom-menu[data-studio-session-role="student"] #studioHeaderNav .studio-adaptive-menu:not([hidden]){width:min(312px,calc(100vw - 24px));grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ body.studio-bottom-menu #studioHeaderNav .studio-adaptive-menu>details[open]{grid-column:1/-1}
+ /* Typing, playback and a mock exam need the foot of the screen. The bar waits a moment before it returns, so it never slides under a finger that is pressing a button there. */
+ #studioBottomMenu{transition:visibility 0s .4s}
+ body.studio-bottom-menu:is(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden)),:has(.reader-control-dock.reader-dock-active),:has(:is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button]),textarea,[contenteditable=true]):focus)) #studioBottomMenu{visibility:hidden;transition:none}
+</style>

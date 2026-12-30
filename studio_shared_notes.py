@@ -9,7 +9,8 @@ import re
 from flask import request
 
 import studio_request_context as context
-from studio_friend_directory import SCOPES, member_names
+from studio_friend_directory import PRIVATE_ACCOUNT, SCOPES, member_names
+from studio_friend_rules import private_account
 from studio_garden_reports import save_report
 from studio_http import private_json
 
@@ -134,6 +135,8 @@ def register_routes(app):
                 if action == 'audience':
                     if data.get('kind') not in tuple(FIELDS) or data.get('audience') not in SCOPES:
                         return context.error('공개 범위를 확인해 주세요.')
+                    if data['audience'] in ('members', 'public') and private_account(c, me):
+                        return context.error(PRIVATE_ACCOUNT, 409)
                     c.execute("""INSERT INTO shared_notes VALUES(?,?,?)
                         ON CONFLICT(owner,kind) DO UPDATE SET audience=excluded.audience""", (me, data['kind'], data['audience']))
                 result = private_json(**audiences(c, me))

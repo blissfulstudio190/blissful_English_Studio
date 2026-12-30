@@ -38,6 +38,6 @@ def bank_confirmed_predecessor(row,owner,created):
     # as a candidate for a subsequent order. Legacy/manual and cross-owner
     # matches remain ambiguous, even if their order status says paid.
     return (row['student_id']==owner and row['status'] in ('paid','refund_pending','refunded','revoked')
-            and row['bank_auto']==1 and bool(re.fullmatch(r'bankapi:[0-9a-f]{64}',row['bank_reference'] or ''))
+            and row['bank_auto']==1 and bool(re.fullmatch(r'bankapi:[0-9a-f]{64}(?:#[23])?',row['bank_reference'] or ''))
             and row['paid_live']==1 and row['paid_at'] is not None
             and row['created']<row['paid_at']<created)
