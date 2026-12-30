@@ -309,7 +309,7 @@ async function renderSlots(){
   syncSlotWatch();
   let seq=++requestNo,el=$('#slots');el.replaceChildren();
   el.classList.remove('slot-duration-25','slot-duration-50','slot-duration-100');
-  $('#slotHint').classList.remove('pass-required');$('#slotTitle').textContent=selected?studentDateLabel(selected):'예약 가능 시간';showModeLocation($('#bookingForm'),selected);
+  $('#slotHint').classList.remove('pass-required');$('#slotTitle').textContent=selected?studentDateLabel(selected):'예약 가능 시간';showModeLocation($('#bookingForm'),selected,editing?.lesson_location);
   $('#slotHint').textContent=selected?'':'날짜를 선택해 주세요.';
   if(!selected||!lessonDurations().includes(duration))return;
   try{
