@@ -360,7 +360,7 @@ html:has(main.wrap>section[id]:not(.hidden,[hidden],.writing-focus,.note-editor-
 #receiptPreviewBody.receipt-rendered> :not(.receipt-a4-canvas){position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:0!important;overflow:hidden!important;clip-path:inset(50%);border:0!important}
 #receiptPreviewBody .receipt-a4-canvas{display:block;width:100%;height:auto;aspect-ratio:210/297}
 @media screen{
- #receiptPreviewDialog>#printReceiptPreview,#certificateDialog>#certificatePrint{width:100%;margin:var(--studio-control-gap) 0 0;min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);font-size:var(--studio-ui-control-font)}
+ #receiptPreviewDialog>#printReceiptPreview,#certificateDialog>#certificatePrint{width:min(100%,320px);margin:var(--studio-control-gap) 0 0 max(0px,50% - 160px);min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);font-size:var(--studio-ui-control-font)}
 }
 #receiptPreviewDialog>#printReceiptPreview{background:#e7dced;color:#594765;border:1px solid #d7c7e3}
 </style>
@@ -516,8 +516,6 @@ body.studio-visitor-nav>header>nav.header-nav .header-student-session #headerStu
 #reviewPerksDialog .review-perks-naver{font-size:14px}
 #reviewPerksDialog .review-perks-note{font-size:13px;line-height:1.5;color:#5c6d57;margin:0}
 #reviews .card{padding:12px;margin:8px 0}
-/* From a tablet up, a form's one button is as wide as its words need, not as the page. */
-@media(min-width:701px){#reviewForm>button.primary,#referralForm>button.primary{width:auto!important;min-width:160px;justify-self:start}}
 #reviews .card h2{font-size:18px;margin:0 0 6px}
 button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!important;height:auto!important;padding:5px 10px!important;font-size:12px!important;line-height:1.25!important;max-width:100%;white-space:normal;box-shadow:none!important}
 .bank-depositor-edit{display:flex!important;justify-content:center;align-items:center;gap:7px;margin:8px 0!important}
