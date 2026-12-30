@@ -126,9 +126,23 @@ function studioSampleReader(state){
   const doc=find(x.id);
   switch(x.action){
    case 'open':doc.accessed=++clock;return doc;
+   case 'download':return doc;
    case 'position':
     doc.position_page=x.page;doc.position_offset=x.offset;doc.accessed=++clock;break;
    case 'rename':doc.name=x.name;break;
+   case 'edit_text':{
+    if(!/\.txt$/i.test(doc.filename))throw Error('수정할 수 있는 글을 찾을 수 없어요.');
+    if(!x.text?.trim())throw Error('본문을 입력해 주세요.');
+    const kept=[];
+    for(const mark of doc.annotations){
+     const start=x.text.indexOf(mark.quote);
+     if(start>=0)kept.push({...mark,start,end:start+mark.quote.length});
+    }
+    if(kept.length<doc.annotations.length&&!x.drop_marks)return {ok:false,lost:doc.annotations.length-kept.length};
+    doc.annotations=kept;doc.pages[0].text=x.text;doc.size=new TextEncoder().encode(x.text).length;
+    doc.bookmarks=doc.bookmarks.map(b=>({...b,offset:Math.min(b.offset,x.text.length)}));
+    doc.position_page=0;doc.position_offset=Math.min(doc.position_offset,x.text.length);doc.accessed=++clock;break;
+   }
    case 'favorite':doc.favorite=x.favorite;break;
    case 'organize':
     if(x.folder&&!folders.has(x.folder)){
