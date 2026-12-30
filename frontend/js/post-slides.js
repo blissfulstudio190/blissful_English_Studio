@@ -117,30 +117,27 @@ function postSlideHeader(post,meta,menu){
  name.append(make('span','','Toofish'),make('div','post-slides-info'));
  name.lastChild.append(...[...meta.childNodes].slice(1).filter(node=>node.textContent!==post.source));meta.replaceChildren(logo,name,menu);
 }
-function scrapSlidePicture(r){
- const img=make('img','scrap-slide');img.alt=r.title;img.loading='lazy';img.onerror=()=>img.remove();
- img.src=r.slide.data?postSlideUrl({id:''},r.slide):'/api/studio/scrap-slide/'+encodeURIComponent(r.id);return img;
-}
 function postSlideUrl(post,slide){
  if(slide.data)return 'data:image/'+(/\.png$/i.test(slide.name)?'png':'jpeg')+';base64,'+slide.data;
  return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id);
 }
-function postSlides(post){
- const total=post.slides.length,wrap=make('div','post-slides'),track=make('div','post-slides-track');
+// The list and the opened post hand the place over, so a reader goes on from the same picture.
+function postSlides(post,start=0){
+ const total=post.slides.length,first=Math.min(start,total-1),wrap=make('div','post-slides'),track=make('div','post-slides-track');
  wrap.setAttribute('role','group');wrap.setAttribute('aria-roledescription','carousel');wrap.setAttribute('aria-label',post.title+' · 이미지 '+total+'장');
  track.tabIndex=0;track.setAttribute('aria-label','옆으로 넘겨 보기');
  track.append(...post.slides.map((slide,i)=>{
   const img=make('img');img.src=postSlideUrl(post,slide);img.alt=post.title+' '+(i+1)+' / '+total;
-  img.loading=i<2?'eager':'lazy';img.decoding='async';img.draggable=false;return img;
+  img.loading=Math.abs(i-first)<2?'eager':'lazy';img.decoding='async';img.draggable=false;return img;
  }));
  wrap.append(track);
  const tools=canUseVocabulary()&&post.published?postCutTools(post):null;
- if(tools)tools.paint(post.slides[0]);
+ if(tools)tools.paint(post.slides[first]);
  wrap.tools=tools;
  if(total<2)return wrap;
  const count=make('span','post-slides-count'),bar=make('div','post-slides-bar');
  bar.setAttribute('aria-hidden','true');bar.append(make('span'));
- let at=0,width=0;
+ let at=first,width=0;
  const go=i=>track.scrollTo({left:i*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
  const arrow=(label,text,step)=>{const b=button(text,'post-slides-arrow',()=>go(at+step));b.setAttribute('aria-label',label);b.title=label;return b};
  const back=arrow('이전 이미지','‹',-1),next=arrow('다음 이미지','›',1);
@@ -165,7 +162,10 @@ function postSlides(post){
  });
  // Below the picture: a corner of it may hold a logo, and its foot the subtitles.
  const foot=make('div','post-slides-foot');foot.append(bar,count);
- wrap.append(back,next,foot);paint();return wrap;
+ wrap.append(back,next,foot);paint();
+ wrap.slideAt=()=>at;
+ wrap.showSlide=i=>{if(i===at)return;at=i;paint();track.scrollTo({left:at*track.clientWidth,behavior:'instant'})};
+ return wrap;
 }
 // Android and desktop Chrome refuse more than 10 files in one share. Safari, also behind Chrome on an iPhone, takes them all.
 const photoShareLimit=()=>/Chrome\//.test(navigator.userAgent)?10:POST_SLIDES_MAX;
