@@ -115,7 +115,10 @@ class WorkspaceNavigation(unittest.TestCase):
             self.assertEqual(len(set(shades)), len(shades), shades)
             expect(header.locator('#teacherReaderNav')).to_have_css('background-color', 'rgb(238, 232, 245)')
             expect(header.locator('#extraNav')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+            # Opening Students from the menu always starts at Name (A–Z).
+            page.evaluate("document.querySelector('#adminStudentSort').value='new'")
             page.evaluate("view('extras')")
+            expect(page.locator('#adminStudentSort')).to_have_value('name')
             expect(rail).to_be_visible()
             # A short laptop window shows every destination without scrolling the rail.
             page.set_viewport_size(dict(width=1460, height=720))

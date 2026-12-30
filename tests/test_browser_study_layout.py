@@ -1143,7 +1143,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                 page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                 expect(page.locator('.journal-apple-toggle')).to_have_text('Love Options')
-                self.assertFalse(page.get_by_label('Title (Topic)').get_attribute('placeholder'))
+                expect(page.get_by_label('Title (Topic)')).to_have_attribute('placeholder','Title')
                 for width in (320, 430, 667):
                     page.set_viewport_size(dict(width=width, height=800))
                     for expanded in (False, True):
@@ -3631,7 +3631,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         dialog = re.search(r'<dialog id="directDialog".*?</dialog>', shell, re.S).group()
-        controller = STUDIO_DATES + (ROOT / 'frontend/js/supplementary-03.js').read_text()
+        names = re.search(r'^const studentNameCollator=.*?^function compareStudentNames.*?$',
+                          (ROOT / 'frontend/js/workspace-and-students.js').read_text(), re.M | re.S).group()
+        controller = STUDIO_DATES + names + '\n' + (ROOT / 'frontend/js/supplementary-03.js').read_text()
         fixtures = """
         <button id="directTeacherOpen">Open messages</button>
         <button id="studentLogout"></button><button id="teacherLogout"></button>
@@ -3644,7 +3646,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         """ + UI_CONTROLS + """
         const qaIdentity=()=>window.testRole||'teacher',local=false,orderDate=()=>'',syncSiteNotices=()=>{};
         const currentStudioView='teacherMessagesPage',openProfile=()=>{},selectProfilePane=()=>{};
-        const people=[{id:'a',name:'Sample A',username:'sample-a',unread:2},{id:'b',name:'Sample B',username:'sample-b',unread:0}];
+        // The server order is deliberately not alphabetical.
+        const people=[{id:'b',name:'Sample B',username:'sample-b',unread:0},{id:'a',name:'Sample A',username:'sample-a',unread:2}];
         const rows={a:[{id:'incoming',sender:'student',text:'Hello teacher',created:1766100000,teacher_read:false},
                        {id:'outgoing',sender:'teacher',text:'Hello student',created:1766100010,student_read:false}],b:[]};
         window.requests=[];
@@ -3666,6 +3669,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content=stub + '\n' + controller)
                 page.locator('#directTeacherOpen').click()
                 expect(page.locator('#directStudents .direct-student-row')).to_have_count(2)
+                expect(page.locator('#directStudents .direct-student-name')).to_have_text(['Sample A', re.compile('^Sample B')])
                 expect(page.locator('#directDirectory')).to_be_visible()
                 expect(page.locator('#directDialog .direct-main')).not_to_be_visible()
                 expect(page.locator('#directStudents .direct-unread')).to_have_text('2')
@@ -4418,13 +4422,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         for name in ('새 자료 올리기', '자료실에서 선택'):
                             expect(materials.get_by_role('button', name=name)).to_be_visible()
                         expect(materials.locator('[name=attachment]')).to_be_visible()
-                        # Writing grows the editor, and the draft says who can see it.
+                        # Writing grows the editor, and the draft saves by itself.
                         editor = form.locator('.rich-editor')
                         before = editor.bounding_box()['height']
                         editor.fill('\n'.join('Line %s' % n for n in range(20)))
                         self.assertGreater(editor.bounding_box()['height'], before + 100)
                         page.clock.run_for(2500)
                         expect(panel).to_contain_text('초안 저장됨 · 학생에게는 아직 안 보임')
+                        # Automatic saving stays out of sight; a failure and its retry still show.
+                        status = panel.locator(':scope > span')
+                        expect(status).to_be_hidden()
+                        if os.environ.get('NOTES_SHOTS'):
+                            page.screenshot(path=os.environ['NOTES_SHOTS'] + '/lesson-%s.png' % width)
+                        page.route('**/api/admin/lesson-note-draft', lambda r: r.fulfill(status=500, json=dict(error='test')))
+                        editor.press_sequentially(' More')
+                        expect(status).to_have_text('저장 중…')
+                        expect(status).to_be_hidden()
+                        page.clock.run_for(2500)
+                        expect(status).to_contain_text('저장 실패')
+                        expect(status).to_be_visible()
+                        expect(panel.get_by_role('button', name='다시 저장')).to_be_visible()
                         page.close()
             finally:
                 browser.close()
@@ -5097,7 +5114,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     expect(menu.locator('#siteNoticeList')).to_have_css('gap', '6px')
                                     self.assertEqual(menu.locator('#siteNoticeFilter').is_visible(), teacher)
                                     self.assertTrue(menu.evaluate("""panel => {
+                                        // Rows scrolled out of the list are not on screen.
+                                        const list = panel.querySelector('#siteNoticeList'), seen = list.getBoundingClientRect();
                                         const buttons = [...panel.querySelectorAll('button,select')]
+                                            .filter(b => { const r = b.getBoundingClientRect();
+                                                return !list.contains(b) || (r.top >= seen.top && r.bottom <= seen.bottom); })
                                             .map(b => b.getBoundingClientRect()).filter(b => b.width);
                                         return panel.getBoundingClientRect().bottom <= innerHeight &&
                                             buttons.every((a, i) => buttons.slice(i + 1).every(b =>

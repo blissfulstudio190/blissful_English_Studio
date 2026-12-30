@@ -230,7 +230,6 @@ const studioJournalStyles=`
  #studentJournalPage.diary-compact-dialog .journal-editor-meta button[data-study-icon=refresh]{min-width:44px!important;padding:0!important}
  #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:var(--studio-control-gap,8px);flex-wrap:wrap;max-width:100%;justify-content:flex-end}
  #studentJournalPage.diary-compact-dialog .journal-save-controls .journal-delete-action{margin-right:0!important}
- main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea{padding-inline-start:0!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.journal-writing-focus{margin-left:auto!important}
  #studentJournalPage.diary-compact-dialog .journal-mood-options button{font-weight:400!important}
  @media(max-width:390px){
@@ -386,7 +385,7 @@ const studioJournalStyles=`
   background:#f1ecf8;color:#5e477c;box-shadow:none;outline:1px solid #c9bbdb;outline-offset:-1px
  }
  #studentJournalPage .journal-mood-options button[aria-pressed=true]:focus-visible{outline:2px solid #624886;outline-offset:-2px}
- #studentJournalPage .journal-decor-panel{width:min(30rem,calc(100vw - 28px))}
+ #studentJournalPage .journal-decor-panel{width:min(30rem,calc(100vw - 28px));max-height:min(375px,32dvh)!important}
  #studentJournalPage .journal-picker .journal-border-option{flex-direction:column;justify-content:flex-start;gap:4px;padding:6px 2px;text-align:center;font-size:14px}
  #studentJournalPage .journal-picker .journal-border-option[aria-pressed=true]{box-shadow:inset 0 0 0 2px #795e97}
  #studentJournalPage .journal-border-sample{

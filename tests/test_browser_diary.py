@@ -6290,7 +6290,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(journal.get_by_label('공개 범위',exact=True)).to_have_value('private')
                 title_input=journal.get_by_label('Title (Topic)',exact=True)
                 expect(title_input).to_have_value(prompt['topic'])
-                self.assertFalse(title_input.get_attribute('placeholder'))
+                expect(title_input).to_have_attribute('placeholder','Title')
                 # Switching to a free topic restores the writer's own (empty) title, and back.
                 modes=journal.locator('.journal-writing-modes')
                 modes.get_by_role('button',name='자유 주제',exact=True).click()
@@ -6336,7 +6336,7 @@ class BrowserDiary(unittest.TestCase):
                 open_editor(free,False)
                 expect(content).to_have_text('')
                 expect(title_input).to_have_value('')
-                self.assertFalse(title_input.get_attribute('placeholder'))
+                expect(title_input).to_have_attribute('placeholder','Title')
                 content.fill('A different day.')
                 expect(panel).to_be_hidden()
                 expect(journal.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
@@ -6565,7 +6565,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel).to_have_js_property('open',False)
                     title_input=editor.get_by_label('Title (Topic)',exact=True)
                     expect(title_input).to_have_value(panel.locator('.reflection-question').text_content() if from_topic else '')
-                    self.assertFalse(title_input.get_attribute('placeholder'))
+                    expect(title_input).to_have_attribute('placeholder','Title')
                     expect(content).to_have_text(text if resume else '')
                     if not resume:
                         content.fill(text)
@@ -8920,14 +8920,12 @@ class BrowserDiary(unittest.TestCase):
             # The open dialog, or the Neighbors page behind it.
             surface='.friend-sheet[open], body:not(:has(.friend-sheet[open])) #favbreadBoard'
             def btn(page,name):
-                return page.locator(surface).get_by_role('button',name=name,exact=True)
+                # The feed menu under the page has its own 메시지.
+                return page.locator(surface).get_by_role('button',name=name,exact=True).and_(page.locator(':not(.journal-feed-menu)'))
             def tab(page,name):
                 page.locator('#favbreadBoard').get_by_role('tab',name=name).click()
             def follows(page):
-                # A phone has Favbread in its bottom menu, with messages in Favbread's own menu.
-                if page.locator('#favbreadNav').is_visible():page.locator('#favbreadNav').click()
-                else:
-                    page.locator('#studioBottomMenu [data-place=favbread]').click();page.locator('#sevenBeatitudes [data-feed-menu=messages]').click()
+                page.evaluate("view('favbreadPage')")
                 tab(page,'Followers')
             def water_and_dismiss(button, plant):
                 popup=a.locator('.garden-water-popup')
@@ -9968,13 +9966,13 @@ class BrowserDiary(unittest.TestCase):
                 for item in mine.locator('button:visible').all():self.assertGreaterEqual(item.bounding_box()['height'],43.5)
             if preview:mine.screenshot(path=preview+'/choose-390.png')
             # A failed page keeps the gardens on screen and offers a retry.
-            again.evaluate("rpc=>{window.realFetch=fetch;window.fetch=(...a)=>String(a[0]?.url||a[0]).includes('friends')?Promise.reject(new TypeError('offline')):realFetch(...a)}")
-            again.locator('#neighborsNav').evaluate('e=>e.click()')
-            retry=again.locator('.garden-feed-more')
+            me.evaluate("rpc=>{window.realFetch=fetch;window.fetch=(...a)=>String(a[0]?.url||a[0]).includes('friends')?Promise.reject(new TypeError('offline')):realFetch(...a)}")
+            me.locator('#neighborsNav').evaluate('e=>e.click()')
+            retry=me.locator('.garden-feed-more')
             expect(retry).to_be_visible()
-            again.evaluate('()=>{window.fetch=realFetch}')
+            me.evaluate('()=>{window.fetch=realFetch}')
             retry.click()
-            expect(again.locator('.garden-post').first).to_be_visible()
+            expect(me.locator('.garden-post').first).to_be_visible()
             self.assertEqual(errors,[])
 
     def assert_editor_music_aligned(self,page):
@@ -10193,7 +10191,7 @@ class BrowserDiary(unittest.TestCase):
                 prompt=page.locator('.journal-prompt')
                 expect(prompt).to_be_visible()
                 expect(title).to_have_value('')
-                self.assertFalse(title.get_attribute('placeholder'))
+                expect(title).to_have_attribute('placeholder','Title')
                 for music in ('Last Christmas','A very long song title that cannot fit beside the formatting control '*3):
                     if not page.locator('.diary-rich-toolbar').is_visible():
                         page.locator('.journal-format>summary').click()

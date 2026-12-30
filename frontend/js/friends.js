@@ -261,6 +261,8 @@ window.studioFriends=(()=>{
  }
  // Other members' gardens are visited in the app. Here a member opens only their own.
  const browsing=()=>!!config.gardenBrowsing||qaIdentity()==='teacher';
+ // A visitor's one entry stays the shared journals.
+ const visitor=()=>!student&&qaIdentity()!=='teacher';
  const visit=(key,back=null)=>load('Greenhouse','visit',{code:key},d=>{if(d.mine||browsing())garden(d,key,back);else body.replaceChildren(make('p','','다른 회원의 Greenhouse는 TREEDAYS 앱으로 옮기고 있어요.'))},back);
  // What a member shares, folded under their Greenhouse. Empty parts stay out.
  function shelf(d){
@@ -406,7 +408,7 @@ window.studioFriends=(()=>{
    };
    tabs[key]=tab;panels[key]=panel;lists[key]=make('div');list.append(tab)
   }
-  if(!browsing())paneHost.append(favbreadBar('messages'));
+  paneHost.append(favbreadBar('messages'));
   paneHost.append(list,...Object.values(panels),pane.status);buildSearch();for(const key of keys)panels[key].append(lists[key]);selectTab(keys[0])
  }
  function buildSearch(){
@@ -623,7 +625,7 @@ window.studioFriends=(()=>{
  async function loadPane(){
   if(!onPane())return;
   buildPane();
-  document.querySelector('#favbreadPage h1>span').textContent=browsing()?'Favbread':'팔로우 · 메시지';
+  document.querySelector('#favbreadPage h1>span').textContent='팔로우 · 메시지';
   if(paneOwner!==qaIdentity()){paneOwner=qaIdentity();clearPane();selectTab(Object.keys(tabs)[0])}
   paintMe();
   const id=++paneEpoch;if(!paneReady)setStudioNotice(pane.status,'불러오는 중…');
@@ -643,7 +645,7 @@ window.studioFriends=(()=>{
   if(!navButton)return;
   const identity=member()?qaIdentity():'',visible=browsable();
   const listed=visible&&(browsing()||!identity&&!student);navButton.hidden=!listed;navButton.classList.toggle('hidden',!listed);
-  const label=navButton.querySelector('.header-menu-label')||navButton;label.textContent=browsing()?'Greenhouses':'Favbread';if(paneNav){paneNav.hidden=!identity;paneNav.classList.toggle('hidden',!identity)}
+  const label=navButton.querySelector('.header-menu-label')||navButton;label.textContent=browsing()&&!visitor()?'Treedays':'Favbread';if(paneNav){paneNav.hidden=!identity;paneNav.classList.toggle('hidden',!identity)}
   if(identity===navOwner)return;
   navOwner=identity;setCount(0);
   // Another member must never see the previous lists.
@@ -651,11 +653,11 @@ window.studioFriends=(()=>{
   if(feedOwner!==null&&feedOwner!==qaIdentity()&&onPage())void loadPage();
   if(identity)void refreshCount()
  }
- const explore=()=>{if(feedOwner!==null)feed.clear();if(browsing())view('neighborsPage');else allJournals()};
+ const explore=()=>{if(feedOwner!==null)feed.clear();if(browsing()&&!visitor())view('neighborsPage');else allJournals()};
  // The menu always opens the whole list, also after one entry or one day was open.
  const allJournals=()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes');
  if(navButton)navButton.onclick=explore;
- if(paneNav)paneNav.onclick=()=>browsing()?view('favbreadPage'):allJournals();
+ if(paneNav)paneNav.onclick=allJournals;
  // Where a notification leads.
  function openTab(key){if(dialog.open)dialog.close();view('favbreadPage');if(tabs)selectTab(key)}
  async function openChat(code,name=''){
