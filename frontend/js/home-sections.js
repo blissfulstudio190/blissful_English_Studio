@@ -77,7 +77,11 @@
   const tab=event.target.closest('[data-home-open]');
   if(tab)open(tab.dataset.homeOpen);
  });
- for(const id of ['homeNav','footerHomeNav'])document.getElementById(id)?.addEventListener('click',()=>{if(nav.dataset.for==='guest')show('content')});
+ for(const id of ['homeNav','footerHomeNav'])document.getElementById(id)?.addEventListener('click',()=>{
+  if(nav.dataset.for==='guest')show('content');
+  // The banner always leads to Toofish, whatever the dropdown showed.
+  if(kind.value!=='toofish'){kind.value='toofish';kind.dispatchEvent(new Event('change'))}
+ });
  for(const image of document.querySelectorAll('#homePosts img')){
   image.addEventListener('error',()=>image.remove());
   if(image.complete&&!image.naturalWidth)image.remove();
