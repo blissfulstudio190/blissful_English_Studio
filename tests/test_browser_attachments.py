@@ -1007,6 +1007,13 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_function('view=>currentStudioView===view', arg=view)
             expect(item).to_have_attribute('aria-current', 'page')
             expect(bar.locator('[aria-current]')).to_have_count(1)
+            # One shade behind the open place, none behind the others, and no tile inside a mark.
+            shades = bar.locator('button').evaluate_all('''els=>els.map(e=>[e.hasAttribute('aria-current'),
+                getComputedStyle(e).backgroundColor!=='rgba(0, 0, 0, 0)',
+                getComputedStyle(e.firstChild).backgroundColor!=='rgba(0, 0, 0, 0)'])''')
+            self.assertTrue(all(shaded == current and not tile for current, shaded, tile in shades), shades)
+            self.assertEqual(bar.locator('img').evaluate_all("els=>els.map(e=>[e.getAttribute('src'),e.naturalWidth>0])"),
+                             [[f'/static/{name}-mark.svg', True] for name in ('toofish', 'treedays', 'favbread')])
             self.fits(page)
         # Booking is in ☰, right after the passes, and no place at the foot is marked while it is open.
         page.locator('#studioHeaderMenuToggle').click()
