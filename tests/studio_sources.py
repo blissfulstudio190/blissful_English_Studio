@@ -29,7 +29,8 @@ def learning_tools_source():
 
 
 def student_diary_source():
-    return read_scripts(STUDENT_DIARY)
+    # The comments window loads with the page itself, before the journal.
+    return read_scripts(('comment-window.js',)+STUDENT_DIARY)
 
 
 def journal_style_blocks():

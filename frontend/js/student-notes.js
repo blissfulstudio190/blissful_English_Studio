@@ -215,8 +215,8 @@
    if(token!==opening||!valid())return;
    selectPane();
    listView.hidden=true;editorView.hidden=false;showAllTools(false);fill(item);focusLayout(true);
-   editorView.scrollIntoView({block:'nearest'});
    if(!item)ed.focus({preventScroll:true});
+   revealBelowHeader(editorView);
   }catch(err){if(token===opening&&valid())setStudioNotice(listStatus,err.message,'error')}
  }
  // An open note is a writing page: phones leave out the menus above it.

@@ -1,5 +1,6 @@
 """Shared, metadata-only journal charts. No member data enters the refresh job."""
 from datetime import date, datetime, timedelta
+from email.utils import parsedate_to_datetime
 import json
 import logging
 import os
@@ -106,6 +107,14 @@ def _key(title, artist):
     return normalize(title), normalize(artist)
 
 
+def _feed_day(updated):
+    # Apple sends an email-style stamp ("Tue, 29 Dec 2026 23:32:56 +0000"); accept ISO dates too.
+    try:
+        return date.fromisoformat(updated[:10])
+    except ValueError:
+        return parsedate_to_datetime(updated).astimezone(_KST).date()
+
+
 def _billboard(previous, today, catalog):
     chart = fetch_json(_HOT_100)
     week = date.fromisoformat(chart['date'])
@@ -156,7 +165,7 @@ def refresh(path, now, catalog, parse_songs):
                 if source == 'kr':
                     payload = fetch_json(_KR)
                     updated = payload['feed'].get('updated')
-                    day = date.fromisoformat(updated[:10]) if updated else today
+                    day = _feed_day(updated) if updated else today
                     if not today-timedelta(days=1) <= day <= today:
                         raise ValueError('Stale Korean feed')
                     new = dict(date=day.isoformat(), items=list(parse_songs(payload))[:25])

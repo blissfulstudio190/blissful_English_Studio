@@ -10,6 +10,9 @@ const GA_CHANNELS=['google','naver','daangn','instagram','facebook','youtube','k
 const GA_MEDIA=['organic','social','referral','cpc','qr','email'];
 const GA_REF_HOSTS={google:'www.google.com',naver:'www.naver.com',daangn:'www.daangn.com',instagram:'www.instagram.com',facebook:'www.facebook.com',youtube:'www.youtube.com',kakao:'www.kakao.com',tiktok:'www.tiktok.com',bing:'www.bing.com',threads:'www.threads.com',x:'x.com'};
 const GA_PRICES={'25:4':100000,'25:8':192000,'50:4':190000,'50:8':370000,'100:4':360000,'100:8':700000,'50:1':24000};
+// Passes bought one by one. Each quantity has one price next to its bundle or trial price.
+const GA_SINGLE_PRICES={'25:1':30000,'25:2':60000,'25:3':90000,'25:4':100000,'25:5':125000,'25:6':150000,'25:7':175000,'25:8':192000,'25:9':217000,'25:10':242000,'25:11':267000,'25:12':292000,'50:1':50000,'50:2':100000,'50:3':150000,'50:4':190000,'50:5':238000,'50:6':286000,'50:7':334000,'50:8':370000,'50:9':418000,'50:10':466000,'50:11':514000,'50:12':562000,'100:1':95000,'100:2':190000,'100:3':285000,'100:4':360000,'100:5':450000,'100:6':540000,'100:7':630000,'100:8':700000,'100:9':790000,'100:10':880000,'100:11':970000,'100:12':1060000};
+function gaPassPrice(sku,value){return GA_PRICES[sku]===value||GA_SINGLE_PRICES[sku]===value;}
 function gaTopic(value,exact=false){const text=String(value||'').normalize('NFKC').toLowerCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ').trim();for(const [key,aliases] of Object.entries(GA_TOPICS))if(aliases.some(a=>exact?text===a:text.includes(a)))return key;return 'other';}
 function gaNumber(v,min,max){return Number.isInteger(v)&&v>=min&&v<=max;}
 function gaClean(name,p={}){if(!p||typeof p!=='object')return null;switch(name){
@@ -17,7 +20,7 @@ function gaClean(name,p={}){if(!p||typeof p!=='object')return null;switch(name){
  case 'view_search_results':return ['beatitudes','student_board'].includes(p.search_area)&&([...Object.keys(GA_TOPICS),'other'].includes(p.search_term))?{search_area:p.search_area,search_term:p.search_term}:null;
  case 'file_download':return GA_EXTENSIONS.includes(p.file_extension)&&[...Object.keys(GA_TOPICS),'other'].includes(p.material_topic)&&GA_AREAS.includes(p.material_area)?{file_extension:p.file_extension,file_name:p.material_topic+'.'+p.file_extension,material_topic:p.material_topic,material_area:p.material_area}:null;
  case 'lesson_booked':case 'trial_booked':return [25,30,50,60,90,100,120].includes(p.duration)&&gaNumber(p.lesson_count,1,13)&&['online','in_person'].includes(p.lesson_mode)&&['online','yeongdeungpo','bangbae','mixed'].includes(p.lesson_location)?{duration:p.duration,lesson_count:p.lesson_count,lesson_mode:p.lesson_mode,lesson_location:p.lesson_location}:null;
- case 'purchase':{const sku=p.duration+':'+p.quantity;return GA_PRICES[sku]===p.value&&/^[a-f0-9]{64}$/.test(p.transaction_id||'')?{transaction_id:p.transaction_id,currency:'KRW',value:p.value,items:[{item_id:'pass_'+sku.replace(':','_'),item_name:p.quantity===1?'50 min trial lesson':p.duration+' min lesson pass / '+p.quantity+' sessions',price:p.value,quantity:1}]}:null;}
+ case 'purchase':{const sku=p.duration+':'+p.quantity;return gaPassPrice(sku,p.value)&&/^[a-f0-9]{64}$/.test(p.transaction_id||'')?{transaction_id:p.transaction_id,currency:'KRW',value:p.value,items:[{item_id:'pass_'+sku.replace(':','_'),item_name:p.quantity===1&&p.value===GA_PRICES['50:1']?'50 min trial lesson':p.duration+' min lesson pass / '+p.quantity+' sessions',price:p.value,quantity:1}]}:null;}
  case 'outbound_click':return GA_CHANNELS.includes(p.provider)?{provider:p.provider}:null;
  case 'studio_engagement':return gaNumber(p.engagement_time_msec,1000,1800000)?{engagement_time_msec:p.engagement_time_msec}:null;
  default:return null;

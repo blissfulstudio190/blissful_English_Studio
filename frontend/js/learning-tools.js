@@ -66,18 +66,37 @@ async function openContact(){
  const identity=qaIdentity(),teacher=identity==='teacher',member=identity.startsWith('student:');
  const caption=teacher?'':member?'등록된 이메일로 답변을 보내드리며, 이곳에서도 확인하실 수 있습니다.':'입력하신 이메일로 답변을 보내드립니다. 이메일 주소를 정확히 입력하고 민감한 개인정보는 작성하지 마세요.';
  const e=learningOpen('고객센터','contact',caption,{compact:!teacher,captionRequired:!teacher&&!member});
- const list=make('div','learning-list'),deliveryLabels={sending:'이메일 발송 처리 중 (확인 필요)',sent:'이메일 발송 접수 완료',failed_or_uncertain:'이메일 발송 결과 확인 필요',unavailable:'이메일 발송 설정 확인 필요',no_email:'기존 문의 · 이메일 주소 없음'};
- function paint(items){
+ const list=make('div','learning-list'),deliveryLabels={sending:'이메일 발송 처리 중 (확인 필요)',sent:'이메일 발송 접수 완료',failed_or_uncertain:'이메일 발송 결과 확인 필요',unavailable:'이메일 발송 설정 확인 필요',no_email:'기존 문의 · 이메일 주소 없음',on_screen:'화면에서 바로 답변 · 이메일 없음'};
+ const ai=!teacher&&!!config.contactAI&&!window.studioSampleSession;
+ const state=r=>r.needs_person||!r.replies.length?(teacher&&r.needs_person?'직접 답변 필요':'답변 대기'):r.replies.at(-1).author==='ai'?'AI 답변':'답변 완료';
+ function followUp(d,r){
+  if(teacher||r.replies.at(-1)?.author!=='ai')return;
+  if(r.needs_person){d.append(make('p','tiny','스튜디오에서 직접 확인하고 답변드릴게요.'));return}
+  const row=make('div','learning-actions'),status=make('p','message'),buttons=[];status.setAttribute('role','status');
+  const act=(label,cls,action)=>buttons.push(button(label,cls,async()=>{
+   for(const b of buttons)b.disabled=true;
+   try{const result=await learningApi('contact',{action,id:r.id});if(e===learningEpoch){show(result.item);list.firstElementChild?.scrollIntoView({block:'end'})}}
+   catch(err){for(const b of buttons)b.disabled=false;setStudioNotice(status,err.message,'error')}
+  }));
+  if(r.can_resend)act('청구서 다시 보내기','primary','resend');
+  act('직접 답변 받기','secondary','person');
+  row.append(...buttons);d.append(row,status);
+ }
+ // Replace or add one entry and leave it open, so the answer is read where it was asked.
+ function show(item){entries=[item,...entries.filter(r=>r.id!==item.id)];paint(entries,item.id)}
+ let entries=[];
+ function paint(items,opened=''){
   if(e!==learningEpoch)return;
-  list.replaceChildren();
+  entries=items;list.replaceChildren();
   for(const r of items){
-   const d=make('details','learning-entry');
-   d.append(make('summary','',r.title+(teacher?' · '+(r.student_display_name||r.name):'')+' · '+(r.replies.length?'답변 완료':'답변 대기')),make('p','learning-passage',r.text));
+   const d=make('details','learning-entry');d.open=r.id===opened;
+   d.append(make('summary','',r.title+(teacher?' · '+(r.student_display_name||r.name):'')+' · '+state(r)),make('p','learning-passage',r.text));
    if(teacher&&r.contact_email)d.append(make('p','tiny','답변 이메일: '+r.contact_email));
    for(const reply of r.replies){
-    d.append(make('p','tiny','Blissful Studio · '+qaTimestamp(reply.created)),make('p','learning-passage',reply.text));
+    d.append(make('p','tiny',(reply.author==='ai'?'AI 답변 · ':'Blissful Studio · ')+qaTimestamp(reply.created)),make('p','learning-passage',reply.text));
     if(teacher&&reply.email_state)d.append(make('p','tiny',deliveryLabels[reply.email_state]||'이메일 상태 확인 필요'));
    }
+   followUp(d,r);
    if(teacher)learningForm(d,[['답변','text','textarea',6000]],'답변 보내기',async(x,status,f)=>{
     const result=await learningApi('contact',{action:'reply',id:r.id,text:x.text});f.reset();
     setStudioNotice(status,'답변 저장 완료 · '+(deliveryLabels[result.email_state]||'이메일 상태 확인 필요'),result.email_state==='sent'?'success':'info');
@@ -90,18 +109,40 @@ async function openContact(){
  if(!teacher){
   const fields=[['제목','title','input',160],['문의 내용','text','textarea',6000]];
   if(!member)fields.unshift(['이름','name','input',100],['이메일','email','input',200]);
+  let askAI=false;
   const form=learningForm(learningBody,fields,'문의 보내기',async(x,status,f)=>{
+   const instant=askAI;askAI=false;
+   if(instant){
+    aiSubmit.disabled=true;setStudioNotice(status,'답변을 찾고 있어요…');
+    try{
+     const {item}=await learningApi('contact',{...x,action:'new',ai:true});f.reset();
+     if(e!==learningEpoch)return;
+     const answered=item.replies.length>0;
+     setStudioNotice(status,answered?'아래에 답변이 도착했어요.':'문의가 접수되었습니다. 스튜디오에서 직접 확인하고 이메일로 답변드릴게요.','success');
+     show(item);if(answered)list.firstElementChild?.scrollIntoView({block:'nearest'});
+    }finally{aiSubmit.disabled=false}
+    return;
+   }
    await learningApi('contact',{...x,action:'new'});f.reset();
    setStudioNotice(status,window.studioSampleSession?'샘플 문의를 저장했어요. 이메일은 발송되지 않아요.':'문의가 접수되었습니다. 이메일로 답변을 보내드리겠습니다.','success');
    if(member)await refresh();
   });
+  const aiSubmit=submitButton('AI 답변 바로 받기');
+  if(ai){
+   const send=form.querySelector('button[type="submit"]'),actions=make('div','learning-actions');
+   // Enter uses the first button, so the text is never sent to the provider by accident.
+   send.className='secondary';send.before(actions);actions.append(send,aiSubmit);
+   aiSubmit.onclick=()=>{askAI=true};send.onclick=()=>{askAI=false};
+   form.addEventListener('invalid',()=>{askAI=false},true);
+   actions.after(make('p','tiny','‘AI 답변 바로 받기’를 누르면 제목과 문의 내용이 Anthropic(미국)의 Claude로 전송되는 데 동의하는 것으로 봐요. 이름, 연락처, 주문 정보는 보내지 않아요.'));
+  }
   if(!member){form.elements.email.type='email';form.elements.email.autocomplete='email';form.elements.name.autocomplete='name';}
  }
  learningBody.append(list);
  if(member||teacher)try{await refresh()}catch(err){list.textContent=err.message}
 }
 $('#contactCenterOpen').onclick=openContact;$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');
-function syncLearningNav(){window.studioNotes?.sync();window.studioFriends?.sync();window.studioNoteBoards?.sync();window.studioStories?.sync();window.studioSpeakingSimulation?.sync();if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenRequest++;resetGarden()}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
+function syncLearningNav(){window.studioNotes?.sync();syncMistakePane();window.studioFriends?.sync();studioComments.sync();window.studioNoteBoards?.sync();window.studioStories?.sync();window.studioSpeakingSimulation?.sync();if(!canUseVocabulary())clearLearningOverview();if(gardenOwner&&gardenOwner!==qaIdentity()){gardenRequest++;resetGarden()}$('#contactCenterOpen').hidden=!!config.review;const allowed=!!student&&!student.guest_trial&&!admin&&!config.review&&!publicPage;$('#learningInboxOpen').classList.toggle('hidden',!allowed);$('#quickPracticeForm').classList.toggle('hidden',!allowed);if(!allowed)$('#quickPracticeForm').reset();if(learningDialog.open&&!['contact','readaloud'].includes(learningMode)&&!allowed&&!admin)learningDialog.close()}
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>{if(learningDialog.open)learningDialog.close();stopPractice()});
 
 $('#quickPracticeForm').onsubmit=e=>{e.preventDefault();if(!canUseVocabulary())return;const text=$('#quickPracticeText').value.trim();if(text)openPractice('따라 말하기 연습',text)};

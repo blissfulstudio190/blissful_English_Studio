@@ -103,5 +103,36 @@ class JournalStories(unittest.TestCase):
         self.assertEqual(self.a.get('/api/student/diary').json['items'][0]['likes'],1)
 
 
+    def test_the_likes_of_a_post_name_who_left_them(self):
+        self.diary('save',original='Hello.',title='Hi')
+        self.share('member_only')
+        key=self.a.get('/api/student/diary').json['items'][0]['post_key']
+        guest,teacher=self.studio.app.test_client(),self.studio.app.test_client()
+        with teacher.session_transaction() as session:session.update(teacher=True,review_scope=False)
+        def send(client,url,status=200,**data):
+            r=client.post(url,json=data,headers={'X-Booking-Request':'1'})
+            self.assertEqual(r.status_code,status,r.json);return r.json
+        ask=lambda client,status=200,post=key:send(client,'/api/friends',status,action='likers',post=post)
+        reader_code=send(self.b,'/api/friends',action='list')['code']
+        self.assertEqual(ask(self.a)['people'],[])
+        for client in (self.b,teacher):
+            send(client,'/api/diary/community/like',post=key,liked=True)
+        # The latest first. Everyone who may read the post sees the names; a visitor never does.
+        studio,reader=ask(self.a)['people']
+        self.assertEqual(set(studio),{'name'})
+        self.assertEqual((reader['code'],reader['state']),(reader_code,'none'))
+        self.assertTrue(ask(self.b)['people'][1]['mine'])
+        self.assertEqual([p.get('mine') for p in ask(teacher)['people']],[True,None])
+        ask(guest,403)
+        ask(self.a,400,'x')
+        ask(self.a,404,'0'*64)
+        # A block hides the member. A private entry answers nobody.
+        send(self.a,'/api/friends',action='block',code=reader_code)
+        self.assertEqual(ask(self.a)['people'],[studio])
+        self.share('private')
+        for client in (self.a,self.b,teacher):
+            ask(client,404)
+
+
 if __name__=='__main__':
     unittest.main()

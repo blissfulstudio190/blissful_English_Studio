@@ -54,7 +54,7 @@ class ParallelRunner(unittest.TestCase):
 
 class AlreadyTested(unittest.TestCase):
     def skip(self, **change):
-        reply = dict(parents='base1 head1', tree='t1', head_tree='t1', status='ahead', conclusion='success')
+        reply = dict(parents='base1 head1', tree='t1', head_tree='t1', status='ahead', conclusion='success', jobs='none')
         reply.update(change)
         with tempfile.TemporaryDirectory() as folder:
             gh = Path(folder, 'gh')
@@ -63,7 +63,8 @@ class AlreadyTested(unittest.TestCase):
                           f' *commits/merge1*) echo "{reply["tree"]}";;\n'
                           f' *commits/head1*) echo "{reply["head_tree"]}";;\n'
                           f' *compare/base1...head1*) echo "{reply["status"]}";;\n'
-                          f' *workflows/w.yml/runs*pull_request*head1*) echo "{reply["conclusion"]}";;\n'
+                          f' *workflows/w.yml/runs*pull_request*head1*) echo "77 {reply["conclusion"]}";;\n'
+                          f' *actions/runs/77/jobs*) echo "{reply["jobs"]}";;\n'
                           ' *) exit 1;; esac\n')
             gh.chmod(0o755)
             output = Path(folder, 'output')
@@ -78,16 +79,25 @@ class AlreadyTested(unittest.TestCase):
         self.assertEqual(self.skip(), 'skip=true')
         for change in (dict(parents='base1'), dict(parents='base1 head1 other'), dict(head_tree='t2'),
                        dict(status='diverged'), dict(conclusion='failure'), dict(conclusion='cancelled'),
-                       dict(conclusion=''), dict(broken='1')):
+                       dict(conclusion='null'), dict(jobs='browser-signup'), dict(jobs=''), dict(broken='1')):
             with self.subTest(change):
                 self.assertEqual(self.skip(**change), 'skip=false')
 
-    def test_gated_jobs_run_when_the_comparison_did_not(self):
+    def test_gated_jobs_are_listed_at_once_and_only_drafts_skip_them(self):
+        """A job that waits for another is invisible to Render until then, so none may use needs."""
         for name in ('diary-verification.yml', 'launch-readiness.yml'):
             text = (WORKFLOWS / name).read_text()
-            jobs = re.findall(r'^  [\w-]+:\n', text.split('\njobs:\n')[1], re.M)
-            rule = "    needs: tested\n    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}\n"
-            self.assertEqual(text.count(rule), len(jobs) - 1, name)
+            triggers, jobs = text.split('\njobs:\n')
+            self.assertIn('types: [opened, synchronize, reopened, ready_for_review]', triggers)
+            self.assertNotIn('needs:', jobs)
+            for job in re.split(r'^  (?=[\w-]+:\n)', jobs, flags=re.M)[1:]:
+                with self.subTest(name + ' ' + job.split(':')[0]):
+                    self.assertEqual(re.findall(r'^    if: (.*)', job, re.M), ['github.event.pull_request.draft != true'])
+                    steps = re.split(r'^      - ', job, flags=re.M)[1:]
+                    self.assertTrue(steps[0].startswith('uses: actions/checkout'))
+                    self.assertIn("if: github.event_name == 'push'", steps[1])
+                    for step in steps[2:]:
+                        self.assertIn("steps.same.outputs.skip != 'true'", step.splitlines()[0])
 
 
 if __name__ == '__main__':

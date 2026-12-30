@@ -438,6 +438,10 @@ async function openSiteNotice(row) {
    case 'waterers': await studioFriends.waterers(); return;
    case 'neighbor_message': await studioFriends.openChat(row.note_id); return;
    case 'greenhouse': await studioFriends.visit(row.note_id); return;
+   case 'journal_post': case 'journal_comment':
+    if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);
+    if(identity===qaIdentity())window.studioSevenBeatitudes.openPost(row.note_id,target==='journal_comment');
+    return;
    case 'materials': await openMaterials('', row.note_id); return;
    case 'contact': await openContact(); return;
    case 'garden':
@@ -496,6 +500,8 @@ async function collectPostMedia(form,post){
  post.rich=richValue(form);
  delete post.attachment;
  Object.assign(post,await attachmentField(form.elements.attachment).collect());
+ await collectPostSlides(form,post);
+ collectPostMusic(form,post);
  await collectRegularVideo(form,post);
  return canManagePosts();
 }

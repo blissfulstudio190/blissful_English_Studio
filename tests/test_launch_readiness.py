@@ -53,6 +53,18 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_missing_page_is_korean_for_people_and_plain_for_programs(self):
+        client = self.studio.app.test_client()
+        browser = {'Accept': 'text/html,application/xhtml+xml'}
+        page = client.get('/no-such-page', headers=browser)
+        self.assertEqual((page.status_code, page.mimetype), (404, 'text/html'))
+        self.assertIn('페이지를 찾을 수 없어요', page.get_data(as_text=True))
+        self.assertIn('href="/"', page.get_data(as_text=True))
+        for path, headers in (('/api/no-such-route', browser), ('/static/no-such-file.js', browser), ('/no-such-page', {'Accept': '*/*'})):
+            reply = client.get(path, headers=headers)
+            self.assertEqual(reply.status_code, 404)
+            self.assertNotIn('페이지를', reply.get_data(as_text=True))
+
     def test_withdrawal_name_requires_explicit_consent_and_is_admin_only(self):
         import studio_member_profile as profile
         s=self.studio
@@ -259,6 +271,36 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'block',two)
         call(b,'send',one,404,text='Hi');call(a,'chat',two,403)
         self.assertEqual(call(a,'count')['count'],0)
+
+    def test_greenhouse_replies_hang_under_one_comment_and_faces_stay_with_members(self):
+        import base64
+        import io
+        from PIL import Image
+        a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
+        def call(client,action,code='',status=200,**extra):
+            response=self.post(client,'/api/friends',dict(action=action,code=code,**extra));self.assertEqual(response.status_code,status,response.json);return response.json
+        one=call(a,'list')['code'];two=call(b,'list')['code'];call(a,'scope',audience='public');call(b,'scope',audience='public')
+        raw=io.BytesIO();Image.new('RGB',(256,256),'teal').save(raw,'JPEG')
+        with self.studio.db() as c:
+            for table in ('member_follows','friend_pairs','garden_comments'):c.execute('DELETE FROM '+table)
+            before=c.execute("SELECT avatar FROM students WHERE id='student_a'").fetchone()[0]
+            c.execute("UPDATE students SET avatar=? WHERE id='student_a'",('data:image/jpeg;base64,'+base64.b64encode(raw.getvalue()).decode(),))
+        try:
+            root=call(a,'comment',one,text='First')['comments'][0];self.assertIsNone(root['parent'])
+            rows=call(b,'comment',one,text='An answer',parent=root['id'])['comments'];answer=rows[-1]
+            self.assertEqual(answer['parent'],root['id'])
+            # Replies stay one level deep, and only under a comment of the same Greenhouse.
+            call(a,'comment',one,404,text='Too deep',parent=answer['id']);call(a,'comment',two,404,text='Elsewhere',parent=root['id'])
+            for bad in ('x',5,[]):call(a,'comment',one,404,text='Bad',parent=bad)
+            self.assertIsNone(answer['photo']);face=rows[0]['photo']
+            seen=b.get(face);self.assertEqual((seen.status_code,seen.mimetype),(200,'image/jpeg'));self.assertIn('no-store',seen.headers['Cache-Control'])
+            self.assertEqual(guest.get(face).status_code,404)
+            call(a,'scope',audience='private');self.assertEqual(b.get(face).status_code,404);call(a,'scope',audience='public')
+            # Removing the first comment keeps what others wrote under it.
+            left=call(a,'uncomment',one,id=root['id'])['comments']
+            self.assertEqual([(r['text'],r['parent']) for r in left],[('An answer',None)])
+        finally:
+            with self.studio.db() as c:c.execute("UPDATE students SET avatar=? WHERE id='student_a'",(before,));c.execute('DELETE FROM garden_comments')
 
     def test_owner_sees_who_watered_and_tags_reach_members(self):
         a,b,guest=self.member(),self.member('student_b'),self.studio.app.test_client()
@@ -882,6 +924,59 @@ class LaunchReadiness(unittest.TestCase):
             with self.studio.db() as db:
                 db.executemany('DELETE FROM students WHERE id=?',[(key,) for key in keys])
 
+    def test_writer_hears_about_likes_and_comments_on_a_shared_journal(self):
+        import studio_diary_notices as notices
+        from studio_diary_social import post_key
+        me,friend,day='student_a','student_b',self.studio.now().date().isoformat()
+        at=self.studio.now().isoformat()
+        def rows(who=me):
+            with self.studio.db() as c: return [(r['title'],r['target'],r['note_id'],r['detail']) for r in notices.notice_rows(c,who,set())]
+        try:
+            with self.studio.db() as c:
+                c.execute('INSERT INTO diary_post_likes VALUES(?,?,?)',(me,day,me))
+                c.execute('INSERT INTO diary_comments VALUES(?,?,?,?,?,?)',('own',me,day,me,'Mine',at))
+            self.assertEqual(rows(),[])
+            with self.studio.db() as c:
+                c.execute('INSERT INTO diary_post_likes VALUES(?,?,?)',(me,day,friend))
+                c.execute('INSERT INTO diary_comments VALUES(?,?,?,?,?,?)',('theirs',me,day,friend,'Lovely day',at))
+            post=post_key(me,day)
+            self.assertEqual([r[:3] for r in rows()],[('내 일기를 좋아해요','journal_post',post),('내 일기에 새 댓글','journal_comment',post)])
+            self.assertIn('Lovely day',rows()[1][3])
+            # An answer on a journal I can no longer open stays silent.
+            with self.studio.db() as c: c.execute('INSERT INTO diary_comment_replies VALUES(?,?)',('own','theirs'))
+            self.assertEqual(rows(friend),[])
+            # Taking a like back, or a block, removes its news.
+            with self.studio.db() as c: c.execute('DELETE FROM diary_post_likes WHERE owner=?',(friend,))
+            self.assertEqual([r[1] for r in rows()],['journal_comment'])
+            with self.studio.db() as c: c.execute("INSERT INTO friend_pairs(a,b,sender,state,thread,changed) VALUES(?,?,?,'blocked','t-notice',0)",(me,friend,me))
+            self.assertEqual(rows(),[])
+        finally:
+            with self.studio.db() as c:
+                c.execute("DELETE FROM friend_pairs WHERE thread='t-notice'");c.execute('DELETE FROM diary_comments WHERE post_owner=?',(me,));c.execute('DELETE FROM diary_post_likes WHERE post_owner=?',(me,))
+
+    def test_nickname_is_found_by_default_and_opens_nothing_else(self):
+        keys=('nick-a','nick-b','nick-c');a,b,_=(self.member(k) for k in keys)
+        def call(client,action,status=200,**data):
+            r=self.post(client,'/api/friends',dict(action=action,**data));self.assertEqual(r.status_code,status,r.data);return r.json
+        with self.studio.db() as db:
+            for key,nick in zip(keys,('nick_a','quiet_reader',None)):
+                db.execute('''INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,nickname,nickname_key,english_first_name,english_last_name)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''',(key,'Private',key+'@example.invalid','','unused',time.time(),1,self.studio.POLICY_VERSION,
+                    nick,nick and nick.replace('_',''),'Rosalind','Hill'))
+        try:
+            # Someone who never opened the community is found too, without opening their Greenhouse or messages.
+            found=call(a,'search',query='quiet_reader')['people']
+            self.assertEqual([(p['name'],p['visit'],p['message']) for p in found],[('quiet_reader',False,False)])
+            self.assertEqual(call(a,'search',query='quiet')['people'],[])
+            # Members without a nickname stay hidden until they allow it.
+            self.assertEqual(call(a,'search',query='Rosalind')['people'],[])
+            self.assertTrue(call(b,'list')['discoverable'])
+            call(b,'discoverability',enabled=False)
+            self.assertFalse(call(b,'list')['discoverable'])
+            self.assertEqual(call(a,'search',query='quiet_reader')['people'],[])
+        finally:
+            with self.studio.db() as db: db.executemany('DELETE FROM students WHERE id=?',[(k,) for k in keys])
+
     def test_garden_projection_shared_and_public_visit_read_only(self):
         from studio_garden_progress import garden_progress
         from studio_garden_care import appearance
@@ -1198,7 +1293,7 @@ class LaunchReadiness(unittest.TestCase):
             shown = teacher.get(path)
             self.assertIn('no-store', shown.headers['Cache-Control'])
             self.assertEqual({key: row['limit'] for key, row in rows(shown).items()},
-                             dict(openai=9000, azure_voice=3600, azure_pronunciation=None, sms=None))
+                             dict(openai=9000, claude=1000, azure_voice=3600, azure_pronunciation=None, sms=None))
             self.assertAlmostEqual(rows(shown)['openai']['used'], 1234 + before / 1e7)
             for invalid in (dict(service='openai', limit=-1), dict(service='openai', limit=100001), dict(service='sms', limit=1.5),
                             dict(service='sms', limit='10'), dict(service='toss', limit=1), dict(service=['sms'], limit=1), dict(service='sms')):
@@ -1244,6 +1339,26 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(stream.headers['Vary'], 'Cookie')
             self.assertEqual(stream.headers['Cache-Control'], 'private, no-store')
             self.assertEqual(stream.get_data(), b'firstsecond')
+
+    def test_visitors_get_only_the_sample_account_and_members_never_do(self):
+        response = self.studio.app.test_client().get('/explore?student_id=anyone')
+        page = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Sample Student', page)
+        self.assertIn('"visitor":true', page)
+        self.assertIn('sandbox allow-scripts', response.headers['Content-Security-Policy'])
+        self.assertIn('noindex', response.headers['X-Robots-Tag'])
+        self.assertIn('no-store', response.headers['Cache-Control'])
+        # The page is the same whether or not anyone has joined, so it can hold no member's data.
+        with self.studio.db() as c:
+            c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
+                         VALUES('explore-check','Zyxmember','zyx@example.invalid','01099998888','unused',1,1,?)""", (self.studio.POLICY_VERSION,))
+        self.assertEqual(self.studio.app.test_client().get('/explore').get_data(as_text=True), page)
+        # A signed-in person goes to their own pages instead.
+        for signed in (self.member(), self.teacher()):
+            self.assertEqual(signed.get('/explore').status_code, 302)
+        # The selected-student preview stays with the administrator.
+        self.assertEqual(self.studio.app.test_client().get('/teacher/student-preview').status_code, 403)
 
     def test_teacher_student_preview_bootstraps_only_the_sample_account(self):
         import json
@@ -2145,6 +2260,27 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(text(guest.get(read)), 'two')
             self.assertEqual(self.post(teacher, '/api/admin/daily-beatitudes/save', dict(daily, id=saved.json['id'], published=False)).status_code, 200)
             self.assertEqual((guest.get(read).status_code, text(teacher.get(read))), (404, 'two'))
+
+            # Toofish slides follow the post too, and give its shared link a picture.
+            from test_post_slides import picture
+            slide = self.post(teacher, '/api/admin/attachment-file', dict(name='01.jpg', data=base64.b64encode(picture()).decode())).json['id']
+            url = '/api/post-slide/%s/%s' % (saved.json['id'], slide)
+            for published, status in ((False, 404), (True, 200)):
+                self.assertEqual(self.post(teacher, '/api/admin/daily-beatitudes/save', dict(daily, id=saved.json['id'], published=published, slides=[slide])).status_code, 200)
+                self.assertEqual((guest.get(url).status_code, teacher.get(url).data), (status, picture()))
+            self.assertEqual(guest.get(url).mimetype, 'image/jpeg')
+            self.assertEqual(guest.get('/api/post-slide/%s/%s' % (saved.json['id'], one)).status_code, 404)
+            self.assertIn(url, guest.get('/public/beatitudes/' + saved.json['id']).get_data(as_text=True))
+
+            # Background music: checked on save, kept by an older form, removed on request.
+            clip = dict(track='usuan1100772', start=5, length=30)
+            shown = lambda: next(p for p in guest.get('/api/daily-beatitudes').json['posts'] if p['id'] == saved.json['id'])['music']
+            save = lambda **music: self.post(teacher, '/api/admin/daily-beatitudes/save', dict(daily, id=saved.json['id'], **music))
+            for sent, kept in ((dict(music=clip), clip), ({}, clip), (dict(music=dict(track='apple:1234567')), dict(track='apple:1234567')), (dict(music=None), None)):
+                self.assertEqual(save(**sent).status_code, 200)
+                self.assertEqual(shown(), kept)
+            for bad in ('x', {}, dict(track='none'), dict(clip, start=-1), dict(clip, length=99999), dict(track='https://example.com/a.mp3')):
+                self.assertEqual(save(music=bad).status_code, 400)
 
             # Accounting receipts.
             entry = dict(kind='expense', day='2026-01-02', description='Several receipts', category='Other', amount=1000,
@@ -5452,6 +5588,157 @@ class LaunchReadiness(unittest.TestCase):
             # Trial restrictions do not block a regular order.
             self.assertEqual(q.buy(50,4).status_code,200)
 
+    def test_single_passes_are_priced_by_count_and_never_treated_as_a_trial(self):
+        s = self.studio
+        with self.galaxy_queue() as q:
+            for n, count, amount in ((25,1,30000),(25,3,90000),(25,5,125000),(25,9,217000),(50,1,50000),(50,3,150000),(50,4,190000),(50,5,238000),(50,7,334000),(50,8,370000),(50,9,418000),(100,1,95000),(100,5,450000)):
+                order = q.buy(n, count, single=True)
+                self.assertEqual((order.status_code, order.json['amount']), (200, amount), (n, count))
+            for n, count in ((100,13),(50,0),(25,13),(50,13),(50,-1)):
+                self.assertEqual(q.buy(n, count, single=True).status_code, 400, (n, count))
+            self.assertEqual(q.buy(50, 5).status_code, 400)
+            self.assertEqual(q.buy(25, 1).status_code, 400)
+            # The bundle, trial and single pass of one size stay separate orders.
+            self.assertEqual((q.buy(50, 4).json['amount'], q.buy(50, 1).json['amount']), (190000, 24000))
+            self.assertEqual(q.buy(50, 1, single=True).json['amount'], 50000)
+
+    def test_single_pass_invoice_settles_with_regular_validity(self):
+        import studio_order_policy as policy
+        from studio_paid_orders import settle_payssam
+        with self.galaxy_queue() as q:
+            for count, weeks in ((1, 6), (4, 6), (5, 10), (8, 10), (9, 14)):
+                ident = q.buy(50, count, single=True).json['id']
+                ref = q.tick(120)
+                details = q.event('claim', ref).json
+                self.assertEqual(details['item'].split(' [')[0], f'영어 수강권 50분 × {count}회')
+                q.event('authorize', ref, details['claim'])
+                q.event('sent', ref, details['claim'])
+                with self.studio.db() as c:
+                    # The queue clock runs ahead of the settlement clock here.
+                    c.execute('UPDATE pass_orders SET created=? WHERE id=?', (time.time(), ident))
+                    c.execute('UPDATE card_invoice_jobs SET sent_at=? WHERE order_id=?', (time.time(), ident))
+                    code = c.execute('SELECT invoice_code FROM card_invoice_jobs WHERE order_id=?', (ident,)).fetchone()[0]
+                    c.commit()
+                    c.execute('BEGIN IMMEDIATE')
+                    with patch('studio_paid_orders.issue_paid_receipt', return_value={}), \
+                            patch('studio_paid_orders.notice_visibility.queue_content_notification'):
+                        paid = time.time() + 1
+                        self.assertTrue(settle_payssam(c, ident, paid, 'payssam:'+code))
+                    row = c.execute('SELECT * FROM pass_orders WHERE id=?', (ident,)).fetchone()
+                    self.assertEqual((row['status'], row['remaining'], row['validity_weeks']), ('paid', count, weeks))
+                    self.assertAlmostEqual(row['expires_at'], paid+(weeks+1)*7*86400, delta=1)
+                    self.assertEqual(policy.trial_purchase_blocker(c, 'galaxy_fixture'), 'regular')
+                    self.assertFalse(policy.pending_trial_orders(c, 'galaxy_fixture'))
+                    c.commit()
+            # A first single pass counts as regular study, so the trial is no longer offered.
+            self.assertEqual(q.buy(50, 1).status_code, 409)
+            self.assertEqual(q.buy(50, 1, single=True).status_code, 200)
+            with self.studio.db() as c:
+                c.execute("DELETE FROM accounting_payments WHERE order_id IN (SELECT id FROM pass_orders WHERE student_id='galaxy_fixture')")
+
+    COMBINED = [dict(duration=50, quantity=1), dict(duration=25, quantity=2), dict(duration=100, quantity=1)]
+
+    def test_combined_purchase_is_one_invoice_and_becomes_separate_passes_when_paid(self):
+        import studio_order_policy as policy
+        from studio_paid_orders import settle_payssam
+        s = self.studio
+        with self.galaxy_queue() as q:
+            member = self.member('galaxy_fixture')
+            order = q.buy(items=self.COMBINED)
+            self.assertEqual((order.status_code, order.json['amount']), (200, 205000), order.json)
+            ident = order.json['id']
+            # The same basket resumes. Another basket is another order.
+            self.assertEqual(q.buy(items=self.COMBINED[::-1]).json['id'], ident)
+            other = q.buy(items=[dict(duration=25, quantity=2), dict(duration=100, quantity=1)]).json
+            self.assertEqual(other['amount'], 155000)
+            self.assertNotEqual(other['id'], ident)
+            q.cancel(other['id'])
+            waiting = next(o for o in member.get('/api/student/passes').json['orders'] if o['id'] == ident)
+            self.assertEqual([(i['duration'], i['quantity'], i['amount']) for i in waiting['items']],
+                             [(25,2,60000),(100,1,95000),(50,1,50000)])
+            with s.db() as c:
+                self.assertFalse(policy.pending_trial_orders(c, 'galaxy_fixture'))
+            ref = q.tick()
+            details = q.event('claim', ref).json
+            self.assertEqual((details['amount'], details['item'].split(' [')[0]),
+                             ('205000', '영어 수강권 25분 × 2회 + 50분 × 1회 + 100분 × 1회'))
+            self.assertEqual(q.event('authorize', ref, details['claim']).status_code, 200)
+            q.event('sent', ref, details['claim'])
+            with s.db() as c:
+                c.execute('UPDATE card_invoice_jobs SET sent_at=? WHERE order_id=?', (time.time(), ident))
+                code = c.execute('SELECT invoice_code FROM card_invoice_jobs WHERE order_id=?', (ident,)).fetchone()[0]
+                c.commit()
+                c.execute('BEGIN IMMEDIATE')
+                paid = time.time() + 1
+                self.assertTrue(settle_payssam(c, ident, paid, 'payssam:'+code))
+                self.assertFalse(settle_payssam(c, ident, paid, 'payssam:'+code))
+                c.commit()
+                rows = c.execute('''SELECT p.*,a.live,m.amount AS receipt FROM pass_orders p JOIN accounting_payments a ON a.order_id=p.id
+                    JOIN manual_payment_receipts m ON m.order_id=p.id WHERE p.student_id='galaxy_fixture' AND p.status='paid' ORDER BY p.duration''').fetchall()
+                self.assertEqual([(r['duration'], r['quantity'], r['remaining'], r['amount'], r['receipt'], r['validity_weeks'], r['live']) for r in rows],
+                                 [(25,2,2,60000,60000,6,1),(50,1,1,50000,50000,6,1),(100,1,1,95000,95000,6,1)])
+                self.assertEqual(len({r['paymentKey'] for r in rows}), 3)
+                self.assertEqual(len({r['display_number'] for r in rows}), 3)
+                for r in rows:
+                    self.assertAlmostEqual(r['expires_at'], paid+7*7*86400, delta=1)
+                    self.assertEqual(len(s.usable_orders(c, 'galaxy_fixture', r['duration'], 'paid')), 1)
+                self.assertEqual(policy.trial_purchase_blocker(c, 'galaxy_fixture'), 'regular')
+            self.assertFalse(any('items' in o for o in member.get('/api/student/passes').json['orders'] if o['status'] == 'paid'))
+            with s.db() as c:
+                ids = [r['id'] for r in rows]
+                for table in ('accounting_payments', 'manual_payment_receipts'):
+                    c.execute(f"DELETE FROM {table} WHERE order_id IN ({','.join('?'*len(ids))})", ids)
+
+    def test_combined_purchase_rejects_anything_but_distinct_listed_sizes(self):
+        with self.galaxy_queue() as q:
+            size = lambda n, count: dict(duration=n, quantity=count)
+            for items in ([], [size(25,2)], [size(25,2), size(25,1)], [size(25,2), size(50,13)], [size(25,2), size(30,1)],
+                          [size(25,2), size(50,0)], [size(25,2), size(50,True)], [size(25,2), size('50',1)],
+                          [size(25,1), size(50,1), size(100,1), size(25,3)], 'x', [size(25,2), None]):
+                self.assertEqual(q.buy(items=items).status_code, 400, items)
+
+    def test_combined_bank_transfer_settles_once_with_matching_cash_receipts(self):
+        s = self.studio
+        student = self.member()
+        payload = dict(items=self.COMBINED, method='bank', order_before_transfer=True, depositor='Combined name',
+                       policy_version=s.POLICY_VERSION, accept=True)
+        with patch.multiple('studio_settings', PUBLIC=True, STAGING=False, REVIEW_MODE=False, BANK_ENABLED=True,
+                            BANK_ACCOUNT={'bank':'Test Bank','account':'000-000','holder':'Test'}), \
+                patch('studio_checkout_policy.cash_receipts_enabled', return_value=True), \
+                patch.dict(os.environ, {'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
+            self.assertEqual(self.bank_relay().status_code, 200)
+            order = self.post(student, '/api/passes/purchase', payload)
+            self.assertEqual((order.status_code, order.json['amount']), (200, 205000), order.json)
+            ident = order.json['id']
+            ids = [ident, ident+'_2', ident+'_3']
+            try:
+                self.assertEqual(self.post(student, '/api/passes/purchase', payload).json['id'], ident)
+                self.assertEqual(self.post(student, '/api/passes/purchase', dict(payload, items=self.COMBINED[:2])).status_code, 409)
+                status = student.get('/api/student/bank-order/status?id='+ident).json['order']
+                self.assertEqual(len(status['items']), 3)
+                deposit = self.bank_deposit(ident, 'Combined name', 205000)
+                self.assertEqual(self.bank_relay([deposit]).json['issued'], 1)
+                self.assertEqual(self.bank_relay([deposit]).json['issued'], 0)
+                with s.db() as c:
+                    rows = [c.execute('SELECT * FROM pass_orders WHERE id=?', (i,)).fetchone() for i in ids]
+                    self.assertEqual([(r['status'], r['amount'], r['remaining']) for r in rows],
+                                     [('paid',60000,2),('paid',95000,1),('paid',50000,1)])
+                    receipts = c.execute('SELECT status,self_issued FROM bank_cash_receipts WHERE order_id IN (?,?,?)', ids).fetchall()
+                    self.assertEqual([tuple(r) for r in receipts], [('queued',1)]*3)
+                # The same student can buy one of the sizes again without a false conflict.
+                with s.db() as c:
+                    c.execute("UPDATE pass_orders SET created=created-120 WHERE id IN (?,?,?)", ids)
+                    c.execute("UPDATE accounting_payments SET paid_at=paid_at-60 WHERE order_id IN (?,?,?)", ids)
+                again = self.post(student, '/api/passes/purchase', dict(payload, items=None, duration=100, quantity=1, single=True))
+                self.assertEqual(again.status_code, 200, again.json)
+                ids.append(again.json['id'])
+            finally:
+                with s.db() as c:
+                    for i in ids:
+                        for table in ('bank_cash_receipts','bankapi_prior_names','accounting_payments','purchase_consents','manual_payment_receipts','pass_order_items'):
+                            c.execute(f'DELETE FROM {table} WHERE order_id=?', (i,))
+                        c.execute('DELETE FROM pass_orders WHERE id=?', (i,))
+
     def test_trial_checkout_only_resumes_matching_active_method_and_price(self):
         with self.galaxy_queue() as q, patch('studio_checkout_policy.bank_enabled',return_value=True), \
                 patch('studio_checkout_policy.checkout_enabled',return_value=True):
@@ -6574,6 +6861,40 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(response.status_code,403)
             self.assertEqual(response.json['field'],'email_verification')
 
+    def test_signup_takes_a_nickname_and_an_optional_phone(self):
+        s=self.studio
+        reg=dict(name='테스트',birth_date='1990-01-01',consent='on',policy_version=s.POLICY_VERSION,password='Synthetic7!')
+        created=[]
+        def register(email,**extra):
+            client=s.app.test_client()
+            with patch('studio_member_signup.email_verification.signup_grant',return_value={'email':email}):
+                return client,self.post(client,'/api/student/register',{**reg,'email':email,**extra})
+        try:
+            with patch('studio_request_context.throttled',return_value=False), \
+                 patch.object(s.settings,'SIGNUP_PHONE_VERIFICATION_REQUIRED',False):
+                # The nickname is the only public name, so it is asked for. A refusal creates no account.
+                for value,status in ((None,400),('  ',400),('12345',409),('Teacher Kim',409)):
+                    _,refused=register('nick-join@example.invalid',nickname=value,phone='')
+                    self.assertEqual((refused.status_code,refused.json['field']),(status,'nickname'),value)
+                with s.db() as c:self.assertFalse(c.execute("SELECT 1 FROM students WHERE email='nick-join@example.invalid'").fetchone())
+                # Two members may both leave the phone empty.
+                for email,nickname in (('nick-join@example.invalid','Join Sunny'),('nick-two@example.invalid','join.two')):
+                    client,joined=register(email,nickname=nickname,phone='')
+                    self.assertEqual(joined.status_code,200,joined.json)
+                    created.append(joined.json['student']['id'])
+                    self.assertEqual(joined.json['student']['nickname'],nickname.lower().replace(' ','_'))
+                    self.assertEqual((joined.json['student']['phone'],joined.json['student']['english_first_name']),('',None))
+                    self.assertEqual(client.get('/api/student/me').json['student']['id'],created[-1])
+                _,taken=register('nick-three@example.invalid',nickname='joinsunny')
+                self.assertEqual((taken.status_code,taken.json['field']),(409,'nickname'))
+                # A number that is entered is still checked, and is required once verification is on.
+                _,wrong=register('nick-three@example.invalid',nickname='third',phone='123')
+                self.assertEqual(wrong.json['field'],'phone')
+                with patch.object(s.settings,'SIGNUP_PHONE_VERIFICATION_REQUIRED',True):
+                    self.assertEqual(register('nick-three@example.invalid',nickname='third')[1].json['field'],'phone')
+        finally:
+            with s.db() as c:c.executemany('DELETE FROM students WHERE id=?',[(key,) for key in created])
+
     def test_restored_guest_phone_verification(self):
         s=self.studio
         isolated=str(Path(self.temp.name)/'guest-restored-sms.sqlite3')
@@ -6776,6 +7097,36 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(teacher,'/api/studio/action',dict(booking,start=later)).status_code,200)
             with s.db() as c:
                 self.assertEqual(c.execute("SELECT SUM(remaining) FROM pass_orders WHERE student_id='member'").fetchone()[0],0)
+
+            # A late cancellation returns half a pass, so the teacher can add or remove halves.
+            def adjust(delta):
+                return self.post(teacher,'/api/studio/action',dict(action='adjust',owner='member',duration=50,delta=delta)).status_code
+            def left():
+                with s.db() as c: return c.execute("SELECT SUM(remaining) FROM pass_orders WHERE student_id='member'").fetchone()[0]
+            self.assertEqual((adjust('1'),adjust('0.5'),left()),(200,200,1.5))
+            self.assertEqual((adjust('-0.5'),left()),(200,1))
+            self.assertEqual((adjust('0.5'),adjust('-1.5'),left()),(200,200,0))
+            for wrong in ('0.25','-0.5','0','nan','inf',''):
+                self.assertEqual((adjust(wrong),left()),(400,0),wrong)
+            with s.db() as c:
+                self.assertEqual([r[0] for r in c.execute("SELECT delta FROM pass_adjustments WHERE student_id='member' ORDER BY rowid")],[1,1,0.5,-0.5,0.5,-1.5])
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM pass_orders WHERE remaining<0 OR remaining>quantity').fetchone()[0],0)
+
+            # A half left on a 50-minute pass books one 25-minute lesson and comes back as the same half.
+            self.assertEqual((adjust('0.5'),left()),(200,0.5))
+            import studio_operations
+            with s.db() as c: before=studio_operations.financial_integrity(c)['invalid_booking_allocation']
+            half=dict(booking,duration=25,start=teacher.get(slots+'25').json['slots'][-1])
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(half,without_pass=True)).status_code,400)
+            self.assertEqual(self.post(teacher,'/api/studio/action',half).status_code,200)
+            self.assertEqual(left(),0)
+            with s.db() as c:
+                lesson=c.execute("SELECT id,pass_allocations FROM bookings WHERE student_id='member' AND duration=25").fetchone()
+                self.assertEqual(json.loads(lesson['pass_allocations'])[0][1],0.5)
+                health=studio_operations.financial_integrity(c)
+                self.assertEqual((health['invalid_pass_units'],health['invalid_booking_allocation']),(0,before))
+            cancelled=self.post(teacher,'/api/admin/booking-change',dict(id=lesson['id'],action='cancel'))
+            self.assertEqual((cancelled.status_code,left()),(200,0.5))
 
     def test_signup_code_link_purchase_and_booking_flow(self):
         import re
@@ -7325,6 +7676,96 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(visitor.get('/api/slots?date=2026-12-15&duration=50').json['slots'],response.json['slots'])
             self.assertEqual(visitor.get('/api/slots?date=2026-12-14&duration=50').json['slots'],[])
             self.assertEqual(set(response.json),{'date','slots'})
+
+    def test_same_day_time_change_until_five_hours_before(self):
+        from datetime import datetime
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'same-day-change.sqlite3')
+        s.init_schema(isolated)
+        day,other='2026-12-15','2026-12-16'
+        with patch('studio_settings.DB', isolated), patch('studio_request_context.now') as clock:
+            clock.return_value=datetime(2026,12,15,8,0,tzinfo=s.KST)
+            with s.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('student_a','A','a@example.invalid','','unused',time.time(),1,s.POLICY_VERSION))
+                c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at)
+                             VALUES('pass','student_a',50,4,3,190000,'paid',?,?)""",
+                          (clock.return_value.timestamp(),clock.return_value.timestamp()+30*86400))
+                for ident,owner,start,end,order in (('mine','student_a','13:00','13:50','pass'),('taken','student_b','14:00','14:50',None)):
+                    c.execute("""INSERT INTO bookings(id,date,start,end,duration,status,student_id,lesson_mode,lesson_location,pass_order)
+                                 VALUES(?,?,?,?,50,'paid',?,'online','online',?)""",(ident,day,start,end,owner,order))
+            client=self.member()
+            def times(date): return client.get(f'/api/slots?date={date}&duration=50&reschedule=mine')
+            def move(date,start): return self.post(client,'/api/student/change',dict(id='mine',action='reschedule',date=date,start=start,lesson_mode='online'))
+            def stored():
+                with s.db() as c: return tuple(c.execute("SELECT date,start,end FROM bookings WHERE id='mine'").fetchone())
+            # Exactly five hours before: open times on the same date only.
+            self.assertIn('15:00',times(day).json['slots'])
+            self.assertFalse({'12:30','13:30','14:00','14:30'}&set(times(day).json['slots']))
+            self.assertEqual(times(other).status_code,403)
+            self.assertEqual(move(other,'13:00').status_code,409)
+            self.assertEqual(move(day,'14:00').status_code,409)
+            self.assertEqual(stored(),(day,'13:00','13:50'))
+            self.assertEqual(move(day,'15:00').status_code,200)
+            self.assertEqual(stored(),(day,'15:00','15:50'))
+            with s.db() as c: self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass'").fetchone()[0],3)
+            # One minute past the cutoff nothing can move, and a late cancellation still returns half.
+            clock.return_value=datetime(2026,12,15,10,1,tzinfo=s.KST)
+            self.assertEqual(times(day).status_code,403)
+            self.assertEqual(move(day,'16:00').status_code,409)
+            self.assertEqual(self.post(client,'/api/student/change',dict(id='mine',action='cancel')).json['pass_returned'],0.5)
+
+    def test_late_same_day_move_keeps_the_original_cancellation_terms(self):
+        from datetime import datetime
+        s=self.studio
+        isolated=str(Path(self.temp.name)/'late-same-day-move.sqlite3')
+        s.init_schema(isolated)
+        day,other='2026-12-15','2026-12-16'
+        at=lambda *when: datetime(2026,12,*when,tzinfo=s.KST)
+        with patch('studio_settings.DB', isolated), patch('studio_request_context.now') as clock:
+            clock.return_value=at(13,14,0)  # 46 hours before 12:00, 49 hours before 15:00.
+            with s.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('student_a','A','a@example.invalid','','unused',time.time(),1,s.POLICY_VERSION))
+                c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at)
+                             VALUES('pass','student_a',50,8,1,370000,'paid',?,?)""",(at(1,9).timestamp(),at(31,9).timestamp()))
+            def lesson(ident,start,end):
+                with s.db() as c:
+                    c.execute("""INSERT INTO bookings(id,date,start,end,duration,status,student_id,lesson_mode,lesson_location,pass_order)
+                                 VALUES(?,?,?,?,50,'paid','student_a','online','online','pass')""",(ident,day,start,end))
+            client,teacher=self.member(),self.teacher()
+            def move(ident,date,start):
+                reply=self.post(client,'/api/student/change',dict(id=ident,action='reschedule',date=date,start=start,lesson_mode='online'))
+                # The audit trigger uses the real clock. Record the synthetic one.
+                with s.db() as c: c.execute("UPDATE booking_events SET created=? WHERE id=(SELECT MAX(id) FROM booking_events WHERE booking_id=?)",(clock.return_value.timestamp(),ident))
+                return reply.status_code
+            def cancel(ident): return self.post(client,'/api/student/change',dict(id=ident,action='cancel')).json['pass_returned']
+            def late(ident): return next(r['late_change'] for r in client.get('/api/student/history').json['records'] if r['id']==ident)
+
+            lesson('late','12:00','12:50')
+            self.assertFalse(late('late'))
+            self.assertEqual(move('late',day,'15:00'),200)
+            self.assertTrue(late('late'))
+            self.assertEqual(move('late',other,'13:00'),409)
+            self.assertEqual(client.get(f'/api/slots?date={other}&duration=50&reschedule=late').status_code,403)
+            self.assertEqual(move('late',day,'14:00'),200)  # Its own date stays open.
+            self.assertEqual(move('late',day,'15:00'),200)
+            self.assertEqual(cancel('late'),0.5)
+
+            # A move made with 48 hours' notice keeps the full return.
+            clock.return_value=at(13,11,0)
+            lesson('early','12:00','12:50')
+            self.assertEqual(move('early',day,'15:00'),200)
+            self.assertFalse(late('early'))
+            self.assertEqual(cancel('early'),1)
+
+            # When the teacher then moves the lesson to another date, the new date starts afresh.
+            clock.return_value=at(13,14,0)
+            lesson('taught','12:00','12:50')
+            self.assertEqual(move('taught',day,'15:00'),200)
+            self.assertEqual(self.post(teacher,'/api/admin/booking-change',dict(id='taught',action='reschedule',date=other,start='15:00')).status_code,200)
+            self.assertFalse(late('taught'))
+            self.assertEqual(cancel('taught'),1)
 
     def block_studio(self, name):
         """A disposable database at 2026-12-25 12:00, with the teacher signed in."""

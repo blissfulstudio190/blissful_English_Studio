@@ -15,6 +15,13 @@ function button(text,cls,fn){
 }
 
 // STUDIO_APP_CONTROLS
+// Show the start of a panel, never behind the header that stays on top while scrolling.
+function revealBelowHeader(el){
+ const header=document.querySelector('header'),covered=header&&/sticky|fixed/.test(getComputedStyle(header).position)?header.offsetHeight:0;
+ el.style.scrollMarginTop=covered+8+'px';
+ const {top,bottom}=el.getBoundingClientRect();
+ if(top<covered||bottom>innerHeight&&top>innerHeight*.4)el.scrollIntoView({block:'start',behavior:'instant'});
+}
 // Shared by the teacher roster, navigation, and message and booking actions.
 function teacherActionIcon(icon){
  const glyph=make('span');glyph.dataset.icon='';glyph.dataset.actionIcon=icon;glyph.setAttribute('aria-hidden','true');

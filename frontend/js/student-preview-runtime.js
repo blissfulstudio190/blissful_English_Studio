@@ -4,13 +4,14 @@
  const boot=JSON.parse(document.getElementById('studioBootstrap').textContent);
  const me=boot.me,owner=me.student.id,ts=Date.now()/1000,snapshot=boot.preview;
  window.studioSelectedStudentPreview=!!snapshot;
+ window.studioVisitorSample=boot.visitor===true;
  const copy=x=>JSON.parse(JSON.stringify(x));
  const unavailable=()=>{throw Error('미리보기에서 지원하지 않는 동작이에요. 실제 요청은 전송되지 않았어요.')};
  // Opaque sandbox documents cannot update production history or browser storage.
  try{history.pushState=()=>{};history.replaceState=()=>{}}catch{}
  document.addEventListener('click',e=>{
    const target=e.target.closest?.('#studentLogout,#teacherLogout,#installApp,a[href]');
-   if(!target)return;
+   if(!target||target.matches('[data-leave-sample]'))return;
    if(target.matches('a[href]')&&(target.getAttribute('href')||'').startsWith('#'))return;
    e.preventDefault();e.stopImmediatePropagation();
    if(!snapshot&&target.id==='studentLogout')studioSampleSignOut();

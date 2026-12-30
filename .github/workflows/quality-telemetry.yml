@@ -1,5 +1,8 @@
 name: Quality telemetry
-on: [pull_request, workflow_dispatch]
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -7,6 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   baseline:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

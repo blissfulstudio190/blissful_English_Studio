@@ -56,6 +56,20 @@ def follow_state(c, follower, followed):
     return row['state'] if row else 'none'
 
 
+def follow_states(c, me, owners):
+    """How I stand toward each writer, for the Follow label on a shared journal. Blocked pairs are left out."""
+    owners = {owner for owner in owners if owner != me}
+    if not me or not owners or not c.execute("SELECT 1 FROM sqlite_master WHERE name='member_follows'").fetchone():
+        return {}
+    marks = ','.join('?' * len(owners))
+    states = dict.fromkeys(owners, 'none')
+    states.update((r['followed'], r['state']) for r in c.execute(
+        f'SELECT followed,state FROM member_follows WHERE follower=? AND followed IN ({marks})', (me, *owners)))
+    for r in c.execute("SELECT a,b FROM friend_pairs WHERE state='blocked' AND (a=? OR b=?)", (me, me)):
+        states.pop(r['b'] if r['a'] == me else r['a'], None)
+    return states
+
+
 def relation(pair, me, follow='none'):
     """How `me` stands toward the other member. A block of either side comes before a follow."""
     if pair and pair['state'] == 'blocked':
@@ -77,9 +91,9 @@ def permitted(scope, me, owner, state):
 
 
 def open_to_messages(target, me, state, follower):
-    """Someone I follow, who follows me, whose Greenhouse I can see, or who allows name search."""
+    """Someone I follow, who follows me, or whose Greenhouse I can see. Being found by name opens nothing by itself."""
     return state not in ('blocked', 'unavailable') and bool(
-        'following' in (state, follower) or target['discoverable'] or permitted(target['audience'], me, target['owner'], state))
+        'following' in (state, follower) or permitted(target['audience'], me, target['owner'], state))
 
 
 def person_view(target, me, state, names, follower='none'):

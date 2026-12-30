@@ -93,7 +93,9 @@ class BrowserSignup(unittest.TestCase):
             form = dialog.locator('#adjustForm')
             expect(dialog.locator('#adminPassAdjustOwner')).to_contain_text('테스트 가')
             form.locator('select').select_option('50')
-            form.locator('[name=delta]').fill('1')
+            for value, accepted in [('0.5', True), ('-0.5', True), ('0.3', False), ('1', True)]:
+                form.locator('[name=delta]').fill(value)
+                self.assertEqual(form.evaluate('f=>f.checkValidity()'), accepted, value)
             form.locator('[name=reason]').fill('50분 1회 수강권')
             for width, height in [(1280, 800), (320, 720), (844, 390), (390, 844)]:
                 page.set_viewport_size(dict(width=width, height=height))
@@ -521,6 +523,71 @@ class BrowserSignup(unittest.TestCase):
                         # A hidden modal still makes the entire destination inert.
                         expect(page.locator('dialog:modal')).to_have_count(0)
 
+    def test_same_day_change_keeps_only_the_lesson_date_open(self):
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        def lesson(ident, date, start, end):
+            return dict(id=ident, student_id='sample', date=date, start=start, end=end, duration=50, status='paid',
+                        lesson_mode='online', lesson_location='online', pass_order='pass')
+        records = [lesson('soon', '2026-12-15', '15:00', '15:50'), lesson('late', '2026-12-15', '12:00', '12:50'),
+                   lesson('later', '2026-12-22', '15:00', '15:50')]
+        reads = {
+            '/api/config': dict(business=[]),
+            '/api/student/me': dict(student=dict(id='sample', name='Sample', guest_trial=False), teacher=False),
+            '/api/student/history': dict(records=records, events=[]),
+            '/api/slots': dict(slots=['17:00']),
+        }
+        sent, asked = [], []
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            if url.path == '/api/student/change':
+                sent.append(route.request.post_data_json)
+                return route.fulfill(json=dict(ok=True, pass_returned=0))
+            if url.path == '/':
+                return route.fulfill(body=load_studio_page(), content_type='text/html; charset=utf-8')
+            if url.path == '/api/slots':
+                asked.append(url.query)
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=reads.get(url.path, dict(items=[], slots=[], records=[], orders=[],
+                                                                   materials=[], notifications=[], garden={})))
+            return route.abort()
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            for width in (390, 1440):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport=dict(width=width, height=900), service_workers='block')
+                    page.clock.set_fixed_time('2026-12-15T00:00:00Z')  # 09:00 in Seoul
+                    page.route('**/*', serve)
+                    page.goto('https://studio.test/?page=booking')
+                    page.wait_for_function('sessionReady&&!!window.studentJournal')
+                    page.evaluate("(async()=>{view('student');await loadHistory();selectBookingPane('upcoming')})()")
+                    changes = page.locator('.reservation-actions').get_by_role('button', name='예약 변경', exact=True)
+                    expect(changes).to_have_count(3)
+                    # 12:00 is three hours away. 15:00 today and next week can still move.
+                    self.assertEqual(changes.evaluate_all('x=>x.filter(b=>b.disabled).length'), 1)
+                    changes.nth(1).click()  # Soonest first: 12:00, then 15:00, then next week.
+                    expect(page.locator('#editNotice')).to_contain_text('수업 당일의 다른 빈 시간')
+                    expect(page.locator('#calendar .day:enabled')).to_have_count(1)
+                    expect(page.locator('#calendar .day:enabled')).to_have_text('15')
+                    expect(page.locator('#next')).to_be_disabled()
+                    page.locator('#slots [data-time="17:00"]').click()
+                    preview = os.environ.get('SAME_DAY_PREVIEW')
+                    if preview:
+                        page.screenshot(path=f'{preview}/same-day-{width}.png', full_page=True)
+                    page.locator('#pay').click()
+                    expect(page.locator('#bookingSuccessTitle')).to_have_text('예약이 변경되었어요.')
+                    self.assertEqual({k: sent[-1][k] for k in ('id', 'action', 'date', 'start')},
+                                     dict(id='soon', action='reschedule', date='2026-12-15', start='17:00'))
+                    self.assertIn('reschedule=soon', asked[-1] + ''.join(asked))
+                    # Outside a change, the calendar opens again.
+                    page.evaluate('clearBookingSuccess();renderCal()')
+                    self.assertGreater(page.locator('#calendar .day:enabled').count(), 1)
+                    page.close()
+
     def test_month_grid_preserves_booking_and_teacher_actions(self):
         js = Path(__file__).resolve().parents[1] / 'frontend/js'
         def fragment(file, start, end):
@@ -530,6 +597,7 @@ class BrowserSignup(unittest.TestCase):
         manual = fragment('rich-text.js', 'function renderManualCalendar(){', 'function renderManualDurations(')
         holidays = fragment('workspace-and-students.js', 'function holidayName(', 'function areaName(')
         teacher = fragment('workspace-and-students.js', 'function drawAdminCalendar(){', 'async function openCalendarNote(')
+        attendance = fragment('workspace-and-students.js', 'const ATTENDANCE=', 'async function markStudentAttendance(')
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = browser.new_page(timezone_id='America/Toronto')
             page.clock.set_fixed_time('2028-02-27T16:00:00Z')  # Feb 28 in Seoul
@@ -549,7 +617,7 @@ class BrowserSignup(unittest.TestCase):
                 const homeLimit=()=>new Date(2028,4,28),dateAvailability=()=>'Open',slotWatchMode=true;
                 const studioSchedule={holidays:{'2028-02-29':'Holiday'}};
                 const hm=String,teacherBookingName=r=>r.id,lessonModeLabel=()=>'Online';
-                let admin=true,adminMonthDate=new Date(2028,1,1),year=2028,month=1,selected=today(),start='09:00';
+                let admin=true,editing=null,adminMonthDate=new Date(2028,1,1),year=2028,month=1,selected=today(),start='09:00';
                 let manualYear,manualMonth,opened='',refreshes=0;
                 const adminCalendarRows=['11:00','09:00','10:00'].map((start,i)=>({
                     start,id:start,date:'2028-02-29',status:i===2?'cancelled':'paid',student_id:'sample'
@@ -562,14 +630,16 @@ class BrowserSignup(unittest.TestCase):
                 function renderSlots(){} function summary(){}
                 window.studioHomeCalendar.connect({isGuest:()=>false,getSlots:async()=>({slots:[]})});
                 window.studioHomeCalendar.reset();
-            """ + holidays + booking + manual + teacher + """
+            """ + attendance + holidays + booking + manual + teacher + """
                 renderCal();renderManualCalendar();drawAdminCalendar();
             """)
             for grid in ('homeCalendar','calendar','manualCalendar','adminCalendarGrid'):
                 cells=page.locator('#'+grid+' > *')
-                expect(cells).to_have_count(7+2+29)  # Tuesday start, leap year
-                expect(cells.nth(7)).to_be_empty()
-                expect(cells.nth(8)).to_be_empty()
+                blanks=1 if grid=='adminCalendarGrid' else 2  # The teacher's weeks start on Monday.
+                expect(cells).to_have_count(7+blanks+29)  # Tuesday start, leap year
+                expect(cells.first).to_have_text('월' if blanks==1 else '일')
+                for i in range(blanks):
+                    expect(cells.nth(7+i)).to_be_empty()
                 self.assertTrue(cells.last.evaluate('e=>e.matches(".studio-public-holiday") || !!e.querySelector(".studio-public-holiday")'))
             for grid in ('homeCalendar','calendar','manualCalendar'):
                 days=page.locator('#'+grid+' .day')
@@ -1268,11 +1338,11 @@ class BrowserSignup(unittest.TestCase):
         root=Path(__file__).resolve().parents[1]
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
         js=(root/'frontend/js/booking-and-account.js').read_text()
-        purchase=js[js.index('function bundleDurationMinutes()'):js.index('let cartItem=null')]
+        purchase=js[js.index('// Same rule as regular_weeks'):js.index('let cartItem=null')]
         summary=js[js.index('function itemPrice('):js.index('function renderCheckout(')]
         direct=js[js.index('function renderCheckout('):js.index('async function closePaymentWindow(')]
         restoration=js[js.index('function defaultCheckoutPaymentMethod('):js.index('async function checkStudentSession(')]
-        cash_receipt=js[js.index("$('#cashReceiptType').onchange="):js.index('function bundleDurationMinutes()')]
+        cash_receipt=js[js.index("$('#cashReceiptType').onchange="):js.index('// Same rule as regular_weeks')]
         payment_sync=js[js.index('function syncPaymentAvailability()'):js.index('async function copyBankValue(')]
         payment_sync+='\n'+next(line for line in (root/'frontend/js/sms-verification.js').read_text().splitlines() if line.startswith('function smsPhoneKey('))
         submit=js[js.index('async function closePaymentWindow('):js.index("window.addEventListener('popstate'",js.index('async function closePaymentWindow('))]
@@ -1298,7 +1368,7 @@ class BrowserSignup(unittest.TestCase):
         sections=render_pass_values(''.join((root/'frontend/pages'/name).read_text().replace('class="hidden" id=', 'id=', 1)
                          for name in ('pass-purchase.html','checkout.html')))
         harness="""const $=s=>document.querySelector(s);
-        const {bundlePrices,bundleExpiryWeeks,trialPrice}=JSON.parse(document.getElementById('studioPassCatalog').textContent);
+        const {bundlePrices,singlePrices,onePassSales,bundleExpiryWeeks,trialPrice}=JSON.parse(document.getElementById('studioPassCatalog').textContent);
         const fmt=n=>'₩'+n.toLocaleString('en-US');
         function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
         function button(text,cls,fn){const b=make('button',cls,text);b.type='button';b.onclick=fn;return b}
@@ -1309,7 +1379,7 @@ class BrowserSignup(unittest.TestCase):
                 page=browser.new_page()
                 page.set_content(styles+'<button id="homeTrial" hidden></button><main class="wrap">'+sections+'</main>')
                 page.add_script_tag(path=root / 'frontend/js/shared-notifications.js')
-                page.add_script_tag(content=harness+purchase+summary+flow_harness+cash_receipt+restoration+payment_sync+direct+submit+'bundleTotal();')
+                page.add_script_tag(content=harness+purchase+summary+flow_harness+cash_receipt+restoration+payment_sync+direct+submit+'trialOffered=true;renderPassRows();')
                 for width,height in ((320,740),(390,844),(844,360),(1366,900),(1920,900)):
                     page.set_viewport_size({'width':width,'height':height})
                     boxes=[page.locator('#'+name).bounding_box() for name in ('passes','checkout')]
@@ -1333,48 +1403,24 @@ class BrowserSignup(unittest.TestCase):
                         self.assertAlmostEqual(box['width'],boxes[0]['width'],delta=1)
                         self.assertLessEqual(box['width'],790)
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
-                    for qty in (4,8):
-                        tiles=page.locator(f'.bundle-option[data-quantity="{qty}"] .pass-block')
-                        self.assertEqual(tiles.count(),qty)
-                        for tile in tiles.all():
-                            self.assertTrue(tile.is_visible(),(width,qty))
-                            self.assertGreater(tile.bounding_box()['width'],20)
                 for duration,surface in (('25','rgb(255, 253, 246)'),('50','rgb(245, 251, 248)'),('100','rgb(244, 248, 255)'),('trial','rgb(255, 248, 241)')):
-                    duration_choice=page.locator(f'.bundle-duration-choice[data-duration="{duration}"]')
-                    duration_choice.click()
-                    self.assertEqual(duration_choice.evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
-                    choices=page.locator('.bundle-option')
-                    self.assertEqual(choices.count(),1 if duration=='trial' else 2)
-                    for choice in choices.all():
-                        self.assertEqual(choice.get_attribute('data-duration'),duration)
-                        self.assertEqual(choice.evaluate('e=>getComputedStyle(e).backgroundColor'),surface if duration=='trial' else 'rgb(255, 255, 255)')
-                        qty=int(choice.get_attribute('data-quantity'))
-                        n='50' if duration=='trial' else duration
-                        tickets=choice.locator(f'.pass-block--{n}')
-                        self.assertEqual(tickets.count(),qty)
-                        self.assertEqual(tickets.all_inner_texts(),[n+'분']*qty)
-                    if duration!='trial':
-                        choices.last.click()
-                        self.assertEqual(choices.last.get_attribute('aria-pressed'),'true')
-                        self.assertEqual(choices.first.get_attribute('aria-pressed'),'false')
-                        self.assertEqual(choices.last.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(255, 255, 255)')
-                        selected_ticket_color={'25':'rgb(255, 245, 223)','50':'rgb(220, 239, 232)','100':'rgb(220, 234, 250)'}[duration]
-                        page.wait_for_function('([c])=>getComputedStyle(document.querySelector(".bundle-option[aria-pressed=true] .pass-block")).backgroundColor===c',arg=[selected_ticket_color])
+                    row=page.locator(f'.pass-row[data-duration="{duration}"]')
+                    if duration=='trial':row.click()
+                    else:row.get_by_text('8회권').click()
+                    self.assertEqual(row.evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
+                    # Owner decision, December 28, 2026: no ticket pictures on the purchase cards.
+                    self.assertEqual(row.locator('.pass-block').count(),0)
                     page.evaluate("""duration=>itemLine($('#orderItem'),{n:duration==='trial'?50:Number(duration),q:duration==='trial'?1:8})""",duration)
                     self.assertEqual(page.locator('#orderItem .visual-pass-item').evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
-                    self.assertEqual(page.locator('#orderItem .pass-block').count(),1 if duration=='trial' else 8)
-                    chosen=choices.last.locator('.pass-block').first
-                    checkout_ticket=page.locator('#orderItem .pass-block').first
-                    for prop in ('backgroundColor','borderColor','borderRadius','fontSize','height'):
-                        self.assertEqual(chosen.evaluate('(e,p)=>getComputedStyle(e)[p]',prop),checkout_ticket.evaluate('(e,p)=>getComputedStyle(e)[p]',prop),(duration,prop))
-                    self.assertAlmostEqual(chosen.bounding_box()['width'],checkout_ticket.bounding_box()['width'],delta=1)
-                page.locator('.bundle-duration-choice[data-duration="100"]').click()
-                page.locator('.bundle-option[data-quantity="8"]').click()
+                    # Owner decision, December 29, 2026: the order page has none either, so any count fits one row.
+                    self.assertEqual(page.locator('#orderItem .pass-block').count(),0)
+                self.assertEqual(page.locator('.pass-row.active').count(),1)
+                page.locator('.pass-row[data-duration="100"]').get_by_text('8회권').click()
+                self.assertEqual(page.locator('.pass-row.active').count(),1)
                 page.evaluate("$('#purchaseAccept').checked=true;$('#checkoutPolicyDetails').open=true;$('#cashReceiptFields').open=true;$('#cashReceiptType').value='personal';$('#cashReceiptType').onchange();$('#paymentChoice').value='bank'")
                 page.locator('#buyBundle').click()
                 self.assertEqual(page.evaluate('lastView'),'checkout')
                 self.assertEqual(page.locator('#orderTotal').inner_text(),'₩700,000')
-                self.assertEqual(page.locator('#orderItem .pass-block').count(),8)
                 for selector in ('#bundleValidity','#orderItem'):
                     self.assertIn('첫 수업부터 10주 · 결제 7일 후 자동 시작',page.locator(selector).inner_text())
                 self.assertFalse(page.locator('#purchaseAccept').is_checked())
@@ -1497,7 +1543,7 @@ class BrowserSignup(unittest.TestCase):
                 self.assertEqual(page.evaluate("JSON.parse(stored)"),{'n':100,'q':8})
                 page.locator('#checkoutBack').click()
                 self.assertEqual(page.evaluate('lastView'),'passes')
-                self.assertEqual(page.locator('.bundle-option[aria-pressed=true]').get_attribute('data-quantity'),'8')
+                self.assertEqual(page.locator('.pass-row-quick [aria-pressed=true]').get_attribute('data-pass-action'),'100size8')
                 page.evaluate("$('#bankTestPassOptions').hidden=false;$('#buyBankTestPass').disabled=false;$('#bankTestDuration').value='25'")
                 page.locator('#buyBankTestPass').click()
                 self.assertEqual(page.evaluate('lastView'),'checkout')
@@ -1898,10 +1944,16 @@ class BrowserSignup(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':320,'height':568})
                 page.set_content(styles+dialog+'<div id="receipt"></div><div id="studentProgress"><div class="journey-top-grid"><div class="progress-next"><div id="progressNext"></div><div id="progressCalendar"></div></div></div></div>')
-                page.add_script_tag(content=stub+success+feature+labels)
+                reveal=UI_CONTROLS[UI_CONTROLS.index('function revealBelowHeader('):];reveal=reveal[:reveal.index('\n}')+2]
+                page.add_script_tag(content=stub+reveal+success+feature+labels)
                 page.evaluate("""()=>showBookingSuccess({date:'2026-12-18',start:'20:00',duration:50,lesson_mode:'in_person',lesson_location:'yeongdeungpo'},1,false)""")
                 self.assertTrue(page.locator('#bookingSuccessDialog').is_visible())
                 self.assertEqual(page.locator('dialog[open]').count(),0)
+                # A menu that stays on top never covers the confirmation, wherever the page was scrolled.
+                page.evaluate("""()=>{const h=document.createElement('header');h.style.cssText='position:sticky;top:0;height:108px';document.body.prepend(h);
+                    const tall=document.createElement('div');tall.style.height='2000px';document.body.append(tall);scrollTo(0,document.querySelector('#bookingSuccessDialog').offsetTop+20);
+                    revealBelowHeader(document.querySelector('#bookingSuccessDialog'))}""")
+                self.assertGreaterEqual(page.locator('#bookingSuccessTitle').bounding_box()['y'],108)
                 self.assertIn('오후 8:00',page.locator('#bookingSuccessDate').inner_text())
                 self.assertIn('영등포구청역',page.locator('#bookingSuccessLesson').inner_text())
                 page.locator('#bookingSuccessLearning').click()
@@ -1986,7 +2038,7 @@ class BrowserSignup(unittest.TestCase):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page=browser.new_page()
             page.add_script_tag(content=UI_CONTROLS+rules+
-                'const {bundlePrices,trialPrice}='+json.dumps(browser_catalog())+';'+"""
+                'const {bundlePrices,singlePrices,onePassSales,trialPrice}='+json.dumps(browser_catalog())+';'+"""
                 let student={id:'s',phone_verified:true},admin=false,local=false,passOrdersOwner='s';
                 let config={cardRequestEnabled:true},passOrders=[],receivedBankOrder=null,started=[];
                 function beginPassCheckout(item){started.push(item)}
@@ -2047,6 +2099,7 @@ class BrowserSignup(unittest.TestCase):
         receipt_js=(ROOT/'frontend/js/booking-receipts.js').read_text()
         component+=receipt_js[receipt_js.index('function orderReceiptButtons('):receipt_js.index('let previewOrderId=')]
         component+=checkout_rules(js)
+        component+='const bundlePrices={},singlePrices={},onePassSales=[[50,50000]];'
         helpers=STUDIO_DATES+"""let student={id:'s'},admin=false,receivedBankOrder=null;
         const local=false,config={},fmt=n=>'₩'+n.toLocaleString('en-US');
         function receiptDisplayNumber(r){return r.id}
@@ -2663,24 +2716,21 @@ class BrowserSignup(unittest.TestCase):
                 page.evaluate("""() => {
                     document.querySelector('#bundleTotal').textContent='₩190,000';
                     document.querySelector('#bundleValidity').textContent='부가세 포함 · 결제 완료일로부터 6주간 유효';
-                    document.querySelector('#bundleVisuals').innerHTML=[4,8].map(n=>
-                        '<button class="bundle-option"><strong>50분 · '+n+'회권</strong><div class="pass-blocks visual-pass-blocks">'+
-                        '<span class="pass-block pass-block--50">50분</span>'.repeat(n)+'</div><span class="bundle-price">₩190,000</span><span class="tiny">유효기간 6주 · 회당 ₩47,500</span></button>').join('');
+                    document.querySelector('#passRows').innerHTML=[25,50,100].map(n=>
+                        '<div class="pass-row" data-duration="'+n+'"><div class="pass-row-head"><strong>'+n+'분</strong></div><div class="pass-row-count"><button class="secondary">−</button><output>0회</output><button class="secondary">+</button></div>'+
+                        '<div class="pass-row-quick"><button class="secondary">4회권 <b>₩190,000</b></button><button class="secondary">8회권 <b>₩370,000</b></button></div></div>').join('');
                 }""")
                 for width in (320,360,390,580,780):
                     with self.subTest(width=width):
                         page.set_viewport_size({'width':width,'height':640})
                         card=page.locator('#passPurchaseCard').bounding_box()
-                        options=page.locator('#bundleVisuals').bounding_box()
+                        options=page.locator('#passRows').bounding_box()
                         buy=page.locator('#buyBundle').bounding_box()
                         self.assertGreaterEqual(card['x'],0)
                         self.assertLessEqual(card['x']+card['width'],width+1)
                         self.assertLessEqual(buy['x']+buy['width'],width+1)
                         self.assertGreaterEqual(buy['y']+buy['height'],options['y']+options['height'])
-                        # The restored eight individual passes wrap into four rows on the smallest phones.
-                        # Keep all the tiles and a full-size submit action instead of enforcing the former
-                        # compact two-row card height at widths that cannot accommodate it.
-                        self.assertLessEqual(buy['y']+buy['height']-card['y'],500 if width<=550 else 350)
+                        self.assertLessEqual(buy['y']+buy['height']-card['y'],480 if width<=360 else 420)
                         self.assertLessEqual(buy['y']+buy['height'],640)
                         self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
             finally:
@@ -2863,6 +2913,7 @@ class BrowserSignup(unittest.TestCase):
     def test_social_auth_responsive_signup_and_return(self):
         """Only the issuer is simulated. Serve the full registration UI from Flask."""
         from urllib.parse import parse_qs, urlsplit
+        shots=os.environ.get('STUDY_SCREENSHOTS')
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
             'PLAYWRIGHT_BROWSERS_PATH': os.environ.get('PLAYWRIGHT_BROWSERS_PATH', ''),
             'BOOKING_DB':str(Path(temp)/'social.sqlite3'),
@@ -2924,6 +2975,31 @@ class BrowserSignup(unittest.TestCase):
                         self.assertTrue(page.locator('#studentPassword').is_disabled())
                         self.assertFalse(page.locator('#signupPasswordConfirmLabel').is_visible())
                         self.assertTrue(page.locator('#studentForm [name=consent]').evaluate('x=>x.required&&!x.checked'))
+                        # Nickname, then name, as in My Profile. No English name, and no phone needed.
+                        self.assertEqual(page.locator('#studentForm [name^=english_]').count(),0)
+                        self.assertFalse(page.locator('#signupPhoneInput').evaluate('x=>x.required'))
+                        self.assertTrue(page.locator('#signupPhoneOptional').is_visible())
+                        for w,h in [(1366,900),(820,1024),(390,844),(844,390),(320,665)]:
+                            page.set_viewport_size({'width':w,'height':h})
+                            page.evaluate("document.documentElement.style.fontSize=innerWidth===320?'130%':''")
+                            box=lambda q:page.locator(q).bounding_box()
+                            nick,name,birth,phone,consent,submit=(box(q) for q in ('#signupNickname','#newName input','#newBirthDate input','#signupPhoneInput','#registerConsent','#studentSubmit'))
+                            if shots:page.locator('#studentAuthCard').screenshot(path=str(Path(shots)/f'signup-{w}.png'))
+                            if w in (1366,820,844):
+                                for left,right in ((nick,name),(birth,phone)):
+                                    self.assertAlmostEqual(left['y'],right['y'],delta=1);self.assertAlmostEqual(left['height'],right['height'],delta=1)
+                                self.assertAlmostEqual(nick['x'],birth['x'],delta=1);self.assertAlmostEqual(name['x'],phone['x'],delta=1)
+                            else:self.assertLess(nick['y'],name['y']);self.assertLess(birth['y'],phone['y'])
+                            self.assertGreater(consent['y'],phone['y']+phone['height']);self.assertGreater(submit['y'],consent['y'])
+                            self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),w)
+                        page.evaluate("document.documentElement.style.fontSize=''")
+                        page.fill('#signupNickname','Demo Teacher');page.fill('#newName input','데모');page.fill('#newBirthDate input','1990-01-01')
+                        page.check('#studentForm [name=consent]');page.click('#studentSubmit')
+                        page.wait_for_function("document.querySelector('#studentError').textContent.includes('선생님으로 보일')")
+                        self.assertTrue(page.locator('#signupNickname').evaluate('x=>x===document.activeElement'))
+                        page.fill('#signupNickname','Demo Sunny')
+                        self.assertEqual(page.inner_text('#signupNicknameHint'),'표시 이름: demo_sunny · 이름은 비공개')
+                        page.fill('#signupNickname','')
                         page.click('#socialCancel')
                         page.wait_for_selector('#studentPassword')
                         self.assertTrue(page.locator('#studentPassword').evaluate('x=>x.required&&!x.disabled'))
@@ -3087,6 +3163,7 @@ class ProfileHistory(unittest.TestCase):
         source=(Path(__file__).resolve().parents[1]/'frontend/js/workspace-and-students.js').read_text()
         js=(Path(__file__).resolve().parents[1]/'frontend/js/booking-and-account.js').read_text()
         orders=js[js.index('function pendingCardOrder('):js.index('function activeCardOrder(')]
+        orders+=js[js.index('function orderPasses('):js.index('// Payment splits a combined order')]
         orders+=source[source.index('function renderCompactStudentPurchases('):source.index('function resetStudentDirectory(')]
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page=browser.new_page(viewport={'width':390,'height':844})
@@ -3348,7 +3425,8 @@ class TrialPhone(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
                 'BOOKING_DB':str(Path(tmp)/'booking.sqlite3'), 'PUBLIC_DEPLOYMENT':'0',
                 'STAGING_MODE':'0','RENDER':'false','REVIEW_MODE':'0',
-                'SESSION_SECRET':'synthetic-browser-session-secret-for-purchase'}):
+                'SESSION_SECRET':'synthetic-browser-session-secret-for-purchase',
+                'BANKAPI_AUTO_ENABLED':'1','BANKAPI_RELAY_TOKEN':'a'*64}):
             import app as studio
             import studio_settings as settings
             database=str(Path(tmp)/'purchase.sqlite3')
@@ -3389,13 +3467,64 @@ class TrialPhone(unittest.TestCase):
                         page.on('pageerror',lambda e:errors.append(str(e)))
                         page.goto(origin+'/?page=passes')
                         # Regular passes go straight to the order page.
-                        page.locator('#bundleDurationChoices button').filter(has_text='25').click()
-                        page.locator('#bundleVisuals button').filter(has_text='8회').click()
+                        row=lambda n:page.locator(f'.pass-row[data-duration="{n}"]')
+                        add=lambda n:row(n).get_by_role('button',name=f'{n}분 1회 늘리기')
+                        expect(page.locator('#buyBundle')).to_be_disabled()
+                        row(25).get_by_text('8회권').click()
                         expect(page.locator('#memberPhoneTools')).to_be_hidden()
                         page.locator('#buyBundle').click()
-                        expect(page.locator('#orderItem')).to_contain_text('25분 영어회화 8회권')
+                        expect(page.locator('#orderItem')).to_contain_text('25분 영어회화 8회')
+                        expect(page.locator('#orderTotal')).to_have_text('₩192,000')
                         page.locator('#checkoutBack').click()
-                        page.locator('#bundleDurationChoices button').filter(has_text='체험').click()
+                        row(25).get_by_text('8회권').click()
+                        expect(page.locator('#buyBundle')).to_be_disabled()
+                        # Any number from 1 to 12: the bundle price at four and eight, and less for each after four.
+                        for total in ('₩50,000','₩100,000','₩150,000','₩190,000','₩238,000','₩286,000','₩334,000','₩370,000','₩418,000'):
+                            add(50).click()
+                            expect(page.locator('#bundleTotal')).to_have_text(total)
+                        expect(add(50)).to_be_focused()
+                        expect(page.locator('#bundleValidity')).to_contain_text('14주')
+                        for _ in range(3):add(50).click()
+                        expect(add(50)).to_be_disabled()
+                        for _ in range(11):row(50).get_by_role('button',name='50분 1회 줄이기').click()
+                        # Several lengths together are one order with one total.
+                        add(25).click();add(25).click();add(100).click()
+                        expect(page.locator('#bundleTotal')).to_have_text('₩205,000')
+                        for width in (320,390,1280):
+                            page.set_viewport_size(dict(width=width,height=844))
+                            self.assertTrue(page.evaluate("""()=>{
+                                const box=e=>e.getBoundingClientRect(),rows=[...document.querySelectorAll('.pass-row')];
+                                return rows.length===4&&rows.every(r=>Math.abs(box(r).left-box(rows[0]).left)<1&&Math.abs(box(r).width-box(rows[0]).width)<1)&&
+                                 [...document.querySelectorAll('.pass-row :is(button,output)')].every(b=>box(b).right<=box(b.closest('.pass-row')).right&&b.scrollWidth<=b.clientWidth+1)&&
+                                 [...document.querySelectorAll('.pass-row button')].every(b=>box(b).height>=44)&&
+                                 document.documentElement.scrollWidth<=innerWidth+1}"""),width)
+                            if shots:page.locator('#passes').screenshot(path=str(Path(shots)/f'combined-{width}.png'))
+                        if shots:
+                            page.set_viewport_size(dict(width=390,height=1600))
+                            page.mouse.move(0,0);page.evaluate('scrollTo(0,0)');page.wait_for_timeout(300)
+                            page.screenshot(path=str(Path(shots)/'combined-card.png'),clip=dict(x=0,y=0,width=390,height=780))
+                        page.set_viewport_size(dict(width=390,height=844))
+                        page.locator('#buyBundle').click()
+                        expect(page.locator('#orderItem h3')).to_have_text(['25분 영어회화 2회','50분 영어회화 1회','100분 영어회화 1회'])
+                        # The number of passes never changes the size of a row, and rows sit evenly apart.
+                        self.assertTrue(page.evaluate("""()=>{const r=[...document.querySelectorAll('#orderItem .visual-pass-item')].map(e=>e.getBoundingClientRect());
+                            return r.length===3&&r.every(b=>Math.abs(b.height-r[0].height)<1&&b.height<90)&&Math.abs((r[1].top-r[0].bottom)-(r[2].top-r[1].bottom))<1}"""))
+                        expect(page.locator('#orderTotal')).to_have_text('₩205,000')
+                        page.reload()
+                        expect(page.locator('#orderTotal')).to_have_text('₩205,000')
+                        if shots:page.screenshot(path=str(Path(shots)/'combined-checkout.png'),full_page=True)
+                        with page.expect_response('**/api/passes/purchase') as bought:
+                            page.locator('#paymentChoice').select_option('bank')
+                            page.locator('#purchaseAccept').check()
+                            page.locator('#checkoutPay').click()
+                        self.assertEqual((bought.value.status,bought.value.json()['amount']),(200,205000))
+                        expect(page.locator('#orderReceived')).to_contain_text('25분 × 2회 + 50분 × 1회 + 100분 × 1회')
+                        if shots:page.screenshot(path=str(Path(shots)/'combined-received.png'),full_page=True)
+                        with studio.db() as c:
+                            self.assertEqual(c.execute('SELECT COUNT(*) FROM pass_orders').fetchone()[0],1)
+                            c.execute('DELETE FROM pass_orders')
+                        page.goto(origin+'/?page=passes')
+                        row('trial').click()
                         expect(page.locator('#memberPhoneTools')).to_be_visible()
                         expect(page.locator('#memberPhone')).to_have_value('01000000251')
                         for width in (320,390,1280):

@@ -173,6 +173,7 @@ class LayoutConsistency(unittest.TestCase):
         page.locator('#favbreadNav').click()
         expect(page.locator('#sevenBeatitudes')).to_be_visible()
         # After one day was chosen, the menu brings the whole list back.
+        page.get_by_role('button', name='날짜 검색', exact=True).click()
         day = page.get_by_label('일기 날짜 검색')
         day.fill('2026-12-01')
         page.locator('#favbreadNav').click()
@@ -189,6 +190,7 @@ class LayoutConsistency(unittest.TestCase):
         for width, height in ((1366, 850), (390, 844), (320, 700), (844, 390)):
             with self.subTest(width=width):
                 page = self.open(browser, self.client(teacher=True), width, height, '?page=admin')
+                page.locator('#calendarViews').get_by_role('button', name='Month', exact=True).click()
                 day = page.locator('.admin-cal-day', has=page.locator('.admin-day-area', has_text=re.compile('^29$')))
                 expect(day.locator('.admin-cal-event')).to_have_count(4)
                 hidden = page.locator('#adminCalendarGrid .admin-cal-day').evaluate_all(
@@ -237,10 +239,11 @@ class LayoutConsistency(unittest.TestCase):
         for width, height in ((1366, 850), (390, 844), (320, 700)):
             with self.subTest(width=width):
                 page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=passes')
-                prices = page.locator('#passPurchaseCard .bundle-option .bundle-price')
-                expect(prices).to_have_count(2)
-                tops = prices.evaluate_all('els=>els.map(e=>e.getBoundingClientRect().top)')
-                self.assertAlmostEqual(*tops, delta=1)
+                prices = page.locator('#passPurchaseCard .pass-row-quick')
+                expect(prices).to_have_count(3)
+                for pair in prices.all():
+                    tops = pair.locator('b').evaluate_all('els=>els.map(e=>e.getBoundingClientRect().top)')
+                    self.assertAlmostEqual(*tops, delta=1)
                 page.evaluate("view('profile')")
                 history, menu = page.locator('#passHistoryCard .history-heading'), page.locator('#profile .profile-grid')
                 expect(history).to_be_visible()
@@ -283,6 +286,49 @@ class LayoutConsistency(unittest.TestCase):
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
                 page.close()
 
+    def test_returned_half_pass_books_and_cancels_a_25_minute_lesson(self):
+        import studio_checkout_policy
+        from datetime import timedelta
+        s, browser = self.studio, self.browse()
+        def left():
+            with s.db() as c: return c.execute("SELECT remaining FROM pass_orders WHERE id='half-pass'").fetchone()[0]
+        with s.db() as c:
+            held = [tuple(r) for r in c.execute("SELECT id,remaining FROM pass_orders WHERE student_id='ha'")]
+            c.execute("UPDATE pass_orders SET remaining=0 WHERE student_id='ha'")
+            c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES('half-pass','ha',50,8,0.5,0,?,1)",
+                      ('paid' if studio_checkout_policy.real_pass_mode() else 'demo',))
+        try:
+            for width, height in ((1366, 850), (390, 844), (320, 700)):
+                with self.subTest(width=width):
+                    page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=passes')
+                    page.evaluate("view('student')")
+                    durations = page.locator('#durations button')
+                    expect(durations).to_have_count(3)
+                    expect(durations.nth(0)).not_to_have_class(re.compile('no-credit'))
+                    expect(durations.nth(1)).to_have_class(re.compile('no-credit'))
+                    durations.nth(0).click()
+                    expect(page.locator('#sumPrice')).to_have_text('50분권 0.5회')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    if os.environ.get('STUDIO_SHOTS'):
+                        page.screenshot(path=os.environ['STUDIO_SHOTS'] + f'/half-{width}.png', full_page=True)
+                    day = (s.now().date() + timedelta(days=4)).isoformat()
+                    result = page.evaluate("""async day=>{
+                        const {slots}=await api('slots?date='+day+'&duration=25');
+                        const credit=slotCredit(day,slots[0],25),long=slotCredit(day,slots[0],50);
+                        const {id}=await api('book',{date:day,start:slots[0],duration:25,lesson_mode:'online'});
+                        const row=(await api('student/history')).records.find(r=>r.id===id);
+                        return {credit,long,id,units:row.pass_units,hidden:'pass_allocations' in row};
+                    }""", day)
+                    self.assertEqual((result['credit'], result['long'], result['units'], result['hidden']), (True, False, 0.5, False))
+                    self.assertEqual(left(), 0)
+                    back = page.evaluate("id=>api('student/change',{id,action:'cancel'})", result['id'])
+                    self.assertEqual((back['pass_returned'], left()), (0.5, 0.5))
+                    page.close()
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM pass_orders WHERE id='half-pass'")
+                c.executemany('UPDATE pass_orders SET remaining=? WHERE id=?', [(n, i) for i, n in held])
+
     def test_a_saved_title_is_never_taken_for_an_action(self):
         browser = self.browse()
         for width, height in ((1366, 850), (390, 844), (320, 700)):
@@ -307,7 +353,7 @@ class LayoutConsistency(unittest.TestCase):
             for width, height in ((1366, 850), (390, 844)):
                 with self.subTest(width=width):
                     page = self.open(browser, client, width, height, '?page=daily-beatitudes')
-                    actions = page.locator('#dailyPosts .daily-actions>button:visible, #dailyPosts .comment-write-button:visible')
+                    actions = page.locator('#dailyPosts .daily-actions>button:visible, #dailyPosts .board-comment-toggle:visible')
                     expect(actions.first).to_be_visible()
                     sizes = actions.evaluate_all('els=>els.map(e=>[Math.round(e.getBoundingClientRect().height),getComputedStyle(e).fontSize])')
                     self.assertGreaterEqual(len(sizes), 3)

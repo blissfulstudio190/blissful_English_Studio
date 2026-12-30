@@ -4,13 +4,14 @@ function studioMonthTitle(year,month){
  return year+'년 '+(month+1)+'월';
 }
 
-function studioMonthGrid(year,month,dayCell,headingTag='span'){
+function studioMonthGrid(year,month,dayCell,headingTag='span',mondayFirst=false){
  const fragment=document.createDocumentFragment();
  for(const name of '일월화수목금토'){
   fragment.append(make(headingTag,'dow',name));
  }
+ if(mondayFirst)fragment.append(fragment.firstChild);
  const first=new Date(Date.UTC(year,month,1)),last=new Date(Date.UTC(year,month+1,0)).getUTCDate();
- for(let i=0;i<first.getUTCDay();i++)fragment.append(make(headingTag));
+ for(let i=(first.getUTCDay()+(mondayFirst?6:0))%7;i>0;i--)fragment.append(make(headingTag));
  const prefix=first.toISOString().slice(0,8);
  for(let day=1;day<=last;day++)fragment.append(dayCell(prefix+String(day).padStart(2,'0'),day));
  return fragment;
@@ -39,7 +40,7 @@ function setStudioCalendarDay(button,date,selected,min,max){
  const weekdays='일월화수목금토';
  const monthLabel=d=>{const v=date(d);return studioMonthTitle(v.getUTCFullYear(),v.getUTCMonth())};
  const dayLabel=d=>{const v=date(d);return (v.getUTCMonth()+1)+'월 '+v.getUTCDate()+'일 ('+weekdays[v.getUTCDay()]+')'};
- const timeLabel=t=>{const [h,m]=t.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM')};
+ const timeLabel=t=>{const [h,m]=t.split(':').map(Number);return (h<12?'오전 ':'오후 ')+(h%12||12)+':'+String(m).padStart(2,'0')};
  let schedule={};try{schedule=JSON.parse(byId('studioSchedule').textContent)}catch(e){console.error('Calendar schedule metadata unavailable',e)}
  let chosen=today(),month=monthStart(chosen),seq=0,callbacks={},initialCalendar=false,paintedSlots=null;
  const guest=()=>{const role=document.body.dataset.studioSessionRole;if(role==='student'||role==='teacher')return false;return callbacks.isGuest?callbacks.isGuest():role==='guest'||location.protocol==='file:';};

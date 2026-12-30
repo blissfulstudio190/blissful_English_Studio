@@ -1,6 +1,7 @@
 name: Launch readiness checks
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'app.py'
       - 'backup.py'
@@ -15,6 +16,7 @@ on:
       - 'tests/test_repository_dedup.py'
       - 'tests/analytics-internal.test.mjs'
       - 'tests/test_studio_operations.py'
+      - 'tests/test_push_expired_device.py'
       - 'tests/test_studio_accounting.py'
       - 'tests/test_accounting_import.py'
       - 'tests/test_accounting_fees.py'
@@ -45,6 +47,7 @@ on:
       - 'tests/test_browser_first_load.py'
       - 'tests/test_browser_live_correction.py'
       - 'tests/test_request_timing.py'
+      - 'tests/test_contact_agent.py'
       - 'tests/test_offsite_backup.py'
       - 'scripts/run-tests-parallel.py'
       - '.github/actions/**'
@@ -59,73 +62,106 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# Every job is listed from the start and decides inside whether main repeats tested code, so Render
+# (After CI Checks Pass) can never see a moment without the pending browser suites. Draft pull
+# requests skip these suites; marking one ready runs them.
 jobs:
-  tested:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
+  isolated-regression:
+    if: github.event.pull_request.draft != true
     permissions:
       contents: read
       actions: read
-    outputs:
-      skip: ${{ steps.same.outputs.skip }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout: .github/actions
       - id: same
+        if: github.event_name == 'push'
         uses: ./.github/actions/already-tested
-  isolated-regression:
-    needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements.txt
-      - run: pip install -c requirements.txt Flask Pillow pypdfium2 pypdf tesserocr tessdata.fast-eng cryptography
-      - run: python -m py_compile app.py studio_page.py studio_security.py studio_markup.py studio_learning_rules.py studio_documents.py
-      - run: python -m unittest discover -s tests -p test_studio_structure.py -v
-      - run: python -m unittest discover -s tests -p test_repository_dedup.py -v
-      - run: python -m unittest discover -s tests -p test_studio_operations.py -v
-      - run: python -m unittest discover -s tests -p test_request_timing.py -v
-      - run: python -m unittest discover -s tests -p test_offsite_backup.py -v
-      - run: python -m unittest discover -s tests -p test_studio_accounting.py -v
-      - run: python -m unittest discover -s tests -p test_accounting_import.py -v
-      - run: python -m unittest discover -s tests -p test_accounting_fees.py -v
-      - run: python -m unittest discover -s tests -p test_launch_readiness.py -v
-      - run: python -m unittest discover -s tests -p test_stories_and_questions.py -v
-      - run: python -m unittest discover -s tests -p test_app_devices.py -v
-      - run: python -m unittest discover -s tests -p test_mock_exams.py -v
-      - run: python -m unittest discover -s tests -p test_invoice_provider_queue.py -v
-      - run: python -m unittest discover -s tests -p test_invoice_voids.py -v
-      - run: python -m unittest discover -s tests -p test_invoice_payments.py -v
-      - run: python -m unittest discover -s tests -p test_payment_receipts.py -v
-      - run: python -m unittest discover -s tests -p test_studio_captions.py -v
-      - run: python -m unittest discover -s tests -p test_studio_speech_cache.py -v
-      - run: python -m unittest discover -s tests -p test_speech_connections.py -v
-      - run: python -m unittest discover -s tests -p test_pdf_local_ocr.py -v
-      - run: python -m unittest discover -s tests -p test_pdf_annotation_export.py -v
-      - run: python -m unittest discover -s tests -p test_attachment_files.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: pip install -c requirements.txt Flask Pillow pypdfium2 pypdf tesserocr tessdata.fast-eng cryptography
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m py_compile app.py studio_page.py studio_security.py studio_markup.py studio_learning_rules.py studio_documents.py
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_studio_structure.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_repository_dedup.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_studio_operations.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_push_expired_device.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_request_timing.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_contact_agent.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_offsite_backup.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_studio_accounting.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_accounting_import.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_accounting_fees.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_launch_readiness.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_stories_and_questions.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_app_devices.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_mock_exams.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_invoice_provider_queue.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_invoice_voids.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_invoice_payments.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_payment_receipts.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_studio_captions.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_studio_speech_cache.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_speech_connections.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_pdf_local_ocr.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_pdf_annotation_export.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_attachment_files.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_post_slides.py -v
   browser-signup:
-    needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
+    if: github.event.pull_request.draft != true
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - id: same
+        if: github.event_name == 'push'
+        uses: ./.github/actions/already-tested
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements.txt
-      - run: pip install Flask Pillow 'pypdfium2>=4.30,<6' playwright
-      - run: python -m playwright install chromium
-      - run: >-
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: pip install Flask Pillow 'pypdfium2>=4.30,<6' playwright
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m playwright install chromium
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: >-
           python scripts/run-tests-parallel.py --workers 2
           test_browser_layout_consistency.py
           test_browser_signup.py

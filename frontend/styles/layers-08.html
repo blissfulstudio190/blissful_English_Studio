@@ -187,14 +187,6 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passPurchaseCard{padding:clamp(12px,2.4vw,22px);overflow-wrap:anywhere}
 #passPurchaseCard>.sub{margin:0 0 10px!important;font-size:13px;line-height:1.5}
 #passPurchaseCard .pass-purchase-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--studio-control-gap);align-items:start}
-#passPurchaseCard .pass-purchase-controls>.fields{grid-template-columns:minmax(0,1fr);margin:0;min-width:0}
-#passPurchaseCard .fields>label{min-width:0}
-#passPurchaseCard #bundleDuration{box-sizing:border-box;max-width:100%;min-width:0;margin-top:3px;padding:7px 9px;min-height:38px}
-#passPurchaseCard .bundle-visuals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;min-width:0}
-#passPurchaseCard .bundle-option{box-sizing:border-box;width:100%;min-width:0;min-height:0;padding:9px;text-align:left;white-space:normal;overflow-wrap:anywhere}
-#passPurchaseCard .bundle-option strong{font-size:13px;line-height:1.3}
-#passPurchaseCard .bundle-option .bundle-price{margin:3px 0 0;font-size:15px}
-#passPurchaseCard .bundle-option .tiny{display:block;font-size:13px;line-height:1.5;margin-top:3px}
 #passPurchaseCard .pass-purchase-action{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 10px;align-items:center}
 #passPurchaseCard .pass-purchase-action .summary{grid-column:1;grid-row:1;margin:0;padding:0;border:0;gap:6px;align-items:center;min-width:0}
 #passPurchaseCard .pass-purchase-action .total{font-size:clamp(17px,2vw,22px);white-space:nowrap}
@@ -205,7 +197,6 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #passPurchaseCard :is(#resumeBankOrder,#buyBankTestPass):not([hidden]){max-width:100%;min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);margin:var(--studio-control-gap) 0 0;white-space:normal}
 #passPurchaseCard .pass-cancellation-notice{margin-top:12px}
 @media(max-width:780px){
- #passPurchaseCard .bundle-option{padding:8px}
  #passPurchaseCard .pass-purchase-action .total{font-size:16px}
  #passPurchaseCard .pass-cancellation-rows>div{grid-template-columns:minmax(0,1fr);gap:1px}
 }
@@ -764,17 +755,10 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 :is(#checkout,#passes) .checkout-actions{position:static;inset:auto;width:auto;max-width:100%;min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:0!important;padding:0!important;background:transparent;border:0;box-shadow:none;flex:none;min-height:0;height:auto}
 :is(#checkout,#passes) .checkout-actions button{box-sizing:border-box;margin:0!important;width:auto;min-width:0;min-height:40px;padding:7px 12px;font-size:14px;line-height:1.4}
 :is(#checkout,#passes) .checkout-actions .primary{flex:1 1 auto;max-width:220px;white-space:normal}
-:is(#checkout,#passes) .visual-pass-item{padding:10px 12px;margin:0 0 8px}
-:is(#checkout,#passes) .visual-pass-heading h3{font-size:18px;margin:2px 0}
-:is(#checkout,#passes) .visual-pass-blocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:344px;margin:7px 0;gap:5px;min-width:0}
-:is(#checkout,#passes) .visual-pass-blocks .pass-block{width:100%;height:37px;min-height:37px;min-width:0;padding:3px 2px;font-size:13px;border-radius:9px;white-space:nowrap;font-family:var(--studio-font)}
-:is(#checkout,#passes) .visual-pass-blocks .pass-block--25{background:#fff5df;color:#685633;border-color:#cbb483}
-:is(#checkout,#passes) .visual-pass-blocks .pass-block--50{background:#dcefe8;color:#285c4a;border-color:#85bda5}
-:is(#checkout,#passes) .visual-pass-blocks .pass-block--100{background:#dceafa;color:#315c87;border-color:#9ab9dc}
-:is(#checkout,#passes) :is(.trial-option,.visual-pass-item--trial) .visual-pass-blocks .pass-block--50{background:#ffdab5;color:#8b4919;border-color:#e8a668}
-@media(max-width:550px){#passes .visual-pass-blocks{grid-template-columns:repeat(2,minmax(0,1fr));max-width:170px}}
-:is(#checkout,#passes) .visual-pass-blocks small{display:none}
-:is(#checkout,#passes) .visual-pass-meta{font-size:13px;gap:4px 10px}
+#checkout .visual-pass-item{padding:10px 12px;margin:0}
+#checkout #orderItem{display:grid;gap:8px}
+#checkout .visual-pass-heading h3{flex:1 1 0;min-width:0;font-size:18px;margin:0}
+#checkout .visual-pass-meta{margin:2px 0 0;font-size:14px;line-height:1.45;word-break:keep-all}
 :is(#checkout,#passes) .summary{padding:6px 0;margin:0}
 #checkout .checkout-submit{display:grid;gap:6px;margin:4px 0 0;padding:8px 0 0;border-top:1px solid var(--studio-ui-line,#dedbe3);min-width:0}
 #checkout .checkout-submit .summary{padding:0;margin:0;align-items:center;flex-wrap:wrap;gap:4px 12px}
@@ -937,8 +921,9 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 </style>
 
 <style id="signup-phone-consent-spacing">
-/* Keep the phone, consent and verification status in one full-width signup field. */
-#authPage #studentForm #newPhone{grid-column:1/-1;min-width:0}
+/* The phone sits beside the birth date. Consent takes its own row below. */
+#authPage #studentForm #newPhone{min-width:0}
+#authPage #signupNicknameHint{margin:-4px 0 0}
 #authPage #newPhone>label,#authPage #signupPhoneCodeTools>label{display:block;margin:0 0 4px}
 #authPage #newPhone>div:first-of-type,#authPage #signupPhoneCodeTools>div{align-items:center;gap:8px;min-width:0}
 #authPage #newPhone :is(#signupPhoneInput,#signupPhoneCode){margin:0;min-height:var(--studio-ui-control);min-width:0;box-sizing:border-box}
