@@ -79,7 +79,7 @@ def teacher_pass_adjustment(c, owner, data):
         raise ValueError('Invalid adjustment.')
     if delta > 0:
         studio_grant(c, owner, duration, delta, reason)
-        return
+        return dict(duration=duration, delta=delta)
     orders = usable_orders(c, owner, duration, 'paid' if checkout_policy.real_pass_mode() else 'demo')
     remaining = -delta
     if sum(order['remaining'] for order in orders) < remaining:
@@ -91,6 +91,7 @@ def teacher_pass_adjustment(c, owner, data):
         if not remaining:
             break
     c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)', (secrets.token_hex(16),owner,duration,delta,reason,time.time()))
+    return dict(duration=duration, delta=delta)
 
 
 def register_routes(app):

@@ -52,6 +52,10 @@ function seoulDateTimeLabel(millis,{padded=false}={}){
 // lesson messages; compact date and time for friend chat). Both use Seoul time.
 let conversationDayFormatter, conversationTimeFormatter, conversationShortFormatter;
 function lessonReferenceText(lesson){return weekLabel(lesson.date)+' '+lesson.start+'–'+lesson.end+' 수업'}
+// What a teacher's message is about: a lesson, or a change to the student's passes.
+function messageReferenceText({lesson,passes}){
+ return lesson?lessonReferenceText(lesson):passes?passes.duration+'분 수강권 '+Math.abs(passes.delta)+'회 '+(passes.delta>0?'추가':'차감'):'';
+}
 function seoulConversationDay(created){
  const millis=studioTimestampMillis(created);
  if(!Number.isFinite(millis)||millis<=0)return '';

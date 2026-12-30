@@ -40,7 +40,7 @@ function renderDirectConversation(target,rows,self){
   const day=created?seoulConversationDay(m.created):'',time=created?seoulConversationTime(m.created):orderDate(m),mine=m.sender===self;
   if(day&&day!==lastDay){target.append(make('div','direct-date-separator',day));lastSender='';lastTime='';lastDay=day}
   const item=make('div','direct-message-row'+(mine?' mine':'')),bubble=make('div','direct-bubble'+(mine?' mine':''));
-  if(m.lesson)bubble.append(make('span','direct-lesson',lessonReferenceText(m.lesson)));
+  const about=messageReferenceText(m);if(about)bubble.append(make('span','direct-lesson',about));
   bubble.append(make('p','',m.text));item.append(bubble);
   const labels=[],next=rows[i+1];
   // In 내 정보 the time and receipt share the last bubble of each minute.

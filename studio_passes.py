@@ -4,6 +4,7 @@ Shared by student booking, teacher booking, refunds and rescheduling.
 No Flask request, session or global database dependencies.
 """
 import json
+import math
 import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -110,10 +111,14 @@ def leftover_orders(c,owner,n,status,until=None):
     return [r for r in usable_orders(c,owner,2*n,status,until,n) if has_leftover_half(r)]
 
 def lesson_orders(c,owner,n,status,until=None):
-    """Passes for one lesson and the units it takes: matching passes first, then a returned half."""
-    orders=usable_orders(c,owner,n,status,until)
-    if sum(o['remaining'] for o in orders)>=1: return orders,1
-    return leftover_orders(c,owner,n,status,until)[:1],0.5
+    """Passes for one lesson and the units it takes, whichever expires first.
+
+    A matching pass goes first when a returned half would not run out any sooner.
+    """
+    orders=usable_orders(c,owner,n,status,until); half=leftover_orders(c,owner,n,status,until)[:1]
+    if sum(o['remaining'] for o in orders)<1: return half,0.5
+    if half and (half[0]['expires_at'] or math.inf)<(orders[0]['expires_at'] or math.inf): return half,0.5
+    return orders,1
 
 def allocations_valid(c,r,d,s):
     if not r['pass_order']: return True

@@ -7125,6 +7125,17 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual([r[0] for r in c.execute("SELECT delta FROM pass_adjustments WHERE student_id='member' ORDER BY rowid")],[1,1,0.5,-0.5,0.5,-1.5])
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM pass_orders WHERE remaining<0 OR remaining>quantity').fetchone()[0],0)
 
+            # A message goes with the adjustment, or neither is saved.
+            told=dict(action='adjust',owner='member',duration=50,delta='-0.5',message='0.5회 정리했어요')
+            messages='/api/studio/direct-messages?owner=member'
+            before=len(teacher.get(messages).json['messages'])
+            self.assertEqual(self.post(teacher,'/api/studio/action',told).status_code,400)
+            self.assertEqual(len(teacher.get(messages).json['messages']),before)
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(told,delta='0.5')).status_code,200)
+            sent=teacher.get(messages).json['messages'][-1]
+            self.assertEqual((sent['text'],sent['sender'],sent['passes']),('0.5회 정리했어요','teacher',dict(duration=50,delta=0.5)))
+            self.assertEqual((self.post(teacher,'/api/studio/action',told).status_code,left()),(200,0))
+
             # A half left on a 50-minute pass books one 25-minute lesson and comes back as the same half.
             self.assertEqual((adjust('0.5'),left()),(200,0.5))
             import studio_operations

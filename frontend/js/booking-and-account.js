@@ -361,8 +361,14 @@ function allOrders(){try{return JSON.parse(previewStore.getItem('blissful-pass-o
 function saveOrders(r){previewStore.setItem('blissful-pass-orders-v1',JSON.stringify(r))}
 // Same rule as leftover_orders on the server: a returned half of a 50-minute pass is one 25-minute lesson.
 function leftoverShare(order,n){return Number(order.duration)===2*n&&Number(order.remaining)*2%2===1?0.5:0}
-// Matching passes first, then one returned half of a longer pass. Units are what the lesson takes.
-function lessonOrders(orders,n){const own=orders.filter(o=>Number(o.duration)===Number(n)&&Number(o.remaining)>0);if(own.reduce((a,o)=>a+Number(o.remaining),0)>=1)return {orders:own,units:1};const part=orders.filter(o=>leftoverShare(o,n)).sort((a,b)=>expiryMillis(a)-expiryMillis(b)||a.created-b.created)[0];return part?{orders:[part],units:leftoverShare(part,n)}:{orders:[],units:0}}
+// Whichever expires first: a matching pass, or one returned half of a longer pass. Units are what the lesson takes.
+function lessonOrders(orders,n){
+ const byExpiry=(a,b)=>expiryMillis(a)-expiryMillis(b)||a.created-b.created,sooner=(a,b)=>expiryMillis(a)<expiryMillis(b);
+ const own=orders.filter(o=>Number(o.duration)===Number(n)&&Number(o.remaining)>0).sort(byExpiry),half=orders.filter(o=>leftoverShare(o,n)).sort(byExpiry)[0];
+ const enough=own.reduce((a,o)=>a+Number(o.remaining),0)>=1;
+ if(half&&(!enough||sooner(half,own[0])))return {orders:[half],units:leftoverShare(half,n)};
+ return enough?{orders:own,units:1}:{orders:[],units:0};
+}
 function lessonCredits(n){const orders=studentPassOrders().filter(activePass);return Math.floor(balance(n))+orders.filter(o=>leftoverShare(o,n)).length}
 function leftoverUnits(n){const {orders:[part],units}=lessonOrders(studentPassOrders().filter(activePass),n);return units&&units<1?part.duration+'분권 '+units+'회':''}
 function balance(n){return studentPassOrders().filter(r=>Number(r.duration)===Number(n)&&activePass(r)).reduce((a,r)=>a+Number(r.remaining),0)}
