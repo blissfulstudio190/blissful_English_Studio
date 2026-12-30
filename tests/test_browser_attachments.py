@@ -256,6 +256,11 @@ class AttachmentBrowser(unittest.TestCase):
             slides.scroll_into_view_if_needed()
             self.fits(page)
             self.shot(page, f'slides-card-{width}')
+            # The picture comes before its caption, and fills a phone from edge to edge.
+            frame = slides.locator('.post-slides-track').bounding_box()
+            self.assertLess(frame['y'], card.locator('.daily-title-toggle').bounding_box()['y'])
+            if width == 360:
+                self.assertAlmostEqual(frame['width'], page.locator('#studioMain').bounding_box()['width'], delta=2)
             card.locator('.daily-title-toggle').click()
             slides = page.locator('#dailyPostPopup .post-slides')
             count = slides.locator('.post-slides-count')
