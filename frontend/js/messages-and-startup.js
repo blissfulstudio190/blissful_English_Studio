@@ -456,6 +456,10 @@ async function openSiteNotice(row) {
     selectMyLessonTab('journey');
     return;
   }
+  if (identity === 'teacher' && target === 'payssam_connect') {
+   window.StudioPayssamConnect.open();
+   return;
+  }
   if (identity === 'teacher' && target === 'teacher_health') {
    view('teacherProfile',false,{settingsTab:'system'});
    const panel = $('#systemStatusPanel');

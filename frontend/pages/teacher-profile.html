@@ -49,6 +49,22 @@
 </div>
 <div id="teacherSettings-integrations" role="tabpanel" aria-labelledby="teacherSettingsTab-integrations" tabindex="0">
 <div class="teacher-settings-group">
+<details class="card" id="payssamConnectCard" hidden>
+<summary data-action-icon="wallet">결제선생 연결<span id="payssamConnectState" class="tiny"></span></summary>
+<button class="primary" type="button" id="payssamConnectStart">다시 연결</button>
+<form id="payssamConnectLogin" autocomplete="on" hidden>
+<label>결제선생 아이디<input name="name" type="text" maxlength="100" required autocapitalize="none" spellcheck="false" autocomplete="section-payssam username"></label>
+<label>비밀번호<input name="password" type="password" maxlength="200" required autocomplete="section-payssam current-password"></label>
+<div class="board-actions"><button class="primary" type="submit">로그인</button><button class="secondary" type="button" id="payssamConnectCancel">취소</button></div>
+</form>
+<div id="payssamConnectLive" hidden>
+<p class="tiny">결제선생 화면이에요. 버튼은 화면을 눌러 주세요.</p>
+<div class="payssam-screen" tabindex="0" role="group" aria-label="결제선생 화면"><img id="payssamConnectPicture" alt="결제선생 로그인 화면"></div>
+<form id="payssamConnectType" autocomplete="off"><input name="text" type="text" maxlength="100" aria-label="화면에 넣을 글자" placeholder="인증번호 등" autocomplete="one-time-code"><button class="primary" type="submit">입력</button></form>
+<div class="board-actions"><button class="secondary" type="button" data-payssam-key="Enter">Enter</button><button class="secondary" type="button" data-payssam-key="Backspace">지우기</button><button class="secondary" type="button" data-payssam-scroll="up">위로</button><button class="secondary" type="button" data-payssam-scroll="down">아래로</button><button class="secondary" type="button" id="payssamConnectStop">취소</button></div>
+</div>
+<p class="message" id="payssamConnectStatus" role="status"></p>
+</details>
 <details class="card" id="teacherCalendarSyncCard"><summary data-action-icon="calendar">Google Calendar</summary><p id="teacherCalendarSyncStatus" class="tiny" role="status" data-notice-state="info"></p><div class="board-actions"><button class="secondary" type="button" id="teacherCalendarCheck">연동 상태 확인</button><button class="secondary" type="button" id="teacherCalendarRetry">미반영 일정 동기화</button></div></details>
 <details class="card" id="teacherPaymentServices">
 <summary data-action-icon="wallet">결제 서비스</summary>

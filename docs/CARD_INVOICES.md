@@ -139,6 +139,11 @@
    `pip install -r requirements-payssam.txt && PLAYWRIGHT_BROWSERS_PATH=0 python -m playwright install --only-shell chromium`
    을 추가합니다. 런타임과 빌드에 `PLAYWRIGHT_BROWSERS_PATH=0`을 설정합니다.
    기존 npm 빌드와 배포 조건은 그대로 유지합니다.
+   **다시 로그인할 때는 PC가 필요 없습니다.** 처음 설정한 뒤에는 만료 알림 또는 설정 → 연동 → 결제선생 연결에서
+   선생님이 웹사이트 안의 결제선생 화면에 직접 로그인합니다(`studio_payssam_connect.py`). 아이디, 비밀번호, 인증번호는
+   서버 브라우저의 결제선생 화면에 한 번 전달할 뿐 저장·기록하지 않습니다. 정확한 사업장을 확인하고 저장본만으로 다시
+   열어 본 뒤 `payssam-session.json`만 교체합니다. 선생님 세션만 사용할 수 있고, 한 번에 하나만 열리며, 5분 동안
+   쓰지 않거나 12분이 지나면 닫힙니다. 아래 PC 방법은 최초 설정과 비상용입니다.
 2. 신뢰하는 PC에서 `pip install -r requirements-payssam.txt` 및
    `python -m playwright install chromium` 후 `python scripts/payssam_browser_login.py`를
    실행합니다. 새 브라우저에서 결제선생에 직접 로그인하고 카카오톡 인증을 마칩니다.
