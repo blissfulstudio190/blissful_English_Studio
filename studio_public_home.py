@@ -146,6 +146,10 @@ def home_assets():
     script_source = script_source.partition('// STUDIO_WORKSPACE_TABS')[0]
     # Whole-line comments document the source, not the guest download.
     script_source = re.sub(r'^[ \t]*//.*\n', '', script_source, flags=re.M)
+    # Indentation is for reading the source. These files hold no text that spans lines.
+    if '`' in script_source:
+        raise ValueError('The light homepage script cannot hold template literals')
+    script_source = re.sub(r'^[ \t]+', '', script_source, flags=re.M)
     # Include every possible class token referenced by the guest code, even
     # tokens also used as ordinary JS variables. Dynamic classes are retained.
     drawn = compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/js/greenhouse-scene.js -->')
