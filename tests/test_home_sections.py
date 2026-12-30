@@ -84,7 +84,7 @@ class HomeSectionTests(unittest.TestCase):
         self.assertLess(page.index('id="homeFeed"'), page.index('id="guestAccessCard"'))
         self.assertLess(len(page.encode()), 66_000)
         # Visitors see real things only: no example cards and no sample student.
-        for example in ('/explore', 'I go home.', '화면 예시'):
+        for example in ('/explore', 'I go home.', '화면 예시', '회원들의'):
             self.assertNotIn(example, page)
 
     def test_the_teacher_gets_no_sections(self):

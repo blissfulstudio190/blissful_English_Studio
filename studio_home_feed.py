@@ -28,7 +28,7 @@ SECTIONS = (
     ('learning', 'Learning', '학습', '<path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Zm0 0v13"/>'),
     ('booking', 'Booking', '예약', '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
 )
-HEADING, MORE = '오늘의 영어', '전체 보기'
+HEADING, MORE = 'Toofish', '전체 보기'
 # Labels drawn in the page's subset display font. Post text uses installed fonts.
 LABELS = HEADING + MORE + ''.join(korean for _, _, korean, _ in SECTIONS)
 SHORT_CATEGORIES = {'Daily English': 'Daily Conversation', 'Movie English': 'Movie Clips',
@@ -90,7 +90,7 @@ def plant_strip():
         + '</svg><span>' + label + '</span><small>' + action + '</small></button>' for name, label, action, icon in GIFTS)
     return ('<div id="plantCare" role="region" aria-label="내 식물" hidden><button type="button" id="plantCarePlant"></button>'
             '<p id="plantCareState" role="status"></p>'
-            '<button type="button" class="link" id="plantCareVisit" title="다른 Greenhouse에 물 주기">물 주러 가기</button>'
+            '<button type="button" class="link" id="plantCareVisit" title="Treedays">물 주러 가기</button>'
             '<div class="plant-care-gifts">' + gifts + '</div>'
             '<p id="plantCareVisitors" hidden></p></div>')
 
