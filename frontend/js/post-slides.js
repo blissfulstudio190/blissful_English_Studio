@@ -166,7 +166,10 @@ function postSlides(post,start=0){
  const reading=tools?null:postSlideWords(post);reading?.paint(post.slides[first]);
  wrap.tools=tools;wrap.words=(tools?.words||reading)?.panel;
  if(total<2)return wrap;
- const count=make('span','post-slides-count'),bar=make('div','post-slides-bar');
+ const count=make('span','post-slides-count'),bar=make('div','post-slides-bar'),following=dailyRows.find(p=>p.id===post.next_episode);
+ // Only after the last picture, and only within the same series.
+ const on=following?button('다음 화 ›','post-slides-next',()=>openNextEpisode(following.id)):null;
+ if(on){on.setAttribute('aria-label','다음 화: '+following.title);on.title=following.title}
  bar.setAttribute('aria-hidden','true');bar.append(make('span'));
  let at=first,width=0;
  const go=i=>track.scrollTo({left:i*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
@@ -176,6 +179,7 @@ function postSlides(post,start=0){
   tools?.paint(post.slides[at]);reading?.paint(post.slides[at]);
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
   bar.firstChild.style.width=(at+1)/total*100+'%';
+  if(on)on.hidden=!(bar.hidden=at===total-1);
   // Prepare the next image, so a quick swipe does not meet an empty frame.
   if(track.children[at+1])track.children[at+1].loading='eager';
  }
@@ -192,7 +196,7 @@ function postSlides(post,start=0){
   if(step){e.preventDefault();go(Math.max(0,Math.min(total-1,at+step)))}
  });
  // Below the picture: a corner of it may hold a logo, and its foot the subtitles.
- const foot=make('div','post-slides-foot');foot.append(bar,count);
+ const foot=make('div','post-slides-foot');foot.append(bar,...(on?[on]:[]),count);
  wrap.append(back,next,foot);paint();
  wrap.slideAt=()=>at;
  wrap.showSlide=i=>{at=i;paint();track.scrollTo({left:at*track.clientWidth,behavior:'instant'})};
