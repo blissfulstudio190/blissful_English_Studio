@@ -636,6 +636,8 @@ class StudioStructure(unittest.TestCase):
             button = page.split(f'id="{nav}"', 1)[1].split('</button>', 1)[0]
             self.assertIn(f'src="/static/{name}-logo.svg"', button)
             self.assertNotIn('<svg', button)
+            self.assertTrue((ROOT / f'static/{name}-wordmark.svg').read_text().startswith('<svg'))
+            self.assertIn(f'/static/{name}-wordmark.svg', page)
 
     def test_community_brand_refresh(self):
         page=load_studio_page()

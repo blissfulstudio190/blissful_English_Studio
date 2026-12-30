@@ -224,6 +224,8 @@ body:not(:has(#accountingPage:not(.hidden)))>main.wrap{padding-bottom:2px!import
 #authPage .auth-page{margin-bottom:0}
 body>footer{padding-top:0!important;margin-top:0!important}
 body>footer .footer-home-brand{margin-top:0!important}
+/* A phone already shows the logo at the top, so the foot of the page has none (owner request, December 30, 2026). */
+@media(max-width:600px){body>footer .footer-home-brand{display:none!important}}
 /* Preserve normal scrolling and clearance below the footer for fixed controls.
    Do not squeeze long content into a fixed viewport or hide any legal links. */
 

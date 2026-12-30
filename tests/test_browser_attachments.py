@@ -581,15 +581,26 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertEqual(card.locator('.post-slides-face img').get_attribute('src'),
                                  photo if who else '/static/blissful-icon-192.png')
                 expect(page.locator('#dailyBeatitudes h1')).to_have_text('Toofish')
+                # A phone shows the studio's logo once, at the top.
+                expect(page.locator('footer .footer-home-brand')).to_be_visible(visible=width > 600)
                 toggle, box = page.get_by_role('button', name='게시글 검색'), page.locator('#dailySearch')
                 expect(box).to_be_hidden()
                 self.assertGreaterEqual(min(toggle.bounding_box()[k] for k in ('width', 'height')), 44)
                 if name == 'student' and width == 320:
                     # A member's phone: name and search stand between the studio's logo and the bell, and no title band.
                     brand = page.locator('#serviceHeaderBrand')
-                    row = [page.locator(s).bounding_box() for s in ('#homeNav', '#serviceHeaderBrand', '#siteNoticeBell')]
-                    self.assertGreaterEqual(row[1]['x'], row[0]['x'] + row[0]['width'])
-                    self.assertLessEqual(row[1]['x'] + row[1]['width'], row[2]['x'])
+                    for phone in (320, 360, 375, 390, 412, 430, 480, 600):
+                        page.set_viewport_size(dict(width=phone, height=800))
+                        for target in ('myLessons', 'sevenBeatitudes', 'dailyBeatitudes'):
+                            page.evaluate('id=>view(id)', target)
+                            row = [page.locator(s).bounding_box() for s in ('#homeNav', '#serviceHeaderBrand', '#siteNoticeBell')]
+                            self.assertGreaterEqual(row[1]['x'], row[0]['x'] + row[0]['width'], (phone, target))
+                            self.assertLessEqual(row[1]['x'] + row[1]['width'], row[2]['x'] + 1, (phone, target))
+                            if SHOTS:
+                                page.screenshot(path=f'{SHOTS}/size-{phone}-{target}.png', clip=dict(x=0, y=0, width=phone, height=60))
+                    page.set_viewport_size(dict(width=width, height=900))
+                    # The header stays in reach while the list scrolls.
+                    self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('body>header')).position"), 'sticky')
                     self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 2)
                     for target, label in (('myLessons', 'Treedays'), ('neighborsPage', 'Treedays'), ('sevenBeatitudes', 'Favbread'),
                                           ('student', None), ('dailyBeatitudes', 'Toofish')):
@@ -606,6 +617,10 @@ class AttachmentBrowser(unittest.TestCase):
                     self.assertLess(ends[0] - ends[1], 16)
                 self.fits(page)
                 self.shot(page, f'toofish-closed-{name}-{width}')
+                if SHOTS:
+                    page.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
+                    self.shot(page, f'toofish-foot-{name}-{width}')
+                    page.evaluate('scrollTo(0,0)')
                 toggle.click()
                 expect(toggle).to_have_attribute('aria-expanded', 'true')
                 expect(box).to_be_focused()

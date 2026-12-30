@@ -4,7 +4,15 @@
 #dailyBeatitudes,#studioBottomMenu>[data-place=toofish],#dailyNav,#serviceHeaderBrand[data-service=toofish]{--brand-ink:#35518a;--brand-tint:#dfe6f5;--brand-soft:#f1f4fb}
 #neighborsPage,#myLessons,#studioBottomMenu>[data-place=treedays],#neighborsNav,#serviceHeaderBrand[data-service=treedays]{--brand-ink:#35694a;--brand-tint:#dcebdc;--brand-soft:#eff6ef}
 #sevenBeatitudes,#favbreadPage,#studioBottomMenu>[data-place=favbread],#favbreadNav,#serviceHeaderBrand[data-service=favbread]{--brand-ink:#7a4a26;--brand-tint:#f7e9cb;--brand-soft:#fdf6e7}
+/* The names are drawn like the website banner (scripts/build-service-wordmarks.py). The text itself stays for screen readers. */
+#dailyBeatitudes .hero h1>span,#serviceHeaderBrand[data-service=toofish]>span{--word:url("/static/toofish-wordmark.svg");--word-ratio:2.441}
+#neighborsPage .hero h1>span,#serviceHeaderBrand[data-service=treedays]>span{--word:url("/static/treedays-wordmark.svg");--word-ratio:3.106}
+#sevenBeatitudes .hero h1>img:not([hidden])+span,#serviceHeaderBrand[data-service=favbread]>span{--word:url("/static/favbread-wordmark.svg");--word-ratio:2.994}
 @media screen{
+ main.wrap :is(#dailyBeatitudes,#neighborsPage)>.hero h1>span,main.wrap #sevenBeatitudes>.hero h1>img:not([hidden])+span,#serviceHeaderBrand>span{
+  display:block;flex:none;box-sizing:border-box;height:var(--word-height,38px);width:calc(var(--word-height,38px)*var(--word-ratio));
+  background:var(--word) center/contain no-repeat;overflow:hidden;text-indent:200%;white-space:nowrap
+ }
  main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero,
  main.wrap #neighborsPage#neighborsPage>.hero.hero,main.wrap #favbreadPage#favbreadPage>.hero.hero,
  main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading{box-sizing:border-box;margin-bottom:8px!important;padding:6px 10px!important;border:0!important;border-radius:14px;background:var(--brand-soft)!important}
@@ -29,10 +37,9 @@
  main.wrap #dailyFeed#dailyFeed:has(.has-slides):has(>.daily-search-closed){padding-top:0!important;border-top:0!important}
 }
 @media screen and (max-width:600px){
- body.service-in-header>header{position:relative}
- #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;height:44px;color:var(--brand-ink);font:400 20px/1.2 var(--studio-display-font);white-space:nowrap}
- #serviceHeaderBrand>span{font-family:var(--studio-display-font)!important}
- #serviceHeaderBrand>img{width:28px;height:28px;margin-right:6px}
+ #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;height:44px;--word-height:33px}
+ /* As tall as the studio's own logo beside it (owner request, December 30, 2026). */
+ #serviceHeaderBrand>img{width:36px;height:36px;margin-right:5px}
  #serviceHeaderBrand .daily-search-toggle{display:grid;place-items:center;flex:none;width:44px!important;min-width:44px;height:44px;min-height:44px!important;margin:0;padding:0!important;border:0;border-radius:50%;background:none;box-shadow:none}
  #serviceHeaderBrand .daily-search-toggle>span::before{margin:0}
  #serviceHeaderBrand .daily-search-toggle[aria-expanded=true]{background:var(--brand-tint)}
@@ -42,7 +49,9 @@
  /* Favbread keeps its list and gallery switch in that row. */
  body.service-in-header main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading{justify-content:flex-end!important;margin-bottom:4px!important;padding:0!important;background:none!important}
 }
-@media screen and (max-width:379px){#serviceHeaderBrand:not([hidden]){font-size:18px}#serviceHeaderBrand>img{width:24px;height:24px;margin-right:4px}}
+@media screen and (min-width:410px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:112px;--word-height:35px}}
+@media screen and (min-width:440px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:136px}}
+@media screen and (max-width:389px){#serviceHeaderBrand:not([hidden]){left:97px;--word-height:28px}#serviceHeaderBrand>img{width:30px;height:30px;margin-right:4px}}
 /* The narrowest phones have room for the name and the search, not the mark. */
-@media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px}#serviceHeaderBrand:has(>.daily-search-toggle)>img{display:none}}
+@media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px;--word-height:27px}#serviceHeaderBrand>img{width:26px;height:26px;margin-right:3px}#serviceHeaderBrand:has(>.daily-search-toggle)>img{display:none}}
 </style>
