@@ -8692,6 +8692,8 @@ class BrowserDiary(unittest.TestCase):
             member=new_page(student_id='sprout',student_version=0)
             member.evaluate("view('myLessons',false,{learningTab:'journey'})")
             expect(member.locator('#gardenAdmin')).to_be_hidden()
+            # The popup links to 오늘의 10분 only when that card is on the page, and it loads by its own request.
+            expect(member.locator('#todayLearning')).to_be_visible()
             member.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
             expect(member.locator('.garden-water-en')).to_have_text(english)
             expect(member.locator('.garden-water-ko')).to_have_text('정원이 자라고 있어요.')
@@ -9696,7 +9698,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertLess(first['y']-stories['y']-stories['height'],24+(bar.bounding_box()['height'] if width<=600 else 0),width)
                 box=bar.bounding_box()
                 if width<=600:self.assertLessEqual(box['y']+box['height'],first['y']+1)
-                elif width<1040:self.assertAlmostEqual(box['y']+box['height'],height-12,delta=1)
+                elif width<1040:self.assertAlmostEqual(box['y']+box['height'],height-(6 if height<=540 and width>height else 12),delta=1)
                 else:self.assertLess(box['x']+box['width'],first['x'])
                 for item in bar.get_by_role('button').all():self.assertGreaterEqual(min(item.bounding_box()[x] for x in ('width','height')),43.5)
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),width)
@@ -11073,7 +11075,7 @@ class BrowserDiary(unittest.TestCase):
                             }""")
                             self.assertEqual(style[2],'400')
                             self.assertEqual((style,widths),measurements.setdefault(key,(style,widths)),(teacher,i,w))
-                            self.assertEqual(style[1],'24px' if w<=700 else '28px')
+                            self.assertEqual(style[1],'22px' if h<=540 and w>h else '24px' if w<=700 else '28px')
                             self.assertTrue(title.evaluate('''el=>{
                                 const caption=el.parentElement.querySelector('.community-intro');
                                 const a=el.getBoundingClientRect(),b=caption.getBoundingClientRect();

@@ -36,6 +36,8 @@ class PrivateStudentMergeTests(unittest.TestCase):
             CREATE TABLE lesson_note_drafts(id TEXT PRIMARY KEY,owner TEXT,booking TEXT);
             CREATE TABLE account_tokens(student_id TEXT);
             CREATE TABLE student_remember_sessions(student_id TEXT);
+            CREATE TABLE app_link_codes(student_id TEXT);
+            CREATE TABLE app_devices(student_id TEXT);
             CREATE TABLE student_invitations(student_id TEXT);
             INSERT INTO students VALUES('private','Old','old.invalid','','2000-01-01','placeholder');
             INSERT INTO students VALUES('member','Current','member@example.com','123',NULL,'member-password');

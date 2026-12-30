@@ -345,7 +345,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if view_id=='passes':
                             expect(page.locator('.pass-row')).to_have_count(4)
                         if view_id=='teacher':
-                            expect(page.locator('#teacherQuickActions button')).to_have_count(4)
+                            expect(page.locator('#records')).to_be_visible()
                         if view_id=='extras':
                             account=page.locator('#activeStudentsTab')
                             withdrawals=page.locator('#withdrawnStudentsTab')
@@ -2916,6 +2916,130 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(lesson.locator('.reader-library-tags')).to_have_text('#reading')
                 lesson.locator('.reader-library-document').click()
                 expect(page.locator('#readerPaper')).to_have_text('A quiet morning.')
+            finally:
+                browser.close()
+
+    def test_reader_text_document_body_is_edited_in_place(self):
+        """Real Reader endpoints: only text documents offer it, and a failed or cancelled edit is not lost silently."""
+        import sqlite3
+        from flask import Flask, request
+        from studio_reader_library import reader_library_init, reader_library_store
+        from studio_reader_routes import register_reader_library_routes
+
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.row_factory = sqlite3.Row
+        owner, old, new = 'student-example', 'A quiet morning.\nWe walked home.', 'A bright morning.\nWe walked home.'
+        with db:
+            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')
+            db.execute('INSERT INTO students VALUES(?)', (owner,))
+            reader_library_init(db)
+            for name, text in [('1.txt', old), ('Story.docx', 'On the road.')]:
+                reader_library_store(db, owner, name, text.encode(), [dict(page=1, source='text', text=text)], time.time())
+        app = Flask(__name__)
+        app.testing = True
+        register_reader_library_routes(app, db=lambda: db, reader_library_owner=lambda: owner,
+                                       auth=lambda: False, review_request=lambda: False,
+                                       body=lambda: request.get_json(), error=lambda msg, code: (dict(error=msg), code))
+        client = app.test_client()
+        failing = []
+
+        def reader_api(path, req):
+            if path.startswith('/api/reader/library'):
+                data = req.post_data_json if req.method == 'POST' else None
+                if failing and data and data['action'] == 'edit_text':
+                    return 503, dict(error=failing.pop())
+                response = client.open(path, method=req.method, json=data)
+                return response.status_code, response.json
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = self.open_reader_page(browser, [], reader_api)
+                asked = []
+                answers = []
+
+                def answer(dialog):
+                    asked.append(dialog.message)
+                    dialog.accept() if answers.pop(0) else dialog.dismiss()
+                page.on('dialog', answer)
+                rows = page.locator('.reader-library-row')
+                typed, word = rows.filter(has_text='1.txt'), rows.filter(has_text='Story.docx')
+                form, body = page.locator('#readerBodyDialog'), page.locator('#readerBodyText')
+                save, cancel = page.locator('#readerBodySave'), page.locator('#readerBodyCancel')
+                more = typed.locator('.reader-library-menu > summary')
+
+                def edit():
+                    more.click()
+                    typed.get_by_role('button', name='본문 수정', exact=True).click()
+                    expect(form).to_be_visible()
+
+                word.locator('.reader-library-menu > summary').click()
+                expect(word.get_by_role('button', name='제목 변경')).to_be_visible()
+                expect(word.get_by_role('button', name='본문 수정')).to_have_count(0)
+                page.keyboard.press('Escape')
+                edit()
+                expect(body).to_be_focused()
+                expect(body).to_have_value(old)
+                expect(page.locator('#readerBodyName')).to_have_text('1.txt')
+                for width, height, zoom in ((1440, 900, 1), (320, 740, 1), (844, 390, 1), (1440, 1100, 2)):
+                    with self.subTest(width=width, zoom=zoom):
+                        page.set_viewport_size(dict(width=width, height=height))
+                        page.evaluate('zoom => document.body.style.zoom = zoom', zoom)
+                        self.assertTrue(form.evaluate('d => d.scrollWidth <= d.clientWidth + 1'))
+                        for control in (save, cancel):
+                            control.scroll_into_view_if_needed()
+                            expect(control).to_be_in_viewport(ratio=.99)
+                            self.assertGreaterEqual(control.bounding_box()['height'], 43.5)
+                        self.assertAlmostEqual(save.bounding_box()['y'], cancel.bounding_box()['y'], delta=1)
+                page.evaluate("document.body.style.zoom = ''")
+                page.set_viewport_size(dict(width=1280, height=800))
+                # An unchanged form closes at once; a changed one asks first.
+                body.press('Escape')
+                expect(form).to_be_hidden()
+                expect(more).to_be_focused()
+                self.assertEqual(asked, [])
+                edit()
+                body.fill(new)
+                answers.append(False)
+                body.press('Escape')
+                expect(form).to_be_visible()
+                answers.append(False)
+                typed.locator('.reader-library-document').click()
+                # Searching repaints the list without touching the edit.
+                page.locator('#readerLibrarySearch').fill('Story')
+                expect(typed).to_have_count(0)
+                expect(body).to_have_value(new)
+                page.locator('#readerLibrarySearch').fill('')
+                failing.append('잠시 후 다시 시도해 주세요.')
+                save.click()
+                expect(page.locator('#readerBodyError')).to_contain_text('다시 시도')
+                expect(body).to_have_value(new)
+                save.click()
+                expect(form).to_be_hidden()
+                expect(page.locator('#studioToast.show')).to_contain_text('본문을 저장했어요.')
+                expect(typed.locator('.reader-library-excerpt')).to_contain_text('A bright morning.')
+                expect(more).to_be_focused()
+                self.assertEqual(len(asked), 2)
+                expect(rows).to_have_count(2)
+                typed.locator('.reader-library-document').click()
+                expect(page.locator('#readerPaper')).to_contain_text('A bright morning.')
+                # A highlight in a rewritten sentence is removed only after a yes.
+                ident = db.execute("SELECT id FROM reader_library WHERE filename='1.txt'").fetchone()['id']
+                client.post('/api/reader/library', json=dict(action='annotate', id=ident, page=1, start=2, end=8))
+                page.locator('#readerLibraryOpen').click()
+                expect(more).to_be_visible()
+                edit()
+                body.fill('We walked home.')
+                answers.extend([False, True])
+                save.click()
+                expect(save).to_be_enabled()
+                self.assertIn('1개', asked[-1])
+                self.assertEqual(client.post('/api/reader/library', json=dict(action='download', id=ident)).json['pages'][0]['text'], new)
+                save.click()
+                expect(form).to_be_hidden()
+                result = client.post('/api/reader/library', json=dict(action='download', id=ident)).json
+                self.assertEqual((result['pages'][0]['text'], result['annotations']), ('We walked home.', []))
             finally:
                 browser.close()
 
@@ -6679,7 +6803,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     def check_colors(current):
                         # Each service has its own mark and 수업 예약 a readable tint. Only the current page is filled.
                         page.mouse.move(2, page.viewport_size['height']-2)
-                        selectors = ['#dailyNav','#studentNav','#favbreadNav','#bookNav']
+                        selectors = ['#dailyNav','#favbreadNav','#studentNav','#bookNav']
                         fills = {}
                         for selector in selectors:
                             control = nav.locator(selector)
@@ -6694,9 +6818,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(53, 105, 74)')
                         marks = nav.evaluate('''(nav,selectors)=>selectors.map(s=>[...nav.querySelectorAll(s+'>:is(img,svg)')]
                             .filter(e=>getComputedStyle(e).display!=='none').map(e=>e.getAttribute('src')||'svg'))''', selectors)
-                        own = [['/static/toofish-logo.svg'],['/static/treedays-logo.svg'],['/static/favbread-logo.svg'],['svg']]
+                        own = [['/static/toofish-logo.svg'],['/static/favbread-logo.svg'],['svg'],['svg']]
                         named = nav.locator('#dailyNav>.header-menu-label').evaluate("e=>getComputedStyle(e).clipPath!=='inset(50%)'")
-                        self.assertEqual(marks, [mark if not named or s!='#bookNav' or current=='bookNav' else [] for s,mark in zip(selectors,own)])
+                        self.assertEqual(marks, [mark if not named or s not in ('#studentNav','#bookNav') or s=='#'+str(current) else [] for s,mark in zip(selectors,own)])
                         contrast = nav.evaluate('''nav=>{
                             const light=c=>{const v=c.match(/\\d+/g).slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
                                 return .2126*v[0]+.7152*v[1]+.0722*v[2]};
@@ -6728,7 +6852,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         metrics = page.locator('body > header').evaluate("""header => {
                             const box = el => el.getBoundingClientRect();
                             const logo = header.querySelector('#homeNav');
-                            const controls = ['#dailyNav','#studentNav','#favbreadNav','#bookNav',
+                            const controls = ['#dailyNav','#favbreadNav','#studentNav','#bookNav',
                                 '#siteNoticeBell','#studioHeaderMenuToggle'];
                             return {
                                 bottom:box(header).bottom, width:box(header).width, logo:box(logo).toJSON(),
@@ -6824,7 +6948,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         else:
                             self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
                             # Plain names; only the open place carries its mark.
-                            self.assertEqual([b['icon'] for b in labels], [0 if b['selector'] == '#bookNav' and not b['current'] else 26*scale for b in labels], row)
+                            self.assertEqual([b['icon'] for b in labels], [0 if b['selector'] in ('#studentNav','#bookNav') and not b['current'] else 26*scale for b in labels], row)
                             self.assertTrue(all(44 <= b['w'] < 140 for b in labels),row)
                             for selector in ('#studentNav','#favbreadNav','#bookNav'):
                                 control = nav.locator(selector)
@@ -6845,7 +6969,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 nav.screenshot(path=str(path), animations='disabled')
                             check_student_row(width, height, home=True, scale=scale)
                             if width > 600:
-                                for key, name in [('dailyNav','Toofish'),('studentNav','Treedays'),
+                                for key, name in [('dailyNav','Toofish'),('studentNav','My Learning'),
                                                   ('favbreadNav','Favbread'),('bookNav','수업 예약')]:
                                     expect(nav.locator('#'+key)).to_have_accessible_name(name)
                         if width in (390,987):
@@ -6904,7 +7028,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertLessEqual(avatar['x']+avatar['width'],button['x']+button['width'])
                             page.keyboard.press('Escape')
                             page.evaluate("StudioCompactNavigation.setAvatar(null)")
-                        tabs = () if width <= 600 else ('#dailyNav','#studentNav','#favbreadNav','#bookNav')
+                        tabs = () if width <= 600 else ('#dailyNav','#favbreadNav','#studentNav','#bookNav')
                         for selector in ('#siteNoticeBell','#studioHeaderMenuToggle',*tabs):
                             control = page.locator(selector)
                             expect(control).to_have_css('box-shadow', 'none')
@@ -6924,7 +7048,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.set_viewport_size(dict(width=width,height=800))
                         page.evaluate("s=>document.documentElement.style.fontSize=(16*s)+'px'", scale)
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-                        expect(nav.locator('#studentNav')).to_have_accessible_name('Treedays')
+                        expect(nav.locator('#studentNav')).to_have_accessible_name('My Learning')
                         check_student_row(width,800,home=False,scale=scale)
                     page.locator('#studioHeaderMenuToggle').click()
                     expect(nav.locator('[data-overflow-source="studentLogout"]')).to_be_visible()
@@ -6953,7 +7077,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
             ('student', 'studio-member-nav',
-             ('dailyNav','studentNav','favbreadNav','bookNav'),
+             ('dailyNav','favbreadNav','studentNav','bookNav'),
              ('passNav','aboutNav','reviewNav','profileNav','studentLogout')),
             ('teacher', 'teacher-workspace',
              ('adminCalendarNav','extraNav','teacherReaderNav'),
@@ -8669,14 +8793,15 @@ class VocabularyPracticeLayout(unittest.TestCase):
                     with self.subTest(width=width):
                         page.set_viewport_size({'width': width, 'height': 800})
                         label = page.locator("#reviewPerksOpen span")
-                        self.assertGreaterEqual(label.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"), 20)
+                        phone = width <= 700
+                        self.assertEqual(label.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"), 17 if phone else 20)
                         self.assertTrue(page.locator("#reviewPerks").evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
                         card = page.locator('#reviewPerks').bounding_box()
                         cup = page.locator('#reviewPerksOpen svg').bounding_box()
                         caption = label.bounding_box()
-                        self.assertAlmostEqual(card['height'], 60, delta=1)
-                        self.assertEqual(cup['width'], 40)
-                        self.assertAlmostEqual(caption['x'] - cup['x'] - cup['width'], 8, delta=1)
+                        self.assertAlmostEqual(card['height'], 46 if phone else 60, delta=1)
+                        self.assertEqual(cup['width'], 30 if phone else 40)
+                        self.assertAlmostEqual(caption['x'] - cup['x'] - cup['width'], 6 if phone else 8, delta=1)
                         self.assertAlmostEqual(cup['x'] - card['x'],
                                                card['x'] + card['width'] - caption['x'] - caption['width'], delta=1)
                         for item in (cup, caption):

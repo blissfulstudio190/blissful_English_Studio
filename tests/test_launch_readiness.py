@@ -65,6 +65,41 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(reply.status_code, 404)
             self.assertNotIn('페이지를', reply.get_data(as_text=True))
 
+    def test_linking_a_member_email_merges_without_confirmation(self):
+        s=self.studio
+        path='/api/admin/private-student'
+        with s.db() as c:
+            for ident,verified in (('link-member',1),('link-unverified',0)):
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          (ident,'Link Example',ident+'@example.com','','unused',time.time(),verified,s.POLICY_VERSION))
+        teacher=self.teacher()
+        source=self.post(teacher,path,dict(action='create',name='Private Example')).json['student_id']
+        with s.db() as c:
+            s.studio_save(c,'note',source,{'title':'Kept','text':'Kept'},'link-note')
+        link=dict(action='link',student_id=source,email='link-member@example.com')
+        def owner():
+            with s.db() as c:
+                return c.execute("SELECT owner FROM studio_items WHERE id='link-note'").fetchone()[0]
+        self.assertEqual(self.post(self.member(),path,link).status_code,403)
+        self.assertEqual(self.post(teacher,path,dict(link,email='link-unverified@example.com')).status_code,409)
+        # A new profile's email is still confirmed, and an unknown email only waits for signup.
+        self.assertEqual(self.post(teacher,path,dict(action='create',name='New',email='new@example.com')).status_code,400)
+        waiting=self.post(teacher,path,dict(link,email='not-joined@example.com'))
+        self.assertEqual((waiting.status_code,waiting.json.get('merged')),(200,None))
+        with patch('studio_order_policy.has_pending_payment',return_value=True):
+            blocked=self.post(teacher,path,link)
+        self.assertEqual(blocked.status_code,409)
+        self.assertIn('처리 중인 결제',blocked.json['error'])
+        self.assertEqual(owner(),source)
+        merged=self.post(teacher,path,link)
+        self.assertEqual((merged.status_code,merged.json['merged'],merged.json['student_id'],merged.json['email']),
+                         (200,True,'link-member','link-member@example.com'),merged.json)
+        self.assertEqual(owner(),'link-member')
+        with s.db() as c:
+            self.assertIsNone(c.execute('SELECT 1 FROM students WHERE id=?',(source,)).fetchone())
+            c.execute("DELETE FROM studio_items WHERE id='link-note'")
+            c.execute("DELETE FROM students WHERE id IN ('link-member','link-unverified')")
+
     def test_withdrawal_name_requires_explicit_consent_and_is_admin_only(self):
         import studio_member_profile as profile
         s=self.studio

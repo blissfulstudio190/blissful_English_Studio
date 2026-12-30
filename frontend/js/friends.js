@@ -628,8 +628,7 @@ window.studioFriends=(()=>{
   const identity=member()?qaIdentity():'',visible=browsable();
   const listed=visible&&(browsing()||!identity&&!student);navButton.hidden=!listed;navButton.classList.toggle('hidden',!listed);
   const label=navButton.querySelector('.header-menu-label')||navButton;const gardens=browsing()&&!visitor();
-  // A member's Treedays button opens their own learning, so the other gardens keep their own name.
-  label.textContent=gardens?identity?'정원 구경':'Treedays':'Favbread';
+  label.textContent=gardens?'Treedays':'Favbread';
   label.dataset.short=label.textContent;
   const mark=navButton.querySelector('img.header-menu-icon');if(mark)mark.src='/static/'+(gardens?'treedays':'favbread')+'-logo.svg';
   // The teacher reads the shared journals under the same name, from the same menu.

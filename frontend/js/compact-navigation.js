@@ -157,7 +157,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const primary={student:['dailyNav','studentNav','favbreadNav','bookNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
-  student:{...shared,account:'dailyNav',neighborsPage:'studentNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
+  student:{...shared,account:'dailyNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',sevenBeatitudes:'favbreadNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
   guest:{...shared,neighborsPage:'',sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
@@ -170,10 +170,9 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  // Everyone sees Toofish, Treedays and Favbread themselves, in the bottom menu's order. Nothing is behind
  // a 커뮤니티 button, and the class reviews are in ☰ (owner request, December 30, 2026).
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
- const services={student:['dailyNav','studentNav','favbreadNav','aboutNav','neighborsNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','neighborsNav','favbreadNav','aboutNav','sharedNotesNav','reviewNav']};
+ const services={student:['dailyNav','neighborsNav','favbreadNav','studentNav','aboutNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','neighborsNav','favbreadNav','aboutNav','sharedNotesNav','reviewNav']};
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
- const lesson=document.getElementById('studentNav'),lessonMark=document.createElement('img'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
- lessonMark.className='header-menu-icon';lessonMark.src='/static/treedays-logo.svg';lessonMark.alt='';lessonMark.hidden=true;lesson?.prepend(lessonMark);
+ const lesson=document.getElementById('studentNav'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
  // STUDIO_MEMBER_ONLY_END
  function placeServices(){
   for(const [home,children] of homes)home.append(...children);
@@ -181,13 +180,12 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   if(order)homes[0][0].prepend(...order.map(id=>document.getElementById(id)).filter(Boolean));
  }
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
- // A member's learning page is Treedays, as on the phone. A trial student's button opens their bookings.
+ const memberNav=()=>document.body.dataset.studioSessionRole==='student'&&!(typeof student==='object'&&student?.guest_trial);
+ // Always the same name at the top as on the phone: My Learning, beside Treedays for the gardens (owner request, December 31, 2026). A trial student's button opens their bookings and keeps its own name.
  function nameLesson(){
   if(!lesson)return;
-  const member=role==='student'&&!(typeof student==='object'&&student?.guest_trial);
-  lessonMark.hidden=!member;
-  if(member){lesson.dataset.service='treedays';lesson.title=lessonName;if(lessonLabel.textContent!=='Treedays')lessonLabel.textContent='Treedays'}
-  else{lesson.removeAttribute('data-service');lesson.removeAttribute('title');if(lessonLabel.textContent==='Treedays')lessonLabel.textContent=lessonName}
+  if(memberNav()){lesson.dataset.service='learning';lesson.title=lessonName;if(lessonLabel.textContent!=='My Learning')lessonLabel.textContent='My Learning'}
+  else{lesson.removeAttribute('data-service');lesson.removeAttribute('title');if(lessonLabel.textContent==='My Learning')lessonLabel.textContent=lessonName}
  }
  // STUDIO_MEMBER_ONLY_END
  // A narrow visitor's row keeps 로그인 and 나의 학습 first, then the services.
@@ -264,7 +262,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   // The bottom menu takes over on a member's phone. The header then keeps the bell and ☰.
   window.StudioBottomMenu?.sync(view);
-  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:[...primary[nextRole]||primary.guest,...(nextRole==='student'&&typeof student==='object'&&student?.guest_trial?['passNav']:[])],activeId=views[nextRole]?.[view];
+  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:[...primary[nextRole]||primary.guest,...(nextRole==='student'&&typeof student==='object'&&student?.guest_trial?['passNav']:nextRole==='student'?['neighborsNav']:[])],activeId=views[nextRole]?.[view];
   for(const link of links){
    link.toggleAttribute('data-compact-primary',destinations.includes(link.id));
    const selected=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');

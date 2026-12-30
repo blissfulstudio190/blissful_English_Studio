@@ -21,6 +21,7 @@ from studio_reader_library import (
 )
 from studio_reader_reading_area import change_reading_area
 from studio_reader_edit import save_study_copy
+from studio_reader_text import edit_reader_text
 from studio_documents import pdf_document_outline
 from studio_reader_layouts import layouts, opening_layout
 
@@ -75,6 +76,8 @@ def apply_library_action(c, owner, ident, x, stamp):
         return apply_reader_edit(c, key, x, stamp)
     if action=='save_edit':
         return save_study_copy(c,owner,ident,x,stamp)
+    if action=='edit_text':
+        return edit_reader_text(c,key,x,stamp)
     if action in ('bookmark','delete_bookmark'):
         row=c.execute('SELECT pages,bookmarks FROM reader_library WHERE id=? AND owner=?',key).fetchone()
         if not row: raise LookupError('Document not found.')

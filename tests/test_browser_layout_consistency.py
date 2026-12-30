@@ -175,8 +175,8 @@ class LayoutConsistency(unittest.TestCase):
                     page.close()
         page = self.open(browser, self.client(**accounts['member']), 1366, 850)
         # The three services stand in the menu themselves, in the phone's order. Nothing is behind 커뮤니티.
-        places = [page.locator(s) for s in ('#dailyNav', '#studentNav', '#favbreadNav', '#bookNav')]
-        for place, label in zip(places, ('Toofish', 'Treedays', 'Favbread', '수업 예약')):
+        places = [page.locator(s) for s in ('#dailyNav', '#neighborsNav', '#favbreadNav', '#studentNav', '#bookNav')]
+        for place, label in zip(places, ('Toofish', 'Treedays', 'Favbread', 'My Learning', '수업 예약')):
             expect(place).to_be_visible()
             expect(place).to_have_text(label)
         lefts = [place.bounding_box()['x'] for place in places]
@@ -190,16 +190,18 @@ class LayoutConsistency(unittest.TestCase):
         day.fill('2026-12-01')
         page.locator('#favbreadNav').click()
         expect(day).to_have_value('')
-        # Other members' gardens and the class reviews are in ☰, beside passes and the member's own page.
+        # The class reviews are in ☰, beside passes and the member's own page.
         page.locator('#studioHeaderMenuToggle').click()
         menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
-        for label in ('수강권 충전', '프로필', '정원 구경', '수강 후기', '로그아웃'):
+        for label in ('수강권 충전', '프로필', '수강 후기', '로그아웃'):
             expect(menu.get_by_role('button', name=label, exact=True)).to_be_visible()
         menu.get_by_role('button', name='수강 후기', exact=True).click()
         expect(page.locator('#reviews')).to_be_visible()
-        page.locator('#studioHeaderMenuToggle').click()
-        menu.get_by_role('button', name='정원 구경', exact=True).click()
+        page.locator('#neighborsNav').click()
         expect(page.locator('#neighborsPage')).to_be_visible()
+        expect(page.locator('#neighborsNav')).to_have_attribute('aria-current', 'page')
+        # My Learning stays at the top on every page.
+        expect(page.locator('#studentNav')).to_have_text('My Learning')
         page.locator('#studentNav').click()
         expect(page.locator('#myLessons')).to_be_visible()
         # A visitor's entry keeps leading to the shared journals.
@@ -322,8 +324,9 @@ class LayoutConsistency(unittest.TestCase):
                 # Narrow cells leave out the place in view; the tooltip keeps the full details.
                 expect(day.locator('.admin-cal-event').first).to_have_attribute('title', re.compile('Casey Sample · '))
                 self.assertEqual(day.locator('.admin-cal-place').first.is_visible(), width > 760)
-                if width <= 760:
-                    self.assertEqual(page.locator('#calendarUpcoming').evaluate('e=>e.scrollHeight-e.clientHeight'), 0)
+                # Coming lessons are listed once, and the list never scrolls inside the page.
+                self.assertEqual(page.locator('#records').evaluate('e=>e.scrollHeight-e.clientHeight'), 0)
+                self.assertEqual(page.locator('#teacher h2').get_by_text('ookings').count(), 1)
                 page.close()
 
     def test_phone_note_list_and_new_material_form_fit_the_page(self):
@@ -514,6 +517,40 @@ class LayoutConsistency(unittest.TestCase):
                             'els=>els.map(e=>{const r=e.getBoundingClientRect();return Math.round(r.top+r.height/2)})')
                         self.assertLessEqual(max(tops) - min(tops), 2, tops)
                     page.close()
+
+    def test_controls_and_titles_fit_the_window(self):
+        """Large type and controls shrink with the window's width and height, and stay 44px tall to the finger."""
+        browser = self.browse()
+        client = self.client(student_id='ha', student_version=0)
+        size = 'e=>parseFloat(getComputedStyle(e).fontSize)'
+        for width, height in ((844, 390), (768, 1024), (390, 844), (1366, 850)):
+            short, phone = height < 540, width <= 700
+            with self.subTest(width=width):
+                page = self.open(browser, client, width, height)
+                for name in ('sevenBeatitudes', 'neighborsPage'):
+                    page.evaluate('v=>view(v)', name)
+                    rail = page.locator(f'#{name} .journal-feed-rail')
+                    if width == 1366 and name == 'neighborsPage':
+                        continue
+                    expect(rail).to_be_visible()
+                    boxes = rail.locator('button:visible').evaluate_all(
+                        'els=>els.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.top),Math.round(r.height)]})')
+                    self.assertGreaterEqual(len(boxes), 6)
+                    self.assertTrue(all(tall >= 44 for _, tall in boxes), boxes)
+                    if width < 1040:
+                        self.assertEqual(len({top for top, _ in boxes}), 1, 'the menu keeps one row')
+                    if short:
+                        self.assertLessEqual(rail.bounding_box()['height'], 52)
+                page.evaluate("view('profile')")
+                title = page.locator('#profile .hero h1')
+                self.assertEqual(title.evaluate(size), 22 if short else 24 if phone else 28)
+                page.evaluate("view('reviews')")
+                perks = page.locator('#reviewPerksOpen')
+                self.assertEqual(perks.locator('span').evaluate(size), 17 if short or phone else 20)
+                self.assertGreaterEqual(perks.bounding_box()['height'], 44)
+                heading = page.locator('#reviews .reviews-heading h1')
+                self.assertLess(heading.bounding_box()['height'], heading.evaluate(size) * 1.8, 'the title keeps one line')
+                page.close()
 
     def test_each_role_reaches_only_its_own_routes(self):
         app = self.studio.app

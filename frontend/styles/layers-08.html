@@ -488,9 +488,14 @@ body.studio-visitor-nav>header>nav.header-nav .header-student-session #headerStu
 #reviews .reviews-hero{display:flex!important;align-items:center;justify-content:space-between;gap:8px;margin:6px 0!important;min-height:0}
 #reviews .reviews-heading{min-height:0;}
 #reviews .reviews-heading h1{margin:0;font-size:clamp(20px,3vw,28px)}
+@media(min-width:22.5em){#reviews .reviews-heading .studio-heading-caption>h1{flex:0 0 auto;max-width:none;white-space:nowrap}}
 #reviews #reviewPerks{padding:0;min-height:0;flex:initial;margin-inline-start:auto}
 #reviewPerks #reviewPerksOpen{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:58px;background:transparent;border:0;padding:8px 16px;color:#435d40;font-size:1.25rem;line-height:1.35;max-width:100%;overflow-wrap:anywhere;box-shadow:none}
 #reviewPerks .review-coffee-art{position:static;width:40px!important;height:40px;flex:none;float:none;margin:0}
+@media(max-width:700px),(orientation:landscape) and (max-height:540px){
+ #reviewPerks #reviewPerksOpen{min-height:44px;padding:4px 12px;gap:6px;font-size:1.0625rem}
+ #reviewPerks .review-coffee-art{width:30px!important;height:30px}
+}
 #reviewPerksDialog{box-sizing:border-box;width:min(480px,calc(100vw - 24px));padding:clamp(16px,4vw,24px);background:var(--studio-surface);color:#3d5140;border:1px solid #d5ded0;border-radius:16px;box-shadow:0 12px 40px rgba(38,55,37,.16);font-family:"Gowun Dodum",sans-serif;overflow-wrap:anywhere}
 #reviewPerksDialog .review-perks-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
 #reviewPerksDialog h2{display:flex;align-items:center;gap:8px;min-width:0;font-size:clamp(22px,5vw,28px);line-height:1.2;color:#486345;margin:0;letter-spacing:0}

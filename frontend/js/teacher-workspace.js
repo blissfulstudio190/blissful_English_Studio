@@ -630,9 +630,6 @@ const teacherWorkspaceActions=(()=>{
   const item=catalog.get(key);if(!item)return;
   close?.();remember(key);item.open?.();
  }
- function quickAction(key){
-  return button(catalog.get(key).label,'secondary',()=>visit(key));
- }
  function actionControl(key,close){
   const {label,icon,url}=catalog.get(key);
   const control=url?newTabLink(url,label):button(label,'secondary');
@@ -728,5 +725,5 @@ const teacherWorkspaceActions=(()=>{
   if($('#teacherWorkspaceSideNav')?.hidden===false)void refresh();
  }
  window.addEventListener('focus',refreshVisible);
- return {destinations,actionControl,quickAction,available,enter,reset,refreshVisible};
+ return {destinations,actionControl,available,enter,reset,refreshVisible};
 })();
