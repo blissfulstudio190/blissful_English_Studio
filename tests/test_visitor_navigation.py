@@ -13,7 +13,7 @@ class VisitorNavigationTests(unittest.TestCase):
         controls = (ROOT / "frontend/js/preferences-and-pwa.js").read_text(encoding="utf-8")
         handlers = (ROOT / "frontend/js/sms-verification.js").read_text(encoding="utf-8")
         self.assertIn('id="homeNav"', shell)
-        self.assertIn("$('#homeNav').onclick=()=>view('account')", handlers)
+        self.assertIn("$('#homeNav').onclick=()=>student&&!admin?view('myLessons',false,{learningTab:'journey'}):view('account')", handlers)
         self.assertNotIn('id="mobileNav"', shell)
         self.assertNotIn('id="authBack"', auth)
         self.assertNotIn("#authBack", handlers)

@@ -219,8 +219,12 @@ class HomeSectionTests(unittest.TestCase):
                         expect(page.locator('#homeFeedMore')).to_have_attribute('href', '/?page=neighbors')
                         expect(page.locator('#homeFeedMore')).to_be_visible()
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
-                        # So does the banner, for a visitor.
+                        # The banner opens learning, and the logo in the footer opens Toofish.
                         page.locator('#homeNav').click()
+                        expect(learning).to_be_visible()
+                        expect(content).to_be_hidden()
+                        expect(tabs.nth(1)).to_have_attribute('aria-current', 'true')
+                        page.locator('#footerHomeNav').click()
                         self.assertEqual(kind.input_value(), 'toofish')
                         expect(page.locator('#homePosts')).to_be_visible()
                         expect(page.locator('#homeOther')).to_be_hidden()
@@ -437,12 +441,16 @@ class HomeSectionTests(unittest.TestCase):
                     self.assertLessEqual(max(edge[0] for edge in edges) - min(edge[0] for edge in edges), 1, edges)
                     for mark in page.locator('.plant-care-gifts button').all():
                         self.assertTrue(mark.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                    # The banner leads to Toofish from another page, and from another choice in the dropdown.
+                    # The banner opens My Learning. The logo in the footer leads to Toofish from another page,
+                    # and from another choice in the dropdown.
                     page.locator('#homeNav').click()
+                    expect(page.locator('#myLessons')).to_be_visible()
+                    expect(places[1]).to_have_attribute('aria-current', re.compile('true|page'))
+                    page.locator('#footerHomeNav').click()
                     expect(page.locator('#homePosts')).to_be_visible()
                     page.locator('#homeFeedKind').select_option('treedays', force=True)
                     expect(page.locator('#homePosts')).to_be_hidden()
-                    page.locator('#homeNav').click()
+                    page.locator('#footerHomeNav').click()
                     expect(page.locator('#homePosts')).to_be_visible()
                     self.assertEqual(page.locator('#homeFeedKind').input_value(), 'toofish')
                     # Reading to the end gives sunlight; nothing has to be pressed.
