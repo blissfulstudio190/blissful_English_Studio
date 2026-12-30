@@ -231,7 +231,7 @@
    button for assistive technology; data-short is the visible word.
    The Reader keeps the one-row icon header, so its text starts as high as before. */
 @media screen and (max-width:600px){
- body:not([data-studio-session-role="teacher"]):not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+ body:not([data-studio-session-role="teacher"]):not([data-view~=teacherReaderPage]>*,#_._)>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
   & :is(.nav-left,.nav-right,.header-student-session)>button.link:has(>[data-short]):not([data-adaptive-overflow],[hidden],.hidden){
    display:flex!important;flex-direction:column;align-items:center;justify-content:center;
    gap:2px!important;padding:0!important;height:48px!important;min-height:48px!important;
@@ -249,7 +249,7 @@
   }
  }
  /* Students without the bottom menu, such as a trial student: five equal tabs under the logo, notices and more. */
- body[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
+ body[data-studio-session-role="student"]:not([data-view~=teacherReaderPage]>*,#_._)>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
   padding-block:6px!important;
   &>#homeNav.global-banner{z-index:1;align-self:start}
   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
@@ -329,10 +329,10 @@
  }
  /* The Reader's phone row is too small for a surface around the icon, so the icon itself gets the purple edge. */
  @media(max-width:540px){
-  body[data-studio-session-role="student"]:has(#teacherReaderPage:not(.hidden,[hidden]))>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) [aria-current="page"]>svg.header-menu-icon{
+  body[data-studio-session-role="student"]:is([data-view~=teacherReaderPage]>*,#_._)>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) [aria-current="page"]>svg.header-menu-icon{
    background:var(--studio-nav-selected)!important;color:var(--studio-nav-selected-ink)!important;box-shadow:0 0 0 2px var(--studio-nav-selected-edge)
   }
-  body[data-studio-session-role="student"]:has(#teacherReaderPage:not(.hidden,[hidden]))>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) button#studentNav[aria-current="page"]:not(:focus-visible){outline:none}
+  body[data-studio-session-role="student"]:is([data-view~=teacherReaderPage]>*,#_._)>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) button#studentNav[aria-current="page"]:not(:focus-visible){outline:none}
  }
 }
 /* The Studio Workspace menu follows the same rules, with the same tint for the same meaning. */
@@ -387,6 +387,6 @@ html.studio-app [data-web-purchase]{display:none!important}
 @media screen{
  body footer{--support-placement:static;--support-row:auto;--support-gap:6px 0}
  body:has(footer #contactCenterOpen:not([hidden])):not(.mobile-menu-active) footer{padding-bottom:24px!important}
- body:has(#account:not(.hidden)) footer .footer-business-row{padding-left:0}
+ body:is([data-view~=account]>*,#_._) footer .footer-business-row{padding-left:0}
 }
 </style>
