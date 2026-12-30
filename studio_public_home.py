@@ -5,6 +5,7 @@ from html.parser import HTMLParser
 from urllib.parse import quote
 
 from studio_assets import fingerprint
+from studio_home_feed import LABELS
 from studio_page import ROOT, compose_studio_page, public_page_shell
 
 STYLE = re.compile(r'<style\b[^>]*>(.*?)</style>', re.S)
@@ -140,7 +141,7 @@ def home_assets():
         raise ValueError('Missing public control boundary')
     script_source = native + compose_studio_page(ROOT, '\n;\n'.join(
         '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->'
-        for name in ('public-home.js', 'home-calendar.js', 'compact-navigation.js')))
+        for name in ('public-home.js', 'home-calendar.js', 'home-sections.js', 'compact-navigation.js')))
     # The standalone guest page has no secondary workspace tabs.
     script_source = script_source.partition('// STUDIO_WORKSPACE_TABS')[0]
     # Whole-line comments document the source, not the guest download.
@@ -148,9 +149,9 @@ def home_assets():
     # Include every possible class token referenced by the guest code, even
     # tokens also used as ordinary JS variables. Dynamic classes are retained.
     classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source))
-    # Published reviews are added per request, after this cached shell is built.
-    ids = parser.ids | {'homeReviews', 'homeReviewsTitle'}
-    classes |= {'home-reviews-heading', 'home-review-stars', 'home-review-text'}
+    # Published posts and reviews are added per request, after this cached shell is built.
+    ids = parser.ids | {'homeReviews', 'homeReviewsTitle', 'homeSections', 'homeFeed', 'homeFeedTitle'}
+    classes |= {'home-feed-heading', 'home-post-face', 'home-post-title', 'home-post-category', 'home-reviews-heading', 'home-review-stars', 'home-review-text'}
     css = fingerprint(home_css(styles, ids, classes))
     script = fingerprint(script_source)
     full_head = STYLE.sub('', full_head)
@@ -160,7 +161,7 @@ def home_assets():
     full_head = full_head.replace('family=Nanum+Gothic:wght@400;700&amp;', '').replace('Noto+Sans+KR:wght@400;500;600;700', 'Noto+Sans+KR:wght@400..700')
     full_head = full_head.replace('<script src="/analytics-client.js"></script>',
         '<script defer src="/analytics-client.js"></script>')
-    public_chars = ''.join(sorted(set(re.findall(r'[가-힣ㄱ-ㅎㅏ-ㅣ]', markup+script_source+full_head)) | set(chr(n) for n in range(32,127)) | set('·‹›₩…–—×✕✓년월일부터화수목금토오전낮후밤시분')))
+    public_chars = ''.join(sorted(set(re.findall(r'[가-힣ㄱ-ㅎㅏ-ㅣ]', markup+script_source+full_head+LABELS)) | set(chr(n) for n in range(32,127)) | set('·‹›₩…–—×✕✓년월일부터화수목금토오전낮후밤시분')))
     full_head = full_head.replace('display=swap"', 'display=swap&amp;text='+quote(public_chars, safe='')+'"')
     full_head += '<link rel="stylesheet" href="/studio-assets/home-'+css[0]+'.css">'
     full_head += '<link rel="preload" as="script" href="/studio-assets/home-'+script[0]+'.js">'

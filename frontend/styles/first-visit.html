@@ -140,6 +140,58 @@
 }
 </style>
 
+<style id="home-sections">
+/* Guest homepage: Content, Learning and Booking, one at a time (owner request, December 30, 2026). */
+#homeSections,#account>.home-next{display:none}
+@media screen{
+ body[data-studio-session-role="guest"] #homeSections{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0 0 12px;padding:4px;
+  position:sticky;top:0;z-index:5;border:1px solid var(--line,#ded5e6);border-radius:12px;background:#fff
+ }
+ #homeSections button{
+  display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:48px;margin:0;padding:6px 8px;
+  border:1px solid transparent;border-radius:9px;background:transparent;color:var(--studio-ui-secondary);
+  font:400 17px/1.3 var(--studio-display-font);font-synthesis:none;white-space:nowrap
+ }
+ #homeSections button[aria-current]{background:var(--studio-lavender-surface,#eee8f5);border-color:var(--studio-ui-accent);color:var(--studio-lavender-ink,#463360)}
+ #homeSections svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+ body[data-studio-session-role="guest"] #account:has(>#homeSections[data-section="content"])>[data-home-panel]:not([data-home-panel="content"]),
+ body[data-studio-session-role="guest"] #account:has(>#homeSections[data-section="learning"])>[data-home-panel]:not([data-home-panel="learning"]),
+ body[data-studio-session-role="guest"] #account:has(>#homeSections[data-section="booking"])>[data-home-panel]:not([data-home-panel="booking"]){display:none!important}
+ body:not([data-studio-session-role="guest"]) #homeFeed{display:none}
+
+ #account #homeFeed{margin:0 0 12px;padding:14px 16px!important}
+ #homeFeed .home-feed-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--studio-ui-control)}
+ #homeFeed h2{margin:0;font:400 1.25rem/1.35 var(--studio-display-font)!important;font-synthesis:none!important}
+ #homeFeed .home-feed-heading>a{display:inline-flex;align-items:center;min-height:var(--studio-ui-control);font-size:14px;color:#635174}
+ #homeFeed ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 12px;list-style:none;margin:4px 0 0;padding:0}
+ #homeFeed li{min-width:0}
+ #homeFeed li>a{display:grid;gap:2px;color:var(--studio-ui-ink);text-decoration:none;border-radius:10px}
+ #homeFeed .home-post-face{
+  position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;margin:0 0 6px;padding:12px;overflow:hidden;
+  border-radius:10px;background:#f3f6f1;text-align:center
+ }
+ #homeFeed li:nth-child(3n+2) .home-post-face{background:#f6f3fa}
+ #homeFeed li:nth-child(3n) .home-post-face{background:#faf7ed}
+ /* Posts can hold any Hangul syllable, so use installed fonts, not the page's subset. */
+ #homeFeed :is(.home-post-face>b,.home-post-title){font-family:"Studio Georgia Latin","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-weight:400;word-break:keep-all;overflow-wrap:anywhere}
+ #homeFeed .home-post-face>b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;font-size:clamp(17px,2.2vw,26px);line-height:1.35}
+ #homeFeed .home-post-face>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+ #homeFeed .home-post-face>small{position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:999px;background:rgba(31,41,55,.72);color:#fff;font:400 12px/1.5 var(--studio-ui-font)}
+ #homeFeed .home-post-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:16px;line-height:1.4}
+ #homeFeed .home-post-category{font:400 13px/1.45 "Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--studio-ui-muted)}
+ #homeFeed .home-next{display:block;margin:16px auto 0;min-height:var(--studio-ui-control)}
+ body[data-studio-session-role="guest"] #account:has(>#homeSections)>.home-next{display:block;width:auto;margin:0 auto 12px;min-height:48px;padding:8px 20px}
+}
+@media screen and (max-width:760px){
+ #account #homeFeed{padding:12px!important}
+ #homeFeed ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}
+ #homeFeed .home-post-title{font-size:15px}
+ /* Two columns: leave no single post in the last row. */
+ #homeFeed li:nth-child(9){display:none}
+}
+</style>
+
 <style id="phone-navigation-labels">
 /* Every phone destination has a word under its icon. The full name stays in the
    button for assistive technology; data-short is the visible word.

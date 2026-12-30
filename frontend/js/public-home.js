@@ -33,7 +33,7 @@
  };
  const top=()=>window.scrollTo({top:0,behavior:'instant'});
  for(const id of ['homeNav','footerHomeNav'])assign(id,top);
- assign('passNav',()=>$('homeCalendarTitle').scrollIntoView());
+ assign('passNav',()=>{window.studioHomeSection('booking');$('homeCalendarTitle').scrollIntoView();});
  for(const id of ['heroRegister'])assign(id,()=>route('signup'));
  assign('headerStudentSignIn',()=>route('login'));
  const learning=$('studentNav');learning.hidden=false;learning.classList.remove('hidden');
