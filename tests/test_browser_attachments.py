@@ -708,6 +708,10 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('[name=slide_notes]').fill(
             "\nThis man is surrounded by cash. / He can’t afford a decent lunch. | 현금에 둘러싸인 남자. / 점심 한 끼 제대로 사 먹을 돈이 없어요."
             " | can't afford=~을 살 형편이 안 되다; decent=괜찮은, 제대로 된\nAnd no, he isn't a bank robber. | 아, 은행 강도는 아니에요. | bank robber=은행 강도; rob=털다")
+        # The first picture has no words yet, and the teacher can see that.
+        expect(form.locator('.post-cut-ready')).to_have_text('3컷 중 2컷 공부 가능 · 설명 없는 컷 1번')
+        form.locator('.post-cut-notes').scroll_into_view_if_needed()
+        self.shot(teacher, 'lesson-teacher')
         form.locator('button[type=submit]').first.click()
         expect(teacher.locator('#dailyPosts .daily-post', has_text='Seven dollars')).to_be_visible()
 
@@ -725,7 +729,14 @@ class AttachmentBrowser(unittest.TestCase):
             expect(card.get_by_role('button', name='스크랩 완료')).to_be_disabled()
             card.get_by_role('button', name='게시글 더보기').click()
             page.locator('.post-slides-sheet').get_by_role('button', name='글 전체 스크랩').click()
+            # The notice that confirms a scrap opens its practice.
+            toast = page.locator('#studioToast')
+            expect(toast).to_contain_text('스크랩에 추가되었습니다')
             page.wait_for_load_state('networkidle')
+            self.shot(page, f'lesson-toast-{width}')
+            toast.get_by_role('button', name='공부하기').click()
+            expect(page.locator('#learningToolsDialog .scrap-lesson-count')).to_have_text('읽기 1 / 6')
+            page.locator('#learningToolsClose').click()
             page.evaluate("view('myLessons')")
             page.evaluate("activateMyLessonTab('vocab')")
             page.evaluate("selectNotebookPane('scrap')")
@@ -737,8 +748,32 @@ class AttachmentBrowser(unittest.TestCase):
             expect(single).to_be_visible()
             expect(whole).to_be_visible()
             page.wait_for_function("[...document.querySelectorAll('#scrapList .scrap-slide')].every(i=>i.naturalWidth)")
-            whole.scroll_into_view_if_needed()
+            entry = page.locator('#scrapList .scrap-card').filter(has=whole)
+            state = entry.locator('.scrap-card-state')
+            expect(state).to_have_text('단어 4개 · 공부 전')
+            # Two kept pictures fit on one phone screen, and a row has no second player or open rights notice.
+            for row in page.locator('#scrapList .scrap-card').all():
+                self.assertLess(row.bounding_box()['height'], 170, width)
+            expect(page.locator('#scrapList .study-shadow-toggle')).to_have_count(0)
+            expect(page.locator('#scrapList .studio-rights-notice:visible')).to_have_count(0)
+            entry.scroll_into_view_if_needed()
             self.fits(page)
+            more = entry.locator('.vocab-management > summary')
+            more.click()
+            self.shot(page, f'lesson-menu-{width}')
+            entry.get_by_role('button', name='메모 추가').click()
+            entry.get_by_label('스크랩 메모').fill('Friday lunch')
+            entry.get_by_role('button', name='저장', exact=True).click()
+            expect(entry.locator('.scrap-memo-preview')).to_have_text('Friday lunch')
+            page.wait_for_load_state('networkidle')
+            more.click()
+            entry.get_by_role('button', name='글 보기').click()
+            expect(entry.locator('.scrap-card-detail')).to_contain_text('A guard and his lunch.')
+            expect(entry.locator('.studio-rights-notice')).to_be_visible()
+            self.fits(page)
+            more.click()
+            entry.get_by_role('button', name='글 접기').click()
+            expect(entry.locator('.scrap-card-detail')).to_be_hidden()
             self.shot(page, f'lesson-list-{width}')
             whole.click()
             lesson = page.locator('#learningToolsDialog .scrap-lesson')
@@ -771,6 +806,14 @@ class AttachmentBrowser(unittest.TestCase):
             # "rob" is not a match inside "robber", so it stands on its own.
             self.assertEqual(picks.all_inner_texts(), ['bank robber', 'rob'])
             expect(korean).to_be_hidden()
+            # Closing keeps the place, on the server too.
+            page.locator('#learningToolsClose').click()
+            expect(state).to_have_text('단어 4개 · 2번째까지')
+            page.wait_for_load_state('networkidle')
+            whole.click()
+            expect(count).to_have_text('읽기 2 / 6')
+            expect(lesson.locator('.scrap-lesson-resume')).to_be_visible()
+            self.shot(page, f'lesson-resume-{width}')
             forward.click()
             for step, (word, sentence) in enumerate((("can't afford", 'He can’t afford a decent lunch.'), ('decent', 'He can’t afford a decent lunch.'),
                                                      ('bank robber', "And no, he isn't a bank robber."), ('rob', 'rob')), 3):
@@ -780,7 +823,7 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(lesson).to_have_class('scrap-lesson is-quiz is-asking')
                 options = lesson.locator('.scrap-lesson-options button')
                 expect(options).to_have_count(3)
-                if step == 3:
+                if step < 6:
                     options.filter(has_not_text=word).first.click()
                     expect(lesson.locator('.scrap-lesson-status')).to_have_text('다시 골라 보세요.')
                     expect(forward).to_be_disabled()
@@ -789,14 +832,30 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(lesson.locator('.scrap-lesson-english')).to_have_text(sentence)
                 expect(lesson).to_have_class('scrap-lesson is-quiz')
                 forward.click()
+            # Words answered wrong come back until they are right.
             expect(count).to_have_text('완료')
+            expect(lesson.get_by_role('heading', name='틀린 단어 3개')).to_be_visible()
+            expect(lesson.locator('.scrap-lesson-word')).to_have_count(3)
+            # "decent" is in the notebook already, so two are left to keep.
+            self.shot(page, f'lesson-missed-{width}')
+            lesson.get_by_role('button', name='틀린 단어 모두 저장').click()
+            expect(lesson.get_by_role('button', name="can't afford 저장됨")).to_be_disabled()
+            lesson.get_by_role('button', name='틀린 단어 다시 풀기').click()
+            for step, word in enumerate(("can't afford", 'decent', 'bank robber'), 1):
+                expect(count).to_have_text(f'다시 풀기 {step} / 3')
+                lesson.locator('.scrap-lesson-options').get_by_role('button', name=word, exact=True).click()
+                forward.click()
+            expect(lesson.get_by_role('heading', name='공부를 마쳤어요')).to_be_visible()
             expect(lesson.locator('.scrap-lesson-word')).to_have_count(4)
             self.shot(page, f'lesson-done-{width}')
             page.locator('#learningToolsClose').click()
             expect(page.locator('#learningToolsDialog')).to_be_hidden()
             with self.studio.db() as c:
                 rows = c.execute("SELECT payload FROM studio_items WHERE owner='file_student' AND kind='vocab'").fetchall()
-            self.assertEqual([json.loads(r['payload'])['expression'] for r in rows], ['decent'])
+            self.assertEqual(sorted(json.loads(r['payload'])['expression'] for r in rows), ['bank robber', "can't afford", 'decent'])
+            expect(state).to_have_text('단어 4개 · 완료')
+            page.wait_for_load_state('networkidle')
+            self.shot(page, f'lesson-list-{width}')
             single.click()
             expect(count).to_have_text('읽기 1 / 3')
             source = page.evaluate("document.querySelector('#scrapList .scrap-slide[src*=file]').getAttribute('src')")

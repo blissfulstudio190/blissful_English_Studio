@@ -122,12 +122,12 @@ async function requestAzureSpeech(text,voice,{age='adult',tone='natural',wordTim
  // The proxy answers without JSON, or not at all, while the server restarts. Wait
  // briefly and repeat. Answers from the studio itself, such as limits, are final.
  for(const delay of [1500,3000,5000,8000,0]){
-  let response=null,message='';
+  let response=null,message='',reason;
   try{response=await fetch('/api/studio/tts',{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Request':'1'},body:JSON.stringify(payload),signal})}
   catch(error){if(signal?.aborted)throw cancelSignal?.aborted?error:Error(voiceUnavailable)}
   if(response?.ok)return response;
-  if(response){try{message=(await response.json()).error}catch{}}
-  if(message)throw Error(message);
+  if(response){try{({error:message,reason}=await response.json())}catch{}}
+  if(message)throw Object.assign(Error(message),{reason});
   if(!delay||response&&![502,503,504].includes(response.status))throw Error(voiceUnavailable);
   await new Promise(resolve=>{
    const done=()=>{clearTimeout(timer);signal?.removeEventListener('abort',done);resolve()},timer=setTimeout(done,delay);
@@ -316,9 +316,9 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   if(!window.speechSynthesis){recover(generation,'기기 음성을 지원하지 않습니다.');return}
   deviceActive=true;setState('playing');device.start(sourceText.slice(base));
  }
- function recover(token,message){
+ function recover(token,message,useDevice=opts.allowDeviceFallback){
   if(!valid(token))return;
-  sync();const fallback=mode==='azure'&&playingIntent()&&opts.allowDeviceFallback&&window.speechSynthesis;
+  sync();const fallback=mode==='azure'&&playingIntent()&&useDevice&&window.speechSynthesis;
   resetTransport();
   if(fallback){startDevice(cursor,message||voiceUnavailable);return}
   setState('paused');word(cursor);status.textContent=(message||voiceUnavailable)+' 재생을 누르면 읽던 곳부터 이어져요.';
@@ -413,7 +413,7 @@ function createSelectableSpeech(opts,voice,speed,volume,status){
   try{
    const data=await readAzurePart(part,token,prepareOnly);if(!data||!valid(token)||!(playingIntent()||prepareOnly&&state==='paused'))return;
    opts.onUsage?.();const clip=attachAzureClip(data,part,token);if(valid(token)&&clip===media&&playingIntent())await playClip(clip,token);
-  }catch(e){if(valid(token)&&(playingIntent()||prepareOnly&&state==='paused')){opts.onUsage?.();recover(token,e.message)}}
+  }catch(e){if(valid(token)&&(playingIntent()||prepareOnly&&state==='paused')){opts.onUsage?.();if(e.reason==='free_voice_used'&&playingIntent())recover(token,'기기 음성으로 재생 중',true);else recover(token,e.message)}}
  }
  async function launch(continuation=null,quickStart=false){
   const token=generation;

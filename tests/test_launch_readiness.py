@@ -2072,7 +2072,7 @@ class LaunchReadiness(unittest.TestCase):
                            'profile_note_delete','learning_goal_add','learning_goal_edit','learning_goal_delete',
                            'manual','adjust','reward','moderate')
         student_actions = ('vocab_add','vocab_update','vocab_delete','scrap_add','daily_scrap_add','scrap_delete',
-                           'student_lesson_note_edit','lesson_annotation','referral','vocab_review','scrap_excerpt','scrap_update','slide_scrap_add')
+                           'student_lesson_note_edit','lesson_annotation','referral','vocab_review','scrap_excerpt','scrap_update','scrap_progress','slide_scrap_add')
         for client, denied in ((member,teacher_actions), (teacher,student_actions)):
             for action in denied:
                 with self.subTest(action=action):
@@ -2120,6 +2120,15 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member,path,dict(action='vocab_review',id=vocab['id'],mastered=True)).status_code,200)
             self.assertEqual(self.post(other,path,dict(action='scrap_update',id=scrap['id'],memo='not mine')).status_code,404)
             self.assertEqual(self.post(member,path,dict(action='scrap_update',id=scrap['id'],memo='my memo')).status_code,200)
+            place=dict(step=2,total=6,done=False,missed=['decent'])
+            self.assertEqual(self.post(other,path,dict(action='scrap_progress',id=scrap['id'],lesson=place)).status_code,404)
+            for wrong in (None,dict(place,step=7),dict(place,step=True),dict(place,done=1),dict(place,missed=['a']*6),dict(place,missed=[1])):
+                self.assertEqual(self.post(member,path,dict(action='scrap_progress',id=scrap['id'],lesson=wrong)).status_code,400)
+            self.assertEqual(self.post(member,path,dict(action='scrap_progress',id=scrap['id'],lesson=dict(place,extra='x'))).status_code,200)
+            with studio.db() as db:
+                kept=next(r for r in studio.studio_read(db,'scrap','student_a') if r['id']==scrap['id'])
+            # The place joins the scrap without touching its memo or text.
+            self.assertEqual((kept['lesson'],kept['memo'],kept['text']),(place,'my memo',excerpt))
             with studio.db() as db:
                 row=next(r for r in studio.studio_read(db,'vocab','student_a') if r['id']==vocab['id'])
                 from studio_vocab_review import mastered_vocab_ids
@@ -2510,7 +2519,7 @@ class LaunchReadiness(unittest.TestCase):
         try:
             self.assertEqual(self.post(teacher,'/api/admin/reader/policy',dict(student_limit=2,teacher_limit=100)).status_code,200)
             with s.db() as c:
-                stamp=time.time()-174*86400
+                stamp=time.time()-84*86400
                 ident=reader_library_store(c,'student_a','expiry-test.txt',b'expiry-test',[{'page':1,'text':'test','source':'text'}],stamp)
                 s.studio_save(c,'mistake','student_a',dict(key='review-test',before='I am agree',after='I agree',source_day=s.now().date().isoformat(),next_review=s.now().date().isoformat()),'review-test')
             own=alice.get('/api/reader/library').get_json()
@@ -4221,7 +4230,10 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(move(a,ids[0],'Legacy',require_existing_folder=True),404)
             self.assertEqual([opened(a,i)['folder'] for i in ids[:2]],['Review','Review'])
             self.assertEqual(self.post(a,path,dict(action='delete_folder',folder='Review')).status_code,200)
-            self.assertEqual([opened(a,i) for i in ids[:2]],[dict(item,folder='') for item in before])
+            # Opening a document starts its 90 days again, so only that date may move, and only later.
+            after=[opened(a,i) for i in ids[:2]]
+            self.assertTrue(all(new['expires']>=old['expires'] for new,old in zip(after,before)))
+            self.assertEqual([dict(item,expires=None) for item in after],[dict(item,folder='',expires=None) for item in before])
             self.assertEqual(opened(b,ids[2])['folder'],'Legacy')
         finally:
             for client,ident in zip((a,a,b),ids):
@@ -6759,7 +6771,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(client.get('/healthz').status_code,503)
             self.assertFalse(missing.exists())
 
-    def test_intro_reader_keeps_monthly_ceiling_and_restores_daily_limits(self):
+    def test_intro_reader_keeps_monthly_ceiling_then_free_allowance_begins(self):
         from datetime import datetime
         s=self.studio
         owner='student_a'
@@ -6780,8 +6792,9 @@ class LaunchReadiness(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     s.tts_reserve(owner,s.TTS_MONTHLY_TOTAL)
             with patch('studio_request_context.now', return_value=datetime(2027,2,1,12,tzinfo=s.KST)):
-                with self.assertRaises(ValueError):
-                    s.tts_reserve(owner,s.TTS_DAILY_STUDENT+1)
+                s.tts_reserve(owner,s.TTS_DAILY_STUDENT+1)
+                usage=self.member(owner).get('/api/student/reader/usage').json
+                self.assertEqual(usage['free_voice_remaining'],100000-s.TTS_DAILY_STUDENT-1)
                 for _ in range(s.READER_DAILY_DOCUMENTS):
                     self.assertTrue(s.reserve_reader_document(owner))
                 self.assertFalse(s.reserve_reader_document(owner))

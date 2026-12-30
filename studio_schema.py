@@ -1,6 +1,7 @@
 import studio_accounting as accounting
 import studio_cash_receipts as cash_receipts
 import studio_order_numbers as order_numbers
+import studio_pro
 import studio_request_context as context
 from studio_friends import schema as friends_schema
 import studio_schema_events as schema_events
@@ -13,6 +14,7 @@ from studio_time_blocks import init_time_blocks
 def init_schema(database):
     with context.db(database) as c:
         accounting.init(c)
+        studio_pro.init(c)
         cash_receipts.init(c)
         schema_members.core_tables(c)
         schema_members.booking_locations(c)

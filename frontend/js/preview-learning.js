@@ -138,13 +138,14 @@ function studioSampleLearning(state){
      const item=addItem('scrap',{post_id,source_type:daily?'daily':'board',post_created:p.created,text:p.content,title:p.title,expression:p.expression,...(p.slides?.length?{slides:p.slides}:{})});
      p.scrapped=true;return {ok:true,id:item.id};
    }
-   if(['vocab_update','scrap_update','vocab_delete','scrap_delete'].includes(action)){
+   if(['vocab_update','scrap_update','scrap_progress','vocab_delete','scrap_delete'].includes(action)){
      const item=required(byKind(action.split('_')[0]).find(r=>r.id===id));
      if(action==='vocab_update'){
        const expression=required(text(data.expression));
        if(expression!==item.expression)practice.delete(id);
        item.expression=expression;item.meaning=text(data.meaning);if(data.folder!==undefined)item.folder=text(data.folder);
      }else if(action==='scrap_update')item.memo=text(data.memo);
+     else if(action==='scrap_progress')item.lesson={...data.lesson};
      else{
        if(item.post_id){const p=postFor(item.source_type==='daily',item.post_id.replace(/^daily:/,''));if(p)p.scrapped=false}
        notes.splice(notes.indexOf(item),1);schedule.delete(id);practice.delete(id);recordings.delete(id);
