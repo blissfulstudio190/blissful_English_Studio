@@ -244,6 +244,13 @@ class BrowserTimeBlocks(unittest.TestCase):
             choose(who, 'dana')
             self.assertEqual(length.locator('option').evaluate_all('els=>els.map(e=>[e.value,e.disabled])'),
                              [['50', False], ['100', True]])
+            # The half a late cancellation returned pays for one 25-minute lesson.
+            with s.db() as c: c.execute("UPDATE pass_orders SET remaining=2.5 WHERE id='dana50'")
+            page.evaluate("weekView.people=null;clearWeekSelection()")
+            cell(day, '13:00').click()
+            choose(who, 'dana')
+            self.assertEqual(length.locator('option').first.text_content(), '25분 · 50분권 0.5회 · 13:25까지')
+            with s.db() as c: c.execute("UPDATE pass_orders SET remaining=3 WHERE id='dana50'")
             # A pass that ends before the lesson cannot pay for it.
             choose(who, 'fran')
             expect(bar.get_by_role('alert')).to_have_text('이 시간에 쓸 수 있는 수강권이 없어요')

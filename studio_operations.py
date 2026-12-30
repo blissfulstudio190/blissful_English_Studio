@@ -35,13 +35,13 @@ def operational_integrity(c, current):
 
 
 def _valid_booking_allocation(orders, owner, duration, primary, raw):
-    """Validate the existing one-credit contract, including split half credits."""
+    """Validate one lesson's credit: split part credits, or the returned part of one longer pass."""
     import json
     try:
         alloc = json.loads(raw) if raw else [[primary, 1]]
     except (ValueError, TypeError):
         return False
-    if not isinstance(alloc, list) or not 1 <= len(alloc) <= 2:
+    if not isinstance(alloc, list) or not 1 <= len(alloc) <= 4:
         return False
     seen = set()
     total = 0
@@ -51,12 +51,13 @@ def _valid_booking_allocation(orders, owner, duration, primary, raw):
         oid, units = item
         if not isinstance(oid, str) or oid in seen:
             return False
-        if type(units) not in (int, float) or units not in (0.5, 1):
+        if type(units) not in (int, float) or units not in (0.25, 0.5, 0.75, 1):
             return False
-        if orders.get(oid) != (owner, duration):
+        holder, minutes = orders.get(oid, (None, 0))
+        if holder != owner or minutes < duration or (minutes > duration and len(alloc) > 1):
             return False
         seen.add(oid)
-        total += units
+        total += units * minutes / duration
     return total == 1 and isinstance(primary, str) and primary in seen
 
 
@@ -84,7 +85,7 @@ def financial_integrity(c):
             GROUP BY paymentKey HAVING COUNT(*)>1)""")
         out['invalid_pass_units'] = count("""SELECT COUNT(*) FROM pass_orders
             WHERE quantity<=0 OR quantity<>CAST(quantity AS INTEGER)
-              OR remaining*2<>CAST(remaining*2 AS INTEGER)""")
+              OR remaining*4<>CAST(remaining*4 AS INTEGER)""")
     if 'order_id' in columns('bank_cash_receipts'):
         out['orphan_receipt'] = count("""SELECT COUNT(*) FROM bank_cash_receipts b
             LEFT JOIN pass_orders p ON b.order_id=p.id WHERE p.id IS NULL""")

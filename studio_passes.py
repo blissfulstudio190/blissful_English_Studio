@@ -95,11 +95,29 @@ def refresh_pass_windows(c,booking):
 def lesson_end(d,s,n):
     return (datetime.fromisoformat(str(d)+'T'+s).replace(tzinfo=KST)+timedelta(minutes=n)).timestamp()
 
-def usable_orders(c,owner,n,status,until=None):
+def usable_orders(c,owner,n,status,until=None,length=None):
     stamp=time.time(); cutoff=max(stamp,until or 0)
     rows=c.execute('SELECT * FROM pass_orders WHERE student_id=? AND duration=? AND remaining>0 AND amount<>1 AND status=? ORDER BY expires_at IS NULL,expires_at,created,id',(owner,n,status)).fetchall()
-    start=until-n*60 if until is not None else None
+    start=until-(length or n)*60 if until is not None else None
     return [r for r in rows if (window:=pass_window(c,r,start,stamp=stamp))[2] and (window[1] is None or window[1]>=cutoff)]
+
+def leftover_share(order,n):
+    """The part of a longer pass that a late cancellation returned and one n-minute lesson uses up.
+
+    Half of a 50-minute pass is a 25-minute lesson. Whole passes are never split.
+    """
+    share=n/order['duration']
+    return share if share<1 and order['remaining']//share%2==1 else 0
+
+def leftover_orders(c,owner,n,status,until=None):
+    return [r for longer in (2*n,4*n) for r in usable_orders(c,owner,longer,status,until,n) if leftover_share(r,n)]
+
+def lesson_orders(c,owner,n,status,until=None):
+    """Passes for one lesson and the units it takes: matching passes first, then a returned part."""
+    orders=usable_orders(c,owner,n,status,until)
+    if sum(o['remaining'] for o in orders)>=1: return orders,1
+    orders=leftover_orders(c,owner,n,status,until)[:1]
+    return orders,leftover_share(orders[0],n) if orders else 0
 
 def allocations_valid(c,r,d,s):
     if not r['pass_order']: return True
@@ -112,9 +130,9 @@ def allocations_valid(c,r,d,s):
     return True
 
 def debit_pass(c,owner,n,status,until=None):
-    orders=usable_orders(c,owner,n,status,until)
-    if sum(o['remaining'] for o in orders)<1: raise ValueError('You need one full matching pass valid through the lesson end.')
-    left=1; alloc=[]
+    orders,left=lesson_orders(c,owner,n,status,until)
+    if not orders: raise ValueError('You need one full matching pass valid through the lesson end.')
+    alloc=[]
     for o in orders:
         take=min(left,o['remaining'])
         anchor,expiry,valid=pass_window(c,o,until-n*60 if until is not None else None)
@@ -126,13 +144,14 @@ def debit_pass(c,owner,n,status,until=None):
 
 def refund_pass(c,r,fraction):
     alloc=pass_booking_allocations(r)
-    # Credit the first allocation(s) up to the refund amount; credits stay in half-pass units.
-    left=fraction
+    # Credit the first allocation(s) up to the refund amount. A lesson booked with part of a
+    # longer pass returns the same fraction of that part.
+    returned=left=fraction*sum(used for _,used in alloc)
     for oid,used in alloc:
         amount=min(left,used)
         if not amount: break
-        changed=c.execute("UPDATE pass_orders SET remaining=remaining+? WHERE id=? AND student_id=? AND duration=? AND remaining+?<=quantity AND status IN ('paid','demo')",(amount,oid,r['student_id'],r['duration'],amount))
+        changed=c.execute("UPDATE pass_orders SET remaining=remaining+? WHERE id=? AND student_id=? AND duration>=? AND remaining+?<=quantity AND status IN ('paid','demo')",(amount,oid,r['student_id'],r['duration'],amount))
         if changed.rowcount!=1: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
         left-=amount
     if left: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
-
+    return returned

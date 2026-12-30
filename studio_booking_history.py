@@ -5,6 +5,7 @@ from flask import jsonify, request
 import studio_booking_slots as booking_slots
 import studio_request_context as context
 import studio_settings as settings
+from studio_passes import pass_booking_allocations
 from studio_request_context import body, error, teacher_required
 
 
@@ -14,7 +15,14 @@ def student_history():
         if not r: return error('Please sign in.',401)
         context.expire(c)
         events=booking_events(c,r['id']);late=booking_slots.late_same_day_moves(events)
-        return jsonify(records=[dict(x,late_change=(x['id'],x['date']) in late) for x in c.execute("SELECT id,date,start,end,duration,amount,focus,status,pass_order,lesson_mode,lesson_location,CASE WHEN status IN ('paid','demo') THEN meeting_url ELSE '' END AS meeting_url FROM bookings WHERE student_id=? ORDER BY date DESC,start DESC",(r['id'],))],events=events)
+        return jsonify(records=[history_row(x,late_change=(x['id'],x['date']) in late) for x in c.execute("SELECT id,date,start,end,duration,amount,focus,status,pass_order,pass_allocations,lesson_mode,lesson_location,CASE WHEN status IN ('paid','demo') THEN meeting_url ELSE '' END AS meeting_url FROM bookings WHERE student_id=? ORDER BY date DESC,start DESC",(r['id'],))],events=events)
+
+
+def history_row(row,**extra):
+    item=dict(row,**extra)
+    item['pass_units']=sum(used for _,used in pass_booking_allocations(item)) if item['pass_order'] else 0
+    del item['pass_allocations']
+    return item
 
 
 def booking_events(c,owner):

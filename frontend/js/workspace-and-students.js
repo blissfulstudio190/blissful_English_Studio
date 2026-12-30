@@ -111,7 +111,7 @@ function wireExtraForm(id,action,after){
    }
    if(action==='manual'){
     Object.assign(x,locationSelection(x.lesson_mode));
-    x.without_pass=manualWithoutPass(currentManagedStudent());
+    x.without_pass=manualWithoutPass(currentManagedStudent(),Number(x.duration));
     if(!x.start||!x.date)throw Error('날짜와 예약 가능 시간을 선택해 주세요.');
    }
    if(action==='note'||action==='manual'){

@@ -1,0 +1,78 @@
+import json
+import sqlite3
+import unittest
+from datetime import datetime, timedelta
+
+import studio_certificates as certificates
+import studio_operations as operations
+import studio_passes as passes
+
+
+class LeftoverPasses(unittest.TestCase):
+    """A returned part of a longer pass books one shorter lesson. Whole passes are never split."""
+
+    def setUp(self):
+        self.c = sqlite3.connect(':memory:')
+        self.addCleanup(self.c.close)
+        self.c.row_factory = sqlite3.Row
+        self.c.executescript("""
+            CREATE TABLE pass_orders(id TEXT,student_id TEXT,duration INTEGER,quantity INTEGER,remaining INTEGER,
+                amount INTEGER,status TEXT,created REAL,validity_weeks INTEGER,validity_start_at REAL,
+                expires_at REAL,validity_deadline REAL);
+            CREATE TABLE bookings(id TEXT,student_id TEXT,status TEXT,date TEXT,start TEXT,end TEXT,
+                duration INTEGER,pass_order TEXT,pass_allocations TEXT);""")
+
+    def add(self, ident, duration, remaining, quantity=8, expires=None):
+        self.c.execute('INSERT INTO pass_orders VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                       (ident, 'owner', duration, quantity, remaining, 100000, 'paid', 1, None, None, expires, None))
+
+    def left(self, ident):
+        return self.c.execute('SELECT remaining FROM pass_orders WHERE id=?', (ident,)).fetchone()[0]
+
+    def booking(self, duration, alloc):
+        return dict(student_id='owner', duration=duration, pass_order=alloc[0][0], pass_allocations=json.dumps(alloc))
+
+    def valid(self, row):
+        orders = {r[0]: (r[1], r[2]) for r in self.c.execute('SELECT id,student_id,duration FROM pass_orders')}
+        return operations._valid_booking_allocation(orders, 'owner', row['duration'], row['pass_order'], row['pass_allocations'])
+
+    def test_half_of_a_50_minute_pass_books_one_25_minute_lesson(self):
+        self.add('fifty', 50, 4.5)
+        alloc = passes.debit_pass(self.c, 'owner', 25, 'paid')
+        self.assertEqual((alloc, self.left('fifty')), ([['fifty', 0.5]], 4))
+        row = self.booking(25, alloc)
+        self.assertTrue(self.valid(row))
+        self.assertEqual(certificates.allocation_share(row, {'fifty'}), 1)
+        self.assertEqual(certificates.allocation_share(row, {'other'}), 0)
+        with self.assertRaises(ValueError):
+            passes.debit_pass(self.c, 'owner', 25, 'paid')
+        self.assertEqual((passes.refund_pass(self.c, row, 1), self.left('fifty')), (0.5, 4.5))
+
+    def test_half_of_a_100_minute_pass_books_50_then_a_late_cancel_books_25(self):
+        self.add('hundred', 100, 0.5)
+        with self.assertRaises(ValueError):
+            passes.debit_pass(self.c, 'owner', 25, 'paid')
+        alloc = passes.debit_pass(self.c, 'owner', 50, 'paid')
+        self.assertEqual(alloc, [['hundred', 0.5]])
+        self.assertEqual(passes.refund_pass(self.c, self.booking(50, alloc), 0.5), 0.25)
+        self.assertEqual(passes.debit_pass(self.c, 'owner', 25, 'paid'), [['hundred', 0.25]])
+
+    def test_matching_passes_go_first_and_halves_still_combine(self):
+        self.add('fifty', 50, 0.5)
+        self.add('short', 25, 1)
+        self.assertEqual(passes.debit_pass(self.c, 'owner', 25, 'paid'), [['short', 1]])
+        self.add('second', 50, 0.5)
+        self.assertEqual(passes.debit_pass(self.c, 'owner', 50, 'paid'), [['fifty', 0.5], ['second', 0.5]])
+
+    def test_expiry_and_invalid_allocations(self):
+        soon = (datetime.now() + timedelta(days=2)).timestamp()
+        self.add('fifty', 50, 0.5, expires=soon)
+        self.assertTrue(passes.lesson_orders(self.c, 'owner', 25, 'paid', soon)[0])
+        self.assertFalse(passes.lesson_orders(self.c, 'owner', 25, 'paid', soon + 60)[0])
+        self.assertFalse(self.valid(self.booking(25, [['fifty', 1]])))
+        self.assertFalse(self.valid(self.booking(50, [['fifty', 0.5]])))
+        self.assertFalse(self.valid(self.booking(100, [['fifty', 1]])))
+
+
+if __name__ == '__main__':
+    unittest.main()

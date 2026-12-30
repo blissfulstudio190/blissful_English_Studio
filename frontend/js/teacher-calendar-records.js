@@ -146,11 +146,12 @@ function loadWeekPeople(){
  });
 }
 function weekBookingLengths(date,start,target){
- const {orders}=weekView.people,begins=seoulLessonMillis(date,start),passless=manualWithoutPass(target,orders);
+ const {orders}=weekView.people,begins=seoulLessonMillis(date,start);
  return [25,50,100].map(n=>{
   const usable=orders.filter(o=>projectedPassExpiry(o,begins)>=begins+n*60000);
-  const count=target.invited_pending||passless?null:manualPassCount(target,n,0,usable);
-  const label=n+'분 · '+(target.invited_pending?'임시 예약':passless?'수강권 없이':count+'회')+' · '+hm(mins(start)+n)+'까지';
+  const passless=manualWithoutPass(target,n,orders),part=manualLeftover(target,n,0,usable);
+  const count=target.invited_pending||passless?null:part?1:manualPassCount(target,n,0,usable);
+  const label=n+'분 · '+(target.invited_pending?'임시 예약':passless?'수강권 없이':manualPassLabel(target,n,usable))+' · '+hm(mins(start)+n)+'까지';
   return {n,label,count,open:count!==0&&available(date,n,adminCalendarRows,0).includes(start)};
  }).filter(x=>x.count!==0);
 }
@@ -186,7 +187,7 @@ function weekBookingForm(time){
   e.preventDefault();
   if(!target||!length.value)return;
   void addWeekLesson({action:'manual',owner:target.id,date,start,duration:length.value,...locationSelection(place.value),
-   without_pass:manualWithoutPass(target,people.orders)},teacherStudentName(target,people.students));
+   without_pass:manualWithoutPass(target,Number(length.value),people.orders)},teacherStudentName(target,people.students));
  };
  return form;
 }
