@@ -1134,6 +1134,57 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
             self.assertEqual(self.errors, [])
 
+    def test_scrolling_stays_with_the_reader_and_the_editor(self):
+        """A slanted touchpad move over a picture scrolls the page, and editing starts and ends at its own post."""
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        for i in range(3):
+            teacher.evaluate("$('#inlineDailyEditor').open=true")
+            form = teacher.locator('#dailyAdminForm')
+            form.locator('[name=title]').fill(f'Long post {i}')
+            form.locator('.rich-editor').fill('What is he up to?')
+            form.locator('[name=published]').check()
+            form.locator('[name=slides]').set_input_files(self.pictures(8))
+            expect(form.locator('.attachment-file-name')).to_have_count(8)
+            form.locator('button[type=submit]').first.click()
+            expect(teacher.locator('#dailyPosts .daily-post', has_text=f'Long post {i}')).to_be_visible()
+        teacher.set_viewport_size(dict(width=1280, height=620))
+        teacher.wait_for_load_state('networkidle')
+        card = teacher.locator('#dailyPosts .daily-post', has_text='Long post 1')
+        head = teacher.locator('body>header').bounding_box()['height']
+        gap = lambda: card.bounding_box()['y'] - head
+        for finish in ('cancel', 'save'):
+            card.locator('.post-slides-more').click()
+            teacher.locator('.post-slides-sheet').get_by_role('button', name='Edit', exact=True).click()
+            expect(card.locator('.post-edit-heading')).to_be_visible()
+            self.assertTrue(-1 <= gap() <= 20, (finish, gap()))
+            notes = card.locator('[name=slide_notes]')
+            self.assertEqual(notes.evaluate('e=>getComputedStyle(e).overflowY'), 'hidden')
+            done = card.locator('#dailyAdminCancel' if finish == 'cancel' else 'button[type=submit]').first
+            done.scroll_into_view_if_needed()
+            done.click()
+            expect(card.locator('.post-slides')).to_be_visible()
+            teacher.wait_for_load_state('networkidle')
+            self.assertTrue(-1 <= gap() <= 20, (finish, gap()))
+        self.assertEqual(self.errors, [])
+        page = self.open(1280, student_id='file_student')
+        page.evaluate("view('dailyBeatitudes')")
+        page.wait_for_load_state('networkidle')
+        track = page.locator('#dailyPosts .post-slides-track').first
+        box = track.bounding_box()
+        page.mouse.move(box['x'] + box['width'] / 2, box['y'] + 200)
+        for _ in range(4):
+            page.mouse.wheel(12, 100)
+        page.wait_for_function('scrollY>=390')
+        self.assertEqual(track.evaluate('e=>e.scrollLeft'), 0)
+        # Sideways still turns the picture and leaves the page alone.
+        page.evaluate('scrollTo(0,0)')
+        page.wait_for_timeout(300)
+        page.mouse.wheel(box['width'], 20)
+        expect(page.locator('#dailyPosts .post-slides-count').first).to_have_text('2 / 8')
+        self.assertEqual(page.evaluate('scrollY'), 0)
+        self.assertEqual(self.errors, [])
+
     def test_only_the_first_and_last_pictures_offer_every_word(self):
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")

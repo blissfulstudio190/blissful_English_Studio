@@ -221,6 +221,19 @@ function postSlideUrl(post,slide){
  if(slide.data)return 'data:image/'+(/\.png$/i.test(slide.name)?'png':'jpeg')+';base64,'+slide.data;
  return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id);
 }
+// A touchpad rarely moves straight down. Over the pictures the browser gives the whole gesture to the sideways track, so
+// the page stood still and the picture shook. A mostly vertical move scrolls the page, or the opened post, instead.
+function passVerticalWheel(track){
+ track.addEventListener('wheel',e=>{
+  if(!e.deltaX||!e.cancelable||e.ctrlKey||e.shiftKey||Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+  e.preventDefault();
+  let box=track.parentElement;
+  while(box&&box!==document.body&&!(box.scrollHeight>box.clientHeight+1&&/auto|scroll/.test(getComputedStyle(box).overflowY)))box=box.parentElement;
+  const page=!box||box===document.body;
+  if(page&&track.closest('dialog'))return;
+  (page?window:box).scrollBy({top:e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1),behavior:'instant'});
+ },{passive:false});
+}
 // The list and the opened post hand the place over, so a reader goes on from the same picture.
 function postSlides(post,start=0){
  const total=post.slides.length,first=Math.min(start,total-1),wrap=make('div','post-slides'),track=make('div','post-slides-track');
@@ -232,7 +245,7 @@ function postSlides(post,start=0){
   if(i===first){img.loading='lazy';img.src=postSlideUrl(post,slide)}
   return img;
  }));
- wrap.append(track);
+ wrap.append(track);passVerticalWheel(track);
  const tools=canUseVocabulary()&&post.published?postCutTools(post):null;
  if(tools)tools.paint(post.slides[first]);
  // Visitors and the teacher read the words without the buttons.
