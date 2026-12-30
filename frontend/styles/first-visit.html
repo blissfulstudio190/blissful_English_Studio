@@ -179,7 +179,7 @@
  /* Posts can hold any Hangul syllable, so use installed fonts, not the page's subset. */
  #homeFeed :is(.home-post-face>b,.home-post-title){font-family:"Studio Georgia Latin","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-weight:400;word-break:keep-all;overflow-wrap:anywhere}
  #homeFeed .home-post-face>b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;font-size:clamp(16px,1.5vw,20px);line-height:1.35}
- #homeFeed .home-post-face>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+ #homeFeed .home-post-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
  #homeFeed .home-post-face>small{position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:999px;background:rgba(31,41,55,.72);color:#fff;font:400 12px/1.5 var(--studio-ui-font)}
  #homeFeed .home-post-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:16px;line-height:1.4}
  #homeFeed .home-post-category{font:400 13px/1.45 "Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--studio-ui-muted)}
@@ -189,6 +189,16 @@
  #homePosts:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}
  #homeFeed .home-post-title{font-size:15px}
  #homeSections button{padding-inline:4px;gap:6px}
+}
+/* On a phone one post fills the row and its whole picture shows, in the 4:5 shape of the slides. */
+@media screen and (max-width:600px){
+ #homePosts:not([hidden]){grid-template-columns:minmax(0,1fr);gap:20px}
+ #homeFeed .home-post-face:has(img){aspect-ratio:4/5}
+ #homeFeed .home-post-face:is(:not(:has(img)),:has(img[src*="ytimg.com"])){aspect-ratio:16/9}
+ #homeFeed .home-post-face img{object-fit:contain;background:#f6f3fa}
+ #homeFeed .home-post-face img[src*="ytimg.com"]{object-fit:cover}
+ #homeFeed .home-post-face>b{font-size:22px}
+ #homeFeed .home-post-title{font-size:17px}
 }
 @media screen and (min-width:761px){
  #homeSections{--home-tabs:repeat(3,136px);--home-tab-gap:8px;--home-tab-frame:0;--home-tab-edge:0;--home-tab-surface:transparent}

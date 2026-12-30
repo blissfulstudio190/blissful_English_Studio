@@ -111,6 +111,10 @@ class HomeSectionTests(unittest.TestCase):
                 self.assertIn('private', response.headers['Cache-Control'])
                 with Image.open(BytesIO(response.data)) as image:
                     self.assertEqual((image.format, image.size), ('WEBP', (480, 480)))
+                # A phone gets the whole picture, uncropped.
+                self.assertIn('/api/post-thumbnail/' + ident + '?v=', page.split('srcset="', 1)[1])
+                with Image.open(BytesIO(client.get('/api/post-thumbnail/' + ident + '?large=1').data)) as image:
+                    self.assertEqual((image.format, image.size), ('WEBP', (900, 1200)))
         self.assertNotIn(jpeg[:80], page)
         self.post('slides', published=False, slides=[self.slide('a' * 32, picture('red'))])
         self.post('words')
@@ -173,8 +177,16 @@ class HomeSectionTests(unittest.TestCase):
                         self.assertLess(page.locator('#homePosts li').first.bounding_box()['y'], 600)
                         self.assertEqual(page.locator('#homePosts li:visible').count(), 9)
                         faces = page.locator('.home-post-face:visible').evaluate_all(
-                            'es=>es.map(e=>{const r=e.getBoundingClientRect();return Math.abs(r.width-r.height)})')
-                        self.assertLess(max(faces), 2)
+                            'es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height]})')
+                        if width <= 600:
+                            # One post per row on a phone, with its whole 4:5 picture.
+                            self.assertGreater(min(w for w, h in faces), width * .8)
+                            self.assertAlmostEqual(faces[0][0] / faces[0][1], .8, delta=.02)
+                            image = page.locator('#homePosts img').first
+                            self.assertIn('large=1', image.evaluate('e=>e.currentSrc'))
+                            self.assertEqual(image.evaluate('e=>getComputedStyle(e).objectFit'), 'contain')
+                        else:
+                            self.assertLess(max(abs(w - h) for w, h in faces), 2)
                         tabs.nth(1).click()
                         # Real Greenhouses and diaries that members opened to everyone, and nobody's private one.
                         expect(learning).to_have_count(1)
