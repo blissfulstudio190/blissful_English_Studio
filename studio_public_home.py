@@ -144,6 +144,8 @@ def home_assets():
         for name in ('home-sections.js', 'public-home.js', 'home-calendar.js', 'compact-navigation.js')))
     # The standalone guest page has no secondary workspace tabs.
     script_source = script_source.partition('// STUDIO_WORKSPACE_TABS')[0]
+    # A visitor never has the member's menu, so its code stays with the full application.
+    script_source = re.sub(r'^[ \t]*// STUDIO_MEMBER_ONLY:.*?// STUDIO_MEMBER_ONLY_END\n', '', script_source, flags=re.M | re.S)
     # Whole-line comments document the source, not the guest download.
     script_source = re.sub(r'^[ \t]*//.*\n', '', script_source, flags=re.M)
     # Indentation is for reading the source. These files hold no text that spans lines.

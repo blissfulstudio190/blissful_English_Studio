@@ -600,11 +600,10 @@ class StudioStructure(unittest.TestCase):
         for basis in ('calc((100% - 36px) / 7)', 'calc((100% - 18px) / 4)', 'calc((100% - 12px) / 3)', 'calc((100% - 6px) / 2)'):
             self.assertIn('--studio-nav-item-basis:'+basis,css)
         self.assertIn('flex:1 1 var(--studio-nav-item-basis)!important',css)
-        self.assertIn('#headerCommunity:not(.hidden):not([hidden])',css)
         self.assertIn('gap:6px!important;padding:5px 8px!important',css)
-        self.assertIn('#headerCommunity>.header-community-menu{left:auto;right:0}',css)
         self.assertIn('body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav',css)
-        self.assertIn('id="headerCommunity"',page)
+        # Toofish, Treedays and Favbread are tabs of their own, without a 커뮤니티 button around them.
+        self.assertNotIn('headerCommunity',page)
 
     def test_learning_card_alignment(self):
         page=load_studio_page()
@@ -643,17 +642,22 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="about-price-action-spacing"',page)
         self.assertIn('<div class="about-price-actions"><button class="secondary" id="aboutTrialStart" type="button">체험 신청</button><button class="primary" id="aboutStart" type="button">회원가입</button></div>',page)
 
-    def test_toofish_brand_uses_single_caption_and_icon_shape(self):
+    def test_toofish_brand_uses_single_caption_and_brand_marks(self):
         page = load_studio_page()
         daily = page.split('id="dailyBeatitudes">', 1)[1].split('id="dailyFeed"', 1)[0]
         self.assertIn('<p class="community-intro">영어로 만나는 더 넓은 바다</p>', daily)
         self.assertEqual(page.count('영어로 만나는 더 넓은 바다'), 1)
         self.assertNotIn('일상에 스며드는 영어의 즐거움', page)
-        shape = (ROOT / 'frontend/shared/toofish-icon-shape.html').read_text()
-        self.assertEqual(daily.count(shape), 1)
-        self.assertEqual(page.count(shape), 2)
-        self.assertEqual((ROOT / 'frontend/pages/daily-beatitudes.html').read_text().count('STUDIO_INCLUDE:frontend/shared/toofish-icon-shape.html'), 1)
-        self.assertEqual((ROOT / 'static/index.html').read_text().count('STUDIO_INCLUDE:frontend/shared/toofish-icon-shape.html'), 1)
+        # The three services carry their own brand marks in the menu, on their pages and in the bottom menu.
+        self.assertIn('<h1><img class="community-title-icon" src="/static/toofish-logo.svg"', daily)
+        for nav, name in (('dailyNav', 'toofish'), ('favbreadNav', 'favbread'), ('neighborsNav', 'treedays')):
+            button = page.split(f'id="{nav}"', 1)[1].split('</button>', 1)[0]
+            self.assertIn(f'src="/static/{name}-logo.svg"', button)
+            self.assertNotIn('<svg', button)
+            self.assertNotIn(f'{name}-wordmark', page)
+        # All five loaves are orange, in a brown basket (owner request, December 30, 2026).
+        basket = (ROOT / 'static/favbread-logo.svg').read_text()
+        self.assertEqual((basket.count('stroke="#e08b5f"'), basket.count('stroke="#7a4a26"')), (5, 1))
 
     def test_community_brand_refresh(self):
         page=load_studio_page()

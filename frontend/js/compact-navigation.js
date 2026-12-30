@@ -1,6 +1,6 @@
 // Responsive, role-aware navigation. Keep the real destinations mounted and expose
 // only overflowing destinations through a compact menu, with their original actions.
-function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,pinPrimary=()=>false,maxVisible=()=>Infinity,fixedGrid=()=>false,onOpen=()=>{}}){
+function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority=()=>false,pinPrimary=()=>false,maxVisible=()=>Infinity,menuOnly=()=>false,fixedGrid=()=>false,onOpen=()=>{}}){
  const menu=make('div','studio-adaptive-menu');menu.hidden=true;
  root.append(menu);root.setAttribute('data-adaptive-nav','');
  trigger.classList.add('studio-adaptive-trigger');trigger.setAttribute('aria-expanded','false');
@@ -98,10 +98,12 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    const gap=parseFloat(style.columnGap)||4;
    const sizes=new Map(items.map(el=>[el,Math.max(el.getBoundingClientRect().width,el.scrollWidth)]));
    actual=items.filter(el=>sizes.get(el)>0);
-   const order=[...actual].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
-   const total=actual.reduce((sum,el)=>sum+sizes.get(el),0)+Math.max(actual.length-1,0)*gap;
+   const inline=actual.filter(el=>!menuOnly(el));
+   const order=[...inline].sort((a,b)=>Number(active(b))-Number(active(a))||Number(priority(b))-Number(priority(a)));
+   const total=inline.reduce((sum,el)=>sum+sizes.get(el),0)+Math.max(inline.length-1,0)*gap;
+   const more=inline.length<actual.length?Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth)+gap:0;
    const limit=maxVisible(available);
-   if(total<=available+0.5&&actual.length<=limit)actual.forEach(el=>kept.add(el));
+   if(total+more<=available+0.5&&inline.length<=limit)inline.forEach(el=>kept.add(el));
    else{
     let remaining=available-Math.max(trigger.getBoundingClientRect().width,trigger.scrollWidth);
     for(const el of order){const cost=sizes.get(el)+gap;if(kept.size<limit&&cost<=remaining+0.5){kept.add(el);remaining-=cost}}
@@ -152,27 +154,53 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const primary={student:['studentNav','bookNav','passNav','profileNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['studentNav','passNav','headerStudentSignIn']};
+ const primary={student:['dailyNav','studentNav','favbreadNav','bookNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
-  student:{...shared,favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
+  student:{...shared,account:'dailyNav',neighborsPage:'studentNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
-  guest:{...shared,sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
+  guest:{...shared,neighborsPage:'',sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
- const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link,#headerCommunity')];
+ const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link')];
  let role='';
- const communityMenu=nav.querySelector('#headerCommunity');
  const portrait=document.createElement('img');
  portrait.alt='';portrait.hidden=true;document.getElementById('profileNav')?.prepend(portrait);
  portrait.onerror=()=>{portrait.hidden=true};
+ // Everyone sees Toofish, Treedays and Favbread themselves, in the bottom menu's order. Nothing is behind
+ // a 커뮤니티 button, and the class reviews are in ☰ (owner request, December 30, 2026).
+ const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
+ const services={student:['dailyNav','studentNav','favbreadNav','aboutNav','neighborsNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','neighborsNav','aboutNav','sharedNotesNav','reviewNav']};
+ // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
+ const lesson=document.getElementById('studentNav'),lessonMark=document.createElement('img'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
+ lessonMark.className='header-menu-icon';lessonMark.src='/static/treedays-logo.svg';lessonMark.alt='';lessonMark.hidden=true;lesson?.prepend(lessonMark);
+ // STUDIO_MEMBER_ONLY_END
+ function placeServices(){
+  for(const [home,children] of homes)home.append(...children);
+  const order=services[role];
+  if(order)homes[0][0].prepend(...order.map(id=>document.getElementById(id)).filter(Boolean));
+ }
+ // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
+ // A member's learning page is Treedays, as on the phone. A trial student's button opens their bookings.
+ function nameLesson(){
+  if(!lesson)return;
+  const member=role==='student'&&!(typeof student==='object'&&student?.guest_trial);
+  lessonMark.hidden=!member;
+  if(member){lesson.dataset.service='treedays';lesson.title=lessonName;if(lessonLabel.textContent!=='Treedays')lessonLabel.textContent='Treedays'}
+  else{lesson.removeAttribute('data-service');lesson.removeAttribute('title');if(lessonLabel.textContent==='Treedays')lessonLabel.textContent=lessonName}
+ }
+ // STUDIO_MEMBER_ONLY_END
+ // A narrow visitor's row keeps 로그인 and 나의 학습 first, then the services.
+ const rank={headerStudentSignIn:4,studentNav:3,dailyNav:2};
  const normalTitle=toggle.title;
+ // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const profileShortcuts=[
   ['personal','프로필','M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21v-2a8 8 0 0 1 16 0v2'],
   ['history','구매 내역','M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6M9 12h6'],
   ['messages','개인 메시지','M3 5h18v14H3zM3 6l9 7 9-7'],
   ['settings','설정','M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0']
  ];
+ // STUDIO_MEMBER_ONLY_END
  const notices=document.getElementById('siteNoticeBar');
  function placeNotices(){
   if(!notices)return;
@@ -180,6 +208,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    if(notices.parentNode!==nav)nav.insertBefore(notices,toggle);
   }else if(notices.parentNode===nav)nav.before(notices);
  }
+ // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  function visitPane(pane){
   const profile=document.getElementById('profileNav');
   if(!profile||profile.hidden||profile.classList.contains('hidden')||role!=='student')return;
@@ -187,6 +216,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   profile.click();
   if(document.getElementById('profile')?.getClientRects().length)selectProfilePane(pane);
  }
+ // STUDIO_MEMBER_ONLY_END
  function alignPanel(panel,button){
   if(!panel||!panel.getClientRects().length)return;
   const anchor=button.getBoundingClientRect(),parent=panel.offsetParent.getBoundingClientRect();
@@ -196,8 +226,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   panel.style.maxHeight=Math.max(100,window.innerHeight-anchor.bottom-12)+'px';
  }
  function arrangeMenu(menu){
+  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
   if(role!=='student')return;
-  if(communityMenu)communityMenu.open=false;
   const profile=document.getElementById('profileNav');
   if(profile){
 
@@ -205,27 +235,24 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
     const item=button('','link studio-adaptive-item',()=>visitPane(pane));
     item.dataset.shortcut=pane;
     item.innerHTML='<svg class="header-menu-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="'+d+'"/></svg><span class="header-menu-label">'+label+'</span>';
+    if(pane==='personal'&&!portrait.hidden){const face=portrait.cloneNode();face.className='header-menu-icon menu-portrait';item.firstChild.replaceWith(face)}
     return item;
    });
    menu.prepend(...shortcuts);
   }
+  // 프로필 above already opens the member's page. Passes come first.
+  menu.querySelector('[data-overflow-source=profileNav]')?.remove();
+  const pass=menu.querySelector('[data-overflow-source=passNav]');if(pass)menu.prepend(pass);
   window.StudioBottomMenu?.tidy(menu);
   alignPanel(menu,toggle);
+  // STUDIO_MEMBER_ONLY_END
  }
- const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary'),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
+ const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,// With the bottom menu on screen, only its own button is marked as the current page.
+  active:el=>!window.StudioBottomMenu?.active()&&(el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]')),priority:el=>el.hasAttribute('data-compact-primary')?role==='guest'&&rank[el.id]||1:0,pinPrimary:()=>role==='student',menuOnly:el=>role==='guest'&&el.id==='reviewNav'||role==='teacher'&&['sharedNotesNav','reviewNav'].includes(el.id),maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
  nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary],#siteNoticeBell'))strip.close()});
- const communityButton=communityMenu?.querySelector('summary');
- const communityPanel=communityMenu?.querySelector('.header-community-menu');
  function alignOpenMenus(){
   if(role==='student')alignPanel(nav.querySelector(':scope > .studio-adaptive-menu'),toggle);
-  if(communityMenu?.open)alignPanel(communityPanel,communityButton);
  }
- communityMenu?.addEventListener('toggle',()=>{
-  if(communityMenu.open){strip.close();alignOpenMenus()}
- });
- communityMenu?.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&communityMenu.open){communityMenu.open=false;communityButton.focus()}
- });
  window.addEventListener('resize',alignOpenMenus);
  if(typeof ResizeObserver==='function')new ResizeObserver(alignOpenMenus).observe(nav);
  function setAvatar(value){
@@ -237,7 +264,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   // The bottom menu takes over on a member's phone. The header then keeps the bell and ☰.
   window.StudioBottomMenu?.sync(view);
-  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:primary[nextRole]||primary.guest,activeId=views[nextRole]?.[view];
+  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:[...primary[nextRole]||primary.guest,...(nextRole==='student'&&typeof student==='object'&&student?.guest_trial?['passNav']:[])],activeId=views[nextRole]?.[view];
   for(const link of links){
    link.toggleAttribute('data-compact-primary',destinations.includes(link.id));
    const selected=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');
@@ -245,7 +272,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   }
   if(role!==nextRole){
    role=nextRole;
-   if(communityMenu)communityMenu.open=false;
+   placeServices();
    const panel=nav.querySelector(':scope > .studio-adaptive-menu');
    panel.removeAttribute('style');
    panel.id='studioHeaderOptions';toggle.setAttribute('aria-controls',panel.id);
@@ -253,11 +280,9 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    toggle.title=role==='student'?'더보기':normalTitle;
    strip.close();
   }
-  if(communityButton){
-   communityMenu.toggleAttribute('data-compact-primary',role==='student'&&!bottom);
-   communityButton.setAttribute('aria-label','커뮤니티');
-  }
-
+  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
+  nameLesson();
+  // STUDIO_MEMBER_ONLY_END
   placeNotices();
   setAvatar(typeof student==='object'?student?.avatar:null);
   strip.schedule();
