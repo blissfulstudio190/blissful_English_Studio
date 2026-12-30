@@ -1225,24 +1225,24 @@ class AttachmentBrowser(unittest.TestCase):
                             expect(brand).to_be_hidden()
                 elif name == 'student':
                     # On a computer the menu itself names the open service, so no title band repeats it.
-                    names = {'dailyBeatitudes': '#dailyNav', 'myLessons': '#studentNav', 'sevenBeatitudes': '#favbreadNav'}
-                    for wide in (800, 1280):
+                    names = {'dailyBeatitudes': '#dailyNav', 'neighborsPage': '#neighborsNav', 'sevenBeatitudes': '#favbreadNav', 'myLessons': '#studentNav'}
+                    for wide in (800, 900, 1280):
                         page.set_viewport_size(dict(width=wide, height=900))
                         for target, current in names.items():
                             page.evaluate('id=>view(id)', target)
                             page.wait_for_timeout(300)
                             row = [page.locator(s).bounding_box() for s in
                                    ('#homeNav', *names.values(), '#bookNav', '#siteNoticeBell', '#studioHeaderMenuToggle')]
-                            row = [row[0], *sorted(row[1:4], key=lambda b: b['x']), *row[4:]]
                             for left, right in zip(row, row[1:]):
                                 self.assertGreaterEqual(right['x'] + 1, left['x'] + left['width'], (wide, target))
                             self.assertGreaterEqual(min(b['width'] for b in row), 43, (wide, target))
                             for tab in names.values():
                                 expect(page.locator(tab)).to_have_attribute('aria-current', 'page') if tab == current else \
                                     expect(page.locator(tab)).not_to_have_attribute('aria-current', 'page')
-                                # Every name is in the site's own letters. Every one has its mark, and only the open one its color.
+                                # Every name is in the site's own letters. Every service has its mark, and only the open one its color.
                                 self.assertIn('Georgia', page.locator(tab + '>.header-menu-label').evaluate('e=>getComputedStyle(e).fontFamily'))
-                                expect(page.locator(tab + '>img')).to_be_visible()
+                                if tab != '#studentNav':
+                                    expect(page.locator(tab + '>img')).to_be_visible()
                                 self.assertEqual(page.locator(tab).evaluate('e=>getComputedStyle(e).backgroundColor') != 'rgba(0, 0, 0, 0)', tab == current)
                             if target == 'myLessons':
                                 self.assertLessEqual(page.locator('#historyGreeting').bounding_box()['height'], 2)

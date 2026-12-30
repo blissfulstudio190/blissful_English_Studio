@@ -43,7 +43,7 @@ window.StudioBottomMenu=(()=>{
  // On a member's phone the open tab's mark and name stand right of the studio's logo, so its page needs no title
  // band. On a computer, and on a visitor's phone, the menu itself names the open service (owner request, December 30, 2026).
  const studio=()=>document.body.dataset.studioSessionRole==='teacher';
- // A visitor's menu has Toofish and Favbread. 나의 학습 is a member's Treedays; a trial student has no such page name.
+ // A visitor's menu has Toofish and Favbread. 나의 학습 is a member's My Learning; a trial student has no such page name.
  const member=()=>document.body.dataset.studioSessionRole==='student'&&!student?.guest_trial;
  const named=page=>page==='dailyBeatitudes'||page==='sevenBeatitudes'?!studio()||page==='dailyBeatitudes':['neighborsPage','myLessons'].includes(page)&&member()||page==='neighborsPage'&&studio();
  // My Learning has no mark of its own, so its name stands there alone.
