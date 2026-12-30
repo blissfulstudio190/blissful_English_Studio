@@ -442,6 +442,7 @@ class BrowserSignup(unittest.TestCase):
                             const text=document.createRange();
                             text.selectNodeContents(item);
                             return {x:b.left,right:b.right,y:b.top,w:b.width,h:b.height,font:s.fontSize,
+                              closes:item.hasAttribute('data-close-mark'),
                               inside:b.left>=0 && b.right<=innerWidth+1 && item.scrollWidth<=item.clientWidth+1,
                               lines:new Set([...text.getClientRects()].map(r=>Math.round(r.top))).size};
                         })""")
@@ -449,7 +450,9 @@ class BrowserSignup(unittest.TestCase):
                             self.assertTrue(box['inside'], boxes)
                             self.assertEqual(box['lines'], 1, boxes)
                             self.assertGreaterEqual(box['h'], 44, boxes)
-                            self.assertEqual(box['font'], boxes[0]['font'], boxes)
+                            # A close button is one ✕; its hidden name has no size.
+                            if not box['closes']:
+                                self.assertEqual(box['font'], boxes[0]['font'], boxes)
                             for prop in (('y', 'h', 'w') if equal_width else ('y', 'h')):
                                 self.assertAlmostEqual(box[prop], boxes[0][prop], delta=1, msg=boxes)
                             if index:

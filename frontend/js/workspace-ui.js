@@ -104,6 +104,9 @@
    control.title=control.textContent.trim();
    practiceTitles.set(control,control.title);
   }
+  // A plain close button shows only ✕; its hidden text stays the accessible name.
+  if(icon==='close'&&/^(?:닫기|close)$/i.test(control.textContent.trim()))control.dataset.closeMark='';
+  else control.removeAttribute('data-close-mark');
   const previous=control.dataset.actionIcon;
   if(icon===previous)return;
   if(icon)control.dataset.actionIcon=icon;

@@ -305,7 +305,7 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertEqual(shared[0], ['Toofish-01.jpg', 'image/jpeg', len(cuts[0]['buffer'])])
             self.assertEqual(shared[18][2], len(cuts[18]['buffer']))
             # The share window: Instagram first, and it sends pictures, not a link.
-            sheet.get_by_role('button', name='공유 · Share').click()
+            sheet.get_by_role('button', name='공유', exact=True).click()
             dialog = page.locator('#socialStudioDialog')
             icons = dialog.locator('.social-share-grid>button')
             expect(icons).to_have_count(9)
@@ -324,12 +324,12 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_function('window.shared.length===19')
             self.assertEqual(page.evaluate('window.shared[18][0]'), 'Toofish-19.jpg')
             # A device that cannot share files still gets the link.
-            dialog.get_by_role('button', name='닫기 · Close').click()
+            dialog.get_by_role('button', name='닫기', exact=True).click()
             page.evaluate("()=>{Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});window.copyStudioText=async t=>{window.copied=t}}")
             page.evaluate("openShareDialog(dailyRows.find(p=>p.title==='Episode 1'),'daily-beatitudes')")
             dialog.get_by_role('button', name='Instagram · 링크 복사').click()
             page.wait_for_function("window.copied?.includes('utm_source=instagram')")
-            dialog.get_by_role('button', name='닫기 · Close').click()
+            dialog.get_by_role('button', name='닫기', exact=True).click()
             page.locator('#dailyPostPopup').get_by_role('button', name='게시글 더보기').click()
             self.assertEqual(self.errors, [])
         downloads = []
