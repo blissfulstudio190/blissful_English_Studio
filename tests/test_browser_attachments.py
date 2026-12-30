@@ -368,7 +368,7 @@ class AttachmentBrowser(unittest.TestCase):
                 # Beside each other on a computer: the whole post fits one screen under the header.
                 self.assertAlmostEqual(a['width'], feed['width'] - 16, delta=2)
                 self.assertGreaterEqual(title.bounding_box()['x'], picture['x'] + picture['width'])
-                self.assertGreaterEqual(first.locator('.daily-text').bounding_box()['width'], 180)
+                self.assertGreaterEqual(first.locator('.daily-text').bounding_box()['width'], 480)
                 self.assertLessEqual(first.bounding_box()['height'], height - page.locator('body>header').bounding_box()['height'])
                 self.assertGreaterEqual(picture['width'], 400)
             elif width > 600:
@@ -410,6 +410,14 @@ class AttachmentBrowser(unittest.TestCase):
             expect(first.locator('.post-slides-count')).to_have_text('3 / 4')
             self.assertEqual(first.locator('.post-slides-track').evaluate(seen), 2)
             self.assertEqual(self.errors, [])
+            if width == 360:
+                # On a phone the header stays as it is and only the bottom menu marks the current page.
+                header = page.locator('body>header').bounding_box()
+                for place in ('treedays', 'booking', 'profile', 'toofish'):
+                    page.locator(f'#studioBottomMenu [data-place={place}]').click()
+                    expect(page.locator('#studioBottomMenu [aria-current=page]')).to_have_attribute('data-place', place)
+                    expect(page.locator('#studioHeaderMenuToggle')).not_to_have_attribute('data-current-section', '')
+                    self.assertEqual(page.locator('body>header').bounding_box(), header)
 
     def test_toofish_post_plays_background_music(self):
         teacher = self.open(teacher=True)

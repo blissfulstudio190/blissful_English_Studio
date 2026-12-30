@@ -212,7 +212,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   window.StudioBottomMenu?.tidy(menu);
   alignPanel(menu,toggle);
  }
- const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary'),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
+ const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,// With the bottom menu on screen, only its own button is marked as the current page.
+  active:el=>!window.StudioBottomMenu?.active()&&(el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]')),priority:el=>el.hasAttribute('data-compact-primary'),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
  nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary],#siteNoticeBell'))strip.close()});
  const communityButton=communityMenu?.querySelector('summary');
  const communityPanel=communityMenu?.querySelector('.header-community-menu');
