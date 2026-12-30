@@ -8793,14 +8793,15 @@ class VocabularyPracticeLayout(unittest.TestCase):
                     with self.subTest(width=width):
                         page.set_viewport_size({'width': width, 'height': 800})
                         label = page.locator("#reviewPerksOpen span")
-                        self.assertGreaterEqual(label.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"), 20)
+                        phone = width <= 700
+                        self.assertEqual(label.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"), 17 if phone else 20)
                         self.assertTrue(page.locator("#reviewPerks").evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
                         card = page.locator('#reviewPerks').bounding_box()
                         cup = page.locator('#reviewPerksOpen svg').bounding_box()
                         caption = label.bounding_box()
-                        self.assertAlmostEqual(card['height'], 60, delta=1)
-                        self.assertEqual(cup['width'], 40)
-                        self.assertAlmostEqual(caption['x'] - cup['x'] - cup['width'], 8, delta=1)
+                        self.assertAlmostEqual(card['height'], 46 if phone else 60, delta=1)
+                        self.assertEqual(cup['width'], 30 if phone else 40)
+                        self.assertAlmostEqual(caption['x'] - cup['x'] - cup['width'], 6 if phone else 8, delta=1)
                         self.assertAlmostEqual(cup['x'] - card['x'],
                                                card['x'] + card['width'] - caption['x'] - caption['width'], delta=1)
                         for item in (cup, caption):
