@@ -10,6 +10,7 @@ from flask import jsonify
 import studio_request_context as context
 import studio_settings as settings
 import studio_social_media as social_media
+from studio_attachment_files import stored_file
 from studio_request_context import body, error
 
 
@@ -48,6 +49,7 @@ def regular_social_post(page,ident):
             row=c.execute("SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone()
             post=json.loads(row['payload']) if row else None
             if not post or post.get('published') is not True or post.get('shareable') is not True: raise ValueError('공개 및 공유 허용된 게시글만 SNS에 발행할 수 있습니다.')
+            if post.get('slides'): post['slide_image']=base64.b64encode(stored_file(c,post['slides'][0]['id'])['data']).decode('ascii')
         else:
             row=c.execute("SELECT title,content,rich,attachment FROM board_posts WHERE id=? AND visibility='public' AND shareable=1 AND (author_id IS NULL OR author_id='')",(ident,)).fetchone()
             if not row: raise ValueError('관리자가 작성한 전체 공개 및 공유 허용 게시글만 발행할 수 있습니다.')
@@ -59,7 +61,7 @@ def regular_social_post(page,ident):
 
 
 def regular_social_image(post):
-    candidates=[]
+    candidates=[post.get('slide_image')]
     cards=post.get('cards') or []
     if cards and isinstance(cards[0],dict): candidates.append(cards[0].get('image'))
     rich=post.get('rich') or ''

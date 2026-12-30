@@ -136,6 +136,8 @@ jobs:
         run: python -m unittest discover -s tests -p test_pdf_annotation_export.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_attachment_files.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_post_slides.py -v
   browser-signup:
     if: github.event.pull_request.draft != true
     permissions:
