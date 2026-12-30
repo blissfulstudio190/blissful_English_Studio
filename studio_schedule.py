@@ -5,6 +5,7 @@ schedule_weekly has the regular week and schedule_days the exceptions. A day row
 with null ranges keeps the regular hours. frontend/schedule.json supplies the
 first values for a new table, and the display-only Korean public holidays. Update
 the holiday dates annually when new official calendars are published.
+pausedLocations there lists places closed to new lessons; empty it to reopen them.
 """
 from datetime import date, datetime, time, timedelta
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 
 SCHEDULE = json.loads((Path(__file__).resolve().parent / 'frontend' / 'schedule.json').read_text(encoding='utf-8'))
 LOCATIONS = {'yeongdeungpo': '영등포', 'bangbae': '방배'}
+PAUSED_LOCATIONS = SCHEDULE.get('pausedLocations', [])
 
 
 def init_schedule(c):
@@ -89,7 +91,8 @@ def available_slots(db, day, duration, exclude, earliest):
             if not any(start < booked_end and end > booked_start for booked_start, booked_end in busy)]
 
 
-def lesson_location(db,d,mode,requested=None):
+def lesson_location(db,d,mode,requested=None,kept=None):
+    """The place of one lesson. A lesson already booked at a paused place (kept) may stay there."""
     if mode=='online': return 'online'
     restriction=restricted_location(db,date.fromisoformat(str(d)))
     if requested not in (None,'',*LOCATIONS):
@@ -97,5 +100,7 @@ def lesson_location(db,d,mode,requested=None):
     if restriction:
         if requested and requested!=restriction:
             raise ValueError(f'해당 날짜에는 {LOCATIONS[restriction]} 대면 수업만 가능합니다.')
-        return restriction
-    return requested or 'yeongdeungpo'
+    place=restriction or requested or 'yeongdeungpo'
+    if place in PAUSED_LOCATIONS and place!=kept:
+        raise ValueError(f'{LOCATIONS[place]} 대면 수업은 현재 예약을 받지 않습니다. 다른 수업 방식을 선택해 주세요.')
+    return place
