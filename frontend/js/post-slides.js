@@ -14,7 +14,15 @@ async function collectPostSlides(form,post){
 // One line per picture: English | Korean | word=meaning; word=meaning. An empty line leaves a picture without a note.
 function showSlideNotes(form,slides=[]){
  const lines=slides.map(s=>[s.text||'',s.meaning||'',(s.words||[]).map(w=>w.expression+'='+w.meaning).join('; ')].map(t=>t.replace(/\s*\n\s*/g,' / ')).join(' | ').replace(/ {2}/g,' ').replace(/^[ |]+$/,''));
- form.elements.slide_notes.value=lines.join('\n').trimEnd();
+ form.elements.slide_notes.value=lines.join('\n').trimEnd();paintSlideNotesReady(form);
+}
+// Members can practise only the pictures that have English or words, so the teacher sees which ones still lack them.
+function paintSlideNotesReady(form){
+ const status=form.querySelector('.post-cut-ready'),total=postSlidesField(form).count();
+ const lines=form.elements.slide_notes.value.trimEnd().split('\n'),missing=[];
+ for(let i=0;i<total;i++){const [text='',,words='']=(lines[i]||'').split('|').map(t=>t.trim());if(!text&&!words)missing.push(i+1)}
+ status.hidden=!total;
+ status.textContent=!total?'':lines.length>total?'컷 설명이 이미지보다 많아요. 한 줄에 한 컷씩 적어 주세요.':total+'컷 중 '+(total-missing.length)+'컷 공부 가능'+(missing.length?' · 설명 없는 컷 '+missing.join(', ')+'번':'');
 }
 function collectSlideNotes(form,post){
  const lines=form.elements.slide_notes.value.trimEnd();
@@ -69,7 +77,7 @@ function postCutTools(post){
     if(rows.filter(r=>r.kind==='scrap'&&r.owner===owner).length>=300)throw Error('최대 300개까지 스크랩할 수 있습니다.');
     extraPut(rows,'scrap',owner,{title:post.title+' · '+number+' / '+post.slides.length,text:[slide.text,slide.meaning].filter(Boolean).join('\n')||post.title,source_type:'slide',source_kind:'community',post_created:post.created,slide});
    }else await api('studio/action',{action:'slide_scrap_add',post_id:post.id,slide_id:slide.id});
-   kept.add(slide.id);post.scrapped_slides=[...kept];notebookSavedNotice('scrap');
+   kept.add(slide.id);post.scrapped_slides=[...kept];scrapKeptNotice([slide],r=>r.slide?.id===slide.id);
   }));
   // The shared notebook button is icon-only at a fixed width; this one names the picture it keeps.
   scrap.append(notebookGlyph('scrap'),make('span','',has?'스크랩됨':'스크랩'));
@@ -228,4 +236,9 @@ function postSlideShareControls(post){
  return [share,save,status];
 }
 // The list must exist before the editor takes its first unsaved-changes snapshot.
-if(document.getElementById('dailyAdminForm')?.elements.slides)postSlidesField(document.getElementById('dailyAdminForm'));
+if(document.getElementById('dailyAdminForm')?.elements.slides){
+ const form=document.getElementById('dailyAdminForm');postSlidesField(form);
+ form.addEventListener('input',()=>paintSlideNotesReady(form));
+ // The fields are cleared after the event.
+ form.addEventListener('reset',()=>setTimeout(()=>paintSlideNotesReady(form)));
+}

@@ -1,6 +1,20 @@
 <style id="scrap-lesson">
 /* Practice for picture slides kept in 스크랩: the picture beside its words, or above them on a phone. */
-#scrapList .scrap-lesson-start{width:auto;margin:0 0 8px}
+/* A kept picture is one short row; its text, memo field and rights notice open below it. */
+#scrapList .scrap-card{display:grid;grid-template-columns:84px minmax(0,1fr);gap:4px 12px;align-items:start}
+#scrapList .scrap-card>.scrap-slide{width:84px;height:104px;margin:0;object-fit:cover;object-position:50% 20%}
+#scrapList .scrap-card>:not(.scrap-slide,.scrap-card-copy){grid-column:1/-1;min-width:0}
+#scrapList .scrap-card-copy{display:flex;flex-direction:column;min-width:0;min-height:104px}
+#scrapList .scrap-card-copy>h3{margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#notesPanel #scrapList .scrap-card-copy>.scrap-card-state{margin:0;font-size:15px;line-height:1.5;color:var(--studio-ui-muted)}
+#scrapList .scrap-card-actions{display:flex;align-items:center;gap:8px;margin-top:auto}
+#scrapList .scrap-card-actions>.scrap-lesson-start{width:auto;margin:0}
+#scrapList .scrap-card-actions>.vocab-management{margin-inline-start:auto}
+#scrapList .scrap-card-detail{padding-top:8px;border-top:1px solid var(--studio-surface-border,#ddd)}
+#scrapList .scrap-memo-editor:not([hidden]){display:grid;grid-template-columns:1fr auto;gap:6px;justify-items:end}
+#scrapList .scrap-memo-editor>:is(textarea,.message){grid-column:1/-1;width:100%;min-height:72px;margin:0;box-sizing:border-box}
+#scrapList .scrap-memo-editor>.message{min-height:0}
+#scrapList .scrap-memo-editor>button{width:auto;margin:0}
 #learningToolsDialog[data-mode=scrap-lesson]{width:min(1040px,calc(100% - 16px));max-width:none;box-sizing:border-box}
 .scrap-lesson{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .scrap-lesson-picture{display:flex;justify-content:center;align-items:flex-start;min-width:0}
@@ -36,6 +50,10 @@
 .scrap-lesson .scrap-lesson-options>button.is-right{border-color:#1f6f5c;background:#dff1eb;color:#124c3e}
 .scrap-lesson .scrap-lesson-options>button.is-wrong{border-color:var(--studio-ui-error);color:var(--studio-ui-error);text-decoration:line-through}
 .scrap-lesson .scrap-lesson-status{min-height:26px;font-size:17px;color:var(--studio-ui-ink)}
+.scrap-lesson-missed{display:grid;gap:10px}
+.scrap-lesson-resume{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:16px;color:var(--studio-ui-muted)}
+.scrap-lesson .scrap-lesson-resume>button{flex:none;width:auto;margin:0}
+.scrap-lesson .scrap-lesson-hint{font-size:16px;line-height:1.5;color:var(--studio-ui-muted)}
 .scrap-lesson-nav{display:flex;gap:8px;margin-top:auto;position:sticky;bottom:-20px;margin-bottom:-20px;padding-block:8px 20px;background:#fff}
 .scrap-lesson .scrap-lesson-nav>button{width:auto;min-height:48px;margin:0}.scrap-lesson .scrap-lesson-nav>.primary{flex:1}
 @media(max-width:800px) and (orientation:portrait),(max-width:639px){.scrap-lesson.is-quiz>.scrap-lesson-picture{display:none}}
