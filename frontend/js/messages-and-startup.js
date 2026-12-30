@@ -260,7 +260,8 @@ function renderStudentLessonEdit(parent,n,saved,view='changes'){
 // The shared account preference sizes the note, both versions and the homework together.
 function lessonTextSize(workspace){
     const size=studyReadingSizeControl(()=>[],{label:'수업 일지 글자 크기'}),select=size.element.querySelector('select');
-    const apply=()=>workspace.style.setProperty('--study-reading-size',select.value+'px');
+    // Without a chosen size the page's own default applies.
+    const apply=()=>workspace.style.setProperty('--study-reading-size',(select.value||18)+'px');
     select.addEventListener('change',apply);size.refresh();apply();
     return size.element;
 }
@@ -527,6 +528,7 @@ async function collectPostMedia(form,post){
  collectPostMusic(form,post);
  if(form.elements.slide_notes)collectSlideNotes(form,post);
  if(form.elements.series){post.series=form.elements.series.value.trim();post.episode=form.elements.episode.value?Number(form.elements.episode.value):null}
+ if(form.elements.quiz)post.quiz=form.elements.quiz.value?JSON.parse(form.elements.quiz.value):null;
  await collectRegularVideo(form,post);
  return canManagePosts();
 }

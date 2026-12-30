@@ -16,6 +16,7 @@ LEARNING_TOOLS = (
     'learning-tools.js',
     'vocabulary-notebook.js',
     'scrap-lesson.js',
+    'quiz-editor.js',
     'student-reservations.js',
 )
 

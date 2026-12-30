@@ -384,7 +384,8 @@ class AttachmentBrowser(unittest.TestCase):
                 # Beside each other on a computer: the whole post fits one screen under the header.
                 self.assertAlmostEqual(a['width'], feed['width'] - 16, delta=2)
                 self.assertGreaterEqual(title.bounding_box()['x'], picture['x'] + picture['width'])
-                self.assertGreaterEqual(first.locator('.daily-text').bounding_box()['width'], 480)
+                # Close to the picture and easy to read across (owner request, December 30, 2026).
+                self.assertTrue(360 <= first.locator('.daily-text').bounding_box()['width'] <= 401)
                 self.assertLessEqual(first.bounding_box()['height'], height - page.locator('body>header').bounding_box()['height'])
                 self.assertGreaterEqual(picture['width'], 400)
             elif width > 600:
@@ -569,7 +570,10 @@ class AttachmentBrowser(unittest.TestCase):
         teacher.route('https://embed.music.apple.com/**', lambda route: route.fulfill(content_type='text/html', body='<p>Player</p>'))
         teacher.route('**/api/diary/music?*', lambda route: route.fulfill(json=dict(items=[dict(track='apple:1234567', title='Example Song', artist='Example Artist')])))
         teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'apple:1234567'})")
-        form.locator('button[type=submit]').first.click()
+        # Captions nobody touched are left out of the save, so the server keeps its own.
+        with teacher.expect_request('**/api/admin/daily-beatitudes/save') as saved:
+            form.locator('button[type=submit]').first.click()
+        self.assertNotIn('slide_notes', saved.value.post_data_json)
         apple = card.locator('.post-music .journal-apple-toggle')
         expect(apple).to_contain_text('Example Song')
         expect(card.locator('iframe')).to_have_count(0)
@@ -708,7 +712,28 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('[name=slide_notes]').fill(
             "\nThis man is surrounded by cash. / He can’t afford a decent lunch. | 현금에 둘러싸인 남자. / 점심 한 끼 제대로 사 먹을 돈이 없어요."
             " | can't afford=~을 살 형편이 안 되다; decent=괜찮은, 제대로 된\nAnd no, he isn't a bank robber. | 아, 은행 강도는 아니에요. | bank robber=은행 강도; rob=털다")
-        # The first picture has no words yet, and the teacher can see that.
+        # Claude drafts only the picture that has no words yet; the written lines stay as they are.
+        written = form.locator('[name=slide_notes]').input_value()
+        draft = form.get_by_role('button', name='AI로 빈 컷 채우기')
+        expect(draft).to_be_hidden()
+        asked = []
+        def answer(route):
+            asked.append(route.request.post_data_json['slides'])
+            route.fulfill(json=dict(notes=[dict(text='We need extra help.\nNow.', meaning='도움이 더 필요해요.', words=[dict(expression='extra', meaning='추가의')])]))
+        teacher.route('**/api/admin/slide-notes', answer)
+        teacher.evaluate("()=>{config.slideNotesAI=true;paintSlideNotesReady($('#dailyAdminForm'))}")
+        draft.scroll_into_view_if_needed()
+        self.shot(teacher, 'lesson-ai-before')
+        draft.click()
+        expect(form.locator('.post-cut-ready')).to_have_text('3컷 중 3컷 공부 가능 · AI가 쓴 내용을 확인해 주세요.')
+        expect(draft).to_be_hidden()
+        self.assertEqual([len(ids) for ids in asked], [1])
+        self.assertEqual(form.locator('[name=slide_notes]').input_value(),
+                         'We need extra help. / Now. | 도움이 더 필요해요. | extra=추가의' + written)
+        self.shot(teacher, 'lesson-ai-after')
+        form.locator('[name=slide_notes]').fill(written)
+        expect(draft).to_be_visible()
+        # The first picture has no words again, and the teacher can see that.
         expect(form.locator('.post-cut-ready')).to_have_text('3컷 중 2컷 공부 가능 · 설명 없는 컷 1번')
         form.locator('.post-cut-notes').scroll_into_view_if_needed()
         self.shot(teacher, 'lesson-teacher')
@@ -752,8 +777,11 @@ class AttachmentBrowser(unittest.TestCase):
             state = entry.locator('.scrap-card-state')
             expect(state).to_have_text('단어 4개 · 공부 전')
             # Two kept pictures fit on one phone screen, and a row has no second player or open rights notice.
-            for row in page.locator('#scrapList .scrap-card').all():
-                self.assertLess(row.bounding_box()['height'], 170, width)
+            # Measured in one step, because the list may redraw between two reads.
+            heights = page.locator('#scrapList .scrap-card').evaluate_all('rows=>rows.map(r=>r.getBoundingClientRect().height)')
+            self.assertEqual(len(heights), 2)
+            for height in heights:
+                self.assertTrue(0 < height < 170, (width, heights))
             expect(page.locator('#scrapList .study-shadow-toggle')).to_have_count(0)
             expect(page.locator('#scrapList .studio-rights-notice:visible')).to_have_count(0)
             entry.scroll_into_view_if_needed()
@@ -800,6 +828,9 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1, width)
             self.shot(page, f'lesson-shadow-{width}')
             forward = lesson.locator('.scrap-lesson-nav .primary')
+            # The way on fills the lesson's column, unlike a form's button.
+            self.assertLess(lesson.locator('.scrap-lesson-nav').evaluate(
+                'n=>n.getBoundingClientRect().right-n.lastElementChild.getBoundingClientRect().right'), 2)
             forward.click()
             expect(count).to_have_text('읽기 2 / 6')
             expect(lesson.locator('.source-study-player')).to_be_empty()
@@ -863,6 +894,121 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertEqual(page.request.get(self.url + source[1:-32] + 'f' * 32).status, 404)
             with self.studio.app.test_client() as stranger:
                 self.assertIn(stranger.get(source).status_code, (401, 403, 404))
+            self.assertEqual(self.errors, [])
+
+    def test_practice_has_three_levels_that_the_teacher_can_change(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('Three levels')
+        form.locator('.rich-editor').fill('Practice me.')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(2))
+        expect(form.locator('.attachment-file-name')).to_have_count(2)
+        form.locator('.post-cut-notes summary').click()
+        form.locator('[name=slide_notes]').fill("He can’t afford a decent lunch. | 점심 사 먹을 돈이 없어요. | can't afford=~을 살 형편이 안 되다; decent=괜찮은"
+                                                "\nHe isn't a bank robber. | 은행 강도는 아니에요. | bank robber=은행 강도")
+        open_quiz = form.get_by_role('button', name='공부하기 문제 미리보기')
+        open_quiz.click()
+        dialog = teacher.locator('#quizEditorDialog')
+        levels, numbers = dialog.locator('.quiz-editor-levels button'), dialog.locator('.quiz-editor-numbers button')
+        expect(levels).to_have_text(['쉬움 3', '보통 3', '어려움 3'])
+        options = dialog.locator('.scrap-lesson-options button')
+        for index, count in ((0, 2), (1, 3)):
+            levels.nth(index).click()
+            expect(options).to_have_count(count)
+            expect(dialog.locator('.scrap-lesson-korean')).to_have_count(int(index == 0))
+        levels.nth(2).click()
+        expect(dialog.locator('.scrap-lesson-write input')).to_be_visible()
+        # Looking changes nothing: the questions stay automatic.
+        dialog.get_by_role('button', name='완료').click()
+        expect(dialog).to_be_hidden()
+        self.assertEqual(form.locator('[name=quiz]').input_value(), '')
+        open_quiz.click()
+        levels.nth(1).click()
+        # Every change shows at once as a member will see it, and a broken question cannot be kept.
+        dialog.get_by_label('문장', exact=True).fill('A decent job is hard to find.')
+        expect(dialog.locator('.message')).to_contain_text('정답이 그대로')
+        dialog.get_by_role('button', name='완료').click()
+        expect(dialog).to_be_visible()
+        dialog.get_by_label('정답', exact=True).fill('hard to find')
+        dialog.get_by_label('뜻', exact=True).fill('찾기 어려운')
+        dialog.get_by_label('틀린 보기 1').fill('easy to lose')
+        dialog.get_by_label('틀린 보기 2').fill('')
+        expect(dialog.locator('.message')).to_have_text('')
+        expect(dialog.locator('.scrap-lesson-english')).to_have_text('A decent job is 빈칸.')
+        expect(options).to_have_count(2)
+        self.shot(teacher, 'quiz-editor-1280')
+        teacher.set_viewport_size(dict(width=390, height=844))
+        self.assertLessEqual(dialog.evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+        self.shot(teacher, 'quiz-editor-390')
+        teacher.set_viewport_size(dict(width=1280, height=900))
+        numbers.nth(2).click()
+        dialog.get_by_role('button', name='이 문제 삭제').click()
+        expect(levels).to_have_text(['쉬움 3', '보통 2', '어려움 3'])
+        dialog.get_by_role('button', name='완료').click()
+        expect(dialog).to_be_hidden()
+        self.assertTrue(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+        form.locator('button[type=submit]').first.click()
+        card = teacher.locator('#dailyPosts .daily-post', has_text='Three levels')
+        expect(card).to_be_visible()
+        self.edit(card)
+        self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+        open_quiz.click()
+        expect(levels).to_have_text(['쉬움 3', '보통 2', '어려움 3'])
+        expect(dialog.get_by_label('정답', exact=True)).to_have_value('hard to find')
+        dialog.get_by_role('button', name='완료').click()
+        for width, height in ((390, 844), (1280, 800)):
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap')")
+            page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            # A reader of the post never receives the answers the teacher wrote.
+            self.assertFalse(page.evaluate("'quiz' in dailyRows.find(p=>p.title==='Three levels')"))
+            post = page.locator('#dailyPosts .daily-post', has_text='Three levels')
+            post.locator('.post-slides').get_by_role('button', name='스크랩', exact=True).click()
+            page.locator('#studioToast').get_by_role('button', name='공부하기').click()
+            lesson = page.locator('#learningToolsDialog .scrap-lesson')
+            count, choose = lesson.locator('.scrap-lesson-count'), lesson.locator('.scrap-lesson-levels button')
+            forward, answers = lesson.locator('.scrap-lesson-nav .primary'), lesson.locator('.scrap-lesson-options button')
+            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('보통')
+            # The first picture keeps two of the teacher's 보통 questions.
+            expect(count).to_have_text('읽기 1 / 3')
+            forward.click()
+            expect(answers).to_have_count(2)
+            answers.filter(has_text='hard to find').click()
+            expect(lesson.locator('.scrap-lesson-status')).to_have_text('맞았어요!')
+            choose.nth(0).click()
+            expect(count).to_have_text('퀴즈 2 / 3')
+            expect(answers).to_have_count(2)
+            expect(lesson.locator('.scrap-lesson-korean')).to_have_text('점심 사 먹을 돈이 없어요.')
+            self.shot(page, f'quiz-easy-{width}')
+            choose.nth(2).click()
+            field = lesson.get_by_label('빈칸에 들어갈 말')
+            expect(field).to_have_attribute('placeholder', 'c… a…')
+            expect(forward).to_be_disabled()
+            for attempt in range(2):
+                field.fill('can not')
+                field.press('Enter')
+                expect(lesson.locator('.scrap-lesson-status')).to_have_text('다시 써 보세요.')
+            expect(lesson.get_by_role('button', name='정답 보기')).to_be_visible()
+            self.shot(page, f'quiz-hard-{width}')
+            # Capitals, a curly apostrophe and a full stop do not make an answer wrong.
+            field.fill(' Can’t  afford. ')
+            field.press('Enter')
+            expect(lesson.locator('.scrap-lesson-status')).to_have_text('맞았어요!')
+            expect(forward).to_be_enabled()
+            forward.click()
+            self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+            # The place and its level return together.
+            page.locator('#learningToolsClose').click()
+            page.wait_for_load_state('networkidle')
+            page.evaluate("loadVocabulary().then(()=>openScrapLesson(scrapItems[0]))")
+            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('어려움')
+            expect(count).to_have_text('퀴즈 3 / 3')
             self.assertEqual(self.errors, [])
 
     def test_each_picture_shows_its_words_beside_it(self):
@@ -931,6 +1077,52 @@ class AttachmentBrowser(unittest.TestCase):
             expect(words).to_contain_text('이 그림에는 새 단어가 없어요.')
             self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
             self.assertEqual(self.errors, [])
+
+    def test_picture_post_introduction_is_short_and_narrow(self):
+        story = 'Holmes taps the pavement, asks for directions he doesn\'t need, and goes to a concert. What is he up to?\n길바닥을 두드리고, 다 아는 길을 묻고, 갑자기 음악회까지. 홈즈는 대체 무슨 생각일까요?'
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('The Red-Headed League · Episode 2: The Boring Bits')
+        form.locator('.rich-editor').fill(story + '\n옆으로 넘겨 보세요.')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(4))
+        expect(form.locator('.attachment-file-name')).to_have_count(4)
+        form.locator('.post-cut-notes summary').click()
+        form.locator('[name=slide_notes]').fill('\nI will wait. | 기다릴게. | wait for=~를 기다리다; loud=시끄러운; pavement=인도, 보도')
+        form.locator('button[type=submit]').first.click()
+        expect(teacher.locator('#dailyPosts .daily-post', has_text='Boring Bits')).to_be_visible()
+        for width in (1920, 1280, 1024, 360):
+            page = self.open(width, student_id='file_student')
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            card = page.locator('#dailyPosts .daily-post', has_text='Boring Bits')
+            text = card.locator('.daily-text')
+            expect(text).to_contain_text('Holmes taps')
+            expect(text).not_to_contain_text('옆으로')
+            card.scroll_into_view_if_needed()
+            self.shot(page, f'intro-{width}')
+            if width > 900:
+                box, track, words = (card.locator(s).bounding_box() for s in ('.daily-text', '.post-slides-track', '.post-words'))
+                self.assertLessEqual(max(box['width'], words['width']), 401)
+                self.assertLessEqual(box['x'] - track['x'] - track['width'], 32)
+                # Both languages show in the list, no larger than the title.
+                self.assertLessEqual(text.evaluate('e=>e.scrollHeight-e.clientHeight'), 1)
+                self.assertEqual(text.evaluate('e=>getComputedStyle(e).fontSize'), '16px')
+            card.locator('.daily-title-toggle').click()
+            opened = page.locator('#dailyPostPopup .daily-text')
+            expect(opened).to_contain_text('무슨 생각일까요?')
+            expect(opened).not_to_contain_text('옆으로')
+            self.assertTrue(opened.evaluate("e=>e.innerText===e.innerText.trimEnd()"))
+            self.shot(page, f'intro-open-{width}')
+            self.fits(page)
+            self.assertEqual(self.errors, [])
+        # The writer's own text is unchanged, and other sentences that mention swiping stay.
+        with self.studio.db() as c:
+            saved = c.execute("SELECT payload FROM studio_items WHERE kind='daily_marketing' AND json_extract(payload,'$.title') LIKE '%Boring Bits%'").fetchone()[0]
+        self.assertIn('옆으로 넘겨 보세요.', json.loads(saved)['content'])
+        self.assertEqual(page.evaluate("withoutSwipeLine('책장을 옆으로 넘겨 보세요.')"), '책장을 옆으로 넘겨 보세요.')
 
     def test_the_last_picture_leads_to_the_right_next_episode(self):
         """Posts out of order, one episode in two parts and a second series: only the true next one is offered."""

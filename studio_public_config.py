@@ -4,6 +4,7 @@ import studio_app_devices as app_devices
 import studio_card_invoices as card_invoices
 import studio_checkout_policy as checkout_policy
 import studio_contact_agent as contact_agent
+import studio_slide_captions as slide_captions
 import studio_push_delivery as push_delivery
 import studio_settings as settings
 import studio_social_providers as social_providers
@@ -60,7 +61,7 @@ def config():
         shareOrigin=settings.BASE_URL if teacher_address.active() else '',
         policyVersion=settings.POLICY_VERSION,
         contact=settings.CONTACT,
-        contactAI=contact_agent.enabled(),
+        contactAI=contact_agent.enabled(),slideNotesAI=slide_captions.enabled(),
         business=site_content.public_business_details(),
     )
 

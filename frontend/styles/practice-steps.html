@@ -9,33 +9,51 @@
  }
  .source-study-actions>button.study-shadow-toggle::before{flex:none;width:26px!important;height:26px!important;margin:0!important}
  .source-study-actions>button.study-shadow-toggle::after{content:'쉐도잉';font:400 16px/1.35 var(--studio-ui-font);color:currentColor}
+ /* The icon stands beside its word, so a step is one line high in every column. */
  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon{
-  display:flex!important;flex:auto!important;width:100%!important;inline-size:100%!important;min-width:0!important;min-inline-size:0!important;
-  max-width:none!important;max-inline-size:none!important;height:auto!important;block-size:auto!important;min-height:62px!important;min-block-size:62px!important;max-height:none!important;
-  padding:6px 2px!important;gap:4px!important;align-self:stretch!important;white-space:normal!important;font-size:15px!important
+  container-type:normal!important;display:flex!important;flex:1 1 auto!important;width:auto!important;inline-size:auto!important;min-width:0!important;min-inline-size:0!important;
+  max-width:none!important;max-inline-size:none!important;height:auto!important;block-size:auto!important;min-height:44px!important;min-block-size:44px!important;max-height:none!important;
+  padding:4px 8px!important;gap:5px!important;white-space:normal!important;font-size:15px!important
  }
  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon>.practice-record-label{display:block!important}
- .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon::before{flex:none!important;width:22px!important;height:22px!important;margin:0!important}
- .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:not([hidden]){min-height:62px!important;min-block-size:62px!important;align-self:stretch!important}
+ .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon::before{flex:none!important;width:20px!important;height:20px!important;margin:0!important}
+ .reader-control-dock.practice-steps:not(.study-mini-dock) .reader-dock-settings>summary{box-sizing:border-box!important;width:44px!important;inline-size:44px!important;min-width:44px!important;min-inline-size:44px!important;height:44px!important;block-size:44px!important;min-height:44px!important}
+ @container (min-width:640px){
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon{flex:none!important}
+ }
+ @container (max-width:359.98px){
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:is(.practice-record.diary-record-icon,.speech-feedback-action:not(.practice-record)){min-width:44px!important;min-inline-size:44px!important;padding:4px!important}
+ }
+ @container (max-width:339.98px){
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon::before{display:none!important}
+ }
+ @container (max-width:279.98px){
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon{font-size:14px!important}
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:not([hidden]){font-size:14px!important}
+ }
  .practice-steps .reader-settings-panel>button.study-dock-toggle{width:auto!important;inline-size:auto!important;max-width:100%!important;max-inline-size:100%!important;gap:6px!important;padding:4px 10px!important;font-size:16px!important}
 }
 @media screen{
  .reader-control-dock.practice-steps:not(.study-mini-dock){
   &>.reader-dock-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;min-width:0}
-  .learning-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));flex:1 0 100%;gap:6px!important;margin:0!important;min-width:0}
+  .learning-actions{display:flex!important;flex-wrap:nowrap!important;flex:1 0 100%;align-items:stretch!important;gap:6px!important;margin:0!important;min-width:0}
   .learning-actions>button:not([hidden]){
-   display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-   width:100%!important;height:auto!important;min-width:0!important;min-height:62px!important;margin:0!important;padding:6px 2px!important;
+   display:flex!important;flex:1 1 auto!important;align-items:center;justify-content:center;gap:5px;
+   width:auto!important;height:auto!important;min-width:0!important;min-height:44px!important;margin:0!important;padding:4px 8px!important;
    font:400 15px/1.25 var(--studio-ui-font)!important;white-space:normal;word-break:keep-all;text-align:center
   }
   .learning-actions>button>span{position:static!important;display:block!important;width:auto!important;height:auto!important;clip:auto;clip-path:none;overflow:visible!important;margin:0!important;font:inherit!important;color:inherit}
-  .learning-actions>button>svg{width:22px;height:22px;flex:none}
+  .learning-actions>button>svg{width:20px;height:20px;flex:none}
   .speech-feedback-action::before{
-   content:"";flex:none;width:22px;height:22px;background:currentColor;
+   content:"";flex:none;width:20px;height:20px;background:currentColor;
    --step-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v12H11l-5 4v-4H4ZM8.5 10l2.3 2.3 4.7-4.6'/%3E%3C/svg%3E");
    -webkit-mask:var(--step-icon) center/contain no-repeat;mask:var(--step-icon) center/contain no-repeat
   }
-  .reader-dock-row>.message{flex:1 1 130px;min-width:0;margin:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+  /* 이전, the count, 다음, stop and settings share the next line. */
+  .shadow-segment-navigation:not([hidden]){flex-wrap:nowrap;gap:6px;min-width:0;margin:0}
+  .shadow-segment-navigation>button{min-width:44px;min-height:44px;margin:0}
+  .shadow-segment-navigation>.tiny{white-space:nowrap}
+  .reader-dock-row>.message{order:1;flex:1 0 100%;min-width:0;margin:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
   .reader-dock-row>.message:empty{display:none}
   .practice-step-stop{flex:none;width:44px;min-width:44px!important;min-height:44px!important;margin:0 0 0 auto}
   .practice-step-stop[hidden]{display:none!important}
@@ -44,6 +62,21 @@
   .practice-take-label{margin:6px 0 2px;font-size:16px;line-height:1.35;color:var(--studio-ui-ink)}
   .practice-take-label:has(+audio[hidden]){display:none}
   .practice-take-label+audio{width:100%;margin:0}
+ }
+ /* The player follows the column it stands in, not the window. */
+ @container (max-width:439.98px){
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .segment-word{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ }
+ @container (max-width:359.98px){
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:not([hidden]){padding-inline:4px!important}
+ }
+ @container (max-width:339.98px){
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button>svg{display:none}
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .speech-feedback-action::before{display:none}
+ }
+ @container (min-width:640px){
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions{flex:none}
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:not([hidden]){flex:none!important;padding-inline:12px!important}
  }
  /* Recording time reads at body size, with the elapsed part of the limit below it. */
  .message[data-recording=true]{

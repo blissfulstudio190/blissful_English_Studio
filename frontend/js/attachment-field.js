@@ -76,6 +76,21 @@ function attachmentField(input,types=STUDIO_ATTACHMENT_TYPES,{max=STUDIO_ATTACHM
   if(!busy&&files.length){add(files);notify()}
  });
  input.form?.addEventListener('reset',()=>set(null));
+ async function send(){
+  const waiting=items.filter(item=>!item.id);
+  for(const [index,item] of waiting.entries()){
+   status.textContent='파일을 올리는 중… '+(index+1)+'/'+waiting.length;
+   // A finished upload keeps its id, so trying again sends only the rest.
+   try{item.id=await uploadAttachmentFile(item.file)}
+   catch(e){e.message=item.name+' · '+e.message;throw e}
+  }
+  return items.map(item=>item.id);
+ }
+ // Every file's id in order, for work on the files before the form is saved.
+ async function upload(){
+  busy=true;paint();
+  try{return await send()}finally{busy=false;status.textContent='';paint()}
+ }
  async function collect(){
   if(!changed())return {};
   busy=true;paint();
@@ -89,14 +104,7 @@ function attachmentField(input,types=STUDIO_ATTACHMENT_TYPES,{max=STUDIO_ATTACHM
     const [first,...more]=files;
     return {attachment:first?{id:first.id,name:first.name,data:first.data,...(more.length?{more}:{})}:null};
    }
-   const waiting=items.filter(item=>!item.id);
-   for(const [index,item] of waiting.entries()){
-    status.textContent='파일을 올리는 중… '+(index+1)+'/'+waiting.length;
-    // A finished upload keeps its id, so trying again sends only the rest.
-    try{item.id=await uploadAttachmentFile(item.file)}
-    catch(e){e.message=item.name+' · '+e.message;throw e}
-   }
-   return {attachment_files:items.map(item=>item.id)};
+   return {attachment_files:await send()};
   }finally{busy=false;status.textContent='';paint()}
  }
  // The first file with its contents, for a preview made before the page reloads.
@@ -104,7 +112,7 @@ function attachmentField(input,types=STUDIO_ATTACHMENT_TYPES,{max=STUDIO_ATTACHM
   const item=items[0];
   return !item?null:item.file?{name:item.name,data:await readFileData(item.file)}:item.id==='current'?source:null;
  }
- const field={set,setFiles,collect,first,snapshot,count:()=>items.length};
+ const field={set,setFiles,collect,upload,first,snapshot,count:()=>items.length};
  attachmentFields.set(input,field);paint();return field;
 }
 // A new post opens its form as it is, so these lists must exist before the first edit.
