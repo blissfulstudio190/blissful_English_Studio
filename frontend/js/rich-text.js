@@ -424,10 +424,11 @@ function openShareDialog(p,page){
   :'Instagram을 누르고 공유 창에서 Instagram을 고르면 사진이 게시물로 올라가요.';
  if(pictures)photos.prepare();
 }
-function shareControls(p,page){
+// The share window copies the link too, so a row short of room leaves that button out.
+function shareControls(p,page,{copy=true}={}){
  if(!socialShareable(p,page))return [];
  if(window.studioSampleSession)return [button('SNS 공유','secondary',()=>studioToast('샘플 공유를 완료했어요. 외부로 전송되지 않아요.'))];
- return [button('링크 복사','secondary',()=>socialCopy(socialURL(p,page))),button('공유','secondary',()=>openShareDialog(p,page))];
+ return [...copy?[button('링크 복사','secondary',()=>socialCopy(socialURL(p,page)))]:[],button('공유','secondary',()=>openShareDialog(p,page))];
 }
 function socialB64(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(blob)})}
 function previewImages(p){const images=[];if(p.rich){const fragment=richFragment(p.rich);for(const img of fragment.querySelectorAll('img'))images.push(img.src)}const a=p.attachment,ext=a?.name?.match(/\.(png|jpe?g)$/i)?.[1]?.toLowerCase();if(ext&&typeof a.data==='string'&&a.data.length<=STUDIO_UPLOAD_ENCODED&&/^[A-Za-z0-9+/=]+$/.test(a.data))images.push('data:image/'+(ext==='png'?'png':'jpeg')+';base64,'+a.data);return [...new Set(images)]}

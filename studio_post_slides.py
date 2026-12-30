@@ -85,9 +85,10 @@ def noted_slides(slides, notes):
 def quiz_levels(x, slides, old):
     """The teacher's own practice questions, by picture. None keeps them automatic; a removed picture takes its own along."""
     if 'quiz' not in x:
-        kept, known = old.get('quiz'), {slide['id'] for slide in slides}
+        kept, known = old.get('quiz') if slides else None, {slide['id'] for slide in slides}
         return {level: [q for q in kept.get(level, []) if q['slide'] in known] for level in LEVELS} if kept else None
-    if x['quiz'] is None:
+    # Another PDF has no passages yet, so its questions start automatic again.
+    if x['quiz'] is None or not slides:
         return None
     if not isinstance(x['quiz'], dict) or set(x['quiz']) - set(LEVELS):
         raise ValueError('공부하기 문제를 확인해 주세요.')
@@ -118,15 +119,16 @@ def attach_quizzes(db, scraps):
     """Give each kept picture the questions its public post has now, so a teacher's correction reaches every member."""
     pictures = {}
     for item in scraps:
-        for slide in item.get('slides') or ([item['slide']] if item.get('slide') else []):
+        for slide in item.get('slides') or ([item['slide']] if item.get('slide') else item.get('pdf_cuts') or []):
             pictures.setdefault(slide['id'], []).append(item)
     if not pictures:
         return
-    for row in db.execute("""SELECT json_extract(payload,'$.quiz') quiz, json_extract(payload,'$.slides') slides FROM studio_items
+    for row in db.execute("""SELECT json_extract(payload,'$.quiz') quiz, json_extract(payload,'$.slides') slides,
+                json_extract(payload,'$.pdf_study.cuts') cuts FROM studio_items
             WHERE kind='daily_marketing' AND owner='public_marketing' AND json_type(payload,'$.published')='true'
               AND json_type(payload,'$.quiz')='object'"""):
         quiz = json.loads(row['quiz'])
-        for slide in json.loads(row['slides'] or '[]'):
+        for slide in json.loads(row['slides'] or '[]') or json.loads(row['cuts'] or '[]'):
             for item in pictures.get(slide['id'], []):
                 item['quiz'] = quiz
 
