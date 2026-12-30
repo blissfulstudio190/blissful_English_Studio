@@ -360,7 +360,7 @@ html:has(main.wrap>section[id]:not(.hidden,[hidden],.writing-focus,.note-editor-
 #receiptPreviewBody.receipt-rendered> :not(.receipt-a4-canvas){position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:0!important;overflow:hidden!important;clip-path:inset(50%);border:0!important}
 #receiptPreviewBody .receipt-a4-canvas{display:block;width:100%;height:auto;aspect-ratio:210/297}
 @media screen{
- #receiptPreviewDialog>#printReceiptPreview,#certificateDialog>#certificatePrint{width:100%;margin:var(--studio-control-gap) 0 0;min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);font-size:var(--studio-ui-control-font)}
+ #receiptPreviewDialog>#printReceiptPreview,#certificateDialog>#certificatePrint{width:min(100%,320px);margin:var(--studio-control-gap) 0 0 max(0px,50% - 160px);min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);font-size:var(--studio-ui-control-font)}
 }
 #receiptPreviewDialog>#printReceiptPreview{background:#e7dced;color:#594765;border:1px solid #d7c7e3}
 </style>

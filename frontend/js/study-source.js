@@ -413,8 +413,10 @@ function shadowSegmentNavigation(label,count=0,{compact=false}={}){
  nav.setAttribute('role','group');nav.setAttribute('aria-label',label);position.setAttribute('aria-live','polite');
  if(compact){prev.setAttribute('aria-label','이전 연습 구간');prev.title='이전 연습 구간';next.setAttribute('aria-label','다음 연습 구간');next.title='다음 연습 구간'}
  let index=0,locked=false;
- function paint(){position.textContent=(compact?'':label+' ')+(count?index+1:0)+' / '+count;position.setAttribute('aria-label',label+' '+(count?index+1:0)+' / '+count);prev.disabled=locked||index<=0;next.disabled=locked||index>=count-1;nav.hidden=compact?!count:count<2}
+ function paint(){position.replaceChildren(...(compact?[]:[make('span','segment-word',label+' ')]),(count?index+1:0)+' / '+count);position.setAttribute('aria-label',label+' '+(count?index+1:0)+' / '+count);prev.disabled=locked||index<=0;next.disabled=locked||index>=count-1;nav.hidden=compact?!count:count<2}
  function move(delta){if(locked||index+delta<0||index+delta>=count)return;index+=delta;paint();nav.onchange?.()}
+ // In a narrow player only the arrows and the numbers are drawn; the full names stay for assistive technology.
+ if(!compact){prev.replaceChildren('‹',make('span','segment-word',' 이전'));next.replaceChildren(make('span','segment-word','다음 '),'›')}
  nav.append(prev,position,next);
  Object.defineProperties(nav,{value:{get:()=>String(index),set:v=>{index=Math.max(0,Math.min(count-1,Number(v)||0));paint()}},disabled:{get:()=>locked,set:v=>{locked=!!v;paint()}}});
  nav.setCount=n=>{count=n;index=Math.max(0,Math.min(index,count-1));paint()};paint();return nav;

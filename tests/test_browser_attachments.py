@@ -828,6 +828,9 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1, width)
             self.shot(page, f'lesson-shadow-{width}')
             forward = lesson.locator('.scrap-lesson-nav .primary')
+            # The way on fills the lesson's column, unlike a form's button.
+            self.assertLess(lesson.locator('.scrap-lesson-nav').evaluate(
+                'n=>n.getBoundingClientRect().right-n.lastElementChild.getBoundingClientRect().right'), 2)
             forward.click()
             expect(count).to_have_text('읽기 2 / 6')
             expect(lesson.locator('.source-study-player')).to_be_empty()
