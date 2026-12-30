@@ -149,10 +149,7 @@
  .week-contact-log .direct-date-separator{text-align:center}
  #weekCard .week-contact-log :is(.direct-date-separator,.direct-message-meta){font-size:13px;line-height:1.35;color:#59525f}
  .week-contact-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 8px;margin:0}
- .week-contact-form :is(.week-contact-about,.week-contact-status){grid-column:1/-1}
- .week-contact-about{display:flex;align-items:center;justify-content:space-between;gap:8px}
- #weekCard .week-contact-about button[hidden]{display:none}
- #weekCard .week-contact-about button{flex:none;white-space:nowrap}
+ .week-contact-form :is(.direct-lesson,.week-contact-status){grid-column:1/-1}
  .week-contact-form textarea{width:100%;min-height:52px;max-height:30vh;margin:0;font-size:16px;resize:vertical}
  .week-contact-status{color:var(--studio-ui-error)}
  .week-contact-status:empty{display:none}
@@ -160,7 +157,7 @@
  .week-actions{margin-left:auto}
  .week-kept{flex-basis:100%}
  .week-kept b{font-weight:400}
- #weekCard .week-bar button[aria-pressed=true]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)}
+ #weekCard .week-bar button:is([aria-pressed=true],[aria-expanded=true]){background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)}
  #weekCard .week-bar button{width:auto;margin:0;min-height:44px;font-size:16px}
 }
 /* The lesson a message is about, in the calendar, the inbox and 내 정보. */
@@ -188,7 +185,7 @@
  #weekCard .week-date{min-height:44px}
  #weekCard[data-view=week] .week-cell{justify-content:center;height:44px;padding:0;font-size:13px}
  .week-actions{margin-left:0;width:100%}
- .week-contact-log{max-height:16vh}
+ .week-contact-log{max-height:12vh}
  #weekCard .week-actions button{flex:1 1 auto}
  #weekCard .week-book :is(select,button){flex:1 1 40%}
 }

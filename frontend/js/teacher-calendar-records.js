@@ -261,9 +261,13 @@ async function addWeekLesson(data,name){
  try{await refresh()}catch(e){weekView.note={text:e.message,error:true};drawWeek()}
 }
 // Write to the student without leaving the calendar. The message carries the lesson it is about.
-function weekContactButton(row){
- const open=weekView.contact?.id===row.id,b=button('메시지','secondary',()=>{
-  weekView.contact=open?null:weekContact(row);paintWeek();
+// One panel serves both buttons, so switching between them keeps what is already written.
+function weekContactButton(row,asking=false){
+ const contact=weekView.contact?.id===row.id?weekView.contact:null,open=!!contact&&contact.asking===asking;
+ const b=button(asking?'학생에게 변경 요청':'메시지','secondary',()=>{
+  if(open)weekView.contact=null;
+  else{weekView.contact=contact||weekContact(row);weekView.contact.ask(asking)}
+  paintWeek();
   if(!open)weekView.contact.panel.querySelector('textarea').focus({preventScroll:true});
  });
  b.setAttribute('aria-expanded',String(open));return b;
@@ -277,19 +281,18 @@ function openChangedLessonContact(row,cancelled=false){
 }
 function weekContact(row){
  const panel=make('div','week-contact'),log=make('div','week-contact-log'),form=make('form','week-contact-form'),text=make('textarea'),send=submitButton('보내기'),status=make('span','week-contact-status');
- const contact={id:row.id,panel},owner=row.student_id,current=()=>weekView.contact===contact&&qaIdentity()==='teacher';
+ const contact={id:row.id,panel,asking:false},owner=row.student_id,current=()=>weekView.contact===contact&&qaIdentity()==='teacher';
  log.setAttribute('role','log');log.setAttribute('aria-label',weekLessonName(row)+' 메시지');log.tabIndex=0;
  text.name='text';text.required=true;text.maxLength=3000;text.rows=2;text.setAttribute('aria-label',weekLessonName(row)+'에게 메시지');text.placeholder='메시지';
  status.setAttribute('role','status');
  const about=make('span','direct-lesson',lessonReferenceText(row));
- const ask=button('변경 요청','secondary',()=>{asking=!asking;showAbout();text.focus({preventScroll:true})}),head=make('div','week-contact-about');
- let asking=false,lesson=row;
+ let lesson=row;
  const showAbout=()=>{
-  about.textContent=lessonReferenceText(asking?{date:row.date,start:row.start,end:row.end,requested:true}:lesson);
-  ask.setAttribute('aria-pressed',String(asking));text.placeholder=asking?'변경이 필요한 이유':'메시지';
+  about.textContent=lessonReferenceText(contact.asking?{date:row.date,start:row.start,end:row.end,requested:true}:lesson);
+  text.placeholder=contact.asking?'변경이 필요한 이유':'메시지';send.textContent=contact.asking?'변경 요청 보내기':'보내기';
  };
- ask.hidden=!adminCanChange(row);showAbout();head.append(about,ask);
- form.append(head,text,send,status);panel.append(log,form);
+ contact.ask=on=>{contact.asking=on;showAbout()};showAbout();
+ form.append(about,text,send,status);panel.append(log,form);
  const load=async()=>{
   const data=await api('studio/direct-messages?owner='+encodeURIComponent(owner)+'&booking='+encodeURIComponent(row.id));if(!current())return;
   const {messages}=data;lesson=data.lesson;showAbout();
@@ -301,8 +304,8 @@ function weekContact(row){
  form.onsubmit=async e=>{
   e.preventDefault();const value=text.value.trim();if(!value||send.disabled)return;
   send.disabled=true;text.readOnly=true;status.textContent='';
-  if(await attempt(()=>api('studio/direct-messages',{owner,action:'send',text:value,booking:row.id,request:asking}))){
-   text.value='';asking=false;notifyTeacherAttentionChanged();await attempt(load);
+  if(await attempt(()=>api('studio/direct-messages',{owner,action:'send',text:value,booking:row.id,request:contact.asking}))){
+   text.value='';contact.ask(false);if(current())paintWeek();notifyTeacherAttentionChanged();await attempt(load);
   }
   send.disabled=false;text.readOnly=false;
  };
@@ -341,8 +344,12 @@ function paintWeekLesson(bar,row){
  bar.append(make('strong','',weekLessonName(row)),make('span','',weekLabel(row.date)+' '+row.start+'–'+row.end+' · '+lessonModeLabel(row)));
  const actions=make('div','week-actions');
  if(row.student_id&&isConfirmedLesson(row))actions.append(button('Lesson notes','secondary',()=>openCalendarNote(row)));
- if(canMessageStudent(row))actions.append(weekContactButton(row));
- if(adminCanChange(row))actions.append(button('예약 변경','secondary',()=>openAdminChange(row)),button('예약 취소','secondary',async()=>{
+ if(canMessageStudent(row)){
+  actions.append(weekContactButton(row));
+  // Asking the student and moving the lesson here are two different things, so the names say who acts.
+  if(adminCanChange(row))actions.append(weekContactButton(row,true));
+ }
+ if(adminCanChange(row))actions.append(button('직접 변경','secondary',()=>openAdminChange(row)),button('예약 취소','secondary',async()=>{
   if(!confirm(weekLessonName(row)+' · '+row.date+' '+row.start+(row.pass_order?'\n예약을 취소하고 수강권 1회를 돌려줄까요?':'\n예약을 취소할까요? 자동 환불은 되지 않습니다.')))return;
   try{await applyAdminChange(row,'cancel');weekView.lesson=null;weekView.note={text:'예약을 취소했어요'};await refreshAdminChange();openChangedLessonContact(row,true)}
   catch(e){weekView.lesson=null;weekView.note={text:e.message,error:true};paintWeek()}
