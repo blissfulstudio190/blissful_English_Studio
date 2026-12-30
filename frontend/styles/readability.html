@@ -5347,14 +5347,30 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  dialog.diary-compact-dialog .topic-actions>.studio-action-group>button {
   flex:1 1 auto;padding-inline:var(--studio-action-padding-inline)
  }
- #socialStudioDialog .social-share-grid { gap:var(--studio-control-gap) }
+ /* Like a phone's share sheet: a colored icon with its short name below. */
+ #socialStudioDialog .social-share-grid { grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--studio-control-gap) }
+ #socialStudioDialog .social-share-grid.three { grid-template-columns:repeat(3,minmax(0,1fr)) }
+ #socialStudioDialog .social-share-grid>.social-share-icon {
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;
+  width:100%;min-width:0;height:auto;margin:0;padding:8px 2px;border-color:transparent;background:none;box-shadow:none;
+  font-size:14px;line-height:1.3;white-space:normal;text-align:center
+ }
+ #socialStudioDialog .social-share-icon::before { display:none }
+ .social-share-tile { display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:#111;color:#fff }
+ .social-share-tile>svg { width:28px;height:28px;fill:currentColor }
+ .social-share-tile[data-service=instagram] { background:radial-gradient(circle at 28% 105%,#fdc84b 0,#f56040 32%,#d62976 60%,#7b3cc4 100%) }
+ .social-share-tile[data-service=kakao] { background:#fee500;color:#191600 }
+ .social-share-tile[data-service=naver] { background:#03a94d }
+ .social-share-tile[data-service=facebook] { background:#0866ff }
+ .social-share-tile:is([data-service=save],[data-service=more],[data-service=copy]) { background:#eee7f6;color:#4b3568 }
+ .social-share-tile:is([data-service=instagram],[data-service=save],[data-service=more],[data-service=copy])>svg {
+  fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round
+ }
+ @media(min-width:700px) {
+  #socialStudioDialog .social-share-grid:is(.three,:not(.three)) { grid-template-columns:repeat(auto-fit,minmax(68px,1fr)) }
+ }
  #dailyPostPopup .daily-actions { gap:var(--studio-control-gap) }
 
- @media(max-width:420px) {
-  /* Copy is already in the label. An extra icon took a separate line at 320px. */
-  #socialStudioDialog .social-share-grid>button[data-action-icon]::before { display:none }
-  #socialStudioDialog .social-share-grid>button { padding-inline:var(--studio-action-padding-compact) }
- }
  dialog.studio-compact-dialog > .month {
   display:flex;align-items:center;justify-content:space-between;
   flex-wrap:nowrap;gap:var(--studio-control-gap);margin:0 0 8px;
