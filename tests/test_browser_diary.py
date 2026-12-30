@@ -4472,7 +4472,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
-        self.assertEqual(layers[-10:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','scrap-lesson','first-visit','plant-care','bottom-menu','brand-identity')])
+        self.assertEqual(layers[-9:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','scrap-lesson','first-visit','bottom-menu','brand-identity')])
         self.assertIn('frontend/styles/layers-09.html',layers)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
         markup="""<main class="wrap">

@@ -947,7 +947,7 @@
      visibility:scope,share_consent:scope!=='private',search_policy:scope==='public'?'public-search-v1':undefined,updated:row.updated});
    }catch(err){if(current(e))publishError.textContent=err.message;throw err}
    if(!current(e))return;
-   row={...row,completed:true,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;void window.studioPlantCare?.refresh();
+   row={...row,completed:true,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;
    if(scope==='private'){setStudioNotice(status,'저장되었습니다.','success');return}
    journal();
    if(fromCommunity){openFavbread();return}
