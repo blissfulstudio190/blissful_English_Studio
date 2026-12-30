@@ -67,7 +67,7 @@ async function loadDaily(){preservePostEditor('inlineDailyEditor');const role=ca
 const dailySearchToggle=button('','daily-search-toggle',()=>{
  const filters=$('#dailyFeed .daily-filters'),open=filters.classList.toggle('daily-search-closed')===false;
  dailySearchToggle.setAttribute('aria-expanded',String(open));
- if(open){$('#dailySearch').focus();return}
+ if(open){$('#dailyFilters').scrollIntoView({block:'nearest'});$('#dailySearch').focus();return}
  const fields=[...filters.querySelectorAll('select,input')];
  if(fields.every(f=>f.value===(f.id==='dailySearch'?'':'all')))return;
  for(const f of fields)f.value=f.id==='dailySearch'?'':'all';

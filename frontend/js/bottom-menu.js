@@ -18,7 +18,7 @@ window.StudioBottomMenu=(()=>{
  ];
  // The content home opens on Toofish, so both belong to the first place.
  const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'treedays',studentMaterialsPage:'treedays',teacherReaderPage:'treedays',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'treedays',student:'booking',profile:'profile'};
- let bar=null;
+ let bar=null,brand=null;
  const active=()=>phone.matches&&document.body.classList.contains('mobile-member')&&!document.body.classList.contains('mock-exam-page');
  function paint(page){
   for(const item of bar.children)item.dataset.place===owner[page]?item.setAttribute('aria-current','page'):item.removeAttribute('aria-current');
@@ -38,8 +38,26 @@ window.StudioBottomMenu=(()=>{
   document.body.append(bar);
   window.studioFriends?.showNews();
  }
+ // The open tab's mark and name stand right of the studio's logo, so its page needs no title band.
+ // Toofish keeps its search there too (owner request, December 30, 2026).
+ function name(key,page){
+  const search=document.getElementById('dailySearchToggle'),band=document.querySelector('#dailyBeatitudes .community-page-heading');
+  if(key&&!brand){
+   brand=make('div');brand.id='serviceHeaderBrand';
+   const mark=make('img');mark.alt='';
+   const label=make('span');label.lang='en';label.setAttribute('aria-hidden','true');
+   brand.append(mark,label);document.querySelector('body>header').append(brand);
+  }
+  document.body.classList.toggle('service-in-header',!!key);
+  if(brand)brand.hidden=!key;
+  if(key&&brand.dataset.service!==key){
+   brand.dataset.service=key;brand.firstChild.src=logo[key];brand.children[1].textContent=places.find(place=>place[0]===key)[1];
+  }
+  const place=key&&page==='dailyBeatitudes'?brand:band;if(search&&place&&search.parentElement!==place)place.append(search);
+ }
  function sync(page){
   const on=active();
+  name(on&&logo[owner[page]]?owner[page]:'',page);
   document.body.classList.toggle('studio-bottom-menu',on);
   if(on&&!bar)build();
   if(bar){bar.hidden=!on;if(on)paint(page)}

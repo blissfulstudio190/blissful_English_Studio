@@ -1,9 +1,9 @@
 <style id="service-brand-identity">
 /* Toofish is blue, Treedays green and Favbread bread-brown, from their own marks (owner request, December 30, 2026).
    Each page shows its color in the title band and the chosen controls. Reading areas stay white. */
-#dailyBeatitudes,#studioBottomMenu>[data-place=toofish],#dailyNav{--brand-ink:#35518a;--brand-tint:#dfe6f5;--brand-soft:#f1f4fb}
-#neighborsPage,#myLessons,#studioBottomMenu>[data-place=treedays],#neighborsNav{--brand-ink:#35694a;--brand-tint:#dcebdc;--brand-soft:#eff6ef}
-#sevenBeatitudes,#favbreadPage,#studioBottomMenu>[data-place=favbread],#favbreadNav{--brand-ink:#7a4a26;--brand-tint:#f7e9cb;--brand-soft:#fdf6e7}
+#dailyBeatitudes,#studioBottomMenu>[data-place=toofish],#dailyNav,#serviceHeaderBrand[data-service=toofish]{--brand-ink:#35518a;--brand-tint:#dfe6f5;--brand-soft:#f1f4fb}
+#neighborsPage,#myLessons,#studioBottomMenu>[data-place=treedays],#neighborsNav,#serviceHeaderBrand[data-service=treedays]{--brand-ink:#35694a;--brand-tint:#dcebdc;--brand-soft:#eff6ef}
+#sevenBeatitudes,#favbreadPage,#studioBottomMenu>[data-place=favbread],#favbreadNav,#serviceHeaderBrand[data-service=favbread]{--brand-ink:#7a4a26;--brand-tint:#f7e9cb;--brand-soft:#fdf6e7}
 @media screen{
  main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero,
  main.wrap #neighborsPage#neighborsPage>.hero.hero,main.wrap #favbreadPage#favbreadPage>.hero.hero,
@@ -17,7 +17,7 @@
  main.wrap #dailyBeatitudes>.hero .studio-heading-caption>h1>span{overflow-wrap:normal}
  main.wrap #dailyBeatitudes>.hero .daily-search-toggle{margin-left:auto}
  main.wrap #dailyBeatitudes>.hero .daily-search-toggle>span::before{margin:0}
- main.wrap #dailyBeatitudes .daily-search-toggle{color:var(--brand-ink)!important}
+ main.wrap #dailyBeatitudes .daily-search-toggle,#serviceHeaderBrand .daily-search-toggle{color:var(--brand-ink)!important}
  main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:var(--brand-tint)}
  main.wrap #dailyBeatitudes #dailyFilters{border-color:var(--brand-tint)!important;background:var(--brand-soft)!important}
  main.wrap :is(#sevenBeatitudes,#neighborsPage,#favbreadPage) .journal-feed-rail .journal-feed-menu.journal-feed-menu[aria-current=page]{background:var(--brand-tint)!important;color:var(--brand-ink)!important}
@@ -28,4 +28,21 @@
  main.wrap #dailyBeatitudes>.hero .community-intro{font-size:13px!important;line-height:1.35!important}
  main.wrap #dailyFeed#dailyFeed:has(.has-slides):has(>.daily-search-closed){padding-top:0!important;border-top:0!important}
 }
+@media screen and (max-width:600px){
+ body.service-in-header>header{position:relative}
+ #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;height:44px;color:var(--brand-ink);font:400 20px/1.2 var(--studio-display-font);white-space:nowrap}
+ #serviceHeaderBrand>span{font-family:var(--studio-display-font)!important}
+ #serviceHeaderBrand>img{width:28px;height:28px;margin-right:6px}
+ #serviceHeaderBrand .daily-search-toggle{display:grid;place-items:center;flex:none;width:44px!important;min-width:44px;height:44px;min-height:44px!important;margin:0;padding:0!important;border:0;border-radius:50%;background:none;box-shadow:none}
+ #serviceHeaderBrand .daily-search-toggle>span::before{margin:0}
+ #serviceHeaderBrand .daily-search-toggle[aria-expanded=true]{background:var(--brand-tint)}
+ /* The title stays for screen readers; the header shows it. */
+ body.service-in-header main.wrap :is(#dailyBeatitudes#dailyBeatitudes,#neighborsPage#neighborsPage)>.hero.hero,
+ body.service-in-header main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading>.community-page-heading.community-page-heading{position:absolute;width:1px;height:1px;min-height:0;margin:0!important;padding:0!important;overflow:hidden;clip-path:inset(50%)}
+ /* Favbread keeps its list and gallery switch in that row. */
+ body.service-in-header main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading{justify-content:flex-end!important;margin-bottom:4px!important;padding:0!important;background:none!important}
+}
+@media screen and (max-width:379px){#serviceHeaderBrand:not([hidden]){font-size:18px}#serviceHeaderBrand>img{width:24px;height:24px;margin-right:4px}}
+/* The narrowest phones have room for the name and the search, not the mark. */
+@media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px}#serviceHeaderBrand:has(>.daily-search-toggle)>img{display:none}}
 </style>

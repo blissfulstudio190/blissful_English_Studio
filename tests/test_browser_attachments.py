@@ -581,13 +581,29 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertEqual(card.locator('.post-slides-face img').get_attribute('src'),
                                  photo if who else '/static/blissful-icon-192.png')
                 expect(page.locator('#dailyBeatitudes h1')).to_have_text('Toofish')
-                # The name stays on one line and the search button at the right end of the title band.
-                self.assertLess(page.locator('#dailyBeatitudes h1>span').evaluate('e=>e.getClientRects().length'), 2)
                 toggle, box = page.get_by_role('button', name='게시글 검색'), page.locator('#dailySearch')
                 expect(box).to_be_hidden()
                 self.assertGreaterEqual(min(toggle.bounding_box()[k] for k in ('width', 'height')), 44)
-                ends = [page.locator(s).evaluate('e=>e.getBoundingClientRect().right') for s in ('#dailyBeatitudes>.hero', '#dailySearchToggle')]
-                self.assertLess(ends[0] - ends[1], 16)
+                if name == 'student' and width == 320:
+                    # A member's phone: name and search stand between the studio's logo and the bell, and no title band.
+                    brand = page.locator('#serviceHeaderBrand')
+                    row = [page.locator(s).bounding_box() for s in ('#homeNav', '#serviceHeaderBrand', '#siteNoticeBell')]
+                    self.assertGreaterEqual(row[1]['x'], row[0]['x'] + row[0]['width'])
+                    self.assertLessEqual(row[1]['x'] + row[1]['width'], row[2]['x'])
+                    self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 2)
+                    for target, label in (('myLessons', 'Treedays'), ('neighborsPage', 'Treedays'), ('sevenBeatitudes', 'Favbread'),
+                                          ('student', None), ('dailyBeatitudes', 'Toofish')):
+                        page.evaluate('id=>view(id)', target)
+                        if label:
+                            expect(brand.locator('span').first).to_have_text(label)
+                            expect(brand.locator('img')).to_have_attribute('src', f'/static/{label.lower()}-logo.svg')
+                        else:
+                            expect(brand).to_be_hidden()
+                else:
+                    # The name stays on one line and the search button at the right end of the title band.
+                    self.assertLess(page.locator('#dailyBeatitudes h1>span').evaluate('e=>e.getClientRects().length'), 2)
+                    ends = [page.locator(s).evaluate('e=>e.getBoundingClientRect().right') for s in ('#dailyBeatitudes>.hero', '#dailySearchToggle')]
+                    self.assertLess(ends[0] - ends[1], 16)
                 self.fits(page)
                 self.shot(page, f'toofish-closed-{name}-{width}')
                 toggle.click()

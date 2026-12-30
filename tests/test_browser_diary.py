@@ -4472,7 +4472,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
-        self.assertEqual(layers[-8:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','first-visit','plant-care','bottom-menu')])
+        self.assertEqual(layers[-9:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','first-visit','plant-care','bottom-menu','brand-identity')])
         self.assertIn('frontend/styles/layers-09.html',layers)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
         markup="""<main class="wrap">
@@ -9502,7 +9502,12 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size(dict(width=width,height=height));page.evaluate('scrollTo(0,0)');page.wait_for_timeout(250)
                 title,modes,stories,first=(page.locator('#sevenBeatitudes '+x).first.bounding_box() for x in ('h1','.journal-modes','.story-bar','.diary-feed-post'))
                 # The view stands beside the name, and the feed starts right under the stories.
-                self.assertLess(abs(title['y']+title['height']/2-modes['y']-modes['height']/2),4,width);self.assertGreater(modes['x'],title['x'])
+                if width<=600:
+                    # A phone names the tab beside the studio's logo, so the view switch has the row to itself.
+                    expect(page.locator('#serviceHeaderBrand')).to_have_text('Favbread')
+                    self.assertAlmostEqual(modes['x']+modes['width'],page.locator('#sevenBeatitudes').bounding_box()['x']+page.locator('#sevenBeatitudes').bounding_box()['width'],delta=2)
+                else:
+                    self.assertLess(abs(title['y']+title['height']/2-modes['y']-modes['height']/2),4,width);self.assertGreater(modes['x'],title['x'])
                 # On a phone Favbread's own menu sits between the stories and the first journal.
                 self.assertLess(first['y']-stories['y']-stories['height'],24+(bar.bounding_box()['height'] if width<=600 else 0),width)
                 box=bar.bounding_box()
@@ -11287,7 +11292,7 @@ class BrowserDiary(unittest.TestCase):
     def test_store_app_shows_every_learning_screen_the_website_has(self):
         """The app may leave out purchases only. Learning screens keep every control."""
         def controls(page):
-            return page.evaluate("""()=>[...document.querySelectorAll('main.wrap :is(button,summary,select,input,textarea,[role=tab])')]
+            return page.evaluate("""()=>[...document.querySelectorAll(':is(main.wrap,#serviceHeaderBrand) :is(button,summary,select,input,textarea,[role=tab])')]
                 .filter(e=>e.checkVisibility({visibilityProperty:true})).map(e=>e.tagName+'|'+(e.id||e.getAttribute('aria-label')||e.innerText.trim()))""")
         def settled(page):
             # A busy machine can take longer than any fixed pause: wait until the controls stop changing.
