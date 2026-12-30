@@ -37,17 +37,40 @@ function collectSlideNotes(form,post){
 }
 const slideWordKey=word=>word.expression+'='+word.meaning;
 // The words of the picture on screen, with their meanings, beside the caption. A cover without words of its
-// own shows the first words of the post. The space stays the same while the reader swipes.
+// own shows the words of the post. Beside the picture on a computer the list goes on with the other words of the
+// post as far as the picture reaches; the rest unfolds in place. Elsewhere only the cover folds.
+const slideWordsBeside=matchMedia('(min-width:901px) and (min-height:560px)');
 function postSlideWords(post,save=null){
  const panel=make('section','post-words'),every=[...new Map(post.slides.flatMap(s=>s.words||[]).map(w=>[slideWordKey(w),w])).values()];
  if(!every.length)return null;
- const rows=Math.max(...post.slides.map(s=>s.words?.length||0),Math.min(3,every.length));
- panel.style.setProperty('--word-rows',rows);
- const title=make('h4','post-words-title'),list=make('ul','post-words-list');panel.append(title,list);
+ const few=Math.max(...post.slides.map(s=>s.words?.length||0),Math.min(3,every.length));
+ panel.style.setProperty('--word-rows',few);
+ const title=make('h4','post-words-title'),list=make('ul','post-words-list'),otherTitle=make('h4','post-words-title','이 글의 다른 단어'),others=make('ul','post-words-others');
+ let cover=false,open=false,pictures=null;
+ const fold=studioFoldControl(button('','post-words-fold',()=>{open=!open;fit()}),false,'나머지 단어');
+ panel.append(title,list,otherTitle,others,fold);
+ function fit(){
+  if(!panel.isConnected)return;
+  const beside=slideWordsBeside.matches&&!!panel.closest('#dailyPosts'),own=[...list.querySelectorAll('.post-word')],more=[...others.children];
+  panel.classList.toggle('is-beside',beside);
+  for(const node of [...own,...more,otherTitle,others,fold])node.hidden=false;
+  const rows=beside?[...own,...more]:own,least=cover?few:own.length;
+  let shown=Math.min(least,rows.length);
+  if(beside&&rows.length){
+   const end=pictures.getBoundingClientRect().bottom,bottoms=rows.map(row=>row.getBoundingClientRect().bottom),room=end-fold.offsetHeight;
+   shown=bottoms.at(-1)<=end+1?rows.length:Math.max(shown,bottoms.filter(bottom=>bottom<=room).length);
+  }
+  const rest=rows.length-shown;
+  fold.hidden=!rest;
+  if(rest)studioFoldControl(fold,open,'나머지 단어 '+rest+'개');
+  if(!open)for(const row of rows.slice(shown))row.hidden=true;
+  otherTitle.hidden=others.hidden=!beside||!more.some(row=>!row.hidden);
+ }
  function paint(slide,done=new Set(),busy=false){
-  const cover=slide===post.slides[0]&&!slide.words?.length,words=cover?every.slice(0,rows):slide.words||[];
+  cover=slide===post.slides[0]&&!slide.words?.length;
+  const words=cover?every:slide.words||[],here=new Set(words.map(slideWordKey));
   title.textContent=cover?'이 글의 단어 '+every.length+'개':'이 그림의 단어';
-  list.replaceChildren(...words.map(word=>{
+  const line=word=>{
    const row=make('li','post-word'),text=make('span','post-word-text');
    const name=make('strong','',word.expression);name.lang='en';text.append(name,make('span','',word.meaning));row.append(text);
    if(save){
@@ -55,9 +78,14 @@ function postSlideWords(post,save=null){
     add.setAttribute('aria-label',word.expression+(kept?' 단어장에 추가됨':' 단어장에 추가'));add.disabled=kept||busy;row.append(add);
    }
    return row;
-  }));
+  };
+  list.replaceChildren(...words.map(line));
   if(!words.length)list.append(make('li','post-word-none','이 그림에는 새 단어가 없어요.'));
+  others.replaceChildren(...every.filter(word=>!here.has(slideWordKey(word))).map(line));
+  fit();
  }
+ // The room depends on the picture's height and on where the caption ends.
+ panel.fitBeside=(slides,caption)=>{pictures=slides;const watch=new ResizeObserver(fit);watch.observe(slides);watch.observe(caption)};
  return {panel,paint};
 }
 // The buttons that keep the words of the picture on screen, or the picture, for members. The picture itself shows the words.

@@ -894,9 +894,11 @@ class AttachmentBrowser(unittest.TestCase):
                 card.locator('.daily-title-toggle').click()
                 card = page.locator('#dailyPostPopup .daily-post')
             words, track = card.locator('.post-words'), card.locator('.post-slides-track')
-            rows = words.locator('.post-word')
-            expect(words.locator('.post-words-title')).to_have_text('이 글의 단어 8개')
-            expect(rows).to_have_count(6)
+            rows, others = words.locator('.post-words-list .post-word:visible'), words.locator('.post-words-others .post-word:visible')
+            expect(words.locator('.post-words-title').first).to_have_text('이 글의 단어 8개')
+            # Beside the picture there is room for all of them; a phone unfolds the rest in place.
+            expect(rows).to_have_count(8 if width == 1280 else 6)
+            expect(words.locator('.post-words-fold')).to_be_visible(visible=width == 360)
             size = words.bounding_box()['height']
             if width == 1280:
                 # All of it still fits one screen under the header, without covering the picture.
@@ -904,10 +906,13 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertGreaterEqual(words.bounding_box()['x'], track.bounding_box()['x'] + track.bounding_box()['width'])
             track.press('ArrowRight')
             expect(rows).to_have_count(2)
+            expect(others).to_have_count(6 if width == 1280 else 0)
             expect(rows.first).to_contain_text('wait for~를 기다리다')
-            self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
+            # A phone only loses the fold below the words.
+            self.assertAlmostEqual(words.bounding_box()['height'], size - (44 if width == 360 else 0), delta=1)
             add = rows.first.get_by_role('button')
-            self.assertGreaterEqual(min(add.bounding_box()['width'], add.bounding_box()['height']), 44)
+            # Rows are close-set for a mouse (owner request, December 30, 2026).
+            self.assertGreaterEqual(min(add.bounding_box()['width'], add.bounding_box()['height']), 32 if width == 1280 else 44)
             add.click()
             expect(words.get_by_role('button', name='wait for 단어장에 추가됨')).to_be_disabled()
             expect(words.get_by_role('button', name='loud 단어장에 추가')).to_be_enabled()
@@ -929,7 +934,56 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_timeout(300)
             track.press('ArrowRight')
             expect(words).to_contain_text('이 그림에는 새 단어가 없어요.')
-            self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
+            self.assertAlmostEqual(words.bounding_box()['height'], size - (44 if width == 360 else 0), delta=1)
+            self.assertEqual(self.errors, [])
+
+    def test_words_fill_the_space_beside_the_picture_and_the_rest_unfolds(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('Many words')
+        form.locator('.rich-editor').fill('What is he up to?\n무슨 생각일까요?')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(6))
+        expect(form.locator('.attachment-file-name')).to_have_count(6)
+        form.locator('.post-cut-notes summary').click()
+        lines = [''] + ['Line | 줄 | ' + '; '.join(f'word {p}{n}=뜻 {p}{n}' for n in range(6)) for p in range(5)]
+        form.locator('[name=slide_notes]').fill('\n'.join(lines))
+        form.locator('button[type=submit]').first.click()
+        expect(teacher.locator('#dailyPosts .daily-post', has_text='Many words')).to_be_visible()
+        for width, height in ((1280, 720), (1440, 900), (390, 844)):
+            page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            card = page.locator('#dailyPosts .daily-post', has_text='Many words')
+            if width == 390:
+                card.locator('.daily-title-toggle').click()
+                card = page.locator('#dailyPostPopup .daily-post')
+            rows, fold = card.locator('.post-word:visible'), card.locator('.post-words-fold')
+            expect(fold).to_be_visible()
+            text = card.locator('.daily-text')
+            self.assertEqual(text.evaluate('e=>getComputedStyle(e).fontSize'), '16px')
+            self.assertEqual(text.locator('.daily-text-korean').inner_text().strip(), '무슨 생각일까요?')
+            shown = rows.count()
+            if width > 900:
+                picture = card.locator('.post-slides').bounding_box()
+                end = picture['y'] + picture['height']
+                bottom = fold.bounding_box()['y'] + fold.bounding_box()['height']
+                self.assertLessEqual(bottom, end + 1)
+                self.assertGreater(bottom, end - 34)
+                self.assertLessEqual(rows.nth(1).bounding_box()['y'] - rows.nth(0).bounding_box()['y'], 34)
+            else:
+                self.assertEqual(shown, 6)
+            self.shot(page, f'words-many-{width}')
+            fold.click()
+            expect(rows).to_have_count(30)
+            expect(fold).to_have_attribute('aria-expanded', 'true')
+            expect(page.locator('dialog[open]')).to_have_count(1 if width == 390 else 0)
+            self.fits(page)
+            fold.click()
+            expect(rows).to_have_count(shown)
             self.assertEqual(self.errors, [])
 
     def test_the_last_picture_leads_to_the_right_next_episode(self):
