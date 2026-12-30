@@ -1,23 +1,55 @@
 <style id="studio-stories-style">
  .story-bar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 10px;margin-bottom:8px}
- .story-bar[hidden],.story-composer[hidden]{display:none}
+ .story-bar[hidden]{display:none}
  .neighbor-surface .story-circle{flex:none;display:grid;justify-items:center;gap:4px;width:74px;min-height:88px;padding:2px;border:0;background:none;border-radius:12px;font-size:13px}
  .story-face{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #d5ddd2;background:hsl(var(--hue,140) 38% 84%);color:#294b41;font:400 24px/1 Georgia,"Gowun Dodum",serif;overflow:hidden}
  .story-face.studio{background:#fff}.story-face img{width:70%;height:70%;object-fit:contain}
  .story-circle.fresh .story-face{box-shadow:0 0 0 3px #7a5aa6}
- .story-add .story-face{background:#e4ede3;font-family:system-ui,sans-serif}
+ .story-own{position:relative;flex:none}.neighbor-surface .story-add-first{position:relative}
+ .story-plus{display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;border:2px solid #fff;border-radius:50%;background:#315f50;color:#fff;font:400 18px/1 system-ui,sans-serif}
+ .story-add-first .story-plus{position:absolute;left:47px;top:38px}
+ .neighbor-surface button.story-add{position:absolute;left:38px;top:29px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none}
  .story-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
- .story-composer{margin:0 0 14px;padding:12px;border:1px solid #d5dfd3;border-radius:16px;background:#fffefa}
- .story-kinds,.story-options,.story-foot{display:flex;flex-wrap:wrap;gap:8px}
- .story-body{margin:12px 0}.story-body:empty{display:none}.story-body>*+*{margin-top:8px}.story-body p{margin:0}
- .story-body>input:not([type=file]){width:100%}.story-body [hidden]{display:none}
- .story-options{max-height:240px;overflow:auto}.neighbor-surface .story-options button{text-align:start;font-weight:400}
- .story-foot select{flex:0 1 150px}.story-shot{display:block;max-width:180px;max-height:180px;border-radius:12px}
- .story-quote{font:400 20px/1.4 Georgia,"Gowun Dodum",serif}
+ dialog.story-composer{box-sizing:border-box;width:min(430px,100%);max-width:100%;max-height:100dvh;margin:auto;padding:16px;border:0;border-radius:20px;background:#fffefa;color:#253e35;font:16px/1.5 system-ui,sans-serif;overflow:auto}
+ dialog.story-composer[open]{display:flex;flex-direction:column;gap:14px}
+ dialog.story-composer[data-step=fill]{height:min(780px,100dvh);gap:10px;padding:12px}
+ dialog.story-composer::backdrop{background:#1a302e99}
+ @media(max-width:460px){dialog.story-composer[data-step=pick]{margin-bottom:0;border-radius:24px 24px 0 0}dialog.story-composer[data-step=fill]{height:100dvh;border-radius:0}}
+ .story-composer h2{margin:0;font:400 1.5rem/1.35 var(--studio-display-font);color:inherit;word-break:keep-all}
+ .story-pick-head,.story-fill-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex:none}
+ .story-fill-head{align-items:center}.story-fill-head h2{font-size:1.2rem;text-align:center}
+ .story-fill-head .story-close>span:not([data-action-icon]){font-size:34px;line-height:1}
+ .neighbor-surface button.story-lead{position:relative;overflow:hidden;flex:none;display:flex;flex-direction:column;justify-content:space-between;gap:26px;width:100%;min-height:164px;padding:18px 20px;border:0;border-radius:18px;background:#315f50;color:#fff;text-align:start}
+ .neighbor-surface button.story-lead:hover{background:#2a5345}
+ .story-lead .story-leaves{position:absolute;right:-14px;bottom:0;height:100%}.story-lead>span{position:relative}
+ .story-lead-title{font-size:16px;color:#dcead6}.story-lead-line{max-width:78%;font:400 24px/1.4 Georgia,"Gowun Dodum",serif}
+ .story-lead-line i{display:inline-block;width:84px;border-bottom:2px dashed #f0dc93}
+ .story-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.story-tiles:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .neighbor-surface button.story-tile{display:grid;gap:6px;padding:0;border:0;background:none;font-size:16px;line-height:1.3;word-break:keep-all}
+ .story-tile-art{display:grid;place-items:center;min-height:96px;padding:8px;border-radius:14px;background:var(--tile,#e4ede0);color:var(--tile-ink,#24453a);font:400 18px/1.35 Georgia,serif;white-space:pre-line}
+ .story-tile[data-kind=weather]{--tile:#f3dc8b;--tile-ink:#3d3209}.story-tile[data-kind=word]{--tile:#cfdde6;--tile-ink:#22313c}.story-tile[data-kind=sentence]{--tile:#dcd1ec;--tile-ink:#2f2548}
+ .story-tile[data-kind=choice]{--tile:#f6dccb;--tile-ink:#4a2c1a}.story-tile[data-kind=photo]{--tile:#54486f;--tile-ink:#fff}.story-tile[data-kind=garden]{--tile:#cfe0c9}.story-tile[data-kind=note]{--tile:#e4ede0}
+ .story-tile:hover .story-tile-art{filter:brightness(.96)}
+ .story-tools{flex:none}.story-tools:empty{display:none}.story-tools p{margin:0}
+ .story-options{display:flex;flex-wrap:wrap;gap:8px;max-height:148px;overflow:auto}.neighbor-surface .story-options button{text-align:start;font-weight:400;overflow-wrap:anywhere}
+ .story-foot{display:flex;gap:8px;flex:none}.neighbor-surface .story-foot select{flex:0 0 122px;min-height:52px;border-radius:26px}.neighbor-surface .story-foot button{flex:1;min-height:52px;border-radius:26px}
+ .neighbor-surface .story-foot button:disabled{background:#e3e6e0;border-color:#e3e6e0;color:#4d5a52;opacity:1}
+ .story-composer .story-card{overflow:auto;justify-content:safe center;user-select:auto}
+ dialog.story-composer textarea.story-write{box-sizing:border-box;width:100%;min-height:44px;flex:none;margin:0;padding:4px 0;resize:none;overflow:hidden;border:0;border-bottom:2px dashed #24453a;border-radius:0;background:none;color:inherit;text-align:center;font:400 clamp(24px,7vw,32px)/1.3 Georgia,"Gowun Dodum",serif;font-family:Georgia,"Gowun Dodum",serif!important;font-size:clamp(24px,7vw,32px)!important}
+ .story-write::placeholder{color:#4d6358;opacity:1;font-size:.8em}
+ .story-garden-art svg{display:block;width:130px;height:auto}
+ .story-composer .story-vote p{padding:16px;border:1px solid #ccdad0;border-radius:12px;background:#fff;font-size:20px}
+ .story-composer .story-card[data-kind=photo]{overflow:hidden}
+ dialog.story-composer label.story-photo-pick{position:relative;display:grid;place-items:center;min-height:44px;padding:8px 18px;border:1px solid #fff;border-radius:22px;background:#24312c;color:#fff!important;cursor:pointer}
+ dialog.story-composer label.story-photo-pick.chosen{position:absolute;top:12px;right:12px}.story-photo-pick:focus-within{outline:3px solid #c9b6ea;outline-offset:2px}
+ .neighbor-surface .story-photo-pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+ .neighbor-surface .story-card[data-kind=photo] input.story-word{min-height:52px;width:auto;max-width:none;border:0;text-align:center;font-size:22px}.story-shot[hidden]{display:none}
  dialog.story-viewer{box-sizing:border-box;width:min(430px,100%);max-width:100%;height:min(780px,100dvh);max-height:100dvh;margin:auto;padding:12px;border:0;border-radius:20px;background:#fffefa;color:#253e35;font:16px/1.5 system-ui,sans-serif;overflow:auto}
  dialog.story-viewer[open]{display:flex;flex-direction:column;gap:10px}
  dialog.story-viewer::backdrop{background:#1a302e99}
  @media(max-width:460px){dialog.story-viewer{height:100dvh;border-radius:0}}
+ /* A phone on its side: every action stays in one row, and the card keeps its height. */
+ @media(max-height:500px) and (min-width:640px){dialog:is(.story-viewer,.story-composer){width:640px}}
  .story-dots{display:flex;gap:4px}.story-dots i{flex:1;height:4px;border-radius:3px;background:#dfe5dc}.story-dots i.on{background:#7a5aa6}.story-dots i.now{overflow:hidden}.story-dots b{display:block;height:100%;background:#7a5aa6;transform:scaleX(0);transform-origin:left}
  .story-who{display:flex;align-items:center;gap:8px;margin-top:8px}.story-who .story-face{width:36px;height:36px;font-size:16px;border-width:2px;flex:none}
  .story-who :is(strong,button.link){font-size:16px;font-weight:600;overflow-wrap:anywhere}.story-who time{font-size:13px;color:#536057}
@@ -40,6 +72,7 @@
  .neighbor-surface .story-vote button{position:relative;isolation:isolate;overflow:hidden;display:flex;justify-content:space-between;gap:10px;width:100%;min-height:60px;font-size:20px;opacity:1}
  .story-vote button::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--w,0);background:#dfeadd;z-index:-1}.story-vote .mine{border:2px solid #315f50}
  .story-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.story-reactions{display:flex;flex:1 1 230px;gap:2px}
+ .neighbor-surface .story-again{flex:1 1 130px}
  .neighbor-surface .story-reactions button{flex:1;padding:0;min-width:44px;border-color:transparent;background:none;font-size:26px}.neighbor-surface .story-reactions button[aria-pressed=true]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge)}
  .story-people{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 200px;align-items:center}
  .story-viewers{flex:0 1 auto;max-height:38%;min-height:54px;margin:0;padding:0;overflow:auto;list-style:none;border-top:1px solid #dae2d8}.story-viewers[hidden]{display:none}
