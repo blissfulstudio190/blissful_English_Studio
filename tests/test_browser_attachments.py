@@ -1432,7 +1432,9 @@ class AttachmentBrowser(unittest.TestCase):
         self.open(390, student_id='neighbor').evaluate("api('friends',{action:'list'})")
         page = self.open(390, student_id='file_student')
         page.locator('#studioBottomMenu [data-place=favbread]').click()
-        page.locator('#sevenBeatitudes [data-feed-menu=gardens]').click()
+        # The bar holds five places. The gardens are Treedays in the site's menu.
+        self.assertEqual(page.locator('#sevenBeatitudes .journal-feed-menu').evaluate_all('els=>els.map(e=>e.dataset.feedMenu)'), ['home', 'journal', 'new', 'messages', 'me'])
+        page.locator('#studioBottomMenu [data-place=treedays]').click()
         page.wait_for_function("currentStudioView==='neighborsPage'")
         expect(page.locator('#neighborsPage .journal-feed-rail [data-feed-menu=home]')).to_be_visible()
         bubble = page.locator('#neighborsPage .garden-line').first

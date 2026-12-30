@@ -628,7 +628,7 @@ window.studioFriends=(()=>{
   // On a phone the gardens and the journals are one place, with one menu.
   // The menu lives in a script that members load after the page.
   void (typeof favbreadBar==='function'?Promise.resolve():ensureStudioScripts({student,teacher:admin},true)).then(()=>{
-   if(member()&&!pageHost.querySelector('.journal-feed-rail'))pageHost.querySelector('.hero').after(favbreadBar('gardens'))
+   if(member()&&!pageHost.querySelector('.journal-feed-rail'))pageHost.querySelector('.hero').after(favbreadBar(''))
   }).catch(()=>{});
   if(feedOwner!==qaIdentity()){feedOwner=qaIdentity();feed.clear()}
   void feed.fill();
