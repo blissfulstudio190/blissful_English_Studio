@@ -4472,7 +4472,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
-        self.assertEqual(layers[-9:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','scrap-lesson','first-visit','plant-care','bottom-menu')])
+        self.assertEqual(layers[-10:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','scrap-lesson','first-visit','plant-care','bottom-menu','brand-identity')])
         self.assertIn('frontend/styles/layers-09.html',layers)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
         markup="""<main class="wrap">
@@ -6582,7 +6582,6 @@ class BrowserDiary(unittest.TestCase):
                         expect(editor.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=15000)
                     dashboard()
 
-            preview.locator('#headerCommunity>summary').click()
             preview.locator('#favbreadNav').click()
             expect(preview.locator('#sevenBeatitudesFeed .diary-feed-post').first).to_be_visible()
             preview.owner.element_handle().content_frame().evaluate(OPEN_SHARED_JOURNAL)
@@ -6614,7 +6613,8 @@ class BrowserDiary(unittest.TestCase):
             expect(result).to_contain_text('My own story.')
             result.click()
             expect(content).to_have_text('My own story.')
-            preview.locator('#profileNav').click()
+            preview.locator('#studioHeaderMenuToggle').click()
+            preview.locator('.studio-adaptive-menu').get_by_role('button',name='프로필',exact=True).click()
             preview.locator('[data-profile-group="personal"]').click()
             preview.get_by_role('button',name='Google 연결 해제',exact=True).click()
             expect(preview.locator('#socialUnlink input')).to_be_hidden()
@@ -9033,7 +9033,7 @@ class BrowserDiary(unittest.TestCase):
             expect(btn(a,'May 팔로우 요청 취소')).to_be_visible()
             expect(b.locator('#learningGarden')).to_be_visible(timeout=7000)
             follows(b)
-            expect(b.locator('#headerCommunity>summary .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1',timeout=7000)
+            expect(b.locator('#favbreadNav .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1',timeout=7000)
             # One received request is announced on the menu and its tab until it is answered.
             expect(b.locator('#favbreadPanel-followers')).to_contain_text('받은 요청 1')
             btn(b,'수락').click()
@@ -9102,7 +9102,7 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(0)
             follows(a);tab(a,'Following')
             # Reading the unread message clears it from the list and the menu.
-            expect(a.locator('#headerCommunity>summary .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1')
+            expect(a.locator('#favbreadNav .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1')
             btn(a,'메시지 1').click()
             expect(a.locator('.friend-sheet .bubble')).to_contain_text('Hi Alice!')
             btn(a,'닫기').click()
@@ -9551,7 +9551,13 @@ class BrowserDiary(unittest.TestCase):
                 page.set_viewport_size(dict(width=width,height=height));page.evaluate('scrollTo(0,0)');page.wait_for_timeout(250)
                 title,modes,stories,first=(page.locator('#sevenBeatitudes '+x).first.bounding_box() for x in ('h1','.journal-modes','.story-bar','.diary-feed-post'))
                 # The view stands beside the name, and the feed starts right under the stories.
-                self.assertLess(abs(title['y']+title['height']/2-modes['y']-modes['height']/2),4,width);self.assertGreater(modes['x'],title['x'])
+                if width<=600 or width>960:
+                    # The header names the service, so the view switch has the row to itself. A phone on its side
+                    # shows only marks up there, so its page keeps the title.
+                    expect(page.locator('#serviceHeaderBrand')).to_have_text('Favbread')
+                    self.assertAlmostEqual(modes['x']+modes['width'],page.locator('#sevenBeatitudes').bounding_box()['x']+page.locator('#sevenBeatitudes').bounding_box()['width'],delta=2)
+                else:
+                    self.assertLess(abs(title['y']+title['height']/2-modes['y']-modes['height']/2),4,width);self.assertGreater(modes['x'],title['x'])
                 # On a phone Favbread's own menu sits between the stories and the first journal.
                 self.assertLess(first['y']-stories['y']-stories['height'],24+(bar.bounding_box()['height'] if width<=600 else 0),width)
                 box=bar.bounding_box()
@@ -11231,8 +11237,12 @@ class BrowserDiary(unittest.TestCase):
                 bar=page.locator('.visitor-sample-bar')
                 expect(bar).to_be_visible()
                 self.capture(page,'explore-'+str(width))
-            for control,view in (('#bookNav','student'),('#passNav','passes'),('#profileNav','profile'),('#studentNav','myLessons')):
-                page.locator(control).click()
+            for control,view in (('#bookNav','student'),('수강권 충전','passes'),('프로필','profile'),('#studentNav','myLessons')):
+                if control.startswith('#'):page.locator(control).click()
+                else:
+                    # Passes and the member's own page are in ☰.
+                    page.locator('#studioHeaderMenuToggle').click()
+                    page.locator('.studio-adaptive-menu').get_by_role('button',name=control,exact=True).click()
                 page.wait_for_function('id=>currentStudioView===id',arg=view)
             for private in ('writer@example.invalid','Public entry','A stranger held the door'):
                 self.assertNotIn(private,page.content())
@@ -11367,7 +11377,7 @@ class BrowserDiary(unittest.TestCase):
     def test_store_app_shows_every_learning_screen_the_website_has(self):
         """The app may leave out purchases only. Learning screens keep every control."""
         def controls(page):
-            return page.evaluate("""()=>[...document.querySelectorAll('main.wrap :is(button,summary,select,input,textarea,[role=tab])')]
+            return page.evaluate("""()=>[...document.querySelectorAll(':is(main.wrap,#serviceHeaderBrand) :is(button,summary,select,input,textarea,[role=tab])')]
                 .filter(e=>e.checkVisibility({visibilityProperty:true})).map(e=>e.tagName+'|'+(e.id||e.getAttribute('aria-label')||e.innerText.trim()))""")
         def settled(page):
             # A busy machine can take longer than any fixed pause: wait until the controls stop changing.
@@ -12143,7 +12153,8 @@ class BrowserDiary(unittest.TestCase):
                         self.assertGreaterEqual(comments['y'],media['y']+media['height']-1)
                         self.assertEqual(page.locator('#dailyPostPopupBody>.daily-post').evaluate("e=>getComputedStyle(e).overflowY"),'visible')
                     else:
-                        self.assertGreater(media['x'],text_pane['x'])
+                        # The post is on the left, its words and comments on the right.
+                        self.assertLess(media['x'],text_pane['x'])
                         self.assertAlmostEqual(comments['x'],text_pane['x'],delta=2)
                     page.close()
             finally:
