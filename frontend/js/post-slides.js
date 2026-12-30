@@ -77,18 +77,21 @@ async function draftSlideNotes(form,control){
  }
 }
 const slideWordKey=word=>word.expression+'='+word.meaning;
-// The words of the picture on screen, with their meanings, beside the caption. A cover without words of its
-// own shows the first words of the post. The space stays the same while the reader swipes.
+// The words of the picture on screen, with their meanings, beside the caption: always open. Only the first and
+// last pictures also hold every word of the post, folded until asked for (owner decision, December 30, 2026).
 function postSlideWords(post,save=null){
  const panel=make('section','post-words'),every=[...new Map(post.slides.flatMap(s=>s.words||[]).map(w=>[slideWordKey(w),w])).values()];
  if(!every.length)return null;
- const rows=Math.max(...post.slides.map(s=>s.words?.length||0),Math.min(3,every.length));
- panel.style.setProperty('--word-rows',rows);
- const title=make('h4','post-words-title'),list=make('ul','post-words-list');panel.append(title,list);
+ panel.style.setProperty('--word-rows',Math.max(...post.slides.map(s=>s.words?.length||0)));
+ const title=make('h4','post-words-title','이 그림의 단어'),list=make('ul','post-words-list'),all=make('ul','post-words-all');
+ const subject='단어 전체보기 ('+every.length+'개)',fold=button('','post-words-fold',()=>show(all.hidden));
+ const show=open=>{all.hidden=!open;studioFoldControl(fold,open,subject)};
+ let shown=null;panel.append(title,list,fold,all);
  function paint(slide,done=new Set(),busy=false){
-  const cover=slide===post.slides[0]&&!slide.words?.length,words=cover?every.slice(0,rows):slide.words||[];
-  title.textContent=cover?'이 글의 단어 '+every.length+'개':'이 그림의 단어';
-  list.replaceChildren(...words.map(word=>{
+  const words=slide.words||[],ends=slide===post.slides[0]||slide===post.slides.at(-1);
+  // Another picture starts folded again; keeping a word does not fold the list.
+  if(slide!==shown)show(false);shown=slide;
+  const line=word=>{
    const row=make('li','post-word'),text=make('span','post-word-text');
    const name=make('strong','',word.expression);name.lang='en';text.append(name,make('span','',word.meaning));row.append(text);
    if(save){
@@ -96,8 +99,11 @@ function postSlideWords(post,save=null){
     add.setAttribute('aria-label',word.expression+(kept?' 단어장에 추가됨':' 단어장에 추가'));add.disabled=kept||busy;row.append(add);
    }
    return row;
-  }));
+  };
+  title.hidden=list.hidden=ends&&!words.length;fold.hidden=!ends;
+  list.replaceChildren(...words.map(line));
   if(!words.length)list.append(make('li','post-word-none','이 그림에는 새 단어가 없어요.'));
+  all.replaceChildren(...ends?every.map(line):[]);
  }
  return {panel,paint};
 }

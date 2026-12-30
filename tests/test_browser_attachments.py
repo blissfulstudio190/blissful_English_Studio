@@ -1088,20 +1088,28 @@ class AttachmentBrowser(unittest.TestCase):
                 card.locator('.daily-title-toggle').click()
                 card = page.locator('#dailyPostPopup .daily-post')
             words, track = card.locator('.post-words'), card.locator('.post-slides-track')
-            rows = words.locator('.post-word')
-            expect(words.locator('.post-words-title')).to_have_text('이 글의 단어 8개')
-            expect(rows).to_have_count(6)
-            size = words.bounding_box()['height']
+            rows, fold = words.locator('.post-word:visible'), words.locator('.post-words-fold')
+            # The first picture has no words of its own: every word of the post waits behind one fold.
+            expect(rows).to_have_count(0)
+            expect(fold).to_have_text('단어 전체보기 (8개)')
+            expect(fold).to_have_attribute('aria-expanded', 'false')
+            fold.click()
+            expect(rows).to_have_count(8)
+            self.fits(page)
+            fold.click()
+            expect(rows).to_have_count(0)
             if width == 1280:
                 # All of it still fits one screen under the header, without covering the picture.
                 self.assertLessEqual(card.bounding_box()['height'], height - page.locator('body>header').bounding_box()['height'])
                 self.assertGreaterEqual(words.bounding_box()['x'], track.bounding_box()['x'] + track.bounding_box()['width'])
             track.press('ArrowRight')
             expect(rows).to_have_count(2)
+            expect(fold).to_be_hidden()
             expect(rows.first).to_contain_text('wait for~를 기다리다')
-            self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
+            size = words.bounding_box()['height']
             add = rows.first.get_by_role('button')
-            self.assertGreaterEqual(min(add.bounding_box()['width'], add.bounding_box()['height']), 44)
+            # Rows are close-set for a mouse (owner request, December 30, 2026).
+            self.assertGreaterEqual(min(add.bounding_box()['width'], add.bounding_box()['height']), 32 if width == 1280 else 44)
             add.click()
             expect(words.get_by_role('button', name='wait for 단어장에 추가됨')).to_be_disabled()
             expect(words.get_by_role('button', name='loud 단어장에 추가')).to_be_enabled()
@@ -1126,51 +1134,52 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
             self.assertEqual(self.errors, [])
 
-    def test_picture_post_introduction_is_short_and_narrow(self):
-        story = 'Holmes taps the pavement, asks for directions he doesn\'t need, and goes to a concert. What is he up to?\n길바닥을 두드리고, 다 아는 길을 묻고, 갑자기 음악회까지. 홈즈는 대체 무슨 생각일까요?'
+    def test_only_the_first_and_last_pictures_offer_every_word(self):
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")
         teacher.evaluate("$('#inlineDailyEditor').open=true")
         form = teacher.locator('#dailyAdminForm')
-        form.locator('[name=title]').fill('The Red-Headed League · Episode 2: The Boring Bits')
-        form.locator('.rich-editor').fill(story + '\n옆으로 넘겨 보세요.')
+        form.locator('[name=title]').fill('Many words')
+        form.locator('.rich-editor').fill('What is he up to?\n무슨 생각일까요?')
         form.locator('[name=published]').check()
         form.locator('[name=slides]').set_input_files(self.pictures(4))
         expect(form.locator('.attachment-file-name')).to_have_count(4)
         form.locator('.post-cut-notes summary').click()
-        form.locator('[name=slide_notes]').fill('\nI will wait. | 기다릴게. | wait for=~를 기다리다; loud=시끄러운; pavement=인도, 보도')
+        lines = [''] + ['Line | 줄 | ' + '; '.join(f'word {p}{n}=뜻 {p}{n}' for n in range(2)) for p in range(3)]
+        form.locator('[name=slide_notes]').fill('\n'.join(lines))
         form.locator('button[type=submit]').first.click()
-        expect(teacher.locator('#dailyPosts .daily-post', has_text='Boring Bits')).to_be_visible()
-        for width in (1920, 1280, 1024, 360):
+        expect(teacher.locator('#dailyPosts .daily-post', has_text='Many words')).to_be_visible()
+        for width, height in ((1280, 720), (1440, 900), (390, 844)):
             page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
             page.evaluate("view('dailyBeatitudes')")
             page.wait_for_load_state('networkidle')
-            card = page.locator('#dailyPosts .daily-post', has_text='Boring Bits')
+            card = page.locator('#dailyPosts .daily-post', has_text='Many words')
+            if width == 390:
+                card.locator('.daily-title-toggle').click()
+                card = page.locator('#dailyPostPopup .daily-post')
             text = card.locator('.daily-text')
-            expect(text).to_contain_text('Holmes taps')
-            expect(text).not_to_contain_text('옆으로')
-            card.scroll_into_view_if_needed()
-            self.shot(page, f'intro-{width}')
-            if width > 900:
-                box, track, words = (card.locator(s).bounding_box() for s in ('.daily-text', '.post-slides-track', '.post-words'))
-                self.assertLessEqual(max(box['width'], words['width']), 401)
-                self.assertLessEqual(box['x'] - track['x'] - track['width'], 32)
-                # Both languages show in the list, no larger than the title.
-                self.assertLessEqual(text.evaluate('e=>e.scrollHeight-e.clientHeight'), 1)
-                self.assertEqual(text.evaluate('e=>getComputedStyle(e).fontSize'), '16px')
-            card.locator('.daily-title-toggle').click()
-            opened = page.locator('#dailyPostPopup .daily-text')
-            expect(opened).to_contain_text('무슨 생각일까요?')
-            expect(opened).not_to_contain_text('옆으로')
-            self.assertTrue(opened.evaluate("e=>e.innerText===e.innerText.trimEnd()"))
-            self.shot(page, f'intro-open-{width}')
-            self.fits(page)
+            self.assertEqual(text.evaluate('e=>getComputedStyle(e).fontSize'), '16px')
+            self.assertEqual(text.locator('.daily-text-korean').inner_text().strip(), '무슨 생각일까요?')
+            rows, fold = card.locator('.post-word:visible'), card.locator('.post-words-fold')
+            count, track = card.locator('.post-slides-count'), card.locator('.post-slides-track')
+            for at, own in enumerate((0, 2, 2, 2), 1):
+                expect(count).to_have_text(f'{at} / 4')
+                expect(rows).to_have_count(own)
+                if at in (1, 4):
+                    expect(fold).to_have_attribute('aria-expanded', 'false')
+                    fold.click()
+                    expect(rows).to_have_count(own + 6)
+                    expect(page.locator('dialog[open]')).to_have_count(1 if width == 390 else 0)
+                    if at == 1 and width > 900:
+                        self.assertLessEqual(rows.nth(1).bounding_box()['y'] - rows.nth(0).bounding_box()['y'], 34)
+                    self.fits(page)
+                    self.shot(page, f'words-all-{width}-{at}')
+                else:
+                    expect(fold).to_be_hidden()
+                if at < 4:
+                    track.press('ArrowRight')
             self.assertEqual(self.errors, [])
-        # The writer's own text is unchanged, and other sentences that mention swiping stay.
-        with self.studio.db() as c:
-            saved = c.execute("SELECT payload FROM studio_items WHERE kind='daily_marketing' AND json_extract(payload,'$.title') LIKE '%Boring Bits%'").fetchone()[0]
-        self.assertIn('옆으로 넘겨 보세요.', json.loads(saved)['content'])
-        self.assertEqual(page.evaluate("withoutSwipeLine('책장을 옆으로 넘겨 보세요.')"), '책장을 옆으로 넘겨 보세요.')
 
     def test_the_last_picture_leads_to_the_right_next_episode(self):
         """Posts out of order, one episode in two parts and a second series: only the true next one is offered."""
@@ -1385,24 +1394,24 @@ class AttachmentBrowser(unittest.TestCase):
                             expect(brand).to_be_hidden()
                 elif name == 'student':
                     # On a computer the menu itself names the open service, so no title band repeats it.
-                    names = {'dailyBeatitudes': '#dailyNav', 'myLessons': '#studentNav', 'sevenBeatitudes': '#favbreadNav'}
-                    for wide in (800, 1280):
+                    names = {'dailyBeatitudes': '#dailyNav', 'neighborsPage': '#neighborsNav', 'sevenBeatitudes': '#favbreadNav', 'myLessons': '#studentNav'}
+                    for wide in (800, 900, 1280):
                         page.set_viewport_size(dict(width=wide, height=900))
                         for target, current in names.items():
                             page.evaluate('id=>view(id)', target)
                             page.wait_for_timeout(300)
                             row = [page.locator(s).bounding_box() for s in
                                    ('#homeNav', *names.values(), '#bookNav', '#siteNoticeBell', '#studioHeaderMenuToggle')]
-                            row = [row[0], *sorted(row[1:4], key=lambda b: b['x']), *row[4:]]
                             for left, right in zip(row, row[1:]):
                                 self.assertGreaterEqual(right['x'] + 1, left['x'] + left['width'], (wide, target))
                             self.assertGreaterEqual(min(b['width'] for b in row), 43, (wide, target))
                             for tab in names.values():
                                 expect(page.locator(tab)).to_have_attribute('aria-current', 'page') if tab == current else \
                                     expect(page.locator(tab)).not_to_have_attribute('aria-current', 'page')
-                                # Every name is in the site's own letters. Every one has its mark, and only the open one its color.
+                                # Every name is in the site's own letters. Every service has its mark, and only the open one its color.
                                 self.assertIn('Georgia', page.locator(tab + '>.header-menu-label').evaluate('e=>getComputedStyle(e).fontFamily'))
-                                expect(page.locator(tab + '>img')).to_be_visible()
+                                if tab != '#studentNav':
+                                    expect(page.locator(tab + '>img')).to_be_visible()
                                 self.assertEqual(page.locator(tab).evaluate('e=>getComputedStyle(e).backgroundColor') != 'rgba(0, 0, 0, 0)', tab == current)
                             if target == 'myLessons':
                                 self.assertLessEqual(page.locator('#historyGreeting').bounding_box()['height'], 2)

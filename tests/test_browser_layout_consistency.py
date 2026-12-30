@@ -175,8 +175,8 @@ class LayoutConsistency(unittest.TestCase):
                     page.close()
         page = self.open(browser, self.client(**accounts['member']), 1366, 850)
         # The three services stand in the menu themselves, in the phone's order. Nothing is behind 커뮤니티.
-        places = [page.locator(s) for s in ('#dailyNav', '#studentNav', '#favbreadNav', '#bookNav')]
-        for place, label in zip(places, ('Toofish', 'Treedays', 'Favbread', '수업 예약')):
+        places = [page.locator(s) for s in ('#dailyNav', '#neighborsNav', '#favbreadNav', '#studentNav', '#bookNav')]
+        for place, label in zip(places, ('Toofish', 'Treedays', 'Favbread', 'My Learning', '수업 예약')):
             expect(place).to_be_visible()
             expect(place).to_have_text(label)
         lefts = [place.bounding_box()['x'] for place in places]
@@ -190,16 +190,18 @@ class LayoutConsistency(unittest.TestCase):
         day.fill('2026-12-01')
         page.locator('#favbreadNav').click()
         expect(day).to_have_value('')
-        # Other members' gardens and the class reviews are in ☰, beside passes and the member's own page.
+        # The class reviews are in ☰, beside passes and the member's own page.
         page.locator('#studioHeaderMenuToggle').click()
         menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
-        for label in ('수강권 충전', '프로필', '정원 구경', '수강 후기', '로그아웃'):
+        for label in ('수강권 충전', '프로필', '수강 후기', '로그아웃'):
             expect(menu.get_by_role('button', name=label, exact=True)).to_be_visible()
         menu.get_by_role('button', name='수강 후기', exact=True).click()
         expect(page.locator('#reviews')).to_be_visible()
-        page.locator('#studioHeaderMenuToggle').click()
-        menu.get_by_role('button', name='정원 구경', exact=True).click()
+        page.locator('#neighborsNav').click()
         expect(page.locator('#neighborsPage')).to_be_visible()
+        expect(page.locator('#neighborsNav')).to_have_attribute('aria-current', 'page')
+        # My Learning stays at the top on every page.
+        expect(page.locator('#studentNav')).to_have_text('My Learning')
         page.locator('#studentNav').click()
         expect(page.locator('#myLessons')).to_be_visible()
         # A visitor's entry keeps leading to the shared journals.

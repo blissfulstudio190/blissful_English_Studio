@@ -6803,7 +6803,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     def check_colors(current):
                         # Each service has its own mark and 수업 예약 a readable tint. Only the current page is filled.
                         page.mouse.move(2, page.viewport_size['height']-2)
-                        selectors = ['#dailyNav','#studentNav','#favbreadNav','#bookNav']
+                        selectors = ['#dailyNav','#favbreadNav','#studentNav','#bookNav']
                         fills = {}
                         for selector in selectors:
                             control = nav.locator(selector)
@@ -6818,9 +6818,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(53, 105, 74)')
                         marks = nav.evaluate('''(nav,selectors)=>selectors.map(s=>[...nav.querySelectorAll(s+'>:is(img,svg)')]
                             .filter(e=>getComputedStyle(e).display!=='none').map(e=>e.getAttribute('src')||'svg'))''', selectors)
-                        own = [['/static/toofish-logo.svg'],['/static/treedays-logo.svg'],['/static/favbread-logo.svg'],['svg']]
+                        own = [['/static/toofish-logo.svg'],['/static/favbread-logo.svg'],['svg'],['svg']]
                         named = nav.locator('#dailyNav>.header-menu-label').evaluate("e=>getComputedStyle(e).clipPath!=='inset(50%)'")
-                        self.assertEqual(marks, [mark if not named or s!='#bookNav' or current=='bookNav' else [] for s,mark in zip(selectors,own)])
+                        self.assertEqual(marks, [mark if not named or s not in ('#studentNav','#bookNav') or s=='#'+str(current) else [] for s,mark in zip(selectors,own)])
                         contrast = nav.evaluate('''nav=>{
                             const light=c=>{const v=c.match(/\\d+/g).slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
                                 return .2126*v[0]+.7152*v[1]+.0722*v[2]};
@@ -6852,7 +6852,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         metrics = page.locator('body > header').evaluate("""header => {
                             const box = el => el.getBoundingClientRect();
                             const logo = header.querySelector('#homeNav');
-                            const controls = ['#dailyNav','#studentNav','#favbreadNav','#bookNav',
+                            const controls = ['#dailyNav','#favbreadNav','#studentNav','#bookNav',
                                 '#siteNoticeBell','#studioHeaderMenuToggle'];
                             return {
                                 bottom:box(header).bottom, width:box(header).width, logo:box(logo).toJSON(),
@@ -6948,7 +6948,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         else:
                             self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
                             # Plain names; only the open place carries its mark.
-                            self.assertEqual([b['icon'] for b in labels], [0 if b['selector'] == '#bookNav' and not b['current'] else 26*scale for b in labels], row)
+                            self.assertEqual([b['icon'] for b in labels], [0 if b['selector'] in ('#studentNav','#bookNav') and not b['current'] else 26*scale for b in labels], row)
                             self.assertTrue(all(44 <= b['w'] < 140 for b in labels),row)
                             for selector in ('#studentNav','#favbreadNav','#bookNav'):
                                 control = nav.locator(selector)
@@ -6969,7 +6969,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 nav.screenshot(path=str(path), animations='disabled')
                             check_student_row(width, height, home=True, scale=scale)
                             if width > 600:
-                                for key, name in [('dailyNav','Toofish'),('studentNav','Treedays'),
+                                for key, name in [('dailyNav','Toofish'),('studentNav','My Learning'),
                                                   ('favbreadNav','Favbread'),('bookNav','수업 예약')]:
                                     expect(nav.locator('#'+key)).to_have_accessible_name(name)
                         if width in (390,987):
@@ -7028,7 +7028,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertLessEqual(avatar['x']+avatar['width'],button['x']+button['width'])
                             page.keyboard.press('Escape')
                             page.evaluate("StudioCompactNavigation.setAvatar(null)")
-                        tabs = () if width <= 600 else ('#dailyNav','#studentNav','#favbreadNav','#bookNav')
+                        tabs = () if width <= 600 else ('#dailyNav','#favbreadNav','#studentNav','#bookNav')
                         for selector in ('#siteNoticeBell','#studioHeaderMenuToggle',*tabs):
                             control = page.locator(selector)
                             expect(control).to_have_css('box-shadow', 'none')
@@ -7048,7 +7048,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.set_viewport_size(dict(width=width,height=800))
                         page.evaluate("s=>document.documentElement.style.fontSize=(16*s)+'px'", scale)
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-                        expect(nav.locator('#studentNav')).to_have_accessible_name('Treedays')
+                        expect(nav.locator('#studentNav')).to_have_accessible_name('My Learning')
                         check_student_row(width,800,home=False,scale=scale)
                     page.locator('#studioHeaderMenuToggle').click()
                     expect(nav.locator('[data-overflow-source="studentLogout"]')).to_be_visible()
@@ -7077,7 +7077,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
             ('student', 'studio-member-nav',
-             ('dailyNav','studentNav','favbreadNav','bookNav'),
+             ('dailyNav','favbreadNav','studentNav','bookNav'),
              ('passNav','aboutNav','reviewNav','profileNav','studentLogout')),
             ('teacher', 'teacher-workspace',
              ('adminCalendarNav','extraNav','teacherReaderNav'),

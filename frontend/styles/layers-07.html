@@ -145,14 +145,13 @@
 /* On a computer the window is as wide as the text column and the picture need, so no empty band is left beside the picture.
    The text takes its own height and the comments have the rest. */
 @media(width > 800px) and (height > 560px){
- #dailyPostPopup[open]:has(.popup-slides-tile){--slide-width:calc((100dvh - 206px)*.8);width:min(100vw - 20px,440px + var(--slide-width) + 104px)!important;padding:0 24px 24px}
- #dailyPostPopup[open]:has(.popup-slides-tile .post-music:not(:empty)){--slide-width:calc((100dvh - 280px)*.8)}
+ #dailyPostPopup[open]:has(.popup-slides-tile){--slide-width:calc((100dvh - 196px)*.8);width:min(100vw - 20px,440px + var(--slide-width) + 104px)!important;padding:0 24px 24px}
+ #dailyPostPopup[open]:has(.popup-slides-tile .post-music:not(:empty)){--slide-width:calc((100dvh - 258px)*.8)}
  #dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile){grid-template-columns:minmax(0,1fr) minmax(0,min(440px,44%))!important;column-gap:24px}
  #dailyPostPopup[open]:has(.popup-slides-tile) .daily-popup-header{margin-inline:-24px!important;padding-inline:24px}
  #dailyPostPopupBody>.has-slides>.daily-popup-text-pane{padding:4px 4px 16px!important;margin:-4px}
  #dailyPostPopupBody>.has-slides .source-study-tools{margin-top:16px}
  #dailyPostPopupBody .popup-slides-tile>.post-slides.post-slides{width:min(100%,var(--slide-width))}
- #dailyPostPopupBody>.has-slides .daily-text{margin-top:8px}
  #dailyPostPopupBody>.has-slides .post-slides-foot{margin-top:8px}
  /* The words, scrap and song line up with the picture's edges; their tap areas reach past them. */
  #dailyPostPopupBody>.has-slides .post-cut-quick{margin-inline:-6px}
@@ -217,8 +216,12 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
 /* What the picture teaches: each word, its meaning and one button. A phone's list leaves it to the opened post. */
 .post-words{min-width:0;margin:12px 0 0;padding:10px 0 0;border-top:1px solid #ece5f1}
 .post-words>.post-words-title{margin:0 0 2px;color:#51475d;font-size:14px;font-weight:400;line-height:22px}
-.post-words>.post-words-list{min-height:calc(var(--word-rows)*48px);margin:0;padding:0;list-style:none}
-.post-words .post-word{display:flex;align-items:center;gap:8px;min-height:48px}
+.post-words>ul{margin:0;padding:0;list-style:none}
+.post-words>.post-words-list:has(+[hidden]){min-height:calc(var(--word-rows)*var(--word-row,48px))}
+.post-words [hidden]{display:none!important}
+.post-words{display:flex;flex-direction:column}
+.post-words>.post-words-fold{align-self:start;margin-left:-2px!important}
+.post-words .post-word{display:flex;align-items:center;gap:8px;min-height:var(--word-row,48px)}
 .post-word-text{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;overflow-wrap:anywhere;color:#51475d;font-size:15px;line-height:1.4}
 .post-word-text>strong{color:#2b2230;font-size:17px;font-weight:600}
 .post-word-none{color:#665d70;font-size:14px;line-height:44px}
@@ -228,14 +231,31 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
    The text keeps a comfortable line and stays close to the picture, however wide the page is. */
 @media(min-width:901px) and (min-height:560px){
  #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)){max-width:none}
- #dailyPosts>.has-slides:not(:has(.post-editing)){--slides-chrome:176px;display:grid;grid-template-columns:auto minmax(0,400px);grid-template-rows:auto auto auto auto 1fr;column-gap:24px;justify-content:center;align-items:start}
- #dailyPosts>.has-slides:has(>.post-slides>.post-music:not(:empty)){--slides-chrome:212px}
+ #dailyPosts>.has-slides:not(:has(.post-editing)){--slides-chrome:166px;display:grid;grid-template-columns:auto minmax(0,400px);grid-template-rows:auto auto auto auto 1fr;column-gap:24px;justify-content:center;align-items:start}
+ #dailyPosts>.has-slides:has(>.post-slides>.post-music:not(:empty)){--slides-chrome:190px}
  #dailyPosts>.has-slides:not(:has(.post-editing))>*{grid-column:2;min-width:0}
  #dailyPosts>.has-slides:not(:has(.post-editing))>.post-slides{grid-column:1;grid-row:1/-1;width:min(560px,44vw,calc((100dvh - var(--slides-chrome))*.8));max-width:none;margin:0}
  #dailyPosts>.has-slides .post-slides-track{cursor:zoom-in}
  #dailyPosts>.has-slides .daily-text{-webkit-line-clamp:10}
- main.wrap #dailyPosts>.has-slides .daily-text.daily-text{margin-top:6px;font-size:16px!important;line-height:1.55!important}
  #dailyPosts>.has-slides:has(>.post-words) .daily-text{-webkit-line-clamp:5}
+}
+.daily-text-korean{display:block;margin-top:6px}
+/* On a computer the text beside a picture is close-set: body no larger than the title, and one short step between blocks
+   (owner request, December 30, 2026). Touch screens keep their 44px rows. */
+@media(min-width:801px){
+ main.wrap #dailyPosts>.daily-post .daily-text.daily-text:not(.studio-readable-source),#dailyPostPopupBody>.daily-post .daily-text.daily-text:not(.studio-readable-source){font-size:16px!important;line-height:1.5!important}
+ #dailyPostPopupBody>.has-slides .daily-text{margin-top:0}
+ .has-slides .post-words{margin-top:6px;padding-top:6px}
+ #dailyPosts>.has-slides .post-content-layout{margin:0}
+}
+@media(min-width:801px) and (hover:hover){
+ .post-words{--word-row:32px}
+ .post-words .post-word>button.post-word-add{width:32px;min-width:32px;height:32px;min-height:32px;border:0!important;background:none!important;box-shadow:none!important}
+ .post-words .post-word>button.post-word-add:hover:enabled{background:#efe8f7!important}
+ .post-words .post-word-none{line-height:32px}
+ .post-slides .post-slides-actions{min-height:34px}
+ :is(#dailyBeatitudes,#dailyPostPopup) .post-slides .post-slides-actions.post-slides-actions>button:not([hidden]){min-height:34px!important}
+ .has-slides .post-music,:is(#dailyPosts,#dailyPostPopup) .has-slides .post-music>.journal-song{min-height:24px}
 }
 /* A picture post on a phone reads like Instagram: the picture edge to edge, then its caption and one tidy block of actions. */
 @media(max-width:600px){
