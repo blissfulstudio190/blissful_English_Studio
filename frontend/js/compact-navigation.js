@@ -157,7 +157,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const primary={student:['dailyNav','studentNav','favbreadNav','bookNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
-  student:{...shared,neighborsPage:'studentNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
+  student:{...shared,account:'dailyNav',neighborsPage:'studentNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
   guest:{...shared,sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };

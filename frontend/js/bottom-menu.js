@@ -1,7 +1,7 @@
 // A member's five main places at the foot of a phone, as in a photo-sharing app. Everything
 // else stays in ☰ at the top (compact-navigation.js), with the header's own buttons.
 window.StudioBottomMenu=(()=>{
- const phone=matchMedia('(max-width:600px)'),roomy=matchMedia('(min-width:800px)');
+ const phone=matchMedia('(max-width:600px)'),roomy=matchMedia('(min-width:50rem) and (min-height:501px),(min-width:60.0625rem)');
  // Journals lead in Favbread. The gardens are one of the ways into them, inside its own menu.
  // The three services carry their own brand marks. Booking and the member's own page use line icons.
  const logo={toofish:'/static/toofish-logo.svg',treedays:'/static/treedays-logo.svg',favbread:'/static/favbread-logo.svg'};

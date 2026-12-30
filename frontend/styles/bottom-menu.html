@@ -14,7 +14,7 @@
  @media(max-width:349px){#studioBottomMenu{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.24fr) minmax(0,1fr);padding-inline:2px}#studioBottomMenu>button.link>.bottom-menu-name{font-size:11.5px;letter-spacing:-.02em}}
  #studioBottomMenu>button.link:focus-visible{outline:3px solid #624886;outline-offset:-3px}
  /* The bottom menu already leads to content, learning and booking. */
- body.studio-bottom-menu #homeSections[data-for]{display:none!important}
+ body.studio-bottom-menu #homeSections[data-for],#homeSections[data-for="student"]{display:none!important}
  body.studio-bottom-menu{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
  /* Treedays in the bar already leads back to the lessons. */
  body.studio-bottom-menu #teacherReaderPage:not(.reader-focus-mode) #studentReaderBack{display:none}

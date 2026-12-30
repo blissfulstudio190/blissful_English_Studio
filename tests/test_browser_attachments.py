@@ -609,6 +609,7 @@ class AttachmentBrowser(unittest.TestCase):
                         page.evaluate('id=>view(id)', target)
                         if label:
                             expect(brand.locator('span').first).to_have_text(label)
+                            self.assertIn('Georgia', brand.locator('span').first.evaluate('e=>getComputedStyle(e).fontFamily'))
                             expect(brand.locator('img')).to_have_attribute('src', f'/static/{label.lower()}-logo.svg')
                         else:
                             expect(brand).to_be_hidden()
@@ -629,8 +630,9 @@ class AttachmentBrowser(unittest.TestCase):
                             for tab in names.values():
                                 expect(page.locator(tab)).to_have_attribute('aria-current', 'page') if tab == current else \
                                     expect(page.locator(tab)).not_to_have_attribute('aria-current', 'page')
-                                drawn = page.locator(tab + '>.header-menu-label').evaluate("e=>getComputedStyle(e).backgroundImage.includes('wordmark')")
-                                self.assertEqual(drawn, tab == current, (wide, target, tab))
+                                # Every name is in the site's own letters. Only the open one has its mark and color.
+                                self.assertIn('Georgia', page.locator(tab + '>.header-menu-label').evaluate('e=>getComputedStyle(e).fontFamily'))
+                                expect(page.locator(tab + '>img')).to_be_visible(visible=tab == current)
                             expect(page.locator('#serviceHeaderBrand')).to_be_hidden()
                             self.fits(page)
                     # Between a phone and a computer the buttons show their marks only, so the title band returns.

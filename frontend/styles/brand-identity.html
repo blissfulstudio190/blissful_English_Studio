@@ -4,15 +4,9 @@
 #dailyBeatitudes,#studioBottomMenu>[data-place=toofish],#dailyNav,#serviceHeaderBrand[data-service=toofish]{--brand-ink:#35518a;--brand-tint:#dfe6f5;--brand-soft:#f1f4fb}
 #neighborsPage,#myLessons,#studioBottomMenu>[data-place=treedays],#neighborsNav,#studentNav[data-service],#serviceHeaderBrand[data-service=treedays]{--brand-ink:#35694a;--brand-tint:#dcebdc;--brand-soft:#eff6ef}
 #sevenBeatitudes,#favbreadPage,#studioBottomMenu>[data-place=favbread],#favbreadNav,body[data-studio-session-role=guest] #neighborsNav,#serviceHeaderBrand[data-service=favbread]{--brand-ink:#7a4a26;--brand-tint:#f7e9cb;--brand-soft:#fdf6e7}
-/* The names are drawn like the website banner (scripts/build-service-wordmarks.py). The text itself stays for screen readers. */
-#dailyBeatitudes .hero h1>span,#dailyNav,#serviceHeaderBrand[data-service=toofish]>span{--word:url("/static/toofish-wordmark.svg");--word-ratio:2.441}
-#neighborsPage .hero h1>span,#studentNav[data-service],#serviceHeaderBrand[data-service=treedays]>span{--word:url("/static/treedays-wordmark.svg");--word-ratio:3.106}
-#sevenBeatitudes .hero h1>img:not([hidden])+span,#favbreadNav,body[data-studio-session-role=guest] #neighborsNav,#serviceHeaderBrand[data-service=favbread]>span{--word:url("/static/favbread-wordmark.svg");--word-ratio:2.994}
 @media screen{
- main.wrap :is(#dailyBeatitudes,#neighborsPage)>.hero h1>span,main.wrap #sevenBeatitudes>.hero h1>img:not([hidden])+span,#serviceHeaderBrand>span{
-  display:block;flex:none;box-sizing:border-box;height:var(--word-height,30px);width:calc(var(--word-height,30px)*var(--word-ratio));
-  background:var(--word) center/contain no-repeat;overflow:hidden;text-indent:200%;white-space:nowrap
- }
+ /* The names use the site's own heading letters, in the service's color (owner request, December 30, 2026). */
+ #serviceHeaderBrand>span{flex:none;color:var(--brand-ink);font-family:var(--studio-display-font)!important;font-size:var(--name-size,19px);font-weight:400;line-height:1.2;white-space:nowrap}
  main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero,
  main.wrap #neighborsPage#neighborsPage>.hero.hero,main.wrap #favbreadPage#favbreadPage>.hero.hero,
  main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading{box-sizing:border-box;margin-bottom:8px!important;padding:6px 10px!important;border:0!important;border-radius:14px;background:var(--brand-soft)!important}
@@ -37,8 +31,8 @@
  main.wrap #dailyFeed#dailyFeed:has(.has-slides):has(>.daily-search-closed){padding-top:0!important;border-top:0!important}
 }
 @media screen{
- #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;height:44px;--word-height:26px}
- @media(min-width:601px){#serviceHeaderBrand:not([hidden]){--word-height:32px}#serviceHeaderBrand>img{width:36px!important;height:36px!important;margin-right:8px!important}}
+ #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;height:44px;--name-size:19px}
+ @media(min-width:601px){#serviceHeaderBrand:not([hidden]){--name-size:22px}#serviceHeaderBrand>img{width:36px!important;height:36px!important;margin-right:8px!important}}
  /* A little smaller than the studio's own logo beside it (owner request, December 30, 2026). */
  #serviceHeaderBrand>img{width:32px;height:32px;margin-right:5px}
  /* The title stays for screen readers; the header shows it. */
@@ -50,17 +44,25 @@
  /* Toofish keeps one light row over its posts: what it is, and the search at the end. */
  body.service-in-header main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero{margin-bottom:0!important;padding:0 4px!important;background:none!important}
 }
-@media screen and (min-width:410px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:112px;--word-height:28px}}
+@media screen and (min-width:410px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:112px;--name-size:20px}}
 @media screen and (min-width:440px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:136px}}
-@media screen and (max-width:389px){#serviceHeaderBrand:not([hidden]){left:97px;--word-height:23px}#serviceHeaderBrand>img{width:28px;height:28px;margin-right:4px}}
-@media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px;--word-height:22px}#serviceHeaderBrand>img{width:26px;height:26px;margin-right:3px}}
+@media screen and (max-width:389px){#serviceHeaderBrand:not([hidden]){left:97px;--name-size:17px}#serviceHeaderBrand>img{width:28px;height:28px;margin-right:4px}}
+@media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px;--name-size:16px}#serviceHeaderBrand>img{width:26px;height:26px;margin-right:3px}}
 @media screen{
- /* The open service is drawn in the menu in its own color; the others keep a small mark and plain text. */
+ /* The open service has its mark and its own color; the others are plain text. */
  #studioHeaderNav img.header-menu-icon[hidden]{display:none!important}
  #studioHeaderNav .menu-portrait{border-radius:50%;object-fit:cover}
  body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) {
   /* The bottom menu's order. A visitor's ☰ stands at the end of the row, after 로그인. */
   & :is(#dailyNav,#studentNav[data-service],#favbreadNav,#neighborsNav)[data-compact-primary].link:not(.hidden):not([hidden]){order:0}
+  /* One calm row: plain names, and only the open place has a color. Where names do not fit, the marks stand in for them. */
+  & :is(.nav-left,.nav-right)>button.link[aria-current=page]:not(:focus-visible){outline:0!important;--header-border:transparent!important}
+  @container student-actions (width >= max(600px,39.5rem)) and (not style(--studio-icon-row:1)){
+   & :is(.nav-left,.nav-right)>button.link:not([aria-current=page])>.header-menu-icon{display:none!important}
+  }
+  @media(min-width:761px) and (min-height:501px),(min-width:961px){
+   body[data-studio-session-role=guest] & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([aria-current=page])>.header-menu-icon{display:none!important}
+  }
   @media(max-width:600px){
    body[data-studio-session-role=guest] &{--studio-action-gap:5px;
     & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([hidden],.hidden){width:44px!important;min-width:44px!important;padding-inline:0!important}
@@ -70,11 +72,7 @@
   &:not(:has(#headerStudentSignIn:not([hidden],.hidden,[data-adaptive-overflow]),#siteNoticeBar:not([hidden]))) #studioHeaderMenuToggle:not([data-adaptive-unused]){margin-left:auto!important}
   & :is(#dailyNav,#favbreadNav,#neighborsNav,#studentNav[data-service]).link[aria-current=page][data-compact-primary]{
    --header-fill:var(--brand-tint)!important;--header-border:transparent!important;
-   &:not(:focus-visible){outline-color:var(--brand-ink)!important}
-   @media(min-width:800px){
-    width:max-content!important;flex:0 0 auto!important;padding-inline:8px!important;gap:6px!important;
-    &>.header-menu-label{position:static!important;display:block!important;clip-path:none!important;height:26px!important;width:calc(26px*var(--word-ratio))!important;background:var(--word) center/contain no-repeat;overflow:hidden!important;text-indent:200%}
-   }
+   &>.header-menu-label{color:var(--brand-ink)}
   }
  }
 }

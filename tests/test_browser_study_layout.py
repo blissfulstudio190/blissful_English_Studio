@@ -6625,7 +6625,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 return route.fulfill(content_type='text/html; charset=utf-8', body=html)
             if path in ('/static/top-banner.webp', '/static/home-banner-1900x140.webp'):
                 return route.fulfill(path=ROOT / path.lstrip('/'))
-            if path.startswith('/static/') and path.endswith(('-logo.svg', '-wordmark.svg')):
+            if path.startswith('/static/') and path.endswith(('-logo.svg',)):
                 return route.fulfill(path=ROOT / path.lstrip('/'), content_type='image/svg+xml')
             if path == '/blissful-footer-wordmark.webp':
                 return route.fulfill(content_type='image/webp', body=studio_footer_wordmark_webp())
@@ -6670,11 +6670,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if current == 'bookNav':
                             expect(nav.locator('#bookNav .header-menu-label')).to_have_css('color','rgb(89, 69, 120)')
                         elif current:
-                            # The open service is drawn as its wordmark.
-                            self.assertIn('wordmark', nav.locator('#'+current+' .header-menu-label').evaluate('e=>getComputedStyle(e).backgroundImage'))
+                            expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(53, 105, 74)')
                         marks = nav.evaluate('''(nav,selectors)=>selectors.map(s=>[...nav.querySelectorAll(s+'>:is(img,svg)')]
                             .filter(e=>getComputedStyle(e).display!=='none').map(e=>e.getAttribute('src')||'svg'))''', selectors)
-                        self.assertEqual(marks, [['/static/toofish-logo.svg'],['/static/treedays-logo.svg'],['/static/favbread-logo.svg'],['svg']])
+                        own = [['/static/toofish-logo.svg'],['/static/treedays-logo.svg'],['/static/favbread-logo.svg'],['svg']]
+                        named = nav.locator('#dailyNav>.header-menu-label').evaluate("e=>getComputedStyle(e).clipPath!=='inset(50%)'")
+                        self.assertEqual(marks, [mark if not named or s=='#'+str(current) else [] for s,mark in zip(selectors,own)])
                         contrast = nav.evaluate('''nav=>{
                             const light=c=>{const v=c.match(/\\d+/g).slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
                                 return .2126*v[0]+.7152*v[1]+.0722*v[2]};
@@ -6714,7 +6715,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 row:controls.map((selector,i)=>{
                                     const el=header.querySelector(selector), b=box(el);
                                     const hit=x=>el.contains(document.elementFromPoint(x,b.y+b.height/2));
-                                    const icon=box(el.querySelector('img:not([hidden])') || el.querySelector('svg'));
+                                    const mark=[...el.querySelectorAll('img,svg')].find(e=>e.getClientRects().length), icon=mark?box(mark):null;
                                     const before=getComputedStyle(el,'::before');
                                     const surface=before.content==='none' ? getComputedStyle(el) : before;
                                     const label=el.querySelector('.header-menu-label');
@@ -6722,13 +6723,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                         getComputedStyle(label).clipPath==='inset(50%)';
                                     const r=clipped?null:box(label);
                                     return {selector, x:b.left, right:b.right, y:b.top, w:b.width, h:b.height,
-                                        icon:icon.width, clipped, text:r && (parseFloat(getComputedStyle(label).fontSize) ? getComputedStyle(label) : getComputedStyle(label,'::after')).fontSize,
+                                        icon:icon?icon.width:0, current:el.getAttribute('aria-current')==='page', clipped, text:r && (parseFloat(getComputedStyle(label).fontSize) ? getComputedStyle(label) : getComputedStyle(label,'::after')).fontSize,
                                         radius:surface.borderRadius, faceW:parseFloat(surface.width), faceH:parseFloat(surface.height),
-                                        fits:icon.left>=b.left-1 && icon.right<=b.right+1 && icon.top>=b.top-1 &&
-                                            icon.bottom<=b.bottom+1 && (!r || (r.left>=icon.right-1 && r.right<=b.right+1 &&
+                                        fits:(!icon || (icon.left>=b.left-1 && icon.right<=b.right+1 && icon.top>=b.top-1 &&
+                                            icon.bottom<=b.bottom+1)) && (!r || (r.left>=(icon?icon.right:b.left)-1 && r.right<=b.right+1 &&
                                             r.top>=b.top-1 && r.bottom<=b.bottom+1)),
                                         expanded:hit(b.left-2) && (i===controls.length-1 || hit(b.right+2)),
-                                        centered:Math.abs(icon.y+icon.height/2-b.y-b.height/2)<1 &&
+                                        centered:!icon || Math.abs(icon.y+icon.height/2-b.y-b.height/2)<1 &&
                                             (!clipped || Math.abs(icon.x+icon.width/2-b.x-b.width/2)<1),
                                         hit:hit(b.x+b.width/2)};
                                 })
@@ -6801,9 +6802,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertTrue(all(b['expanded'] for b in row),row)
                         else:
                             self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
-                            self.assertEqual({b['icon'] for b in labels}, {26*scale}, row)
+                            # Plain names; only the open place carries its mark.
+                            self.assertEqual([b['icon'] for b in labels], [26*scale if b['current'] else 0 for b in labels], row)
                             self.assertTrue(all(44 <= b['w'] < 140 for b in labels),row)
-                            for selector in ('#dailyNav','#studentNav','#bookNav'):
+                            for selector in ('#studentNav','#favbreadNav','#bookNav'):
                                 control = nav.locator(selector)
                                 expect(control).to_have_css('padding-left','5px')
                                 expect(control).to_have_css('padding-right','5px')

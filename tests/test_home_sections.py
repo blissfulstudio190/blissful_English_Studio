@@ -397,19 +397,21 @@ class HomeSectionTests(unittest.TestCase):
                     page.on('pageerror', lambda e: errors.append(str(e)))
                     page.route('**/*', serve)
                     page.goto('https://studio.test/')
-                    # A phone has the same places in the bottom menu, and no second set of buttons above.
+                    # A phone has its places in the bottom menu and a computer in the header, with no second set of buttons.
                     phone = width <= 600
-                    bar, plant = page.locator('#studioBottomMenu' if phone else '#homeSections'), page.locator('#plantCare')
-                    expect(page.locator('#homeSections')).to_be_visible(visible=not phone)
+                    bar, plant = page.locator('#studioBottomMenu' if phone else '#studioHeaderNav'), page.locator('#plantCare')
+                    expect(page.locator('#homeSections')).to_be_hidden()
                     expect(page.locator('#studioBottomMenu').filter(visible=True)).to_have_count(int(phone))
-                    places = [bar.locator(f'[data-place={place}]') if phone else bar.locator(f'[data-home-open={name}]')
-                              for place, name in (('toofish', 'content'), ('treedays', 'learning'), ('booking', 'booking'))]
+                    places = [bar.locator(f'[data-place={place}]') if phone else bar.locator('#'+name)
+                              for place, name in (('toofish', 'dailyNav'), ('treedays', 'studentNav'), ('booking', 'bookNav'))]
+                    # The first page is Toofish's own, so the menu says so before anything is pressed.
+                    expect(places[0]).to_have_attribute('aria-current', 'page')
                     expect(page.locator('#homeFeed')).to_be_visible()
                     expect(page.locator('#homeCalendar')).to_be_hidden()
                     expect(plant).to_be_visible()
                     expect(page.locator('#plantCarePlant>svg')).to_be_visible()
                     edges = []
-                    for at, section in enumerate(('#account', '#myLessons', '#student')):
+                    for at, section in enumerate(('#account' if phone else '#dailyBeatitudes', '#myLessons', '#student')):
                         places[at].click()
                         expect(page.locator(section)).to_be_visible()
                         expect(places[at]).to_have_attribute('aria-current', re.compile('true|page'))
@@ -431,7 +433,7 @@ class HomeSectionTests(unittest.TestCase):
                     self.assertLessEqual(max(edge[0] for edge in edges) - min(edge[0] for edge in edges), 1, edges)
                     for mark in page.locator('.plant-care-gifts button').all():
                         self.assertTrue(mark.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                    places[0].click()
+                    (places[0] if phone else page.locator('#homeNav')).click()
                     # Reading to the end gives sunlight; nothing has to be pressed.
                     page.locator('#homePosts li a').first.click()
                     expect(page.locator('#dailyPostPopup')).to_be_visible()

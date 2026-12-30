@@ -1,7 +1,7 @@
-// Content, Learning and Booking: one switch in the same place for visitors and members. Both the
+// Content, Learning and Booking: one switch on a visitor's homepage. Both the
 // light homepage and the full application use this file. The server adds #homeSections only when
-// there is content to show. A visitor switches parts of the homepage; for a member the same
-// buttons open the content home, My Learning and lesson booking.
+// there is content to show. A member's own menu leads to the same three places, so the switch is
+// not shown to them; it still marks which part of the page they are on.
 (function(){
  'use strict';
  const nav=document.getElementById('homeSections'),key='blissful.home.section';
