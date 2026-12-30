@@ -417,7 +417,7 @@ class HomeSectionTests(unittest.TestCase):
                     expect(page.locator('#homeSections')).to_be_hidden()
                     expect(page.locator('#studioBottomMenu').filter(visible=True)).to_have_count(int(phone))
                     places = [bar.locator(f'[data-place={place}]') if phone else bar.locator('#'+name)
-                              for place, name in (('toofish', 'dailyNav'), ('treedays', 'studentNav'), ('booking', 'bookNav'))]
+                              for place, name in (('toofish', 'dailyNav'), ('learning', 'studentNav'), ('booking', 'bookNav'))]
                     # The first page is Toofish's own, so the menu says so before anything is pressed.
                     expect(places[0]).to_have_attribute('aria-current', 'page')
                     expect(page.locator('#homeFeed')).to_be_visible()
@@ -426,12 +426,19 @@ class HomeSectionTests(unittest.TestCase):
                     expect(page.locator('#plantCarePlant>svg')).to_be_visible()
                     edges = []
                     for at, section in enumerate(('#account' if phone else '#dailyBeatitudes', '#myLessons', '#student')):
-                        places[at].click()
+                        # A phone keeps booking in ☰.
+                        in_menu = phone and section == '#student'
+                        if in_menu:
+                            page.locator('#studioHeaderMenuToggle').click()
+                            page.locator('.studio-adaptive-menu [data-overflow-source=bookNav]').click()
+                        else:
+                            places[at].click()
                         expect(page.locator(section)).to_be_visible()
-                        expect(places[at]).to_have_attribute('aria-current', re.compile('true|page'))
-                        self.assertEqual(bar.locator('[aria-current]').count(), 1)
+                        if not in_menu:
+                            expect(places[at]).to_have_attribute('aria-current', re.compile('true|page'))
+                        self.assertEqual(bar.locator('[aria-current]').count(), 0 if in_menu else 1)
                         expect(page.locator('#homeNav .studio-compact-wordmark')).to_be_visible()
-                        # The menu keeps every service and booking in place on each page, as the bottom menu does.
+                        # The menu keeps every service and booking in place on each page.
                         for place in ('#dailyNav', '#studentNav', '#bookNav'):
                             expect(page.locator(place)).to_be_visible(visible=not phone)
                         expect(page.locator('#passNav')).to_be_hidden()
