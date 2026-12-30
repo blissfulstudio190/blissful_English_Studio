@@ -424,8 +424,8 @@ function manualLeftover(target,lesson,until=0,orders=manualOrderRows){
  return orders.find(o=>o.student_id===target.id&&activePass(o)&&expiryMillis(o)>=until&&leftoverShare(o,lesson));
 }
 function manualPassLabel(target,n,orders=manualOrderRows){
- const count=manualPassCount(target,n,0,orders),part=count<1&&manualLeftover(target,n,0,orders);
- return part?part.duration+'분권 '+leftoverShare(part,n)+'회':count+'회';
+ const {orders:[part],units}=lessonOrders(orders.filter(o=>o.student_id===target.id&&activePass(o)),n);
+ return units&&units<1?part.duration+'분권 '+units+'회':manualPassCount(target,n,0,orders)+'회';
 }
 function renderManualDurations(){
  const f=$('#manualForm'),el=$('#manualDurations'),target=currentManagedStudent();

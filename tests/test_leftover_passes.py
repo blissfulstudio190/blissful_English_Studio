@@ -65,6 +65,32 @@ class LeftoverPasses(unittest.TestCase):
         self.add('second', 50, 0.5)
         self.assertEqual(passes.debit_pass(self.c, 'owner', 50, 'paid'), [['fifty', 0.5], ['second', 0.5]])
 
+    def test_whichever_expires_first_is_used_first(self):
+        now = datetime.now()
+        soon, later = ((now + timedelta(days=d)).timestamp() for d in (5, 40))
+        self.add('fifty', 50, 2.5, expires=soon)
+        self.add('short', 25, 1, expires=later)
+        self.assertEqual(passes.debit_pass(self.c, 'owner', 25, 'paid'), [['fifty', 0.5]])
+        self.assertEqual(passes.debit_pass(self.c, 'owner', 25, 'paid'), [['short', 1]])
+        self.c.execute("UPDATE pass_orders SET remaining=CASE id WHEN 'fifty' THEN 2.5 ELSE 1 END,expires_at=CASE id WHEN 'fifty' THEN ? ELSE ? END", (later, soon))
+        self.assertEqual(passes.debit_pass(self.c, 'owner', 25, 'paid'), [['short', 1]])
+        # A pass that has not started yet has no end date, so a dated half goes first.
+        self.c.execute("UPDATE pass_orders SET remaining=1,expires_at=NULL WHERE id='short'")
+        self.assertEqual(passes.debit_pass(self.c, 'owner', 25, 'paid'), [['fifty', 0.5]])
+
+    def test_the_student_can_choose_another_usable_pass(self):
+        now = datetime.now()
+        soon, later = ((now + timedelta(days=d)).timestamp() for d in (5, 40))
+        self.add('fifty', 50, 2.5, expires=soon)
+        self.add('short', 25, 1, expires=later)
+        debit = lambda chosen, n=25: passes.debit_pass(self.c, 'owner', n, 'paid', None, chosen)
+        self.assertEqual(debit('short'), [['short', 1]])
+        self.assertEqual(debit('fifty'), [['fifty', 0.5]])
+        for spent in ('short', 'fifty', 'missing'):
+            with self.assertRaises(ValueError):
+                debit(spent)
+        self.assertEqual((self.left('fifty'), self.left('short')), (2, 0))
+
     def test_expiry_and_invalid_allocations(self):
         soon = (datetime.now() + timedelta(days=2)).timestamp()
         self.add('fifty', 50, 0.5, expires=soon)

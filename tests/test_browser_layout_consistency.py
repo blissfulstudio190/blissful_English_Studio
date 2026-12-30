@@ -327,6 +327,34 @@ class LayoutConsistency(unittest.TestCase):
                     self.assertEqual(left(), 0)
                     back = page.evaluate("id=>api('student/change',{id,action:'cancel'})", result['id'])
                     self.assertEqual((back['pass_returned'], left()), (0.5, 0.5))
+                    # With two usable passes the student picks one. The sooner to expire is chosen already.
+                    now = s.now().timestamp()
+                    with s.db() as c:
+                        c.execute("UPDATE pass_orders SET expires_at=? WHERE id='half-pass'", (now + 20 * 86400,))
+                        c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at) SELECT 'short-pass',student_id,25,1,1,0,status,2,? FROM pass_orders WHERE id='half-pass'", (now + 40 * 86400,))
+                    page.evaluate('async()=>{await loadPasses();summary()}')
+                    choice = page.locator('#bookingPass')
+                    expect(choice.locator('option')).to_have_count(2)
+                    expect(choice.locator('option').first).to_contain_text('50분권 0.5회 · ')
+                    expect(page.locator('#sumPrice')).to_be_hidden()
+                    choice.select_option('short-pass')
+                    page.locator('#weeklyRepeat').evaluate('e=>e.dispatchEvent(new Event("change"))')
+                    expect(choice).to_have_value('short-pass')
+                    self.assertGreaterEqual(choice.bounding_box()['height'], 43.5)
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    if os.environ.get('STUDIO_SHOTS'):
+                        page.locator('.booking-summary').screenshot(path=os.environ['STUDIO_SHOTS'] + f'/choose-{width}.png')
+                    page.evaluate("day=>{selected=day}", day)
+                    page.evaluate("async day=>{start=(await api('slots?date='+day+'&duration=25')).slots[0];summary()}", day)
+                    expect(choice).to_have_value('short-pass')
+                    page.locator('#bookingForm').evaluate('f=>f.requestSubmit()')
+                    page.wait_for_function('!busy')
+                    with s.db() as c:
+                        self.assertEqual([tuple(r) for r in c.execute("SELECT id,remaining FROM pass_orders WHERE id IN ('half-pass','short-pass') ORDER BY id")],
+                                         [('half-pass', 0.5), ('short-pass', 0)])
+                        c.execute("DELETE FROM bookings WHERE pass_order='short-pass'")
+                        c.execute("DELETE FROM pass_orders WHERE id='short-pass'")
+                        c.execute("UPDATE pass_orders SET expires_at=NULL WHERE id='half-pass'")
                     page.close()
         finally:
             with s.db() as c:

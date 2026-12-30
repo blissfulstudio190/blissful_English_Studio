@@ -97,9 +97,13 @@ class BrowserSignup(unittest.TestCase):
                 form.locator('[name=delta]').fill(value)
                 self.assertEqual(form.evaluate('f=>f.checkValidity()'), accepted, value)
             form.locator('[name=reason]').fill('50분 1회 수강권')
+            form.locator('[name=message]').fill('수강권 1회 넣어 드렸어요!')
             for width, height in [(1280, 800), (320, 720), (844, 390), (390, 844)]:
                 page.set_viewport_size(dict(width=width, height=height))
                 self.assertTrue(dialog.evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
+                note, message = (form.locator(f'[name={name}]').bounding_box() for name in ('reason', 'message'))
+                self.assertAlmostEqual(note['x'], message['x'], delta=1)
+                self.assertAlmostEqual(note['width'], message['width'], delta=1)
             # Simulate a blank legacy selection and two submits before the response.
             form.evaluate("""form=>{
                 const old=document.getElementById('extraStudent');
@@ -107,8 +111,8 @@ class BrowserSignup(unittest.TestCase):
                 form.requestSubmit();form.requestSubmit();
             }""")
             expect(dialog).to_be_hidden()
-            expect(page.locator('#extraStatus')).to_have_text('수강권이 조정되었습니다.')
-            self.assertEqual(actions, [dict(action='adjust', owner='a', duration='50', delta='1', reason='50분 1회 수강권')])
+            expect(page.locator('#extraStatus')).to_have_text('수강권을 조정하고 메시지를 보냈습니다.')
+            self.assertEqual(actions, [dict(action='adjust', owner='a', duration='50', delta='1', reason='50분 1회 수강권', message='수강권 1회 넣어 드렸어요!')])
             page.wait_for_function("!document.getElementById('adjustForm').dataset.saving")
 
             page.locator('[data-student-tab="booking"]').click()
@@ -132,7 +136,7 @@ class BrowserSignup(unittest.TestCase):
             form.locator('[name=delta]').fill('-1')
             form.evaluate("f=>{f.requestSubmit();f.closest('dialog').close()}")
             expect(page.locator('#extraStatus')).to_have_text('Not enough unused passes.')
-            self.assertEqual(actions[1:], [dict(action='adjust', owner='b', duration='100', delta='-1', reason='')])
+            self.assertEqual(actions[1:], [dict(action='adjust', owner='b', duration='100', delta='-1', reason='', message='')])
 
     def test_review_management_omits_descriptions_and_keeps_actions(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
