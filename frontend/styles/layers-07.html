@@ -191,15 +191,26 @@
  #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)){box-sizing:border-box;width:100%;max-width:600px;justify-self:center}
  #dailyPosts>.has-slides>.post-slides{max-width:min(560px,max(320px,60dvh))}
 }
+/* What the picture teaches: each word, its meaning and one button. A phone's list leaves it to the opened post. */
+.post-words{min-width:0;margin:12px 0 0;padding:10px 0 0;border-top:1px solid #ece5f1}
+.post-words>.post-words-title{margin:0 0 2px;color:#51475d;font-size:14px;font-weight:400;line-height:22px}
+.post-words>.post-words-list{min-height:calc(var(--word-rows)*48px);margin:0;padding:0;list-style:none}
+.post-words .post-word{display:flex;align-items:center;gap:8px;min-height:48px}
+.post-word-text{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;overflow-wrap:anywhere;color:#51475d;font-size:15px;line-height:1.4}
+.post-word-text>strong{color:#2b2230;font-size:17px;font-weight:600}
+.post-word-none{color:#665d70;font-size:14px;line-height:44px}
+.post-words .post-word>button.post-word-add{flex:none;width:44px;min-width:44px;height:44px;min-height:44px;margin:0;padding:0;border-radius:50%;font-size:20px;line-height:1}
+@media(max-width:900px),(max-height:559px){#dailyPosts .post-words{display:none}}
 /* On a computer the words stand beside the picture, so picture, progress and buttons fit one screen under the header. */
 @media(min-width:901px) and (min-height:560px){
  #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)){max-width:none}
- #dailyPosts>.has-slides:not(:has(.post-editing)){--slides-chrome:176px;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:18px;align-items:start}
+ #dailyPosts>.has-slides:not(:has(.post-editing)){--slides-chrome:176px;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto auto 1fr;column-gap:18px;align-items:start}
  #dailyPosts>.has-slides:has(>.post-slides>.post-music:not(:empty)){--slides-chrome:212px}
  #dailyPosts>.has-slides:not(:has(.post-editing))>*{grid-column:2;min-width:0}
  #dailyPosts>.has-slides:not(:has(.post-editing))>.post-slides{grid-column:1;grid-row:1/-1;width:min(560px,44vw,calc((100dvh - var(--slides-chrome))*.8));max-width:none;margin:0}
  #dailyPosts>.has-slides .post-slides-track{cursor:zoom-in}
  #dailyPosts>.has-slides .daily-text{-webkit-line-clamp:10}
+ #dailyPosts>.has-slides:has(>.post-words) .daily-text{-webkit-line-clamp:3}
 }
 /* A picture post on a phone reads like Instagram: the picture edge to edge, then its caption and one tidy block of actions. */
 @media(max-width:600px){

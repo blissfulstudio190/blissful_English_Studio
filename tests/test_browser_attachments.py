@@ -558,6 +558,9 @@ class AttachmentBrowser(unittest.TestCase):
         visitor = self.open(360, f'public/beatitudes/{post}')
         expect(visitor.locator('#dailyPostPopup .post-slides-count')).to_have_text('1 / 3')
         expect(visitor.locator('.post-cut-quick')).to_have_count(0)
+        # A visitor reads the words. Only a member can keep them.
+        expect(visitor.locator('#dailyPostPopup .post-word')).to_have_count(3)
+        expect(visitor.locator('.post-word-add')).to_have_count(0)
 
         for width, height in ((360, 740), (844, 390), (1280, 900)):
             with self.studio.db() as c:
@@ -634,6 +637,73 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_function("document.querySelector('#scrapList .scrap-slide')?.naturalWidth>0")
             self.fits(page)
             self.shot(page, f'cuts-scrap-{width}')
+            self.assertEqual(self.errors, [])
+
+    def test_each_picture_shows_its_words_beside_it(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('Shown words')
+        form.locator('.rich-editor').fill('A long caption for the picture. ' * 12)
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(4))
+        expect(form.locator('.attachment-file-name')).to_have_count(4)
+        form.locator('.post-cut-notes summary').click()
+        many = '; '.join(f'word {n}=뜻 {n}' for n in range(1, 7))
+        form.locator('[name=slide_notes]').fill('\nI will wait. | 기다릴게. | wait for=~를 기다리다; loud=시끄러운\n\nMany | | ' + many)
+        form.locator('button[type=submit]').first.click()
+        expect(teacher.locator('#dailyPosts .daily-post', has_text='Shown words')).to_be_visible()
+        saved = "SELECT json_extract(payload,'$.expression') FROM studio_items WHERE owner='file_student' AND kind='vocab'"
+        for width, height in ((1280, 720), (360, 740)):
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind='vocab'")
+            page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            card = page.locator('#dailyPosts .daily-post', has_text='Shown words')
+            if width == 360:
+                expect(card.locator('.post-words')).to_be_hidden()
+                card.locator('.daily-title-toggle').click()
+                card = page.locator('#dailyPostPopup .daily-post')
+            words, track = card.locator('.post-words'), card.locator('.post-slides-track')
+            rows = words.locator('.post-word')
+            expect(words.locator('.post-words-title')).to_have_text('이 글의 단어 8개')
+            expect(rows).to_have_count(6)
+            size = words.bounding_box()['height']
+            if width == 1280:
+                # All of it still fits one screen under the header, without covering the picture.
+                self.assertLessEqual(card.bounding_box()['height'], height - page.locator('body>header').bounding_box()['height'])
+                self.assertGreaterEqual(words.bounding_box()['x'], track.bounding_box()['x'] + track.bounding_box()['width'])
+            track.press('ArrowRight')
+            expect(rows).to_have_count(2)
+            expect(rows.first).to_contain_text('wait for~를 기다리다')
+            self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
+            add = rows.first.get_by_role('button')
+            self.assertGreaterEqual(min(add.bounding_box()['width'], add.bounding_box()['height']), 44)
+            add.click()
+            expect(words.get_by_role('button', name='wait for 단어장에 추가됨')).to_be_disabled()
+            expect(words.get_by_role('button', name='loud 단어장에 추가')).to_be_enabled()
+            with self.studio.db() as c:
+                self.assertEqual([r[0] for r in c.execute(saved)], ['wait for'])
+            words.scroll_into_view_if_needed()
+            self.fits(page)
+            self.shot(page, f'words-{width}')
+            if width == 1280:
+                # The opened post knows the word was added, and so does the list after it closes.
+                track.click()
+                popup = page.locator('#dailyPostPopup')
+                expect(popup.get_by_role('button', name='wait for 단어장에 추가됨')).to_be_disabled()
+                popup.get_by_role('button', name='loud 단어장에 추가').click()
+                expect(popup.get_by_role('button', name='loud 단어장에 추가됨')).to_be_disabled()
+                self.shot(page, 'words-open')
+                popup.locator('#dailyPostPopupClose').click()
+                expect(words.get_by_role('button', name='loud 단어장에 추가됨')).to_be_disabled()
+            page.wait_for_timeout(300)
+            track.press('ArrowRight')
+            expect(words).to_contain_text('이 그림에는 새 단어가 없어요.')
+            self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
             self.assertEqual(self.errors, [])
 
     def test_phone_bottom_menu_reaches_five_places_and_steps_aside(self):
