@@ -264,7 +264,7 @@ async function addWeekLesson(data,name){
 // One panel serves both buttons, so switching between them keeps what is already written.
 function weekContactButton(row,asking=false){
  const contact=weekView.contact?.id===row.id?weekView.contact:null,open=!!contact&&contact.asking===asking;
- const b=button(asking?'학생에게 변경 요청':'메시지','secondary',()=>{
+ const b=button(asking?'변경 요청':'메시지','secondary',()=>{
   if(open)weekView.contact=null;
   else{weekView.contact=contact||weekContact(row);weekView.contact.ask(asking)}
   paintWeek();

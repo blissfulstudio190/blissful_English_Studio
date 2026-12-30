@@ -539,7 +539,7 @@ class BrowserTimeBlocks(unittest.TestCase):
                 bar = page.locator('#weekBar')
                 page.locator('#weekGrid [data-key="2027-01-05 15:00"]').click()
                 # The request is one press from the lesson. Changing to a plain message keeps the text.
-                ask, about = bar.get_by_role('button', name='학생에게 변경 요청', exact=True), bar.locator('.week-contact-form .direct-lesson')
+                ask, about = bar.get_by_role('button', name='변경 요청', exact=True), bar.locator('.week-contact-form .direct-lesson')
                 ask.click()
                 bar.locator('textarea').fill('Draft')
                 bar.get_by_role('button', name='메시지', exact=True).click()
