@@ -39,10 +39,13 @@ window.StudioBottomMenu=(()=>{
   window.studioFriends?.showNews();
  }
  // On a member's phone the open tab's mark and name stand right of the studio's logo, so its page needs no title
- // band. On a computer the open service is drawn in the menu itself. The studio's own menu has no services, so
+ // band. On a computer, and on a visitor's phone, the menu itself names the open service. The studio's own menu has no services, so
  // there the name stands beside the logo too (owner request, December 30, 2026).
  const wide={dailyBeatitudes:'toofish',neighborsPage:'treedays',sevenBeatitudes:'favbread'};
  const studio=()=>document.body.dataset.studioSessionRole==='teacher';
+ // A visitor's menu has Toofish and Favbread. 나의 학습 is a member's Treedays; a trial student has no such page name.
+ const member=()=>document.body.dataset.studioSessionRole==='student'&&!student?.guest_trial;
+ const named=page=>page==='dailyBeatitudes'||page==='sevenBeatitudes'?!studio():['neighborsPage','myLessons'].includes(page)&&member();
  const service=(on,page)=>on?(logo[owner[page]]?owner[page]:''):studio()&&roomy.matches&&page!=='sevenBeatitudes'?wide[page]||'':'';
  // On wider screens the menu starts after the name and moves what no longer fits into ☰.
  function seat(){
@@ -61,7 +64,7 @@ window.StudioBottomMenu=(()=>{
    brand.append(mark,label);document.querySelector('body>header').append(brand);
    const watch=new ResizeObserver(seat);watch.observe(brand);watch.observe(document.getElementById('homeNav'));window.addEventListener('resize',seat);
   }
-  document.body.classList.toggle('service-in-header',!!key||roomy.matches&&!studio()&&!!wide[page]);
+  document.body.classList.toggle('service-in-header',!!key||(roomy.matches||phone.matches)&&named(page));
   if(brand)brand.hidden=!key;
   if(key&&brand.dataset.service!==key){
    brand.dataset.service=key;brand.firstChild.src=logo[key];brand.children[1].textContent=places.find(place=>place[0]===key)[1];

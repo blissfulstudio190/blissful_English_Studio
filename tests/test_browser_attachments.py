@@ -601,6 +601,10 @@ class AttachmentBrowser(unittest.TestCase):
                     page.set_viewport_size(dict(width=width, height=900))
                     # The header stays in reach while the list scrolls.
                     self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('body>header')).position"), 'sticky')
+                    # 나의 학습 is not written again under Treedays.
+                    page.evaluate("view('myLessons')")
+                    self.assertLessEqual(page.locator('#historyGreeting').bounding_box()['height'], 2)
+                    page.evaluate("view('dailyBeatitudes')")
                     # One light row over the posts holds the caption and the search.
                     self.assertLessEqual(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 2)
                     self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 48)
@@ -633,6 +637,8 @@ class AttachmentBrowser(unittest.TestCase):
                                 # Every name is in the site's own letters. Only the open one has its mark and color.
                                 self.assertIn('Georgia', page.locator(tab + '>.header-menu-label').evaluate('e=>getComputedStyle(e).fontFamily'))
                                 expect(page.locator(tab + '>img')).to_be_visible(visible=tab == current)
+                            if target == 'myLessons':
+                                self.assertLessEqual(page.locator('#historyGreeting').bounding_box()['height'], 2)
                             expect(page.locator('#serviceHeaderBrand')).to_be_hidden()
                             self.fits(page)
                     # Between a phone and a computer the buttons show their marks only, so the title band returns.
@@ -641,6 +647,18 @@ class AttachmentBrowser(unittest.TestCase):
                     self.assertGreater(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 20)
                     page.set_viewport_size(dict(width=1280, height=900))
                     self.assertLess(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 3)
+                elif not name.startswith('teacher') and width <= 600:
+                    # A visitor's menu already names the open service, so the page does not name it again.
+                    for target, tab, title in (('sevenBeatitudes', '#neighborsNav', '.community-page-heading'), ('dailyBeatitudes', '#dailyNav', 'h1')):
+                        page.evaluate('id=>view(id)', target)
+                        expect(page.locator(tab)).to_be_visible()
+                        expect(page.locator(tab)).to_have_attribute('aria-current', 'page')
+                        self.assertLessEqual(page.locator(f'#{target} {title}').first.bounding_box()['height'], 2)
+                    # Members' gardens have no tab for a visitor, so that page keeps its own title.
+                    page.evaluate("view('neighborsPage')")
+                    self.assertGreater(page.locator('#neighborsPage h1').bounding_box()['height'], 20)
+                    page.evaluate("view('dailyBeatitudes')")
+                    self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 48)
                 else:
                     # The name stays on one line and the search button at the right end of the title band.
                     self.assertLess(page.locator('#dailyBeatitudes h1>span').evaluate('e=>e.getClientRects().length'), 2)

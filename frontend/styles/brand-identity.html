@@ -37,6 +37,7 @@
  #serviceHeaderBrand>img{width:32px;height:32px;margin-right:5px}
  /* The title stays for screen readers; the header shows it. */
  body.service-in-header main.wrap #neighborsPage#neighborsPage>.hero.hero,
+ body.service-in-header main.wrap #myLessons#myLessons #historyGreeting,
  body.service-in-header main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero h1,
  body.service-in-header main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading>.community-page-heading.community-page-heading{position:absolute;width:1px;height:1px;min-height:0;margin:0!important;padding:0!important;overflow:hidden;clip-path:inset(50%)}
  /* Favbread keeps its list and gallery switch in that row. */
@@ -66,6 +67,8 @@
   @media(max-width:600px){
    body[data-studio-session-role=guest] &{--studio-action-gap:5px;
     & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([hidden],.hidden){width:44px!important;min-width:44px!important;padding-inline:0!important}
+    /* The open place always has room for its word, so it never moves into ☰. */
+    & :is(.nav-left,.nav-right)>button.link[aria-current=page]:not([hidden],.hidden){width:max-content!important;min-width:52px!important;padding-inline:4px!important;flex:none!important}
    }
   }
   & #studioHeaderMenuToggle:not([data-adaptive-unused]){order:102!important}
