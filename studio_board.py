@@ -1,7 +1,7 @@
 """Read reactions and public comment identities for already-visible board or Beatitudes posts."""
 import json
 
-from studio_post_slides import has_note
+from studio_post_slides import attach_quizzes, has_note
 
 
 def thanks_for_posts(db, keys, owner):
@@ -103,6 +103,7 @@ def attach_daily_sources(db, scraps):
     fill_kept_cuts(db, scraps)
     daily = [item for item in scraps if str(item.get('post_id', '')).startswith('daily:')]
     if not daily:
+        attach_quizzes(db, scraps)
         return
     keys = [item['post_id'][6:] for item in daily]
     rows = db.execute("""SELECT id, json_extract(payload,'$.source','$.url','$.studio_video','$.slides') AS fields
@@ -119,6 +120,7 @@ def attach_daily_sources(db, scraps):
                 item.update(slides=sources[key][3], slides_live=True)
         else:
             item['studio_video'] = False
+    attach_quizzes(db, scraps)
 
 
 def board_post_access(c, ident, administrator=False):
