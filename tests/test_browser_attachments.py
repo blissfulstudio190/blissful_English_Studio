@@ -543,7 +543,10 @@ class AttachmentBrowser(unittest.TestCase):
         teacher.route('https://embed.music.apple.com/**', lambda route: route.fulfill(content_type='text/html', body='<p>Player</p>'))
         teacher.route('**/api/diary/music?*', lambda route: route.fulfill(json=dict(items=[dict(track='apple:1234567', title='Example Song', artist='Example Artist')])))
         teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'apple:1234567'})")
-        form.locator('button[type=submit]').first.click()
+        # Captions nobody touched are left out of the save, so the server keeps its own.
+        with teacher.expect_request('**/api/admin/daily-beatitudes/save') as saved:
+            form.locator('button[type=submit]').first.click()
+        self.assertNotIn('slide_notes', saved.value.post_data_json)
         apple = card.locator('.post-music .journal-apple-toggle')
         expect(apple).to_contain_text('Example Song')
         expect(card.locator('iframe')).to_have_count(0)

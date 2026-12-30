@@ -29,7 +29,7 @@ function paintSlideNotesReady(form){
 function collectSlideNotes(form,post){
  const lines=form.elements.slide_notes.value.trimEnd();
  // Untouched notes stay out of the request, so an open editor never erases what AI wrote meanwhile.
- if(form.elements.id.value&&!post.slides&&lines===(form.elements.slide_notes.dataset.shown||''))return;
+ if(form.elements.id.value&&!post.slides&&lines===(form.elements.slide_notes.dataset.shown||'')){delete post.slide_notes;return}
  post.slide_notes=lines?lines.split('\n').map((line,i)=>{
   const [text='',meaning='',words='']=line.split('|').map(t=>t.trim());
   return {text:text.replace(/ \/ /g,'\n'),meaning:meaning.replace(/ \/ /g,'\n'),words:words.split(';').map(w=>w.trim()).filter(Boolean).map(w=>{
