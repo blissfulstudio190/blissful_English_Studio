@@ -6466,7 +6466,25 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertIsNotNone(c.execute("SELECT 1 FROM teacher_notice_events WHERE id=?",('direct_message:'+rows[0]['id'],)).fetchone())
                 self.assertEqual(self.post(teacher,path,{'action':'read','owner':owner,'ids':[rows[0]['id']]}).status_code,200)
                 self.assertTrue(member.get(path).json['messages'][0]['teacher_read'])
+                # Each side reacts to what it received, one reaction at a time. Read marks and notices stay as they were.
+                react=lambda who,ident,mark: self.post(who,path,dict(action='react',owner=owner,id=ident,reaction=mark)).status_code
+                before=member.get(path).json['messages'][0]
+                with s.db() as c: notices=c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0]
+                for mark in ('heart','like'):
+                    self.assertEqual(react(teacher,before['id'],mark),200)
+                    self.assertEqual(member.get(path).json['messages'][0],dict(before,reaction=mark))
+                self.assertEqual(react(teacher,before['id'],'<b>'),400)
+                self.assertEqual(react(teacher,before['id'],None),400)
+                self.assertEqual(react(member,before['id'],'heart'),404)
+                self.assertEqual(react(self.member('student_b'),before['id'],'heart'),404)
+                self.assertEqual(react(s.app.test_client(),before['id'],'heart'),403)
+                self.assertEqual(react(teacher,before['id'],''),200)
+                self.assertEqual(member.get(path).json['messages'][0]['reaction'],'')
+                with s.db() as c: self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],notices)
                 self.assertEqual(self.post(teacher,path,{'action':'send','owner':owner,'text':'Hello student'}).status_code,200)
+                answer=member.get(path).json['messages'][-1]['id']
+                self.assertEqual((react(teacher,answer,'heart'),react(member,answer,'heart')),(404,200))
+                self.assertEqual(teacher.get(path+'?owner='+owner).json['messages'][-1]['reaction'],'heart')
                 self.assertEqual([m['sender'] for m in member.get(path).json['messages']],['student','teacher'])
                 # From the calendar, the message carries the lesson as it was when it was sent.
                 with s.db() as c:

@@ -1,5 +1,6 @@
 """Teacher week view against the real app, database and page. Synthetic data only."""
 from datetime import datetime
+import json
 import os
 import sqlite3
 from pathlib import Path
@@ -565,6 +566,99 @@ class BrowserTimeBlocks(unittest.TestCase):
             if shots:
                 page.locator('#profileDirectMessages .direct-message-row').last.scroll_into_view_if_needed()
                 page.screenshot(path=f'{shots}/contact-student.png')
+        self.assertEqual(errors, [])
+
+    def test_a_heart_or_a_like_is_left_on_a_message(self):
+        s, shots = self.studio, os.environ.get('TIME_BLOCK_PREVIEW')
+        fixed = datetime(2027, 1, 5, 12, 0, tzinfo=s.KST)
+        def message(ident):
+            with s.db() as c:
+                return next(m for m in s.studio_read(c, 'direct_message', 'casey') if m['id'] == ident)
+        with s.db() as c:
+            c.execute("""INSERT OR REPLACE INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
+                         VALUES('casey','Casey Sample','casey@example.invalid','','unused',1,1,?)""", (s.POLICY_VERSION,))
+            c.execute("DELETE FROM studio_items WHERE owner='casey'")
+            for i, (sender, text) in enumerate((('teacher', '수요일로 바꿔도 괜찮을까요?'), ('student', '네! 수요일로 변경했어요~~'), ('teacher', '고마워요. 굿나잇!'))):
+                c.execute('INSERT INTO studio_items(id,kind,owner,payload,created) VALUES(?,?,?,?,?)', (f'react{i}', 'direct_message', 'casey', json.dumps(
+                    dict(text=text, sender=sender, teacher_read=True, student_read=True)), fixed.timestamp() - 600 + i * 120))
+        teacher, member, errors = s.app.test_client(), s.app.test_client(), []
+        with patch('studio_request_context.now', return_value=fixed), patch('time.time', return_value=fixed.timestamp()), \
+                sync_playwright() as pw, pw.chromium.launch() as browser:
+            with teacher.session_transaction() as sess:
+                sess['teacher'] = True
+            with member.session_transaction() as sess:
+                sess.update(student_id='casey', student_version=0)
+            def show(client, address, width, height):
+                phone = width < 800
+                page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=phone, is_mobile=phone,
+                                        device_scale_factor=2 if shots else 1, service_workers='block')
+                page.clock.set_fixed_time(fixed)
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.route('**/*', self.serve(client))
+                page.goto('https://studio.test/' + address, wait_until='domcontentloaded')
+                page.wait_for_function('sessionReady')
+                return page
+            for width, height in ((390, 844), (320, 640), (1460, 900)):
+                with self.subTest(width=width):
+                    page = show(teacher, '?page=teacher', width, height)
+                    page.evaluate("openTeacherMessages('direct:casey')")
+                    log = page.locator('#teacherMessageConversation')
+                    rows = log.locator('.direct-message-row')
+                    expect(rows).to_have_count(3)
+                    # Only a received message takes a reaction.
+                    expect(log.locator('.direct-react-add')).to_have_count(1)
+                    add = rows.nth(1).get_by_role('button', name='반응 남기기')
+                    rows.nth(1).hover()
+                    self.assertGreaterEqual(add.bounding_box()['width'], 44)
+                    if shots: page.screenshot(path=f'{shots}/r-{width}-start.png')
+                    add.click()
+                    choices = rows.nth(1).locator('.direct-react-choice')
+                    expect(choices).to_have_text(['❤️', '👍'])
+                    if shots: page.screenshot(path=f'{shots}/r-{width}-open.png')
+                    page.keyboard.press('Escape')
+                    expect(choices).to_have_count(0)
+                    add.click()
+                    rows.nth(1).get_by_role('button', name='좋아요').click()
+                    given = rows.nth(1).locator('.direct-reaction')
+                    expect(given).to_have_text('👍')
+                    page.wait_for_timeout(100)
+                    self.assertEqual(message('react1')['reaction'], 'like')
+                    # Two taps on the words leave a heart instead.
+                    rows.nth(1).locator('.direct-bubble p').dblclick()
+                    expect(given).to_have_text('❤️')
+                    page.wait_for_timeout(100)
+                    self.assertEqual(message('react1')['reaction'], 'heart')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    self.assertLessEqual(log.evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
+                    if shots: page.screenshot(path=f'{shots}/r-{width}-heart.png')
+                    page.close()
+
+                    page = show(member, '?page=profile', width, height)
+                    page.evaluate("openDirectMessage()")
+                    rows = page.locator('#profileDirectMessages .direct-message-row')
+                    expect(rows.nth(1).get_by_role('img', name='받은 반응: 하트')).to_be_visible()
+                    rows.nth(2).locator('.direct-bubble p').dblclick()
+                    given = rows.nth(2).locator('.direct-reaction')
+                    expect(given).to_have_text('❤️')
+                    page.wait_for_timeout(100)
+                    self.assertEqual(message('react2')['reaction'], 'heart')
+                    if shots: page.screenshot(path=f'{shots}/r-{width}-student.png')
+                    # A failed save goes back to what was there. The same mark again takes it off.
+                    page.route('**/api/studio/direct-messages', lambda r: r.fulfill(status=503, json=dict(error='잠시 후 다시 시도해 주세요.')))
+                    given.click()
+                    rows.nth(2).get_by_role('button', name='하트').click()
+                    expect(rows.nth(2).get_by_role('alert')).to_contain_text('잠시 후')
+                    expect(given).to_have_text('❤️')
+                    page.unroute('**/api/studio/direct-messages')
+                    given.click()
+                    rows.nth(2).get_by_role('button', name='하트').click()
+                    expect(given).to_have_count(0)
+                    page.wait_for_timeout(100)
+                    self.assertEqual(message('react2')['reaction'], '')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    page.close()
+                    with s.db() as c:
+                        c.execute("UPDATE studio_items SET payload=json_remove(payload,'$.reaction') WHERE owner='casey'")
         self.assertEqual(errors, [])
 
     def test_teacher_asks_to_move_a_lesson_and_the_student_picks_a_new_time(self):

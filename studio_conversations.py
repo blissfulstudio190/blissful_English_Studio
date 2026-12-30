@@ -158,9 +158,30 @@ def mark_messages_read(c, kind, owner, messages, teacher, ids, limit):
     for message in messages:
         if message['id'] not in ids or message.get('sender') != sender or message.get(field):
             continue
-        payload = {k:v for k,v in message.items() if k not in ('id','kind','owner','created')}
-        payload[field] = True
-        studio_save(c, kind, owner, payload, message['id'])
+        save_message(c, kind, owner, message, **{field: True})
+
+
+def save_message(c, kind, owner, message, **changes):
+    payload = {k:v for k,v in message.items() if k not in ('id','kind','owner','created')}
+    studio_save(c, kind, owner, {**payload, **changes}, message['id'])
+
+
+REACTIONS = ('', 'heart', 'like')
+
+
+def react_to_message(c, owner, messages, teacher, ident, reaction):
+    """One reaction per message, from the side that received it. An empty one takes it back.
+
+    It is kept with the message and sends no notification.
+    """
+    if reaction not in REACTIONS:
+        raise ValueError('Invalid reaction.')
+    sender = 'student' if teacher else 'teacher'
+    message = next((m for m in messages if m['id'] == ident and m.get('sender') == sender), None)
+    if not message:
+        raise StudioActionError('메시지를 찾을 수 없습니다.',404)
+    save_message(c, 'direct_message', owner, message, reaction=reaction)
+
 
 def send_note_question(c, owner, note_id, messages, teacher, data, throttled, notify):
     text = studio_text(data,'text',3000)
