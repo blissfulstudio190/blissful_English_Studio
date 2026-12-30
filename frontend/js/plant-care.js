@@ -9,17 +9,17 @@ window.studioPlantCare=(()=>{
  let owner='',shown=null,request=0,loaded=0;
  const eligible=()=>!!student&&!admin&&!student.guest_trial&&!local&&!config.review;
  const open={
-  sun:()=>{view('account');window.scrollTo({top:0,behavior:'instant'})},
+  // On the content home, the newest post is the next step.
+  sun:()=>currentStudioView==='account'?document.querySelector('#homeFeed li a')?.click():view('account'),
   water:()=>{view('myLessons',false,{learningTab:'journey'});document.getElementById('todayLearning')?.scrollIntoView({block:'center'})},
   food:()=>view('studentJournalPage',false,{journalPane:'new'})
  };
  for(const mark of strip.querySelectorAll('[data-gift]'))mark.onclick=()=>open[mark.dataset.gift]();
  $p('plantCarePlant').onclick=()=>{view('myLessons',false,{learningTab:'journey'});document.getElementById('learningGarden')?.scrollIntoView({block:'center'})};
- $p('plantCareVisitors').onclick=$p('plantCarePlant').onclick;
  $p('plantCareVisit').onclick=()=>view(config.gardenBrowsing?'neighborsPage':'favbreadPage');
  function says(d,given){
-  if(given.length===3)return '오늘은 햇빛, 물, 양분을 모두 받았어요';
-  if(!given.length)return d.wilt?'조금 목이 말라요. 하나만 줘도 살아나요':'오늘은 무엇부터 줄까요?';
+  if(given.length===3)return '오늘은 모두 받았어요';
+  if(!given.length)return d.wilt?'목이 말라요. 하나만 주세요':'오늘은 무엇부터 줄까요?';
   return given.map(gift=>given.length>1&&gift!==given.at(-1)?names[gift]+'과':objects[gift]).join(' ')+' 받았어요';
  }
  function react(gift,full){

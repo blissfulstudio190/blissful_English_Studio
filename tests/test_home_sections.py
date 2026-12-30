@@ -75,7 +75,7 @@ class HomeSectionTests(unittest.TestCase):
         self.post('draft', created=99, published=False, title='아직 비밀')
         page = self.app.test_client().get('/').get_data(as_text=True)
         feed = page.split('id="homeFeed"', 1)[1].split('</section>', 1)[0]
-        self.assertEqual(feed.count('<li>'), 9)
+        self.assertEqual(feed.count('<li>'), 10)
         self.assertLess(feed.index('post=p11"'), feed.index('post=p10"'))
         self.assertIn('&lt;i&gt;11&lt;/i&gt;', feed)
         self.assertNotIn('<i>', feed)
@@ -146,17 +146,19 @@ class HomeSectionTests(unittest.TestCase):
                             box = tab.bounding_box()
                             self.assertGreaterEqual(box['height'], 44)
                             self.assertTrue(tab.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                            # A button is as wide as its words need, not a share of a wide screen.
+                            self.assertLessEqual(box['width'], 140 if width > 760 else width / 3)
                         # The first post is on the first screen.
                         self.assertLess(page.locator('#homeFeed li').first.bounding_box()['y'], 600)
-                        self.assertEqual(page.locator('#homeFeed li:visible').count(), 8 if width <= 760 else 9)
+                        self.assertEqual(page.locator('#homeFeed li:visible').count(), 9)
                         faces = page.locator('.home-post-face:visible').evaluate_all(
                             'es=>es.map(e=>{const r=e.getBoundingClientRect();return Math.abs(r.width-r.height)})')
                         self.assertLess(max(faces), 2)
-                        page.locator('#homeFeed .home-next').click()
+                        tabs.nth(1).click()
                         expect(learning).to_be_visible()
                         expect(content).to_be_hidden()
                         expect(tabs.nth(1)).to_have_attribute('aria-current', 'true')
-                        page.locator('#account>.home-next').click()
+                        tabs.nth(2).click()
                         expect(booking).to_be_visible()
                         expect(page.locator('#guestTrialOpen')).to_be_visible()
                         expect(learning).to_be_hidden()

@@ -22,15 +22,15 @@ from studio_attachment_files import stored_file
 from studio_markup import IMAGE_DATA
 from studio_media_budget import WorkBudget
 
-POSTS = 9
+POSTS = 10
 SECTIONS = (
     ('content', 'Content', '콘텐츠', '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/>'),
     ('learning', 'Learning', '학습', '<path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Zm0 0v13"/>'),
     ('booking', 'Booking', '예약', '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
 )
-HEADING, MORE, NEXT = '오늘의 영어', '전체 보기', '이 표현, 이렇게 익혀요'
+HEADING, MORE = '오늘의 영어', '전체 보기'
 # Labels drawn in the page's subset display font. Post text uses installed fonts.
-LABELS = HEADING + MORE + NEXT + ''.join(korean for _, _, korean, _ in SECTIONS)
+LABELS = HEADING + MORE + ''.join(korean for _, _, korean, _ in SECTIONS)
 SHORT_CATEGORIES = {'Daily English': 'Daily Conversation', 'Movie English': 'Movie Clips',
                     'Book Recommendations (책과 함께 커피한잔)': 'Book Recommendations', 'Studio news': 'Studio News'}
 
@@ -89,10 +89,10 @@ def plant_strip():
         '<button type="button" data-gift="' + name + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + icon
         + '</svg><span>' + label + '</span><small>' + action + '</small></button>' for name, label, action, icon in GIFTS)
     return ('<div id="plantCare" role="region" aria-label="내 식물" hidden><button type="button" id="plantCarePlant"></button>'
-            '<div class="plant-care-body"><p id="plantCareState" role="status"></p>'
-            '<div class="plant-care-gifts">' + gifts + '</div></div>'
-            '<div class="plant-care-social"><button type="button" class="link" id="plantCareVisitors" hidden></button>'
-            '<button type="button" class="link" id="plantCareVisit">다른 Greenhouse에 물 주기</button></div></div>')
+            '<p id="plantCareState" role="status"></p>'
+            '<button type="button" class="link" id="plantCareVisit" title="다른 Greenhouse에 물 주기">물 주러 가기</button>'
+            '<div class="plant-care-gifts">' + gifts + '</div>'
+            '<p id="plantCareVisitors" hidden></p></div>')
 
 
 def home_feed(role):
@@ -113,8 +113,7 @@ def home_feed(role):
             '<section class="card" id="homeFeed" data-home-panel="content" aria-labelledby="homeFeedTitle">'
             '<div class="home-feed-heading"><h2 id="homeFeedTitle">' + HEADING + '</h2>'
             '<a class="link" href="/?page=daily-beatitudes">' + MORE + '</a></div>'
-            '<ul>' + ''.join(map(tile, posts)) + '</ul>'
-            '<button type="button" class="secondary home-next" data-home-open="learning">' + NEXT + '</button></section>')
+            '<ul>' + ''.join(map(tile, posts)) + '</ul></section>')
 
 
 def first_picture(c, saved):

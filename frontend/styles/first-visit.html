@@ -143,12 +143,12 @@
 <style id="home-sections">
 /* Content, Learning and Booking, one at a time and in the same place for visitors and members
    (owner request, December 30, 2026). */
-#homeSections,#account>.home-next{display:none}
+#homeSections{display:none}
 @media screen{
  #homeSections[data-for="guest"]:has(~#account:not(.hidden)),
  #homeSections[data-for="student"]:has(~:is(#account,#dailyBeatitudes,#myLessons,#studentJournalPage,#student):not(.hidden)){
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;box-sizing:border-box;width:100%;max-width:var(--studio-page-booking);margin:0 auto 12px;padding:4px;
-  position:sticky;top:0;z-index:5;border:1px solid var(--line,#ded5e6);border-radius:12px;background:#fff
+  display:grid;grid-template-columns:var(--home-tabs,repeat(3,minmax(0,1fr)));gap:var(--home-tab-gap,4px);box-sizing:border-box;width:100%;max-width:var(--studio-page-booking);margin:0 auto 12px;padding:var(--home-tab-frame,4px);
+  position:sticky;top:0;z-index:5;border:var(--home-tab-edge,1px solid var(--line,#ded5e6));border-radius:12px;background:var(--home-tab-surface,#fff)
  }
  #homeSections button{
   display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:52px;margin:0;padding:4px 8px;
@@ -168,8 +168,8 @@
  #account #homeFeed{margin:0 0 12px;padding:14px 16px!important}
  #homeFeed .home-feed-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--studio-ui-control)}
  #homeFeed h2{margin:0;font:400 1.25rem/1.35 var(--studio-display-font)!important;font-synthesis:none!important}
- #homeFeed .home-feed-heading>a{display:inline-flex;align-items:center;min-height:var(--studio-ui-control);font-size:14px;color:#635174}
- #homeFeed ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 12px;list-style:none;margin:4px 0 0;padding:0}
+ #homeFeed .home-feed-heading>a{display:inline-flex;align-items:center;padding-inline:8px 0;min-height:var(--studio-ui-control);font-size:14px;color:#635174}
+ #homeFeed ul{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 12px;list-style:none;margin:4px 0 0;padding:0}
  #homeFeed li{min-width:0}
  #homeFeed li>a{display:grid;gap:2px;color:var(--studio-ui-ink);text-decoration:none;border-radius:10px}
  #homeFeed .home-post-face{
@@ -180,21 +180,21 @@
  #homeFeed li:nth-child(3n) .home-post-face{background:#faf7ed}
  /* Posts can hold any Hangul syllable, so use installed fonts, not the page's subset. */
  #homeFeed :is(.home-post-face>b,.home-post-title){font-family:"Studio Georgia Latin","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-weight:400;word-break:keep-all;overflow-wrap:anywhere}
- #homeFeed .home-post-face>b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;font-size:clamp(17px,2.2vw,26px);line-height:1.35}
+ #homeFeed .home-post-face>b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;font-size:clamp(16px,1.5vw,20px);line-height:1.35}
  #homeFeed .home-post-face>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
  #homeFeed .home-post-face>small{position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:999px;background:rgba(31,41,55,.72);color:#fff;font:400 12px/1.5 var(--studio-ui-font)}
  #homeFeed .home-post-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:16px;line-height:1.4}
  #homeFeed .home-post-category{font:400 13px/1.45 "Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--studio-ui-muted)}
- #homeFeed .home-next{display:block;margin:16px auto 0;min-height:var(--studio-ui-control)}
- #homeSections[data-for="guest"]~#account>.home-next{display:block;width:auto;margin:0 auto 12px;min-height:48px;padding:8px 20px}
 }
 @media screen and (max-width:760px){
  #account #homeFeed{padding:12px!important}
  #homeFeed ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}
  #homeFeed .home-post-title{font-size:15px}
  #homeSections button{padding-inline:4px;gap:6px}
- /* Two columns: leave no single post in the last row. */
- #homeFeed li:nth-child(9){display:none}
+}
+@media screen and (min-width:761px){
+ #homeSections{--home-tabs:repeat(3,136px);--home-tab-gap:8px;--home-tab-frame:0;--home-tab-edge:0;--home-tab-surface:transparent}
+ #homeSections button:not([aria-current]){border-color:var(--line,#ded5e6);background:#fff}
 }
 @media screen and (max-width:360px){
  #homeSections button{gap:4px;padding-inline:2px;font-size:15px}

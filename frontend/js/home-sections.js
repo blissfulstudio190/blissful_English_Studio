@@ -41,14 +41,9 @@
   if(name==='booking')document.getElementById('bookNav').click();
   else window.view(name==='learning'?'myLessons':'account');
  }
- nav.parentElement.addEventListener('click',event=>{
-  const opener=event.target.closest('[data-home-open]');
-  if(!opener)return;
-  open(opener.dataset.homeOpen);
-  if(nav.contains(opener))return;
-  // The next step sits at the end of a section, so continue from the top of the next one.
-  nav.scrollIntoView({block:'start'});
-  nav.querySelector('[aria-current]').focus({preventScroll:true});
+ nav.addEventListener('click',event=>{
+  const tab=event.target.closest('[data-home-open]');
+  if(tab)open(tab.dataset.homeOpen);
  });
  for(const id of ['homeNav','footerHomeNav'])document.getElementById(id)?.addEventListener('click',()=>{if(nav.dataset.for==='guest')show('content')});
  for(const image of document.querySelectorAll('#homeFeed img')){
