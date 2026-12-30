@@ -22,7 +22,8 @@ LIMIT = 600
 
 class Site:
     def __init__(self, env):
-        self.service = env['RENDER_SERVICE_ID']
+        # Not RENDER_SERVICE_ID: Render sets that to this job's own ID.
+        self.service = env['SITE_SERVICE_ID']
         self.key = env['RENDER_API_KEY']
         self.public = env['PUBLIC_BASE_URL'].rstrip('/')
         # Private address: the public one answers with the maintenance page while it is on.
