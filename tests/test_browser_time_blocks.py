@@ -174,10 +174,20 @@ class BrowserTimeBlocks(unittest.TestCase):
             expect(bar).to_contain_text('Casey Sample')
             self.assertNotIn('14:00', slots('2027-01-19'))
 
+            # 방배 is paused, so a day cannot be limited to it and no form offers it.
+            expect(grid.locator(f'[data-date="{day}"] select option[value="bangbae"]')).to_have_count(0)
+            choices = page.evaluate('''()=>{
+                const form=$('#manualForm'),open=()=>[...form.elements.lesson_mode.options].filter(o=>!o.disabled).map(o=>o.value);
+                studioSchedule.days['2027-02-10']={ranges:null,location:null};studioSchedule.days['2027-02-11']={ranges:null,location:'bangbae'};
+                showModeLocation(form,'2027-02-10');const free=open();
+                showModeLocation(form,'2027-02-10','bangbae');const kept=open();
+                showModeLocation(form,'2027-02-11');
+                return {free,kept,only:open(),value:form.elements.lesson_mode.value};}''')
+            self.assertEqual(choices, dict(free=['in_person','online'], kept=['in_person','bangbae','online'], only=['online'], value='online'))
             grid.locator(f'[data-date="{day}"] select').evaluate(
-                "e=>{e.value='bangbae';e.dispatchEvent(new Event('change'))}")
+                "e=>{e.value='yeongdeungpo';e.dispatchEvent(new Event('change'))}")
             expect(bar).to_contain_text('장소를 바꿨어요')
-            expect(grid.locator(f'[data-date="{day}"] select')).to_have_value('bangbae')
+            expect(grid.locator(f'[data-date="{day}"] select')).to_have_value('yeongdeungpo')
             self.assertEqual(errors, [])
 
 

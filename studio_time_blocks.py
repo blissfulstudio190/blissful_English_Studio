@@ -15,7 +15,7 @@ from flask import jsonify
 
 import studio_request_context as context
 from studio_request_context import body, error, parse_date, teacher_required
-from studio_schedule import LOCATIONS, SCHEDULE, hm, mins, open_ranges, weekday_groups, weekly_ranges
+from studio_schedule import LOCATIONS, PAUSED_LOCATIONS, SCHEDULE, hm, mins, open_ranges, weekday_groups, weekly_ranges
 
 HORIZON_DAYS = 90
 LESSONS = "status IN ('pending','processing','paid','demo','review')"
@@ -58,7 +58,8 @@ def client_schedule(c):
     return dict(weekly=weekly_ranges(c),
                 days={r['date']: dict(ranges=json.loads(r['ranges']) if r['ranges'] else None, location=r['location'])
                       for r in c.execute('SELECT * FROM schedule_days WHERE date>=? ORDER BY date', (today,))},
-                holidays=SCHEDULE['holidays'], holidayYears=SCHEDULE['holidayYears'])
+                holidays=SCHEDULE['holidays'], holidayYears=SCHEDULE['holidayYears'],
+                pausedLocations=PAUSED_LOCATIONS)
 
 
 def clock_label(minutes):
@@ -283,6 +284,8 @@ def register_routes(app):
             day, location = parse_date(x.get('date', '')), x.get('location')
             if location is not None and location not in LOCATIONS:
                 raise ValueError('수업 장소를 확인해 주세요.')
+            if location in PAUSED_LOCATIONS:
+                raise ValueError(f'{LOCATIONS[location]} 대면 수업은 현재 예약을 받지 않습니다.')
 
             def change(c):
                 c.execute("""INSERT INTO schedule_days(date,location) VALUES(?,?)

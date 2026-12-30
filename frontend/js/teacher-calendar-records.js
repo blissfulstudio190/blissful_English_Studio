@@ -120,7 +120,7 @@ function drawWeek(){
   if(!single)name.setAttribute('aria-label',weekLabel(date)+' 하루 보기');
   column.dataset.date=date;column.setAttribute('aria-label',weekLabel(date));markHoliday(name,date);
   const place=make('select');place.setAttribute('aria-label',weekLabel(date)+' 대면 장소');
-  for(const [value,label] of [['','영등포·방배'],['yeongdeungpo','영등포'],['bangbae','방배']]){const o=make('option','',label);o.value=value;place.append(o)}
+  for(const [value,label] of [['',placePaused('bangbae')?'제한 없음':'영등포·방배'],['yeongdeungpo','영등포'],['bangbae','방배']]){if(value&&placePaused(value,restrictedLocation(date)))continue;const o=make('option','',label);o.value=value;place.append(o)}
   place.value=restrictedLocation(date)||'';place.disabled=date<today()||date>lastDay;
   place.onchange=()=>saveWeek('admin/availability/location',{date,location:place.value||null},weekLabel(date)+' 장소를 바꿨어요');
   head.append(name,place);column.append(head);
