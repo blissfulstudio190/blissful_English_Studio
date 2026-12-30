@@ -3821,6 +3821,12 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 @media screen {
  .rich-writing-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
  .rich-writing-heading>[data-rich-writing-focus]{margin-inline-start:auto;flex:none}
+ /* The tools button stands beside full screen, not on a row of its own. */
+ .rich-writing-heading:has(+.study-edit-disclosure){padding-inline-end:50px;position:relative;min-height:44px}
+ .rich-writing-heading:has(+.study-edit-disclosure)>[data-rich-writing-focus]{position:absolute;right:0;top:0}
+ .rich-writing-heading+.study-edit-disclosure{position:relative}
+ .rich-writing-heading+.study-edit-disclosure>summary{position:absolute;right:50px;bottom:calc(100% + 6px);margin:0!important}
+ .rich-writing-heading+.study-edit-disclosure:not([open]){min-height:0;height:0}
  /* Match the study-icon rule's specificity so the 44px target wins over its 40px default. */
  :is(body,#studioMain) button[data-studio-writing-focus][data-study-icon]{inline-size:44px!important;min-inline-size:44px!important;min-block-size:44px!important}
  /* The page's reserved scrollbar gutter would leave an uncovered strip beside the writer. */

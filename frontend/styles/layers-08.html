@@ -646,6 +646,7 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 .journal-archive-heading .community-intro{min-width:2.2em}
 
 #reviews .reviews-heading{flex:1 1 auto;min-width:0}
+@media(max-width:600px){#reviews .reviews-heading .studio-heading-caption>:not(h1){display:none}#reviews .reviews-hero{flex-wrap:nowrap}#reviews .reviews-heading,#reviews .reviews-heading .community-page-heading{align-self:center;margin-block:0!important;padding-block:0!important}#reviews .reviews-heading h1{margin:0!important}}
 @media(max-width:760px){.community-page-heading .community-title-icon{width:26px;height:26px;flex-basis:26px}}
 </style>
 
@@ -889,7 +890,8 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 #adminStudentDirectory #invitedStudentsView{min-height:36px;padding:6px 10px;font-size:13px;white-space:normal}
 #adminStudentDirectory #invitedStudentsView[aria-pressed="true"]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink);border-color:var(--studio-nav-selected-edge)}
 
-@media(max-width:480px){#adminStudentDirectory .student-directory-heading h2{flex-basis:100%;}}
+/* The page title already says Students, so the count and the buttons share one row. */
+@media(max-width:480px){#adminStudentDirectory .student-directory-heading h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 </style>
 
 <style id="mobile-contact-form-clearance">
@@ -1193,8 +1195,6 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 }
 @container student-directory (max-width: 420px){
  #adminStudentDirectory .withdraw-tabs button{flex:1;min-width:0;font-size:12px;padding-inline:6px}
- #adminStudentDirectory .student-directory-heading h2{flex-basis:100%}
- #adminStudentDirectory #adminStudentCount{flex-basis:100%;margin:0}
  #extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 10px;gap:7px 8px;padding:10px 4px!important}
  #adminStudentDirectory #adminStudentList .inline-level-select{font-size:12px;padding-inline:4px 18px}
  #adminStudentDirectory .directory-avatar{width:28px;height:28px}
