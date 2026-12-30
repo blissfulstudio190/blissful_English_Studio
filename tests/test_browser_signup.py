@@ -1944,10 +1944,16 @@ class BrowserSignup(unittest.TestCase):
             try:
                 page=browser.new_page(viewport={'width':320,'height':568})
                 page.set_content(styles+dialog+'<div id="receipt"></div><div id="studentProgress"><div class="journey-top-grid"><div class="progress-next"><div id="progressNext"></div><div id="progressCalendar"></div></div></div></div>')
-                page.add_script_tag(content=stub+success+feature+labels)
+                reveal=UI_CONTROLS[UI_CONTROLS.index('function revealBelowHeader('):];reveal=reveal[:reveal.index('\n}')+2]
+                page.add_script_tag(content=stub+reveal+success+feature+labels)
                 page.evaluate("""()=>showBookingSuccess({date:'2026-12-18',start:'20:00',duration:50,lesson_mode:'in_person',lesson_location:'yeongdeungpo'},1,false)""")
                 self.assertTrue(page.locator('#bookingSuccessDialog').is_visible())
                 self.assertEqual(page.locator('dialog[open]').count(),0)
+                # A menu that stays on top never covers the confirmation, wherever the page was scrolled.
+                page.evaluate("""()=>{const h=document.createElement('header');h.style.cssText='position:sticky;top:0;height:108px';document.body.prepend(h);
+                    const tall=document.createElement('div');tall.style.height='2000px';document.body.append(tall);scrollTo(0,document.querySelector('#bookingSuccessDialog').offsetTop+20);
+                    revealBelowHeader(document.querySelector('#bookingSuccessDialog'))}""")
+                self.assertGreaterEqual(page.locator('#bookingSuccessTitle').bounding_box()['y'],108)
                 self.assertIn('오후 8:00',page.locator('#bookingSuccessDate').inner_text())
                 self.assertIn('영등포구청역',page.locator('#bookingSuccessLesson').inner_text())
                 page.locator('#bookingSuccessLearning').click()

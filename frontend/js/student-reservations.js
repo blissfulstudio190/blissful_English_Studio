@@ -67,11 +67,13 @@ function renderJourneyFuture(){
  row.setAttribute('aria-label','예약 상세 보기 · '+studentDateLabel(r.date)+' '+studentTimeRange(r.start,r.end));
  const status=isConfirmedLesson(r)?'예약 확정':({pending:'결제 대기',processing:'처리 중',review:'결제 확인 중'})[r.status]||r.status;
  const loc=r.lesson_mode==='online'?'온라인 · Google Meet':r.lesson_location==='bangbae'?'방배역':'영등포구청역';
- const date=make('strong','journey-next-when',studentDateLabel(r.date)+' · '+r.start+'–'+r.end),meta=make('span','journey-next-meta',loc+' · '+status),tag=make('span','journey-next-tag',days===0?'오늘':days>0?'D-'+days:'진행 중');
+ const date=make('strong','journey-next-when',studentDateLabel(r.date)+' · '+studentTimeRange(r.start,r.end)),meta=make('span','journey-next-meta',loc+' · '+status),tag=make('span','journey-next-tag',days===0?'오늘':days>0?'D-'+days:'진행 중');
  row.append(date,meta,tag);list.append(row);
 }
 function renderStudentProgress(completed,future){$('#studentProgress').classList.toggle('hidden',!!student?.guest_trial);if(journeyOwner!==student?.id){journeyOwner=student?.id;journeyNextPage=1}journeyFuture=future;renderJourneyFuture()}
-function studentTimeRange(start,end){const label=t=>{const [h,m]=t.split(':').map(Number);return (h<12?'오전 ':'오후 ')+(h%12||12)+':'+String(m).padStart(2,'0')};return label(start)+'–'+label(end)}
+// 오전/오후 is said once when both ends share it, so the range stays on one line.
+function studentTimeRange(start,end){const until=studentTimeLabel(end);return studentTimeLabel(start)+'–'+(start<'12:00'===end<'12:00'?until.slice(3):until)}
+function studentTimeLabel(t){const [h,m]=t.split(':').map(Number);return (h<12?'오전 ':'오후 ')+(h%12||12)+':'+String(m).padStart(2,'0')}
 function studentBookingLimit(days){const d=new Date(today()+'T12:00:00Z');if(days===null){const day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+1);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last))}else d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
 let bookingScope='';
 function paginateBookingRows(){const el=$('#upcomingRecords'),all=Array.from(el.children).filter(r=>r.dataset.lessonDate),nav=$('#upcomingPager'),profile=$('#upcomingCard').parentElement===$('#profileReservationSlot'),scope=profile?'all':'month',rows=all.filter(r=>profile||r.dataset.lessonDate<=studentBookingLimit(null));if(bookingOwner!==student?.id||bookingScope!==scope){bookingOwner=student?.id;bookingScope=scope;bookingPage=1}const batch=studioListPage(rows,bookingPage,3);bookingPage=batch.page;const visible=new Set(batch.items);all.forEach(r=>r.classList.toggle('hidden',!visible.has(r)));el.querySelector('.booking-empty-filter')?.remove();if(all.length&&!rows.length)el.append(make('p','tiny booking-empty-filter','예정된 수업이 없습니다.'));studioPager(nav,batch,p=>{bookingPage=p;paginateBookingRows()},'count')}

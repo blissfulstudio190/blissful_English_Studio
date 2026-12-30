@@ -28,6 +28,10 @@ def schema(c):
     # Existing members are never enrolled in name discovery automatically.
     if 'discoverable' not in {r['name'] for r in c.execute('PRAGMA table_info(friend_profiles)')}:
         c.execute('ALTER TABLE friend_profiles ADD COLUMN discoverable INTEGER NOT NULL DEFAULT 0 CHECK(discoverable IN (0,1))')
+    # A nickname can be found unless its owner turned that off (owner decision, December 30, 2026).
+    # Members still shown under an English name stay hidden until they allow it.
+    if 'searchable' not in {r['name'] for r in c.execute('PRAGMA table_info(friend_profiles)')}:
+        c.execute('ALTER TABLE friend_profiles ADD COLUMN searchable INTEGER NOT NULL DEFAULT 1 CHECK(searchable IN (0,1))')
     # Older databases keep a garden_name column. Nothing reads it: a member appears under their own name.
     c.execute("""CREATE TABLE IF NOT EXISTS friend_pairs(
         a TEXT, b TEXT, sender TEXT, state TEXT, thread TEXT UNIQUE, changed REAL,
@@ -98,7 +102,7 @@ def handle(c, me, data, today):
         if type(enabled) is not bool:
             return context.error('이름 검색 설정을 확인해 주세요.')
         profile(c, me)
-        c.execute('UPDATE friend_profiles SET discoverable=? WHERE owner=?', (int(enabled), me))
+        c.execute('UPDATE friend_profiles SET discoverable=?,searchable=? WHERE owner=?', (int(enabled), int(enabled), me))
         return private_json(discoverable=enabled)
     if action == 'scope':
         if data.get('audience') not in SCOPES:

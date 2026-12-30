@@ -196,7 +196,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="myMistakesOpen"',notes)
         self.assertIn('aria-controls="vocabCard"',notes)
         self.assertIn('aria-controls="scrapCard"',notes)
-        self.assertIn('aria-haspopup="dialog"',notes)
+        # Mistakes open on the page like the other three, not in a dialog.
+        self.assertIn('aria-controls="mistakesCard"',notes)
+        self.assertNotIn('aria-haspopup="dialog"',notes[:notes.index('notes-columns')])
         tools=learning_tools_source()
         self.assertNotIn('선택한 수업 자료가 없어요.',tools)
         self.assertNotIn('새 자료가 등록되면 이곳에서 확인할 수 있어요.',tools)

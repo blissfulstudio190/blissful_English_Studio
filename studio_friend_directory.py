@@ -45,7 +45,12 @@ def directory(c, me):
             view['last'] = dict(text=row['last_text'][:80], mine=row['last_sender'] == me, created=row['last_created'])
         people.append(view)
     return private_json(code=mine['code'], audience=mine['audience'], people=people,
-                        discoverable=bool(mine['discoverable']))
+                        discoverable=bool(mine['searchable' if has_nickname(c, me) else 'discoverable']))
+
+
+def has_nickname(c, owner):
+    row = c.execute('SELECT nickname_key FROM students WHERE id=?', (owner,)).fetchone()
+    return bool(row and row['nickname_key'])
 
 
 def person(c, me, target):
@@ -57,25 +62,27 @@ def person(c, me, target):
 
 
 def search(c, me, query):
-    """Members who allow it, found by the exact name shared journals show, or by first name alone.
+    """Members found by the exact name shared journals show.
 
-    A member with a nickname is found by that nickname only, so an English name never reveals who uses it.
+    A nickname is found unless its owner turned that off, and only by the nickname, so an English name never
+    reveals who uses it. Without a nickname, a member is found by that name or first name only after allowing it.
     """
     key = ' '.join(query.split()).casefold() if isinstance(query, str) and len(query) <= 64 else ''
     if len(key) < 2:
         return context.error('이름을 두 글자 이상 입력해 주세요.')
     names = member_names(c)
     found = []
-    for target in c.execute("""SELECT p.*,s.nickname_key,s.english_first_name AS first FROM friend_profiles p JOIN students s ON s.id=p.owner
-        WHERE p.discoverable=1 AND p.owner<>? AND s.verified=1
+    for row in c.execute("""SELECT s.id AS owner,s.nickname_key,s.english_first_name AS first FROM students s LEFT JOIN friend_profiles p ON p.owner=s.id
+        WHERE CASE WHEN COALESCE(s.nickname_key,'')<>'' THEN COALESCE(p.searchable,1) ELSE COALESCE(p.discoverable,0) END=1 AND s.id<>? AND s.verified=1
           AND substr(s.id,1,11)<>'trialguest_' AND s.email NOT LIKE '%@invite.blissful.invalid'
-          AND s.enrollment_status<>'withdrawn' ORDER BY p.owner""", (me,)).fetchall():
-        if target['nickname_key']:
-            match = name_key(key) == target['nickname_key']
+          AND s.enrollment_status<>'withdrawn' ORDER BY s.id""", (me,)).fetchall():
+        if row['nickname_key']:
+            match = name_key(key) == row['nickname_key']
         else:
-            match = key in (names[target['owner']].casefold(), (target['first'] or '').strip().casefold())
+            match = key in (names[row['owner']].casefold(), (row['first'] or '').strip().casefold())
         if match:
-            result = person(c, me, target)
+            # Being found never opens a Greenhouse its owner has not seen yet.
+            result = person(c, me, profile(c, row['owner'], 'friends'))
             if result:
                 found.append(result)
     return private_json(people=found[:20], more=len(found) > 20)
