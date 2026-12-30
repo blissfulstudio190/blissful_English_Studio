@@ -657,9 +657,11 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('myLessons')")
             page.evaluate("activateMyLessonTab('vocab')")
             page.evaluate("selectNotebookPane('scrap')")
+            # Opening the notebook reads it again and redraws the list.
+            page.wait_for_load_state('networkidle')
             # The kept cut practises itself; the kept post practises every cut that has words.
-            whole = page.get_by_role('button', name='Seven dollars 학습하기', exact=True)
-            single = page.get_by_role('button', name='Seven dollars · 2 / 3 학습하기', exact=True)
+            whole = page.get_by_role('button', name='Seven dollars 공부하기', exact=True)
+            single = page.get_by_role('button', name='Seven dollars · 2 / 3 공부하기', exact=True)
             expect(single).to_be_visible()
             expect(whole).to_be_visible()
             page.wait_for_function("[...document.querySelectorAll('#scrapList .scrap-slide')].every(i=>i.naturalWidth)")

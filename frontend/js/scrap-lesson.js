@@ -164,7 +164,7 @@ function scrapSlideEntry(r){
  if(!slide)return [];
  const picture=scrapSlidePicture(r,slide);
  if(!scrapLessonCuts(r).length||!canUseVocabulary()||!studioLearningInteractive())return [picture];
- const start=button('학습하기','primary scrap-lesson-start',()=>openScrapLesson(r));
- start.setAttribute('aria-label',r.title+' 학습하기');
+ const start=button('공부하기','primary scrap-lesson-start',()=>openScrapLesson(r));
+ start.setAttribute('aria-label',r.title+' 공부하기');
  return [picture,start];
 }
