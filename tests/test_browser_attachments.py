@@ -509,9 +509,9 @@ class AttachmentBrowser(unittest.TestCase):
         editor.evaluate('e=>e.blur()')
         expect(bar).to_be_visible()
         page.evaluate("view('dailyBeatitudes')")
-        page.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
-        foot = page.locator('footer').bounding_box()
-        self.assertLessEqual(foot['y'] + foot['height'], bar.bounding_box()['y'] + 1)
+        # Posts may still be arriving, so scroll until the foot of the page is clear of the bar.
+        page.wait_for_function('''()=>{scrollTo(0,document.documentElement.scrollHeight);
+            return document.querySelector('footer').getBoundingClientRect().bottom<=document.querySelector('#studioBottomMenu').getBoundingClientRect().top+1}''')
         page.set_viewport_size(dict(width=844, height=390))
         expect(bar).to_be_hidden()
         expect(page.locator('#studentNav')).to_be_visible()
