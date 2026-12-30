@@ -1,0 +1,22 @@
+<style>
+ /* A member's phone: five places in reach of the thumb, and one short header row. */
+ #studioBottomMenu{position:fixed;z-index:900;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));box-sizing:border-box;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid #e2dae9}
+ #studioBottomMenu[hidden]{display:none}
+ #studioBottomMenu>button.link{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;min-width:0;min-height:54px;margin:0;padding:3px 0;border:0;border-radius:10px;background:none;box-shadow:none;color:#4a4353;text-decoration:none;white-space:nowrap}
+ #studioBottomMenu>button.link>svg{width:24px;height:24px;flex:none}
+ #studioBottomMenu>button.link>.bottom-menu-name{font-size:12px;line-height:15px}
+ #studioBottomMenu>button.link>.bottom-menu-note{font-size:11px;line-height:13px;color:#665d70}
+ #studioBottomMenu>button.link[aria-current=page]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink)}
+ #studioBottomMenu>button.link[aria-current=page]>svg{stroke-width:2.2}
+ @media(max-width:349px){#studioBottomMenu{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.24fr) minmax(0,1fr);padding-inline:2px}#studioBottomMenu>button.link>.bottom-menu-name{font-size:11.5px;letter-spacing:-.02em}}
+ #studioBottomMenu>button.link:focus-visible{outline:3px solid #624886;outline-offset:-3px}
+ body.studio-bottom-menu{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+ body.studio-bottom-menu #studioToast{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+ body.studio-bottom-menu main.wrap .journal-feed-rail:not([hidden]){bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+ body.studio-bottom-menu[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){grid-template-rows:44px;grid-template-columns:repeat(4,minmax(0,1fr)) 44px 44px!important;gap:0 4px!important}
+ /* Two columns keep the list low, so the page behind it stays in view. */
+ body.studio-bottom-menu[data-studio-session-role="student"] #studioHeaderNav .studio-adaptive-menu:not([hidden]){width:min(312px,calc(100vw - 24px));grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ body.studio-bottom-menu #studioHeaderNav .studio-adaptive-menu>details[open]{grid-column:1/-1}
+ /* Typing and playback need the foot of the screen. */
+ body.studio-bottom-menu:is(:has(.reader-control-dock.reader-dock-active),:has(:is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button]),textarea,[contenteditable=true]):focus)) #studioBottomMenu{display:none}
+</style>

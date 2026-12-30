@@ -487,6 +487,38 @@ class AttachmentBrowser(unittest.TestCase):
             self.shot(page, f'cuts-scrap-{width}')
             self.assertEqual(self.errors, [])
 
+    def test_phone_bottom_menu_reaches_five_places_and_steps_aside(self):
+        page = self.open(390, student_id='file_student')
+        page.set_viewport_size(dict(width=390, height=844))
+        bar = page.locator('#studioBottomMenu')
+        expect(bar).to_be_visible()
+        for place, view in (('toofish', 'dailyBeatitudes'), ('garden', 'myLessons'), ('learning', 'myLessons'),
+                            ('profile', 'profile'), ('journal', 'studentJournalPage')):
+            item = bar.locator(f'[data-place={place}]')
+            item.click()
+            page.wait_for_function('view=>currentStudioView===view', arg=view)
+            expect(item).to_have_attribute('aria-current', 'page')
+            expect(bar.locator('[aria-current]')).to_have_count(1)
+            if place == 'garden':
+                expect(page.locator('#learningGarden')).to_be_in_viewport()
+            self.fits(page)
+        # Writing has the whole screen. The bar returns afterwards.
+        editor = page.locator('#studentJournalPage [contenteditable=true]').first
+        editor.click()
+        expect(bar).to_be_hidden()
+        editor.evaluate('e=>e.blur()')
+        expect(bar).to_be_visible()
+        page.evaluate("view('dailyBeatitudes')")
+        page.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
+        foot = page.locator('footer').bounding_box()
+        self.assertLessEqual(foot['y'] + foot['height'], bar.bounding_box()['y'] + 1)
+        page.set_viewport_size(dict(width=844, height=390))
+        expect(bar).to_be_hidden()
+        expect(page.locator('#studentNav')).to_be_visible()
+        self.assertEqual(self.errors, [])
+        teacher = self.open(390, teacher=True)
+        expect(teacher.locator('#studioBottomMenu')).to_have_count(0)
+
 
 if __name__ == '__main__':
     unittest.main()
