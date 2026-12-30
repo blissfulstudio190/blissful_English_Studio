@@ -574,6 +574,24 @@ class BrowserTimeBlocks(unittest.TestCase):
             page.evaluate('openDirectMessage()')
             expect(page.locator('#profileDirectMessages .direct-lesson')).to_have_count(1)
             expect(choose).to_have_count(0)
+            # Cancelling a lesson the teacher asked to move returns the whole pass, even hours before it.
+            for asked, returned in ((True, 1), (False, 0.5)):
+                ident = f'cancel-{asked}'
+                with s.db() as c:
+                    c.execute("UPDATE pass_orders SET remaining=2 WHERE id='casey50'")
+                    c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,created,student_id,lesson_location,pass_order,pass_allocations)
+                                 VALUES(?,'2027-01-05','16:00','16:50',50,'Casey Sample',?,1,'casey','yeongdeungpo','casey50','[["casey50",1]]')""", (ident, status))
+                if asked:
+                    self.assertEqual(client.post('/api/studio/direct-messages', headers={'X-Booking-Request': '1'}, json=dict(
+                        action='send', owner='casey', text='급한 일이 생겼어요.', booking=ident, request=True)).status_code, 200)
+                shown = page.evaluate("""async id=>{
+                    const r=(await api('student/history')).records.find(x=>x.id===id);
+                    return returnedPasses(r,canChangeAnyDay(r)?1:0.5);
+                }""", ident)
+                reply = member.post('/api/student/change', headers={'X-Booking-Request': '1'}, json=dict(id=ident, action='cancel'))
+                self.assertEqual((shown, reply.json['pass_returned']), (returned, returned))
+                with s.db() as c:
+                    self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='casey50'").fetchone()[0], 2 + returned)
         self.assertEqual(errors, [])
 
     def test_time_is_closed_from_the_form_every_week_and_for_dates(self):
