@@ -96,7 +96,10 @@ class WorkspaceNavigation(unittest.TestCase):
             for key in duplicates:
                 expect(header.locator('#'+key)).to_be_hidden()
             expect(header.locator('#aboutNav')).to_have_text('About')
-            expect(header.locator('#headerCommunity>summary')).to_have_accessible_name('Community')
+            # The studio's menu names the services too, each with its own mark.
+            for tab, name in (('#dailyNav', 'Toofish'), ('#neighborsNav', 'Treedays')):
+                expect(header.locator(tab)).to_have_accessible_name(name)
+                expect(header.locator(tab+'>img')).to_have_attribute('src', '/static/'+name.lower()+'-logo.svg')
             # A page without the rail keeps every destination in the header.
             page.evaluate("view('teacherReaderPage')")
             expect(rail).to_be_hidden()
@@ -106,7 +109,7 @@ class WorkspaceNavigation(unittest.TestCase):
             tint = "e=>getComputedStyle(e.querySelector(':scope>svg,:scope>[data-action-icon]')).backgroundColor"
             for tab, key in (('#adminCalendarNav', 'teacher'), ('#extraNav', 'extras'), ('#accountingNav', 'accountingPage'),
                              ('#teacherMessagesNav', 'teacherMessagesPage'), ('#teacherReaderNav', 'teacherReaderPage'),
-                             ('#teacherProfileNav', 'teacherProfile'), ('#headerCommunity>summary', 'sevenBeatitudes')):
+                             ('#teacherProfileNav', 'teacherProfile')):
                 self.assertEqual(header.locator(tab).evaluate(tint), nav(key).evaluate(tint), key)
                 self.assertNotEqual(header.locator(tab).evaluate(tint), 'rgba(0, 0, 0, 0)', key)
             # Related destinations have related colors, never the same one.
@@ -217,7 +220,9 @@ class WorkspaceNavigation(unittest.TestCase):
             page.evaluate("notifyTeacherAttentionChanged()")
             expect(missing).to_have_text('1')
             expect(summary).to_contain_text('1건')
+            expect(page.locator('#teacherUnwrittenNotes')).to_be_hidden()
             summary.click()
+            expect(summary).to_have_attribute('aria-expanded', 'true')
             search = page.locator('#teacherUnwrittenSearch')
             search.fill('Casey')
             expect(page.locator('#teacherUnwrittenList')).to_contain_text('Casey')

@@ -17,6 +17,29 @@ def _idle(c, now):
         "SELECT 1 FROM card_invoice_jobs WHERE state='queued' LIMIT 1").fetchone())
 
 
+_PREFIX = invoice_notice_key('session', '')
+
+
+def _clear(c):
+    c.execute("DELETE FROM teacher_notice_events WHERE substr(id,1,?)=?", (len(_PREFIX), _PREFIX))
+
+
+def needs_login(c):
+    """An open notice is the latest known answer; checking again would start a browser."""
+    return bool(c.execute("SELECT 1 FROM teacher_notice_events WHERE substr(id,1,?)=? LIMIT 1",
+                          (len(_PREFIX), _PREFIX)).fetchone())
+
+
+def renewed(database):
+    """The teacher just signed in and the business was confirmed: close the notice, then check again."""
+    global _next_check
+    with context.db(database) as c:
+        c.execute('BEGIN IMMEDIATE')
+        _clear(c)
+        c.commit()
+    _next_check = 0
+
+
 def dispatch(database, clock, alerts, *, fallback_enabled=False):
     """At most one notice a day per cause while disconnected; reconnecting clears it."""
     global _next_check
@@ -40,8 +63,7 @@ def dispatch(database, clock, alerts, *, fallback_enabled=False):
     with context.db(database) as c:
         c.execute('BEGIN IMMEDIATE')
         if reason is None:
-            c.execute("DELETE FROM teacher_notice_events WHERE substr(id,1,?)=?",
-                      (len(invoice_notice_key('session', '')), invoice_notice_key('session', '')))
+            _clear(c)
         else:
             key = invoice_notice_key('session', datetime.fromtimestamp(now, _KST).strftime('%Y%m%d'))
             detail = reason + (' 연결할 때까지 새 카드 청구서는 전용폰으로 발송합니다.' if fallback_enabled

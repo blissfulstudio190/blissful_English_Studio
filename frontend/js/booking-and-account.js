@@ -309,7 +309,7 @@ async function renderSlots(){
   syncSlotWatch();
   let seq=++requestNo,el=$('#slots');el.replaceChildren();
   el.classList.remove('slot-duration-25','slot-duration-50','slot-duration-100');
-  $('#slotHint').classList.remove('pass-required');$('#slotTitle').textContent=selected?studentDateLabel(selected):'예약 가능 시간';showModeLocation($('#bookingForm'),selected);
+  $('#slotHint').classList.remove('pass-required');$('#slotTitle').textContent=selected?studentDateLabel(selected):'예약 가능 시간';showModeLocation($('#bookingForm'),selected,editing?.lesson_location);
   $('#slotHint').textContent=selected?'':'날짜를 선택해 주세요.';
   if(!selected||!lessonDurations().includes(duration))return;
   try{
@@ -927,7 +927,7 @@ function appendOrderRequest(r,left,actions,teacher){
      left.append(make('p','order-request-note','결제선생 청구서 취소 결과 확인 필요'));
    }
    if(r.request_kind==='cancel'&&r.can_resolve_card_cancel===true){
-    actions.append(button('청구서 취소 확인 후 주문 취소','secondary',e=>decideOrderRequest(r,'cancel',e.currentTarget)));
+    actions.append(button('주문 취소','secondary',e=>decideOrderRequest(r,'cancel',e.currentTarget)));
    }
    actions.append(button('요청 거절','secondary',e=>decideOrderRequest(r,'decline',e.currentTarget)));
   }
@@ -1074,7 +1074,7 @@ function renderOrders(el,orders,teacher=false){el.replaceChildren();if(!orders.l
  if(admin&&!student&&!local&&!config.review){
   if(pendingCardOrder(r)&&r.invoice_payment_state==='review')
    left.append(make('p','order-request-note','납부 확인 필요 · 결제선생에서 청구서와 결제 내역을 대조해 주세요.'));
-  if(r.can_manual_invoice)actions.append(button('미발송 확인 · 직접 발송','secondary',()=>openManualCardInvoice(r)));
+  if(r.can_manual_invoice)actions.append(button('직접 발송','secondary',()=>openManualCardInvoice(r)));
   else if(r.invoice_state==='failed')left.append(make('div','tiny','직접 발송 불가 · '+manualInvoiceBlockLabel(r)));
  }
  appendOrderRequest(r,left,actions,teacher);
@@ -1126,7 +1126,7 @@ function openPassExpiry(r){
  let needsTeacherAuth=false,saving=false,pendingDate='';
  const recovery=make('form','hidden');recovery.hidden=true;
  const passwordLabel=make('label','','관리자 비밀번호'),password=make('input');password.type='password';password.autocomplete='current-password';password.required=true;password.maxLength=256;passwordLabel.append(password);
- const reauth=submitButton('관리자 로그인 다시 확인', 'secondary');
+ const reauth=submitButton('다시 로그인', 'secondary');
  const recoveryStatus=make('p','message');recoveryStatus.setAttribute('role','status');
  recovery.append(make('p','tiny','관리자 세션을 다시 확인하면 입력한 만료일을 그대로 저장할 수 있어요. 다른 계정으로 로그인되어 있다면 관리자 계정으로 전환됩니다.'),passwordLabel,reauth,recoveryStatus);
  function showRecovery(show){needsTeacherAuth=show;recovery.hidden=!show;recovery.classList.toggle('hidden',!show);save.disabled=show||saving;input.disabled=show||saving;password.value='';recoveryStatus.textContent=''}

@@ -9,6 +9,24 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_obvious_labels_are_said_once_in_one_language(self):
+        """닫기, not 닫기 · Close (owner decision, December 30, 2026)."""
+        pairs=(('닫기','Close'),('공유','Share'),('수정','Edit'),('수정','Save changes'),('수정 저장','Save'),
+            ('저장','Save'),('삭제','Delete'),('취소','Cancel'),('등록','Publish post'),('글쓰기','Publish post'),
+            ('보내기','Send'),('작성','Write'),('제목','Title'),('내용','Post'),('분류','Category'),
+            ('내 노트','My Notes'),('학생 노트','Student Notes'),('수업 일지','Lesson notes'),
+            ('비공개 메모','Private note'),('노쇼','Mark No show'),('읽어주기','Read Aloud'),('듣기','Listening'),
+            ('굵게','Bold'),('기울임','Italic'),('밑줄','Underline'),('전체','All months'),('꽃말','Flower meaning'))
+        root=ROOT
+        files=[*root.glob('frontend/js/*.js'),*root.glob('frontend/pages/*.html'),root/'static/index.html']
+        self.assertGreater(len(files),50)
+        doubled=[]
+        for ko,en in pairs:
+            ko,en=re.escape(ko),re.escape(en)
+            double=re.compile(rf'(?:{ko}\s*[·/(]\s*{en}\b|\b{en}\s*[·/(]\s*{ko})')
+            doubled+=[(path.name,m[0]) for path in files for m in double.finditer(path.read_text(encoding='utf-8'))]
+        self.assertEqual(doubled,[])
+
     def test_gelasio_is_served_by_the_studio_in_place_of_georgia(self):
         fonts = ROOT / 'static/fonts'
         for name in ('gelasio.woff2', 'gelasio-italic.woff2'):
@@ -245,8 +263,9 @@ class StudioStructure(unittest.TestCase):
         self.assertLess(home.index('id="guestAccessCard"'),home.index('id="homeLearning"'))
         self.assertLess(home.index('id="homeCalendarTitle"'),home.index('id="guestAccessCard"'))
         self.assertNotIn('<dialog',home)
-        self.assertIn('영등포구청역 · 방배동 · 온라인',home)
-        self.assertIn('id="guestTrialOpen" type="button">체험 수업 예약하기',home)
+        self.assertIn('영등포구청역 · 온라인',home)
+        self.assertNotIn('방배',home)
+        self.assertIn('id="guestTrialOpen" type="button">체험 예약',home)
         self.assertIn('class="link" id="heroRegister"',home)
         for action in ('guestRecover','homePrices','homeFaq'):
             self.assertIn('id="'+action+'"',home)
@@ -341,7 +360,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('서울 영등포구 당산로32길 9 316호',about)
         self.assertIn('href="https://naver.me/56XsntXd" target="_blank" rel="noopener noreferrer"',about)
         self.assertNotIn('드림캐쳐스 영등포구청역 공유오피스 내',about)
-        self.assertIn('서초 · 방배역',about)
+        self.assertNotIn('방배',about)
         self.assertIn('Google Meet',about)
 
     def test_pass_domain_owns_validity_and_allocations(self):
@@ -581,11 +600,10 @@ class StudioStructure(unittest.TestCase):
         for basis in ('calc((100% - 36px) / 7)', 'calc((100% - 18px) / 4)', 'calc((100% - 12px) / 3)', 'calc((100% - 6px) / 2)'):
             self.assertIn('--studio-nav-item-basis:'+basis,css)
         self.assertIn('flex:1 1 var(--studio-nav-item-basis)!important',css)
-        self.assertIn('#headerCommunity:not(.hidden):not([hidden])',css)
         self.assertIn('gap:6px!important;padding:5px 8px!important',css)
-        self.assertIn('#headerCommunity>.header-community-menu{left:auto;right:0}',css)
         self.assertIn('body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav',css)
-        self.assertIn('id="headerCommunity"',page)
+        # Toofish, Treedays and Favbread are tabs of their own, without a 커뮤니티 button around them.
+        self.assertNotIn('headerCommunity',page)
 
     def test_learning_card_alignment(self):
         page=load_studio_page()
@@ -622,19 +640,24 @@ class StudioStructure(unittest.TestCase):
     def test_about_price_actions_grouped(self):
         page=load_studio_page()
         self.assertIn('id="about-price-action-spacing"',page)
-        self.assertIn('<div class="about-price-actions"><button class="secondary" id="aboutTrialStart" type="button">체험수업 신청하기</button><button class="primary" id="aboutStart" type="button">회원가입</button></div>',page)
+        self.assertIn('<div class="about-price-actions"><button class="secondary" id="aboutTrialStart" type="button">체험 신청</button><button class="primary" id="aboutStart" type="button">회원가입</button></div>',page)
 
-    def test_toofish_brand_uses_single_caption_and_icon_shape(self):
+    def test_toofish_brand_uses_single_caption_and_brand_marks(self):
         page = load_studio_page()
         daily = page.split('id="dailyBeatitudes">', 1)[1].split('id="dailyFeed"', 1)[0]
         self.assertIn('<p class="community-intro">영어로 만나는 더 넓은 바다</p>', daily)
         self.assertEqual(page.count('영어로 만나는 더 넓은 바다'), 1)
         self.assertNotIn('일상에 스며드는 영어의 즐거움', page)
-        shape = (ROOT / 'frontend/shared/toofish-icon-shape.html').read_text()
-        self.assertEqual(daily.count(shape), 1)
-        self.assertEqual(page.count(shape), 2)
-        self.assertEqual((ROOT / 'frontend/pages/daily-beatitudes.html').read_text().count('STUDIO_INCLUDE:frontend/shared/toofish-icon-shape.html'), 1)
-        self.assertEqual((ROOT / 'static/index.html').read_text().count('STUDIO_INCLUDE:frontend/shared/toofish-icon-shape.html'), 1)
+        # The three services carry their own brand marks in the menu, on their pages and in the bottom menu.
+        self.assertIn('<h1><img class="community-title-icon" src="/static/toofish-logo.svg"', daily)
+        for nav, name in (('dailyNav', 'toofish'), ('favbreadNav', 'favbread'), ('neighborsNav', 'treedays')):
+            button = page.split(f'id="{nav}"', 1)[1].split('</button>', 1)[0]
+            self.assertIn(f'src="/static/{name}-logo.svg"', button)
+            self.assertNotIn('<svg', button)
+            self.assertNotIn(f'{name}-wordmark', page)
+        # All five loaves are orange, in a brown basket (owner request, December 30, 2026).
+        basket = (ROOT / 'static/favbread-logo.svg').read_text()
+        self.assertEqual((basket.count('stroke="#e08b5f"'), basket.count('stroke="#7a4a26"')), (5, 1))
 
     def test_community_brand_refresh(self):
         page=load_studio_page()
@@ -718,7 +741,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('회원 로그인',page)
         self.assertIn("'내 수정본'",page)
         self.assertNotIn('학생 수정본',page)
-        self.assertIn("review?'Student Notes · 학생 노트':'My Notes · 내 노트'",page)
+        self.assertIn("review?'Student Notes':'내 노트'",page)
         self.assertNotIn('teacher approval',page)
         self.assertIn('학생 관리 메뉴',page)
         for path in ('policies/privacy.txt','policies/terms.txt','static/account-deletion.html',
@@ -1099,8 +1122,16 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(open_ranges(c,date(2026,12,14)),[[720,1320]])
         self.assertEqual(open_ranges(c,date(2027,1,1)),[[840,1320]])
         self.assertEqual(lesson_location(c,date(2027,1,5),'in_person'),'yeongdeungpo')
-        self.assertEqual(lesson_location(c,date(2027,2,2),'in_person','bangbae'),'bangbae')
-        self.assertEqual(lesson_location(c,date(2027,2,3),'in_person','bangbae'),'bangbae')
+        # 방배 is paused: no new lesson there, but one already booked may stay.
+        self.assertEqual(SCHEDULE['pausedLocations'],['bangbae'])
+        with self.assertRaisesRegex(ValueError,'현재 예약을 받지 않습니다'):
+            lesson_location(c,date(2027,2,2),'in_person','bangbae')
+        self.assertEqual(lesson_location(c,date(2027,2,2),'in_person','bangbae',kept='bangbae'),'bangbae')
+        self.assertEqual(lesson_location(c,date(2027,2,2),'in_person'),'yeongdeungpo')
+        c.execute("INSERT OR REPLACE INTO schedule_days VALUES('2027-02-03',NULL,'bangbae')")
+        with self.assertRaisesRegex(ValueError,'현재 예약을 받지 않습니다'):
+            lesson_location(c,date(2027,2,3),'in_person')
+        self.assertEqual(lesson_location(c,date(2027,2,3),'online'),'online')
         with self.assertRaises(ValueError):
             lesson_location(c,date(2026,12,15),'in_person','bangbae')
         self.assertEqual(SCHEDULE['holidays']['2026-12-25'],'성탄절')
@@ -1136,7 +1167,7 @@ class StudioStructure(unittest.TestCase):
             day=date(2027,1,1)+timedelta(days=offset)
             self.assertEqual(open_ranges(c,day),[list(expected[day.weekday()])])
         # Closed time belongs in the database, where the teacher can see and open it.
-        self.assertEqual(set(SCHEDULE),{'weekly','days','holidays','holidayYears'})
+        self.assertEqual(set(SCHEDULE),{'weekly','days','holidays','holidayYears','pausedLocations'})
 
     def test_minimal_business_footer_layout(self):
         page=load_studio_page()
