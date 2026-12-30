@@ -17,7 +17,7 @@ window.StudioBottomMenu=(()=>{
   ['profile','Profile','내 정보',()=>view('profile')]
  ];
  // The content home opens on Toofish, so both belong to the first place.
- const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'treedays',studentMaterialsPage:'treedays',teacherReaderPage:'treedays',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'favbread',student:'booking',profile:'profile'};
+ const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'treedays',studentMaterialsPage:'treedays',teacherReaderPage:'treedays',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'treedays',student:'booking',profile:'profile'};
  let bar=null;
  const active=()=>phone.matches&&document.body.classList.contains('mobile-member')&&!document.body.classList.contains('mock-exam-page');
  function paint(page){

@@ -1,4 +1,5 @@
 """Several files in the real app: teacher forms, the student's view and the student's own title."""
+import base64
 import json
 import os
 import tempfile
@@ -549,6 +550,58 @@ class AttachmentBrowser(unittest.TestCase):
         expect(page.locator('#neighborsPage')).to_contain_text(line)
         self.fits(page)
         self.assertEqual(self.errors, [])
+
+    def test_post_names_its_writer_and_search_opens_from_the_title(self):
+        # Imported here: the test database must be set before studio modules load.
+        import studio_attachment_files as attachment_files
+        from studio_items import studio_save
+        slide = self.pictures(1)[0]
+        photo = 'data:image/jpeg;base64,' + base64.b64encode(slide['buffer']).decode()
+        with self.studio.db() as c:
+            before = tuple(c.execute('SELECT username,avatar FROM teacher_identity WHERE id=1').fetchone())
+            c.execute("UPDATE teacher_identity SET username='Blissful',avatar=? WHERE id=1", (photo,))
+            for title in ('Writer post', 'Another post'):
+                stored = attachment_files.store_file(c, slide['name'], slide['buffer'])
+                studio_save(c, 'daily_marketing', 'public_marketing', dict(
+                    source='직접 작성', category='Daily English', title=title, content='Text.', published=True,
+                    slides=[dict(id=stored, name=slide['name'])]))
+            c.commit()
+        def restore():
+            with self.studio.db() as c:
+                c.execute('UPDATE teacher_identity SET username=?,avatar=? WHERE id=1', before)
+                c.commit()
+        self.addCleanup(restore)
+        for name, width, who in (('visitor', 390, {}), ('student', 320, dict(student_id='file_student')),
+                                 ('student', 1280, dict(student_id='file_student')), ('teacher', 390, dict(teacher=True))):
+            with self.subTest(who=name, width=width):
+                page = self.open(width, '?page=daily-beatitudes', **who)
+                page.evaluate("view('dailyBeatitudes')")
+                card = page.locator('#dailyPosts .daily-post', has_text='Writer post')
+                expect(card.locator('.post-slides-name>span')).to_have_text('Blissful')
+                self.assertEqual(card.locator('.post-slides-face img').get_attribute('src'),
+                                 photo if who else '/static/blissful-icon-192.png')
+                expect(page.locator('#dailyBeatitudes h1')).to_have_text('Toofish')
+                # The name stays on one line and the search button at the right end of the title band.
+                self.assertLess(page.locator('#dailyBeatitudes h1>span').evaluate('e=>e.getClientRects().length'), 2)
+                toggle, box = page.get_by_role('button', name='게시글 검색'), page.locator('#dailySearch')
+                expect(box).to_be_hidden()
+                self.assertGreaterEqual(min(toggle.bounding_box()[k] for k in ('width', 'height')), 44)
+                ends = [page.locator(s).evaluate('e=>e.getBoundingClientRect().right') for s in ('#dailyBeatitudes>.hero', '#dailySearchToggle')]
+                self.assertLess(ends[0] - ends[1], 16)
+                self.fits(page)
+                self.shot(page, f'toofish-closed-{name}-{width}')
+                toggle.click()
+                expect(toggle).to_have_attribute('aria-expanded', 'true')
+                expect(box).to_be_focused()
+                box.fill('Another')
+                expect(card).to_have_count(0)
+                self.fits(page)
+                self.shot(page, f'toofish-open-{name}-{width}')
+                # A closed search never leaves the list quietly filtered.
+                toggle.click()
+                expect(box).to_be_hidden()
+                expect(card).to_be_visible()
+                self.assertEqual(self.errors, [])
 
 
 if __name__ == '__main__':

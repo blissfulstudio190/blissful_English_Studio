@@ -117,7 +117,7 @@ def home_feed(role):
     return ('<nav id="homeSections" aria-label="콘텐츠, 학습, 예약" data-section="content" data-for="'
             + ('student' if member else 'guest') + '">' + tabs + '</nav>' + (plant_strip() if member else ''),
             '<section class="card" id="homeFeed" data-home-panel="content" aria-label="콘텐츠">'
-            '<div class="home-feed-heading"><select id="homeFeedKind" aria-label="콘텐츠 선택">' + services + '</select>'
+            '<div class="home-feed-heading"><img id="homeFeedMark" src="/static/toofish-logo.svg" alt="" width="28" height="28"><select id="homeFeedKind" aria-label="콘텐츠 선택">' + services + '</select>'
             '<a class="link" id="homeFeedMore" href="/?page=daily-beatitudes">' + MORE + '</a></div>'
             '<ul id="homePosts">' + ''.join(map(tile, posts)) + '</ul><ul id="homeOther" hidden></ul><p class="tiny" id="homeOtherStatus" role="status" hidden></p></section>')
 

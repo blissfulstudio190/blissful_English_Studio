@@ -32,6 +32,7 @@
   kind.value=kind.dataset.shown='toofish';
   kind.onchange=()=>{
    const more=document.getElementById('homeFeedMore'),href=kind.selectedOptions[0].dataset.more;
+   document.getElementById('homeFeedMark').src='/static/'+kind.value+'-logo.svg';
    more.hidden=!href;if(href)more.href=href;
    gardens();
   };

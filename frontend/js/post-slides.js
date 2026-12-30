@@ -104,10 +104,12 @@ function postSlideMenu(post,items){
  open.setAttribute('aria-haspopup','dialog');return open;
 }
 function postSlideHeader(post,meta,menu){
- const logo=make('img','post-slides-logo'),name=make('div','post-slides-name');
- logo.src='/static/toofish-logo.svg';logo.alt='';
- name.append(make('span','','Toofish'),make('div','post-slides-info'));
- name.lastChild.append(...[...meta.childNodes].slice(1).filter(node=>node.textContent!==post.source));meta.replaceChildren(logo,name,menu);
+ // The board is Toofish; the post is written by the studio's own profile (owner decision, December 30, 2026).
+ const face=make('span','post-slides-face'),name=make('div','post-slides-name');face.setAttribute('aria-hidden','true');
+ if(dailyAuthor.avatar)paintAvatar(face,dailyAuthor.avatar,dailyAuthor.username);
+ else{const icon=make('img');icon.src='/static/blissful-icon-192.png';icon.alt='';face.append(icon)}
+ name.append(make('span','',dailyAuthor.username),make('div','post-slides-info'));
+ name.lastChild.append(...[...meta.childNodes].slice(1).filter(node=>node.textContent!==post.source));meta.replaceChildren(face,name,menu);
 }
 function scrapSlidePicture(r){
  const img=make('img','scrap-slide');img.alt=r.title;img.loading='lazy';img.onerror=()=>img.remove();

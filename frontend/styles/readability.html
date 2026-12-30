@@ -266,8 +266,12 @@
  #passes .hero .pass-page-title{display:flex;align-items:center;gap:.32em}
  #myLessons .learning-page-title .learning-page-title-icon,
  #profile .profile-page-title .profile-page-title-icon,
- #favbreadPage .learning-page-title .learning-page-title-icon,
  #passes .pass-page-title .pass-page-title-icon{width:.78em;height:.78em;flex:none;color:inherit}
+ /* The three services carry their own brand marks everywhere (owner decision, December 30, 2026). */
+ :is(#favbreadPage,#neighborsPage) .hero>.learning-page-title{display:flex;align-items:center;gap:8px}
+ :is(#favbreadPage,#neighborsPage) .learning-page-title>.learning-page-title-icon{width:28px;height:28px;flex:none}
+ .community-title-icon[hidden]{display:none!important}
+ [data-icon][data-action-icon="toofish"]::before{background:url("/static/toofish-logo.svg") center/contain no-repeat!important;mask:none!important;-webkit-mask:none!important}
 }
 
 </style>

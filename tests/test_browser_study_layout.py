@@ -7095,7 +7095,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     caption = page.locator('#dailyBeatitudes .community-intro')
                     expect(caption).to_have_text('영어로 만나는 더 넓은 바다')
                     expect(caption).to_be_visible()
-                    expect(page.locator('#dailyBeatitudes .community-title-icon path')).to_have_count(1)
+                    expect(page.locator('#dailyBeatitudes img.community-title-icon')).to_have_count(1)
                     self.assertTrue(caption.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                     if width >= 390:
                         # At ordinary text size the concise caption fits its available column.
