@@ -236,6 +236,11 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
  :is(#dailyBeatitudes,#dailyPostPopup) .daily-post .daily-actions.post-tools{gap:4px}
  :is(#dailyBeatitudes,#dailyPostPopup) .daily-post .daily-actions.post-tools>button:not([hidden]){padding:0 1px!important;font-size:14px!important}
 }
+/* The teacher's row has more buttons. */
+@media(max-width:480px){
+ :is(#dailyBeatitudes,#dailyPostPopup) .daily-post .daily-actions.post-tools:has(>button:nth-of-type(5)){gap:3px}
+ :is(#dailyBeatitudes,#dailyPostPopup) .daily-post .daily-actions.post-tools:has(>button:nth-of-type(5))>button:not([hidden]){padding:0 1px!important;font-size:14px!important}
+}
 /* The bookmark stands beside the two lines of the header instead of alone below them. */
 @media(max-width:600px){
  #dailyPostPopup .daily-popup-header:not(.has-slides)>.daily-meta:has(>.notebook-bookmark){display:grid;white-space:nowrap;grid-template-columns:auto minmax(0,1fr) 44px;align-items:center;gap:2px 8px}
