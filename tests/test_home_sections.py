@@ -450,7 +450,16 @@ class HomeSectionTests(unittest.TestCase):
                         page.close()
             browser.close()
 
-    def test_members_get_the_same_three_sections_and_their_plant(self):
+    def assert_no_plant_strip(self, page, section):
+        """No 햇빛, 물, 양분 row, and the page starts right under what stands above it (owner request, December 30, 2026)."""
+        self.assertEqual(page.locator('#plantCare, [data-gift]').count(), 0)
+        gap = page.evaluate('''id=>{const first=document.querySelector(id),seen=e=>e.getClientRects().length&&getComputedStyle(e).position!=='fixed';
+            const above=[document.querySelector('body>header'),...first.parentElement.children].filter(e=>e!==first&&seen(e)&&!first.contains(e)
+             &&(e.compareDocumentPosition(first)&Node.DOCUMENT_POSITION_FOLLOWING));
+            return first.getBoundingClientRect().top-Math.max(...above.map(e=>e.getBoundingClientRect().bottom))}''', section)
+        self.assertLessEqual(gap, 32, section)
+
+    def test_members_get_the_same_three_sections_without_a_plant_strip(self):
         from urllib.parse import urlsplit
         from playwright.sync_api import expect, sync_playwright
         client = self.member()
@@ -478,7 +487,7 @@ class HomeSectionTests(unittest.TestCase):
                     page.goto('https://studio.test/')
                     # A phone has its places in the bottom menu and a computer in the header, with no second set of buttons.
                     phone = width <= 600
-                    bar, plant = page.locator('#studioBottomMenu' if phone else '#studioHeaderNav'), page.locator('#plantCare')
+                    bar = page.locator('#studioBottomMenu' if phone else '#studioHeaderNav')
                     expect(page.locator('#homeSections')).to_be_hidden()
                     expect(page.locator('#studioBottomMenu').filter(visible=True)).to_have_count(int(phone))
                     places = [bar.locator(f'[data-place={place}]') if phone else bar.locator('#'+name)
@@ -487,8 +496,6 @@ class HomeSectionTests(unittest.TestCase):
                     expect(places[0]).to_have_attribute('aria-current', 'page')
                     expect(page.locator('#homeFeed')).to_be_visible()
                     expect(page.locator('#homeCalendar')).to_be_hidden()
-                    expect(plant).to_be_visible()
-                    expect(page.locator('#plantCarePlant>svg')).to_be_visible()
                     edges = []
                     for at, section in enumerate(('#account' if phone else '#dailyBeatitudes', '#myLessons', '#student')):
                         places[at].click()
@@ -500,8 +507,8 @@ class HomeSectionTests(unittest.TestCase):
                         for place in ('#dailyNav', '#studentNav', '#bookNav'):
                             expect(page.locator(place)).to_be_visible(visible=not phone)
                         expect(page.locator('#passNav')).to_be_hidden()
-                        expect(plant).to_be_visible(visible=section != '#student')
                         page.wait_for_timeout(600)
+                        self.assert_no_plant_strip(page, section)
                         box = bar.bounding_box()
                         edges.append((round(box['x'] / 9), round(box['y']), round(box['width'] / 16)))
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
@@ -510,8 +517,6 @@ class HomeSectionTests(unittest.TestCase):
                     # The switch stays at one height, and moves sideways by a scrollbar at most.
                     self.assertLessEqual(max(edge[1] for edge in edges) - min(edge[1] for edge in edges), 2, edges)
                     self.assertLessEqual(max(edge[0] for edge in edges) - min(edge[0] for edge in edges), 1, edges)
-                    for mark in page.locator('.plant-care-gifts button').all():
-                        self.assertTrue(mark.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                     # The banner leads to Toofish from another page, and from another choice in the dropdown.
                     page.locator('#homeNav').click()
                     expect(page.locator('#homePosts')).to_be_visible()
@@ -523,25 +528,28 @@ class HomeSectionTests(unittest.TestCase):
                     # Reading to the end gives sunlight; nothing has to be pressed.
                     page.locator('#homePosts li a').first.click()
                     expect(page.locator('#dailyPostPopup')).to_be_visible()
-                    page.locator('.daily-reading-end').evaluate("e=>e.scrollIntoView()")
-                    expect(page.locator('[data-gift=sun]')).to_have_class('given', timeout=12000)
+                    with page.expect_response(lambda r: r.url.endswith('/api/studio/garden') and r.request.method == 'POST', timeout=12000) as read:
+                        page.locator('.daily-reading-end').evaluate("e=>e.scrollIntoView()")
+                    self.assertTrue(read.value.json()['gifts']['sun'])
                     page.locator('#dailyPostPopupClose').click()
                     expect(places[0]).to_have_attribute('aria-current', re.compile('true|page'))
-                    expect(page.locator('#plantCareState')).to_have_text('햇빛을 받았어요')
-                    # The food mark opens a new diary, and saving it feeds the plant where it stands.
-                    page.locator('[data-gift=food]').click()
+                    # Saving a diary feeds the plant too.
+                    page.evaluate("view('studentJournalPage',false,{journalPane:'new'})")
                     expect(page.locator('#studentJournalPage .diary-publish-button')).to_be_visible()
-                    expect(plant).to_be_visible()
+                    page.wait_for_timeout(600)
+                    self.assert_no_plant_strip(page, '#studentJournalPage')
                     page.evaluate("t=>{const e=document.querySelector('#studentJournalPage [contenteditable=true]');e.focus();document.execCommand('insertText',false,t)}", 'I went for a walk today.')
-                    page.locator('#studentJournalPage .diary-publish-button').click()
-                    expect(page.locator('[data-gift=food]')).to_have_class('given')
-                    expect(page.locator('#plantCareState')).to_have_text('햇빛과 양분을 받았어요')
+                    with page.expect_response(lambda r: '/api/student/diary' in r.url and '"publish"' in (r.request.post_data or '')) as saved:
+                        page.locator('#studentJournalPage .diary-publish-button').click()
+                    self.assertEqual(saved.value.status, 200)
+                    self.assertEqual(client.get('/api/studio/garden').json['gifts'], dict(sun=True, water=False, food=True))
                     if shots:
                         page.wait_for_timeout(2000)
                         page.evaluate('scrollTo(0,0)')
                         page.screenshot(path=f'{shots}/m{width}-3.png')
-                    page.locator('#plantCarePlant').click()
-                    expect(page.locator('#myLessons')).to_be_visible()
+                    # The plant itself stays on My Learning.
+                    places[1].click()
+                    expect(page.locator('#gardenArt svg').first).to_be_visible()
                     self.assertEqual(errors, [])
                     page.close()
             browser.close()
