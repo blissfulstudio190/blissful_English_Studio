@@ -730,11 +730,17 @@ class StudioStructure(unittest.TestCase):
                 self.assertNotRegex(path.read_text(encoding='utf-8'), r'(?m)^(<{7}|={7}|>{7})')
 
     def test_notices_call_the_board_by_its_present_name(self):
+        from studio_garden_routes import GARDEN_MILESTONE_TEXT, garden_notice_text
+        from studio_notice_feed import member_content_row
+        reply = dict(kind='comment_reply_notice', object_id='r', event_key='k', created=1)
+        self.assertEqual(member_content_row(reply, set(), None, 'daily:p')['detail'], 'Toofish에서 답글을 확인해 주세요.')
+        self.assertEqual(member_content_row(reply, set(), None, 'p')['detail'], '게시판에서 답글을 확인해 주세요.')
+        self.assertEqual(garden_notice_text(f'0-{next(iter(GARDEN_MILESTONE_TEXT))}')[1], 'My Learning에서 확인해 보세요.')
         from studio_notice_visibility import CONTENT_NOTIFICATION_TEXT
         self.assertEqual(CONTENT_NOTIFICATION_TEXT['beatitudes_notice'],
                          ('Toofish에 새 글이 등록되었어요', 'Toofish에서 확인해 주세요.'))
         for title, detail in CONTENT_NOTIFICATION_TEXT.values():
-            self.assertNotIn('Beatitudes', title + detail)
+            self.assertNotRegex(title + detail, 'Beatitudes|Greenhouse')
 
     def test_student_message_composer_and_preview_label(self):
         page=load_studio_page()
