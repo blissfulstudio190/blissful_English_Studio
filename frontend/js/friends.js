@@ -608,10 +608,15 @@ window.studioFriends=(()=>{
  async function loadPage(){
   if(!onPage())return;
   if(feedOwner===null)feed.build(pageHost.querySelector('#neighborsBoard'));
+  // On a phone the gardens and the journals are one place, with one menu.
+  // The menu lives in a script that members load after the page.
+  void (typeof favbreadBar==='function'?Promise.resolve():ensureStudioScripts({student,teacher:admin},true)).then(()=>{
+   if(member()&&!pageHost.querySelector('.journal-feed-rail'))pageHost.querySelector('.hero').after(favbreadBar('gardens'))
+  }).catch(()=>{});
   if(feedOwner!==qaIdentity()){feedOwner=qaIdentity();feed.clear()}
   void feed.fill();
   void window.studioStories?.mount(pageHost.querySelector('#neighborsBoard'));
-  if(!member()){void loadReports();return}
+  if(!member()){pageHost.querySelector('.journal-feed-rail')?.remove();void loadReports();return}
   reportBox?.remove();
   const identity=qaIdentity();
   // Only for my own audience at the top of the feed.

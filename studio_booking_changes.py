@@ -25,7 +25,8 @@ def change_booking():
                 if not r or not booking_slots.changeable_to(c,r,d): c.rollback();return error('다른 날짜로는 수업 시작 48시간 전까지, 같은 날 다른 시간으로는 5시간 전까지 변경할 수 있습니다.',409)
             returned=0
             if action=='cancel':
-                fraction=1 if booking_slots.changeable(c,r) else (0 if r['duration']==25 else 0.5)
+                # A lesson the teacher asked to move is returned in full, whenever it is cancelled.
+                fraction=1 if booking_slots.changeable(c,r) or booking_slots.request_open(c,r) else (0 if r['duration']==25 else 0.5)
                 if fraction: returned=refund_pass(c,r,fraction)
                 c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(ident,))
                 if fraction==1: refresh_pass_windows(c,r)

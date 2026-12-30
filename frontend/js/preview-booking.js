@@ -35,7 +35,7 @@ function studioSampleBooking(state){
   const balances=orders.map(r=>({...r})),pending=[];
   for(let i=0;i<count;i++){
    const date=weeklyDate(data.date,i),row=lesson(data,date,duration);
-   const alloc=localDebit(balances,owner,duration,seoulLessonMillis(date,row.end));
+   const alloc=localDebit(balances,owner,duration,seoulLessonMillis(date,row.end),count===1?data.pass_order:'');
    pending.push({...row,student_id:owner,status:'paid',focus:data.focus,amount:0,pass_order:alloc[0][0],pass_allocations:alloc});
   }
   balances.forEach((r,i)=>Object.assign(orders[i],r));

@@ -4472,7 +4472,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
-        self.assertEqual(layers[-6:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','first-visit')])
+        self.assertEqual(layers[-7:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','first-visit','bottom-menu')])
         self.assertIn('frontend/styles/layers-09.html',layers)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
         markup="""<main class="wrap">
@@ -9502,9 +9502,11 @@ class BrowserDiary(unittest.TestCase):
                 title,modes,stories,first=(page.locator('#sevenBeatitudes '+x).first.bounding_box() for x in ('h1','.journal-modes','.story-bar','.diary-feed-post'))
                 # The view stands beside the name, and the feed starts right under the stories.
                 self.assertLess(abs(title['y']+title['height']/2-modes['y']-modes['height']/2),4,width);self.assertGreater(modes['x'],title['x'])
-                self.assertLess(first['y']-stories['y']-stories['height'],24,width)
+                # On a phone Favbread's own menu sits between the stories and the first journal.
+                self.assertLess(first['y']-stories['y']-stories['height'],24+(bar.bounding_box()['height'] if width<=600 else 0),width)
                 box=bar.bounding_box()
-                if width<1040:self.assertAlmostEqual(box['y']+box['height'],height-12,delta=1)
+                if width<=600:self.assertLessEqual(box['y']+box['height'],first['y']+1)
+                elif width<1040:self.assertAlmostEqual(box['y']+box['height'],height-12,delta=1)
                 else:self.assertLess(box['x']+box['width'],first['x'])
                 for item in bar.get_by_role('button').all():self.assertGreaterEqual(min(item.bounding_box()[x] for x in ('width','height')),43.5)
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),width)
@@ -10075,7 +10077,7 @@ class BrowserDiary(unittest.TestCase):
                         route.fulfill(json=dict(today='2026-12-18',ai_enabled=False,display_name='Student',items=[dict(
                             day='2026-12-18',original='I will give it to someone special.',topic_title='Morning',visibility='private',corrected='')]))
                     page.route('**/api/student/diary',diary)
-                    page.locator('#studentNav').click()
+                    page.locator('#studentNav, #studioBottomMenu [data-place=treedays]').filter(visible=True).first.click()
                     page.locator('#todayBlessingOpen').click()
                     scope=page.locator('select[aria-label="공개 범위"]')
                     expect(scope).to_be_visible()
@@ -10183,7 +10185,7 @@ class BrowserDiary(unittest.TestCase):
                 page.route('**/api/student/diary/topic?*',lambda r:r.fulfill(json=dict(topic=dict(topic=topic,hint='뜻밖의 일이 생긴 날',example='I took a deep breath.',image_url='/blissful-bookmark-icon.png',image_position=0))))
                 page.goto(origin,wait_until='domcontentloaded')
                 page.wait_for_function("()=>!!window.studentJournal && qaIdentity()==='student:writer'")
-                page.locator('#studentNav').click()
+                page.locator('#studentNav, #studioBottomMenu [data-place=treedays]').filter(visible=True).first.click()
                 page.locator('#todayBlessingOpen').click()
                 title=page.get_by_role('textbox',name='Title (Topic)')
                 prompt=page.locator('.journal-prompt')
@@ -10362,7 +10364,7 @@ class BrowserDiary(unittest.TestCase):
                 page.route('**/api/diary/community?*',shared)
                 page.goto(origin,wait_until='domcontentloaded')
                 page.wait_for_function("()=>!!window.studentJournal && qaIdentity()==='student:writer'")
-                page.locator('#studentNav').click()
+                page.locator('#studentNav, #studioBottomMenu [data-place=treedays]').filter(visible=True).first.click()
                 page.locator('#todayBlessingOpen').click()
                 page.set_viewport_size(dict(width=360,height=780))
                 toggle=page.locator('.journal-apple-toggle')

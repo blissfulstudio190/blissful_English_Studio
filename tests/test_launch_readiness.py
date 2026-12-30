@@ -2070,7 +2070,7 @@ class LaunchReadiness(unittest.TestCase):
                            'profile_note_delete','learning_goal_add','learning_goal_edit','learning_goal_delete',
                            'manual','adjust','reward','moderate')
         student_actions = ('vocab_add','vocab_update','vocab_delete','scrap_add','daily_scrap_add','scrap_delete',
-                           'student_lesson_note_edit','lesson_annotation','referral','vocab_review','scrap_excerpt','scrap_update')
+                           'student_lesson_note_edit','lesson_annotation','referral','vocab_review','scrap_excerpt','scrap_update','slide_scrap_add')
         for client, denied in ((member,teacher_actions), (teacher,student_actions)):
             for action in denied:
                 with self.subTest(action=action):
@@ -2281,6 +2281,28 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(shown(), kept)
             for bad in ('x', {}, dict(track='none'), dict(clip, start=-1), dict(clip, length=99999), dict(track='https://example.com/a.mp3')):
                 self.assertEqual(save(music=bad).status_code, 400)
+
+            # One picture with its words can be kept by a member, and outlives the post.
+            note = dict(text='He hesitates.', meaning='망설여요.', words=[dict(expression='hesitate', meaning='망설이다')])
+            self.assertEqual(save(slides=[slide], slide_notes=[note]).status_code, 200)
+            self.assertEqual(save(slides=[slide]).status_code, 200)
+            listed = lambda who: next(p for p in who.get('/api/daily-beatitudes').json['posts'] if p['id'] == saved.json['id'])
+            self.assertEqual(listed(guest)['slides'][0], dict(id=slide, name='01.jpg', **note))
+            for bad in ([note, note], 'x', [dict(words='x')], [dict(words=[dict(expression='a')])], [dict(text='x' * 601)]):
+                self.assertEqual(save(slides=[slide], slide_notes=bad).status_code, 400)
+            keep = dict(action='slide_scrap_add', post_id=saved.json['id'], slide_id=slide)
+            self.assertEqual(self.post(member, '/api/studio/action', dict(keep, slide_id='0' * 32)).status_code, 404)
+            self.assertEqual(self.post(member, '/api/studio/action', keep).json, {'ok': True})
+            self.assertEqual(self.post(member, '/api/studio/action', keep).json, {'ok': True, 'already_saved': True})
+            self.assertEqual((listed(member)['scrapped_slides'], listed(guest)['scrapped_slides']), ([slide], []))
+            self.assertEqual(save(slides=[]).status_code, 200)
+            self.assertEqual(self.post(member, '/api/studio/action', keep).status_code, 404)
+            with self.studio.db() as c:
+                kept = c.execute("SELECT id FROM studio_items WHERE kind='scrap' AND json_extract(payload,'$.slide.id')=?", (slide,)).fetchone()['id']
+            view = '/api/studio/scrap-slide/' + kept
+            self.assertEqual((member.get(view).data, teacher.get(view).status_code, guest.get(view).status_code), (picture(), 200, 403))
+            self.assertEqual(self.post(member, '/api/studio/action', dict(action='scrap_delete', id=kept)).status_code, 200)
+            self.assertEqual(member.get(view).status_code, 404)
 
             # Accounting receipts.
             entry = dict(kind='expense', day='2026-01-02', description='Several receipts', category='Other', amount=1000,
@@ -6441,12 +6463,39 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(self.post(teacher,path,dict(about,booking='contact-other')).status_code,404)
                 self.assertEqual(self.post(member,path,dict(action='send',text='Sure',booking='contact-other')).status_code,200)
                 with s.db() as c: c.execute("UPDATE bookings SET start='21:00',end='21:50' WHERE id='contact-lesson'")
-                last=member.get(path).json['messages'][-2:]
+                about=teacher.get(path+'?owner='+owner+'&booking=contact-lesson').json['lesson']
+                self.assertEqual((about['start'],about['moved_from']),('21:00',dict(date='2030-01-07',start='20:00',end='20:50')))
+                # A teacher's request lets the student move a lesson inside the usual limits, once.
+                from datetime import timedelta
+                soon=s.now()+timedelta(hours=3)
+                if soon.date()==s.now().date():
+                    with s.db() as c:
+                        c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES('contact-pass',?,50,4,3,0,'paid',?)",(owner,time.time()))
+                        c.execute("UPDATE bookings SET date=?,start=?,end='23:59',pass_order='contact-pass',pass_allocations='[[\"contact-pass\",1]]' WHERE id='contact-lesson'",(str(soon.date()),soon.strftime('%H:%M')))
+                        import studio_booking_slots as rules
+                        row=lambda: c.execute("SELECT * FROM bookings WHERE id='contact-lesson'").fetchone()
+                        later=str(soon.date()+timedelta(days=5))
+                        self.assertFalse(rules.changeable_to(c,row(),later))
+                    self.assertEqual(self.post(teacher,path,dict(action='send',owner=owner,text='제가 급한 일이 생겼어요.',booking='contact-lesson',request=True)).status_code,200)
+                    asked=member.get(path).json['messages'][-1]
+                    self.assertEqual((asked['lesson']['requested'],asked['change_open']),(True,True))
+                    self.assertTrue(member.get('/api/student/history').json['records'][0]['change_requested'])
+                    with s.db() as c:
+                        self.assertTrue(rules.changeable_to(c,row(),later))
+                        c.execute("UPDATE bookings SET start='00:00' WHERE id='contact-lesson'")
+                        self.assertFalse(rules.reschedule_requested(c,row()))
+                    self.assertFalse(member.get(path).json['messages'][-1]['change_open'])
+                with s.db() as c: c.execute("UPDATE bookings SET status='cancelled' WHERE id='contact-lesson'")
+                self.assertEqual(self.post(teacher,path,dict(action='send',owner=owner,text='x',booking='contact-lesson',request=True)).status_code,409)
+                self.assertTrue(teacher.get(path+'?owner='+owner+'&booking=contact-lesson').json['lesson']['cancelled'])
+                self.assertNotIn('lesson',member.get(path+'?booking=contact-lesson').json)
+                last=[m for m in member.get(path).json['messages'] if m['text'] in ('Can we start later?','Sure')]
                 self.assertEqual(last[0]['lesson'],dict(id='contact-lesson',date='2030-01-07',start='20:00',end='20:50'))
                 self.assertNotIn('lesson',last[1])
         finally:
             with s.db() as c:
                 c.execute("DELETE FROM bookings WHERE id IN ('contact-lesson','contact-other')")
+                c.execute("DELETE FROM pass_orders WHERE id='contact-pass'")
                 c.execute("DELETE FROM teacher_notice_events WHERE id IN (SELECT 'direct_message:'||id FROM studio_items WHERE owner=? AND kind='direct_message')",(owner,))
                 c.execute("DELETE FROM studio_items WHERE owner=?",(owner,))
                 c.execute("DELETE FROM students WHERE id=?",(owner,))
@@ -7125,6 +7174,17 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual([r[0] for r in c.execute("SELECT delta FROM pass_adjustments WHERE student_id='member' ORDER BY rowid")],[1,1,0.5,-0.5,0.5,-1.5])
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM pass_orders WHERE remaining<0 OR remaining>quantity').fetchone()[0],0)
 
+            # A message goes with the adjustment, or neither is saved.
+            told=dict(action='adjust',owner='member',duration=50,delta='-0.5',message='0.5회 정리했어요')
+            messages='/api/studio/direct-messages?owner=member'
+            before=len(teacher.get(messages).json['messages'])
+            self.assertEqual(self.post(teacher,'/api/studio/action',told).status_code,400)
+            self.assertEqual(len(teacher.get(messages).json['messages']),before)
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(told,delta='0.5')).status_code,200)
+            sent=teacher.get(messages).json['messages'][-1]
+            self.assertEqual((sent['text'],sent['sender'],sent['passes']),('0.5회 정리했어요','teacher',dict(duration=50,delta=0.5,before=0,after=0.5)))
+            self.assertEqual((self.post(teacher,'/api/studio/action',told).status_code,left()),(200,0))
+
             # A half left on a 50-minute pass books one 25-minute lesson and comes back as the same half.
             self.assertEqual((adjust('0.5'),left()),(200,0.5))
             import studio_operations
@@ -7694,7 +7754,7 @@ class LaunchReadiness(unittest.TestCase):
         from datetime import datetime
         s=self.studio
         isolated=str(Path(self.temp.name)/'same-day-change.sqlite3')
-        s.init_schema(isolated)
+        s.init_schema(isolated);s.init_workspace(isolated)
         day,other='2026-12-15','2026-12-16'
         with patch('studio_settings.DB', isolated), patch('studio_request_context.now') as clock:
             clock.return_value=datetime(2026,12,15,8,0,tzinfo=s.KST)
@@ -7732,7 +7792,7 @@ class LaunchReadiness(unittest.TestCase):
         from datetime import datetime
         s=self.studio
         isolated=str(Path(self.temp.name)/'late-same-day-move.sqlite3')
-        s.init_schema(isolated)
+        s.init_schema(isolated);s.init_workspace(isolated)
         day,other='2026-12-15','2026-12-16'
         at=lambda *when: datetime(2026,12,*when,tzinfo=s.KST)
         with patch('studio_settings.DB', isolated), patch('studio_request_context.now') as clock:

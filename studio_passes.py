@@ -4,6 +4,7 @@ Shared by student booking, teacher booking, refunds and rescheduling.
 No Flask request, session or global database dependencies.
 """
 import json
+import math
 import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -109,11 +110,20 @@ def leftover_orders(c,owner,n,status,until=None):
     """Half of a pass twice as long is one n-minute lesson."""
     return [r for r in usable_orders(c,owner,2*n,status,until,n) if has_leftover_half(r)]
 
-def lesson_orders(c,owner,n,status,until=None):
-    """Passes for one lesson and the units it takes: matching passes first, then a returned half."""
-    orders=usable_orders(c,owner,n,status,until)
-    if sum(o['remaining'] for o in orders)>=1: return orders,1
-    return leftover_orders(c,owner,n,status,until)[:1],0.5
+def lesson_orders(c,owner,n,status,until=None,chosen=None):
+    """Passes for one lesson and the units it takes, whichever expires first.
+
+    A matching pass goes first when a returned half would not run out any sooner.
+    A chosen pass must cover the lesson by itself.
+    """
+    orders=usable_orders(c,owner,n,status,until); half=leftover_orders(c,owner,n,status,until)
+    if chosen:
+        whole=[o for o in orders if o['id']==chosen and o['remaining']>=1]
+        return (whole,1) if whole else ([o for o in half if o['id']==chosen],0.5)
+    half=half[:1]
+    if sum(o['remaining'] for o in orders)<1: return half,0.5
+    if half and (half[0]['expires_at'] or math.inf)<(orders[0]['expires_at'] or math.inf): return half,0.5
+    return orders,1
 
 def allocations_valid(c,r,d,s):
     if not r['pass_order']: return True
@@ -125,8 +135,8 @@ def allocations_valid(c,r,d,s):
         if not valid or (expiry is not None and expiry<end): return False
     return True
 
-def debit_pass(c,owner,n,status,until=None):
-    orders,left=lesson_orders(c,owner,n,status,until)
+def debit_pass(c,owner,n,status,until=None,chosen=None):
+    orders,left=lesson_orders(c,owner,n,status,until,chosen)
     if not orders: raise ValueError('You need one full matching pass valid through the lesson end.')
     alloc=[]
     for o in orders:

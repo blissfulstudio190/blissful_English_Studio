@@ -8,6 +8,8 @@
   border-radius:var(--studio-card-radius);box-shadow:0 14px 45px #352b4826
  }
  @media (max-width:600px){#siteNoticeDialog{inset:44px 8px auto auto;max-height:50dvh}}
+ /* A phone on its side is too short to share the screen. */
+ @media (max-height:500px){#siteNoticeDialog{max-height:calc(100dvh - 66px)}}
  /* The panel covers half the screen at most. Its title and tools stay while the list scrolls. */
  #siteNoticeDialog[open]{display:flex;flex-direction:column;gap:var(--studio-menu-gap)}
  #siteNoticeDialog>*{flex:none}

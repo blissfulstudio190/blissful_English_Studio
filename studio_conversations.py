@@ -124,6 +124,18 @@ def send_direct_messages(c, data, throttled, notify):
         notify(c,'direct_message_notice',ident,owner=owner)
 
 
+def message_student(c, owner, text, throttled, notify, **about):
+    """One teacher message, with the pass change or lesson it is about."""
+    if not c.execute(f"SELECT 1 FROM students s WHERE {_DIRECT_MEMBERS} AND s.id=?", (owner,)).fetchone():
+        raise StudioActionError('아직 가입하지 않은 학생에게는 메시지를 보낼 수 없습니다.',409)
+    if c.execute("SELECT COUNT(*) FROM studio_items WHERE kind='direct_message' AND owner=?", (owner,)).fetchone()[0] >= 2000:
+        raise StudioActionError('Conversation limit reached.',409)
+    if throttled('direct_message'):
+        raise StudioActionError('Please try again later.',429)
+    ident = studio_save(c,'direct_message',owner,dict(text=text,sender='teacher',teacher_read=True,student_read=False,**about))
+    notify(c,'direct_message_notice',ident,owner=owner)
+
+
 def mark_messages_read(c, kind, owner, messages, teacher, ids, limit):
     """Only mutate messages addressed to this role in this authorized conversation."""
     if not isinstance(ids,list) or len(ids)>limit or not all(isinstance(i,str) for i in ids):

@@ -327,7 +327,7 @@ function musicCredit(id){
  const local=journalTracks[id];
  const credit=make('span','music-credit tiny');
  credit.append(newTabLink(studioOriginal(local),local.artist,''),
-  ' · ',newTabLink('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0',''),' · 구간 편집');
+  ' · ',newTabLink('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0',''),' · 일부만 사용');
  return credit;
 }
 function journalSong(id){

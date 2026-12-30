@@ -4,6 +4,7 @@ import time
 
 from studio_board import scrap_snapshot
 from studio_items import StudioActionError, decode_item, studio_save, studio_text
+from studio_post_slides import add_slide_scrap
 from studio_question_rules import attempt_id
 from studio_vocab_details import dictionary_details, folder_name, normalized, same_meaning
 from studio_vocab_review import set_vocab_mastered
@@ -11,7 +12,7 @@ from studio_request_context import now
 
 
 NOTEBOOK_ACTIONS = ('scrap_add', 'daily_scrap_add', 'scrap_delete', 'vocab_add', 'vocab_update', 'vocab_delete',
-                    'vocab_review', 'scrap_excerpt', 'scrap_update')
+                    'vocab_review', 'scrap_excerpt', 'scrap_update', 'slide_scrap_add')
 
 
 def notebook_items(db, owner):
@@ -192,11 +193,13 @@ def update_notebook(db, owner, action, data, *, restricted, review_scope):
         update_saved_item(db, owner, 'scrap', data, {'memo': studio_text(data, 'memo', 1000, required=False)})
     elif action == 'scrap_delete':
         db.execute("DELETE FROM studio_items WHERE kind='scrap' AND id=? AND owner=?", (studio_text(data,'id',100),owner))
-    elif action in ('scrap_add', 'daily_scrap_add'):
+    elif action in ('scrap_add', 'daily_scrap_add', 'slide_scrap_add'):
         if review_scope:
-            if action == 'daily_scrap_add':
+            if action != 'scrap_add':
                 raise StudioActionError('Member sign-in required.', 403)
             raise StudioActionError('Post not found.', 404)
+        if action == 'slide_scrap_add':
+            return add_slide_scrap(db, owner, data)
         return add_scrap(db, owner, studio_text(data, 'post_id', 100), action == 'daily_scrap_add')
     else:
         raise ValueError('Invalid notebook action.')

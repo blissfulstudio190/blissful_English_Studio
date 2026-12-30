@@ -81,6 +81,7 @@ function openPassAdjustment(){
  form.reset();
  form.dataset.owner=target.id;
  $('#adminPassAdjustOwner').textContent='Student: '+teacherStudentName(target,extraData.students);
+ form.elements.message.closest('label').hidden=!!target.invited_pending||target.id.startsWith('trial');
  setStudioNotice($('#adminPassAdjustStatus'));
  const duration=$('#manualForm').elements.duration.value;
  if(duration)form.elements.duration.value=duration;
@@ -156,8 +157,9 @@ function wireExtraForm(id,action,after){
    f.reset();
    if(adjusting){
     dialog.close();
+    if(x.message.trim())notifyTeacherAttentionChanged();
     if(!isManagedStudent(x.owner))return;
-    setStudioNotice($('#extraStatus'),'수강권이 조정되었습니다.','success');
+    setStudioNotice($('#extraStatus'),x.message.trim()?'수강권을 조정하고 메시지를 보냈습니다.':'수강권이 조정되었습니다.','success');
     // Release the submit lock once the write is acknowledged, even if refreshing is slow.
     return after().catch(()=>{
      if(isManagedStudent(x.owner))setStudioNotice($('#extraStatus'),'수강권 조정은 완료됐지만 잔액을 불러오지 못했습니다. 새로고침해 주세요.','error');
@@ -1075,7 +1077,7 @@ async function refreshAdminChange(){await loadExtras();await refresh()}
 $('#adminChangeForm').elements.date.onchange=adminChangeSlots;
 $('#adminChangeClose').onclick=()=>$('#adminChangeDialog').close();
 $('#adminChangeDialog').addEventListener('close',()=>{adminChangeTarget=null;++adminSlotRequest});
-$('#adminChangeForm').onsubmit=async e=>{e.preventDefault();const r=adminChangeTarget,b=$('#adminChangeSubmit'),f=e.target;if(!r||b.disabled)return;b.disabled=true;try{await applyAdminChange(r,'reschedule',f.elements.date.value,f.elements.start.value);$('#adminChangeDialog').close();await refreshAdminChange()}catch(err){$('#adminChangeStatus').textContent=err.message;b.disabled=false}};
+$('#adminChangeForm').onsubmit=async e=>{e.preventDefault();const r=adminChangeTarget,b=$('#adminChangeSubmit'),f=e.target;if(!r||b.disabled)return;b.disabled=true;try{await applyAdminChange(r,'reschedule',f.elements.date.value,f.elements.start.value);const calendar=weekView.lesson?.id===r.id;$('#adminChangeDialog').close();await refreshAdminChange();if(calendar)openChangedLessonContact(r)}catch(err){$('#adminChangeStatus').textContent=err.message;b.disabled=false}};
 
 
 let vocabPage=1,vocabOwner=null,vocabItems=[];
