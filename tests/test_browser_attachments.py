@@ -253,6 +253,7 @@ class AttachmentBrowser(unittest.TestCase):
             card = page.locator('#dailyPosts .daily-post', has_text='Episode 1')
             slides = card.locator('.post-slides')
             expect(slides.locator('.post-slides-count')).to_have_text('1 / 19')
+            page.wait_for_load_state('networkidle')
             slides.scroll_into_view_if_needed()
             self.fits(page)
             self.shot(page, f'slides-card-{width}')
@@ -339,6 +340,8 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('dailyBeatitudes')")
             name = f'{width}-{"member" if identity else "visitor"}'
             card = page.locator('#dailyPosts .daily-post', has_text='Music episode')
+            # Opening the page redraws the list once its posts arrive.
+            page.wait_for_load_state('networkidle')
             card.locator('.post-slides').scroll_into_view_if_needed()
             listed = card.locator('.post-music .journal-song')
             expect(listed).to_have_attribute('aria-pressed', 'true')
