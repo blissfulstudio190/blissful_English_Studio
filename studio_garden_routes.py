@@ -1,8 +1,9 @@
 import hashlib
 import re
+import sqlite3
 import time
 
-from flask import request
+from flask import current_app, request
 
 import studio_request_context as context
 import studio_settings as settings
@@ -80,8 +81,17 @@ def award_content(c, owner, day, post):
 
 
 def award_diary(c, owner, day, entry):
-    """Food for a diary finished today, once for each diary."""
-    return award_garden_activity(c, owner, day, 'diary', hashlib.sha256(('diary:' + entry).encode()).hexdigest(), once=True)
+    """Food for a diary finished today, once for each diary. The diary is saved even when the garden cannot be."""
+    digest = hashlib.sha256(('diary:' + entry).encode()).hexdigest()
+    c.execute('SAVEPOINT diary_food')
+    try:
+        awarded = award_garden_activity(c, owner, day, 'diary', digest, once=True)
+    except sqlite3.Error as exc:
+        c.execute('ROLLBACK TO diary_food')
+        current_app.logger.warning('Diary food was not recorded: %s', type(exc).__name__)
+        awarded = False
+    c.execute('RELEASE diary_food')
+    return awarded
 
 
 def register_routes(app):

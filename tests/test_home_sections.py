@@ -290,6 +290,17 @@ class HomeSectionTests(unittest.TestCase):
             c.execute("INSERT INTO garden_water VALUES('ha',?,'ha')", (day,))
         self.assertEqual(client.get(path).json['visitors'], 1)
 
+    def test_a_diary_is_saved_even_when_the_garden_cannot_be(self):
+        import sqlite3
+        client = self.member()
+        day, _ = self.write(client)
+        with patch('studio_garden_routes.settle_plant', side_effect=sqlite3.OperationalError('locked')):
+            done = self.send(client, '/api/student/diary', dict(action='publish', day=day, entry_id=day + '~' + 'a' * 32, visibility='private', manual_review=True))
+        self.assertEqual(done.status_code, 200, done.json)
+        self.assertFalse(client.get('/api/studio/garden').json['gifts']['food'])
+        with self.context.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM private_diary WHERE completed_at IS NOT NULL').fetchone()[0], 1)
+
     def test_a_visitor_practises_a_real_expression_without_sending_anything(self):
         from playwright.sync_api import expect, sync_playwright
         from werkzeug.serving import make_server
