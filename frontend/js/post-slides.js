@@ -86,7 +86,7 @@ function postSlideMenu(post,items){
   sheet.append(...list);
   // Credits the licences ask for, out of the way of the story.
   const credit=open.closest('.daily-post')?.querySelector('.post-music .music-credit');
-  if(credit){const song=make('p','tiny post-sheet-note','음악 · ');song.append(...credit.cloneNode(true).childNodes);sheet.append(song)}
+  if(credit){const song=make('p','tiny post-sheet-note',credit.textContent.startsWith('Music:')?'':'음악 · ');song.append(...credit.cloneNode(true).childNodes);sheet.append(song)}
   const rights=studioCopyrightLine();rights.classList.add('post-sheet-note');sheet.append(rights);
   sheet.addEventListener('click',event=>{
    if(event.target===sheet)sheet.close();
