@@ -164,8 +164,10 @@ function postSlides(post,start=0){
  wrap.setAttribute('role','group');wrap.setAttribute('aria-roledescription','carousel');wrap.setAttribute('aria-label',post.title+' · 이미지 '+total+'장');
  track.tabIndex=0;track.setAttribute('aria-label','옆으로 넘겨 보기');
  track.append(...post.slides.map((slide,i)=>{
-  const img=make('img');img.src=postSlideUrl(post,slide);img.alt=post.title+' '+(i+1)+' / '+total;
-  img.loading=Math.abs(i-first)<2?'eager':'lazy';img.decoding='async';img.draggable=false;return img;
+  const img=make('img');img.alt=post.title+' '+(i+1)+' / '+total;img.decoding='async';img.draggable=false;
+  // The browser fetches the first picture once its post is near the screen. The others wait for load().
+  if(i===first){img.loading='lazy';img.src=postSlideUrl(post,slide)}
+  return img;
  }));
  wrap.append(track);
  const tools=canUseVocabulary()&&post.published?postCutTools(post):null;
@@ -179,7 +181,11 @@ function postSlides(post,start=0){
  const on=following?button('다음 화 ›','post-slides-next',()=>openNextEpisode(following.id)):null;
  if(on){on.setAttribute('aria-label','다음 화: '+following.title);on.title=following.title}
  bar.setAttribute('aria-hidden','true');bar.append(make('span'));
- let at=first,width=0;
+ let at=first,width=0,seen=false;
+ // Only the pictures around this one: the next two are ready before the finger moves.
+ function load(){
+  for(const i of [at,at+1,at+2,at-1]){const img=track.children[i];if(img&&!img.hasAttribute('src'))img.src=postSlideUrl(post,post.slides[i])}
+ }
  const go=i=>track.scrollTo({left:i*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
  const arrow=(label,text,step)=>{const b=button(text,'post-slides-arrow',()=>go(at+step));b.setAttribute('aria-label',label);b.title=label;return b};
  const back=arrow('이전 이미지','‹',-1),next=arrow('다음 이미지','›',1);
@@ -188,8 +194,7 @@ function postSlides(post,start=0){
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
   bar.firstChild.style.width=(at+1)/total*100+'%';
   if(on)on.hidden=!(bar.hidden=at===total-1);
-  // Prepare the next image, so a quick swipe does not meet an empty frame.
-  if(track.children[at+1])track.children[at+1].loading='eager';
+  if(seen)load();
  }
  track.addEventListener('scroll',()=>{
   // The browser scrolls on its own while the frame changes size; that is not a swipe.
@@ -206,6 +211,8 @@ function postSlides(post,start=0){
  // Below the picture: a corner of it may hold a logo, and its foot the subtitles.
  const foot=make('div','post-slides-foot');foot.append(bar,...(on?[on]:[]),count);
  wrap.append(back,next,foot);paint();
+ // A post further down the feed loads nothing more until the reader comes near it.
+ new IntersectionObserver((entries,watch)=>{if(entries.some(e=>e.isIntersecting)){watch.disconnect();seen=true;load()}},{rootMargin:'200px'}).observe(track);
  wrap.slideAt=()=>at;
  wrap.showSlide=i=>{at=i;paint();track.scrollTo({left:at*track.clientWidth,behavior:'instant'})};
  return wrap;

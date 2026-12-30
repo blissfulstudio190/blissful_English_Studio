@@ -14,7 +14,9 @@ from unittest.mock import patch
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / 'tests')]
+
+from touch_swipe import swipe
 
 
 def picture(color, kind='PNG'):
@@ -155,18 +157,19 @@ class HomeSectionTests(unittest.TestCase):
             item = page.locator('#homePosts li', has_text='Holmes one')
             item.scroll_into_view_if_needed()
             track, count = item.locator('.home-post-track'), item.locator('.home-post-count')
-            expect(count).to_have_text('1/3')
+            expect(count).to_have_text('1 / 3')
             # The count is under the artwork, and only the pictures about to be seen are loaded.
             self.assertGreaterEqual(count.bounding_box()['y'], track.bounding_box()['y'] + track.bounding_box()['height'])
             expect(item.locator('.home-post-next')).to_be_hidden()
             turn = "(t,i)=>t.scrollTo({left:i*t.clientWidth,behavior:'instant'})"
             track.evaluate(turn, 1)
-            expect(count).to_have_text('2/3')
+            expect(count).to_have_text('2 / 3')
             self.assertEqual(page.url, origin + '/')
             self.assertIn('slide=2', item.locator('a').first.get_attribute('href'))
             track.evaluate(turn, 2)
-            expect(count).to_have_text('3/3')
+            expect(count).to_have_text('3 / 3')
             page.wait_for_function("[...document.querySelectorAll('#homePosts li')].find(l=>l.textContent.includes('Holmes one')).querySelector('.home-post-track').lastChild.naturalWidth>0")
+            self.assertEqual(item.locator('.home-post-bar>i').evaluate('b=>b.style.width'), '100%')
             following = item.locator('.home-post-next')
             expect(following).to_have_text('다음 화 · Holmes two')
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
@@ -185,6 +188,51 @@ class HomeSectionTests(unittest.TestCase):
             expect(page.locator('#dailyPostPopup .post-text-column')).to_contain_text('Holmes two')
             expect(page.locator('#dailyPostPopup .post-slides-count')).to_have_text('1 / 3')
             self.assertEqual(errors, [])
+            browser.close()
+
+    def test_a_finger_turns_pictures_or_scrolls_the_content_home(self):
+        from playwright.sync_api import expect, sync_playwright
+        from werkzeug.serving import make_server
+        for number in range(4):
+            self.post(f'p{number}', created=number, title=f'Post {number}',
+                      slides=[self.slide(f'{number}{n}' * 16, picture('red')) for n in range(6)])
+        server = make_server('127.0.0.1', 0, self.app, threaded=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        origin = f'http://127.0.0.1:{server.server_port}'
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=['--no-sandbox'])
+            for name in ('iPhone 13', 'Pixel 7'):
+                with self.subTest(phone=name):
+                    phone = {key: value for key, value in p.devices[name].items() if key != 'default_browser_type'}
+                    page = browser.new_context(**phone, service_workers='block').new_page()
+                    page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
+                    page.goto(origin + '/')
+                    item = page.locator('#homePosts li').first
+                    track, count, done = (item.locator(name) for name in ('.home-post-track', '.home-post-count', '.home-post-bar>i'))
+                    expect(count).to_have_text('1 / 6')
+                    track.evaluate("t=>t.scrollIntoView({block:'center'})")
+                    address, history = page.url, page.evaluate('history.length')
+                    # Pushing past the first picture leaves the page where it is.
+                    swipe(page, track.bounding_box(), dx=200)
+                    expect(count).to_have_text('1 / 6')
+                    swipe(page, track.bounding_box(), dx=-220)
+                    expect(count).to_have_text('2 / 6')
+                    self.assertAlmostEqual(done.evaluate('b=>parseFloat(b.style.width)'), 100 / 3, delta=.1)
+                    self.assertEqual(track.locator('img[src*="slide="]').count(), 3)
+                    before = page.evaluate('scrollY')
+                    swipe(page, track.bounding_box(), dx=-20, dy=-200)
+                    self.assertGreater(page.evaluate('scrollY'), before + 100)
+                    expect(count).to_have_text('2 / 6')
+                    track.evaluate("t=>{t.scrollTo({left:9999,behavior:'instant'});t.scrollIntoView({block:'center'})}")
+                    expect(count).to_have_text('6 / 6')
+                    swipe(page, track.bounding_box(), dx=-220)
+                    expect(count).to_have_text('6 / 6')
+                    self.assertEqual((page.url, page.evaluate('history.length')), (address, history))
+                    # A tap still opens the post, at the picture that was showing.
+                    track.tap()
+                    expect(page.locator('#dailyPostPopup .post-slides-count')).to_have_text('6 / 6')
+                    page.context.close()
             browser.close()
 
     def open_to_all(self):
