@@ -47,7 +47,7 @@ window.StudioBottomMenu=(()=>{
  const studio=()=>document.body.dataset.studioSessionRole==='teacher';
  // A visitor's menu has Toofish and Favbread. 나의 학습 is a member's Treedays; a trial student has no such page name.
  const member=()=>document.body.dataset.studioSessionRole==='student'&&!student?.guest_trial;
- const named=page=>page==='dailyBeatitudes'||page==='sevenBeatitudes'?!studio()||page==='dailyBeatitudes':['neighborsPage','myLessons'].includes(page)&&member()||page==='neighborsPage'&&studio();
+ const named=page=>page==='dailyBeatitudes'||page==='sevenBeatitudes'||['neighborsPage','myLessons'].includes(page)&&member()||page==='neighborsPage'&&studio();
  // My Learning has no mark of its own, so its name stands there alone.
  const service=(on,page)=>on&&(logo[owner[page]]||owner[page]==='learning')?owner[page]:'';
  function name(key,page){

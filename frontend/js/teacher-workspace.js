@@ -557,7 +557,7 @@ const teacherWorkspaceActions=(()=>{
   entry('content','Content','book',openContent,'Learning Content 학습 콘텐츠 학습컨텐츠 콘텐츠 관리','Learning'),
   entry('teacherReaderPage','Reader','book',()=>view('teacherReaderPage'),'리더 내 문서함 학습','Learning'),
   entry('teacherMessagesPage','Messages','mail',()=>openQuestionInbox(),'메시지 소통 질문 답장 미답변','Connect'),
-  entry('sevenBeatitudes','Community','message',()=>view('sevenBeatitudes'),studioJournalLabels.community+' 커뮤니티 소통 공유 일기장','Connect'),
+  entry('sevenBeatitudes',studioJournalLabels.community,'message',()=>view('sevenBeatitudes'),'Community Shared Journals 커뮤니티 소통 공유 일기장','Connect'),
   entry('accountingPage','Accounting','wallet',()=>view('accountingPage'),'회계 관리 수입 지출 정산 매출 세금 수강권 결제 환불','Admin'),
   entry('teacherProfile','Settings','tools',()=>view('teacherProfile'),'설정 관리','Admin')
  ];

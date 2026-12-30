@@ -158,7 +158,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
   student:{...shared,account:'dailyNav',neighborsPage:'studentNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
-  teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
+  teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',sevenBeatitudes:'favbreadNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
   guest:{...shared,neighborsPage:'',sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
@@ -170,7 +170,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  // Everyone sees Toofish, Treedays and Favbread themselves, in the bottom menu's order. Nothing is behind
  // a 커뮤니티 button, and the class reviews are in ☰ (owner request, December 30, 2026).
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
- const services={student:['dailyNav','studentNav','favbreadNav','aboutNav','neighborsNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','neighborsNav','aboutNav','sharedNotesNav','reviewNav']};
+ const services={student:['dailyNav','studentNav','favbreadNav','aboutNav','neighborsNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','neighborsNav','favbreadNav','aboutNav','sharedNotesNav','reviewNav']};
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const lesson=document.getElementById('studentNav'),lessonMark=document.createElement('img'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
  lessonMark.className='header-menu-icon';lessonMark.src='/static/treedays-logo.svg';lessonMark.alt='';lessonMark.hidden=true;lesson?.prepend(lessonMark);
@@ -397,7 +397,7 @@ for(const panel of document.querySelectorAll('details > [data-studio-dropdown]')
 // Reuse the measured strip for secondary workspace menus. Fixed teacher grids
 // and explicitly justified compact strips retain their original destinations.
 (()=>{
- const selector='.student-management-tabs,.acct-tabs,.about-tabbar,.admin-community-tabs,.withdraw-tabs';
+ const selector='.student-management-tabs,.acct-tabs,.about-tabbar,.withdraw-tabs';
  const installed=new Map();
  function mount(root){
   if(root.matches('#profile .profile-menu,#student .booking-tab-menu')||installed.has(root)||root.hasAttribute('data-adaptive-nav'))return;

@@ -1244,6 +1244,28 @@ class AttachmentBrowser(unittest.TestCase):
         teacher = self.open(390, teacher=True)
         expect(teacher.locator('#studioBottomMenu')).to_have_count(0)
 
+    def test_teacher_menu_has_favbread_and_the_pages_no_second_row(self):
+        page = self.open(390, teacher=True)
+        # The open place stands in the header itself, so start from one that is only in ☰.
+        page.evaluate("view('reviews')")
+        page.locator('#studioHeaderMenuToggle').click()
+        menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
+        self.assertEqual(menu.locator('[data-overflow-source]').evaluate_all(
+            "els=>els.map(e=>e.dataset.overflowSource).filter(id=>['dailyNav','neighborsNav','favbreadNav'].includes(id))"),
+            ['dailyNav', 'neighborsNav', 'favbreadNav'])
+        menu.get_by_role('button', name='Favbread', exact=True).click()
+        page.wait_for_function("currentStudioView==='sevenBeatitudes'")
+        favbread = page.locator('#favbreadNav')
+        expect(favbread).to_be_visible()
+        expect(favbread).to_have_attribute('aria-current', 'page')
+        # The open place has its mark's own color, so the mark shows no second shade.
+        expect(favbread).to_have_css('background-color', 'rgb(247, 233, 203)')
+        for view in ('sevenBeatitudes', 'dailyBeatitudes', 'reviews'):
+            page.evaluate('view=>window.view(view)', view)
+            expect(page.locator(f'#{view} [aria-label="Community sections"]')).to_have_count(0)
+            self.fits(page)
+        self.assertEqual(self.errors, [])
+
     def test_gardens_are_one_way_into_the_journals(self):
         from studio_diary_schema import ensure_diary_schema
         self.enterContext(patch.object(self.studio.settings, 'GARDEN_BROWSING', True))

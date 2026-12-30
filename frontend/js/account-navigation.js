@@ -214,7 +214,6 @@ function syncAdminNavigation(){
  if(document.body.classList.contains('teacher-compact-workspace')){
   for(const id of ['extraNav','adminCalendarNav','accountingNav','teacherMessagesNav','teacherReaderNav','teacherProfileNav'])$('#'+id).classList.add('hidden');
  }
- for(const nav of document.querySelectorAll('.admin-community-tabs'))nav.hidden=!teacher;
  window.StudioCompactNavigation?.sync(currentStudioView);
  // Teacher menus are in English. Members and visitors keep the labels in the markup.
  for(const [selector,english] of [['#aboutNav','About'],['#reviewNav','Reviews']]){
@@ -223,7 +222,6 @@ function syncAdminNavigation(){
   label.textContent=teacher?english:label.dataset.memberLabel;
  }
 }
-document.querySelectorAll('[data-admin-community]').forEach(b=>b.addEventListener('click',()=>{if(admin&&!student&&!config.review)view(b.dataset.adminCommunity)}));
 // Members open their own learning page; visitors see members' public Greenhouses and diaries.
 // The three section buttons already lead to learning and booking on the pages that show them.
 // A member's menu always shows the three services and booking, as the phone's bottom menu does.

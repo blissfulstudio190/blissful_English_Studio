@@ -11147,7 +11147,6 @@ class BrowserDiary(unittest.TestCase):
                         page.evaluate("document.documentElement.style.removeProperty('font-size')")
                         if i==1 and not teacher:
                             page.evaluate(OPEN_SHARED_JOURNAL)
-                            expect(page.locator('#sevenBeatitudes .admin-community-tabs')).to_be_hidden()
                             expect(page.locator('.feed-sound-toggle')).to_be_visible()
                             expect(page.locator('.diary-feed-post')).to_have_count(1)
                             expect(page.locator('.diary-feed-identity')).to_contain_text('2026-12-18')

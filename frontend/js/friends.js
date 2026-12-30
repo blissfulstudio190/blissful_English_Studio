@@ -632,7 +632,8 @@ window.studioFriends=(()=>{
   label.textContent=gardens?identity?'정원 구경':'Treedays':'Favbread';
   label.dataset.short=label.textContent;
   const mark=navButton.querySelector('img.header-menu-icon');if(mark)mark.src='/static/'+(gardens?'treedays':'favbread')+'-logo.svg';
-  if(paneNav){paneNav.hidden=!identity;paneNav.classList.toggle('hidden',!identity)}
+  // The teacher reads the shared journals under the same name, from the same menu.
+  if(paneNav){const reads=!!identity||browsable()&&qaIdentity()==='teacher';paneNav.hidden=!reads;paneNav.classList.toggle('hidden',!reads)}
   if(identity===navOwner)return;
   navOwner=identity;setCount(0);
   // Another member must never see the previous lists.
