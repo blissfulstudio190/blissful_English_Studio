@@ -53,6 +53,18 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_missing_page_is_korean_for_people_and_plain_for_programs(self):
+        client = self.studio.app.test_client()
+        browser = {'Accept': 'text/html,application/xhtml+xml'}
+        page = client.get('/no-such-page', headers=browser)
+        self.assertEqual((page.status_code, page.mimetype), (404, 'text/html'))
+        self.assertIn('페이지를 찾을 수 없어요', page.get_data(as_text=True))
+        self.assertIn('href="/"', page.get_data(as_text=True))
+        for path, headers in (('/api/no-such-route', browser), ('/static/no-such-file.js', browser), ('/no-such-page', {'Accept': '*/*'})):
+            reply = client.get(path, headers=headers)
+            self.assertEqual(reply.status_code, 404)
+            self.assertNotIn('페이지를', reply.get_data(as_text=True))
+
     def test_withdrawal_name_requires_explicit_consent_and_is_admin_only(self):
         import studio_member_profile as profile
         s=self.studio
@@ -106,13 +118,15 @@ class LaunchReadiness(unittest.TestCase):
             return response.json
         first=call(a,'list')
         self.assertEqual(first['audience'],'public')
-        call(a,'scope',audience='friends')
+        call(a,'account',private=True)
+        self.assertEqual(call(a,'list')['audience'],'friends')
+        call(a,'scope',audience='public',status=409);call(a,'account',private=1,status=400)
         one=first['code']
         two=call(b,'list')['code']
         call(guest,'list',status=403)
         call(b,'visit',one,403)
         call(b,'water',one,403)
-        # Following is one way. A Greenhouse kept to followers asks its owner first; an open one does not.
+        # Following is one way. A private account answers first; an open one does not.
         self.assertEqual(call(a,'request',two)['state'],'following')
         call(a,'accept',two,409);call(a,'request',two,409)
         call(b,'visit',one,403)
@@ -141,6 +155,7 @@ class LaunchReadiness(unittest.TestCase):
         shown=call(b,'list')['people'][0]
         self.assertEqual((shown['state'],shown['follower']),('none','following'))
         call(a,'unfollow',two);call(a,'unfollow',two,409)
+        call(a,'account',private=False)
         # Their conversation stays, and either side can still end it with a block.
         self.assertEqual(call(b,'chat',one)['items'][0]['text'],'Hello')
         call(a,'scope',audience='members')
@@ -158,16 +173,45 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
-    def test_a_notebook_kept_to_followers_makes_every_follow_wait(self):
+    def test_only_a_private_account_makes_a_follow_wait(self):
         a,b=self.member(),self.member('student_b')
         call=lambda client,path='/api/friends',**data:self.post(client,path,data).json
         with self.studio.db() as c:
             for table in ('member_follows','friend_pairs','shared_notes'):c.execute('DELETE FROM '+table)
         code=call(a,action='list')['code'];call(a,action='scope',audience='public')
         call(a,path='/api/shared-notes',action='audience',kind='vocab',audience='friends')
+        call(a,action='scope',audience='friends')
+        self.assertEqual(call(b,action='request',code=code)['state'],'following')
+        call(b,action='unfollow',code=code)
+        # Closing the account narrows what was wider, and nothing can be widened until it opens again.
+        notes=lambda **data:self.post(a,'/api/shared-notes',data)
+        notes(action='audience',kind='mistake',audience='public');call(a,action='scope',audience='members')
+        self.post(a,'/api/stories',dict(action='post',kind='weather',weather='sunny',audience='members'))
+        self.assertEqual(call(a,action='account',private=True),dict(private=True,audience='friends'))
+        self.assertEqual(notes(action='settings').json,dict(mistake='friends',vocab='friends'))
+        self.assertEqual(notes(action='audience',kind='vocab',audience='members').status_code,409)
+        self.assertEqual(self.post(b,'/api/stories',dict(action='list')).json['groups'],[])
         self.assertEqual(call(b,action='request',code=code)['state'],'requested')
+        # Opening it lets in whoever was waiting. What was kept to followers stays that way.
+        self.assertEqual(call(a,action='account',private=False),dict(private=False,audience='friends'))
+        self.assertEqual(call(b,action='list')['people'][0]['state'],'following')
+        self.assertEqual(self.post(self.studio.app.test_client(),'/api/friends',dict(action='account',private=True)).status_code,403)
         with self.studio.db() as c:
-            for table in ('member_follows','shared_notes'):c.execute('DELETE FROM '+table)
+            for table in ('member_follows','shared_notes','stories'):c.execute('DELETE FROM '+table)
+
+    def test_members_who_answered_every_follow_become_private_accounts_once(self):
+        import sqlite3
+        from studio_friend_rules import account_schema
+        c=sqlite3.connect(':memory:');c.row_factory=sqlite3.Row
+        c.executescript("""CREATE TABLE friend_profiles(owner,code,audience);CREATE TABLE shared_notes(owner,kind,audience);
+            INSERT INTO friend_profiles VALUES('a','1','private'),('b','2','friends'),('c','3','public'),('d','4','public');
+            INSERT INTO shared_notes VALUES('d','vocab','friends'),('c','vocab','members');""")
+        rows=lambda:[tuple(r) for r in c.execute('SELECT owner,audience,private FROM friend_profiles ORDER BY owner')]
+        account_schema(c)
+        self.assertEqual(rows(),[('a','private',1),('b','friends',1),('c','public',0),('d','friends',1)])
+        c.execute('UPDATE friend_profiles SET private=0');account_schema(c)
+        self.assertEqual({r[2] for r in rows()},{0})
+        c.close()
 
     def test_former_neighbors_become_mutual_follows_once(self):
         import sqlite3
@@ -220,9 +264,10 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(call(a,'send',two,text='❤️')['items'][-1]['text'],'❤️')
         call(b,'send',one,text='Great!')
         # Asking to follow and taking it back leaves the conversation as it was.
-        call(a,'scope',audience='friends')
+        call(a,'account',private=True)
         call(b,'request',one);call(b,'cancel',one)
         self.assertEqual(len(call(b,'chat',one)['items']),5)
+        call(a,'account',private=False)
         call(a,'block',two)
         call(b,'send',one,404,text='Hi');call(a,'chat',two,403)
         self.assertEqual(call(a,'count')['count'],0)
@@ -417,12 +462,12 @@ class LaunchReadiness(unittest.TestCase):
         call(b,'request',one)
         self.assertEqual((notices(a)['followers']['title'],call(a,'count')['count']),('새 팔로워',0))
         call(b,'unfollow',one);self.assertEqual(notices(a),{})
-        call(a,'scope',audience='friends');call(b,'request',one)
+        call(a,'account',private=True);call(b,'request',one)
         waiting=notices(a)['followers']
         self.assertEqual((waiting['title'],waiting['read'],call(a,'count')['count']),('새 팔로우 요청',False,1))
         self.assertEqual(notices(b),{})
-        call(a,'scope',audience='public')
         call(a,'accept',two)
+        call(a,'account',private=False);call(a,'scope',audience='public')
         self.assertEqual(notices(a),{})
         # One notice per conversation, gone once it is read.
         call(b,'send',one,text='Hello');call(b,'send',one,text='Again')
@@ -541,6 +586,7 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private');self.assertNotIn(code['student_a'],codes(a));call(a,'scope',audience='friends')
         self.assertEqual(codes(self.teacher()),[code['student_b']])
         # 팔로워만 needs an accepted request.
+        call(clients['student_d'],'account',private=True)
         call(a,'request',code=code['student_d'])
         self.assertNotIn(code['student_d'],codes(a))
         call(clients['student_d'],'accept',code=code['student_a'])
@@ -845,13 +891,14 @@ class LaunchReadiness(unittest.TestCase):
             call(a,'discoverability',enabled=True)
             self.assertEqual(results('Zelda'),[])
             self.assertEqual(call(b,'count').json,{'count':0})
-            call(b,'scope',audience='friends')
+            call(b,'account',private=True)
             call(a,'request',code=other['code'])
             self.assertEqual((call(a,'count').json['count'],call(b,'count').json['count'],call(c,'count').json['count']),(0,1,0))
             self.assertEqual(results('Maybelle B')[0]['state'],'requested')
             call(b,'accept',code=own['code'])
             self.assertEqual(call(b,'count').json['count'],0)
             self.assertEqual(results('Maybelle B')[0]['state'],'following')
+            call(b,'account',private=False)
             self.assertEqual(call(a,'list').json['people'][0]['name'],'Maybelle B')
             call(a,'send',code=other['code'],text='Still friends')
             self.assertEqual((call(a,'count').json['count'],call(b,'count').json['count']),(0,1))
@@ -878,6 +925,59 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with self.studio.db() as db:
                 db.executemany('DELETE FROM students WHERE id=?',[(key,) for key in keys])
+
+    def test_writer_hears_about_likes_and_comments_on_a_shared_journal(self):
+        import studio_diary_notices as notices
+        from studio_diary_social import post_key
+        me,friend,day='student_a','student_b',self.studio.now().date().isoformat()
+        at=self.studio.now().isoformat()
+        def rows(who=me):
+            with self.studio.db() as c: return [(r['title'],r['target'],r['note_id'],r['detail']) for r in notices.notice_rows(c,who,set())]
+        try:
+            with self.studio.db() as c:
+                c.execute('INSERT INTO diary_post_likes VALUES(?,?,?)',(me,day,me))
+                c.execute('INSERT INTO diary_comments VALUES(?,?,?,?,?,?)',('own',me,day,me,'Mine',at))
+            self.assertEqual(rows(),[])
+            with self.studio.db() as c:
+                c.execute('INSERT INTO diary_post_likes VALUES(?,?,?)',(me,day,friend))
+                c.execute('INSERT INTO diary_comments VALUES(?,?,?,?,?,?)',('theirs',me,day,friend,'Lovely day',at))
+            post=post_key(me,day)
+            self.assertEqual([r[:3] for r in rows()],[('내 일기를 좋아해요','journal_post',post),('내 일기에 새 댓글','journal_comment',post)])
+            self.assertIn('Lovely day',rows()[1][3])
+            # An answer on a journal I can no longer open stays silent.
+            with self.studio.db() as c: c.execute('INSERT INTO diary_comment_replies VALUES(?,?)',('own','theirs'))
+            self.assertEqual(rows(friend),[])
+            # Taking a like back, or a block, removes its news.
+            with self.studio.db() as c: c.execute('DELETE FROM diary_post_likes WHERE owner=?',(friend,))
+            self.assertEqual([r[1] for r in rows()],['journal_comment'])
+            with self.studio.db() as c: c.execute("INSERT INTO friend_pairs(a,b,sender,state,thread,changed) VALUES(?,?,?,'blocked','t-notice',0)",(me,friend,me))
+            self.assertEqual(rows(),[])
+        finally:
+            with self.studio.db() as c:
+                c.execute("DELETE FROM friend_pairs WHERE thread='t-notice'");c.execute('DELETE FROM diary_comments WHERE post_owner=?',(me,));c.execute('DELETE FROM diary_post_likes WHERE post_owner=?',(me,))
+
+    def test_nickname_is_found_by_default_and_opens_nothing_else(self):
+        keys=('nick-a','nick-b','nick-c');a,b,_=(self.member(k) for k in keys)
+        def call(client,action,status=200,**data):
+            r=self.post(client,'/api/friends',dict(action=action,**data));self.assertEqual(r.status_code,status,r.data);return r.json
+        with self.studio.db() as db:
+            for key,nick in zip(keys,('nick_a','quiet_reader',None)):
+                db.execute('''INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,nickname,nickname_key,english_first_name,english_last_name)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''',(key,'Private',key+'@example.invalid','','unused',time.time(),1,self.studio.POLICY_VERSION,
+                    nick,nick and nick.replace('_',''),'Rosalind','Hill'))
+        try:
+            # Someone who never opened the community is found too, without opening their Greenhouse or messages.
+            found=call(a,'search',query='quiet_reader')['people']
+            self.assertEqual([(p['name'],p['visit'],p['message']) for p in found],[('quiet_reader',False,False)])
+            self.assertEqual(call(a,'search',query='quiet')['people'],[])
+            # Members without a nickname stay hidden until they allow it.
+            self.assertEqual(call(a,'search',query='Rosalind')['people'],[])
+            self.assertTrue(call(b,'list')['discoverable'])
+            call(b,'discoverability',enabled=False)
+            self.assertFalse(call(b,'list')['discoverable'])
+            self.assertEqual(call(a,'search',query='quiet_reader')['people'],[])
+        finally:
+            with self.studio.db() as db: db.executemany('DELETE FROM students WHERE id=?',[(k,) for k in keys])
 
     def test_garden_projection_shared_and_public_visit_read_only(self):
         from studio_garden_progress import garden_progress

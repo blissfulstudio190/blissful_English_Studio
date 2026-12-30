@@ -1530,11 +1530,15 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   selectedText='';selectedRange=null;selectionTabEntered=false;
   paintSelectionActions();
  }
- let selectionPress=false;
+ let selectionPress=false,wordPress=null;
  root.addEventListener('pointerdown',event=>{
-  selectionPress=selectionActions.contains(event.target);
-  if(selectionPress){
-   if(event.pointerType==='mouse')event.preventDefault();
+  const onTools=selectionActions.contains(event.target);
+  // The second tap of a double tap belongs to the word, not to tools that unfolded under the finger.
+  const again=onTools&&wordPress&&event.timeStamp-wordPress.time<500&&Math.hypot(event.clientX-wordPress.x,event.clientY-wordPress.y)<30;
+  selectionPress=onTools&&!again;
+  if(!onTools)wordPress={time:event.timeStamp,x:event.clientX,y:event.clientY};
+  if(onTools){
+   if(event.pointerType==='mouse'||!selectionPress)event.preventDefault();
   }else if(selectedRange)resetSelectionActions();
  },true);
  // The tap that selects a word can end on tools that have just unfolded over it.

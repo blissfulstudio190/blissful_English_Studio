@@ -4,8 +4,11 @@ async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
   learningOpen('오답노트','practice');
   learningBody.append(learningContentState('empty',window.studioSelectedStudentPreview?'학생의 개인 복습 기록은 미리보기에 표시되지 않아요.':'샘플 화면에는 저장된 오답이 없어요.'));return;
  }
- const identity=qaIdentity(),epoch=learningOpen('오답노트','practice'),host=learningBody;
- const current=()=>epoch===learningEpoch&&identity===qaIdentity();
+ const identity=qaIdentity(),epoch=learningOpen('오답노트','practice');
+ await paintMyMistakes(learningBody,()=>epoch===learningEpoch&&identity===qaIdentity(),onlyId,initialStage,initialMonth);
+}
+// One list for both places: in My Notebook it opens on the page, from a review step or a search result in a dialog.
+async function paintMyMistakes(host,current,onlyId='',initialStage='all',initialMonth='all'){
  const status=make('p','tiny','불러오는 중…'),list=make('div'),filters=make('div','mistake-review-tabs');
  let archive=initialStage==='4'?true:null,request=0,stage=initialStage,month=initialMonth;
  const tracker=make('div','mistake-stage-tracker'),reset=button('All Steps','secondary',()=>{stage='all';void paint()});
@@ -130,7 +133,22 @@ async function openMyMistakes(onlyId='',initialStage='all',initialMonth='all'){
  await paint();
 }
 for(const label of document.querySelectorAll('#notesPanel [data-notebook-label]'))notebookLabel(label,label.dataset.notebookLabel);
-$('#myMistakesOpen').onclick=()=>void openMyMistakes();
+let mistakePane=0,mistakePaneOwner='';
+function clearMistakePane(){
+ const host=$('#mistakesCard');mistakePane++;mistakePaneOwner='';
+ if(host){disposeInlineStudy(host);host.replaceChildren()}
+}
+function showMistakePane(){
+ clearMistakePane();
+ const host=$('#mistakesCard');if(!host||!canUseVocabulary()||local)return;
+ if(!studioLearningInteractive()){
+  host.append(learningContentState('empty',window.studioSelectedStudentPreview?'학생의 개인 복습 기록은 미리보기에 표시되지 않아요.':'샘플 화면에는 저장된 오답이 없어요.'));return;
+ }
+ const identity=mistakePaneOwner=qaIdentity(),turn=mistakePane;
+ void paintMyMistakes(host,()=>turn===mistakePane&&identity===qaIdentity());
+}
+// Private notes never stay on the page after the account changes.
+function syncMistakePane(){if(mistakePaneOwner&&mistakePaneOwner!==qaIdentity())clearMistakePane()}
 function selectNotebookPane(pane){
  const root=$('#notesPanel');if(!root?.querySelector('[data-notebook-pane]'))return;
  if(activeInlineStudy&&root.contains(activeInlineStudy))suspendInlineStudy();
@@ -140,6 +158,7 @@ function selectNotebookPane(pane){
   document.getElementById(control.getAttribute('aria-controls')).hidden=!selected;
  }
  window.studioNotes?.paneChanged(pane);
+ if(pane==='mistake')showMistakePane();else clearMistakePane();
 }
 for(const control of document.querySelectorAll('[data-notebook-pane]'))control.onclick=()=>selectNotebookPane(control.dataset.notebookPane);
 

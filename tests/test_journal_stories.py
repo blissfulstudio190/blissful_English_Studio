@@ -71,6 +71,29 @@ class JournalStories(unittest.TestCase):
         item=self.a.get('/api/student/diary').json['items'][0]
         self.assertEqual((item['likes'],item['comments'],item['post_key']),(0,0,story['payload']['post']))
 
+    def test_a_journal_story_ends_after_a_day_and_the_journal_stays(self):
+        self.diary('save',original='A quiet walk.',title='Walk')
+        self.share('public')
+        story,=self.stories(self.b)
+        self.assertEqual(round(story['expires']-story['created']),86400)
+        with self.studio.db() as c:c.execute('UPDATE stories SET expires=?',(time.time()-1,))
+        self.assertEqual(self.stories(self.b),[])
+        # Saving the entry again never brings the story back.
+        self.share('public')
+        self.assertEqual(self.stories(self.b),[])
+        self.assertEqual(self.a.get('/api/student/diary').json['items'][0]['visibility'],'public')
+
+    def test_a_private_account_shares_its_journal_story_with_followers(self):
+        ask=lambda client,**data:client.post('/api/friends',json=data,headers={'X-Booking-Request':'1'}).json
+        ask(self.a,action='account',private=True)
+        code=ask(self.a,action='list')['code'];mine=ask(self.b,action='list')['code']
+        self.diary('save',original='A quiet walk.',title='Walk')
+        self.share('member_only')
+        self.assertEqual(self.stories(self.b),[])
+        self.assertEqual(ask(self.b,action='request',code=code)['state'],'requested')
+        ask(self.a,action='accept',code=mine)
+        self.assertEqual(len(self.stories(self.b)),1)
+
     def test_hearts_are_counted_for_shared_entries_only(self):
         self.diary('save',original='Hello.',title='Hi')
         self.assertNotIn('likes',self.a.get('/api/student/diary').json['items'][0])

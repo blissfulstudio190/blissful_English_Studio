@@ -164,6 +164,7 @@ function selectProfilePane(pane,refreshHistory=true){
  }
  if(previous==='voice'&&pane!=='voice')stopProfileVoice();
  if(pane==='learning')renderStudyNoticeSettings($('#profileStudyNoticeSettings'));
+ if(pane==='privacy')void window.studioFriends?.openAccount();
  if(previous==='messages'&&pane!=='messages')window.clearProfileDirectMessages?.();
  if(pane==='messages'&&student&&!admin&&!student.guest_trial)window.loadProfileDirectMessages?.();
  if(refreshHistory&&pane==='history'&&student&&!admin)loadPasses().catch(e=>{$('#passOrders').textContent=e.message});
@@ -398,6 +399,7 @@ function view(id,replaceRoute=false,options={}){
  const profile=$('#profile'),tab=options.settingsTab||params?.get('tab');
  profile.querySelector('[data-profile-pane=voice]').hidden=!canUseVocabulary();
  profile.querySelector('[data-profile-pane=learning]').hidden=!studyNoticeOwner();
+ profile.querySelector('[data-profile-pane=privacy]').hidden=!student||admin||!!student.guest_trial||local||!!config.review;
  renderNotificationSettings();
  const settingsTabs=[...profile.querySelectorAll('[data-profile-submenu=settings] button')];
  const explicit=tab==='personal'||settingsTabs.some(b=>b.dataset.profilePane===tab);

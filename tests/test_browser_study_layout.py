@@ -502,6 +502,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         pages = ''.join((ROOT / 'frontend/pages' / (name + '.html')).read_text() for name in (
             'home', 'trial', 'pass-purchase', 'community-board', 'teacher-accounting', 'teacher-profile'))
+        pages = pages.replace('{{pass:price:50:1}}', '24,000').replace('{{pass:weeks:1}}', '3')
         selectors = ('#guestIntro h2', '#guestTrialTitle', '.guest-trial-offer-summary h2',
                      '.pass-page-title', '#board .community-page-heading h1', '.acct-ledger-section h3')
         with sync_playwright() as p:
@@ -527,7 +528,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 for width, height in ((320, 740), (390, 844), (844, 390), (1280, 900)):
                     page.set_viewport_size({'width': width, 'height': height})
                     for selector in selectors:
-                        if selector in ('#guestIntro h2', '.acct-ledger-section h3') and width <= 480:
+                        if selector in ('#guestIntro h2', '#guestTrialTitle', '.guest-trial-offer-summary h2', '.acct-ledger-section h3') and width <= 480:
                             # On a phone these captions would be a thin column beside the title, so they go below it.
                             self.assertTrue(page.locator(selector).evaluate("""heading=>{
                                 const caption=heading.nextElementSibling, text=document.createRange();text.selectNodeContents(heading);

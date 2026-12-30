@@ -4,25 +4,29 @@ import time
 
 import studio_request_context as context
 from studio_friend_directory import profile
-from studio_friend_rules import follow_state, open_to_messages
+from studio_friend_rules import follow_state, narrow, open_to_messages
 from studio_http import private_json
 
 # Before the other member answers, someone they do not follow can send this many messages.
 FIRST_MESSAGES = 3
 
 
-def needs_approval(c, target):
-    """A follow opens what is kept to followers, so whoever keeps something there, or a closed Greenhouse, answers first."""
-    return target['audience'] in ('private', 'friends') or bool(
-        c.execute("SELECT 1 FROM sqlite_master WHERE name='shared_notes'").fetchone()
-        and c.execute("SELECT 1 FROM shared_notes WHERE owner=? AND audience='friends'", (target['owner'],)).fetchone())
+def set_account(c, me, private):
+    """Closing an account narrows what was wider. Opening it lets in everyone who was waiting; the audiences stay as they are."""
+    c.execute('UPDATE friend_profiles SET private=? WHERE owner=?', (int(private), me))
+    if private:
+        narrow(c, me)
+    else:
+        c.execute("UPDATE member_follows SET state='following',created=? WHERE followed=? AND state='requested'", (time.time(), me))
+    mine = profile(c, me)
+    return private_json(private=bool(mine['private']), audience=mine['audience'])
 
 
 def change(c, me, target, state, action):
     other, now = target['owner'], time.time()
     follower = follow_state(c, other, me)
     if action == 'request' and state == 'none':
-        instant = not needs_approval(c, target)
+        instant = not target['private']
         if not instant and c.execute("SELECT COUNT(*) FROM member_follows WHERE follower=? AND state='requested'",
                                      (me,)).fetchone()[0] >= 30:
             return context.error('보낸 요청은 30개까지 보관할 수 있어요.', 429)
