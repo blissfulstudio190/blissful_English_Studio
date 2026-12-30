@@ -363,9 +363,18 @@ class AttachmentBrowser(unittest.TestCase):
             feed = page.locator('#dailyPosts').bounding_box()
             self.assertAlmostEqual(a['x'] + a['width'] / 2, feed['x'] + feed['width'] / 2, delta=2)
             picture = first.locator('.post-slides-track').bounding_box()
-            if width > 600:
+            title = first.locator('.daily-title-toggle')
+            if width > 900:
+                # Beside each other on a computer: the whole post fits one screen under the header.
+                self.assertAlmostEqual(a['width'], feed['width'] - 16, delta=2)
+                self.assertGreaterEqual(title.bounding_box()['x'], picture['x'] + picture['width'])
+                self.assertGreaterEqual(first.locator('.daily-text').bounding_box()['width'], 180)
+                self.assertLessEqual(first.bounding_box()['height'], height - page.locator('body>header').bounding_box()['height'])
+                self.assertGreaterEqual(picture['width'], 400)
+            elif width > 600:
                 self.assertLessEqual(a['width'], 601)
                 self.assertLessEqual(picture['height'], max(400, height * .75) + 1)
+            expect(first.locator('.post-slides-info')).to_contain_text('년')
             # One thin bar follows the page instead of a dot for every picture.
             bar = first.locator('.post-slides-bar')
             share = "b=>b.firstChild.getBoundingClientRect().width/b.getBoundingClientRect().width"
@@ -376,6 +385,30 @@ class AttachmentBrowser(unittest.TestCase):
             self.fits(page)
             first.scroll_into_view_if_needed()
             self.shot(page, f'slides-column-{width}')
+            # The opened post goes on from the same picture, and the list from where the reader stopped.
+            popup = page.locator('#dailyPostPopup')
+            if width > 900:
+                first.locator('.post-slides-track').click()
+            else:
+                first.locator('.post-slides-track').click()
+                expect(popup).to_be_hidden()
+                title.click()
+            count = popup.locator('.post-slides-count')
+            expect(count).to_have_text('2 / 4')
+            seen = "t=>Math.round(t.scrollLeft/t.clientWidth)"
+            self.assertEqual(popup.locator('.post-slides-track').evaluate(seen), 1)
+            popup.locator('.post-slides-track').press('ArrowRight')
+            expect(count).to_have_text('3 / 4')
+            # A refresh of the opened post keeps the picture too.
+            page.evaluate('refreshDailyPostPopup(dailyRows)')
+            expect(count).to_have_text('3 / 4')
+            close = popup.locator('#dailyPostPopupClose')
+            self.assertEqual(close.inner_text().strip(), '닫기')
+            box = close.bounding_box()
+            self.assertLessEqual(box['x'] + box['width'], page.evaluate('document.documentElement.clientWidth'))
+            close.click()
+            expect(first.locator('.post-slides-count')).to_have_text('3 / 4')
+            self.assertEqual(first.locator('.post-slides-track').evaluate(seen), 2)
             self.assertEqual(self.errors, [])
 
     def test_toofish_post_plays_background_music(self):
