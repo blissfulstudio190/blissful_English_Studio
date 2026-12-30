@@ -30,6 +30,8 @@ class Site:
         self.private = env['PRIVATE_BASE_URL'].rstrip('/')
         self.live = env.get('MAINTENANCE_SWITCH') == 'on'
         self.opener = build_opener(RejectRedirect())
+        # Set once the private address has answered during this run.
+        self.reached = False
 
     def api(self, path='', body=None):
         headers = {'Authorization': 'Bearer ' + self.key, 'Accept': 'application/json'}
@@ -90,7 +92,9 @@ def step(site, sleep):
     if deploys & SWAPPING:
         if not page['enabled']:
             # Without a working private check the page could never be removed again.
-            if site.healthy(site.public) and not site.healthy(site.private):
+            # The server can stop between the two checks, so one mismatch proves nothing.
+            if not site.reached and settled(
+                    lambda: site.healthy(site.public) and not site.healthy(site.private), True, sleep):
                 raise ValueError('PRIVATE_BASE_URL does not reach the site; page not switched on.')
             site.switch(True, page)
         return True
@@ -100,6 +104,8 @@ def step(site, sleep):
             return bool(deploys & BUILDING)
         return True
     if deploys & BUILDING:
+        # Learn this while the old version still answers, so the swap needs no checks.
+        site.reached = site.reached or site.healthy(site.private)
         return True
     if settled(lambda: site.healthy(site.public) or site.healthy(site.private), False, sleep):
         site.switch(True, page)
