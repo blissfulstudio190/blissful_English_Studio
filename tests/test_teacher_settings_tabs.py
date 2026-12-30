@@ -157,6 +157,13 @@ class TeacherSettings(unittest.TestCase):
             card.locator('summary').click()
             page.wait_for_timeout(200)
             expect(card).to_have_attribute('open', '')
+            expect(page.locator('#payssamConnectStart')).to_have_text('연결됨')
+            expect(page.locator('#payssamConnectStart')).to_be_disabled()
+            page.evaluate('payssam.needed=true')
+            page.evaluate(enter)
+            expect(page.locator('#payssamConnectStart')).to_have_text('다시 연결')
+            expect(page.locator('#payssamConnectStart')).to_be_enabled()
+            page.evaluate('payssam.needed=false')
             page.evaluate(enter)
             expect(card).not_to_have_attribute('open', '')
 
