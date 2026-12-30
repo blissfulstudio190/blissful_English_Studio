@@ -52,7 +52,10 @@ function openDailyPostPopup(p,fromAdmin=false){
  for(const figure of [...card.querySelectorAll(':scope > .studio-card-gallery > figure')]){const img=figure.querySelector('img');if(img)img.loading='eager';addMedia(figure,'popup-image-tile')}
  const slides=card.querySelector(':scope > .post-slides');if(slides)addMedia(slides,'popup-slides-tile');
  const video=card.querySelector(':scope > video');if(video)addMedia(video,'popup-video-tile');
- const meta=card.querySelector(':scope > .daily-meta');if(meta)textPane.append(meta);textPane.append(textColumn);
+ const meta=card.querySelector(':scope > .daily-meta');const header=dialog.querySelector('.daily-popup-header');
+ // Who and when share one row with the close button.
+ header.querySelector('.daily-meta')?.remove();header.classList.toggle('has-slides',!!slides);if(meta)$('#dailyPostPopupClose').before(meta);
+ textPane.append(textColumn);
  for(const child of [...card.children])if(child!==layout&&child!==comments&&!child.matches('.studio-card-gallery'))textPane.append(child);
  card.replaceChildren(textPane);const count=mediaPane.childElementCount;if(count){const columns=count===1?1:Math.ceil(Math.sqrt(count));mediaPane.style.setProperty('--media-columns',columns);mediaPane.style.setProperty('--media-rows',Math.ceil(count/columns));card.classList.add('popup-has-media');card.append(mediaPane)}
  if(comments){comments.classList.add('daily-popup-comments');comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}

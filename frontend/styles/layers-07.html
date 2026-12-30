@@ -154,7 +154,7 @@
 .daily-meta:has(>.post-slides-more){display:flex;flex-wrap:nowrap;align-items:center;gap:10px}
 .post-slides-logo{flex:none;width:36px;height:36px;border-radius:50%}
 .post-slides-name{flex:1;min-width:0;line-height:1.35}.post-slides-info{display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px}
-.daily-post.has-slides .daily-meta>.post-slides-more{flex:none;width:44px;min-width:44px;height:44px;margin:0;padding:0;border:0!important;background:none!important;box-shadow:none!important;display:grid;place-items:center}
+:is(.daily-post,.daily-popup-header).has-slides .daily-meta>.post-slides-more{flex:none;width:44px;min-width:44px;height:44px;margin:0;padding:0;border:0!important;background:none!important;box-shadow:none!important;display:grid;place-items:center}
 .post-slides .post-slides-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0;min-height:44px}
 .post-slides .post-slides-actions:empty{display:none}
 #dailyBeatitudes .post-slides .post-slides-actions>button,#dailyPostPopup .post-slides .post-slides-actions>button{flex:none;width:auto;min-width:44px;margin:0;border:0;background:none;box-shadow:none}
@@ -164,7 +164,7 @@
 .post-slides-sheet>p{max-width:240px;margin:0;padding:4px 14px}.post-slides-sheet>p:empty{display:none}
 @media(max-width:600px){
  #dailyPostPopupBody>.has-slides>.daily-popup-text-pane{display:contents}
- #dailyPostPopupBody>.has-slides>.daily-popup-media-pane{order:-1}#dailyPostPopupBody>.has-slides .daily-meta{order:-2}
+ #dailyPostPopupBody>.has-slides>.daily-popup-media-pane{order:-1}
 }
 .post-cut-quick svg{width:18px;height:18px;flex:none}
 .scrap-slide{display:block;width:100%;max-width:320px;height:auto;margin:8px 0;border-radius:10px}
@@ -172,6 +172,7 @@
 @media(hover:none){.post-slides button.post-slides-arrow{display:none}}
 /* One line each for the name, the actions and the song. */
 #dailyBeatitudes .has-slides .daily-meta,#dailyPostPopup .has-slides .daily-meta{gap:8px;margin:0 0 6px}
+#dailyPostPopup .has-slides.daily-popup-header>.daily-meta{flex-wrap:nowrap;margin:0}
 #dailyBeatitudes .has-slides .post-slides-name>span,#dailyPostPopup .has-slides .post-slides-name>span{font-size:15px;line-height:1.25}
 #dailyBeatitudes .has-slides .post-slides-info,#dailyPostPopup .has-slides .post-slides-info{flex-wrap:nowrap;gap:6px;overflow:hidden}
 #dailyBeatitudes #dailyPosts .has-slides .post-slides-info>*,#dailyPostPopup .has-slides .post-slides-info>*{flex:none;margin:0;font-size:12px!important;line-height:1.4!important;white-space:nowrap}

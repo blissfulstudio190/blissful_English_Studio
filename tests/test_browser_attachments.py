@@ -409,6 +409,19 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate('refreshDailyPostPopup(dailyRows)')
             expect(count).to_have_text('3 / 4')
             close = popup.locator('#dailyPostPopupClose')
+            # Toofish is named once, in one row with the date, the menu and the close button.
+            row = [popup.locator(s).bounding_box() for s in ('.post-slides-name', '.post-slides-more', '#dailyPostPopupClose')]
+            self.assertEqual(popup.get_by_text('Toofish', exact=True).count(), 1)
+            self.assertEqual(popup.locator('#dailyPostPopupTitle').bounding_box()['width'], 1)
+            # That row has the color of the site header and reaches both edges.
+            header, color = popup.locator('.daily-popup-header'), "e=>getComputedStyle(e).backgroundColor"
+            self.assertEqual(header.evaluate(color), 'rgb(250, 245, 238)')
+            self.assertEqual(header.evaluate(color), page.locator('body>header').evaluate(color))
+            self.assertAlmostEqual(header.bounding_box()['width'], popup.bounding_box()['width'], delta=2)
+            middles = [b['y'] + b['height'] / 2 for b in row]
+            self.assertLess(max(middles) - min(middles), 3)
+            for a, b in zip(row, row[1:]):
+                self.assertLessEqual(a['x'] + a['width'], b['x'] + 1)
             self.assertEqual(close.inner_text().strip(), '닫기')
             box = close.bounding_box()
             self.assertLessEqual(box['x'] + box['width'], page.evaluate('document.documentElement.clientWidth'))

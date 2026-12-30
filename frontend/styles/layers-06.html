@@ -131,7 +131,9 @@ body>header,body>header>.global-banner{background-color:#fff!important}
 @media(max-width:560px){#boardFeed .board-compact-filters,#dailyBeatitudes .daily-filters{gap:var(--studio-filter-control-gap)!important}#boardFeed .board-compact-filters>*,#dailyBeatitudes .daily-filters>label{flex:1 1 calc(50% - 7px);min-width:0!important}#boardFeed .board-compact-filters :is(select,input),#dailyBeatitudes .daily-filters :is(select,input){width:100%!important}}
 /* Full view: media fits within the viewport; lengthy text and comments scroll separately. */
 #dailyPostPopup[open]{display:flex!important;flex-direction:column;width:min(1600px,calc(100vw - 20px))!important;height:calc(100dvh - 20px)!important;max-height:calc(100dvh - 20px)!important;overflow:hidden;padding:0 12px 12px}
-#dailyPostPopup .daily-popup-header{position:relative;flex:0 0 auto;margin:0 0 8px!important;padding:8px 0}
+#dailyPostPopup .daily-popup-header{position:relative;flex:0 0 auto;margin:0 -12px 8px!important;padding:8px 12px;border-bottom:0;background:#faf5ee}/* The site header's cream, edge to edge. */
+#dailyPostPopupTitle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#dailyPostPopup .daily-popup-header>.daily-meta{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:4px 7px;min-width:0;margin:0}
 #dailyPostPopupBody{flex:1 1 0;min-height:0;min-width:0}
 #dailyPostPopupBody>.daily-post{height:100%;min-height:0;display:grid!important;grid-template-columns:minmax(0,1fr);gap:10px;padding:0;align-items:stretch;overflow:hidden}
 
@@ -151,7 +153,7 @@ body>header,body>header>.global-banner{background-color:#fff!important}
 #dailyPostPopupBody .daily-popup-media-tile .media-cover img{width:100%!important;height:100%!important;object-fit:contain}
 #dailyPostPopupBody .daily-popup-media-tile .media-frame-compact{position:relative!important;height:calc(100cqh - 30px)!important;min-height:0!important;max-width:100%!important;aspect-ratio:auto!important}
 #dailyPostPopupBody .daily-popup-media-tile .media-frame-compact>iframe.daily-vertical{max-width:none!important;min-height:0;}
-@media(max-width:800px){#dailyPostPopup[open]{width:100%!important;height:100dvh!important;max-height:100dvh!important;margin:0;border-radius:0!important;padding:0 8px 8px}}
+@media(max-width:800px){#dailyPostPopup[open]{width:100%!important;height:100dvh!important;max-height:100dvh!important;margin:0;border-radius:0!important;padding:0 8px 8px}#dailyPostPopup .daily-popup-header{margin-inline:-8px!important}}
 </style>
 <style id="profile-minimal-white-notifications-final">
 #profile .profile-grid{display:grid!important;grid-template-columns:minmax(145px,.64fr) minmax(0,2.6fr) minmax(160px,.85fr)!important;gap:12px 16px!important;align-items:start!important;padding:14px!important}
