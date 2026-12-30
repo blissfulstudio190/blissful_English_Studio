@@ -21,6 +21,18 @@
   body[data-studio-starting]>header>#homeNav#homeNav#homeNav#homeNav#homeNav{position:static!important;overflow:visible!important}
   body[data-studio-starting] #dailyBeatitudes #dailyFilters#dailyFilters#dailyFilters{display:none!important}
  }
+ /* The bar and the open service's name arrive with the page. A wider window has its own menu. */
+ @media(min-width:601px){
+  body[data-studio-starting]>#studioBottomMenu,body[data-studio-starting] #serviceHeaderBrand{display:none!important}
+  /* The menu row held a visitor's buttons until the scripts knew who came in. */
+  body[data-studio-starting]>header{box-sizing:border-box;height:64px!important;min-height:0!important;overflow:hidden}
+  body[data-studio-starting]>header>nav{opacity:0;animation:studio-start-late 0s 10s forwards}
+ }
+ /* A page that its script builds keeps the footer below the screen until it stands. */
+ main.wrap.wrap[data-waiting]{min-height:100vh!important;min-height:100dvh!important}
+ main.wrap.wrap[data-waiting]::before{content:"불러오는 중…";display:block;width:100%;padding:32px 0;text-align:center;color:#665d70;font-size:15px;opacity:0;animation:studio-start-late 0s .4s forwards}
+ /* Pages that fetch what they show keep the footer off the screen, so it does not rise and drop again. */
+ main.wrap>:is(#studentJournalPage,#dailyBeatitudes,#sevenBeatitudes,#neighborsPage,#favbreadPage):not(.hidden){min-height:calc(100vh - 64px);min-height:calc(100dvh - 64px)}
  @keyframes studio-start-late{to{opacity:1}}
  /* The bottom menu already leads to content and learning, and ☰ to booking. */
  body.studio-bottom-menu #homeSections[data-for],#homeSections[data-for="student"]{display:none!important}
