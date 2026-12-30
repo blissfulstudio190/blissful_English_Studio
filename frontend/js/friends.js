@@ -638,7 +638,7 @@ window.studioFriends=(()=>{
   if(!navButton)return;
   const identity=member()?qaIdentity():'',visible=browsable();
   const listed=visible&&(browsing()||!identity&&!student);navButton.hidden=!listed;navButton.classList.toggle('hidden',!listed);
-  const label=navButton.querySelector('.header-menu-label')||navButton;label.textContent=browsing()?'Greenhouses':'Favbread';if(paneNav){paneNav.hidden=!identity;paneNav.classList.toggle('hidden',!identity)}
+  const label=navButton.querySelector('.header-menu-label')||navButton;label.textContent=browsing()?'Treedays':'Favbread';if(paneNav){paneNav.hidden=!identity;paneNav.classList.toggle('hidden',!identity)}
   if(identity===navOwner)return;
   navOwner=identity;setCount(0);
   // Another member must never see the previous lists.

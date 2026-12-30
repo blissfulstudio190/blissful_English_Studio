@@ -230,7 +230,6 @@ const studioJournalStyles=`
  #studentJournalPage.diary-compact-dialog .journal-editor-meta button[data-study-icon=refresh]{min-width:44px!important;padding:0!important}
  #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:var(--studio-control-gap,8px);flex-wrap:wrap;max-width:100%;justify-content:flex-end}
  #studentJournalPage.diary-compact-dialog .journal-save-controls .journal-delete-action{margin-right:0!important}
- main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea{padding-inline-start:0!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.journal-writing-focus{margin-left:auto!important}
  #studentJournalPage.diary-compact-dialog .journal-mood-options button{font-weight:400!important}
  @media(max-width:390px){

@@ -1143,7 +1143,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
                 page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                 expect(page.locator('.journal-apple-toggle')).to_have_text('Love Options')
-                self.assertFalse(page.get_by_label('Title (Topic)').get_attribute('placeholder'))
+                expect(page.get_by_label('Title (Topic)')).to_have_attribute('placeholder','Title')
                 for width in (320, 430, 667):
                     page.set_viewport_size(dict(width=width, height=800))
                     for expanded in (False, True):
