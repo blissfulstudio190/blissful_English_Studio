@@ -152,7 +152,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const primary={student:['studentNav','favbreadNav','bookNav','passNav','profileNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['studentNav','passNav','headerStudentSignIn']};
+ const primary={student:['studentNav','bookNav','passNav','profileNav','headerCommunity'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
   student:{...shared,favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
@@ -209,12 +209,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    });
    menu.prepend(...shortcuts);
   }
-  if(window.StudioBottomMenu?.active()){
-   // The bottom menu already has these. Passes come first in what is left.
-   const item=id=>menu.querySelector('[data-overflow-source="'+id+'"]');
-   for(const id of ['studentNav','profileNav','favbreadNav','bookNav'])item(id)?.remove();menu.querySelector('[data-shortcut=personal]')?.remove();
-   menu.prepend(...['passNav','headerCommunity'].map(item).filter(Boolean));
-  }
+  window.StudioBottomMenu?.tidy(menu);
   alignPanel(menu,toggle);
  }
  const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,active:el=>el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]'),priority:el=>el.hasAttribute('data-compact-primary'),pinPrimary:()=>role==='student',maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});

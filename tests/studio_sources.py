@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LEARNING_TOOLS = (
     'inline-study.js',
+    'greenhouse-scene.js',
     'student-garden.js',
     'study-speech.js',
     'learning-progress.js',

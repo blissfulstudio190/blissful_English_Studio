@@ -505,8 +505,7 @@ class BrowserSignup(unittest.TestCase):
             page = browser.new_page(service_workers='block')
             page.route('**/*', serve)
             for member, cases in [
-                (None, [('about', 'account', '#homeSlots button', '#guestBookingChoice'),
-                        ('about', 'reviews', '#reviewPerksOpen', '#reviewPerksDialog')]),
+                (None, [('about', 'reviews', '#reviewPerksOpen', '#reviewPerksDialog')]),
                 (dict(id='sample', name='Sample', guest_trial=False),
                  [(previous, 'myLessons', '#learningTaskList [data-action-icon=calendar]',
                    '#learningTaskDeadlineDialog') for previous in ('about', 'studentMaterialsPage')]),
@@ -2783,18 +2782,14 @@ class BrowserSignup(unittest.TestCase):
                     cell.click()
                     page.wait_for_function("window.initialCalendarCell?.isConnected && window.initialCalendarCell.getAttribute('aria-pressed')==='true'")
                     page.locator('#homeSlots button').first.click()
-                    choice=page.locator('#guestBookingChoice')
-                    self.assertTrue(choice.is_visible())
-                    self.assertEqual(choice.locator('#guestBookingTrial').inner_text(),'체험 수업 신청')
-                    self.assertEqual(choice.locator('#guestBookingLogin').inner_text(),'로그인')
-                    self.assertFalse(page.locator('#guestPassMessage').is_visible())
-                    page.keyboard.press('Escape')
-                    self.assertFalse(choice.is_visible())
-                    self.assertTrue(page.locator('#homeSlots button').first.evaluate('el=>el===document.activeElement'))
+                    # A visitor's time leads straight to the trial, without a popup.
+                    page.wait_for_url('**/?page=trial')
+                    page.goto(origin+'/', wait_until='load')
+                    page.locator('#homeCalendar .day').first.wait_for()
                     for width in (320, 390, 844):
                         page.set_viewport_size({'width':width,'height':850})
                         self.assertTrue(page.locator('#homeCalendar').is_visible())
-                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'),width)
+                        page.wait_for_function('document.documentElement.scrollWidth<=innerWidth+2')
                     page.locator('#heroRegister').click()
                     page.wait_for_url('**/?page=signup')
                     page.locator('#studentForm input[name=email]').wait_for()
@@ -3315,7 +3310,6 @@ class GuestBooking(unittest.TestCase):
                         errors=[]
                         page.on('pageerror',lambda e:errors.append(str(e)))
                         page.goto(origin+'/')
-                        choice=page.locator('#guestBookingChoice')
                         slots=page.locator('#homeSlots button')
                         slots.last.wait_for()
                         for width,height in [(320,680),(360,640),(390,844),(844,390)]:
@@ -3327,19 +3321,12 @@ class GuestBooking(unittest.TestCase):
                             target.scroll_into_view_if_needed()
                             box=target.bounding_box()
                             page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
-                            choice.wait_for()
-                            self.assertTrue(choice.evaluate("""el=>{
-                                const [a,b]=[...el.querySelectorAll('.booking-choice-actions button')].map(b=>b.getBoundingClientRect());
-                                const r=el.getBoundingClientRect();
-                                return r.left>=0 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1 &&
-                                    a.height>=44 && b.height>=44 && Math.abs(a.height-b.height)<1 &&
-                                    Math.abs(a.width-b.width)<1 && Math.abs(a.top-b.top)<1 && b.left-a.right>=7;
-                            }"""),width)
-                            page.locator('#guestBookingClose').click()
-                            self.assertFalse(choice.is_visible())
+                            # A tap leads straight to the trial; the visitor returns to pick again.
+                            page.locator('#guestTrialEmailField').wait_for()
+                            page.goto(origin+'/')
+                            slots.last.wait_for()
                         page.set_viewport_size(dict(width=390,height=844))
                         page.locator('#homeSlots button').first.click()
-                        page.locator('#guestBookingTrial').click()
                         page.locator('#guestTrialEmailField').wait_for()
                         self.assertTrue(page.locator('#guestTrialFocusField').is_visible())
                         page.locator('#guestHistoryOpen').click()
@@ -3348,8 +3335,7 @@ class GuestBooking(unittest.TestCase):
                         page.go_back()
                         page.locator('#guestTrialEmailField').wait_for()
                         page.locator('#guestTrialBack').click()
-                        page.locator('#homeSlots button').first.click()
-                        page.locator('#guestBookingLogin').click()
+                        page.locator('#headerStudentSignIn').click()
                         page.locator('#authPage').wait_for()
                         self.assertIn('page=login',page.url)
                         page.go_back()

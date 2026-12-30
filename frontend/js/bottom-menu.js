@@ -10,13 +10,14 @@ window.StudioBottomMenu=(()=>{
   profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'
  };
  const places=[
-  ['toofish','Toofish','컨텐츠',()=>view('dailyBeatitudes')],
+  ['toofish','Toofish','컨텐츠',()=>view(document.getElementById('homeFeed')?'account':'dailyBeatitudes')],
   ['treedays','Treedays','나의 학습',()=>view('myLessons',false,{learningTab:'journey'})],
   ['favbread','Favbread','일기·소셜',()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes')],
   ['booking','Booking','수업 예약',()=>view('student')],
   ['profile','Profile','내 정보',()=>view('profile')]
  ];
- const owner={dailyBeatitudes:'toofish',myLessons:'treedays',studentMaterialsPage:'treedays',teacherReaderPage:'treedays',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'favbread',student:'booking',profile:'profile'};
+ // The content home opens on Toofish, so both belong to the first place.
+ const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'treedays',studentMaterialsPage:'treedays',teacherReaderPage:'treedays',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'favbread',student:'booking',profile:'profile'};
  let bar=null;
  const active=()=>phone.matches&&document.body.classList.contains('mobile-member')&&!document.body.classList.contains('mock-exam-page');
  function paint(page){
@@ -30,9 +31,12 @@ window.StudioBottomMenu=(()=>{
    if(logo[key]){const mark=make('img');mark.src=logo[key];mark.alt='';item.append(mark)}
    else item.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+icon[key]+'</svg>';
    item.append(make('span','bottom-menu-name',name),make('span','bottom-menu-note',note));
+   // Requests to answer and unread messages show on Favbread, as they do on 커뮤니티 on wider screens.
+   if(key==='favbread')item.dataset.favbreadNews='';
    bar.append(item);
   }
   document.body.append(bar);
+  window.studioFriends?.showNews();
  }
  function sync(page){
   const on=active();
@@ -40,6 +44,17 @@ window.StudioBottomMenu=(()=>{
   if(on&&!bar)build();
   if(bar){bar.hidden=!on;if(on)paint(page)}
  }
+ // ☰ leaves out what the bottom menu already has. Passes come first in what is left.
+ function tidy(menu){
+  if(!active())return;
+  const item=id=>menu.querySelector('[data-overflow-source="'+id+'"]');
+  for(const id of ['studentNav','profileNav','favbreadNav','bookNav'])item(id)?.remove();
+  menu.querySelector('[data-shortcut=personal]')?.remove();
+  for(const copy of menu.querySelectorAll('.header-community-menu>button')){
+   if(['Favbread','Toofish'].includes(copy.querySelector('.header-menu-label')?.textContent))copy.remove();
+  }
+  menu.prepend(...['passNav','headerCommunity'].map(item).filter(Boolean));
+ }
  phone.addEventListener('change',()=>window.StudioCompactNavigation?.sync(currentStudioView));
- return Object.freeze({active,sync});
+ return Object.freeze({active,sync,tidy});
 })();

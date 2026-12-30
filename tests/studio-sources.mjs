@@ -2,6 +2,7 @@
 import {readFileSync} from 'node:fs';
 
 export const learningToolsSource=()=>['inline-study.js',
+ 'greenhouse-scene.js',
  'student-garden.js',
  'study-speech.js',
  'learning-progress.js',

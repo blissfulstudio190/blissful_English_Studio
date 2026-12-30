@@ -6656,7 +6656,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     def check_colors(current):
                         # Every tab has its own readable icon tint. Only the current page is lavender.
                         page.mouse.move(2, page.viewport_size['height']-2)
-                        selectors = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav','#passNav','#profileNav']
+                        selectors = ['#studentNav','#headerCommunity > summary','#bookNav','#passNav','#profileNav']
                         fills = {}
                         for selector in selectors:
                             control = nav.locator(selector)
@@ -6670,7 +6670,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 return .2126*v[0]+.7152*v[1]+.0722*v[2]};
                             return selectors.map(s=>{const c=getComputedStyle(nav.querySelector(s+'>svg'));
                                 return [c.backgroundColor,(light(c.backgroundColor)+.05)/(light(c.color)+.05)]})}''', selectors)
-                        self.assertEqual(len({tint for tint,_ in icons}), 6, icons)
+                        self.assertEqual(len({tint for tint,_ in icons}), 5, icons)
                         self.assertTrue(all(contrast>=4.5 for _,contrast in icons), icons)
 
                     def check_display_labels(container):
@@ -6692,7 +6692,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         metrics = page.locator('body > header').evaluate("""header => {
                             const box = el => el.getBoundingClientRect();
                             const logo = header.querySelector('#homeNav');
-                            const controls = ['#studentNav','#favbreadNav','#headerCommunity > summary','#bookNav',
+                            const controls = ['#studentNav','#headerCommunity > summary','#bookNav',
                                 '#passNav','#profileNav','#siteNoticeBell','#studioHeaderMenuToggle'];
                             return {
                                 bottom:box(header).bottom, width:box(header).width, logo:box(logo).toJSON(),
@@ -6721,12 +6721,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             };
                         }""")
                         row, logo = metrics['row'], metrics['logo']
-                        labels = row[:6]
+                        labels = row[:5]  # Favbread is inside 커뮤니티.
                         if width <= 600:
                             # Phones: logo, bell and ☰ above. Five equal places, each in English and Korean, at the foot.
                             bar = page.locator('#studioBottomMenu')
                             expect(bar).to_be_visible()
-                            self.assertEqual([b['w'] for b in labels], [0]*6, row)
+                            self.assertEqual([b['w'] for b in labels], [0]*5, row)
                             places = bar.locator('button').evaluate_all('''els=>els.map(e=>{const b=e.getBoundingClientRect();
                                 return [e.innerText,b.width,b.height,b.bottom,[...e.children].every(c=>{const r=c.getBoundingClientRect();
                                     return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top&&r.bottom<=b.bottom})]})''')
@@ -6734,8 +6734,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                                                           'Booking 수업 예약', 'Profile 내 정보'])
                             self.assertTrue(all(w >= 44 and h >= 54 and bottom <= height and fits for _, w, h, bottom, fits in places), places)
                             self.assertLessEqual(max(p[1] for p in places)-min(p[1] for p in places), 1 if width >= 350 else 16)
-                            self.assertTrue(all(b['w'] == b['h'] == 44 and b['hit'] and b['right'] <= metrics['width']-11 for b in row[6:]), row)
-                            self.assertGreater(row[6]['x'], logo['right'])
+                            self.assertTrue(all(b['w'] == b['h'] == 44 and b['hit'] and b['right'] <= metrics['width']-11 for b in row[5:]), row)
+                            self.assertGreater(row[5]['x'], logo['right'])
                             self.assertLessEqual(metrics['bottom'], 64)
                             self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                             return
@@ -6778,7 +6778,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertAlmostEqual(button['faceW'],button['w'],delta=1,msg=str(button))
                         if icons_only:
                             available = metrics['width']-24-(logo['width']+12 if metrics['wordmark'] else 0)
-                            target = min(44, (available - 6*action_gap - 6)/8)
+                            target = min(44, (available - 5*action_gap - 6)/7)
                             for button in row:
                                 self.assertAlmostEqual(button['w'],target,delta=.2,msg=str(button))
                             self.assertEqual({b['icon'] for b in labels},{26},row)
@@ -6919,7 +6919,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
             ('student', 'studio-member-nav',
-             ('studentNav','favbreadNav','bookNav','passNav'),
+             ('studentNav','bookNav','passNav'),
              ('aboutNav','profileNav','studentLogout')),
             ('teacher', 'teacher-workspace',
              ('adminCalendarNav','extraNav','teacherReaderNav'),
@@ -6988,14 +6988,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             if role=='student':
                                 logo=page.locator('.global-banner').bounding_box()
                                 menu=page.locator('#studioHeaderNav').bounding_box()
-                                self.assertEqual(result['shown'],6)
+                                self.assertEqual(result['shown'],5)
                                 community_button=page.locator('#headerCommunity > summary')
                                 expect(community_button).to_be_visible()
                                 expect(toggle).to_have_attribute('aria-label','더보기')
                                 community_box=community_button.bounding_box()
-                                first,own=(page.locator(s).bounding_box()['x'] for s in ('#studentNav','#favbreadNav'))
-                                self.assertLess(first,own)
-                                self.assertGreater(community_box['x'],own)
+                                # Favbread is inside 커뮤니티, first in its list.
+                                self.assertGreater(community_box['x'],page.locator('#studentNav').bounding_box()['x'])
+                                self.assertEqual(page.locator('.header-community-menu>button').first.get_attribute('id'),'favbreadNav')
                                 self.assertLess(community_box['x'],page.locator('#bookNav').bounding_box()['x'])
                                 for dest in primary:
                                     expect(page.locator('#'+dest)).to_be_visible()

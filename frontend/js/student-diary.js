@@ -8,7 +8,7 @@
   entry.id='todayBlessingOpen';entry.setAttribute('aria-label',studioJournalLabels.learning);entry.className='hidden';entry.setAttribute('aria-controls','studentJournalPage');
   const art=document.createElementNS('http://www.w3.org/2000/svg','svg');art.setAttribute('viewBox','0 0 24 24');art.setAttribute('aria-hidden','true');art.setAttribute('fill','none');art.setAttribute('stroke','currentColor');art.setAttribute('stroke-width','1.6');art.setAttribute('stroke-linecap','round');art.setAttribute('stroke-linejoin','round');
   const sprout=document.createElementNS('http://www.w3.org/2000/svg','path');sprout.setAttribute('d','M12 21V11M12 14C5 14 3 10 3 5c6 0 9 3 9 9Zm0-3c0-5 3-8 9-8 0 5-3 8-9 8Z');art.append(sprout);
-  const label=document.createElement('span');label.textContent=studioJournalLabels.learning;entry.replaceChildren(art,label);
+  const label=document.createElement('span');label.textContent=studioJournalLabels.learning;label.dataset.ko='내 일기';entry.replaceChildren(art,label);
   journeyTab.after(entry);
  }else reader.after(entry);
  const canParticipate=id=>id==='teacher'||id.startsWith('student:');
@@ -961,7 +961,7 @@
      visibility:scope,share_consent:scope!=='private',search_policy:scope==='public'?'public-search-v1':undefined,updated:row.updated});
    }catch(err){if(current(e))publishError.textContent=err.message;throw err}
    if(!current(e))return;
-   row={...row,completed:true,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;
+   row={...row,completed:true,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;void window.studioPlantCare?.refresh();
    if(scope==='private'){setStudioNotice(status,'저장되었습니다.','success');return}
    journal();
    if(fromCommunity){openFavbread();return}

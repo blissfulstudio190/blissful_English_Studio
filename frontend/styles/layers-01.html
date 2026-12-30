@@ -307,7 +307,7 @@ button.global-banner:hover::after,button.global-banner:focus-visible::after{back
 @media(min-width:761px){#authPage #newName,#authPage #newPhone{grid-column:auto}#account .home-times{border-top:0;border-left:1px solid var(--line);padding:0 0 0 12px}}
 @media(max-width:760px){#account #guestIntro h2 span{display:inline;font-size:18px;margin-left:4px}#account #guestIntro #heroRegister,#account #guestIntro #heroSignIn{display:inline-block;width:calc(50% - 4px)!important;min-width:0;padding:7px 4px;margin:4px 0 0!important;font-size:11px}#authPage #studentAuthCard{padding:12px 14px}#authPage .auth-page{margin:3px auto 8px}body:has(#account:not(.hidden)) main.wrap,body:has(#authPage:not(.hidden)) main.wrap{padding-top:6px}}
 
-body:has(#account:not(.hidden)) #demo:not(.hidden),body:has(#authPage:not(.hidden)) #demo:not(.hidden){font-size:11px;line-height:1.35;padding:6px 10px;margin-bottom:7px}
+body:has(#account:not(:where(#homeSections[data-for="student"]~*)):not(.hidden)) #demo:not(.hidden),body:has(#authPage:not(.hidden)) #demo:not(.hidden){font-size:11px;line-height:1.35;padding:6px 10px;margin-bottom:7px}
 @media(max-width:760px){#authPage .fields{grid-template-columns:repeat(2,minmax(0,1fr))}#authPage #newName,#authPage #newPhone{grid-column:auto;min-width:0}#authPage .fields input{width:100%;box-sizing:border-box}#account .home-calendar .month{margin-bottom:3px}}
 @media(max-width:760px) and (max-height:740px){#account .home-calendar .day{font-size:12px}#account .home-calendar .calendar{gap:2px}#account .home-calendar .dow{padding:1px 0}#authPage .fields{gap:5px 8px}#authPage .fields input{padding:5px 8px;min-height:30px}#authPage #studentAuthCard{padding:10px 12px}#authPage #authSubtitle{margin-bottom:5px}}
 

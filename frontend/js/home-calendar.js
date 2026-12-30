@@ -44,21 +44,13 @@ function setStudioCalendarDay(button,date,selected,min,max){
  let schedule={};try{schedule=JSON.parse(byId('studioSchedule').textContent)}catch(e){console.error('Calendar schedule metadata unavailable',e)}
  let chosen=today(),month=monthStart(chosen),seq=0,callbacks={},initialCalendar=false,paintedSlots=null;
  const guest=()=>{const role=document.body.dataset.studioSessionRole;if(role==='student'||role==='teacher')return false;return callbacks.isGuest?callbacks.isGuest():role==='guest'||location.protocol==='file:';};
- // Both shells use the same guest choice. Date changes only browse availability.
- const choice=byId('guestBookingChoice'),book=byId('homeBook');
+ // A visitor's time leads straight to the trial, or to signing in where passes are not sold.
+ const book=byId('homeBook');
  function requestBooking(){
   if(!guest())return;
   if(callbacks.onGuestNotice)return callbacks.onGuestNotice();
-  if(choice&&!choice.open)choice.showModal();
- }
- if(choice){
-  byId('guestBookingClose').onclick=()=>choice.close();
-  for(const [action,target] of [['guestBookingTrial','guestTrialOpen'],['guestBookingLogin','headerStudentSignIn']]){
-   byId(action).onclick=()=>{
-    choice.close();
-    if(guest())byId(target)?.click();
-   };
-  }
+  const trial=byId('guestTrialOpen');
+  (trial?.getClientRects?.().length?trial:byId('headerStudentSignIn'))?.click();
  }
  if(book)book.onclick=requestBooking;
  function selectDate(button,d){
@@ -77,7 +69,6 @@ function setStudioCalendarDay(button,date,selected,min,max){
     if(guest())requestBooking();
     else callbacks.onMemberSlot?.(slotDate,t);
    });
-   if(guest())item.setAttribute('aria-haspopup','dialog');
    slots.append(item);
   }
  }

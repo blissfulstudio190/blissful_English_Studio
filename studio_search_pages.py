@@ -224,7 +224,7 @@ h1,h2{font-family:'Studio Georgia Latin','Gowun Dodum',sans-serif;font-weight:40
 h1{font-size:clamp(24px,5vw,36px);line-height:1.3;margin:0 0 8px;overflow-wrap:anywhere}
 time{color:#6b6571;font-size:14px}.journal-text{white-space:pre-wrap;overflow-wrap:anywhere;font:18px/1.8 Georgia,serif}
 </style></head><body><nav aria-label="Studio"><a href="/">Blissful English Studio</a>
-<a href="/?page=neighbors">Greenhouses</a></nav><main><article>
+<a href="/?page=neighbors">Treedays</a></nav><main><article>
 <h1>{{ title }}</h1><time datetime="{{ post.day }}">{{ post.day }}</time>
 <p class="journal-text">{{ post.content }}</p></article></main></body></html>""",
         title=title, post=post)

@@ -167,12 +167,14 @@ class LayoutConsistency(unittest.TestCase):
                     expect(page.locator('#neighborsPage')).to_be_hidden()
                     page.close()
         page = self.open(browser, self.client(**accounts['member']), 1366, 850)
+        page.locator('#headerCommunity>summary').click()
         page.locator('#favbreadNav').click()
         expect(page.locator('#sevenBeatitudes')).to_be_visible()
         # After one day was chosen, the menu brings the whole list back.
         page.get_by_role('button', name='날짜 검색', exact=True).click()
         day = page.get_by_label('일기 날짜 검색')
         day.fill('2026-12-01')
+        page.locator('#headerCommunity>summary').click()
         page.locator('#favbreadNav').click()
         expect(day).to_have_value('')
         # Other members' gardens have their own entry in the community menu.
@@ -257,7 +259,9 @@ class LayoutConsistency(unittest.TestCase):
         times = [f'{hour}:{minute:02d}' for hour in range(12, 22) for minute in (0, 30)]
         for width, height in ((390, 844), (320, 700)):
             with self.subTest(width=width):
-                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=home')
+                # Members book in their own page, so the home calendar belongs to visitors.
+                page = self.open(browser, self.client(), width, height, '?page=home')
+                page.locator('#homeSections [data-home-open=booking]').click()
                 slots = page.locator('#homeSlots')
                 expect(slots.locator('button').first).to_be_visible()
                 slots.evaluate("(e,times)=>e.replaceChildren(...times.map(t=>make('button','preview-time',t)))", times)
