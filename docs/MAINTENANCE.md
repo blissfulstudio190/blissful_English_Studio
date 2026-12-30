@@ -395,8 +395,8 @@ The file is encrypted (AES-256-GCM) before it leaves. Seven daily copies replace
 It shows the maintenance page while Render swaps in a new version, or after three failed health checks,
 and removes it after three good ones. A page switched on by hand has no `?auto=1` mark and is never touched.
 
-Settings, on that Cron Job only: `RENDER_API_KEY` (it can manage the whole Render account, so never put it on the
-web service or in the repository), `RENDER_SERVICE_ID`, `PUBLIC_BASE_URL`, `PRIVATE_BASE_URL` (the web service's
+Settings, on that Cron Job only: `RENDER_API_KEY` (limit it to Services write and Deploys read, and never put it on the
+web service or in the repository), `SITE_SERVICE_ID` (the web service; Render reserves `RENDER_SERVICE_ID`), `PUBLIC_BASE_URL`, `PRIVATE_BASE_URL` (the web service's
 internal address and port) and `MAINTENANCE_SWITCH`. Until the last is `on`, the job only logs what it would do.
 To stop it, suspend the Cron Job, then check that Maintenance Mode is off on the web service.
 
