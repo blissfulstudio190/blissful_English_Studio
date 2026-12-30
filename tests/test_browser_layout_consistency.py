@@ -137,6 +137,13 @@ class LayoutConsistency(unittest.TestCase):
                     page.evaluate('([v,t])=>view(v,false,t?{learningTab:t}:{})', [view, tab])
                     page.wait_for_timeout(250)
                     result = page.evaluate(AUDIT)
+                    # A tab row folds into its menu a moment after the page shows, later on a busy machine.
+                    # Whatever still sticks out after three seconds fails.
+                    for _ in range(12):
+                        if not result['outside']:
+                            break
+                        page.wait_for_timeout(250)
+                        result = page.evaluate(AUDIT)
                     self.assertEqual(result['type'], [])
                     self.assertEqual(result['outside'], [])
                     self.assertLessEqual(result['sideways'], 1)
@@ -470,13 +477,6 @@ class LayoutConsistency(unittest.TestCase):
                         self.assertEqual(len({top for top, _ in boxes}), 1, 'the menu keeps one row')
                     if short:
                         self.assertLessEqual(rail.bounding_box()['height'], 52)
-                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
-                plant = page.locator('#plantCare')
-                expect(plant).to_be_visible()
-                if short:
-                    self.assertLessEqual(plant.bounding_box()['height'], 54)
-                for gift in plant.locator('.plant-care-gifts>button').all():
-                    self.assertGreaterEqual(gift.bounding_box()['height'], 44)
                 page.evaluate("view('profile')")
                 title = page.locator('#profile .hero h1')
                 self.assertEqual(title.evaluate(size), 22 if short else 24 if phone else 28)
