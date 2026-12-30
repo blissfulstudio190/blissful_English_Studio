@@ -3,21 +3,23 @@
 window.StudioBottomMenu=(()=>{
  const phone=matchMedia('(max-width:600px)'),roomy=matchMedia('(min-width:50rem) and (min-height:501px),(min-width:60.0625rem)');
  // Journals lead in Favbread. The gardens are one of the ways into them, inside its own menu.
- // The three services carry their own brand marks. Booking and the member's own page use line icons.
+ // The three services carry their own brand marks. My Learning and the member's own page use line icons.
  const logo={toofish:'/static/toofish-logo.svg',treedays:'/static/treedays-logo.svg',favbread:'/static/favbread-logo.svg'};
  const icon={
-  booking:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8.500 15.500l2.300 2.300 4.700-4.700"/>',
+  learning:'<path d="M12 6c-3-3-6-3-10-2v15c4-1 7-1 10 2 3-3 6-3 10-2V4c-4-1-7-1-10 2v15"/>',
   profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'
  };
+ const learn=()=>view('myLessons',false,{learningTab:'journey'});
  const places=[
   ['toofish','Toofish',()=>view(document.getElementById('homeFeed')?'account':'dailyBeatitudes')],
-  ['treedays','Treedays',()=>view('myLessons',false,{learningTab:'journey'})],
+  // The gardens are Treedays. Where they are off, a member's own Greenhouse stands in for them.
+  ['treedays','Treedays',()=>config.gardenBrowsing?window.studioFriends.explore():learn()],
   ['favbread','Favbread',()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes')],
-  ['booking','예약',()=>view('student')],
+  ['learning','My Learning',learn],
   ['profile','내 정보',()=>view('profile')]
  ];
  // The content home opens on Toofish, so both belong to the first place.
- const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'treedays',studentMaterialsPage:'treedays',teacherReaderPage:'treedays',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'treedays',student:'booking',profile:'profile'};
+ const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'learning',studentMaterialsPage:'learning',teacherReaderPage:'learning',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'treedays',profile:'profile'};
  let bar=null,brand=null;
  const active=()=>phone.matches&&document.body.classList.contains('mobile-member')&&!document.body.classList.contains('mock-exam-page');
  function paint(page){
@@ -44,7 +46,8 @@ window.StudioBottomMenu=(()=>{
  // A visitor's menu has Toofish and Favbread. 나의 학습 is a member's Treedays; a trial student has no such page name.
  const member=()=>document.body.dataset.studioSessionRole==='student'&&!student?.guest_trial;
  const named=page=>page==='dailyBeatitudes'||page==='sevenBeatitudes'?!studio()||page==='dailyBeatitudes':['neighborsPage','myLessons'].includes(page)&&member()||page==='neighborsPage'&&studio();
- const service=(on,page)=>on&&logo[owner[page]]?owner[page]:'';
+ // My Learning has no mark of its own, so its name stands there alone.
+ const service=(on,page)=>on&&(logo[owner[page]]||owner[page]==='learning')?owner[page]:'';
  function name(key,page){
   if(key&&!brand){
    brand=make('div');brand.id='serviceHeaderBrand';
@@ -55,7 +58,7 @@ window.StudioBottomMenu=(()=>{
   document.body.classList.toggle('service-in-header',!!key||(roomy.matches||phone.matches)&&named(page));
   if(brand)brand.hidden=!key;
   if(key&&brand.dataset.service!==key){
-   brand.dataset.service=key;brand.firstChild.src=logo[key];brand.children[1].textContent=places.find(place=>place[0]===key)[1];
+   brand.dataset.service=key;brand.firstChild.hidden=!logo[key];if(logo[key])brand.firstChild.src=logo[key];brand.children[1].textContent=places.find(place=>place[0]===key)[1];
   }
  }
  function sync(page){
@@ -65,11 +68,13 @@ window.StudioBottomMenu=(()=>{
   if(on&&!bar)build();
   if(bar){bar.hidden=!on;if(on)paint(page)}
  }
- // ☰ leaves out what the bottom menu already has. Passes come first in what is left.
+ // ☰ leaves out what the bottom menu already has. Passes come first in what is left, then booking.
  function tidy(menu){
   if(!active())return;
   const item=id=>menu.querySelector('[data-overflow-source="'+id+'"]');
-  for(const id of ['dailyNav','studentNav','profileNav','favbreadNav','bookNav'])item(id)?.remove();
+  for(const id of ['dailyNav','studentNav','profileNav','favbreadNav'])item(id)?.remove();
+  const book=item('bookNav'),pass=item('passNav');
+  if(book)pass?pass.after(book):menu.prepend(book);
   menu.querySelector('[data-shortcut=personal]')?.remove();
  }
  for(const size of [phone,roomy])size.addEventListener('change',()=>window.StudioCompactNavigation?.sync(currentStudioView));

@@ -449,7 +449,7 @@ class AttachmentBrowser(unittest.TestCase):
             if width == 360:
                 # On a phone the header stays as it is and only the bottom menu marks the current page.
                 header = page.locator('body>header').bounding_box()
-                for place in ('treedays', 'booking', 'profile', 'toofish'):
+                for place in ('treedays', 'learning', 'profile', 'toofish'):
                     page.locator(f'#studioBottomMenu [data-place={place}]').click()
                     expect(page.locator('#studioBottomMenu [aria-current=page]')).to_have_attribute('data-place', place)
                     expect(page.locator('#studioHeaderMenuToggle')).not_to_have_attribute('data-current-section', '')
@@ -777,8 +777,11 @@ class AttachmentBrowser(unittest.TestCase):
             state = entry.locator('.scrap-card-state')
             expect(state).to_have_text('단어 4개 · 공부 전')
             # Two kept pictures fit on one phone screen, and a row has no second player or open rights notice.
-            for row in page.locator('#scrapList .scrap-card').all():
-                self.assertLess(row.bounding_box()['height'], 170, width)
+            # Measured in one step, because the list may redraw between two reads.
+            heights = page.locator('#scrapList .scrap-card').evaluate_all('rows=>rows.map(r=>r.getBoundingClientRect().height)')
+            self.assertEqual(len(heights), 2)
+            for height in heights:
+                self.assertTrue(0 < height < 170, (width, heights))
             expect(page.locator('#scrapList .study-shadow-toggle')).to_have_count(0)
             expect(page.locator('#scrapList .studio-rights-notice:visible')).to_have_count(0)
             entry.scroll_into_view_if_needed()
@@ -888,6 +891,121 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertEqual(page.request.get(self.url + source[1:-32] + 'f' * 32).status, 404)
             with self.studio.app.test_client() as stranger:
                 self.assertIn(stranger.get(source).status_code, (401, 403, 404))
+            self.assertEqual(self.errors, [])
+
+    def test_practice_has_three_levels_that_the_teacher_can_change(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('Three levels')
+        form.locator('.rich-editor').fill('Practice me.')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(2))
+        expect(form.locator('.attachment-file-name')).to_have_count(2)
+        form.locator('.post-cut-notes summary').click()
+        form.locator('[name=slide_notes]').fill("He can’t afford a decent lunch. | 점심 사 먹을 돈이 없어요. | can't afford=~을 살 형편이 안 되다; decent=괜찮은"
+                                                "\nHe isn't a bank robber. | 은행 강도는 아니에요. | bank robber=은행 강도")
+        open_quiz = form.get_by_role('button', name='공부하기 문제 미리보기')
+        open_quiz.click()
+        dialog = teacher.locator('#quizEditorDialog')
+        levels, numbers = dialog.locator('.quiz-editor-levels button'), dialog.locator('.quiz-editor-numbers button')
+        expect(levels).to_have_text(['쉬움 3', '보통 3', '어려움 3'])
+        options = dialog.locator('.scrap-lesson-options button')
+        for index, count in ((0, 2), (1, 3)):
+            levels.nth(index).click()
+            expect(options).to_have_count(count)
+            expect(dialog.locator('.scrap-lesson-korean')).to_have_count(int(index == 0))
+        levels.nth(2).click()
+        expect(dialog.locator('.scrap-lesson-write input')).to_be_visible()
+        # Looking changes nothing: the questions stay automatic.
+        dialog.get_by_role('button', name='완료').click()
+        expect(dialog).to_be_hidden()
+        self.assertEqual(form.locator('[name=quiz]').input_value(), '')
+        open_quiz.click()
+        levels.nth(1).click()
+        # Every change shows at once as a member will see it, and a broken question cannot be kept.
+        dialog.get_by_label('문장', exact=True).fill('A decent job is hard to find.')
+        expect(dialog.locator('.message')).to_contain_text('정답이 그대로')
+        dialog.get_by_role('button', name='완료').click()
+        expect(dialog).to_be_visible()
+        dialog.get_by_label('정답', exact=True).fill('hard to find')
+        dialog.get_by_label('뜻', exact=True).fill('찾기 어려운')
+        dialog.get_by_label('틀린 보기 1').fill('easy to lose')
+        dialog.get_by_label('틀린 보기 2').fill('')
+        expect(dialog.locator('.message')).to_have_text('')
+        expect(dialog.locator('.scrap-lesson-english')).to_have_text('A decent job is 빈칸.')
+        expect(options).to_have_count(2)
+        self.shot(teacher, 'quiz-editor-1280')
+        teacher.set_viewport_size(dict(width=390, height=844))
+        self.assertLessEqual(dialog.evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+        self.shot(teacher, 'quiz-editor-390')
+        teacher.set_viewport_size(dict(width=1280, height=900))
+        numbers.nth(2).click()
+        dialog.get_by_role('button', name='이 문제 삭제').click()
+        expect(levels).to_have_text(['쉬움 3', '보통 2', '어려움 3'])
+        dialog.get_by_role('button', name='완료').click()
+        expect(dialog).to_be_hidden()
+        self.assertTrue(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+        form.locator('button[type=submit]').first.click()
+        card = teacher.locator('#dailyPosts .daily-post', has_text='Three levels')
+        expect(card).to_be_visible()
+        self.edit(card)
+        self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+        open_quiz.click()
+        expect(levels).to_have_text(['쉬움 3', '보통 2', '어려움 3'])
+        expect(dialog.get_by_label('정답', exact=True)).to_have_value('hard to find')
+        dialog.get_by_role('button', name='완료').click()
+        for width, height in ((390, 844), (1280, 800)):
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap')")
+            page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            # A reader of the post never receives the answers the teacher wrote.
+            self.assertFalse(page.evaluate("'quiz' in dailyRows.find(p=>p.title==='Three levels')"))
+            post = page.locator('#dailyPosts .daily-post', has_text='Three levels')
+            post.locator('.post-slides').get_by_role('button', name='스크랩', exact=True).click()
+            page.locator('#studioToast').get_by_role('button', name='공부하기').click()
+            lesson = page.locator('#learningToolsDialog .scrap-lesson')
+            count, choose = lesson.locator('.scrap-lesson-count'), lesson.locator('.scrap-lesson-levels button')
+            forward, answers = lesson.locator('.scrap-lesson-nav .primary'), lesson.locator('.scrap-lesson-options button')
+            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('보통')
+            # The first picture keeps two of the teacher's 보통 questions.
+            expect(count).to_have_text('읽기 1 / 3')
+            forward.click()
+            expect(answers).to_have_count(2)
+            answers.filter(has_text='hard to find').click()
+            expect(lesson.locator('.scrap-lesson-status')).to_have_text('맞았어요!')
+            choose.nth(0).click()
+            expect(count).to_have_text('퀴즈 2 / 3')
+            expect(answers).to_have_count(2)
+            expect(lesson.locator('.scrap-lesson-korean')).to_have_text('점심 사 먹을 돈이 없어요.')
+            self.shot(page, f'quiz-easy-{width}')
+            choose.nth(2).click()
+            field = lesson.get_by_label('빈칸에 들어갈 말')
+            expect(field).to_have_attribute('placeholder', 'c… a…')
+            expect(forward).to_be_disabled()
+            for attempt in range(2):
+                field.fill('can not')
+                field.press('Enter')
+                expect(lesson.locator('.scrap-lesson-status')).to_have_text('다시 써 보세요.')
+            expect(lesson.get_by_role('button', name='정답 보기')).to_be_visible()
+            self.shot(page, f'quiz-hard-{width}')
+            # Capitals, a curly apostrophe and a full stop do not make an answer wrong.
+            field.fill(' Can’t  afford. ')
+            field.press('Enter')
+            expect(lesson.locator('.scrap-lesson-status')).to_have_text('맞았어요!')
+            expect(forward).to_be_enabled()
+            forward.click()
+            self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+            # The place and its level return together.
+            page.locator('#learningToolsClose').click()
+            page.wait_for_load_state('networkidle')
+            page.evaluate("loadVocabulary().then(()=>openScrapLesson(scrapItems[0]))")
+            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('어려움')
+            expect(count).to_have_text('퀴즈 3 / 3')
             self.assertEqual(self.errors, [])
 
     def test_each_picture_shows_its_words_beside_it(self):
@@ -1071,7 +1189,7 @@ class AttachmentBrowser(unittest.TestCase):
         expect(bar).to_be_visible()
         # Toofish opens the content home once there is a public post, and its own page before that.
         content = 'account' if page.locator('#homeFeed').count() else 'dailyBeatitudes'
-        for place, view in (('toofish', content), ('treedays', 'myLessons'), ('booking', 'student'),
+        for place, view in (('toofish', content), ('treedays', 'neighborsPage'), ('learning', 'myLessons'),
                             ('profile', 'profile'), ('favbread', 'sevenBeatitudes')):
             item = bar.locator(f'[data-place={place}]')
             item.click()
@@ -1079,6 +1197,20 @@ class AttachmentBrowser(unittest.TestCase):
             expect(item).to_have_attribute('aria-current', 'page')
             expect(bar.locator('[aria-current]')).to_have_count(1)
             self.fits(page)
+        # Booking is in ☰, right after the passes, and no place at the foot is marked while it is open.
+        page.locator('#studioHeaderMenuToggle').click()
+        menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
+        self.assertEqual(menu.locator('[data-overflow-source]').evaluate_all('els=>els.slice(0,2).map(e=>e.dataset.overflowSource)'), ['passNav', 'bookNav'])
+        menu.locator('[data-overflow-source=bookNav]').click()
+        page.wait_for_function("currentStudioView==='student'")
+        expect(bar.locator('[aria-current]')).to_have_count(0)
+        # With other gardens off, Treedays leads to the member's own Greenhouse.
+        page.evaluate('config.gardenBrowsing=false')
+        bar.locator('[data-place=treedays]').click()
+        page.wait_for_function("currentStudioView==='myLessons'")
+        page.evaluate('config.gardenBrowsing=true')
+        bar.locator('[data-place=favbread]').click()
+        page.wait_for_function("currentStudioView==='sevenBeatitudes'")
         # Favbread opens on the journals. Its own menu sits at the top of the page, not under the bar.
         rail = page.locator('#sevenBeatitudes .journal-feed-rail')
         expect(rail).to_have_css('position', 'static')
@@ -1181,20 +1313,23 @@ class AttachmentBrowser(unittest.TestCase):
                     page.set_viewport_size(dict(width=width, height=900))
                     # The header stays in reach while the list scrolls.
                     self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('body>header')).position"), 'sticky')
-                    # 나의 학습 is not written again under Treedays.
+                    # 나의 학습 is not written again under My Learning.
                     page.evaluate("view('myLessons')")
                     self.assertLessEqual(page.locator('#historyGreeting').bounding_box()['height'], 2)
                     page.evaluate("view('dailyBeatitudes')")
                     # One light row over the posts holds the caption and the search.
                     self.assertLessEqual(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 2)
                     self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 48)
-                    for target, label in (('myLessons', 'Treedays'), ('neighborsPage', 'Treedays'), ('sevenBeatitudes', 'Favbread'),
+                    for target, label in (('myLessons', 'My Learning'), ('neighborsPage', 'Treedays'), ('sevenBeatitudes', 'Favbread'),
                                           ('student', None), ('dailyBeatitudes', 'Toofish')):
                         page.evaluate('id=>view(id)', target)
                         if label:
                             expect(brand.locator('span').first).to_have_text(label)
                             self.assertIn('Georgia', brand.locator('span').first.evaluate('e=>getComputedStyle(e).fontFamily'))
-                            expect(brand.locator('img')).to_have_attribute('src', f'/static/{label.lower()}-logo.svg')
+                            if label == 'My Learning':
+                                expect(brand.locator('img')).to_be_hidden()
+                            else:
+                                expect(brand.locator('img')).to_have_attribute('src', f'/static/{label.lower()}-logo.svg')
                         else:
                             expect(brand).to_be_hidden()
                 elif name == 'student':
