@@ -1,6 +1,6 @@
 <style id="comment-window-style">
  /* One comments window for the whole site: a sheet from below on a phone, a column at the right on a computer. */
- dialog.comment-window{--keyboard:0px;box-sizing:border-box;width:100%;max-width:640px;height:min(78dvh,calc(100dvh - var(--keyboard) - 12px));max-height:none;margin:auto auto var(--keyboard);padding:0;border:0;border-radius:24px 24px 0 0;overflow:hidden;background:#fff;color:#26262c;box-shadow:0 -6px 30px rgb(30 24 40/.18);font-size:16px}
+ dialog.comment-window{--sheet:min(78dvh,var(--seen,100dvh) - 12px);box-sizing:border-box;width:100%;max-width:640px;height:var(--sheet);max-height:none;inset:calc(var(--seen-end,100dvh) - var(--sheet)) 0 auto;margin:0 auto;padding:0;border:0;border-radius:24px 24px 0 0;overflow:hidden;background:#fff;color:#26262c;box-shadow:0 -6px 30px rgb(30 24 40/.18);font-size:16px}
  dialog.comment-window[open]{display:flex;flex-direction:column}
  dialog.comment-window::backdrop{background:rgb(24 22 30/.45)}
  .comment-window-top{position:relative;flex:none;display:grid;place-items:center;min-height:62px;padding:12px 52px 0;touch-action:none}
@@ -72,7 +72,7 @@
  .friend-sheet .cmt-list{max-height:min(380px,48dvh)}
  /* The post stays in view on a computer, with its comments beside it. */
  @media(min-width:900px){
-  dialog.comment-window{width:420px;height:calc(100dvh - 32px);margin:16px 16px 16px auto;border-radius:20px}
+  dialog.comment-window{width:420px;height:calc(100dvh - 32px);inset:0;margin:16px 16px 16px auto;border-radius:20px}
   dialog.comment-window::backdrop{background:rgb(24 22 30/.18)}
   .comment-window-top{min-height:56px;padding-top:0;border-bottom:1px solid #eae8ee}
   .comment-window-top::before{display:none}

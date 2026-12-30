@@ -52,14 +52,19 @@ const studioComments=(()=>{
   top.onpointerdown=e=>{if(e.target.closest('button')||!small())return;from=e.clientY;top.setPointerCapture(e.pointerId)};
   top.onpointermove=e=>{if(from!==null)sheet.style.translate='0 '+Math.max(0,e.clientY-from)+'px'};
   top.onpointerup=top.onpointercancel=e=>{if(from===null)return;const pulled=e.clientY-from;from=null;sheet.style.translate='';if(e.type==='pointerup'&&pulled>90)sheet.close()};
-  // The on-screen keyboard covers the lower edge of the page, so the box to write in rises above it.
-  const view=window.visualViewport,fit=()=>sheet.style.setProperty('--keyboard',Math.max(0,Math.round(innerHeight-view.height-view.offsetTop))+'px');
-  if(view){view.addEventListener('resize',fit);view.addEventListener('scroll',fit)}
+  // The keyboard covers part of the page, so the sheet ends where the visible part ends. Its own
+  // measurements are used: the page's height can still count a browser bar that has come back.
+  const view=window.visualViewport;
+  if(view)for(const event of ['resize','scroll'])view.addEventListener(event,fit)
+ }
+ function fit(){
+  const view=window.visualViewport;if(!view||!sheet.open)return;
+  sheet.style.setProperty('--seen',view.height+'px');sheet.style.setProperty('--seen-end',view.offsetTop+view.height+'px')
  }
  function open(talk){
   if(!sheet)build();
   if(sheet.open)sheet.close();
-  shown=talk;sheet.dataset.owner=qaIdentity();slot.replaceChildren(talk.panel);sheet.showModal();talk.paint();
+  shown=talk;sheet.dataset.owner=qaIdentity();slot.replaceChildren(talk.panel);sheet.showModal();fit();talk.paint();
   if(!talk.loaded())void talk.load()
  }
  const close=()=>{if(sheet?.open)sheet.close()};
