@@ -9517,6 +9517,25 @@ class BrowserDiary(unittest.TestCase):
             own=me.locator('#vocabScope select')
             expect(own).to_be_enabled(timeout=15000);expect(own).to_have_value('members')
             if preview:me.wait_for_timeout(400);me.screenshot(path=preview+'/notebook.png')
+            # The five notebooks are in one place, and the menu's button leads there.
+            me.set_viewport_size(dict(width=390,height=844))
+            row=me.locator('#notebookNavigation')
+            for name,panel in (('노트','#studentNotesCard'),('레슨노트','#lessonNotesTabPanel'),('스크랩','#scrapCard'),('오답노트','#mistakesCard'),('레슨노트','#lessonNotesTabPanel'),('단어장','#vocabCard')):
+                row.get_by_role('button',name=name,exact=True).click()
+                expect(me.locator(panel)).to_be_visible()
+                expect(row.locator('[aria-pressed=true]')).to_have_text(name)
+                self.assertTrue(me.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),name)
+                if preview:me.wait_for_timeout(400);me.screenshot(path=f'{preview}/space-{name}.png')
+            me.set_viewport_size(dict(width=320,height=740))
+            self.assertEqual(row.locator('button').evaluate_all('es=>new Set(es.map(e=>e.offsetTop)).size'),1)
+            self.assertTrue(row.evaluate('e=>[...e.children].every(b=>b.scrollWidth<=b.clientWidth+1)'))
+            if preview:me.wait_for_timeout(400);me.screenshot(path=preview+'/space-320.png')
+            me.get_by_role('button',name='다른 회원 단어장').click()
+            expect(me.locator('#sharedNotesTab-vocab')).to_have_attribute('aria-selected','true')
+            me.locator('#studioHeaderMenuToggle').click()
+            me.locator('.studio-adaptive-menu').get_by_role('button',name='내 노트',exact=True).click()
+            expect(me.locator('#vocabCard')).to_be_visible()
+            me.set_viewport_size(dict(width=1366,height=900))
             me.evaluate('openMyMistakes()')
             expect(me.locator('#learningToolsDialog').get_by_label('내 오답노트 공개 범위')).to_have_value('private')
             rose=visit('rose')
@@ -10248,7 +10267,7 @@ class BrowserDiary(unittest.TestCase):
                         route.fulfill(json=dict(today='2026-12-18',ai_enabled=False,display_name='Student',items=[dict(
                             day='2026-12-18',original='I will give it to someone special.',topic_title='Morning',visibility='private',corrected='')]))
                     page.route('**/api/student/diary',diary)
-                    page.locator('#studentNav, #studioBottomMenu [data-place=treedays]').filter(visible=True).first.click()
+                    page.locator('#studentNav, #studioBottomMenu [data-place=learning]').filter(visible=True).first.click()
                     page.locator('#todayBlessingOpen').click()
                     scope=page.locator('select[aria-label="공개 범위"]')
                     expect(scope).to_be_visible()
@@ -10356,7 +10375,7 @@ class BrowserDiary(unittest.TestCase):
                 page.route('**/api/student/diary/topic?*',lambda r:r.fulfill(json=dict(topic=dict(topic=topic,hint='뜻밖의 일이 생긴 날',example='I took a deep breath.',image_url='/blissful-bookmark-icon.png',image_position=0))))
                 page.goto(origin,wait_until='domcontentloaded')
                 page.wait_for_function("()=>!!window.studentJournal && qaIdentity()==='student:writer'")
-                page.locator('#studentNav, #studioBottomMenu [data-place=treedays]').filter(visible=True).first.click()
+                page.locator('#studentNav, #studioBottomMenu [data-place=learning]').filter(visible=True).first.click()
                 page.locator('#todayBlessingOpen').click()
                 title=page.get_by_role('textbox',name='Title (Topic)')
                 prompt=page.locator('.journal-prompt')
@@ -10535,7 +10554,7 @@ class BrowserDiary(unittest.TestCase):
                 page.route('**/api/diary/community?*',shared)
                 page.goto(origin,wait_until='domcontentloaded')
                 page.wait_for_function("()=>!!window.studentJournal && qaIdentity()==='student:writer'")
-                page.locator('#studentNav, #studioBottomMenu [data-place=treedays]').filter(visible=True).first.click()
+                page.locator('#studentNav, #studioBottomMenu [data-place=learning]').filter(visible=True).first.click()
                 page.locator('#todayBlessingOpen').click()
                 page.set_viewport_size(dict(width=360,height=780))
                 toggle=page.locator('.journal-apple-toggle')
@@ -11520,7 +11539,7 @@ class BrowserDiary(unittest.TestCase):
                 for tab in ('#journeyTab','#vocabTab','[data-notebook-pane=notes]','[data-notebook-pane=vocab]',
                             '[data-notebook-pane=scrap]','#myMistakesOpen','#lessonNotesOpen','#speakingSimulationTab'):
                     page.evaluate("view('myLessons')")
-                    if tab.startswith('['):
+                    if tab.startswith('[') or tab in ('#myMistakesOpen','#lessonNotesOpen'):
                         page.locator('#vocabTab').dispatch_event('click')
                     page.locator(tab).dispatch_event('click')
                     screens[tab]=settled(page)

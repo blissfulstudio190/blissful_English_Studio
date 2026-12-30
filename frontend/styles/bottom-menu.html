@@ -6,14 +6,16 @@
  #studioBottomMenu>button.link>:is(svg,img){width:22px;height:22px;flex:none}
  #studioBottomMenu>button.link>.bottom-menu-name{font-size:12px;line-height:15px}
  #studioBottomMenu>button.link{position:relative}
+ /* My Learning is the longest name, so the narrowest phones give each place the full fifth. */
+ @media(max-width:349px){#studioBottomMenu{padding-inline:0}#studioBottomMenu>[data-place=learning]>.bottom-menu-name{letter-spacing:-.25px}}
  #studioBottomMenu .neighbor-count{position:absolute;top:0;left:calc(50% + 8px)}
  #studioBottomMenu>button.link[aria-current=page]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink)}
  #studioBottomMenu>button.link[aria-current=page]>svg{stroke-width:2.2}
  #studioBottomMenu>button.link:focus-visible{outline:3px solid #624886;outline-offset:-3px}
- /* The bottom menu already leads to content, learning and booking. */
+ /* The bottom menu already leads to content and learning, and ☰ to booking. */
  body.studio-bottom-menu #homeSections[data-for],#homeSections[data-for="student"]{display:none!important}
  body.studio-bottom-menu{padding-bottom:calc(55px + env(safe-area-inset-bottom,0px))}
- /* Treedays in the bar already leads back to the lessons. */
+ /* My Learning in the bar already leads back to the lessons. */
  body.studio-bottom-menu #teacherReaderPage:not(.reader-focus-mode) #studentReaderBack{display:none}
  body.studio-bottom-menu .reader-follow-position.study-return-floating{bottom:calc(61px + env(safe-area-inset-bottom,0px))!important}
  body.studio-bottom-menu #studioToast{bottom:calc(63px + env(safe-area-inset-bottom,0px))}

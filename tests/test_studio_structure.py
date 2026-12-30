@@ -209,7 +209,7 @@ class StudioStructure(unittest.TestCase):
 
     def test_learning_material_empty_and_mistakes_navigation(self):
         page=(ROOT/'frontend/pages/student-learning.html').read_text()
-        notes=page[page.index('class="notebook-navigation"'):page.index('id="scrapCard"')]
+        notes=page[page.index('id="notebookNavigation"'):page.index('id="scrapCard"')]
         self.assertEqual(page.count('id="myMistakesOpen"'),1)
         self.assertIn('id="myMistakesOpen"',notes)
         self.assertIn('aria-controls="vocabCard"',notes)
@@ -224,14 +224,17 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("if(!r){p.replaceChildren();return}",tools)
         tabs=page[page.index('id="myLessonTabs"'):page.index('id="journeyPanel"')]
         # My Journal is inserted right after Overview, so Reader stands directly to its right.
-        order=['journeyTab','studentReaderOpen','lessonNotesOpen','vocabTab','speakingSimulationTab']
+        order=['journeyTab','studentReaderOpen','vocabTab','speakingSimulationTab']
         self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
         self.assertIn('<span data-ko="내 노트">My Notebook</span>',tabs)
         self.assertIn('aria-label="My Notebook"',tabs)
         self.assertIn('<span data-ko="한눈에 보기">Overview</span>',tabs)
-        self.assertIn('<span data-ko="수업 일지">My Lessons</span>',tabs)
+        # Lesson notes and materials sit in My Notebook with the other four.
+        notebook=page[page.index('id="notebookNavigation"'):page.index('id="notesPanel"')]
+        self.assertEqual(re.findall(r'>([^<>]+)</button>',notebook),['노트','단어장','스크랩','오답노트','레슨노트'])
+        self.assertIn('id="lessonNotesOpen"',notebook)
         self.assertNotIn('id="learningInboxOpen"',tabs)
-        self.assertEqual(len(re.findall(r'<button id="[^"]+"',tabs)),5)
+        self.assertEqual(len(re.findall(r'<button id="[^"]+"',tabs[:tabs.index('id="speakingSimulationTab"')+40])),4)
         lesson_tabs=page[page.index('id="lessonWorkspaceTabs"'):page.index('id="lessonNotesTabPanel"')]
         self.assertIn('id="lessonNotesSubTab"',lesson_tabs)
         self.assertIn('id="learningInboxOpen"',lesson_tabs)
