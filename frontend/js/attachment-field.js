@@ -27,7 +27,7 @@ function attachmentSummary(attachment){
  return attachment?attachment.name+(more?' 외 '+more+'개':''):'';
 }
 const attachmentFields=new WeakMap();
-function attachmentField(input,types=STUDIO_ATTACHMENT_TYPES){
+function attachmentField(input,types=STUDIO_ATTACHMENT_TYPES,{max=STUDIO_ATTACHMENT_MAX,unit='개',sorted=false}={}){
  if(attachmentFields.has(input))return attachmentFields.get(input);
  // `current` is the saved first file, other saved files have an id, and new ones hold a File.
  let items=[],original='',source=null,busy=false;
@@ -55,10 +55,14 @@ function attachmentField(input,types=STUDIO_ATTACHMENT_TYPES){
   items=attachment?[{id:'current',name:attachment.name},...(attachment.more||[]).map(({id,name})=>({id,name}))]:[];
   original=snapshot();input.value='';status.textContent='';paint();
  }
+ // Files that are all stored beside the item, such as a post's slides.
+ function setFiles(files){set(null);source={more:files||[]};items=source.more.map(({id,name})=>({id,name}));original=snapshot();paint()}
  function add(files){
+  // File pickers return their own order; numbered pictures follow their names.
+  if(sorted)files.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
   const problems=[];
   for(const file of files){
-   const problem=attachmentProblem(file,types)||(items.length>=STUDIO_ATTACHMENT_MAX?'파일은 '+STUDIO_ATTACHMENT_MAX+'개까지 첨부할 수 있어요.':'');
+   const problem=attachmentProblem(file,types)||(items.length>=max?'파일은 '+max+unit+'까지 첨부할 수 있어요.':'');
    if(problem){problems.push(file.name+' · '+problem);continue}
    const item={name:file.name,file};
    if(!items.some(other=>other.file&&key(other)===key(item)))items.push(item);
@@ -83,7 +87,7 @@ function attachmentField(input,types=STUDIO_ATTACHMENT_TYPES){
      files.push({id:crypto.randomUUID(),name:item.name,data:item.file?await readFileData(item.file):saved?.data});
     }
     const [first,...more]=files;
-    return {attachment:first?{name:first.name,data:first.data,...(more.length?{more}:{})}:null};
+    return {attachment:first?{id:first.id,name:first.name,data:first.data,...(more.length?{more}:{})}:null};
    }
    const waiting=items.filter(item=>!item.id);
    for(const [index,item] of waiting.entries()){
@@ -100,7 +104,7 @@ function attachmentField(input,types=STUDIO_ATTACHMENT_TYPES){
   const item=items[0];
   return !item?null:item.file?{name:item.name,data:await readFileData(item.file)}:item.id==='current'?source:null;
  }
- const field={set,collect,first,snapshot,count:()=>items.length};
+ const field={set,setFiles,collect,first,snapshot,count:()=>items.length};
  attachmentFields.set(input,field);paint();return field;
 }
 // A new post opens its form as it is, so these lists must exist before the first edit.

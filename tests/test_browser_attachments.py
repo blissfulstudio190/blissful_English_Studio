@@ -4,9 +4,11 @@ import tempfile
 import threading
 import time
 import unittest
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 SHOTS = os.environ.get('ATTACHMENT_SHOTS')
@@ -203,6 +205,91 @@ class AttachmentBrowser(unittest.TestCase):
         entry = page.evaluate("api('admin/accounting').then(r=>acctReceipts(r.entries[0]).map(f=>f.name))")
         self.assertEqual(entry, ['r1.pdf', 'r2.pdf'])
         self.assertEqual(self.errors, [])
+
+
+    def pictures(self, count):
+        folder = os.environ.get('SLIDE_PICTURES')
+        real = sorted(Path(folder).glob('*.jpg')) if folder else []
+        made = []
+        for n in range(count):
+            raw = real[n].read_bytes() if n < len(real) else None
+            if raw is None:
+                out = BytesIO()
+                Image.new('RGB', (400, 500), (10 * n, 120, 200)).save(out, format='JPEG')
+                raw = out.getvalue()
+            made.append(dict(name=f'cut-{n + 1}.jpg', mimeType='image/jpeg', buffer=raw))
+        return made
+
+    def test_toofish_slides_are_swiped_and_shared_as_pictures(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('Episode 1')
+        form.locator('.rich-editor').fill('Swipe to read.')
+        form.locator('[name=published]').check()
+        cuts = self.pictures(19)
+        # Numbered files follow their numbers whatever order the picker returns.
+        form.locator('[name=slides]').set_input_files(cuts[::-1])
+        names = form.locator('.attachment-file-name')
+        expect(names).to_have_count(19)
+        self.assertEqual(names.all_text_contents(), [cut['name'] for cut in cuts])
+        form.locator('[name=slides]').set_input_files([dict(cuts[0], name=f'extra-{n}.jpg') for n in range(2)])
+        expect(names).to_have_count(20)
+        expect(form.get_by_text('extra-1.jpg · 파일은 20장까지 첨부할 수 있어요.')).to_be_visible()
+        form.get_by_role('button', name='extra-0.jpg 삭제').click()
+        self.shot(teacher, 'slides-form')
+        form.locator('button[type=submit]').first.click()
+        expect(teacher.locator('#dailyPosts .post-slides img')).to_have_count(19)
+        teacher.locator('#dailyPosts').get_by_role('button', name='Edit · 수정').first.click()
+        expect(names).to_have_count(19)
+        self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+        self.assertEqual(self.errors, [])
+
+        for width, height in ((360, 740), (844, 390), (1280, 900)):
+            page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("view('dailyBeatitudes')")
+            card = page.locator('#dailyPosts .daily-post', has_text='Episode 1')
+            slides = card.locator('.post-slides')
+            expect(slides.locator('.post-slides-count')).to_have_text('1 / 19')
+            slides.scroll_into_view_if_needed()
+            self.fits(page)
+            self.shot(page, f'slides-card-{width}')
+            card.locator('.daily-title-toggle').click()
+            slides = page.locator('#dailyPostPopup .post-slides')
+            count = slides.locator('.post-slides-count')
+            expect(slides.get_by_role('button', name='이전 이미지')).to_be_hidden()
+            slides.get_by_role('button', name='다음 이미지').click()
+            expect(count).to_have_text('2 / 19')
+            slides.locator('.post-slides-track').press('ArrowRight')
+            expect(count).to_have_text('3 / 19')
+            page.wait_for_function("[...document.querySelectorAll('#dailyPostPopup .post-slides img')].slice(0,4).every(i=>i.naturalWidth)")
+            self.shot(page, f'slides-open-{width}')
+            if width == 360:
+                self.assertLess(slides.bounding_box()['y'], page.locator('#dailyPostPopup .daily-popup-text-pane').bounding_box()['y'])
+            # One whole picture fills the frame, and turning the phone keeps it.
+            page.set_viewport_size(dict(width=height, height=width))
+            expect(count).to_have_text('3 / 19')
+            box = slides.locator('.post-slides-track').evaluate('t=>Math.abs(t.scrollLeft-2*t.clientWidth)')
+            self.assertLessEqual(box, 2)
+            page.set_viewport_size(dict(width=width, height=height))
+            slides.locator('.post-slides-track').evaluate('t=>t.scrollTo({left:t.scrollWidth,behavior:"instant"})')
+            expect(count).to_have_text('19 / 19')
+            expect(slides.get_by_role('button', name='다음 이미지')).to_be_hidden()
+            page.evaluate("""()=>{window.shared=[];Object.defineProperty(navigator,'canShare',{value:()=>true,configurable:true});
+                Object.defineProperty(navigator,'share',{value:async d=>{window.shared=d.files.map(f=>[f.name,f.type,f.size]);if('url' in d)throw Error('link')},configurable:true})}""")
+            page.locator('#dailyPostPopup').get_by_role('button', name='사진으로 공유').click()
+            page.wait_for_function('window.shared.length===19')
+            shared = page.evaluate('window.shared')
+            self.assertEqual(shared[0], ['Toofish-01.jpg', 'image/jpeg', len(cuts[0]['buffer'])])
+            self.assertEqual(shared[18][2], len(cuts[18]['buffer']))
+            self.assertEqual(self.errors, [])
+        downloads = []
+        page.on('download', lambda d: downloads.append(d.suggested_filename))
+        page.locator('#dailyPostPopup').get_by_role('button', name='사진 저장').click()
+        expect(page.locator('#dailyPostPopup .post-slides-status')).to_have_text('이미지 19장을 저장했어요.', timeout=15000)
+        self.assertEqual(sorted(downloads), [f'Toofish-{n:02d}.jpg' for n in range(1, 20)])
 
 
 if __name__ == '__main__':

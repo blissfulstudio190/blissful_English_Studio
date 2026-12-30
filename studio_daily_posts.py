@@ -9,6 +9,7 @@ import studio_social_media as social_media
 import studio_teacher_profile as teacher_profile
 from studio_board import attach_discussion, saved_post_ids
 from studio_attachment_files import chosen_attachment
+from studio_post_slides import chosen_slides
 from studio_items import studio_read, studio_save, studio_text
 from studio_markup import clean_rich
 from studio_request_context import auth, body, error, teacher_required
@@ -41,7 +42,7 @@ def daily_url(source, value):
 
 
 def daily_public_fields(r):
-    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False),'cards':r.get('cards',[]),'studio_video':bool(r.get('studio_video'))}
+    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False),'cards':r.get('cards',[]),'slides':r.get('slides',[]),'studio_video':bool(r.get('studio_video'))}
 
 
 def register_routes(app):
@@ -79,6 +80,7 @@ def register_routes(app):
                 if ident and not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone(): return error('Post not found.',404)
                 old=next((r for r in studio_read(c,'daily_marketing','public_marketing') if r['id']==ident),None) if ident else None
                 payload['attachment']=chosen_attachment(c,x,(old or {}).get('attachment'))
+                payload['slides']=chosen_slides(c,x,(old or {}).get('slides'))
                 if old and old.get('cards'): payload['cards']=old['cards']
                 if video is not None: payload['studio_video']=bool(video)
                 elif old and old.get('studio_video'): payload['studio_video']=True

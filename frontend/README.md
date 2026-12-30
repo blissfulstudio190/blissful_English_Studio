@@ -13,6 +13,7 @@
 - This is source modularization, not a migration to independent browser modules or smaller network payloads.
 
 - `attachment-field.js`: the one file list for teacher document fields. Use `attachmentField(input)` with `set(saved)`, `await collect()` and `snapshot()`; read files with `attachmentList`. The server side is `studio_attachment_files.py`: the first file stays inline in `attachment`, further files are `more` entries stored in `attachment_files`.
+- `post-slides.js`: Toofish picture slides, up to 20 JPG or PNG files swiped one at a time, and sharing or saving the pictures themselves. The editor uses `attachmentField` with `setFiles(saved)`. The server side is `studio_post_slides.py`: the post's `slides` lists `{id, name}` and the bytes stay in `attachment_files`.
 - `accounting.js`: existing financial UI and student transaction controls; `teacher-calendar-records.js`: teacher calendar refresh and block controls. These were separated from SMS/authentication source without changing the composed script.
 
 ## Backend
