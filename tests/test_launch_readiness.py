@@ -7732,7 +7732,7 @@ class LaunchReadiness(unittest.TestCase):
         from datetime import datetime
         s=self.studio
         isolated=str(Path(self.temp.name)/'same-day-change.sqlite3')
-        s.init_schema(isolated)
+        s.init_schema(isolated);s.init_workspace(isolated)
         day,other='2026-12-15','2026-12-16'
         with patch('studio_settings.DB', isolated), patch('studio_request_context.now') as clock:
             clock.return_value=datetime(2026,12,15,8,0,tzinfo=s.KST)
@@ -7770,7 +7770,7 @@ class LaunchReadiness(unittest.TestCase):
         from datetime import datetime
         s=self.studio
         isolated=str(Path(self.temp.name)/'late-same-day-move.sqlite3')
-        s.init_schema(isolated)
+        s.init_schema(isolated);s.init_workspace(isolated)
         day,other='2026-12-15','2026-12-16'
         at=lambda *when: datetime(2026,12,*when,tzinfo=s.KST)
         with patch('studio_settings.DB', isolated), patch('studio_request_context.now') as clock:
