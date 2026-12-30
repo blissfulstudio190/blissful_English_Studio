@@ -116,7 +116,8 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 - Undo covers the latest change and is refused after any later one. Google Calendar sync is one-way (Studio to Google), so a Google event never closes a time.
 - Marking one open time, or 수업 추가 in the toolbar, shows an inline lesson form: student, length and place, plus date and start time from the toolbar. It uses the shared roster, `/api/admin/passes` and the existing `manual` action, so pass deduction, conflicts and calendar sync follow the Students page. The marked time suggests the length. After a refusal the calendar reloads and shows the reason; nothing is added. Closed times must be opened first. Covered by `tests/test_browser_time_blocks.py`.
 - The schema change adds three tables. A rollback ignores them: hours return to the previous release's file, while closed dates (`blocked` rows) still apply.
-- Next: owner review of the calendar redesign (today in one line, lesson blocks, panel beside the calendar), then merge. After it, separately: remove the repeated Bookings lists, shortcuts and unwritten note counts, and make each day's location small text that opens on a click.
+- The redesign (today in one line, lesson blocks, panel beside the calendar) is live since December 30, 2026 (#719).
+- Next: owner review of the clean-up (one list of upcoming bookings, no repeated shortcuts, one unwritten note count, each day's location as small text), then merge.
 
 ### Play Store preparation
 - Shared journals and comments can be reported in place. `studio_diary_reports.py` owns the member report and the teacher's decision. Taking a post down only ends sharing; the private journal stays.

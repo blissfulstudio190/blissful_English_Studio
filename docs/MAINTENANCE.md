@@ -473,7 +473,7 @@ Style recalculation on this stylesheet costs about the same whether one or many 
 - Adaptive menus take their width from the resize observer, skip notices that change no input, and reuse a measurement taken with the same items and width, checking only that it still fits. Fonts, text size and window changes clear it.
 - The error summary checks a message's text before its visibility. The study dock checks ownership and hidden ancestors before geometry. A hidden Reader reads no width.
 - Page changes scroll only when the page has scrolled since the last one.
-- `#records`, the month grid and upcoming bookings use `content-visibility:auto`, so they are drawn when near the viewport. Full-page screenshots leave them blank. They clip at the edge, so `#records` keeps room for focus rings.
+- `#records` (upcoming bookings) and the month grid use `content-visibility:auto`, so they are drawn when near the viewport. Full-page screenshots leave them blank. They clip at the edge, so `#records` keeps room for focus rings.
 - The Studio Workspace rail remembers only the teacher's own press, not a resize.
 - The guest script drops whole-line comments at build time.
 

@@ -1025,7 +1025,6 @@ function openTodayLesson(chip,r,lessons){
 $('#teacherUnwrittenTitle').onclick=()=>{
  const open=$('#teacherUnwrittenNotes').hidden;closeTodayLesson();showUnwrittenNotes(open);renderTeacherUnwrittenNotes();
 };
-$('#teacherTodayQuestions').onclick=()=>openQuestionInbox();
 function paintTeacherToday(rows){
  const identity=qaIdentity(),chips=$('#teacherTodayLessons'),first=!chips.childElementCount;
  if(!admin||student||unwrittenOwner!==identity){unwrittenNotes=[];unwrittenOwner='';closeTodayLesson();showUnwrittenNotes(false);$('#teacherUnwrittenList').replaceChildren()}
@@ -1047,13 +1046,10 @@ function paintTeacherToday(rows){
  const next=chips.querySelector('.teacher-today-chip:not(.is-done)');
  if(first&&next)chips.scrollLeft=next.offsetLeft-chips.firstChild.offsetLeft;
  startLiveLesson(lessons);
- $('#teacherQuickActions').replaceChildren(...['manual','teacherNotesPage','teacherLibraryPage','extras'].map(key=>teacherWorkspaceActions.quickAction(key)));
- $('#teacherTodayUnread').textContent=$('#teacherMessageBadge').hidden?'0':$('#teacherMessageBadge').textContent;
  unwrittenNotes=lessons.filter(r=>r.lesson_note_status==='unwritten');
  $('#teacherUnwrittenCount').textContent=unwrittenNotes.length+'건';
  renderTeacherUnwrittenNotes();
 }
-function paintCalendarUpcoming(rows){const el=$('#calendarUpcoming');el.replaceChildren();const upcoming=rows.filter(adminCanChange).sort(compareLessonStart);if(!upcoming.length)el.append(make('p','tiny','예정된 예약이 없습니다.'));for(const r of upcoming){const item=make('div','upcoming-compact');item.append(make('b','',teacherBookingName(r)),make('p','tiny',r.date+' · '+r.start+'–'+r.end),make('p','tiny',lessonModeLabel(r)),button('Lesson notes','secondary',()=>openCalendarNote(r)));el.append(item)}}
 function drawAdminCalendar(){
  if(!admin)return;
  const year=adminMonthDate.getFullYear(),month=adminMonthDate.getMonth(),current=today();

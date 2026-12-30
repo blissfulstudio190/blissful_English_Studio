@@ -254,8 +254,9 @@ class LayoutConsistency(unittest.TestCase):
                 # Narrow cells leave out the place in view; the tooltip keeps the full details.
                 expect(day.locator('.admin-cal-event').first).to_have_attribute('title', re.compile('Casey Sample · '))
                 self.assertEqual(day.locator('.admin-cal-place').first.is_visible(), width > 760)
-                if width <= 760:
-                    self.assertEqual(page.locator('#calendarUpcoming').evaluate('e=>e.scrollHeight-e.clientHeight'), 0)
+                # Coming lessons are listed once, and the list never scrolls inside the page.
+                self.assertEqual(page.locator('#records').evaluate('e=>e.scrollHeight-e.clientHeight'), 0)
+                self.assertEqual(page.locator('#teacher h2').get_by_text('ookings').count(), 1)
                 page.close()
 
     def test_phone_note_list_and_new_material_form_fit_the_page(self):
