@@ -2072,7 +2072,7 @@ class LaunchReadiness(unittest.TestCase):
                            'profile_note_delete','learning_goal_add','learning_goal_edit','learning_goal_delete',
                            'manual','adjust','reward','moderate')
         student_actions = ('vocab_add','vocab_update','vocab_delete','scrap_add','daily_scrap_add','scrap_delete',
-                           'student_lesson_note_edit','lesson_annotation','referral','vocab_review','scrap_excerpt','scrap_update','slide_scrap_add')
+                           'student_lesson_note_edit','lesson_annotation','referral','vocab_review','scrap_excerpt','scrap_update','scrap_progress','slide_scrap_add')
         for client, denied in ((member,teacher_actions), (teacher,student_actions)):
             for action in denied:
                 with self.subTest(action=action):
@@ -2120,6 +2120,15 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member,path,dict(action='vocab_review',id=vocab['id'],mastered=True)).status_code,200)
             self.assertEqual(self.post(other,path,dict(action='scrap_update',id=scrap['id'],memo='not mine')).status_code,404)
             self.assertEqual(self.post(member,path,dict(action='scrap_update',id=scrap['id'],memo='my memo')).status_code,200)
+            place=dict(step=2,total=6,done=False,missed=['decent'])
+            self.assertEqual(self.post(other,path,dict(action='scrap_progress',id=scrap['id'],lesson=place)).status_code,404)
+            for wrong in (None,dict(place,step=7),dict(place,step=True),dict(place,done=1),dict(place,missed=['a']*6),dict(place,missed=[1])):
+                self.assertEqual(self.post(member,path,dict(action='scrap_progress',id=scrap['id'],lesson=wrong)).status_code,400)
+            self.assertEqual(self.post(member,path,dict(action='scrap_progress',id=scrap['id'],lesson=dict(place,extra='x'))).status_code,200)
+            with studio.db() as db:
+                kept=next(r for r in studio.studio_read(db,'scrap','student_a') if r['id']==scrap['id'])
+            # The place joins the scrap without touching its memo or text.
+            self.assertEqual((kept['lesson'],kept['memo'],kept['text']),(place,'my memo',excerpt))
             with studio.db() as db:
                 row=next(r for r in studio.studio_read(db,'vocab','student_a') if r['id']==vocab['id'])
                 from studio_vocab_review import mastered_vocab_ids
