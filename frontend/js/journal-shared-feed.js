@@ -36,17 +36,18 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   if(linked.get('page')==='seven-days-beatitudes'&&/^[0-9a-f]{64}$/.test(linked.get('post')||''))onlyPost=linked.get('post');
   // The page of a photo feed: stories over one column, the menu, then the member's own corner.
   let searching=false;
-  const rail=favbreadBar('home',{home:()=>{onlyPost='';dateFilter.value='';searching=false;loadCommunity()},search:()=>search(!searching||!!onlyPost)});
-  const back=rail.querySelector('[data-feed-menu=home]'),find=rail.querySelector('[data-feed-menu=search]');
+  const rail=favbreadBar('home',{home:()=>{onlyPost='';dateFilter.value='';searching=false;loadCommunity()}});
+  const back=rail.querySelector('[data-feed-menu=home]'),find=b('',()=>search(!searching||!!onlyPost),'secondary journal-find');
+  find.append(journalReactionIcon('M10.8 17.6a6.8 6.8 0 1 0 0-13.6 6.8 6.8 0 0 0 0 13.6ZM16 16l4.6 4.6'));find.title='날짜 검색';find.setAttribute('aria-label',find.title);
   function search(on){
    searching=on;
    if(onlyPost||!on&&dateFilter.value){onlyPost='';dateFilter.value='';void loadCommunity()}else paintSearch();
    if(on){filters.scrollIntoView({block:'center'});dateFilter.focus({preventScroll:true})}
   }
-  // A member opens the date field from the menu. Everyone else has no menu and always sees it.
+  // A member opens the date field beside 목록 and 갤러리. Everyone else always sees it.
   function paintSearch(){
    const shown=rail.hidden||searching||!!dateFilter.value;
-   filters.classList.toggle('journal-search-closed',!shown);find.setAttribute('aria-expanded',String(shown));
+   filters.classList.toggle('journal-search-closed',!shown);find.hidden=rail.hidden;find.setAttribute('aria-expanded',String(shown));
    back.setAttribute('aria-current',onlyPost||shown?'false':'page')
   }
   const board=document.getElementById('sevenBeatitudesBoard'),stories=node('div','','journal-feed-stories'),aside=node('aside','','journal-feed-aside'),center=node('div','','journal-feed-center');
@@ -87,7 +88,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   editTopic.title='일기 주제 관리';editTopic.setAttribute('aria-label',editTopic.title);
   filters.replaceChildren(dateField.wrapper,resetDate,editTopic);
   // How the feed is shown stands beside its name.
-  const viewTools=node('div','','journal-feed-tools');viewTools.append(sound,feedModes);community.querySelector('.journal-heading').append(viewTools);
+  const viewTools=node('div','','journal-feed-tools');viewTools.append(sound,find,feedModes);community.querySelector('.journal-heading').append(viewTools);
   const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();readings.length=0;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;reports.replaceChildren();reports.hidden=true;more.hidden=true;status.textContent=''};
   function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}paintMember();dateField.wrapper.hidden=!!onlyPost;feedModes.hidden=!!onlyPost;}
   // Likes and comments are the only actions below an entry. The heart likes it; the number beside it
@@ -327,10 +328,12 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    syncCommunity();if(!append){clearFeed();feed.classList.toggle('journal-gallery',inGallery())}if(loading||currentStudioView!=='sevenBeatitudes')return;
    if(!append){dateField.sync();resetDate.hidden=!dateFilter.value||!!onlyPost;soundtrack.restore()}
    const token=++communityEpoch,identity=qaIdentity();loading=true;more.disabled=true;status.textContent='불러오는 중…';
+   // The stories take their row at once, so the menu under them does not move when the journals arrive.
+   const early=!append&&!isTeacher()&&!onlyPost&&window.studioStories;if(early)early.mount(stories);
    try{
     const data=await studioJsonRequest('diary/community?page='+pageNumber+(onlyPost?'&post='+onlyPost:dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),undefined,undefined,{noStore:true,failureMessage:'게시판을 불러오지 못했습니다.'});
     if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
-    if(!append){showTopic(onlyPost?null:data.topic);void loadReports(token);if(!isTeacher()&&!onlyPost)void window.studioStories?.mount(stories);if(!append&&eligible()&&!isTeacher())void window.studioFriends?.suggest(suggested,data.items)}
+    if(!append){showTopic(onlyPost?null:data.topic);void loadReports(token);if(!early&&!isTeacher()&&!onlyPost)void window.studioStories?.mount(stories);if(!append&&eligible()&&!isTeacher())void window.studioFriends?.suggest(suggested,data.items)}
     for(const item of data.items){
      if(seenPosts.has(item.post_key))continue;seenPosts.add(item.post_key);
      const card=node('article','','journal-card diary-feed-post'),heading=node('div','','journal-card-heading diary-feed-heading');
@@ -411,7 +414,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    if(currentStudioView==='sevenBeatitudes')void loadCommunity();else view('sevenBeatitudes')
   }
   // The whole board, without a date chosen earlier: a new entry must be in view.
-  function openBoard(find=false){onlyPost='';dateFilter.value='';searching=find===true;if(currentStudioView==='sevenBeatitudes')void loadCommunity();else view('sevenBeatitudes')}
+  function openBoard(){onlyPost='';dateFilter.value='';searching=false;if(currentStudioView==='sevenBeatitudes')void loadCommunity();else view('sevenBeatitudes')}
   window.studioSevenBeatitudes={openBoard,load:loadCommunity,sync:syncCommunity,openPost};
  }
 }

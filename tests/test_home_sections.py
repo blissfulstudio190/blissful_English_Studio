@@ -626,6 +626,20 @@ class HomeSectionTests(unittest.TestCase):
                     return [Math.max(...b.map(x=>x.right)),new Set(b.map(x=>Math.round(x.top))).size,document.querySelector('#siteNoticeBell').getBoundingClientRect().left]}""")
                 self.assertEqual(lines, 2)
                 self.assertLess(right, bell)
+            # The stories keep their row while the journals are on their way, so the menu under them stays put.
+            waiting = []
+            page.route('**/api/diary/community?*', lambda route: waiting.append(route))
+            page.goto('https://studio.test/?page=seven-days-beatitudes', wait_until='commit')
+            rail = page.locator('#sevenBeatitudes .journal-feed-rail')
+            expect(rail).to_be_visible(timeout=15000)
+            expect(page.locator('#sevenBeatitudes .story-own')).to_be_visible()
+            while not waiting:
+                page.wait_for_timeout(50)
+            placed = rail.bounding_box()['y']
+            for route in waiting:
+                serve(route)
+            expect(page.locator('#sevenBeatitudes')).not_to_contain_text('불러오는 중')
+            self.assertAlmostEqual(rail.bounding_box()['y'], placed, delta=1)
             self.assertEqual(errors, [])
 
     def test_members_get_the_same_three_sections_without_a_plant_strip(self):
