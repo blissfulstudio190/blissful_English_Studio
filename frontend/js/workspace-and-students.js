@@ -1077,7 +1077,7 @@ async function refreshAdminChange(){await loadExtras();await refresh()}
 $('#adminChangeForm').elements.date.onchange=adminChangeSlots;
 $('#adminChangeClose').onclick=()=>$('#adminChangeDialog').close();
 $('#adminChangeDialog').addEventListener('close',()=>{adminChangeTarget=null;++adminSlotRequest});
-$('#adminChangeForm').onsubmit=async e=>{e.preventDefault();const r=adminChangeTarget,b=$('#adminChangeSubmit'),f=e.target;if(!r||b.disabled)return;b.disabled=true;try{await applyAdminChange(r,'reschedule',f.elements.date.value,f.elements.start.value);$('#adminChangeDialog').close();await refreshAdminChange()}catch(err){$('#adminChangeStatus').textContent=err.message;b.disabled=false}};
+$('#adminChangeForm').onsubmit=async e=>{e.preventDefault();const r=adminChangeTarget,b=$('#adminChangeSubmit'),f=e.target;if(!r||b.disabled)return;b.disabled=true;try{await applyAdminChange(r,'reschedule',f.elements.date.value,f.elements.start.value);const calendar=weekView.lesson?.id===r.id;$('#adminChangeDialog').close();await refreshAdminChange();if(calendar)openChangedLessonContact(r)}catch(err){$('#adminChangeStatus').textContent=err.message;b.disabled=false}};
 
 
 let vocabPage=1,vocabOwner=null,vocabItems=[];

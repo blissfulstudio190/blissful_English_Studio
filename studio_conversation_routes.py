@@ -16,10 +16,19 @@ from studio_request_context import body, error, review_request, teacher_required
 
 
 def lesson_reference(c, owner, booking):
-    """The lesson as it stood when the message was sent, so a later change never rewrites it."""
-    row=c.execute('SELECT id,date,start,end FROM bookings WHERE id=? AND student_id=?',(booking,owner)).fetchone()
+    """The lesson as it stood when the message was sent, so a later change never rewrites it.
+
+    A cancellation, or a new time from the last week, is part of what the message is about.
+    """
+    row=c.execute('SELECT id,date,start,end,status FROM bookings WHERE id=? AND student_id=?',(booking,owner)).fetchone()
     if not row: raise StudioActionError('수업을 찾을 수 없습니다. 달력을 새로고침해 주세요.',404)
-    return dict(row)
+    lesson=dict(row)
+    if lesson.pop('status')=='cancelled': return dict(lesson,cancelled=True)
+    moved=c.execute("""SELECT old_date,old_start,old_end FROM booking_events WHERE booking_id=? AND action='rescheduled'
+                       AND created>? AND (old_date<>new_date OR old_start<>new_start) ORDER BY id DESC LIMIT 1""",
+                    (booking,time.time()-7*86400)).fetchone()
+    if moved: lesson['moved_from']=dict(date=moved['old_date'],start=moved['old_start'],end=moved['old_end'])
+    return lesson
 
 
 def register_routes(app):
@@ -61,7 +70,9 @@ def register_routes(app):
                     else: return error('Invalid action.')
                     c.commit()
                     return jsonify(ok=True)
-                return jsonify(messages=sorted(messages,key=lambda m:(m['created'],m['id'])))
+                about=studio_text(x,'booking',100,False) if teacher else ''
+                return jsonify(messages=sorted(messages,key=lambda m:(m['created'],m['id'])),
+                               **(dict(lesson=lesson_reference(c,owner,about)) if about else {}))
         except StudioActionError as e: return error(str(e),e.status)
         except (ValueError,TypeError,KeyError) as e: return error(str(e))
 

@@ -425,7 +425,7 @@ class BrowserTimeBlocks(unittest.TestCase):
         shots = os.environ.get('TIME_BLOCK_PREVIEW')
         with patch('studio_request_context.now', return_value=fixed), \
                 sync_playwright() as pw, pw.chromium.launch() as browser:
-            for width, height in ((1460, 900), (390, 844), (320, 640)):
+            for width, height, old, new in ((1460, 900, '20:00', '18:00'), (390, 844, '18:00', '17:00'), (320, 640, '17:00', '16:00')):
                 with self.subTest(width=width):
                     page = browser.new_page(viewport={'width': width, 'height': height}, service_workers='block')
                     page.clock.set_fixed_time(fixed)
@@ -433,13 +433,13 @@ class BrowserTimeBlocks(unittest.TestCase):
                     page.route('**/*', self.serve(client))
                     page.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
                     bar = page.locator('#weekBar')
-                    lesson = page.locator('#weekGrid [data-key="2027-01-05 20:00"]')
+                    lesson = page.locator(f'#weekGrid [data-key="2027-01-05 {old}"]')
                     lesson.click()
                     contact = bar.get_by_role('button', name='메시지', exact=True)
                     contact.click()
                     text = bar.locator('textarea')
                     expect(text).to_be_focused()
-                    expect(bar.locator('.week-contact-form .direct-lesson')).to_have_text('1월 5일 (화) 20:00–20:50 수업')
+                    expect(bar.locator('.week-contact-form .direct-lesson')).to_contain_text(old)
                     expect(bar.locator('.week-contact-log')).to_contain_text('조금 늦을 수도 있어요.')
                     # A refresh underneath keeps the unsent words and the cursor.
                     text.fill('괜찮아요')
@@ -448,7 +448,7 @@ class BrowserTimeBlocks(unittest.TestCase):
                     expect(text).to_be_focused()
                     bar.get_by_role('button', name='보내기', exact=True).click()
                     sent = bar.locator('.direct-message-row.mine').last
-                    expect(sent.locator('.direct-lesson')).to_have_text('1월 5일 (화) 20:00–20:50 수업')
+                    expect(sent.locator('.direct-lesson')).to_contain_text(old)
                     expect(sent).to_contain_text('괜찮아요')
                     expect(text).to_have_value('')
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
@@ -460,11 +460,39 @@ class BrowserTimeBlocks(unittest.TestCase):
                         self.assertLessEqual(inner['x'] + inner['width'], box['x'] + box['width'])
                     if shots:
                         page.screenshot(path=f'{shots}/contact-{width}.png')
+                    # A new time opens the message with the change in it.
+                    bar.get_by_role('button', name='예약 변경', exact=True).click()
+                    dialog = page.locator('#adminChangeDialog')
+                    options = dialog.locator('select[name=start]')
+                    expect(options.locator(f'option[value="{new}"]')).to_have_count(1)
+                    options.select_option(new)
+                    dialog.locator('#adminChangeSubmit').click()
+                    expect(dialog).to_be_hidden()
+                    change = f'1월 5일 (화) {old} → {new} 변경'
+                    expect(bar.locator('.week-contact-form .direct-lesson')).to_have_text(change)
+                    text.fill('말씀하신 시간으로 바꿔 드렸어요.')
+                    bar.get_by_role('button', name='보내기', exact=True).click()
+                    expect(bar.locator('.direct-message-row.mine .direct-lesson').last).to_have_text(change)
+                    if shots:
+                        page.screenshot(path=f'{shots}/changed-{width}.png')
                     # Another lesson starts its own message.
                     page.evaluate("setCalendarView('week')")
                     page.locator('#weekGrid [data-key="2027-01-06 18:30"]').click()
                     expect(bar.locator('.week-contact')).to_have_count(0)
+                    if width == 320:
+                        # A cancelled lesson leaves the grid, and its message stays open.
+                        page.once('dialog', lambda d: d.accept())
+                        page.locator('#weekGrid [data-key="2027-01-06 18:30"]').click()
+                        page.locator('#weekGrid [data-key="2027-01-06 18:30"]').click()
+                        bar.get_by_role('button', name='예약 취소', exact=True).click()
+                        expect(bar).to_contain_text('예약을 취소했어요')
+                        expect(bar.locator('.week-contact-form .direct-lesson')).to_have_text('1월 6일 (수) 18:30–19:20 수업 취소')
+                        bar.locator('textarea').fill('취소해 드렸어요.')
+                        bar.get_by_role('button', name='보내기', exact=True).click()
+                        expect(bar.locator('.direct-message-row.mine .direct-lesson').last).to_have_text('1월 6일 (수) 18:30–19:20 수업 취소')
                     page.close()
+            self.assertEqual(client.post('/api/studio/action', headers={'X-Booking-Request': '1'}, json=dict(
+                action='adjust', owner='casey', duration=50, delta='0.5', message='0.5회 넣어 드렸어요!')).status_code, 200)
             page = browser.new_page(viewport={'width': 390, 'height': 844}, service_workers='block')
             page.clock.set_fixed_time(fixed)
             page.on('pageerror', lambda e: errors.append(str(e)))
@@ -472,8 +500,10 @@ class BrowserTimeBlocks(unittest.TestCase):
             page.goto('https://studio.test/?page=about', wait_until='domcontentloaded')
             page.wait_for_function("qaIdentity()==='student:casey'")
             page.evaluate("openDirectMessage()")
+            expect(page.locator('#profileDirectMessages .direct-lesson').last).to_have_text('50분권 0.5회 추가 · 0회 → 0.5회')
             expect(page.locator('#profileDirectMessages .direct-lesson').first).to_have_text('1월 5일 (화) 20:00–20:50 수업')
             if shots:
+                page.locator('#profileDirectMessages .direct-message-row').last.scroll_into_view_if_needed()
                 page.screenshot(path=f'{shots}/contact-student.png')
         self.assertEqual(errors, [])
 

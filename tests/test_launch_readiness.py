@@ -6441,6 +6441,11 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(self.post(teacher,path,dict(about,booking='contact-other')).status_code,404)
                 self.assertEqual(self.post(member,path,dict(action='send',text='Sure',booking='contact-other')).status_code,200)
                 with s.db() as c: c.execute("UPDATE bookings SET start='21:00',end='21:50' WHERE id='contact-lesson'")
+                about=teacher.get(path+'?owner='+owner+'&booking=contact-lesson').json['lesson']
+                self.assertEqual((about['start'],about['moved_from']),('21:00',dict(date='2030-01-07',start='20:00',end='20:50')))
+                with s.db() as c: c.execute("UPDATE bookings SET status='cancelled' WHERE id='contact-lesson'")
+                self.assertTrue(teacher.get(path+'?owner='+owner+'&booking=contact-lesson').json['lesson']['cancelled'])
+                self.assertNotIn('lesson',member.get(path+'?booking=contact-lesson').json)
                 last=member.get(path).json['messages'][-2:]
                 self.assertEqual(last[0]['lesson'],dict(id='contact-lesson',date='2030-01-07',start='20:00',end='20:50'))
                 self.assertNotIn('lesson',last[1])
@@ -7133,7 +7138,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(len(teacher.get(messages).json['messages']),before)
             self.assertEqual(self.post(teacher,'/api/studio/action',dict(told,delta='0.5')).status_code,200)
             sent=teacher.get(messages).json['messages'][-1]
-            self.assertEqual((sent['text'],sent['sender'],sent['passes']),('0.5회 정리했어요','teacher',dict(duration=50,delta=0.5)))
+            self.assertEqual((sent['text'],sent['sender'],sent['passes']),('0.5회 정리했어요','teacher',dict(duration=50,delta=0.5,before=0,after=0.5)))
             self.assertEqual((self.post(teacher,'/api/studio/action',told).status_code,left()),(200,0))
 
             # A half left on a 50-minute pass books one 25-minute lesson and comes back as the same half.
