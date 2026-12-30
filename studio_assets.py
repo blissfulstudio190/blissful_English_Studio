@@ -13,6 +13,12 @@ PRELOAD = '<!-- PRELOAD_STUDIO_SCRIPTS -->'
 CORE = '<!-- CORE_STUDIO_SCRIPTS -->'
 STUDY = '<!-- STUDY_SCRIPTS -->'
 STYLE = re.compile(r'<style\b[^>]*>(.*?)</style>', re.S)
+# The page appears once, finished. Until its code has placed the menus and drawn the first view, only a
+# quiet ring shows, so no button moves or disappears while loading (owner request, December 31, 2026).
+# The style is in frontend/styles/first-visit.html. Without JavaScript nothing is hidden, and a page whose code fails still appears.
+LOADING = ('<script>(()=>{const root=document.documentElement;let timer=0;'
+           'window.studioShowPage=()=>{clearTimeout(timer);root.removeAttribute("data-loading")};'
+           'root.setAttribute("data-loading","");timer=setTimeout(studioShowPage,8000)})()</script>')
 CSS_BRACE = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]', re.S)
 
 
@@ -118,4 +124,4 @@ def shell_sections(day, fields):
 def startup_shell(day, fields, role):
     head, body, middle, footer = shell_sections(day, fields)
     core, preload = script_tags(role)
-    return ''.join((head, preload, body, core, middle, footer))
+    return ''.join((head, LOADING, preload, body, core, middle, footer))

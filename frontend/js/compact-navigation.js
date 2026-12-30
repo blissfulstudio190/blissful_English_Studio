@@ -289,6 +289,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  toggle.hidden=false;
  new MutationObserver(()=>{const expanded=toggle.getAttribute('aria-expanded')==='true';path?.setAttribute('d',expanded?'M6 6l12 12M18 6L6 18':'M4 6h16M4 12h16M4 18h16')}).observe(toggle,{attributes:true,attributeFilter:['aria-expanded']});
  sync(typeof currentStudioView==='string'?currentStudioView:'account');
+ // The light homepage appears once its header has settled. The full application shows itself later.
+ if(document.body.dataset.lightHome!==undefined){let at=0;const settle=()=>++at<4||at<40&&document.fonts?.status==='loading'?requestAnimationFrame(settle):window.studioShowPage?.();settle()}
 })();
 
 // STUDIO_WORKSPACE_TABS
