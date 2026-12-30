@@ -66,6 +66,10 @@ class AttachmentBrowser(unittest.TestCase):
         page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady" + ("&&(admin||!!student)" if identity else ''))
         return page
 
+    def edit(self, card):
+        card.get_by_role('button', name='게시글 더보기').click()
+        card.page.locator('.post-slides-sheet').get_by_role('button', name='Edit · 수정').click()
+
     def shot(self, page, name):
         if SHOTS:
             page.screenshot(path=f'{SHOTS}/{name}.png')
@@ -242,7 +246,7 @@ class AttachmentBrowser(unittest.TestCase):
         self.shot(teacher, 'slides-form')
         form.locator('button[type=submit]').first.click()
         expect(teacher.locator('#dailyPosts .daily-post', has_text='Episode 1').locator('.post-slides img')).to_have_count(19)
-        teacher.locator('#dailyPosts').get_by_role('button', name='Edit · 수정').first.click()
+        self.edit(teacher.locator('#dailyPosts .daily-post', has_text='Episode 1'))
         expect(names).to_have_count(19)
         self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
         self.assertEqual(self.errors, [])
@@ -274,7 +278,7 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_function("[...document.querySelectorAll('#dailyPostPopup .post-slides img')].slice(0,4).every(i=>i.naturalWidth)")
             self.shot(page, f'slides-open-{width}')
             if width == 360:
-                self.assertLess(slides.bounding_box()['y'], page.locator('#dailyPostPopup .daily-popup-text-pane').bounding_box()['y'])
+                self.assertLess(slides.bounding_box()['y'], page.locator('#dailyPostPopup .daily-text').bounding_box()['y'])
             # One whole picture fills the frame, and turning the phone keeps it.
             page.set_viewport_size(dict(width=height, height=width))
             expect(count).to_have_text('3 / 19')
@@ -286,7 +290,10 @@ class AttachmentBrowser(unittest.TestCase):
             expect(slides.get_by_role('button', name='다음 이미지')).to_be_hidden()
             page.evaluate("""()=>{window.shared=[];Object.defineProperty(navigator,'canShare',{value:()=>true,configurable:true});
                 Object.defineProperty(navigator,'share',{value:async d=>{window.shared=d.files.map(f=>[f.name,f.type,f.size]);if('url' in d)throw Error('link')},configurable:true})}""")
-            page.locator('#dailyPostPopup').get_by_role('button', name='사진으로 공유').click()
+            page.locator('#dailyPostPopup').get_by_role('button', name='게시글 더보기').click()
+            sheet = page.locator('.post-slides-sheet')
+            self.shot(page, f'slides-menu-{width}')
+            sheet.get_by_role('button', name='사진으로 공유').click()
             page.wait_for_function('window.shared.length===19')
             shared = page.evaluate('window.shared')
             self.assertEqual(shared[0], ['Toofish-01.jpg', 'image/jpeg', len(cuts[0]['buffer'])])
@@ -294,8 +301,8 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertEqual(self.errors, [])
         downloads = []
         page.on('download', lambda d: downloads.append(d.suggested_filename))
-        page.locator('#dailyPostPopup').get_by_role('button', name='사진 저장').click()
-        expect(page.locator('#dailyPostPopup .post-slides-status')).to_have_text('이미지 19장을 저장했어요.', timeout=15000)
+        sheet.get_by_role('button', name='사진 저장').click()
+        expect(sheet.locator('.post-slides-status')).to_have_text('이미지 19장을 저장했어요.', timeout=15000)
         self.assertEqual(sorted(downloads), [f'Toofish-{n:02d}.jpg' for n in range(1, 20)])
 
     def test_toofish_post_plays_background_music(self):
@@ -322,7 +329,7 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('button[type=submit]').first.click()
         card = teacher.locator('#dailyPosts .daily-post', has_text='Music episode')
         expect(card.locator('.post-music')).to_contain_text('Sneaky Snitch')
-        card.get_by_role('button', name='Edit · 수정').click()
+        self.edit(card)
         expect(form.locator('.post-music-editor')).to_contain_text('Sneaky Snitch')
         self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
         self.assertEqual(self.errors, [])
@@ -392,7 +399,7 @@ class AttachmentBrowser(unittest.TestCase):
         expect(card.locator('.post-music iframe')).to_be_visible()
         self.shot(teacher, 'music-apple')
         apple.click()
-        card.get_by_role('button', name='Edit · 수정').click()
+        self.edit(card)
         expect(form.locator('.post-music-editor')).to_contain_text('Example Song')
         teacher.evaluate("setPostMusic($('#dailyAdminForm'),null)")
         form.locator('button[type=submit]').first.click()
@@ -420,7 +427,7 @@ class AttachmentBrowser(unittest.TestCase):
         card = teacher.locator('#dailyPosts .daily-post', has_text='Cut words')
         expect(card).to_be_visible()
         expect(card.locator('.post-cut-tools')).to_have_count(0)
-        card.get_by_role('button', name='Edit · 수정').click()
+        self.edit(card)
         expect(notes).to_have_value(lines + '=망설이다')
         self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
         post = teacher.evaluate("dailyRows.find(p=>p.title==='Cut words').id")
@@ -447,15 +454,16 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertLessEqual(words.first.bounding_box()['height'], 36)
             words.first.click()
             expect(words.first).to_be_disabled()
-            slides.get_by_role('button', name='이 화 단어 2개 추가').click()
+            slides.get_by_role('button', name='단어추가').click()
             expect(words.nth(1)).to_be_disabled()
-            slides.get_by_role('button', name='이 컷 스크랩', exact=True).click()
-            expect(slides.get_by_role('button', name='이 컷 스크랩 완료')).to_be_disabled()
+            expect(slides.get_by_role('button', name='단어추가')).to_have_count(0)
+            slides.get_by_role('button', name='스크랩', exact=True).click()
+            expect(slides.get_by_role('button', name='스크랩 완료')).to_be_disabled()
             with self.studio.db() as c:
                 saved = [dict(kind=r['kind'], **json.loads(r['payload'])) for r in
                          c.execute("SELECT kind,payload FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap') ORDER BY created")]
             vocab = [r for r in saved if r['kind'] == 'vocab']
-            self.assertEqual([r['expression'] for r in vocab], ["can't afford", 'decent', 'hesitate'])
+            self.assertEqual([r['expression'] for r in vocab], ["can't afford", 'decent'])
             self.assertEqual(vocab[0]['source_sentence'], "He can't afford lunch. Sadly.")
             scrap = next(r for r in saved if r['kind'] == 'scrap')
             self.assertEqual((scrap['title'], scrap['source_type']), ('Cut words · 2 / 3', 'slide'))
@@ -465,7 +473,7 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('dailyBeatitudes')")
             page.wait_for_load_state('networkidle')
             slides.locator('.post-slides-track').press('ArrowRight')
-            expect(slides.get_by_role('button', name='이 컷 스크랩 완료')).to_be_disabled()
+            expect(slides.get_by_role('button', name='스크랩 완료')).to_be_disabled()
             page.evaluate("view('myLessons')")
             page.evaluate("activateMyLessonTab('vocab')")
             page.evaluate("selectNotebookPane('scrap')")

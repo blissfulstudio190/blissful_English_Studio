@@ -27,10 +27,10 @@ function collectSlideNotes(form,post){
   })};
  }):[];
 }
-// The words and the scrap button of the picture on screen, for members.
+// The words of the picture on screen, and the buttons that keep them or the picture, for members.
 function postCutTools(post){
- const bar=make('div','post-cut-tools'),owner=student?.id,done=new Set(),kept=new Set(post.scrapped_slides||[]);
- const all=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[w.expression+'='+w.meaning,{...w,sentence:s.text||''}]))).entries()];
+ const bar=make('div','post-cut-tools'),quick=make('div','post-cut-quick'),owner=student?.id,done=new Set(),kept=new Set(post.scrapped_slides||[]);
+ const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[w.expression+'='+w.meaning,{...w,sentence:s.text}])))];
  const allowed=()=>student?.id===owner&&canUseVocabulary();
  let shown=null;
  async function save(key,word){
@@ -44,23 +44,23 @@ function postCutTools(post){
   try{await task()}catch(e){if(allowed())studioProblem(e.message)}
   finally{if(allowed())paint(shown)}
  }
+ async function addAll(words){
+  let added=0;
+  for(const [key,word] of words)if(allowed()&&!done.has(key)&&!await save(key,word))added++;
+  if(allowed())added?savedNotice('단어 '+added+'개를 단어장에 추가했습니다'):notebookSavedNotice('vocab',true);
+ }
  function paint(slide){
-  shown=slide;
+  shown=slide;const actions=[];
   const parts=(slide.words||[]).map(word=>{
    const key=word.expression+'='+word.meaning,saved=done.has(key);
    const chip=button('','secondary post-cut-word',()=>void run(chip,async()=>notebookSavedNotice('vocab',await save(key,{...word,sentence:slide.text}))));
    chip.append(make('span','post-cut-mark',saved?'✓':'＋'),make('span','',word.expression),make('span','post-cut-meaning',word.meaning));
    chip.setAttribute('aria-label',word.expression+(saved?' · 단어장에 있음':' · 단어장에 추가'));chip.disabled=saved;return chip;
   });
-  const rest=all.filter(([key])=>!done.has(key));
-  if(all.length>1&&rest.length){
-   const every=button('','secondary post-cut-all',()=>void run(every,async()=>{
-    let added=0;
-    for(const [key,word] of rest)if(allowed()&&!await save(key,word))added++;
-    if(allowed())savedNotice(added?'단어 '+added+'개를 단어장에 추가했습니다':'모두 이미 단어장에 있습니다');
-   }));
-   every.textContent='이 화 단어 '+rest.length+'개 추가';
-   parts.push(every);
+  const rest=(slide.words||[]).map(word=>[word.expression+'='+word.meaning,{...word,sentence:slide.text}]).filter(([key])=>!done.has(key));
+  if(rest.length){
+   const every=button('단어추가','secondary post-cut-all',()=>void run(every,()=>addAll(rest)));
+   actions.push(every);
   }
   const has=kept.has(slide.id),scrap=button('','secondary post-cut-scrap',()=>void run(scrap,async()=>{
    if(local){
@@ -71,11 +71,39 @@ function postCutTools(post){
    kept.add(slide.id);post.scrapped_slides=[...kept];notebookSavedNotice('scrap');
   }));
   // The shared notebook button is icon-only at a fixed width; this one names the picture it keeps.
-  scrap.append(notebookGlyph('scrap'),make('span','',has?'스크랩됨':'이 컷 스크랩'));
-  scrap.setAttribute('aria-label',has?'이 컷 스크랩 완료':'이 컷 스크랩');scrap.disabled=has;parts.push(scrap);
-  bar.replaceChildren(...parts);
+  scrap.append(notebookGlyph('scrap'),make('span','',has?'스크랩됨':'스크랩'));
+  scrap.setAttribute('aria-label',has?'스크랩 완료':'스크랩');scrap.disabled=has;actions.push(scrap);
+  bar.replaceChildren(...parts);quick.replaceChildren(...actions);
  }
- return {bar,paint};
+ const all=episode.length?button('이 화 단어 모두 추가','secondary',()=>void run(all,()=>addAll(episode)).finally(()=>{all.disabled=false})):null;
+ return {bar,quick,all,paint};
+}
+// As on Instagram: comment and the study buttons under the picture, everything else behind ⋯.
+function postSlideActions(actions,tools){
+ actions.classList.add('post-slides-actions');
+ if(tools)actions.append(tools.quick);
+}
+function postSlideMenu(post,items){
+ const list=items.filter(Boolean);
+ const open=studioMoreControl(button('','secondary post-slides-more',()=>{
+  const sheet=make('dialog','post-slides-sheet');sheet.setAttribute('aria-label',post.title+' · 더보기');
+  // Sharing keeps the sheet open for its status; other choices close it before they act.
+  for(const item of list)item.classList.add('post-sheet-item');
+  sheet.append(...list,button('닫기','secondary post-sheet-item',()=>sheet.close()));
+  sheet.addEventListener('click',event=>{
+   if(event.target===sheet)sheet.close();
+   else if(event.target.closest('button')&&!event.target.closest('[data-sheet-stay]'))sheet.close();
+  },true);
+  sheet.addEventListener('close',()=>{sheet.remove();if(open.isConnected)open.focus({preventScroll:true})});
+  document.body.append(sheet);sheet.showModal();
+ }),'게시글 더보기');
+ open.setAttribute('aria-haspopup','dialog');return open;
+}
+function postSlideHeader(post,meta,menu){
+ const logo=make('img','post-slides-logo'),name=make('div','post-slides-name');
+ logo.src='/static/blissful-home-v3-192.png';logo.alt='';
+ name.append(make('span','','Blissful English Studio'),make('div','post-slides-info'));
+ name.lastChild.append(...[...meta.childNodes].filter(node=>node.textContent!==post.source));meta.replaceChildren(logo,name,menu);
 }
 function scrapSlidePicture(r){
  const img=make('img','scrap-slide');img.alt=r.title;img.loading='lazy';img.onerror=()=>img.remove();
@@ -96,6 +124,7 @@ function postSlides(post){
  wrap.append(track);
  const tools=canUseVocabulary()&&post.published?postCutTools(post):null;
  if(tools)tools.paint(post.slides[0]);
+ wrap.tools=tools;
  if(total<2){if(tools)wrap.append(tools.bar);return wrap}
  const count=make('span','post-slides-count'),dots=make('div','post-slides-dots');
  dots.setAttribute('aria-hidden','true');dots.append(...post.slides.map(()=>make('span')));
@@ -163,6 +192,7 @@ function postSlideShareControls(post){
   }
   status.textContent='이미지 '+files.length+'장을 저장했어요.';
  }));
+ share.dataset.sheetStay=save.dataset.sheetStay='1';
  return [share,save,status];
 }
 // The list must exist before the editor takes its first unsaved-changes snapshot.
