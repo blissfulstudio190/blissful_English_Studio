@@ -1,0 +1,49 @@
+<style id="scrap-lesson">
+/* Practice for picture slides kept in 스크랩: the picture beside its words, or above them on a phone. */
+#scrapList .scrap-lesson-start{width:auto;margin:0 0 8px}
+#learningToolsDialog[data-mode=scrap-lesson]{width:min(1040px,calc(100% - 16px));max-width:none;box-sizing:border-box}
+.scrap-lesson{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.scrap-lesson-picture{display:flex;justify-content:center;align-items:flex-start;min-width:0}
+.scrap-lesson-picture>.scrap-slide{width:auto;max-width:100%;max-height:42dvh;margin:0}
+.scrap-lesson-panel{display:flex;flex-direction:column;gap:14px;min-width:0}
+.scrap-lesson-progress{display:flex;align-items:center;gap:12px}
+.scrap-lesson-bar{flex:1;height:6px;border-radius:3px;background:var(--studio-lavender-surface);overflow:hidden}
+.scrap-lesson-bar>span{display:block;height:100%;border-radius:inherit;background:var(--studio-ui-accent)}
+.scrap-lesson :is(.scrap-lesson-english,.scrap-lesson-pick,.scrap-lesson-word b,.scrap-lesson-options>button){font-family:Georgia,serif!important}
+.scrap-lesson .source-study-actions{justify-content:flex-start}
+.scrap-lesson .source-study-actions>button.study-shadow-toggle{margin-inline-start:0!important}
+.scrap-lesson-content>h3{font-size:22px}
+.scrap-lesson-count{font-size:15px;color:var(--studio-ui-muted);white-space:nowrap}
+.scrap-lesson-content{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0;outline:none}
+.scrap-lesson-content>*{margin:0;max-width:100%}
+.scrap-lesson-content>:is(div,p){width:100%}
+.scrap-lesson-content>button{width:auto}
+.scrap-lesson .scrap-lesson-english{font:400 26px/1.6 Georgia,serif;color:var(--studio-ui-ink);white-space:pre-line;overflow-wrap:anywhere}
+.scrap-lesson .scrap-lesson-pick{display:inline;width:auto;min-width:0;min-height:0;margin:0;padding:2px 5px;border:0;border-bottom:3px solid #d9a400;border-radius:5px;background:#fff3c9;color:inherit;font:inherit;text-align:left;white-space:normal;box-shadow:none}
+.scrap-lesson .scrap-lesson-pick[aria-pressed=true]{background:#ffdc5e}
+.scrap-lesson-words{display:flex;flex-wrap:wrap;gap:8px}
+.scrap-lesson .scrap-lesson-words>.scrap-lesson-pick{min-height:var(--studio-ui-control);padding:4px 12px;font:400 20px/1.4 Georgia,serif}
+.scrap-lesson :is(.scrap-lesson-korean,.scrap-lesson-ask){font-size:18px;line-height:1.6;color:var(--studio-ui-ink);white-space:pre-line}
+.scrap-lesson-word{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:12px;background:#fff8e0}
+.scrap-lesson-word>div{display:grid;min-width:0;overflow-wrap:anywhere;color:var(--studio-ui-ink)}
+.scrap-lesson-word b{font:400 21px/1.4 Georgia,serif}.scrap-lesson-word span{font-size:17px;line-height:1.5}
+.scrap-lesson .scrap-lesson-word>button{flex:none;width:auto;margin:0}
+.scrap-lesson-blank{display:inline-block;min-width:5em;padding:0 8px;border-bottom:3px solid var(--studio-ui-accent);font:400 15px/1.8 var(--studio-ui-font);color:var(--studio-ui-muted);text-align:center}
+.scrap-lesson-blank.is-solved{min-width:0;font:inherit;color:var(--studio-ui-accent)}
+.scrap-lesson-options{display:grid;gap:8px}
+.scrap-lesson .scrap-lesson-options>button{width:100%;min-height:52px;margin:0;padding:8px 16px;font:400 20px/1.4 Georgia,serif;text-align:left;justify-content:flex-start}
+.scrap-lesson .scrap-lesson-options>button:is(.is-right,.is-wrong):disabled{opacity:1}
+.scrap-lesson .scrap-lesson-options>button.is-right{border-color:#1f6f5c;background:#dff1eb;color:#124c3e}
+.scrap-lesson .scrap-lesson-options>button.is-wrong{border-color:var(--studio-ui-error);color:var(--studio-ui-error);text-decoration:line-through}
+.scrap-lesson .scrap-lesson-status{min-height:26px;font-size:17px;color:var(--studio-ui-ink)}
+.scrap-lesson-nav{display:flex;gap:8px;margin-top:auto;position:sticky;bottom:-20px;margin-bottom:-20px;padding-block:8px 20px;background:#fff}
+.scrap-lesson .scrap-lesson-nav>button{width:auto;min-height:48px;margin:0}.scrap-lesson .scrap-lesson-nav>.primary{flex:1}
+@media(max-width:800px) and (orientation:portrait),(max-width:639px){.scrap-lesson.is-quiz>.scrap-lesson-picture{display:none}}
+@media(min-width:801px),(orientation:landscape) and (min-width:640px){
+ .scrap-lesson{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px}
+ .scrap-lesson-picture{position:sticky;top:0;align-self:start}
+ .scrap-lesson-picture>.scrap-slide{max-height:calc(100dvh - 130px)}
+ .scrap-lesson-picture{overflow:hidden;border-radius:10px}
+ .scrap-lesson.is-asking .scrap-slide{filter:blur(16px)}
+}
+</style>
