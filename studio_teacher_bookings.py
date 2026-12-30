@@ -72,17 +72,20 @@ def half_steps(value):
 
 
 def teacher_pass_adjustment(c, owner, data):
+    """Return the change with the balance around it, so a message can show both."""
     duration = int(data.get('duration',0))
     delta = half_steps(data.get('delta',0))
     reason = studio_text(data, 'reason', 200, required=False) or 'Manual pass adjustment'
     if duration not in settings.PRICES or delta == 0 or abs(delta) > 100:
         raise ValueError('Invalid adjustment.')
+    orders = usable_orders(c, owner, duration, 'paid' if checkout_policy.real_pass_mode() else 'demo')
+    before = sum(order['remaining'] for order in orders)
+    change = dict(duration=duration, delta=delta, before=before, after=before+delta)
     if delta > 0:
         studio_grant(c, owner, duration, delta, reason)
-        return
-    orders = usable_orders(c, owner, duration, 'paid' if checkout_policy.real_pass_mode() else 'demo')
+        return change
     remaining = -delta
-    if sum(order['remaining'] for order in orders) < remaining:
+    if before < remaining:
         raise ValueError('Not enough unused passes.')
     for order in orders:
         take = min(remaining, order['remaining'])
@@ -91,6 +94,7 @@ def teacher_pass_adjustment(c, owner, data):
         if not remaining:
             break
     c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)', (secrets.token_hex(16),owner,duration,delta,reason,time.time()))
+    return change
 
 
 def register_routes(app):
