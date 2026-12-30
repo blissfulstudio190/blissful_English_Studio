@@ -858,7 +858,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     return {
                                         equal: Math.abs(note.width - answer.width) < 1 && Math.abs(note.height - answer.height) < 1 && Math.abs(note.y - answer.y) < 1,
                                         ordered: box(row.firstElementChild).bottom <= homework.top && homework.bottom <= note.top,
-                                        edges: Math.abs(note.left - homework.left) < 1 && Math.abs(answer.right - homework.right) < 1,
+                                        // The pair fills a narrow row and stops at 220px each in a wide one.
+                                        edges: Math.abs(note.left - homework.left) < 1 && (Math.abs(answer.right - homework.right) < 1 || Math.abs(answer.width - 220) < 1),
                                         filters: Math.abs(year.y - search.y) < 1 && Math.abs(year.height - search.height) < 1 && search.width > 100,
                                         targets: [...document.querySelectorAll('#studentRecords button, #studentRecords summary, #lessonNotesYear')].every(e => box(e).height >= 44),
                                         fits: [...document.querySelectorAll('#studentRecords button')].every(e => e.scrollWidth <= e.clientWidth + 1)
@@ -1400,7 +1401,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.set_content(styles+markup)
                     for selector,size in {'#normalCopy':17,'#formLabel':16,'#normalInput':16,'#helperCopy':16,
                                           '#formAction':16,'#studentInfo':16,'#profileLabel':16,'#teacherInfo':16,
-                                          '#materialCopy':20,'#communityCopy':18,'.reader-library-name':18,
+                                          '#materialCopy':22,'#communityCopy':18,'.reader-library-name':18,
                                           '.reader-library-meta':16}.items():
                         self.assertGreaterEqual(page.locator(selector).evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),size,(width,selector))
                     self.assertEqual(page.locator('#authored').evaluate('e=>getComputedStyle(e).fontSize'),'12px')
@@ -3663,7 +3664,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 before=page.evaluate("richValue(document.querySelector('#inlineNoteForm'))")
                 f.get_by_label('화면 확대',exact=True).select_option('150')
                 self.assertEqual(page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"),before)
-                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'2.0625')
+                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'1.6875')
                 ed.press('End')
                 f.get_by_label('글씨 크기',exact=True).select_option('72')
                 ed.press('Space')
@@ -4625,8 +4626,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 # The size control needs no homework or open player, and hand-sized words keep their proportion.
                 size = body.get_by_label('수업 일지 글자 크기')
                 expect(size).to_be_visible()
-                expect(original).to_have_css('font-size', '22px')
-                expect(original.locator('font')).to_have_css('font-size', '44px')
+                expect(original).to_have_css('font-size', '18px')
+                expect(original.locator('font')).to_have_css('font-size', '36px')
                 size.select_option('32')
                 expect(original).to_have_css('font-size', '32px')
                 expect(original.locator('font')).to_have_css('font-size', '64px')
@@ -7623,7 +7624,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             actions=first.locator('.shadow-control-dock .learning-actions button:visible')
             self.assertEqual([b.inner_text().strip() for b in actions.all()],['모범 예시 듣기','녹음','발음 피드백'])
             self.assertEqual(len({round(b.bounding_box()['height']) for b in actions.all()}),1)
-            self.assertGreaterEqual(actions.first.bounding_box()['height'],60)
+            self.assertEqual(round(actions.first.bounding_box()['height']),44)
             first.locator('.reader-dock-settings>summary').click()
             first.get_by_role('button',name='Reader',exact=True).click()
             expect(first.locator('.read-inline')).to_be_visible()
@@ -8507,7 +8508,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 listen = entry.locator('.vocab-pronunciation').get_by_role('button', name='Practice', exact=True)
                 expect(listen).to_have_count(0)
                 expect(player).to_be_hidden()
-                expect(title).to_have_css('font-size', '22px')
+                expect(title).to_have_css('font-size', '18px')
                 expect(entry.get_by_role('button', name='원문 보기')).to_have_text('원문')
                 for width, height in ((320,740),(390,844),(844,390),(1440,900)):
                     with self.subTest(width=width):
