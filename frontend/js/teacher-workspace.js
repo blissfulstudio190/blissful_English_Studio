@@ -64,7 +64,7 @@ $('#inlineNoteForm').onsubmit=async e=>{
 };
 
 function paintMaterialStudentNotes(el,rows,review=false){
- el.replaceChildren(make('h3','',review?'Student Notes · 학생 노트':'My Notes · 내 노트'));
+ el.replaceChildren(make('h3','',review?'Student Notes':'내 노트'));
  if(!rows.length)el.append(make('p','tiny','아직 작성한 노트가 없습니다.'));
  for(const n of rows){
   const box=make('div','material-student-note');
@@ -76,7 +76,7 @@ function paintMaterialStudentNotes(el,rows,review=false){
   el.append(box);
  }
 }
-function addMaterialStudentNote(r,refresh,parent=learningBody){const identity=qaIdentity();if(!identity.startsWith('student:')||!canUseVocabulary())return;const panel=make('form','learning-form');panel.append(make('h3','','My Notes · 내 노트'));const title=learningField(panel,'제목','expression','input',200),body=learningField(panel,'노트','meaning','textarea',1000);title.value=r.title.slice(0,200);const chosen=String(window.getSelection()?.toString()||'').trim();if(chosen)body.value=chosen.slice(0,1000);const status=make('p','message'),save=submitButton('Save · 저장', 'secondary');panel.append(save,button('Cancel','secondary',()=>panel.remove()),status);parent.prepend(panel);body.focus();panel.onsubmit=async e=>{e.preventDefault();if(identity!==qaIdentity())return;save.disabled=true;try{await api('studio/action',{action:'vocab_add',material_id:r.id,expression:title.value.trim(),meaning:body.value.trim()});if(identity!==qaIdentity())return;panel.remove();await refresh();loadVocabulary().catch(()=>{})}catch(err){status.textContent=err.message}finally{save.disabled=false}}}
+function addMaterialStudentNote(r,refresh,parent=learningBody){const identity=qaIdentity();if(!identity.startsWith('student:')||!canUseVocabulary())return;const panel=make('form','learning-form');panel.append(make('h3','','내 노트'));const title=learningField(panel,'제목','expression','input',200),body=learningField(panel,'노트','meaning','textarea',1000);title.value=r.title.slice(0,200);const chosen=String(window.getSelection()?.toString()||'').trim();if(chosen)body.value=chosen.slice(0,1000);const status=make('p','message'),save=submitButton('저장', 'secondary');panel.append(save,button('취소','secondary',()=>panel.remove()),status);parent.prepend(panel);body.focus();panel.onsubmit=async e=>{e.preventDefault();if(identity!==qaIdentity())return;save.disabled=true;try{await api('studio/action',{action:'vocab_add',material_id:r.id,expression:title.value.trim(),meaning:body.value.trim()});if(identity!==qaIdentity())return;panel.remove();await refresh();loadVocabulary().catch(()=>{})}catch(err){status.textContent=err.message}finally{save.disabled=false}}}
 async function openTeacherMaterials(owner,target=''){if(qaIdentity()!=='teacher'||!leaveMaterialEditor())return;if(view('adminMaterialsPage',false,{studentOwner:owner})===false)return;materialPageOwner=owner;materialPageSelected=target;materialListPage=1;materialEditing=false;$('#materialNoteForm').classList.add('hidden');$('#adminMaterialsSearch').value='';$('#adminMaterialsHeading').textContent=teacherStudentName(rosterStudent(extraData,owner),extraData?.students||[])+' · Lesson materials';$('#adminMaterialsList').textContent='Loading…';$('#adminMaterialPreview').replaceChildren();await refreshTeacherMaterials(!!target)}
 async function refreshTeacherMaterials(jump=false){const owner=materialPageOwner,epoch=++materialPageEpoch;materialDetailEpoch++;if(qaIdentity()!=='teacher'||!owner)return;try{const q=new URLSearchParams({owner,page:String(materialListPage),q:$('#adminMaterialsSearch').value});if(jump&&materialPageSelected)q.set('target',materialPageSelected);const d=await learningApi('materials?'+q);if(epoch!==materialPageEpoch||owner!==materialPageOwner||qaIdentity()!=='teacher')return;materialPageRows=d.items||[];materialPageLessons=d.lessons||[];materialListPage=d.page;materialListPages=d.pages;paintTeacherMaterials()}catch(err){if(epoch===materialPageEpoch)$('#adminMaterialsList').textContent=err.message}}
 function paintTeacherMaterials(){const list=$('#adminMaterialsList');list.replaceChildren();const rows=materialPageRows;if(!rows.some(r=>r.id===materialPageSelected)&&!materialEditing)materialPageSelected=rows[0]?.id||'';for(const r of rows){const b=button('','teacher-list-row',()=>{if(!leaveMaterialEditor())return;materialPageSelected=r.id;paintTeacherMaterials();collapseLearningListOnMobile("adminMaterialsPage")});b.classList.toggle('selected',r.id===materialPageSelected);b.append(make('span','',r.title),make('small','tiny',r.lesson_date?'Lesson: '+r.lesson_date+(r.lesson_start?' · '+r.lesson_start:''):'General material'),...(r.attachment?.count>1?[make('small','tiny','파일 '+r.attachment.count+'개')]:[]),make('small','tiny','Sent: '+qaTimestamp(r.created)));list.append(b)}if(!rows.length)list.append(make('p','tiny','보낸 수업 자료가 없습니다.'));appendMaterialPager(list,materialListPage,materialListPages,page=>{if(!leaveMaterialEditor())return;materialListPage=page;materialPageSelected='';refreshTeacherMaterials()});if(!materialEditing)loadSelectedTeacherMaterial()}
@@ -103,7 +103,7 @@ function showTeacherMaterial(r){
      finally{copy.disabled=false}
     });
     const actions=make('div','studio-action-group');
-    actions.append(button('Edit · 수정','secondary',()=>editTeacherMaterial(r)),copy);
+    actions.append(button('Edit','secondary',()=>editTeacherMaterial(r)),copy);
     header.append(meta,actions);p.append(header);
     const body=make('div','extra-text teacher-material-body');renderRich(body,r.text,r.rich);
     const text=body.textContent.trim();
@@ -111,7 +111,7 @@ function showTeacherMaterial(r){
     if(r.attachment)p.append(lessonAttachmentActions(r.attachment,'lesson_material',{title:r.title}));
     const notes=make('div','material-student-notes');paintMaterialStudentNotes(notes,materialPageNotes.filter(n=>n.material_id===r.id),true);p.append(notes)
 }
-function editTeacherMaterial(r=null){if(qaIdentity()!=='teacher'||!materialPageOwner||!leaveMaterialEditor())return;materialEditing=true;materialEditVersion++;materialEditorURL=location.href;const f=$('#materialNoteForm');f.reset();f.dataset.materialId=r?.id||'';const lesson=f.elements.lesson_id;lesson.replaceChildren(make('option','','General material · No specific lesson'));lesson.options[0].value='';for(const row of materialPageLessons){const opt=make('option','',row.date+(row.start?' · '+row.start:'')+(row.duration?' · '+row.duration+' min':'')+(row.status==='historical'?' · Past lesson':''));opt.value=row.id;lesson.append(opt)}if(r?.lesson_id&&![...lesson.options].some(o=>o.value===r.lesson_id)){const opt=make('option','',r.lesson_date||'Previously linked lesson');opt.value=r.lesson_id;lesson.append(opt)}lesson.value=r?.lesson_id||'';f.elements.title.value=r?.title||'';setRichEditor(f,r?.text||'',r?.rich);attachmentField(f.elements.attachment).set(r?.attachment);$('#materialSave').textContent=r?'Save · 수정 저장':'Send · 보내기';setStudioNotice($('#materialSaveStatus'));$('#adminMaterialPreview').replaceChildren(make('h3','',r?'Edit lesson material':'New lesson material'));f.classList.remove('hidden');materialDraftBaseline=materialDraftSnapshot()}
+function editTeacherMaterial(r=null){if(qaIdentity()!=='teacher'||!materialPageOwner||!leaveMaterialEditor())return;materialEditing=true;materialEditVersion++;materialEditorURL=location.href;const f=$('#materialNoteForm');f.reset();f.dataset.materialId=r?.id||'';const lesson=f.elements.lesson_id;lesson.replaceChildren(make('option','','General material · No specific lesson'));lesson.options[0].value='';for(const row of materialPageLessons){const opt=make('option','',row.date+(row.start?' · '+row.start:'')+(row.duration?' · '+row.duration+' min':'')+(row.status==='historical'?' · Past lesson':''));opt.value=row.id;lesson.append(opt)}if(r?.lesson_id&&![...lesson.options].some(o=>o.value===r.lesson_id)){const opt=make('option','',r.lesson_date||'Previously linked lesson');opt.value=r.lesson_id;lesson.append(opt)}lesson.value=r?.lesson_id||'';f.elements.title.value=r?.title||'';setRichEditor(f,r?.text||'',r?.rich);attachmentField(f.elements.attachment).set(r?.attachment);$('#materialSave').textContent=r?'Save':'Send';setStudioNotice($('#materialSaveStatus'));$('#adminMaterialPreview').replaceChildren(make('h3','',r?'Edit lesson material':'New lesson material'));f.classList.remove('hidden');materialDraftBaseline=materialDraftSnapshot()}
 $('#adminMaterialsBack').onclick=()=>{if(leaveMaterialEditor())openManagedStudent(materialPageOwner)};$('#adminMaterialsSearch').oninput=()=>{materialPageEpoch++;materialDetailEpoch++;materialListPage=1;if(!materialEditing)materialPageSelected='';clearTimeout(materialSearchTimer);materialSearchTimer=setTimeout(()=>refreshTeacherMaterials(),250)};$('#adminNewMaterial').onclick=()=>editTeacherMaterial();$('#materialCancel').onclick=()=>{if(leaveMaterialEditor())paintTeacherMaterials()};
 $('#materialNoteForm').onsubmit=async e=>{e.preventDefault();const f=e.target,owner=materialPageOwner,id=f.dataset.materialId,b=$('#materialSave'),status=$('#materialSaveStatus'),version=materialEditVersion;if(qaIdentity()!=='teacher'||!owner||!materialEditing||materialSaveBusy)return;materialSaveBusy=true;const inputs=[...f.querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]),ed=f.querySelector('.rich-editor'),editable=ed?.contentEditable;for(const [el] of inputs)el.disabled=true;if(ed)ed.contentEditable='false';unlockMaterialForm=()=>{for(const [el,disabled] of inputs)el.disabled=disabled;if(ed)ed.contentEditable=editable;unlockMaterialForm=()=>{}};const current=()=>qaIdentity()==='teacher'&&owner===materialPageOwner&&version===materialEditVersion&&materialEditing&&id===f.dataset.materialId;try{setStudioNotice(status,'저장 중…');const x={owner,id,lesson_id:f.elements.lesson_id.value,title:f.elements.title.value.trim(),text:f.elements.text.value,rich:richValue(f),...await attachmentField(f.elements.attachment).collect()};if(!current())return;const d=await learningApi('materials',x);if(!current())return;materialEditing=false;materialDraftBaseline=null;materialPageSelected=d.id;$('#adminMaterialsSearch').value='';await refreshTeacherMaterials(true)}catch(err){if(current())setStudioNotice(status,err.message,'error')}finally{if(version===materialEditVersion){materialSaveBusy=false;unlockMaterialForm()}}};
 async function teacherStudentLearning(owner,gardenOnly=false){if(qaIdentity()!=='teacher')throw Error('Admin access required.');if(local){const items=extraRows().filter(r=>r.owner===owner&&['vocab','scrap'].includes(r.kind));return {items,garden:{points:0,growth_points:0,master_count:0,level:currentStudentLevel(extraData,owner),counts:{}}}}return api('admin/student-learning?owner='+encodeURIComponent(owner)+(gardenOnly?'&view=garden':''))}
@@ -379,7 +379,7 @@ function setNoteLibrarySelection(form,r){
  const status=form.querySelector('[data-note-library-status]');
  if(status){
   status.textContent=r.attachment?'Selected: '+attachmentSummary(r.attachment):'Selected: '+r.title;
-  if(!r.attachment&&r.text){const add=button('Insert text into Today’s Lesson','secondary compact-action',()=>{insert();add.remove()});status.append(' ',add)}
+  if(!r.attachment&&r.text){const add=button('Insert','secondary compact-action',()=>{insert();add.remove()});status.append(' ',add)}
  }
  form.dispatchEvent(new Event('input',{bubbles:true}));
 }
@@ -572,7 +572,7 @@ const teacherWorkspaceActions=(()=>{
   settings('notifications','Notification Settings','알림 설정 이메일 푸시 웹 휴대폰 알림'),
   settings('integrations','Integrations','연동 Google Calendar 구글 캘린더 동기화 결제 서비스 결제 테스트 계정'),
   settings('system','System','시스템 관리자 변경 기록 database backup DB 백업 복구 System health 상태'),
-  entry('dailyBeatitudes','Toofish','book',()=>view('dailyBeatitudes'),'오늘의 글 커뮤니티','Community'),
+  entry('dailyBeatitudes','Toofish','toofish',()=>view('dailyBeatitudes'),'오늘의 글 커뮤니티','Community'),
   entry('reviews','Reviews','message',()=>view('reviews'),'수강후기 후기 리뷰 리뷰 관리 커뮤니티','Community'),
   entry('direct','Direct Messages','mail',()=>window.openDirectMessage(),'개인 메시지 쪽지 채팅 대화','Messages'),
   entry('manual','Add Booking','calendar',()=>openTeacherBookingPicker(),'수동 예약 예약 추가 수업예약','Calendar')
@@ -599,8 +599,6 @@ const teacherWorkspaceActions=(()=>{
  }
  function paint(){
   document.querySelectorAll('[data-workspace-action]').forEach(el=>decorate(el,el.dataset.workspaceAction));
-  const direct=$('#directTeacherOpen');
-  if(direct)decorate(direct,'direct');
   const next=$('#teacherNextPending');
   if(next){
    next.hidden=!values.next_pending;

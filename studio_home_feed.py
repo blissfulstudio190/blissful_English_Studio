@@ -14,7 +14,7 @@ import re
 import sqlite3
 from urllib.parse import quote
 
-from flask import Response
+from flask import Response, request
 from PIL import Image, ImageOps
 
 import studio_request_context as context
@@ -62,15 +62,17 @@ def tile(post):
     title, expression = (str(post[key] or '').strip() for key in ('title', 'expression'))
     category = SHORT_CATEGORIES.get(post['category'], post['category'] or '')
     video = re.fullmatch(r'https://www\.youtube\.com/(?:shorts/|watch\?v=)([A-Za-z0-9_-]{11})', post['url'] or '')
-    image = ''
+    image = large = ''
     if post['slides'] or post['cards'] or post['picture']:
         image = '/api/post-thumbnail/' + quote(post['id'], safe='') + '?v=' + str(post['version'])
+        # A phone shows one post per row and the whole picture (owner request, December 30, 2026).
+        large = '<source media="(max-width:600px)" srcset="' + escape(image + '&large=1') + '">'
     elif video:
         image = 'https://i.ytimg.com/vi/' + video[1] + '/hqdefault.jpg'
     # The words stay behind the picture, so a picture that fails to load leaves a readable tile.
     face = '<b>' + escape(expression or title) + '</b>'
     if image:
-        face += '<img src="' + escape(image) + '" alt="" width="480" height="480" loading="lazy" decoding="async">'
+        face += '<picture>' + large + '<img src="' + escape(image) + '" alt="" width="480" height="480" loading="lazy" decoding="async"></picture>'
     pages = max(post['slides'], post['cards'])
     if pages > 1:
         face += '<small>1/' + str(pages) + '</small>'
@@ -117,7 +119,7 @@ def home_feed(role):
     return ('<nav id="homeSections" aria-label="콘텐츠, 학습, 예약" data-section="content" data-for="'
             + ('student' if member else 'guest') + '">' + tabs + '</nav>' + (plant_strip() if member else ''),
             '<section class="card" id="homeFeed" data-home-panel="content" aria-label="콘텐츠">'
-            '<div class="home-feed-heading"><select id="homeFeedKind" aria-label="콘텐츠 선택">' + services + '</select>'
+            '<div class="home-feed-heading"><img id="homeFeedMark" src="/static/toofish-logo.svg" alt="" width="28" height="28"><select id="homeFeedKind" aria-label="콘텐츠 선택">' + services + '</select>'
             '<a class="link" id="homeFeedMore" href="/?page=daily-beatitudes">' + MORE + '</a></div>'
             '<ul id="homePosts">' + ''.join(map(tile, posts)) + '</ul><ul id="homeOther" hidden></ul><p class="tiny" id="homeOtherStatus" role="status" hidden></p></section>')
 
@@ -137,21 +139,23 @@ def first_picture(c, saved):
     return base64.b64decode(cards[0]['image']) if cards else None
 
 
-def thumbnail(raw):
-    key = hashlib.sha256(raw).digest()
+def thumbnail(raw, large=False):
+    """A cropped square for the grid, or the whole picture for a phone's full-width post."""
+    key, box = (hashlib.sha256(raw).digest(), large), (1080, 1350) if large else (960, 960)
     if key not in _thumbnails:
         with Image.open(BytesIO(raw)) as image:
             if image.width * image.height > 16000000:
                 raise ValueError('Picture is too large.')
-            image.draft('RGB', (960, 960))
+            image.draft('RGB', box)
             picture = ImageOps.exif_transpose(image).convert('RGBA')
-        picture.thumbnail((960, 960))
+        picture.thumbnail(box)
         flat = Image.new('RGB', picture.size, 'white')
         flat.paste(picture, mask=picture)
         output = BytesIO()
-        ImageOps.fit(flat, (480, 480), centering=(.5, .35)).save(output, 'WEBP', quality=78)
+        small = flat if large else ImageOps.fit(flat, (480, 480), centering=(.5, .35))
+        small.save(output, 'WEBP', quality=78)
         _thumbnails[key] = output.getvalue()
-        while len(_thumbnails) > 24:
+        while len(_thumbnails) > 48:
             _thumbnails.popitem(last=False)
     return _thumbnails[key]
 
@@ -159,7 +163,7 @@ def thumbnail(raw):
 def register_routes(app):
     @app.get('/api/post-thumbnail/<post>')
     def post_thumbnail(post):
-        """A small square picture, only while the post itself is public."""
+        """A small picture, only while the post itself is public."""
         with context.db() as c:
             row = c.execute("""SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing'
                 AND owner='public_marketing'""", (post,)).fetchone()
@@ -176,7 +180,7 @@ def register_routes(app):
             if not acquired:
                 return context.error('잠시 후 다시 시도해 주세요.', 503)
             try:
-                small = thumbnail(raw)
+                small = thumbnail(raw, request.args.get('large') == '1')
             except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
                 return context.error('이미지를 찾을 수 없습니다.', 404)
         # studio_response_policy keeps it out of shared caches.

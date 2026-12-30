@@ -46,6 +46,12 @@ def daily_public_fields(r):
     return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False),'cards':r.get('cards',[]),'slides':r.get('slides',[]),'music':r.get('music'),'studio_video':bool(r.get('studio_video'))}
 
 
+def daily_author(c, photo):
+    """Toofish is the board; the studio's own profile wrote the post. A visitor sees the name without the photo."""
+    teacher = teacher_profile.teacher_identity(c)
+    return dict(username=teacher['username'], avatar=teacher['avatar'] if photo else None)
+
+
 def register_routes(app):
     @app.get('/api/daily-beatitudes')
     def daily_public():
@@ -58,7 +64,7 @@ def register_routes(app):
                      for row in studio_read(c, 'daily_marketing', 'public_marketing') if row.get('published') is True]
             member = auth() or (account and not account['guest_trial'])
             attach_discussion(c, posts, account, teacher_profile.teacher_identity(c) if member and posts else None, prefix='daily:', real_names=auth())
-            return jsonify(posts=posts)
+            return jsonify(posts=posts, author=daily_author(c, bool(member)))
 
     @app.get('/api/admin/daily-beatitudes')
     @teacher_required('Admin access required.')
@@ -66,7 +72,7 @@ def register_routes(app):
         with context.db() as c:
             posts = [daily_public_fields(row) for row in studio_read(c, 'daily_marketing', 'public_marketing')]
             attach_discussion(c, posts, None, teacher_profile.teacher_identity(c) if posts else None, prefix='daily:', real_names=True)
-            return jsonify(posts=posts)
+            return jsonify(posts=posts, author=daily_author(c, True))
 
     @app.post('/api/admin/daily-beatitudes/save')
     @teacher_required('Admin access required.')

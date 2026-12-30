@@ -28,6 +28,8 @@ on:
       - 'static/mock-exam.css'
       - 'templates/mock_exam.html'
       - 'tests/test_payssam_browser.py'
+      - 'tests/test_payssam_connect.py'
+      - 'tests/payssam_sign_in_rehearsal.py'
       - 'tests/test_invoice_provider_queue.py'
       - 'tests/test_invoice_voids.py'
       - 'tests/test_invoice_payments.py'
@@ -48,13 +50,14 @@ on:
       - 'tests/test_browser_live_correction.py'
       - 'tests/test_request_timing.py'
       - 'tests/test_contact_agent.py'
+      - 'tests/test_teacher_address.py'
       - 'tests/test_offsite_backup.py'
       - 'scripts/run-tests-parallel.py'
       - '.github/actions/**'
       - '.github/workflows/launch-readiness.yml'
   push:
     branches: [main]
-    paths: ['app.py', 'backup.py', 'restore_db.py', 'static/index.html', 'frontend/**', 'studio_*.py', 'tests/test_studio_structure.py', 'tests/test_repository_dedup.py', 'tests/analytics-internal.test.mjs', 'tests/test_studio_operations.py', 'tests/test_studio_accounting.py', 'tests/test_accounting_import.py', 'tests/test_accounting_fees.py', 'tests/test_browser_accounting_import.py', 'requirements.txt', 'pdf_local_ocr.py', 'tests/test_pdf_local_ocr.py', 'tests/test_launch_readiness.py', 'tests/test_stories_and_questions.py', 'tests/test_app_devices.py', 'tests/test_payssam_browser.py', 'tests/test_invoice_provider_queue.py', 'tests/test_invoice_voids.py', 'tests/test_invoice_payments.py', 'tests/test_payment_receipts.py', 'tests/test_payssam_void_browser.py', 'tests/test_payssam_payment_browser.py', 'tests/test_refund_receipt_browser.py', 'requirements-payssam.txt', 'scripts/payssam_browser_login.py', 'tests/test_studio_captions.py', 'tests/test_studio_speech_cache.py', 'tests/test_browser_signup.py', 'tests/test_browser_time_blocks.py', 'tests/test_browser_layout_consistency.py', 'tests/test_browser_first_load.py', 'tests/test_browser_live_correction.py', 'tests/test_request_timing.py', 'tests/test_offsite_backup.py', 'scripts/run-tests-parallel.py', '.github/actions/**', '.github/workflows/launch-readiness.yml']
+    paths: ['app.py', 'backup.py', 'restore_db.py', 'static/index.html', 'frontend/**', 'studio_*.py', 'tests/test_studio_structure.py', 'tests/test_repository_dedup.py', 'tests/analytics-internal.test.mjs', 'tests/test_studio_operations.py', 'tests/test_studio_accounting.py', 'tests/test_accounting_import.py', 'tests/test_accounting_fees.py', 'tests/test_browser_accounting_import.py', 'requirements.txt', 'pdf_local_ocr.py', 'tests/test_pdf_local_ocr.py', 'tests/test_launch_readiness.py', 'tests/test_stories_and_questions.py', 'tests/test_app_devices.py', 'tests/test_payssam_browser.py', 'tests/test_payssam_connect.py', 'tests/payssam_sign_in_rehearsal.py', 'tests/test_invoice_provider_queue.py', 'tests/test_invoice_voids.py', 'tests/test_invoice_payments.py', 'tests/test_payment_receipts.py', 'tests/test_payssam_void_browser.py', 'tests/test_payssam_payment_browser.py', 'tests/test_refund_receipt_browser.py', 'requirements-payssam.txt', 'scripts/payssam_browser_login.py', 'tests/test_studio_captions.py', 'tests/test_studio_speech_cache.py', 'tests/test_browser_signup.py', 'tests/test_browser_time_blocks.py', 'tests/test_browser_layout_consistency.py', 'tests/test_browser_first_load.py', 'tests/test_browser_live_correction.py', 'tests/test_request_timing.py', 'tests/test_offsite_backup.py', 'scripts/run-tests-parallel.py', '.github/actions/**', '.github/workflows/launch-readiness.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -100,6 +103,8 @@ jobs:
         run: python -m unittest discover -s tests -p test_request_timing.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_contact_agent.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_teacher_address.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_offsite_backup.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
@@ -174,6 +179,7 @@ jobs:
           test_browser_live_correction.py
           test_browser_faster_learning.py
           test_payssam_browser.py
+          test_payssam_connect.py
           test_payssam_void_browser.py
           test_payssam_payment_browser.py
           test_refund_receipt_browser.py

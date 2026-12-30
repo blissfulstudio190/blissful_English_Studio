@@ -111,6 +111,10 @@ class HomeSectionTests(unittest.TestCase):
                 self.assertIn('private', response.headers['Cache-Control'])
                 with Image.open(BytesIO(response.data)) as image:
                     self.assertEqual((image.format, image.size), ('WEBP', (480, 480)))
+                # A phone gets the whole picture, uncropped.
+                self.assertIn('/api/post-thumbnail/' + ident + '?v=', page.split('srcset="', 1)[1])
+                with Image.open(BytesIO(client.get('/api/post-thumbnail/' + ident + '?large=1').data)) as image:
+                    self.assertEqual((image.format, image.size), ('WEBP', (900, 1200)))
         self.assertNotIn(jpeg[:80], page)
         self.post('slides', published=False, slides=[self.slide('a' * 32, picture('red'))])
         self.post('words')
@@ -173,8 +177,16 @@ class HomeSectionTests(unittest.TestCase):
                         self.assertLess(page.locator('#homePosts li').first.bounding_box()['y'], 600)
                         self.assertEqual(page.locator('#homePosts li:visible').count(), 9)
                         faces = page.locator('.home-post-face:visible').evaluate_all(
-                            'es=>es.map(e=>{const r=e.getBoundingClientRect();return Math.abs(r.width-r.height)})')
-                        self.assertLess(max(faces), 2)
+                            'es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height]})')
+                        if width <= 600:
+                            # One post per row on a phone, with its whole 4:5 picture.
+                            self.assertGreater(min(w for w, h in faces), width * .8)
+                            self.assertAlmostEqual(faces[0][0] / faces[0][1], .8, delta=.02)
+                            image = page.locator('#homePosts img').first
+                            self.assertIn('large=1', image.evaluate('e=>e.currentSrc'))
+                            self.assertEqual(image.evaluate('e=>getComputedStyle(e).objectFit'), 'contain')
+                        else:
+                            self.assertLess(max(abs(w - h) for w, h in faces), 2)
                         tabs.nth(1).click()
                         # Real Greenhouses and diaries that members opened to everyone, and nobody's private one.
                         expect(learning).to_have_count(1)
@@ -225,6 +237,13 @@ class HomeSectionTests(unittest.TestCase):
             expect(page.locator('#dailyPostPopup')).to_contain_text("Let's touch base.")
             # From another page the header leads to the real section.
             page.locator('#dailyPostPopupClose').click()
+            # A visitor's phone names Toofish, 나의 학습 and 로그인 under their icons. What does not fit is in ☰.
+            for place in ('#dailyNav', '#studentNav', '#headerStudentSignIn'):
+                expect(page.locator(place)).to_be_visible()
+                self.assertGreater(page.locator(place + '>.header-menu-label').evaluate("e=>parseFloat(getComputedStyle(e,'::after').fontSize)"), 11)
+            page.locator('#studioHeaderMenuToggle').click()
+            expect(page.locator('.studio-adaptive-menu').get_by_role('button', name='Favbread', exact=True)).to_be_visible()
+            page.keyboard.press('Escape')
             page.locator('#studentNav').click()
             expect(page.locator('#homeGardenList .garden-scene')).to_have_count(1)
             # 전체 보기 beside Treedays opens the gardens for a visitor too.
@@ -392,27 +411,30 @@ class HomeSectionTests(unittest.TestCase):
                     page.on('pageerror', lambda e: errors.append(str(e)))
                     page.route('**/*', serve)
                     page.goto('https://studio.test/')
-                    # A phone has the same places in the bottom menu, and no second set of buttons above.
+                    # A phone has its places in the bottom menu and a computer in the header, with no second set of buttons.
                     phone = width <= 600
-                    bar, plant = page.locator('#studioBottomMenu' if phone else '#homeSections'), page.locator('#plantCare')
-                    expect(page.locator('#homeSections')).to_be_visible(visible=not phone)
+                    bar, plant = page.locator('#studioBottomMenu' if phone else '#studioHeaderNav'), page.locator('#plantCare')
+                    expect(page.locator('#homeSections')).to_be_hidden()
                     expect(page.locator('#studioBottomMenu').filter(visible=True)).to_have_count(int(phone))
-                    places = [bar.locator(f'[data-place={place}]') if phone else bar.locator(f'[data-home-open={name}]')
-                              for place, name in (('toofish', 'content'), ('treedays', 'learning'), ('booking', 'booking'))]
+                    places = [bar.locator(f'[data-place={place}]') if phone else bar.locator('#'+name)
+                              for place, name in (('toofish', 'dailyNav'), ('treedays', 'studentNav'), ('booking', 'bookNav'))]
+                    # The first page is Toofish's own, so the menu says so before anything is pressed.
+                    expect(places[0]).to_have_attribute('aria-current', 'page')
                     expect(page.locator('#homeFeed')).to_be_visible()
                     expect(page.locator('#homeCalendar')).to_be_hidden()
                     expect(plant).to_be_visible()
                     expect(page.locator('#plantCarePlant>svg')).to_be_visible()
                     edges = []
-                    for at, section in enumerate(('#account', '#myLessons', '#student')):
+                    for at, section in enumerate(('#account' if phone else '#dailyBeatitudes', '#myLessons', '#student')):
                         places[at].click()
                         expect(page.locator(section)).to_be_visible()
                         expect(places[at]).to_have_attribute('aria-current', re.compile('true|page'))
                         self.assertEqual(bar.locator('[aria-current]').count(), 1)
                         expect(page.locator('#homeNav .studio-compact-wordmark')).to_be_visible()
-                        for repeated in ('#studentNav', '#bookNav'):
-                            expect(page.locator(repeated)).to_be_hidden()
-                        expect(page.locator('#passNav')).to_be_visible(visible=not phone)
+                        # The menu keeps every service and booking in place on each page, as the bottom menu does.
+                        for place in ('#dailyNav', '#studentNav', '#bookNav'):
+                            expect(page.locator(place)).to_be_visible(visible=not phone)
+                        expect(page.locator('#passNav')).to_be_hidden()
                         expect(plant).to_be_visible(visible=section != '#student')
                         page.wait_for_timeout(600)
                         box = bar.bounding_box()

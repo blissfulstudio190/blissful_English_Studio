@@ -137,7 +137,9 @@
      else editor(today);
     });
    });
-   button.append(iconTile(icon,tint),node('span',name,'journal-tab-name'),node('span',label,'journal-tab-label'));
+   const mark=key==='shared'?node('img','','journal-button-icon'):iconTile(icon,tint);
+   if(key==='shared'){mark.src='/static/favbread-logo.svg';mark.alt='';mark.style.setProperty('--tile','#f7e9cb')}
+   button.append(mark,node('span',name,'journal-tab-name'),node('span',label,'journal-tab-label'));
    button.setAttribute('aria-label',name+' '+label);
    button.setAttribute('aria-current',key===active?'page':'false');
    tabs.append(button);
@@ -351,7 +353,7 @@
   if(guided)showTopic(approvedTopic);
   else loadTopic(day).then(({topic})=>showTopic(topic)).catch(()=>showTopic(null));
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
-  let scope=Object.hasOwn(visibilityLabels,row?.visibility)?row.visibility:'private',displayName='',consentedClip='',nameRequest=null;
+  let scope=Object.hasOwn(visibilityLabels,row?.visibility)?row.visibility:'private',displayName='',nameRequest=null;
   const visLabel=node('section','','diary-publish-panel journal-inline-publish'),settings=node('div','','diary-publish-settings');
   const scopeOptions=node('select'),visibilityNote=node('p');
   visLabel.setAttribute('aria-label','공개 설정');
@@ -363,24 +365,13 @@
   scopeOptions.value=scope;
   scopeOptions.onchange=()=>{
    scope=scopeOptions.value;
-   includeMusic.checked=false;consentedClip='';
    updateVisibility();paint();if(scope!=='private')void loadDisplayName();
   };
-  const musicConsent=node('label','','diary-music-consent'),includeMusic=node('input'),musicLabel=node('span');
-  includeMusic.type='checkbox';musicConsent.append(includeMusic,musicLabel);
-  // Native focus can scroll the page between pointer-down and pointer-up on narrow
-  // screens, losing the checkbox click. Keep the native click/keyboard toggle.
-  includeMusic.addEventListener('mousedown',event=>{
-   if(event.button!==0)return;
-   event.preventDefault();
-  });
-  includeMusic.addEventListener('click',()=>includeMusic.focus({preventScroll:true}));
-  includeMusic.onchange=()=>{consentedClip=includeMusic.checked?JSON.stringify(decorations.music.selection):'';updatePublishAction()};
   const audience=node('details','','journal-audience'),previewContent=node('div','','journal-audience-content'),privacy=node('p','','tiny');
   audience.append(node('summary','공개 미리보기'),previewContent);audience.addEventListener('toggle',()=>{if(audience.open)paintPreview()});
   const publishError=node('p','','message');
   publishError.setAttribute('role','alert');
-  settings.append(visibilityNote,musicConsent,privacy);
+  settings.append(visibilityNote,privacy);
   visLabel.append(settings);
 
   function sharedDesign(){
@@ -404,13 +395,7 @@
   function updateVisibility(){
    scopeOptions.value=scope;updatePublishAction();
    const track=journalSong(decorations.music.selection.track);
-   musicConsent.hidden=scope==='private'||!track;
-   if(includeMusic.checked&&consentedClip!==JSON.stringify(decorations.music.selection))includeMusic.checked=false;
-   if(track){
-    musicLabel.replaceChildren(node('strong','음악도 함께 공개'),node('span',track.title));
-    includeMusic.setAttribute('aria-label','음악도 함께 공개 · '+track.title);
-   }
-   const shared=sharedDesign()?.mood?'글, 사진, 스티커, 테두리, 기분과 표시 이름':'글, 사진, 스티커, 테두리와 표시 이름';
+   const shared='글, 사진, 스티커, 테두리'+(sharedDesign()?.mood?', 기분':'')+(track?', 음악과':sharedDesign()?.mood?'과':'와')+' 표시 이름';
    const audienceText=scope==='member_only'?'로그인한 회원만':'비회원도';
    visibilityNote.textContent=scope==='private'?'':shared+'은 '+audienceText+' 볼 수 있어요.';
    privacy.hidden=audience.hidden=scope==='private';
@@ -955,7 +940,8 @@
    if(scope!=='private'){
     await loadDisplayName();if(!current(e)||!displayName)return;
    }
-   const music=scope!=='private'&&includeMusic.checked&&decorations.music.selection.track?decorations.music.selection:undefined;
+   // Music added to an entry is part of it. Taking it off is how to leave it out.
+   const music=scope!=='private'&&decorations.music.selection.track?decorations.music.selection:undefined;
    try{
     await call({action:'publish',day,entry_id:entryId,music,card_design:sharedDesign(),manual_review:true,rich_presentation:scope!=='private',
      visibility:scope,share_consent:scope!=='private',search_policy:scope==='public'?'public-search-v1':undefined,updated:row.updated});
@@ -972,7 +958,6 @@
   }),'primary diary-publish-button');
   publish.addEventListener('mousedown',event=>event.preventDefault());
   visLabel.append(publishError,audience);
-  includeMusic.checked=!!row?.share_music;consentedClip=includeMusic.checked?JSON.stringify(decorations.music.selection):'';
   updateVisibility();if(scope!=='private')void loadDisplayName();
   function canCorrect(){
    const text=picture.text;

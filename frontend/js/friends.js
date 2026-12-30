@@ -627,7 +627,12 @@ window.studioFriends=(()=>{
   if(!navButton)return;
   const identity=member()?qaIdentity():'',visible=browsable();
   const listed=visible&&(browsing()||!identity&&!student);navButton.hidden=!listed;navButton.classList.toggle('hidden',!listed);
-  const label=navButton.querySelector('.header-menu-label')||navButton;label.textContent=browsing()&&!visitor()?'Treedays':'Favbread';if(paneNav){paneNav.hidden=!identity;paneNav.classList.toggle('hidden',!identity)}
+  const label=navButton.querySelector('.header-menu-label')||navButton;const gardens=browsing()&&!visitor();
+  // A member's Treedays button opens their own learning, so the other gardens keep their own name.
+  label.textContent=gardens?identity?'정원 구경':'Treedays':'Favbread';
+  label.dataset.short=label.textContent;
+  const mark=navButton.querySelector('img.header-menu-icon');if(mark)mark.src='/static/'+(gardens?'treedays':'favbread')+'-logo.svg';
+  if(paneNav){paneNav.hidden=!identity;paneNav.classList.toggle('hidden',!identity)}
   if(identity===navOwner)return;
   navOwner=identity;setCount(0);
   // Another member must never see the previous lists.
@@ -748,7 +753,7 @@ window.studioFriends=(()=>{
   if(profile?.who!==who){const {code,discoverable}=await rpc('list');if(who!==qaIdentity())throw Error('로그인 정보가 바뀌었어요.');profile={who,code,discoverable}}
   return profile
  }
- const gardenLink=()=>location.origin+'/?page=home#garden='+mounted.code;
+ const gardenLink=()=>(config.shareOrigin||location.origin)+'/?page=home#garden='+mounted.code;
  async function shareLink(){
   try{await navigator.share({title:'My Greenhouse',url:gardenLink()})}
   catch(e){if(e.name!=='AbortError')await copyLink()}

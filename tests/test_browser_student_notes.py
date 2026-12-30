@@ -247,7 +247,7 @@ class NotesBrowser(unittest.TestCase):
             c.execute("UPDATE student_notes SET text='Other tab',rich='Other tab',revision=revision+1")
             c.commit()
         self.editor(page).press_sequentially(' again')
-        page.get_by_role('button', name='내 내용을 새 노트로 저장').click()
+        page.get_by_role('button', name='새 노트로 저장').click()
         expect(page.locator('.student-note-status')).to_have_text('저장됨')
         self.assertEqual(sorted(n['text'] for n in self.stored()), ['Mine again', 'Other tab'])
 

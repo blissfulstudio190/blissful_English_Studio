@@ -111,7 +111,7 @@
  playerDisclosure.addEventListener('toggle',()=>{if(!playerDisclosure.open)for(const field of playerSettings.querySelectorAll('.reader-setting-field[open]'))field.open=false});
  const returnPosition=button('','secondary reader-return-position',restorePreviousPosition);
  returnPosition.id='readerPreviousPosition';returnPosition.disabled=true;pdfEditIcon(returnPosition,'previousPosition','이전 읽기 위치로 돌아가기');
- backToReading.textContent='읽던 위치로 가기';backToReading.classList.add('reader-follow-position');toolbar.append(returnPosition);studyIcon(backToReading,'target','읽던 위치로 가기');
+ backToReading.textContent='이어 읽기';backToReading.classList.add('reader-follow-position');toolbar.append(returnPosition);studyIcon(backToReading,'target','이어 읽기');
  studyIcon($r('readerLibraryOpen'),'library','내 문서함');
  const addMenu=$r('readerAddMenu'),closeAddMenu=bindStudioDropdown(addMenu,addMenu.querySelector('.reader-add-actions'));
  function closeReaderMenus(){

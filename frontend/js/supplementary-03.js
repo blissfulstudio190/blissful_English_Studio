@@ -283,6 +283,7 @@ pickWrite.onclick=()=>{showGroup();heading.focus({preventScroll:true})};
 search.oninput=directory;
 d.addEventListener('close',()=>{
  if(d.open)return;
+ globalThis.refreshTeacherInbox?.();
  session++;epoch++;role='';owner='';people=[];picked.clear();drafts.clear();sending.clear();f.reset();f.hidden=true;teacherComposer.style.height='';syncTeacherSend();
  messages.replaceChildren();students.replaceChildren();status.textContent='';d.dataset.conversation='false';
  window.visualViewport?.removeEventListener('resize',syncDirectViewport);

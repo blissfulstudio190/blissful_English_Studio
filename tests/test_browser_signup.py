@@ -442,6 +442,7 @@ class BrowserSignup(unittest.TestCase):
                             const text=document.createRange();
                             text.selectNodeContents(item);
                             return {x:b.left,right:b.right,y:b.top,w:b.width,h:b.height,font:s.fontSize,
+                              closes:item.hasAttribute('data-close-mark'),
                               inside:b.left>=0 && b.right<=innerWidth+1 && item.scrollWidth<=item.clientWidth+1,
                               lines:new Set([...text.getClientRects()].map(r=>Math.round(r.top))).size};
                         })""")
@@ -449,7 +450,9 @@ class BrowserSignup(unittest.TestCase):
                             self.assertTrue(box['inside'], boxes)
                             self.assertEqual(box['lines'], 1, boxes)
                             self.assertGreaterEqual(box['h'], 44, boxes)
-                            self.assertEqual(box['font'], boxes[0]['font'], boxes)
+                            # A close button is one ✕; its hidden name has no size.
+                            if not box['closes']:
+                                self.assertEqual(box['font'], boxes[0]['font'], boxes)
                             for prop in (('y', 'h', 'w') if equal_width else ('y', 'h')):
                                 self.assertAlmostEqual(box[prop], boxes[0][prop], delta=1, msg=boxes)
                             if index:
@@ -628,7 +631,7 @@ class BrowserSignup(unittest.TestCase):
                 adminCalendarRows.push({start:'12:00',end:'12:30',id:'block',date:'2028-02-29',status:'blocked'});
                 let weekDay='';const blockSourceLabel=()=>'직접 닫음';
                 function openWeekAt(day){weekDay=day}
-                function openCalendarNote(r){opened=r.id}
+                function tapWeekLesson(r){opened=r.id}
                 function refreshManualSlots(){refreshes++}
                 function renderSlots(){} function summary(){}
                 window.studioHomeCalendar.connect({isGuest:()=>false,getSlots:async()=>({slots:[]})});
@@ -1063,7 +1066,7 @@ class BrowserSignup(unittest.TestCase):
                     page.get_by_role('button',name='저장',exact=True).click()
                     if mode=='expired':
                         page.locator('#passExpiryDialog input[type=password]').fill('test')
-                        page.get_by_role('button',name='관리자 로그인 다시 확인').click()
+                        page.get_by_role('button',name='다시 로그인').click()
                     if mode=='offline':
                         page.get_by_text('로그인 상태를 확인할 수 없어요.',exact=False).wait_for()
                         self.assertFalse(page.locator('#passExpiryDialog input[type=password]').is_visible())
@@ -2390,11 +2393,11 @@ class BrowserSignup(unittest.TestCase):
                         self.assertEqual(teacher.get_by_text('다시 주문',exact=True).count(),0)
                         self.assertIn(label+' 접수',teacher.text_content())
                         self.assertEqual(teacher.get_by_text('요청 거절',exact=True).count(),1)
-                        self.assertEqual(teacher.get_by_text('청구서 취소 확인 후 주문 취소',exact=True).count(),int(kind=='cancel'))
+                        self.assertEqual(teacher.get_by_role('button',name='주문 취소',exact=True).count(),int(kind=='cancel'))
                         self.assertEqual(teacher.get_by_text('환불 처리 시작',exact=True).count(),int(kind=='refund'))
                         if kind=='cancel':
                             page.evaluate('window.loadExtras=async()=>{}')
-                            teacher.get_by_text('청구서 취소 확인 후 주문 취소',exact=True).click()
+                            teacher.get_by_role('button',name='주문 취소',exact=True).click()
                             self.assertEqual(page.evaluate('calls[1]'),['admin/order-request',dict(id='demo',request_id=57,action='cancel',verified=True)])
                 page.evaluate("""()=>{
                     student={id:'s'};admin=false;activeOrder={id:'blocked',payment_method:'card',status:'card_pending',

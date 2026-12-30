@@ -1,5 +1,6 @@
 """Synthetic checkout → delivery → settlement → receipts with real SQLite transactions."""
 from contextlib import ExitStack
+from datetime import datetime
 import os
 import sys
 import tempfile
@@ -40,6 +41,8 @@ class InvoicePayments(unittest.TestCase):
         self.clock = types.SimpleNamespace(time=lambda: self.now)
         for module in (invoices, monitor.paid_orders):
             stack.enter_context(patch.object(module, 'time', self.clock))
+        # Orders must use the same clock: a slow machine otherwise dates them after the check.
+        stack.enter_context(patch.object(context, 'now', lambda: datetime.fromtimestamp(self.now, settings.KST)))
         self.c = stack.enter_context(context.db())
         self.c.executescript("""
             CREATE TABLE bookings(student_id, status, date, end);

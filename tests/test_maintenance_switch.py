@@ -10,7 +10,7 @@ switch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(switch)
 
 PAGE = 'https://maintenance.example'
-ENV = dict(RENDER_SERVICE_ID='srv-x', RENDER_API_KEY='secret-key', PUBLIC_BASE_URL='https://site.example',
+ENV = dict(SITE_SERVICE_ID='srv-x', RENDER_SERVICE_ID='crn-this-job', RENDER_API_KEY='secret-key', PUBLIC_BASE_URL='https://site.example',
            PRIVATE_BASE_URL='http://site:10000', MAINTENANCE_SWITCH='on')
 
 
@@ -43,6 +43,9 @@ class MaintenanceSwitchTests(unittest.TestCase):
         with contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.out):
             return switch.main(site=site, sleep=lambda s: now.__setitem__(0, now[0]+s), clock=lambda: now[0])
 
+    def test_it_watches_the_site_and_not_its_own_job(self):
+        self.assertEqual(switch.Site(ENV).service, 'srv-x')
+
     def test_running_site_is_left_alone(self):
         site = Fake([('live', True)])
         self.assertEqual((self.run_switch(site), site.changes), (0, []))
@@ -52,6 +55,21 @@ class MaintenanceSwitchTests(unittest.TestCase):
                      ('update_in_progress', False), ('live', False), ('live', True)])
         self.assertEqual((self.run_switch(site), site.changes), (0, [True, False]))
         self.assertEqual(site.mode, dict(enabled=False, uri=PAGE))
+
+    def test_server_stopping_between_the_two_checks_does_not_delay_the_page(self):
+        # The public check answered, then the server stopped before the private one.
+        for timeline in ([('build_in_progress', True), ('update_in_progress', True), ('live', True)],
+                         [('update_in_progress', True), ('live', True)]):
+            site, answers = Fake(timeline), []
+            real = site.healthy
+
+            def healthy(base):
+                if site.timeline[0][0] == 'live' and not site.changes and len(answers) < 2:
+                    answers.append(base == site.public)
+                    return answers[-1]
+                return real(base)
+            site.healthy = healthy
+            self.assertEqual((self.run_switch(site), site.changes), (0, [True, False]))
 
     def test_failed_build_never_shows_the_page(self):
         site = Fake([('build_in_progress', True), ('build_failed', True)])

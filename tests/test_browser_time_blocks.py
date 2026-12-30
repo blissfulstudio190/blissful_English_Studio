@@ -90,6 +90,13 @@ class BrowserTimeBlocks(unittest.TestCase):
             self.assertEqual(grid.locator('.week-day').evaluate_all('els=>els.map(e=>e.dataset.date)'),
                              [f'2027-01-{n:02}' for n in range(4, 11)])
             expect(cell(day, '19:00')).to_have_class('week-cell closed')
+            # The lesson is one block as long as the lesson, and open time is blank.
+            block, slot = cell(day, '14:00').bounding_box(), cell(day, '12:00').bounding_box()
+            expect(cell(day, '14:30')).to_have_count(0)
+            self.assertAlmostEqual(block['height'], slot['height'] * 50 / 30, delta=1.5)
+            self.assertAlmostEqual(block['y'], slot['y'] + slot['height'] * 4, delta=1.5)
+            expect(cell(day, '12:00')).to_have_text('')
+            expect(grid.locator('.week-hours span').first).to_have_text('11:00')
             expect(cell(day, '12:00')).to_have_class('week-cell open')
             expect(cell(day, '14:00')).to_contain_text('Casey Sample')
             # One tap on a block selects all of it, with the reason shown only then.
@@ -102,8 +109,9 @@ class BrowserTimeBlocks(unittest.TestCase):
                 page.get_by_role('button', name=view, exact=True).click()
                 cell(day, '20:00').click()
                 name = view.lower() + '-' + name
+                # A lesson block may clip its text; its label and the panel carry all of it.
                 boxes = page.locator('#weekCard button:visible').evaluate_all(
-                    'els=>els.map(e=>[e.getBoundingClientRect().height,e.scrollWidth-e.clientWidth,e.textContent])')
+                    'els=>els.map(e=>[e.getBoundingClientRect().height,e.matches(".week-lesson")?0:e.scrollWidth-e.clientWidth,e.textContent])')
                 phone = width <= 760
                 self.assertTrue(all(h >= (44 if phone and '더 ' not in text else 28) and over <= 0
                                     for h, over, text in boxes), (name, boxes))
@@ -127,6 +135,7 @@ class BrowserTimeBlocks(unittest.TestCase):
             self.assertNotIn('20:00', slots())
 
             # A time outside the regular hours, every week.
+            page.locator('#weekEarlier').click()
             cell(day, '10:00').click()
             cell(day, '10:30').click()
             expect(bar).to_contain_text('10:00–11:00')
@@ -151,8 +160,12 @@ class BrowserTimeBlocks(unittest.TestCase):
             # Closing regular hours keeps the lesson and lists it.
             cell(day, '14:00').click()
             expect(bar).to_contain_text('Casey Sample')
-            expect(bar.get_by_role('button', name='예약 변경')).to_be_visible()
+            expect(bar.get_by_role('button', name='직접 변경')).to_be_visible()
             capture('lesson')
+            # The panel stands beside the calendar. Cancelling is apart from the other actions.
+            self.assertEqual(bar.locator('.week-actions button').all_text_contents(), ['메시지', '변경 요청', '직접 변경', 'Lesson notes'])
+            expect(bar.locator('.week-cancel button')).to_have_text('예약 취소')
+            self.assertGreaterEqual(bar.bounding_box()['x'], grid.bounding_box()['x'] + grid.bounding_box()['width'])
             page.locator('#weekNext').click()
             cell('2027-01-12', '14:00').click()
             press('매주 닫기')
@@ -161,10 +174,20 @@ class BrowserTimeBlocks(unittest.TestCase):
             expect(bar).to_contain_text('Casey Sample')
             self.assertNotIn('14:00', slots('2027-01-19'))
 
+            # 방배 is paused, so a day cannot be limited to it and no form offers it.
+            expect(grid.locator(f'[data-date="{day}"] select option[value="bangbae"]')).to_have_count(0)
+            choices = page.evaluate('''()=>{
+                const form=$('#manualForm'),open=()=>[...form.elements.lesson_mode.options].filter(o=>!o.disabled).map(o=>o.value);
+                studioSchedule.days['2027-02-10']={ranges:null,location:null};studioSchedule.days['2027-02-11']={ranges:null,location:'bangbae'};
+                showModeLocation(form,'2027-02-10');const free=open();
+                showModeLocation(form,'2027-02-10','bangbae');const kept=open();
+                showModeLocation(form,'2027-02-11');
+                return {free,kept,only:open(),value:form.elements.lesson_mode.value};}''')
+            self.assertEqual(choices, dict(free=['in_person','online'], kept=['in_person','bangbae','online'], only=['online'], value='online'))
             grid.locator(f'[data-date="{day}"] select').evaluate(
-                "e=>{e.value='bangbae';e.dispatchEvent(new Event('change'))}")
+                "e=>{e.value='yeongdeungpo';e.dispatchEvent(new Event('change'))}")
             expect(bar).to_contain_text('장소를 바꿨어요')
-            expect(grid.locator(f'[data-date="{day}"] select')).to_have_value('bangbae')
+            expect(grid.locator(f'[data-date="{day}"] select')).to_have_value('yeongdeungpo')
             self.assertEqual(errors, [])
 
 
@@ -226,16 +249,17 @@ class BrowserTimeBlocks(unittest.TestCase):
             bar.get_by_role('button', name='Absent', exact=True).click()
             expect(bar).to_contain_text('Ana Sample, Cho Sample · Absent')
             self.assertEqual(asked, [])
-            expect(cell('2026-12-28', '10:00')).to_have_class('week-cell absent')
-            expect(cell('2026-12-28', '10:30')).to_contain_text('Absent')
+            expect(cell('2026-12-28', '10:00')).to_have_class('week-lesson absent')
+            expect(cell('2026-12-28', '10:00')).to_contain_text('Absent')
             page.get_by_role('button', name='Month', exact=True).click()
             expect(page.locator('.admin-cal-event.absent')).to_have_count(2)
             if preview:
                 page.locator('#weekCard').screenshot(path=f'{preview}/absence-month.png')
-            # A marked lesson in the month opens its day, where the mark can be changed.
+            # A lesson in the month opens the same panel, where the mark can be changed.
             page.locator('.admin-cal-event.absent').first.click()
-            expect(page.locator('#weekTitle')).to_have_text('12월 28일 (월)')
-            expect(cell('2026-12-28', '10:30')).to_contain_text('Absent')
+            expect(page.locator('#weekTitle')).to_have_text('2026년 12월')
+            expect(bar).to_contain_text('12월 28일 (월)')
+            expect(bar.locator('[aria-pressed=true]')).to_have_text('Absent')
             page.get_by_role('button', name='Week', exact=True).click()
 
             def reviewable(owner, ident):
@@ -249,8 +273,8 @@ class BrowserTimeBlocks(unittest.TestCase):
                 cell('2026-12-28', '10:00').click()
                 expect(bar.locator('[aria-pressed=true]')).to_have_count(1)
                 bar.get_by_role('button', name=name, exact=True).click()
-                expect(cell('2026-12-28', '10:00')).to_have_class('week-cell '+state)
-                expect(cell('2026-12-28', '10:30')).to_contain_text(name)
+                expect(cell('2026-12-28', '10:00')).to_have_class('week-lesson '+state)
+                expect(cell('2026-12-28', '10:00')).to_contain_text(name)
                 self.assertEqual(reviewable('ana', 'gone1'), review)
             self.assertTrue(all(grid.locator('.week-name').evaluate_all('els=>els.map(e=>e.scrollWidth<=e.clientWidth)')))
             if preview:
@@ -388,6 +412,26 @@ class BrowserTimeBlocks(unittest.TestCase):
             expect(cell(day, '13:00')).to_contain_text('Evan Sample')
             self.assertEqual(booked('evan'), [(day, '13:00', '13:50', 50, None, 'in_person', 'yeongdeungpo')])
 
+            # The toolbar adds a lesson without looking for a free time first, in every view.
+            page.get_by_role('button', name='Month', exact=True).click()
+            page.locator('#weekAdd').click()
+            when, begin = bar.get_by_label('날짜', exact=True), bar.get_by_label('시작 시간', exact=True)
+            choose(when, '2027-01-08')
+            expect(begin).to_have_value('14:00')
+            choose(begin, '16:00')
+            choose(who, 'evan')
+            expect(begin).to_have_value('16:00')
+            choose(length, '50')
+            if preview:
+                page.screenshot(path=f'{preview}/add-toolbar.png')
+            add.click()
+            expect(bar).to_contain_text('1월 8일 (금) 16:00–16:50 수업을 추가했어요')
+            expect(page.locator('#weekTitle')).to_have_text('2027년 1월')
+            self.assertEqual(booked('evan')[1][:3], ('2027-01-08', '16:00', '16:50'))
+            page.locator('#weekToday').click()
+            page.get_by_role('button', name='Week', exact=True).click()
+            page.locator('#weekNext').click()
+
             # Someone else took the time meanwhile: explain, reload and add nothing.
             cell('2026-12-30', '15:00').click()
             choose(who, 'dana')
@@ -460,8 +504,24 @@ class BrowserTimeBlocks(unittest.TestCase):
                         self.assertLessEqual(inner['x'] + inner['width'], box['x'] + box['width'])
                     if shots:
                         page.screenshot(path=f'{shots}/contact-{width}.png')
+                    # On a phone the panel lies over the page and never over the chosen lesson.
+                    chosen = page.locator('#weekGrid .week-lesson.picked').bounding_box()
+                    if width <= 760:
+                        self.assertAlmostEqual(box['y'] + box['height'], height, delta=1)
+                        self.assertLessEqual(chosen['y'] + chosen['height'], box['y'])
+                        self.assertGreaterEqual(chosen['y'], page.locator('body>header').bounding_box()['height'])
+                    else:
+                        self.assertLessEqual(chosen['x'] + chosen['width'], box['x'])
+                    # Unsent words come back after the panel was closed.
+                    text.fill('Unsent')
+                    bar.get_by_role('button', name='닫기', exact=True).click()
+                    expect(bar).to_be_hidden()
+                    lesson.click()
+                    contact.click()
+                    expect(text).to_have_value('Unsent')
+                    text.fill('')
                     # A new time opens the message with the change in it.
-                    bar.get_by_role('button', name='예약 변경', exact=True).click()
+                    bar.get_by_role('button', name='직접 변경', exact=True).click()
                     dialog = page.locator('#adminChangeDialog')
                     options = dialog.locator('select[name=start]')
                     expect(options.locator(f'option[value="{new}"]')).to_have_count(1)
@@ -538,20 +598,26 @@ class BrowserTimeBlocks(unittest.TestCase):
                 page = show(client, '?page=teacher', width, height)
                 bar = page.locator('#weekBar')
                 page.locator('#weekGrid [data-key="2027-01-05 15:00"]').click()
-                bar.get_by_role('button', name='메시지', exact=True).click()
-                ask, about = bar.get_by_role('button', name='변경 요청', exact=True), bar.locator('.week-contact-about .direct-lesson')
-                expect(about).to_have_text('1월 5일 (화) 15:00–15:50 수업')
+                # The request is one press from the lesson. Changing to a plain message keeps the text.
+                ask, about = bar.get_by_role('button', name='변경 요청', exact=True), bar.locator('.week-contact-form .direct-lesson')
                 ask.click()
-                expect(ask).to_have_attribute('aria-pressed', 'true')
+                bar.locator('textarea').fill('Draft')
+                bar.get_by_role('button', name='메시지', exact=True).click()
+                expect(about).to_have_text('1월 5일 (화) 15:00–15:50 수업')
+                expect(ask).to_have_attribute('aria-expanded', 'false')
+                expect(bar.locator('textarea')).to_have_value('Draft')
+                ask.click()
+                expect(ask).to_have_attribute('aria-expanded', 'true')
                 expect(about).to_have_text('1월 5일 (화) 15:00 수업 변경 요청')
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
                 bar.locator('textarea').fill('제가 급한 일이 생겼어요. 다른 시간으로 바꿔 주실 수 있을까요?')
                 if shots:
                     page.screenshot(path=f'{shots}/ask-{width}.png')
                 if width == 1460:
-                    bar.get_by_role('button', name='보내기', exact=True).click()
+                    bar.get_by_role('button', name='변경 요청 보내기', exact=True).click()
                     expect(bar.locator('.direct-message-row.mine .direct-lesson')).to_have_text('1월 5일 (화) 15:00 수업 변경 요청')
-                    expect(ask).to_have_attribute('aria-pressed', 'false')
+                    expect(ask).to_have_attribute('aria-expanded', 'false')
+                    expect(bar.get_by_role('button', name='보내기', exact=True)).to_be_visible()
                 page.close()
             page = show(member, '?page=about', 390, 844)
             page.wait_for_function("qaIdentity()==='student:casey'")
@@ -592,6 +658,41 @@ class BrowserTimeBlocks(unittest.TestCase):
                 self.assertEqual((shown, reply.json['pass_returned']), (returned, returned))
                 with s.db() as c:
                     self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='casey50'").fetchone()[0], 2 + returned)
+        self.assertEqual(errors, [])
+
+    def test_calendar_starts_on_the_first_screen_below_one_line_for_today(self):
+        s = self.studio
+        with s.db() as c:
+            for ident, start, name in (('t1', '14:00', 'Ana Sample'), ('t2', '15:00', 'Ben Sample'), ('t3', '16:00', 'Cho Sample'),
+                                       ('t4', '17:00', 'Dana Sample'), ('t5', '18:00', 'Evan Sample'), ('t6', '20:00', 'Fran Sample')):
+                c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,student_id,lesson_location)
+                             VALUES(?,'2027-01-07',?,?,50,?,'paid',?,'yeongdeungpo')""", (ident, start, start[:2] + ':50', name, ident))
+        client, errors = s.app.test_client(), []
+        with client.session_transaction() as sess:
+            sess['teacher'] = True
+        fixed = datetime(2027, 1, 7, 12, 0, tzinfo=s.KST)
+        with patch('studio_request_context.now', return_value=fixed), \
+                sync_playwright() as pw, pw.chromium.launch() as browser:
+            for width, height in ((1536, 740), (1460, 900), (844, 390), (390, 844), (320, 640)):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={'width': width, 'height': height}, service_workers='block')
+                    page.clock.set_fixed_time(fixed)
+                    page.on('pageerror', lambda e: errors.append(str(e)))
+                    page.route('**/*', self.serve(client))
+                    page.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
+                    chips = page.locator('.teacher-today-chip')
+                    expect(chips).to_have_count(6)
+                    # Six lessons and the note count share one line on every screen.
+                    tops = page.locator('.teacher-today-line button').evaluate_all('els=>els.map(e=>Math.round(e.getBoundingClientRect().top))')
+                    self.assertEqual(len(set(tops)), 1, tops)
+                    self.assertLess(page.locator('#calendarViews').bounding_box()['y'] + 44, height)
+                    if width > 1100:
+                        self.assertLess(page.locator('[data-lesson=t1]').bounding_box()['y'] + 46, height)
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    # Twice the text size fits too, once the header has measured itself again.
+                    page.evaluate("document.documentElement.style.fontSize='32px'")
+                    page.wait_for_function('document.documentElement.scrollWidth<=innerWidth')
+                    page.close()
         self.assertEqual(errors, [])
 
     def test_time_is_closed_from_the_form_every_week_and_for_dates(self):
@@ -651,6 +752,13 @@ class BrowserTimeBlocks(unittest.TestCase):
             expect(page.locator('#weekTitle')).to_have_text('2월 4일 (목)')
             page.get_by_role('button', name='Week', exact=True).click()
 
+            # One button in the toolbar opens the form in place, in every view.
+            expect(form).to_be_hidden()
+            for view in ('Day', 'Month', 'Week'):
+                page.get_by_role('button', name=view, exact=True).click()
+                expect(page.locator('#timeOffToggle')).to_be_visible()
+            page.locator('#timeOffToggle').click()
+            expect(page.locator('#timeOffToggle')).to_have_attribute('aria-expanded', 'true')
             expect(save).to_be_disabled()
             tap('월'), tap('수')
             pick('시작 시간', '14:00'), pick('끝 시간', '16:00')

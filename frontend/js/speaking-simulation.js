@@ -1060,7 +1060,7 @@
   info.textContent='저장한 녹음, 답변 원문과 피드백은 본인과 원본 열람 권한이 있는 수업 담당자만 볼 수 있습니다. 관리자와 다른 수업 담당자는 요약만 봅니다. 최근 60개를 보관하며 My Progress에서 삭제할 수 있습니다.';
   if(sample)info.textContent='미리보기 결과는 이 창의 My Progress에서만 확인할 수 있어요.';
   // Sign-up comes after the result, never before the exam. The server moves this exam to the new account.
-  const join=mock?button('회원가입하고 결과 저장','primary'):null;
+  const join=mock?button('가입하고 저장','primary'):null;
   let joining=false,delivery=null,undelivered='';
   if(join)join.onclick=async()=>{
    if(!valid()||join.disabled)return;
@@ -1086,7 +1086,7 @@
    if(join){
     // Signing up does not wait for the pronunciation check.
     const waiting=!same||saving||exam&&!exam.settled()||settling();
-    join.disabled=joining||waiting&&!undelivered;join.textContent=waiting&&!undelivered?'답변 정리 중…':'회원가입하고 결과 저장';
+    join.disabled=joining||waiting&&!undelivered;join.textContent=waiting&&!undelivered?'답변 정리 중…':'가입하고 저장';
    }
    save.disabled=busy||same;remove.hidden=!!sample||!!mock||!saved;remove.disabled=busy;
    save.textContent=saving?'저장 중…':same?'저장 완료':saved?'다시 저장':'결과 저장';
@@ -1341,7 +1341,7 @@
    item.ontoggle=()=>{if(valid())updateToggle();};
    const head=make('div','speaking-review-head');head.append(make('p','speaking-review-prompt',q.prompt),questionMenu(q));
    item.append(summary,head,make('p','tiny',q.hint));appendPictureReview(item,q);ui.Recordings.append(item);
-   const retry=button('이 문항 다시 연습','secondary');
+   const retry=button('다시 연습','secondary');
    retry.onclick=()=>retryQuestion(i);
    item.querySelector('.speaking-review-actions').prepend(retry);
    if(sample&&results[i])sample.feedback(item,q,results[i],firstTakes[i]);
