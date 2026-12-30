@@ -10,7 +10,7 @@ import studio_teacher_profile as teacher_profile
 from studio_board import attach_discussion, saved_post_ids
 from studio_attachment_files import chosen_attachment
 from studio_journal_tracks import valid_music
-from studio_post_slides import chosen_slides, noted_slides, saved_slide_ids
+from studio_post_slides import chosen_slides, next_episodes, noted_slides, post_series, saved_slide_ids
 from studio_items import studio_read, studio_save, studio_text
 from studio_markup import clean_rich
 from studio_request_context import auth, body, error, teacher_required
@@ -43,7 +43,7 @@ def daily_url(source, value):
 
 
 def daily_public_fields(r):
-    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False),'cards':r.get('cards',[]),'slides':r.get('slides',[]),'music':r.get('music'),'studio_video':bool(r.get('studio_video'))}
+    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False),'cards':r.get('cards',[]),'slides':r.get('slides',[]),'series':r.get('series') or '','episode':r.get('episode'),'music':r.get('music'),'studio_video':bool(r.get('studio_video'))}
 
 
 def daily_author(c, photo):
@@ -62,6 +62,8 @@ def register_routes(app):
             posts = [dict(daily_public_fields(row), scrapped='daily:' + row['id'] in saved,
                           scrapped_slides=[s['id'] for s in row.get('slides') or [] if s['id'] in cuts])
                      for row in studio_read(c, 'daily_marketing', 'public_marketing') if row.get('published') is True]
+            following = next_episodes(posts)
+            for post in posts: post['next_episode'] = following[post['id']]['id'] if post['id'] in following else None
             member = auth() or (account and not account['guest_trial'])
             attach_discussion(c, posts, account, teacher_profile.teacher_identity(c) if member and posts else None, prefix='daily:', real_names=auth())
             return jsonify(posts=posts, author=daily_author(c, bool(member)))
@@ -71,6 +73,9 @@ def register_routes(app):
     def daily_admin():
         with context.db() as c:
             posts = [daily_public_fields(row) for row in studio_read(c, 'daily_marketing', 'public_marketing')]
+            # Drafts are never the next episode, so the teacher sees the same order as the readers.
+            following = next_episodes([post for post in posts if post['published'] is True])
+            for post in posts: post['next_episode'] = following[post['id']]['id'] if post['id'] in following else None
             attach_discussion(c, posts, None, teacher_profile.teacher_identity(c) if posts else None, prefix='daily:', real_names=True)
             return jsonify(posts=posts, author=daily_author(c, True))
 
@@ -92,6 +97,7 @@ def register_routes(app):
                 payload['attachment']=chosen_attachment(c,x,(old or {}).get('attachment'))
                 payload['music']=x['music'] if 'music' in x else (old or {}).get('music')
                 payload['slides']=noted_slides(chosen_slides(c,x,(old or {}).get('slides')),x.get('slide_notes'))
+                payload.update(post_series(x,old or {}))
                 if old and old.get('cards'): payload['cards']=old['cards']
                 if video is not None: payload['studio_video']=bool(video)
                 elif old and old.get('studio_video'): payload['studio_video']=True

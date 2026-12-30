@@ -306,6 +306,7 @@ const journalTracks={
   usuan1100360:{genre:'jazz',title:"Vibe Ace",artist:'Kevin MacLeod',source:"Vibe Ace.mp3",commons:'3a',seconds:61,wave:'648798878b88999aaefcaff9cdbfdeeeade9d9ccdbecbe5ecabcceccbdbfaaddbeecc9ecab10'},
   usuan1100281:{genre:'jazz',title:"Cool Blast",artist:'Kevin MacLeod',source:"Cool Blast.mp3",commons:'69',seconds:76,wave:'55399bab59aa988aaa9ebb9979a897bae8f9ad97aba778889cadaa699a889aacbe8ab97ca620'},
   usuan1700014:{genre:'jazz',title:"Poppers and Prosecco",artist:'Kevin MacLeod',source:"Poppers and Prosecco.mp3",commons:'60',seconds:193,wave:'ed89ad99dbaba99add8efba9bbacb98bfdbbaac9be6aacab8aab989b9b87cab9ab688aa9c920'},
+  signstonowhere:{genre:'jazz',title:'Signs To Nowhere',artist:'Shane Ivers',credit:'https://www.silvermansound.com',seconds:210,wave:'9b8cbc9ebcbdacbdccebbbcadcdbbbdeddebbcdcdebbabab9cbdbdbdcdbdadbdcf764d789730'},
  };
 
 // Only numeric provider IDs are stored. Render the official Apple player
