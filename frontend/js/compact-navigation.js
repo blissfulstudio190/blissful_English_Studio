@@ -171,13 +171,16 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  // a 커뮤니티 button, and the class reviews are in ☰ (owner request, December 30, 2026).
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
  const services={student:['dailyNav','studentNav','favbreadNav','aboutNav','neighborsNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','neighborsNav','aboutNav','sharedNotesNav','reviewNav']};
+ // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const lesson=document.getElementById('studentNav'),lessonMark=document.createElement('img'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
  lessonMark.className='header-menu-icon';lessonMark.src='/static/treedays-logo.svg';lessonMark.alt='';lessonMark.hidden=true;lesson?.prepend(lessonMark);
+ // STUDIO_MEMBER_ONLY_END
  function placeServices(){
   for(const [home,children] of homes)home.append(...children);
   const order=services[role];
   if(order)homes[0][0].prepend(...order.map(id=>document.getElementById(id)).filter(Boolean));
  }
+ // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  // A member's learning page is Treedays, as on the phone. A trial student's button opens their bookings.
  function nameLesson(){
   if(!lesson)return;
@@ -186,15 +189,18 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   if(member){lesson.dataset.service='treedays';lesson.title=lessonName;if(lessonLabel.textContent!=='Treedays')lessonLabel.textContent='Treedays'}
   else{lesson.removeAttribute('data-service');lesson.removeAttribute('title');if(lessonLabel.textContent==='Treedays')lessonLabel.textContent=lessonName}
  }
+ // STUDIO_MEMBER_ONLY_END
  // A narrow visitor's row keeps 로그인 and 나의 학습 first, then the services.
  const rank={headerStudentSignIn:4,studentNav:3,dailyNav:2};
  const normalTitle=toggle.title;
+ // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const profileShortcuts=[
   ['personal','프로필','M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21v-2a8 8 0 0 1 16 0v2'],
   ['history','구매 내역','M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6M9 12h6'],
   ['messages','개인 메시지','M3 5h18v14H3zM3 6l9 7 9-7'],
   ['settings','설정','M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0']
  ];
+ // STUDIO_MEMBER_ONLY_END
  const notices=document.getElementById('siteNoticeBar');
  function placeNotices(){
   if(!notices)return;
@@ -202,6 +208,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    if(notices.parentNode!==nav)nav.insertBefore(notices,toggle);
   }else if(notices.parentNode===nav)nav.before(notices);
  }
+ // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  function visitPane(pane){
   const profile=document.getElementById('profileNav');
   if(!profile||profile.hidden||profile.classList.contains('hidden')||role!=='student')return;
@@ -209,6 +216,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   profile.click();
   if(document.getElementById('profile')?.getClientRects().length)selectProfilePane(pane);
  }
+ // STUDIO_MEMBER_ONLY_END
  function alignPanel(panel,button){
   if(!panel||!panel.getClientRects().length)return;
   const anchor=button.getBoundingClientRect(),parent=panel.offsetParent.getBoundingClientRect();
@@ -218,6 +226,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   panel.style.maxHeight=Math.max(100,window.innerHeight-anchor.bottom-12)+'px';
  }
  function arrangeMenu(menu){
+  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
   if(role!=='student')return;
   const profile=document.getElementById('profileNav');
   if(profile){
@@ -236,6 +245,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   const pass=menu.querySelector('[data-overflow-source=passNav]');if(pass)menu.prepend(pass);
   window.StudioBottomMenu?.tidy(menu);
   alignPanel(menu,toggle);
+  // STUDIO_MEMBER_ONLY_END
  }
  const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,// With the bottom menu on screen, only its own button is marked as the current page.
   active:el=>!window.StudioBottomMenu?.active()&&(el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]')),priority:el=>el.hasAttribute('data-compact-primary')?role==='guest'&&rank[el.id]||1:0,pinPrimary:()=>role==='student',menuOnly:el=>role==='guest'&&el.id==='reviewNav'||role==='teacher'&&['sharedNotesNav','reviewNav'].includes(el.id),maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
@@ -270,7 +280,9 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
    toggle.title=role==='student'?'더보기':normalTitle;
    strip.close();
   }
+  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
   nameLesson();
+  // STUDIO_MEMBER_ONLY_END
   placeNotices();
   setAvatar(typeof student==='object'?student?.avatar:null);
   strip.schedule();
