@@ -148,7 +148,8 @@ async function open(initialOwner=''){
  status.textContent='Loading…';
  try{
   const data=await req();if(!valid()||current!==session)return;
-  people=data.students||[];status.textContent='';directory();
+  // Same A–Z order as the Students list.
+  people=(data.students||[]).sort(compareStudentNames);status.textContent='';directory();
   if(typeof initialOwner==='string'&&people.some(p=>p.id===initialOwner))selectStudent(initialOwner);
  }catch(err){if(valid()&&current===session)status.textContent=err.message}
 }

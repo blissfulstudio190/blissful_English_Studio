@@ -3631,7 +3631,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         dialog = re.search(r'<dialog id="directDialog".*?</dialog>', shell, re.S).group()
-        controller = STUDIO_DATES + (ROOT / 'frontend/js/supplementary-03.js').read_text()
+        names = re.search(r'^const studentNameCollator=.*?^function compareStudentNames.*?$',
+                          (ROOT / 'frontend/js/workspace-and-students.js').read_text(), re.M | re.S).group()
+        controller = STUDIO_DATES + names + '\n' + (ROOT / 'frontend/js/supplementary-03.js').read_text()
         fixtures = """
         <button id="directTeacherOpen">Open messages</button>
         <button id="studentLogout"></button><button id="teacherLogout"></button>
@@ -3644,7 +3646,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         """ + UI_CONTROLS + """
         const qaIdentity=()=>window.testRole||'teacher',local=false,orderDate=()=>'',syncSiteNotices=()=>{};
         const currentStudioView='teacherMessagesPage',openProfile=()=>{},selectProfilePane=()=>{};
-        const people=[{id:'a',name:'Sample A',username:'sample-a',unread:2},{id:'b',name:'Sample B',username:'sample-b',unread:0}];
+        // The server order is deliberately not alphabetical.
+        const people=[{id:'b',name:'Sample B',username:'sample-b',unread:0},{id:'a',name:'Sample A',username:'sample-a',unread:2}];
         const rows={a:[{id:'incoming',sender:'student',text:'Hello teacher',created:1766100000,teacher_read:false},
                        {id:'outgoing',sender:'teacher',text:'Hello student',created:1766100010,student_read:false}],b:[]};
         window.requests=[];
@@ -3666,6 +3669,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.add_script_tag(content=stub + '\n' + controller)
                 page.locator('#directTeacherOpen').click()
                 expect(page.locator('#directStudents .direct-student-row')).to_have_count(2)
+                expect(page.locator('#directStudents .direct-student-name')).to_have_text(['Sample A', re.compile('^Sample B')])
                 expect(page.locator('#directDirectory')).to_be_visible()
                 expect(page.locator('#directDialog .direct-main')).not_to_be_visible()
                 expect(page.locator('#directStudents .direct-unread')).to_have_text('2')

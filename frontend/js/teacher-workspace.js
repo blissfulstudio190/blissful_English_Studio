@@ -695,7 +695,7 @@ const teacherWorkspaceActions=(()=>{
       const [data,rows]=await records;if(!valid())return;
       const roster=new Map(data.students.map(s=>[s.id,s]));
       const names=new Map(data.students.map(s=>[s.id,teacherStudentName(s,data.students)]));
-      for(const s of data.students.filter(s=>matchesTeacherStudent(query,s)).slice(0,5))result(names.get(s.id),'Student',()=>openManagedStudent(s.id));
+      for(const s of data.students.filter(s=>matchesTeacherStudent(query,s)).sort(compareStudentNames).slice(0,5))result(names.get(s.id),'Student',()=>openManagedStudent(s.id));
       for(const r of rows.filter(r=>isConfirmedLesson(r)&&r.student_id&&matchesSearch(query,names.get(r.student_id)||r.name,r.date,r.start)).slice(0,5))result(names.get(r.student_id)||r.name,r.date+' '+r.start,()=>openCalendarNote(r));
       for(const note of data.items.filter(n=>n.kind==='note'&&n.booking&&roster.has(n.owner)&&matchesTeacherNote(query,n,names.get(n.owner))).slice(0,5)){
        result(note.title||'Lesson Note',names.get(note.owner),()=>openTeacherPickedLesson({student:roster.get(note.owner),note}));

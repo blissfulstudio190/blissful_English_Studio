@@ -800,7 +800,7 @@ function renderCompactStudentPurchases(target,orders){
  paint(1);
 }
 
-function resetStudentDirectory(clearSearch=false){++studentDirectoryEpoch;extraOwner='';extraData=null;extraLessonBookings=[];detachNoteDraft($('#noteForm'));delete $('#noteForm').dataset.owner;$('#extraTeacherForms').classList.add('hidden');$('#adminStudentDetails').replaceChildren();$('#adminScheduleBelow').replaceChildren();setStudioNotice($('#extraStatus'));setStudentDirectoryMode();if(clearSearch){studentDirectoryPage=1;$('#adminStudentSearch').value='';}$('#adminStudentCount').textContent='';$('#adminStudentPager').replaceChildren();$('#adminStudentList').textContent='Loading students…';}
+function resetStudentDirectory(clearSearch=false){++studentDirectoryEpoch;extraOwner='';extraData=null;extraLessonBookings=[];detachNoteDraft($('#noteForm'));delete $('#noteForm').dataset.owner;$('#extraTeacherForms').classList.add('hidden');$('#adminStudentDetails').replaceChildren();$('#adminScheduleBelow').replaceChildren();setStudioNotice($('#extraStatus'));setStudentDirectoryMode();if(clearSearch){studentDirectoryPage=1;$('#adminStudentSearch').value='';$('#adminStudentSort').value='name';}$('#adminStudentCount').textContent='';$('#adminStudentPager').replaceChildren();$('#adminStudentList').textContent='Loading students…';}
 function directoryNameKey(name){return String(name||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();}
 // Each workspace response supplies a fresh roster. Count duplicate names once per response.
 const rosterNameCounts=new WeakMap();
