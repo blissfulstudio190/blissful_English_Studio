@@ -20,6 +20,7 @@ from PIL import Image, ImageOps
 import studio_request_context as context
 import studio_settings as settings
 from studio_attachment_files import stored_file
+from studio_post_slides import next_episodes
 from studio_home_labels import MORE, SECTIONS, SERVICES
 from studio_markup import IMAGE_DATA
 from studio_media_budget import WorkBudget
@@ -49,6 +50,17 @@ def public_posts():
             ORDER BY created DESC, id LIMIT ?""", (POSTS,))]
 
 
+def series_order():
+    """Every public episode, not only the ten on the page: the next one can be older than all of them."""
+    with context.db() as c:
+        return next_episodes([dict(row) for row in c.execute("""
+            SELECT id, created, json_extract(payload,'$.title') AS title, json_extract(payload,'$.series') AS series,
+                   json_extract(payload,'$.episode') AS episode
+            FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
+              AND json_valid(payload) AND json_extract(payload,'$.published')=1
+              AND json_extract(payload,'$.series')<>'' AND json_extract(payload,'$.episode')>0""")])
+
+
 def practice(post):
     """The English expression of a post and the Korean its writer explains it with, for the practice card."""
     expression = str(post['expression'] or '').strip()
@@ -58,7 +70,7 @@ def practice(post):
     return ' data-say="' + escape(expression) + '" data-meaning="' + escape((meaning or str(post['title'] or '')).strip()[:120]) + '"'
 
 
-def tile(post):
+def tile(post, following=None):
     title, expression = (str(post[key] or '').strip() for key in ('title', 'expression'))
     category = SHORT_CATEGORIES.get(post['category'], post['category'] or '')
     video = re.fullmatch(r'https://www\.youtube\.com/(?:shorts/|watch\?v=)([A-Za-z0-9_-]{11})', post['url'] or '')
@@ -76,7 +88,12 @@ def tile(post):
     pages = max(post['slides'], post['cards'])
     if pages > 1:
         face += '<small>1/' + str(pages) + '</small>'
-    return ('<li><a href="/?page=daily-beatitudes&amp;post=' + quote(post['id'], safe='') + '"' + practice(post) + '><span class="home-post-face">'
+    turns = ''
+    if post['slides'] > 1 and image:
+        turns = ' data-slides="' + str(post['slides']) + '"'
+        if following:
+            turns += ' data-next="' + escape(following['id']) + '" data-next-title="' + escape(str(following['title'] or '')) + '"'
+    return ('<li><a href="/?page=daily-beatitudes&amp;post=' + quote(post['id'], safe='') + '"' + turns + practice(post) + '><span class="home-post-face">'
             + face + '</span><span class="home-post-title">' + escape(title or expression)
             + '</span><span class="home-post-category">' + escape(category) + '</span></a></li>')
 
@@ -104,6 +121,7 @@ def home_feed(role):
     """The section switch above the pages and the Content section, or two empty strings."""
     try:
         posts = public_posts() if role in ('guest', 'member') else []
+        following = series_order() if posts else {}
     except sqlite3.Error:
         posts = []
     if not posts:
@@ -121,14 +139,16 @@ def home_feed(role):
             '<section class="card" id="homeFeed" data-home-panel="content" aria-label="콘텐츠">'
             '<div class="home-feed-heading"><img id="homeFeedMark" src="/static/toofish-logo.svg" alt="" width="28" height="28"><select id="homeFeedKind" aria-label="콘텐츠 선택">' + services + '</select>'
             '<a class="link" id="homeFeedMore" href="/?page=daily-beatitudes">' + MORE + '</a></div>'
-            '<ul id="homePosts">' + ''.join(map(tile, posts)) + '</ul><ul id="homeOther" hidden></ul><p class="tiny" id="homeOtherStatus" role="status" hidden></p></section>')
+            '<ul id="homePosts">' + ''.join(tile(post, following.get(post['id'])) for post in posts) + '</ul><ul id="homeOther" hidden></ul><p class="tiny" id="homeOtherStatus" role="status" hidden></p></section>')
 
 
-def first_picture(c, saved):
-    """The picture a reader sees first when the post opens."""
+def first_picture(c, saved, number=1):
+    """The picture a reader sees first when the post opens, or another of its slides."""
     slides = saved.get('slides') or []
     if slides:
-        return stored_file(c, slides[0]['id'])['data']
+        return stored_file(c, slides[number - 1]['id'])['data'] if 1 <= number <= len(slides) else None
+    if number != 1:
+        return None
     encoded = IMAGE_DATA.search(saved.get('rich') or '')
     if encoded:
         return base64.b64decode(encoded[2])
@@ -155,7 +175,7 @@ def thumbnail(raw, large=False):
         small = flat if large else ImageOps.fit(flat, (480, 480), centering=(.5, .35))
         small.save(output, 'WEBP', quality=78)
         _thumbnails[key] = output.getvalue()
-        while len(_thumbnails) > 48:
+        while len(_thumbnails) > 96:
             _thumbnails.popitem(last=False)
     return _thumbnails[key]
 
@@ -171,7 +191,7 @@ def register_routes(app):
             raw = None
             if saved.get('published') is True:
                 try:
-                    raw = first_picture(c, saved)
+                    raw = first_picture(c, saved, request.args.get('slide', 1, int))
                 except (ValueError, KeyError, TypeError):
                     pass
         if not raw:
