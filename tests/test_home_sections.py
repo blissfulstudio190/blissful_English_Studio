@@ -122,6 +122,71 @@ class HomeSectionTests(unittest.TestCase):
         for ident in ('slides', 'words', 'broken', 'missing'):
             self.assertEqual(client.get('/api/post-thumbnail/' + ident).status_code, 404, ident)
 
+    def test_a_phone_turns_the_pictures_on_the_content_home(self):
+        from playwright.sync_api import expect, sync_playwright
+        from werkzeug.serving import make_server
+        colors = ('red', 'green', 'blue')
+        for number, ident in enumerate(('one', 'two')):
+            self.post(ident, created=number + 1, title='Holmes ' + ident, series='Sherlock Holmes', episode=number + 1,
+                      slides=[self.slide(f'{number}{n}' * 16, picture(color)) for n, color in enumerate(colors)])
+        self.post('other', created=9, title='Another series', series='Anne', episode=2, slides=[self.slide('c' * 32, picture('red'))])
+        client = self.app.test_client()
+        # Any picture of a public post, whole; a number the post does not have is not found.
+        for number, color in ((1, (255, 0, 0)), (3, (0, 0, 255))):
+            with Image.open(BytesIO(client.get(f'/api/post-thumbnail/one?large=1&slide={number}').data)) as image:
+                self.assertEqual(image.size, (900, 1200))
+                self.assertLess(max(abs(a - b) for a, b in zip(image.convert('RGB').getpixel((400, 400)), color)), 12)
+        for number in (0, 4, -1):
+            self.assertEqual(client.get(f'/api/post-thumbnail/one?slide={number}').status_code, 404)
+        page_html = client.get('/').get_data(as_text=True)
+        self.assertEqual(page_html.count('data-next="two"'), 1)
+        self.assertEqual(page_html.count('data-next='), 1)
+        server = make_server('127.0.0.1', 0, self.app, threaded=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        origin = f'http://127.0.0.1:{server.server_port}'
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=['--no-sandbox'])
+            page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block', reduced_motion='reduce')
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
+            page.goto(origin + '/')
+            item = page.locator('#homePosts li', has_text='Holmes one')
+            item.scroll_into_view_if_needed()
+            track, count = item.locator('.home-post-track'), item.locator('.home-post-count')
+            expect(count).to_have_text('1/3')
+            # The count is under the artwork, and only the pictures about to be seen are loaded.
+            self.assertGreaterEqual(count.bounding_box()['y'], track.bounding_box()['y'] + track.bounding_box()['height'])
+            expect(item.locator('.home-post-next')).to_be_hidden()
+            turn = "(t,i)=>t.scrollTo({left:i*t.clientWidth,behavior:'instant'})"
+            track.evaluate(turn, 1)
+            expect(count).to_have_text('2/3')
+            self.assertEqual(page.url, origin + '/')
+            self.assertIn('slide=2', item.locator('a').first.get_attribute('href'))
+            track.evaluate(turn, 2)
+            expect(count).to_have_text('3/3')
+            page.wait_for_function("[...document.querySelectorAll('#homePosts li')].find(l=>l.textContent.includes('Holmes one')).querySelector('.home-post-track').lastChild.naturalWidth>0")
+            following = item.locator('.home-post-next')
+            expect(following).to_have_text('다음 화 · Holmes two')
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+            shots = os.environ.get('HOME_SECTION_SCREENSHOTS')
+            if shots:
+                following.scroll_into_view_if_needed()
+                page.screenshot(path=f'{shots}/home-swipe.png')
+            # Opening the post goes on from the picture that was showing.
+            item.locator('a').first.click()
+            expect(page.locator('#dailyPostPopup .post-slides-count')).to_have_text('3 / 3')
+            page.go_back()
+            item.scroll_into_view_if_needed()
+            expect(count).to_be_visible()
+            track.evaluate(turn, 2)
+            following.click()
+            expect(page.locator('#dailyPostPopup .post-text-column')).to_contain_text('Holmes two')
+            expect(page.locator('#dailyPostPopup .post-slides-count')).to_have_text('1 / 3')
+            self.assertEqual(errors, [])
+            browser.close()
+
     def open_to_all(self):
         """Two made-up members: one with a public Greenhouse and diary, one who keeps both private."""
         client = self.member()
