@@ -53,7 +53,8 @@
  #homePractice:not([hidden])~#homeGardenStatus{display:none}
  .home-practice-plant{align-self:end;display:flex;align-items:flex-end;justify-content:center;height:124px;overflow:hidden;transform-origin:50% 100%}
  .home-practice-plant>svg{flex:none;width:auto;height:100%;max-width:none}
- .home-practice-plant.grew{animation:plant-care-stretch 1.2s ease-in-out}
+ .home-practice-plant.grew{animation:home-practice-grow 1.2s ease-in-out}
+ @keyframes home-practice-grow{30%{transform:scale(1.06,1.12)}60%{transform:scale(.99,.98)}}
  .home-practice-body{display:grid;gap:8px;min-width:0}
  .home-practice-body p{margin:0}
  #homePractice .home-practice-say{font:400 clamp(20px,2.4vw,26px)/1.35 "Studio Georgia Latin",Georgia,serif;color:var(--studio-ui-ink);overflow-wrap:anywhere}

@@ -63,6 +63,20 @@ function openNextEpisode(id){
  $('#dailyPostPopupBody').scrollTop=0;$('#dailyPostPopup').scrollTop=0;
 }
 const dailyListSlides=id=>[...$('#dailyPosts').children].find(card=>card.dataset.postId===id)?.querySelector(':scope > .post-slides');
+// Reading gives the member's Greenhouse sunlight: a post counts once it has been open for a few
+// seconds and its end was on screen. Nothing has to be pressed and nothing is shown here.
+function rewardPostReading(post,end){
+ if(!student||admin||student.guest_trial||local||config.review||!post?.published||!('IntersectionObserver' in window))return;
+ const id=qaIdentity(),since=Date.now();
+ const watch=new IntersectionObserver(entries=>{
+  if(!entries.some(entry=>entry.isIntersecting))return;
+  watch.disconnect();
+  setTimeout(()=>{
+   if(end.isConnected&&id===qaIdentity()&&!document.hidden)learningApi('garden',{post:post.id}).catch(()=>{});
+  },Math.max(0,5000-(Date.now()-since)));
+ });
+ watch.observe(end);
+}
 function openDailyPostPopup(p,fromAdmin=false){
  const dialog=$('#dailyPostPopup'),body=$('#dailyPostPopupBody');if(!dialog||!p)return;
  const slide=(dialog.open&&dailyPopupId===p.id?body.querySelector('.post-slides'):dailyListSlides(p.id))?.slideAt?.()||0;
@@ -84,7 +98,7 @@ function openDailyPostPopup(p,fromAdmin=false){
  card.replaceChildren(textPane);const count=mediaPane.childElementCount;if(count){const columns=count===1?1:Math.ceil(Math.sqrt(count));mediaPane.style.setProperty('--media-columns',columns);mediaPane.style.setProperty('--media-rows',Math.ceil(count/columns));card.classList.add('popup-has-media');card.append(mediaPane)}
  if(comments){comments.classList.add('daily-popup-comments');comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}
  body.replaceChildren(card);
- const readingEnd=make('span','daily-reading-end');readingEnd.setAttribute('aria-hidden','true');textPane.append(readingEnd);window.studioPlantCare?.reading(p,readingEnd);
+ const readingEnd=make('span','daily-reading-end');readingEnd.setAttribute('aria-hidden','true');textPane.append(readingEnd);rewardPostReading(p,readingEnd);
  if(!dialog.open){dialog.showModal();dialog.scrollTop=0;$('#dailyPostPopupClose').focus({preventScroll:true})}
  // The list falls silent before the opened post starts its own music.
  document.dispatchEvent(new Event('studio:journal-preview'));playPostMusic(true);

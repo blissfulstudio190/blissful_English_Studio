@@ -98,25 +98,6 @@ def tile(post, following=None):
             + '</span><span class="home-post-category">' + escape(category) + '</span></a></li>')
 
 
-# What each activity gives the plant: reading content is sunlight, studying is water, a diary is food.
-GIFTS = (
-    ('sun', '햇빛', '읽기', '<circle cx="12" cy="12" r="4"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>'),
-    ('water', '물', '학습', '<path d="M12 3.5c3.5 4.2 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2-5.8 5.5-10Z"/>'),
-    ('food', '양분', '일기', '<path d="M12 20v-9M12 11c0-3.5 2.5-6 7-6 0 4.5-2.5 7-7 7M12 14c0-2.8-2-4.8-6-4.8 0 3.6 2 5.6 6 5.6"/>'),
-)
-
-
-def plant_strip():
-    gifts = ''.join(
-        '<button type="button" data-gift="' + name + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + icon
-        + '</svg><span>' + label + '</span><small>' + action + '</small></button>' for name, label, action, icon in GIFTS)
-    return ('<div id="plantCare" role="region" aria-label="내 식물" hidden><button type="button" id="plantCarePlant"></button>'
-            '<p id="plantCareState" role="status"></p>'
-            '<button type="button" class="link" id="plantCareVisit" title="Treedays">물 주러 가기</button>'
-            '<div class="plant-care-gifts">' + gifts + '</div>'
-            '<p id="plantCareVisitors" hidden></p></div>')
-
-
 def home_feed(role):
     """The section switch above the pages and the Content section, or two empty strings."""
     try:
@@ -130,12 +111,11 @@ def home_feed(role):
         '<button type="button" data-home-open="' + name + '"' + (' aria-current="true"' if name == 'content' else '')
         + '><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + icon + '</svg><span><b lang="en">' + label + '</b><small>' + korean + '</small></span></button>'
         for name, label, korean, icon in SECTIONS)
-    member = role == 'member'
     # Where visiting gardens is off, Treedays has no page of its own to open.
     services = ''.join('<option value="' + key + '" data-more="' + ('' if key == 'treedays' and not settings.GARDEN_BROWSING else escape(href))
                        + '">' + label + '</option>' for key, label, href in SERVICES)
     return ('<nav id="homeSections" aria-label="콘텐츠, 학습, 예약" data-section="content" data-for="'
-            + ('student' if member else 'guest') + '">' + tabs + '</nav>' + (plant_strip() if member else ''),
+            + ('student' if role == 'member' else 'guest') + '">' + tabs + '</nav>',
             '<section class="card" id="homeFeed" data-home-panel="content" aria-label="콘텐츠">'
             '<div class="home-feed-heading"><img id="homeFeedMark" src="/static/toofish-logo.svg" alt="" width="28" height="28"><select id="homeFeedKind" aria-label="콘텐츠 선택">' + services + '</select>'
             '<a class="link" id="homeFeedMore" href="/?page=daily-beatitudes">' + MORE + '</a></div>'
