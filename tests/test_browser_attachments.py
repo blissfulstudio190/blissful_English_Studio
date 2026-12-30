@@ -279,12 +279,27 @@ class AttachmentBrowser(unittest.TestCase):
             self.shot(page, f'slides-open-{width}')
             if width == 360:
                 self.assertLess(slides.bounding_box()['y'], page.locator('#dailyPostPopup .daily-text').bounding_box()['y'])
+            if width == 1280:
+                spacing = page.evaluate('''()=>{
+                    const box=s=>document.querySelector('#dailyPostPopup '+s).getBoundingClientRect(),pane=document.querySelector('#dailyPostPopup .daily-popup-media-pane');
+                    const text=box('.daily-popup-text-pane'),talk=box('.daily-popup-comments'),track=box('.post-slides-track'),media=box('.daily-popup-media-pane'),scrap=box('.post-cut-scrap');
+                    return {empty:talk.top-text.bottom,talk:talk.height,text:text.height,beside:media.width-track.width,scroll:pane.scrollHeight-pane.clientHeight,
+                        edge:scrap.right-track.right,close:document.querySelector('#dailyPostPopupClose').textContent};}''')
+                # No empty band: the comments have the height the text leaves, and the window fits the picture.
+                self.assertLessEqual(spacing['empty'], 24)
+                self.assertGreater(spacing['talk'], spacing['text'])
+                self.assertLessEqual(spacing['beside'], 72)
+                self.assertLessEqual(spacing['scroll'], 1)
+                self.assertAlmostEqual(spacing['edge'], 6, delta=1.5)
+                self.assertNotIn('✕', spacing['close'])
             # One whole picture fills the frame, and turning the phone keeps it.
             page.set_viewport_size(dict(width=height, height=width))
             expect(count).to_have_text('3 / 19')
             box = slides.locator('.post-slides-track').evaluate('t=>Math.abs(t.scrollLeft-2*t.clientWidth)')
             self.assertLessEqual(box, 2)
             page.set_viewport_size(dict(width=width, height=height))
+            # The resize puts the same picture back in place; swiping before that would be undone.
+            page.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
             slides.locator('.post-slides-track').evaluate('t=>t.scrollTo({left:t.scrollWidth,behavior:"instant"})')
             expect(count).to_have_text('19 / 19')
             expect(slides.get_by_role('button', name='다음 이미지')).to_be_hidden()

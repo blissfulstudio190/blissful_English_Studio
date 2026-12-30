@@ -598,8 +598,6 @@ const teacherWorkspaceActions=(()=>{
  }
  function paint(){
   document.querySelectorAll('[data-workspace-action]').forEach(el=>decorate(el,el.dataset.workspaceAction));
-  const direct=$('#directTeacherOpen');
-  if(direct)decorate(direct,'direct');
   const next=$('#teacherNextPending');
   if(next){
    next.hidden=!values.next_pending;
