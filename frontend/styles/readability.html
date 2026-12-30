@@ -205,6 +205,8 @@
 @media screen{
  :root{--studio-page-title-size:1.75rem}
  @media(max-width:700px){:root{--studio-page-title-size:1.5rem}}
+ /* A phone on its side has little height, so titles give theirs to the content. */
+ @media(orientation:landscape) and (max-height:540px) and (max-width:1100px){:root{--studio-page-title-size:1.375rem}}
  /* Only the page heading changes size. Embedded panels keep their section hierarchy. */
  main.wrap>section .hero h1,
  main.wrap>section>.teacher-page-heading :is(h1,h2),
@@ -4652,6 +4654,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherReaderPage .reader-library-current{font-size:14px;white-space:normal}
  /* A tiny type badge or thumbnail is only a supplemental cue: name remains text. */
  #teacherReaderPage .reader-library-type{font-size:12px;grid-row:auto}
+ @media(orientation:landscape) and (max-height:540px) and (max-width:1100px){#teacherReaderPage #readerLibrary>summary{font-size:20px}}
 }
 @media screen and (max-width:760px){
  main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews)
@@ -4823,7 +4826,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #notesPanel .vocab-reveal{min-height:var(--studio-ui-control);width:auto!important;max-width:100%;margin:4px 0}
  :is(.mistake-before,.mistake-after){padding:4px 8px;border-radius:6px;overflow-wrap:anywhere;margin:4px 0}
  .mistake-before{background:#f7eeea;color:#7e392e}.mistake-after{background:#edf3fa;color:#2e5079}
- .mistake-expression{font:400 22px/1.7 Georgia,serif;margin:2px 0}
+ .mistake-expression{font:400 clamp(1.125rem,.93rem + .8vw,1.375rem)/1.6 Georgia,serif;margin:2px 0}
  :is(#learningToolsDialog,#mistakesCard) .mistake-expression{font-family:Georgia,serif!important;font-weight:400!important;font-synthesis:none}
  .mistake-learning-point{font:400 18px/1.65 "Gowun Dodum",system-ui,sans-serif;overflow-wrap:anywhere;margin:4px 0}
  #sevenBeatitudesFeed :is(.diary-feed-heading,.diary-feed-body){min-width:0;overflow-wrap:anywhere}

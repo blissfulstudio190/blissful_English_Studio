@@ -7238,7 +7238,12 @@ class BrowserDiary(unittest.TestCase):
                 capture('scraps-mobile','#scrapList')
                 page.evaluate("openMyMistakes()")
                 mistake=page.locator('.notebook-mistake-row').first
-                expect(mistake.locator('.mistake-after .mistake-expression')).to_have_css('font-size','22px')
+                sizes={}
+                for vw,vh in [(1366,900),(390,844)]:
+                    page.set_viewport_size(dict(width=vw,height=vh))
+                    sizes[vw]=mistake.locator('.mistake-after .mistake-expression').evaluate('e=>parseFloat(getComputedStyle(e).fontSize)')
+                self.assertEqual(sizes[1366],22)
+                self.assertTrue(18<=sizes[390]<=19,sizes)
                 expect(mistake.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 writing=mistake.get_by_role('button',name='영작하기',exact=True)
                 expect(mistake.locator('.vocab-writing-panel')).to_be_hidden()
@@ -9562,7 +9567,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertLess(first['y']-stories['y']-stories['height'],24+(bar.bounding_box()['height'] if width<=600 else 0),width)
                 box=bar.bounding_box()
                 if width<=600:self.assertLessEqual(box['y']+box['height'],first['y']+1)
-                elif width<1040:self.assertAlmostEqual(box['y']+box['height'],height-12,delta=1)
+                elif width<1040:self.assertAlmostEqual(box['y']+box['height'],height-(6 if height<=540 and width>height else 12),delta=1)
                 else:self.assertLess(box['x']+box['width'],first['x'])
                 for item in bar.get_by_role('button').all():self.assertGreaterEqual(min(item.bounding_box()[x] for x in ('width','height')),43.5)
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),width)
@@ -10939,7 +10944,7 @@ class BrowserDiary(unittest.TestCase):
                             }""")
                             self.assertEqual(style[2],'400')
                             self.assertEqual((style,widths),measurements.setdefault(key,(style,widths)),(teacher,i,w))
-                            self.assertEqual(style[1],'24px' if w<=700 else '28px')
+                            self.assertEqual(style[1],'22px' if h<=540 and w>h else '24px' if w<=700 else '28px')
                             self.assertTrue(title.evaluate('''el=>{
                                 const caption=el.parentElement.querySelector('.community-intro');
                                 const a=el.getBoundingClientRect(),b=caption.getBoundingClientRect();

@@ -447,6 +447,52 @@ class LayoutConsistency(unittest.TestCase):
                         self.assertLessEqual(max(tops) - min(tops), 2, tops)
                     page.close()
 
+    def test_controls_and_titles_fit_the_window(self):
+        """Large type and controls shrink with the window's width and height, and stay 44px tall to the finger."""
+        browser = self.browse()
+        client = self.client(student_id='ha', student_version=0)
+        size = 'e=>parseFloat(getComputedStyle(e).fontSize)'
+        for width, height in ((844, 390), (768, 1024), (390, 844), (1366, 850)):
+            short, phone = height < 540, width <= 700
+            with self.subTest(width=width):
+                page = self.open(browser, client, width, height)
+                for name in ('sevenBeatitudes', 'neighborsPage'):
+                    page.evaluate('v=>view(v)', name)
+                    rail = page.locator(f'#{name} .journal-feed-rail')
+                    if width == 1366 and name == 'neighborsPage':
+                        continue
+                    expect(rail).to_be_visible()
+                    boxes = rail.locator('button:visible').evaluate_all(
+                        'els=>els.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.top),Math.round(r.height)]})')
+                    self.assertGreaterEqual(len(boxes), 6)
+                    self.assertTrue(all(tall >= 44 for _, tall in boxes), boxes)
+                    if width < 1040:
+                        self.assertEqual(len({top for top, _ in boxes}), 1, 'the menu keeps one row')
+                    if short:
+                        self.assertLessEqual(rail.bounding_box()['height'], 52)
+                page.evaluate("view('myLessons',false,{learningTab:'journey'})")
+                plant = page.locator('#plantCare')
+                expect(plant).to_be_visible()
+                if short:
+                    self.assertLessEqual(plant.bounding_box()['height'], 54)
+                for gift in plant.locator('.plant-care-gifts>button').all():
+                    self.assertGreaterEqual(gift.bounding_box()['height'], 44)
+                page.evaluate("view('profile')")
+                title = page.locator('#profile .hero h1')
+                self.assertEqual(title.evaluate(size), 22 if short else 24 if phone else 28)
+                page.evaluate("view('reviews')")
+                perks = page.locator('#reviewPerksOpen')
+                self.assertEqual(perks.locator('span').evaluate(size), 17 if short or phone else 20)
+                self.assertGreaterEqual(perks.bounding_box()['height'], 44)
+                heading = page.locator('#reviews .reviews-heading h1')
+                self.assertLess(heading.bounding_box()['height'], heading.evaluate(size) * 1.8, 'the title keeps one line')
+                # The list hides the form without a finished lesson, so it is shown and measured in one step.
+                wide = page.evaluate("()=>{const f=document.querySelector('#reviewForm');f.classList.remove('hidden');return f.querySelector(':scope>button.primary').getBoundingClientRect().width}")
+                self.assertGreater(wide, 100)
+                if not phone:
+                    self.assertLessEqual(wide, 240)
+                page.close()
+
     def test_each_role_reaches_only_its_own_routes(self):
         app = self.studio.app
         admin = self.client(teacher=True)

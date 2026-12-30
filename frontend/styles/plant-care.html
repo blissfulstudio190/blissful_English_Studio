@@ -52,6 +52,12 @@
  #plantCare .plant-care-gifts{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
  #plantCareVisitors:not([hidden]){margin-top:4px}
 }
+/* A phone on its side: the card is as low as its buttons. */
+@media screen and (min-width:761px) and (max-width:1100px) and (max-height:540px) and (orientation:landscape){
+ #homeSections[data-for="student"]~#plantCare:not([hidden]):has(~:is(#account,#dailyBeatitudes,#myLessons,#studentJournalPage):not(.hidden)){grid-template-columns:48px auto minmax(0,1fr) auto;margin-bottom:8px;padding-block:2px}
+ #plantCare #plantCarePlant{width:48px;height:48px}
+ #plantCareState{font-size:16px}
+}
 @media (prefers-reduced-motion:reduce){
  #plantCare.plant-fed,#plantCare.plant-fed #plantCarePlant{animation:none!important}
 }

@@ -206,7 +206,12 @@
  @media(max-width:1039.98px){main.wrap #sevenBeatitudes .journal-feed-tools input[type=range]{display:none!important}}
  /* A phone and a tablet have the floating bar of a photo app. The page ends clear of it. */
  @media(max-width:1039.98px){
-  main.wrap .journal-feed-rail:not([hidden]){position:fixed;z-index:30;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));translate:-50% 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;box-sizing:border-box;width:min(calc(100% - 28px),460px);margin:0!important;padding:5px;border-radius:32px;background:rgb(255 255 255/.96);box-shadow:0 3px 18px rgb(38 32 48/.2)}
+  main.wrap .journal-feed-rail:not([hidden]){position:fixed;z-index:30;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));translate:-50% 0;display:grid;grid-template-columns:repeat(var(--rail-items,5),minmax(0,1fr));gap:2px;box-sizing:border-box;width:min(calc(100% - 28px),460px);margin:0!important;padding:5px;border-radius:32px;background:rgb(255 255 255/.96);box-shadow:0 3px 18px rgb(38 32 48/.2)}
+  @media(orientation:landscape) and (max-height:540px){
+   main.wrap .journal-feed-rail:not([hidden]){bottom:calc(6px + env(safe-area-inset-bottom));width:min(calc(100% - 28px),380px);padding:3px}
+   main.wrap .journal-feed-rail .journal-feed-menu.journal-feed-menu{min-height:44px!important}
+   .journal-feed-menu>svg{width:22px;height:22px}
+  }
   main.wrap .journal-feed-menu>span:not([class]){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   body:has(main.wrap>section:not(.hidden) .journal-feed-rail:not([hidden])) footer{padding-bottom:92px!important}
   /* The bar leads everywhere the three journal tabs lead. */
