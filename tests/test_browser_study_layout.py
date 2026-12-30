@@ -858,7 +858,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     return {
                                         equal: Math.abs(note.width - answer.width) < 1 && Math.abs(note.height - answer.height) < 1 && Math.abs(note.y - answer.y) < 1,
                                         ordered: box(row.firstElementChild).bottom <= homework.top && homework.bottom <= note.top,
-                                        edges: Math.abs(note.left - homework.left) < 1 && Math.abs(answer.right - homework.right) < 1,
+                                        // The pair fills a narrow row and stops at 220px each in a wide one.
+                                        edges: Math.abs(note.left - homework.left) < 1 && (Math.abs(answer.right - homework.right) < 1 || Math.abs(answer.width - 220) < 1),
                                         filters: Math.abs(year.y - search.y) < 1 && Math.abs(year.height - search.height) < 1 && search.width > 100,
                                         targets: [...document.querySelectorAll('#studentRecords button, #studentRecords summary, #lessonNotesYear')].every(e => box(e).height >= 44),
                                         fits: [...document.querySelectorAll('#studentRecords button')].every(e => e.scrollWidth <= e.clientWidth + 1)
@@ -1400,7 +1401,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.set_content(styles+markup)
                     for selector,size in {'#normalCopy':17,'#formLabel':16,'#normalInput':16,'#helperCopy':16,
                                           '#formAction':16,'#studentInfo':16,'#profileLabel':16,'#teacherInfo':16,
-                                          '#materialCopy':20,'#communityCopy':18,'.reader-library-name':18,
+                                          '#materialCopy':22,'#communityCopy':18,'.reader-library-name':18,
                                           '.reader-library-meta':16}.items():
                         self.assertGreaterEqual(page.locator(selector).evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),size,(width,selector))
                     self.assertEqual(page.locator('#authored').evaluate('e=>getComputedStyle(e).fontSize'),'12px')
@@ -2918,6 +2919,130 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_reader_text_document_body_is_edited_in_place(self):
+        """Real Reader endpoints: only text documents offer it, and a failed or cancelled edit is not lost silently."""
+        import sqlite3
+        from flask import Flask, request
+        from studio_reader_library import reader_library_init, reader_library_store
+        from studio_reader_routes import register_reader_library_routes
+
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.row_factory = sqlite3.Row
+        owner, old, new = 'student-example', 'A quiet morning.\nWe walked home.', 'A bright morning.\nWe walked home.'
+        with db:
+            db.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')
+            db.execute('INSERT INTO students VALUES(?)', (owner,))
+            reader_library_init(db)
+            for name, text in [('1.txt', old), ('Story.docx', 'On the road.')]:
+                reader_library_store(db, owner, name, text.encode(), [dict(page=1, source='text', text=text)], time.time())
+        app = Flask(__name__)
+        app.testing = True
+        register_reader_library_routes(app, db=lambda: db, reader_library_owner=lambda: owner,
+                                       auth=lambda: False, review_request=lambda: False,
+                                       body=lambda: request.get_json(), error=lambda msg, code: (dict(error=msg), code))
+        client = app.test_client()
+        failing = []
+
+        def reader_api(path, req):
+            if path.startswith('/api/reader/library'):
+                data = req.post_data_json if req.method == 'POST' else None
+                if failing and data and data['action'] == 'edit_text':
+                    return 503, dict(error=failing.pop())
+                response = client.open(path, method=req.method, json=data)
+                return response.status_code, response.json
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = self.open_reader_page(browser, [], reader_api)
+                asked = []
+                answers = []
+
+                def answer(dialog):
+                    asked.append(dialog.message)
+                    dialog.accept() if answers.pop(0) else dialog.dismiss()
+                page.on('dialog', answer)
+                rows = page.locator('.reader-library-row')
+                typed, word = rows.filter(has_text='1.txt'), rows.filter(has_text='Story.docx')
+                form, body = page.locator('#readerBodyDialog'), page.locator('#readerBodyText')
+                save, cancel = page.locator('#readerBodySave'), page.locator('#readerBodyCancel')
+                more = typed.locator('.reader-library-menu > summary')
+
+                def edit():
+                    more.click()
+                    typed.get_by_role('button', name='본문 수정', exact=True).click()
+                    expect(form).to_be_visible()
+
+                word.locator('.reader-library-menu > summary').click()
+                expect(word.get_by_role('button', name='제목 변경')).to_be_visible()
+                expect(word.get_by_role('button', name='본문 수정')).to_have_count(0)
+                page.keyboard.press('Escape')
+                edit()
+                expect(body).to_be_focused()
+                expect(body).to_have_value(old)
+                expect(page.locator('#readerBodyName')).to_have_text('1.txt')
+                for width, height, zoom in ((1440, 900, 1), (320, 740, 1), (844, 390, 1), (1440, 1100, 2)):
+                    with self.subTest(width=width, zoom=zoom):
+                        page.set_viewport_size(dict(width=width, height=height))
+                        page.evaluate('zoom => document.body.style.zoom = zoom', zoom)
+                        self.assertTrue(form.evaluate('d => d.scrollWidth <= d.clientWidth + 1'))
+                        for control in (save, cancel):
+                            control.scroll_into_view_if_needed()
+                            expect(control).to_be_in_viewport(ratio=.99)
+                            self.assertGreaterEqual(control.bounding_box()['height'], 43.5)
+                        self.assertAlmostEqual(save.bounding_box()['y'], cancel.bounding_box()['y'], delta=1)
+                page.evaluate("document.body.style.zoom = ''")
+                page.set_viewport_size(dict(width=1280, height=800))
+                # An unchanged form closes at once; a changed one asks first.
+                body.press('Escape')
+                expect(form).to_be_hidden()
+                expect(more).to_be_focused()
+                self.assertEqual(asked, [])
+                edit()
+                body.fill(new)
+                answers.append(False)
+                body.press('Escape')
+                expect(form).to_be_visible()
+                answers.append(False)
+                typed.locator('.reader-library-document').click()
+                # Searching repaints the list without touching the edit.
+                page.locator('#readerLibrarySearch').fill('Story')
+                expect(typed).to_have_count(0)
+                expect(body).to_have_value(new)
+                page.locator('#readerLibrarySearch').fill('')
+                failing.append('잠시 후 다시 시도해 주세요.')
+                save.click()
+                expect(page.locator('#readerBodyError')).to_contain_text('다시 시도')
+                expect(body).to_have_value(new)
+                save.click()
+                expect(form).to_be_hidden()
+                expect(page.locator('#studioToast.show')).to_contain_text('본문을 저장했어요.')
+                expect(typed.locator('.reader-library-excerpt')).to_contain_text('A bright morning.')
+                expect(more).to_be_focused()
+                self.assertEqual(len(asked), 2)
+                expect(rows).to_have_count(2)
+                typed.locator('.reader-library-document').click()
+                expect(page.locator('#readerPaper')).to_contain_text('A bright morning.')
+                # A highlight in a rewritten sentence is removed only after a yes.
+                ident = db.execute("SELECT id FROM reader_library WHERE filename='1.txt'").fetchone()['id']
+                client.post('/api/reader/library', json=dict(action='annotate', id=ident, page=1, start=2, end=8))
+                page.locator('#readerLibraryOpen').click()
+                expect(more).to_be_visible()
+                edit()
+                body.fill('We walked home.')
+                answers.extend([False, True])
+                save.click()
+                expect(save).to_be_enabled()
+                self.assertIn('1개', asked[-1])
+                self.assertEqual(client.post('/api/reader/library', json=dict(action='download', id=ident)).json['pages'][0]['text'], new)
+                save.click()
+                expect(form).to_be_hidden()
+                result = client.post('/api/reader/library', json=dict(action='download', id=ident)).json
+                self.assertEqual((result['pages'][0]['text'], result['annotations']), ('We walked home.', []))
+            finally:
+                browser.close()
+
     def library_fixture(self, count=24):
         """A stateful synthetic library that records every move."""
         now = time.time()
@@ -3539,7 +3664,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 before=page.evaluate("richValue(document.querySelector('#inlineNoteForm'))")
                 f.get_by_label('화면 확대',exact=True).select_option('150')
                 self.assertEqual(page.evaluate("richValue(document.querySelector('#inlineNoteForm'))"),before)
-                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'2.0625')
+                self.assertEqual(ed.evaluate('el=>getComputedStyle(el).zoom'),'1.6875')
                 ed.press('End')
                 f.get_by_label('글씨 크기',exact=True).select_option('72')
                 ed.press('Space')
@@ -4501,8 +4626,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 # The size control needs no homework or open player, and hand-sized words keep their proportion.
                 size = body.get_by_label('수업 일지 글자 크기')
                 expect(size).to_be_visible()
-                expect(original).to_have_css('font-size', '22px')
-                expect(original.locator('font')).to_have_css('font-size', '44px')
+                expect(original).to_have_css('font-size', '18px')
+                expect(original.locator('font')).to_have_css('font-size', '36px')
                 size.select_option('32')
                 expect(original).to_have_css('font-size', '32px')
                 expect(original.locator('font')).to_have_css('font-size', '64px')
@@ -7499,7 +7624,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             actions=first.locator('.shadow-control-dock .learning-actions button:visible')
             self.assertEqual([b.inner_text().strip() for b in actions.all()],['모범 예시 듣기','녹음','발음 피드백'])
             self.assertEqual(len({round(b.bounding_box()['height']) for b in actions.all()}),1)
-            self.assertGreaterEqual(actions.first.bounding_box()['height'],60)
+            self.assertEqual(round(actions.first.bounding_box()['height']),44)
             first.locator('.reader-dock-settings>summary').click()
             first.get_by_role('button',name='Reader',exact=True).click()
             expect(first.locator('.read-inline')).to_be_visible()
@@ -8383,7 +8508,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 listen = entry.locator('.vocab-pronunciation').get_by_role('button', name='Practice', exact=True)
                 expect(listen).to_have_count(0)
                 expect(player).to_be_hidden()
-                expect(title).to_have_css('font-size', '22px')
+                expect(title).to_have_css('font-size', '18px')
                 expect(entry.get_by_role('button', name='원문 보기')).to_have_text('원문')
                 for width, height in ((320,740),(390,844),(844,390),(1440,900)):
                     with self.subTest(width=width):

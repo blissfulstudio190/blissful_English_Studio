@@ -27,19 +27,22 @@ from studio_security import password_hash
 def register_routes(app):
     @app.post('/api/admin/private-student')
     def admin_private_student():
-        """Teacher-only placeholder; verified signup claims the same student ID."""
+        """Teacher-only placeholder; verified signup claims the same student ID.
+
+        Linking the email of a verified member merges the records at once: the
+        owner asked for no extra confirmation step (December 30, 2026).
+        """
         if not auth(): return error('Admin access required.',403)
         if review_request() or settings.STAGING or settings.REVIEW_MODE: return error('Private profiles require the live admin workspace.',403)
-        action='create'
+        merging=False
         try:
             x=body(); action=x.get('action','create')
             email=studio_text(x,'email',200,required=False).lower()
             if email and (not valid_email_syntax(email) or email.endswith('.invalid')):
                 return error('올바른 이메일 주소를 입력해 주세요.')
-            if email and x.get('confirmed') is not True:
+            if action=='create' and email and x.get('confirmed') is not True:
                 return error('학생 본인의 이메일인지 확인해 주세요.')
-            if action not in ('create','link','merge'): return error('Invalid action.')
-            if action=='merge' and (not email or x.get('confirmed') is not True): return error('병합할 회원 이메일을 확인해 주세요.')
+            if action not in ('create','link'): return error('Invalid action.')
             with context.db() as c:
                 c.execute('BEGIN IMMEDIATE')
                 if action=='create':
@@ -57,15 +60,11 @@ def register_routes(app):
                     if member:
                         if action=='create' or not member['verified'] or member['id'].startswith('trialguest_') or member['id']=='toss_review_student_v1':
                             return error('인증된 기존 회원 계정만 연결할 수 있습니다.',409)
-                        if action=='link':
-                            return jsonify(ok=True,merge_required=True,target={'id':member['id'],'name':member['name'],'email':member['email'],'phone':member['phone'] or ''})
-                        if x.get('target_id')!=member['id'] or x.get('merge_confirmed') is not True:
-                            return error('병합할 회원을 다시 확인해 주세요.',409)
+                        merging=True
                         source=c.execute('SELECT * FROM students WHERE id=?',(ident,)).fetchone()
                         member_merge.merge_private_student_records(c,source,member)
                         c.commit()
-                        return jsonify(ok=True,merged=True,student_id=member['id'])
-                    if action=='merge': return error('기존 회원 정보가 변경되었습니다. 다시 확인해 주세요.',409)
+                        return jsonify(ok=True,merged=True,student_id=member['id'],name=member['name'],email=member['email'])
                     if c.execute('SELECT 1 FROM student_invitations WHERE email=? COLLATE NOCASE AND student_id<>?',(email,ident)).fetchone():
                         return error('다른 학생 프로필에 연결된 이메일입니다.',409)
                 if action=='create':
@@ -77,7 +76,7 @@ def register_routes(app):
                 c.commit()
             return jsonify(ok=True,student_id=ident)
         except ValueError as exc:
-            return error(str(exc) if action=='merge' else '학생 이름, 이메일 또는 휴대폰 번호를 확인해 주세요.',409 if action=='merge' else 400)
+            return error(str(exc) if merging else '학생 이름, 이메일 또는 휴대폰 번호를 확인해 주세요.',409 if merging else 400)
         except TypeError: return error('학생 이름, 이메일 또는 휴대폰 번호를 확인해 주세요.')
         except sqlite3.IntegrityError: return error('중복되거나 충돌하는 기록이 있어 연결하지 않았습니다. 기존 기록은 유지됩니다.',409)
 

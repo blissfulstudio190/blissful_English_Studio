@@ -77,3 +77,41 @@ class DirectoryShortcuts(unittest.TestCase):
             page.evaluate("openTeacherStudentPreview('a');openTeacherStudentPreview('b');openTeacherStudentPreview()")
             expect(preview).to_have_count(0)
             self.assertEqual(writes, [])
+
+    def test_link_account_merges_a_member_with_one_save(self):
+        import os
+        from test_browser_signup import BrowserSignup
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page, _ = BrowserSignup()._student_directory(browser)
+            private = dict(id='a', name='테스트 가', email='', created=1700000000,
+                           invited_pending=True, invitation_delivery='private')
+            roster = [private, dict(id='b', name='테스트 나', email='b@example.com', created=1700000000)]
+            sent, dialogs = [], []
+            page.on('dialog', lambda d: (dialogs.append(d.message), d.dismiss()))
+            page.route('**/api/config', lambda r: r.fulfill(json=dict(demo=False, business=[])))
+            page.route('**/api/studio/workspace', lambda r: r.fulfill(
+                json=dict(students=roster, items=[], adjustments=[])))
+
+            def link(route):
+                sent.append(route.request.post_data_json)
+                roster.remove(private)
+                route.fulfill(json=dict(ok=True, merged=True, student_id='b', name='테스트 나', email='b@example.com'))
+            page.route('**/api/admin/private-student', link)
+            page.reload()
+            page.locator('.directory-name-link').filter(has_text='테스트 가').click()
+            page.get_by_role('button', name='Link account').click()
+            dialog = page.get_by_role('dialog', name='Link account')
+            expect(dialog.locator('input[type=checkbox]')).to_have_count(0)
+            dialog.locator('[name=email]').fill('b@example.com')
+            for width, height in ((1280, 800), (844, 390), (320, 700)):
+                page.set_viewport_size(dict(width=width, height=height))
+                self.assertTrue(dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+1'), width)
+                if os.environ.get('LINK_SHOTS'):
+                    page.screenshot(path=f"{os.environ['LINK_SHOTS']}/link-{width}.png")
+            dialog.get_by_role('button', name='Save').click()
+            expect(dialog).to_have_count(0)
+            expect(page.locator('#studentManagementName')).to_have_text('테스트 나', timeout=28000)
+            expect(page.locator('#extraStatus')).to_contain_text('테스트 나 (b@example.com)')
+            self.assertEqual(sent, [dict(action='link', student_id='a', email='b@example.com')])
+            self.assertEqual(dialogs, [])

@@ -16,6 +16,7 @@ on:
       - 'tests/test_learning_insights.py'
       - 'studio_reader_library.py'
       - 'studio_reader_edit.py'
+      - 'studio_reader_text.py'
       - 'tests/test_reader_editing.py'
       - '.github/workflows/mobile-app.yml'
   workflow_dispatch:

@@ -131,3 +131,11 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 - `tests/test_browser_layout_consistency.py` opens every student and teacher page at five sizes in the real app and checks type, page edges and sideways scrolling. It also checks that every admin route refuses visitors, students and instructors.
 - Limits: Chromium at 683 × 425 stands in for 200% zoom. Real iPhone and Galaxy screens and Safari are not measured by this file.
 - Next: owner review of the lighter button type on a real phone.
+
+### Size in proportion to the column
+- 쉐도잉 keeps a passage's own size and face; a size applies only after the member picks one in Aa, and 기본 removes it. A size saved earlier still applies. The practice player measures its own column (`practice-steps.html`), so it is one or two 44px rows everywhere it is used.
+- The opened Toofish post reads at 18px on a computer and gives its text and player the height they need before the comments. 예약 정보, the Favbread topic, the notification title, the print buttons and the pair of actions under a lesson were also brought to the size of their card.
+- `tests/test_browser_layout_consistency.py` checks the player and the text at five window sizes.
+- Limits: measured in Chromium with synthetic data. Safari and real phones were not measured.
+- Homework, lesson notes and saved expressions start at 18px, and a form's button is at most 320px wide from a 600px window (owner decision, December 30, 2026). The teacher's note editor is shown at the same 18px.
+- Next: owner review of the pull request.

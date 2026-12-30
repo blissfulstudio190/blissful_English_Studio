@@ -813,12 +813,12 @@ class BrowserDiary(unittest.TestCase):
                     <div class="diary-study-flow"><section class="diary-reading-section">
                     <div class="learning-practice diary-speech-compact"><div class="reader-control-dock"><div class="reader-dock-row"><div class="learning-actions"><button class="speech-control-icon">▶</button></div></div></div>
                     <div class="journal-practice-source"><div class="diary-rich-editor">Hello.</div></div></div></section></div></section></div></section></main>""")
-                    page.add_script_tag(content="""const qaIdentity=()=>'student:fixture';const storage=new Map();Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});"""+helper+"""const root=document.querySelector('.diary-rich-editor');const size=studyReadingSizeControl(()=>[root]);document.querySelector('.journal-switch').prepend(size.element);size.refresh();""")
+                    page.add_script_tag(content="""const qaIdentity=()=>'student:fixture';const storage=new Map();Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});"""+helper+"""const root=document.querySelector('.diary-rich-editor');const size=studyReadingSizeControl(()=>[root]);document.querySelector('.journal-switch').prepend(size.element);size.refresh();""")
                     title=page.locator('.diary-editor-heading h2')
                     self.assertEqual(title.evaluate("e=>getComputedStyle(e).fontWeight"),'400')
                     expect(title).to_have_css('font-size','24px' if width<=700 else '28px')
                     editor=page.locator('.diary-rich-editor')
-                    self.assertEqual(editor.evaluate("e=>getComputedStyle(e).fontSize"),'22px')
+                    self.assertEqual(editor.evaluate("e=>getComputedStyle(e).fontSize"),'18px')
                     self.assertLess(editor.bounding_box()['height'],100)
                     dock=page.locator('.reader-control-dock').bounding_box()
                     self.assertGreaterEqual(editor.bounding_box()['y'],dock['y']+dock['height']-1)
@@ -3920,14 +3920,14 @@ class BrowserDiary(unittest.TestCase):
                         styled=dict(text='Styled',ratio=2,bold=True,under=True,color='rgb(161, 61, 69)',bg='rgb(255, 241, 168)')
                         self.assertEqual(editor.evaluate(look)[-1],styled)
                         # The writing appears at the same size as on the student's page.
-                        self.assertEqual(editor.locator('font').last.evaluate(shown),44)
+                        self.assertEqual(editor.locator('font').last.evaluate(shown),36)
                         editor.click()
                         page.keyboard.press('Control+End')
                         page.keyboard.press('Shift+Home')
                         size.select_option('24')
                         styled['ratio']=1.5
                         self.assertEqual(editor.evaluate(look)[-1],styled)
-                        self.assertEqual(editor.evaluate(shown),22)
+                        self.assertEqual(editor.evaluate(shown),18)
                         private=f.get_by_label('Private note',exact=True)
                         expect(page.get_by_role('button',name='Open private note')).to_have_count(0)
                         expect(private).to_be_hidden()
@@ -3966,7 +3966,7 @@ class BrowserDiary(unittest.TestCase):
                         body=page.locator('#lessonNoteBody .lesson-note-main').first
                         expect(body).to_contain_text('Styled')
                         self.assertEqual([r for r in body.evaluate(look) if r['text']=='Styled'],[styled])
-                        self.assertEqual(body.evaluate(shown),22)
+                        self.assertEqual(body.evaluate(shown),18)
                         self.assertFalse([r.url for r in bodies if secret in r.text()])
                         self.assertNotIn(secret,page.content())
                         member.close()
@@ -5576,7 +5576,8 @@ class BrowserDiary(unittest.TestCase):
                 # Move the existing source, not a duplicated copy of the journal.
                 expect(page.locator('.diary-shadowing-section .journal-practice-source .diary-rich-editor').first).to_be_visible()
                 read_size=page.get_by_label('읽기 글자 크기',exact=True)
-                self.assertEqual(read_size.input_value(),'22')
+                self.assertEqual(read_size.input_value(),'')  # Practice keeps the page's own size.
+                expect(editor).to_have_css('font-size','18px')
                 read_size.select_option('96')
                 self.assertEqual(editor.evaluate("e=>e.style.getPropertyValue('--study-reading-size')"),'96px')
                 read_size.select_option('22')
@@ -7162,7 +7163,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(first.locator('.vocab-entry-heading>b')).to_be_hidden()
                 first.get_by_role('button',name='영어 표현 보기',exact=True).click()
                 expect(first.locator('.vocab-entry-heading>b')).to_be_visible()
-                expect(first.locator('.vocab-entry-heading>b')).to_have_css('font-size','22px')
+                expect(first.locator('.vocab-entry-heading>b')).to_have_css('font-size','18px')
                 expect(first.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 def check_practice(scope,beside=0):
                     bar=scope.locator('.source-study-actions').first
@@ -7240,7 +7241,7 @@ class BrowserDiary(unittest.TestCase):
                 capture('scraps-mobile','#scrapList')
                 page.evaluate("openMyMistakes()")
                 mistake=page.locator('.notebook-mistake-row').first
-                expect(mistake.locator('.mistake-after .mistake-expression')).to_have_css('font-size','22px')
+                expect(mistake.locator('.mistake-after .mistake-expression')).to_have_css('font-size','18px')
                 expect(mistake.get_by_role('button',name='Reader',exact=True)).to_have_count(0)
                 writing=mistake.get_by_role('button',name='영작하기',exact=True)
                 expect(mistake.locator('.vocab-writing-panel')).to_be_hidden()
@@ -10655,7 +10656,7 @@ class BrowserDiary(unittest.TestCase):
                 prompt=board.locator('#sevenBeatitudesTopic')
                 expect(prompt).not_to_contain_text("Today's Blessing")
                 self.assertTrue(prompt.evaluate("""e=>{const title=e.querySelector('h3'),css=getComputedStyle(title);
-                    return css.fontFamily.startsWith('Georgia')&&css.fontWeight==='400'&&css.fontSize==='21px'&&getComputedStyle(e).backgroundColor==='rgb(243, 237, 251)'}"""))
+                    return css.fontFamily.startsWith('Georgia')&&css.fontWeight==='400'&&css.fontSize==='18px'&&getComputedStyle(e).backgroundColor==='rgb(243, 237, 251)'}"""))
                 # The English question shows alone. A sample answer never appears on the board.
                 expect(prompt.locator('h3')).to_have_text(topic)
                 expect(prompt.locator('.community-topic-example')).to_have_count(0)
