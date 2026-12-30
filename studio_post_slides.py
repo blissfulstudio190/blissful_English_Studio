@@ -64,6 +64,10 @@ def slide_note(note):
     return {key: value for key, value in saved.items() if value}
 
 
+def has_note(slide):
+    return bool(slide.get('text') or slide.get('words'))
+
+
 def noted_slides(slides, notes):
     """Attach the editor's notes in picture order. An older form that sends none keeps them."""
     if notes is None:
@@ -71,7 +75,9 @@ def noted_slides(slides, notes):
     if not isinstance(notes, list) or len(notes) > len(slides):
         raise ValueError('컷 설명이 이미지보다 많아요. 한 줄에 한 컷씩 적어 주세요.')
     notes = notes + [{}] * (len(slides) - len(notes))
-    return [dict(id=slide['id'], name=slide['name'], **slide_note(note)) for slide, note in zip(slides, notes)]
+    # `read` says that the pictures were already read once, so a cover without lettering is not paid for again.
+    return [dict(id=slide['id'], name=slide['name'], **slide_note(note), **({'read': True} if slide.get('read') else {}))
+            for slide, note in zip(slides, notes)]
 
 
 def saved_slide_ids(db, owner):

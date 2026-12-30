@@ -278,6 +278,7 @@ app.after_request(calendar_sync.calendar_sync_after_booking)
 social_media.register_routes(app)
 social_publishing.register_routes(app)
 app.after_request(health_routes.record_system_incident)
+studio_slide_captions.start_worker()
 
 if os.environ.get('RENDER')=='true' and calendar_sync.google_calendar_enabled():
     threading.Thread(target=calendar_sync.calendar_retry_worker,name='calendar-retry',daemon=True).start()

@@ -15,7 +15,7 @@ async function collectPostSlides(form,post){
 const slideNoteLine=s=>[s.text||'',s.meaning||'',(s.words||[]).map(w=>w.expression+'='+w.meaning).join('; ')].map(t=>t.replace(/\s*\n\s*/g,' / ')).join(' | ').replace(/ {2}/g,' ').replace(/^[ |]+$/,'');
 function showSlideNotes(form,slides=[]){
  const lines=slides.map(slideNoteLine);
- form.elements.slide_notes.value=lines.join('\n').trimEnd();paintSlideNotesReady(form);
+ form.elements.slide_notes.value=form.elements.slide_notes.dataset.shown=lines.join('\n').trimEnd();paintSlideNotesReady(form);
 }
 // Members can practise only the pictures that have English or words, so the teacher sees which ones still lack them.
 function paintSlideNotesReady(form){
@@ -28,6 +28,8 @@ function paintSlideNotesReady(form){
 }
 function collectSlideNotes(form,post){
  const lines=form.elements.slide_notes.value.trimEnd();
+ // Untouched notes stay out of the request, so an open editor never erases what AI wrote meanwhile.
+ if(form.elements.id.value&&!post.slides&&lines===(form.elements.slide_notes.dataset.shown||''))return;
  post.slide_notes=lines?lines.split('\n').map((line,i)=>{
   const [text='',meaning='',words='']=line.split('|').map(t=>t.trim());
   return {text:text.replace(/ \/ /g,'\n'),meaning:meaning.replace(/ \/ /g,'\n'),words:words.split(';').map(w=>w.trim()).filter(Boolean).map(w=>{

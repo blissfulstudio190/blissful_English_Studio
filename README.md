@@ -116,7 +116,7 @@ My Journal uses the existing diary correction endpoint and requires `DIARY_AI_AP
 
 ### Picture captions drafted by AI
 
-In Toofish · 공개 게시판 관리, AI로 빈 컷 채우기 sends the chosen pictures to Claude Opus 5.6 and fills only the cuts without a note. Nothing is saved until the teacher saves the post. It needs the server-side `ANTHROPIC_API_KEY`, works for the teacher only, sends no student data and stops at the same Claude monthly limit as the customer centre. `studio_slide_captions.py` holds the model, prompt and price.
+A public Toofish post gets the words of its pictures on its own. After a save, and when the server starts, one worker in `studio_slide_captions.py` sends the cuts nobody has written to Claude Opus 5.6, newest post first, and fills them in. Posts published before this feature are included. Each picture is read once (`read` on the slide), so the cost is per post, never per member. What the teacher wrote is never changed. AI로 빈 컷 채우기 in the editor does the same for a draft. It needs the server-side `ANTHROPIC_API_KEY`, sends no student data and stops at the same Claude monthly limit as the customer centre.
 
 ### Customer centre AI answers
 

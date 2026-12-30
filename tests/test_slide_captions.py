@@ -35,7 +35,7 @@ class SlideCaptions(unittest.TestCase):
         import studio_attachment_files as files
         import studio_paid_services as paid
         import studio_slide_captions as captions
-        cls.studio, cls.captions, cls.paid = studio, captions, paid
+        cls.studio, cls.captions, cls.paid, cls.files = studio, captions, paid, files
         studio.app.config.update(TESTING=True)
         out = BytesIO()
         Image.new('RGB', (2160, 2700), 'navy').save(out, 'PNG')
@@ -101,6 +101,93 @@ class SlideCaptions(unittest.TestCase):
             self.assertEqual((response.status_code, response.json['error']), (502, self.captions.FAILED))
         with self.studio.db() as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM teacher_notice_events WHERE id LIKE '%claude-provider%'").fetchone()[0], 1)
+
+    def save(self, slides, published=True, **extra):
+        client = self.studio.app.test_client()
+        with client.session_transaction() as sess:
+            sess['teacher'] = True
+        with patch.object(self.captions, 'wake') as wake:
+            response = client.post('/api/admin/daily-beatitudes/save', json=dict(dict(
+                source='직접 작성', category='Daily English', title='Truck', content='Meet Kevin.', expression='', url='',
+                published=published, cta=False, shareable=True, slides=slides), **extra), headers={'X-Booking-Request': '1'})
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.json, wake
+
+    def cuts(self, post):
+        with self.studio.db() as c:
+            return json.loads(c.execute('SELECT payload FROM studio_items WHERE id=?', (post,)).fetchone()[0])['slides']
+
+    def fill(self, *answers):
+        failed, results = {}, []
+        with patch.object(self.captions, 'urlopen', side_effect=answers) as call:
+            for _ in range(8):
+                results.append(self.captions.fill_next(failed))
+                if not results[-1]:
+                    break
+        return results, call
+
+    def pictures(self, count):
+        with self.studio.db() as c:
+            raw = c.execute('SELECT data FROM attachment_files WHERE id=?', (self.slide,)).fetchone()[0]
+            return [self.files.store_file(c, f'{n}.png', raw) for n in range(count)]
+
+    def test_public_posts_new_and_old_are_filled_once(self):
+        with self.studio.db() as c:
+            c.execute("DELETE FROM studio_items")
+        # A draft waits for the teacher.
+        saved, wake = self.save(self.pictures(1), published=False)
+        self.assertEqual(saved['drafting'], 0)
+        wake.assert_not_called()
+        slides = self.pictures(5)
+        saved, wake = self.save(slides, slide_notes=[dict(text='Mine.', meaning='', words=[])])
+        self.assertEqual(saved['drafting'], 4)
+        wake.assert_called_once()
+        blank = dict(text='', meaning='', words=[])
+        results, call = self.fill(provider([NOTE, blank, NOTE, NOTE]))
+        self.assertEqual((results, call.call_count), ([True, False], 1))
+        cuts = self.cuts(saved['id'])
+        self.assertEqual([cut.get('text', '') for cut in cuts],
+                         ['Mine.', "He can't afford , lunch.\nGreat.", '', "He can't afford , lunch.\nGreat.", "He can't afford , lunch.\nGreat."])
+        # Saving again, even with a cut cleared, pays for no picture twice.
+        again, wake = self.save(slides, id=saved['id'], slide_notes=[dict(text='Mine.', meaning='', words=[])])
+        self.assertEqual(again['drafting'], 0)
+        wake.assert_not_called()
+        self.assertEqual(self.fill()[0], [False])
+
+    def test_a_teacher_edit_during_the_request_stays(self):
+        with self.studio.db() as c:
+            c.execute("DELETE FROM studio_items")
+        slides = self.pictures(1)
+        saved, _ = self.save(slides)
+        self.save(slides, id=saved['id'], slide_notes=[dict(text='Written meanwhile.', meaning='', words=[])])
+        self.captions.keep_notes(saved['id'], {slides[0]: dict(text='AI', meaning='', words=[])})
+        self.assertEqual(self.cuts(saved['id'])[0]['text'], 'Written meanwhile.')
+
+    def test_failures_rest_or_skip_without_a_loop(self):
+        with self.studio.db() as c:
+            c.execute("DELETE FROM studio_items")
+        saved, _ = self.save(self.pictures(1))
+        # An outage keeps the cut waiting; an unusable answer is tried twice, then left to the teacher.
+        self.assertEqual(self.fill(TimeoutError())[0], [None])
+        self.assertNotIn('read', self.cuts(saved['id'])[0])
+        results, call = self.fill(provider([NOTE], 'refusal'), provider([NOTE], 'refusal'))
+        self.assertEqual((results, call.call_count), ([True, True, False], 2))
+        self.assertTrue(self.cuts(saved['id'])[0]['read'])
+
+    def test_a_picture_kept_before_its_words_gets_them(self):
+        from studio_board import attach_daily_sources
+        with self.studio.db() as c:
+            c.execute("DELETE FROM studio_items")
+            slide = self.pictures(1)[0]
+        saved, _ = self.save([slide])
+        self.fill(provider([NOTE]))
+        kept = [dict(source_type='slide', slide=dict(id=slide, name='0.png')),
+                dict(post_id='daily:' + saved['id'], slides=[dict(id=slide, name='0.png')]),
+                dict(source_type='slide', slide=dict(id=slide, name='0.png', text='Kept.'))]
+        with self.studio.db() as c:
+            attach_daily_sources(c, kept)
+        self.assertEqual([kept[0]['slide']['words'][0]['expression'], kept[1]['slides'][0]['text'], kept[2]['slide']['text']],
+                         ["can't afford", "He can't afford , lunch.\nGreat.", 'Kept.'])
 
 
 if __name__ == '__main__':
