@@ -286,6 +286,49 @@ class LayoutConsistency(unittest.TestCase):
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
                 page.close()
 
+    def test_returned_half_pass_books_and_cancels_a_25_minute_lesson(self):
+        import studio_checkout_policy
+        from datetime import timedelta
+        s, browser = self.studio, self.browse()
+        def left():
+            with s.db() as c: return c.execute("SELECT remaining FROM pass_orders WHERE id='half-pass'").fetchone()[0]
+        with s.db() as c:
+            held = [tuple(r) for r in c.execute("SELECT id,remaining FROM pass_orders WHERE student_id='ha'")]
+            c.execute("UPDATE pass_orders SET remaining=0 WHERE student_id='ha'")
+            c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES('half-pass','ha',50,8,0.5,0,?,1)",
+                      ('paid' if studio_checkout_policy.real_pass_mode() else 'demo',))
+        try:
+            for width, height in ((1366, 850), (390, 844), (320, 700)):
+                with self.subTest(width=width):
+                    page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=passes')
+                    page.evaluate("view('student')")
+                    durations = page.locator('#durations button')
+                    expect(durations).to_have_count(3)
+                    expect(durations.nth(0)).not_to_have_class(re.compile('no-credit'))
+                    expect(durations.nth(1)).to_have_class(re.compile('no-credit'))
+                    durations.nth(0).click()
+                    expect(page.locator('#sumPrice')).to_have_text('50분권 0.5회')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    if os.environ.get('STUDIO_SHOTS'):
+                        page.screenshot(path=os.environ['STUDIO_SHOTS'] + f'/half-{width}.png', full_page=True)
+                    day = (s.now().date() + timedelta(days=4)).isoformat()
+                    result = page.evaluate("""async day=>{
+                        const {slots}=await api('slots?date='+day+'&duration=25');
+                        const credit=slotCredit(day,slots[0],25),long=slotCredit(day,slots[0],50);
+                        const {id}=await api('book',{date:day,start:slots[0],duration:25,lesson_mode:'online'});
+                        const row=(await api('student/history')).records.find(r=>r.id===id);
+                        return {credit,long,id,units:row.pass_units,hidden:'pass_allocations' in row};
+                    }""", day)
+                    self.assertEqual((result['credit'], result['long'], result['units'], result['hidden']), (True, False, 0.5, False))
+                    self.assertEqual(left(), 0)
+                    back = page.evaluate("id=>api('student/change',{id,action:'cancel'})", result['id'])
+                    self.assertEqual((back['pass_returned'], left()), (0.5, 0.5))
+                    page.close()
+        finally:
+            with s.db() as c:
+                c.execute("DELETE FROM pass_orders WHERE id='half-pass'")
+                c.executemany('UPDATE pass_orders SET remaining=? WHERE id=?', [(n, i) for i, n in held])
+
     def test_a_saved_title_is_never_taken_for_an_action(self):
         browser = self.browse()
         for width, height in ((1366, 850), (390, 844), (320, 700)):

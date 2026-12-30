@@ -51,9 +51,9 @@ function studioSampleBooking(state){
   const old={...row};
   if(data.action==='cancel'){
    const fraction=canChange(row)?1:row.duration===25?0:0.5;
-   if(fraction)localRefund(orders,row,fraction);
+   const returned=fraction?localRefund(orders,row,fraction):0;
    row.status='cancelled';log('cancelled',row,old);
-   return {ok:true,pass_returned:fraction};
+   return {ok:true,pass_returned:returned};
   }
   if(data.action!=='reschedule'||!canChangeTo(row,data.date))return unavailable();
   const update=lesson(data,data.date,row.duration,row.id);

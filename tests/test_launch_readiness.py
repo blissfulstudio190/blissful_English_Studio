@@ -6988,6 +6988,36 @@ class LaunchReadiness(unittest.TestCase):
             with s.db() as c:
                 self.assertEqual(c.execute("SELECT SUM(remaining) FROM pass_orders WHERE student_id='member'").fetchone()[0],0)
 
+            # A late cancellation returns half a pass, so the teacher can add or remove halves.
+            def adjust(delta):
+                return self.post(teacher,'/api/studio/action',dict(action='adjust',owner='member',duration=50,delta=delta)).status_code
+            def left():
+                with s.db() as c: return c.execute("SELECT SUM(remaining) FROM pass_orders WHERE student_id='member'").fetchone()[0]
+            self.assertEqual((adjust('1'),adjust('0.5'),left()),(200,200,1.5))
+            self.assertEqual((adjust('-0.5'),left()),(200,1))
+            self.assertEqual((adjust('0.5'),adjust('-1.5'),left()),(200,200,0))
+            for wrong in ('0.25','-0.5','0','nan','inf',''):
+                self.assertEqual((adjust(wrong),left()),(400,0),wrong)
+            with s.db() as c:
+                self.assertEqual([r[0] for r in c.execute("SELECT delta FROM pass_adjustments WHERE student_id='member' ORDER BY rowid")],[1,1,0.5,-0.5,0.5,-1.5])
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM pass_orders WHERE remaining<0 OR remaining>quantity').fetchone()[0],0)
+
+            # A half left on a 50-minute pass books one 25-minute lesson and comes back as the same half.
+            self.assertEqual((adjust('0.5'),left()),(200,0.5))
+            import studio_operations
+            with s.db() as c: before=studio_operations.financial_integrity(c)['invalid_booking_allocation']
+            half=dict(booking,duration=25,start=teacher.get(slots+'25').json['slots'][-1])
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(half,without_pass=True)).status_code,400)
+            self.assertEqual(self.post(teacher,'/api/studio/action',half).status_code,200)
+            self.assertEqual(left(),0)
+            with s.db() as c:
+                lesson=c.execute("SELECT id,pass_allocations FROM bookings WHERE student_id='member' AND duration=25").fetchone()
+                self.assertEqual(json.loads(lesson['pass_allocations'])[0][1],0.5)
+                health=studio_operations.financial_integrity(c)
+                self.assertEqual((health['invalid_pass_units'],health['invalid_booking_allocation']),(0,before))
+            cancelled=self.post(teacher,'/api/admin/booking-change',dict(id=lesson['id'],action='cancel'))
+            self.assertEqual((cancelled.status_code,left()),(200,0.5))
+
     def test_signup_code_link_purchase_and_booking_flow(self):
         import re
         from datetime import timedelta
