@@ -20,7 +20,7 @@ from studio_documents import READER_WARNING_SECONDS, reader_library_expiring
 from studio_items import studio_read
 from studio_notification_state import (
     NOTIFICATION_KINDS, teacher_event_title, dismissed_notice_ids, teacher_notice_prefs,
-    INVOICE_NOTICE_PREFIX, INVOICE_CANCEL_REQUEST_PREFIX,
+    INVOICE_NOTICE_PREFIX, INVOICE_CANCEL_REQUEST_PREFIX, invoice_notice_key,
 )
 
 
@@ -124,6 +124,8 @@ def append_teacher_events(c, rows, names, reads):
         target = 'teacher_students'
         if event['kind'] == 'system_error' and not event['id'].startswith(INVOICE_NOTICE_PREFIX):
             target = 'teacher_health'
+        elif event['id'].startswith(invoice_notice_key('session', '')):
+            target = 'payssam_connect'
         elif event['kind'] in ('booking', 'cancellation'):
             target = 'teacher_calendar'
         row = dict(id=key, title=teacher_event_title(event), detail=detail, created=event['created'],

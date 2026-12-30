@@ -6559,6 +6559,32 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(self.post(self.teacher(),'/api/admin/accounting/close-month',
             {'month':self.studio.now().strftime('%Y-%m'),'checks':{}}).status_code,400)
 
+    def test_only_the_teacher_can_sign_in_to_payssam_again(self):
+        import studio_payssam_connect as connect
+        from studio_notification_state import invoice_notice_key, record_teacher_notice
+        path = '/api/admin/payssam-connect'
+        for client in (self.member(), self.studio.app.test_client()):
+            self.assertEqual(client.get(path).status_code, 403)
+            self.assertEqual(self.post(client, path, {'action': 'start'}).status_code, 403)
+        teacher = self.teacher()
+        self.assertFalse(teacher.get(path).json['available'])
+        self.assertEqual(self.post(teacher, path, {'action': 'start'}).status_code, 409)
+        with self.studio.db() as c:
+            record_teacher_notice(c, invoice_notice_key('session', '20261230'), 'system_error', '', '로그인 만료', time.time())
+            c.commit()
+        self.assertTrue(teacher.get(path).json['needed'])
+        notice = next(r for r in teacher.get('/api/studio/notification-center').json['items'] if '로그인 만료' in r['detail'])
+        self.assertEqual(notice['target'], 'payssam_connect')
+        with patch.object(connect, 'available', return_value=True), \
+                patch.object(connect, 'start', return_value=dict(step='login', notice='', token='t')), \
+                patch.object(connect, 'ask', return_value=dict(step='connected', notice='')) as ask:
+            self.assertEqual(self.post(teacher, path, {'action': 'start'}).json['token'], 't')
+            self.assertEqual(self.post(teacher, path, {'action': 'goto', 'token': 't'}).status_code, 400)
+            ask.assert_not_called()
+            done = self.post(teacher, path, {'action': 'login', 'token': 't', 'name': 'x', 'password': 'y'})
+            self.assertEqual((done.json['step'], 'no-store' in done.headers['Cache-Control']), ('connected', True))
+        self.assertFalse(teacher.get(path).json['needed'])
+
     def test_admin_only(self):
         for client in (self.member(), self.studio.app.test_client()):
             for path in ('/api/admin/passes','/api/admin/system-status','/api/admin/database/backups'):

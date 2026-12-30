@@ -10,7 +10,7 @@ switch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(switch)
 
 PAGE = 'https://maintenance.example'
-ENV = dict(RENDER_SERVICE_ID='srv-x', RENDER_API_KEY='secret-key', PUBLIC_BASE_URL='https://site.example',
+ENV = dict(SITE_SERVICE_ID='srv-x', RENDER_SERVICE_ID='crn-this-job', RENDER_API_KEY='secret-key', PUBLIC_BASE_URL='https://site.example',
            PRIVATE_BASE_URL='http://site:10000', MAINTENANCE_SWITCH='on')
 
 
@@ -42,6 +42,9 @@ class MaintenanceSwitchTests(unittest.TestCase):
         self.out = io.StringIO()
         with contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.out):
             return switch.main(site=site, sleep=lambda s: now.__setitem__(0, now[0]+s), clock=lambda: now[0])
+
+    def test_it_watches_the_site_and_not_its_own_job(self):
+        self.assertEqual(switch.Site(ENV).service, 'srv-x')
 
     def test_running_site_is_left_alone(self):
         site = Fake([('live', True)])

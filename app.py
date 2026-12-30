@@ -39,6 +39,7 @@ import studio_shared_notes
 import studio_stories
 import studio_guest_trials as guest_trials
 import studio_health_routes as health_routes
+import studio_payssam_connect_routes as payssam_connect_routes
 import studio_home_routes as home_routes
 import studio_learning_dashboard as learning_dashboard
 import studio_lesson_reviews as lesson_reviews
@@ -182,6 +183,7 @@ app.before_request(access_policy.protect_posts)
 app.before_request(access_policy.restrict_trial_guest)
 admin_session.register_routes(app)
 health_routes.register_routes(app)
+payssam_connect_routes.register_routes(app)
 database_backups.register_routes(app)
 member_phone.register_routes(app)
 member_names.register_routes(app)
