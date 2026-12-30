@@ -78,7 +78,7 @@ function postCutTools(post){
  const all=episode.length?button('이 화 단어 모두 추가','secondary',()=>void run(all,()=>addAll(episode)).finally(()=>{all.disabled=false})):null;
  return {bar,quick,all,paint};
 }
-// As on Instagram: comment and the study buttons under the picture, everything else behind ⋯.
+// As on Instagram: comment and the study buttons under the picture, everything else in a small list behind ⋯.
 function postSlideActions(actions,tools){
  actions.classList.add('post-slides-actions');
  if(tools)actions.append(tools.quick);
@@ -89,13 +89,19 @@ function postSlideMenu(post,items){
   const sheet=make('dialog','post-slides-sheet');sheet.setAttribute('aria-label',post.title+' · 더보기');
   // Sharing keeps the sheet open for its status; other choices close it before they act.
   for(const item of list)item.classList.add('post-sheet-item');
-  sheet.append(...list,button('닫기','secondary post-sheet-item',()=>sheet.close()));
+  sheet.append(...list);
   sheet.addEventListener('click',event=>{
    if(event.target===sheet)sheet.close();
    else if(event.target.closest('button')&&!event.target.closest('[data-sheet-stay]'))sheet.close();
   },true);
-  sheet.addEventListener('close',()=>{sheet.remove();if(open.isConnected)open.focus({preventScroll:true})});
+  const shut=()=>sheet.close();window.addEventListener('resize',shut);
+  sheet.addEventListener('close',()=>{window.removeEventListener('resize',shut);sheet.remove();if(open.isConnected)open.focus({preventScroll:true})});
   document.body.append(sheet);sheet.showModal();
+  // A short list beside the button, so the post stays in view. It opens upward when there is more room there.
+  const at=open.getBoundingClientRect(),edge=8,below=innerHeight-at.bottom-edge,up=below<sheet.offsetHeight&&at.top>below;
+  sheet.style.maxHeight=Math.max(120,(up?at.top:below)-edge)+'px';
+  sheet.style.left=Math.max(edge,at.right-sheet.offsetWidth)+'px';
+  sheet.style.top=(up?at.top-sheet.offsetHeight:at.bottom)+'px';
  }),'게시글 더보기');
  open.setAttribute('aria-haspopup','dialog');return open;
 }
