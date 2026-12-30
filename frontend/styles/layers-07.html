@@ -145,6 +145,22 @@
 /* On a phone the pictures come first, as in an Instagram post. */
 @media(max-width:800px){#dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile){display:flex!important;flex-direction:column}#dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-media-pane:has(.popup-slides-tile){order:-1;padding:0 0 8px}}
 @media(hover:none){.post-slides button.post-slides-arrow{display:none}}
+/* A picture post on a phone reads like Instagram: the picture edge to edge, then its caption and one tidy block of actions. */
+@media(max-width:600px){
+ main.wrap #dailyFeed:has(.has-slides){padding-inline:0;border-inline:0;border-radius:0;margin-inline:-12px}
+ main.wrap #dailyFeed:has(.has-slides)>:not(#dailyPosts){margin-inline:12px!important}
+ #dailyFeed:has(.has-slides)>#dailyPosts{padding-inline:0;border-radius:0;background:none}
+ main.wrap #dailyPosts>.has-slides{border-inline:0;border-radius:0;padding-inline:0}
+ #dailyPosts>.has-slides>:not(.post-slides){margin-inline:14px}
+ #dailyPosts>.has-slides>.post-slides{max-width:none;margin:8px 0 4px}
+ #dailyPosts>.has-slides .post-slides-track{border-radius:0}
+ #dailyPosts>.has-slides .post-slides-foot{padding-inline:58px}
+ #dailyPosts>.has-slides .post-slides-count{right:14px}
+ #dailyPosts>.has-slides .post-music{padding-inline:14px}
+ main.wrap #dailyPosts>.has-slides .daily-text,#dailyPostPopupBody>.has-slides .daily-text{font-size:16px!important;line-height:1.55!important}
+ :is(#dailyPosts,#dailyPostPopupBody) .has-slides .daily-actions>button{font-size:15px;padding-inline:8px}
+ #dailyPosts>.has-slides .daily-actions>button:not(.study-text-expand,.board-comment-toggle){flex:1 1 28%}
+}
 @media(max-width:800px){
  /* One scroll surface for text, media and comments, including text-only posts. */
  #dailyPostPopupBody{overflow:auto!important;overscroll-behavior:contain}
