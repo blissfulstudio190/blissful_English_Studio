@@ -2237,6 +2237,16 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(guest.get('/api/post-slide/%s/%s' % (saved.json['id'], one)).status_code, 404)
             self.assertIn(url, guest.get('/public/beatitudes/' + saved.json['id']).get_data(as_text=True))
 
+            # Background music: checked on save, kept by an older form, removed on request.
+            clip = dict(track='usuan1100772', start=5, length=30)
+            shown = lambda: next(p for p in guest.get('/api/daily-beatitudes').json['posts'] if p['id'] == saved.json['id'])['music']
+            save = lambda **music: self.post(teacher, '/api/admin/daily-beatitudes/save', dict(daily, id=saved.json['id'], **music))
+            for sent, kept in ((dict(music=clip), clip), ({}, clip), (dict(music=dict(track='apple:1234567')), dict(track='apple:1234567')), (dict(music=None), None)):
+                self.assertEqual(save(**sent).status_code, 200)
+                self.assertEqual(shown(), kept)
+            for bad in ('x', {}, dict(track='none'), dict(clip, start=-1), dict(clip, length=99999), dict(track='https://example.com/a.mp3')):
+                self.assertEqual(save(music=bad).status_code, 400)
+
             # Accounting receipts.
             entry = dict(kind='expense', day='2026-01-02', description='Several receipts', category='Other', amount=1000,
                          vat=None, method='Card', reference='', fees=0, recurring=False)

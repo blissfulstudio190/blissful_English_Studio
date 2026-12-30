@@ -2449,13 +2449,14 @@ test('board and daily editors recheck publishing rights after reading media',asy
  const collect=vm.runInNewContext(source+'\ncollectPostMedia',{
   richValue:f=>f.markup,attachmentField:input=>({collect:async()=>({attachment_files:[input]})}),
   collectPostSlides:async(f,post)=>{post.slides=f.slides},
+  collectPostMusic:(f,post)=>{post.music=f.music},
   collectRegularVideo:async(f,post)=>{post.post_video=f.video;access=f.allowed},
   canManagePosts:()=>access,
  });
  for(const allowed of [false,true]){
   const draft={attachment:'browser file'};
-  assert.equal(await collect({markup:'text',elements:{attachment:'a'},slides:['s'],video:'v',allowed},draft),allowed);
-  assert.deepEqual(draft,{rich:'text',attachment_files:['a'],slides:['s'],post_video:'v'});
+  assert.equal(await collect({markup:'text',elements:{attachment:'a'},slides:['s'],music:null,video:'v',allowed},draft),allowed);
+  assert.deepEqual(draft,{rich:'text',attachment_files:['a'],slides:['s'],music:null,post_video:'v'});
  }
 });
 

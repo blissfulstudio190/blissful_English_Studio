@@ -1220,7 +1220,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   add(card,clip,controls=card){
    let post=null;
    if(clip&&journalSong(clip.track)){
-    const credits=controls.closest('.diary-feed-body')||card;
+    const credits=controls.closest('.diary-feed-body,.post-music')||card;
     post={card,clip,...mountJournalMusic(controls,credits,clip.track,b,()=>listen(post),null,expanded=>toggleApple(post,expanded))};
     if(post.slot)applePosts.set(post.slot,post);
     else{
