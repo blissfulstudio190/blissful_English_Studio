@@ -545,3 +545,9 @@ Lab result, median of three, synthetic PDFs, local server, 150 ms latency, 20 Mb
 | 60 KB text PDF | 1.63 s | 1.40 s |
 
 Clicking a material in the list to first page image, same conditions: 1.6 MB scan 4.08 s originally, 1.10 s by reference, 0.82 s with the first page included; 60 KB text PDF 1.31 s, 1.05 s, 0.83 s.
+
+## 2026-12-31: buttons on one row, and another pass over unused styles
+
+- **Buttons.** Every student and teacher page was measured at 1366, 390 and 360px for two-line labels, unequal heights in a row and buttons alone on a row. Kept posts, the student list heading, the reviews heading and the post editor's tools now use one row. `test_no_button_stands_on_a_row_of_its_own` checks them.
+- **Styles.** A parser found 6 rules for screens that no longer exist and 27 declarations that a later rule with the same selector and conditions always replaces. They were removed. The computed style of 236,178 elements on the student and teacher pages at 390 and 1280px was the same before and after.
+- **Remaining.** `readability.html` still holds about 40% of the styles, and about 3,500 `!important` uses remain. They beat older, more specific rules, so removing them means rewriting one screen at a time.

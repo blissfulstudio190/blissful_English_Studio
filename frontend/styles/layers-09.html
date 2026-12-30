@@ -192,7 +192,6 @@
  #teacherReaderPage #readerLibrary{padding:12px;margin:0 0 10px;background:#fff;border-color:var(--studio-surface-border)}
  #teacherReaderPage #readerLibrary>summary{color:var(--studio-text,#282b32);}
  #readerLibraryUsage{margin:4px 0 10px}
- #teacherReaderPage .reader-library-search{flex:1 1 220px;max-width:420px;min-width:0}
  #teacherReaderPage .reader-library-favorite-filter{display:flex;align-items:center;gap:6px;min-height:40px}
  #teacherReaderPage .reader-library-favorite-filter input{margin:0}
  #readerLibraryList{display:grid;gap:0;max-height:min(52vh,520px);overflow:auto}
@@ -246,7 +245,7 @@
  #teacherReaderPage .reader-visible-status{margin:4px 0 0;font-size:13px;line-height:1.4;color:#74451b;background:#fff5df;border-radius:5px;padding:4px 8px;overflow-wrap:anywhere}
  #teacherReaderPage .reader-visible-status:empty{display:none}
 
- #teacherReaderPage.reader-focus-mode:not(.hidden){position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;gap:0;overflow:hidden;background:#f8f8f5;padding:5px;box-sizing:border-box;width:auto;max-width:none;margin:0}
+ #teacherReaderPage.reader-focus-mode:not(.hidden){position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;gap:0;overflow:hidden;background:#f8f8f5;box-sizing:border-box;width:auto;max-width:none;margin:0}
  body:has(#teacherReaderPage.reader-focus-mode:not(.hidden)){overflow:hidden}
  #teacherReaderPage.reader-focus-mode :is(.reader-hero,.reader-footer,#readerLibrary){display:none}
  #teacherReaderPage.reader-focus-mode .reader-workspace{display:flex;flex-direction:column;flex:1;margin:0;overflow:hidden}
