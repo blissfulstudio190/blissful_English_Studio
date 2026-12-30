@@ -110,6 +110,7 @@ test('notebook edits, review schedule, search and community bookmarks share one 
  assert.equal(request(route).recording.sample_audio,'data:audio/wav;base64,UklGRg==');
  assert.equal(request(route,{action:'delete'}).recording,null);
  action('scrap_update',{id:scrap.id,memo:'lovely'});
+ action('scrap_progress',{id:scrap.id,lesson:{step:1,total:3,done:false,missed:[]}});
  assert.equal(request('learning/search?q=lovely').items[0].kind,'scrap');
  action('scrap_delete',{id:scrap.id});assert.equal(state.daily[0].scrapped,false);
 });

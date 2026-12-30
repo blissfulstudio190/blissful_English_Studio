@@ -1,6 +1,8 @@
 """Read reactions and public comment identities for already-visible board or Beatitudes posts."""
 import json
 
+from studio_post_slides import attach_quizzes, has_note
+
 
 def thanks_for_posts(db, keys, owner):
     fields = {key: dict(thanks_count=0, thanked=False) for key in keys}
@@ -82,10 +84,26 @@ def scrap_snapshot(db, ident, daily):
                 attachment=json.loads(row['attachment']) if row['attachment'] else None)
 
 
+def fill_kept_cuts(db, scraps):
+    """Cuts kept before their words were written borrow them from the post while it is public."""
+    cuts = [cut for item in scraps for cut in [item.get('slide'), *(item.get('slides') or [])]
+            if isinstance(cut, dict) and not has_note(cut)]
+    if not cuts:
+        return
+    rows = db.execute("""SELECT s.value FROM studio_items i, json_each(i.payload,'$.slides') s
+        WHERE i.kind='daily_marketing' AND i.owner='public_marketing' AND json_type(i.payload,'$.published')='true'
+        AND json_extract(s.value,'$.id') IN (SELECT value FROM json_each(?))""", (json.dumps([cut['id'] for cut in cuts]),))
+    written = {cut['id']: cut for cut in (json.loads(row[0]) for row in rows) if has_note(cut)}
+    for cut in cuts:
+        cut.update({key: value for key, value in written.get(cut['id'], {}).items() if key in ('text', 'meaning', 'words')})
+
+
 def attach_daily_sources(db, scraps):
     """Fill missing legacy snapshot fields only from still-published daily posts."""
+    fill_kept_cuts(db, scraps)
     daily = [item for item in scraps if str(item.get('post_id', '')).startswith('daily:')]
     if not daily:
+        attach_quizzes(db, scraps)
         return
     keys = [item['post_id'][6:] for item in daily]
     rows = db.execute("""SELECT id, json_extract(payload,'$.source','$.url','$.studio_video','$.slides') AS fields
@@ -102,6 +120,7 @@ def attach_daily_sources(db, scraps):
                 item.update(slides=sources[key][3], slides_live=True)
         else:
             item['studio_video'] = False
+    attach_quizzes(db, scraps)
 
 
 def board_post_access(c, ident, administrator=False):

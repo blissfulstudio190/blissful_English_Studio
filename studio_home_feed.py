@@ -20,6 +20,7 @@ from PIL import Image, ImageOps
 import studio_request_context as context
 import studio_settings as settings
 from studio_attachment_files import stored_file
+from studio_post_slides import next_episodes
 from studio_home_labels import MORE, SECTIONS, SERVICES
 from studio_markup import IMAGE_DATA
 from studio_media_budget import WorkBudget
@@ -49,6 +50,17 @@ def public_posts():
             ORDER BY created DESC, id LIMIT ?""", (POSTS,))]
 
 
+def series_order():
+    """Every public episode, not only the ten on the page: the next one can be older than all of them."""
+    with context.db() as c:
+        return next_episodes([dict(row) for row in c.execute("""
+            SELECT id, created, json_extract(payload,'$.title') AS title, json_extract(payload,'$.series') AS series,
+                   json_extract(payload,'$.episode') AS episode
+            FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
+              AND json_valid(payload) AND json_extract(payload,'$.published')=1
+              AND json_extract(payload,'$.series')<>'' AND json_extract(payload,'$.episode')>0""")])
+
+
 def practice(post):
     """The English expression of a post and the Korean its writer explains it with, for the practice card."""
     expression = str(post['expression'] or '').strip()
@@ -58,7 +70,7 @@ def practice(post):
     return ' data-say="' + escape(expression) + '" data-meaning="' + escape((meaning or str(post['title'] or '')).strip()[:120]) + '"'
 
 
-def tile(post):
+def tile(post, following=None):
     title, expression = (str(post[key] or '').strip() for key in ('title', 'expression'))
     category = SHORT_CATEGORIES.get(post['category'], post['category'] or '')
     video = re.fullmatch(r'https://www\.youtube\.com/(?:shorts/|watch\?v=)([A-Za-z0-9_-]{11})', post['url'] or '')
@@ -76,34 +88,21 @@ def tile(post):
     pages = max(post['slides'], post['cards'])
     if pages > 1:
         face += '<small>1/' + str(pages) + '</small>'
-    return ('<li><a href="/?page=daily-beatitudes&amp;post=' + quote(post['id'], safe='') + '"' + practice(post) + '><span class="home-post-face">'
+    turns = ''
+    if post['slides'] > 1 and image:
+        turns = ' data-slides="' + str(post['slides']) + '"'
+        if following:
+            turns += ' data-next="' + escape(following['id']) + '" data-next-title="' + escape(str(following['title'] or '')) + '"'
+    return ('<li><a href="/?page=daily-beatitudes&amp;post=' + quote(post['id'], safe='') + '"' + turns + practice(post) + '><span class="home-post-face">'
             + face + '</span><span class="home-post-title">' + escape(title or expression)
             + '</span><span class="home-post-category">' + escape(category) + '</span></a></li>')
-
-
-# What each activity gives the plant: reading content is sunlight, studying is water, a diary is food.
-GIFTS = (
-    ('sun', '햇빛', '읽기', '<circle cx="12" cy="12" r="4"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>'),
-    ('water', '물', '학습', '<path d="M12 3.5c3.5 4.2 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2-5.8 5.5-10Z"/>'),
-    ('food', '양분', '일기', '<path d="M12 20v-9M12 11c0-3.5 2.5-6 7-6 0 4.5-2.5 7-7 7M12 14c0-2.8-2-4.8-6-4.8 0 3.6 2 5.6 6 5.6"/>'),
-)
-
-
-def plant_strip():
-    gifts = ''.join(
-        '<button type="button" data-gift="' + name + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + icon
-        + '</svg><span>' + label + '</span><small>' + action + '</small></button>' for name, label, action, icon in GIFTS)
-    return ('<div id="plantCare" role="region" aria-label="내 식물" hidden><button type="button" id="plantCarePlant"></button>'
-            '<p id="plantCareState" role="status"></p>'
-            '<button type="button" class="link" id="plantCareVisit" title="Treedays">물 주러 가기</button>'
-            '<div class="plant-care-gifts">' + gifts + '</div>'
-            '<p id="plantCareVisitors" hidden></p></div>')
 
 
 def home_feed(role):
     """The section switch above the pages and the Content section, or two empty strings."""
     try:
         posts = public_posts() if role in ('guest', 'member') else []
+        following = series_order() if posts else {}
     except sqlite3.Error:
         posts = []
     if not posts:
@@ -112,23 +111,24 @@ def home_feed(role):
         '<button type="button" data-home-open="' + name + '"' + (' aria-current="true"' if name == 'content' else '')
         + '><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + icon + '</svg><span><b lang="en">' + label + '</b><small>' + korean + '</small></span></button>'
         for name, label, korean, icon in SECTIONS)
-    member = role == 'member'
     # Where visiting gardens is off, Treedays has no page of its own to open.
     services = ''.join('<option value="' + key + '" data-more="' + ('' if key == 'treedays' and not settings.GARDEN_BROWSING else escape(href))
                        + '">' + label + '</option>' for key, label, href in SERVICES)
     return ('<nav id="homeSections" aria-label="콘텐츠, 학습, 예약" data-section="content" data-for="'
-            + ('student' if member else 'guest') + '">' + tabs + '</nav>' + (plant_strip() if member else ''),
+            + ('student' if role == 'member' else 'guest') + '">' + tabs + '</nav>',
             '<section class="card" id="homeFeed" data-home-panel="content" aria-label="콘텐츠">'
             '<div class="home-feed-heading"><img id="homeFeedMark" src="/static/toofish-logo.svg" alt="" width="28" height="28"><select id="homeFeedKind" aria-label="콘텐츠 선택">' + services + '</select>'
             '<a class="link" id="homeFeedMore" href="/?page=daily-beatitudes">' + MORE + '</a></div>'
-            '<ul id="homePosts">' + ''.join(map(tile, posts)) + '</ul><ul id="homeOther" hidden></ul><p class="tiny" id="homeOtherStatus" role="status" hidden></p></section>')
+            '<ul id="homePosts">' + ''.join(tile(post, following.get(post['id'])) for post in posts) + '</ul><ul id="homeOther" hidden></ul><p class="tiny" id="homeOtherStatus" role="status" hidden></p></section>')
 
 
-def first_picture(c, saved):
-    """The picture a reader sees first when the post opens."""
+def first_picture(c, saved, number=1):
+    """The picture a reader sees first when the post opens, or another of its slides."""
     slides = saved.get('slides') or []
     if slides:
-        return stored_file(c, slides[0]['id'])['data']
+        return stored_file(c, slides[number - 1]['id'])['data'] if 1 <= number <= len(slides) else None
+    if number != 1:
+        return None
     encoded = IMAGE_DATA.search(saved.get('rich') or '')
     if encoded:
         return base64.b64decode(encoded[2])
@@ -155,7 +155,7 @@ def thumbnail(raw, large=False):
         small = flat if large else ImageOps.fit(flat, (480, 480), centering=(.5, .35))
         small.save(output, 'WEBP', quality=78)
         _thumbnails[key] = output.getvalue()
-        while len(_thumbnails) > 48:
+        while len(_thumbnails) > 96:
             _thumbnails.popitem(last=False)
     return _thumbnails[key]
 
@@ -171,7 +171,7 @@ def register_routes(app):
             raw = None
             if saved.get('published') is True:
                 try:
-                    raw = first_picture(c, saved)
+                    raw = first_picture(c, saved, request.args.get('slide', 1, int))
                 except (ValueError, KeyError, TypeError):
                     pass
         if not raw:
