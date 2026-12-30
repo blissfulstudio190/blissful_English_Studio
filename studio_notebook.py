@@ -130,7 +130,12 @@ def lesson_place(data):
         raise ValueError('Invalid lesson progress.')
     if 'level' in lesson and lesson['level'] not in LEVELS:
         raise ValueError('Invalid lesson progress.')
-    return dict(step=step, total=total, done=done, missed=missed, **({'level': lesson['level']} if 'level' in lesson else {}))
+    # The picture or word itself, so the place follows it when the post's pictures change order.
+    at = lesson.get('at', '')
+    if not isinstance(at, str) or len(at) > 200:
+        raise ValueError('Invalid lesson progress.')
+    return dict(step=step, total=total, done=done, missed=missed, **({'level': lesson['level']} if 'level' in lesson else {}),
+                **({'at': at} if at else {}))
 
 
 def add_expression(db, owner, data, restricted):
