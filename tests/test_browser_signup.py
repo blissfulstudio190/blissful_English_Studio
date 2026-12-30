@@ -633,9 +633,11 @@ class BrowserSignup(unittest.TestCase):
             """)
             for grid in ('homeCalendar','calendar','manualCalendar','adminCalendarGrid'):
                 cells=page.locator('#'+grid+' > *')
-                expect(cells).to_have_count(7+2+29)  # Tuesday start, leap year
-                expect(cells.nth(7)).to_be_empty()
-                expect(cells.nth(8)).to_be_empty()
+                blanks=1 if grid=='adminCalendarGrid' else 2  # The teacher's weeks start on Monday.
+                expect(cells).to_have_count(7+blanks+29)  # Tuesday start, leap year
+                expect(cells.first).to_have_text('월' if blanks==1 else '일')
+                for i in range(blanks):
+                    expect(cells.nth(7+i)).to_be_empty()
                 self.assertTrue(cells.last.evaluate('e=>e.matches(".studio-public-holiday") || !!e.querySelector(".studio-public-holiday")'))
             for grid in ('homeCalendar','calendar','manualCalendar'):
                 days=page.locator('#'+grid+' .day')
@@ -1408,10 +1410,8 @@ class BrowserSignup(unittest.TestCase):
                     self.assertEqual(row.locator('.pass-block').count(),0)
                     page.evaluate("""duration=>itemLine($('#orderItem'),{n:duration==='trial'?50:Number(duration),q:duration==='trial'?1:8})""",duration)
                     self.assertEqual(page.locator('#orderItem .visual-pass-item').evaluate('e=>getComputedStyle(e).backgroundColor'),surface)
-                    self.assertEqual(page.locator('#orderItem .pass-block').count(),1 if duration=='trial' else 8)
-                    ticket=page.locator('#orderItem .pass-block').first
-                    self.assertEqual(ticket.evaluate('e=>getComputedStyle(e).backgroundColor'),
-                                     {'25':'rgb(255, 245, 223)','50':'rgb(220, 239, 232)','100':'rgb(220, 234, 250)','trial':'rgb(255, 218, 181)'}[duration])
+                    # Owner decision, December 29, 2026: the order page has none either, so any count fits one row.
+                    self.assertEqual(page.locator('#orderItem .pass-block').count(),0)
                 self.assertEqual(page.locator('.pass-row.active').count(),1)
                 page.locator('.pass-row[data-duration="100"]').get_by_text('8회권').click()
                 self.assertEqual(page.locator('.pass-row.active').count(),1)
@@ -1419,7 +1419,6 @@ class BrowserSignup(unittest.TestCase):
                 page.locator('#buyBundle').click()
                 self.assertEqual(page.evaluate('lastView'),'checkout')
                 self.assertEqual(page.locator('#orderTotal').inner_text(),'₩700,000')
-                self.assertEqual(page.locator('#orderItem .pass-block').count(),8)
                 for selector in ('#bundleValidity','#orderItem'):
                     self.assertIn('첫 수업부터 10주 · 결제 7일 후 자동 시작',page.locator(selector).inner_text())
                 self.assertFalse(page.locator('#purchaseAccept').is_checked())
@@ -3499,6 +3498,9 @@ class TrialPhone(unittest.TestCase):
                         page.set_viewport_size(dict(width=390,height=844))
                         page.locator('#buyBundle').click()
                         expect(page.locator('#orderItem h3')).to_have_text(['25분 영어회화 2회','50분 영어회화 1회','100분 영어회화 1회'])
+                        # The number of passes never changes the size of a row, and rows sit evenly apart.
+                        self.assertTrue(page.evaluate("""()=>{const r=[...document.querySelectorAll('#orderItem .visual-pass-item')].map(e=>e.getBoundingClientRect());
+                            return r.length===3&&r.every(b=>Math.abs(b.height-r[0].height)<1&&b.height<90)&&Math.abs((r[1].top-r[0].bottom)-(r[2].top-r[1].bottom))<1}"""))
                         expect(page.locator('#orderTotal')).to_have_text('₩205,000')
                         page.reload()
                         expect(page.locator('#orderTotal')).to_have_text('₩205,000')

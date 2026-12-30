@@ -1454,31 +1454,16 @@ document.addEventListener('visibilitychange',refreshVisiblePaymentStatus);
 window.addEventListener('focus',refreshVisiblePaymentStatus);
 function itemPrice(item){return item.items?item.items.reduce((sum,i)=>sum+singlePrices[i.n][i.q],0):item.bankTest?1:item.single?singlePrices[item.n][item.q]:item.q===1?trialPrice:bundlePrices[item.n][item.q]}
 function itemName(item){return item.items?itemParts(item).map(i=>i.n+'분 '+i.q+'회').join(' + '):item.bankTest?'1원 테스트 수강권 ('+item.n+'분 × '+item.q+'회)':isTrialItem(item)?'50분 체험 수업':item.n+'분 영어회화 '+item.q+(item.single?'회':'회권')}
-function visualPassBlocks(n,q,trial){
- const blocks=make('div','pass-blocks visual-pass-blocks');
- blocks.setAttribute('role','list');blocks.setAttribute('aria-label',n+'분 수강권 '+q+'장');
- for(let i=0;i<q;i++){
-  const ticket=make('div','pass-block pass-block--'+n);
-  ticket.setAttribute('role','listitem');ticket.setAttribute('aria-label',n+'분 수강권 '+(i+1)+'번');
-  ticket.append(make('span','',n+'분'));
-  ticket.append(make('small','',trial?'체험':'수강권'));
-  blocks.append(ticket);
- }
- return blocks;
-}
 function itemLine(target,item){
  target.replaceChildren();
  if(!item){target.append(make('p','sub','선택한 수강권이 없습니다.'));return;}
  for(const part of itemParts(item))target.append(itemRow(part));
 }
 function itemRow(item){
- const trial=isTrialItem(item),n=Number(item.n),q=Number(item.q),theme=trial?'trial':String(n);
- const row=make('div','checkout-line visual-pass-item visual-pass-item--'+theme),top=make('div','visual-pass-heading'),desc=make('div','visual-pass-description');
- desc.append(make('div','visual-pass-eyebrow',trial?'체험 수업':'수강권'),make('h3','',itemName(item)));
- top.append(desc,make('b','visual-pass-price',fmt(itemPrice(item))));
- const blocks=visualPassBlocks(n,q,trial);
- const details=make('div','visual-pass-meta');details.append(make('span','','수강권 '+q+'회'),make('span','',item.bankTest?'실제 수업 예약 불가':bundleValidityText(item)));
- row.append(top,blocks,details);return row;
+ const row=make('div','checkout-line visual-pass-item visual-pass-item--'+(isTrialItem(item)?'trial':item.n)),top=make('div','visual-pass-heading');
+ top.append(make('h3','',itemName(item)),make('b','visual-pass-price',fmt(itemPrice(item))));
+ row.append(top,make('p','visual-pass-meta',item.bankTest?'실제 수업 예약 불가':'유효기간 '+bundleValidityText(item)));
+ return row;
 }
 function renderCheckout(){
  if(cartItem&&passNeedsPhone(cartItem)){cartItem=null;clearStoredCart()}
