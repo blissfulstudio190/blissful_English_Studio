@@ -118,12 +118,20 @@ class PdfStudy(unittest.TestCase):
 
     def test_a_scan_is_sent_as_pictures(self):
         out = BytesIO()
-        Image.new('RGB', (600, 800), 'white').save(out, 'PDF', save_all=True, append_images=[Image.new('RGB', (600, 800), 'white')] * 10)
+        Image.new('RGB', (600, 800), 'white').save(out, 'PDF', save_all=True, append_images=[Image.new('RGB', (600, 800), 'white')] * 119)
         self.save(out.getvalue())
         _, call = self.fill(provider([]))
         content = json.loads(call.call_args[0][0].data)['messages'][0]['content']
-        self.assertEqual(sum(block['type'] == 'image' for block in content), 8)
+        self.assertEqual(sum(block['type'] == 'image' for block in content), 20)
+        self.assertEqual([block['text'] for block in content if block['type'] == 'text'][:-1], [f'Page {n}' for n in range(1, 100, 5)])
         self.assertEqual(self.shown()['pdf_cuts'], [])
+
+    def test_a_long_book_is_read_up_to_page_100(self):
+        self.save(text_pdf(*([f'This is the story on page number {n}.'] for n in range(1, 121))))
+        _, call = self.fill(provider(PASSAGES))
+        content = json.loads(call.call_args[0][0].data)['messages'][0]['content']
+        self.assertEqual(len(content), 101)
+        self.assertIn('page number 100.', content[99]['text'])
 
     def test_failures_and_broken_files_end(self):
         self.save(b'%PDF-broken')

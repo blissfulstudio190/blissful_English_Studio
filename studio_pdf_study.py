@@ -19,8 +19,9 @@ from studio_post_slides import slide_note
 
 MAX_CUTS = 6
 MAX_EDITED = 20
-# Enough of a story to choose from, and a fixed most that one document can cost.
-TEXT_PAGES, TEXT_LIMIT, SCAN_PAGES = 40, 24000, 8
+# The first 100 pages (owner request, December 31, 2026), with a fixed most that one document can cost.
+# A scan is read from pictures, which cost far more, so 20 pages spread over the same 100 stand for it.
+TEXT_PAGES, TEXT_LIMIT, SCAN_PAGES = 100, 300000, 20
 PAGE_EDGE = 1400
 
 
@@ -83,7 +84,7 @@ def page_jpeg(image):
 
 
 def document_parts(raw):
-    """(pages, texts, pictures): the words of the first pages, or pictures of them when it is a scan."""
+    """(pages, texts, pictures): the words of the first pages, or pictures of some of them when it is a scan."""
     def read(doc):
         texts, used = [], 0
         for index in range(min(len(doc), TEXT_PAGES)):
@@ -94,10 +95,14 @@ def document_parts(raw):
                 used += len(text)
             if used >= TEXT_LIMIT:
                 break
-        if used >= 200:
-            return len(doc), texts, []
-        return len(doc), [], [(n, page_jpeg(_render(doc, n, PAGE_EDGE))) for n in range(1, min(len(doc), SCAN_PAGES) + 1)]
-    return _open(raw, read)
+        return len(doc), texts if used >= 200 else []
+    pages, texts = _open(raw, read)
+    if texts:
+        return pages, texts, []
+    known = min(pages, TEXT_PAGES)
+    chosen = [1 + n * known // SCAN_PAGES for n in range(SCAN_PAGES)] if known > SCAN_PAGES else range(1, known + 1)
+    # One page at a time, so a member's reader is not kept waiting for all of them.
+    return pages, [], [(n, page_jpeg(page_picture(raw, n))) for n in chosen]
 
 
 def post_cuts(post):

@@ -118,7 +118,7 @@ My Journal uses the existing diary correction endpoint and requires `DIARY_AI_AP
 
 A public Toofish post gets the words of its pictures on its own. After a save, and when the server starts, one worker in `studio_slide_captions.py` sends the cuts nobody has written to Claude Opus 5.6, newest post first, and fills them in. Posts published before this feature are included. Each picture is read once (`read` on the slide), so the cost is per post, never per member. What the teacher wrote is never changed. AI로 빈 컷 채우기 in the editor does the same for a draft. It needs the server-side `ANTHROPIC_API_KEY`, sends no student data and stops at the same Claude monthly limit as the customer centre.
 
-A public post with a PDF and no pictures gets study passages from the PDF through the same worker, key and limit (`studio_pdf_study.py`). It sends the text of the first 40 pages, at most 24,000 characters, or pictures of the first 8 pages when the PDF is a scan. Each PDF is read once; replacing the file reads the new one.
+A public post with a PDF and no pictures gets study passages from the PDF through the same worker, key and limit (`studio_pdf_study.py`). It sends the text of the first 100 pages, at most 300,000 characters, or pictures of 20 pages spread over them when the PDF is a scan. Each PDF is read once; replacing the file reads the new one.
 
 ### Customer centre AI answers
 
