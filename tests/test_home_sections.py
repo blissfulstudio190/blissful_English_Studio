@@ -320,6 +320,12 @@ class HomeSectionTests(unittest.TestCase):
                         expect(content).to_be_visible()
                         # The dropdown is the title: Toofish is already open, and the others take its place.
                         kind = page.locator('#homeFeedKind')
+                        # One way to the rest, after the last post and not above the first.
+                        more = page.locator('#homeFeedMore')
+                        expect(more).to_have_text('글 더보기')
+                        last = page.locator('#homePosts').bounding_box()
+                        self.assertGreaterEqual(more.bounding_box()['y'], last['y'] + last['height'])
+                        self.assertGreaterEqual(more.bounding_box()['height'], 44)
                         self.assertEqual(page.locator('#homeFeed h2').count(), 0)
                         self.assertEqual(kind.input_value(), 'toofish')
                         kind.select_option('favbread', force=True)
@@ -368,7 +374,7 @@ class HomeSectionTests(unittest.TestCase):
             page.keyboard.press('Escape')
             page.locator('#studentNav').click()
             expect(page.locator('#homeGardenList .garden-scene')).to_have_count(1)
-            # 전체 보기 beside Treedays opens the gardens for a visitor too.
+            # 글 더보기 below Treedays opens the gardens for a visitor too.
             page.goto(origin + '/')
             page.locator('#homeFeedKind').select_option('treedays', force=True)
             page.locator('#homeFeedMore').click()
