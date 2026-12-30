@@ -73,25 +73,25 @@ function mountStudyModeAction(panel,controls,mode){
 }
 // View-only typography, independent of saved rich text. Account-scoped local
 // preference is shared by inline reading surfaces; no content or API writes.
+// Until the member picks a size, every source keeps the size and face it already has.
 function studyReadingSizeControl(roots,{label='읽기 글자 크기'}={}){
  const values=[16,18,20,22,24,28,32,34,36,40,48,56,64,72,80,96],key=()=> 'studio:reading-size-v1:'+qaIdentity();
  const element=document.createElement('label'),select=document.createElement('select');element.className='study-reading-size';element.textContent='Aa';
  element.title=label;select.setAttribute('aria-label',label);
+ select.append(new Option('기본',''));
  for(const size of values){const option=new Option(size+'px',String(size));select.append(option)}
  element.append(select);
  let targets=[];
  function clear(){for(const root of targets){root.classList.remove('studio-readable-source');root.style.removeProperty('--study-reading-size')}targets=[]}
- function apply(){clear();targets=[...new Set((roots()||[]).filter(Boolean))];for(const root of targets){root.classList.add('studio-readable-source');root.style.setProperty('--study-reading-size',select.value+'px')}}
- function refresh(){let value='22';try{value=localStorage.getItem(key())||value}catch{}select.value=values.includes(Number(value))?value:'22';apply()}
+ function apply(){clear();if(!select.value)return;targets=[...new Set((roots()||[]).filter(Boolean))];for(const root of targets){root.classList.add('studio-readable-source');root.style.setProperty('--study-reading-size',select.value+'px')}}
+ function refresh(){let value='';try{value=localStorage.getItem(key())||''}catch{}select.value=values.includes(Number(value))?value:'';apply()}
  select.addEventListener('change',()=>{
   const summary=select.closest('.reader-dock-settings[open]')?.querySelector(':scope > summary');
-  try{localStorage.setItem(key(),select.value)}catch{}apply();
+  try{if(select.value)localStorage.setItem(key(),select.value);else localStorage.removeItem(key())}catch{}apply();
   // Enlarging the expression can move the active settings below the viewport.
   // Keep the open control reachable so the member can adjust the size again.
   if(summary){const rect=summary.getBoundingClientRect();if(rect.bottom<=0||rect.top>=innerHeight)summary.scrollIntoView({block:'center',inline:'nearest'})}
  });
- // Do not apply to the journal's editing surface until practice is opened.
- select.value='22';
  return {element,refresh,clear};
 }
 // Portrait width, shallow landscape and focus mode.

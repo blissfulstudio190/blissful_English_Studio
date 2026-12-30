@@ -260,7 +260,8 @@ function renderStudentLessonEdit(parent,n,saved,view='changes'){
 // The shared account preference sizes the note, both versions and the homework together.
 function lessonTextSize(workspace){
     const size=studyReadingSizeControl(()=>[],{label:'수업 일지 글자 크기'}),select=size.element.querySelector('select');
-    const apply=()=>workspace.style.setProperty('--study-reading-size',select.value+'px');
+    // Without a chosen size the page's own default applies.
+    const apply=()=>workspace.style.setProperty('--study-reading-size',(select.value||18)+'px');
     select.addEventListener('change',apply);size.refresh();apply();
     return size.element;
 }
