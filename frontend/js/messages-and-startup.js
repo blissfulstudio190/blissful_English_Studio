@@ -502,6 +502,7 @@ async function collectPostMedia(form,post){
  Object.assign(post,await attachmentField(form.elements.attachment).collect());
  await collectPostSlides(form,post);
  collectPostMusic(form,post);
+ if(form.elements.slide_notes)collectSlideNotes(form,post);
  await collectRegularVideo(form,post);
  return canManagePosts();
 }

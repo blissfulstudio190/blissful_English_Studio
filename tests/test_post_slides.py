@@ -45,10 +45,11 @@ class PostSlides(unittest.TestCase):
                 slides.chosen_slides(self.c, dict(slides=bad))
 
     def test_saved_slides_outlive_the_daily_clean_up(self):
-        kept, unused = self.store(2)
+        kept, scrapped, unused = self.store(3)
+        studio_save(self.c, 'scrap', 'student', dict(source_type='slide', slide=dict(id=scrapped)))
         studio_save(self.c, 'daily_marketing', 'public_marketing', dict(slides=slides.chosen_slides(self.c, dict(slides=[kept]))))
         files.remove_unused(self.c, 9e12)
-        self.assertEqual([r[0] for r in self.c.execute('SELECT id FROM attachment_files')], [kept])
+        self.assertEqual({r[0] for r in self.c.execute('SELECT id FROM attachment_files')}, {kept, scrapped})
 
 
 if __name__ == '__main__':
