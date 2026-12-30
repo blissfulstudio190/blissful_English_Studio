@@ -637,6 +637,9 @@ class StudioStructure(unittest.TestCase):
             self.assertIn(f'src="/static/{name}-logo.svg"', button)
             self.assertNotIn('<svg', button)
             self.assertNotIn(f'{name}-wordmark', page)
+        # All five loaves are orange, in a brown basket (owner request, December 30, 2026).
+        basket = (ROOT / 'static/favbread-logo.svg').read_text()
+        self.assertEqual((basket.count('stroke="#e08b5f"'), basket.count('stroke="#7a4a26"')), (5, 1))
 
     def test_community_brand_refresh(self):
         page=load_studio_page()
