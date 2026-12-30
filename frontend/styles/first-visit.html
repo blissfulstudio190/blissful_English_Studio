@@ -1,8 +1,8 @@
 <style id="first-visit-home">
 @media screen{
- /* Who teaches, the price and one trial button come before the calendar. */
+ /* Who teaches, the price and one trial button, below the calendar. */
  #account #guestAccessCard:not(.hidden){
-  max-width:none;margin:0 0 12px!important;padding:14px 16px!important;border:1px solid var(--line,#ded5e6);
+  max-width:none;margin:12px 0!important;padding:14px 16px!important;border:1px solid var(--line,#ded5e6);
   container:first-visit / inline-size
  }
  #account #guestIntro{
@@ -44,39 +44,25 @@
  body:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]) #account #homeBook{display:none}
  #account .home-times #homeSlotTitle{margin-top:0!important}
 
- /* What members can use between lessons. Information only, so no button styling. */
+ /* Real Greenhouses and diaries that members opened to everyone. */
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]) #homeLearning{display:none}
  #account #homeLearning{margin:0 0 12px;padding:14px 16px!important}
- #homeLearning .home-learning-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
- #homeLearning h2{margin:0;font:400 1.25rem/1.35 var(--studio-display-font)!important;font-synthesis:none!important;word-break:keep-all}
- #homeLearning .home-learning-heading>p{margin:0;font:400 14px/1.5 var(--studio-display-font);color:var(--studio-ui-muted);white-space:nowrap}
- #homeLearning ul{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;list-style:none;margin:10px 0 0;padding:0}
- #homeLearning li{min-width:0;padding:8px 8px 10px;border-radius:10px;background:#f3f6f1;text-align:center}
- #homeLearning li:nth-child(even){background:#f6f3fa}
- #homeLearning li>h3{margin:8px 0 0;font:400 16px/1.4 var(--studio-display-font)!important;font-synthesis:none!important;color:var(--studio-ui-ink);white-space:nowrap}
- #homeLearning li>p{margin:0;font:400 14px/1.45 var(--studio-display-font);color:var(--studio-ui-muted);white-space:nowrap}
- /* Small drawings of the real screens, one height so every title lines up. */
- #homeLearning .learning-preview{
-  box-sizing:border-box;height:92px;padding:6px 4px;border-radius:8px;background:#fff;overflow:hidden;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;white-space:nowrap;
-  font:400 13px/1.35 var(--studio-display-font);color:var(--studio-ui-muted);
-  &>small{font-size:12px;color:#526c5a}
-  &>b{font:400 15px/1.35 Georgia,"Times New Roman",serif;color:var(--studio-ui-ink)}
-  &>s{font:400 14px/1.35 Georgia,"Times New Roman",serif;color:#7a6a6a;text-decoration-color:#b0574f}
-  & mark{padding:1px 3px;border-radius:4px;background:#ddd0ee;color:inherit}
-  &>img{display:block;width:auto;height:80px;max-width:100%;object-fit:contain}
- }
- #homeLearning [data-feature="diary"] b{color:#2f6242}
- #homeLearning [data-feature="words"] b{font-size:24px}
- #homeLearning .preview-player{display:flex;align-items:center;gap:6px;margin-top:4px;
-  &>svg{width:24px;height:24px;fill:#526c5a;& path{fill:#fff}}
-  &>em{width:64px;height:4px;border-radius:2px;background:linear-gradient(90deg,#526c5a 40%,#d8ddd7 40%)}
- }
- #homeLearning .preview-wave{display:flex;align-items:center;gap:3px;height:22px;
-  &>u{width:9px;height:9px;margin-inline-end:3px;border-radius:50%;background:#963b3b}
-  &>i{width:3px;border-radius:2px;background:#9a86b8}
- }
-
+ #account #homeLearning:not(:has(>:not([hidden]))){display:none}
+ #homeLearning .home-real+.home-real{margin-top:16px}
+ #homeLearning h2{margin:0;font:400 1.25rem/1.35 var(--studio-display-font)!important;font-synthesis:none!important}
+ #homeLearning .home-feed-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--studio-ui-control)}
+ #homeLearning .home-feed-heading>a{display:inline-flex;align-items:center;padding-inline:8px 0;min-height:var(--studio-ui-control);font-size:14px;color:#635174}
+ #homeLearning ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;list-style:none;margin:8px 0 0;padding:0}
+ /* Six Greenhouses are one row on a computer. */
+ @media (min-width:961px){#homeLearning #homeGardenList{grid-template-columns:repeat(6,minmax(0,1fr))}}
+ #homeLearning .home-feed-heading+ul{margin-top:0}
+ #homeLearning li{min-width:0}
+ #homeGardenList .garden-scene{border-radius:10px}
+ #homeDiaryList a{display:grid;align-content:start;gap:4px;box-sizing:border-box;height:100%;padding:12px;border-radius:10px;background:#faf7ed;color:var(--studio-ui-ink);text-decoration:none}
+ /* Members can write any Hangul syllable, so use installed fonts, not the page's subset. */
+ #homeDiaryList :is(b,span){display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font:400 16px/1.5 "Studio Georgia Latin","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+ #homeDiaryList b{-webkit-line-clamp:1;font-size:17px}
+ #homeDiaryList span{-webkit-line-clamp:3;color:var(--studio-ui-muted)}
  #account #homeReviews{margin:12px 0 0;padding:14px 16px!important}
  #homeReviews .home-reviews-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--studio-ui-control)}
  #homeReviews h2{margin:0;font:400 1.25rem/1.35 var(--studio-display-font)!important;font-synthesis:none!important}
@@ -124,16 +110,9 @@
   #account #guestIntro .guest-intro-links{flex-direction:column}
  }
 }
-@media screen and (max-width:1060px){
- #homeLearning ul{grid-template-columns:repeat(3,minmax(0,1fr))}
-}
-@media screen and (max-width:540px){
- #homeLearning ul{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media screen and (max-width:345px){
- #homeLearning li{padding:6px 4px 8px}
- #homeLearning li:not([data-feature="words"]) .learning-preview>b{font-size:14px}
- #homeLearning li>p{font-size:13px;letter-spacing:-.03em}
+@media screen and (max-width:760px){
+ #homeLearning ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #homeLearning #homeDiaryList{grid-template-columns:minmax(0,1fr)}
 }
 @media screen and (max-width:760px){
  #account :is(#guestAccessCard:not(.hidden),#homeLearning),#account #homeReviews{padding:12px!important}
@@ -240,6 +219,13 @@
    /* The two longer words get a little more room on the narrowest phones. */
    @media(max-width:369px){grid-template-columns:minmax(44px,1fr) minmax(57px,1.35fr) minmax(48px,1.15fr) repeat(3,minmax(44px,1fr))!important;gap:4px 0!important}
    & #studentNav{grid-area:2/1} & #favbreadNav{grid-area:2/2} & #headerCommunity{grid-area:2/3} & #bookNav{grid-area:2/4} & #passNav{grid-area:2/5} & #profileNav{grid-area:2/6}
+   /* Under the section switch, four tabs share the row evenly. */
+   &:has(#studentNav[hidden]):has(#bookNav[hidden]){
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    &>#siteNoticeBar:not([hidden]){grid-area:1/3/2/5;margin-inline-end:52px!important}
+    & #studioHeaderMenuToggle:not([hidden]){grid-area:1/4/2/5}
+    & #favbreadNav{grid-area:2/1} & #headerCommunity{grid-area:2/2} & #passNav{grid-area:2/3} & #profileNav{grid-area:2/4}
+   }
    & :is(#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#headerCommunity):not([hidden],.hidden){width:100%!important;height:48px!important;flex:none!important}
    & :is(#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary){
     background:transparent!important;border-color:transparent!important;

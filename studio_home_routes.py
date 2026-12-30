@@ -12,7 +12,7 @@ import studio_settings as settings
 import studio_site_content as site_content
 from studio_assets import public_scripts, public_styles, startup_shell
 from studio_page import select_initial_studio_view
-from studio_public_home import guest_home, home_assets
+from studio_public_home import garden_script, guest_home, home_assets
 from studio_request_context import auth
 
 
@@ -76,6 +76,8 @@ def register_routes(app):
     def studio_asset(group, digest, extension):
         if group == 'home':
             asset = home_assets()[1 if extension == 'css' else 2]
+        elif group == 'gardens':
+            asset = garden_script() if extension == 'js' else None
         elif group == 'styles':
             asset = public_styles() if extension == 'css' else None
         else:

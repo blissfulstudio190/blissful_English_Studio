@@ -128,7 +128,7 @@ def home_assets():
     markup = re.sub(r'<img class="studio-banner-art"[^>]*>',
         rf'<picture><source {wide_banner} srcset="{wide_src}" width="1900" height="140">\g<0></picture>',
         markup, count=1)
-    markup = markup.replace('<body>', '<body data-light-home data-studio-session-role="guest" class="studio-visitor-nav">', 1)
+    markup = markup.replace('<body>', '<body data-light-home data-gardens="/studio-assets/gardens-'+garden_script()[0]+'.js" data-studio-session-role="guest" class="studio-visitor-nav">', 1)
     # Preserve role-specific header behavior without initializing private forms.
     parser = HomeIds()
     parser.feed(markup)
@@ -141,14 +141,15 @@ def home_assets():
         raise ValueError('Missing public control boundary')
     script_source = native + compose_studio_page(ROOT, '\n;\n'.join(
         '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->'
-        for name in ('public-home.js', 'home-calendar.js', 'home-sections.js', 'compact-navigation.js')))
+        for name in ('home-sections.js', 'public-home.js', 'home-calendar.js', 'compact-navigation.js')))
     # The standalone guest page has no secondary workspace tabs.
     script_source = script_source.partition('// STUDIO_WORKSPACE_TABS')[0]
     # Whole-line comments document the source, not the guest download.
     script_source = re.sub(r'^[ \t]*//.*\n', '', script_source, flags=re.M)
     # Include every possible class token referenced by the guest code, even
     # tokens also used as ordinary JS variables. Dynamic classes are retained.
-    classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source))
+    drawn = compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/js/greenhouse-scene.js -->')
+    classes = parser.classes | set(re.findall(r'[a-zA-Z_][\w-]*', script_source+drawn))
     # Published posts and reviews are added per request, after this cached shell is built.
     ids = parser.ids | {'homeReviews', 'homeReviewsTitle', 'homeSections', 'homeFeed', 'homeFeedTitle'}
     classes |= {'home-feed-heading', 'home-post-face', 'home-post-title', 'home-post-category', 'home-reviews-heading', 'home-review-stars', 'home-review-text'}
@@ -167,6 +168,13 @@ def home_assets():
     full_head += '<link rel="preload" as="script" href="/studio-assets/home-'+script[0]+'.js">'
     page = full_head+'</head>'+markup+'<script src="/studio-assets/home-'+script[0]+'.js" defer></script></body></html>'
     return page, css, script
+
+
+@lru_cache(maxsize=1)
+def garden_script():
+    """The greenhouse artwork, fetched only after the light homepage is ready."""
+    return fingerprint(compose_studio_page(ROOT, '\n;\n'.join(
+        '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->' for name in ('garden-art.js', 'greenhouse-scene.js', 'home-gardens.js'))))
 
 
 def home_template():

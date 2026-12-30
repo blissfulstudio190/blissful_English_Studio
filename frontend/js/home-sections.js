@@ -13,9 +13,18 @@
    else tab.removeAttribute('aria-current');
   }
  }
+ // The real gardens are drawn once their section is on screen. The light page fetches their artwork first.
+ function gardens(){
+  if(window.studioHomeGardens){if(!nav||nav.dataset.section==='learning')window.studioHomeGardens.show();return}
+  const source=document.body.dataset.gardens;if(!source)return;
+  delete document.body.dataset.gardens;
+  const script=document.createElement('script');script.src=source;script.onload=()=>{if(!nav||nav.dataset.section==='learning')window.studioHomeGardens?.show()};
+  document.body.append(script);
+ }
  function show(name){
   if(!nav)return;
   mark(name);
+  if(name==='learning'&&nav.dataset.for==='guest')gardens();
   try{sessionStorage.setItem(key,name)}catch{}
  }
  // Called with every page change of the full application.
@@ -26,14 +35,21 @@
   if(role==='student'){if(memberViews[id])mark(memberViews[id]);}
   else if(before!==role)show('content');
  }
- window.studioHomeSections={show,follow};
- if(!nav)return;
+ // Where the switch stands, the header does not repeat 학습 and 예약.
+ const covers=id=>!!nav&&(nav.dataset.for==='student'?id in memberViews:nav.dataset.for==='guest'&&id==='account');
+ window.studioHomeSections={show,follow,covers};
+ if(!nav){
+  // Without the switch the page is one column, so the gardens belong to it from the start.
+  if(document.body.dataset.lightHome!==undefined)window.addEventListener('load',gardens,{once:true});
+  return;
+ }
  // A post opened from the grid returns to the same section; a new visit starts with content.
  try{
   const saved=sessionStorage.getItem(key);
   if(nav.dataset.for==='guest'){
-   if(performance.getEntriesByType('navigation')[0]?.type==='back_forward'&&nav.querySelector('[data-home-open="'+saved+'"]'))mark(saved);
-   else show('content');
+   if(performance.getEntriesByType('navigation')[0]?.type==='back_forward'&&nav.querySelector('[data-home-open="'+saved+'"]'))show(saved);
+   else show(['#learning','#booking'].includes(location.hash)?location.hash.slice(1):'content');
+   window.addEventListener('load',()=>setTimeout(gardens,800),{once:true});
   }
  }catch{}
  function open(name){

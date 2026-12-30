@@ -250,4 +250,4 @@ New journals and drafts offer 오늘의 주제 and 자유 주제 inside the edit
 Owner decision, December 29, 2026: the whole site can be looked around before joining. For now there is no sign-in prompt after a few entries.
 
 - Favbread, Toofish and the shared notes open in full without an account. Only the audience set on each entry decides: 전체 공개 reaches a visitor, and member, follower and private entries never do. A visitor can share a public entry but gets no edit, delete or audience control.
-- 학습 in the visitor menu opens `/explore`, the same synthetic student site as the teacher's sample preview. It is sandboxed, holds no member's data, saves nothing, and is not indexed. Signed-in people are sent to their own pages.
+- 학습 in the visitor menu opens the homepage's real Greenhouses and diaries (`home-gardens.js`, drawn with `greenhouse-scene.js`; the light homepage fetches them as the `gardens` asset after it loads). `/explore` remains for direct links only: the same synthetic student site as the teacher's sample preview. It is sandboxed, holds no member's data, saves nothing, and is not indexed. Signed-in people are sent to their own pages.

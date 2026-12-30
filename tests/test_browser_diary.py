@@ -1020,7 +1020,7 @@ class BrowserDiary(unittest.TestCase):
         look=(ROOT/'frontend/shared/greenhouse-look.json').read_text()
         body=body.replace('<!-- STUDIO_INCLUDE:frontend/shared/greenhouse-look.json -->',look)
         tools=learning_tools_source()
-        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        art=(ROOT/'frontend/js/garden-art.js').read_text()+(ROOT/'frontend/js/greenhouse-scene.js').read_text()
         controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
         def serve(route):
             route.fulfill(path=ROOT/'static/garden'/route.request.url.split('/')[-1].split('?')[0],content_type='image/webp')
@@ -1099,7 +1099,7 @@ class BrowserDiary(unittest.TestCase):
         body=(ROOT/'frontend/pages/student-learning.html').read_text()
         body=body[body.index('<div id="journeyPanel"'):body.index('<div id="notesPanel"')]
         tools=learning_tools_source()
-        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        art=(ROOT/'frontend/js/garden-art.js').read_text()+(ROOT/'frontend/js/greenhouse-scene.js').read_text()
         controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
         teacher=(ROOT/'frontend/js/teacher-workspace.js').read_text()
         teacher=teacher[teacher.index('async function renderTeacherGarden('):teacher.index('async function openStudentLearning(')]
@@ -11139,10 +11139,13 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator(control)).to_be_visible()
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
                 page.locator('#studentNav').click()
-                page.wait_for_url('**/explore**')
+                # The learning item leads to members' real public entries, not to a sample student.
+                expect(page.locator('#homeDiaryList li').first).to_be_visible()
+                self.assertNotIn('A stranger held the door',page.locator('#homeDiaryList').inner_text())
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
+                page=visit('','/explore',width)
                 bar=page.locator('.visitor-sample-bar')
                 expect(bar).to_be_visible()
-                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
                 self.capture(page,'explore-'+str(width))
             for control,view in (('#bookNav','student'),('#passNav','passes'),('#profileNav','profile'),('#studentNav','myLessons')):
                 page.locator(control).click()

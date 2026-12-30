@@ -907,19 +907,6 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 }
 </style>
 
-<style id="guest-booking-actions">
-#account #guestBookingChoice{width:min(360px,calc(100% - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:12px 16px 16px;box-sizing:border-box;border:1px solid var(--line);border-radius:16px;background:#fcfbf9;color:inherit;box-shadow:none}
-#guestBookingChoice::backdrop{background:rgb(38 28 53 / 24%)}
-#guestBookingChoice .booking-choice-header{display:flex;align-items:center;justify-content:space-between;gap:var(--studio-control-gap);margin-bottom:8px}
-#account #guestBookingHeading{margin:0;font-family:var(--studio-display-font);font-weight:400;font-size:1.25rem;line-height:1.4}
-#guestBookingChoice .booking-choice-actions{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap)}
-#account #guestBookingChoice button{height:auto;min-height:var(--studio-ui-control);margin:0;font-family:var(--studio-display-font)!important;font-size:1rem;font-weight:400!important;white-space:normal;word-break:keep-all}
-#account #guestBookingChoice .booking-choice-actions button{flex:1 1 7.5em;padding:8px;min-width:0;line-height:1.4}
-#account #guestBookingClose{width:var(--studio-ui-control);min-width:var(--studio-ui-control);padding:0;background:transparent;border:0;color:inherit;font-size:1.5rem}
-#guestTrialPage #guestTrialIntro{word-break:keep-all}
-#guestTrialPage .guest-trial-offer-summary[hidden]{display:none}
-</style>
-
 <style id="signup-phone-consent-spacing">
 /* The phone sits beside the birth date. Consent takes its own row below. */
 #authPage #studentForm #newPhone{min-width:0}
@@ -1457,4 +1444,9 @@ button.practice-record:not(.diary-record-icon)>.practice-record-label{white-spac
 .material-rename>button{flex:0 0 auto;width:auto;margin:0}
 .material-rename>.message{flex:1 1 100%;margin:0}
 .material-rename>.message:empty{display:none}
+</style>
+
+<style id="guest-booking-actions">
+#guestTrialPage #guestTrialIntro{word-break:keep-all}
+#guestTrialPage .guest-trial-offer-summary[hidden]{display:none}
 </style>

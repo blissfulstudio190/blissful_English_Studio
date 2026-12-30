@@ -5,7 +5,7 @@
  const $=id=>document.getElementById(id);
  // Account links are fragments (not visible to the server). Forward to the
  // complete shell without transmitting the token in the query string.
- if(location.hash&&location.hash!=='#studioMain'){
+ if(location.hash&&!['#studioMain','#learning','#booking'].includes(location.hash)){
   const url=new URL(location.href);url.searchParams.set('page','home');location.replace(url);return;
  }
  try{if(sessionStorage.getItem('blissful.signed.v1.studio')==='1'){location.replace('/?page=login&expired=1');return;}}catch{}
@@ -36,8 +36,10 @@
  assign('passNav',()=>{window.studioHomeSections.show('booking');$('homeCalendarTitle').scrollIntoView();});
  for(const id of ['heroRegister'])assign(id,()=>route('signup'));
  assign('headerStudentSignIn',()=>route('login'));
- const learning=$('studentNav');learning.hidden=false;learning.classList.remove('hidden');
- assign('studentNav',()=>location.assign('/explore?page=my-lessons'));
+ // The switch below already offers learning and booking.
+ const covered=window.studioHomeSections?.covers('account');
+ for(const id of ['studentNav','passNav']){const item=$(id);item.hidden=!!covered;item.classList.toggle('hidden',!!covered);}
+ assign('studentNav',()=>$('homeLearning').scrollIntoView());
  assign('aboutNav',()=>route('about'));
  assign('dailyNav',()=>route('daily-beatitudes'));
  assign('reviewNav',()=>route('reviews'));

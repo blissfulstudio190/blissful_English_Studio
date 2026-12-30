@@ -3,6 +3,7 @@ import base64
 from io import BytesIO
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -82,6 +83,9 @@ class HomeSectionTests(unittest.TestCase):
         self.assertNotIn('비밀', page)
         self.assertLess(page.index('id="homeFeed"'), page.index('id="guestAccessCard"'))
         self.assertLess(len(page.encode()), 66_000)
+        # Visitors see real things only: no example cards and no sample student.
+        for example in ('/explore', 'I go home.', '화면 예시'):
+            self.assertNotIn(example, page)
 
     def test_the_teacher_gets_no_sections(self):
         self.post('one')
@@ -114,9 +118,26 @@ class HomeSectionTests(unittest.TestCase):
         for ident in ('slides', 'words', 'broken', 'missing'):
             self.assertEqual(client.get('/api/post-thumbnail/' + ident).status_code, 404, ident)
 
+    def open_to_all(self):
+        """Two made-up members: one with a public Greenhouse and diary, one who keeps both private."""
+        client = self.member()
+        with self.context.db() as c:
+            c.execute('DELETE FROM friend_profiles')
+            for ident, code, audience in (('ha', 'a' * 16, 'public'), ('no', 'b' * 16, 'private')):
+                c.execute('INSERT INTO friend_profiles(owner,code,audience) VALUES(?,?,?)', (ident, code, audience))
+            c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,1)',
+                          [('ha', '2026-11-01', 'read', f'{n:064x}') for n in range(50)])
+        day, saved = self.write(client, 'I went for a walk by the river.')
+        saved = client.get('/api/student/diary').json['items'][0]
+        shared = self.send(client, '/api/student/diary', dict(action='publish', day=day, entry_id=day + '~' + 'a' * 32, visibility='public',
+            share_consent=True, search_policy='public-search-v1', manual_review=True, updated=saved['updated']))
+        return shared
+
     def test_three_sections_are_separate_and_connected(self):
         from playwright.sync_api import expect, sync_playwright
         from werkzeug.serving import make_server
+        shared = self.open_to_all()
+        self.assertEqual(shared.status_code, 200, shared.json)
         self.post('blue', created=9, expression="Let's touch base.", title='다시 연락해요', category='Business English',
                   slides=[self.slide('b' * 32, picture('#7da0c4')), self.slide('c' * 32, picture('pink'))])
         self.post('broken', created=8, title='사진이 깨진 글', attachment=dict(name='x.png', data='AAAA'))
@@ -137,7 +158,7 @@ class HomeSectionTests(unittest.TestCase):
                         page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
                         page.goto(origin + path)
                         tabs = page.locator('#homeSections button')
-                        content, learning, booking = (page.locator(s) for s in ('#homeFeed', '#homeLearning', '#homeCalendar'))
+                        content, learning, booking = (page.locator(s) for s in ('#homeFeed', '#homeGardenList .garden-scene', '#homeCalendar'))
                         expect(content).to_be_visible()
                         expect(learning).to_be_hidden()
                         expect(booking).to_be_hidden()
@@ -155,13 +176,22 @@ class HomeSectionTests(unittest.TestCase):
                             'es=>es.map(e=>{const r=e.getBoundingClientRect();return Math.abs(r.width-r.height)})')
                         self.assertLess(max(faces), 2)
                         tabs.nth(1).click()
+                        # Real Greenhouses and diaries that members opened to everyone, and nobody's private one.
+                        expect(learning).to_have_count(1)
                         expect(learning).to_be_visible()
+                        expect(learning).not_to_have_class(re.compile('greenhouse-loading'))
+                        expect(page.locator('#homeDiaryList')).to_contain_text('walk by the river')
+                        self.assertNotIn('Casey', page.locator('#homeLearning').inner_text())
                         expect(content).to_be_hidden()
                         expect(tabs.nth(1)).to_have_attribute('aria-current', 'true')
                         tabs.nth(2).click()
                         expect(booking).to_be_visible()
                         expect(page.locator('#guestTrialOpen')).to_be_visible()
                         expect(learning).to_be_hidden()
+                        # The calendar is the first thing in booking, and the header does not repeat the switch.
+                        self.assertLess(booking.bounding_box()['y'], page.locator('#guestAccessCard').bounding_box()['y'])
+                        for repeated in ('#studentNav', '#passNav', '#guestBookingChoice'):
+                            expect(page.locator(repeated)).to_be_hidden()
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
                         tabs.first.click()
                         expect(content).to_be_visible()
@@ -176,6 +206,15 @@ class HomeSectionTests(unittest.TestCase):
             page.locator('#homeFeed li a').first.click()
             expect(page.locator('#dailyPostPopup')).to_be_visible()
             expect(page.locator('#dailyPostPopup')).to_contain_text("Let's touch base.")
+            # From another page the header leads to the real section.
+            page.locator('#dailyPostPopupClose').click()
+            page.locator('#studentNav').click()
+            expect(page.locator('#homeDiaryList')).to_contain_text('walk by the river')
+            # A time leads straight to the trial, without a popup.
+            page.route('**/api/slots?*', lambda r: r.fulfill(json=dict(slots=['20:00'])))
+            page.goto(origin + '/#booking')
+            page.locator('#homeSlots button').first.click()
+            page.wait_for_url('**page=trial**')
             browser.close()
 
 
@@ -268,6 +307,9 @@ class HomeSectionTests(unittest.TestCase):
                         expect(tabs.nth(at)).to_have_attribute('aria-current', 'true')
                         self.assertEqual(page.locator('#homeSections [aria-current]').count(), 1)
                         expect(page.locator('#homeNav .studio-compact-wordmark')).to_be_visible()
+                        for repeated in ('#studentNav', '#bookNav'):
+                            expect(page.locator(repeated)).to_be_hidden()
+                        expect(page.locator('#passNav')).to_be_visible()
                         expect(plant).to_be_visible(visible=section != '#student')
                         page.wait_for_timeout(600)
                         box = bar.bounding_box()

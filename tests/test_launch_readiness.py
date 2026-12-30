@@ -4651,7 +4651,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('<meta name="description" content="'+expected+'">',page)
             self.assertIn('<meta property="og:description" content="'+expected+'">',page)
             # Education credentials belong on the introduction page, not the home card.
-            guest_card=page.split('id="guestIntro"',1)[1].split('id="homeLearning"',1)[0]
+            guest_card=page.split('id="guestIntro"',1)[1].split('</section>',1)[0]
             for credential in ('토론토대학','런던대학','LLB','TESOL'):
                 self.assertNotIn(credential,guest_card)
         with patch('studio_search_pages.seo_enabled', return_value=True):
