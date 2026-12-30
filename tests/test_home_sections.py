@@ -122,6 +122,71 @@ class HomeSectionTests(unittest.TestCase):
         for ident in ('slides', 'words', 'broken', 'missing'):
             self.assertEqual(client.get('/api/post-thumbnail/' + ident).status_code, 404, ident)
 
+    def test_a_phone_turns_the_pictures_on_the_content_home(self):
+        from playwright.sync_api import expect, sync_playwright
+        from werkzeug.serving import make_server
+        colors = ('red', 'green', 'blue')
+        for number, ident in enumerate(('one', 'two')):
+            self.post(ident, created=number + 1, title='Holmes ' + ident, series='Sherlock Holmes', episode=number + 1,
+                      slides=[self.slide(f'{number}{n}' * 16, picture(color)) for n, color in enumerate(colors)])
+        self.post('other', created=9, title='Another series', series='Anne', episode=2, slides=[self.slide('c' * 32, picture('red'))])
+        client = self.app.test_client()
+        # Any picture of a public post, whole; a number the post does not have is not found.
+        for number, color in ((1, (255, 0, 0)), (3, (0, 0, 255))):
+            with Image.open(BytesIO(client.get(f'/api/post-thumbnail/one?large=1&slide={number}').data)) as image:
+                self.assertEqual(image.size, (900, 1200))
+                self.assertLess(max(abs(a - b) for a, b in zip(image.convert('RGB').getpixel((400, 400)), color)), 12)
+        for number in (0, 4, -1):
+            self.assertEqual(client.get(f'/api/post-thumbnail/one?slide={number}').status_code, 404)
+        page_html = client.get('/').get_data(as_text=True)
+        self.assertEqual(page_html.count('data-next="two"'), 1)
+        self.assertEqual(page_html.count('data-next='), 1)
+        server = make_server('127.0.0.1', 0, self.app, threaded=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        origin = f'http://127.0.0.1:{server.server_port}'
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=['--no-sandbox'])
+            page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block', reduced_motion='reduce')
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
+            page.goto(origin + '/')
+            item = page.locator('#homePosts li', has_text='Holmes one')
+            item.scroll_into_view_if_needed()
+            track, count = item.locator('.home-post-track'), item.locator('.home-post-count')
+            expect(count).to_have_text('1/3')
+            # The count is under the artwork, and only the pictures about to be seen are loaded.
+            self.assertGreaterEqual(count.bounding_box()['y'], track.bounding_box()['y'] + track.bounding_box()['height'])
+            expect(item.locator('.home-post-next')).to_be_hidden()
+            turn = "(t,i)=>t.scrollTo({left:i*t.clientWidth,behavior:'instant'})"
+            track.evaluate(turn, 1)
+            expect(count).to_have_text('2/3')
+            self.assertEqual(page.url, origin + '/')
+            self.assertIn('slide=2', item.locator('a').first.get_attribute('href'))
+            track.evaluate(turn, 2)
+            expect(count).to_have_text('3/3')
+            page.wait_for_function("[...document.querySelectorAll('#homePosts li')].find(l=>l.textContent.includes('Holmes one')).querySelector('.home-post-track').lastChild.naturalWidth>0")
+            following = item.locator('.home-post-next')
+            expect(following).to_have_text('다음 화 · Holmes two')
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+            shots = os.environ.get('HOME_SECTION_SCREENSHOTS')
+            if shots:
+                following.scroll_into_view_if_needed()
+                page.screenshot(path=f'{shots}/home-swipe.png')
+            # Opening the post goes on from the picture that was showing.
+            item.locator('a').first.click()
+            expect(page.locator('#dailyPostPopup .post-slides-count')).to_have_text('3 / 3')
+            page.go_back()
+            item.scroll_into_view_if_needed()
+            expect(count).to_be_visible()
+            track.evaluate(turn, 2)
+            following.click()
+            expect(page.locator('#dailyPostPopup .post-text-column')).to_contain_text('Holmes two')
+            expect(page.locator('#dailyPostPopup .post-slides-count')).to_have_text('1 / 3')
+            self.assertEqual(errors, [])
+            browser.close()
+
     def open_to_all(self):
         """Two made-up members: one with a public Greenhouse and diary, one who keeps both private."""
         client = self.member()
@@ -224,7 +289,12 @@ class HomeSectionTests(unittest.TestCase):
                         expect(learning).to_be_visible()
                         expect(content).to_be_hidden()
                         expect(tabs.nth(1)).to_have_attribute('aria-current', 'true')
-                        page.locator('#footerHomeNav').click()
+                        if width <= 600:
+                            # A phone has no logo in the footer.
+                            tabs.first.click()
+                            kind.select_option('toofish', force=True)
+                        else:
+                            page.locator('#footerHomeNav').click()
                         self.assertEqual(kind.input_value(), 'toofish')
                         expect(page.locator('#homePosts')).to_be_visible()
                         expect(page.locator('#homeOther')).to_be_hidden()
@@ -241,6 +311,13 @@ class HomeSectionTests(unittest.TestCase):
             expect(page.locator('#dailyPostPopup')).to_contain_text("Let's touch base.")
             # From another page the header leads to the real section.
             page.locator('#dailyPostPopupClose').click()
+            # A visitor's phone names Toofish, 나의 학습 and 로그인 under their icons. What does not fit is in ☰.
+            for place in ('#dailyNav', '#studentNav', '#headerStudentSignIn'):
+                expect(page.locator(place)).to_be_visible()
+                self.assertGreater(page.locator(place + '>.header-menu-label').evaluate("e=>parseFloat(getComputedStyle(e,'::after').fontSize)"), 11)
+            page.locator('#studioHeaderMenuToggle').click()
+            expect(page.locator('.studio-adaptive-menu').get_by_role('button', name='Favbread', exact=True)).to_be_visible()
+            page.keyboard.press('Escape')
             page.locator('#studentNav').click()
             expect(page.locator('#homeGardenList .garden-scene')).to_have_count(1)
             # 전체 보기 beside Treedays opens the gardens for a visitor too.
@@ -408,27 +485,30 @@ class HomeSectionTests(unittest.TestCase):
                     page.on('pageerror', lambda e: errors.append(str(e)))
                     page.route('**/*', serve)
                     page.goto('https://studio.test/')
-                    # A phone has the same places in the bottom menu, and no second set of buttons above.
+                    # A phone has its places in the bottom menu and a computer in the header, with no second set of buttons.
                     phone = width <= 600
-                    bar, plant = page.locator('#studioBottomMenu' if phone else '#homeSections'), page.locator('#plantCare')
-                    expect(page.locator('#homeSections')).to_be_visible(visible=not phone)
+                    bar, plant = page.locator('#studioBottomMenu' if phone else '#studioHeaderNav'), page.locator('#plantCare')
+                    expect(page.locator('#homeSections')).to_be_hidden()
                     expect(page.locator('#studioBottomMenu').filter(visible=True)).to_have_count(int(phone))
-                    places = [bar.locator(f'[data-place={place}]') if phone else bar.locator(f'[data-home-open={name}]')
-                              for place, name in (('toofish', 'content'), ('treedays', 'learning'), ('booking', 'booking'))]
+                    places = [bar.locator(f'[data-place={place}]') if phone else bar.locator('#'+name)
+                              for place, name in (('toofish', 'dailyNav'), ('treedays', 'studentNav'), ('booking', 'bookNav'))]
+                    # The first page is Toofish's own, so the menu says so before anything is pressed.
+                    expect(places[0]).to_have_attribute('aria-current', 'page')
                     expect(page.locator('#homeFeed')).to_be_visible()
                     expect(page.locator('#homeCalendar')).to_be_hidden()
                     expect(plant).to_be_visible()
                     expect(page.locator('#plantCarePlant>svg')).to_be_visible()
                     edges = []
-                    for at, section in enumerate(('#account', '#myLessons', '#student')):
+                    for at, section in enumerate(('#account' if phone else '#dailyBeatitudes', '#myLessons', '#student')):
                         places[at].click()
                         expect(page.locator(section)).to_be_visible()
                         expect(places[at]).to_have_attribute('aria-current', re.compile('true|page'))
                         self.assertEqual(bar.locator('[aria-current]').count(), 1)
                         expect(page.locator('#homeNav .studio-compact-wordmark')).to_be_visible()
-                        for repeated in ('#studentNav', '#bookNav'):
-                            expect(page.locator(repeated)).to_be_hidden()
-                        expect(page.locator('#passNav')).to_be_visible(visible=not phone)
+                        # The menu keeps every service and booking in place on each page, as the bottom menu does.
+                        for place in ('#dailyNav', '#studentNav', '#bookNav'):
+                            expect(page.locator(place)).to_be_visible(visible=not phone)
+                        expect(page.locator('#passNav')).to_be_hidden()
                         expect(plant).to_be_visible(visible=section != '#student')
                         page.wait_for_timeout(600)
                         box = bar.bounding_box()
@@ -441,16 +521,19 @@ class HomeSectionTests(unittest.TestCase):
                     self.assertLessEqual(max(edge[0] for edge in edges) - min(edge[0] for edge in edges), 1, edges)
                     for mark in page.locator('.plant-care-gifts button').all():
                         self.assertTrue(mark.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                    # The banner opens My Learning. The logo in the footer leads to Toofish from another page,
+                    # The banner opens My Learning. The logo in the footer, which a phone leaves out, leads to Toofish from another page,
                     # and from another choice in the dropdown.
                     page.locator('#homeNav').click()
                     expect(page.locator('#myLessons')).to_be_visible()
                     expect(places[1]).to_have_attribute('aria-current', re.compile('true|page'))
-                    page.locator('#footerHomeNav').click()
+                    (places[0] if phone else page.locator('#footerHomeNav')).click()
                     expect(page.locator('#homePosts')).to_be_visible()
                     page.locator('#homeFeedKind').select_option('treedays', force=True)
                     expect(page.locator('#homePosts')).to_be_hidden()
-                    page.locator('#footerHomeNav').click()
+                    if phone:
+                        page.locator('#homeFeedKind').select_option('toofish', force=True)
+                    else:
+                        page.locator('#footerHomeNav').click()
                     expect(page.locator('#homePosts')).to_be_visible()
                     self.assertEqual(page.locator('#homeFeedKind').input_value(), 'toofish')
                     # Reading to the end gives sunlight; nothing has to be pressed.

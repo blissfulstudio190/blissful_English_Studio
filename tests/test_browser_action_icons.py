@@ -60,6 +60,41 @@ class ActionIcons(unittest.TestCase):
                 self.assertEqual(page.locator('.studio-learning-point').evaluate("e=>getComputedStyle(e).backgroundColor"), 'rgb(240, 245, 251)')
             browser.close()
 
+    def test_every_plain_close_button_is_one_mark(self):
+        """닫기 and Close show only ✕ and keep their name (owner decision, December 30, 2026)."""
+        paths = re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', (ROOT / 'static/index.html').read_text())
+        styles = ''.join((ROOT / path).read_text() for path in paths)
+        script = (ROOT / 'frontend/js/workspace-ui.js').read_text()
+        script = script[script.index('// Shared text + icon action vocabulary.'):]
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page()
+            page.set_content('<!doctype html>' + styles + """
+              <main class="wrap"><div class="board-actions"><button class="secondary" id="row">닫기</button><button class="secondary">저장</button></div>
+              <button class="secondary" id="times">매주 닫기</button><button class="secondary" id="cancel">취소</button></main>
+              <dialog id="plain"><div class="month"><h2>공유하기</h2><button class="secondary" id="top">닫기</button></div></dialog>
+              <dialog id="teacher" class="studio-compact-dialog"><div class="month"><h2>Records</h2><button class="secondary" id="english">Close</button></div></dialog>
+              <div id="studioToast" class="show">문제가 생겼어요<button id="toast" type="button">닫기</button></div>""")
+            page.evaluate("window.studioJournalLabels={diary:'일기',learning:'학습'}")
+            page.add_script_tag(content=script)
+            page.evaluate("()=>{for(const d of document.querySelectorAll('dialog'))d.show()}")
+            for width, height in ((320, 640), (390, 844), (844, 390), (1440, 900)):
+                page.set_viewport_size(dict(width=width, height=height))
+                for name in ('row', 'top', 'english', 'toast'):
+                    mark = page.locator('#' + name)
+                    expect(mark).to_have_accessible_name('Close' if name == 'english' else '닫기')
+                    expect(mark).to_have_css('font-size', '0px')
+                    box = mark.bounding_box()
+                    self.assertEqual((round(box['width']), round(box['height'])), (44, 44), (width, name))
+                    self.assertEqual(mark.evaluate("e=>getComputedStyle(e,'::before').width"), '22px')
+            for name in ('times', 'cancel'):
+                self.assertNotEqual(page.locator('#' + name).evaluate('e=>getComputedStyle(e).fontSize'), '0px')
+            page.locator('#row').evaluate("e=>e.textContent='열기'")
+            expect(page.locator('#row')).not_to_have_attribute('data-close-mark', '')
+            page.locator('#row').evaluate("e=>e.textContent='닫기'")
+            expect(page.locator('#row')).to_have_attribute('data-close-mark', '')
+            browser.close()
+
     def test_reader_and_dynamic_actions(self):
         paths = re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', (ROOT / 'static/index.html').read_text())
         styles = ''.join((ROOT / path).read_text() for path in paths)

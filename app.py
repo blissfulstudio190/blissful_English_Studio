@@ -36,6 +36,7 @@ import studio_garden_routes as garden_routes
 import studio_friends
 import studio_daily_question_routes
 import studio_shared_notes
+import studio_pro_routes
 import studio_stories
 import studio_guest_trials as guest_trials
 import studio_health_routes as health_routes
@@ -86,6 +87,7 @@ import studio_student_preview as student_preview
 import studio_subscription_routes as subscription_routes
 import studio_teacher_bookings as teacher_bookings
 import studio_time_blocks as time_blocks
+import studio_teacher_address as teacher_address
 import studio_teacher_profile as teacher_profile
 import studio_tts_routes as tts_routes
 import studio_workspace_actions as workspace_actions
@@ -178,6 +180,7 @@ guest_trials.register_routes(app)
 email_verification.register_routes(app)
 access_policy.register_routes(app)
 app.before_request(canonical_address.redirect_original_address)
+app.before_request(teacher_address.separate_logins)
 app.before_request(access_policy.staging_access)
 app.before_request(access_policy.protect_posts)
 app.before_request(access_policy.restrict_trial_guest)
@@ -265,6 +268,7 @@ register_reader_library_routes(
     body=body, error=error, reader_library_owner=reader_uploads.reader_library_owner,
 )
 tts_routes.register_routes(app)
+studio_pro_routes.register_routes(app)
 pronunciation_routes.register_routes(app)
 speaking_routes.register_routes(app)
 ai_dictionary.register_routes(app)

@@ -9,7 +9,7 @@ from io import BytesIO
 import json
 import re
 
-from flask import Response
+from flask import Response, request
 from PIL import Image
 
 import studio_request_context as context
@@ -74,6 +74,31 @@ def noted_slides(slides, notes):
     return [dict(id=slide['id'], name=slide['name'], **slide_note(note)) for slide, note in zip(slides, notes)]
 
 
+def post_series(x, old):
+    """The series a post belongs to and its episode. An older form that sends neither keeps them."""
+    if 'series' not in x and 'episode' not in x:
+        return dict(series=old.get('series') or '', episode=old.get('episode'))
+    series, episode = studio_text(x, 'series', 80, False), x.get('episode')
+    if not series and episode in (None, ''):
+        return dict(series='', episode=None)
+    if not series or type(episode) is not int or not 1 <= episode <= 9999:
+        raise ValueError('시리즈 이름과 몇 화인지 숫자로 함께 적어 주세요.')
+    return dict(series=series, episode=episode)
+
+
+def next_episodes(posts):
+    """Each post's next one in its own series: by episode, then in the order they were posted."""
+    series = {}
+    for post in posts:
+        if post.get('series') and post.get('episode'):
+            series.setdefault(' '.join(post['series'].split()).casefold(), []).append(post)
+    following = {}
+    for episodes in series.values():
+        episodes.sort(key=lambda post: (post['episode'], post['created'], post['id']))
+        following.update((post['id'], after) for post, after in zip(episodes, episodes[1:]))
+    return following
+
+
 def saved_slide_ids(db, owner):
     return {row[0] for row in db.execute("""SELECT json_extract(payload,'$.slide.id') FROM studio_items
         WHERE kind='scrap' AND owner=? AND json_valid(payload) AND json_extract(payload,'$.source_type')='slide'""", (owner,))}
@@ -114,12 +139,16 @@ def register_routes(app):
     @context.learning_resource
     def scrap_slide(c, teacher, member, ident):
         """The picture kept in a member's own scrap, or in a student's for the teacher."""
-        row = c.execute("""SELECT json_extract(payload,'$.slide.id') file FROM studio_items
-            WHERE id=? AND kind='scrap' AND (? OR owner=?)""",
+        row = c.execute("""SELECT json_extract(payload,'$.slide.id') file,json_extract(payload,'$.slides') files
+            FROM studio_items WHERE id=? AND kind='scrap' AND (? OR owner=?)""",
                         (ident, int(bool(teacher)), member['id'] if member else '')).fetchone()
-        if not row or not row['file']:
+        # A whole kept post names one of its own pictures; a single cut has only one.
+        wanted = request.args.get('file')
+        kept = [slide['id'] for slide in json.loads(row['files'] or '[]')] if row else []
+        file = wanted if wanted in kept else row['file'] if row and not wanted else None
+        if not file:
             return context.error('이미지를 찾을 수 없습니다.', 404)
-        return picture_response(stored_file(c, row['file'])['data'])
+        return picture_response(stored_file(c, file)['data'])
 
     @app.get('/api/post-slide/<post>/<ident>')
     def post_slide(post, ident):

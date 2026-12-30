@@ -421,7 +421,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
  }
  function reflectionFields(useTemplate){
   const mode=make('input'),toggle=make('label','topic-mode');
-  mode.type='checkbox';toggle.append(mode,'묵상형 · Today’s Reflection');
+  mode.type='checkbox';toggle.append(mode,'묵상형');
   const template=action(studioJoyTopic().reflection.title+' 불러오기',useTemplate);
   const fields={
    title:input('묵상 제목',100,1),quote:input('인용문',500,2),reference:input('출처',120,1),

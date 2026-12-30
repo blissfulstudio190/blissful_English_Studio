@@ -56,6 +56,21 @@ class MaintenanceSwitchTests(unittest.TestCase):
         self.assertEqual((self.run_switch(site), site.changes), (0, [True, False]))
         self.assertEqual(site.mode, dict(enabled=False, uri=PAGE))
 
+    def test_server_stopping_between_the_two_checks_does_not_delay_the_page(self):
+        # The public check answered, then the server stopped before the private one.
+        for timeline in ([('build_in_progress', True), ('update_in_progress', True), ('live', True)],
+                         [('update_in_progress', True), ('live', True)]):
+            site, answers = Fake(timeline), []
+            real = site.healthy
+
+            def healthy(base):
+                if site.timeline[0][0] == 'live' and not site.changes and len(answers) < 2:
+                    answers.append(base == site.public)
+                    return answers[-1]
+                return real(base)
+            site.healthy = healthy
+            self.assertEqual((self.run_switch(site), site.changes), (0, [True, False]))
+
     def test_failed_build_never_shows_the_page(self):
         site = Fake([('build_in_progress', True), ('build_failed', True)])
         self.run_switch(site)
