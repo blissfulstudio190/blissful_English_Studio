@@ -243,7 +243,9 @@ studio_attachment_sources.register_routes(app)
 import studio_attachment_files
 studio_attachment_files.register_routes(app)
 import studio_post_slides
+import studio_slide_captions
 studio_post_slides.register_routes(app)
+studio_slide_captions.register_routes(app)
 import studio_home_feed
 studio_home_feed.register_routes(app)
 import studio_teacher_material_library
