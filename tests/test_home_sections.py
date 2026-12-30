@@ -332,8 +332,17 @@ class HomeSectionTests(unittest.TestCase):
                         expect(page.locator('#homeFeedMore')).to_have_attribute('href', '/?page=neighbors')
                         expect(page.locator('#homeFeedMore')).to_be_visible()
                         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
-                        # So does the banner, for a visitor.
+                        # The banner opens learning, and the logo in the footer opens Toofish.
                         page.locator('#homeNav').click()
+                        expect(learning).to_be_visible()
+                        expect(content).to_be_hidden()
+                        expect(tabs.nth(1)).to_have_attribute('aria-current', 'true')
+                        if width <= 600:
+                            # A phone has no logo in the footer.
+                            tabs.first.click()
+                            kind.select_option('toofish', force=True)
+                        else:
+                            page.locator('#footerHomeNav').click()
                         self.assertEqual(kind.input_value(), 'toofish')
                         expect(page.locator('#homePosts')).to_be_visible()
                         expect(page.locator('#homeOther')).to_be_hidden()
@@ -530,7 +539,7 @@ class HomeSectionTests(unittest.TestCase):
                     expect(page.locator('#homeSections')).to_be_hidden()
                     expect(page.locator('#studioBottomMenu').filter(visible=True)).to_have_count(int(phone))
                     places = [bar.locator(f'[data-place={place}]') if phone else bar.locator('#'+name)
-                              for place, name in (('toofish', 'dailyNav'), ('treedays', 'studentNav'), ('booking', 'bookNav'))]
+                              for place, name in (('toofish', 'dailyNav'), ('learning', 'studentNav'), ('booking', 'bookNav'))]
                     # The first page is Toofish's own, so the menu says so before anything is pressed.
                     expect(places[0]).to_have_attribute('aria-current', 'page')
                     expect(page.locator('#homeFeed')).to_be_visible()
@@ -539,12 +548,19 @@ class HomeSectionTests(unittest.TestCase):
                     expect(page.locator('#plantCarePlant>svg')).to_be_visible()
                     edges = []
                     for at, section in enumerate(('#account' if phone else '#dailyBeatitudes', '#myLessons', '#student')):
-                        places[at].click()
+                        # A phone keeps booking in ☰.
+                        in_menu = phone and section == '#student'
+                        if in_menu:
+                            page.locator('#studioHeaderMenuToggle').click()
+                            page.locator('.studio-adaptive-menu [data-overflow-source=bookNav]').click()
+                        else:
+                            places[at].click()
                         expect(page.locator(section)).to_be_visible()
-                        expect(places[at]).to_have_attribute('aria-current', re.compile('true|page'))
-                        self.assertEqual(bar.locator('[aria-current]').count(), 1)
+                        if not in_menu:
+                            expect(places[at]).to_have_attribute('aria-current', re.compile('true|page'))
+                        self.assertEqual(bar.locator('[aria-current]').count(), 0 if in_menu else 1)
                         expect(page.locator('#homeNav .studio-compact-wordmark')).to_be_visible()
-                        # The menu keeps every service and booking in place on each page, as the bottom menu does.
+                        # The menu keeps every service and booking in place on each page.
                         for place in ('#dailyNav', '#studentNav', '#bookNav'):
                             expect(page.locator(place)).to_be_visible(visible=not phone)
                         expect(page.locator('#passNav')).to_be_hidden()
@@ -560,12 +576,19 @@ class HomeSectionTests(unittest.TestCase):
                     self.assertLessEqual(max(edge[0] for edge in edges) - min(edge[0] for edge in edges), 1, edges)
                     for mark in page.locator('.plant-care-gifts button').all():
                         self.assertTrue(mark.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                    # The banner leads to Toofish from another page, and from another choice in the dropdown.
+                    # The banner opens My Learning. The logo in the footer, which a phone leaves out, leads to Toofish from another page,
+                    # and from another choice in the dropdown.
                     page.locator('#homeNav').click()
+                    expect(page.locator('#myLessons')).to_be_visible()
+                    expect(places[1]).to_have_attribute('aria-current', re.compile('true|page'))
+                    (places[0] if phone else page.locator('#footerHomeNav')).click()
                     expect(page.locator('#homePosts')).to_be_visible()
                     page.locator('#homeFeedKind').select_option('treedays', force=True)
                     expect(page.locator('#homePosts')).to_be_hidden()
-                    page.locator('#homeNav').click()
+                    if phone:
+                        page.locator('#homeFeedKind').select_option('toofish', force=True)
+                    else:
+                        page.locator('#footerHomeNav').click()
                     expect(page.locator('#homePosts')).to_be_visible()
                     self.assertEqual(page.locator('#homeFeedKind').input_value(), 'toofish')
                     # Reading to the end gives sunlight; nothing has to be pressed.
