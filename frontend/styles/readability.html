@@ -3394,14 +3394,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 
 <style id="teacher-workspace-efficiency">
 @media screen {
- .teacher-today-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:8px}
- .teacher-dashboard-metric{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;min-width:0;min-height:64px;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);border-radius:10px;line-height:1.3;white-space:normal}
- .teacher-dashboard-metric strong{font-size:25px;font-variant-numeric:tabular-nums}
- .teacher-dashboard-metric[data-tone=sage]{background:#e9f0e6;color:#344c36;border-color:#cbd9c8}
- .teacher-dashboard-metric[data-tone=lavender]{background:#eee8f5;color:#543f6e;border-color:#d9cce8}
- .teacher-dashboard-metric[data-tone=neutral]{background:#f4f1ea;color:#4d473d;border-color:#e3dacf}
- .teacher-today-lessons{display:grid;gap:0;margin-block:10px}
- .live-lesson:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 12px;padding:14px 16px;border-radius:14px;background:#efeaf7;border:1px solid #cbbde3}
+ .live-lesson:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:8px 0 4px;padding:10px 14px;border-radius:12px;background:#efeaf7;border:1px solid #cbbde3}
  .live-lesson[data-state=live]{background:#e5f3ea;border-color:#9ecbb0}
  .live-lesson-info{display:grid;gap:2px;flex:1 1 240px;min-width:0}
  .live-lesson-state{font-size:15px;font-weight:700;color:#4b3576}
@@ -3413,16 +3406,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .live-lesson-actions>:is(button,a){display:inline-flex;align-items:center;justify-content:center;width:auto;min-height:48px;margin:0;padding:8px 18px;box-sizing:border-box;font-size:17px;border-radius:10px}
  .live-lesson-actions>.live-lesson-meet{border:1px solid currentColor;text-decoration:none}
  @media(max-width:560px){.live-lesson-actions{flex:1 1 100%}.live-lesson-actions>:is(button,a){flex:1 1 0}}
- #teacherTodayLessons>.teacher-today-row.is-live{background:#f3f8f5}
- /* Time and name share the first line; the lesson type and Lesson prep start under the name. */
- #teacherTodayLessons>.teacher-today-row{--time-column:52px;display:grid;grid-template-columns:var(--time-column) minmax(0,1fr) auto;align-items:center;gap:2px 8px;padding:8px 0;border-bottom:1px solid var(--line)}
- #teacherTodayLessons>.teacher-today-row:last-child{border-bottom:0;padding-bottom:0}
- #teacherUnwrittenNotes{margin-top:8px}
- .teacher-today-row>div{display:contents}
- .teacher-today-row>strong,.teacher-today-row>div>*{min-width:0;margin:0;line-height:1.4;overflow-wrap:anywhere}
- .teacher-today-row>div>strong{grid-column:2;grid-row:1}
- .teacher-today-row>div>span{grid-column:2;grid-row:2}
- #teacherTodayLessons>.teacher-today-row>button{grid-column:3;grid-row:1/span 2;min-width:118px;margin:0}
  .teacher-workspace-nav{padding:8px 12px;margin-inline:auto;max-width:1200px}
  @media(max-width:1349px){
   body.teacher-compact-workspace #teacherWorkspaceSideNav{width:calc(100% - 2 * var(--studio-page-gutter));max-width:var(--studio-active-page-max);padding-inline:0}
@@ -3572,11 +3555,6 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .teacher-library .teacher-library-layout{grid-template-columns:minmax(0,1fr);gap:12px}
  .teacher-library .teacher-library-toolbar input{flex:1 0 100%;width:100%}
  .teacher-library .teacher-library-detail{padding:12px 0 0;border-inline-start:0;border-top:1px solid var(--studio-surface-border)}
- .teacher-today-metrics{gap:var(--studio-control-gap)}
- .teacher-dashboard-metric{padding:var(--studio-action-padding-block) var(--studio-action-padding-compact);min-height:64px}
- .teacher-dashboard-metric strong{font-size:21px}
- .teacher-today-row>div>span{grid-column:2/-1}
- #teacherTodayLessons>.teacher-today-row>button{grid-row:1}
  .teacher-library button,.teacher-picker-students button{min-height:44px}
  .teacher-workspace-nav{padding:5px 8px}
 }
@@ -5521,12 +5499,9 @@ details.studio-feature-description[hidden]{display:none!important}
  #adminStudentDirectory .student-directory-heading #adminStudentCount{flex:1 1 auto;min-width:0}
  /* Informational cards are not plain action buttons. Keep their explanatory
     lines, but do not balance a short label onto unnecessary extra lines. */
- #speakingSetup :is(.speaking-choice,.speaking-mode)>button,
- #teacherTodayActions .teacher-dashboard-metric {
+ #speakingSetup :is(.speaking-choice,.speaking-mode)>button {
   text-wrap:wrap;word-break:keep-all;overflow-wrap:anywhere;
  }
- #teacherTodayActions .teacher-dashboard-metric{padding-inline:var(--studio-action-padding-compact);gap:2px}
- #teacherTodayActions .teacher-dashboard-metric .tiny{line-height:1.3}
 }
 </style>
 
