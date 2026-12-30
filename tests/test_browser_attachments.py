@@ -13,6 +13,8 @@ from unittest.mock import patch
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
+from touch_swipe import swipe
+
 SHOTS = os.environ.get('ATTACHMENT_SHOTS')
 
 
@@ -225,6 +227,52 @@ class AttachmentBrowser(unittest.TestCase):
                 raw = out.getvalue()
             made.append(dict(name=f'cut-{n + 1}.jpg', mimeType='image/jpeg', buffer=raw))
         return made
+
+    def test_a_phone_turns_slides_in_the_feed_without_opening_the_post(self):
+        from studio_attachment_files import init_attachment_files
+        raw = self.pictures(1)[0]['buffer']
+        with self.studio.db() as c:
+            init_attachment_files(c)
+            for post in range(4):
+                slides = [dict(id=f'{post:02d}{n:02d}' * 8, name='cut.jpg') for n in range(20)]
+                c.executemany('INSERT INTO attachment_files(id,name,data,created) VALUES(?,?,?,1)', [(s['id'], s['name'], raw) for s in slides])
+                c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES(?,'daily_marketing','public_marketing',?,?)",
+                          (f'feed{post}', json.dumps(dict(source='직접 작성', category='Daily English', url='', title=f'Feed {post}', content='본문', expression='',
+                                                          published=True, rich=None, attachment=None, slides=slides)), time.time() + 100 + post))
+
+        def clean():
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id LIKE 'feed%'")
+        self.addCleanup(clean)
+        page = self.open(390, student_id='file_student')
+        page.evaluate("view('dailyBeatitudes')")
+        card, last = (page.locator('#dailyPosts .daily-post', has_text=f'Feed {n}') for n in (3, 0))
+        track, count = card.locator('.post-slides-track'), card.locator('.post-slides-count')
+        loaded = lambda post: post.locator('.post-slides img[src]').count()
+        track.evaluate("t=>t.scrollIntoView({block:'center'})")
+        # The picture on screen and the next two. A post further down has only its first, which the browser fetches when near.
+        page.wait_for_function("document.querySelectorAll('#dailyPosts .daily-post .post-slides')[0].querySelectorAll('img[src]').length===3")
+        self.assertEqual(loaded(last), 1)
+        address = page.url
+        swipe(page, track.bounding_box(), dx=200)
+        expect(count).to_have_text('1 / 20')
+        swipe(page, track.bounding_box(), dx=-220)
+        expect(count).to_have_text('2 / 20')
+        self.assertEqual(card.locator('.post-slides-bar>span').evaluate('b=>b.style.width'), '10%')
+        self.assertEqual(loaded(card), 4)
+        before = page.evaluate('scrollY')
+        swipe(page, track.bounding_box(), dx=-20, dy=-200)
+        self.assertGreater(page.evaluate('scrollY'), before + 100)
+        expect(count).to_have_text('2 / 20')
+        track.evaluate("t=>{t.scrollTo({left:99999,behavior:'instant'});t.scrollIntoView({block:'center'})}")
+        expect(count).to_have_text('20 / 20')
+        swipe(page, track.bounding_box(), dx=-220)
+        expect(count).to_have_text('20 / 20')
+        self.assertEqual(page.url, address)
+        expect(page.locator('#dailyPostPopup')).to_be_hidden()
+        card.locator('.daily-title-toggle').click()
+        expect(page.locator('#dailyPostPopup .post-slides-count')).to_have_text('20 / 20')
+        self.assertEqual(self.errors, [])
 
     def test_toofish_slides_are_swiped_and_shared_as_pictures(self):
         teacher = self.open(teacher=True)

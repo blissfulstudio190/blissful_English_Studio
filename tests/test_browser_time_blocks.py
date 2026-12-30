@@ -695,6 +695,49 @@ class BrowserTimeBlocks(unittest.TestCase):
                     page.close()
         self.assertEqual(errors, [])
 
+    def test_coming_lessons_are_listed_once_and_the_place_is_small_text(self):
+        s = self.studio
+        with s.db() as c:
+            for ident, start, mode, status in (('n1', '14:00', 'in_person', 'paid'), ('n2', '15:00', 'online', 'paid'), ('n3', '16:00', 'in_person', 'pending')):
+                c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,created,student_id,lesson_mode,lesson_location)
+                             VALUES(?,'2027-01-08',?,?,50,?,?,?,?,?,?)""",
+                          (ident, start, start[:2] + ':50', 'Sample ' + ident, status, datetime(2027, 1, 8, 12, tzinfo=s.KST).timestamp(),
+                           ident, mode, 'online' if mode == 'online' else 'yeongdeungpo'))
+        client, errors = s.app.test_client(), []
+        fixed = datetime(2027, 1, 8, 12, 0, tzinfo=s.KST)
+        with patch('studio_request_context.now', return_value=fixed), patch('time.time', return_value=fixed.timestamp()), \
+                sync_playwright() as pw, pw.chromium.launch() as browser:
+            with client.session_transaction() as sess:
+                sess['teacher'] = True
+            for width, height, touch in ((1460, 900, False), (390, 844, True), (320, 640, True)):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=touch, is_mobile=touch, service_workers='block')
+                    page.clock.set_fixed_time(fixed)
+                    page.on('pageerror', lambda e: errors.append(str(e)))
+                    page.on('dialog', lambda d: d.accept())
+                    page.route('**/*', self.serve(client))
+                    page.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
+                    rows = page.locator('#records .admin-row')
+                    def row(ident):
+                        return rows.filter(has_text='Sample ' + ident)
+                    # The calendar and this list are the only places a coming lesson appears.
+                    expect(row('n1')).to_have_count(1)
+                    expect(row('n1').get_by_role('button', name='Lesson notes')).to_be_visible()
+                    expect(row('n2').get_by_role('button', name='회의 링크 등록')).to_be_visible()
+                    place = page.locator('.week-day[data-date="2027-01-08"] .week-place')
+                    expect(place).to_have_css('border-top-width', '0px')
+                    self.assertGreaterEqual(place.bounding_box()['height'], 44 if touch else 24)
+                    place.click()
+                    expect(page.locator('#studioSelectMenu')).to_contain_text('영등포')
+                    page.keyboard.press('Escape')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    if width == 320:
+                        # An entry that was never paid is still removed from the list.
+                        row('n3').get_by_role('button', name='Remove').click()
+                        expect(row('n3')).to_have_count(0)
+                    page.close()
+        self.assertEqual(errors, [])
+
     def test_time_is_closed_from_the_form_every_week_and_for_dates(self):
         s, preview = self.studio, os.environ.get('TIME_BLOCK_PREVIEW')
         fixed = datetime(2027, 2, 3, 12, 0, tzinfo=s.KST)  # Wednesday

@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import sqlite3
@@ -99,6 +100,62 @@ class ReaderEdits(unittest.TestCase):
             self.assertNotIn('created', notes[0])  # Typewriter records keep their original shape.
             self.assertEqual(apply_library_action(c,'a',pdf,{'action':'open'},4)['page_notes'],notes)
         finally:c.close()
+
+    def test_typed_text_is_replaced_in_place_and_keeps_its_marks(self):
+        c = sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        c.row_factory = sqlite3.Row
+        c.execute('CREATE TABLE students(id TEXT PRIMARY KEY)')
+        reader_library_init(c)
+        old = '😊 Hello there. The quiet morning was cold. We walked home.'
+        def store(name, text):
+            return reader_library_store(c, 'a', name, text.encode(), [dict(page=1, text=text, source='text')], 1)
+        def act(action, owner='a', **fields):
+            return apply_library_action(c, owner, ident, dict(action=action, **fields), 5)
+        def at(text, words):
+            start = len(text[:text.index(words)].encode('utf-16-le')) // 2
+            return dict(page=1, start=start, end=start + len(words))
+        ident = store('1.txt', old)
+        store('other.txt', 'Another text.')
+        act('rename', name='My title')
+        act('annotate', **at(old, 'quiet morning'), note='Keep me')
+        act('annotate', **at(old, 'walked'))
+        act('bookmark', page=1, offset=at(old, 'We walked')['start'])
+        act('position', page=0, offset=at(old, 'We walked')['start'])
+        # Two separate changes, one on each side of the first highlight.
+        new = '😊 Hi, hello there, all. The quiet morning was very cold. 🌧 We walked home.'
+        for owner, fields, problem in (
+                ('b', dict(text=new, previous=old), LookupError), ('a', dict(text=' ', previous=old), ValueError),
+                ('a', dict(text=new, previous='Stale'), ValueError), ('a', dict(text=new), ValueError),
+                ('a', dict(text='x' * 100001, previous=old), ValueError),
+                ('a', dict(text='Another text.', previous=old), ValueError)):
+            with self.assertRaises(problem):
+                act('edit_text', owner, **fields)
+        self.assertEqual(act('open')['pages'][0]['text'], old)
+        self.assertEqual(act('edit_text', text=new, previous=old), dict(ok=True))
+        self.assertEqual(act('edit_text', text=new, previous=old), dict(ok=True))  # A retried save.
+        saved = act('open')
+        units = new.encode('utf-16-le')
+        words = lambda start, end: units[start * 2:end * 2].decode('utf-16-le')
+        self.assertEqual((saved['name'], saved['pages'][0]['text']), ('My title', new))
+        self.assertEqual(act('download')['data'], base64.b64encode(new.encode()).decode())
+        self.assertEqual([(words(m['start'], m['end']), m['quote'], m['note']) for m in saved['annotations']],
+                         [('quiet morning', 'quiet morning', 'Keep me'), ('walked', 'walked', '')])
+        self.assertEqual(saved['bookmarks'][0]['title'], 'We walked home.')
+        self.assertEqual(words(saved['position_offset'], saved['position_offset'] + 9), 'We walked')
+        # A highlight whose words are gone is dropped only when the reader agrees.
+        shorter = 'We walked home.'
+        self.assertEqual(act('edit_text', text=shorter, previous=new), dict(ok=False, lost=1))
+        self.assertEqual(act('open')['pages'][0]['text'], new)
+        self.assertEqual(act('edit_text', text=shorter, previous=new, drop_marks=True), dict(ok=True))
+        self.assertEqual([m['start'] for m in act('open')['annotations']], [3])
+        # A bookmark in removed text stays, and never splits an emoji.
+        act('edit_text', text='😊', previous=shorter, drop_marks=True)
+        act('edit_text', text='😀', previous='😊')
+        self.assertEqual((act('open')['bookmarks'][0]['offset'], act('open')['annotations']), (0, []))
+        ident = store('Original.pdf', '%PDF-test')
+        with self.assertRaises(LookupError):
+            act('edit_text', text='No', previous='%PDF-test')
 
     def test_reading_regions_are_manual_private_persisted_and_resettable(self):
         c=sqlite3.connect(':memory:');c.row_factory=sqlite3.Row

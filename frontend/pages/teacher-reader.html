@@ -21,6 +21,18 @@
 <button type="button" class="primary" id="readerEntrySave">저장 후 열기</button>
 </div>
 </dialog>
+<dialog id="readerBodyDialog" class="reader-edit-dialog" aria-labelledby="readerBodyHeading">
+<div class="reader-entry-heading">
+<h2 id="readerBodyHeading">본문 수정</h2>
+<span id="readerBodyName"></span>
+</div>
+<textarea id="readerBodyText" maxlength="100000" rows="8" aria-label="본문" aria-describedby="readerBodyError"></textarea>
+<p id="readerBodyError" role="alert" hidden></p>
+<div class="board-actions">
+<button type="button" class="secondary" id="readerBodyCancel">취소</button>
+<button type="button" class="primary" id="readerBodySave">저장</button>
+</div>
+</dialog>
 <dialog id="readerTitleDialog" class="studio-compact-dialog reader-edit-dialog" aria-labelledby="readerTitleLabel">
 <form>
 <label id="readerTitleLabel">문서 제목<input id="readerTitleInput" aria-describedby="readerTitleError" type="text" maxlength="255" required autocomplete="off" autofocus></label>

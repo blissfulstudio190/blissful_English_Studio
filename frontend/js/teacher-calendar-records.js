@@ -5,7 +5,7 @@ $('#teacherLogout').addEventListener('click',()=>{
 });
 async function refresh(){
  if(!admin||student)return;
- const epoch=++teacherCalendarEpoch,showSummary=currentStudioView==='teacher',el=$('#records');
+ const epoch=++teacherCalendarEpoch,showSummary=currentStudioView==='teacher';
  let rows,schedule;
  teacherCalendarBusy=true;
  try{
@@ -14,9 +14,36 @@ async function refresh(){
   [rows,schedule]=await Promise.all([loadTeacherBookings(showSummary),showSummary&&!local?api('admin/availability'):null]);
  }finally{if(epoch===teacherCalendarEpoch)teacherCalendarBusy=false}
  if(epoch!==teacherCalendarEpoch||!admin||student)return;
- adminCalendarRows=rows;applySchedule(schedule);drawCalendar();paintCalendarUpcoming(rows);
+ adminCalendarRows=rows;applySchedule(schedule);drawCalendar();
  if(showSummary&&currentStudioView==='teacher')paintTeacherToday(rows);
- el.replaceChildren();rows=rows.filter(isUpcomingLesson);if(!rows.length){el.textContent='예정된 예약이 없습니다.';return}rows.sort(compareLessonStart).forEach(r=>{let row=document.createElement('div');row.className='admin-row';let left=document.createElement('div'),name=document.createElement('b'),desc=document.createElement('div'),meta=document.createElement('div');name.textContent=teacherBookingName(r);desc.className='tiny';desc.textContent=`${r.date} · ${r.start}–${r.end}`;meta.className='tiny';meta.textContent=[r.email,r.phone,r.amount?fmt(r.amount):''].filter(Boolean).join(' · ');left.append(name,desc,meta);let status=document.createElement('span');status.className='pill';status.textContent=r.status;row.append(left,status);left.append(make('p','tiny',lessonModeLabel(r)));if(r.lesson_mode==='online'&&adminCanChange(r))left.append(onlineMeetingAdmin(r));if(['demo','pending','failed'].includes(r.status)||(r.pass_order&&r.status==='paid')){row.append(button('Remove','danger',async()=>{if(!confirm('Remove this entry?'))return;try{if(local){let rows=load(),x=rows.find(x=>x.id===r.id);if(x?.pass_order&&isConfirmedLesson(x)){let orders=allOrders();localRefund(orders,x,1);x.status='cancelled';saveOrders(orders);save(rows)}else save(rows.filter(x=>x.id!==r.id))}else await api('admin/remove',{id:r.id});await refresh()}catch(e){$('#adminError').textContent=e.message}}))}el.append(row)})}
+ paintUpcomingBookings(rows);
+}
+// The one list of coming lessons. It adds what the calendar has no room for: contact details, Meet links and unpaid entries.
+function paintUpcomingBookings(rows){
+ const upcoming=rows.filter(isUpcomingLesson).sort(compareLessonStart);
+ $('#records').replaceChildren(...upcoming.map(r=>{
+  const row=make('div','admin-row'),info=make('div'),actions=make('div','booking-actions');
+  info.append(make('b','',teacherBookingName(r)),make('div','tiny',r.date+' · '+r.start+'–'+r.end+' · '+lessonModeLabel(r)),
+   make('div','tiny',[r.email,r.phone,r.amount?fmt(r.amount):''].filter(Boolean).join(' · ')));
+  if(r.lesson_mode==='online'&&adminCanChange(r))info.append(onlineMeetingAdmin(r));
+  actions.append(make('span','pill',r.status));
+  if(adminCanChange(r))actions.append(button('Lesson notes','secondary',()=>openCalendarNote(r)));
+  if(['demo','pending','failed'].includes(r.status)||(r.pass_order&&r.status==='paid'))actions.append(button('Remove','danger',()=>removeUpcomingBooking(r)));
+  row.append(info,actions);return row;
+ }));
+ if(!upcoming.length)$('#records').textContent='예정된 예약이 없습니다.';
+}
+async function removeUpcomingBooking(r){
+ if(!confirm('Remove this entry?'))return;
+ try{
+  if(local){
+   const rows=load(),x=rows.find(x=>x.id===r.id);
+   if(x?.pass_order&&isConfirmedLesson(x)){const orders=allOrders();localRefund(orders,x,1);x.status='cancelled';saveOrders(orders);save(rows)}
+   else save(rows.filter(x=>x.id!==r.id));
+  }else await api('admin/remove',{id:r.id});
+  await refresh();
+ }catch(e){$('#adminError').textContent=e.message}
+}
 
 // The week view opens and closes time. Selection is a set of 'date time' keys in one
 // state (open or closed), so the panel beside it always has a single, clear action.
@@ -119,7 +146,8 @@ function drawWeek(){
   name.append(make('span','week-date-full',weekLabel(date)),make('span','week-date-short',weekLabel(date).match(/\((.)\)/)[1]+' '+Number(date.slice(8))));
   if(!single)name.setAttribute('aria-label',weekLabel(date)+' 하루 보기');
   column.dataset.date=date;column.setAttribute('aria-label',weekLabel(date));markHoliday(name,date);
-  const place=make('select');place.setAttribute('aria-label',weekLabel(date)+' 대면 장소');
+  // The place is small text. A click on it opens the choices.
+  const place=make('select','week-place');place.setAttribute('aria-label',weekLabel(date)+' 대면 장소');
   for(const [value,label] of [['',placePaused('bangbae')?'제한 없음':'영등포·방배'],['yeongdeungpo','영등포'],['bangbae','방배']]){if(value&&placePaused(value,restrictedLocation(date)))continue;const o=make('option','',label);o.value=value;place.append(o)}
   place.value=restrictedLocation(date)||'';place.disabled=date<today()||date>lastDay;
   place.onchange=()=>saveWeek('admin/availability/location',{date,location:place.value||null},weekLabel(date)+' 장소를 바꿨어요');
