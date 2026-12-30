@@ -144,6 +144,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
     ...(canParticipate(owner)?{add:(text,extra)=>ask({action:'add',text,parent:extra.parent}),like:(c,liked)=>ask({action:'like',id:c.id,liked})}:{}),
     ...(owner.startsWith('student:')?{report:(anchor,c)=>openReport(anchor,item,c.id)}:{})
    });
+   talk.toggle.dataset.openComments='';
    paint();row.append(like,likeCount,talk.toggle);card.append(row,message,likers);
   }
   let openedActions=null,actionsId=0;
@@ -350,7 +351,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      byline.append(node('strong',name));
      if(item.real_name)byline.append(node('span',item.real_name,'tiny diary-real-name'));
      if(identity.startsWith('student:')&&!item.can_delete&&!item.studio_author&&window.studioFriends)
-      window.studioFriends.author(byline,item.post_key,name);
+      window.studioFriends.author(byline,item.post_key,name,item.follow);
      const date=node('time',feedDay(item.day),'diary-feed-date');date.dateTime=date.title=item.day;
      written.append(byline,date);author.append(written);
      const caption=node('div','','diary-feed-caption');caption.append(headingTitle);
@@ -392,7 +393,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      if(writing)reactions.append(writing.fold);
      reactions.after(caption);
      feed.append(card);
-     if(showComments&&onlyPost===item.post_key)reactions.querySelector('[aria-controls]').click();
+     if(showComments&&onlyPost===item.post_key)reactions.querySelector('[data-open-comments]')?.click();
     }
     soundtrack.resolve(data.items);
     sound.hidden=!feed.querySelector('.feed-music');

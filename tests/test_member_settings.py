@@ -63,7 +63,7 @@ class MemberSettings(unittest.TestCase):
             page.set_default_timeout(45000)
             page.goto('https://studio.test/?page=profile&tab=learning',wait_until='domcontentloaded')
             tabs = page.locator('#profile [data-profile-submenu=settings]')
-            expect(tabs.locator('button:visible')).to_have_text(['읽기 음성','학습 팝업','알림'])
+            expect(tabs.locator('button:visible')).to_have_text(['읽기 음성','학습 팝업','알림','계정 공개'])
             expect(page.locator('#profileStudyNoticeSettings')).to_be_visible()
             expect(page.locator('#profileSpeechSettings')).to_be_hidden()
             expect(page.locator('#profileSpeechSettings input[type=checkbox]')).to_have_count(0)
@@ -107,7 +107,7 @@ class MemberSettings(unittest.TestCase):
                 page.set_viewport_size(dict(width=width,height=height))
                 page.evaluate("()=>{document.documentElement.style.zoom=innerWidth===640?'2':''}")
                 with self.subTest(width=width):
-                    for pane in ['voice','learning','notifications']:
+                    for pane in ['voice','learning','notifications','privacy']:
                         metrics = page.evaluate("""key=>{
                             selectProfilePane(key);
                             const nav=document.querySelector('[data-profile-submenu=settings]');

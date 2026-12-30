@@ -53,6 +53,18 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_missing_page_is_korean_for_people_and_plain_for_programs(self):
+        client = self.studio.app.test_client()
+        browser = {'Accept': 'text/html,application/xhtml+xml'}
+        page = client.get('/no-such-page', headers=browser)
+        self.assertEqual((page.status_code, page.mimetype), (404, 'text/html'))
+        self.assertIn('페이지를 찾을 수 없어요', page.get_data(as_text=True))
+        self.assertIn('href="/"', page.get_data(as_text=True))
+        for path, headers in (('/api/no-such-route', browser), ('/static/no-such-file.js', browser), ('/no-such-page', {'Accept': '*/*'})):
+            reply = client.get(path, headers=headers)
+            self.assertEqual(reply.status_code, 404)
+            self.assertNotIn('페이지를', reply.get_data(as_text=True))
+
     def test_withdrawal_name_requires_explicit_consent_and_is_admin_only(self):
         import studio_member_profile as profile
         s=self.studio
@@ -106,13 +118,15 @@ class LaunchReadiness(unittest.TestCase):
             return response.json
         first=call(a,'list')
         self.assertEqual(first['audience'],'public')
-        call(a,'scope',audience='friends')
+        call(a,'account',private=True)
+        self.assertEqual(call(a,'list')['audience'],'friends')
+        call(a,'scope',audience='public',status=409);call(a,'account',private=1,status=400)
         one=first['code']
         two=call(b,'list')['code']
         call(guest,'list',status=403)
         call(b,'visit',one,403)
         call(b,'water',one,403)
-        # Following is one way. A Greenhouse kept to followers asks its owner first; an open one does not.
+        # Following is one way. A private account answers first; an open one does not.
         self.assertEqual(call(a,'request',two)['state'],'following')
         call(a,'accept',two,409);call(a,'request',two,409)
         call(b,'visit',one,403)
@@ -141,6 +155,7 @@ class LaunchReadiness(unittest.TestCase):
         shown=call(b,'list')['people'][0]
         self.assertEqual((shown['state'],shown['follower']),('none','following'))
         call(a,'unfollow',two);call(a,'unfollow',two,409)
+        call(a,'account',private=False)
         # Their conversation stays, and either side can still end it with a block.
         self.assertEqual(call(b,'chat',one)['items'][0]['text'],'Hello')
         call(a,'scope',audience='members')
@@ -158,16 +173,45 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
-    def test_a_notebook_kept_to_followers_makes_every_follow_wait(self):
+    def test_only_a_private_account_makes_a_follow_wait(self):
         a,b=self.member(),self.member('student_b')
         call=lambda client,path='/api/friends',**data:self.post(client,path,data).json
         with self.studio.db() as c:
             for table in ('member_follows','friend_pairs','shared_notes'):c.execute('DELETE FROM '+table)
         code=call(a,action='list')['code'];call(a,action='scope',audience='public')
         call(a,path='/api/shared-notes',action='audience',kind='vocab',audience='friends')
+        call(a,action='scope',audience='friends')
+        self.assertEqual(call(b,action='request',code=code)['state'],'following')
+        call(b,action='unfollow',code=code)
+        # Closing the account narrows what was wider, and nothing can be widened until it opens again.
+        notes=lambda **data:self.post(a,'/api/shared-notes',data)
+        notes(action='audience',kind='mistake',audience='public');call(a,action='scope',audience='members')
+        self.post(a,'/api/stories',dict(action='post',kind='weather',weather='sunny',audience='members'))
+        self.assertEqual(call(a,action='account',private=True),dict(private=True,audience='friends'))
+        self.assertEqual(notes(action='settings').json,dict(mistake='friends',vocab='friends'))
+        self.assertEqual(notes(action='audience',kind='vocab',audience='members').status_code,409)
+        self.assertEqual(self.post(b,'/api/stories',dict(action='list')).json['groups'],[])
         self.assertEqual(call(b,action='request',code=code)['state'],'requested')
+        # Opening it lets in whoever was waiting. What was kept to followers stays that way.
+        self.assertEqual(call(a,action='account',private=False),dict(private=False,audience='friends'))
+        self.assertEqual(call(b,action='list')['people'][0]['state'],'following')
+        self.assertEqual(self.post(self.studio.app.test_client(),'/api/friends',dict(action='account',private=True)).status_code,403)
         with self.studio.db() as c:
-            for table in ('member_follows','shared_notes'):c.execute('DELETE FROM '+table)
+            for table in ('member_follows','shared_notes','stories'):c.execute('DELETE FROM '+table)
+
+    def test_members_who_answered_every_follow_become_private_accounts_once(self):
+        import sqlite3
+        from studio_friend_rules import account_schema
+        c=sqlite3.connect(':memory:');c.row_factory=sqlite3.Row
+        c.executescript("""CREATE TABLE friend_profiles(owner,code,audience);CREATE TABLE shared_notes(owner,kind,audience);
+            INSERT INTO friend_profiles VALUES('a','1','private'),('b','2','friends'),('c','3','public'),('d','4','public');
+            INSERT INTO shared_notes VALUES('d','vocab','friends'),('c','vocab','members');""")
+        rows=lambda:[tuple(r) for r in c.execute('SELECT owner,audience,private FROM friend_profiles ORDER BY owner')]
+        account_schema(c)
+        self.assertEqual(rows(),[('a','private',1),('b','friends',1),('c','public',0),('d','friends',1)])
+        c.execute('UPDATE friend_profiles SET private=0');account_schema(c)
+        self.assertEqual({r[2] for r in rows()},{0})
+        c.close()
 
     def test_former_neighbors_become_mutual_follows_once(self):
         import sqlite3
@@ -220,9 +264,10 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(call(a,'send',two,text='❤️')['items'][-1]['text'],'❤️')
         call(b,'send',one,text='Great!')
         # Asking to follow and taking it back leaves the conversation as it was.
-        call(a,'scope',audience='friends')
+        call(a,'account',private=True)
         call(b,'request',one);call(b,'cancel',one)
         self.assertEqual(len(call(b,'chat',one)['items']),5)
+        call(a,'account',private=False)
         call(a,'block',two)
         call(b,'send',one,404,text='Hi');call(a,'chat',two,403)
         self.assertEqual(call(a,'count')['count'],0)
@@ -417,12 +462,12 @@ class LaunchReadiness(unittest.TestCase):
         call(b,'request',one)
         self.assertEqual((notices(a)['followers']['title'],call(a,'count')['count']),('새 팔로워',0))
         call(b,'unfollow',one);self.assertEqual(notices(a),{})
-        call(a,'scope',audience='friends');call(b,'request',one)
+        call(a,'account',private=True);call(b,'request',one)
         waiting=notices(a)['followers']
         self.assertEqual((waiting['title'],waiting['read'],call(a,'count')['count']),('새 팔로우 요청',False,1))
         self.assertEqual(notices(b),{})
-        call(a,'scope',audience='public')
         call(a,'accept',two)
+        call(a,'account',private=False);call(a,'scope',audience='public')
         self.assertEqual(notices(a),{})
         # One notice per conversation, gone once it is read.
         call(b,'send',one,text='Hello');call(b,'send',one,text='Again')
@@ -505,6 +550,8 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified) VALUES(?,?,?,?,?,?,1)',(key,key,key+'@example.invalid','','x',1))
             c.execute('UPDATE students SET verified=1')
             c.execute('DELETE FROM friend_profiles')
+            # Diaries saved by other tests water their writers' plants.
+            c.execute('DELETE FROM learning_garden')
         def clean():
             with self.studio.db() as c:
                 c.execute("DELETE FROM students WHERE id IN ('student_c','student_d') OR id LIKE 'feed\\_%' ESCAPE '\\'")
@@ -539,6 +586,7 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private');self.assertNotIn(code['student_a'],codes(a));call(a,'scope',audience='friends')
         self.assertEqual(codes(self.teacher()),[code['student_b']])
         # 팔로워만 needs an accepted request.
+        call(clients['student_d'],'account',private=True)
         call(a,'request',code=code['student_d'])
         self.assertNotIn(code['student_d'],codes(a))
         call(clients['student_d'],'accept',code=code['student_a'])
@@ -843,13 +891,14 @@ class LaunchReadiness(unittest.TestCase):
             call(a,'discoverability',enabled=True)
             self.assertEqual(results('Zelda'),[])
             self.assertEqual(call(b,'count').json,{'count':0})
-            call(b,'scope',audience='friends')
+            call(b,'account',private=True)
             call(a,'request',code=other['code'])
             self.assertEqual((call(a,'count').json['count'],call(b,'count').json['count'],call(c,'count').json['count']),(0,1,0))
             self.assertEqual(results('Maybelle B')[0]['state'],'requested')
             call(b,'accept',code=own['code'])
             self.assertEqual(call(b,'count').json['count'],0)
             self.assertEqual(results('Maybelle B')[0]['state'],'following')
+            call(b,'account',private=False)
             self.assertEqual(call(a,'list').json['people'][0]['name'],'Maybelle B')
             call(a,'send',code=other['code'],text='Still friends')
             self.assertEqual((call(a,'count').json['count'],call(b,'count').json['count']),(0,1))
@@ -877,6 +926,59 @@ class LaunchReadiness(unittest.TestCase):
             with self.studio.db() as db:
                 db.executemany('DELETE FROM students WHERE id=?',[(key,) for key in keys])
 
+    def test_writer_hears_about_likes_and_comments_on_a_shared_journal(self):
+        import studio_diary_notices as notices
+        from studio_diary_social import post_key
+        me,friend,day='student_a','student_b',self.studio.now().date().isoformat()
+        at=self.studio.now().isoformat()
+        def rows(who=me):
+            with self.studio.db() as c: return [(r['title'],r['target'],r['note_id'],r['detail']) for r in notices.notice_rows(c,who,set())]
+        try:
+            with self.studio.db() as c:
+                c.execute('INSERT INTO diary_post_likes VALUES(?,?,?)',(me,day,me))
+                c.execute('INSERT INTO diary_comments VALUES(?,?,?,?,?,?)',('own',me,day,me,'Mine',at))
+            self.assertEqual(rows(),[])
+            with self.studio.db() as c:
+                c.execute('INSERT INTO diary_post_likes VALUES(?,?,?)',(me,day,friend))
+                c.execute('INSERT INTO diary_comments VALUES(?,?,?,?,?,?)',('theirs',me,day,friend,'Lovely day',at))
+            post=post_key(me,day)
+            self.assertEqual([r[:3] for r in rows()],[('내 일기를 좋아해요','journal_post',post),('내 일기에 새 댓글','journal_comment',post)])
+            self.assertIn('Lovely day',rows()[1][3])
+            # An answer on a journal I can no longer open stays silent.
+            with self.studio.db() as c: c.execute('INSERT INTO diary_comment_replies VALUES(?,?)',('own','theirs'))
+            self.assertEqual(rows(friend),[])
+            # Taking a like back, or a block, removes its news.
+            with self.studio.db() as c: c.execute('DELETE FROM diary_post_likes WHERE owner=?',(friend,))
+            self.assertEqual([r[1] for r in rows()],['journal_comment'])
+            with self.studio.db() as c: c.execute("INSERT INTO friend_pairs(a,b,sender,state,thread,changed) VALUES(?,?,?,'blocked','t-notice',0)",(me,friend,me))
+            self.assertEqual(rows(),[])
+        finally:
+            with self.studio.db() as c:
+                c.execute("DELETE FROM friend_pairs WHERE thread='t-notice'");c.execute('DELETE FROM diary_comments WHERE post_owner=?',(me,));c.execute('DELETE FROM diary_post_likes WHERE post_owner=?',(me,))
+
+    def test_nickname_is_found_by_default_and_opens_nothing_else(self):
+        keys=('nick-a','nick-b','nick-c');a,b,_=(self.member(k) for k in keys)
+        def call(client,action,status=200,**data):
+            r=self.post(client,'/api/friends',dict(action=action,**data));self.assertEqual(r.status_code,status,r.data);return r.json
+        with self.studio.db() as db:
+            for key,nick in zip(keys,('nick_a','quiet_reader',None)):
+                db.execute('''INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,nickname,nickname_key,english_first_name,english_last_name)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''',(key,'Private',key+'@example.invalid','','unused',time.time(),1,self.studio.POLICY_VERSION,
+                    nick,nick and nick.replace('_',''),'Rosalind','Hill'))
+        try:
+            # Someone who never opened the community is found too, without opening their Greenhouse or messages.
+            found=call(a,'search',query='quiet_reader')['people']
+            self.assertEqual([(p['name'],p['visit'],p['message']) for p in found],[('quiet_reader',False,False)])
+            self.assertEqual(call(a,'search',query='quiet')['people'],[])
+            # Members without a nickname stay hidden until they allow it.
+            self.assertEqual(call(a,'search',query='Rosalind')['people'],[])
+            self.assertTrue(call(b,'list')['discoverable'])
+            call(b,'discoverability',enabled=False)
+            self.assertFalse(call(b,'list')['discoverable'])
+            self.assertEqual(call(a,'search',query='quiet_reader')['people'],[])
+        finally:
+            with self.studio.db() as db: db.executemany('DELETE FROM students WHERE id=?',[(k,) for k in keys])
+
     def test_garden_projection_shared_and_public_visit_read_only(self):
         from studio_garden_progress import garden_progress
         from studio_garden_care import appearance
@@ -898,7 +1000,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertIsNone(c.execute('SELECT completed FROM learning_garden_cycles WHERE owner=?',(owner,)).fetchone())
             member = self.member(owner)
             teacher_garden = self.teacher().get('/api/admin/student-learning?view=garden&owner='+owner).json['garden']
-            self.assertEqual(teacher_garden,{k:v for k,v in expected.items() if k not in ('today','limit')})
+            self.assertEqual(teacher_garden,{k:v for k,v in expected.items() if k not in ('today','limit','gifts')})
             profile = self.post(member,'/api/friends',{'action':'scope','audience':'public'}).json
             guest = self.studio.app.test_client()
             rendered = self.post(guest,'/api/friends',{'action':'visit','code':profile['code']})
@@ -1970,7 +2072,7 @@ class LaunchReadiness(unittest.TestCase):
                            'profile_note_delete','learning_goal_add','learning_goal_edit','learning_goal_delete',
                            'manual','adjust','reward','moderate')
         student_actions = ('vocab_add','vocab_update','vocab_delete','scrap_add','daily_scrap_add','scrap_delete',
-                           'student_lesson_note_edit','lesson_annotation','referral','vocab_review','scrap_excerpt','scrap_update')
+                           'student_lesson_note_edit','lesson_annotation','referral','vocab_review','scrap_excerpt','scrap_update','slide_scrap_add')
         for client, denied in ((member,teacher_actions), (teacher,student_actions)):
             for action in denied:
                 with self.subTest(action=action):
@@ -2160,6 +2262,49 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(text(guest.get(read)), 'two')
             self.assertEqual(self.post(teacher, '/api/admin/daily-beatitudes/save', dict(daily, id=saved.json['id'], published=False)).status_code, 200)
             self.assertEqual((guest.get(read).status_code, text(teacher.get(read))), (404, 'two'))
+
+            # Toofish slides follow the post too, and give its shared link a picture.
+            from test_post_slides import picture
+            slide = self.post(teacher, '/api/admin/attachment-file', dict(name='01.jpg', data=base64.b64encode(picture()).decode())).json['id']
+            url = '/api/post-slide/%s/%s' % (saved.json['id'], slide)
+            for published, status in ((False, 404), (True, 200)):
+                self.assertEqual(self.post(teacher, '/api/admin/daily-beatitudes/save', dict(daily, id=saved.json['id'], published=published, slides=[slide])).status_code, 200)
+                self.assertEqual((guest.get(url).status_code, teacher.get(url).data), (status, picture()))
+            self.assertEqual(guest.get(url).mimetype, 'image/jpeg')
+            self.assertEqual(guest.get('/api/post-slide/%s/%s' % (saved.json['id'], one)).status_code, 404)
+            self.assertIn(url, guest.get('/public/beatitudes/' + saved.json['id']).get_data(as_text=True))
+
+            # Background music: checked on save, kept by an older form, removed on request.
+            clip = dict(track='usuan1100772', start=5, length=30)
+            shown = lambda: next(p for p in guest.get('/api/daily-beatitudes').json['posts'] if p['id'] == saved.json['id'])['music']
+            save = lambda **music: self.post(teacher, '/api/admin/daily-beatitudes/save', dict(daily, id=saved.json['id'], **music))
+            for sent, kept in ((dict(music=clip), clip), ({}, clip), (dict(music=dict(track='apple:1234567')), dict(track='apple:1234567')), (dict(music=None), None)):
+                self.assertEqual(save(**sent).status_code, 200)
+                self.assertEqual(shown(), kept)
+            for bad in ('x', {}, dict(track='none'), dict(clip, start=-1), dict(clip, length=99999), dict(track='https://example.com/a.mp3')):
+                self.assertEqual(save(music=bad).status_code, 400)
+
+            # One picture with its words can be kept by a member, and outlives the post.
+            note = dict(text='He hesitates.', meaning='망설여요.', words=[dict(expression='hesitate', meaning='망설이다')])
+            self.assertEqual(save(slides=[slide], slide_notes=[note]).status_code, 200)
+            self.assertEqual(save(slides=[slide]).status_code, 200)
+            listed = lambda who: next(p for p in who.get('/api/daily-beatitudes').json['posts'] if p['id'] == saved.json['id'])
+            self.assertEqual(listed(guest)['slides'][0], dict(id=slide, name='01.jpg', **note))
+            for bad in ([note, note], 'x', [dict(words='x')], [dict(words=[dict(expression='a')])], [dict(text='x' * 601)]):
+                self.assertEqual(save(slides=[slide], slide_notes=bad).status_code, 400)
+            keep = dict(action='slide_scrap_add', post_id=saved.json['id'], slide_id=slide)
+            self.assertEqual(self.post(member, '/api/studio/action', dict(keep, slide_id='0' * 32)).status_code, 404)
+            self.assertEqual(self.post(member, '/api/studio/action', keep).json, {'ok': True})
+            self.assertEqual(self.post(member, '/api/studio/action', keep).json, {'ok': True, 'already_saved': True})
+            self.assertEqual((listed(member)['scrapped_slides'], listed(guest)['scrapped_slides']), ([slide], []))
+            self.assertEqual(save(slides=[]).status_code, 200)
+            self.assertEqual(self.post(member, '/api/studio/action', keep).status_code, 404)
+            with self.studio.db() as c:
+                kept = c.execute("SELECT id FROM studio_items WHERE kind='scrap' AND json_extract(payload,'$.slide.id')=?", (slide,)).fetchone()['id']
+            view = '/api/studio/scrap-slide/' + kept
+            self.assertEqual((member.get(view).data, teacher.get(view).status_code, guest.get(view).status_code), (picture(), 200, 403))
+            self.assertEqual(self.post(member, '/api/studio/action', dict(action='scrap_delete', id=kept)).status_code, 200)
+            self.assertEqual(member.get(view).status_code, 404)
 
             # Accounting receipts.
             entry = dict(kind='expense', day='2026-01-02', description='Several receipts', category='Other', amount=1000,
@@ -2636,9 +2781,9 @@ class LaunchReadiness(unittest.TestCase):
             teacher_path='/api/admin/student-learning?view=garden&owner='+owner
             teacher_garden=self.teacher().get(teacher_path).json['garden']
             self.assertNotIn('garden_name',growth)
-            private_fields={'awarded','wilt','watered','drops','seeds','layouts','audience','look','writing_sky','code','comments','party'}
+            private_fields={'awarded','wilt','watered','drops','seeds','layouts','audience','look','writing_sky','code','comments','party','visitors'}
             expected={key:value for key,value in growth.items() if key not in private_fields}
-            self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit')})
+            self.assertEqual(teacher_garden,{key:value for key,value in expected.items() if key not in ('today','limit','gifts')})
             self.assertIn(self.member().get(teacher_path).status_code,(401,403))
             with studio.db() as c:
                 self.assertEqual(selected_snapshot(c,owner)['garden'],expected)
@@ -4213,7 +4358,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(retired.status_code,302)
             self.assertEqual(retired.headers['Location'],'/?page=neighbors')
             self.assertNotIn('/public/student-board',client.get('/sitemap.xml').get_data(as_text=True))
-            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/?page=seven-days-beatitudes','sevenBeatitudes'),('/?page=neighbors','sevenBeatitudes'),('/?page=favbread','sevenBeatitudes'),
+            for url,view in (('/public/beatitudes','dailyBeatitudes'),('/?page=seven-days-beatitudes','sevenBeatitudes'),('/?page=neighbors','neighborsPage'),('/?page=favbread','sevenBeatitudes'),
                              ('/public/about','about'),('/?page=board','sevenBeatitudes'),('/?page=daily-beatitudes','dailyBeatitudes')):
                 with self.subTest(url=url):
                     response=client.get(url)
@@ -4531,7 +4676,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertIn('<meta name="description" content="'+expected+'">',page)
             self.assertIn('<meta property="og:description" content="'+expected+'">',page)
             # Education credentials belong on the introduction page, not the home card.
-            guest_card=page.split('id="guestIntro"',1)[1].split('id="homeLearning"',1)[0]
+            guest_card=page.split('id="guestIntro"',1)[1].split('</section>',1)[0]
             for credential in ('토론토대학','런던대학','LLB','TESOL'):
                 self.assertNotIn(credential,guest_card)
         with patch('studio_search_pages.seo_enabled', return_value=True):
@@ -6314,8 +6459,48 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertTrue(member.get(path).json['messages'][0]['teacher_read'])
                 self.assertEqual(self.post(teacher,path,{'action':'send','owner':owner,'text':'Hello student'}).status_code,200)
                 self.assertEqual([m['sender'] for m in member.get(path).json['messages']],['student','teacher'])
+                # From the calendar, the message carries the lesson as it was when it was sent.
+                with s.db() as c:
+                    for ident,who in (('contact-lesson',owner),('contact-other','student_b')):
+                        c.execute("INSERT INTO bookings(id,date,start,end,duration,amount,name,email,phone,focus,status,created,student_id) VALUES(?,'2030-01-07','20:00','20:50',50,0,'','','','','paid',?,?)",(ident,time.time(),who))
+                about=dict(action='send',owner=owner,text='Can we start later?',booking='contact-lesson')
+                self.assertEqual(self.post(teacher,path,about).status_code,200)
+                self.assertEqual(self.post(teacher,path,dict(about,booking='contact-other')).status_code,404)
+                self.assertEqual(self.post(member,path,dict(action='send',text='Sure',booking='contact-other')).status_code,200)
+                with s.db() as c: c.execute("UPDATE bookings SET start='21:00',end='21:50' WHERE id='contact-lesson'")
+                about=teacher.get(path+'?owner='+owner+'&booking=contact-lesson').json['lesson']
+                self.assertEqual((about['start'],about['moved_from']),('21:00',dict(date='2030-01-07',start='20:00',end='20:50')))
+                # A teacher's request lets the student move a lesson inside the usual limits, once.
+                from datetime import timedelta
+                soon=s.now()+timedelta(hours=3)
+                if soon.date()==s.now().date():
+                    with s.db() as c:
+                        c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES('contact-pass',?,50,4,3,0,'paid',?)",(owner,time.time()))
+                        c.execute("UPDATE bookings SET date=?,start=?,end='23:59',pass_order='contact-pass',pass_allocations='[[\"contact-pass\",1]]' WHERE id='contact-lesson'",(str(soon.date()),soon.strftime('%H:%M')))
+                        import studio_booking_slots as rules
+                        row=lambda: c.execute("SELECT * FROM bookings WHERE id='contact-lesson'").fetchone()
+                        later=str(soon.date()+timedelta(days=5))
+                        self.assertFalse(rules.changeable_to(c,row(),later))
+                    self.assertEqual(self.post(teacher,path,dict(action='send',owner=owner,text='제가 급한 일이 생겼어요.',booking='contact-lesson',request=True)).status_code,200)
+                    asked=member.get(path).json['messages'][-1]
+                    self.assertEqual((asked['lesson']['requested'],asked['change_open']),(True,True))
+                    self.assertTrue(member.get('/api/student/history').json['records'][0]['change_requested'])
+                    with s.db() as c:
+                        self.assertTrue(rules.changeable_to(c,row(),later))
+                        c.execute("UPDATE bookings SET start='00:00' WHERE id='contact-lesson'")
+                        self.assertFalse(rules.reschedule_requested(c,row()))
+                    self.assertFalse(member.get(path).json['messages'][-1]['change_open'])
+                with s.db() as c: c.execute("UPDATE bookings SET status='cancelled' WHERE id='contact-lesson'")
+                self.assertEqual(self.post(teacher,path,dict(action='send',owner=owner,text='x',booking='contact-lesson',request=True)).status_code,409)
+                self.assertTrue(teacher.get(path+'?owner='+owner+'&booking=contact-lesson').json['lesson']['cancelled'])
+                self.assertNotIn('lesson',member.get(path+'?booking=contact-lesson').json)
+                last=[m for m in member.get(path).json['messages'] if m['text'] in ('Can we start later?','Sure')]
+                self.assertEqual(last[0]['lesson'],dict(id='contact-lesson',date='2030-01-07',start='20:00',end='20:50'))
+                self.assertNotIn('lesson',last[1])
         finally:
             with s.db() as c:
+                c.execute("DELETE FROM bookings WHERE id IN ('contact-lesson','contact-other')")
+                c.execute("DELETE FROM pass_orders WHERE id='contact-pass'")
                 c.execute("DELETE FROM teacher_notice_events WHERE id IN (SELECT 'direct_message:'||id FROM studio_items WHERE owner=? AND kind='direct_message')",(owner,))
                 c.execute("DELETE FROM studio_items WHERE owner=?",(owner,))
                 c.execute("DELETE FROM students WHERE id=?",(owner,))
@@ -6981,6 +7166,47 @@ class LaunchReadiness(unittest.TestCase):
             with s.db() as c:
                 self.assertEqual(c.execute("SELECT SUM(remaining) FROM pass_orders WHERE student_id='member'").fetchone()[0],0)
 
+            # A late cancellation returns half a pass, so the teacher can add or remove halves.
+            def adjust(delta):
+                return self.post(teacher,'/api/studio/action',dict(action='adjust',owner='member',duration=50,delta=delta)).status_code
+            def left():
+                with s.db() as c: return c.execute("SELECT SUM(remaining) FROM pass_orders WHERE student_id='member'").fetchone()[0]
+            self.assertEqual((adjust('1'),adjust('0.5'),left()),(200,200,1.5))
+            self.assertEqual((adjust('-0.5'),left()),(200,1))
+            self.assertEqual((adjust('0.5'),adjust('-1.5'),left()),(200,200,0))
+            for wrong in ('0.25','-0.5','0','nan','inf',''):
+                self.assertEqual((adjust(wrong),left()),(400,0),wrong)
+            with s.db() as c:
+                self.assertEqual([r[0] for r in c.execute("SELECT delta FROM pass_adjustments WHERE student_id='member' ORDER BY rowid")],[1,1,0.5,-0.5,0.5,-1.5])
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM pass_orders WHERE remaining<0 OR remaining>quantity').fetchone()[0],0)
+
+            # A message goes with the adjustment, or neither is saved.
+            told=dict(action='adjust',owner='member',duration=50,delta='-0.5',message='0.5회 정리했어요')
+            messages='/api/studio/direct-messages?owner=member'
+            before=len(teacher.get(messages).json['messages'])
+            self.assertEqual(self.post(teacher,'/api/studio/action',told).status_code,400)
+            self.assertEqual(len(teacher.get(messages).json['messages']),before)
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(told,delta='0.5')).status_code,200)
+            sent=teacher.get(messages).json['messages'][-1]
+            self.assertEqual((sent['text'],sent['sender'],sent['passes']),('0.5회 정리했어요','teacher',dict(duration=50,delta=0.5,before=0,after=0.5)))
+            self.assertEqual((self.post(teacher,'/api/studio/action',told).status_code,left()),(200,0))
+
+            # A half left on a 50-minute pass books one 25-minute lesson and comes back as the same half.
+            self.assertEqual((adjust('0.5'),left()),(200,0.5))
+            import studio_operations
+            with s.db() as c: before=studio_operations.financial_integrity(c)['invalid_booking_allocation']
+            half=dict(booking,duration=25,start=teacher.get(slots+'25').json['slots'][-1])
+            self.assertEqual(self.post(teacher,'/api/studio/action',dict(half,without_pass=True)).status_code,400)
+            self.assertEqual(self.post(teacher,'/api/studio/action',half).status_code,200)
+            self.assertEqual(left(),0)
+            with s.db() as c:
+                lesson=c.execute("SELECT id,pass_allocations FROM bookings WHERE student_id='member' AND duration=25").fetchone()
+                self.assertEqual(json.loads(lesson['pass_allocations'])[0][1],0.5)
+                health=studio_operations.financial_integrity(c)
+                self.assertEqual((health['invalid_pass_units'],health['invalid_booking_allocation']),(0,before))
+            cancelled=self.post(teacher,'/api/admin/booking-change',dict(id=lesson['id'],action='cancel'))
+            self.assertEqual((cancelled.status_code,left()),(200,0.5))
+
     def test_signup_code_link_purchase_and_booking_flow(self):
         import re
         from datetime import timedelta
@@ -7534,7 +7760,7 @@ class LaunchReadiness(unittest.TestCase):
         from datetime import datetime
         s=self.studio
         isolated=str(Path(self.temp.name)/'same-day-change.sqlite3')
-        s.init_schema(isolated)
+        s.init_schema(isolated);s.init_workspace(isolated)
         day,other='2026-12-15','2026-12-16'
         with patch('studio_settings.DB', isolated), patch('studio_request_context.now') as clock:
             clock.return_value=datetime(2026,12,15,8,0,tzinfo=s.KST)
@@ -7572,7 +7798,7 @@ class LaunchReadiness(unittest.TestCase):
         from datetime import datetime
         s=self.studio
         isolated=str(Path(self.temp.name)/'late-same-day-move.sqlite3')
-        s.init_schema(isolated)
+        s.init_schema(isolated);s.init_workspace(isolated)
         day,other='2026-12-15','2026-12-16'
         at=lambda *when: datetime(2026,12,*when,tzinfo=s.KST)
         with patch('studio_settings.DB', isolated), patch('studio_request_context.now') as clock:

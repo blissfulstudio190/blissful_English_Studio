@@ -3,6 +3,7 @@ import time
 from datetime import datetime
 
 import studio_order_requests as order_requests
+import studio_diary_notices as diary_notices
 import studio_friend_notices as friend_notices
 import studio_garden_reports as garden_reports
 import studio_garden_routes as garden_routes
@@ -172,6 +173,7 @@ def site_notice_rows(c, teacher, owner, limit=100):
         append_member_reminders(c, rows, owner, reads)
         append_member_content(c, rows, owner, reads)
         rows.extend(friend_notices.notice_rows(c, owner, reads))
+        rows.extend(diary_notices.notice_rows(c, owner, reads))
         rows.extend(stories.notice_rows(c, owner, reads))
     append_studio_messages(c, rows, teacher, owner, names, reads)
     append_direct_messages(c, rows, teacher, owner, names, reads)

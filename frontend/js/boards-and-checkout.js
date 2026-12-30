@@ -138,7 +138,7 @@ async function notifyMissingBookingPass(d,t,n){
  const owner=student.id,viewAtRequest=currentStudioView;
  if(passOrdersOwner!==owner){try{await loadPasses()}catch(e){if(passOrdersOwner!==owner){if(student?.id===owner&&currentStudioView===viewAtRequest)centerNotice('수강권 정보를 확인하지 못했습니다. 다시 시도해 주세요.');return false}}}
  if(student?.id!==owner||admin||editing||currentStudioView!==viewAtRequest)return false;
- const missing=t&&d?!slotCredit(d,t,n):balance(n)<1;
+ const missing=t&&d?!slotCredit(d,t,n):lessonCredits(n)<1;
  if(missing)purchasePassNotice();
  return missing;
 }
@@ -152,14 +152,6 @@ function renderHomeCalendar(){
  });
  const book=$('#homeBook');
  book.textContent=admin?'관리 화면으로 이동':'예약하러 가기';
- if(admin||student){
-  book.removeAttribute('aria-haspopup');
-  book.removeAttribute('aria-controls');
-  if($('#guestBookingChoice').open)$('#guestBookingChoice').close();
- }else{
-  book.setAttribute('aria-haspopup','dialog');
-  book.setAttribute('aria-controls','guestBookingChoice');
- }
  if(!reusedInitialCalendar)window.studioHomeCalendar.reset();
 }
 $('#homeBook').onclick=()=>{if(admin){view('teacher');return}if(!student){window.studioHomeCalendar.requestBooking();return}resetEdit();duration=homeDuration;selected=homeDate;start='';let t=selected.split('-').map(Number);year=t[0];month=t[1]-1;view('student');void notifyMissingBookingPass(selected,'',duration)};

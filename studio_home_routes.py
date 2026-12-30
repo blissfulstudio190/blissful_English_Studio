@@ -2,6 +2,7 @@ import gzip
 
 from flask import Response, abort, redirect, request, session
 
+import studio_home_feed as home_feed
 import studio_lesson_reviews as lesson_reviews
 import studio_member_sessions as member_sessions
 import studio_request_context as context
@@ -11,7 +12,7 @@ import studio_settings as settings
 import studio_site_content as site_content
 from studio_assets import public_scripts, public_styles, startup_shell
 from studio_page import select_initial_studio_view
-from studio_public_home import guest_home, home_assets
+from studio_public_home import garden_script, guest_home, home_assets
 from studio_request_context import auth
 
 
@@ -48,12 +49,35 @@ def home_head(page, admin_entry):
         page = page.replace(tag, '', 1).replace('<script src="/analytics-client.js">', tag+'<script src="/analytics-client.js">', 1)
     return page
 
+NOT_FOUND_PAGE = '''<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>페이지를 찾을 수 없어요 | Blissful English Studio</title><style>
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;box-sizing:border-box;
+background:#fdfcfa;color:#312a3d;font:16px/1.6 "Gowun Dodum","Noto Sans KR","Malgun Gothic",sans-serif;text-align:center;word-break:keep-all}
+img{width:72px;height:72px}h1{margin:0;font-size:22px;font-weight:400}p{margin:0}
+a{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:8px;background:#665087;color:#fff;text-decoration:none}
+</style></head><body><img src="/static/blissful-icon-192.png" alt=""><h1>페이지를 찾을 수 없어요</h1>
+<p>주소가 바뀌었거나 삭제된 페이지예요.</p><a href="/">홈으로 가기</a></body></html>'''
+
+
+def not_found(exc):
+    # Only a person opening a page gets the page; API calls and files keep the plain reply.
+    if (request.method not in ('GET', 'HEAD') or request.path.startswith(('/api/', '/static/', '/studio-assets/'))
+            or 'text/html' not in request.headers.get('Accept', '')):
+        return exc
+    return Response(NOT_FOUND_PAGE, status=404, mimetype='text/html')
+
+
 def register_routes(app):
+    app.register_error_handler(404, not_found)
+
     @app.get('/studio-assets/<group>-<digest>.css', defaults={'extension':'css'})
     @app.get('/studio-assets/<group>-<digest>.js', defaults={'extension':'js'})
     def studio_asset(group, digest, extension):
         if group == 'home':
             asset = home_assets()[1 if extension == 'css' else 2]
+        elif group == 'gardens':
+            asset = garden_script() if extension == 'js' else None
         elif group == 'styles':
             asset = public_styles() if extension == 'css' else None
         else:
@@ -78,8 +102,10 @@ def register_routes(app):
         page = choose_home_shell(role, fields)
         admin_entry=request.path=='/admin-login' or request.args.get('page')=='admin'
         page=home_head(page, admin_entry)
-        # Only published reviews reach the page, escaped, after the shared cache.
+        # Only published posts and reviews reach the page, escaped, after the shared cache.
         page=page.replace('<!-- HOME_REVIEWS -->', '' if admin_entry or role!='guest' else lesson_reviews.home_reviews(), 1)
+        sections, feed = home_feed.home_feed('teacher' if admin_entry else role)
+        page=page.replace('<!-- HOME_SECTIONS -->', sections, 1).replace('<!-- HOME_FEED -->', feed, 1)
         response=Response(member_sessions.add_studio_bootstrap(page,initial_member_route=True),mimetype='text/html')
         response.vary.add('Cookie')
         response.vary.add('User-Agent')

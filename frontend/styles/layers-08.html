@@ -133,6 +133,12 @@ body:has(#account:not(.hidden)) footer #footerContact:empty{display:none}
 #checkout .checkout-disclosure>summary::-webkit-details-marker{display:none}
 #checkout .checkout-disclosure>summary:focus-visible{outline:2px solid var(--studio-ui-accent,#605079);outline-offset:2px}
 #checkout .refund-summary p{margin:5px 0}
+.payment-question{margin:10px 0 0;border-top:1px solid var(--studio-surface-border,#dedbe3)}
+:is(#passes,#orderReceived) .payment-question>summary{display:flex;align-items:center;min-height:var(--studio-ui-control);cursor:pointer;font-size:16px;font-weight:600;line-height:1.4;color:var(--studio-ui-ink,#1f2937)}
+:is(#passes,#orderReceived) .payment-question>summary:focus-visible{outline:2px solid var(--studio-ui-accent,#605079);outline-offset:2px}
+.payment-question textarea{min-height:88px}
+.payment-question .learning-passage{font-size:16px!important;line-height:1.6!important}
+#orderReceived .payment-question{border-top:1px solid var(--studio-surface-border,#dedbe3);padding-block:4px}
 #checkout #cashReceiptFields{margin:8px 0;border-top:1px solid var(--studio-surface-border,#dedbe3);border-bottom:1px solid var(--studio-surface-border,#dedbe3)}
 #checkout #cashReceiptSelection{margin-inline-start:auto;color:var(--studio-ui-muted,#4b5563);font-size:13px;font-weight:400;text-align:right}
 #checkout #cashReceiptFields[open]{padding-bottom:10px}
@@ -271,6 +277,7 @@ body[data-studio-session-role="teacher"]>header>nav.header-nav #teacherLogout .h
 #profile[data-active-pane]:not([data-active-pane=history]) #profileHistorySlot,
 #profile:not([data-active-pane=learning]) #profileStudyNoticeSettings,
 #profile:not([data-active-pane=notifications]) #profileNotifications,
+#profile:not([data-active-pane=privacy]) #profileAccountPrivacy,
 #profileNotifications[hidden]{display:none!important}
 
 /* Keep viewport width stable when switching between short and long student panels. */
@@ -441,12 +448,12 @@ body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav{
  box-sizing:border-box;width:100%!important;max-width:100%!important;min-width:0;overflow:visible!important
 }
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav>:is(.nav-left,.nav-right),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .header-student-session{display:contents!important}
-body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
+body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .header-student-session :is(#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity:not(.hidden):not([hidden]){
  flex:1 1 var(--studio-nav-item-basis)!important;width:auto!important;min-width:0!important;max-width:100%!important;
  margin:0!important;align-self:stretch;box-sizing:border-box
 }
-body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#favbreadNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
+body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .header-student-session :is(#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav #headerCommunity>summary{
  display:flex!important;align-items:center;justify-content:center;gap:6px!important;
  height:auto!important;min-height:42px!important;padding:6px 9px!important;box-sizing:border-box;
@@ -554,6 +561,7 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 
 <style id="draft-and-navigation-fixes">
 .note-draft-panel{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:2px 0 8px;color:#64765f}
+.note-draft-panel>[hidden]{display:none!important}
 .note-draft-panel .note-draft-history{position:relative;margin:0;padding:0}
 .note-draft-history summary{cursor:pointer;color:#75618e}
 .note-draft-history[open]{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
@@ -754,16 +762,10 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 :is(#checkout,#passes) .checkout-actions{position:static;inset:auto;width:auto;max-width:100%;min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:0!important;padding:0!important;background:transparent;border:0;box-shadow:none;flex:none;min-height:0;height:auto}
 :is(#checkout,#passes) .checkout-actions button{box-sizing:border-box;margin:0!important;width:auto;min-width:0;min-height:40px;padding:7px 12px;font-size:14px;line-height:1.4}
 :is(#checkout,#passes) .checkout-actions .primary{flex:1 1 auto;max-width:220px;white-space:normal}
-:is(#checkout,#passes) .visual-pass-item{padding:10px 12px;margin:0 0 8px}
-:is(#checkout,#passes) .visual-pass-heading h3{font-size:18px;margin:2px 0}
-#checkout .visual-pass-blocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:344px;margin:7px 0;gap:5px;min-width:0}
-#checkout .visual-pass-blocks .pass-block{width:100%;height:37px;min-height:37px;min-width:0;padding:3px 2px;font-size:13px;border-radius:9px;white-space:nowrap;font-family:var(--studio-font)}
-#checkout .visual-pass-blocks .pass-block--25{background:#fff5df;color:#685633;border-color:#cbb483}
-#checkout .visual-pass-blocks .pass-block--50{background:#dcefe8;color:#285c4a;border-color:#85bda5}
-#checkout .visual-pass-blocks .pass-block--100{background:#dceafa;color:#315c87;border-color:#9ab9dc}
-#checkout .visual-pass-item--trial .visual-pass-blocks .pass-block--50{background:#ffdab5;color:#8b4919;border-color:#e8a668}
-#checkout .visual-pass-blocks small{display:none}
-:is(#checkout,#passes) .visual-pass-meta{font-size:13px;gap:4px 10px}
+#checkout .visual-pass-item{padding:10px 12px;margin:0}
+#checkout #orderItem{display:grid;gap:8px}
+#checkout .visual-pass-heading h3{flex:1 1 0;min-width:0;font-size:18px;margin:0}
+#checkout .visual-pass-meta{margin:2px 0 0;font-size:14px;line-height:1.45;word-break:keep-all}
 :is(#checkout,#passes) .summary{padding:6px 0;margin:0}
 #checkout .checkout-submit{display:grid;gap:6px;margin:4px 0 0;padding:8px 0 0;border-top:1px solid var(--studio-ui-line,#dedbe3);min-width:0}
 #checkout .checkout-submit .summary{padding:0;margin:0;align-items:center;flex-wrap:wrap;gap:4px 12px}
@@ -910,19 +912,6 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
   --support-placement:static;--support-row:auto;--support-gap:6px 0;padding-bottom:max(12px,env(safe-area-inset-bottom,0px))
  }
 }
-</style>
-
-<style id="guest-booking-actions">
-#account #guestBookingChoice{width:min(360px,calc(100% - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:12px 16px 16px;box-sizing:border-box;border:1px solid var(--line);border-radius:16px;background:#fcfbf9;color:inherit;box-shadow:none}
-#guestBookingChoice::backdrop{background:rgb(38 28 53 / 24%)}
-#guestBookingChoice .booking-choice-header{display:flex;align-items:center;justify-content:space-between;gap:var(--studio-control-gap);margin-bottom:8px}
-#account #guestBookingHeading{margin:0;font-family:var(--studio-display-font);font-weight:400;font-size:1.25rem;line-height:1.4}
-#guestBookingChoice .booking-choice-actions{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap)}
-#account #guestBookingChoice button{height:auto;min-height:var(--studio-ui-control);margin:0;font-family:var(--studio-display-font)!important;font-size:1rem;font-weight:400!important;white-space:normal;word-break:keep-all}
-#account #guestBookingChoice .booking-choice-actions button{flex:1 1 7.5em;padding:8px;min-width:0;line-height:1.4}
-#account #guestBookingClose{width:var(--studio-ui-control);min-width:var(--studio-ui-control);padding:0;background:transparent;border:0;color:inherit;font-size:1.5rem}
-#guestTrialPage #guestTrialIntro{word-break:keep-all}
-#guestTrialPage .guest-trial-offer-summary[hidden]{display:none}
 </style>
 
 <style id="signup-phone-consent-spacing">
@@ -1462,4 +1451,9 @@ button.practice-record:not(.diary-record-icon)>.practice-record-label{white-spac
 .material-rename>button{flex:0 0 auto;width:auto;margin:0}
 .material-rename>.message{flex:1 1 100%;margin:0}
 .material-rename>.message:empty{display:none}
+</style>
+
+<style id="guest-booking-actions">
+#guestTrialPage #guestTrialIntro{word-break:keep-all}
+#guestTrialPage .guest-trial-offer-summary[hidden]{display:none}
 </style>

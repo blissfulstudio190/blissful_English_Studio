@@ -216,6 +216,18 @@ def ensure_diary_schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS diary_post_likes (
         post_owner TEXT NOT NULL, day TEXT NOT NULL, owner TEXT NOT NULL,
         PRIMARY KEY(post_owner,day,owner))""")
+    # When a like arrived, for the writer's notice. Likes from before this table stay silent.
+    c.execute("""CREATE TABLE IF NOT EXISTS diary_like_news (
+        post_owner TEXT NOT NULL, day TEXT NOT NULL, owner TEXT NOT NULL, created REAL NOT NULL,
+        PRIMARY KEY(post_owner,day,owner))""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_like_news_added
+        AFTER INSERT ON diary_post_likes WHEN NEW.owner<>NEW.post_owner BEGIN
+        INSERT OR IGNORE INTO diary_like_news VALUES(NEW.post_owner,NEW.day,NEW.owner,CAST(strftime('%s','now') AS REAL));
+        END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS diary_like_news_removed
+        AFTER DELETE ON diary_post_likes BEGIN
+        DELETE FROM diary_like_news WHERE post_owner=OLD.post_owner AND day=OLD.day AND owner=OLD.owner;
+        END""")
     c.execute("""CREATE TRIGGER IF NOT EXISTS diary_post_likes_unshared
         AFTER DELETE ON diary_sharing BEGIN
         DELETE FROM diary_post_likes WHERE post_owner=OLD.owner AND day=OLD.day;

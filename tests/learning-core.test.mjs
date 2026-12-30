@@ -2398,7 +2398,7 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
  const now=Date.parse('2026-12-21T01:00:00Z');
  class Clock extends Date{static now(){return now}}
  const bookings=readFileSync(new URL('../frontend/js/booking-and-account.js',import.meta.url),'utf8');
- const policies=['canCancel','canChange','canChangeSameDay','canChangeTo'].map(name=>bookings.split('\n').find(line=>line.startsWith('function '+name+'(')));
+ const policies=['canCancel','canChange','canChangeSameDay','canChangeAnyDay','canChangeTo'].map(name=>bookings.split('\n').find(line=>line.startsWith('function '+name+'(')));
  const reserved=bookings.slice(bookings.indexOf('function hasReservedPassLesson('),bookings.indexOf('function openPassExpiry('));
  const lesson=vm.runInNewContext([studioDates,...policies,reserved,
   '({isUpcomingLesson,isCompletedLesson,compareLessonStart,latestLessonFirst,seoulLessonMillis,canCancel,canChange,canChangeTo,occupiesCalendarSlot,hasReservedPassLesson})'
@@ -2427,6 +2427,9 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
  const sameDay={...paid,date:row.date,start:'15:00'};
  assert.equal(lesson.canChange(sameDay),false);
  assert.equal(lesson.canChangeTo(sameDay,row.date),true);
+ // A change the teacher asked for is open to any date until the lesson starts.
+ assert.equal(lesson.canChangeTo({...sameDay,change_requested:true},'2026-12-29'),true);
+ assert.equal(lesson.canChangeTo({...sameDay,start:'09:59',change_requested:true},'2026-12-29'),false);
  assert.equal(lesson.canChangeTo(sameDay,'2026-12-22'),false);
  assert.equal(lesson.canChangeTo({...sameDay,start:'14:59'},row.date),false);
  assert.equal(lesson.canChangeTo(paid,'2026-12-30'),true);
@@ -2448,13 +2451,15 @@ test('board and daily editors recheck publishing rights after reading media',asy
  let access=true;
  const collect=vm.runInNewContext(source+'\ncollectPostMedia',{
   richValue:f=>f.markup,attachmentField:input=>({collect:async()=>({attachment_files:[input]})}),
+  collectPostSlides:async(f,post)=>{post.slides=f.slides},
+  collectPostMusic:(f,post)=>{post.music=f.music},
   collectRegularVideo:async(f,post)=>{post.post_video=f.video;access=f.allowed},
   canManagePosts:()=>access,
  });
  for(const allowed of [false,true]){
   const draft={attachment:'browser file'};
-  assert.equal(await collect({markup:'text',elements:{attachment:'a'},video:'v',allowed},draft),allowed);
-  assert.deepEqual(draft,{rich:'text',attachment_files:['a'],post_video:'v'});
+  assert.equal(await collect({markup:'text',elements:{attachment:'a'},slides:['s'],music:null,video:'v',allowed},draft),allowed);
+  assert.deepEqual(draft,{rich:'text',attachment_files:['a'],slides:['s'],music:null,post_video:'v'});
  }
 });
 

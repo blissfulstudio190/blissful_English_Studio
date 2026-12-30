@@ -1,0 +1,464 @@
+"""Content, Learning and Booking on the guest homepage, with made-up posts only."""
+import base64
+from io import BytesIO
+import json
+import os
+import re
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+
+def picture(color, kind='PNG'):
+    output = BytesIO()
+    Image.new('RGB', (900, 1200), color).save(output, kind)
+    return output.getvalue()
+
+
+class HomeSectionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        env = patch.dict(os.environ, {
+            'BOOKING_DB': str(Path(cls.temp.name) / 'home.sqlite3'), 'PUBLIC_DEPLOYMENT': '0', 'STAGING_MODE': '0',
+            'RENDER': 'false', 'REVIEW_MODE': '0', 'TOSS_CLIENT_KEY': '', 'TOSS_SECRET_KEY': '',
+            'ADMIN_KEY': 'local-browser-only-password', 'SESSION_SECRET': 'local-browser-only-session-secret-1234'})
+        env.start()
+        cls.addClassCleanup(env.stop)
+        import app
+        import studio_request_context as context
+        cls.app, cls.context = app.app, context
+        cls.path = str(Path(cls.temp.name) / 'posts.sqlite3')
+        app.init_schema(cls.path)
+        app.workspace_schema.init_workspace(cls.path)
+
+    def setUp(self):
+        database = patch('studio_settings.DB', self.path)
+        database.start()
+        self.addCleanup(database.stop)
+        with self.context.db() as c:
+            c.execute("DELETE FROM studio_items WHERE kind='daily_marketing'")
+
+    def post(self, ident, created=1, **values):
+        payload = dict(source='직접 작성', category='Daily English', url='', title='제목 ' + ident, content='본문',
+                       expression='', published=True, rich=None, attachment=None, slides=[])
+        payload.update(values)
+        with self.context.db() as c:
+            c.execute("INSERT OR REPLACE INTO studio_items(id,kind,owner,payload,created) VALUES(?,'daily_marketing','public_marketing',?,?)",
+                      (ident, json.dumps(payload), created))
+
+    def slide(self, ident, raw):
+        with self.context.db() as c:
+            columns = {row['name'] for row in c.execute('PRAGMA table_info(attachment_files)')}
+            values = {key: value for key, value in dict(id=ident, name='slide.png', data=raw, size=len(raw), created=1).items() if key in columns}
+            c.execute(f"INSERT OR REPLACE INTO attachment_files({','.join(values)}) VALUES({','.join('?' * len(values))})", tuple(values.values()))
+        return dict(id=ident, name='slide.png')
+
+    def test_the_home_keeps_one_page_without_public_posts(self):
+        self.post('draft', published=False, title='아직 비밀')
+        page = self.app.test_client().get('/').get_data(as_text=True)
+        for missing in ('id="homeSections"', 'id="homeFeed"', 'HOME_FEED', '아직 비밀'):
+            self.assertNotIn(missing, page)
+        self.assertIn('id="homeCalendar"', page)
+
+    def test_newest_public_posts_come_first_and_are_escaped(self):
+        for i in range(12):
+            self.post(f'p{i}', created=i, title=f'<i>{i}</i>')
+        self.post('draft', created=99, published=False, title='아직 비밀')
+        page = self.app.test_client().get('/').get_data(as_text=True)
+        feed = page.split('id="homeFeed"', 1)[1].split('</section>', 1)[0]
+        self.assertEqual(feed.count('<li>'), 10)
+        self.assertLess(feed.index('post=p11"'), feed.index('post=p10"'))
+        self.assertIn('&lt;i&gt;11&lt;/i&gt;', feed)
+        self.assertNotIn('<i>', feed)
+        self.assertNotIn('비밀', page)
+        self.assertLess(page.index('id="homeFeed"'), page.index('id="guestAccessCard"'))
+        self.assertLess(len(page.encode()), 66_000)
+        # Visitors see real things only: no example cards and no sample student.
+        for example in ('/explore', 'I go home.', '화면 예시', '회원들의'):
+            self.assertNotIn(example, page)
+
+    def test_the_teacher_gets_no_sections(self):
+        self.post('one')
+        client = self.app.test_client()
+        with patch('studio_home_routes.auth', return_value=True):
+            page = client.get('/').get_data(as_text=True)
+        self.assertNotIn('id="homeFeed"', page)
+        self.assertNotIn('HOME_FEED', page)
+
+    def test_small_pictures_follow_the_post_visibility(self):
+        client = self.app.test_client()
+        jpeg = base64.b64encode(picture('green', 'JPEG')).decode()
+        self.post('slides', slides=[self.slide('a' * 32, picture('red'))])
+        self.post('rich', rich='<p><img src="data:image/jpeg;base64,' + jpeg + '"></p>')
+        self.post('file', attachment=dict(name='사진.JPG', data=jpeg))
+        self.post('cards', cards=[dict(image=jpeg, text='카드')])
+        page = client.get('/').get_data(as_text=True)
+        for ident in ('slides', 'rich', 'file', 'cards'):
+            with self.subTest(post=ident):
+                self.assertIn('/api/post-thumbnail/' + ident + '?v=', page)
+                response = client.get('/api/post-thumbnail/' + ident)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn('private', response.headers['Cache-Control'])
+                with Image.open(BytesIO(response.data)) as image:
+                    self.assertEqual((image.format, image.size), ('WEBP', (480, 480)))
+        self.assertNotIn(jpeg[:80], page)
+        self.post('slides', published=False, slides=[self.slide('a' * 32, picture('red'))])
+        self.post('words')
+        self.post('broken', attachment=dict(name='x.png', data='AAAA'))
+        for ident in ('slides', 'words', 'broken', 'missing'):
+            self.assertEqual(client.get('/api/post-thumbnail/' + ident).status_code, 404, ident)
+
+    def open_to_all(self):
+        """Two made-up members: one with a public Greenhouse and diary, one who keeps both private."""
+        client = self.member()
+        with self.context.db() as c:
+            c.execute('DELETE FROM friend_profiles')
+            for ident, code, audience in (('ha', 'a' * 16, 'public'), ('no', 'b' * 16, 'private')):
+                c.execute('INSERT INTO friend_profiles(owner,code,audience) VALUES(?,?,?)', (ident, code, audience))
+            c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,1)',
+                          [('ha', '2026-11-01', 'read', f'{n:064x}') for n in range(50)])
+        day, saved = self.write(client, 'I went for a walk by the river.')
+        saved = client.get('/api/student/diary').json['items'][0]
+        shared = self.send(client, '/api/student/diary', dict(action='publish', day=day, entry_id=day + '~' + 'a' * 32, visibility='public',
+            share_consent=True, search_policy='public-search-v1', manual_review=True, updated=saved['updated']))
+        return shared
+
+    def test_three_sections_are_separate_and_connected(self):
+        from playwright.sync_api import expect, sync_playwright
+        from werkzeug.serving import make_server
+        shared = self.open_to_all()
+        self.assertEqual(shared.status_code, 200, shared.json)
+        self.post('blue', created=9, expression="Let's touch base.", title='다시 연락해요', category='Business English',
+                  slides=[self.slide('b' * 32, picture('#7da0c4')), self.slide('c' * 32, picture('pink'))])
+        self.post('broken', created=8, title='사진이 깨진 글', attachment=dict(name='x.png', data='AAAA'))
+        for i in range(7):
+            self.post(f'w{i}', created=i, expression='Get it off your chest.', title='속마음을 털어놓다, 영어로 어떻게 말할까요?')
+        server = make_server('127.0.0.1', 0, self.app, threaded=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        origin = f'http://127.0.0.1:{server.server_port}'
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            for path in ('/', '/?page=home'):
+                for width in (320, 390, 844, 1366):
+                    with self.subTest(path=path, width=width):
+                        page = browser.new_page(viewport=dict(width=width, height=844), service_workers='block')
+                        errors = []
+                        page.on('pageerror', lambda e: errors.append(str(e)))
+                        page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
+                        page.goto(origin + path)
+                        tabs = page.locator('#homeSections button')
+                        content, learning, booking = (page.locator(s) for s in ('#homeFeed', '#homeGardenList .garden-scene', '#homeCalendar'))
+                        expect(content).to_be_visible()
+                        expect(learning).to_be_hidden()
+                        expect(booking).to_be_hidden()
+                        expect(page.locator('#guestAccessCard')).to_be_hidden()
+                        for tab in tabs.all():
+                            box = tab.bounding_box()
+                            self.assertGreaterEqual(box['height'], 44)
+                            self.assertTrue(tab.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                            # A button is as wide as its words need, not a share of a wide screen.
+                            self.assertLessEqual(box['width'], 140 if width > 760 else width / 3)
+                        # The first post is on the first screen.
+                        self.assertLess(page.locator('#homePosts li').first.bounding_box()['y'], 600)
+                        self.assertEqual(page.locator('#homePosts li:visible').count(), 9)
+                        faces = page.locator('.home-post-face:visible').evaluate_all(
+                            'es=>es.map(e=>{const r=e.getBoundingClientRect();return Math.abs(r.width-r.height)})')
+                        self.assertLess(max(faces), 2)
+                        tabs.nth(1).click()
+                        # Real Greenhouses and diaries that members opened to everyone, and nobody's private one.
+                        expect(learning).to_have_count(1)
+                        expect(learning).to_be_visible()
+                        expect(learning).not_to_have_class(re.compile('greenhouse-loading'))
+                        expect(content).to_be_hidden()
+                        expect(tabs.nth(1)).to_have_attribute('aria-current', 'true')
+                        tabs.nth(2).click()
+                        expect(booking).to_be_visible()
+                        expect(page.locator('#guestTrialOpen')).to_be_visible()
+                        expect(learning).to_be_hidden()
+                        # The calendar is the first thing in booking, and the header does not repeat the switch.
+                        self.assertLess(booking.bounding_box()['y'], page.locator('#guestAccessCard').bounding_box()['y'])
+                        for repeated in ('#studentNav', '#passNav', '#guestBookingChoice'):
+                            expect(page.locator(repeated)).to_be_hidden()
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                        tabs.first.click()
+                        expect(content).to_be_visible()
+                        # The dropdown is the title: Toofish is already open, and the others take its place.
+                        kind = page.locator('#homeFeedKind')
+                        self.assertEqual(page.locator('#homeFeed h2').count(), 0)
+                        self.assertEqual(kind.input_value(), 'toofish')
+                        kind.select_option('favbread', force=True)
+                        expect(page.locator('#homeOther')).to_contain_text('walk by the river')
+                        self.assertNotIn('Casey', page.locator('#homeOther').inner_text())
+                        expect(page.locator('#homePosts')).to_be_hidden()
+                        expect(page.locator('#homeFeedMore')).to_have_attribute('href', '/?page=board')
+                        kind.select_option('treedays', force=True)
+                        expect(page.locator('#homeOther .garden-scene')).to_have_count(1)
+                        expect(page.locator('#homeFeedMore')).to_have_attribute('href', '/?page=neighbors')
+                        expect(page.locator('#homeFeedMore')).to_be_visible()
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                        # So does the banner, for a visitor.
+                        page.locator('#homeNav').click()
+                        self.assertEqual(kind.input_value(), 'toofish')
+                        expect(page.locator('#homePosts')).to_be_visible()
+                        expect(page.locator('#homeOther')).to_be_hidden()
+                        # A picture that cannot load leaves its words.
+                        page.locator('#homePosts li').nth(1).scroll_into_view_if_needed()
+                        expect(page.locator('#homePosts li').nth(1).locator('img')).to_have_count(0)
+                        self.assertEqual(errors, [])
+                        page.close()
+            page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
+            page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
+            page.goto(origin + '/')
+            page.locator('#homePosts li a').first.click()
+            expect(page.locator('#dailyPostPopup')).to_be_visible()
+            expect(page.locator('#dailyPostPopup')).to_contain_text("Let's touch base.")
+            # From another page the header leads to the real section.
+            page.locator('#dailyPostPopupClose').click()
+            page.locator('#studentNav').click()
+            expect(page.locator('#homeGardenList .garden-scene')).to_have_count(1)
+            # 전체 보기 beside Treedays opens the gardens for a visitor too.
+            page.goto(origin + '/')
+            page.locator('#homeFeedKind').select_option('treedays', force=True)
+            page.locator('#homeFeedMore').click()
+            page.wait_for_url('**page=neighbors**')
+            expect(page.locator('#neighborsPage .garden-scene').first).to_be_visible()
+            # A time leads straight to the trial, without a popup.
+            page.route('**/api/slots?*', lambda r: r.fulfill(json=dict(slots=['20:00'])))
+            page.goto(origin + '/#booking')
+            page.locator('#homeSlots button').first.click()
+            page.wait_for_url('**page=trial**')
+            browser.close()
+
+
+    def member(self):
+        import studio_diary_schema
+        with self.context.db() as c:
+            studio_diary_schema.ensure_diary_schema(c)
+            for ident in ('ha', 'no'):
+                c.execute("""INSERT OR IGNORE INTO students(id,name,email,password_hash,created,verified)
+                             VALUES(?,'Casey Sample',?,'x',1,1)""", (ident, ident + '@example.invalid'))
+            for table in ('learning_garden', 'garden_water', 'private_diary'):
+                c.execute(f'DELETE FROM {table}')
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session.update(student_id='ha', student_version=0)
+        return client
+
+    @staticmethod
+    def send(client, path, data):
+        return client.post(path, json=data, headers={'X-Booking-Request': '1'})
+
+    def write(self, client, text='I went for a walk.', entry='a' * 32):
+        day = client.get('/api/student/diary').json['today']
+        saved = self.send(client, '/api/student/diary', dict(action='save', day=day, entry_id=day + '~' + entry, title='Walk', original=text, visibility='private'))
+        self.assertEqual(saved.status_code, 200, saved.json)
+        return day, saved.json
+
+    def test_reading_studying_and_writing_each_give_the_plant_something(self):
+        client, path = self.member(), '/api/studio/garden'
+        self.post('open')
+        self.post('draft', published=False)
+        self.assertEqual(client.get(path).json['gifts'], dict(sun=False, water=False, food=False))
+        self.assertEqual(self.send(client, path, dict(post='draft')).status_code, 404)
+        self.assertEqual(self.send(client, path, dict(post=['open'])).status_code, 404)
+        read = self.send(client, path, dict(post='open')).json
+        self.assertEqual((read['awarded'], read['gifts']), (True, dict(sun=True, water=False, food=False)))
+        self.assertFalse(self.send(client, path, dict(post='open')).json['awarded'])
+        # Eleven study activities fill the day; a diary still counts.
+        for n in range(12):
+            study = self.send(client, path, dict(activity='read', item_hash=f'{n:064x}')).json
+        self.assertEqual((study['today'], study['gifts']), (12, dict(sun=True, water=True, food=False)))
+        # An autosave is not a finished diary.
+        day, saved = self.write(client)
+        self.assertFalse(client.get(path).json['gifts']['food'])
+        for again in range(2):
+            done = self.send(client, '/api/student/diary', dict(action='publish', day=day, entry_id=day + '~' + 'a' * 32, visibility='private', manual_review=True))
+            self.assertEqual(done.status_code, 200, done.json)
+        full = client.get(path).json
+        self.assertEqual((full['gifts'], full['counts']['diary'], full['today']), (dict(sun=True, water=True, food=True), 1, 13))
+        with self.context.db() as c:
+            c.execute("INSERT INTO garden_water VALUES('ha',?,'no')", (day,))
+            c.execute("INSERT INTO garden_water VALUES('ha',?,'ha')", (day,))
+        self.assertEqual(client.get(path).json['visitors'], 1)
+
+    def test_a_diary_is_saved_even_when_the_garden_cannot_be(self):
+        import sqlite3
+        client = self.member()
+        day, _ = self.write(client)
+        with patch('studio_garden_routes.settle_plant', side_effect=sqlite3.OperationalError('locked')):
+            done = self.send(client, '/api/student/diary', dict(action='publish', day=day, entry_id=day + '~' + 'a' * 32, visibility='private', manual_review=True))
+        self.assertEqual(done.status_code, 200, done.json)
+        self.assertFalse(client.get('/api/studio/garden').json['gifts']['food'])
+        with self.context.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM private_diary WHERE completed_at IS NOT NULL').fetchone()[0], 1)
+
+    def test_a_visitor_practises_a_real_expression_without_sending_anything(self):
+        from playwright.sync_api import expect, sync_playwright
+        from werkzeug.serving import make_server
+        self.post('korean', created=9, expression='속마음', content='한국어만 있는 글')
+        self.post('two', created=8, expression="Let's touch base.", content='Let\'s touch base next week.\n다음 주에 다시 이야기해요.')
+        self.post('one', created=7, expression='Get it off <b>your</b> chest.', content='속마음을 털어놓다')
+        server = make_server('127.0.0.1', 0, self.app, threaded=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        origin = f'http://127.0.0.1:{server.server_port}'
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'])
+            for path in ('/', '/?page=home'):
+                for width in (320, 390, 1366):
+                    with self.subTest(path=path, width=width):
+                        page = browser.new_page(viewport=dict(width=width, height=844), service_workers='block')
+                        errors, sent = [], []
+                        page.on('pageerror', lambda e: errors.append(str(e)))
+                        page.on('request', lambda r: sent.append(r.url) if r.method == 'POST' else None)
+                        page.route('**/*', lambda r: r.continue_() if r.request.url.startswith((origin + '/', 'blob:')) else r.abort())
+                        page.add_init_script("""window.spoken=[];speechSynthesis.speak=line=>{spoken.push(line.text);setTimeout(()=>line.onend?.(),30)};
+                            window.tracks=[];const ask=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+                            navigator.mediaDevices.getUserMedia=async o=>{const s=await ask(o);tracks.push(...s.getTracks());return s}""")
+                        page.goto(origin + path)
+                        page.locator('#homeSections button').nth(1).click()
+                        card = page.locator('#homePractice')
+                        expect(card.locator('.home-practice-say')).to_have_text("Let's touch base.")
+                        expect(card.locator('.home-practice-meaning')).to_be_hidden()
+                        listen, say, mean = (card.locator(f'[data-step={step}]') for step in ('listen', 'say', 'mean'))
+                        for step in (listen, say, mean):
+                            self.assertGreaterEqual(step.bounding_box()['height'], 44)
+                        young = card.locator('.home-practice-plant').inner_html()
+                        before = len(sent)
+                        listen.click()
+                        expect(listen).to_have_class('given')
+                        self.assertEqual(page.evaluate('spoken'), ["Let's touch base."])
+                        say.click()
+                        expect(say).to_have_text('그만 말하기')
+                        page.wait_for_timeout(400)
+                        say.click()
+                        expect(say).to_have_class('given')
+                        # The microphone is off again, and nothing left the device.
+                        self.assertTrue(page.evaluate("tracks.length===1&&tracks.every(t=>t.readyState==='ended')"))
+                        mean.click()
+                        expect(card.locator('.home-practice-meaning')).to_have_text('다음 주에 다시 이야기해요.')
+                        self.assertNotIn('friends', ' '.join(sent[before:]))
+                        self.assertEqual(sent[before:], [])
+                        self.assertNotEqual(card.locator('.home-practice-plant').inner_html(), young)
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                        if os.environ.get('HOME_SHOTS'):
+                            page.wait_for_timeout(900)
+                            page.screenshot(path=f"{os.environ['HOME_SHOTS']}/practice-{width}.png")
+                        card.get_by_role('button', name='다음 표현').click()
+                        expect(card.locator('.home-practice-say')).to_have_text('Get it off <b>your</b> chest.')
+                        # Leaving the section ends a recording.
+                        say.click()
+                        expect(say).to_have_text('그만 말하기')
+                        page.locator('#homeSections button').first.click()
+                        page.wait_for_function("tracks.every(t=>t.readyState==='ended')")
+                        self.assertEqual(errors, [])
+                        page.close()
+            browser.close()
+
+    def test_members_get_the_same_three_sections_and_their_plant(self):
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect, sync_playwright
+        client = self.member()
+        for i in range(9):
+            self.post(f'm{i}', created=i, expression='Take your time.', content='천천히 하셔도 괜찮아요.')
+
+        def serve(route):
+            request, url = route.request, urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            reply = client.open(url.path + ('?' + url.query if url.query else ''), method=request.method,
+                                data=request.post_data_buffer, headers={
+                                    k: v for k, v in request.headers.items() if k in ('content-type', 'x-booking-request')})
+            route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type)
+        shots = os.environ.get('HOME_SHOTS')
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            for width, height in ((320, 700), (390, 844), (844, 390), (1366, 900)):
+                with self.subTest(width=width):
+                    self.member()
+                    page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block')
+                    errors = []
+                    page.on('pageerror', lambda e: errors.append(str(e)))
+                    page.route('**/*', serve)
+                    page.goto('https://studio.test/')
+                    # A phone has the same places in the bottom menu, and no second set of buttons above.
+                    phone = width <= 600
+                    bar, plant = page.locator('#studioBottomMenu' if phone else '#homeSections'), page.locator('#plantCare')
+                    expect(page.locator('#homeSections')).to_be_visible(visible=not phone)
+                    expect(page.locator('#studioBottomMenu').filter(visible=True)).to_have_count(int(phone))
+                    places = [bar.locator(f'[data-place={place}]') if phone else bar.locator(f'[data-home-open={name}]')
+                              for place, name in (('toofish', 'content'), ('treedays', 'learning'), ('booking', 'booking'))]
+                    expect(page.locator('#homeFeed')).to_be_visible()
+                    expect(page.locator('#homeCalendar')).to_be_hidden()
+                    expect(plant).to_be_visible()
+                    expect(page.locator('#plantCarePlant>svg')).to_be_visible()
+                    edges = []
+                    for at, section in enumerate(('#account', '#myLessons', '#student')):
+                        places[at].click()
+                        expect(page.locator(section)).to_be_visible()
+                        expect(places[at]).to_have_attribute('aria-current', re.compile('true|page'))
+                        self.assertEqual(bar.locator('[aria-current]').count(), 1)
+                        expect(page.locator('#homeNav .studio-compact-wordmark')).to_be_visible()
+                        for repeated in ('#studentNav', '#bookNav'):
+                            expect(page.locator(repeated)).to_be_hidden()
+                        expect(page.locator('#passNav')).to_be_visible(visible=not phone)
+                        expect(plant).to_be_visible(visible=section != '#student')
+                        page.wait_for_timeout(600)
+                        box = bar.bounding_box()
+                        edges.append((round(box['x'] / 9), round(box['y']), round(box['width'] / 16)))
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                        if shots:
+                            page.screenshot(path=f'{shots}/m{width}-{at}.png')
+                    # The switch stays at one height, and moves sideways by a scrollbar at most.
+                    self.assertLessEqual(max(edge[1] for edge in edges) - min(edge[1] for edge in edges), 2, edges)
+                    self.assertLessEqual(max(edge[0] for edge in edges) - min(edge[0] for edge in edges), 1, edges)
+                    for mark in page.locator('.plant-care-gifts button').all():
+                        self.assertTrue(mark.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                    # The banner leads to Toofish from another page, and from another choice in the dropdown.
+                    page.locator('#homeNav').click()
+                    expect(page.locator('#homePosts')).to_be_visible()
+                    page.locator('#homeFeedKind').select_option('treedays', force=True)
+                    expect(page.locator('#homePosts')).to_be_hidden()
+                    page.locator('#homeNav').click()
+                    expect(page.locator('#homePosts')).to_be_visible()
+                    self.assertEqual(page.locator('#homeFeedKind').input_value(), 'toofish')
+                    # Reading to the end gives sunlight; nothing has to be pressed.
+                    page.locator('#homePosts li a').first.click()
+                    expect(page.locator('#dailyPostPopup')).to_be_visible()
+                    page.locator('.daily-reading-end').evaluate("e=>e.scrollIntoView()")
+                    expect(page.locator('[data-gift=sun]')).to_have_class('given', timeout=12000)
+                    page.locator('#dailyPostPopupClose').click()
+                    expect(places[0]).to_have_attribute('aria-current', re.compile('true|page'))
+                    expect(page.locator('#plantCareState')).to_have_text('햇빛을 받았어요')
+                    # The food mark opens a new diary, and saving it feeds the plant where it stands.
+                    page.locator('[data-gift=food]').click()
+                    expect(page.locator('#studentJournalPage .diary-publish-button')).to_be_visible()
+                    expect(plant).to_be_visible()
+                    page.evaluate("t=>{const e=document.querySelector('#studentJournalPage [contenteditable=true]');e.focus();document.execCommand('insertText',false,t)}", 'I went for a walk today.')
+                    page.locator('#studentJournalPage .diary-publish-button').click()
+                    expect(page.locator('[data-gift=food]')).to_have_class('given')
+                    expect(page.locator('#plantCareState')).to_have_text('햇빛과 양분을 받았어요')
+                    if shots:
+                        page.wait_for_timeout(2000)
+                        page.evaluate('scrollTo(0,0)')
+                        page.screenshot(path=f'{shots}/m{width}-3.png')
+                    page.locator('#plantCarePlant').click()
+                    expect(page.locator('#myLessons')).to_be_visible()
+                    self.assertEqual(errors, [])
+                    page.close()
+            browser.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

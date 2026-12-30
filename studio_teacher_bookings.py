@@ -1,4 +1,5 @@
 import json
+import math
 import secrets
 import time
 from datetime import datetime
@@ -10,15 +11,15 @@ import studio_checkout_policy as checkout_policy
 import studio_request_context as context
 import studio_settings as settings
 from studio_items import studio_text
-from studio_passes import debit_pass, issued_pass_validity, lesson_end, usable_orders
+from studio_passes import debit_pass, issued_pass_validity, leftover_orders, lesson_end, lesson_orders, usable_orders
 from studio_request_context import error, parse_date, teacher_required
 from studio_schedule import hm, lesson_location, mins
 
 
 def studio_grant(c,owner,n,q,reason):
     ident='grant_'+secrets.token_hex(16)
-    c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,n,q,q,0,'paid' if checkout_policy.real_pass_mode() else 'demo',None,None,time.time()))
-    expiry,weeks=issued_pass_validity(n,0,q)
+    c.execute('INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,customerKey,paymentKey,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(ident,owner,n,math.ceil(q),q,0,'paid' if checkout_policy.real_pass_mode() else 'demo',None,None,time.time()))
+    expiry,weeks=issued_pass_validity(n,0,math.ceil(q))
     c.execute('UPDATE pass_orders SET expires_at=?,validity_weeks=? WHERE id=?',(expiry,weeks,ident))
     c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),owner,n,q,reason,time.time()))
 
@@ -31,9 +32,9 @@ def studio_completed(c,owner,booking=None,regular=False):
     return False
 
 
-def without_passes(c, owner, status):
-    """A student holding any usable pass must be booked with it."""
-    return not any(sum(r['remaining'] for r in usable_orders(c, owner, duration, status)) >= 1
+def without_passes(c, owner, status, lesson):
+    """A student holding any usable pass, or a returned half that fits this lesson, must be booked with it."""
+    return not leftover_orders(c, owner, lesson, status) and not any(sum(r['remaining'] for r in usable_orders(c, owner, duration, status)) >= 1
                    for duration in settings.PRICES)
 
 
@@ -49,7 +50,7 @@ def teacher_manual_booking(c, owner, target, data):
         raise ValueError('Time unavailable.')
     invited = c.execute('SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL', (owner,)).fetchone()
     status = 'paid' if checkout_policy.real_pass_mode() else 'demo'
-    if data.get('without_pass') is True and not invited and not without_passes(c, owner, status):
+    if data.get('without_pass') is True and not invited and not without_passes(c, owner, status, duration):
         raise ValueError('사용 가능한 수강권이 있습니다. 학생을 다시 선택해 주세요.')
     allocations = [] if invited or data.get('without_pass') is True else debit_pass(
         c, owner, duration, status, lesson_end(day,start,duration))
@@ -62,18 +63,29 @@ def teacher_manual_booking(c, owner, target, data):
                allocations[0][0] if allocations else None, json.dumps(allocations), mode, location))
 
 
+def half_steps(value):
+    """Late cancellations return half a pass, so balances and adjustments move in steps of 0.5."""
+    amount = float(value)
+    if not (amount * 2).is_integer():
+        raise ValueError('수강권은 0.5회 단위로 조정할 수 있습니다.')
+    return int(amount) if amount.is_integer() else amount
+
+
 def teacher_pass_adjustment(c, owner, data):
+    """Return the change with the balance around it, so a message can show both."""
     duration = int(data.get('duration',0))
-    delta = int(data.get('delta',0))
+    delta = half_steps(data.get('delta',0))
     reason = studio_text(data, 'reason', 200, required=False) or 'Manual pass adjustment'
     if duration not in settings.PRICES or delta == 0 or abs(delta) > 100:
         raise ValueError('Invalid adjustment.')
+    orders = usable_orders(c, owner, duration, 'paid' if checkout_policy.real_pass_mode() else 'demo')
+    before = sum(order['remaining'] for order in orders)
+    change = dict(duration=duration, delta=delta, before=before, after=before+delta)
     if delta > 0:
         studio_grant(c, owner, duration, delta, reason)
-        return
-    orders = usable_orders(c, owner, duration, 'paid' if checkout_policy.real_pass_mode() else 'demo')
+        return change
     remaining = -delta
-    if sum(order['remaining'] for order in orders) < remaining:
+    if before < remaining:
         raise ValueError('Not enough unused passes.')
     for order in orders:
         take = min(remaining, order['remaining'])
@@ -82,6 +94,7 @@ def teacher_pass_adjustment(c, owner, data):
         if not remaining:
             break
     c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)', (secrets.token_hex(16),owner,duration,delta,reason,time.time()))
+    return change
 
 
 def register_routes(app):
@@ -96,6 +109,6 @@ def register_routes(app):
                 if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Choose a student.',404)
                 status='paid' if checkout_policy.real_pass_mode() else 'demo'
                 invited=bool(c.execute('SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL',(owner,)).fetchone())
-                passless=invited or without_passes(c,owner,status)
-                return jsonify(slots=[s for s in context.slots(c,d,n,lead=0) if passless or sum(r['remaining'] for r in usable_orders(c,owner,n,status,lesson_end(d,s,n)))>=1])
+                passless=invited or without_passes(c,owner,status,n)
+                return jsonify(slots=[s for s in context.slots(c,d,n,lead=0) if passless or lesson_orders(c,owner,n,status,lesson_end(d,s,n))[0]])
         except (ValueError,TypeError) as e: return error(str(e))
