@@ -634,9 +634,11 @@ class BrowserSignup(unittest.TestCase):
             """)
             for grid in ('homeCalendar','calendar','manualCalendar','adminCalendarGrid'):
                 cells=page.locator('#'+grid+' > *')
-                expect(cells).to_have_count(7+2+29)  # Tuesday start, leap year
-                expect(cells.nth(7)).to_be_empty()
-                expect(cells.nth(8)).to_be_empty()
+                blanks=1 if grid=='adminCalendarGrid' else 2  # The teacher's weeks start on Monday.
+                expect(cells).to_have_count(7+blanks+29)  # Tuesday start, leap year
+                expect(cells.first).to_have_text('월' if blanks==1 else '일')
+                for i in range(blanks):
+                    expect(cells.nth(7+i)).to_be_empty()
                 self.assertTrue(cells.last.evaluate('e=>e.matches(".studio-public-holiday") || !!e.querySelector(".studio-public-holiday")'))
             for grid in ('homeCalendar','calendar','manualCalendar'):
                 days=page.locator('#'+grid+' .day')

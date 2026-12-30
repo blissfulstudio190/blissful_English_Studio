@@ -190,6 +190,7 @@ class LayoutConsistency(unittest.TestCase):
         for width, height in ((1366, 850), (390, 844), (320, 700), (844, 390)):
             with self.subTest(width=width):
                 page = self.open(browser, self.client(teacher=True), width, height, '?page=admin')
+                page.locator('#calendarViews').get_by_role('button', name='Month', exact=True).click()
                 day = page.locator('.admin-cal-day', has=page.locator('.admin-day-area', has_text=re.compile('^29$')))
                 expect(day.locator('.admin-cal-event')).to_have_count(4)
                 hidden = page.locator('#adminCalendarGrid .admin-cal-day').evaluate_all(

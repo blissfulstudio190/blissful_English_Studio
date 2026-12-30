@@ -1,6 +1,7 @@
 """Teacher week view against the real app, database and page. Synthetic data only."""
 from datetime import datetime
 import os
+import sqlite3
 from pathlib import Path
 import tempfile
 import unittest
@@ -80,8 +81,14 @@ class BrowserTimeBlocks(unittest.TestCase):
                     page.locator('#weekCard').screenshot(path=f'{preview}/week-{name}.png')
 
             expect(grid.locator('.week-day')).to_have_count(7)
-            page.locator('#adminNextMonth').click()
+            page.get_by_role('button', name='Month', exact=True).click()
+            page.locator('#weekNext').click()
             page.locator('.admin-cal-event.blocked').click()
+            # A day in the month opens in Day. Week shows Monday to Sunday around it.
+            expect(grid.locator('.week-day')).to_have_count(1)
+            page.get_by_role('button', name='Week', exact=True).click()
+            self.assertEqual(grid.locator('.week-day').evaluate_all('els=>els.map(e=>e.dataset.date)'),
+                             [f'2027-01-{n:02}' for n in range(4, 11)])
             expect(cell(day, '19:00')).to_have_class('week-cell closed')
             expect(cell(day, '12:00')).to_have_class('week-cell open')
             expect(cell(day, '14:00')).to_contain_text('Casey Sample')
@@ -89,22 +96,28 @@ class BrowserTimeBlocks(unittest.TestCase):
             cell(day, '20:00').click()
             expect(grid.locator('.picked')).to_have_count(6)
             expect(bar).to_contain_text('고정 일정')
-            for name, width, height in (('desktop', 1460, 1000), ('phone', 320, 800), ('phone-390', 390, 844), ('landscape', 844, 390)):
+            for view, name, width, height in [(v, *size) for v in ('Day', 'Week') for size in (
+                    ('desktop', 1460, 1000), ('phone', 320, 800), ('phone-390', 390, 844), ('landscape', 844, 390))]:
                 page.set_viewport_size(dict(width=width, height=height))
+                page.get_by_role('button', name=view, exact=True).click()
+                cell(day, '20:00').click()
+                name = view.lower() + '-' + name
                 boxes = page.locator('#weekCard button:visible').evaluate_all(
                     'els=>els.map(e=>[e.getBoundingClientRect().height,e.scrollWidth-e.clientWidth,e.textContent])')
                 phone = width <= 760
                 self.assertTrue(all(h >= (44 if phone and '더 ' not in text else 28) and over <= 0
                                     for h, over, text in boxes), (name, boxes))
                 self.assertLessEqual(page.locator('#weekCard').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
-                expect(grid.locator('.week-day:visible')).to_have_count(1 if phone else 7)
+                expect(grid.locator('.week-day:visible')).to_have_count(1 if view == 'Day' else 7)
                 # Scrolled into the times, the date stays visible right below the site menu.
-                page.evaluate("window.scrollTo({top:scrollY+document.querySelector('#weekCard').getBoundingClientRect().top+200,behavior:'instant'})")
+                page.evaluate("window.scrollTo({top:scrollY+document.querySelector('#weekGrid').getBoundingClientRect().top+200,behavior:'instant'})")
                 gap = page.evaluate('''phone=>document.querySelector(phone?'#weekStrip':'.week-head').getBoundingClientRect().top
-                    -Math.max(0,document.querySelector('body>header').getBoundingClientRect().bottom)''', phone)
+                    -Math.max(0,document.querySelector('body>header').getBoundingClientRect().bottom)''', view == 'Day')
                 self.assertTrue(-1 <= gap <= 12, (name, gap))
                 capture(name)
             page.set_viewport_size(dict(width=1460, height=1000))
+            page.get_by_role('button', name='Week', exact=True).click()
+            cell(day, '20:00').click()
             press('이 날만 열기')
             expect(cell(day, '20:00')).to_have_class('week-cell open')
             self.assertLessEqual({'19:00', '20:00', '21:00'}, set(slots()))
@@ -200,8 +213,11 @@ class BrowserTimeBlocks(unittest.TestCase):
 
             expect(grid.locator('.week-day')).to_have_count(7)
             # The month calendar leads to the same week, where the student is chosen in place.
+            page.get_by_role('button', name='Month', exact=True).click()
             page.locator('.admin-cal-day', has=page.locator('.admin-day-area', has_text='29')).get_by_role(
                 'button', name='+', exact=True).click()
+            expect(page.locator('#weekTitle')).to_have_text('12월 29일 (화)')
+            page.get_by_role('button', name='Week', exact=True).click()
             cell(day, '14:00').click()
             expect(who).to_be_enabled()
             expect(length).to_be_hidden()
@@ -277,6 +293,128 @@ class BrowserTimeBlocks(unittest.TestCase):
             cell('2026-12-31', '13:00').click()
             expect(bar.locator('.week-book')).to_have_count(0)
             expect(bar.get_by_role('button', name='선택한 날만 닫기')).to_be_visible()
+            self.assertEqual(errors, [])
+
+    def test_time_is_closed_from_the_form_every_week_and_for_dates(self):
+        s, preview = self.studio, os.environ.get('TIME_BLOCK_PREVIEW')
+        fixed = datetime(2027, 2, 3, 12, 0, tzinfo=s.KST)  # Wednesday
+        # The other tests use the schedule of the first start.
+        before = sqlite3.connect(':memory:')
+        with s.db() as c:
+            c.backup(before)
+        def restore():
+            with s.db() as c:
+                before.backup(c)
+            before.close()
+        self.addCleanup(restore)
+        with s.db() as c:
+            c.execute('DELETE FROM schedule_days')
+            c.execute("DELETE FROM bookings")
+            c.execute("UPDATE schedule_weekly SET ranges='[[720,1320]]'")
+            c.execute("INSERT INTO schedule_days(date,ranges) VALUES('2027-02-15','[[720,1080]]')")
+            c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,student_id,lesson_location)
+                         VALUES('kept','2027-02-11','14:00','14:50',50,'Casey Sample','paid','casey','yeongdeungpo')""")
+        client, visitor, errors = s.app.test_client(), s.app.test_client(), []
+        with client.session_transaction() as sess:
+            sess['teacher'] = True
+
+        def slots(date):
+            return visitor.get(f'/api/slots?date={date}&duration=50').json['slots']
+
+        with patch('studio_request_context.now', return_value=fixed), \
+                sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(viewport={'width': 1460, 'height': 1000}, service_workers='block')
+            page.clock.set_fixed_time(fixed)
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', self.serve(client))
+            page.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
+            grid, bar, form, rules, save = (page.locator(x) for x in (
+                '#weekGrid', '#weekBar', '#timeOffForm', '#timeOffRules', '#timeOffSave'))
+
+            def tap(name):
+                form.get_by_role('button', name=name, exact=True).click()
+
+            def pick(label, value):
+                form.get_by_label(label, exact=True).select_option(value)
+
+            # This week starts on Monday although today is Wednesday. Past days cannot be changed.
+            expect(grid.locator('.week-day')).to_have_count(7)
+            self.assertEqual(grid.locator('.week-day').first.get_attribute('data-date'), '2027-02-01')
+            expect(grid.locator('.week-day.today')).to_have_attribute('data-date', '2027-02-03')
+            expect(grid.locator('[data-key="2027-02-01 15:00"]')).to_be_disabled()
+            expect(page.locator('#weekPrev')).to_be_disabled()
+            # Moving on and back returns to today, also in Day.
+            page.locator('#weekNext').click()
+            page.locator('#weekPrev').click()
+            page.get_by_role('button', name='Day', exact=True).click()
+            expect(page.locator('#weekTitle')).to_have_text('2월 3일 (수)')
+            page.locator('#weekNext').click()
+            expect(page.locator('#weekTitle')).to_have_text('2월 4일 (목)')
+            page.get_by_role('button', name='Week', exact=True).click()
+
+            expect(save).to_be_disabled()
+            tap('월'), tap('수')
+            pick('시작 시간', '14:00'), pick('끝 시간', '16:00')
+            expect(save).to_have_text('매주 월·수 14:00–16:00 닫기')
+            for name, width, height in (('desktop', 1460, 1000), ('phone', 320, 800), ('phone-390', 390, 844), ('landscape', 844, 390)):
+                page.set_viewport_size(dict(width=width, height=height))
+                boxes = form.locator(':is(button,select,input:not([type=checkbox])):visible').evaluate_all(
+                    'els=>els.map(e=>[e.getBoundingClientRect().height,e.scrollWidth-e.clientWidth])')
+                self.assertTrue(all(h >= 44 and over <= 0 for h, over in boxes), (name, boxes))
+                self.assertLessEqual(page.locator('#weekCard').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
+                if preview:
+                    page.locator('#weekCard').screenshot(path=f'{preview}/form-{name}.png')
+            page.set_viewport_size(dict(width=1460, height=1000))
+            save.click()
+            expect(bar).to_contain_text('매주 월·수 14:00–16:00 닫았어요 · 따로 정한 1일은 그대로예요')
+            expect(rules.get_by_role('button')).to_have_text('월·수 14:00–16:00 ✕')
+            for date in ('2027-02-08', '2027-02-10', '2027-03-31'):
+                self.assertFalse({'13:30', '14:00', '15:30'} & set(slots(date)), date)
+                self.assertIn('16:00', slots(date))
+            self.assertIn('14:00', slots('2027-02-09'))
+            # A date with its own hours joins with one more press.
+            self.assertIn('14:00', slots('2027-02-15'))
+            bar.get_by_role('button', name='그 1일도 닫기').click()
+            expect(bar).to_contain_text('2월 15일 (월) 14:00–16:00 닫았어요')
+            self.assertNotIn('14:00', slots('2027-02-15'))
+            if preview:
+                page.screenshot(path=f'{preview}/form-done.png', full_page=True)
+            # The rule is listed and can be opened again there, or undone.
+            rules.get_by_role('button').click()
+            expect(rules.get_by_role('button')).to_have_count(0)
+            self.assertIn('14:00', slots('2027-02-08'))
+            bar.get_by_role('button', name='되돌리기').click()
+            expect(rules.get_by_role('button')).to_have_count(1)
+            self.assertNotIn('14:00', slots('2027-02-08'))
+
+            # Several whole days off. The lesson inside stays and is listed.
+            tap('날짜 지정')
+            form.get_by_label('시작 날짜').fill('2027-02-11')
+            form.get_by_label('끝 날짜').fill('2027-02-12')
+            form.get_by_label('하루 종일').check()
+            form.get_by_label('사유').fill('Trip')
+            save.click()
+            expect(bar).to_contain_text('2월 11일 – 2월 12일 하루 종일 닫았어요')
+            expect(bar).to_contain_text('그대로 둔 수업 1건')
+            self.assertEqual([slots('2027-02-11'), slots('2027-02-12')], [[], []])
+            self.assertIn('14:00', slots('2027-02-13'))
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT status FROM bookings WHERE id='kept'").fetchone()[0], 'paid')
+
+            # The chosen view is kept on this device; the month starts on Monday.
+            page.get_by_role('button', name='Month', exact=True).click()
+            expect(page.locator('#weekTitle')).to_have_text('2027년 2월')
+            if preview:
+                page.locator('#weekCard').screenshot(path=f'{preview}/month.png')
+            page.reload(wait_until='domcontentloaded')
+            expect(page.locator('#adminCalendarGrid .dow').first).to_have_text('월')
+            expect(grid).to_be_hidden()
+            # A phone opens on Day.
+            phone = browser.new_context(viewport={'width': 390, 'height': 844}, service_workers='block').new_page()
+            phone.clock.set_fixed_time(fixed)
+            phone.route('**/*', self.serve(client))
+            phone.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
+            expect(phone.locator('#weekGrid .week-day')).to_have_count(1)
             self.assertEqual(errors, [])
 
 
