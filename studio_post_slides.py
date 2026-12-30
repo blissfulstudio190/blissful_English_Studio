@@ -80,6 +80,31 @@ def noted_slides(slides, notes):
             for slide, note in zip(slides, notes)]
 
 
+def post_series(x, old):
+    """The series a post belongs to and its episode. An older form that sends neither keeps them."""
+    if 'series' not in x and 'episode' not in x:
+        return dict(series=old.get('series') or '', episode=old.get('episode'))
+    series, episode = studio_text(x, 'series', 80, False), x.get('episode')
+    if not series and episode in (None, ''):
+        return dict(series='', episode=None)
+    if not series or type(episode) is not int or not 1 <= episode <= 9999:
+        raise ValueError('시리즈 이름과 몇 화인지 숫자로 함께 적어 주세요.')
+    return dict(series=series, episode=episode)
+
+
+def next_episodes(posts):
+    """Each post's next one in its own series: by episode, then in the order they were posted."""
+    series = {}
+    for post in posts:
+        if post.get('series') and post.get('episode'):
+            series.setdefault(' '.join(post['series'].split()).casefold(), []).append(post)
+    following = {}
+    for episodes in series.values():
+        episodes.sort(key=lambda post: (post['episode'], post['created'], post['id']))
+        following.update((post['id'], after) for post, after in zip(episodes, episodes[1:]))
+    return following
+
+
 def saved_slide_ids(db, owner):
     return {row[0] for row in db.execute("""SELECT json_extract(payload,'$.slide.id') FROM studio_items
         WHERE kind='scrap' AND owner=? AND json_valid(payload) AND json_extract(payload,'$.source_type')='slide'""", (owner,))}

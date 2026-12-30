@@ -159,7 +159,7 @@ def home_assets():
     # Published posts and reviews are added per request, after this cached shell is built.
     ids = parser.ids | {'homeReviews', 'homeReviewsTitle', 'homeSections', 'homeFeed', 'homeFeedKind', 'homeFeedMore', 'homePosts', 'homeOther', 'homeOtherStatus'}
     classes |= {'given', 'grew', 'home-practice-plant', 'home-practice-body', 'home-practice-say', 'home-practice-meaning',
-                'home-practice-steps', 'home-practice-next', 'home-gardens', 'home-diaries', 'home-feed-heading', 'home-post-face', 'home-post-title', 'home-post-category', 'home-reviews-heading', 'home-review-stars', 'home-review-text'}
+                'home-practice-steps', 'home-practice-next', 'home-gardens', 'home-diaries', 'home-feed-heading', 'home-post-face', 'home-post-track', 'home-post-count', 'home-post-next', 'home-post-title', 'home-post-category', 'home-reviews-heading', 'home-review-stars', 'home-review-text'}
     css = fingerprint(home_css(styles, ids, classes))
     script = fingerprint(script_source)
     full_head = STYLE.sub('', full_head)
@@ -181,7 +181,7 @@ def home_assets():
 def garden_script():
     """The greenhouse artwork, fetched only after the light homepage is ready."""
     return fingerprint(compose_studio_page(ROOT, '\n;\n'.join(
-        '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->' for name in ('garden-art.js', 'greenhouse-scene.js', 'home-practice.js', 'home-gardens.js'))))
+        '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->' for name in ('garden-art.js', 'greenhouse-scene.js', 'home-practice.js', 'home-gardens.js', 'home-swipe.js'))))
 
 
 def home_template():
