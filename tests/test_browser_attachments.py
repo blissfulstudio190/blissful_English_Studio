@@ -48,10 +48,10 @@ class AttachmentBrowser(unittest.TestCase):
         cls.env.stop()
         cls.temp.cleanup()
 
-    def open(self, width=1280, **identity):
+    def open(self, width=1280, path='', **identity):
         client = self.studio.app.test_client()
         with client.session_transaction() as session:
-            session.update(identity)
+            session.update(identity or dict(visitor=True))
         cookie = client.get_cookie('session') or next(iter(client._cookies.values()))
         context = self.browser.new_context(viewport=dict(width=width, height=900), service_workers='block', reduced_motion='reduce')
         self.addCleanup(context.close)
@@ -61,8 +61,8 @@ class AttachmentBrowser(unittest.TestCase):
         self.errors = []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
         page.on('dialog', lambda d: d.accept())
-        page.goto(self.url)
-        page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady&&(admin||!!student)")
+        page.goto(self.url + path)
+        page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady" + ("&&(admin||!!student)" if identity else ''))
         return page
 
     def shot(self, page, name):
@@ -240,7 +240,7 @@ class AttachmentBrowser(unittest.TestCase):
         form.get_by_role('button', name='extra-0.jpg 삭제').click()
         self.shot(teacher, 'slides-form')
         form.locator('button[type=submit]').first.click()
-        expect(teacher.locator('#dailyPosts .post-slides img')).to_have_count(19)
+        expect(teacher.locator('#dailyPosts .daily-post', has_text='Episode 1').locator('.post-slides img')).to_have_count(19)
         teacher.locator('#dailyPosts').get_by_role('button', name='Edit · 수정').first.click()
         expect(names).to_have_count(19)
         self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
@@ -290,6 +290,105 @@ class AttachmentBrowser(unittest.TestCase):
         page.locator('#dailyPostPopup').get_by_role('button', name='사진 저장').click()
         expect(page.locator('#dailyPostPopup .post-slides-status')).to_have_text('이미지 19장을 저장했어요.', timeout=15000)
         self.assertEqual(sorted(downloads), [f'Toofish-{n:02d}.jpg' for n in range(1, 20)])
+
+    def test_toofish_post_plays_background_music(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('Music episode')
+        form.locator('.rich-editor').fill('Listen and swipe.')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(3))
+        expect(form.locator('.attachment-file-name')).to_have_count(3)
+        expect(form.locator('.post-music-editor button').first).to_be_visible()
+        track = teacher.evaluate("Object.entries(journalTracks).find(([,s])=>s.title==='Sneaky Snitch')[0]")
+        teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'%s',start:5,length:30})" % track)
+        expect(form.locator('.post-music-editor')).to_contain_text('Sneaky Snitch')
+        form.locator('.post-music-field').scroll_into_view_if_needed()
+        self.shot(teacher, 'music-form')
+        # The picker opens over the form without publishing it.
+        form.locator('.journal-song-editor .journal-song-title').click()
+        expect(form.locator('.music-sheet')).to_be_visible()
+        self.shot(teacher, 'music-picker')
+        teacher.keyboard.press('Escape')
+        form.locator('button[type=submit]').first.click()
+        card = teacher.locator('#dailyPosts .daily-post', has_text='Music episode')
+        expect(card.locator('.post-music')).to_contain_text('Sneaky Snitch')
+        card.get_by_role('button', name='Edit · 수정').click()
+        expect(form.locator('.post-music-editor')).to_contain_text('Sneaky Snitch')
+        self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+        self.assertEqual(self.errors, [])
+
+        # A visitor who opened the post's own link hears it too.
+        post = teacher.evaluate("dailyRows.find(p=>p.title==='Music episode').id")
+        for width, height, path, identity in ((360, 740, f'public/beatitudes/{post}', {}), (360, 740, '', dict(student_id='file_student')),
+                                              (844, 390, '', dict(student_id='file_student')), (1280, 900, f'public/beatitudes/{post}', {})):
+            page = self.open(width, path, **identity)
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("""()=>{window.live=new Set();
+                HTMLMediaElement.prototype.play=function(){window.live.add(this);return Promise.resolve()};
+                const pause=HTMLMediaElement.prototype.pause;
+                HTMLMediaElement.prototype.pause=function(){window.live.delete(this);pause.call(this)}}""")
+            page.evaluate("$('#dailyPostPopup').open&&$('#dailyPostPopup').close()")
+            page.evaluate("view('dailyBeatitudes')")
+            name = f'{width}-{"member" if identity else "visitor"}'
+            card = page.locator('#dailyPosts .daily-post', has_text='Music episode')
+            card.locator('.post-slides').scroll_into_view_if_needed()
+            listed = card.locator('.post-music .journal-song')
+            expect(listed).to_have_attribute('aria-pressed', 'true')
+            self.fits(page)
+            self.shot(page, f'music-card-{name}')
+            card.locator('.daily-title-toggle').click()
+            popup = page.locator('#dailyPostPopup')
+            song = popup.locator('.post-music .journal-song')
+            expect(song).to_have_attribute('aria-pressed', 'true')
+            # Opening the post hands the sound over; it never plays twice.
+            page.wait_for_function('window.live.size===1')
+            expect(listed).to_have_attribute('aria-pressed', 'false')
+            popup.locator('.post-slides-track').press('ArrowRight')
+            expect(popup.locator('.post-slides-count')).to_have_text('2 / 3')
+            expect(song).to_have_attribute('aria-pressed', 'true')
+            # The count sits under the picture, clear of a logo or subtitles.
+            picture = popup.locator('.post-slides-track').bounding_box()
+            self.assertGreaterEqual(popup.locator('.post-slides-count').bounding_box()['y'], picture['y'] + picture['height'] - 1)
+            credit = popup.locator('.post-music .music-credit')
+            expect(credit).to_contain_text('CC BY 4.0')
+            if height == 900:
+                pane = popup.locator('.daily-popup-media-pane').bounding_box()
+                self.assertLessEqual(credit.bounding_box()['y'] + credit.bounding_box()['height'], pane['y'] + pane['height'])
+            self.shot(page, f'music-open-{name}')
+            song.click()
+            expect(song).to_have_attribute('aria-pressed', 'false')
+            page.wait_for_function('window.live.size===0')
+            song.click()
+            page.wait_for_function('window.live.size===1')
+            page.locator('#dailyPostPopupClose').click()
+            expect(listed).to_have_attribute('aria-pressed', 'true')
+            page.wait_for_function('window.live.size===1')
+            page.evaluate("view('account')")
+            page.wait_for_function('window.live.size===0')
+            self.assertEqual(self.errors, [])
+
+        card = teacher.locator('#dailyPosts .daily-post', has_text='Music episode')
+        # An Apple Music song stays folded until its title is tapped, then plays in Apple's own frame.
+        teacher.route('https://embed.music.apple.com/**', lambda route: route.fulfill(content_type='text/html', body='<p>Player</p>'))
+        teacher.route('**/api/diary/music?*', lambda route: route.fulfill(json=dict(items=[dict(track='apple:1234567', title='Example Song', artist='Example Artist')])))
+        teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'apple:1234567'})")
+        form.locator('button[type=submit]').first.click()
+        apple = card.locator('.post-music .journal-apple-toggle')
+        expect(apple).to_contain_text('Example Song')
+        expect(card.locator('iframe')).to_have_count(0)
+        apple.click()
+        expect(card.locator('.post-music iframe')).to_be_visible()
+        self.shot(teacher, 'music-apple')
+        apple.click()
+        card.get_by_role('button', name='Edit · 수정').click()
+        expect(form.locator('.post-music-editor')).to_contain_text('Example Song')
+        teacher.evaluate("setPostMusic($('#dailyAdminForm'),null)")
+        form.locator('button[type=submit]').first.click()
+        expect(card.locator('.post-music')).to_be_hidden()
+
 
 
 if __name__ == '__main__':

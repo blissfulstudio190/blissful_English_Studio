@@ -9,6 +9,7 @@ import studio_social_media as social_media
 import studio_teacher_profile as teacher_profile
 from studio_board import attach_discussion, saved_post_ids
 from studio_attachment_files import chosen_attachment
+from studio_journal_tracks import valid_music
 from studio_post_slides import chosen_slides
 from studio_items import studio_read, studio_save, studio_text
 from studio_markup import clean_rich
@@ -42,7 +43,7 @@ def daily_url(source, value):
 
 
 def daily_public_fields(r):
-    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False),'cards':r.get('cards',[]),'slides':r.get('slides',[]),'studio_video':bool(r.get('studio_video'))}
+    return {**{k:r.get(k) for k in ('id','source','category','url','title','expression','content','published','cta','created','rich','attachment')},'shareable':r.get('shareable',True),'promotion':r.get('promotion',False),'cards':r.get('cards',[]),'slides':r.get('slides',[]),'music':r.get('music'),'studio_video':bool(r.get('studio_video'))}
 
 
 def register_routes(app):
@@ -73,6 +74,7 @@ def register_routes(app):
             x=body(); video=social_media.regular_video_input(x); source=x.get('source'); category=x.get('category'); ident=studio_text(x,'id',100,False)
             if source not in DAILY_SOURCES or category not in DAILY_CATEGORIES or type(x.get('published')) is not bool or type(x.get('cta')) is not bool: raise ValueError('Invalid post.')
             payload=dict(source=source,category=category,url=daily_url(source,studio_text(x,'url',1000,False)),title=studio_text(x,'title',120),expression=studio_text(x,'expression',250,False),content=studio_text(x,'content',6000),published=x['published'],cta=x['cta'],rich=clean_rich(x.get('rich')),shareable=x.get('shareable',True))
+            if x.get('music') is not None and not valid_music(x['music']): raise ValueError('배경음악을 다시 선택해 주세요.')
             if type(payload['shareable']) is not bool or type(x.get('promotion',False)) is not bool: raise ValueError('Invalid sharing setting.')
             payload['promotion']=x.get('promotion',False)
             with context.db() as c:
@@ -80,6 +82,7 @@ def register_routes(app):
                 if ident and not c.execute("SELECT 1 FROM studio_items WHERE id=? AND kind='daily_marketing' AND owner='public_marketing'",(ident,)).fetchone(): return error('Post not found.',404)
                 old=next((r for r in studio_read(c,'daily_marketing','public_marketing') if r['id']==ident),None) if ident else None
                 payload['attachment']=chosen_attachment(c,x,(old or {}).get('attachment'))
+                payload['music']=x['music'] if 'music' in x else (old or {}).get('music')
                 payload['slides']=chosen_slides(c,x,(old or {}).get('slides'))
                 if old and old.get('cards'): payload['cards']=old['cards']
                 if video is not None: payload['studio_video']=bool(video)
