@@ -519,7 +519,8 @@ class AttachmentBrowser(unittest.TestCase):
             return document.querySelector('footer').getBoundingClientRect().bottom<=document.querySelector('#studioBottomMenu').getBoundingClientRect().top+1}''')
         page.set_viewport_size(dict(width=844, height=390))
         expect(bar).to_be_hidden()
-        expect(page.locator('#studentNav')).to_be_visible()
+        # Learning is reached one way: the home's three buttons once it has posts, the top menu before that.
+        expect(page.locator('#studentNav:visible, #homeSections [data-home-open=learning]:visible')).to_have_count(1)
         self.assertEqual(self.errors, [])
         teacher = self.open(390, teacher=True)
         expect(teacher.locator('#studioBottomMenu')).to_have_count(0)

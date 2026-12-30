@@ -16,6 +16,9 @@
  /* The bottom menu already leads to content, learning and booking. */
  body.studio-bottom-menu #homeSections[data-for]{display:none!important}
  body.studio-bottom-menu{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+ /* Treedays in the bar already leads back to the lessons. */
+ body.studio-bottom-menu #teacherReaderPage:not(.reader-focus-mode) #studentReaderBack{display:none}
+ body.studio-bottom-menu .reader-follow-position.study-return-floating{bottom:calc(76px + env(safe-area-inset-bottom,0px))!important}
  body.studio-bottom-menu #studioToast{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
  /* Favbread's own menu moves from the foot of the phone to the top of its page, under the bottom menu's place. */
  body.studio-bottom-menu main.wrap .journal-feed-rail:not([hidden]){position:static;translate:none;grid-template-columns:repeat(var(--rail-items,5),minmax(0,1fr));width:100%;margin:0 0 8px!important;padding:0;border-radius:0;background:none;box-shadow:none}

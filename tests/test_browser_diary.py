@@ -4472,7 +4472,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
-        self.assertEqual(layers[-7:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','first-visit','plant-care')])
+        self.assertEqual(layers[-8:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','first-visit','plant-care','bottom-menu')])
         self.assertIn('frontend/styles/layers-09.html',layers)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
         markup="""<main class="wrap">
@@ -8902,7 +8902,7 @@ class BrowserDiary(unittest.TestCase):
             shown=b.locator('#learningGarden .garden-heading select')
             expect(shown).to_have_value('public');expect(shown).to_have_attribute('aria-label','내 Greenhouse 공개 범위')
             for width,height in ((320,740),(390,844),(844,390),(1366,900)):
-                b.set_viewport_size(dict(width=width,height=height));shown.scroll_into_view_if_needed()
+                b.set_viewport_size(dict(width=width,height=height));shown.evaluate("e=>e.scrollIntoView({block:'center'})")
                 self.assertTrue(b.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
                 seen,water,menu=(b.locator('#learningGarden '+s).bounding_box() for s in ('.garden-heading select','.garden-water-icon','.garden-settings'))
                 self.assertGreaterEqual(seen['height'],43.5)
@@ -8925,8 +8925,15 @@ class BrowserDiary(unittest.TestCase):
             def tab(page,name):
                 page.locator('#favbreadBoard').get_by_role('tab',name=name).click()
             def follows(page):
-                page.locator('#headerCommunity>summary').click()
-                page.locator('#favbreadNav').click()
+                # Phones have Favbread in the bottom menu, wider screens inside 커뮤니티.
+                bar=page.locator('#studioBottomMenu [data-place=favbread]')
+                if bar.is_visible():
+                    bar.click()
+                    # The same badge leads on from the journals to the board.
+                    page.locator('.journal-feed-rail:visible [data-feed-menu=messages]').click()
+                else:
+                    page.locator('#headerCommunity>summary').click()
+                    page.locator('#favbreadNav').click()
                 tab(page,'Followers')
             def water_and_dismiss(button, plant):
                 popup=a.locator('.garden-water-popup')
@@ -9023,7 +9030,7 @@ class BrowserDiary(unittest.TestCase):
             expect(btn(a,'May 팔로우 요청 취소')).to_be_visible()
             expect(b.locator('#learningGarden')).to_be_visible(timeout=7000)
             follows(b)
-            expect(b.locator('#headerCommunity>summary .neighbor-count')).to_have_text('1',timeout=7000)
+            expect(b.locator('#headerCommunity>summary .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1',timeout=7000)
             # One received request is announced on the menu and its tab until it is answered.
             expect(b.locator('#favbreadPanel-followers')).to_contain_text('받은 요청 1')
             btn(b,'수락').click()
@@ -9092,7 +9099,7 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(0)
             follows(a);tab(a,'Following')
             # Reading the unread message clears it from the list and the menu.
-            expect(a.locator('#headerCommunity>summary .neighbor-count')).to_have_text('1')
+            expect(a.locator('#headerCommunity>summary .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1')
             btn(a,'메시지 1').click()
             expect(a.locator('.friend-sheet .bubble')).to_contain_text('Hi Alice!')
             btn(a,'닫기').click()
