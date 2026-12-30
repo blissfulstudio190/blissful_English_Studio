@@ -79,6 +79,18 @@ def direct_message_students(c, names):
             for r in rows if r['id'] in listed or r['has_thread']]
 
 
+def direct_threads(c, names):
+    """Every 1:1 conversation with its latest message, for the list beside lesson questions."""
+    rows = c.execute(f"""SELECT s.id,s.name,m.unread,m.needs_reply,last.created,
+               substr(json_extract(last.payload,'$.text'),1,160) AS preview
+        FROM ({_DIRECT_THREADS}) m JOIN students s ON s.id=m.owner
+        JOIN studio_items last ON last.id=(SELECT id FROM studio_items
+            WHERE kind='direct_message' AND owner=m.owner ORDER BY created DESC,id DESC LIMIT 1)
+        WHERE {_DIRECT_MEMBERS} ORDER BY last.created DESC,last.id DESC""")
+    return [dict(owner=r['id'], student_name=names.get(r['id'],r['name']), latest=r['created'],
+                 preview=r['preview'] or '', unread=r['unread'], needs_reply=bool(r['needs_reply'])) for r in rows]
+
+
 def teacher_reply_counts(c):
     """Match both inboxes without loading message text, note contents or names."""
     direct = c.execute(f"""SELECT COUNT(*) FROM ({_DIRECT_THREADS}) m

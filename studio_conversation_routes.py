@@ -8,7 +8,7 @@ import studio_notice_visibility as notice_visibility
 import studio_pass_orders as pass_orders
 import studio_request_context as context
 from studio_conversations import (
-    direct_message_students, mark_messages_read, question_threads, send_direct_messages, send_note_question,
+    direct_message_students, direct_threads, mark_messages_read, question_threads, send_direct_messages, send_note_question,
 )
 from studio_notification_state import record_teacher_notice
 from studio_items import StudioActionError, studio_read, studio_save, studio_text
@@ -89,8 +89,10 @@ def register_routes(app):
     @teacher_required('Admin sign-in required.')
     def note_inbox():
         with context.db() as c:
-            threads=question_threads(c, pass_orders.admin_student_display_names(c))
-            return jsonify(threads=threads,unread=sum(g['unread'] for g in threads))
+            names=pass_orders.admin_student_display_names(c)
+            threads,direct=question_threads(c, names),direct_threads(c, names)
+            return jsonify(threads=threads,unread=sum(g['unread'] for g in threads),
+                           direct=direct,direct_unread=sum(g['unread'] for g in direct))
 
     @app.route('/api/studio/note-conversation',methods=['GET','POST'])
     def note_conversation():

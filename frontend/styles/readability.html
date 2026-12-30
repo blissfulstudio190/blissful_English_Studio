@@ -3623,6 +3623,10 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #teacherMessagesPage .teacher-message-empty{display:grid;place-content:center;text-align:center;gap:6px;min-height:100%;color:var(--muted)}
  #teacherMessageEmpty.hidden{display:none!important}
  #teacherMessageThreads>.tiny{padding:16px 0;text-align:center}
+ .teacher-msg-who{display:flex;align-items:baseline;gap:6px;min-width:0}
+ .teacher-msg-kind{flex:none;padding:0 6px;border-radius:6px;background:#eef4eb;color:#3f5a37;font-size:12px;line-height:1.6}
+ .teacher-msg-kind.direct{background:#ece5f7;color:#553c80}
+ .teacher-msg-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
  #teacherMessagesPage .teacher-message-filters{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--studio-control-gap)}
  #teacherMessagesPage .teacher-message-filters>button{border:0;min-height:var(--studio-ui-control)!important;font-size:var(--studio-ui-control-font)!important;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);margin:0;box-shadow:none}
  #teacherMessageCount{flex-basis:100%}
@@ -3729,14 +3733,14 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  .studio-empty-state{display:grid;justify-items:center;text-align:center;gap:12px;padding:20px 12px;color:var(--studio-ui-muted)}
  .studio-empty-state>p{margin:0}
  .studio-empty-state>button{width:auto!important;margin:0!important}
- #directMessages .direct-date-separator{text-align:center;color:var(--studio-ui-muted);font-size:12px;padding:8px}
- #directMessages .direct-message-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;width:100%;margin:3px 0}
- #directMessages .direct-message-row.mine{align-items:flex-end}
- #directMessages .direct-message-row>.direct-bubble{width:fit-content;max-width:75%;min-width:0;margin:0!important;padding:8px 12px;border-radius:12px;background:#f0edf5;color:#29272b}
- #directMessages .direct-message-row.mine>.direct-bubble{background:#e5ecdf;color:#273326}
- #directMessages .direct-bubble>p{white-space:pre-wrap;margin:0!important;overflow-wrap:anywhere}
- #directMessages .direct-message-meta{font-size:11px!important;line-height:1.35;white-space:normal;max-width:75%;text-align:start}
- #directMessages .direct-message-row.mine>.direct-message-meta{text-align:end}
+ :is(#directMessages,#teacherMessageConversation) .direct-date-separator{text-align:center;color:var(--studio-ui-muted);font-size:12px;padding:8px}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;width:100%;margin:3px 0}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-row.mine{align-items:flex-end}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-row>.direct-bubble{width:fit-content;max-width:75%;min-width:0;margin:0!important;padding:8px 12px;border-radius:12px;background:#f0edf5;color:#29272b}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-row.mine>.direct-bubble{background:#e5ecdf;color:#273326}
+ :is(#directMessages,#teacherMessageConversation) .direct-bubble>p{white-space:pre-wrap;margin:0!important;overflow-wrap:anywhere}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-meta{font-size:11px!important;line-height:1.35;white-space:normal;max-width:75%;text-align:start}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-row.mine>.direct-message-meta{text-align:end}
  #myLessons #journeyPanel #lessonNotesPanel>.card{padding:var(--workspace-card-padding)!important}
  #myLessons :is(#lessonNotesPanel .history-heading h2,#studentMaterialsPage .teacher-page-heading h2){font-size:20px!important;font-family:var(--studio-display-font)!important;margin:0}
  #myLessons #studentMaterialsPage .teacher-page-heading{margin:0 0 12px;align-items:center;gap:8px}
