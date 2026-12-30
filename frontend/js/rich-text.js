@@ -275,7 +275,7 @@ function installRich(id,name){
   b.onmousedown=e=>{saveSelection();e.preventDefault()};b.setAttribute('aria-label',aria);
   row.append(b);return b;
  }
- for(const [label,cmd,aria] of [['B','bold','Bold · 굵게'],['I','italic','Italic · 기울임'],['U','underline','Underline · 밑줄']]){
+ for(const [label,cmd,aria] of [['B','bold','굵게'],['I','italic','기울임'],['U','underline','밑줄']]){
   const b=tool(label,cmd,aria);b.dataset.richMark=cmd;
  }
  const fonts=make('select');fonts.setAttribute('aria-label','글꼴');
@@ -314,7 +314,7 @@ function installRich(id,name){
  for(const [label,cmd,aria] of [['↶','undo','Undo'],['↷','redo','Redo']])studyIcon(tool(label,cmd,aria,undefined,rows.primary),cmd);
  const color=(label,cmd,initial)=>richColorTool({label,command:cmd,initial,save:saveSelection,apply:value=>format(cmd,value)});
  const marks=[color('글자 색상','foreColor','#332b3e')];
- if(lesson||['materialNoteForm','studentNoteForm'].includes(id))marks.push(color('Highlight · 형광펜 색상','hiliteColor','#fff1a8'));
+ if(lesson||['materialNoteForm','studentNoteForm'].includes(id))marks.push(color('형광펜 색상','hiliteColor','#fff1a8'));
  rows.format.querySelector('[data-rich-mark=underline]').after(...marks);
  const file=StudioPhoto.createInput(),imgBtn=button('이미지 삽입','secondary',()=>{saveSelection();file.click()});
  rows.format.append(imgBtn,file);
@@ -365,7 +365,7 @@ function studioCopyright(){return '© '+new Date().getFullYear()+' Blissful Engl
 function studioCopyrightLine(){return make('p','tiny studio-rights-notice',studioCopyright())}
 function socialURL(p,page,source){const u=new URL('https://blissful-english-studio.com');if(!local&&location.protocol==='https:'&&!location.pathname.startsWith('/review'))u.host=location.host;u.pathname='/public/'+(page==='board'?'student-board':'beatitudes')+'/'+encodeURIComponent(p.id);if(source){u.searchParams.set('utm_source',source);u.searchParams.set('utm_medium','social')}return u.href}
 function socialShareable(p,page){return !config.review&&!location.pathname.startsWith('/review')&&p.shareable!==false&&p.shareable!==0&&(page==='board'?p.visibility==='public':p.published===true)}
-async function socialCopy(text){try{await copyStudioText(text);return true}catch{prompt('복사해 주세요 / Copy this text',text);return false}}
+async function socialCopy(text){try{await copyStudioText(text);return true}catch{prompt('복사해 주세요',text);return false}}
 function socialOpen(url){window.open(url,'_blank','noopener,noreferrer')}
 let socialKakaoPromise;
 async function socialKakao(p,page){const url=socialURL(p,page,'kakao');try{if(!socialKakaoPromise)socialKakaoPromise=(async()=>{const cfg=await fetch('/api/social-share/config').then(r=>r.json());if(!cfg.kakao_key)return false;if(!window.Kakao){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js';s.integrity='sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj';s.crossOrigin='anonymous';s.onload=resolve;s.onerror=reject;document.head.append(s)})}if(!Kakao.isInitialized())Kakao.init(cfg.kakao_key);return true})();if(await socialKakaoPromise){Kakao.Share.sendScrap({requestUrl:url});return}}catch{socialKakaoPromise=null}try{if(navigator.share){await navigator.share({title:p.title,url});return}}catch(e){if(e.name==='AbortError')return}await socialCopy(url);studioToast('카카오톡 채팅창에 복사한 링크를 붙여넣어 주세요.');}
@@ -376,7 +376,7 @@ function socialDialog(title){
  heading.id='socialStudioTitle';
  d.setAttribute('aria-labelledby',heading.id);
  d.style.width='min(780px,calc(100% - 28px))';
- top.append(heading,button('닫기 · Close','secondary',()=>d.close()));
+ top.append(heading,button('닫기','secondary',()=>d.close()));
  d.append(top);
  showTemporaryDialog(d);
  return d;
@@ -427,7 +427,7 @@ function openShareDialog(p,page){
 function shareControls(p,page){
  if(!socialShareable(p,page))return [];
  if(window.studioSampleSession)return [button('SNS 공유','secondary',()=>studioToast('샘플 공유를 완료했어요. 외부로 전송되지 않아요.'))];
- return [button('링크 복사','secondary',()=>socialCopy(socialURL(p,page))),button('공유 · Share','secondary',()=>openShareDialog(p,page))];
+ return [button('링크 복사','secondary',()=>socialCopy(socialURL(p,page))),button('공유','secondary',()=>openShareDialog(p,page))];
 }
 function socialB64(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(blob)})}
 function previewImages(p){const images=[];if(p.rich){const fragment=richFragment(p.rich);for(const img of fragment.querySelectorAll('img'))images.push(img.src)}const a=p.attachment,ext=a?.name?.match(/\.(png|jpe?g)$/i)?.[1]?.toLowerCase();if(ext&&typeof a.data==='string'&&a.data.length<=STUDIO_UPLOAD_ENCODED&&/^[A-Za-z0-9+/=]+$/.test(a.data))images.push('data:image/'+(ext==='png'?'png':'jpeg')+';base64,'+a.data);return [...new Set(images)]}
@@ -446,10 +446,10 @@ function preservePostEditor(id){const e=postEditors[id];if(!e)return;if(!canMana
 function allowCommunityNavigation(){for(const id of Object.keys(postEditors))if(!canReplacePostEditor(id))return false;for(const id of Object.keys(postEditors)){if(postEditorDirty(id)||postEditors[id].card||postEditors[id].el.open){if(id==='inlineBoardEditor')resetBoardEditor();else dailyAdminReset()}}return true}
 window.addEventListener('beforeunload',event=>{if(canManagePosts()&&Object.keys(postEditors).some(id=>postEditors[id].saving||postEditorDirty(id))){event.preventDefault();event.returnValue=''}});
 
-function installInlineEditor(formId,hostId,editorId,statusIds){const form=$('#'+formId),host=$('#'+hostId),el=make('details','inline-board-editor');el.id=editorId;el.hidden=true;el.append(make('summary','','＋ 새 게시글 작성 · Create a post'),form);host.before(el);const statuses=statusIds.map(id=>$('#'+id)).filter(Boolean);for(const status of statuses)host.before(status);postEditors[editorId]={form,host,el,statuses,card:null,saving:false};markPostEditorClean(editorId);if(editorId==='inlineDailyEditor'){const top=make('div','daily-studio-shortcut');top.id='dailyTopActions';top.hidden=true;top.append(button('＋ 새 게시글 작성','secondary',()=>{if(!canManagePosts())return;if(!canReplacePostEditor(editorId))return;dailyAdminReset();el.open=true;el.scrollIntoView({block:'start',behavior:'smooth'});}));$('#dailyFeed > .month').append(top);}return el}
+function installInlineEditor(formId,hostId,editorId,statusIds){const form=$('#'+formId),host=$('#'+hostId),el=make('details','inline-board-editor');el.id=editorId;el.hidden=true;el.append(make('summary','','＋ 새 게시글 작성'),form);host.before(el);const statuses=statusIds.map(id=>$('#'+id)).filter(Boolean);for(const status of statuses)host.before(status);postEditors[editorId]={form,host,el,statuses,card:null,saving:false};markPostEditorClean(editorId);if(editorId==='inlineDailyEditor'){const top=make('div','daily-studio-shortcut');top.id='dailyTopActions';top.hidden=true;top.append(button('＋ 새 게시글 작성','secondary',()=>{if(!canManagePosts())return;if(!canReplacePostEditor(editorId))return;dailyAdminReset();el.open=true;el.scrollIntoView({block:'start',behavior:'smooth'});}));$('#dailyFeed > .month').append(top);}return el}
 function postEditorActive(id){return !!postEditors[id]?.card}
 function restorePostEditor(id){const e=postEditors[id];if(!e||!e.card)return;e.el.append(e.form);for(const status of e.statuses)e.host.before(status);e.card.classList.remove('post-editing');e.card.querySelector('.post-edit-heading')?.remove();e.card=null;e.el.hidden=!canManagePosts();e.el.open=false;}
-function placePostEditor(id,card){const e=postEditors[id];if(!card){e.el.open=true;return;}e.card=card;e.el.open=false;e.el.hidden=true;card.classList.add('post-editing');const title=make('h3','post-edit-heading','게시글 수정 · Edit post');card.append(title,e.form,...e.statuses);}
+function placePostEditor(id,card){const e=postEditors[id];if(!card){e.el.open=true;return;}e.card=card;e.el.open=false;e.el.hidden=true;card.classList.add('post-editing');const title=make('h3','post-edit-heading','게시글 수정');card.append(title,e.form,...e.statuses);}
 
 let manualSeq=0,manualYear,manualMonth,manualOrderRows=[];
 function renderManualCalendar(){

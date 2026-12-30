@@ -58,7 +58,7 @@ function showStudentMaterial(r,{targetPage=null}={}){releaseMaterialPreview();co
   }),status);
   manual.append(notebookLabel(make('summary','','사전 검색'),'dictionary'),dictionary);p.append(manual);
  }
- const notes=make('div','material-student-notes');paintMaterialStudentNotes(notes,(studentMaterialData.student_notes||[]).filter(n=>n.material_id===r.id));p.append(notes,button('+ My Notes · 내 노트','secondary',()=>addMaterialStudentNote(r,refreshStudentMaterials,p)))}
+ const notes=make('div','material-student-notes');paintMaterialStudentNotes(notes,(studentMaterialData.student_notes||[]).filter(n=>n.material_id===r.id));p.append(notes,button('+ 내 노트','secondary',()=>addMaterialStudentNote(r,refreshStudentMaterials,p)))}
 $('#studentMaterialsBack').onclick=()=>activateMyLessonTab('journey');$('#studentMaterialsSearch').oninput=()=>{studentMaterialEpoch++;studentMaterialDetailEpoch++;studentMaterialPage=1;studentMaterialSelected='';clearTimeout(studentMaterialSearchTimer);studentMaterialSearchTimer=setTimeout(()=>refreshStudentMaterials(),250)};
 
 // Attached documents render only in the shared Reader.

@@ -68,7 +68,7 @@ class AttachmentBrowser(unittest.TestCase):
 
     def edit(self, card):
         card.get_by_role('button', name='게시글 더보기').click()
-        card.page.locator('.post-slides-sheet').get_by_role('button', name='Edit · 수정').click()
+        card.page.locator('.post-slides-sheet').get_by_role('button', name='Edit', exact=True).click()
 
     def shot(self, page, name):
         if SHOTS:
@@ -110,7 +110,7 @@ class AttachmentBrowser(unittest.TestCase):
         self.shot(teacher, 'material-teacher')
 
         # Editing starts from the saved files. Removing one and leaving asks nothing extra of the others.
-        teacher.get_by_role('button', name='Edit · 수정').click()
+        teacher.get_by_role('button', name='Edit', exact=True).click()
         expect(names).to_have_count(3)
         self.assertFalse(teacher.evaluate('materialDraftDirty()'))
         form.get_by_role('button', name='Chapter 1.txt 삭제').click()

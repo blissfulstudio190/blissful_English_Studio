@@ -4405,7 +4405,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if width < 660:
                             self.assertLess(bar.bounding_box()['height'], 60)
                             expect(bar.get_by_label('글꼴')).to_be_hidden()
-                            for label in ('Undo', 'Bold · 굵게', 'Highlight · 형광펜 색상', 'Bulleted list'):
+                            for label in ('Undo', '굵게', '형광펜 색상', 'Bulleted list'):
                                 expect(bar.get_by_label(label, exact=True).first).to_be_visible()
                             more.click()
                         else:
