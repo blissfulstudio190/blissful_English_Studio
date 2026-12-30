@@ -3950,6 +3950,7 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  #inlineNoteForm .lesson-note-actions{align-items:stretch}
  .lesson-note-actions .note-save-actions:not([hidden]){flex:1 1 100%;margin:0}
  #inlineNoteForm .note-draft-panel{flex:1 1 100%}
+ #inlineNoteForm .note-draft-panel:not(:has(>:not([hidden]))){display:none}
 }
 @media screen and (max-height:540px) and (orientation:landscape){
  #inlineNoteForm .lesson-note-actions,#inlineNoteForm .note-writing-toolbar{position:static}
