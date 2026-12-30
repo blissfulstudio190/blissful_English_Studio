@@ -538,7 +538,33 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_function('window.live.size===0')
             self.assertEqual(self.errors, [])
 
+        # A song hosted here with its own credit line really plays, and the line stays in ⋯.
+        teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'signstonowhere',start:20,length:30})")
+        form.locator('button[type=submit]').first.click()
         card = teacher.locator('#dailyPosts .daily-post', has_text='Music episode')
+        expect(card.locator('.post-music')).to_contain_text('Signs To Nowhere')
+        page = self.open(390, f'public/beatitudes/{post}')
+        # The player is never added to the page, so keep each one that starts.
+        page.evaluate('''()=>{window.started=new Set();const play=HTMLMediaElement.prototype.play;
+            HTMLMediaElement.prototype.play=function(){window.started.add(this);return play.call(this)}}''')
+        page.evaluate("$('#dailyPostPopup').open&&$('#dailyPostPopup').close()")
+        page.evaluate("view('dailyBeatitudes')")
+        page.locator('#dailyPosts .daily-post', has_text='Music episode').locator('.daily-title-toggle').click()
+        popup = page.locator('#dailyPostPopup')
+        song = popup.locator('.post-music .journal-song')
+        if song.get_attribute('aria-pressed') != 'true':
+            song.click()
+        page.wait_for_function("()=>[...window.started].some(a=>!a.paused&&a.currentTime>20.1&&a.currentSrc.endsWith('/signstonowhere.mp3'))")
+        expect(popup.locator('.post-music .music-credit')).to_be_hidden()
+        self.shot(page, 'music-signs')
+        popup.locator('.post-slides-more').click()
+        sheet = page.locator('.post-slides-sheet')
+        expect(sheet).to_contain_text('Music: Signs To Nowhere by Shane Ivers - https://www.silvermansound.com')
+        expect(sheet).to_contain_text('CC BY 4.0')
+        self.shot(page, 'music-signs-credit')
+        self.assertEqual(self.errors, [])
+        self.edit(card)
+
         # An Apple Music song stays folded until its title is tapped, then plays in Apple's own frame.
         teacher.route('https://embed.music.apple.com/**', lambda route: route.fulfill(content_type='text/html', body='<p>Player</p>'))
         teacher.route('**/api/diary/music?*', lambda route: route.fulfill(json=dict(items=[dict(track='apple:1234567', title='Example Song', artist='Example Artist')])))
