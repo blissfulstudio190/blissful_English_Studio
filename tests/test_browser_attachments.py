@@ -298,6 +298,8 @@ class AttachmentBrowser(unittest.TestCase):
             box = slides.locator('.post-slides-track').evaluate('t=>Math.abs(t.scrollLeft-2*t.clientWidth)')
             self.assertLessEqual(box, 2)
             page.set_viewport_size(dict(width=width, height=height))
+            # The resize puts the same picture back in place; swiping before that would be undone.
+            page.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
             slides.locator('.post-slides-track').evaluate('t=>t.scrollTo({left:t.scrollWidth,behavior:"instant"})')
             expect(count).to_have_text('19 / 19')
             expect(slides.get_by_role('button', name='다음 이미지')).to_be_hidden()
