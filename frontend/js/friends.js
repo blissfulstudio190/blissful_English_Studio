@@ -588,6 +588,8 @@ window.studioFriends=(()=>{
  async function loadPage(){
   if(!onPage())return;
   if(feedOwner===null)feed.build(pageHost.querySelector('#neighborsBoard'));
+  // On a phone the gardens and the journals are one place, with one menu.
+  if(member()&&!pageHost.querySelector('.journal-feed-rail'))pageHost.querySelector('.hero').after(favbreadBar('gardens'));
   if(feedOwner!==qaIdentity()){feedOwner=qaIdentity();feed.clear()}
   void feed.fill();
   void window.studioStories?.mount(pageHost.querySelector('#neighborsBoard'));

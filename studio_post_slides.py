@@ -2,6 +2,8 @@
 
 A slide is an {id, name} entry in the post's `slides`; its bytes live in attachment_files
 beside every other attachment, so they are never resized or counted in the post's text.
+It may also carry what the picture says, because the site cannot read lettering in an image:
+`text`, `meaning` and `words`, which members save to their vocabulary or keep with one cut.
 """
 from io import BytesIO
 import json
@@ -12,8 +14,11 @@ from PIL import Image
 
 import studio_request_context as context
 from studio_attachment_files import stored_file
+from studio_items import StudioActionError, studio_save, studio_text
 
 MAX_SLIDES = 20
+NOTE_LIMITS = dict(text=600, meaning=600)
+MAX_WORDS = 6
 TYPES = {'JPEG': 'image/jpeg', 'PNG': 'image/png'}
 
 
@@ -49,7 +54,73 @@ def chosen_slides(c, x, prior=None):
     return slides
 
 
+def slide_note(note):
+    """What one picture says: its English, its Korean and its study words."""
+    words = note.get('words', []) if isinstance(note, dict) else None
+    if not isinstance(words, list) or len(words) > MAX_WORDS or not all(isinstance(w, dict) for w in words):
+        raise ValueError(f'컷별 단어는 {MAX_WORDS}개까지 넣을 수 있어요.')
+    saved = {key: studio_text(note, key, limit, required=False) for key, limit in NOTE_LIMITS.items()}
+    saved['words'] = [dict(expression=studio_text(w, 'expression', 200), meaning=studio_text(w, 'meaning', 200)) for w in words]
+    return {key: value for key, value in saved.items() if value}
+
+
+def noted_slides(slides, notes):
+    """Attach the editor's notes in picture order. An older form that sends none keeps them."""
+    if notes is None:
+        return slides
+    if not isinstance(notes, list) or len(notes) > len(slides):
+        raise ValueError('컷 설명이 이미지보다 많아요. 한 줄에 한 컷씩 적어 주세요.')
+    notes = notes + [{}] * (len(slides) - len(notes))
+    return [dict(id=slide['id'], name=slide['name'], **slide_note(note)) for slide, note in zip(slides, notes)]
+
+
+def saved_slide_ids(db, owner):
+    return {row[0] for row in db.execute("""SELECT json_extract(payload,'$.slide.id') FROM studio_items
+        WHERE kind='scrap' AND owner=? AND json_valid(payload) AND json_extract(payload,'$.source_type')='slide'""", (owner,))}
+
+
+def add_slide_scrap(db, owner, data):
+    """Keep one picture. The copy survives later edits to the post, like every other scrap."""
+    post, ident = studio_text(data, 'post_id', 100), studio_text(data, 'slide_id', 32)
+    row = db.execute("""SELECT created,payload FROM studio_items WHERE id=? AND kind='daily_marketing'
+        AND owner='public_marketing'""", (post,)).fetchone()
+    saved = json.loads(row['payload']) if row else {}
+    slides = saved.get('slides') or []
+    number = next((n for n, slide in enumerate(slides, 1) if slide['id'] == ident), 0)
+    if saved.get('published') is not True or not number:
+        raise StudioActionError('Post not found.', 404)
+    if ident in saved_slide_ids(db, owner):
+        return True
+    if db.execute("SELECT COUNT(*) FROM studio_items WHERE kind='scrap' AND owner=?", (owner,)).fetchone()[0] >= 300:
+        raise ValueError('최대 300개까지 스크랩할 수 있습니다.')
+    slide = slides[number - 1]
+    title = f"{saved['title']} · {number} / {len(slides)}"
+    text = '\n'.join(filter(None, (slide.get('text'), slide.get('meaning')))) or title
+    studio_save(db, 'scrap', owner, dict(title=title, text=text, source_type='slide', source_kind='community',
+                                         post_created=row['created'], slide=slide))
+    return False
+
+
+def picture_response(raw):
+    response = Response(raw, mimetype=slide_type(raw))
+    # Slide files never change, but a post can be made private again.
+    response.headers['Cache-Control'] = 'private, max-age=3600'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
 def register_routes(app):
+    @app.get('/api/studio/scrap-slide/<ident>')
+    @context.learning_resource
+    def scrap_slide(c, teacher, member, ident):
+        """The picture kept in a member's own scrap, or in a student's for the teacher."""
+        row = c.execute("""SELECT json_extract(payload,'$.slide.id') file FROM studio_items
+            WHERE id=? AND kind='scrap' AND (? OR owner=?)""",
+                        (ident, int(bool(teacher)), member['id'] if member else '')).fetchone()
+        if not row or not row['file']:
+            return context.error('이미지를 찾을 수 없습니다.', 404)
+        return picture_response(stored_file(c, row['file'])['data'])
+
     @app.get('/api/post-slide/<post>/<ident>')
     def post_slide(post, ident):
         """One slide, under the same visibility rule as the post that lists it."""
@@ -61,8 +132,4 @@ def register_routes(app):
             if not (public or context.auth()) or all(s['id'] != ident for s in saved.get('slides') or []):
                 return context.error('이미지를 찾을 수 없습니다.', 404)
             raw = stored_file(c, ident)['data']
-        response = Response(raw, mimetype=slide_type(raw))
-        # Slide files never change, but a post can be made private again.
-        response.headers['Cache-Control'] = 'private, max-age=3600'
-        response.headers['X-Content-Type-Options'] = 'nosniff'
-        return response
+        return picture_response(raw)

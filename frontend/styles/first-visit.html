@@ -226,7 +226,7 @@
   & #headerCommunity:not([data-adaptive-overflow],[hidden],.hidden){width:56px!important;flex-basis:56px!important}
   & #headerCommunity>summary{width:100%!important;min-width:0!important}
  }
- /* Students: logo, notices and more on the first row, five equal tabs on the second. */
+ /* Students without the bottom menu, such as a trial student: five equal tabs under the logo, notices and more. */
  body[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
   padding-block:6px!important;
   &>#homeNav.global-banner{z-index:1;align-self:start}
@@ -236,13 +236,6 @@
    &>#siteNoticeBar:not([hidden]){grid-area:1/4/2/5;justify-self:end;width:44px!important;height:44px!important}
    & #studioHeaderMenuToggle:not([hidden]){grid-area:1/5/2/6;justify-self:end;width:44px!important;height:44px!important}
    & #studentNav{grid-area:2/1} & #headerCommunity{grid-area:2/2} & #bookNav{grid-area:2/3} & #passNav{grid-area:2/4} & #profileNav{grid-area:2/5}
-   /* Under the section switch, three tabs share the row evenly. */
-   &:has(#studentNav[hidden]):has(#bookNav[hidden]){
-    grid-template-columns:repeat(3,minmax(0,1fr))!important;
-    &>#siteNoticeBar:not([hidden]){grid-area:1/3/2/4;margin-inline-end:52px!important}
-    & #studioHeaderMenuToggle:not([hidden]){grid-area:1/3/2/4}
-    & #headerCommunity{grid-area:2/1} & #passNav{grid-area:2/2} & #profileNav{grid-area:2/3}
-   }
    & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity):not([hidden],.hidden){width:100%!important;height:48px!important;flex:none!important}
    & :is(#studentNav,#bookNav,#passNav,#profileNav,#headerCommunity>summary){
     background:transparent!important;border-color:transparent!important;

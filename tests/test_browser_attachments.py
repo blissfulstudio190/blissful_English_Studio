@@ -1,4 +1,5 @@
 """Several files in the real app: teacher forms, the student's view and the student's own title."""
+import json
 import os
 import tempfile
 import threading
@@ -64,6 +65,10 @@ class AttachmentBrowser(unittest.TestCase):
         page.goto(self.url + path)
         page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady" + ("&&(admin||!!student)" if identity else ''))
         return page
+
+    def edit(self, card):
+        card.get_by_role('button', name='게시글 더보기').click()
+        card.page.locator('.post-slides-sheet').get_by_role('button', name='Edit · 수정').click()
 
     def shot(self, page, name):
         if SHOTS:
@@ -241,7 +246,7 @@ class AttachmentBrowser(unittest.TestCase):
         self.shot(teacher, 'slides-form')
         form.locator('button[type=submit]').first.click()
         expect(teacher.locator('#dailyPosts .daily-post', has_text='Episode 1').locator('.post-slides img')).to_have_count(19)
-        teacher.locator('#dailyPosts').get_by_role('button', name='Edit · 수정').first.click()
+        self.edit(teacher.locator('#dailyPosts .daily-post', has_text='Episode 1'))
         expect(names).to_have_count(19)
         self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
         self.assertEqual(self.errors, [])
@@ -273,7 +278,7 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_function("[...document.querySelectorAll('#dailyPostPopup .post-slides img')].slice(0,4).every(i=>i.naturalWidth)")
             self.shot(page, f'slides-open-{width}')
             if width == 360:
-                self.assertLess(slides.bounding_box()['y'], page.locator('#dailyPostPopup .daily-popup-text-pane').bounding_box()['y'])
+                self.assertLess(slides.bounding_box()['y'], page.locator('#dailyPostPopup .daily-text').bounding_box()['y'])
             # One whole picture fills the frame, and turning the phone keeps it.
             page.set_viewport_size(dict(width=height, height=width))
             expect(count).to_have_text('3 / 19')
@@ -285,7 +290,13 @@ class AttachmentBrowser(unittest.TestCase):
             expect(slides.get_by_role('button', name='다음 이미지')).to_be_hidden()
             page.evaluate("""()=>{window.shared=[];Object.defineProperty(navigator,'canShare',{value:()=>true,configurable:true});
                 Object.defineProperty(navigator,'share',{value:async d=>{window.shared=d.files.map(f=>[f.name,f.type,f.size]);if('url' in d)throw Error('link')},configurable:true})}""")
-            page.locator('#dailyPostPopup').get_by_role('button', name='사진으로 공유').click()
+            page.locator('#dailyPostPopup').get_by_role('button', name='게시글 더보기').click()
+            sheet = page.locator('.post-slides-sheet')
+            self.shot(page, f'slides-menu-{width}')
+            box = sheet.bounding_box()
+            self.assertLess(box['width'], 300)
+            self.assertTrue(box['x'] >= 0 and box['y'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height)
+            sheet.get_by_role('button', name='사진으로 공유').click()
             page.wait_for_function('window.shared.length===19')
             shared = page.evaluate('window.shared')
             self.assertEqual(shared[0], ['Toofish-01.jpg', 'image/jpeg', len(cuts[0]['buffer'])])
@@ -293,8 +304,8 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertEqual(self.errors, [])
         downloads = []
         page.on('download', lambda d: downloads.append(d.suggested_filename))
-        page.locator('#dailyPostPopup').get_by_role('button', name='사진 저장').click()
-        expect(page.locator('#dailyPostPopup .post-slides-status')).to_have_text('이미지 19장을 저장했어요.', timeout=15000)
+        sheet.get_by_role('button', name='사진 저장').click()
+        expect(sheet.locator('.post-slides-status')).to_have_text('이미지 19장을 저장했어요.', timeout=15000)
         self.assertEqual(sorted(downloads), [f'Toofish-{n:02d}.jpg' for n in range(1, 20)])
 
     def test_toofish_post_plays_background_music(self):
@@ -321,7 +332,7 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('button[type=submit]').first.click()
         card = teacher.locator('#dailyPosts .daily-post', has_text='Music episode')
         expect(card.locator('.post-music')).to_contain_text('Sneaky Snitch')
-        card.get_by_role('button', name='Edit · 수정').click()
+        self.edit(card)
         expect(form.locator('.post-music-editor')).to_contain_text('Sneaky Snitch')
         self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
         self.assertEqual(self.errors, [])
@@ -360,11 +371,14 @@ class AttachmentBrowser(unittest.TestCase):
             # The count sits under the picture, clear of a logo or subtitles.
             picture = popup.locator('.post-slides-track').bounding_box()
             self.assertGreaterEqual(popup.locator('.post-slides-count').bounding_box()['y'], picture['y'] + picture['height'] - 1)
-            credit = popup.locator('.post-music .music-credit')
-            expect(credit).to_contain_text('CC BY 4.0')
-            if height == 900:
-                pane = popup.locator('.daily-popup-media-pane').bounding_box()
-                self.assertLessEqual(credit.bounding_box()['y'] + credit.bounding_box()['height'], pane['y'] + pane['height'])
+            # The licence is named in ⋯, not on the post.
+            expect(popup.locator('.post-music .music-credit')).to_be_hidden()
+            popup.locator('.post-slides-more').click()
+            sheet = page.locator('.post-slides-sheet')
+            expect(sheet).to_contain_text('CC BY 4.0')
+            expect(sheet).to_contain_text('© ')
+            page.keyboard.press('Escape')
+            expect(sheet).to_have_count(0)
             self.shot(page, f'music-open-{name}')
             song.click()
             expect(song).to_have_attribute('aria-pressed', 'false')
@@ -391,12 +405,149 @@ class AttachmentBrowser(unittest.TestCase):
         expect(card.locator('.post-music iframe')).to_be_visible()
         self.shot(teacher, 'music-apple')
         apple.click()
-        card.get_by_role('button', name='Edit · 수정').click()
+        self.edit(card)
         expect(form.locator('.post-music-editor')).to_contain_text('Example Song')
         teacher.evaluate("setPostMusic($('#dailyAdminForm'),null)")
         form.locator('button[type=submit]').first.click()
         expect(card.locator('.post-music')).to_be_hidden()
 
+    def test_toofish_words_and_single_cuts_go_to_my_notes(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('Cut words')
+        form.locator('.rich-editor').fill('Learn from each cut.')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(3))
+        expect(form.locator('.attachment-file-name')).to_have_count(3)
+        form.locator('.post-cut-notes summary').click()
+        notes = form.locator('[name=slide_notes]')
+        lines = "\nHe can't afford lunch. / Sadly. | 점심 사 먹을 돈이 없어요. | can't afford=~을 살 형편이 안 되다; decent=괜찮은\n | | hesitate"
+        notes.fill(lines)
+        form.locator('button[type=submit]').first.click()
+        expect(teacher.locator('#dailyAdminStatus')).to_contain_text('3번째 줄')
+        notes.fill(lines + '=망설이다')
+        self.shot(teacher, 'cuts-form')
+        form.locator('button[type=submit]').first.click()
+        card = teacher.locator('#dailyPosts .daily-post', has_text='Cut words')
+        expect(card).to_be_visible()
+        expect(card.locator('.post-cut-quick')).to_have_count(0)
+        self.edit(card)
+        expect(notes).to_have_value(lines + '=망설이다')
+        self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+        post = teacher.evaluate("dailyRows.find(p=>p.title==='Cut words').id")
+
+        visitor = self.open(360, f'public/beatitudes/{post}')
+        expect(visitor.locator('#dailyPostPopup .post-slides-count')).to_have_text('1 / 3')
+        expect(visitor.locator('.post-cut-quick')).to_have_count(0)
+
+        for width, height in ((360, 740), (844, 390), (1280, 900)):
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap')")
+            page = self.open(width, student_id='file_student')
+            page.set_viewport_size(dict(width=width, height=height))
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            slides = page.locator('#dailyPosts .daily-post', has_text='Cut words').locator('.post-slides')
+            words = slides.get_by_role('button', name='단어추가')
+            expect(words).to_have_count(0)
+            slides.locator('.post-slides-track').press('ArrowRight')
+            expect(words).to_have_count(1)
+            slides.locator('.post-cut-quick').scroll_into_view_if_needed()
+            self.fits(page)
+            self.shot(page, f'cuts-card-{width}')
+            self.assertLessEqual(words.first.bounding_box()['height'], 44)
+            words.click()
+            expect(words).to_have_count(0)
+            slides.get_by_role('button', name='스크랩', exact=True).click()
+            expect(slides.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            with self.studio.db() as c:
+                saved = [dict(kind=r['kind'], **json.loads(r['payload'])) for r in
+                         c.execute("SELECT kind,payload FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap') ORDER BY created")]
+            vocab = [r for r in saved if r['kind'] == 'vocab']
+            self.assertEqual([r['expression'] for r in vocab], ["can't afford", 'decent'])
+            self.assertEqual(vocab[0]['source_sentence'], "He can't afford lunch. Sadly.")
+            scrap = next(r for r in saved if r['kind'] == 'scrap')
+            self.assertEqual((scrap['title'], scrap['source_type']), ('Cut words · 2 / 3', 'slide'))
+            # A new visit still shows this cut as kept, and My Notes shows its picture.
+            page.reload()
+            page.wait_for_function('sessionReady&&!!student')
+            page.evaluate("view('dailyBeatitudes')")
+            page.wait_for_load_state('networkidle')
+            slides.locator('.post-slides-track').press('ArrowRight')
+            expect(slides.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            page.evaluate("view('myLessons')")
+            page.evaluate("activateMyLessonTab('vocab')")
+            page.evaluate("selectNotebookPane('scrap')")
+            picture = page.locator('#scrapList .scrap-slide')
+            expect(picture).to_be_visible()
+            page.wait_for_function("document.querySelector('#scrapList .scrap-slide')?.naturalWidth>0")
+            self.fits(page)
+            self.shot(page, f'cuts-scrap-{width}')
+            self.assertEqual(self.errors, [])
+
+    def test_phone_bottom_menu_reaches_five_places_and_steps_aside(self):
+        page = self.open(390, student_id='file_student')
+        page.set_viewport_size(dict(width=390, height=844))
+        bar = page.locator('#studioBottomMenu')
+        expect(bar).to_be_visible()
+        # Toofish opens the content home once there is a public post, and its own page before that.
+        content = 'account' if page.locator('#homeFeed').count() else 'dailyBeatitudes'
+        for place, view in (('toofish', content), ('treedays', 'myLessons'), ('booking', 'student'),
+                            ('profile', 'profile'), ('favbread', 'sevenBeatitudes')):
+            item = bar.locator(f'[data-place={place}]')
+            item.click()
+            page.wait_for_function('view=>currentStudioView===view', arg=view)
+            expect(item).to_have_attribute('aria-current', 'page')
+            expect(bar.locator('[aria-current]')).to_have_count(1)
+            self.fits(page)
+        # Favbread opens on the journals. Its own menu sits at the top of the page, not under the bar.
+        rail = page.locator('#sevenBeatitudes .journal-feed-rail')
+        expect(rail).to_have_css('position', 'static')
+        rail.locator('[data-feed-menu=new]').click()
+        page.wait_for_function("currentStudioView==='studentJournalPage'")
+        # Writing has the whole screen. The bar returns afterwards.
+        editor = page.locator('#studentJournalPage [contenteditable=true]').first
+        editor.click()
+        expect(bar).to_be_hidden()
+        editor.evaluate('e=>e.blur()')
+        expect(bar).to_be_visible()
+        page.evaluate("view('dailyBeatitudes')")
+        # Posts may still be arriving, so scroll until the foot of the page is clear of the bar.
+        page.wait_for_function('''()=>{scrollTo(0,document.documentElement.scrollHeight);
+            return document.querySelector('footer').getBoundingClientRect().bottom<=document.querySelector('#studioBottomMenu').getBoundingClientRect().top+1}''')
+        page.set_viewport_size(dict(width=844, height=390))
+        expect(bar).to_be_hidden()
+        expect(page.locator('#studentNav')).to_be_visible()
+        self.assertEqual(self.errors, [])
+        teacher = self.open(390, teacher=True)
+        expect(teacher.locator('#studioBottomMenu')).to_have_count(0)
+
+    def test_gardens_are_one_way_into_the_journals(self):
+        from studio_diary_schema import ensure_diary_schema
+        self.enterContext(patch.object(self.studio.settings, 'GARDEN_BROWSING', True))
+        day, line = self.studio.now().date().isoformat(), 'A stranger held the door for me today.'
+        with self.studio.db() as c:
+            ensure_diary_schema(c)
+            c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                      ('neighbor', 'Neighbor Example', 'neighbor@example.invalid', '', 'unused', time.time(), 1, self.studio.POLICY_VERSION))
+            c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)', ('neighbor', day, line, day, day))
+            c.execute('INSERT INTO diary_sharing VALUES(?,?,?,?)', ('neighbor', day, 'public', day))
+            c.execute('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)', ('neighbor', day, 'read', '0' * 64, time.time()))
+            c.commit()
+        self.open(390, student_id='neighbor').evaluate("api('friends',{action:'list'})")
+        page = self.open(390, student_id='file_student')
+        page.locator('#studioBottomMenu [data-place=favbread]').click()
+        page.locator('#sevenBeatitudes [data-feed-menu=gardens]').click()
+        page.wait_for_function("currentStudioView==='neighborsPage'")
+        expect(page.locator('#neighborsPage .journal-feed-rail [data-feed-menu=home]')).to_be_visible()
+        bubble = page.locator('#neighborsPage .garden-line').first
+        expect(bubble).to_contain_text('A stranger')
+        bubble.click()
+        expect(page.locator('#neighborsPage')).to_contain_text(line)
+        self.fits(page)
+        self.assertEqual(self.errors, [])
 
 
 if __name__ == '__main__':

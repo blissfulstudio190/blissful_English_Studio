@@ -2072,7 +2072,7 @@ class LaunchReadiness(unittest.TestCase):
                            'profile_note_delete','learning_goal_add','learning_goal_edit','learning_goal_delete',
                            'manual','adjust','reward','moderate')
         student_actions = ('vocab_add','vocab_update','vocab_delete','scrap_add','daily_scrap_add','scrap_delete',
-                           'student_lesson_note_edit','lesson_annotation','referral','vocab_review','scrap_excerpt','scrap_update')
+                           'student_lesson_note_edit','lesson_annotation','referral','vocab_review','scrap_excerpt','scrap_update','slide_scrap_add')
         for client, denied in ((member,teacher_actions), (teacher,student_actions)):
             for action in denied:
                 with self.subTest(action=action):
@@ -2283,6 +2283,28 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(shown(), kept)
             for bad in ('x', {}, dict(track='none'), dict(clip, start=-1), dict(clip, length=99999), dict(track='https://example.com/a.mp3')):
                 self.assertEqual(save(music=bad).status_code, 400)
+
+            # One picture with its words can be kept by a member, and outlives the post.
+            note = dict(text='He hesitates.', meaning='망설여요.', words=[dict(expression='hesitate', meaning='망설이다')])
+            self.assertEqual(save(slides=[slide], slide_notes=[note]).status_code, 200)
+            self.assertEqual(save(slides=[slide]).status_code, 200)
+            listed = lambda who: next(p for p in who.get('/api/daily-beatitudes').json['posts'] if p['id'] == saved.json['id'])
+            self.assertEqual(listed(guest)['slides'][0], dict(id=slide, name='01.jpg', **note))
+            for bad in ([note, note], 'x', [dict(words='x')], [dict(words=[dict(expression='a')])], [dict(text='x' * 601)]):
+                self.assertEqual(save(slides=[slide], slide_notes=bad).status_code, 400)
+            keep = dict(action='slide_scrap_add', post_id=saved.json['id'], slide_id=slide)
+            self.assertEqual(self.post(member, '/api/studio/action', dict(keep, slide_id='0' * 32)).status_code, 404)
+            self.assertEqual(self.post(member, '/api/studio/action', keep).json, {'ok': True})
+            self.assertEqual(self.post(member, '/api/studio/action', keep).json, {'ok': True, 'already_saved': True})
+            self.assertEqual((listed(member)['scrapped_slides'], listed(guest)['scrapped_slides']), ([slide], []))
+            self.assertEqual(save(slides=[]).status_code, 200)
+            self.assertEqual(self.post(member, '/api/studio/action', keep).status_code, 404)
+            with self.studio.db() as c:
+                kept = c.execute("SELECT id FROM studio_items WHERE kind='scrap' AND json_extract(payload,'$.slide.id')=?", (slide,)).fetchone()['id']
+            view = '/api/studio/scrap-slide/' + kept
+            self.assertEqual((member.get(view).data, teacher.get(view).status_code, guest.get(view).status_code), (picture(), 200, 403))
+            self.assertEqual(self.post(member, '/api/studio/action', dict(action='scrap_delete', id=kept)).status_code, 200)
+            self.assertEqual(member.get(view).status_code, 404)
 
             # Accounting receipts.
             entry = dict(kind='expense', day='2026-01-02', description='Several receipts', category='Other', amount=1000,

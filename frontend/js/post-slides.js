@@ -11,6 +11,108 @@ async function collectPostSlides(form,post){
  if(attachment_files)post.slides=attachment_files;
  else if(attachment!==undefined)post.slides=attachment?[{id:attachment.id,name:attachment.name,data:attachment.data},...(attachment.more||[])]:[];
 }
+// One line per picture: English | Korean | word=meaning; word=meaning. An empty line leaves a picture without a note.
+function showSlideNotes(form,slides=[]){
+ const lines=slides.map(s=>[s.text||'',s.meaning||'',(s.words||[]).map(w=>w.expression+'='+w.meaning).join('; ')].map(t=>t.replace(/\s*\n\s*/g,' / ')).join(' | ').replace(/ {2}/g,' ').replace(/^[ |]+$/,''));
+ form.elements.slide_notes.value=lines.join('\n').trimEnd();
+}
+function collectSlideNotes(form,post){
+ const lines=form.elements.slide_notes.value.trimEnd();
+ post.slide_notes=lines?lines.split('\n').map((line,i)=>{
+  const [text='',meaning='',words='']=line.split('|').map(t=>t.trim());
+  return {text:text.replace(/ \/ /g,'\n'),meaning:meaning.replace(/ \/ /g,'\n'),words:words.split(';').map(w=>w.trim()).filter(Boolean).map(w=>{
+   const at=w.indexOf('=');
+   if(at<1||!w.slice(at+1).trim())throw Error((i+1)+'번째 줄의 단어를 단어=뜻 형식으로 적어 주세요.');
+   return {expression:w.slice(0,at).trim(),meaning:w.slice(at+1).trim()};
+  })};
+ }):[];
+}
+// The buttons that keep the words of the picture on screen, or the picture, for members. The picture itself shows the words.
+function postCutTools(post){
+ const quick=make('div','post-cut-quick'),owner=student?.id,done=new Set(),kept=new Set(post.scrapped_slides||[]);
+ const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[w.expression+'='+w.meaning,{...w,sentence:s.text}])))];
+ const allowed=()=>student?.id===owner&&canUseVocabulary();
+ let shown=null;
+ async function save(key,word){
+  const item={expression:word.expression,meaning:word.meaning,...(word.sentence?{source_sentence:word.sentence.replace(/\n/g,' ')}:{}),source_kind:'community'};
+  const result=local?saveLocalExcerpt('vocab',item):await api('studio/action',{...item,action:'vocab_add',account:owner});
+  done.add(key);return !!result?.already_saved;
+ }
+ async function run(control,task){
+  if(!allowed()||control.disabled)return;
+  control.disabled=true;
+  try{await task()}catch(e){if(allowed())studioProblem(e.message)}
+  finally{if(allowed())paint(shown)}
+ }
+ async function addAll(words){
+  let added=0;
+  for(const [key,word] of words)if(allowed()&&!done.has(key)&&!await save(key,word))added++;
+  if(allowed())added?savedNotice('단어 '+added+'개를 단어장에 추가했습니다'):notebookSavedNotice('vocab',true);
+ }
+ function paint(slide){
+  shown=slide;const actions=[];
+  const rest=(slide.words||[]).map(word=>[word.expression+'='+word.meaning,{...word,sentence:slide.text}]).filter(([key])=>!done.has(key));
+  if(rest.length){
+   const every=button('단어추가','secondary post-cut-all',()=>void run(every,()=>addAll(rest)));
+   actions.push(every);
+  }
+  const has=kept.has(slide.id),scrap=button('','secondary post-cut-scrap',()=>void run(scrap,async()=>{
+   if(local){
+    const rows=extraRows(),number=post.slides.indexOf(slide)+1;
+    if(rows.filter(r=>r.kind==='scrap'&&r.owner===owner).length>=300)throw Error('최대 300개까지 스크랩할 수 있습니다.');
+    extraPut(rows,'scrap',owner,{title:post.title+' · '+number+' / '+post.slides.length,text:[slide.text,slide.meaning].filter(Boolean).join('\n')||post.title,source_type:'slide',source_kind:'community',post_created:post.created,slide});
+   }else await api('studio/action',{action:'slide_scrap_add',post_id:post.id,slide_id:slide.id});
+   kept.add(slide.id);post.scrapped_slides=[...kept];notebookSavedNotice('scrap');
+  }));
+  // The shared notebook button is icon-only at a fixed width; this one names the picture it keeps.
+  scrap.append(notebookGlyph('scrap'),make('span','',has?'스크랩됨':'스크랩'));
+  scrap.setAttribute('aria-label',has?'스크랩 완료':'스크랩');scrap.disabled=has;actions.push(scrap);
+  quick.replaceChildren(...actions);
+ }
+ const all=episode.length?button('이 화 단어 모두 추가','secondary',()=>void run(all,()=>addAll(episode)).finally(()=>{all.disabled=false})):null;
+ return {quick,all,paint};
+}
+// As on Instagram: comment and the study buttons under the picture, everything else in a small list behind ⋯.
+function postSlideActions(actions,tools){
+ actions.classList.add('post-slides-actions');
+ if(tools)actions.append(tools.quick);
+}
+function postSlideMenu(post,items){
+ const list=items.filter(Boolean);
+ const open=studioMoreControl(button('','secondary post-slides-more',()=>{
+  const sheet=make('dialog','post-slides-sheet');sheet.setAttribute('aria-label',post.title+' · 더보기');
+  // Sharing keeps the sheet open for its status; other choices close it before they act.
+  for(const item of list)item.classList.add('post-sheet-item');
+  sheet.append(...list);
+  // Credits the licences ask for, out of the way of the story.
+  const credit=open.closest('.daily-post')?.querySelector('.post-music .music-credit');
+  if(credit){const song=make('p','tiny post-sheet-note','음악 · ');song.append(...credit.cloneNode(true).childNodes);sheet.append(song)}
+  const rights=studioCopyrightLine();rights.classList.add('post-sheet-note');sheet.append(rights);
+  sheet.addEventListener('click',event=>{
+   if(event.target===sheet)sheet.close();
+   else if(event.target.closest('button')&&!event.target.closest('[data-sheet-stay]'))sheet.close();
+  },true);
+  const shut=()=>sheet.close();window.addEventListener('resize',shut);
+  sheet.addEventListener('close',()=>{window.removeEventListener('resize',shut);sheet.remove();if(open.isConnected)open.focus({preventScroll:true})});
+  document.body.append(sheet);sheet.showModal();
+  // A short list beside the button, so the post stays in view. It opens upward when there is more room there.
+  const at=open.getBoundingClientRect(),edge=8,below=innerHeight-at.bottom-edge,up=below<sheet.offsetHeight&&at.top>below;
+  sheet.style.setProperty('max-height',Math.max(120,(up?at.top:below)-edge)+'px','important');
+  sheet.style.left=Math.max(edge,at.right-sheet.offsetWidth)+'px';
+  sheet.style.top=(up?at.top-sheet.offsetHeight:at.bottom)+'px';
+ }),'게시글 더보기');
+ open.setAttribute('aria-haspopup','dialog');return open;
+}
+function postSlideHeader(post,meta,menu){
+ const logo=make('img','post-slides-logo'),name=make('div','post-slides-name');
+ logo.src='/static/toofish-logo.svg';logo.alt='';
+ name.append(make('span','','Toofish'),make('div','post-slides-info'));
+ name.lastChild.append(...[...meta.childNodes].slice(1).filter(node=>node.textContent!==post.source));meta.replaceChildren(logo,name,menu);
+}
+function scrapSlidePicture(r){
+ const img=make('img','scrap-slide');img.alt=r.title;img.loading='lazy';img.onerror=()=>img.remove();
+ img.src=r.slide.data?postSlideUrl({id:''},r.slide):'/api/studio/scrap-slide/'+encodeURIComponent(r.id);return img;
+}
 function postSlideUrl(post,slide){
  if(slide.data)return 'data:image/'+(/\.png$/i.test(slide.name)?'png':'jpeg')+';base64,'+slide.data;
  return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id);
@@ -24,6 +126,9 @@ function postSlides(post){
   img.loading=i<2?'eager':'lazy';img.decoding='async';img.draggable=false;return img;
  }));
  wrap.append(track);
+ const tools=canUseVocabulary()&&post.published?postCutTools(post):null;
+ if(tools)tools.paint(post.slides[0]);
+ wrap.tools=tools;
  if(total<2)return wrap;
  const count=make('span','post-slides-count'),dots=make('div','post-slides-dots');
  dots.setAttribute('aria-hidden','true');dots.append(...post.slides.map(()=>make('span')));
@@ -32,6 +137,7 @@ function postSlides(post){
  const arrow=(label,text,step)=>{const b=button(text,'post-slides-arrow',()=>go(at+step));b.setAttribute('aria-label',label);b.title=label;return b};
  const back=arrow('이전 이미지','‹',-1),next=arrow('다음 이미지','›',1);
  function paint(){
+  tools?.paint(post.slides[at]);
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
   [...dots.children].forEach((dot,i)=>dot.classList.toggle('on',i===at));
   // Prepare the next image, so a quick swipe does not meet an empty frame.
@@ -90,6 +196,7 @@ function postSlideShareControls(post){
   }
   status.textContent='이미지 '+files.length+'장을 저장했어요.';
  }));
+ share.dataset.sheetStay=save.dataset.sheetStay='1';
  return [share,save,status];
 }
 // The list must exist before the editor takes its first unsaved-changes snapshot.

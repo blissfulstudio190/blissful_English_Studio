@@ -372,21 +372,27 @@ class HomeSectionTests(unittest.TestCase):
                     page.on('pageerror', lambda e: errors.append(str(e)))
                     page.route('**/*', serve)
                     page.goto('https://studio.test/')
-                    bar, tabs, plant = page.locator('#homeSections'), page.locator('#homeSections button'), page.locator('#plantCare')
+                    # A phone has the same places in the bottom menu, and no second set of buttons above.
+                    phone = width <= 600
+                    bar, plant = page.locator('#studioBottomMenu' if phone else '#homeSections'), page.locator('#plantCare')
+                    expect(page.locator('#homeSections')).to_be_visible(visible=not phone)
+                    expect(page.locator('#studioBottomMenu').filter(visible=True)).to_have_count(int(phone))
+                    places = [bar.locator(f'[data-place={place}]') if phone else bar.locator(f'[data-home-open={name}]')
+                              for place, name in (('toofish', 'content'), ('treedays', 'learning'), ('booking', 'booking'))]
                     expect(page.locator('#homeFeed')).to_be_visible()
                     expect(page.locator('#homeCalendar')).to_be_hidden()
                     expect(plant).to_be_visible()
                     expect(page.locator('#plantCarePlant>svg')).to_be_visible()
                     edges = []
                     for at, section in enumerate(('#account', '#myLessons', '#student')):
-                        tabs.nth(at).click()
+                        places[at].click()
                         expect(page.locator(section)).to_be_visible()
-                        expect(tabs.nth(at)).to_have_attribute('aria-current', 'true')
-                        self.assertEqual(page.locator('#homeSections [aria-current]').count(), 1)
+                        expect(places[at]).to_have_attribute('aria-current', re.compile('true|page'))
+                        self.assertEqual(bar.locator('[aria-current]').count(), 1)
                         expect(page.locator('#homeNav .studio-compact-wordmark')).to_be_visible()
                         for repeated in ('#studentNav', '#bookNav'):
                             expect(page.locator(repeated)).to_be_hidden()
-                        expect(page.locator('#passNav')).to_be_visible()
+                        expect(page.locator('#passNav')).to_be_visible(visible=not phone)
                         expect(plant).to_be_visible(visible=section != '#student')
                         page.wait_for_timeout(600)
                         box = bar.bounding_box()
@@ -399,14 +405,14 @@ class HomeSectionTests(unittest.TestCase):
                     self.assertLessEqual(max(edge[0] for edge in edges) - min(edge[0] for edge in edges), 1, edges)
                     for mark in page.locator('.plant-care-gifts button').all():
                         self.assertTrue(mark.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                    tabs.first.click()
+                    places[0].click()
                     # Reading to the end gives sunlight; nothing has to be pressed.
                     page.locator('#homePosts li a').first.click()
                     expect(page.locator('#dailyPostPopup')).to_be_visible()
                     page.locator('.daily-reading-end').evaluate("e=>e.scrollIntoView()")
                     expect(page.locator('[data-gift=sun]')).to_have_class('given', timeout=12000)
                     page.locator('#dailyPostPopupClose').click()
-                    expect(tabs.first).to_have_attribute('aria-current', 'true')
+                    expect(places[0]).to_have_attribute('aria-current', re.compile('true|page'))
                     expect(page.locator('#plantCareState')).to_have_text('햇빛을 받았어요')
                     # The food mark opens a new diary, and saving it feeds the plant where it stands.
                     page.locator('[data-gift=food]').click()
