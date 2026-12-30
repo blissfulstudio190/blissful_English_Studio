@@ -31,7 +31,7 @@
  main.wrap #dailyFeed#dailyFeed:has(.has-slides):has(>.daily-search-closed){padding-top:0!important;border-top:0!important}
 }
 @media screen{
- #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;height:44px;--name-size:19px}
+ #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;box-sizing:border-box;height:44px;padding:0 9px 0 4px;border-radius:8px;background:var(--brand-tint);--name-size:19px}
  @media(min-width:601px){#serviceHeaderBrand:not([hidden]){--name-size:22px}#serviceHeaderBrand>img{width:36px!important;height:36px!important;margin-right:8px!important}}
  /* A little smaller than the studio's own logo beside it (owner request, December 30, 2026). */
  #serviceHeaderBrand>img{width:32px;height:32px;margin-right:5px}
@@ -48,7 +48,7 @@
 @media screen and (min-width:410px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:112px;--name-size:20px}}
 @media screen and (min-width:440px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:136px}}
 @media screen and (max-width:389px){#serviceHeaderBrand:not([hidden]){left:97px;--name-size:17px}#serviceHeaderBrand>img{width:28px;height:28px;margin-right:4px}}
-@media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px;--name-size:16px}#serviceHeaderBrand>img{width:26px;height:26px;margin-right:3px}}
+@media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px;padding:0 6px 0 2px;--name-size:16px}#serviceHeaderBrand>img{width:26px;height:26px;margin-right:3px}}
 @media screen{
  /* The open service has its mark and its own color; the others are plain text. */
  #studioHeaderNav img.header-menu-icon[hidden]{display:none!important}
