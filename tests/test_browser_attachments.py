@@ -646,12 +646,15 @@ class AttachmentBrowser(unittest.TestCase):
             route.fulfill(json=dict(notes=[dict(text='We need extra help.\nNow.', meaning='도움이 더 필요해요.', words=[dict(expression='extra', meaning='추가의')])]))
         teacher.route('**/api/admin/slide-notes', answer)
         teacher.evaluate("()=>{config.slideNotesAI=true;paintSlideNotesReady($('#dailyAdminForm'))}")
+        draft.scroll_into_view_if_needed()
+        self.shot(teacher, 'lesson-ai-before')
         draft.click()
         expect(form.locator('.post-cut-ready')).to_have_text('3컷 중 3컷 공부 가능 · AI가 쓴 내용을 확인해 주세요.')
         expect(draft).to_be_hidden()
         self.assertEqual([len(ids) for ids in asked], [1])
         self.assertEqual(form.locator('[name=slide_notes]').input_value(),
                          'We need extra help. / Now. | 도움이 더 필요해요. | extra=추가의' + written)
+        self.shot(teacher, 'lesson-ai-after')
         form.locator('[name=slide_notes]').fill(written)
         expect(draft).to_be_visible()
         # The first picture has no words again, and the teacher can see that.

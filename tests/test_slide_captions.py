@@ -100,7 +100,7 @@ class SlideCaptions(unittest.TestCase):
             response, _ = self.ask([self.slide], answer)
             self.assertEqual((response.status_code, response.json['error']), (502, self.captions.FAILED))
         with self.studio.db() as c:
-            self.assertEqual(c.execute("SELECT COUNT(*) FROM teacher_notice_events WHERE event_key LIKE '%claude-provider%'").fetchone()[0], 1)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM teacher_notice_events WHERE id LIKE '%claude-provider%'").fetchone()[0], 1)
 
 
 if __name__ == '__main__':
