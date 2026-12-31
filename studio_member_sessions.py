@@ -12,6 +12,7 @@ import studio_site_content as site_content
 import studio_social_links as social_links
 from studio_time_blocks import embed_schedule
 from studio_session_push import detach_session_push
+from studio_first_view import first_view, member_frame
 from studio_page import select_initial_studio_view
 from studio_reading_preferences import teacher_reading_voice
 from studio_request_context import auth, body, error, review_request, set_student
@@ -113,7 +114,8 @@ def studio_session_snapshot():
         return {'student':dict(r) if r else None,'teacher':auth() and not r}
 
 
-def add_studio_bootstrap(page, *, initial_member_route=False):
+def add_studio_bootstrap(page, *, route=None):
+    """Embed the session. With a route, also open that page's own section before any script runs."""
     # The HTML is no-store. Serialize with the existing script-safe JSON
     # helper; never include credentials, raw cookies or remember tokens.
     try:
@@ -121,20 +123,23 @@ def add_studio_bootstrap(page, *, initial_member_route=False):
         page=embed_schedule(page)
     except (sqlite3.Error, OSError):
         app.logger.warning('Studio session bootstrap unavailable; client will retry.')
-        return page
-    if initial_member_route and payload['me']['student']:
-        # Render the verified member's requested section before optional scripts run.
+        return page if route is None else select_initial_studio_view(page,first_view(route,'guest',gardens=settings.GARDEN_BROWSING))
+    if route is not None:
+        student=payload['me']['student']
+        trial=bool(student and student.get('guest_trial'))
+        role='member' if student else 'teacher' if payload['me'].get('teacher') or route=='admin' else 'guest'
+        view=first_view(route,role,gardens=settings.GARDEN_BROWSING,trial=trial,feed='id="homeFeed"' in page)
+        if student:
+            # The verified member's own header stands from the first paint; bottom-menu.js ends the starting state.
+            page=page.replace('<body>','<body data-studio-session-role="student" data-studio-starting>',1)
+            # That header shows the small wordmark, never the visitors' wide banner.
+            page=page.replace('<link rel="preload" as="image" href="/static/top-banner.webp"','<link rel="preload" as="image" href="/blissful-footer-wordmark.webp"',1)
+            if not trial:
+                page=member_frame(page,view,route)
+        elif role=='teacher' and payload['me'].get('teacher'):
+            page=page.replace('<body>','<body data-studio-session-role="teacher" data-studio-starting>',1)
         # The normal API ownership checks still protect all private data.
-        # The member's own header stands from the first paint; bottom-menu.js ends the starting state.
-        page=page.replace('<body>','<body data-studio-session-role="student" data-studio-starting>',1)
-        # That header shows the small wordmark, never the visitors' wide banner.
-        page=page.replace('<link rel="preload" as="image" href="/static/top-banner.webp"','<link rel="preload" as="image" href="/blissful-footer-wordmark.webp"',1)
-        route=request.args.get('page')
-        member_views={'booking':'student','my-lessons':'myLessons','passes':'passes'}
-        if not payload['me']['student'].get('guest_trial'):
-            member_views['profile']='profile'
-        if route in member_views:
-            page=select_initial_studio_view(page,member_views[route])
+        page=select_initial_studio_view(page,view)
     return page.replace('</head>','<script type="application/json" id="studioBootstrap">'+site_content.seo_json(payload)+'</script></head>',1)
 
 

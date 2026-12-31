@@ -602,7 +602,11 @@ function reportStudioStartupFailure(e){console.error('Studio startup failed',e);
 // has initialized. No booking, payment, mutation or credential action is replayed.
 const guestHomeEntry=new URLSearchParams(location.search).get('entry');
 async function startStudioWithEntry(){
- try{await startStudio()}finally{delete document.body.dataset.studioStarting}
+ try{await startStudio()}finally{
+  delete document.querySelector('main.wrap').dataset.waiting;
+  // Two frames later the header's buttons have found their places.
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{delete document.body.dataset.studioStarting}));
+ }
  window.studioFriends?.link();
  if(!sessionReady||student||admin||publicPage||config.review||currentStudioView!=='account')return;
  if(['reviewNav','guestTrialOpen','guestTrialNav','guestRecover','homePrices','homeFaq','contactCenterOpen'].includes(guestHomeEntry)){
