@@ -845,7 +845,11 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertTrue(0 < height < 170, (width, heights))
             expect(page.locator('#scrapList .study-shadow-toggle')).to_have_count(0)
             expect(page.locator('#scrapList .studio-rights-notice:visible')).to_have_count(0)
-            entry.scroll_into_view_if_needed()
+            # Found and scrolled in one step for the same reason.
+            page.wait_for_function('''()=>{
+                const card=[...document.querySelectorAll('#scrapList .scrap-card')].find(c=>c.querySelector('[aria-label="Seven dollars 공부하기"]'));
+                card?.scrollIntoView({block:'nearest'});return !!card;
+            }''')
             self.fits(page)
             more = entry.locator('.vocab-management > summary')
             more.click()
