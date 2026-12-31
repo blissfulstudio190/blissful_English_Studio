@@ -19,10 +19,12 @@ INLINE_LIMIT = 3000
 STYLE = re.compile(r'<style\b[^>]*>(.*?)</style>', re.S)
 # The page appears once, finished. Until its code has placed the menus and drawn the first view, only a
 # quiet ring shows, so no button moves or disappears while loading (owner request, December 31, 2026).
+# The 8 seconds for a failed start count from the arrived page: a slow phone must not uncover a half-drawn one.
 # The style is in frontend/styles/first-visit.html. Without JavaScript nothing is hidden, and a page whose code fails still appears.
 LOADING = ('<script>(()=>{const root=document.documentElement;let timer=0;'
            'window.studioShowPage=()=>{clearTimeout(timer);root.removeAttribute("data-loading")};'
-           'root.setAttribute("data-loading","");timer=setTimeout(studioShowPage,8000)})()</script>')
+           'root.setAttribute("data-loading","");timer=setTimeout(studioShowPage,30000);'
+           'addEventListener("DOMContentLoaded",()=>{clearTimeout(timer);timer=setTimeout(studioShowPage,8000)})})()</script>')
 CSS_BRACE = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]', re.S)
 
 # Notes for the reader of the source are a sixth of what a phone downloads. Quoted text stays as it is.

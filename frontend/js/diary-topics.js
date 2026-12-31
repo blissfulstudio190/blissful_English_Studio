@@ -711,7 +711,7 @@ function studioDiaryTopics({allowed,pictureField,renderJournalPrompt}){
     #diaryTopicManager .topic-state{justify-self:end;max-width:100%}
    }
   `;
-  document.head.append(style);
+  addStudioStyle(style);
  }
  return {sync};
 }
