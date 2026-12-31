@@ -70,7 +70,8 @@ class AttachmentBrowser(unittest.TestCase):
         self.errors = []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
         page.on('dialog', lambda d: d.accept())
-        page.goto(self.url + path)
+        # The next line waits for the site itself. Fonts on another server may take longer than the limit.
+        page.goto(self.url + path, wait_until='domcontentloaded')
         page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady" + ("&&(admin||!!student)" if identity else ''))
         return page
 
@@ -700,7 +701,7 @@ class AttachmentBrowser(unittest.TestCase):
             words.click()
             expect(words).to_have_count(0)
             slides.get_by_role('button', name='스크랩', exact=True).click()
-            expect(slides.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            expect(slides.locator('.post-cut-scrap')).to_have_text('공부하기')
             with self.studio.db() as c:
                 saved = [dict(kind=r['kind'], **json.loads(r['payload'])) for r in
                          c.execute("SELECT kind,payload FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap') ORDER BY created")]
@@ -715,7 +716,7 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('dailyBeatitudes')")
             page.wait_for_load_state('networkidle')
             slides.locator('.post-slides-track').press('ArrowRight')
-            expect(slides.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            expect(slides.locator('.post-cut-scrap')).to_have_text('공부하기')
             # The last picture offers its own words and every word on one row; saved words are skipped.
             expect(slides.locator('.post-slides-count')).to_have_text('2 / 3')
             page.wait_for_timeout(500)
@@ -737,7 +738,7 @@ class AttachmentBrowser(unittest.TestCase):
             self.fits(page)
             self.shot(page, f'cuts-last-{width}')
             every.click()
-            expect(page.get_by_text('단어 1개를 단어장에 추가했습니다')).to_be_visible()
+            expect(page.locator('#studioToast.show')).to_have_text('단어장에 추가되었습니다단어장 보기')
             expect(every).to_have_count(0)
             expect(words).to_have_count(0)
             with self.studio.db() as c:
@@ -805,7 +806,7 @@ class AttachmentBrowser(unittest.TestCase):
             card.locator('.post-slides-track').press('ArrowRight')
             expect(card.locator('.post-slides-count')).to_have_text('2 / 3')
             card.get_by_role('button', name='스크랩', exact=True).click()
-            expect(card.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            expect(card.locator('.post-cut-scrap')).to_have_text('공부하기')
             # The notice that confirms a scrap opens its practice. Clear this one picture's notice,
             # so the next one can only be the whole post's, however long that takes to save.
             toast = page.locator('#studioToast')
@@ -822,8 +823,9 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('myLessons')")
             page.evaluate("activateMyLessonTab('vocab')")
             page.evaluate("selectNotebookPane('scrap')")
-            # Opening the notebook reads it again and redraws the list.
-            page.wait_for_load_state('networkidle')
+            # Opening the notebook reads it again and redraws the list. 'networkidle' is already reached on this page and
+            # does not wait, so read it once more to the end: only the newest read draws.
+            page.evaluate('loadVocabulary()')
             # The kept cut practises itself; the kept post practises every cut that has words.
             whole = page.get_by_role('button', name='Seven dollars 공부하기', exact=True)
             single = page.get_by_role('button', name='Seven dollars · 2 / 3 공부하기', exact=True)
@@ -1130,7 +1132,9 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertLess(mark['y'], date['y'] + date['height'])
                 opened.get_by_role('button', name='모든단어 단어장에 추가').click()
                 expect(words.get_by_role('button', name='disappeared 단어장에 추가됨')).to_be_disabled()
-                expect(opened.get_by_role('button', name='모든단어 단어장에 추가')).to_be_hidden()
+                # The button does not vanish: it now leads to the words it kept, and so does the notice.
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['단어장', 'Shadowing', 'PDF', '공유'])
+                expect(page.locator('#studioToast.show')).to_contain_text('단어장에 추가되었습니다')
                 opened.locator('.study-shadow-toggle').click()
                 expect(opened.locator('.source-study-player .learning-practice')).to_be_visible()
                 opened.locator('.study-shadow-toggle').click()
@@ -1159,7 +1163,7 @@ class AttachmentBrowser(unittest.TestCase):
                 # Once kept, the thanks button joins the same row; the list has one row too.
                 self.one_row(card.locator('.daily-actions>button:visible'), [re.compile('.*'), '공유', '♡'])
                 card.locator('.daily-title-toggle').click()
-                self.one_row(opened.locator('.daily-actions>button:visible'), ['모든단어', 'Shadowing', 'PDF', '공유', '♡'])
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['단어장', 'Shadowing', 'PDF', '공유', '♡'])
                 # The comments are named once, however often the post is opened.
                 expect(page.locator('#dailyPostPopup .daily-popup-comments-title')).to_have_count(1)
                 self.shot(page, f'pdf-kept-{width}')
@@ -1345,7 +1349,11 @@ class AttachmentBrowser(unittest.TestCase):
         teacher.wait_for_load_state('networkidle')
         card = teacher.locator('#dailyPosts .daily-post', has_text='Long post 1')
         head = teacher.locator('body>header').bounding_box()['height']
-        gap = lambda: card.bounding_box()['y'] - head
+        # Found and measured in one step: saving redraws the list, and a card found before that has no place.
+        gap = lambda: teacher.wait_for_function('''head=>{
+            const card=[...document.querySelectorAll('#dailyPosts .daily-post')].find(r=>r.textContent.includes('Long post 1')||[...r.querySelectorAll('[name=title]')].some(i=>i.value==='Long post 1'));
+            const box=card?.getBoundingClientRect();return !!box?.height&&[box.top-head];
+        }''', arg=head).json_value()[0]
         for finish in ('cancel', 'save'):
             card.locator('.post-slides-more').click()
             teacher.locator('.post-slides-sheet').get_by_role('button', name='Edit', exact=True).click()
