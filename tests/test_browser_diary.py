@@ -9165,14 +9165,26 @@ class BrowserDiary(unittest.TestCase):
             btn(b,'닫기').click()
             expect(btn(b,'메시지')).to_be_visible()
             b.evaluate("view('myLessons',false,{learningTab:'journey'})")
-            # A private account cannot open its Greenhouse wider; the reason says where to change it.
+            # A private account is asked before its garden opens wider. Saying no changes nothing.
             wide=b.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위')
-            expect(wide).to_have_value('friends');wide.select_option('public')
-            expect(b.locator('.garden-audience-notice')).to_contain_text('내 정보 → 설정 → 계정 공개');expect(wide).to_have_value('friends')
-            # The answer stays when the garden behind it is drawn again.
-            b.evaluate('refreshGarden()');expect(b.locator('.garden-audience-notice')).to_contain_text('계정 공개')
+            expect(wide).to_have_value('friends');asked=[]
+            b.once('dialog',lambda d:(asked.append(d.message),d.dismiss()));wide.select_option('public')
+            expect(wide).to_be_enabled();expect(wide).to_have_value('friends');self.assertIn('기다리던 팔로우 요청도 모두 수락돼요',asked[0])
+            expect(b.locator('.garden-audience-notice')).to_be_empty()
+            # A failure is explained, and the answer stays when the garden behind it is drawn again.
+            b.evaluate("window.keep=studioJsonFetch;studioJsonFetch=async(p,d,...r)=>{if(d?.action==='scope')throw Error('잠시 후 다시 시도해 주세요.');return keep(p,d,...r)};0")
+            wide.select_option('private');expect(b.locator('.garden-audience-notice')).to_contain_text('다시 시도');expect(wide).to_have_value('friends')
+            b.evaluate('studioJsonFetch=keep;refreshGarden()');b.wait_for_timeout(500);expect(b.locator('.garden-audience-notice')).to_contain_text('다시 시도')
+            # The same choice in the menu of the member's own garden in Treedays opens the account and the garden together.
+            b.evaluate("config.gardenBrowsing=true;view('neighborsPage')")
+            scope=b.get_by_role('button',name='내 정원 메뉴');scope.click()
+            b.once('dialog',lambda d:(asked.append(d.message),d.accept()));b.get_by_role('button',name='회원 전체',exact=True).click()
+            expect(b.locator('#studioToast')).to_have_text('공개 범위를 저장했어요.');self.assertIn('‘회원 전체’',asked[1])
+            now=b.evaluate("async()=>{const d=await studioJsonRequest('friends',{action:'list'});return [d.private,d.audience]}");self.assertEqual(now,[False,'members'])
+            scope.click();expect(b.get_by_role('button',name='회원 전체',exact=True)).to_have_attribute('aria-pressed','true');b.keyboard.press('Escape')
             b.evaluate("view('profile',false,{settingsTab:'privacy'})")
-            expect(closed).to_be_enabled();expect(closed).to_have_attribute('aria-checked','true')
+            expect(closed).to_be_enabled();expect(closed).to_have_attribute('aria-checked','false')
+            closed.click();expect(closed).to_have_attribute('aria-checked','true');expect(closed).to_be_enabled()
             closed.click();expect(b.locator('#studioToast')).to_have_text('공개 계정으로 바꿨어요.')
             b.evaluate("view('myLessons',false,{learningTab:'journey'})")
             wide.select_option('public')

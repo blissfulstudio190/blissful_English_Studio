@@ -11,7 +11,6 @@ import studio_search_pages as search_pages
 import studio_settings as settings
 import studio_site_content as site_content
 from studio_assets import public_scripts, public_styles, startup_shell
-from studio_page import select_initial_studio_view
 from studio_public_home import garden_script, guest_home, home_assets
 from studio_request_context import auth
 
@@ -35,12 +34,7 @@ def home_head(page, admin_entry):
     shortcut = not admin_entry and (request.path == '/home-screen' or request.args.get('shortcut') == '1')
     if not shortcut:
         page = search_pages.seo_apply_head(page, search_pages.SEO_TITLE, search_pages.SEO_DESCRIPTION, '/', kind='home')
-        initial_view = 'teacher' if admin_entry else {
-            'board':'sevenBeatitudes', 'seven-days-beatitudes':'sevenBeatitudes',
-            'daily-beatitudes':'dailyBeatitudes', 'content-studio':'dailyBeatitudes',
-            'about':'about', 'signup':'signupPage', 'login':'loginPage', 'reviews':'reviews', 'neighbors':'neighborsPage' if settings.GARDEN_BROWSING else 'sevenBeatitudes', 'favbread':'sevenBeatitudes', 'following':'favbreadPage', 'shared-notes':'sharedNotesPage'
-        }.get(request.args.get('page'))
-        return select_initial_studio_view(page, initial_view)
+        return page
     # Preserve launcher branding, canonical URL and metadata before styles/scripts.
     page = search_pages.seo_apply_head(page, 'Blissful Studio', search_pages.SEO_DESCRIPTION, '/home-screen', kind='home')
     page = page.replace('name="robots" content="index, follow, max-image-preview:large"', 'name="robots" content="noindex, nofollow"', 1)
@@ -108,7 +102,7 @@ def register_routes(app):
         page=page.replace('<!-- HOME_SECTIONS -->', sections, 1).replace('<!-- HOME_FEED -->', feed, 1)
         if 'data-for="student"' in sections:
             page=page.replace('<html lang="ko"', '<html lang="ko" data-home="student"', 1)
-        response=Response(member_sessions.add_studio_bootstrap(page,initial_member_route=True),mimetype='text/html')
+        response=Response(member_sessions.add_studio_bootstrap(page,route='admin' if admin_entry else request.args.get('page', '')),mimetype='text/html')
         response.vary.add('Cookie')
         response.vary.add('User-Agent')
         # Only the uncredentialed, canonical public homepage can be compressed.

@@ -117,7 +117,10 @@ def handle(c, me, data, today):
         if data.get('audience') not in SCOPES:
             return context.error('공개 범위를 확인해 주세요.')
         if profile(c,me)['private'] and data['audience'] in ('members','public'):
-            return context.error(PRIVATE_ACCOUNT,409)
+            # The garden menu asks first, then opens the account together with the garden.
+            if data.get('open_account') is not True:
+                return context.error(PRIVATE_ACCOUNT,409)
+            set_account(c,me,False)
         c.execute('UPDATE friend_profiles SET audience=? WHERE owner=?',(data['audience'],me))
         return directory(c,me)
     target = None

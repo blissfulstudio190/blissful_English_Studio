@@ -615,6 +615,11 @@ class HomeSectionTests(unittest.TestCase):
                 self.assertEqual(page.locator(hidden).first.evaluate('e=>getComputedStyle(e).opacity'), '0')
             expect(page.locator('#dailyFilters')).to_be_hidden()
             expect(page.locator('#homeNav .studio-banner-art')).to_be_hidden()
+            # The page's name and the bottom menu came with it, marked and in their final place.
+            brand, bar = page.locator('#serviceHeaderBrand'), page.locator('#studioBottomMenu')
+            expect(brand.locator('span')).to_have_text('Toofish')
+            expect(bar.locator('[aria-current=page]')).to_have_attribute('data-place', 'toofish')
+            frame = [brand.bounding_box(), bar.bounding_box()]
             while not held:
                 page.wait_for_timeout(50)
             held[0]()
@@ -622,6 +627,22 @@ class HomeSectionTests(unittest.TestCase):
             expect(page.locator('#studioHeaderMenuToggle')).to_be_visible()
             for key in before:
                 self.assertAlmostEqual(before[key], mark.bounding_box()[key], delta=1.5)
+            for box, now in zip(frame, (brand.bounding_box(), bar.bounding_box())):
+                for key in box:
+                    self.assertAlmostEqual(box[key], now[key], delta=1.5)
+            expect(page.locator('#studioBottomMenu')).to_have_count(1)
+            bar.locator('[data-place=learning]').click()
+            page.wait_for_function("currentStudioView==='myLessons'")
+            # Writing a journal and reloading showed Toofish first (owner report, December 31, 2026).
+            page.add_init_script("""window.seen=new Set();const look=()=>{for(const e of document.querySelectorAll('main.wrap>section[id]'))
+                if(e.offsetHeight>4)seen.add(e.id);requestAnimationFrame(look)};look()""")
+            for route, view in (('my-journal', 'studentJournalPage'), ('lesson-note', 'myLessons'), ('profile', 'profile')):
+                page.goto('https://studio.test/?page=' + route, wait_until='commit')
+                page.wait_for_function('v=>typeof currentStudioView!=="undefined"&&currentStudioView===v', arg=view)
+                expect(page.locator('body[data-studio-starting]')).to_have_count(0)
+                self.assertEqual(page.evaluate('[...seen]'), [view])
+            page.goto('https://studio.test/?page=daily-beatitudes')
+            page.wait_for_function("currentStudioView==='dailyBeatitudes'")
             # What each service is, right of its name and clear of the bell.
             for view, words in (('dailyBeatitudes', '영어로 만나는 더 넓은 바다'), ('neighborsPage', '배움이 자라는 정원'),
                                 ('sevenBeatitudes', '오늘의 일용할 일기')):
