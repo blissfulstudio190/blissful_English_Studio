@@ -275,7 +275,6 @@ window.studioFriends=(()=>{
  }
  // Other members' gardens are visited in the app. Here a member opens only their own.
  const browsing=()=>!!config.gardenBrowsing||qaIdentity()==='teacher';
- // A visitor's one entry stays the shared journals.
  const visit=(key,back=null)=>load('Greenhouse','visit',{code:key},d=>{if(d.mine||browsing())garden(d,key,back);else body.replaceChildren(make('p','','다른 회원의 Greenhouse는 TREEDAYS 앱으로 옮기고 있어요.'))},back);
  // What a member shares, folded under their Greenhouse. Empty parts stay out.
  function shelf(d){
