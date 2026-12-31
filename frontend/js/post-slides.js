@@ -78,6 +78,50 @@ async function draftSlideNotes(form,control){
  }
 }
 const slideWordKey=word=>word.expression+'='+word.meaning;
+// What is kept stays one press away: the button that added it opens it (owner report, December 31, 2026).
+function openSavedNotebook(kind){
+ if(!canUseVocabulary())return;
+ if($('#dailyPostPopup')?.open)$('#dailyPostPopup').close();
+ $('#'+kind+'Month').value='all';$('#'+kind+'Search').value='';
+ if(kind==='vocab'){$('#vocabFolder').value='all';vocabPage=1}else{$('#scrapSource').value='all';scrapPage=1}
+ activateMyLessonTab('vocab');selectNotebookPane(kind);
+}
+// The notice of kept words opens the wordbook, as the notice of a scrap opens its practice.
+function wordsKeptNotice(added){
+ const text=added?'단어장에 추가되었습니다':'이미 단어장에 있습니다';
+ if(!studioLearningInteractive())return savedNotice(text);
+ studioToast(text,button('단어장 보기','',()=>{$('#studioToast').classList.remove('show');openSavedNotebook('vocab')}));
+}
+// The words kept so far, shared by every post: the wordbook as last read, and what was added since.
+let postWords={};
+function postWordsKept(){
+ const owner=student?.id;
+ if(postWords.owner!==owner||postWords.read!==vocabItems)
+  postWords={owner,read:vocabItems,kept:new Set(vocabOwner===owner?vocabItems.map(slideWordKey):[])};
+ return postWords.kept;
+}
+// A kept picture or post opens its practice, or its place in the notebook when it has no words.
+const keptScrapAction=(cuts,match)=>studioLearningInteractive()&&cuts.some(cut=>cut.text||cut.words?.length)
+ ?['공부하기',()=>openKeptScrap(match)]:['스크랩 보기',()=>openSavedNotebook('scrap')];
+const keptPostAction=post=>keptScrapAction(post.slides?.length?post.slides:post.pdf_cuts||[],r=>r.post_id==='daily:'+post.id);
+// The bookmark icon of a whole post.
+function keptPostBookmark(post,control){
+ if(!post.scrapped)return control;
+ const [name,open]=keptPostAction(post);
+ control.disabled=false;control.onclick=open;control.title='스크랩 완료 · '+name;control.setAttribute('aria-label',control.title);
+ return control;
+}
+// Under a post of the content home that has no picture slides: its words and the post itself.
+function postWholeTools(post){
+ const quick=make('div','post-cut-quick'),words=postPdfWords(post,true);
+ function paint(){
+  const [name,open]=post.scrapped?keptPostAction(post):['스크랩',async()=>{await saveDailyScrap(post,scrap);paint()}];
+  const scrap=button('','secondary post-cut-scrap',open);
+  scrap.append(notebookGlyph('scrap'),make('span','',name));
+  quick.replaceChildren(...words?[words.addAll]:[],scrap);
+ }
+ paint();return quick;
+}
 function postWordRow(word,save,kept,busy){
  const row=make('li','post-word'),text=make('span','post-word-text');
  const name=make('strong','',word.expression);name.lang='en';text.append(name,make('span','',word.meaning));row.append(text);
@@ -101,22 +145,24 @@ function pdfCover(post){
  img.src=pdfPageUrl(post.id,1);return img;
 }
 // Every word chosen from a post's PDF, under the opened post. Members keep one, or all of them.
-function postPdfWords(post){
+function postPdfWords(post,icon=false){
  const words=post.slides?.length?[]:[...new Map((post.pdf_cuts||[]).flatMap(cut=>(cut.words||[]).map(w=>[slideWordKey(w),{...w,sentence:cut.text}]))).values()];
  if(!words.length)return null;
- const owner=student?.id,done=post.added_words||=new Set(),allowed=()=>student?.id===owner&&canUseVocabulary()&&post.published;
- const panel=make('section','post-words post-pdf-words'),list=make('ul','post-words-list'),all=button('모든단어','secondary',()=>void keep(words));
- all.setAttribute('aria-label','모든단어 단어장에 추가');panel.append(make('h4','post-words-title','이 글의 단어'),list);let busy=false;
+ const owner=student?.id,done=postWordsKept(),allowed=()=>student?.id===owner&&canUseVocabulary()&&post.published;
+ const panel=make('section','post-words post-pdf-words'),list=make('ul','post-words-list'),all=button('','secondary',()=>words.every(word=>done.has(slideWordKey(word)))?openSavedNotebook('vocab'):void keep(words));
+ panel.append(make('h4','post-words-title','이 글의 단어'),list);let busy=false;
  function paint(){
   list.replaceChildren(...words.map(word=>postWordRow(word,allowed()?word=>void keep([word]):null,done.has(slideWordKey(word)),busy)));
-  all.hidden=!allowed()||words.filter(word=>!done.has(slideWordKey(word))).length<2;all.disabled=busy;
+  const every=words.every(word=>done.has(slideWordKey(word)));
+  all.replaceChildren(...icon?[notebookGlyph('vocab'),make('span','',every?'단어장 보기':'+ 모든단어')]:[every?'단어장 보기':'모든단어']);all.setAttribute('aria-label',every?'단어장 보기':'모든단어 단어장에 추가');
+  all.hidden=!allowed();all.disabled=busy;
  }
  async function keep(chosen){
   if(!allowed()||busy)return;
   busy=true;paint();let added=0;
   try{
    for(const word of chosen)if(allowed()&&!done.has(slideWordKey(word))){if(!await keepPostWord(word,owner))added++;done.add(slideWordKey(word))}
-   if(allowed())added?savedNotice('단어 '+added+'개를 단어장에 추가했습니다'):notebookSavedNotice('vocab',true);
+   if(allowed())wordsKeptNotice(added);
   }catch(e){if(allowed())studioProblem(e.message)}
   finally{busy=false;paint()}
  }
@@ -147,7 +193,7 @@ function postSlideWords(post,open,save=null){
 // The buttons that keep the words of the picture on screen, or the picture, for members. The picture itself shows the words.
 function postCutTools(post,open){
  // The list and the opened post share what was already added.
- const quick=make('div','post-cut-quick'),owner=student?.id,done=post.added_words||=new Set(),kept=new Set(post.scrapped_slides||[]);
+ const quick=make('div','post-cut-quick'),owner=student?.id,done=postWordsKept(),kept=new Set(post.scrapped_slides||[]);
  const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[slideWordKey(w),{...w,sentence:s.text}])))];
  const allowed=()=>student?.id===owner&&canUseVocabulary();
  const words=postSlideWords(post,open,word=>{const item=episode.find(([key])=>key===slideWordKey(word));void run(()=>addAll([item]))});
@@ -164,14 +210,15 @@ function postCutTools(post,open){
  async function addAll(words){
   let added=0;
   for(const [key,word] of words)if(allowed()&&!done.has(key)&&!await save(key,word))added++;
-  if(allowed())added?savedNotice('단어 '+added+'개를 단어장에 추가했습니다'):notebookSavedNotice('vocab',true);
+  if(allowed())wordsKeptNotice(added);
  }
  function paint(slide){
   shown=slide;const actions=[];
   const rest=(slide.words||[]).map(word=>[slideWordKey(word),{...word,sentence:slide.text}]).filter(([key])=>!done.has(key));
   // The first and last pictures also keep every word of the post, unless this picture has them all.
   const left=episode.filter(([key])=>!done.has(key));
-  if((slide===post.slides[0]||slide===post.slides.at(-1))&&left.length>rest.length){
+  const ends=slide===post.slides[0]||slide===post.slides.at(-1);
+  if(ends&&left.length>rest.length){
    const whole=button('','secondary post-cut-all',()=>void run(()=>addAll(left)));
    whole.append(notebookGlyph('vocab'),make('span','','+ 모든단어'));whole.setAttribute('aria-label','모든단어 단어장에 추가');
    actions.push(whole);
@@ -180,17 +227,21 @@ function postCutTools(post,open){
    const every=button('단어추가','secondary',()=>void run(()=>addAll(rest)));
    actions.push(every);
   }
-  const has=kept.has(slide.id),scrap=button('','secondary post-cut-scrap',()=>void run(async()=>{
+  if(!actions.length&&(slide.words?.length||ends&&episode.length)){
+   const book=button('','secondary',()=>openSavedNotebook('vocab'));
+   book.append(notebookGlyph('vocab'),make('span','','단어장 보기'));actions.push(book);
+  }
+  const same=r=>r.slide?.id===slide.id,has=kept.has(slide.id),[name,practise]=has?keptScrapAction([slide],same):['스크랩'];
+  const scrap=button('','secondary post-cut-scrap',practise||(()=>void run(async()=>{
    if(local){
     const rows=extraRows(),number=post.slides.indexOf(slide)+1;
     if(rows.filter(r=>r.kind==='scrap'&&r.owner===owner).length>=300)throw Error('최대 300개까지 스크랩할 수 있습니다.');
     extraPut(rows,'scrap',owner,{title:post.title+' · '+number+' / '+post.slides.length,text:[slide.text,slide.meaning].filter(Boolean).join('\n')||post.title,source_type:'slide',source_kind:'community',post_created:post.created,slide});
    }else await api('studio/action',{action:'slide_scrap_add',post_id:post.id,slide_id:slide.id});
-   kept.add(slide.id);post.scrapped_slides=[...kept];scrapKeptNotice([slide],r=>r.slide?.id===slide.id);
-  }));
+   kept.add(slide.id);post.scrapped_slides=[...kept];scrapKeptNotice([slide],same);
+  })));
   // The shared notebook button is icon-only at a fixed width; this one names the picture it keeps.
-  scrap.append(notebookGlyph('scrap'),make('span','',has?'스크랩됨':'스크랩'));
-  scrap.setAttribute('aria-label',has?'스크랩 완료':'스크랩');scrap.disabled=has;actions.push(scrap);
+  scrap.append(notebookGlyph('scrap'),make('span','',name));actions.push(scrap);
   // A swipe during a save must not offer a second one.
   if(busy)for(const b of actions)b.disabled=true;
   quick.replaceChildren(...actions);words?.paint(slide,done,busy);

@@ -12,7 +12,7 @@
    const tools=postCutTools(post),paint=()=>tools.paint(post.slides[Number(link.dataset.at)||0]||post.slides[0]);
    // Swiping the picture changes which words the buttons keep.
    link.onhomeslide=paint;paint();actions.append(tools.quick);
-  }else actions.append(scrapBookmark(control=>saveDailyScrap(post,control),post.scrapped));
+  }else actions.append(postWholeTools(post));
   box.append(actions);item.querySelector('.home-post-tools')?.remove();link.after(box);
  }
  async function show(){
