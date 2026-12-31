@@ -661,6 +661,81 @@ class BrowserTimeBlocks(unittest.TestCase):
                         c.execute("UPDATE studio_items SET payload=json_remove(payload,'$.reaction') WHERE owner='casey'")
         self.assertEqual(errors, [])
 
+    def test_members_leave_a_heart_on_each_others_messages(self):
+        s, shots, errors = self.studio, os.environ.get('TIME_BLOCK_PREVIEW'), []
+        clients = {}
+        with s.db() as c:
+            for name in ('Juniper', 'Rowan'):
+                c.execute("""INSERT OR REPLACE INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name)
+                             VALUES(?,?,?,'','unused',1,1,?,?)""", (name.lower(), name, name.lower() + '@example.invalid', s.POLICY_VERSION, name))
+        for ident in ('juniper', 'rowan'):
+            clients[ident] = s.app.test_client()
+            with clients[ident].session_transaction() as sess:
+                sess.update(student_id=ident, student_version=0)
+        def call(who, action, **extra):
+            answer = clients[who].post('/api/friends', json=dict(action=action, **extra), headers={'X-Booking-Request': '1'})
+            self.assertEqual(answer.status_code, 200, answer.data)
+            return answer.json
+        code = {who: call(who, 'list')['code'] for who in clients}
+        for who in clients:
+            call(who, 'scope', audience='public')
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            def show(who, other, width, height):
+                phone = width < 1000
+                page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=phone, is_mobile=phone,
+                                        device_scale_factor=2 if shots else 1, service_workers='block')
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.route('**/*', self.serve(clients[who]))
+                page.goto('https://studio.test/?page=favbread', wait_until='domcontentloaded')
+                page.wait_for_function('sessionReady&&window.studioFriends')
+                page.evaluate('code=>studioFriends.openChat(code)', code[other])
+                return page, page.locator('.friend-sheet .direct-message-row')
+            for width, height in ((390, 844), (320, 640), (844, 390), (1460, 900)):
+                with self.subTest(width=width):
+                    with s.db() as c:
+                        c.execute('DELETE FROM friend_messages')
+                    call('juniper', 'send', code=code['rowan'], text='오늘 일기 잘 읽었어요! 저도 산책하면서 영어로 생각해 보려고요.')
+                    call('rowan', 'send', code=code['juniper'], text='고마워요. 같이 해요!')
+                    call('juniper', 'send', code=code['rowan'], text='🌱')
+                    page, rows = show('rowan', 'juniper', width, height)
+                    away, theirs = show('juniper', 'rowan', width, height)
+                    expect(rows).to_have_count(3)
+                    expect(theirs).to_have_count(3)
+                    expect(page.locator('.friend-sheet .direct-react-add')).to_have_count(2)
+                    rows.nth(0).hover()
+                    add = rows.nth(0).get_by_role('button', name='반응 남기기')
+                    sheet, box = page.locator('.friend-sheet').bounding_box(), add.bounding_box()
+                    self.assertGreaterEqual(min(box['width'], box['height']), 44)
+                    self.assertLessEqual(box['x'] + box['width'], sheet['x'] + sheet['width'])
+                    add.click()
+                    expect(rows.nth(0).locator('.direct-react-choice')).to_have_text(['❤️', '👍'])
+                    if shots: page.screenshot(path=f'{shots}/m-{width}-open.png')
+                    # The regular reading of the conversation leaves an open choice alone.
+                    with page.expect_response('**/api/friends', timeout=8000):
+                        pass
+                    rows.nth(0).get_by_role('button', name='하트').click()
+                    expect(rows.nth(0).locator('.direct-reaction')).to_have_text('❤️')
+                    rows.nth(2).locator('.bubble').dblclick(position={'x': 12, 'y': 12})
+                    expect(rows.nth(2).locator('.direct-reaction')).to_have_text('❤️')
+                    # The other member sees it without opening the conversation again.
+                    expect(theirs.nth(0).get_by_role('img', name='받은 반응: 하트')).to_be_visible(timeout=8000)
+                    for row in (rows.nth(0), rows.nth(2)):
+                        words, mark = row.locator('time').bounding_box(), row.locator('.direct-reaction').bounding_box()
+                        self.assertGreaterEqual(mark['y'], words['y'] + words['height'] - 1)
+                    for view in (page, away):
+                        self.assertLessEqual(view.locator('.friend-sheet .thread').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
+                        self.assertLessEqual(view.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    if shots:
+                        page.screenshot(path=f'{shots}/m-{width}-heart.png')
+                        away.screenshot(path=f'{shots}/m-{width}-other.png')
+                    rows.nth(0).locator('.direct-reaction').click()
+                    rows.nth(0).get_by_role('button', name='하트').click()
+                    expect(rows.nth(0).locator('.direct-reaction')).to_have_count(0)
+                    expect(theirs.nth(0).locator('.direct-reaction')).to_have_count(0, timeout=8000)
+                    page.close()
+                    away.close()
+        self.assertEqual(errors, [])
+
     def test_teacher_asks_to_move_a_lesson_and_the_student_picks_a_new_time(self):
         s = self.studio
         import studio_checkout_policy

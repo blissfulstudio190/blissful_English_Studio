@@ -31,11 +31,11 @@ function syncTeacherSend(){
 }
 function saveDraft(){if(owner)drafts.set(owner,teacherComposer.value)}
 
-// A heart or a like on a message from the other side, saved with the message itself.
+// A heart or a like on a message from the other side. send saves it; the answer takes in what a later reading of the conversation shows.
 const REACTIONS={heart:['❤️','하트'],like:['👍','좋아요']};
-function messageReaction(m,item,bubble,self){
- const host=make('div','direct-reactions'),mine=m.sender===self;
- let open=false,busy=false,problem='';
+function messageReaction(m,item,bubble,mine,send){
+ const host=make('div','direct-reactions');
+ let open=false,busy=false,problem='',saved=0;
  const add=make('button','direct-react-add');add.type='button';add.setAttribute('aria-label','반응 남기기');add.title='반응 남기기';
  add.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"/></svg>';
  const toggle=()=>{open=!open;problem='';paint();(open?host.querySelector('button'):trigger())?.focus({preventScroll:true});if(open)host.scrollIntoView({block:'nearest'})};
@@ -44,9 +44,9 @@ function messageReaction(m,item,bubble,self){
   if(busy)return;
   const before=m.reaction||'',focused=host.contains(document.activeElement);
   busy=true;open=false;problem='';m.reaction=reaction;paint();if(focused)trigger().focus({preventScroll:true});
-  try{await api('studio/direct-messages',{action:'react',id:m.id,reaction,...(self==='teacher'?{owner:m.owner}:{})})}
+  try{await send(reaction)}
   catch(e){m.reaction=before;problem=e.message;paint()}
-  finally{busy=false}
+  finally{busy=false;saved=performance.now()}
  }
  function paint(){
   const shown=REACTIONS[m.reaction];host.replaceChildren();
@@ -67,6 +67,8 @@ function messageReaction(m,item,bubble,self){
   item.onkeydown=e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();toggle()}};
  }
  paint();item.append(host);
+ // A reading that began before the last save is out of date.
+ return (reaction,asked)=>{if(!open&&!busy&&asked>=saved&&(m.reaction||'')!==(reaction||'')){m.reaction=reaction;paint()}};
 }
 // One conversation renderer. Dates are grouped in KST; no message text is interpolated as HTML.
 function renderDirectConversation(target,rows,self){
@@ -80,7 +82,7 @@ function renderDirectConversation(target,rows,self){
   const about=messageReferenceText(m);if(about)bubble.append(make('span','direct-lesson',about));
   bubble.append(make('p','',m.text));item.append(bubble);
   if(self==='student'&&m.change_open)bubble.append(button('다른 시간 고르기','secondary',()=>openRequestedChange(m.lesson.id)));
-  if(m.id)messageReaction(m,item,bubble,self);
+  if(m.id)messageReaction(m,item,bubble,mine,reaction=>api('studio/direct-messages',{action:'react',id:m.id,reaction,...(self==='teacher'?{owner:m.owner}:{})}));
   const labels=[],next=rows[i+1];
   // In 내 정보 the time and receipt share the last bubble of each minute.
   const showTime=self==='student'
@@ -311,7 +313,7 @@ form.onsubmit=async e=>{
 };
 window.clearProfileDirectMessages=()=>clearProfileMessages(true);window.loadProfileDirectMessages=loadProfileMessages;
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>clearProfileMessages());
-window.openDirectMessage=open;window.renderDirectConversation=renderDirectConversation;
+window.openDirectMessage=open;window.renderDirectConversation=renderDirectConversation;window.messageReaction=messageReaction;
 $('#directTeacherOpen').onclick=()=>open();
 $('#directClose').onclick=()=>d.close();
 back.onclick=showDirectory;

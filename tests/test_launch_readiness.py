@@ -276,6 +276,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(call(a,action='water',code=code)['drops'],3)
 
     def test_members_write_before_they_follow(self):
+        from studio_friends import schema as friends_schema
         a,b=self.member(),self.member('student_b')
         def call(client,action,code='',status=200,**extra):
             response=self.post(client,'/api/friends',dict(action=action,code=code,**extra))
@@ -303,7 +304,32 @@ class LaunchReadiness(unittest.TestCase):
         call(b,'request',one);call(b,'cancel',one)
         self.assertEqual(len(call(b,'chat',one)['items']),5)
         call(a,'account',private=False)
+        # Each side reacts to what it received. Nothing becomes unread again.
+        items=call(b,'chat',one)['items'];given,taken=items[0],items[3]
+        self.assertEqual((given['mine'],taken['mine'],taken['reaction']),(True,False,''))
+        call(a,'chat',two)
+        for mark in ('heart','like'):
+            call(a,'react',two,id=given['id'],reaction=mark)
+            self.assertEqual(call(b,'chat',one)['items'][0],dict(given,reaction=mark))
+        self.assertEqual((call(b,'count')['count'],call(a,'count')['count']),(0,0))
+        for bad in (dict(id=given['id'],reaction='<b>'),dict(id=given['id']),dict(id=str(given['id']),reaction='heart'),dict(id=True,reaction='heart'),dict(id=2**70,reaction='heart')):
+            call(a,'react',two,400,**bad)
+        call(b,'react',one,404,id=given['id'],reaction='heart')
+        call(self.studio.app.test_client(),'react',two,403,id=given['id'],reaction='heart')
+        # A message from another conversation is out of reach.
+        with self.studio.db() as c:
+            other=c.execute("INSERT INTO friend_messages(thread,sender,body,created) VALUES('elsewhere','student_b','Private',1)").lastrowid;c.commit()
+        call(a,'react',two,404,id=other,reaction='heart')
+        # An older database gains the column and keeps its messages.
+        with self.studio.db() as c:
+            before=[tuple(r) for r in c.execute('SELECT id,thread,sender,body,created,seen FROM friend_messages')]
+            c.execute('ALTER TABLE friend_messages DROP COLUMN reaction')
+            for _ in range(2):friends_schema(c)
+            self.assertEqual([tuple(r) for r in c.execute('SELECT id,thread,sender,body,created,seen FROM friend_messages')],before)
+            self.assertEqual({r[0] for r in c.execute('SELECT reaction FROM friend_messages')},{''})
+            c.execute('DELETE FROM friend_messages WHERE id=?',(other,));c.commit()
         call(a,'block',two)
+        for client,code,status in ((a,two,403),(b,one,404)):call(client,'react',code,status,id=given['id'],reaction='heart')
         call(b,'send',one,404,text='Hi');call(a,'chat',two,403)
         self.assertEqual(call(a,'count')['count'],0)
 

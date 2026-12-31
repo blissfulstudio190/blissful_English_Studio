@@ -184,7 +184,9 @@
   .garden-water-ko{font-size:calc(1.5rem * var(--water-text,1))}
  }
  .friend-sheet .thread{display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:48dvh;padding:4px}
- .friend-sheet .bubble{max-width:82%;align-self:flex-start;border-radius:14px 14px 14px 3px;padding:9px 12px;background:#f0ecf6;white-space:pre-wrap}
+ .friend-sheet .direct-message-row{display:flex;flex-direction:column;align-items:flex-start;flex:none}
+ .friend-sheet .direct-message-row.own{align-items:flex-end}
+ .friend-sheet .bubble{max-width:82%;box-sizing:border-box;overflow-wrap:anywhere;border-radius:14px 14px 14px 3px;padding:9px 12px;background:#f0ecf6;white-space:pre-wrap}
  .friend-sheet .mine{align-self:flex-end;border-radius:14px 14px 3px 14px;background:#dfeee3}
  .friend-sheet time{display:block;font-size:13px;color:#536057}
  .friend-sheet [role=status]:empty{display:none}
@@ -311,6 +313,8 @@
  .tag-list[hidden]{display:none}
  .neighbor-surface .tag-list button{padding:4px 12px;border-radius:22px;background:#edf5ee;font-size:15px}
  .neighbor-surface button.garden-tag{display:inline;min-height:0;padding:0;border:0;background:none;color:#1e5f9b;font-size:inherit;font-weight:600;line-height:inherit}
+ /* Without a coloured edge to sit on, the mark stays clear of the time. */
+ .friend-sheet .bubble.emoji+.direct-reactions .direct-reaction{margin-top:2px}
  .friend-sheet .bubble.emoji{padding:2px 4px;background:none;font-size:40px;line-height:1.25}
  .neighbor-surface .talk-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;width:100%;margin:0;padding:10px 4px;border:0;border-top:1px solid #dae2d8;border-radius:0;background:none;text-align:start}
  .neighbor-surface .talk-row:first-child{border-top:0}

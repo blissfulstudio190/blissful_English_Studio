@@ -113,6 +113,7 @@ test('garden privacy, requests, chat, water and blocking use frame-owned data',(
  const p=friends('search',{query:'June'}).people[0];
  friends('accept',p);
  assert.equal(friends('send',{...p,text:'Hi June!'}).items[0].text,'Hi June!');
+ assert.throws(()=>friends('react',{...p,id:friends('chat',p).items[0].id,reaction:'heart'}));
  friends('block',p);
  assert.throws(()=>friends('chat',p));
  assert.throws(()=>friends('visit',p));

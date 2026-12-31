@@ -236,7 +236,7 @@
 .direct-lesson{display:block;width:fit-content;max-width:100%;padding-left:8px;border-left:3px solid #a78cc9;font-size:14px;line-height:1.4;color:#4b3b62}
 .direct-bubble .direct-lesson{margin-bottom:4px}
 /* Reactions in every private conversation. The heart waits beside a received message and the choice lies under it. */
-.direct-bubble{position:relative;touch-action:manipulation}
+:is(.direct-bubble,.friend-sheet .bubble){position:relative;touch-action:manipulation}
 .direct-reactions{display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:100%}
 .direct-reactions:empty{display:none}
 .direct-reactions .direct-reaction{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:auto;min-width:36px;min-height:28px;margin:-8px 8px 0;padding:0 7px;border:1px solid #ddd6e4;border-radius:14px;background:#fff;font-size:15px;line-height:1}
@@ -244,10 +244,10 @@
 .direct-reactions button.direct-reaction::after{content:"";position:absolute;inset:-8px -4px}
 .direct-reactions .direct-react-choice{display:grid;place-items:center;box-sizing:border-box;width:44px;min-width:44px;min-height:44px;margin:2px 0;padding:0;border:1px solid #ddd6e4;border-radius:22px;background:#fff;font-size:21px;line-height:1}
 .direct-reactions .direct-react-choice:is(:hover,[aria-pressed=true]){border-color:#6b4f94;background:#ece2f8}
-.direct-bubble>.direct-react-add{position:absolute;bottom:50%;left:100%;display:grid;place-items:center;box-sizing:border-box;width:44px;min-width:0;height:44px;min-height:0;margin:0 0 -22px;padding:0;border:0;border-radius:22px;background:none;color:#6d6478}
-.direct-bubble>.direct-react-add[hidden]{display:none}
+:is(.direct-bubble,.bubble)>.direct-react-add{position:absolute;bottom:50%;left:100%;display:grid;place-items:center;box-sizing:border-box;width:44px;min-width:0;height:44px;min-height:0;margin:0 0 -22px;padding:0;border:0;border-radius:22px;background:none;color:#6d6478}
+:is(.direct-bubble,.bubble)>.direct-react-add[hidden]{display:none}
 .direct-react-add svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
-@media(hover:hover){.direct-bubble>.direct-react-add{opacity:0}.direct-message-row:hover .direct-react-add,.direct-react-add:is(:focus-visible,[aria-expanded=true]){opacity:1}}
+@media(hover:hover){:is(.direct-bubble,.bubble)>.direct-react-add{opacity:0}.direct-message-row:hover .direct-react-add,.direct-react-add:is(:focus-visible,[aria-expanded=true]){opacity:1}}
 .direct-bubble>button:not(.direct-react-add){width:auto;min-height:44px;margin:8px 0 2px;font-size:15px}
 /* The site menu scrolls away in short landscape. */
 @media screen and (orientation:landscape) and (max-height:540px){.week-head,.week-strip{top:0}.week-bar{top:4px;max-height:calc(100dvh - 12px)}}

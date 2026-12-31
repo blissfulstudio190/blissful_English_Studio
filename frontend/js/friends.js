@@ -756,7 +756,7 @@ window.studioFriends=(()=>{
    if(!valid(id))return;
    if(busy){if(action==='send')queued=true;return}
    busy=true;
-   const text=input.value.trim();
+   const text=input.value.trim(),asked=performance.now();
    if(action==='send'&&!text){busy=false;return}
    try{
     const r=await rpc(action,{code:p.code,...(past?{before:Math.min(...items.keys())}:{}),...(action==='send'?{text}:{})});
@@ -767,9 +767,11 @@ window.studioFriends=(()=>{
     if(action==='send'&&input.value.trim()===text)input.value='';
     const fragment=document.createDocumentFragment();
     for(const m of r.items){
-     if(items.has(m.id))continue;items.set(m.id,m);
+     if(items.has(m.id)){items.get(m.id)(m.reaction,asked);continue}
+     const row=make('div','direct-message-row'+(m.mine?' own':''));
      const bubble=make('div','bubble'+(m.mine?' mine':'')+(onlyEmoji(m.text)?' emoji':''),m.text);
-     bubble.append(make('time','',seoulConversationTime(m.created,true)));fragment.append(bubble)
+     bubble.append(make('time','',seoulConversationTime(m.created,true)));row.append(bubble);fragment.append(row);
+     items.set(m.id,messageReaction(m,row,bubble,m.mine,reaction=>rpc('react',{code:p.code,id:m.id,reaction})))
     }
     if(past){list.prepend(fragment);list.scrollTop+=list.scrollHeight-height}
     else{list.append(fragment);if(near||action==='send')list.scrollTop=list.scrollHeight}
