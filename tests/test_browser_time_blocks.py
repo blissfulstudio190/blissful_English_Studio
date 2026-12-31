@@ -114,8 +114,11 @@ class BrowserTimeBlocks(unittest.TestCase):
                 boxes = page.locator('#weekCard button:visible').evaluate_all(
                     'els=>els.map(e=>[e.getBoundingClientRect().height,e.matches(".week-lesson")?0:e.scrollWidth-e.clientWidth,e.textContent])')
                 phone = width <= 760
-                self.assertTrue(all(h >= (44 if phone and '더 ' not in text else 28) and over <= 0
-                                    for h, over, text in boxes), (name, boxes))
+                self.assertTrue(all(over <= 0 for h, over, text in boxes), (name, boxes))
+                # The times of a week share one screen. Everything around them, and Day, keeps its full target.
+                boxes = page.locator('#weekCard button:visible' + (':not(.week-cell,.week-lesson)' if view == 'Week' else '')).evaluate_all(
+                    'els=>els.map(e=>[e.getBoundingClientRect().height,e.textContent])')
+                self.assertTrue(all(h >= (44 if phone and '더 ' not in text else 28) for h, text in boxes), (name, boxes))
                 self.assertLessEqual(page.locator('#weekCard').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
                 expect(grid.locator('.week-day:visible')).to_have_count(1 if view == 'Day' else 7)
                 # Scrolled into the times, the date stays visible right below the site menu.
@@ -777,7 +780,7 @@ class BrowserTimeBlocks(unittest.TestCase):
                     chips = page.locator('.teacher-today-chip')
                     expect(chips).to_have_count(6)
                     # Six lessons and the note count share one line on every screen.
-                    tops = page.locator('.teacher-today-line button').evaluate_all('els=>els.map(e=>Math.round(e.getBoundingClientRect().top))')
+                    tops = page.locator('.teacher-today-line button:visible').evaluate_all('els=>els.map(e=>Math.round(e.getBoundingClientRect().top))')
                     self.assertEqual(len(set(tops)), 1, tops)
                     self.assertLess(page.locator('#calendarViews').bounding_box()['y'] + 44, height)
                     if width > 1100:
@@ -818,6 +821,8 @@ class BrowserTimeBlocks(unittest.TestCase):
                     expect(row('n1')).to_have_count(1)
                     expect(row('n1').get_by_role('button', name='Lesson notes')).to_be_visible()
                     expect(row('n2').get_by_role('button', name='회의 링크 등록')).to_be_visible()
+                    if touch:
+                        page.get_by_role('button', name='Day', exact=True).click()
                     place = page.locator('.week-day[data-date="2027-01-08"] .week-place')
                     expect(place).to_have_css('border-top-width', '0px')
                     self.assertGreaterEqual(place.bounding_box()['height'], 44 if touch else 24)
@@ -830,6 +835,74 @@ class BrowserTimeBlocks(unittest.TestCase):
                         row('n3').get_by_role('button', name='Remove').click()
                         expect(row('n3')).to_have_count(0)
                     page.close()
+        self.assertEqual(errors, [])
+
+    def test_a_phone_shows_the_whole_week_and_the_workspace_is_in_the_site_menu(self):
+        s, errors = self.studio, []
+        with s.db() as c:
+            c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,student_id,lesson_location)
+                         VALUES('fit','2027-01-08','17:00','17:50',50,'김샘플','paid','sample','yeongdeungpo')""")
+        client = s.app.test_client()
+        with client.session_transaction() as sess:
+            sess['teacher'] = True
+        fixed = datetime(2027, 1, 7, 9, 0, tzinfo=s.KST)
+        with patch('studio_request_context.now', return_value=fixed), \
+                sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, service_workers='block')
+            page.clock.set_fixed_time(fixed)
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', self.serve(client))
+            page.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
+            grid = page.locator('#weekGrid')
+            expect(grid.locator('.week-lesson')).to_have_count(1)
+            # A day without lessons has no line of its own.
+            expect(page.locator('#teacherTodaySummary')).to_be_hidden()
+            expect(page.get_by_text('오늘 예정된 수업이 없습니다')).to_have_count(0)
+            # Seven days and every shown time are on the screen without scrolling.
+            page.wait_for_function('''()=>{
+                const times=document.querySelector('.week-times').getBoundingClientRect();
+                return document.querySelectorAll('.week-day').length===7&&times.bottom<=innerHeight&&times.right<=innerWidth}''')
+            expect(grid.locator('.week-hours span').last).to_have_text('21:00')
+            # The arrow goes on by a week, and a date opens its day with full-size times.
+            page.locator('#weekNext').click()
+            expect(grid.locator('.week-day').first).to_have_attribute('data-date', '2027-01-11')
+            grid.locator('[data-date="2027-01-12"] .week-date').click()
+            expect(grid.locator('.week-day')).to_have_count(1)
+            self.assertGreaterEqual(grid.locator('.week-cell').first.bounding_box()['height'], 44)
+            page.get_by_role('button', name='Week', exact=True).click()
+
+            # One menu, right of the bell, in place of a second Studio Workspace menu.
+            expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
+            toggle = page.locator('#studioHeaderMenuToggle')
+            menu = page.locator('#studioHeaderNav > .studio-adaptive-menu')
+            for width, height in ((320, 640), (390, 844), (844, 390), (1280, 800)):
+                with self.subTest(width=width):
+                    page.set_viewport_size(dict(width=width, height=height))
+                    expect(toggle).to_be_visible()
+                    self.assertLess(page.locator('#siteNoticeBell').bounding_box()['x'], toggle.bounding_box()['x'])
+                    toggle.click()
+                    expect(menu.locator('.site-menu-label')).to_have_text(['Lessons', 'Learning', 'Connect', 'Admin', 'Blissful'])
+                    places = page.locator('#studioHeaderNav button:visible').evaluate_all(
+                        "els=>els.map(e=>(e.querySelector('.header-menu-label')||e).innerText.replace(/\\d+\\+?$/,'').trim()).filter(Boolean)")
+                    for name in ('Search', 'Calendar', 'Students', 'Lesson Notes', 'Lesson Materials', 'Content', 'Reader',
+                                 'Messages', 'Accounting', 'Settings', 'Toofish', 'Treedays', 'Favbread', 'Log out'):
+                        self.assertEqual(places.count(name), 1, (name, places))
+                    box = menu.bounding_box()
+                    self.assertTrue(box['x'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height, box)
+                    self.assertTrue(menu.locator('button').evaluate_all('els=>els.every(e=>e.offsetHeight>=44&&e.scrollWidth<=e.clientWidth+1)'))
+                    toggle.click()
+            page.set_viewport_size(dict(width=390, height=844))
+            toggle.click()
+            menu.get_by_role('button', name='Lesson Materials', exact=True).click()
+            expect(page.locator('#teacherLibraryPage')).to_be_visible()
+            expect(menu).to_be_hidden()
+            toggle.click()
+            expect(menu.locator('[aria-current=page]')).to_have_text('Lesson Materials')
+            page.keyboard.press('Escape')
+            expect(menu).to_be_hidden()
+            page.evaluate("view('dailyBeatitudes')")
+            toggle.click()
+            expect(menu.get_by_role('button', name='Calendar', exact=True)).to_be_visible()
         self.assertEqual(errors, [])
 
     def test_time_is_closed_from_the_form_every_week_and_for_dates(self):
@@ -945,20 +1018,21 @@ class BrowserTimeBlocks(unittest.TestCase):
             with s.db() as c:
                 self.assertEqual(c.execute("SELECT status FROM bookings WHERE id='kept'").fetchone()[0], 'paid')
 
-            # The chosen view is kept on this device; the month starts on Monday.
+            # The month starts on Monday.
             page.get_by_role('button', name='Month', exact=True).click()
             expect(page.locator('#weekTitle')).to_have_text('2027년 2월')
             if preview:
                 page.locator('#weekCard').screenshot(path=f'{preview}/month.png')
-            page.reload(wait_until='domcontentloaded')
             expect(page.locator('#adminCalendarGrid .dow').first).to_have_text('월')
             expect(grid).to_be_hidden()
-            # A phone opens on Day.
+            # The calendar opens on Week again, and so does a phone.
+            page.reload(wait_until='domcontentloaded')
+            expect(grid.locator('.week-day')).to_have_count(7)
             phone = browser.new_context(viewport={'width': 390, 'height': 844}, service_workers='block').new_page()
             phone.clock.set_fixed_time(fixed)
             phone.route('**/*', self.serve(client))
             phone.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
-            expect(phone.locator('#weekGrid .week-day')).to_have_count(1)
+            expect(phone.locator('#weekGrid .week-day')).to_have_count(7)
             self.assertEqual(errors, [])
 
 

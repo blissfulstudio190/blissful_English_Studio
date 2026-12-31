@@ -402,9 +402,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     boxes=same_row(selector,2)
                                     self.assertTrue(all(b['w']<=160 for b in boxes),boxes)
                                 else:
-                                    # Today stays one line high above the calendar.
-                                    boxes=same_row('.teacher-today-line button',1)
-                                    self.assertTrue(all(b['h']<=48 for b in boxes),boxes)
+                                    # A day without lessons or notes to write adds no line above the calendar.
+                                    expect(page.locator('#teacherTodaySummary')).to_be_hidden()
                                     same_row('.week-tools button',2)
                                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
                                 if os.environ.get('STUDY_SCREENSHOTS') and width==390:
@@ -4879,48 +4878,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(panel.locator('[data-nav-view=search]')).to_have_text('Search')
                 expect(panel.locator('[data-nav-view=teacherNotesPage] .teacher-task-count')).to_have_text('99+')
                 expect(page.locator('#teacherWorkspaceSideNav')).to_have_css('position', 'fixed')
-                for width, height in ((1349, 900), (390, 844), (320, 740), (667, 375), (800, 375), (844, 390)):
+                # Without room for the rail, the site menu holds the same places (test_browser_time_blocks.py).
+                for width, height in ((1349, 900), (390, 844), (320, 740), (844, 390)):
                     page.set_viewport_size(dict(width=width, height=height))
-                    expect(panel).to_be_hidden()
-                    geometry = """() => ['#teacherWorkspaceSideNav', '#studioMain'].map(id => {
-                        const node = document.querySelector(id);
-                        return [node.offsetTop, node.offsetWidth, node.offsetHeight];
-                    })"""
-                    before = page.evaluate(geometry)
-                    trigger.click()
-                    expect(panel).to_be_visible()
-                    expect(panel).to_have_css('padding', '1px')
-                    expect(panel).to_have_css('row-gap', '0px')
-                    expect(panel.get_by_role('button').first).to_have_css('padding-left', '5px')
-                    expect(panel).to_have_css('position', 'fixed')
-                    expect(panel.get_by_role('button').first).to_have_css('display', 'flex')
-                    expect(panel.locator('.teacher-workspace-label')).to_have_text(['Lessons','Learning','Connect','Admin'])
-                    # A button can stay 44px high even if its label wraps onto two lines.
-                    wraps = panel.evaluate("""panel => Array.from(panel.querySelectorAll('button')).filter(button=>{
-                        const range=document.createRange();
-                        const text=[...button.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());
-                        if(!text)return true;
-                        range.selectNodeContents(text);
-                        return new Set([...range.getClientRects()].map(rect=>Math.round(rect.top))).size>1;
-                    }).map(b=>b.dataset.navView)""")
-                    self.assertEqual(wraps, [], width)
-                    self.assertEqual(page.evaluate(geometry), before, width)
-                    self.assertTrue(panel.evaluate("""e => {
-                        const r = e.getBoundingClientRect();
-                        return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1
-                            && e.scrollWidth <= e.clientWidth + 1 && [...e.children].every(b => b.offsetHeight >= 44)
-                            && [...e.querySelectorAll('button')].every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth + 1)
-                            && [...e.querySelectorAll('.teacher-workspace-label')].every(label =>
-                                label.offsetHeight > 0 && getComputedStyle(label).fontWeight === '400'
-                                && getComputedStyle(label).fontFamily.includes('Gowun Dodum'));
-                    }"""), width)
+                    expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
+                    page.locator('#studioHeaderMenuToggle').click()
+                    menu = page.locator('#studioHeaderNav > .studio-adaptive-menu')
+                    expect(menu.locator('[data-workspace-item=teacherNotesPage] .teacher-task-count')).to_have_text('99+')
+                    self.assertTrue(menu.evaluate('''e => e.scrollWidth <= e.clientWidth + 1
+                        && [...e.querySelectorAll('button')].every(b => b.scrollWidth <= b.clientWidth + 1)'''), width)
                     page.keyboard.press('Escape')
-                    expect(panel).to_be_hidden()
-                    expect(trigger).to_be_focused()
-                trigger.click()
-                panel.locator('[data-nav-view=teacherLibraryPage]').click()
-                expect(panel).to_be_hidden()
-                expect(page.locator('#teacherLibraryPage')).to_be_visible()
+                    expect(menu).to_be_hidden()
                 page.set_viewport_size(dict(width=1350, height=900))
                 expect(panel).to_be_visible()
                 expect(panel).to_have_css('position', 'static')
@@ -4930,7 +4898,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 browser.close()
 
     def test_teacher_pages_share_the_space_beside_the_right_rail(self):
-        """Every teacher page centers beside the rail, whether it is open, folded or a dropdown."""
+        """Every teacher page centers beside the rail, whether it is open or folded."""
         from urllib.parse import urlsplit
         from studio_page import load_studio_page
 
@@ -5011,8 +4979,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             settle()
                             box = page.evaluate(geometry, view)
                             self.assertLessEqual(box['scroll'], box['width'])
-                            self.assertAlmostEqual(box['rail']['left'], box['section']['left'], delta=1)
-                            self.assertAlmostEqual(box['rail']['right'], box['section']['right'], delta=1)
+                            expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
                     if view == 'adminAllNotesPage':
                         for width in (1654, 1024, 390):
                             page.set_viewport_size(dict(width=width, height=720))

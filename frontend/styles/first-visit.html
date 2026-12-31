@@ -346,8 +346,6 @@
    display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;border-radius:7px;
    background:var(--menu-tint);color:var(--menu-tint-ink)
   }
-  /* The four-column menu of a short window has no spare width beside a 99+ badge. */
-  @media(660px<=width<1350px) and (height<=580px){gap:4px;&>[data-action-icon]{width:20px;height:20px;border-radius:5px}}
   &[data-nav-view="extras"]{--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
   &[data-nav-view="teacherNotesPage"]{--menu-tint:var(--studio-tint-lime);--menu-tint-ink:var(--studio-tint-lime-ink)}
   &[data-nav-view="teacher"]{--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}

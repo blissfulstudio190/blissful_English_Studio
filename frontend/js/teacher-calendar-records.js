@@ -47,17 +47,16 @@ async function removeUpcomingBooking(r){
 
 // The week view opens and closes time. Selection is a set of 'date time' keys in one
 // state (open or closed), so the panel beside it always has a single, clear action.
-// Day, Week and Month are one calendar. A computer opens on Week and a phone on Day.
-const calendarViewKey='blissful-teacher-calendar-view';
-function savedCalendarView(){
- try{const saved=localStorage.getItem(calendarViewKey);if(['day','week','month'].includes(saved))return saved}catch{}
- return matchMedia('(max-width:760px)').matches?'day':'week';
-}
-const weekView={mode:savedCalendarView(),start:null,day:null,from:720,to:1320,shown:[720,1320],picked:new Map(),closing:false,lesson:null,ended:new Map(),note:null,drag:null,saving:false,booking:{},people:null,contact:null,drafts:new Map(),adding:null,tapped:''};
+// Day, Week and Month are one calendar. It opens on Week on every device (owner request, December 31, 2026).
+const weekView={mode:'week',start:null,day:null,from:720,to:1320,shown:[720,1320],picked:new Map(),closing:false,lesson:null,ended:new Map(),note:null,drag:null,saving:false,booking:{},people:null,contact:null,drafts:new Map(),adding:null,tapped:''};
 function weekDate(day,offset){const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10)}
 function weekMonday(date){return weekDate(date,-((new Date(date+'T00:00:00Z').getUTCDay()+6)%7))}
 function weekDates(){return Array.from({length:7},(_,i)=>weekDate(weekView.start,i))}
 function weekLabel(date){return studentDateLabel(date)}
+function weekShortDate(date){
+ const short=make('span','week-date-short');
+ short.append(make('i','',weekLabel(date).match(/\((.)\)/)[1]),' ',make('b','',String(Number(date.slice(8)))));return short;
+}
 function weekKey(date,t){return date+' '+hm(t)}
 function weekCell(date,t,rows){
  const at=rows.filter(r=>mins(r.start)<t+30&&mins(r.end)>t),lesson=at.find(r=>r.status!=='blocked'),block=at.find(r=>r.status==='blocked');
@@ -97,7 +96,7 @@ function setCalendarView(mode,date){
   const month=dateKey(adminMonthDate).slice(0,7);
   date=weekView.day?.startsWith(month)?weekView.day:today().startsWith(month)?today():month+'-01';
  }
- weekView.mode=mode;try{localStorage.setItem(calendarViewKey,mode)}catch{}
+ weekView.mode=mode;
  if(mode==='month')adminMonthDate=new Date((weekView.day||today()).slice(0,7)+'-01T12:00:00');
  showWeek(date||weekView.day||today());
 }
@@ -112,12 +111,26 @@ function drawCalendar(){
  $('#weekCard').dataset.view=weekView.mode;
  for(const b of $('#calendarViews').children)b.setAttribute('aria-pressed',String(b.dataset.value===weekView.mode));
  $('#monthView').hidden=!month;$('#weekStrip').hidden=weekView.mode!=='day';$('#weekGrid').hidden=month;
- paintTimeOff();drawWeek();
+ paintTimeOff();drawWeek();fitWeek();
  if(!month)return;
  $('#weekTitle').textContent=studioMonthTitle(adminMonthDate.getFullYear(),adminMonthDate.getMonth());
  $('#weekPrev').disabled=$('#weekNext').disabled=false;$('#weekEarlier').hidden=$('#weekLater').hidden=true;
  drawAdminCalendar();markWeekChoice();
 }
+// The whole week fits the screen below what stands above it. Where that would make a time too
+// low to read or press, as on a phone on its side, the times keep their usual height and scroll.
+function fitWeek(){
+ const grid=$('#weekGrid'),times=grid.querySelector('.week-times');
+ grid.style.removeProperty('--slot');
+ if(weekView.mode!=='week'||!times?.getClientRects().length)return;
+ const usual=parseFloat(getComputedStyle(times).gridTemplateRows),slots=(weekView.shown[1]-weekView.shown[0])/30;
+ // What is only open for a moment above the calendar does not squeeze it.
+ const open=['#timeOffPanel','#teacherTodayOpen','#teacherUnwrittenNotes'].reduce((sum,id)=>sum+$(id).offsetHeight,0);
+ const room=document.documentElement.clientHeight-(times.getBoundingClientRect().top+scrollY-open)-8;
+ const slot=Math.floor(room/slots*2)/2;
+ if(slot>=12&&slot<usual)grid.style.setProperty('--slot',slot+'px');
+}
+window.addEventListener('resize',fitWeek);
 function drawWeek(){
  if(!admin)return;
  const firstWeek=weekMonday(weekFloor()),lastDay=weekDate(today(),90),single=weekView.mode==='day';
@@ -143,7 +156,7 @@ function drawWeek(){
  $('#weekGrid').replaceChildren(...(weekView.mode==='month'?[]:[hours,...(single?[weekView.day]:dates).map(date=>{
   const column=make('section','week-day'+(date===today()?' today':'')),head=make('div','week-head'),name=single?make('b'):button('','week-date',()=>setCalendarView('day',date));
   // Seven columns on a phone have room for the weekday and the day only.
-  name.append(make('span','week-date-full',weekLabel(date)),make('span','week-date-short',weekLabel(date).match(/\((.)\)/)[1]+' '+Number(date.slice(8))));
+  name.append(make('span','week-date-full',weekLabel(date)),weekShortDate(date));
   if(!single)name.setAttribute('aria-label',weekLabel(date)+' 하루 보기');
   column.dataset.date=date;column.setAttribute('aria-label',weekLabel(date));markHoliday(name,date);
   // The place is small text. A click on it opens the choices.
@@ -525,7 +538,7 @@ function undoWeek(undo){return saveWeek('admin/availability/undo',{undo},'되돌
 $('#weekPrev').onclick=()=>moveCalendar(-1);$('#weekNext').onclick=()=>moveCalendar(1);
 $('#weekToday').onclick=()=>{adminMonthDate=new Date(today()+'T12:00:00');showWeek(today())};
 for(const b of $('#calendarViews').children)b.onclick=()=>setCalendarView(b.dataset.value);
-$('#weekEarlier').onclick=()=>{weekView.from=Math.max(0,weekView.shown[0]-120);drawWeek()};$('#weekLater').onclick=()=>{weekView.to=Math.min(1410,weekView.shown[1]+120);drawWeek()};
+$('#weekEarlier').onclick=()=>{weekView.from=Math.max(0,weekView.shown[0]-120);drawWeek();fitWeek()};$('#weekLater').onclick=()=>{weekView.to=Math.min(1410,weekView.shown[1]+120);drawWeek();fitWeek()};
 
 // Closing time without looking for it on the calendar: every week or on chosen dates.
 const timeOff={open:false,weekly:true,days:new Set()};
