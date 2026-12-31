@@ -268,6 +268,8 @@
   #sevenBeatitudes .journal-feed-aside:not(:has(>:is(.beatitudes-filter-toolbar:not(.journal-search-closed),#sevenBeatitudesTopic:not([hidden])))){display:none}
   /* Favbread and Treedays share one plan: stories, then cards with one edge each. */
   main.wrap #sevenBeatitudes #sevenBeatitudesFeed>.journal-card.journal-card{box-sizing:border-box;width:100%!important;max-width:none!important;margin-inline:0!important;border:1px solid #d3dfd2!important;border-radius:16px!important;overflow:hidden}
+  /* The card's edge takes no room from the page: a line must turn where it turned in the editor, or the stickers under it shift. */
+  main.wrap #sevenBeatitudes #sevenBeatitudesFeed .journal-card .journal-card-page.journal-as-written{width:calc(100% + 2px)!important;max-width:none!important;margin-inline:-1px!important}
  }
  /* Reports: the form follows the reported text, and the teacher's list leads the board. */
  #sevenBeatitudesFeed .diary-report-form{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:8px;padding:10px;border:1px solid #e2deea;border-radius:8px;background:#faf9fc}

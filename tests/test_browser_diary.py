@@ -9506,7 +9506,7 @@ class BrowserDiary(unittest.TestCase):
             rose.reload(wait_until='domcontentloaded');rose.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
             rose.evaluate("view('neighborsPage')")
             expect(rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기')).to_have_count(0,timeout=12000)
-            expect(rose.locator('.story-circle')).to_have_count(1)
+            expect(rose.locator('.story-circle')).to_have_count(1,timeout=12000)
             # A name opens that member's page: the Greenhouse and what they share.
             me.get_by_role('article',name='Rose의').get_by_role('button',name='Rose',exact=True).click()
             sheet=me.locator('.friend-sheet')
@@ -11570,7 +11570,7 @@ class BrowserDiary(unittest.TestCase):
         shape="""e=>{const o=e.getBoundingClientRect(),f=e.querySelector('.diary-rich-editor,.journal-rich-fragment'),w=document.createTreeWalker(f,4),r=document.createRange();let words=[];
             for(let n;n=w.nextNode();)if(!n.parentElement.closest('[data-journal-sticker]')){r.selectNodeContents(n);words.push(...r.getClientRects())}
             const marks=[...f.querySelectorAll('[data-journal-placement]')].map(m=>m.getBoundingClientRect());
-            return {words:[words[0].left-o.left,words[0].top-o.top],marks:marks.map(m=>[m.left+m.width/2-o.left,m.top+m.height/2-o.top]),
+            return {width:f.getBoundingClientRect().width,words:[words[0].left-o.left,words[0].top-o.top],marks:marks.map(m=>[m.left+m.width/2-o.left,m.top+m.height/2-o.top]),
                 over:marks.filter(m=>words.some(t=>t.left<m.right-2&&t.right>m.left+2&&t.top<m.bottom-2&&t.bottom>m.top+2)).length}}"""
         with self.shared_journal_people() as (studio,visit):
             page=visit('reader');page.evaluate("view('studentJournalPage')")
@@ -11588,7 +11588,7 @@ class BrowserDiary(unittest.TestCase):
             for n in range(1,7):touch.send('Input.dispatchTouchEvent',dict(type='touchMove',touchPoints=[dict(x=x-5*n,y=y)]))
             touch.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
             self.assertAlmostEqual(pencil.bounding_box()['x'],old['x']-30,delta=4);self.assertEqual(page.evaluate('scrollY'),at)
-            for width in (320,390):
+            for width in (320,384,412):
                 page.set_viewport_size(dict(width=width,height=844));page.wait_for_timeout(200)
                 written=page.locator('#studentJournalPage .diary-rich-wrap').first.evaluate(shape)
                 rich=editor.evaluate("e=>{const c=e.cloneNode(true);c.querySelectorAll('.journal-sticker-resize').forEach(x=>x.remove());return c.innerHTML}")
@@ -11600,6 +11600,8 @@ class BrowserDiary(unittest.TestCase):
                 card=other.locator('#sevenBeatitudesFeed .journal-shared-text').first;expect(card.locator('[data-journal-placement]').first).to_be_attached()
                 other.wait_for_timeout(300);shown=card.evaluate(shape)
                 self.assertEqual(len(shown['marks']),len(written['marks']));self.assertEqual(shown['over'],0,(width,shown))
+                # The same room for words, so every line turns at the same place.
+                self.assertAlmostEqual(shown['width'],written['width'],delta=.1)
                 for a,b in zip([written['words'],*written['marks']],[shown['words'],*shown['marks']]):
                     for p,q in zip(a,b):self.assertAlmostEqual(p,q,delta=4,msg=(width,written,shown))
                 other.close()
