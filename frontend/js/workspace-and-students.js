@@ -519,7 +519,7 @@ $('#trialBuy').onclick=openTrial;$('#homeTrial').onclick=()=>{if(!hasBookableTri
 function studentAvatarName(person){return String(person?.english_first_name||person?.nickname||'').trim()||String(person?.public_id||person?.username||'').trim()||'Student';}
 function renderAvatar(){
  window.StudioCompactNavigation?.setAvatar?.(student?.avatar);
- for(const el of [$('#profileAvatar'),$('#favbreadAvatar')])if(el)paintMyAvatar(el);
+ if($('#profileAvatar'))paintMyAvatar($('#profileAvatar'));
 }
 function paintMyAvatar(el){
  el.replaceChildren();

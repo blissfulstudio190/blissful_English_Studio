@@ -32,6 +32,15 @@ def private_account(c, owner):
     return bool(c.execute('SELECT 1 FROM friend_profiles WHERE owner=? AND private=1', (owner,)).fetchone())
 
 
+def asks_first(target):
+    """An open Greenhouse is followed at once. A closed account or Greenhouse answers each request (owner request, December 31, 2026)."""
+    return bool(target['private']) or target['audience'] not in ('members', 'public')
+
+
+def accept_waiting(c, owner, now):
+    c.execute("UPDATE member_follows SET state='following',created=? WHERE followed=? AND state='requested'", (now, owner))
+
+
 def narrow(c, owner):
     """Nothing a private account keeps reaches past its followers. 나만 보기 stays as it is."""
     for table in ('friend_profiles', 'shared_notes', 'stories'):
@@ -106,5 +115,9 @@ def person_view(target, me, state, names, follower='none'):
 def news_count(c, me):
     """Waiting requests and unread messages shown by the list, without creating a garden profile."""
     waiting = c.execute("SELECT COUNT(*) FROM member_follows WHERE followed=? AND state='requested'", (me,)).fetchone()[0]
-    return waiting + c.execute("""SELECT COUNT(*) FROM friend_pairs f JOIN friend_messages m ON m.thread=f.thread
+    return waiting + unread_count(c, me)
+
+
+def unread_count(c, me):
+    return c.execute("""SELECT COUNT(*) FROM friend_pairs f JOIN friend_messages m ON m.thread=f.thread
         WHERE (f.a=?1 OR f.b=?1) AND f.state<>'blocked' AND m.sender<>?1 AND m.seen=0""", (me,)).fetchone()[0]
