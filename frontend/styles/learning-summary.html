@@ -1,0 +1,111 @@
+<style id="learning-summary">
+/* Share control geometry between the learning dashboard and the instructor's
+   journal preview. Topic and reference widths depend on their content. */
+#studentProgress .today-learning-row>button,
+#diaryTopicManager .today-journal-actions>button{
+ --learning-control-inset:var(--studio-action-padding-compact);
+ box-sizing:border-box;min-width:0!important;max-width:100%;min-height:var(--studio-ui-control)!important;height:auto!important;
+ margin:0!important;padding:2px var(--learning-control-inset)!important;font-size:var(--studio-ui-control-font)!important;line-height:1.35!important;
+ text-align:center;justify-content:center;white-space:normal!important;word-break:keep-all;overflow-wrap:anywhere;box-shadow:none;
+ border:1px solid var(--studio-surface-border)!important;border-radius:var(--studio-control-radius);color:var(--studio-ui-ink)!important
+}
+#studentProgress .learning-daily #todayLearning{margin:0;padding:0;border:0}
+#studentProgress .learning-daily #todayLearning>summary{font:400 18px/1.35 Georgia,serif;padding:3px 0}
+
+/* One shared compact study summary; all additional information is disclosed on demand. */
+.learning-study-grid{display:grid;gap:6px;align-content:start;margin:0;padding:10px;background:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:10px;min-width:0}
+.learning-study-grid:not(:has(#myProgressOverview:not([hidden]))){display:none}
+#studentProgress .learning-study-grid :is(#learningInsights,#myProgressOverview){margin:0;padding:0;border:0;min-width:0}
+#studentProgress #learningInsights{flex:0 1 auto;width:auto;max-width:100%}
+
+#studentProgress .insight-goal-actions{display:block;min-width:0}
+#studentProgress .progress-summary-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px;min-width:0;margin:0 0 8px}
+#studentProgress .progress-summary-head>h3{display:flex;align-items:center;gap:5px;margin:0;font-size:17px;line-height:1.3;font-weight:600;min-width:0;white-space:nowrap}
+#studentProgress .progress-summary-head>h3 svg{flex:none}
+.studio-segments{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+:is(#studentProgress,main) .studio-segments>button{width:auto!important;min-height:var(--studio-ui-control)!important;margin:0!important;padding:4px min(8px,1.6vw)!important;font:400 max(14px,.875rem)/1.2 Georgia,"Gowun Dodum",serif!important;font-synthesis:none;white-space:nowrap}
+.studio-segments>button[hidden]{display:none!important}
+.studio-segments>button[aria-pressed=true]{color:var(--studio-nav-selected-ink)!important;background:var(--studio-nav-selected)!important;border-color:var(--studio-nav-selected-edge)!important}
+/* One period control in the heading. Its menu lists current periods, all records and past months. */
+#studentProgress #myProgressMenu{position:relative;margin:0;padding:0;border:0;background:none}
+#studentProgress #myProgressMenu>summary{
+ display:flex;align-items:center;gap:8px;min-height:var(--studio-ui-control);box-sizing:border-box;margin:0;padding:4px 12px;list-style:none;cursor:pointer;
+ color:#284d3b;background:#eaf2e4;border:1px solid #b3c6b3;border-radius:999px;font:400 1rem/1.2 Georgia,"Gowun Dodum",serif!important;font-synthesis:none;white-space:nowrap
+}
+#studentProgress #myProgressMenu>summary::-webkit-details-marker{display:none}
+#studentProgress #myProgressMenu>summary:focus-visible{outline:2px solid #648269;outline-offset:1px}
+#myProgressPeriod{width:max-content;min-width:11rem;padding:6px!important;border-color:#d5dfd0!important;border-radius:14px!important;box-shadow:0 8px 24px #2b44322b!important}
+#myProgressPeriod button{
+ display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:var(--studio-ui-control);box-sizing:border-box;margin:0;padding:4px 12px;
+ color:#304737;background:transparent;border:0;border-radius:9px;box-shadow:none;text-align:start;font:400 1rem/1.3 Georgia,"Gowun Dodum",serif!important;font-synthesis:none;white-space:nowrap
+}
+#myProgressPeriod button[hidden],#myProgressMonths[hidden]{display:none}
+#myProgressPeriod button:hover{background:#f1f5e9}
+#myProgressPeriod button:focus-visible{outline:2px solid #648269;outline-offset:-2px}
+#myProgressPeriod button[aria-pressed=true]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink)}
+#myProgressPeriod button[aria-pressed=true]::after{content:"✓";color:var(--studio-nav-selected-edge)}
+#myProgressMonths{margin-top:6px;padding-top:6px;border-top:1px solid #dfe7da}
+#studentProgress #myProgressSpan{margin:0 0 6px;font-size:max(14px,.875rem)}
+.progress-encouragement{padding:8px 4px 2px;text-align:center;overflow-wrap:anywhere}
+.progress-encouragement>p{margin:0;font:400 max(16px,1.0625rem)/1.5 Georgia,"Gowun Dodum",serif!important;color:var(--studio-sage-ink,#38543f)}
+.progress-encouragement>[lang=ko]{font-size:max(15px,.9375rem)!important;color:var(--studio-ui-secondary);word-break:keep-all}
+#encouragementAdmin[hidden]{display:none}
+#encouragementForm,#encouragementForm fieldset{display:grid;gap:12px;min-width:0;margin:0}
+#encouragementForm fieldset{grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));border:1px solid var(--studio-surface-border);border-radius:10px;padding:8px 12px 12px}
+#encouragementForm legend{font:400 1.075rem/1.45 Georgia,serif;padding:0 4px}
+.encouragement-slot{display:grid;align-content:start;gap:6px;min-width:0}
+.encouragement-slot>strong{font-weight:400}
+.encouragement-slot>textarea{width:100%;box-sizing:border-box;margin:0;line-height:1.45}
+.encouragement-slot>.progress-encouragement{padding:8px;border-radius:8px;background:#f1f5e9}
+.encouragement-actions{display:flex;justify-content:flex-end}
+.encouragement-actions>button{width:auto;margin:0;min-height:var(--studio-ui-control)}
+#studentProgress #reviewPathOverview{min-width:0;border:1px solid var(--studio-surface-border);border-radius:10px;padding:10px;background:var(--studio-surface)}
+#studentProgress #reviewPathOverview:empty{display:none}
+#studentProgress #mistakeProgress{margin:0;min-width:0}
+#studentProgress #mistakeProgress .progress-summary-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 0 5px;font-size:16px}
+#studentProgress #mistakeProgress .progress-summary-head>button{min-height:var(--studio-ui-control);margin:0;width:auto;padding:5px 8px}
+#studentProgress :is(#myProgressList,#myProgressMoreList){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:100%}
+#studentProgress .monthly-progress-metric{display:grid;gap:2px;justify-items:center;align-content:center;min-width:0;text-align:center;background:var(--studio-surface-subtle,#f1f0f3);border-radius:8px;padding:8px 3px;font-family:"Gowun Dodum","Noto Sans KR",sans-serif}
+#studentProgress .monthly-progress-metric>span{font-size:13px;line-height:1.35;color:var(--studio-ui-muted);overflow-wrap:anywhere}
+#studentProgress .monthly-progress-metric>strong{font-size:23px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;color:var(--studio-ui-ink);overflow-wrap:anywhere}
+/* Group the two reports below the task list. Only the weekly report follows the period filter. */
+#studentProgress #myProgressReports{min-width:0;border:1px solid var(--studio-surface-border);border-radius:10px;background:var(--studio-surface,#fff)}
+/* Total time sits in the same row as the three headline figures. */
+#studentProgress #myProgressOverview{container-type:inline-size}
+#studentProgress #myProgressList{grid-template-columns:1.4fr repeat(3,minmax(0,1fr))}
+#studentProgress #myProgressList .progress-total{background:var(--studio-sage-surface)}
+@container (max-width:18.5rem){#studentProgress #myProgressList{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#studentProgress #myProgressMore{margin:0;padding:0;border:0;background:none}
+#studentProgress #myProgressMore>summary{display:flex;align-items:center;justify-content:center;gap:6px;min-height:var(--studio-ui-control);margin:0;padding:0;cursor:pointer;list-style:none;font:400 1rem/1.35 var(--studio-display-font);color:var(--studio-ui-muted)}
+#studentProgress #myProgressMore>summary::-webkit-details-marker{display:none}
+#studentProgress #myProgressReports:not(:has(>:not([hidden]))),
+#studentProgress #myProgressDetails[hidden]{display:none!important}
+#studentProgress :is(#myProgressReports,#myProgressDetails)>.insight-detail{margin:0;border:0;border-radius:0;padding:0 8px;min-width:0}
+#studentProgress #myProgressReports>.insight-detail:not([hidden]){border-top:1px solid var(--studio-surface-border)}
+#studentProgress #myProgressReports>#learningSearchOpen[hidden]+#learningReferences{border-top:0}
+#studentProgress #myProgressReports>#learningSearchOpen:not([hidden]){
+ display:flex!important;align-items:center;justify-content:flex-start;gap:6px;width:100%!important;min-height:var(--studio-ui-control)!important;
+ margin:0;padding:0 8px!important;border:0!important;background:transparent!important;box-shadow:none;text-align:start;
+ color:var(--studio-ui-ink)!important;font:400 1rem/1.35 var(--studio-display-font,Georgia,'Gowun Dodum',sans-serif)!important
+}
+#studentProgress #learningSearchOpen::before{width:17px;height:17px;flex:none;margin:0}
+#studentProgress #learningSearchOpen:focus-visible{outline:2px solid var(--studio-ui-play);outline-offset:-2px}
+#studentProgress :is(#myProgressReports,#myProgressDetails)>.insight-detail>summary{
+ display:flex;align-items:center;gap:6px;min-height:var(--studio-ui-control);margin:0;padding:0;cursor:pointer;list-style:none;
+ color:var(--studio-ui-ink);font:400 1rem/1.35 var(--studio-display-font,Georgia,'Gowun Dodum',sans-serif)
+}
+#studentProgress #myProgressReports summary[data-action-icon]::before{width:17px;height:17px;flex:none;margin:0}
+#studentProgress :is(#myProgressReports,#myProgressDetails)>.insight-detail[open]{padding-bottom:8px}
+#studentProgress :is(#myProgressReports,#myProgressDetails)>.insight-detail>summary::-webkit-details-marker{display:none}
+#studentProgress #todayLearning{margin:10px 0 6px;padding:8px 0 4px}
+
+#vocabCard #myMistakesOpen{width:auto;max-width:100%;min-height:var(--studio-ui-control);margin:0 0 4px}
+#studentMaterialPreview:empty{display:none}
+@media(max-width:920px){
+ .learning-dashboard-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+}
+.learning-overview-section{border:0;border-top:1px solid var(--studio-surface-border);background:transparent;border-radius:0;margin:12px 0 0;padding:12px 0;min-width:0}
+.learning-overview-section[hidden]{display:none!important}
+.learning-overview-section summary{font-size:16px;font-weight:600;color:var(--studio-ui-ink);cursor:pointer;padding:3px 0}
+.learning-overview-section[open] summary{margin-bottom:8px}
+</style>

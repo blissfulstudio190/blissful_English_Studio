@@ -9,6 +9,15 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_style_files_stay_small_and_are_all_loaded_once(self):
+        """One file per screen or feature, so two changes rarely meet in the same file."""
+        folder = ROOT / 'frontend/styles'
+        listed = re.findall(r'STUDIO_INCLUDE:frontend/styles/([^ ]+)', (ROOT / 'static/index.html').read_text(encoding='utf-8'))
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(set(listed), {path.name for path in folder.iterdir()})
+        for name in listed:
+            self.assertLess((folder / name).stat().st_size, 80_000, name)
+
     def test_obvious_labels_are_said_once_in_one_language(self):
         """닫기, not 닫기 · Close (owner decision, December 30, 2026)."""
         pairs=(('닫기','Close'),('공유','Share'),('수정','Edit'),('수정','Save changes'),('수정 저장','Save'),

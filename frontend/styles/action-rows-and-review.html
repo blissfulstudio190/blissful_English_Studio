@@ -1,0 +1,170 @@
+<style id="lesson-document-actions">
+.lesson-attachment-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.lesson-attachment-actions .lesson-document-open{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.lesson-attachment-actions button{min-height:44px}
+#studentMaterialsPage:not(.learning-list-collapsed) .material-detail-title{display:none}
+#studentMaterialsPage:not(.learning-list-collapsed) .material-top-heading:not(:has(>:not(.material-detail-title))){padding:0;border:0;margin:0}
+#studentMaterialsPage .material-title-group>summary{cursor:pointer;min-height:44px}
+#studentMaterialsPage .material-title-group>button{padding-inline-start:16px}
+
+/* Optional feature explanations: one compact disclosure, never a clipped
+   caption or nested interactive summary. Preserve the approved reading sizes. */
+details.studio-feature-description{box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--studio-ui-ink,#343833)}
+details.studio-feature-description>summary{box-sizing:border-box;display:flex;align-items:center;gap:4px;width:max-content;min-width:44px;max-width:100%;min-height:44px;margin:0;padding:0 4px;list-style:none;cursor:pointer;font:inherit;font-weight:400;color:var(--studio-sage-ink,#40583b);white-space:nowrap}
+details.studio-feature-description>summary::-webkit-details-marker{display:none}
+details.studio-feature-description>summary::before{content:none}
+details.studio-feature-description>summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+details.studio-feature-description>:not(summary){display:block;margin:0 0 6px;font-size:inherit;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+details.studio-feature-description:not([open])>:not(summary){display:none}
+details.studio-feature-description[hidden]{display:none!important}
+.studio-heading-caption:has(>details.studio-feature-description){flex-wrap:wrap;align-items:center;gap:0 8px}
+.studio-heading-caption:has(>details.studio-feature-description)>:first-child,.studio-heading-caption>:only-child{max-width:100%}
+.studio-heading-caption>details.studio-feature-description{flex:0 0 auto;min-width:0;margin:0}
+@media screen and (max-width:480px){
+ /* In a phone dialog or in Accounting a sentence beside the title becomes a thin column, so it takes the row below. */
+ :is(dialog,#accountingPage) .studio-heading-caption:has(>:nth-child(2):not(:empty,[hidden],.hidden,.studio-feature-description)){flex-wrap:wrap;row-gap:2px}
+ :is(dialog,#manualReceiptDialog,#accountingPage) .studio-heading-caption:has(>:nth-child(2))>:first-child{max-width:100%!important}
+ :is(dialog,#accountingPage) .studio-heading-caption>:nth-child(2):not(.studio-feature-description){flex-basis:min(100%,16em)}
+}
+.studio-heading-caption>details.studio-feature-description[open]{flex:1 0 100%;max-width:100%}
+</style>
+
+<style id="studio-compact-action-rows">
+@media screen {
+ /* Inline action strips: primary form submits, choice cards, fixed nav grids
+    and icon-only Reader tools are NOT implicitly resized. The same contract
+    applies to dynamically inserted controls as to static page headings. */
+ :is(main.wrap,dialog) :is(.teacher-page-heading,.payment-page-heading,.student-directory-heading,.acct-inline,
+  .student-detail-actions,.lesson-note-actions,.board-actions,.daily-actions):not(:is(.reader-dock-settings *,.reader-control-dock *,.pdf-annotation-editor *,.teacher-library-detail .board-actions:not(.teacher-library-detail-actions))) {
+  gap:var(--studio-control-gap);flex-wrap:wrap;align-items:center;min-width:0;
+  &>button:is(.primary,.secondary,.danger,.compact-action):not([data-study-icon],.teacher-library-new,.speech-control-icon,.practice-record,.speech-feedback-action) {
+   width:auto;max-width:100%;flex:0 0 auto;margin:0;
+   padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);
+   min-height:var(--studio-ui-control);white-space:nowrap;word-break:normal;overflow-wrap:normal;text-wrap:nowrap;
+  }
+ }
+ /* Legacy .primary widths and heading flex-bases were forcing actions onto a
+    second row even on wide desktop. Allow the heading (or count) to take
+    remaining space rather than expanding its action. */
+ main.wrap .teacher-page-heading>button:is(.primary,.secondary):not([data-study-icon],.teacher-library-new) {
+  width:auto!important;flex:0 0 auto!important;min-width:min(44px,100%);min-height:var(--studio-ui-control)!important;height:auto!important;
+ }
+ :is(#teacherMessagesPage>.teacher-page-heading,#adminStudentDirectory .student-directory-heading)>.studio-action-group{
+  margin-inline-start:auto;
+ }
+ :is(#teacherMessagesPage>.teacher-page-heading,#adminStudentDirectory .student-directory-heading)>.studio-action-group>button{
+  width:auto;font-size:var(--studio-ui-control-font);white-space:nowrap
+ }
+ #teacherMessagesPage>.teacher-page-heading .teacher-icon-action{flex:0 0 var(--studio-ui-control);min-width:var(--studio-ui-control);padding:0}
+ #adminStudentDirectory .withdraw-tabs>button:not(.studio-adaptive-trigger){min-height:var(--studio-ui-control)!important;height:auto;word-break:keep-all;overflow-wrap:anywhere;text-wrap:wrap}
+ #adminStudentDirectory .student-directory-heading h2{flex:0 1 auto}
+ #adminStudentDirectory .student-directory-heading #adminStudentCount{flex:1 1 auto;min-width:0}
+ /* Informational cards are not plain action buttons. Keep their explanatory
+    lines, but do not balance a short label onto unnecessary extra lines. */
+ #speakingSetup :is(.speaking-choice,.speaking-mode)>button {
+  text-wrap:wrap;word-break:keep-all;overflow-wrap:anywhere;
+ }
+}
+</style>
+
+<style id="shared-five-r-review">
+:root{--studio-month-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23465e52' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M8 3v4m8-4v4M3 10h18'/%3E%3C/svg%3E")}
+@media screen {
+ .review-stage-wrap{container-type:inline-size;width:100%;min-width:0;margin:0}
+ .review-stage-grid{display:grid;grid-template-columns:repeat(2,minmax(max-content,1fr));grid-template-areas:"s0 s1" "s3 s2" "s4 .";gap:14px;width:100%;margin:0;align-items:stretch}
+ .review-stage-grid>button.review-stage-button{
+  --stage-bg:#f3e2df;--stage-ink:#74413e;--stage-line:#d3938b;--stage-arrow:#84917f;
+  display:grid!important;grid-template-columns:max-content minmax(max-content,1fr) auto;grid-template-areas:"number label count" ". description count";align-items:center!important;gap:4px 0!important;position:relative;box-sizing:border-box;
+  width:100%!important;min-width:max-content!important;max-width:none!important;height:auto!important;min-height:50px!important;
+  padding:6px 8px!important;margin:0!important;border:1px solid var(--studio-surface-border)!important;border-radius:8px!important;box-shadow:none!important;
+  background:#fff!important;color:var(--studio-ui-ink)!important;font-family:var(--studio-display-font,Georgia,serif)!important;font-size:max(14px,.875rem)!important;font-weight:400!important;
+  white-space:nowrap!important;overflow:visible!important;line-height:1.2!important;
+ }
+ .review-stage-grid>button.review-stage-button>span{font:inherit!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
+ .review-stage-number{grid-area:number;align-self:center;margin-inline-end:6px;padding:1px .3em;border-radius:5px;background:var(--stage-bg);color:var(--stage-ink)}
+ /* The box stays white. Both numbers wear the stage's color like a highlighter; the English and Korean names have a line under them. */
+ .review-stage-label{grid-area:label;text-align:start;justify-self:start;align-self:center;text-decoration:underline 2px var(--stage-line);text-decoration-skip-ink:none;text-underline-offset:1px;color:var(--studio-ui-ink)}
+ .review-stage-grid>button.review-stage-button>.review-stage-description{grid-area:description;text-align:start;justify-self:start;text-decoration:underline 2px var(--stage-line);text-decoration-skip-ink:none;text-underline-offset:1.5px;font-family:'Gowun Dodum',sans-serif!important;font-size:max(13px,.8125rem)!important;font-weight:400!important;line-height:1.35!important}
+ .review-stage-grid>button.review-stage-button>.review-stage-count{grid-area:count;box-sizing:border-box;min-width:2em;padding:3px .3em;border-radius:7px;background:var(--stage-bg);color:var(--stage-ink);font-size:1.25rem!important;line-height:1.2!important;font-variant-numeric:tabular-nums;text-align:center;margin-inline-start:8px}
+ /* Two columns on a phone: a little less air, so every box keeps the same width with two-digit counts. */
+ @container (max-width:36.99rem){
+  .review-stage-grid>button.review-stage-button{padding-inline:5px!important}
+  .review-stage-number{margin-inline-end:4px;padding-inline:.15em}
+  .review-stage-grid>button.review-stage-button>.review-stage-count{font-size:1.0625rem!important;min-width:1.5em;padding-inline:.1em}
+ }
+ .review-stage-button[data-review-stage="0"]{grid-area:s0;--stage-direction:right}
+ .review-stage-grid>button[data-review-stage="1"]{grid-area:s1;--stage-bg:#f5ebd6;--stage-ink:#745a20;--stage-line:#d2ae5c}
+ .review-stage-grid>button[data-review-stage="2"]{grid-area:s2;--stage-bg:#ece5f4;--stage-ink:#654c86;--stage-line:#aa8dcb}
+ .review-stage-grid>button[data-review-stage="3"]{grid-area:s3;--stage-bg:#e2ebdc;--stage-ink:#476645;--stage-line:#8bb07e}
+ .review-stage-grid>button[data-review-stage="4"]{grid-area:s4;--stage-bg:#dfeaf8;--stage-ink:#345d91;--stage-line:#7fa5d6}
+ .review-stage-grid>button.review-stage-button[aria-pressed=true]{border-color:var(--stage-ink)!important;outline:1px solid var(--stage-ink);outline-offset:-2px}
+ .review-stage-grid>button.review-stage-button:focus-visible{outline:2px solid var(--stage-ink);outline-offset:1px}
+ .review-stage-grid>button.review-stage-button[data-action-icon]::before{display:none}
+ .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{position:absolute;display:block;width:14px;height:14px;line-height:14px;font:14px/14px Georgia,serif;color:var(--stage-arrow);text-align:center;pointer-events:none;z-index:1}
+ .review-stage-button[data-review-stage="0"]::after{content:"→";left:100%;top:50%;transform:translateY(-50%)}
+ .review-stage-button[data-review-stage="1"]::after,.review-stage-button[data-review-stage="3"]::after{content:"↓";top:100%;left:50%;transform:translateX(-50%)}
+ .review-stage-button[data-review-stage="2"]::after{content:"←";right:100%;top:50%;transform:translateY(-50%)}
+ @container (min-width:37rem){
+  .review-stage-grid{grid-template-columns:repeat(3,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2" ". s4 s3"}
+  .review-stage-button[data-review-stage="1"]::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
+  .review-stage-button[data-review-stage="2"]::after{content:"↓";top:100%;left:50%;right:auto;transform:translateX(-50%)}
+  .review-stage-button[data-review-stage="3"]::after{content:"←";right:100%;left:auto;top:50%;transform:translateY(-50%)}
+ }
+ /* The dashboard has room for all five steps in one row. */
+ /* Five equal boxes with two-digit counts need 61rem; narrower cards use two rows. */
+ @container (min-width:61rem){
+  #reviewPathOverview .review-stage-grid{grid-template-columns:repeat(5,minmax(max-content,1fr));grid-template-areas:"s0 s1 s2 s3 s4"}
+  #reviewPathOverview .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{content:"→";left:100%;right:auto;top:50%;transform:translateY(-50%)}
+ }
+ /* An extremely narrow content column or enlarged text must not split words or scroll sideways. */
+ @container (max-width:20rem){
+  .review-stage-grid{grid-template-columns:minmax(max-content,1fr);grid-template-areas:"s0" "s1" "s2" "s3" "s4"}
+  .review-stage-grid>button.review-stage-button:not([data-review-stage="4"])::after{content:"↓";top:100%;left:50%;right:auto;transform:translateX(-50%)}
+ }
+ .mistake-stage-tracker{margin:4px 0 0;min-width:0}
+ .review-period-controls{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;min-width:0;margin:0}
+ .review-period-controls[hidden],.review-period-controls>[hidden]{display:none!important}
+ .review-period-controls>button{width:auto;min-height:44px;margin:0;padding:4px 8px;font:400 max(14px,.875rem)/1.2 Georgia,"Gowun Dodum",serif;white-space:nowrap}
+ .review-period-controls>select{width:auto!important;min-width:0;max-width:100%;min-height:44px;box-sizing:border-box;margin:0!important;padding:4px 6px;font-size:max(14px,.875rem);white-space:nowrap}
+ .review-period-controls>select.review-month-icon{appearance:none;width:44px!important;padding:0;color:transparent!important;cursor:pointer;background:var(--studio-month-icon) center/20px no-repeat!important}
+ .review-month-icon>option{color:var(--studio-ui-ink,#222)}
+ #studentProgress #mistakeProgress .progress-summary-head>h3{font-family:Georgia,serif;font-weight:400;white-space:nowrap}
+ #mistakeProgress .progress-summary-head>.review-period-controls{flex:0 1 auto;margin-inline-start:auto}
+ .vocab-review-item+.vocab-review-item{border-top:1px solid var(--studio-surface-border);margin-top:8px;padding-top:8px}
+}
+ /* Learning guidance is independent of the feedback preview across all learning views. */
+ :is(main,dialog) .studio-learning-point:not([hidden]){
+  display:grid;gap:4px;min-width:0;max-width:100%;box-sizing:border-box;
+  padding:6px 8px!important;margin:4px 0!important;border:0!important;
+  border-inline-start:3px solid var(--studio-learning-point-accent)!important;
+  border-radius:6px!important;background:var(--studio-learning-point-surface)!important;
+  color:var(--studio-learning-point-ink)!important;box-shadow:none;overflow-wrap:anywhere
+ }
+ :is(main,dialog) .studio-learning-point>.studio-learning-point-heading{
+  font:400 18px/1.45 Georgia,"Gowun Dodum",serif!important;
+  color:var(--studio-learning-point-accent)!important;margin:0!important
+ }
+ .studio-learning-point .studio-feedback-copy{color:var(--studio-learning-point-ink)!important}
+ #teacherReaderPage .reader-pronunciation-guidance:not([hidden]){max-height:none;overflow:visible;padding:0 8px;min-width:0}
+ #teacherReaderPage .reader-pronunciation-guidance[hidden]{display:none}
+</style>
+
+<style id="studio-moderation-control-geometry">
+@media screen {
+ #dailyAdminForm label:has(>input[type=checkbox]){display:flex;align-items:center;gap:var(--studio-control-gap);min-height:var(--studio-ui-control);width:fit-content;max-width:100%;margin:0}
+ #dailyAdminForm input[type=checkbox]{appearance:auto;width:18px;height:18px;min-width:18px;flex:none;margin:0;box-shadow:none}
+ #checkout>.payment-page-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--studio-control-gap)}
+ #checkout>.payment-page-heading>div{min-width:0;flex:0 1 auto}
+ #checkout>.payment-page-heading .checkout-actions{flex:0 0 auto;width:auto;}
+ #checkoutBack{white-space:nowrap;min-height:var(--studio-ui-control)}
+ #teacherIdentityCard .profile-photo-row>div:last-child{min-width:0;max-width:100%}
+ #passes .pass-purchase-heading .studio-heading-caption{align-items:baseline;column-gap:var(--studio-control-gap);row-gap:2px;flex-wrap:wrap}
+ #passes .pass-purchase-heading .studio-heading-caption>p{flex:0 0 auto;max-width:100%;margin:0;white-space:nowrap}
+}
+@media screen and (max-width:480px){
+ #teacherIdentityCard .profile-photo-row{flex-direction:column;align-items:stretch;gap:var(--studio-control-gap)}
+ #teacherIdentityCard .profile-photo-row>.profile-avatar{align-self:flex-start;flex:none}
+ #teacherIdentityCard .profile-photo-row>div:last-child{width:100%}
+}
+</style>
+

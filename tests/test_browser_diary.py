@@ -4491,7 +4491,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         source=(ROOT/'static/index.html').read_text(encoding='utf-8')
         layers=re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)',source)
-        self.assertEqual(layers[-9:],['frontend/styles/'+name+'.html' for name in ('readability','disclosure','journal-cards','student-notes','practice-steps','scrap-lesson','first-visit','bottom-menu','brand-identity')])
+        self.assertEqual(layers[-9:],['frontend/styles/'+name+'.html' for name in ('journal-tools','disclosure','journal-cards','student-notes','practice-steps','scrap-lesson','first-visit','bottom-menu','brand-identity')])
         self.assertIn('frontend/styles/layers-09.html',layers)
         styles=''.join((ROOT/path).read_text(encoding='utf-8') for path in layers)
         markup="""<main class="wrap">
@@ -5557,10 +5557,10 @@ class BrowserDiary(unittest.TestCase):
                 page.add_script_tag(content=study_layout_helpers())
                 page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                 page.add_script_tag(content=STUDIO_DATES+(ROOT/'frontend/js/studio-autosave.js').read_text()+'\n'+(ROOT/'frontend/js/shared-notifications.js').read_text()+'\n'+student_diary_source())
-                scoped=(ROOT/'frontend/styles/readability.html').read_text().split('<style id="journal-inline-review-workspace">',1)[1].split('</style>',1)[0]
+                scoped=(ROOT/'frontend/styles/journal-review.html').read_text().split('<style id="journal-inline-review-workspace">',1)[1].split('</style>',1)[0]
                 page.add_style_tag(content=(ROOT/'frontend/styles/journal-music.html').read_text().split('>',1)[1].split('</style>',1)[0])
                 page.add_style_tag(content=scoped)
-                page.add_style_tag(content=(ROOT/'frontend/styles/readability.html').read_text().split('<style id="studio-rich-toolbar">',1)[1].split('</style>',1)[0])
+                page.add_style_tag(content=(ROOT/'frontend/styles/journal-tools.html').read_text().split('<style id="studio-rich-toolbar">',1)[1].split('</style>',1)[0])
                 page.get_by_role('button',name='My Journal',exact=True).click()
                 expect(page.locator('section#studentJournalPage')).to_be_visible()
                 expect(page.locator('#myLessons')).to_be_hidden()
