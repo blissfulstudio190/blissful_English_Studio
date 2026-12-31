@@ -76,23 +76,20 @@ def valid_design(value):
 
 
 def store_design(c, owner, key, design):
-    """Update a design. Choosing a song for a shared journal shares it (owner request, December 31, 2026)."""
-    # SQLite IS compares nullable clip bounds. An unchanged clip keeps the choice it has,
-    # so a song left out under the earlier rule stays out until the journal is saved again.
-    shared = bool(design.get('track')) and c.execute(
-        "SELECT 1 FROM diary_sharing WHERE owner=? AND day=? AND visibility IN ('member_only','public')",
-        (owner, key)).fetchone() is not None
-    c.execute("""INSERT INTO diary_designs(owner,day,layout,font,ratio,photo,track,clip_start,clip_length,mood,alignment,zoom,crop_x,crop_y,share_music)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,day) DO UPDATE SET
+    """Update a private design without implicitly publishing newly selected music."""
+    # SQLite IS compares nullable clip bounds. A design-only edit keeps
+    # consent exactly when the track and both bounds still match.
+    c.execute("""INSERT INTO diary_designs(owner,day,layout,font,ratio,photo,track,clip_start,clip_length,mood,alignment,zoom,crop_x,crop_y)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,day) DO UPDATE SET
                  layout=excluded.layout,font=excluded.font,ratio=excluded.ratio,
                  share_music=CASE WHEN track IS excluded.track AND clip_start IS excluded.clip_start
-                    AND clip_length IS excluded.clip_length THEN share_music ELSE excluded.share_music END,
+                    AND clip_length IS excluded.clip_length THEN share_music ELSE 0 END,
                  photo=excluded.photo,track=excluded.track,
                  clip_start=excluded.clip_start,clip_length=excluded.clip_length,
                  mood=excluded.mood,alignment=excluded.alignment,zoom=excluded.zoom,
                  crop_x=excluded.crop_x,crop_y=excluded.crop_y""",
               (owner, key, *(design[k] for k in OPTIONS), design.get('track'),
-               design.get('start'), design.get('length'), *(design.get(k) for k in EXTRAS), int(shared)))
+               design.get('start'), design.get('length'), *(design.get(k) for k in EXTRAS)))
 
 
 def unpack_design(item):

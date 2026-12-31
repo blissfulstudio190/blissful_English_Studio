@@ -434,7 +434,7 @@
    const track=journalSong(decorations.music.selection.track);
    const shared='글, 사진, 스티커, 테두리'+(sharedDesign()?.mood?', 기분':'')+(track?', 음악과':sharedDesign()?.mood?'과':'와')+' 표시 이름';
    const audienceText=scope==='member_only'?'로그인한 회원만':'비회원도';
-   visibilityNote.textContent=scope==='private'?'':shared+'은 '+audienceText+' 볼 수 있어요.'+(row?.visibility===scope?' 고친 내용은 바로 반영돼요.':'');
+   visibilityNote.textContent=scope==='private'?'':shared+'은 '+audienceText+' 볼 수 있어요.';
    privacy.hidden=audience.hidden=scope==='private';
    privacy.textContent='녹음과 학습 피드백은 공유되지 않아요.';
    visLabel.hidden=scope==='private';
@@ -936,7 +936,7 @@
    if(designOnly){
     if(data.comparison){row.comparison={original:compared.original,corrected:compared.corrected,feedback:compared.feedback,kept:data.comparison.kept};rememberEntry(row)}
     if(!data.design){dirty=isDirty();return true}
-    if(['track','start','length'].some(key=>row.design?.[key]!==result.design[key]))row.share_music=row.visibility!=='private'&&!!result.design.track;
+    if(['track','start','length'].some(key=>row.design?.[key]!==result.design[key]))delete row.share_music;
     row.design=result.design;dirty=isDirty();return true;
    }
    const previous=row;

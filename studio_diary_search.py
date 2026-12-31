@@ -1,6 +1,6 @@
 """Read-only search projection of expressly published Favbread journal text."""
 from studio_diary_community import (
-    PUBLIC_DIARY_FILTER, PUBLIC_DIARY_TEXT, PUBLIC_DIARY_TITLE,
+    CURRENT_DIARY_TEXT, CURRENT_DIARY_TITLE, PUBLIC_DIARY_FILTER, PUBLIC_DIARY_TEXT, PUBLIC_DIARY_TITLE,
     TEACHER_DIARY_OWNER, SEARCH_POLICY, post_key,
 )
 
@@ -24,9 +24,12 @@ def search_publications(c, today, key=None):
     details = ''
     if key is not None:
         # Search is read-only; older databases may not have initialized the new table yet.
-        manual_table = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='diary_manual_publications'").fetchone()
-        text = PUBLIC_DIARY_TEXT if manual_table else "CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END"
-        fields += f", substr(d.day,1,10) AS day, {text} AS content, {PUBLIC_DIARY_TITLE} AS title"
+        tables = {row[0] for row in c.execute("""SELECT name FROM sqlite_master WHERE type='table'
+            AND name IN ('diary_manual_publications','diary_saved_versions')""")}
+        saved = 'diary_saved_versions' in tables
+        title = PUBLIC_DIARY_TITLE if saved else CURRENT_DIARY_TITLE
+        text = PUBLIC_DIARY_TEXT if saved else CURRENT_DIARY_TEXT if 'diary_manual_publications' in tables else "CASE WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END"
+        fields += f", substr(d.day,1,10) AS day, {text} AS content, {title} AS title"
         args += (key,)
         details = """LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
             LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day"""

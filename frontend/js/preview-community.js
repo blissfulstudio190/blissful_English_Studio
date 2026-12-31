@@ -70,9 +70,7 @@ function studioSampleCommunity(state){
     if(d.image){row.image_url='data:image/jpeg;base64,'+d.image;row.image_position=d.image_position??-1}
     else{delete row.image_url;delete row.image_position}
    }
-   // A shared journal keeps its audience, and its readers see the edit.
-   const post=favbread.find(p=>p.edit_entry_id===key(row));
-   if(post)Object.assign(post,{corrected:row.original,topic_title:row.topic_title,journal_rich:row.rich,image_url:row.image_url,image_position:row.image_position,music:chosen(row)});
+   // A shared journal keeps its audience, and its readers keep the saved version until 게시하기.
    if(old)entries.splice(entries.indexOf(old),1);
    entries.unshift(row);
    return {ok:true,item:row};
@@ -82,10 +80,6 @@ function studioSampleCommunity(state){
    case 'delete':unpublish(old);entries.splice(entries.indexOf(old),1);recordings.delete(id);return {ok:true};
    case 'design':
     if(!d.design)return unavailable();
-    if(old.design?.track!==d.design.track||old.design?.start!==d.design.start||old.design?.length!==d.design.length){
-     const post=favbread.find(p=>p.edit_entry_id===id);
-     if(post){post.music=chosen(d);old.share_music=!!post.music}
-    }
     old.design=d.design;return {ok:true,design:old.design};
    case 'publish':return publish(old,d);
    case 'correct':{

@@ -83,11 +83,11 @@ class JournalStories(unittest.TestCase):
         # Choosing it is agreeing to share it (owner request, December 31, 2026). No song, no music.
         self.assertNotIn('music',share({}))
         self.assertEqual(share(clip)['music'],clip)
-        # Another song, or none, chosen after sharing is what the story plays next.
+        # Another song waits for the next save.
         self.diary('design',design=dict(design,**dict(clip,track='winter')))
-        self.assertEqual(self.stories(self.b)[0]['payload']['music'],dict(clip,track='winter'))
-        self.diary('design',design=design)
-        self.assertNotIn('music',self.stories(self.b)[0]['payload'])
+        self.assertEqual(self.stories(self.b)[0]['payload']['music'],clip)
+        self.assertEqual(share(dict(clip,track='winter'))['music'],dict(clip,track='winter'))
+        self.assertNotIn('music',share({}))
 
     def test_a_journal_story_ends_after_a_day_and_the_journal_stays(self):
         self.diary('save',original='A quiet walk.',title='Walk')

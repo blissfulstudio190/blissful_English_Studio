@@ -11764,7 +11764,6 @@ class BrowserDiary(unittest.TestCase):
             page=visit('reader',width=360);page.evaluate("view('studentJournalPage')")
             editor=page.locator('#studentJournalPage .diary-rich-editor').first
             editor.click();page.keyboard.type('Today is a good day.')
-            note=page.locator('#journalVisibilityNote');expect(note).not_to_contain_text('바로 반영돼요')
             page.get_by_role('button',name='게시하기',exact=True).click()
             notice=page.locator('.journal-published');expect(notice).to_contain_text('전체 공개로 게시했어요.')
             expect(notice.locator('.journal-card')).to_be_hidden()
@@ -11778,15 +11777,17 @@ class BrowserDiary(unittest.TestCase):
             if SCREENSHOTS:page.set_viewport_size(dict(width=390,height=844));page.screenshot(path=SCREENSHOTS+'/posted-notice.png')
             page.locator('.journal-row .journal-card-heading').first.click()
             expect(page.get_by_label('공개 범위',exact=True)).to_have_value('public')
-            expect(note).to_contain_text('고친 내용은 바로 반영돼요.')
             editor.click();page.keyboard.press('Control+End');page.keyboard.type(' Thank you.')
             expect(page.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=9000)
-            item,=studio.app.test_client().get('/api/diary/community').json['items']
-            self.assertEqual(item['corrected'],'Today is a good day. Thank you.')
+            # Readers see only what was saved, not the edit in progress (owner request, December 31, 2026).
+            shared=lambda:studio.app.test_client().get('/api/diary/community').json['items'][0]['corrected']
+            self.assertEqual(shared(),'Today is a good day.')
             # Opened again later it still says 전체 공개.
             page.evaluate("view('account')");page.evaluate("view('studentJournalPage')")
             expect(editor).to_have_text('Today is a good day. Thank you.')
             expect(page.get_by_label('공개 범위',exact=True)).to_have_value('public')
+            page.get_by_role('button',name='게시하기',exact=True).click()
+            expect(notice).to_be_visible();self.assertEqual(shared(),'Today is a good day. Thank you.')
 
     def test_a_journal_story_plays_the_song_its_writer_shared(self):
         import time
