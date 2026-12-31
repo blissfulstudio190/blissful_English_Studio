@@ -10273,6 +10273,8 @@ class BrowserDiary(unittest.TestCase):
                     page.locator('#todayBlessingOpen').click()
                     scope=page.locator('select[aria-label="공개 범위"]')
                     expect(scope).to_be_visible()
+                    # The page is uncovered once its lists stand still.
+                    page.wait_for_function("!document.documentElement.matches('[data-loading],[data-switching]')")
                     if zoom:
                         page.evaluate("z=>document.documentElement.style.setProperty('font-size',z,'important')",zoom)
                     scope.evaluate("e=>{e.scrollIntoView({block:'center'});window.changes=[];e.addEventListener('change',()=>changes.push(e.value))}")

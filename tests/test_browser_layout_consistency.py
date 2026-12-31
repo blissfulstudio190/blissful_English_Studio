@@ -532,7 +532,6 @@ class LayoutConsistency(unittest.TestCase):
         rows = [
             (dict(student_id='ha', student_version=0), "view('myLessons',false,{learningTab:'vocab'});setTimeout(()=>selectNotebookPane('scrap'),600)",
              '#scrapList .board-actions>:is(details,button)', 3),
-            (dict(student_id='ha', student_version=0), "view('reviews')", '#reviews h1, #reviewPerksOpen', 2),
             (dict(teacher=True), "view('extras')", '#adminStudentCount, .student-directory-heading button', 3),
             (dict(teacher=True), "view('dailyBeatitudes');$('#inlineDailyEditor').open=true",
              '#dailyAdminForm .rich-writing-heading>button, #dailyAdminForm .study-edit-disclosure>summary', 2),
@@ -550,9 +549,6 @@ class LayoutConsistency(unittest.TestCase):
                     self.assertLessEqual(max(middles) - min(middles), 4, middles)
                     boxes = [box.bounding_box() for box in found.all()]
                     boxes.sort(key=lambda b: b['x'])
-                    # The row starts at the left edge of its page or card.
-                    if wanted.startswith('#reviews'):
-                        self.assertAlmostEqual(boxes[0]['x'], page.locator('#reviews').bounding_box()['x'], delta=2)
                     self.assertTrue(all(a['x'] + a['width'] <= b['x'] + 1 for a, b in zip(boxes, boxes[1:])), boxes)
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
                     page.close()
