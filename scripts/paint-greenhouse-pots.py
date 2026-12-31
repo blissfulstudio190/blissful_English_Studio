@@ -155,6 +155,7 @@ def pots():
 # Small pictures: about three times the size they are shown at, cut around one clear subject.
 W, H = 240, 160
 CROP = {  # left, top and width, as shares of the painting
+    'place-sea': (.22, .04, .78), 'place-venice': (.0, .02, .8),
     'dawn-1': (.30, .10, .62), 'dawn-2': (0, .08, .72), 'day-1': (.10, .12, .70), 'day-2': (.1, .1, .7), 'day-3': (.18, .05, .7),
     'day-4': (.0, .12, .75), 'sunset-1': (.25, .10, .72), 'sunset-6': (.30, .12, .68), 'rainbow-1': (.12, .10, .75), 'night-1': (.40, .02, .60),
 }

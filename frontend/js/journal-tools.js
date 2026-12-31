@@ -457,7 +457,7 @@ function journalOriginalParts(item){
 function fillJournalPart(el,part){
  if(typeof part.html!=='string'||!part.html){el.textContent=part.plain;return}
  const fragment=richFragment(part.html,true);
- el.replaceChildren(fragment);
+ el.replaceChildren(fragment);showJournalPhotoSets(el);
 }
 function journalOriginal(node,item){
  const page=node('span','','journal-preview journal-original rich-render');

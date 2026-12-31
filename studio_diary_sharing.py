@@ -15,10 +15,6 @@ MEMBER_POST = """s.visibility='member_only' AND EXISTS (
 JOURNAL_ORDER = 'substr(d.day,1,10) DESC,d.rowid DESC'
 
 
-def unpublish(c, owner, day):
-    c.execute('DELETE FROM diary_sharing WHERE owner=? AND day=?', (owner, day))
-
-
 def set_visibility(c, owner, day, visibility, share_music, now, card=None):
     if visibility not in ('private', *FEED_SCOPES):
         raise ValueError('Invalid journal audience')
