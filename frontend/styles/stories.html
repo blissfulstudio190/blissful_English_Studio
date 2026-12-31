@@ -57,6 +57,11 @@
  .story-card{-webkit-touch-callout:none;user-select:none}.neighbor-surface button.story-pause{margin-left:auto}
  .neighbor-surface button:is(.story-pause,.story-close){flex:none;display:grid;place-items:center;width:44px;padding:0;border:0;background:none}
  :is(.story-pause,.story-close)>span[data-action-icon]::before{width:22px;height:22px;margin:0}
+ /* The song of a shared journal. On a phone on its side it stands beside the name, so the card keeps its height. */
+ .story-music{flex:none}.story-music .journal-song{flex:0 1 auto!important;max-width:100%!important}.story-music .music-credit{flex:0 1 auto;font-size:13px!important}
+ .story-music .journal-apple-attachment{align-items:flex-start!important;width:100%}.story-music .journal-apple-toggle{justify-content:flex-start!important;text-align:left!important}
+ .story-music .journal-apple-attachment>.journal-apple-player{--apple-scale:1;width:100%;margin:0}
+ @media(max-height:500px) and (min-width:640px){.story-viewer .story-music:not(:has(iframe)){position:relative;align-self:flex-end;flex-wrap:nowrap;justify-content:flex-end;width:310px;margin:-54px 104px 0 0}.story-music .music-credit{flex:none;font-size:12px!important}.story-viewer:has(.music-credit) .story-music:not(:has(iframe)){width:390px}.story-viewer:has(.music-credit) .story-who time{display:none}}
  .story-stage{position:relative;flex:1 1 260px;min-height:220px;display:grid}
  .story-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-width:0;padding:24px 34px;border-radius:18px;overflow:hidden;text-align:center;color:#24453a;background:linear-gradient(#fffffcb8,#fffffcb8),var(--story-sky,none) center/cover #eef3ea}
  .story-card p{margin:0;max-width:100%;overflow-wrap:anywhere}.story-emoji{font-size:clamp(48px,16dvh,84px);line-height:1.1}

@@ -289,9 +289,69 @@ function journalDecorationCenter(mark,ed){
  return [box.left+box.width/2-area.left-ed.clientLeft,box.top+box.height/2-area.top-ed.clientTop];
 }
 function placeJournalDecoration(mark,ed,x,y,g){
- const unit=n=>Math.max(0,Math.min(1000,Math.round(1000*n)));
- return journalPlacement(mark,[unit(x/Math.max(1,ed.clientWidth)),unit(y/Math.max(1,ed.clientHeight)),
+ const unit=n=>Math.max(0,Math.min(1000,Math.round(1000*n))),height=ed.clientHeight;
+ const place=()=>journalPlacement(mark,[unit(x/Math.max(1,ed.clientWidth)),unit(y/Math.max(1,ed.clientHeight)),
   g.size,(g.angle+360)%360,g.ratio,g.layer].join(','));
+ const placed=place();
+ // The first free decoration gives the page more room, and its place is a share of that height.
+ return ed.clientHeight===height?placed:place();
+}
+// Pictures in the writing move past whole lines, never into one. Blank lines are passed over.
+const journalBlocks=/^(?:DIV|P|UL|OL|LI|BLOCKQUOTE|H[1-6]|PRE|TABLE)$/;
+function journalLineSays(node){
+ return !!node.textContent.trim()||node.nodeType===1&&(node.matches(journalDecorSelector)||!!node.querySelector(journalDecorSelector));
+}
+// Where the picture would go: the node it would stand before, null for the end, undefined when it is there already.
+function journalPhotoTarget(mark,ed,up,all){
+ let top=mark;while(top.parentNode!==ed)top=top.parentNode;
+ const next=up?'previousSibling':'nextSibling';
+ // Writing in the same line as the picture counts as the first line to pass.
+ let passed=false,node=top;
+ if(top!==mark){
+  const range=document.createRange();range.selectNodeContents(top);
+  if(up)range.setEndBefore(mark);else range.setStartAfter(mark);
+  const part=range.cloneContents();passed=[...part.childNodes].some(journalLineSays);
+ }
+ while(node[next]&&(all||!passed)){
+  node=node[next];
+  let says=journalLineSays(node);
+  // A line without its own block runs to the next break or block.
+  if(!journalBlocks.test(node.nodeName))while(node[next]&&!journalBlocks.test(node[next].nodeName)){
+   if(up?node[next].nodeName==='BR'&&says:node.nodeName==='BR')break;
+   node=node[next];says||=journalLineSays(node);
+  }
+  passed||=says;
+ }
+ return passed?(up?node:node.nextSibling):undefined;
+}
+function moveJournalPhoto(mark,ed,up,all){
+ const target=journalPhotoTarget(mark,ed,up,all);if(target===undefined)return;
+ let home=mark.parentNode;ed.insertBefore(mark,target);
+ // A line made only for the picture leaves with it.
+ while(home!==ed&&!journalLineSays(home)){const parent=home.parentNode;home.remove();home=parent}
+}
+// Take blank lines off the end of an entry. Says whether there were any.
+function trimJournalEnd(part){
+ let cut=false;
+ for(let last;last=part.lastChild;cut=true){
+  if(journalLineSays(last)||last.nodeName==='IMG'||last.querySelector?.('img'))return journalBlocks.test(last.nodeName)&&trimJournalEnd(last)||cut;
+  last.remove();
+ }
+ return cut;
+}
+// The same in the editor. Free decorations stay where they are on the paper, and one below the words keeps the page as it is.
+function fitJournalPage(ed){
+ if(!ed.textContent.trim())return false;
+ const marks=[...ed.querySelectorAll('[data-journal-placement]')];
+ if(marks.length){
+  const range=document.createRange(),walk=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT);let foot=0;
+  for(let text;text=walk.nextNode();)if(text.data.trim()){range.selectNodeContents(text);foot=Math.max(foot,range.getBoundingClientRect().bottom)}
+  if(marks.some(mark=>mark.getBoundingClientRect().bottom>foot))return false;
+ }
+ const places=marks.map(mark=>[mark,journalDecorationCenter(mark,ed),journalDecorationGeometry(mark,ed)]);
+ if(!trimJournalEnd(ed))return false;
+ for(const [mark,[x,y],g] of places)placeJournalDecoration(mark,ed,x,y,g);
+ return true;
 }
 // Preserve relative stacking for all other objects. No dependency on the editor UI.
 function reorderJournalDecoration(mark,ed,toFront){

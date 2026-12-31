@@ -82,7 +82,13 @@ test('explicit publication, audience, retraction and comment permissions',()=>{
  request('diary/community/delete',{post:post.post_key});
  assert.equal(request('student/diary').items[0].visibility,'private');
  save('publish',{...options,share_consent:true});
- save('save',{original:'A new thought.'});
+ // An edited journal keeps its audience, and its readers keep the saved version.
+ const edited=save('save',{original:'A new thought.'}).item;
+ assert.equal(request('diary/community').items.length,2);
+ assert.notEqual(request('diary/community').items[0].corrected,'A new thought.');
+ save('publish',{...options,updated:edited.updated,share_consent:true});
+ assert.equal(request('diary/community').items[0].corrected,'A new thought.');
+ save('publish',{visibility:'private'});
  assert.equal(request('diary/community').items.length,1);
 });
 

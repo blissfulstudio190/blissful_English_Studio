@@ -21,13 +21,37 @@ _ELIGIBLE_POST = """(u.id IS NOT NULL OR d.owner=?) AND substr(d.day,1,10)<=?
     AND length(trim(d.original))>0"""
 PUBLIC_DIARY_FILTER = _ELIGIBLE_POST + " AND s.visibility='public'"
 _MEMBER_FEED_FILTER = _ELIGIBLE_POST + f" AND (s.visibility='public' OR ({MEMBER_POST}))"
-PUBLIC_DIARY_TEXT = """CASE WHEN EXISTS(SELECT 1 FROM diary_manual_publications m
+CURRENT_DIARY_TEXT = """CASE WHEN EXISTS(SELECT 1 FROM diary_manual_publications m
     WHERE m.owner=d.owner AND m.day=d.day) THEN d.original
     WHEN length(trim(d.corrected))>0 THEN d.corrected ELSE d.original END"""
+
+
+def _saved(column, otherwise):
+    """Readers get the version last saved, not an edit in progress (studio_diary_saved)."""
+    return f"COALESCE((SELECT saved.{column} FROM diary_saved_versions saved WHERE saved.owner=d.owner AND saved.day=d.day),{otherwise})"
+
+
+PUBLIC_DIARY_TEXT = _saved('text', CURRENT_DIARY_TEXT)
+PUBLIC_OWN_TITLE = _saved('title', "COALESCE(dt.title,'')")
+_FREE_TOPIC = _saved('free_topic', 'COALESCE(style.free_topic,0)')
 # Only the author's own title can replace the neutral label in search results.
-PUBLIC_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE '' END)"
+CURRENT_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE '' END)"
+PUBLIC_DIARY_TITLE = f"COALESCE(NULLIF({PUBLIC_OWN_TITLE},''),CASE WHEN {_FREE_TOPIC} THEN 'Free writing' ELSE '' END)"
+# The song that readers hear. Queries name the saved version `saved` and the writer's design `style`.
+SHARED_MUSIC = ','.join(f'''CASE WHEN saved.owner IS NOT NULL THEN saved.{column}
+    WHEN style.share_music=1 THEN style.{column} END AS {name}''' for column, name in
+    (('track','music_id'), ('clip_start','music_start'), ('clip_length','music_length')))
 # The board shows the shared prompt too, so an untitled entry can carry its question.
-FEED_DIARY_TITLE = "COALESCE(NULLIF(dt.title,''),CASE WHEN style.free_topic THEN 'Free writing' ELSE COALESCE(t.topic,'') END)"
+FEED_DIARY_TITLE = f"COALESCE(NULLIF({PUBLIC_OWN_TITLE},''),CASE WHEN {_FREE_TOPIC} THEN 'Free writing' ELSE COALESCE(t.topic,'') END)"
+
+
+def journals_ready(c):
+    """Journal tables are created on first use, and an older database has no saved versions yet."""
+    found = {row[0] for row in c.execute("""SELECT name FROM sqlite_master
+        WHERE name IN ('diary_member_publications','diary_saved_versions')""")}
+    if 'diary_member_publications' in found and 'diary_saved_versions' not in found:
+        schema(c)
+    return 'diary_member_publications' in found
 
 
 def feed_filter(viewer):
@@ -80,7 +104,7 @@ def visible_post(c, key, today, teacher_owner, *, viewer, owner=None):
 def latest_shared(c, owners, viewer, today):
     """Each writer's newest journal this viewer may read, as the board would show it."""
     owners = list(owners)
-    if not owners or not c.execute("SELECT 1 FROM sqlite_master WHERE name='diary_member_publications'").fetchone():
+    if not owners or not journals_ready(c):
         return {}
     found = {}
     for row in c.execute(f"""SELECT d.owner,d.day FROM private_diary d
@@ -91,31 +115,35 @@ def latest_shared(c, owners, viewer, today):
         found.setdefault(row['owner'], row['day'])
     result = {}
     for owner, day in found.items():
-        text, title = c.execute(f"""SELECT {PUBLIC_DIARY_TEXT},dt.title FROM private_diary d
+        text, title = c.execute(f"""SELECT {PUBLIC_DIARY_TEXT},{PUBLIC_OWN_TITLE} FROM private_diary d
             LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day WHERE d.owner=? AND d.day=?""", (owner, day)).fetchone()
         result[owner] = dict(post=post_key(owner, day), day=day[:10], title=title or '', text=text or '')
     return result
 
 
 def shared_story(c, key, owner, viewer, today):
-    """One shared journal as a story: its title, first words and paper."""
+    """One shared journal as a story: its title, first words, paper and the song its writer agreed to share."""
     post = visible_post(c, key, today, TEACHER_DIARY_OWNER, viewer=viewer, owner=owner)
-    if not post:
+    if not post or not journals_ready(c):
         return None
-    text, title, card = c.execute(f"""SELECT {PUBLIC_DIARY_TEXT},dt.title,style.published_card FROM private_diary d
+    text, title, card, *clip = c.execute(f"""SELECT {PUBLIC_DIARY_TEXT},{PUBLIC_OWN_TITLE},style.published_card,
+        {SHARED_MUSIC} FROM private_diary d
+        LEFT JOIN diary_saved_versions saved ON saved.owner=d.owner AND saved.day=d.day
         LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
         LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
         WHERE d.owner=? AND d.day=?""", (post['owner'], post['day'])).fetchone()
     words = ' '.join((text or '').split())
-    return dict(post=key, title=title or '', text=words if len(words) <= 220 else words[:219].rsplit(' ', 1)[0] + '…',
-                layout=(read_published_card(card) or {}).get('layout', 'plain'))
+    story = dict(post=key, title=title or '', text=words if len(words) <= 220 else words[:219].rsplit(' ', 1)[0] + '…',
+                 layout=(read_published_card(card) or {}).get('layout', 'plain'))
+    music = music_clip(*clip)
+    return dict(story, music=music) if music else story
 
 
 def recent_shared(c, owner, viewer, today, limit=5):
     """One writer's newest shared journals, for their profile: a title or the first words."""
-    if not c.execute("SELECT 1 FROM sqlite_master WHERE name='diary_member_publications'").fetchone():
+    if not journals_ready(c):
         return []
-    rows = c.execute(f"""SELECT d.owner,d.day,{PUBLIC_DIARY_TEXT} AS text,dt.title FROM private_diary d
+    rows = c.execute(f"""SELECT d.owner,d.day,{PUBLIC_DIARY_TEXT} AS text,{PUBLIC_OWN_TITLE} AS title FROM private_diary d
         JOIN diary_sharing s ON d.owner=s.owner AND d.day=s.day LEFT JOIN students u ON u.id=d.owner
         LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
         WHERE {feed_filter(viewer)} AND d.owner=? ORDER BY {JOURNAL_ORDER} LIMIT ?""",
@@ -204,12 +232,12 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
             if wanted and not only:
                 return reply(404,error='이 일기는 더 이상 공유되지 않아요.')
             rows=c.execute(f"""SELECT d.owner,d.day,{PUBLIC_DIARY_TEXT} AS corrected,s.visibility,s.shared_at,
-                CASE WHEN style.share_music=1 THEN style.track END AS music_id,
-                CASE WHEN style.share_music=1 THEN style.clip_start END AS music_start,
-                CASE WHEN style.share_music=1 THEN style.clip_length END AS music_length,
-                style.published_card, rich.before_image AS published_before, rich.after_image AS published_after,
+                {SHARED_MUSIC},
+                style.published_card,
+                CASE WHEN rp.owner IS NULL THEN NULL WHEN saved.owner IS NOT NULL THEN saved.before_image ELSE rich.before_image END AS published_before,
+                CASE WHEN rp.owner IS NULL THEN NULL WHEN saved.owner IS NOT NULL THEN saved.after_image ELSE rich.after_image END AS published_after,
                 {FEED_DIARY_TITLE} AS topic_title,
-                (t.topic IS NOT NULL AND COALESCE(dt.title,'')='' AND COALESCE(style.free_topic,0)=0) AS uses_topic,
+                (t.topic IS NOT NULL AND {PUBLIC_OWN_TITLE}='' AND {_FREE_TOPIC}=0) AS uses_topic,
                 search.post_key AS search_post_key,
                 (SELECT COUNT(*) FROM diary_post_likes l WHERE l.post_owner=d.owner AND l.day=d.day) AS likes,
                 EXISTS(SELECT 1 FROM diary_post_likes l WHERE l.post_owner=d.owner AND l.day=d.day AND l.owner=?) AS liked,
@@ -224,7 +252,8 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                 LEFT JOIN diary_rich_text rich ON rich.owner=rp.owner AND rich.day=rp.day
                 LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
                 LEFT JOIN diary_search_publications search ON search.owner=d.owner AND search.day=d.day AND search.policy_revision=?
-                LEFT JOIN diary_images image ON image.scope='student' AND image.owner=d.owner AND image.day=d.day
+                LEFT JOIN diary_saved_versions saved ON saved.owner=d.owner AND saved.day=d.day
+                LEFT JOIN diary_images image ON image.scope=CASE WHEN saved.owner IS NULL THEN 'student' ELSE 'shared' END AND image.owner=d.owner AND image.day=d.day
                 WHERE {feed_filter(viewer)} AND (?='' OR substr(d.day,1,10)=?)
                 AND (? IS NULL OR (d.owner=? AND d.day=?))
                 ORDER BY {JOURNAL_ORDER} LIMIT 21 OFFSET ?""",

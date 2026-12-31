@@ -229,10 +229,11 @@ window.studioStories=(()=>{
  // Longer words stay longer. Anything the reader is doing holds the card, and so does the pause button.
  let viewer,group,index=0,clock=null,shown='';
  const holds=new Set(),sent=new Set(),story=()=>group?.stories[index];
- function hold(why,on=true){if(on)holds.add(why);else holds.delete(why);if(clock){if(holds.size)clock.pause();else clock.play()}}
+ const quiet=()=>storyMusic.pause(['press','button','hidden'].some(why=>holds.has(why)));
+ function hold(why,on=true){if(on)holds.add(why);else holds.delete(why);quiet();if(clock){if(holds.size)clock.pause();else clock.play()}}
  function reading(s){
   const words=JSON.stringify(Object.entries(s.payload).filter(([key])=>['text','title','expression','meaning','word','q','options'].includes(key)).map(([,value])=>value)).split(/\s+/).length;
-  return Math.min(20000,Math.max(s.kind==='choice'?8000:6000,3000+words*400))
+  return Math.min(20000,Math.max(s.payload.music?15000:s.kind==='choice'?8000:6000,3000+words*400))
  }
  function play(fill,ms,from){
   const mine=clock=fill.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:ms,fill:'forwards'});
@@ -247,7 +248,7 @@ window.studioStories=(()=>{
   group=next;const known=seen(),fresh=next.stories.findIndex(s=>!known.has(s.id));index=Math.max(0,fresh);
   viewer=make('dialog','story-viewer neighbor-surface');viewer.setAttribute('aria-label',next.name+' 스토리');viewer.dataset.ownerView=currentStudioView;
   const mine=viewer,identity=qaIdentity(),off=new AbortController(),{signal}=off;
-  holds.clear();shown='';if(document.hidden)holds.add('hidden');
+  holds.clear();shown='';if(document.hidden)holds.add('hidden');quiet();
   document.addEventListener('visibilitychange',()=>hold('hidden',document.hidden),{signal});
   // A finger or the mouse resting on the card holds it, as in photo apps.
   viewer.addEventListener('pointerdown',e=>{if(e.target.closest('.story-card')&&!e.target.closest('button'))hold('press')});
@@ -255,7 +256,7 @@ window.studioStories=(()=>{
   viewer.addEventListener('click',()=>{if(viewer===mine)hold('report',!!mine.querySelector('.garden-report select'))});
   viewer.onkeydown=e=>{if(e.target.matches('select,input'))return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)};
   showTemporaryDialog(viewer);
-  viewer.addEventListener('close',()=>{off.abort();if(viewer===mine){clock?.cancel();clock=viewer=null}if(identity===qaIdentity())paint()},{once:true});
+  viewer.addEventListener('close',()=>{off.abort();if(viewer===mine){storyMusic.stop();clock?.cancel();clock=viewer=null}if(identity===qaIdentity())paint()},{once:true});
   render()
  }
  function step(by){
@@ -267,6 +268,7 @@ window.studioStories=(()=>{
   const s=story();if(!viewer||!s)return;
   const from=s.id===shown?Math.min(clock?.currentTime||0,reading(s)-2500):0,onPause=document.activeElement?.classList.contains('story-pause');
   clock?.cancel();clock=null;shown=s.id;for(const why of ['press','people','report','ask','busy','photo'])holds.delete(why);
+  const song=storyMusic.show(s.id,s.payload.music,on=>hold('music',on));if(!song||!viewer.contains(song))holds.delete('music');quiet();
   markSeen(s.id);
   const told=qaIdentity()+s.id;
   if(!s.mine&&!sent.has(told)){sent.add(told);rpc('seen',{id:s.id}).catch(()=>sent.delete(told))}
@@ -300,7 +302,10 @@ window.studioStories=(()=>{
    if(teacher())foot.append(button('내리기','',()=>{if(ask('스토리를 내릴까요?'))void act('delete')}));
    else if(!group.studio)foot.append(button('신고','link garden-comment-report',()=>studioFriends.reportForm(foot,reason=>rpc('report',{id:s.id,reason}))))
   }
-  viewer.replaceChildren(top,stage,foot,...(list?[list]:[]),said);
+  // The song's row is never taken out while its card stays, since a moved frame starts over.
+  for(const part of [...viewer.children])if(part!==song)part.remove();
+  if(song&&!song.isConnected)viewer.append(song);
+  viewer.prepend(top);viewer.append(stage,foot,...(list?[list]:[]),said);
   (onPause?pause:viewer.dataset.ready?next:close).focus({preventScroll:true});viewer.dataset.ready='1';
   const photo=stage.querySelector('[data-kind=photo]>img');
   if(photo&&!photo.complete){hold('photo');for(const type of ['load','error'])photo.addEventListener(type,()=>{if(photo.isConnected)hold('photo',false)},{once:true})}
