@@ -5,9 +5,19 @@
  const phone=matchMedia('(max-width:600px)');
  let asked=0;
  const posts=()=>[...document.querySelectorAll('#homePosts>li')];
- const clear=()=>{for(const item of posts())item.querySelector('.home-post-tools')?.remove()};
+ // As on the board, the comments come first. They open with the post itself.
+ function talk(post){
+  const open=button('','secondary home-post-talk',()=>{
+   sharedTarget.page='daily-beatitudes';sharedTarget.post=post.id;sharedTarget.comments=true;view('dailyBeatitudes');
+  });
+  studioHomeButton(open,'talk','댓글'+(post.comments?' '+post.comments:''));
+  return open;
+ }
+ // A visitor's own buttons (home-swipe.js) stay until someone signs in.
+ const clear=()=>{for(const item of posts())item.querySelector(student?'.home-post-tools':'.home-post-tools:not(.home-post-guest)')?.remove()};
  function mount(item,post){
   const link=item.querySelector('a'),box=make('div','post-slides-side home-post-tools'),actions=make('div','post-slides-actions');
+  actions.append(talk(post));
   if(post.slides.length){
    const tools=postCutTools(post,false,true),paint=()=>tools.paint(post.slides[Number(link.dataset.at)||0]||post.slides[0]);
    // Swiping the picture changes which words the buttons keep.
