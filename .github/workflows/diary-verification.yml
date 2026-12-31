@@ -290,7 +290,7 @@ jobs:
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_browser_action_icons.py -k test_feedback_actions_and_old_notes -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
-        run: python -m playwright install --with-deps webkit
+        uses: ./.github/actions/webkit
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: >-
           python scripts/run-tests-parallel.py --workers 2
