@@ -129,7 +129,7 @@ const StudioJournalEditor=(function(){
   for(const [label,cmd,aria] of [['B','bold','굵게'],['I','italic','기울임'],['U','underline','밑줄']])tool(rows.format,label,aria,()=>command(cmd)).dataset.richMark=cmd;
   for(const [label,cmd,initial] of [['글자색','foreColor','#332b3e'],['형광펜','hiliteColor','#fff1a8']])rows.format.append(richColorTool({label,command:cmd,initial,save:saveSelection,apply:value=>command(cmd,value)}));
   let inlineUpload=false,selectedMedia=null,cropper=null;
-  const choose=b('사진',()=>{saveSelection();inlineUpload=true;file.click()}),media=node('div','','journal-photo');
+  const choose=b('사진',()=>{saveSelection();inlineUpload=true;void openPhotos()}),media=node('div','','journal-photo');
   choose.onmousedown=saveSelection;
   const decor=node('div','','journal-sticker-panel');
   const picker=journalDecorationPicker(node,saveSelection),stickers=journalStickerPicker(node,decor,saveSelection);
@@ -415,8 +415,20 @@ const StudioJournalEditor=(function(){
    media.hidden=!source&&gallery.hidden;preview.hidden=remove.hidden=!source;tail.hidden=!legacy;
    journalMediaLabel(choose,'photo','사진');
   }
-  file.onchange=async()=>{
-   const files=StudioPhoto.takeFiles(file);if(!files.length)return;
+  // The app opens the phone's photo picker itself; a browser, or an older app, uses the page's file field.
+  async function openPhotos(){
+   const bridge=window.StudioNativeBridge;
+   if(!bridge?.canPickPhotos?.()){file.click();return}
+   const remaining=3-root.querySelectorAll('[data-journal-photo]').length;
+   if(remaining<=0){message.textContent='본문 사진은 최대 3장까지 넣을 수 있어요.';return}
+   const {result,files}=await bridge.pickPhotos(remaining);
+   if(!root.isConnected||!active()||disabled)return;
+   if(files.length)void takePhotos(files);
+   else if(result!=='cancelled')message.textContent='사진을 읽지 못했어요.';
+  }
+  file.onchange=()=>void takePhotos(StudioPhoto.takeFiles(file));
+  async function takePhotos(files){
+   if(!files.length)return;
    const embed=inlineUpload;inlineUpload=false;
    const kind=embed?'journal':'legacy';
    const token=++generation,valid=files.filter(f=>!StudioPhoto.error(f,kind)).slice(0,8);
@@ -453,7 +465,7 @@ const StudioJournalEditor=(function(){
     images.forEach(({src,name},i)=>{const button=b('',()=>attachPhoto(src),'secondary journal-photo-thumbnail');button.setAttribute('aria-label','사진 '+(i+1)+' 선택: '+name);appendPicture(button,src);thumbs.append(button)});
     gallery.hidden=false;paint();if(images.length!==files.length)message.textContent='첨부 가능한 사진만 표시합니다 (최대 8장 미리보기).';
    }catch{if(active()&&token===generation)message.textContent='사진을 읽지 못했어요.'}
-  };
+  }
   const formatting=node('details','','journal-format');formatting.open=true;
   formatting.append(node('summary','Aa  글자 서식'),bar);
   const heading=node('div','','diary-writing-heading');

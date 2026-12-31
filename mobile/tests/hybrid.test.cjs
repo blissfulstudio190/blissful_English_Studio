@@ -108,3 +108,28 @@ test('post images are bounded and require the active Favbread session', async()=
  e.context.currentStudioView='teacherReaderPage';
  assert.equal(await e.bridge.sharePost(['/9j/AA==']),'failed');
 });
+
+test('the phone photo picker hands over only a few chosen photos to the journal that asked',async()=>{
+ const {photoPickAllowed,pickedPhotoMessages}=require('../bridge.cjs');
+ const e=environment();e.context.atob=atob;e.context.File=File;e.context.Uint8Array=Uint8Array;
+ e.context.currentStudioView='studentJournalPage';
+ // Apps from before this keep the file field of the page.
+ e.receive({type:'init'});assert.equal(e.bridge.canPickPhotos(),false);
+ assert.equal((await e.bridge.pickPhotos(2)).result,'failed');
+ e.receive({type:'init',photoPicker:true});assert.equal(e.bridge.canPickPhotos(),true);
+ const picking=e.bridge.pickPhotos(2),ask=e.outgoing.at(-1);
+ assert.equal(ask.type,'pick-photos');assert.ok(readBridgeMessage(JSON.stringify(ask),origin,origin,capability));
+ for(const limit of [0,4,1.5,'2'])assert.equal(readBridgeMessage(message({...ask,limit}),origin,origin,capability),null);
+ const favbread={...state,tab:'favbread'};
+ assert.equal(photoPickAllowed(favbread,ask),true);
+ for(const other of [state,{...favbread,hideTabs:true},{...favbread,owner:'student:bob'},{...favbread,role:'guest'}])assert.equal(photoPickAllowed(other,ask),false);
+ const photo={mimeType:'image/jpeg',base64:'/9j/AA=='};
+ const sent=pickedPhotoMessages(ask.id,[photo,{mimeType:'image/heic',base64:'AAAA'},photo,photo],3);
+ assert.equal(sent.length,2);
+ e.receive({...sent[0],id:'someone-else'});for(const x of [...sent,...sent])e.receive(x);
+ e.receive({type:'pick-photos-result',id:ask.id,result:'picked'});
+ const {result,files}=await picking;
+ assert.equal(result,'picked');assert.equal(files.length,2);assert.equal(files[0].type,'image/jpeg');assert.equal(files[0].size,4);
+ // Signing out ends a choice that is still open, and nothing reaches the next account.
+ const open=e.bridge.pickPhotos(1);e.bridge.signedOut();assert.equal((await open).result,'cancelled');
+});

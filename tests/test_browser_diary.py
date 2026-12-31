@@ -12065,6 +12065,19 @@ class BrowserDiary(unittest.TestCase):
                 with page.expect_file_chooser() as chooser:page.locator('#studentJournalPage').get_by_role('button',name='사진',exact=True).first.click()
                 self.assertEqual(chooser.value.element.get_attribute('accept'),'image/*,application/octet-stream' if app else 'image/*')
 
+    def test_the_app_opens_the_phones_photo_picker_itself(self):
+        """An app that offers its picker answers with files; cancelling says nothing and the page's own field stays unused."""
+        with self.shared_journal_people(app_marker=True) as (studio,visit):
+            page=visit('reader');page.evaluate("view('studentJournalPage')");opened=[];page.on('filechooser',lambda c:opened.append(c))
+            page.evaluate("""async()=>{const c=document.createElement('canvas');c.width=300;c.height=200;c.getContext('2d').fillRect(0,0,300,200);
+                const blob=await new Promise(r=>c.toBlob(r,'image/jpeg'));window.asked=[];window.answers=[{result:'cancelled',files:[]},{result:'picked',files:[1,2].map(n=>new File([blob],'photo-'+n,{type:'image/jpeg'}))}];
+                window.StudioNativeBridge={...window.StudioNativeBridge,canPickPhotos:()=>true,pickPhotos:async limit=>{asked.push(limit);return answers.shift()}}}""")
+            choose=page.locator('#studentJournalPage').get_by_role('button',name='사진',exact=True).first;crop=page.locator('.journal-crop')
+            choose.click();page.wait_for_function('asked.length===1');expect(crop).to_have_count(0)
+            choose.click();expect(crop.locator('h3')).to_have_text('사진 1 / 2');crop.get_by_role('button',name='완료').click()
+            expect(page.locator('#studentJournalPage .diary-rich-editor [data-journal-photos] img')).to_have_count(2)
+            self.assertEqual(page.evaluate('asked'),[3,3]);self.assertEqual(opened,[])
+
     def test_comment_box_stays_above_the_phone_keyboard(self):
         with self.shared_journal_people() as (studio,visit):
             page=visit('reader')

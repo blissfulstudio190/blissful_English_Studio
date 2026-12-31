@@ -10,6 +10,7 @@ import { WebView } from 'react-native-webview';
 import navigation from './navigation.cjs';
 import bridge from './bridge.cjs';
 import * as Crypto from 'expo-crypto';
+import * as ImagePicker from 'expo-image-picker';
 import { nativeAudio } from './native-audio';
 import { clearOffline, ownerHash, readOffline, saveOffline, saveOfflinePage, deleteOfflineDocument } from './offline-vault';
 import { NativeTabs, SettingPanel, OfflinePanel } from './HybridPanels';
@@ -54,6 +55,7 @@ function Studio() {
   const [webState,setWebState]=useState(null);
   const identity=useRef(null), capability=useRef(''), authBusy=useRef(false), operationBusy=useRef(false);
   const sharingPost=useRef(false);
+  const pickingPhotos=useRef(false);
   const vaultQueue=useRef(Promise.resolve());
   const nativeState=useRef(null), pushRequests=useRef(new Map()), pushRenewed=useRef(''), pushDetachAttempt=useRef('');
   const setLock=value=>{lockedRef.current=value;setLocked(value)};
@@ -173,7 +175,7 @@ function Studio() {
   function initializeBridge(){
     if(capability.current)audio.current.discard();
     capability.current=Array.from(Crypto.getRandomBytes(32),b=>b.toString(16).padStart(2,'0')).join('');
-    send({type:'init',background:prefsRef.current.background,postShare:!!postShare,storyShare:postShare?.story===true});
+    send({type:'init',background:prefsRef.current.background,postShare:!!postShare,storyShare:postShare?.story===true,photoPicker:true});
   }
   function onMessage({nativeEvent}){
     const x=readBridgeMessage(nativeEvent.data,nativeEvent.url,origin,capability.current);
@@ -197,6 +199,22 @@ function Studio() {
          !bridge.postShareAllowed(nativeState.current,x)){finish('failed');return}
       sharingPost.current=true;
       void postShare.share(x.images).then(finish,()=>finish('failed')).finally(()=>{sharingPost.current=false});
+      return;
+    }
+    if(x.type==='pick-photos'){
+      const session=capability.current;
+      const reply=message=>{if(session===capability.current&&owner===identity.current)send(message)};
+      const finish=result=>reply({type:'pick-photos-result',id:x.id,result});
+      if(pickingPhotos.current||AppState.currentState!=='active'||lockedRef.current||
+         !bridge.photoPickAllowed(nativeState.current,x)){finish('failed');return}
+      pickingPhotos.current=true;
+      // The phone's own photo picker. It hands over only the chosen photos, so the app asks for no gallery permission.
+      void ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:x.limit>1,selectionLimit:x.limit,
+        orderedSelection:true,quality:.9,base64:true,exif:false}).then(picked=>{
+        if(picked.canceled){finish('cancelled');return}
+        const photos=bridge.pickedPhotoMessages(x.id,picked.assets,x.limit);
+        photos.forEach(reply);finish(photos.length?'picked':'unreadable');
+      }).catch(()=>finish('failed')).finally(()=>{pickingPhotos.current=false});
       return;
     }
     if(!owner||!nativeState.current?.reader)return;
