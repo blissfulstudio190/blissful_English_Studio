@@ -1,7 +1,7 @@
 """Read reactions and public comment identities for already-visible board or Beatitudes posts."""
 import json
 
-from studio_post_slides import attach_quizzes, has_note
+from studio_post_slides import attach_quizzes, attach_whole_posts, has_note
 
 
 def thanks_for_posts(db, keys, owner):
@@ -104,6 +104,7 @@ def fill_kept_cuts(db, scraps):
 def attach_daily_sources(db, scraps):
     """Fill missing legacy snapshot fields only from still-published daily posts."""
     fill_kept_cuts(db, scraps)
+    attach_whole_posts(db, scraps)
     daily = [item for item in scraps if str(item.get('post_id', '')).startswith('daily:')]
     if not daily:
         attach_quizzes(db, scraps)

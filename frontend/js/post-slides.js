@@ -186,7 +186,7 @@ function postCutTools(post,open){
     if(rows.filter(r=>r.kind==='scrap'&&r.owner===owner).length>=300)throw Error('최대 300개까지 스크랩할 수 있습니다.');
     extraPut(rows,'scrap',owner,{title:post.title+' · '+number+' / '+post.slides.length,text:[slide.text,slide.meaning].filter(Boolean).join('\n')||post.title,source_type:'slide',source_kind:'community',post_created:post.created,slide});
    }else await api('studio/action',{action:'slide_scrap_add',post_id:post.id,slide_id:slide.id});
-   kept.add(slide.id);post.scrapped_slides=[...kept];scrapKeptNotice([slide],r=>r.slide?.id===slide.id);
+   kept.add(slide.id);post.scrapped_slides=[...kept];scrapKeptNotice([slide],r=>r.slide?.id===slide.id,post);
   }));
   // The shared notebook button is icon-only at a fixed width; this one names the picture it keeps.
   scrap.append(notebookGlyph('scrap'),make('span','',has?'스크랩됨':'스크랩'));

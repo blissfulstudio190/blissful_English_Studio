@@ -752,6 +752,92 @@ class AttachmentBrowser(unittest.TestCase):
             self.shot(page, f'cuts-scrap-{width}')
             self.assertEqual(self.errors, [])
 
+    def test_a_cover_without_words_leads_to_the_whole_post(self):
+        from studio_attachment_files import init_attachment_files
+        raw = self.pictures(1)[0]['buffer']
+        notes = [dict(text='Nine Judges', meaning='아홉 명의 판사'),
+                 dict(text='He followed the rule.', meaning='그는 규칙을 따랐어요.', words=[dict(expression='rule', meaning='규칙')]),
+                 dict(text='The judge agreed.', meaning='판사가 동의했어요.', words=[dict(expression='judge', meaning='판사')])]
+        slides = [dict(id=f'c{n}' * 16, name='cut.jpg', **note) for n, note in enumerate(notes)]
+
+        def clean():
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id='judges' OR owner='file_student' AND kind IN ('vocab','scrap')")
+
+        def published(value):
+            with self.studio.db() as c:
+                c.execute("UPDATE studio_items SET payload=json_set(payload,'$.published',json(?)) WHERE id='judges'", (value,))
+        self.addCleanup(clean)
+        with self.studio.db() as c:
+            init_attachment_files(c)
+            c.executemany('INSERT OR REPLACE INTO attachment_files(id,name,data,created) VALUES(?,?,?,1)', [(s['id'], s['name'], raw) for s in slides])
+        for width, height in ((320, 640), (390, 844), (1280, 800)):
+            with self.subTest(width=width):
+                clean()
+                with self.studio.db() as c:
+                    c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES('judges','daily_marketing','public_marketing',?,?)",
+                              (json.dumps(dict(source='직접 작성', category='Daily English', url='', title='Nine Judges', content='본문', expression='', published=True,
+                                               rich=None, attachment=None, slides=slides)), time.time() + 500))
+                page = self.open(width, student_id='file_student')
+                page.set_viewport_size(dict(width=width, height=height))
+                page.evaluate("view('dailyBeatitudes')")
+                card = page.locator('#dailyPosts .daily-post', has_text='Nine Judges')
+                toast, lesson = page.locator('#studioToast'), page.locator('#learningToolsDialog .scrap-lesson')
+                count, levels = lesson.locator('.scrap-lesson-count'), lesson.locator('.scrap-lesson-levels')
+                whole = lambda place: place.get_by_role('button', name='글 전체 공부하기')
+                card.get_by_role('button', name='스크랩', exact=True).click()
+                expect(toast).to_contain_text('이 그림 1장을 스크랩했어요')
+                expect(whole(toast)).to_be_visible()
+                self.fits(page)
+                self.shot(page, f'whole-toast-{width}')
+                # The kept cover never opens a lesson of one page.
+                page.evaluate("view('myLessons')")
+                page.evaluate("activateMyLessonTab('vocab')")
+                page.evaluate("selectNotebookPane('scrap')")
+                page.wait_for_load_state('networkidle')
+                kept = page.locator('#scrapList .scrap-card', has_text='1 / 3')
+                expect(kept.locator('.scrap-card-state')).to_have_text('그림 1장')
+                expect(kept.locator('.scrap-lesson-start')).to_have_count(1)
+                self.fits(page)
+                self.shot(page, f'whole-card-{width}')
+                # At the limit the reason is shown and the button works again.
+                refuse = lambda route: route.fulfill(status=400, json=dict(error='최대 300개까지 스크랩할 수 있습니다.'))
+                page.route('**/api/studio/action', refuse)
+                whole(kept).click()
+                expect(page.get_by_text('최대 300개까지 스크랩할 수 있습니다.').first).to_be_visible()
+                expect(whole(kept)).to_be_enabled()
+                expect(page.locator('#learningToolsDialog')).to_be_hidden()
+                page.unroute('**/api/studio/action', refuse)
+                whole(kept).click()
+                expect(count).to_have_text('읽기 1 / 5')
+                expect(levels).to_be_visible()
+                page.locator('#learningToolsClose').click()
+                page.wait_for_load_state('networkidle')
+                # Kept once, however often it is pressed.
+                whole(kept).click()
+                expect(count).to_have_text('읽기 1 / 5')
+                page.locator('#learningToolsClose').click()
+                with self.studio.db() as c:
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM studio_items WHERE owner='file_student' AND kind='scrap'").fetchone()[0], 2)
+                # A lesson that still opens on the cover offers the same way on, without idle level buttons.
+                page.evaluate("openScrapLesson(scrapItems.find(r=>r.slide))")
+                expect(count).to_have_text('읽기 1 / 1')
+                expect(levels).to_be_hidden()
+                self.shot(page, f'whole-lesson-{width}')
+                self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+                whole(lesson).click()
+                expect(count).to_have_text('읽기 1 / 5')
+                page.locator('#learningToolsClose').click()
+                # A hidden post is not offered. The kept picture can still be read.
+                published('false')
+                page.evaluate('loadVocabulary()')
+                expect(whole(kept)).to_have_count(0)
+                kept.get_by_role('button', name='공부하기').click()
+                expect(count).to_have_text('읽기 1 / 1')
+                expect(levels).to_be_hidden()
+                expect(whole(lesson)).to_have_count(0)
+                self.assertEqual(self.errors, [])
+
     def test_scrapped_cuts_open_as_practice_in_my_scraps(self):
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")
@@ -809,7 +895,7 @@ class AttachmentBrowser(unittest.TestCase):
             # The notice that confirms a scrap opens its practice. Clear this one picture's notice,
             # so the next one can only be the whole post's, however long that takes to save.
             toast = page.locator('#studioToast')
-            expect(toast).to_contain_text('스크랩에 추가되었습니다')
+            expect(toast).to_contain_text('이 그림 1장을 스크랩했어요')
             toast.evaluate("e=>{e.classList.remove('show');e.replaceChildren()}")
             card.get_by_role('button', name='게시글 더보기').click()
             page.locator('.post-slides-sheet').get_by_role('button', name='글 전체 스크랩').click()
