@@ -9930,7 +9930,7 @@ class BrowserDiary(unittest.TestCase):
         with self.linked_learning('2026-12-20') as (studio,open_,shot,back):
             owner=open_('writer');owner.evaluate("studioJsonRequest('friends',{action:'scope',audience:'members'})")
             page=open_('reader');page.evaluate("studioFriends.explore()")
-            page.locator('.garden-post-actions,.garden-post').filter(has=page.locator('.garden-post-send')).last.locator('.garden-post-water').click()
+            page.locator('.garden-post').filter(has_text='Mina').locator('.garden-post-water').click()
             hello=page.locator('.flow-hello');expect(hello.locator('.flow-hello-choice')).to_have_count(3);expect(hello).to_contain_text('A stranger held')
             shot(page,'flow-hello');hello.locator('.flow-hello-choice').first.click();expect(hello).to_contain_text('댓글을 남겼어요');shot(page,'flow-hello-sent')
             with studio.db() as c:self.assertEqual(c.execute("SELECT COUNT(*) FROM diary_comments WHERE author='reader'").fetchone()[0],1)

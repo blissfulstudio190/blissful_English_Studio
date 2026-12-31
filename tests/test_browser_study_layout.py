@@ -2215,6 +2215,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     words = page.locator('#readerPaper [data-offset]').filter(has_text='came')
                     expect(words.first).to_be_visible()
                     words.first.click()
+                    # A second tap within half a second belongs to the word, not to tools that unfolded under it.
+                    page.wait_for_timeout(550)
                     page.locator('#readerSelectionMistake').click()
                     form = page.locator('.notebook-save-dialog')
                     expect(form.locator('[name=before]')).to_have_value('came')
