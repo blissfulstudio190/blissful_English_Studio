@@ -11460,7 +11460,7 @@ class BrowserDiary(unittest.TestCase):
                               const heading=box(el.closest('.journal-heading')),tabs=root.querySelector('.blessing-subnav');
                               const nav=tabs.getClientRects().length?box(tabs):{left:heading.left,right:heading.right,bottom:heading.top};
                               const tools=box(root.querySelector('.journal-practice-heading,.journal-archive-tools,.beatitudes-filter-toolbar'));
-                              const fields=[...root.querySelectorAll(':is(.journal-heading,.journal-archive-tools,.beatitudes-filter-toolbar) :is(button,select,input:not([type=range]))')].filter(e=>e.getClientRects().length);
+                              const fields=[...root.querySelectorAll(':is(.journal-heading,.journal-archive-tools,.beatitudes-filter-toolbar) :is(button,select,input:not([type=range]))')].filter(e=>e.checkVisibility());
                               return {edges:[heading.left-nav.left,heading.right-nav.right,tools.left-nav.left,tools.right-nav.right,box(el).left-nav.left],
                                       start:heading.top-nav.bottom,first:Math.min(...fields.map(e=>box(e).top))-nav.bottom,
                                       tools:tools.top-nav.bottom,heights:fields.map(e=>box(e).height),
