@@ -705,7 +705,7 @@ async function openJournalShare(b,entry,page,active){
  if(entry.unpublished)dialog.append(el('p',entry.unpublished+' 일기예요. 공유해도 스튜디오의 공개 범위는 바뀌지 않아요.','journal-share-note'));
  dialog.append(status,actions);dialog.setAttribute('aria-label','Instagram에 공유');
  dialog.addEventListener('close',()=>{if(opener?.isConnected)opener.focus({preventScroll:true})},{once:true});
- (page?.closest('.journal-card')||opener?.closest('main')||document.body).append(dialog);
+ (page?.closest('.journal-card:not([hidden])')||opener?.closest('main')||document.body).append(dialog);
  strip.addEventListener('scroll',()=>{if(images.length)place.textContent=(1+Math.round(strip.scrollLeft/(strip.scrollWidth/images.length)))+' / '+images.length},{passive:true});
  // Draws the chosen size. Choosing again while it draws starts over.
  async function paint(chosen){
@@ -740,13 +740,13 @@ async function openJournalShare(b,entry,page,active){
  await paint();
  if(dialog.open&&!active())dialog.close();
 }
-// Offered once, right where an entry was just finished. The page is drawn out of sight only for its look.
+// Offered once, right where an entry was just finished. A card out of sight gives the pictures its look.
 function journalFinishedShare(node,b,item,name,active){
- const offer=node('span','','journal-finished-share'),page=journalOriginal(node,item);
- page.hidden=true;
+ const offer=node('span','','journal-finished-share'),card=node('span','','journal-card'),page=journalOriginal(node,item);
+ card.hidden=true;card.append(page);
  const share=journalShareButton(b,item,page,name,()=>active()&&offer.isConnected);
  share.className='secondary';share.append('Instagram에 공유');share.removeAttribute('title');
- offer.append(share,page);
+ offer.append(share,card);
  return offer;
 }
 function shareFavbreadPost(b,item,card,active){
