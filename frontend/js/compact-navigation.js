@@ -167,10 +167,10 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const portrait=document.createElement('img');
  portrait.alt='';portrait.hidden=true;document.getElementById('profileNav')?.prepend(portrait);
  portrait.onerror=()=>{portrait.hidden=true};
- // Everyone sees Toofish, Treedays and Favbread themselves, in the bottom menu's order. Nothing is behind
+ // Everyone sees Toofish, Favbread and Treedays themselves, in the bottom menu's order. Nothing is behind
  // a 커뮤니티 button, and the class reviews are in ☰ (owner request, December 30, 2026).
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
- const services={student:['dailyNav','neighborsNav','favbreadNav','studentNav','aboutNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','neighborsNav','favbreadNav','aboutNav','sharedNotesNav','reviewNav']};
+ const services={student:['dailyNav','favbreadNav','neighborsNav','studentNav','aboutNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','favbreadNav','neighborsNav','aboutNav','sharedNotesNav','reviewNav']};
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const lesson=document.getElementById('studentNav'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
  // STUDIO_MEMBER_ONLY_END

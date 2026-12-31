@@ -605,7 +605,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('flex:1 1 var(--studio-nav-item-basis)!important',css)
         self.assertIn('gap:6px!important;padding:5px 8px!important',css)
         self.assertIn('body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav',css)
-        # Toofish, Treedays and Favbread are tabs of their own, without a 커뮤니티 button around them.
+        # Toofish, Favbread and Treedays are tabs of their own, without a 커뮤니티 button around them.
         self.assertNotIn('headerCommunity',page)
 
     def test_learning_card_alignment(self):

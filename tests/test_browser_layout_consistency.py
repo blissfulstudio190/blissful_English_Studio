@@ -176,8 +176,8 @@ class LayoutConsistency(unittest.TestCase):
                     page.close()
         page = self.open(browser, self.client(**accounts['member']), 1366, 850)
         # The three services stand in the menu themselves, in the phone's order. Nothing is behind 커뮤니티.
-        places = [page.locator(s) for s in ('#dailyNav', '#neighborsNav', '#favbreadNav', '#studentNav', '#bookNav')]
-        for place, label in zip(places, ('Toofish', 'Treedays', 'Favbread', 'My Learning', '수업 예약')):
+        places = [page.locator(s) for s in ('#dailyNav', '#favbreadNav', '#neighborsNav', '#studentNav', '#bookNav')]
+        for place, label in zip(places, ('Toofish', 'Favbread', 'Treedays', 'My Learning', '수업 예약')):
             expect(place).to_be_visible()
             expect(place).to_have_text(label)
         lefts = [place.bounding_box()['x'] for place in places]
@@ -574,15 +574,13 @@ class LayoutConsistency(unittest.TestCase):
             short, phone = height < 540, width <= 700
             with self.subTest(width=width):
                 page = self.open(browser, client, width, height)
-                for name in ('sevenBeatitudes', 'neighborsPage'):
+                for name, menu, places in (('sevenBeatitudes', '.journal-feed-rail', 5), ('neighborsPage', '.treedays-tabs', 3)):
                     page.evaluate('v=>view(v)', name)
-                    rail = page.locator(f'#{name} .journal-feed-rail')
-                    if width == 1366 and name == 'neighborsPage':
-                        continue
+                    rail = page.locator(f'#{name} {menu}')
                     expect(rail).to_be_visible()
                     boxes = rail.locator('button:visible').evaluate_all(
                         'els=>els.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.top),Math.round(r.height)]})')
-                    self.assertEqual(len(boxes), 5)
+                    self.assertEqual(len(boxes), places)
                     self.assertTrue(all(tall >= 44 for _, tall in boxes), boxes)
                     if width < 1040:
                         self.assertEqual(len({top for top, _ in boxes}), 1, 'the menu keeps one row')
