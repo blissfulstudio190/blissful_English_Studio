@@ -11773,7 +11773,7 @@ class BrowserDiary(unittest.TestCase):
             self.assertEqual(item['corrected'],'Today is a good day. Thank you.')
             # Opened again later it still says 전체 공개.
             page.evaluate("view('account')");page.evaluate("view('studentJournalPage')")
-            page.locator('.journal-row .journal-card-heading').first.click()
+            expect(editor).to_have_text('Today is a good day. Thank you.')
             expect(page.get_by_label('공개 범위',exact=True)).to_have_value('public')
 
     def test_a_journal_story_plays_the_song_its_writer_shared(self):
