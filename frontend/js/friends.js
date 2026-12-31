@@ -356,9 +356,18 @@ window.studioFriends=(()=>{
  let mounted=null;
  const audiences={private:'나만 보기',friends:'팔로워만',members:'회원 전체',public:'전체 공개 (비회원 포함)'};
  async function saveAudience(d,audience){
-  const changed=await rpc('scope',{audience});
+  const who=qaIdentity();let changed;
+  try{changed=await rpc('scope',{audience})}
+  catch(e){
+   // Only a private account is refused. It can open here, once the member has read what that brings.
+   if(e.httpStatus!==409||who!==qaIdentity())throw e;
+   if(!confirm('지금은 비공개 계정이에요.\n공개 계정으로 바꾸고 정원을 ‘'+audiences[audience]+'’로 할까요?\n\n누구나 바로 팔로우할 수 있고, 기다리던 팔로우 요청도 모두 수락돼요.'))return false;
+   changed=await rpc('scope',{audience,open_account:true})
+  }
+  if(who!==qaIdentity())return false;
   d.audience=changed.audience;if(mounted&&strip?.dataset.owner===qaIdentity())mounted.audience=changed.audience;
-  for(const other of document.querySelectorAll('select[data-garden-audience]'))other.value=changed.audience
+  for(const other of document.querySelectorAll('select[data-garden-audience]'))other.value=changed.audience;
+  return true
  }
  function audienceSelect(d,notice,current,saved=()=>{},toast=false){
   const select=make('select');select.setAttribute('aria-label','내 Greenhouse 공개 범위');select.dataset.menuIcons='lock people people globe';
@@ -366,7 +375,8 @@ window.studioFriends=(()=>{
   select.value=d.audience;select.dataset.gardenAudience='';
   select.onchange=async()=>{
    select.disabled=true;
-   try{await saveAudience(d,select.value);if(current()){
+   try{const done=await saveAudience(d,select.value);if(current()){
+    if(!done){select.value=d.audience;return}
     saved();if(toast){setStudioNotice(notice);studioToast('공개 범위를 저장했어요.')}
     else setStudioNotice(notice,'공개 범위를 저장했어요.','success')
    }}
@@ -540,7 +550,7 @@ window.studioFriends=(()=>{
    items.append(title,...Object.entries(audiences).map(([value,label])=>{
     const row=button(label,'',async()=>{
      close();if(value===d.audience)return;
-     try{await saveAudience(d,value);if(!here())return;paint();studioToast('공개 범위를 저장했어요.')}
+     try{if(!await saveAudience(d,value)||!here())return;setStudioNotice(notice);paint();studioToast('공개 범위를 저장했어요.')}
      catch(e){if(here())setStudioNotice(notice,e.message,'error')}
     });
     row.value=value;return row
