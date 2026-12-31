@@ -11672,6 +11672,26 @@ class BrowserDiary(unittest.TestCase):
                     return page
                 yield studio,visit
 
+    def test_a_shared_link_opens_once_with_its_final_header(self):
+        """The banner and the post never come and go while a shared link opens."""
+        import time
+        watch="""(()=>{const seen=window.__seen=[];const look=()=>{const e=document.querySelector('header'),post=document.querySelector('.daily-post');
+            if(e?.checkVisibility({visibilityProperty:true,opacityProperty:true})){const x=[e.offsetHeight,!!post].join();if(seen.at(-1)!==x)seen.push(x)}requestAnimationFrame(look)};look()})()"""
+        with self.shared_journal_people() as (studio,visit):
+            with studio.db() as c:
+                c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES('shared','daily_marketing','public_marketing',?,?)",
+                          (json.dumps(dict(title='Grace for today',content='A quiet morning.',category='Daily',published=True)),time.time()))
+            for person in (None,'reader'):
+                for width in (390,1366):
+                    page=visit(person,'/?page=about',width);page.context.add_init_script(watch)
+                    with page.expect_response(lambda r:'/public/beatitudes/shared' in r.url) as answer:page.goto(page.url.split('/?')[0]+'/public/beatitudes/shared')
+                    self.assertLess(len(answer.value.body()),600_000)
+                    expect(page.locator('#dailyPostPopup')).to_be_visible();expect(page.locator('#dailyPostPopup')).to_contain_text('A quiet morning.')
+                    page.wait_for_function("()=>!document.documentElement.hasAttribute('data-loading')");page.wait_for_timeout(500)
+                    self.assertEqual(len(page.evaluate('__seen')),1,(person,width,page.evaluate('__seen')))
+                    self.assertEqual(page.evaluate('!!student'),person=='reader')
+                    page.context.close()
+
     def test_a_card_is_the_page_as_it_was_written(self):
         """Paper and stickers stand on the card where they stood in the editor, and never on the words."""
         text="Today is New Year's Eve.\nThis year feels like it has passed so fast.\nLooking back I don't know how it went by like a blink of an eye.\nI hope 2027 is also full of love and blessing.\nI hope to grow as a more loving, more forgiving and more generous person."

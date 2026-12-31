@@ -8,12 +8,13 @@ from html import escape
 from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree as ET
 
-from flask import Response, abort, redirect, render_template_string
+from flask import Response, abort, redirect, render_template_string, session
 
 import studio_member_sessions as member_sessions
 import studio_request_context as context
 import studio_settings as settings
 import studio_site_content as site_content
+from studio_assets import startup_shell
 from studio_diary_search import search_publications
 from studio_diary_community import journal_search_available
 from studio_page import select_initial_studio_view
@@ -172,7 +173,13 @@ def seo_shared_rows(section, ident=None):
 def seo_shared_html(title,description,path,section,ident=None, *, rows=None):
     # Reuse the exact regular site template, including styles, navigation and About tabs.
     # No private API is made public, even while the payment-review site is active.
-    page=site_content.studio_page_with_business()
+    # Outside review it is the served application of the home page: one covered start with the
+    # reader's own header, and files the browser keeps (owner report, December 31, 2026).
+    whole=settings.REVIEW_MODE or site_content.review_request()
+    if whole: page=site_content.studio_page_with_business()
+    else:
+        fields=tuple((item['label'],item['value']) for item in site_content.public_business_details())
+        page=startup_shell(context.now().date(),fields,'teacher' if context.auth() else 'member' if session.get('student_id') else 'guest')
     if rows is None:
         rows = [] if section == 'about' else seo_shared_rows(section, ident)
     if ident is not None and not rows: abort(404)
@@ -181,7 +188,7 @@ def seo_shared_html(title,description,path,section,ident=None, *, rows=None):
     post=dict(rows[0],section=section) if ident is not None else None
     page=seo_apply_head(page,title,description,path,kind='about' if section=='about' else 'article' if post else 'archive',post=post)
     # Server-rendered visible content and crawlable links remain available without JavaScript.
-    page=select_initial_studio_view(page,view)
+    if whole: page=select_initial_studio_view(page,view)
     if section!='about':
         cards=[]
         for r in rows:
@@ -193,11 +200,13 @@ def seo_shared_html(title,description,path,section,ident=None, *, rows=None):
         marker='<div class="daily-grid" id="dailyPosts"></div>' if section=='beatitudes' else '<div aria-live="polite" id="boardPosts"></div>'
         page=page.replace(marker,marker[:-6]+(''.join(cards) or '<p>아직 공개 게시글이 없습니다.</p>')+'</div>',1)
     # Data is serialized as inert JSON, escaped against script termination.
-    payload=dict(view=view,section=section,post=ident,rows=rows,business=site_content.public_business_details(),review=settings.REVIEW_MODE,
+    payload=dict(view=view,section=section,post=ident,rows=rows if settings.REVIEW_MODE else [],business=site_content.public_business_details(),review=settings.REVIEW_MODE,
         loginBase='/studio' if settings.REVIEW_MODE else '/',trialEnabled=bool((settings.GUEST_TRIAL_NO_SMS_ENABLED or settings.GUEST_TRIAL_ENABLED) and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE),contact=settings.CONTACT)
     data=json.dumps(payload,ensure_ascii=True).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
     page=page.replace('</head>','<script type="application/json" id="publicPageData">'+data+'</script></head>',1)
-    response=Response(page if settings.REVIEW_MODE else member_sessions.add_studio_bootstrap(page),mimetype='text/html')
+    if not settings.REVIEW_MODE:
+        page=member_sessions.add_studio_bootstrap(page,route=None if whole else 'about' if section=='about' else 'daily-beatitudes')
+    response=Response(page,mimetype='text/html')
     response.vary.add('Cookie')
     return response
 
