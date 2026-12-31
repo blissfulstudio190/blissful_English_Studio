@@ -993,9 +993,11 @@ class AttachmentBrowser(unittest.TestCase):
             expect(state).to_have_text('단어 4개 · 공부 전')
             # Two kept pictures fit on one phone screen, and a row has no second player or open rights notice.
             # Measured in one step, because the list may redraw between two reads.
-            page.wait_for_function("(r=>r.length===2&&r.every(x=>x.offsetHeight))([...document.querySelectorAll('#scrapList .scrap-card')])")
-            page.wait_for_function("(all=>all.length===2&&all.every(r=>r.getBoundingClientRect().height>0))([...document.querySelectorAll('#scrapList .scrap-card')])")
-            heights = page.locator('#scrapList .scrap-card').evaluate_all('rows=>rows.map(r=>r.getBoundingClientRect().height)')
+            # A locator finds the rows first and measures them afterwards, so the page does both itself.
+            heights = page.wait_for_function('''()=>{
+                const rows=[...document.querySelectorAll('#scrapList .scrap-card')].map(r=>r.getBoundingClientRect().height);
+                return rows.length===2&&rows.every(Boolean)&&rows;
+            }''').json_value()
             self.assertEqual(len(heights), 2)
             for height in heights:
                 self.assertTrue(0 < height < 170, (width, heights))
