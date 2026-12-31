@@ -261,7 +261,7 @@
      body.append(received);
     }
     list.append(row);
-    journalReading(node,b,text,{gallery:mode==='gallery'});
+    journalReading(node,b,text);
    }
    studioPager(pager,batch,n=>{page=n;paint()},'journal');
   }

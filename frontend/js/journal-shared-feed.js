@@ -83,7 +83,6 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    closeActions();
    for(const button of feedModes.children)button.setAttribute('aria-pressed',String(button.dataset.mode===feedMode));
    feed.classList.toggle('journal-gallery',inGallery());
-   for(const {card,writing} of readings)if(card.isConnected)writing?.setGallery(inGallery());
   }
   const editTopic=b('',()=>window.openDiaryTopics(dateFilter.value||seoulDayKey()));
   editTopic.dataset.studyIcon='edit';editTopic.hidden=true;
@@ -373,7 +372,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      const reading=body.querySelector('.journal-shared-text'),study=[];
      let postStudy;
      if(reading)journalCardPage(reading);
-     const writing=reading?journalReading(node,b,reading,{gallery:inGallery(),onFold:()=>postStudy?.closePractice()}):null;
+     const writing=reading?journalReading(node,b,reading,{onFold:()=>postStudy?.closePractice()}):null;
      readings.push({card,writing});
      if(item.visibility!=='member_only'&&reading&&typeof notebookSelectionTools==='function'&&typeof canUseVocabulary==='function'&&canUseVocabulary()){
       const host=node('div');
