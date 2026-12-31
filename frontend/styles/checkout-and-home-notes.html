@@ -1,0 +1,67 @@
+<style id="checkout-existing-order-guide">
+@media screen{
+ #checkout #checkoutExistingBankOrder[hidden]{display:none}
+ #checkout #checkoutExistingBankOrder{padding:10px 12px;margin:8px 0;border:1px solid #ded5e6;border-radius:8px;background:#f8f6fb;overflow-wrap:anywhere}
+ #checkout #checkoutExistingBankOrder h3{font-size:15px;margin:0 0 5px}
+ #checkout #checkoutExistingBankOrder p{margin:4px 0;line-height:1.5}
+ #checkout .checkout-existing-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--studio-control-gap);max-width:24rem;margin-top:var(--studio-control-gap)}
+ #checkout .checkout-existing-actions button{min-width:0;width:100%;margin:0;min-height:var(--studio-ui-control);padding:var(--studio-action-padding-block) var(--studio-action-padding-compact);font-size:var(--studio-ui-control-font);white-space:normal}
+ @media(max-width:379px){
+  #checkout #checkoutExistingBankOrder{padding-inline:var(--studio-action-padding-compact)}
+  #checkout .checkout-existing-actions button{padding-inline:2px}
+  #checkout .checkout-existing-actions [data-action-icon=refresh]::before{display:none}
+ }
+}
+</style>
+
+<style id="receipt-title-brand-fonts">
+.compact-purchase-receipt h1,#receiptPreviewBody.compact-purchase-receipt h1,#printReceipt.compact-purchase-receipt h1{font-family:Georgia,"Gowun Dodum","Times New Roman","Malgun Gothic",serif!important;font-weight:400!important;font-synthesis:none!important;}
+</style>
+
+<style id="shadow-record-button-layout">
+/* A compact journal microphone has no visible text, even if sitewide typography overrides font-size. */
+button.practice-record.diary-record-icon>.practice-record-label{display:none!important}
+button.practice-record.diary-record-icon{flex:0 0 40px!important;width:40px!important;min-width:40px!important;max-width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;gap:0!important;align-items:center;justify-content:center}
+/* Text-bearing recording buttons retain the full horizontal label. */
+button.practice-record:not(.diary-record-icon){flex:0 0 auto!important;width:auto!important;min-width:max-content!important;max-width:none!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:keep-all;writing-mode:horizontal-tb;line-height:1.2!important}
+button.practice-record:not(.diary-record-icon)>.practice-record-label{white-space:nowrap!important;overflow-wrap:normal!important;word-break:keep-all!important}
+.reader-control-dock.shadow-control-dock .learning-actions{flex-wrap:wrap!important;min-width:0;max-width:100%}
+</style>
+
+<style id="home-hours-guide-and-compact-microphone">
+.home-hours-guide{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:7px 0 0;color:#665e70;font-size:13px;line-height:1.5}
+.home-hours-guide>span{white-space:nowrap;word-break:keep-all}
+.home-hours-guide .home-hours-effective{color:#79649f}
+@media(max-width:540px){.home-hours-guide{gap:3px 10px;font-size:12px}.home-hours-effective{flex-basis:100%}}
+.reader-control-dock button.practice-record.diary-record-icon{display:inline-flex!important;flex:0 0 40px!important;white-space:nowrap!important;overflow:hidden!important;writing-mode:horizontal-tb;background:#fff5f4!important;border:1px solid var(--studio-ui-record,#963b3b)!important;box-shadow:none!important;color:var(--studio-ui-record,#963b3b)!important}
+.reader-control-dock button.practice-record.diary-record-icon::before{content:'';display:block;flex:0 0 24px;width:24px;height:24px;background:currentColor;border-radius:0;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='12' rx='3'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6'/%3E%3C/svg%3E") center/contain no-repeat}
+.reader-control-dock button.practice-record.diary-record-icon[data-recording='true']{background:var(--studio-ui-record,#963b3b)!important;color:#fff!important}
+.reader-control-dock button.practice-record.diary-record-icon:disabled{background:#f1f3f5!important;color:var(--studio-ui-disabled,#65707d)!important;border-color:#d1d5db!important}
+.reader-control-dock button.practice-record.diary-record-icon[data-recording='true']::before{mask:none;flex-basis:16px;width:16px;height:16px;border-radius:2px}
+/* One file list under every document field; long names wrap instead of widening the form. */
+.attachment-files,.attachment-status{grid-column:1/-1}
+.attachment-files{list-style:none;margin:6px 0 0!important;padding:0;display:grid;gap:4px;min-width:0}
+.attachment-files[hidden]{display:none}
+.attachment-file{display:flex;align-items:center;gap:8px;min-width:0;padding:2px 2px 2px 10px;border:1px solid var(--studio-ui-line,#dcdce3);border-radius:8px;background:#fff}
+.attachment-file-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.4}
+.attachment-file>button{flex:0 0 auto;width:auto;margin:0;border:0;background:transparent;padding:4px 10px}
+.attachment-status{margin:4px 0 0!important;white-space:pre-line}
+.attachment-status:empty{display:none}
+.lesson-attachment-list{display:grid;gap:8px;min-width:0}
+.lesson-attachment-list .lesson-attachment-actions{margin:0;flex-wrap:nowrap;justify-content:flex-start}
+.lesson-attachment-list .lesson-attachment-actions>button{flex:0 0 auto}
+.lesson-attachment-list .lesson-attachment-actions>.lesson-document-open{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.attachment-downloads{flex-wrap:wrap}
+.attachment-downloads>button{width:auto;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.material-top-heading[hidden]{display:none!important}
+.material-rename{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.material-rename>input{flex:1 1 240px;min-width:0;width:auto;margin:0}
+.material-rename>button{flex:0 0 auto;width:auto;margin:0}
+.material-rename>.message{flex:1 1 100%;margin:0}
+.material-rename>.message:empty{display:none}
+</style>
+
+<style id="guest-booking-actions">
+#guestTrialPage #guestTrialIntro{word-break:keep-all}
+#guestTrialPage .guest-trial-offer-summary[hidden]{display:none}
+</style>

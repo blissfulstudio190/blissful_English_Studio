@@ -1,0 +1,150 @@
+<style id="student-header-destinations">
+@media screen{
+ body:not([data-studio-session-role="student"],[data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav{
+  --studio-header-width:8rem;
+  & .header-student-session>button#headerStudentSignIn.link:not(.hidden):not([hidden]){
+   margin-left:auto!important;order:101;--studio-header-width:6rem
+  }
+ }
+ body[data-studio-session-role="student"] #studioHeaderNav .studio-adaptive-menu{
+  width:min(176px,calc(100vw - 24px));padding:3px;gap:0;box-shadow:none
+ }
+ @media(max-width:760px), (max-width:960px) and (max-height:500px){
+  body:not([data-studio-session-role="student"],[data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav{
+   & :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]){
+    --studio-header-width:44px!important;width:44px!important;min-width:var(--studio-ui-control)!important;flex:0 0 44px!important;position:relative;padding:0!important;
+    &>.header-menu-label{position:absolute;inset:50% auto auto 50%;width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%)}
+   }
+  }
+ }
+ /* Only surfaces are translucent. Labels, icons and portraits retain full contrast. */
+ body>header{
+  --header-surface:rgba(255,255,255,.80);
+  --header-hover:rgba(var(--studio-nav-hover-rgb),.85);
+  --header-selected:rgba(var(--studio-nav-selected-rgb),.92);
+  --header-border:rgba(var(--studio-nav-accent-rgb),.25);
+  --header-dropdown:var(--studio-surface);
+ }
+ body>header :is(#siteNoticeBell,#studioHeaderNav.header-nav #studioHeaderMenuToggle,#studioHeaderNav.header-nav :is(button#favbreadNav,button#dailyNav,button#neighborsNav),#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link){
+  appearance:none;box-shadow:none;border:1px solid var(--header-border)!important;
+  --header-fill:var(--header-surface);background:var(--header-fill)!important;color:var(--studio-nav-ink)!important;
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+  &:is(:hover,:focus-visible){--header-fill:var(--header-hover);color:var(--studio-nav-strong)!important}
+  &:is([aria-current="page"],[aria-pressed="true"],[aria-expanded="true"],[data-current-section],button#dailyNav[aria-current="page"]){
+   --header-fill:var(--header-selected);color:var(--studio-nav-selected-ink)!important
+  }
+ }
+ body>header>nav#studioHeaderNav.header-nav .studio-adaptive-menu{
+  background:var(--header-dropdown)!important;border-color:var(--header-border)!important;
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)
+ }
+ body[data-studio-session-role]>header :is(#siteNoticeBell,#studioHeaderMenuToggle,button#favbreadNav,button#dailyNav,button#neighborsNav,button.link):focus-visible{
+  outline:2px solid var(--studio-nav-accent)!important;outline-offset:2px
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav] .studio-adaptive-menu button.link[aria-current=page]{
+  background:var(--studio-nav-selected)!important;color:var(--studio-nav-selected-ink)!important
+ }
+ body[data-studio-session-role="student"]>header{
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+   & #profileNav[data-compact-primary]{
+    & img:not([hidden]){border-radius:50%;width:32px;height:32px;object-fit:cover}
+    & img:not([hidden])~svg{display:none}
+   }
+   & #studioHeaderMenuToggle:not([data-adaptive-unused]){
+    position:relative;padding:0!important;overflow:visible!important;
+   }
+  }
+ }
+ /* Before initialization the bell still lives outside the navigation. */
+ body[data-studio-session-role="student"]:is([data-view~=account]:not([data-home=student])>*,[data-view~=about]>*,[data-view~=authPage]>*,main._>#_._)>header>#siteNoticeBar{
+  position:relative!important;inset:auto;grid-column:1;grid-row:3;justify-self:end;align-self:center;z-index:3;margin:0 var(--studio-home-inset) 0 0!important
+ }
+ body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  container:student-actions / inline-size;
+  & #siteNoticeBar:not([hidden]){
+   order:99;position:static!important;flex:0 0 44px;min-width:0;height:44px;
+   margin:0 calc(var(--studio-tool-gap) - var(--studio-action-gap)) 0 auto!important;
+   padding:0;background:transparent!important;border:0
+  }
+  & #siteNoticeBell{width:100%!important;height:44px!important;min-height:var(--studio-ui-control)!important;min-width:0!important}
+  &:not(:has(#siteNoticeBar:not([hidden]))) #studioHeaderMenuToggle:not([data-adaptive-unused]){margin-left:auto!important}
+ }
+}
+@media screen and (min-width:761px){
+ body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  --studio-header-gap:4px;
+  & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]):not(.hidden):not([hidden]){
+   padding-inline:5px!important;gap:4px!important
+  }
+  & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([data-header-icon-only]):not(.hidden):not([hidden]){
+   width:max-content!important;min-width:var(--studio-ui-control)!important
+  }
+ }
+}
+@media screen and (max-width:760px), screen and (max-width:960px) and (max-height:500px){
+ body:not([data-studio-session-role="teacher"])>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
+  --logo-size:clamp(70px,22vw,116px);--studio-icon-row:1;
+  display:grid!important;grid-template-columns:var(--logo-size) minmax(0,1fr);grid-template-rows:auto;
+  padding:var(--studio-nav-pad) var(--studio-home-inset)!important;gap:var(--studio-action-gap)!important;align-items:center;
+  &>#homeNav.global-banner{
+   grid-area:1/1;position:relative!important;width:100%!important;height:44px!important;min-height:0!important;margin:0;padding:0!important;display:block!important
+  }
+  &>#homeNav.global-banner :is(.studio-banner-art,.home-banner-edges){display:none!important}
+  &>#homeNav.global-banner img.studio-compact-wordmark{
+   display:block!important;position:absolute;inset:0;transform:none!important;width:100%!important;height:100%!important;min-height:0!important;object-fit:contain!important;object-position:left center;margin:0;padding:0
+  }
+  &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+   grid-area:1/2;position:relative!important;align-self:center;align-items:center!important;justify-content:flex-start!important;
+   width:100%!important;padding:0!important;margin:0!important;
+   & #headerStudentSignIn:not([hidden]):not(.hidden){margin-left:auto!important}
+  }
+ }
+}
+/* The narrow header keeps all destinations in the approved single row.
+   Reclaim the excess between them rather than dropping a destination. */
+@media screen and (max-width:540px){
+ body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  --studio-action-gap:var(--studio-control-gap)
+ }
+}
+/* Reserve six action gaps and the smaller bell/menu gap before sizing the
+   eight student controls. Keep icon labels available to assistive technology. */
+@media screen{
+ body[data-studio-session-role="student"]>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+  /* Five names fit from a small tablet on. Below that each button keeps its mark. */
+  @container student-actions (width < max(690px,43.5rem)) or style(--studio-icon-row:1){
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#dailyNav,#neighborsNav,#favbreadNav,#studioHeaderMenuToggle,#siteNoticeBar):not([hidden]):not(.hidden){
+    --action-width:min(44px, (100% - 6 * var(--studio-action-gap) - var(--studio-tool-gap)) / 8);
+    box-sizing:border-box;flex:0 0 var(--action-width)!important;width:var(--action-width)!important;
+    min-width:0!important;max-width:none!important;height:44px!important;min-height:var(--studio-ui-control)!important;
+    position:relative!important;inset:auto;padding:0!important;align-self:center
+   }
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#dailyNav,#neighborsNav,#favbreadNav)>.header-menu-label{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
+   }
+   & #profileNav[data-compact-primary] img:not([hidden]){width:min(32px,100%);height:auto;aspect-ratio:1}
+   /* The small painted buttons remain square while the target keeps its full height.
+      Extend each side only to the midpoint of the adjacent gap. */
+   @media (max-width:540px){
+    & :is(#studentNav,#bookNav,#passNav,#profileNav,#dailyNav,#neighborsNav,#favbreadNav,#studioHeaderMenuToggle,#siteNoticeBell){
+     isolation:isolate;position:relative;overflow:visible!important;
+     background:transparent!important;border-color:transparent!important;
+     -webkit-backdrop-filter:none;backdrop-filter:none;
+     &::before{
+      content:"";position:absolute;pointer-events:none;z-index:-1;inset:-1px;margin:auto;
+      width:calc(100% + 2px);height:auto;aspect-ratio:1;box-sizing:border-box;
+      border:1px solid var(--header-border);border-radius:inherit;background:var(--header-fill)
+     }
+     &::after{content:"";position:absolute;inset:-1px calc(-1px - var(--studio-action-gap) / 2)}
+    }
+    & #siteNoticeBell:not([hidden])::after{right:-4px}
+    & #studioHeaderMenuToggle:not([hidden])::after{left:-4px;right:-1px}
+   }
+   & :is(#studentNav,#bookNav,#passNav,#profileNav,#dailyNav,#neighborsNav,#favbreadNav,#studioHeaderMenuToggle,#siteNoticeBell)>:is(svg,img.header-menu-icon){
+    width:min(100%,22px)!important;height:22px!important;flex:0 0 auto!important
+   }
+  }
+ }
+}
+</style>
+

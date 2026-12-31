@@ -352,6 +352,30 @@ const studioJournalStyles=`
  .journal-sketch .journal-sketch-colors button{display:grid;place-items:center;padding:0;border:0;background:none;box-shadow:none}
  .journal-sketch-colors button::before{content:'';width:26px;height:26px;border-radius:50%;background:var(--swatch)}
  .journal-sketch-colors button[aria-pressed=true]::before{outline:2px solid #624886;outline-offset:2px}
+ /* Framing chosen photos: the whole screen on a phone. */
+ dialog.journal-crop{width:min(560px,96vw);max-width:none;height:min(780px,96dvh);max-height:none;box-sizing:border-box;margin:auto;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));border:0;border-radius:14px;overflow:auto;background:#fff}
+ dialog.journal-crop[open]{display:flex;flex-direction:column;gap:8px}
+ @media(max-width:600px){dialog.journal-crop{width:100%;height:100dvh;margin:0;border-radius:0;padding-top:calc(6px + env(safe-area-inset-top,0px))}}
+ .journal-crop button{width:auto;min-height:44px;margin:0;padding:6px 12px;font-size:16px}
+ /* A phone on its side has the photo at the left and the choices at the right. */
+ @media(min-width:601px) and (max-height:540px){dialog.journal-crop[open]{display:grid;width:min(820px,98vw);grid-template-columns:minmax(0,1fr) 270px;grid-template-rows:auto auto auto auto auto 1fr;align-content:start}dialog.journal-crop>.journal-crop-head{grid-column:1/-1}dialog.journal-crop>.journal-crop-stage{grid-column:1;grid-row:2/-1}dialog.journal-crop>:not(.journal-crop-head,.journal-crop-stage){grid-column:2}}
+ .journal-crop-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+ .journal-crop-head h3{margin:0;font-size:17px;font-weight:400}.journal-crop-head>button:first-child{justify-self:start}.journal-crop-head>button:last-child{justify-self:end}
+ .journal-crop-stage{flex:1 1 auto;min-height:140px;display:grid;place-items:center;container-type:size;background:#2b2831;border-radius:8px;overflow:hidden}
+ .journal-crop-frame{position:relative;width:min(100cqw,calc(100cqh*var(--shape,1)));aspect-ratio:var(--shape,1);overflow:hidden;translate:var(--shift,0px) 0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+ .journal-crop-frame.moving{cursor:grabbing}.journal-crop-frame:focus-visible{outline:3px solid #cbb8ea;outline-offset:-3px}
+ dialog.journal-crop .journal-crop-frame>img{position:absolute;max-width:none!important;max-height:none!important;object-fit:fill!important;margin:0;pointer-events:none}.journal-crop-frame>img:not([src]){display:none}
+ .journal-crop-frame::after{content:'';position:absolute;inset:0;opacity:0;pointer-events:none;background:linear-gradient(90deg,transparent calc(33.3% - 1px),#fff9 0 33.3%,transparent 0 calc(66.6% - 1px),#fff9 0 66.6%,transparent 0),linear-gradient(transparent calc(33.3% - 1px),#fff9 0 33.3%,transparent 0 calc(66.6% - 1px),#fff9 0 66.6%,transparent 0)}
+ .journal-crop-frame.moving::after{opacity:1}
+ .journal-crop .message{margin:0}.journal-crop .message:empty{display:none}
+ .journal-crop-shapes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+ .journal-crop-shapes>button{padding-inline:2px}.journal-crop-shapes>button[aria-pressed=true]{background:#e9e2f4;color:#403451;border-color:#9c87b8}
+ .journal-crop-zoom.journal-crop-zoom{display:flex;font-weight:400;align-items:center;gap:12px;margin:0;font-size:15px}.journal-crop-zoom>span{flex:none;font-weight:400!important}.journal-crop-zoom>input{flex:1;min-width:0;width:auto;height:44px;margin:0;padding:0;accent-color:#624886}
+ .journal-crop-strip,.journal-crop-order{display:flex;justify-content:center;gap:8px}.journal-crop :is(.journal-crop-strip,.journal-crop-order)[hidden]{display:none}
+ .journal-crop .journal-crop-thumb{position:relative;flex:none;width:64px;height:64px;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;touch-action:none}
+ .journal-crop-thumb[aria-pressed=true]{border-color:#624886!important}
+ .journal-crop-thumb>img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+ .journal-crop-thumb>span{position:absolute;left:3px;top:3px;min-width:20px;height:20px;border-radius:10px;background:#403451;color:#fff;font-size:13px;line-height:20px;text-align:center}
  .journal-shared-text[data-journal-layout]:not([data-journal-layout="plain"]),.journal-original[data-journal-layout]:not([data-journal-layout="plain"]){padding:var(--journal-corner);display:flow-root}
  .journal-rich-fragment{display:flow-root;white-space:pre-wrap;overflow-wrap:anywhere}
  .journal-picker>.studio-dropdown-panel{width:min(20rem,calc(100vw - 28px));padding:var(--studio-menu-inset,1px);margin:0;text-align:left}

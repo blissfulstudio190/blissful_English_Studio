@@ -179,6 +179,105 @@ function journalSketch(node,b,insert){
  return {dialog,open(){status.textContent='';dialog.showModal()}};
 }
 
+// After photos are chosen, each one is framed before it goes into the entry, as in a photo-sharing app:
+// drag to place, pinch or slide to enlarge, choose a shape, and put them in order (owner request, December 31, 2026).
+// open() answers with [{file,crop}] in order, or null when the writer cancels.
+function journalPhotoCrop(node,b){
+ const dialog=node('dialog','','journal-crop'),head=node('div','','journal-crop-head'),title=node('h3'),stage=node('div','','journal-crop-stage'),frame=node('div','','journal-crop-frame'),picture=node('img');
+ const shapes=node('div','','journal-crop-shapes'),zoomRow=node('label','','journal-crop-zoom'),zoom=node('input'),strip=node('div','','journal-crop-strip'),order=node('div','','journal-crop-order'),status=node('p','','message');
+ dialog.setAttribute('aria-label','사진 자르기');status.setAttribute('role','status');picture.alt='';picture.draggable=false;
+ frame.tabIndex=0;frame.setAttribute('role','group');frame.setAttribute('aria-label','사진 위치. 끌거나 화살표 키로 옮기기');
+ shapes.setAttribute('role','group');shapes.setAttribute('aria-label','사진 모양');strip.setAttribute('role','group');strip.setAttribute('aria-label','고른 사진과 순서');
+ zoom.type='range';zoom.min=1;zoom.max=4;zoom.step=.01;zoomRow.append(node('span','확대'),zoom);
+ const ratios=[[0,'원본'],[1,'1:1'],[.8,'4:5'],[16/9,'16:9']],limit=(value,low,high)=>Math.min(high,Math.max(low,value));
+ let items=[],at=0,answer=null,run=0;
+ const photo=()=>items[at],shape=item=>item.ratio||item.natural;
+ // How much of the photo the frame shows across and down.
+ function view(item){const r=shape(item);return r>=item.natural?[1/item.zoom,item.natural/r/item.zoom]:[r/item.natural/item.zoom,1/item.zoom]}
+ function settle(item){const [w,h]=view(item);item.x=limit(item.x,w/2,1-w/2);item.y=limit(item.y,h/2,1-h/2)}
+ function place(shift=0){
+  const item=photo();if(!item)return;
+  settle(item);const [w,h]=view(item);
+  frame.style.setProperty('--shape',shape(item));frame.style.setProperty('--shift',shift+'px');
+  Object.assign(picture.style,{width:100/w+'%',height:100/h+'%',left:-(item.x-w/2)/w*100+'%',top:-(item.y-h/2)/h*100+'%'});
+  zoom.value=item.zoom;zoom.setAttribute('aria-valuetext',Math.round(item.zoom*100)+'%')
+ }
+ function show(i){
+  at=limit(i,0,items.length-1);const item=photo();picture.src=item.url;
+  title.textContent=items.length>1?'사진 '+(at+1)+' / '+items.length:'사진';
+  for(const button of shapes.children)button.setAttribute('aria-pressed',String(+button.dataset.ratio===item.ratio));
+  strip.hidden=order.hidden=items.length<2;
+  strip.replaceChildren(...items.map((other,n)=>{
+   const thumb=b('',()=>{if(!moved)show(items.indexOf(other))},'journal-crop-thumb'),small=node('img');small.src=other.url;small.alt='';small.draggable=false;
+   thumb.append(small,node('span',String(n+1)));thumb.setAttribute('aria-label','사진 '+(n+1)+' 보기');thumb.setAttribute('aria-pressed',String(n===at));return thumb
+  }));
+  earlier.disabled=at===0;later.disabled=at===items.length-1;place()
+ }
+ function move(to){const [item]=items.splice(at,1);items.splice(to,0,item);show(to)}
+ for(const [ratio,label] of ratios){const button=b(label,()=>{const item=photo();item.ratio=ratio;show(at)});button.dataset.ratio=ratio;shapes.append(button)}
+ zoom.oninput=()=>{photo().zoom=+zoom.value;place()};
+ function enlarge(times){const item=photo();item.zoom=limit(item.zoom*times,1,4);place()}
+ // One finger places the photo; where it has no more room to the side, it turns to the next one. Two fingers enlarge.
+ const fingers=new Map();let over=0;
+ const apart=()=>{const [p,q]=[...fingers.values()];return Math.hypot(p.x-q.x,p.y-q.y)};
+ frame.onpointerdown=event=>{
+  if(event.button||fingers.size>1||done.disabled)return;
+  event.preventDefault();frame.focus({preventScroll:true});frame.setPointerCapture(event.pointerId);fingers.set(event.pointerId,{x:event.clientX,y:event.clientY});over=0;frame.classList.add('moving')
+ };
+ frame.onpointermove=event=>{
+  const last=fingers.get(event.pointerId),item=photo();if(!last)return;
+  const before=fingers.size>1?apart():0,dx=event.clientX-last.x,dy=event.clientY-last.y,box=frame.getBoundingClientRect();
+  fingers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+  if(fingers.size>1){over=0;if(before)enlarge(apart()/before);return}
+  const [w,h]=view(item),wanted=item.x-(dx+over)/box.width*w;
+  item.x=wanted;item.y-=dy/box.height*h;settle(item);
+  over=(item.x-wanted)*box.width/w;place(items.length>1?over*.6:0)
+ };
+ frame.onpointerup=frame.onpointercancel=event=>{
+  if(!fingers.delete(event.pointerId)||fingers.size)return;
+  frame.classList.remove('moving');const turn=event.type==='pointerup'&&Math.abs(over)>50?at-Math.sign(over):at;over=0;
+  if(turn!==at&&items[turn])show(turn);else place()
+ };
+ frame.addEventListener('wheel',event=>{event.preventDefault();if(!done.disabled)enlarge(Math.exp(-event.deltaY/400))},{passive:false});
+ frame.onkeydown=event=>{
+  const step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+  if(step){const item=photo(),[w,h]=view(item);item.x+=step[0]*w*.05;item.y+=step[1]*h*.05}
+  else if(/^[+=-]$/.test(event.key)){event.preventDefault();return enlarge(event.key==='-'?1/1.1:1.1)}
+  else return;
+  event.preventDefault();place()
+ };
+ // A small photo below can also be dragged to its place in the order.
+ let held=null,moved=false;
+ strip.onpointerdown=event=>{moved=false;const i=[...strip.children].indexOf(event.target.closest('button'));held=i<0||event.button||done.disabled?null:{id:event.pointerId,i,x:event.clientX}};
+ strip.onpointermove=event=>{
+  if(held?.id!==event.pointerId||!moved&&Math.abs(event.clientX-held.x)<10)return;
+  if(!moved){moved=true;strip.setPointerCapture(event.pointerId);show(held.i)}
+  const to=[...strip.children].findIndex(e=>{const box=e.getBoundingClientRect();return event.clientX>=box.left&&event.clientX<=box.right});
+  if(to>=0&&to!==at)move(to)
+ };
+ strip.onpointerup=strip.onpointercancel=()=>{held=null;setTimeout(()=>{moved=false})};
+ const earlier=b('순서 앞',()=>move(at-1)),later=b('순서 뒤',()=>move(at+1)),drop=b('빼기',()=>{URL.revokeObjectURL(items.splice(at,1)[0].url);show(at)});
+ earlier.setAttribute('aria-label','이 사진을 앞으로');later.setAttribute('aria-label','이 사진을 뒤로');drop.setAttribute('aria-label','이 사진 빼기');order.append(earlier,later,drop);
+ const done=b('완료',()=>{answer=items.map(item=>{settle(item);const [w,h]=view(item);return {file:item.file,crop:{x:item.x-w/2,y:item.y-h/2,w,h}}});dialog.close()},'primary');
+ head.append(b('취소',()=>dialog.close(),'secondary'),title,done);frame.append(picture);stage.append(frame);
+ dialog.append(head,stage,status,shapes,zoomRow,strip,order);
+ async function open(files){
+  const mine=++run;answer=null;items=[];at=0;done.disabled=true;title.textContent='사진';status.textContent='사진 준비 중…';picture.removeAttribute('src');strip.hidden=order.hidden=true;fingers.clear();
+  for(const part of [shapes,zoomRow])part.inert=true;
+  const closed=new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));dialog.showModal();
+  for(const file of files){
+   const url=URL.createObjectURL(file),test=new Image();test.src=url;
+   try{await test.decode();if(!test.naturalWidth)throw Error();if(mine!==run||!dialog.open)throw Error();items.push({file,url,natural:test.naturalWidth/test.naturalHeight,ratio:0,zoom:1,x:.5,y:.5})}
+   catch{URL.revokeObjectURL(url)}
+  }
+  const opened=items.length;
+  if(dialog.open){if(opened){status.textContent='';done.disabled=false;for(const part of [shapes,zoomRow])part.inert=false;show(0);frame.focus({preventScroll:true})}else dialog.close()}
+  await closed;for(const item of items)URL.revokeObjectURL(item.url);picture.removeAttribute('src');strip.replaceChildren();
+  return {opened,photos:answer}
+ }
+ return {dialog,open};
+}
+
 function journalMoodPicker(node,b,initial,changed){
  const panel=node('div','','journal-mood-panel'),choices=node('div','','journal-mood-options');
  const picker=journalDropdown(node,'Mood',panel,'start');
