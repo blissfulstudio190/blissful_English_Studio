@@ -6636,6 +6636,11 @@ class LaunchReadiness(unittest.TestCase):
 
     def test_direct_messages_open_in_pages_and_report_only_changes(self):
         s,path=self.studio,'/api/studio/direct-messages'
+        def forget():
+            with s.db() as c:
+                for table,column in (('studio_items','owner'),('students','id')):
+                    c.execute(f"DELETE FROM {table} WHERE {column} IN ('paged_a','paged_b')")
+        self.addCleanup(forget)
         with s.db() as c:
             for owner in ('paged_a','paged_b'):
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,1,?)',
