@@ -121,7 +121,7 @@ async function ensureStudioScripts(identity,publicFeed=false,study=true){
   const core = document.getElementById('studioCore');
   if (!core || !(publicFeed || identity?.student || identity?.teacher)) return;
   if (identity?.teacher && typeof loadAccounting !== 'function') await loadStudioScript(core.dataset.accounting);
-  if (study && !window.studentJournal) await loadStudioScript(core.dataset.study);
+  if (study && !window.studentJournal) {if(publicFeed)studioReadsRunning++;try{await loadStudioScript(core.dataset.study)}finally{if(publicFeed)studioReadsRunning--}}
 }
 // These landing pages work without the Reader and journal. Show them first, then load
 // that code. A press made in between starts the load at once and runs when it is ready.
@@ -224,7 +224,13 @@ async function readStudioStream(res,onText){
  }
 }
 // A single JSON transport; access policy and binary responses remain in their callers.
+// Reads still on their way. The first view waits for its own (showStudioPage).
+let studioReadsRunning=0;
 async function studioJsonFetch(path,data,method,options={}){
+ if((method||(data?'POST':'GET')).toUpperCase()!=='GET')return studioJsonAttempt(path,data,method,options);
+ studioReadsRunning++;try{return await studioJsonAttempt(path,data,method,options)}finally{studioReadsRunning--}
+}
+async function studioJsonAttempt(path,data,method,options={}){
 const verb=method||(data?'POST':'GET'),isRead=verb.toUpperCase()==='GET',startup=isRead&&['config','student/me'].includes(path);
 const attempts=startup?2:1,external=options.signal;
 for(let attempt=0;attempt<attempts;attempt++){

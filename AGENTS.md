@@ -33,6 +33,7 @@ Blissful's refactoring goal is reliable, low-cost ongoing website maintenance, n
 ## GitHub Actions minutes
 - Open every pull request as a **draft** and keep it a draft while pushing work. Drafts run only the fast checks. Before marking it ready, run the affected browser tests locally, for example `python scripts/run-tests-parallel.py --workers 2 test_browser_diary.py`.
 - Mark it **Ready for review** when the work is finished: that starts the full browser, launch readiness and Android suites. Green checks on a draft are not full verification. If more than a small fix is needed, convert it back to a draft first.
+- WebKit and its Ubuntu packages come from a copy that `browser-packages.yml` renews on main each week (`.github/actions/webkit`). Without a copy they download as before.
 - Merge only after the full suites have passed on the final commit. Merging main into the branch first lets main skip repeating the identical code.
 
 ## Render deployment checks
