@@ -56,10 +56,9 @@
 :is(#learningGarden,.garden-scene).greenhouse-loading{opacity:0;clip-path:inset(50%);transition:none}
 .greenhouse-loading svg.garden-waiting{opacity:1}
 /* Only the words stand in the empty place; the pictures still come in one step. */
-#studentProgress .learning-dashboard-side #learningGarden.greenhouse-loading.greenhouse-slow{opacity:1;clip-path:none;background:none!important}
-#learningGarden.greenhouse-slow:is(::before,::after){content:none!important}
-#learningGarden.greenhouse-slow *{visibility:hidden!important}
-#learningGarden.greenhouse-slow>#gardenLoadStatus{visibility:visible!important;position:absolute;inset:0;z-index:5;display:grid;place-items:center;text-align:center;color:#5f5b6b;background:none}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden.greenhouse-slow{opacity:1;clip-path:none;background:none}
+#learningGarden.greenhouse-slow>:not(#gardenLoadStatus){visibility:hidden}
+#learningGarden.greenhouse-slow>#gardenLoadStatus{position:absolute;inset:0;display:grid;place-items:center;color:#5f5b6b}
 @media(prefers-reduced-motion:reduce){:is(#learningGarden,.garden-scene){transition:none}}
 /* A narrow, tall card shows a part of the sky farther right, which keeps the sun and moon beside the name. */
 @media(min-width:561px) and (max-width:1039.98px){#learningGarden{--sky-x:65%}}
