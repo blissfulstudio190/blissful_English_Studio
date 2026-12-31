@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from pdf_fixture import STORY, text_pdf
+from pdf_fixture import STORY, scanned_pdf, text_pdf
 
 PASSAGES = [dict(page=2, text='He fell down on the floor at once.', meaning='그는 바로 바닥에 쓰러졌어요.',
                  words=[dict(expression='fell down', meaning='쓰러졌다'), dict(expression='at once', meaning='바로')]),
@@ -112,6 +112,24 @@ class PdfStudy(unittest.TestCase):
             self.assertEqual(ask(teacher, page=1, **wrong).status_code, 400, wrong)
         for client in (self.client(), self.client(student_id='reader')):
             self.assertIn(ask(client, page=1, file=stored).status_code, (401, 403))
+
+    def test_a_scanned_page_is_read_on_the_server(self):
+        from studio_pdf_study import scanned_text
+        saved, _ = self.save(scanned_pdf(*STORY), published=False)
+        ask = lambda number: self.client(teacher=True).post('/api/admin/lesson-page', headers={'X-Booking-Request': '1'},
+                                                            json=dict(file='current', post=saved['id'], page=number)).json
+        page = ask(2)
+        self.assertEqual(page['source'], 'ocr')
+        for line in STORY[1]:
+            self.assertIn(line, page['text'].split('\n'))
+        with patch('pdf_local_ocr.recognize_words', return_value=([], 'ocr_unavailable')):
+            page = ask(2)
+        self.assertEqual((page['source'], page['text'], page['pages']), ('ocr_unavailable', '', 3))
+        # Lines stay lines, and a wider gap starts a new paragraph.
+        word = lambda text, x, y: dict(text=text, x=x, y=y, w=.1, h=.02)
+        self.assertEqual(scanned_text([word('A', .1, .1), word('title', .3, .101), word('One', .1, .2), word('two.', .1, .23), word('Three.', .1, .26)]),
+                         'A title\n\nOne\ntwo.\nThree.')
+        self.assertEqual(scanned_text([]), '')
 
     def test_a_page_loses_its_margins_and_nothing_else(self):
         from studio_pdf_study import trimmed_page

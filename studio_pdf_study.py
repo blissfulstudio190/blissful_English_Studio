@@ -197,11 +197,42 @@ def lesson_page(c, data):
         raw = stored_file(c, ident)['data']
 
     def read(doc):
-        picture = trimmed_page(_render(doc, number, PAGE_EDGE))
+        picture = trimmed_page(_render(doc, number, 2200))
         with closing(doc[number - 1]) as page:
-            return len(doc), pdf_page_text(page, False)[0].replace('\x00', '')[:20000], page_jpeg(picture)
+            return len(doc), pdf_page_text(page, False)[0].replace('\x00', '')[:20000], picture
     pages, text, picture = _open(raw, read)
-    return dict(page=number, pages=pages, text=text, image='data:image/jpeg;base64,' + base64.b64encode(picture).decode())
+    source = 'text'
+    if not text.strip():
+        # A scan is read on this server, at no cost and without sending it anywhere.
+        from pdf_local_ocr import recognize_words
+        words, source = recognize_words(picture)
+        text = scanned_text(words)
+    picture.thumbnail((PAGE_EDGE, PAGE_EDGE))
+    return dict(page=number, pages=pages, text=text, source=source,
+                image='data:image/jpeg;base64,' + base64.b64encode(page_jpeg(picture)).decode())
+
+
+def scanned_text(words):
+    """The words of a scan as lines, with an empty line where the page leaves a wider gap."""
+    lines = []
+    for word in words:
+        middle = word['y'] + word['h'] / 2
+        if lines and lines[-1]['top'] <= middle <= lines[-1]['bottom'] and word['x'] >= lines[-1]['right'] - .01:
+            line = lines[-1]
+            line['words'].append(word['text'])
+            line.update(top=min(line['top'], word['y']), bottom=max(line['bottom'], word['y'] + word['h']), right=word['x'] + word['w'])
+        else:
+            lines.append(dict(words=[word['text']], top=word['y'], bottom=word['y'] + word['h'], right=word['x'] + word['w']))
+    # Compared by where lines start, since the height of a line changes with its letters.
+    steps = sorted(b['bottom'] - a['bottom'] for a, b in zip(lines, lines[1:]) if b['bottom'] > a['bottom'])
+    usual = steps[len(steps) // 4] if steps else 0
+    out = ''
+    for before, line in zip([None, *lines], lines):
+        if before:
+            step = line['bottom'] - before['bottom']
+            out += '\n\n' if step < 0 or step > usual * 1.5 else '\n'
+        out += ' '.join(line['words'])
+    return out[:20000]
 
 
 def waiting(post):

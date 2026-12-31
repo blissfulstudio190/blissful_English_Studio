@@ -1,4 +1,5 @@
 """A small PDF with real text, made without a drawing library."""
+from io import BytesIO
 
 
 def text_pdf(*pages):
@@ -18,6 +19,17 @@ def text_pdf(*pages):
     start = len(out)
     out += f'xref\n0 {len(objects) + 1}\n0000000000 65535 f \n' + ''.join(f'{at:010d} 00000 n \n' for at in places)
     return (out + f'trailer<</Size {len(objects) + 1}/Root 1 0 R>>\nstartxref\n{start}\n%%EOF').encode('latin-1')
+
+
+def scanned_pdf(*pages):
+    """The same pages as pictures, so the document holds no text."""
+    import pypdfium2 as pdfium
+    document = pdfium.PdfDocument(text_pdf(*pages))
+    pictures = [page.render(scale=2).to_pil().convert('L') for page in document]
+    document.close()
+    out = BytesIO()
+    pictures[0].save(out, 'PDF', resolution=144, save_all=True, append_images=pictures[1:])
+    return out.getvalue()
 
 
 STORY = (["Sherlock Holmes and the Duke's Son"],

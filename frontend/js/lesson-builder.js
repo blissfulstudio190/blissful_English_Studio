@@ -18,7 +18,7 @@ async function openLessonBuilder(form){
  if(!canManagePosts()||form.elements.id.value!==post)return;
  // `from` is where a passage stood before, so the teacher's own questions follow it.
  const steps=notes.map((n,from)=>({page:1,activity:'blanks',tip:'',text:'',meaning:'',...n,words:(n.words||[]).map(w=>({...w})),from}));
- let at=0,page=steps[0]?.page||1,shown=null,asked=0,level='normal',edited=false,joining=null;
+ const pages=new Map();let at=0,page=steps[0]?.page||1,shown=null,asked=0,level='normal',edited=false,joining=null;
  const dialog=studioFormDialog('lessonBuilderDialog','lessonBuilderTitle');dialog.replaceChildren();
  const head=make('div','month'),title=make('h2','','공부 직접 만들기');title.id='lessonBuilderTitle';
  const list=make('div','quiz-editor-numbers lesson-builder-steps'),reader=make('div','lesson-builder-page'),fields=make('div','quiz-editor-fields'),problem=make('p','message'),foot=make('div','board-actions');
@@ -44,8 +44,8 @@ async function openLessonBuilder(form){
  async function turn(number){
   page=number;const request=++asked;
   if(shown?.page===number)return;
-  shown=null;paintPage();
-  try{const found=await api('admin/lesson-page',{file,post,page:number});if(request!==asked)return;shown=found}
+  shown=pages.get(number)||null;paintPage();if(shown)return;
+  try{const found=await api('admin/lesson-page',{file,post,page:number});if(found.source!=='ocr_unavailable')pages.set(number,found);if(request!==asked)return;shown=found}
   catch(e){if(request!==asked)return;shown={page:number,pages:0,text:'',problem:e.message}}
   if(dialog.open)paintPage();
  }
@@ -55,11 +55,14 @@ async function openLessonBuilder(form){
   number.onchange=()=>{const to=Math.min(shown?.pages||1,Math.max(1,Math.trunc(Number(number.value))||1));number.value=to;void turn(to)};
   nav.append(go('이전 쪽',page-1),number,make('span','tiny',shown?.pages?'/ '+shown.pages+'쪽':''),go('다음 쪽',page+1));
   reader.replaceChildren(nav);
-  if(!shown){reader.append(make('p','tiny','쪽을 불러오는 중…'));return}
+  if(!shown){reader.append(make('p','tiny','쪽을 불러오는 중… 스캔한 쪽은 조금 더 걸려요.'));return}
   if(shown.problem){reader.append(make('p','message',shown.problem));return}
   const picture=make('img');picture.alt='PDF '+page+'쪽';picture.src=shown.image;
   const sentences=lessonSentences(shown.text),lines=make('div','quiz-editor-numbers lesson-builder-sentences');
-  if(!sentences.length)lines.append(make('p','tiny','이 쪽에는 고를 수 있는 글자가 없어요. 그림으로 된 쪽이면 영어 문장을 직접 적어 주세요.'));
+  if(shown.source==='ocr_unavailable'){
+   lines.append(make('p','tiny','스캔한 쪽의 글자를 읽지 못했어요.'),button('다시 읽기','secondary',()=>{shown=null;void turn(page)}));
+  }else if(!sentences.length)lines.append(make('p','tiny','이 쪽에서 영어 문장을 찾지 못했어요. 필요하면 직접 적어 주세요.'));
+  else if(shown.source==='ocr')reader.append(make('p','tiny','스캔한 쪽이라 글자를 읽어 왔어요. 틀린 글자는 영어 문단에서 고쳐 주세요.'));
   lines.append(...sentences.map(sentence=>{
    const inside=!!step()?.text.includes(sentence),b=button(sentence,'secondary lesson-builder-pick',()=>pickSentence(sentence,sentences));
    b.lang='en';b.setAttribute('aria-pressed',String(inside));return b;

@@ -14,7 +14,7 @@ from unittest.mock import patch
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
-from pdf_fixture import STORY, text_pdf
+from pdf_fixture import STORY, scanned_pdf, text_pdf
 from touch_swipe import swipe
 
 SHOTS = os.environ.get('ATTACHMENT_SHOTS')
@@ -1533,6 +1533,35 @@ class AttachmentBrowser(unittest.TestCase):
         _, saved = stored()
         self.assertEqual(saved['pdf_study']['cuts'], [second, first])
         self.assertEqual((saved['quiz']['normal'][0]['slide'], saved['quiz']['normal'][0]['hint']), (second['id'], '넘어졌다'))
+        self.assertEqual(self.errors, [])
+
+    def test_the_teacher_presses_the_sentences_of_a_scan(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=attachment]').set_input_files(dict(name='Scan.pdf', mimeType='application/pdf', buffer=scanned_pdf(*STORY)))
+        asked = []
+        teacher.on('request', lambda request: asked.append(request) if request.url.endswith('/lesson-page') else None)
+        teacher.locator('#dailyLessonOpen').click()
+        dialog = teacher.locator('#lessonBuilderDialog')
+        # The free reader may be busy; the teacher can ask again.
+        teacher.route('**/api/admin/lesson-page', lambda route: route.fulfill(json=dict(page=2, pages=3, text='', source='ocr_unavailable', image='')), times=1)
+        expect(dialog.locator('.lesson-builder-turn')).to_contain_text('/ 3쪽', timeout=20000)
+        dialog.get_by_role('button', name='다음 쪽').click()
+        dialog.get_by_role('button', name='다시 읽기').click()
+        sentence = dialog.locator('.lesson-builder-sentences button', has_text='He fell down on the floor at once.')
+        expect(sentence).to_be_visible(timeout=20000)
+        expect(dialog).to_contain_text('스캔한 쪽이라 글자를 읽어 왔어요.')
+        sentence.click()
+        expect(dialog.get_by_label('영어 문단')).to_have_value('He fell down on the floor at once.')
+        self.shot(teacher, 'builder-scan-1280')
+        # A page already read is not read again.
+        count = len(asked)
+        dialog.get_by_role('button', name='이전 쪽').click()
+        dialog.get_by_role('button', name='다음 쪽').click()
+        expect(sentence).to_be_visible()
+        self.assertEqual(len(asked), count)
         self.assertEqual(self.errors, [])
 
     def one_row(self, buttons, names):
