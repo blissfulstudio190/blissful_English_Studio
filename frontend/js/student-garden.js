@@ -334,7 +334,7 @@ const paintSky=()=>{
  const card=$('#learningGarden'),view=greenhouseBackground((gardenLook.sky||'writing')==='writing'?writingSky:gardenLook.sky);
  card.dataset.room=greenhouseRoom(gardenLook);card.dataset.sky=view.sky;card.dataset.weather=view.weather;card.dataset.painting=view.painting;
  // The skies are in the stylesheet, some with their own light. A place needs only its painting.
- if(view.sky==='place')card.style.setProperty('--sky',greenhouseSkyArt(view)+' var(--sky-x,50%) 0/cover no-repeat #dfe5e6');
+ if(view.sky==='place')card.style.setProperty('--sky',greenhouseSkyArt(view)+' #dfe5e6');
  else card.style.removeProperty('--sky');
  if(gardenLook.sky!=='weather'||!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
