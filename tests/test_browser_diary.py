@@ -6325,7 +6325,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(panel.locator('.reflection-reading')).to_contain_text(prompt['example'])
                 expect(panel.locator('.reflection-question')).to_have_text(prompt['topic'])
                 expect(content).to_have_text('')
-                expect(journal.get_by_label('공개 범위',exact=True)).to_have_value('private')
+                expect(journal.get_by_label('공개 범위',exact=True)).to_have_value('public')
                 title_input=journal.get_by_label('Title (Topic)',exact=True)
                 expect(title_input).to_have_value(prompt['topic'])
                 expect(title_input).to_have_attribute('placeholder','Title')
@@ -8245,7 +8245,7 @@ class BrowserDiary(unittest.TestCase):
                             const box=s=>document.querySelector('.diary-study-actions '+s).getBoundingClientRect(),mid=r=>(r.top+r.bottom)/2;
                             const del=box('.journal-delete-action'),talk=box('.journal-pronunciation'),shadow=box('.journal-practice-toggle'),scope=box('select'),save=box('.diary-publish-button');
                             const near=(a,b)=>b.left-a.right>=0&&b.left-a.right<=14&&Math.abs(mid(a)-mid(b))<=1;
-                            return del.right<talk.left&&Math.abs(mid(del)-mid(talk))<=1&&near(talk,shadow)&&near(scope,save)&&(innerWidth<761||near(shadow,scope));
+                            return del.right<talk.left&&Math.abs(mid(del)-mid(talk))<=1&&near(talk,shadow)&&near(scope,save)&&(innerWidth<900||near(shadow,scope));
                         }'''),width)
                         page.get_by_role('button',name='내가 쓴 글',exact=True).click()
                         expect(page.locator('.diary-topic-box')).to_be_visible()

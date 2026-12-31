@@ -91,7 +91,13 @@
   return studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true});
  }
  async function openPage(pane='diary'){
-  if(!eligible()||!activePage()||identity===qaIdentity())return;
+  if(!eligible()||!activePage())return;
+  if(identity===qaIdentity()){
+   // Favbread's menu stays on screen here, so it also moves between writing and the list.
+   const listed=!!dialog.querySelector('.journal-archive-heading'),go=pane==='archive'&&!listed?journal:pane==='new'&&listed?()=>newJournal(today):null;
+   if(go&&!beforeLeave(go,()=>{}))go();
+   return
+  }
   clear();identity=qaIdentity();
   if(cursorOwner!==identity){journalCursors.clear();cursorOwner=identity}
   const e=epoch;dialog.append(node('p','불러오는 중…'));
