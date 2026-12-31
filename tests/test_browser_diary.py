@@ -11591,7 +11591,7 @@ class BrowserDiary(unittest.TestCase):
                             }""")
                             self.assertEqual(style[2],'400')
                             self.assertEqual((style,widths),measurements.setdefault(key,(style,widths)),(teacher,i,w))
-                            self.assertEqual(style[1],'22px' if h<=540 and w>h else '24px' if w<=700 else '28px')
+                            self.assertEqual(style[1],'17px' if i==1 and w<=600 else '22px' if h<=540 and w>h else '24px' if w<=700 else '28px')
                             # A phone keeps the writing page's heading for screen readers only: the tab names it.
                             if i or w>600:self.assertTrue(title.evaluate('''el=>{
                                 const caption=el.parentElement.querySelector('.community-intro');

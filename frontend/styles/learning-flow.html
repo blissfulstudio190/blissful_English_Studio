@@ -100,6 +100,8 @@
   #studentJournalPage .journal-practice-heading>.journal-format>summary::after{content:"Aa";font:400 19px/1 Georgia,serif;color:#332b3e}
  #studentJournalPage .journal-practice-heading{scroll-margin-bottom:130px}
  #studentJournalPage#studentJournalPage .journal-practice-heading .diary-rich-toolbar{order:-1}
+ /* Six tools and Aa share one row on the smallest phones: names stay, only stickers keep a picture. */
+ @media(max-width:374px){#studentJournalPage .journal-attachments>:not(.journal-sticker-menu) svg,#studentJournalPage .journal-mood>summary svg{display:none!important}}
  @media(min-height:501px){
   main.wrap #studentJournalPage.journal-writing-now:not(.practice-focus)>.diary-study-actions{position:sticky;bottom:0;z-index:20;padding:6px 0!important;background:var(--studio-page-bg)}
  }

@@ -8939,7 +8939,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('.vocab-pronunciation>.source-study-actions>button, .vocab-management>summary', 2)
             check('.vocab-meaning-row>.notebook-entry-actions>button', 1)
             page.evaluate("view('studentJournalPage',false,{journalPane:'entry:demo'})")
-            check('.journal-media-tools .journal-media-action', 5, compact=True)
+            check('.journal-media-tools .journal-media-action', 6, compact=True)
             check('.diary-writing-heading .journal-switch>button', 3)
             page.evaluate(OPEN_SHARED_JOURNAL)
             expect(page.locator('.feed-sound-toggle')).to_be_visible()
