@@ -3,6 +3,7 @@ from studio_request_context import optional_post_object
 import json
 import os
 import re
+import sqlite3
 import time
 import uuid
 from urllib.request import Request, urlopen
@@ -13,7 +14,9 @@ from studio_http import PRIVATE_CACHE, private_json
 from studio_journal_music import register_music_catalog
 from studio_diary_design import current_design, public_card, valid_design, store_design
 from studio_diary_entries import journal_entries
-from studio_garden_routes import award_diary
+from studio_garden_routes import award_diary, award_review, garden_gain
+from studio_garden_progress import growth_steps
+from studio_learning_flow import credit_used_words
 from studio_journal_stories import share_journal
 from studio_diary_sharing import FEED_SCOPES, set_visibility
 from studio_journal_tracks import music_clip, valid_music
@@ -273,10 +276,30 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         # that it was written; deleting the entry removes its confirmation.
         first = c.execute('UPDATE private_diary SET completed_at=? WHERE owner=? AND day=? AND completed_at IS NULL',
                           (now().isoformat(), owner, day)).rowcount == 1
-        if first and owner != TEACHER_DIARY_OWNER:
-            award_diary(c, owner, now().date().isoformat(), day)
+        gain = None
+        if owner != TEACHER_DIARY_OWNER:
+            gain = reward_writing(c, owner, day, entry['original'], first, data.get('used_words'))
         c.commit()
-        return reply(ok=True,visibility=visibility)
+        return reply(ok=True,visibility=visibility,gain=gain)
+
+    def reward_writing(c, owner, day, text, first, used):
+        today = now().date()
+        if not first and not used:
+            return None
+        # The diary is saved even when the garden or the word list cannot be.
+        c.execute('SAVEPOINT writing_reward')
+        try:
+            before = growth_steps(c, owner)
+            # A word used in the writing is a word reviewed, so it waters the plant as Review Path does.
+            practised = bool(used) and credit_used_words(c, owner, used, text, today)
+            gain = garden_gain(c, owner, before, sun=first and award_diary(c, owner, today.isoformat(), day),
+                               water=practised and award_review(c, owner, today.isoformat(), 'recall'))
+        except sqlite3.Error as exc:
+            c.execute('ROLLBACK TO writing_reward')
+            app.logger.warning('Writing reward was not recorded: %s', type(exc).__name__)
+            gain = None
+        c.execute('RELEASE writing_reward')
+        return gain
 
     def save_diary(c, owner, day, data):
         if data.get('visibility','private')!='private':

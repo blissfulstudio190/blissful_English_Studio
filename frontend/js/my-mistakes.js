@@ -87,7 +87,8 @@ async function paintMyMistakes(host,current,onlyId='',initialStage='all',initial
     if(due(r)){
      for(const [label,remembered] of [['다시 연습',false],['기억했어요',true]]){
       actions.append(action(label,async()=>{
-       await api('learning/mistakes',{action:'review',id:r.id,remembered});
+       const {gain}=await api('learning/mistakes',{action:'review',id:r.id,remembered});
+       void StudioFlow.moment(gain);
        if(current())await paint();
        if(currentStudioView==='myLessons')void refreshLearningOverview();
       }));

@@ -19,7 +19,7 @@
  :is(main,dialog) :is(.learning-practice.read-inline,.learning-practice:has(>.read-aloud-passage)):not(.diary-speech-compact){
   background-color:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:var(--studio-card-radius);padding:9px 12px;margin-block:var(--studio-card-gap);
  }
- :is(main,dialog) :is(.learning-practice.shadow-inline,.learning-practice.parallel-reading,.learning-practice:has(>.learning-selected-passage)):not(.diary-speech-compact){
+ :is(main,dialog) :is(.learning-practice.shadow-inline,.learning-practice:has(>.learning-selected-passage)):not(.diary-speech-compact){
   background-color:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:var(--studio-card-radius);padding:9px 12px;margin-block:var(--studio-card-gap);
  }
  :is(main,dialog) .learning-practice.shadow-inline .learning-selected-passage{background-color:var(--studio-surface);border-color:var(--studio-surface-border)}
@@ -42,7 +42,7 @@
 @media screen and (max-width:640px){
  :root{--studio-card-gap:10px;--studio-card-pad:12px}
  #studentJournalPage .diary-study-flow> :is(.diary-reading-section,.diary-shadowing-section){padding:7px 8px!important}
- :is(main,dialog) :is(.learning-practice.read-inline,.learning-practice.shadow-inline,.learning-practice.parallel-reading):not(.diary-speech-compact){padding:8px 10px}
+ :is(main,dialog) :is(.learning-practice.read-inline,.learning-practice.shadow-inline):not(.diary-speech-compact){padding:8px 10px}
 }
 </style>
 

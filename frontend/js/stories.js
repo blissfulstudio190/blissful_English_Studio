@@ -57,11 +57,11 @@ window.studioStories=(()=>{
   bar.hidden=false;if(bar.parentElement!==host)host.prepend(bar);
   paint();void load()
  }
- const titles={garden:'내 Greenhouse',weather:'기분 날씨',word:'단어 하나',sentence:'좋았던 문장',choice:'둘 중 하나',photo:'사진과 단어',blank:'오늘의 빈칸',note:'한 문장'};
+ const titles={garden:'내 Greenhouse',weather:'기분 날씨',word:'단어 하나',sentence:'좋았던 문장',choice:'둘 중 하나',photo:'사진과 단어',week:'이번 주 돌아보기',blank:'오늘의 빈칸',note:'한 문장'};
  // What each card looks like, shown instead of a list of names.
- const samples={garden:'My green\ncorner',weather:'A calm\nday.',word:'bloom',sentence:'“A line\nto keep”',choice:'Coffee\nor Tea',photo:'peaceful',note:'One line\nfor today'};
+ const samples={garden:'My green\ncorner',weather:'A calm\nday.',word:'bloom',sentence:'“A line\nto keep”',choice:'Coffee\nor Tea',photo:'peaceful',week:'My week\nin green',note:'One line\nfor today'};
  const skies={word:'day-4',sentence:'dawn-1',choice:'sunset-5',blank:'day-2',answer:'dawn-2',note:'day-1'};
- const kinds=()=>teacher()?['note','weather','choice','photo']:[...(config.gardenBrowsing?['garden']:[]),'weather','word','sentence','choice','photo'];
+ const kinds=()=>teacher()?['note','weather','choice','photo']:[...(config.gardenBrowsing?['garden',...(StudioFlow.weekOpen()?['week']:[])]:[]),'weather','word','sentence','choice','photo'];
  const fillable=kind=>kind==='blank'||kinds().includes(kind);
  const leaves='<svg class="story-leaves" viewBox="0 0 170 178" aria-hidden="true"><path d="M92 178C92 110 96 70 110 24" stroke="#7fa083" stroke-width="3" fill="none"/><path d="M93 142C48 140 30 112 26 84C68 86 92 106 93 142M95 104C132 100 156 76 160 42C118 48 96 68 95 104" fill="#54755f"/><path d="M99 72C70 64 62 40 66 18C92 28 104 46 99 72" fill="#7fa083"/></svg>';
  // Composing has two steps in one dialog (owner decision, December 30, 2026): pick a card, then fill it at the size others will see.
@@ -97,7 +97,7 @@ window.studioStories=(()=>{
    said.setAttribute('role','status');
    scope.setAttribute('aria-label','누가 볼까요');for(const [value,title] of [['friends','팔로워만'],...(closed?[]:[['members','회원 전체']])])scope.add(new Option(title,value));
    try{scope.value=localStorage.getItem('studio-story-scope')||'friends'}catch{}
-   if(!scope.value)scope.value='friends';
+   if(!scope.value||kind==='week')scope.value='friends';
    let ready=()=>null,ask='먼저 골라 주세요';
    const send=button('','primary',async()=>{
     const extra=ready();if(!extra||send.dataset.busy)return;
@@ -127,11 +127,18 @@ window.studioStories=(()=>{
     area.oninput=()=>{if(/\n/.test(area.value))area.value=area.value.replace(/\s*\n\s*/g,' ');grow();changed(area.value);check()};
     requestAnimationFrame(grow);return area
    };
-   dialog.replaceChildren(head,stage,...(kind==='garden'?[]:[tools]),said,foot);
+   dialog.replaceChildren(head,stage,...(['garden','week'].includes(kind)?[]:[tools]),said,foot);
    foot.append(...(teacher()?[]:[scope]),send);
    if(kind==='garden'){
     ready=()=>({kind});const art=make('div','story-garden-art');art.innerHTML=leaves;
     show(card('day-1',art,words('story-small','지금 내 Greenhouse 모습이 그대로 올라가요.','ko')))
+   }else if(kind==='week'){
+    ask='불러오는 중…';show(card('day-1',words('story-small','불러오는 중…','ko')));
+    StudioFlow.weekPreview().then(d=>{
+     if(!here())return;
+     if(!d.days){ask='이번 주 기록이 없어요';show(card('day-1',words('story-small','이번 주 기록이 아직 없어요.','ko')));return}
+     ready=()=>({kind});show(card('day-1',words('story-small',StudioFlow.weekDates(d),'ko'),StudioFlow.weekFigures(d),words('story-small','이 숫자와 지금 내 정원 모습만 올라가요.','ko')))
+    }).catch(error=>{if(here())setStudioNotice(said,error.message,'error')})
    }else if(kind==='weather'){
     show(card('day-1',words('story-big','오늘 기분은 어때요?','ko')));
     list(data.weather.map(([,emoji,en])=>emoji+' '+en),'오늘의 기분',at=>{const key=data.weather[at][0];ready=()=>({kind,weather:key});show(face({kind,payload:{weather:key}}))},first)
@@ -199,6 +206,7 @@ window.studioStories=(()=>{
   card.dataset.kind=story.kind;
   const sky=key=>card.style.setProperty('--story-sky',greenhouseSkyArt(greenhouseBackground(key)));
   if(story.kind==='garden')card.append(window.studioFriends.scene(p));
+  else if(story.kind==='week'){card.append(window.studioFriends.scene(p.garden));text('story-small',StudioFlow.weekDates(p),'ko');card.append(StudioFlow.weekFigures(p))}
   else if(story.kind==='journal'){
    // The entry on its own paper, and the way to the whole of it.
    const page=make('div','journal-shared-text story-journal',p.text);page.dataset.journalLayout=p.layout;page.lang='en';
