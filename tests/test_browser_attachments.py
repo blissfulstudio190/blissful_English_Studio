@@ -1338,7 +1338,11 @@ class AttachmentBrowser(unittest.TestCase):
         teacher.wait_for_load_state('networkidle')
         card = teacher.locator('#dailyPosts .daily-post', has_text='Long post 1')
         head = teacher.locator('body>header').bounding_box()['height']
-        gap = lambda: card.bounding_box()['y'] - head
+        # Found and measured in one step, because the list may redraw between two reads.
+        gap = lambda: teacher.wait_for_function("""()=>{
+            const post=[...document.querySelectorAll('#dailyPosts .daily-post')].find(p=>p.textContent.includes('Long post 1'));
+            return post&&{top:post.getBoundingClientRect().top};
+        }""").json_value()['top'] - head
         for finish in ('cancel', 'save'):
             card.locator('.post-slides-more').click()
             teacher.locator('.post-slides-sheet').get_by_role('button', name='Edit', exact=True).click()

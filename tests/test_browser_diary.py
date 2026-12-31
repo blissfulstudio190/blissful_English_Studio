@@ -10078,8 +10078,8 @@ class BrowserDiary(unittest.TestCase):
             self.assertEqual(panel.get_by_role('group',name='배경 · 하늘').get_by_role('button').count(),21)
             # Places are paintings with a name (owner request, December 31, 2026). Another sky takes the place away again.
             places=panel.get_by_role('group',name='배경 · 장소')
-            self.assertEqual(places.get_by_role('button').all_inner_texts(),['바닷가','항구','베네치아','파리 거리','강가 마을','수련 연못','꽃 들판','밀밭','과수원','야자수','설산','눈밭'])
-            for name,file in (('베네치아','venice'),('설산','mountain')):
+            self.assertEqual(places.get_by_role('button').all_inner_texts(),['한강','책상 위','오피스','거실','부엌','난로 앞','바닷가','항구','베네치아','파리 거리','강가 마을','수련 연못','꽃 들판','밀밭','과수원','야자수','설산','눈밭'])
+            for name,file in (('한강','hanriver'),('베네치아','venice'),('설산','mountain')):
                 with me.expect_response('**/api/studio/garden') as saved:places.get_by_role('button',name='배경 '+name,exact=True).click()
                 self.assertEqual((saved.value.status,saved.value.json()['look']['sky']),(200,'place-'+file));self.assertIn('sky-place-'+file,art())
             expect(panel.locator('[aria-pressed=true]')).to_have_count(3)
