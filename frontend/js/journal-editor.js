@@ -18,7 +18,7 @@ const StudioJournalEditor=(function(){
   if(item.card_design)reading.dataset.journalLayout=item.card_design.layout;
   if(Array.isArray(item.journal_rich)&&item.journal_rich.some(Boolean)){
    const [before,after]=item.journal_rich;
-   const fragment=(html)=>{if(html){const part=node('div','','journal-rich-fragment');part.append(richFragment(html,true));reading.append(part)}};
+   const fragment=(html)=>{if(html){const part=node('div','','journal-rich-fragment');part.append(richFragment(html,true));showJournalPhotoSets(part);reading.append(part)}};
    fragment(before);appendPicture(reading,item.image_url,'일기 사진');fragment(after);
   }else renderIllustrated(reading,text,item.image_url,item.image_position,'일기 사진');
   // Compact excess blank lines only after the original photo position is resolved.
@@ -93,6 +93,7 @@ const StudioJournalEditor=(function(){
    selectMedia(null);to.push(mediaState());
    const state=from.pop();[front,tail].forEach((ed,i)=>ed.replaceChildren(...state[i]));
    for(const item of root.querySelectorAll(journalDecorSelector)){item.removeAttribute('data-journal-selected');item.querySelector?.('.journal-sticker-resize')?.remove()}
+   showJournalPhotoSets(root);
    sync();return true;
   }
   function command(cmd,val){if(!selection.restore())return;document.execCommand(cmd,false,val);saveSelection();sync()}
@@ -236,6 +237,17 @@ const StudioJournalEditor=(function(){
   const layout=node('div','','journal-media-group');
   const inline=menuAction(layout,'본문 배치',mark=>{clearJournalPlacement(mark);mark.removeAttribute('data-journal-wrap');mark.style.removeProperty('--journal-wrap')});
   const float=menuAction(layout,'자유 배치',(mark,ed)=>placeAtCenter(mark,ed,journalDecorationGeometry(mark,ed)));
+  // Photos that turn in one place: take out the one on show, or lay them one after another.
+  const setActions=node('div','','journal-media-group');
+  function layOut(set,photos){
+   for(const photo of photos){photo.alt='일기 사진';photo.tabIndex=0;photo.contentEditable='false'}
+   set.replaceWith(...photos);
+  }
+  menuAction(setActions,'이 사진만 빼기',set=>{
+   set.querySelectorAll('img')[journalPhotoSetAt(set)]?.remove();
+   const left=[...set.querySelectorAll('img')];if(left.length>1)showJournalPhotoSets(set);else layOut(set,left);
+  });
+  menuAction(setActions,'한 장씩 따로 놓기',set=>layOut(set,[...set.querySelectorAll('img')]));
   // Keep × and ⋯ on corners that the resize handle does not use.
   function refreshMediaControls(){
    const item=selectedMedia,ed=item?.closest('.diary-rich-editor');
@@ -263,7 +275,7 @@ const StudioJournalEditor=(function(){
     corners=[[x+22,y],[x-22,y]];
    }
    place(removeInline,corners[0]);place(more.menu,corners[1]);
-   layers.hidden=!overlaps(item,ed);
+   layers.hidden=item.hasAttribute('data-journal-photos')||!overlaps(item,ed);
    if(!memoField.hidden){
     const half=memoField.offsetWidth/2+4,reach=memoField.offsetHeight/2+20;
     // Below the memo, or above it when the page ends there.
@@ -288,9 +300,10 @@ const StudioJournalEditor=(function(){
    selectedMedia=item;mediaActions.hidden=!item;
    if(!item){document.removeEventListener('pointerdown',pressOutside,true);return}
    if(started)document.addEventListener('pointerdown',pressOutside,true);
-   const sticker=!!item.dataset.journalSticker,ed=item.closest('.diary-rich-editor');
+   const sticker=!!item.dataset.journalSticker,set=item.hasAttribute('data-journal-photos'),ed=item.closest('.diary-rich-editor');
+   setActions.hidden=!set;layout.hidden=rotation.hidden=set;
    inline.hidden=!item.dataset.journalPlacement&&!journalWraps(item);float.hidden=!!item.dataset.journalPlacement;
-   positions.hidden=frames.hidden=photoHandle.hidden=sticker;duplicate.hidden=!sticker;
+   positions.hidden=frames.hidden=photoHandle.hidden=sticker||set;duplicate.hidden=!sticker;
    memoField.hidden=!(item.dataset.journalPlacement||item.hasAttribute('data-journal-note'))||!Object.hasOwn(journalMemos,item.dataset.journalSticker);
    if(!memoField.hidden){
     memoField.maxLength=journalMemos[item.dataset.journalSticker];
@@ -323,7 +336,7 @@ const StudioJournalEditor=(function(){
   const removeInline=b('×',editMedia(mark=>mark.remove()),'journal-media-remove');
   removeInline.title='선택 항목 삭제';removeInline.setAttribute('aria-label','선택 항목 삭제');
   removeInline.onmousedown=e=>e.preventDefault();
-  mediaMenu.append(positions,frames,layout,rotation,layers,duplicate);
+  mediaMenu.append(setActions,positions,frames,layout,rotation,layers,duplicate);
   const photoHandle=node('span','','journal-sticker-resize journal-photo-resize');
   photoHandle.setAttribute('aria-hidden','true');photoHandle.title='드래그해서 사진 크기 조절';
   let photoDrag=null;
@@ -393,21 +406,20 @@ const StudioJournalEditor=(function(){
      if(remaining<=0){message.textContent='본문 사진은 최대 3장까지 넣을 수 있어요.';return}
      message.textContent='';
      if(!cropper){cropper=journalPhotoCrop(node,b);root.append(cropper.dialog)}
-     const {opened,photos}=await cropper.open(valid.slice(0,remaining));
+     const {opened,photos,ratio}=await cropper.open(valid.slice(0,remaining));
      if(!opened){message.textContent='사진을 읽지 못했어요.';return}
      if(!photos?.length||!root.isConnected||!active()||disabled)return;
      // Saving may have run while the writer framed the photos, so the turn starts here.
      const turn=++generation,prepared=[];message.textContent='사진 준비 중…';
      // Decode one original at a time to limit memory on mobile devices.
-     for(const {file:selected,crop} of photos){
-      try{prepared.push(await StudioPhoto.journalImage(selected,crop))}catch{}
+     for(const {file:selected,crop,tones} of photos){
+      try{prepared.push(await StudioPhoto.journalImage(selected,crop,tones))}catch{}
       if(turn!==generation||!active()||disabled)return;
      }
-     let inserted=0;
-     for(const src of prepared){
-      const img=node('img');img.src=src;img.alt='일기 사진';img.dataset.journalPhoto='wide';img.draggable=false;
-      if(insertAtom(img))inserted++;
-     }
+     const images=prepared.map(src=>{const img=node('img');img.src=src;img.alt='일기 사진';img.dataset.journalPhoto='wide';img.draggable=false;return img});
+     let whole=images[0];
+     if(images.length>1){whole=journalPhotoSet(ratio*1000);whole.append(...images);showJournalPhotoSets(whole)}
+     const inserted=whole&&insertAtom(whole)?images.length:0;
      message.textContent=inserted===photos.length&&opened===files.length?'':inserted?('사진 '+inserted+'장을 첨부했어요. 본문 최대 3장 · JPG, PNG, WebP · 15MB 이하'):'사진을 읽지 못했어요.';
      return;
     }

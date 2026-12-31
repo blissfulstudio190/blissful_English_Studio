@@ -34,6 +34,8 @@ PHOTO_FRAMES = frozenset(('polaroid', 'tape', 'rounded'))
 # Keep each feed page bounded even when all entries have inline photos.
 MAX_RICH_SIZE = 480_000
 MAX_INLINE_PHOTOS = 3
+# Photos in one place, turned sideways. The number is their shared width per mille of the height.
+MIN_SET_RATIO, MAX_SET_RATIO = 200, 5000
 MAX_STICKERS = 30
 MIN_STICKER_PX, MAX_STICKER_PX = 44, 120
 
@@ -107,6 +109,13 @@ class DiaryRichCleaner(RichCleaner):
             frame = attrs.get('data-journal-frame')
             frame = f' data-journal-frame="{frame}"' if frame in PHOTO_FRAMES else ''
             self.out.append(f'<img src="{escape(src, quote=True)}" alt="일기 사진" data-journal-photo="{layout}"{frame}{decoration_placement(attrs.get("data-journal-placement"), photo=True)}>')
+            return
+        if tag == 'span' and 'data-journal-photos' in attrs:
+            ratio = attrs['data-journal-photos'] or ''
+            ratio = int(ratio) if re.fullmatch(r'[0-9]{3,4}', ratio) else 1000
+            ratio = max(MIN_SET_RATIO, min(MAX_SET_RATIO, ratio))
+            self.out.append(f'<span data-journal-photos="{ratio}" contenteditable="false">')
+            self.stack.append('span')
             return
         if tag == 'span' and 'data-journal-sticker' in attrs:
             sticker = attrs['data-journal-sticker']
