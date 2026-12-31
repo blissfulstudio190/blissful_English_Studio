@@ -22,6 +22,8 @@ function gaClean(name,p={}){if(!p||typeof p!=='object')return null;switch(name){
  case 'lesson_booked':case 'trial_booked':return [25,30,50,60,90,100,120].includes(p.duration)&&gaNumber(p.lesson_count,1,13)&&['online','in_person'].includes(p.lesson_mode)&&['online','yeongdeungpo','bangbae','mixed'].includes(p.lesson_location)?{duration:p.duration,lesson_count:p.lesson_count,lesson_mode:p.lesson_mode,lesson_location:p.lesson_location}:null;
  case 'purchase':{const sku=p.duration+':'+p.quantity;return gaPassPrice(sku,p.value)&&/^[a-f0-9]{64}$/.test(p.transaction_id||'')?{transaction_id:p.transaction_id,currency:'KRW',value:p.value,items:[{item_id:'pass_'+sku.replace(':','_'),item_name:p.quantity===1&&p.value===GA_PRICES['50:1']?'50 min trial lesson':p.duration+' min lesson pass / '+p.quantity+' sessions',price:p.value,quantity:1}]}:null;}
  case 'outbound_click':return GA_CHANNELS.includes(p.provider)?{provider:p.provider}:null;
+ // A journal shared as pictures: only how and in which size.
+ case 'share':return ['instagram','save'].includes(p.method)&&['journal_post','journal_story'].includes(p.content_type)?{method:p.method,content_type:p.content_type}:null;
  case 'studio_engagement':return gaNumber(p.engagement_time_msec,1000,1800000)?{engagement_time_msec:p.engagement_time_msec}:null;
  default:return null;
 }}
