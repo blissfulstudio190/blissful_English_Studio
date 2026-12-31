@@ -1360,7 +1360,7 @@ class StudioStructure(unittest.TestCase):
     def test_home_compact_footer_keeps_links_in_document_flow(self):
         page=load_studio_page()
         css=page.split('<style id="home-compact-footer-visibility">',1)[1].split('</style>',1)[0]
-        self.assertIn('body:has(#account:not(.hidden)) main.wrap{padding-top:clamp(12px,1.4vh,18px)!important;padding-bottom:2px!important}',css)
+        self.assertIn('body:is([data-view~=account]>*,#_._) main.wrap{padding-top:clamp(12px,1.4vh,18px)!important;padding-bottom:2px!important}',css)
         self.assertIn('#account>.hero.home-availability-hero{margin-bottom:7px}',css)
         self.assertIn('#account>.hero.home-availability-hero #homeCalendarTitle{margin:1px 0 3px!important}',css)
         refined=page.split('<style id="homepage-refined-trial-typography">',1)[1].split('</style>',1)[0]

@@ -82,6 +82,9 @@ Treedays (`?page=neighbors`, formerly Greenhouses) opens on 둘러보기, a feed
 ### CSS cascade cleanup
 Removed 135 earlier declarations (including 16 priority declarations) where a later declaration in the same source file has the same selector, value, importance and conditional context. Kept named style blocks used by existing tests, responsive states, and nonidentical fallback rules. This is a conservative cascade-preserving cleanup, not a complete design-system rewrite.
 
+### Which section is open
+Styles read the open section from `<html data-view>` and its full-screen modes from `data-view-mode`, as in `body:is([data-view~=account]>*,#_._) …`. `syncStudioView` in `account-navigation.js` keeps both current; the server writes the first value. `#_._` matches nothing and only keeps the weight of the older `body:has(#account:not(.hidden))` form. Do not write a page-wide `:has()` for this: the browser then recalculates far more of the page after every small change. A test that builds a page from parts calls `follow_open_section(page)`.
+
 ### Speech engine boundary
 `frontend/js/speech-engine.js` contains the dependency-independent browser speech state machine and text slicing behind one frozen module. Existing learning and Reader call sites use compatibility functions in `study-speech.js`; both timed and untimed Azure requests now share one request/error implementation. Remaining UI modules still use the original script scope.
 
