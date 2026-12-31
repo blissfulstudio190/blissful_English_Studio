@@ -548,3 +548,18 @@ Lab result, median of three, synthetic PDFs, local server, 150 ms latency, 20 Mb
 | 60 KB text PDF | 1.63 s | 1.40 s |
 
 Clicking a material in the list to first page image, same conditions: 1.6 MB scan 4.08 s originally, 1.10 s by reference, 0.82 s with the first page included; 60 KB text PDF 1.31 s, 1.05 s, 0.83 s.
+
+## 2026-12-31: buttons on one row, and another pass over unused styles
+
+- **Buttons.** Every student and teacher page was measured at 1366, 390 and 360px for two-line labels, unequal heights in a row and buttons alone on a row. Kept posts, the student list heading and the post editor's tools now use one row. `test_no_button_stands_on_a_row_of_its_own` checks them.
+- **Styles.** A parser found 6 rules for screens that no longer exist and 27 declarations that a later rule with the same selector and conditions always replaces. They were removed. The computed style of 236,178 elements on the student and teacher pages at 390 and 1280px was the same before and after.
+- **Remaining.** `readability.html` still holds about 40% of the styles, and about 3,500 `!important` uses remain. They beat older, more specific rules, so removing them means rewriting one screen at a time.
+
+## 2026-12-31: less to download, and words found in their sentence
+
+- **Page code.** `external_page_scripts` in `studio_assets.py` gives each script block of 3,000 characters or more its own fingerprinted file, in its old place. A member's page fell from 535 KB to 226 KB of HTML. The rest comes from the browser's cache on the next visit.
+- **Brotli.** Scripts and styles are compressed with Brotli in the background after a restart: 832 KB instead of 1,073 KB for all of them. Requests before that, and browsers without it, get gzip. Without the `brotli` package everything stays gzip.
+- **Lab result.** Median of three, local server, 1.6 Mbps, 150 ms, CPU slowed four times, member home until the page appears: first visit 9.6 s to 8.2 s, next visit 3.8 s to 3.2 s. Data on the next visit 537 KB to 257 KB. Not field data.
+- **Study words.** 98 of 105 words on the live posts are now found in their sentence, in the form the story uses (`scrapWordSpot`). Before, about 30% of the questions showed only the Korean meaning. A word without a sentence is asked last.
+- **Safari's engine.** `diary-verification.yml` runs the loading, reading and practice tests in WebKit too.
+- **Styles.** A second parser compared every selector in every list with later rules under the same or wider conditions and found 3 more replaced declarations in 9,795 rules. Nothing else can be proved unused from the source. More reduction means rewriting a screen.
