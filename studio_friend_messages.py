@@ -5,7 +5,7 @@ import time
 import studio_request_context as context
 from studio_conversations import REACTIONS, REACTIONS_IN_FIVE_MINUTES
 from studio_friend_directory import profile
-from studio_friend_rules import follow_state, narrow, open_to_messages
+from studio_friend_rules import accept_waiting, asks_first, follow_state, narrow, open_to_messages
 from studio_http import private_json
 
 # Before the other member answers, someone they do not follow can send this many messages.
@@ -18,7 +18,7 @@ def set_account(c, me, private):
     if private:
         narrow(c, me)
     else:
-        c.execute("UPDATE member_follows SET state='following',created=? WHERE followed=? AND state='requested'", (time.time(), me))
+        accept_waiting(c, me, time.time())
     mine = profile(c, me)
     return private_json(private=bool(mine['private']), audience=mine['audience'])
 
@@ -27,7 +27,7 @@ def change(c, me, target, state, action):
     other, now = target['owner'], time.time()
     follower = follow_state(c, other, me)
     if action == 'request' and state == 'none':
-        instant = not target['private']
+        instant = not asks_first(target)
         if not instant and c.execute("SELECT COUNT(*) FROM member_follows WHERE follower=? AND state='requested'",
                                      (me,)).fetchone()[0] >= 30:
             return context.error('보낸 요청은 30개까지 보관할 수 있어요.', 429)

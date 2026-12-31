@@ -52,7 +52,7 @@ def award_garden_activity(c, owner, day, activity, item_hash, *, once=False):
                           (owner, activity, item_hash)).fetchone():
         return False
     used = c.execute('SELECT COUNT(*) FROM learning_garden WHERE owner=? AND day=?', (owner, day)).fetchone()[0]
-    # A busy day of study never keeps the plant from the day's first sunlight or food.
+    # A busy day of study never keeps the plant from the day's first sunlight or soil.
     if used >= GARDEN_LIMIT and (activity not in GARDEN_GIFTS or c.execute(
             'SELECT 1 FROM learning_garden WHERE owner=? AND day=? AND activity=?', (owner, day, activity)).fetchone()):
         return False
@@ -73,15 +73,23 @@ def award_review(c, owner, day, activity):
 
 
 def award_content(c, owner, day, post):
-    """Sunlight for reading one public Toofish post, once a day for each post."""
+    """Fresh soil for reading one public Toofish post, once a day for each post."""
     if not isinstance(post, str) or not c.execute("""SELECT 1 FROM studio_items WHERE id=? AND kind='daily_marketing'
             AND owner='public_marketing' AND json_extract(payload,'$.published')=1""", (post,)).fetchone():
         return None
     return award_garden_activity(c, owner, day, 'content', hashlib.sha256(('content:' + post).encode()).hexdigest())
 
 
+def award_reader(c, owner, day):
+    """Fresh soil once a day for a minute of reading in Reader."""
+    read = c.execute("SELECT seconds FROM study_time WHERE owner=? AND day=? AND area='reader'", (owner, day)).fetchone()
+    if not read or read[0] < 60:
+        return False
+    return award_garden_activity(c, owner, day, 'read', hashlib.sha256(b'reader').hexdigest())
+
+
 def award_diary(c, owner, day, entry):
-    """Food for a diary finished today, once for each diary. The diary is saved even when the garden cannot be."""
+    """Sunlight for a diary finished today, once for each diary. The diary is saved even when the garden cannot be."""
     digest = hashlib.sha256(('diary:' + entry).encode()).hexdigest()
     c.execute('SAVEPOINT diary_food')
     try:

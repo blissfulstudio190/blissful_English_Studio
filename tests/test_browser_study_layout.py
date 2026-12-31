@@ -4243,9 +4243,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(editor).to_be_hidden()
                 # Leaving by keyboard closes the editor too, so it never reopens by itself.
                 trigger.click()
-                page.locator('#profileMainMenu [data-profile-pane=history]').press('Enter')
+                page.locator('#studioHeaderMenuToggle').press('Enter')
+                page.locator('.studio-adaptive-menu [data-shortcut=history]').press('Enter')
                 expect(trigger).to_be_hidden()
-                page.locator('#profileMainMenu [data-profile-pane=personal]').press('Enter')
+                expect(page.locator('#profile .profile-page-title')).to_have_attribute('data-pane-name','구매내역')
+                page.locator('#studioHeaderMenuToggle').press('Enter')
+                page.locator('.studio-adaptive-menu [data-shortcut=personal]').press('Enter')
                 expect(trigger).to_be_visible()
                 expect(editor).to_be_hidden()
                 expect(trigger).to_have_attribute('aria-expanded','false')
@@ -5717,7 +5720,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
                 page = browser.new_page(viewport={'width':320,'height':640}, reduced_motion='reduce')
-                page.set_content(styles+'<main class="wrap">'+'<section id="favbreadPage"><h1><span></span></h1><section id="favbreadBoard" class="neighbor-surface"><div id="favbreadName"></div><div id="favbreadCounts" class="favbread-counts"></div></section></section>'+'</main>')
+                page.set_content(styles+'<main class="wrap">'+'<section id="favbreadPage"><h1><span></span></h1><section id="favbreadBoard" class="neighbor-surface"></section></section>'+'</main>')
                 page.add_script_tag(content=UI_CONTROLS+"""
                   const student={},local=false,config={},currentStudioView='favbreadPage';
                   const englishDisplayName=()=>'Example',renderAvatar=()=>{};
@@ -6961,14 +6964,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgb(255, 255, 255)')
                             self.assertEqual(surface(toggle)['fill'], 'rgba(238, 232, 245, 0.92)')
-                            expect(menu.locator('[data-shortcut]')).to_have_count(3 if width <= 600 else 4)
+                            expect(menu.locator('[data-shortcut]')).to_have_count(8 if width <= 600 else 4)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
                             expect(menu.locator('summary')).to_have_count(0)
                             for moved in ('studentNav', 'profileNav'):
                                 expect(menu.locator(f'[data-overflow-source={moved}]')).to_have_count(0)
                             if scale == 1:
-                                self.assertLess(menu.bounding_box()['height'], height / 2)
+                                # A phone's ☰ also holds every seldom used button, and scrolls inside when it is longer than the screen.
+                                self.assertLess(menu.bounding_box()['height'], height if width <= 600 else height / 2)
                             anchor = toggle.bounding_box()
                             panel = menu.bounding_box()
                             self.assertAlmostEqual(panel['x']+panel['width'],anchor['x']+anchor['width'],delta=2)

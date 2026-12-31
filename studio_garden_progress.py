@@ -33,8 +33,8 @@ def garden_level_progress(c, owner, *, persist=True):
     return result
 
 
-# Reading a Toofish post is sunlight and a finished diary is food. Every other activity is water.
-GARDEN_GIFTS = {'content': 'sun', 'diary': 'food'}
+# A finished diary is sunlight and reading is fresh soil (food). Reviewing and every other activity is water.
+GARDEN_GIFTS = {'diary': 'sun', 'content': 'food', 'read': 'food', 'listen': 'food', 'shadow': 'food'}
 
 
 def gifts_today(c, owner, day):

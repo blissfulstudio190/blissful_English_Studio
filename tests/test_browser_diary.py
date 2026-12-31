@@ -9108,19 +9108,26 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#learningGarden')).to_be_visible(timeout=7000)
             expect(a.locator('#learningGarden').get_by_role('button',name=re.compile('친구|이웃'))).to_have_count(0)
             follows(a)
-            expect(a.locator('#favbreadBoard [role=tab]')).to_have_text(['Greenhouse','Followers','Following','Messages'])
+            expect(a.locator('#favbreadBoard [role=tab]')).to_have_text(['내 정원','Followers','Following','Messages'])
             expect(a.locator('#favbreadBoard')).to_contain_text('아직 팔로워가 없어요.')
             self.assertIn('page=following',a.url)
             expect(a.locator('.neighbor-count')).to_have_count(0)
             tab(a,'Followers')
             a.keyboard.press('ArrowRight')
             expect(a.get_by_role('tab',name='Following')).to_be_focused()
-            # My own Greenhouse comes first. 꾸미기 opens the choices beside the living plant.
-            tab(a,'Greenhouse')
-            expect(a.locator('#favbreadName')).to_have_text('Alice')
+            # My own garden comes first: the way to the flower, the plant, what cares for it and what decorates it.
+            tab(a,'내 정원')
             expect(a.locator('#favbreadBoard .garden-post')).to_have_count(1)
-            a.locator('#favbreadBoard').get_by_role('button',name='꾸미기',exact=True).click()
-            expect(a.locator('#gardenDecorate')).to_be_visible()
+            expect(a.get_by_role('progressbar',name='꽃 필 때까지')).to_be_visible()
+            expect(a.locator('#favbreadBoard .garden-tool')).to_have_text(['햇빛받기Journal','물주기Review','흙갈아주기Reading','화분','공간','배경'])
+            a.locator('[data-garden-look=room]').click()
+            rooms=a.locator('#favbreadBoard #gardenDecorate .garden-choice:visible');expect(rooms).to_have_count(3)
+            rooms.nth(2).click();expect(a.locator('#favbreadBoard .garden-scene')).to_have_attribute('data-room','walnut')
+            # Who may see it is behind the card's own menu.
+            audience=a.locator('#favbreadBoard .garden-scope-items').get_by_role('button',name='회원 전체',exact=True)
+            expect(audience).to_be_hidden();a.locator('#favbreadBoard').get_by_role('button',name='내 정원 메뉴').click();expect(audience).to_be_visible();a.keyboard.press('Escape')
+            # My Learning takes the choices back, all of them.
+            tab(a,'Followers');a.evaluate("view('myLessons',false,{learningTab:'journey'})");a.evaluate('gardenDecorate.open(true)');expect(a.locator('#learningGarden #gardenDecorate, #studentProgress #gardenDecorate').first).to_be_visible();expect(a.locator('#gardenDecorate .garden-choice:visible[data-part=pot]').first).to_be_visible();a.evaluate('gardenDecorate.open(false)')
             follows(a);tab(a,'Following')
             field=a.get_by_placeholder('이름 (예: Jiyoung)',exact=True)
             # No separate garden name anywhere: members appear under their own names. Settings open in place, without a dialog.
@@ -9180,10 +9187,10 @@ class BrowserDiary(unittest.TestCase):
             follows(b)
             expect(b.locator('#favbreadNav .neighbor-count, #studioBottomMenu .neighbor-count').filter(visible=True)).to_have_text('1',timeout=7000)
             # One received request is announced on the menu and its tab until it is answered.
-            expect(b.locator('#favbreadPanel-followers')).to_contain_text('받은 요청 1')
+            expect(b.locator('#favbreadPanel-followers')).to_contain_text('받은 요청')
             btn(b,'수락').click()
             expect(b.locator('.neighbor-count')).to_have_count(0)
-            expect(b.locator('#favbreadCounts')).to_contain_text('1Followers')
+            expect(b.locator('#favbreadPanel-followers .person')).to_have_count(1)
             # Following back is a separate choice, and an open audience needs no answer.
             expect(btn(b,'Alice 팔로우')).to_have_text('Follow back')
             btn(b,'메시지').click()
@@ -9273,7 +9280,7 @@ class BrowserDiary(unittest.TestCase):
                 board=a.locator('#favbreadBoard')
                 self.assertTrue(board.evaluate('e=>e.scrollWidth<=e.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth'))
                 self.assertLessEqual(board.bounding_box()['width'],a.locator('main.wrap').bounding_box()['width'])
-                for item in board.locator('[role=tab]').all():
+                for item in board.locator('[role=tab]:visible').all():
                     self.assertGreaterEqual(item.bounding_box()['height'],44)
                     self.assertTrue(item.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                 row=board.locator('.person:visible')
@@ -9311,8 +9318,6 @@ class BrowserDiary(unittest.TestCase):
             expect(btn(a,'메시지')).to_be_visible()
             a.evaluate("()=>{student=null;syncLearningNav()}")
             expect(a.locator('#favbreadBoard :is(.person,.talk-row,.garden-post)')).to_have_count(0)
-            expect(a.locator('#favbreadCounts')).to_be_empty()
-            expect(a.locator('#favbreadName')).to_be_empty()
             expect(a.locator('#favbreadNav')).to_be_hidden()
 
     def test_stories_and_member_pages(self):
@@ -9700,7 +9705,7 @@ class BrowserDiary(unittest.TestCase):
             menu.get_by_role('button',name='공유하기').click();page.wait_for_function('()=>window.shared')
             self.assertRegex(page.evaluate('window.shared.url'),r'/\?page=home#garden=[a-f0-9]{16}$')
             plane.click();menu.get_by_role('button',name='메시지',exact=True).click()
-            expect(page.locator('#favbreadPage')).to_be_visible();expect(page.get_by_role('tab',name='Messages')).to_have_attribute('aria-selected','true')
+            expect(page.locator('#favbreadPage')).to_be_visible();expect(page.locator('#favbreadPanel-messages')).to_be_visible()
             self.assertEqual(errors,[])
 
     def test_favbread_is_laid_out_like_a_photo_app_and_replies_work(self):
@@ -9728,12 +9733,13 @@ class BrowserDiary(unittest.TestCase):
             for width,height in ((320,740),(390,844),(844,390),(1366,850)):
                 page.set_viewport_size(dict(width=width,height=height));page.evaluate('scrollTo(0,0)');page.wait_for_timeout(250)
                 title,modes,stories,first=(page.locator('#sevenBeatitudes '+x).first.bounding_box() for x in ('h1','.journal-modes','.story-bar','.diary-feed-post'))
-                # The view stands beside the name, and the feed starts right under the stories.
+                # One column looks the same either way, so a phone has no view switch. Elsewhere it stands beside the name, and the feed starts right under the stories.
                 if width<=600 or width>960:
                     # The header names the service, so the view switch has the row to itself. A phone on its side
                     # shows only marks up there, so its page keeps the title.
                     expect(page.locator('#serviceHeaderBrand>span')).to_have_text('Favbread')
-                    self.assertAlmostEqual(modes['x']+modes['width'],page.locator('#sevenBeatitudes').bounding_box()['x']+page.locator('#sevenBeatitudes').bounding_box()['width'],delta=2)
+                    if width<=600:self.assertIsNone(modes);self.assertLess(stories['y']-page.locator('main.wrap').bounding_box()['y'],160)
+                    else:self.assertAlmostEqual(modes['x']+modes['width'],page.locator('#sevenBeatitudes').bounding_box()['x']+page.locator('#sevenBeatitudes').bounding_box()['width'],delta=2)
                 else:
                     self.assertLess(abs(title['y']+title['height']/2-modes['y']-modes['height']/2),4,width);self.assertGreater(modes['x'],title['x'])
                 # On a phone Favbread's own menu sits between the stories and the first journal.
@@ -9754,14 +9760,52 @@ class BrowserDiary(unittest.TestCase):
             # The reply stays when the comment above it goes.
             expect(talk.locator('.cmt-entry')).to_have_count(1);expect(talk.locator('.cmt-entry')).to_contain_text('Again!')
             talk.get_by_role('button',name='댓글 닫기').click()
-            page.get_by_role('button',name='날짜 검색').click();expect(page.get_by_label('일기 날짜 검색')).to_be_in_viewport()
-            page.get_by_role('button',name='날짜 검색').click();expect(page.get_by_label('일기 날짜 검색')).to_be_hidden()
+            page.locator('#studioHeaderMenuToggle').click();page.locator('#studioHeaderNav>.studio-adaptive-menu').get_by_role('button',name='날짜 검색').click();expect(page.get_by_label('일기 날짜 검색')).to_be_in_viewport()
+            page.locator('#studioHeaderMenuToggle').click();page.locator('#studioHeaderNav>.studio-adaptive-menu').get_by_role('button',name='날짜 검색').click();expect(page.get_by_label('일기 날짜 검색')).to_be_hidden()
             bar.get_by_role('button',name='내 프로필').click()
             mine=page.locator('#favbreadPage .journal-feed-rail');expect(mine.get_by_role('button',name='내 프로필')).to_have_attribute('aria-current','page')
             mine.get_by_role('button',name='메시지').click();expect(mine.get_by_role('button',name='메시지')).to_have_attribute('aria-current','page')
             mine.get_by_role('button',name='내 일기장').click();expect(page.locator('#studentJournalPage .journal-feed-rail').get_by_role('button',name='내 일기장')).to_have_attribute('aria-current','page')
-            page.locator('.journal-profile').get_by_role('button',name='팔로워 0').click()
-            expect(page.get_by_role('tab',name='Followers')).to_have_attribute('aria-selected','true')
+            # 내 일기장 has no totals of people. They are in 내 프로필, by name.
+            expect(page.locator('.journal-profile')).to_be_visible();expect(page.locator('.journal-profile').get_by_role('button')).to_have_count(0)
+            page.locator('#studentJournalPage .journal-feed-rail').get_by_role('button',name='내 프로필').click()
+            expect(page.locator('#favbreadBoard [role=tab]:visible')).to_have_text(['Followers','Following'])
+            self.assertEqual(errors,[])
+
+    def test_phone_menu_holds_the_seldom_used_buttons_and_finds_things(self):
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('reader');errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            page.evaluate("config.gardenBrowsing=true")
+            menu=page.locator('#studioHeaderNav>.studio-adaptive-menu');toggle=page.locator('#studioHeaderMenuToggle')
+            def choose(name):toggle.click();menu.get_by_role('button',name=name,exact=True).click();expect(menu).to_be_hidden()
+            page.evaluate("studioSevenBeatitudes.openPost('')");expect(page.locator('#sevenBeatitudesFeed .diary-feed-post')).to_have_count(1)
+            expect(page.locator('#sevenBeatitudes .journal-find')).to_be_hidden()
+            choose('날짜 검색');expect(page.get_by_label('일기 날짜 검색')).to_be_in_viewport()
+            choose('날짜 검색');expect(page.get_by_label('일기 날짜 검색')).to_be_hidden()
+            # 내 정보's six are in ☰, and its title says which one is open.
+            page.locator('#studioBottomMenu [data-place=profile]').click();expect(page.locator('#profileMainMenu')).to_be_hidden()
+            toggle.click();expect(menu.locator('[data-shortcut]')).to_have_text(['프로필','구매내역','수강내역','예약','메시지','설정','고객센터','홈 화면에 추가'])
+            menu.locator('[data-shortcut=certificates]').click()
+            expect(page.locator('#profile .profile-page-title')).to_have_attribute('data-pane-name','수강내역')
+            expect(page.locator('footer #contactCenterOpen')).to_be_hidden()
+            # The search knows Korean and English words, and passes anything longer to the learning search.
+            toggle.click();ask=page.get_by_role('searchbox',name='메뉴와 내 학습 검색')
+            expect(menu.locator('[aria-current=page]')).to_have_text('수강내역')
+            ask.fill('영수증');expect(menu.locator('[data-shortcut]').first).to_be_hidden()
+            menu.locator('.menu-found').get_by_role('button',name='구매내역',exact=True).click()
+            expect(page.locator('#profile .profile-page-title')).to_have_attribute('data-pane-name','구매내역')
+            toggle.click();ask.fill('river');menu.locator('.menu-found').get_by_role('button').last.click()
+            expect(page.get_by_label('학습 검색어')).to_have_value('river');page.keyboard.press('Escape')
+            # On a short phone ☰ stays inside the screen.
+            page.set_viewport_size(dict(width=320,height=568));toggle.click();box=menu.bounding_box()
+            self.assertGreaterEqual(box['x'],0);self.assertLessEqual(box['y']+box['height'],568)
+            out=menu.get_by_role('button',name='로그아웃',exact=True);out.scroll_into_view_if_needed();expect(out).to_be_in_viewport(ratio=1)
+            page.keyboard.press('Escape');page.set_viewport_size(dict(width=390,height=844))
+            # What cares for the plant leads to where it is done.
+            care=lambda key:(page.evaluate("studioFriends.openProfile()"),page.locator('#favbreadBoard [data-garden-care='+key+']').click())
+            care('food');expect(page.locator('#teacherReaderPage')).to_be_visible()
+            care('water');expect(page.locator('#reviewPathOverview')).to_be_in_viewport(timeout=9000)
+            care('sun');expect(page.locator('#studentJournalPage [contenteditable=true]').first).to_be_visible()
             self.assertEqual(errors,[])
 
     def test_member_connects_the_app_from_the_profile(self):
@@ -9984,7 +10028,7 @@ class BrowserDiary(unittest.TestCase):
                 row.click()
             notice('새 팔로우 요청')
             expect(me.get_by_role('tab',name='Followers')).to_have_attribute('aria-selected','true')
-            expect(me.locator('#favbreadPanel-followers')).to_contain_text('받은 요청 1')
+            expect(me.locator('#favbreadPanel-followers')).to_contain_text('받은 요청')
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height))
                 self.assertTrue(me.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
@@ -11043,6 +11087,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(button(draft)).to_have_count(0)
                 # The button stays inside its card and beside the title in both views, at every width.
                 for mode in ('갤러리','목록'):
+                    page.set_viewport_size(dict(width=1366,height=900))
                     page.get_by_role('group',name='일기 보기 방식').get_by_role('button',name=mode).click()
                     for width,height,size in ((390,844,'100%'),(320,740,'200%'),(844,390,'100%'),(1366,900,'100%')):
                         page.set_viewport_size(dict(width=width,height=height))
@@ -11336,6 +11381,9 @@ class BrowserDiary(unittest.TestCase):
                         if i==1:
                             expect(page.locator('.journal-archive-heading .community-intro')).to_have_text('일기 모음')
                             page.set_viewport_size(dict(width=320,height=740))
+                            # A member's phone has neither the view switch nor the search on the page.
+                            for part in [] if teacher else page.locator('#studentJournalPage .journal-archive-tools .journal-modes, #studentJournalPage .journal-search').all():expect(part).to_be_hidden()
+                            page.set_viewport_size(dict(width=700,height=740))
                             modes=page.get_by_role('group',name='일기 보기 방식',exact=True)
                             expect(modes.get_by_role('button')).to_have_text(['목록','갤러리'])
                             expect(page.locator('#studentJournalPage :is(.journal-calendar,[data-mode="calendar"])')).to_have_count(0)
