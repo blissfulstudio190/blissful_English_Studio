@@ -138,6 +138,12 @@
 .post-slides-bar[hidden],.post-slides button.post-slides-next[hidden]{display:none}
 .post-slides button.post-slides-next{position:relative;width:auto;min-width:0;min-height:0!important;height:24px;margin:0;padding:0 14px;border:0;border-radius:999px;background:#6b4a97;color:#fff;font-size:14px!important;line-height:24px;white-space:nowrap}
 .post-slides button.post-slides-next::after{content:'';position:absolute;inset:-14px -8px -6px}
+/* Beside 공부하기 the next episode is the quiet one of the two. */
+.post-slides-foot:has(>.post-slides-study){gap:8px}
+.post-slides-foot:has(>.post-slides-study),#dailyPosts>.has-slides .post-slides-foot:has(>.post-slides-study){padding-left:0}
+.post-slides-foot:has(>.post-slides-study) button.post-slides-next{flex:none;padding:0 10px}
+.post-slides-foot:has(>.post-slides-study) button.post-slides-next::after{inset-inline:-4px}
+.post-slides button.post-slides-study~.post-slides-next{background:#f3edf9;color:#5b4674}
 @media(prefers-reduced-motion:reduce){.post-slides-bar>span{transition:none}}
 .daily-actions>.post-slides-status{flex:1 0 100%;margin:0}.daily-actions>.post-slides-status:empty{display:none}
 #dailyPostPopupBody .popup-slides-tile>.post-slides{margin:0;width:min(100%,calc((100dvh - 178px)*.8));max-width:none}

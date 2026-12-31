@@ -98,6 +98,23 @@ class PostSlides(unittest.TestCase):
         attach_daily_sources(self.c, [kept])
         self.assertNotIn('quiz', kept)
 
+    def test_a_kept_picture_names_its_post_only_when_there_is_something_to_practise(self):
+        cover, cut = dict(id='a' * 32, name='1.jpg', text='Nine Judges'), dict(id='b' * 32, name='2.jpg', words=[dict(expression='rule', meaning='규칙')])
+        question = dict(slide='b' * 32, kind='type', sentence='', answer='rule', hint='규칙', wrong=[])
+
+        def named(**post):
+            studio_save(self.c, 'daily_marketing', 'public_marketing', dict(dict(title='T', published=True, slides=[cover, cut]), **post), 'post')
+            kept, other = dict(slide=dict(cover)), dict(slide=dict(id='c' * 32))
+            attach_daily_sources(self.c, [kept, other])
+            self.assertNotIn('whole_post', other)
+            return kept.get('whole_post')
+        self.assertEqual(named(), 'post')
+        self.assertIsNone(named(published=False))
+        self.assertIsNone(named(slides=[cover]))
+        # The teacher's own questions decide when there are any.
+        self.assertEqual(named(slides=[cover], quiz=dict(easy=[dict(question, slide='a' * 32)], normal=[], hard=[])), 'post')
+        self.assertIsNone(named(quiz=dict(easy=[], normal=[], hard=[])))
+
 
 if __name__ == '__main__':
     unittest.main()

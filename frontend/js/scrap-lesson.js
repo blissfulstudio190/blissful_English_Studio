@@ -109,6 +109,26 @@ function scrapQuestions(cuts,saved=[],level='normal',quiz=null){
   return scrapWrittenQuestion({kind:level==='hard'?'type':'choice',sentence,answer,hint:word.meaning,wrong,base:word.expression},word.cut,level);
  });
 }
+// A cover often has a title and no words. Its level buttons would change nothing.
+const scrapHasQuiz=(cuts,quiz)=>scrapLevels.some(([level])=>scrapQuestions(cuts,[],level,quiz).length);
+// Keep a whole post, or find it kept already, and start its lesson. `control` is locked meanwhile, so it is kept once.
+async function studyWholePost(postId,control){
+ const owner=student?.id;if(control.disabled||!canUseVocabulary())return;
+ control.disabled=true;
+ try{
+  await api('studio/action',{action:'daily_scrap_add',post_id:postId});
+  if(student?.id!==owner)return;
+  const post=dailyRows.find(p=>p.id===postId);if(post)post.scrapped=true;
+  $('#studioToast')?.classList.remove('show');
+  await openKeptScrap(r=>r.post_id==='daily:'+postId);
+ }catch(e){if(student?.id===owner)studioProblem(e.message)}
+ finally{control.disabled=false}
+}
+// The way on from a picture without a question.
+function scrapWholeButton(postId,title,look='primary scrap-lesson-start'){
+ const start=button('글 전체 공부하기',look,()=>void studyWholePost(postId,start));
+ start.setAttribute('aria-label',title+' 글 전체 공부하기');return start;
+}
 // One question on screen. The lesson and the teacher's preview share it.
 function scrapQuizView(question,{solved=()=>{},missed=()=>{}}={}){
  const {word,before,after,sentence,options,kind,korean}=question,blank=make('span','scrap-lesson-blank','빈칸'),line=make('p','scrap-lesson-english'),status=make('p','scrap-lesson-status');
@@ -172,7 +192,10 @@ function openScrapLesson(r){
  const back=button('이전','secondary',()=>at<steps.length?show(at-1):begin(whole)),next=button('','primary',()=>{if(at<steps.length)return show(at+1);const missed=missedWords();missed.length?begin(quizSteps(missed)):begin(whole)}),nav=make('div','scrap-lesson-nav');
  const levels=make('div','scrap-lesson-levels');levels.setAttribute('role','group');levels.setAttribute('aria-label','난이도');
  for(const [key,name] of scrapLevels){const b=button(name,'secondary',()=>setLevel(key));b.dataset.level=key;levels.append(b)}
- nav.append(back,next);panel.append(progress,levels,content,nav);root.append(picture,panel);learningBody.append(root);
+ const hasQuiz=scrapHasQuiz(cuts,r.quiz);levels.hidden=!hasQuiz;
+ nav.append(back,next);
+ if(!hasQuiz&&r.whole_post){next.className='secondary';nav.append(scrapWholeButton(r.whole_post,r.title))}
+ panel.append(progress,levels,content,nav);root.append(picture,panel);learningBody.append(root);
  let at=0,shownCut=null;
  const missedWords=()=>questions.filter(q=>q.missed);
  // Reading stays where it is. A question, or the end, starts that level's questions.
@@ -296,9 +319,12 @@ function openScrapLesson(r){
 function scrapSlideCard(entry,r,detail,{save,remove}){
  const slide=r.slide||r.slides?.[0]||{page:1},cuts=scrapLessonCuts(r),copy=make('div','scrap-card-copy'),row=make('div','scrap-card-actions');
  const ready=cuts.length&&canUseVocabulary()&&studioLearningInteractive(),words=scrapLessonWords(cuts).length;
+ const whole=r.whole_post&&!scrapHasQuiz(cuts,r.quiz)&&canUseVocabulary()&&studioLearningInteractive();
  copy.append(make('h3','',r.title));
- if(cuts.length)copy.append(make('p','scrap-card-state',(words?'단어 '+words+'개 · ':'')+scrapLessonPlace(r,cuts).text));
- if(ready){
+ if(whole)copy.append(make('p','scrap-card-state','그림 1장'));
+ else if(cuts.length)copy.append(make('p','scrap-card-state',(words?'단어 '+words+'개 · ':'')+scrapLessonPlace(r,cuts).text));
+ if(whole)row.append(scrapWholeButton(r.whole_post,r.title));
+ else if(ready){
   const start=button('공부하기','primary scrap-lesson-start',()=>openScrapLesson(r));
   start.setAttribute('aria-label',r.title+' 공부하기');row.append(start);
  }
@@ -321,7 +347,6 @@ function scrapSlideCard(entry,r,detail,{save,remove}){
  if(r.memo)entry.append(make('p','scrap-memo-preview',r.memo));
  entry.append(editor,detail);
 }
-// Right after a scrap is kept, its practice is one tap away.
 // The practice of something already kept, wherever its button stands.
 async function openKeptScrap(match){
  const owner=student?.id;
@@ -332,11 +357,16 @@ async function openKeptScrap(match){
   if(kept)openScrapLesson(kept);else centerNotice('스크랩에서 찾을 수 없어요. 페이지를 새로고침해 주세요.');
  }catch(e){studioProblem(e.message)}
 }
-function scrapKeptNotice(slides,match){
+// Right after a scrap is kept, its practice is one tap away.
+// `post` comes with a single kept picture: the notice says so, and a picture without words leads to the whole post.
+function scrapKeptNotice(slides,match,post=null){
+ const owner=student?.id,said=post?'이 그림 1장을 스크랩했어요':'스크랩에 추가되었습니다';
+ if(post&&!local&&studioLearningInteractive()&&!scrapLessonWords(slides).length&&scrapLessonWords(post.slides).length)
+  return studioToast(said,scrapWholeButton(post.id,post.title,''));
  if(!scrapLessonCuts({slides}).length||!studioLearningInteractive())return notebookSavedNotice('scrap');
  const start=button('공부하기','',async()=>{
   $('#studioToast').classList.remove('show');
   await openKeptScrap(match);
  });
- studioToast('스크랩에 추가되었습니다',start);
+ studioToast(said,start);
 }

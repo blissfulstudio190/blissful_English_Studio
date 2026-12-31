@@ -232,17 +232,20 @@ function postCutTools(post,open,home=false){
    const book=button('','secondary',()=>openSavedNotebook('vocab'));
    book.append(notebookGlyph('vocab'),make('span','','단어장'));book.setAttribute('aria-label','단어장 보기');actions.push(book);
   }
-  const same=r=>r.slide?.id===slide.id,has=kept.has(slide.id),[name,practise]=has?keptScrapAction([slide],same):['스크랩'];
+  const same=r=>r.slide?.id===slide.id,has=kept.has(slide.id),
+   // A kept picture without words, such as a cover, has nothing to practise: its button starts the whole post.
+   whole=has&&!local&&studioLearningInteractive()&&!slide.words?.length&&episode.length,
+   [name,practise]=whole?['공부하기',()=>void studyWholePost(post.id,scrap)]:has?keptScrapAction([slide],same):['스크랩'];
   const scrap=button('','secondary post-cut-scrap',practise||(()=>void run(async()=>{
    if(local){
     const rows=extraRows(),number=post.slides.indexOf(slide)+1;
     if(rows.filter(r=>r.kind==='scrap'&&r.owner===owner).length>=300)throw Error('최대 300개까지 스크랩할 수 있습니다.');
     extraPut(rows,'scrap',owner,{title:post.title+' · '+number+' / '+post.slides.length,text:[slide.text,slide.meaning].filter(Boolean).join('\n')||post.title,source_type:'slide',source_kind:'community',post_created:post.created,slide});
    }else await api('studio/action',{action:'slide_scrap_add',post_id:post.id,slide_id:slide.id});
-   kept.add(slide.id);post.scrapped_slides=[...kept];scrapKeptNotice([slide],same);
+   kept.add(slide.id);post.scrapped_slides=[...kept];scrapKeptNotice([slide],same,post);
   })));
   // The shared notebook button is icon-only at a fixed width; this one names the picture it keeps.
-  scrap.append(notebookGlyph('scrap'),make('span','',name));actions.push(scrap);
+  scrap.append(notebookGlyph('scrap'),make('span','',name));if(whole)scrap.setAttribute('aria-label','글 전체 공부하기');actions.push(scrap);
   // A swipe during a save must not offer a second one.
   if(busy)for(const b of actions)b.disabled=true;
   quick.replaceChildren(...actions);words?.paint(slide,done,busy);
@@ -343,6 +346,10 @@ function postSlides(post,start=0,open=false){
  // Only after the last picture, and only within the same series.
  const on=following?button('다음 화 ›','post-slides-next',()=>openNextEpisode(following.id)):null;
  if(on){on.setAttribute('aria-label','다음 화: '+following.title);on.title=following.title}
+ // A post with words is studied from there too, for members. It takes the bar's place, so nothing below moves.
+ const study=tools&&!local&&post.slides.some(slide=>slide.words?.length)?button('글 전체 공부하기','post-slides-next post-slides-study',()=>void studyWholePost(post.id,study)):null;
+ if(study)study.setAttribute('aria-label',post.title+' 글 전체 공부하기');
+ const ends=[study,on].filter(Boolean);
  bar.setAttribute('aria-hidden','true');bar.append(make('span'));
  let at=first,width=0,seen=false;
  // Only the pictures around this one: the next two are ready before the finger moves.
@@ -356,7 +363,7 @@ function postSlides(post,start=0,open=false){
   tools?.paint(post.slides[at]);reading?.paint(post.slides[at]);
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
   bar.firstChild.style.width=(at+1)/total*100+'%';
-  if(on)on.hidden=!(bar.hidden=at===total-1);
+  if(ends.length){bar.hidden=at===total-1;for(const b of ends)b.hidden=!bar.hidden}
   if(seen)load();
  }
  track.addEventListener('scroll',()=>{
@@ -372,7 +379,7 @@ function postSlides(post,start=0,open=false){
   if(step){e.preventDefault();go(Math.max(0,Math.min(total-1,at+step)))}
  });
  // Below the picture: a corner of it may hold a logo, and its foot the subtitles.
- const foot=make('div','post-slides-foot');foot.append(bar,...(on?[on]:[]),count);
+ const foot=make('div','post-slides-foot');foot.append(bar,...ends,count);
  wrap.append(back,next,foot);paint();
  // A post further down the feed loads nothing more until the reader comes near it.
  new IntersectionObserver((entries,watch)=>{if(entries.some(e=>e.isIntersecting)){watch.disconnect();seen=true;load()}},{rootMargin:'200px'}).observe(track);
