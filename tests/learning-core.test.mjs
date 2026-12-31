@@ -1,5 +1,5 @@
 // Contract tests against the actual classic-script speech engine; no browser or paid API.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { test } from 'node:test';
@@ -462,7 +462,8 @@ test('live highlight return scrolls both nested and outer panes and only resumes
 test('shared action icons preserve labels and skip existing and authored controls', () => {
   const source = readFileSync(new URL('../frontend/js/workspace-ui.js', import.meta.url), 'utf8');
   const script = source.slice(source.indexOf('// Shared text + icon action vocabulary.'));
-  const css = readFileSync(new URL('../frontend/styles/readability.html', import.meta.url), 'utf8');
+  const styles = new URL('../frontend/styles/', import.meta.url);
+  const css = readdirSync(styles).map(name => readFileSync(new URL(name, styles), 'utf8')).join('');
   const button = (label, options = {}) => ({
     nodeType: 1, isConnected: true, label, dataset: {}, reads: 0,
     options,
@@ -978,7 +979,7 @@ test('Repainted garden sheets get a new address', () => {
 
 test('Leaves and flowers on one plant differ in view, tint and shape', () => {
   const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
-  const styles=readFileSync(new URL('../frontend/styles/readability.html',import.meta.url),'utf8');
+  const styles=readFileSync(new URL('../frontend/styles/garden-illustration.html',import.meta.url),'utf8');
   const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog';
   assert.equal(styles.match(/paper\.webp\?v=(\d+)/)[1],source.match(/const artVersion=(\d+);/)[1]);
   let folded=0;

@@ -2464,7 +2464,7 @@ class BrowserSignup(unittest.TestCase):
         source=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
         native_helper=source[source.index('function isStudioNativeApp()'):source.index('function pushBrowserIssue(')]
         sync=native_helper+source[source.index('function syncMobileNav()'):source.index("window.addEventListener('appinstalled'")]
-        styles=(ROOT/'frontend/styles/layers-06.html').read_text(encoding='utf-8')+(ROOT/'frontend/styles/layers-08.html').read_text(encoding='utf-8')
+        styles=(ROOT/'frontend/styles/layers-06.html').read_text(encoding='utf-8')+(ROOT/'frontend/styles/compact-workspace.html').read_text(encoding='utf-8')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:

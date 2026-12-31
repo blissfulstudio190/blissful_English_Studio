@@ -7283,8 +7283,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
     def test_pdf_typewriter_edits_in_original_page_and_highlighter_buttons_are_distinct(self):
         source=(ROOT/'frontend/js/study-source.js').read_text()
+        # Everything from the late shared layer on, in page order.
+        shell=(ROOT/'static/index.html').read_text()
+        names=re.findall(r'STUDIO_INCLUDE:frontend/styles/([^ ]+)',shell)
+        start,end=names.index('page-headings-and-notices.html'),names.index('journal-tools.html')
         styles=''.join((ROOT/'frontend/styles'/name).read_text() for name in
-                       ('design-tokens.html','layers-09.html','readability.html'))
+                       ('design-tokens.html','layers-09.html',*names[start:end+1]))
         markup=(ROOT/'frontend/pages/teacher-reader.html').read_text()
         palette=re.search(r'<fieldset id="readerHighlightColor".*?</fieldset>',markup,re.S).group(0)
         with sync_playwright() as p:

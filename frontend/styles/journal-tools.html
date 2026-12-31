@@ -1,0 +1,116 @@
+<style id="studio-journal-tools">
+@media screen{
+ /* Mood, photo, music, decorate, dictionary and formatting are one row of equal controls. */
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading>.journal-media-tools{
+  flex:1 1 calc(100% - 48px);flex-wrap:nowrap;gap:4px;min-width:0;max-width:calc(100% - 48px);margin:0!important;border:0;
+  overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none
+ }
+ #studentJournalPage .journal-practice-heading{gap:4px!important}
+ #studentJournalPage .journal-practice-heading .journal-attachments{flex-wrap:nowrap;gap:4px}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools .journal-media-action{
+  flex:0 0 auto;height:44px;min-height:44px!important;min-width:44px;padding:0 5px!important;gap:3px!important;border:0!important;border-radius:8px!important;
+  background:transparent!important;box-shadow:none;color:#332b3e!important;font-size:15px!important;white-space:nowrap
+ }
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools .journal-media-action:is(:hover,[aria-expanded=true]){background:#ebe5f3!important}
+ #studentJournalPage .journal-practice-heading .journal-media-tools .journal-media-action:focus-visible{outline-offset:-2px}
+ #studentJournalPage .journal-practice-heading>.journal-format>summary{border:0;border-radius:8px;background-color:transparent;box-shadow:none}
+ #studentJournalPage .journal-practice-heading>.journal-format[open]>summary{background-color:#ebe5f3}
+ @media(max-width:400px){
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools,
+  #studentJournalPage .journal-practice-heading .journal-attachments{gap:1px}
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools .journal-media-action{padding:0 2px!important;gap:1px!important;font-size:14px!important;letter-spacing:-.02em}
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading .journal-media-tools .journal-media-action svg{width:15px;height:15px}
+ }
+}
+</style>
+
+<style id="studio-rich-toolbar">
+/* One toolbar for every rich text editor: two rows at most, one where it fits. */
+@media screen{
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools{
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px!important;box-sizing:border-box;min-width:0;max-width:100%;
+  margin:4px 0!important;padding:8px!important;border:0;border-radius:10px;background:var(--studio-toolbar-bg,#f8f9fa)
+ }
+ .rich-tools-row{display:flex;flex:0 1 auto;flex-wrap:nowrap;align-items:center;gap:4px;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools :where(.rich-tools-row>:is(button,select),.rich-tools-row>details>summary){
+  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;flex:0 0 auto;
+  min-width:44px!important;min-height:44px!important;height:44px!important;margin:0!important;
+  border:0!important;border-radius:8px;background-color:transparent;color:#332b3e;box-shadow:none;
+  font-size:18px!important;line-height:1.2;outline-offset:-2px
+ }
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>button{padding:0 8px!important}
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>select{display:block;width:auto!important;padding-inline:6px!important;min-width:72px!important;font-size:16px!important;padding-block:0!important;text-overflow:ellipsis}
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-primary>select:first-child{flex:0 1 auto;min-width:56px!important;max-width:170px!important}
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>details{flex:0 0 auto;margin:0;padding:0;border:0;background:none}
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>details>summary{width:44px!important;padding:0!important;list-style:none;cursor:pointer}
+ .rich-tools-row>details>summary::-webkit-details-marker{display:none}
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools :is(.rich-tools-row>:is(button,select),.rich-tools-row>details>summary):is(:hover,:focus-visible),
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>details[open]>summary{background-color:#ebe5f3}
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>button[data-study-icon]{width:44px!important;inline-size:44px!important;padding:0!important;gap:0;font-size:0!important}
+ :is(#studentJournalPage,body) .rich-tools.rich-tools.rich-tools .rich-tools-row>button[data-study-icon]::before{width:20px;height:20px;flex:none;min-width:0;mask-size:20px 20px;-webkit-mask-size:20px 20px}
+ .rich-tools-row>button[data-rich-mark=bold]{font-weight:700!important}
+ .rich-tools-row>button[data-rich-mark=italic]{font-family:Georgia,serif!important;font-style:italic}
+ .rich-tools-row>button[data-rich-mark=underline]{text-decoration:underline;text-underline-offset:3px}
+ .rich-tools-row .journal-sticker-menu>summary svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+ .rich-color-tool>summary::before{
+  content:'A';display:grid;place-items:center;width:20px;height:24px;font:400 18px/1 Georgia,serif;
+  border-bottom:4px solid var(--tool-color)
+ }
+ .rich-color-tool>summary[data-rich-color=hiliteColor]::before{
+  content:'';box-sizing:border-box;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23332b3e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 15L17 4L21 7L13 18H9ZM9 15L6 20H12L13 18'/%3E%3C/svg%3E") center top/19px 19px no-repeat
+ }
+ .rich-color-panel:not(.studio-dropdown-panel){display:none}
+ .rich-color-panel.studio-dropdown-panel{display:grid;margin:0;grid-template-columns:repeat(5,44px);gap:2px;width:max-content;padding:6px;box-sizing:border-box}
+ .rich-color-panel button.rich-color-swatch.rich-color-swatch{
+  display:grid;place-items:center;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;
+  margin:0!important;padding:0!important;border:0!important;border-radius:8px;background:transparent!important;box-shadow:none!important
+ }
+ .rich-color-swatch::before{content:'';width:26px;height:26px;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px #0003}
+ .rich-color-swatch[data-color=transparent]::before{background:linear-gradient(135deg,#fff 46%,#a13d45 47% 53%,#fff 54%)}
+ .rich-color-swatch[aria-pressed=true]::before{outline:2px solid #624886;outline-offset:2px}
+ .rich-color-custom.rich-color-custom{grid-column:1/-1;display:flex!important;align-items:center;gap:8px;min-height:44px;margin:0!important;padding:0 6px;cursor:pointer;font-size:15px;font-weight:400!important}
+ .rich-color-custom.rich-color-custom input{width:44px!important;height:36px!important;min-height:0!important;margin:0!important;padding:2px!important}
+ @media(max-width:760px){
+  .rich-tools-row{flex:1 0 100%}
+  .rich-tools-primary>[data-study-icon=undo]{margin-inline-start:auto!important}
+ }
+}
+/* The small Reader beside a text: one row, in the same order as the full Reader. */
+@media screen{
+ /* The preview card already frames this text; a second frame would touch the words. */
+ :is(html body) :is(#studentMaterialPreview,#adminMaterialPreview) .material-reading-text{border:0!important;padding-inline:0!important}
+ :is(html body) .study-read-dock.reader-control-dock:not(.study-mini-dock){
+  display:flex!important;flex-flow:row wrap!important;align-items:center;gap:4px!important;padding:2px!important;box-sizing:border-box;max-width:100%;
+  >.reader-dock-row,.study-dock-end{display:contents!important}
+  .reader-dock-title{order:0;flex:0 1 auto;min-width:0}
+  .learning-actions{order:1!important;display:flex!important;flex:none!important;flex-wrap:nowrap!important;gap:4px!important;width:auto!important;margin:0!important;padding:0!important}
+  >.diary-seek{
+   order:2;display:flex!important;align-items:center;flex:1 1 20px!important;flex-wrap:nowrap!important;gap:4px;width:auto!important;min-width:0!important;margin:0!important;padding:0!important;
+   container-type:inline-size;
+   input[type=range]{flex:1 1 20px!important;min-width:20px!important;width:auto!important;margin:0!important}
+   >span{flex:none;white-space:nowrap}
+   @container (width < 190px){>span{display:none}}
+  }
+  .reader-follow-position{order:3}
+  .reader-dock-settings{order:4!important;flex:0 0 44px!important;width:44px!important;min-width:0;margin:0!important}
+  /* The settings button ends the row, so its menu opens inward from that edge. */
+  &.journal-playback .reader-dock-settings>.reader-settings-panel{left:auto!important;right:0}
+  >:is(.message,p){order:9;flex:1 1 100%;margin:0;&:empty{display:none}}
+  .learning-actions>button{border:1px solid var(--studio-ui-control-border)!important;border-radius:var(--studio-control-radius)!important;background:#fff!important;&:disabled{background:#f2f4f6!important}
+   &[data-playback-state=playing]:not(:disabled){background:var(--studio-reading-navy)!important;border-color:var(--studio-reading-navy)!important;color:#fff!important}}
+  .reader-follow-position:disabled{opacity:.55}
+  .reader-follow-position.study-return-floating{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;box-shadow:0 2px 8px #0003}
+  .study-skip-tools{display:flex;gap:4px;>button{flex:1 1 0;min-height:44px;margin:0}}
+ }
+}
+/* Icon sizing is owned by this layer, so equal buttons are declared in it too. */
+@layer studioIconSizing{
+ @media screen{
+  :is(html body) .study-read-dock.reader-control-dock:not(.study-mini-dock) :is(.learning-actions>button,.reader-follow-position,.reader-dock-settings>summary):not([hidden],#x){
+   box-sizing:border-box;display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 44px!important;
+   width:44px!important;min-width:0!important;min-inline-size:0!important;max-width:none!important;height:44px!important;min-height:44px!important;margin:0!important;padding:0!important
+  }
+ }
+}
+</style>

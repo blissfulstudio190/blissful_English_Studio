@@ -1,0 +1,82 @@
+<style id="studio-homework-form">
+.lesson-homework{margin:8px 0;padding:8px;border:1px solid var(--studio-surface-border);border-radius:var(--studio-control-radius);min-width:0}
+.lesson-homework>summary{font-size:15px;font-weight:600;cursor:pointer}
+.lesson-homework-answer{white-space:pre-wrap;overflow-wrap:anywhere;padding-top:6px}
+.lesson-homework>p:empty{display:none}
+@media screen{
+/* One page for one task: the assignment stays in view above the answer. */
+ .homework-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+ .homework-workspace>*{min-width:0;margin:0;box-sizing:border-box}
+ .homework-task{
+  position:sticky;top:calc(var(--homework-top,0px) + 6px);z-index:6;padding:10px 14px;border:1px solid #c9d8cd;border-radius:12px;
+  max-height:calc((var(--homework-view,100vh) - var(--homework-top,0px))*.34);overflow:auto;overscroll-behavior:contain;background:#e9f0eb
+ }
+ .homework-task-head{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+ .homework-task-head>h3{display:flex;align-items:baseline;gap:8px;margin:0;font-size:18px!important;font-weight:600;color:#2b4337}
+ .homework-task .homework-state{font-size:15px}
+ .homework-task .homework-state:empty{display:none}
+ .homework-note{padding:14px!important;overflow:auto;overscroll-behavior:contain;max-height:calc((var(--homework-view,100vh) - var(--homework-top,0px))*.4)}
+ .homework-note[hidden]{display:none!important}
+ .homework-answer{padding:14px;border:1px solid var(--studio-surface-border);border-radius:12px;background:#fff}
+ .lesson-homework-form{display:grid;gap:12px;margin:0}
+ .lesson-homework-form label{display:grid;gap:6px;margin:0;font-size:18px!important;font-weight:600}
+ .lesson-homework-form textarea{
+  width:100%;min-height:clamp(180px,calc(var(--homework-view,100vh) - var(--homework-top,0px) - 400px),520px);field-sizing:content;resize:vertical;
+  box-sizing:border-box;margin:0;padding:12px;border-radius:10px;line-height:1.6;font-weight:400
+ }
+ /* Finished homework is for reading, so the box takes the height of its text. */
+ .lesson-homework-form.homework-finished textarea{min-height:120px}
+ .lesson-homework-form textarea::placeholder{color:#545b63;opacity:1}
+ .lesson-homework-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+ .homework-save-status{flex:1 1 9em;margin:0;font-size:16px;color:var(--studio-ui-ink)}
+ .lesson-homework-actions>button{flex:none;width:auto!important;min-height:48px;margin:0;padding-inline:16px!important;font-size:18px!important;border-radius:10px}
+ .lesson-homework-actions>.primary{min-width:180px}
+ .lesson-homework-actions>button:disabled{opacity:1}
+ .lesson-homework-actions>.primary:disabled{background:#ded6e8!important;border-color:#ded6e8!important;color:#4d4559!important}
+ @media(max-width:599px){
+  .lesson-homework-form textarea{min-height:clamp(150px,calc(var(--homework-view,100vh) - var(--homework-top,0px) - 500px),420px)}
+  .homework-save-status:not(:empty){flex-basis:100%}
+  .homework-save-status:empty{display:none}
+  .lesson-homework-actions>.primary{flex:1 1 0;min-width:0}
+ }
+ /* A landscape phone or an open keyboard needs the room for writing. */
+ @media(max-height:520px){.homework-task{position:static;max-height:none}}
+ @media(min-width:1000px){
+  .homework-workspace.homework-note-open{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr}
+  .homework-note-open>.homework-note{
+   grid-area:1/2/span 2;position:sticky;top:calc(var(--homework-top,0px) + 6px);max-height:calc(var(--homework-view,100vh) - var(--homework-top,0px) - 12px)
+  }
+  .homework-note-open>.homework-answer{grid-column:1}
+ }
+ #studentHomeworkPage>.teacher-page-heading>button{width:auto!important;margin:0;min-height:44px;flex:0 0 auto}
+ #studentHomeworkPage>.teacher-page-heading>#homeworkNoteToggle{margin-inline-start:auto}
+ #studentHomeworkPage .teacher-page-heading>h2{margin:0}
+ #studentHomeworkPage :is(.lesson-topic,.lesson-auto-heading,.lesson-hw-label){font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+ #studentHomeworkPage #studentHomeworkBody :is(.lesson-note-main,.lesson-hw-text,.lesson-homework-form textarea){font-size:var(--study-reading-size,var(--studio-reading-size))!important}
+ /* The way to the homework, above the note and where reading ends. */
+ .lesson-homework-open{width:auto!important;min-height:44px;margin:0!important;padding-inline:16px!important;font-size:17px!important}
+ .lesson-original-heading>.lesson-homework-open{margin-inline-start:auto!important}
+ .lesson-homework-next{width:max-content;max-width:100%;margin:12px 0}
+ /* One row: homework on the left, shadowing on the right. The player opens below both. */
+ .lesson-homework-next:has(~.lesson-note-speech){position:relative;z-index:1;margin-bottom:-46px}
+ .student-lesson-edit>.message:empty{display:none}
+ #lessonNoteBody .card>.note-question-button{font-size:16px!important}
+ #studentNotePage #lessonNoteBody :is(.lesson-note-main,.lesson-hw-text,.lesson-change-text,.lesson-edit-form textarea){font-size:var(--study-reading-size,var(--studio-reading-size))!important}
+ .lesson-original-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .lesson-original-heading>h3{margin:0}
+ :is(#lessonNoteBody,#adminNotePreview) .card.student-lesson-edit{margin:12px 0;padding:14px;border:1px solid #bcd6c6;border-inline-start:5px solid #3f7a5a;background:#f6fbf8}
+ .student-lesson-edit>h3{margin:0 0 6px;color:#1f5138}
+ .lesson-edit-views{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .lesson-edit-views>button{width:auto;min-height:44px;margin:0;font-size:16px}
+ .lesson-edit-views>button[aria-pressed=true]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)}
+ .lesson-edit-time{font-size:15px;color:var(--studio-ui-muted,#60636d)}
+ .lesson-edit-notice{margin:8px 0 0;font-size:16px;color:#6b4300}
+ .lesson-change-key{display:flex;gap:12px;margin:10px 0 4px;font-size:16px}
+ .lesson-change-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
+ .student-lesson-edit ins{background:#cdebd8;color:#0f4526;text-decoration:underline;text-underline-offset:3px;border-radius:3px}
+ .student-lesson-edit del{background:#fde3e3;color:#8a2b2e;text-decoration:line-through;border-radius:3px}
+ .student-lesson-edit .lesson-edit-open{width:auto;min-height:44px;margin:10px 0 0;font-size:17px}
+ .lesson-edit-form textarea{width:100%;box-sizing:border-box;line-height:1.6}
+}
+</style>
+

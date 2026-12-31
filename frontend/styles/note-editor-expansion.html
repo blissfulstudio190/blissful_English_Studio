@@ -1,0 +1,165 @@
+<style id="teacher-note-editor-expansion">
+:is(#noteForm,#inlineNoteForm) .rich-editor{box-sizing:border-box;width:100%;min-height:clamp(330px,48dvh,580px)!important;max-height:none;resize:vertical;overflow:auto}
+#noteForm .teacher-private-editor{margin:0;padding:0 12px}
+#noteForm .teacher-private-editor[open]{padding-bottom:12px}
+#noteForm .teacher-private-editor>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-size:15px;line-height:24px}
+:is(#noteForm,#inlineNoteForm) .teacher-private-editor textarea,.overview-private-form textarea{width:100%;box-sizing:border-box;min-height:88px!important;field-sizing:content;max-height:50dvh;resize:vertical}
+.overview-private-form{display:grid;gap:8px}
+#studioToast{position:fixed;z-index:10000;inset-inline:0;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;margin-inline:auto;padding:10px 16px;border-radius:22px;background:#332b3e;color:#fff;font-size:15px;line-height:1.4;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .15s}
+#studioToast.show{opacity:1;visibility:visible}
+/* The inline notice color for role=status is too dark on this surface. */
+#studioToast[role][data-notice-state]{color:#fff}
+#studioToast>button{pointer-events:auto;margin:-6px -8px -6px 12px;padding:6px 10px;min-height:44px;width:auto;border:0;border-radius:999px;background:transparent;color:#e6dcf7;font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.teacher-records{border-top:1px solid var(--line);margin:8px 0 0}
+.teacher-records{padding:0!important;border-bottom:0!important}
+.student-level-inline>details{margin:0!important;padding:0!important;border-bottom:0!important}
+.teacher-records>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-size:15px;line-height:24px}
+.teacher-records form{display:grid;gap:8px;margin:0 0 10px}
+.teacher-records form>button{justify-self:start;width:auto;margin:0}
+.teacher-records textarea{width:100%;box-sizing:border-box;min-height:88px;field-sizing:content;max-height:50dvh;resize:vertical;margin:0}
+.teacher-records .message:empty{display:none}
+.student-assessment-inline>.teacher-records{grid-column:1/-1;flex:1 1 100%}
+.teacher-records .goal-stamp{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.teacher-records .goal-stamp .board-actions{display:flex;flex-wrap:nowrap;gap:6px;margin:0}
+.teacher-records .goal-text{font-size:16px;line-height:1.6;margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+/* Teacher note page and student record: one left edge, 8px between related rows,
+   and one line for anything that fits on one line. */
+@media screen{
+
+ #inlineNoteForm .note-main-heading{font-family:var(--studio-display-font)!important;font-size:15px;font-weight:400;line-height:24px}
+ #inlineNoteForm .note-writing-section>:is(label,textarea){margin:0}
+ #inlineNoteForm .note-writing-section :is(textarea,input[name=teaching_materials]){margin:0}
+ #inlineNoteForm .homework-note-options{margin:8px 0 0}
+ /* The previous lesson opens from the homework heading, not from a box of its own. */
+ #inlineNoteForm [data-note-details=previous]{position:relative}
+ #inlineNoteForm .previous-lesson-context{margin:0;padding:0;border:0;background:none}
+ #inlineNoteForm .previous-lesson-context>summary{position:absolute;inset-block-start:0;inset-inline-end:44px;box-sizing:border-box;min-height:44px;padding:10px 8px;font-size:15px;line-height:24px;font-weight:400;color:var(--studio-ui-muted,#60636d);white-space:nowrap}
+ #inlineNoteForm .previous-lesson-context>.lesson-context-copy{padding-top:8px}
+ #inlineNoteForm .note-writing-section>summary>.note-heading-ko{margin:0;color:inherit;font-weight:inherit}
+ #inlineNoteForm .note-direct-attachment{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:8px 0 0}
+ #inlineNoteForm .note-direct-attachment>input{flex:1 1 220px;width:auto;min-width:0;margin:0}
+ .note-writing-toolbar .note-more-tools.note-more-tools{display:none!important}
+ /* Last homework leads the page at the height of its own text. */
+ #inlineNoteForm textarea[name=hw_previous]{display:block;min-height:var(--studio-ui-control)!important;height:auto;field-sizing:content;max-height:30dvh}
+ /* Today's homework stays in the first view and grows with its text. */
+ #inlineNoteForm textarea[name=hw_today]{display:block;min-height:72px!important;height:auto;field-sizing:content;max-height:40dvh}
+ #inlineNoteForm .note-library-picker{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
+ #inlineNoteForm .note-library-picker>button{margin:0}
+ #inlineNoteForm .note-material-upload{margin:0}
+ #inlineNoteForm .note-material-upload>p:empty{display:none}
+
+ #inlineNoteForm .note-writing-section>summary>span{white-space:nowrap}
+ #inlineNoteForm .note-writing-section>summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+ #adminAllNotesPage.note-writing-active .teacher-page-heading>:is(h2,#noteWritingDate){line-height:1.35}
+
+ #adminStudentDetails .student-identity-info>*{flex:1 1 100%;min-width:0;max-width:none}
+ #extras #adminStudentDetails .student-identity-info .admin-student-info,#extras #adminStudentDetails .admin-student-info :is(p,div,span):not(.student-level-chip){font-size:15px!important;line-height:1.6!important}
+ #extras #adminStudentDetails .student-identity-info label{margin-top:8px}
+ #extras #adminStudentDetails .level-summary>.tiny{font-size:16px!important;font-weight:600!important}
+ #adminStudentDetails .student-identity-info :is(select,label,form){width:100%!important;max-width:100%!important;box-sizing:border-box}
+ #adminStudentDetails .level-summary{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:0}
+ #adminStudentDetails .level-summary .inline-level-control{width:100%}
+ #adminStudentDetails .level-summary>.tiny,#adminStudentDetails .student-goal-inline label{margin:0;font-weight:600;color:var(--studio-ui-ink)}
+ #adminStudentDetails .student-level-inline>details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;line-height:24px}
+ #extras #adminStudentBack{min-height:var(--studio-ui-control);padding-inline:0!important;margin-inline:0!important}
+ #extras #adminStudentBack::before{display:none}
+
+ #adminStudentDetails .teacher-records>summary{margin:0}
+ #adminStudentDetails .teacher-records form{margin:0 0 8px;padding:0}
+ #adminStudentDetails .student-goal-inline{margin:0}
+ #extras #adminStudentDetails .student-inline-overview>h3{margin:14px 0 6px!important}
+ #extras #adminStudentDetails .inline-overview-heading h3{margin:0}
+ #adminStudentDetails .lesson-overview-table>.tiny{margin:0}
+ #adminStudentDetails .lesson-overview-row{padding:12px;gap:12px 16px}
+ #adminStudentDetails .lesson-overview-row .lesson-hw-block{margin:0}
+ #adminStudentDetails .lesson-overview-row .lesson-hw-block .lesson-hw-block{margin-top:8px}
+ #adminStudentDetails .lesson-overview-row :is(.lesson-hw-text,.overview-taught-content){font-size:17px!important;line-height:1.55;margin:2px 0 0;padding:0;border:0}
+ #adminStudentDetails .lesson-overview-row .lesson-hw-label{font-size:14px;margin:0}
+ #adminStudentDetails .lesson-overview-row p.tiny{margin:2px 0 0}
+ #adminStudentDetails .lesson-overview-actions{margin:8px 0 0}
+ #adminStudentDetails .overview-private-button{margin:6px 0 0}
+ #extras details.insight-detail>summary,#extras .student-shared-notes>summary{padding-inline:12px}
+}
+@media screen and (min-width:851px){
+ #adminStudentDetails .student-identity-grid{grid-template-columns:minmax(220px,.55fr) minmax(0,1.45fr)}
+ #extras #adminSelectedStudent .student-management-header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+ #extras #adminSelectedStudent .student-management-menu-row{display:contents}
+ #extras #adminSelectedStudent #studentManagementAvatar{order:-2;margin:0}
+ #extras #adminSelectedStudent #studentManagementName{order:-1;margin:0}
+ #adminStudentDetails .student-inline-overview .lesson-overview-row{grid-template-columns:minmax(200px,.8fr) minmax(0,1fr) minmax(0,1fr)}
+ #adminStudentDetails .student-inline-overview .lesson-overview-row>.overview-date{grid-area:1/1/4/2}
+ #adminStudentDetails .student-inline-overview .lesson-overview-row>.overview-content{grid-area:1/2/2/4}
+ #adminStudentDetails .student-inline-overview .lesson-overview-row>.overview-previous{grid-area:2/2/3/3}
+ #adminStudentDetails .student-inline-overview .lesson-overview-row>.overview-today{grid-area:2/3/3/4}
+ #adminStudentDetails .student-inline-overview .lesson-overview-row>.overview-private{grid-area:3/2/4/4}
+}
+@media screen and (max-width:660px){
+ /* Back, name with its date, then the two tools: one row. */
+ #adminAllNotesPage.note-writing-active:not(.note-editor-focus) .teacher-page-heading{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:0 8px}
+ #adminAllNotesPage.note-writing-active:not(.note-editor-focus) .teacher-page-heading>:is(#inlineNoteCancel,[data-inline-focus],.note-more-menu){grid-row:1/3}
+ #adminAllNotesPage.note-writing-active:not(.note-editor-focus) #inlineNoteCancel{grid-column:1}
+ #adminAllNotesPage.note-writing-active:not(.note-editor-focus) .teacher-page-heading>h2{grid-area:1/2;margin:0;font-size:20px!important}
+ #adminAllNotesPage.note-writing-active:not(.note-editor-focus) .teacher-page-heading>h2::before{display:none}
+ #adminAllNotesPage.note-writing-active:not(.note-editor-focus) #noteWritingDate{grid-area:2/2}
+ #adminAllNotesPage.note-writing-active:not(.note-editor-focus) [data-inline-focus]{grid-column:3}
+ #adminAllNotesPage.note-writing-active:not(.note-editor-focus) .note-more-menu{grid-column:4}
+ #inlineNoteForm :is(.note-heading-ko,.note-heading-long){display:none}
+ #inlineNoteForm textarea[name=hw_today]{min-height:var(--studio-ui-control)!important}
+ /* One row of everyday tools; Aa opens the rest without running off the edge. */
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar.rich-tools.rich-tools.rich-tools.rich-tools{gap:0!important;padding:2px 6px!important}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar .rich-tools-row{gap:0;overflow:visible}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar .rich-tools-primary{flex:1 0 100%}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar .rich-tools-format{display:contents}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar .note-more-tools.note-more-tools{display:inline-flex!important;margin-inline-start:auto!important}
+ .note-writing-toolbar .note-more-tools[aria-expanded=true]{background:var(--studio-lavender-surface)!important;color:var(--studio-lavender-ink)!important}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar:not([data-all-tools]) .rich-tools-primary{display:contents}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar.rich-tools.rich-tools:not([data-all-tools]) .rich-tools-row>:not([data-study-icon=undo],[data-rich-mark=bold],.rich-color-tool:has([data-rich-color=hiliteColor]),[data-study-icon=list],.note-more-tools){display:none!important}
+ :is(#noteForm,#inlineNoteForm) .note-writing-toolbar:not([data-all-tools]) [data-study-icon=undo]{margin-inline-start:0!important}
+}
+@media screen and (max-width:374px){
+ /* No room beside the heading: the previous lesson takes the row under the homework. */
+ #inlineNoteForm .previous-lesson-context>summary{position:static;padding-inline:0}
+ #inlineNoteForm .note-heading-long{display:inline}
+}
+/* Student surfaces: labels line up with their fields, and short forms use one row. */
+@media screen{
+ #lessonNoteBody .study-edit-disclosure:has(>.lesson-annotation-toolbar)>summary{float:left;margin:0 6px 0 0!important}
+ #lessonNoteBody .study-edit-disclosure>.lesson-annotation-toolbar{margin:0 0 8px;padding:0;background:transparent}
+ #learningTasks .learning-task-row .learning-task-label{align-items:center}
+ #learningTasks .learning-task-row .learning-task-label>input{margin:0;align-self:center}
+ #learningTaskDeadlineDialog.studio-inline-form #learningTaskDeadlineTitle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #learningTaskDeadlineDialog.studio-inline-form #learningTaskDeadlineEditForm{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 10px}
+ #learningTaskDeadlineDialog.studio-inline-form label{margin:0}
+ #learningTaskDeadlineDialog.studio-inline-form #learningTaskDeadlineEditForm>label:first-of-type{display:contents}
+ #learningTaskDeadlineDialog.studio-inline-form :is(select,input[type=date]){width:100%;margin:0;box-sizing:border-box}
+ #learningTaskDeadlineDialog.studio-inline-form .check{order:1;min-height:44px;display:flex;align-items:center;gap:8px}
+ #learningTaskDeadlineDialog.studio-inline-form .board-actions{order:2;margin:0;justify-content:flex-end;flex-wrap:nowrap;gap:6px}
+ #learningTaskDeadlineDialog.studio-inline-form .board-actions button{white-space:nowrap}
+ #learningTaskDeadlineDialog.studio-inline-form label:first-of-type>select{min-width:0}
+}
+@media screen and (max-width:850px){
+ #learningTaskDeadlineDialog.studio-inline-form :is(.check,.board-actions){grid-column:1/-1}
+}
+@media screen and (max-width:374px){
+ #learningTaskDeadlineDialog.studio-inline-form :is(label[for=learningTaskDeadlineEdit],.learning-task-date){grid-column:1/-1}
+}
+@media screen and (min-width:851px){
+ #studentProgress #learningTasks .learning-task-row{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;column-gap:8px}
+ #studentProgress #learningTasks .learning-task-row .learning-task-label{grid-area:1/1}
+ #studentProgress #learningTasks .learning-task-row .learning-task-actions{grid-area:1/3;flex-wrap:nowrap}
+ #studentProgress #learningTasks .learning-task-row>:not(.learning-task-label,.learning-task-actions,.learning-task-deadline){grid-row:1}
+ #learningTaskDeadlineDialog.studio-inline-form #learningTaskDeadlineEditForm{grid-template-columns:auto 150px auto 212px auto minmax(0,1fr);column-gap:10px}
+ #teacherReaderPage :is(#readerFolderDialog,#readerTitleDialog).studio-inline-form form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px}
+ #readerFolderDialog.studio-inline-form :is(h2,p){flex:1 1 100%}
+ :is(#readerFolderDialog,#readerTitleDialog).studio-inline-form label:not([hidden]){flex:1 1 220px}
+ :is(#readerFolderDialog,#readerTitleDialog).studio-inline-form .board-actions{flex:none;flex-wrap:nowrap}
+ .reader-sidebar #readerTitleDialog.studio-inline-form .board-actions{margin-inline-start:auto}
+}
+@media screen{
+ dialog.studio-inline-form[open]:not(:modal){position:static!important;inset:auto;z-index:auto;width:auto!important;max-width:none!important;max-height:none!important;box-sizing:border-box;margin:8px 0!important;padding:12px!important;overflow:visible;border:1px solid var(--line)!important;border-radius:12px;background:#fff;box-shadow:none;scroll-margin:90px 0 16px}
+}
+@media print{#studioToast{display:none}}
+@media(max-width:600px){:is(#noteForm,#inlineNoteForm) .rich-editor{min-height:340px!important}}
+</style>
+

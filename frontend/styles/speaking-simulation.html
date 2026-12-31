@@ -1,0 +1,184 @@
+<style id="speaking-simulation-style">
+@media screen{
+ .speaking-simulation{max-width:850px;margin:0 auto;padding:16px;min-width:0}
+ #speakingSimulationPanel .speaking-simulation{background-color:var(--studio-page-bg)}
+ .speaking-heading,.speaking-progress,.speaking-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .speaking-heading h2{margin:0;flex:1 1 max-content;min-width:0;overflow-wrap:anywhere}
+ .speaking-choice,.speaking-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-control-gap);margin:8px 0}
+ .speaking-choice button,.speaking-mode button{min-width:0;display:grid;gap:2px;text-align:left;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);white-space:normal;text-wrap:wrap}
+ .speaking-choice button[aria-pressed=true],.speaking-mode button[aria-pressed=true]{background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1)}
+ .speaking-choice span,.speaking-mode span{font-size:16px;font-weight:400}
+ #speakingSurvey,#speakingOrientation,#speakingAdjustment,#speakingQuestion,#speakingPracticeReview,#speakingReview{margin-top:16px}
+ .speaking-fieldset{border:0;padding:0;margin:12px 0;min-width:0}
+ .speaking-fieldset legend{font-size:16px;line-height:1.6;margin:0 0 9px}
+ .speaking-options{display:grid;gap:6px}
+ .speaking-option{display:flex;align-items:center;gap:9px;border:1px solid var(--line,#ddd);border-radius:7px;padding:8px;min-height:var(--studio-ui-control);line-height:1.5}
+ .speaking-option input{width:auto;flex:none;margin:0}
+ .speaking-simulation select{width:100%;min-width:0;max-width:100%}
+ .speaking-review-item textarea{width:100%;min-width:0;resize:vertical;line-height:1.6}
+ .speaking-ai-feedback{border-top:1px solid var(--line,#ddd);margin-top:10px;padding-top:8px}
+ .speaking-ai-feedback:empty{display:none}
+ .speaking-ai-feedback .speaking-model-answer{font:400 22px/1.7 Georgia,"Gowun Dodum",serif;white-space:pre-wrap;overflow-wrap:anywhere}
+ .speaking-ai-feedback li{margin-bottom:6px;line-height:1.6}
+ #speakingProgress{display:block;width:100%;height:6px;accent-color:var(--studio-ui-accent,#9781c1);margin:8px 0 12px}
+ .speaking-clock{background:#f2f4ef;border-radius:8px;padding:10px 12px}
+ #speakingCountdown{font-size:30px;font-variant-numeric:tabular-nums}
+ .speaking-prompt,.speaking-review-prompt{font:400 22px/1.7 Georgia,serif;margin:16px 0;overflow-wrap:anywhere}
+ .speaking-picture{display:block;width:100%;max-width:600px;height:auto;object-fit:contain;margin:8px auto 12px;border-radius:8px}
+ .speaking-review-item .speaking-picture{max-width:480px}
+ .speaking-picture-example{line-height:1.65;white-space:normal;margin:8px 0}
+ .speaking-time-limits{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:6px 0;font-size:16px;line-height:1.5;color:var(--muted,#626866)}
+ .speaking-time-limits span{white-space:nowrap}
+ .speaking-time-limits strong{font-variant-numeric:tabular-nums;color:var(--ink,#344636);margin-left:2px}
+ .speaking-time-limits[hidden],.speaking-time-limits [hidden]{display:none}
+ #speakingInformation{overflow-x:auto;margin:12px 0}
+ #speakingInformation table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}
+ #speakingInformation :is(th,td){border-bottom:1px solid #dce0d8;padding:8px 5px}
+ .speaking-actions{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap);margin:16px 0}
+ .speaking-simulation button:is(.primary,.secondary):not([data-speaking-exam],[data-speaking-mode],.source-study-player *){
+  min-width:var(--studio-ui-control);max-width:100%;padding-inline:var(--studio-action-padding-inline);border-radius:var(--studio-control-radius);word-break:keep-all
+ }
+ .speaking-actions button{width:auto;margin:0}
+ #speakingSetup>.speaking-actions{margin:8px 0 0}
+ #speakingSimulationPanel :is(#speakingTitle,#speakingSetup button,#speakingSetup button strong,#speakingSetup button span,#speakingSurvey button,#speakingOrientation button){
+  /* Bridge the shared legacy button and heading weights in layers-08. */
+  font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none!important
+ }
+ #speakingSetup :is(.speaking-choice,.speaking-mode) button{overflow-wrap:anywhere;word-break:keep-all}
+ .speaking-review-item{border-top:1px solid #dce0d8;padding:10px 0}
+ .speaking-review-item summary{cursor:pointer;line-height:1.5}
+ .speaking-review-item audio{max-width:100%;width:100%}
+ .speaking-exam-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center}
+ .speaking-question-heading>div{display:grid;gap:4px;min-width:0}
+ #speakingQuestionType{font-size:16px;overflow-wrap:anywhere}
+ #speakingQuestionNumber{font-size:23px;font-variant-numeric:tabular-nums}
+ .speaking-task{border:1px solid var(--line,#dce0d8);border-radius:12px;min-height:180px;padding:clamp(14px,3vw,28px);display:grid;align-content:center;min-width:0;background:var(--studio-reading-surface)}
+ .speaking-task .speaking-prompt{margin:0}
+ .speaking-interview{display:none}
+ [data-exam=opic] #speakingPrompt[hidden]+.speaking-interview{display:grid;justify-items:center;text-align:center;gap:8px;padding:20px 0}
+ .speaking-interview strong{font-size:21px;font-weight:600}
+ .speaking-interview span{font-size:16px;color:var(--muted,#626866)}
+ .speaking-interviewer{position:relative;width:min(220px,52vw);aspect-ratio:1;margin-bottom:4px}
+ .speaking-interviewer :is(img,svg,.speaking-interviewer-head){position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:0}
+ .speaking-interviewer-mouth,[data-speaking] .speaking-interviewer-smile{visibility:hidden}
+ [data-speaking] .speaking-interviewer-mouth{visibility:visible}
+ .speaking-interviewer-mouth>:not(:first-child){opacity:0}
+ .speaking-interviewer :is(.speaking-interviewer-head,.speaking-interviewer-eyes){transform-box:fill-box;transform-origin:center}
+ @media(prefers-reduced-motion:no-preference){
+  .speaking-interviewer-eyes{animation:speaking-blink 4.6s infinite}
+  [data-speaking] .speaking-interviewer-mouth>*{animation:speaking-talk-small 1.9s infinite step-end}
+  [data-speaking] .speaking-interviewer-mouth>:nth-child(2){animation-name:speaking-talk-open}
+  [data-speaking] .speaking-interviewer-mouth>:nth-child(3){animation-name:speaking-talk-round}
+  [data-speaking] .speaking-interviewer-mouth>:nth-child(4){animation-name:speaking-talk-closed}
+  [data-recording] .speaking-interviewer-head{animation:speaking-nod 3.4s infinite ease-in-out}
+ }
+ @keyframes speaking-blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+ @keyframes speaking-talk-small{0%{opacity:1}7.1%{opacity:0}14.3%{opacity:1}21.4%{opacity:0}28.6%{opacity:1}35.7%{opacity:0}42.9%{opacity:1}50%{opacity:0}64.3%{opacity:1}71.4%{opacity:0}85.7%{opacity:1}92.9%{opacity:0}}
+ @keyframes speaking-talk-open{0%{opacity:0}7.1%{opacity:1}14.3%{opacity:0}50%{opacity:1}57.1%{opacity:0}71.4%{opacity:1}78.6%{opacity:0}}
+ @keyframes speaking-talk-round{0%{opacity:0}35.7%{opacity:1}42.9%{opacity:0}78.6%{opacity:1}85.7%{opacity:0}}
+ @keyframes speaking-talk-closed{0%{opacity:0}21.4%{opacity:1}28.6%{opacity:0}57.1%{opacity:1}64.3%{opacity:0}92.9%{opacity:1}}
+ @keyframes speaking-nod{0%,70%,100%{transform:translateY(0)}80%{transform:translateY(3px)}}
+ /* The main action is always at the bottom right. Everything else starts from the left. */
+ .speaking-actions:not(#speakingSetup *)>:is(.primary,#speakingFinish){order:1;margin-left:auto}
+ .speaking-feedback-bar{position:sticky;bottom:0;z-index:2;margin-bottom:0;background:var(--studio-page-bg);border-top:1px solid var(--line,#ddd);padding:8px 0 max(8px,env(safe-area-inset-bottom))}
+ .speaking-question-actions{margin-bottom:0;border-top:1px solid var(--line,#ddd);padding-top:12px}
+ .speaking-question-actions:not(:has(button:not([hidden]))){display:none}
+ #speakingQuestion[data-recording] #speakingPhase::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#b43e41;margin-right:6px;vertical-align:1px}
+ .speaking-exam-active .speaking-simulation{max-width:1000px}
+ .speaking-exam-active .speaking-heading{padding-bottom:12px;border-bottom:1px solid var(--line,#ddd)}
+ .speaking-exam-active .speaking-task{min-height:clamp(200px,36vh,340px)}
+ .speaking-exam-active #speakingAdjustment .speaking-options{gap:10px;margin:16px 0}
+ .speaking-exam-active #speakingAdjustment .speaking-options button{text-align:left}
+ #myLessons:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))>.hero,
+ #myLessons:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden))>#myLessonTabs{display:none!important}
+ .speaking-simulation [hidden]{display:none}
+ .speaking-survey-summary{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;margin:12px 0 0;font-size:16px;line-height:1.5}
+ .speaking-survey-summary dt{color:var(--muted,#626866)}
+ .speaking-survey-summary dd{margin:0;overflow-wrap:anywhere}
+ .speaking-prep .speaking-fieldset legend{margin-bottom:6px}
+ .speaking-levels small{display:none;font-size:15px;font-weight:400}
+ .speaking-levels label:has(input:checked) small{display:block}
+ .speaking-option:has(input:checked),.speaking-goals label:has(input:checked){background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360);border-color:var(--studio-ui-accent,#9781c1)}
+ .speaking-goals{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px}
+ .speaking-goals label{position:relative;display:flex;align-items:center;justify-content:center;min-height:var(--studio-ui-control);margin:0;padding:4px;border:1px solid var(--studio-ui-control-border,#aaa);border-radius:var(--studio-control-radius);background:#fff;font-size:16px;text-align:center;cursor:pointer}
+ .speaking-goals input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+ .speaking-goals label:focus-within{outline:2px solid var(--studio-ui-accent,#9781c1);outline-offset:2px}
+ .speaking-fieldset legend span{font-size:15px;color:var(--muted,#626866);margin-left:6px}
+ .speaking-goals label:first-child{grid-column:1/-1}
+ .speaking-goal-guide{margin-top:8px}
+ .speaking-goal-guide p{margin:0 0 4px}
+ .speaking-goal-guide ul{list-style:none;margin:0;padding:0}
+ .speaking-goal-guide li{display:grid;grid-template-columns:minmax(0,7.6em) minmax(0,1fr);gap:8px;padding:5px 8px;border-radius:8px;font-size:15px;line-height:1.45}
+ .speaking-goal-guide li.selected{background:var(--studio-lavender-surface,#eee8fa);color:var(--studio-lavender-ink,#463360)}
+ .speaking-question-heading,#speakingPracticeMore,.speaking-review-head{display:flex;align-items:center;gap:8px}
+ .speaking-review-head{align-items:flex-start}
+ .speaking-review-head>p{flex:1;min-width:0}
+ .speaking-more{position:relative;flex:none}
+ .speaking-more>summary{display:flex;align-items:center;justify-content:center;width:44px;min-height:44px;list-style:none;cursor:pointer}
+ .speaking-more-menu{position:absolute;z-index:20;top:100%;right:0;width:220px;max-width:70vw;box-sizing:border-box;display:grid;gap:8px;padding:12px;border:1px solid var(--studio-ui-control-border,#aaa);border-radius:12px;background:#fff;box-shadow:0 6px 20px rgba(0,0,0,.12);font-size:15px;text-align:left}
+ .speaking-question-heading .speaking-more-menu{right:auto;left:-60px}
+ .speaking-more-menu>*{margin:0;width:100%;box-sizing:border-box}
+ .speaking-more-menu>span:empty,.speaking-review-actions:empty{display:none}
+ .speaking-task-table{width:100%;border-collapse:collapse;font-size:16px;margin:12px 0}
+ .speaking-task-table caption{text-align:left;font-weight:600;padding-bottom:4px}
+ .speaking-task-table :is(th,td){padding:6px 4px;border-bottom:1px solid var(--line,#dce0d8);text-align:left;font-weight:400;vertical-align:top}
+ .speaking-task-table td:last-child{white-space:nowrap}
+ .speaking-task-table td span{display:block;font-size:14px;color:var(--muted,#626866)}
+ .speaking-device-check{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap);margin:12px 0}
+ .speaking-device-check button{margin:0;width:auto}
+ .speaking-start-bar{position:sticky;bottom:0;z-index:2;background:var(--studio-page-bg);border-top:1px solid var(--line,#ddd);margin-top:12px;padding:8px 0 max(8px,env(safe-area-inset-bottom))}
+ .speaking-start-bar .speaking-actions{margin:0}
+ .speaking-start-bar .message{margin:0 0 6px}
+ .speaking-start-bar .message:empty{display:none}
+ .speaking-prep :is(input,button){scroll-margin-bottom:140px}
+ .speaking-record-bar{display:flex;align-items:center;gap:12px;min-height:32px;margin:8px 0;color:#8f2f33;font-variant-numeric:tabular-nums}
+ /* Keep the space so the question does not jump when recording starts. */
+ #speakingQuestion .speaking-record-bar[hidden]{display:flex;visibility:hidden}
+ .speaking-meter{flex:1;height:10px;border-radius:5px;background:#e8e4ee;overflow:hidden}
+ .speaking-meter i{display:block;height:100%;width:100%;border-radius:5px;background:var(--studio-ui-accent,#9781c1);transform:scaleX(var(--level,0));transform-origin:left}
+ .speaking-focus-summary{border:1px solid var(--studio-ui-accent,#9781c1);border-radius:12px;padding:12px 14px;margin:12px 0}
+ .speaking-focus-summary>:first-child{margin-top:0}
+ #speakingSimulationPanel{scroll-margin-top:72px}
+ .speaking-consents{border-top:1px solid var(--line,#ddd);padding-top:10px}
+ .speaking-consents legend{float:left;width:100%;margin-bottom:4px}
+ .speaking-consents legend~*{clear:both}
+ .speaking-consents legend span{font-size:15px;color:var(--muted,#626866);margin-left:6px}
+ .speaking-consents>div{padding:4px 0 8px}
+ .speaking-consents .tiny{margin:2px 0 0 26px}
+ .speaking-consents details{margin-left:26px}
+ .speaking-consents details .tiny{margin-left:0}
+ .speaking-consents summary{display:inline-flex;align-items:center;min-height:var(--studio-ui-control);font-size:15px;cursor:pointer}
+}
+/* Phones only: the question owns the whole screen, and its actions keep one place. */
+@media screen and (max-width:700px),screen and (max-height:540px) and (orientation:landscape){
+ /* Two ids: match the adaptive header rule before adding the focus state. */
+ html.speaking-focus body>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav),
+ html.speaking-focus :is(body>footer,.mock-exam-bar,#myLessons>.hero,#myLessonTabs){display:none!important}
+ html.speaking-focus #speakingSimulationPanel{scroll-margin-top:0}
+ html.speaking-focus main.wrap{padding-block:0!important;margin-block:0!important}
+ html.speaking-focus .speaking-simulation{display:flex;flex-direction:column;box-sizing:border-box;min-height:100vh;min-height:100dvh;margin:0;border:0}
+ html.speaking-focus .speaking-simulation>:is(#speakingQuestion,#speakingAdjustment):not([hidden]){flex:1;display:flex;flex-direction:column;order:2}
+ html.speaking-focus #speakingStatus{order:1;margin:4px 0 0}
+ html.speaking-focus .speaking-question-actions{position:sticky;bottom:0;margin-top:auto;background:var(--studio-page-bg);padding-bottom:max(8px,env(safe-area-inset-bottom))}
+}
+@media screen and (max-height:540px) and (orientation:landscape){
+ #speakingQuestion .speaking-picture{max-height:42vh}
+}
+@media screen and (max-width:480px){
+ .speaking-simulation{padding:12px}
+ #speakingSimulationPanel .speaking-simulation:has(>#speakingSetup:not([hidden])){padding-inline:clamp(2px,calc(50vw - 158px),12px)!important}
+ /* Keep the saved-survey actions together without shrinking text or touch height. */
+ #speakingSetup>.speaking-actions:has(>button:nth-child(3):not([hidden])) button{padding-inline:var(--studio-action-padding-compact)}
+ .speaking-exam-top{gap:8px;grid-template-columns:minmax(0,1fr) auto}
+ .speaking-clock{padding:8px;gap:4px;display:grid;justify-items:end;text-align:right}
+ #speakingCountdown{font-size:28px}
+ #speakingPhase{font-size:16px;max-width:138px;overflow-wrap:anywhere}
+ .speaking-exam-active .speaking-task{min-height:160px}
+ .speaking-choice button,.speaking-mode button{padding-inline:var(--studio-action-padding-compact)}
+}
+@media screen and (max-width:365px){
+ #speakingSetup>.speaking-actions #speakingSurveyEdit[data-action-icon]::before{display:none}
+}
+
+</style>
+

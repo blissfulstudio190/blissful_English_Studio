@@ -1,0 +1,282 @@
+<style id="teacher-workspace-efficiency">
+@media screen {
+ .live-lesson:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:8px 0 4px;padding:10px 14px;border-radius:12px;background:#efeaf7;border:1px solid #cbbde3}
+ .live-lesson[data-state=live]{background:#e5f3ea;border-color:#9ecbb0}
+ .live-lesson-info{display:grid;gap:2px;flex:1 1 240px;min-width:0}
+ .live-lesson-state{font-size:15px;font-weight:700;color:#4b3576}
+ .live-lesson[data-state=live] .live-lesson-state{color:#1b5a38}
+ .live-lesson-name{font-size:22px;line-height:1.3;overflow-wrap:anywhere}
+ .live-lesson-meta{font-size:16px}
+ .live-lesson-homework{margin:4px 0 0;font-size:16px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+ .live-lesson-actions{display:flex;flex-wrap:wrap;gap:8px}
+ .live-lesson-actions>:is(button,a){display:inline-flex;align-items:center;justify-content:center;width:auto;min-height:48px;margin:0;padding:8px 18px;box-sizing:border-box;font-size:17px;border-radius:10px}
+ .live-lesson-actions>.live-lesson-meet{border:1px solid currentColor;text-decoration:none}
+ @media(max-width:560px){.live-lesson-actions{flex:1 1 100%}.live-lesson-actions>:is(button,a){flex:1 1 0}}
+ .teacher-workspace-nav{padding:8px 12px;margin-inline:auto;max-width:1200px}
+ @media(max-width:1349px){
+  body.teacher-compact-workspace #teacherWorkspaceSideNav{width:calc(100% - 2 * var(--studio-page-gutter));max-width:var(--studio-active-page-max);padding-inline:0}
+ }
+ #adminNotePreview>.note-preview-actions{display:flex;flex-wrap:wrap;gap:var(--studio-control-gap,8px);margin-block:4px 12px}
+ #adminNotePreview>.note-preview-actions>button{margin:0}
+ .teacher-workspace-nav-details{border:1px solid var(--studio-nav-line);border-radius:10px;padding:8px;background:#faf9f6}
+ .teacher-workspace-nav-details>summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;box-sizing:border-box;white-space:nowrap;font-weight:600;cursor:pointer}
+ /* Use the existing Latin-only Georgia / Hangul Gowun Dodum display stack in teacher navigation only. */
+ #teacherWorkspaceSideNav summary{--studio-font:var(--studio-display-font);font-family:var(--studio-display-font,"Gowun Dodum","Noto Sans KR",sans-serif)!important;font-weight:400!important;font-synthesis:none!important}
+ .teacher-workspace-nav-items{display:grid;gap:5px}
+ .teacher-workspace-nav-items button{width:auto;min-width:0;text-align:left}
+ @media(width<1350px){
+  .teacher-workspace-nav-details{padding:0}
+  .teacher-workspace-nav-details>summary{padding:8px;border-radius:inherit}
+  .teacher-workspace-nav-details[open]>summary{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink)}
+  .teacher-workspace-nav-items{position:fixed;grid-template-columns:minmax(0,1fr);gap:0;width:max-content;max-width:calc(100vw - 16px)}
+  .teacher-workspace-nav-items button{display:flex;align-items:center;margin:0;min-height:44px;justify-content:flex-start;gap:var(--studio-menu-icon-gap);padding:2px var(--studio-menu-item-x);border:0}
+  .teacher-workspace-nav-items button>[data-action-icon]{flex:none}
+  .teacher-workspace-nav-items button>[data-action-icon]::before{margin:0;display:block}
+ }
+ /* The material library is a list/detail workspace, not a full-width form.
+    Give selection its own fixed-size hit area instead of inheriting input width. */
+ .teacher-library{min-width:0}
+ main.wrap>section.choosing-note-materials>:not(.teacher-library){display:none!important}
+ main.wrap>section.choosing-note-materials>.teacher-library{max-width:var(--studio-page-booking);margin-inline:auto}
+ .teacher-library>.teacher-page-heading{align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+ .teacher-library>.teacher-page-heading>h2{min-width:0;overflow-wrap:anywhere;margin:0}
+ .teacher-library-body{grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%;display:grid;gap:10px}
+ .teacher-library :is(.teacher-library-toolbar,.teacher-library-actions,.teacher-library-detail-actions,.teacher-library-attachment-actions){display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%;margin:0}
+ .teacher-library .teacher-library-toolbar input{flex:1 1 230px;min-width:0;width:auto;max-width:100%;margin:0;min-height:44px}
+ .teacher-library .teacher-library-toolbar select{flex:0 1 auto;width:auto!important;min-width:0;max-width:100%;margin:0;min-height:44px}
+ .teacher-library :is(.teacher-library-toolbar,.teacher-library-actions,.teacher-library-detail-actions,.teacher-library-attachment-actions)>button{flex:0 0 auto;width:auto!important;max-width:100%;min-width:0;min-height:44px;margin:0;white-space:normal;overflow-wrap:anywhere;font-weight:500}
+ .teacher-library .teacher-library-actions:empty{display:none}
+ .teacher-library .teacher-library-layout{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.25fr);align-items:start;gap:16px;margin:0;min-width:0}
+ .teacher-library .teacher-library-list{min-width:0;max-width:100%}
+ .teacher-library [hidden]{display:none!important}
+ .teacher-library>.teacher-page-heading{display:flex}
+ .teacher-library>.teacher-page-heading>h2{flex:1 1 auto}
+ .teacher-library>.teacher-page-heading>button{flex:0 0 auto;width:auto!important;min-height:44px;margin:0}
+ .teacher-library-body>.message:empty{display:none}
+ .teacher-library-body>.message[data-state=success]{color:var(--studio-ui-success)}
+ .teacher-library .teacher-library-actions{justify-content:flex-end}
+ .teacher-library .teacher-library-assignment :is(.teacher-library-assignment-head,.teacher-library-assignment-footer)>button{width:auto!important;flex:0 0 auto;min-height:44px;margin:0}
+ .teacher-library-assignment-footer{display:flex;justify-content:flex-end;margin:10px 0 0;gap:8px;align-items:center}
+ .teacher-library-assignment{display:grid;gap:12px;min-width:0}
+ .teacher-library-assignment-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .teacher-library-assignment-head>strong{font-size:14px;font-weight:500}
+ .teacher-library-assignment>input{min-width:0;margin:0}
+ .teacher-library .teacher-library-layout:not(:has(.teacher-library-detail:not(:empty))){grid-template-columns:minmax(0,1fr)}
+ .teacher-library-rows,.teacher-library-detail,.teacher-library-students,.teacher-picker-students{display:grid;gap:6px;min-width:0;grid-template-columns:minmax(0,1fr);align-content:start}
+ .teacher-library .teacher-library-rows{grid-template-columns:minmax(0,1fr)}
+ .teacher-library .teacher-library-row{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:6px;min-width:0;max-width:100%}
+ .teacher-library .teacher-library-row:has(>.teacher-library-select[hidden]){grid-template-columns:minmax(0,1fr)}
+ .teacher-library .teacher-library-select{display:grid;place-items:center;min-width:0;width:36px;min-height:44px;margin:0;padding:0;cursor:pointer}
+ .teacher-library .teacher-library-select[hidden]{display:none!important}
+ .teacher-library .teacher-library-select input{flex:none;width:18px!important;min-width:18px!important;max-width:18px!important;height:18px!important;min-height:18px!important;margin:0!important;padding:0;accent-color:var(--studio-ui-accent)}
+ .teacher-library .teacher-library-row>button{display:grid;gap:4px;align-content:center;justify-items:start;box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%;min-height:58px;margin:0;padding:9px 10px;text-align:start;white-space:normal;overflow-wrap:anywhere}
+ .teacher-library .teacher-library-row>button :is(strong,small){display:block;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+ .teacher-library .teacher-library-row>button>strong{font-weight:600}
+ .teacher-library .teacher-library-row>button>small{font-size:12px;line-height:1.4;color:var(--studio-ui-muted)}
+ .teacher-library .teacher-library-detail{scroll-margin-top:var(--teacher-nav-top,80px);min-width:0;max-width:100%;gap:12px;padding-inline-start:16px;border-inline-start:1px solid var(--studio-surface-border)}
+ .teacher-library .teacher-library-detail:empty{display:none}
+ .teacher-library .teacher-library-detail>h3{margin:0;font-size:18px;overflow-wrap:anywhere}
+ .teacher-library .teacher-library-detail>.extra-text:empty{display:none}
+ .teacher-library .teacher-library-detail form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+ .teacher-library .teacher-library-detail :is(input:not([type=checkbox]),textarea,select){min-width:0;max-width:100%;box-sizing:border-box}
+ .teacher-library .teacher-library-students input[type=checkbox]{flex:0 0 18px;width:18px!important;min-width:18px!important;height:18px;min-height:0!important;margin:0;padding:0;accent-color:var(--studio-ui-accent,#655087)}
+ .teacher-library-detail .extra-text,.previous-lesson-context .extra-text{overflow-wrap:anywhere;max-width:100%}
+ .teacher-library-detail img,.lesson-context-copy img{max-width:100%;height:auto}
+ .teacher-library-students{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))}
+ .teacher-library .teacher-library-students>label{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px;margin:0;padding:5px 6px;overflow-wrap:anywhere}
+ .teacher-picker-students{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+ .previous-lesson-context,.homework-note-options{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#f9f8f6;margin-block:5px}
+ .previous-lesson-context>summary,.homework-note-options>summary{cursor:pointer;font-weight:600}
+ .lesson-context-copy{display:grid;gap:6px;padding-top:8px}
+ .homework-note-options .fields{padding-top:8px}
+ .note-library-picker{gap:6px}
+ .note-material-upload .check{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;font-size:15px}
+ .note-material-upload .check input{flex:none;width:20px;height:20px;margin:0}
+ .note-material-upload>p{margin:0 0 6px;font-size:15px}
+ .note-material-upload>p:empty{display:none}
+ #teacherStudentPicker{max-width:min(560px,calc(100vw - 24px))}
+ #teacherStudentPicker .teacher-picker-students{margin-top:10px}
+ :is(#teacherNotesPage,#studentNotePage,#studentHomeworkPage,#teacherLibraryPage)>.teacher-page-heading{min-height:44px}
+ #studentNotePage>.teacher-page-heading>button{width:auto!important;margin:0;min-height:44px;flex:0 0 auto}
+ #studentNotePage .teacher-page-heading>h2{margin:0;overflow-wrap:anywhere}
+ #studentNotePage :is(.lesson-topic,.lesson-auto-heading,.lesson-hw-label){font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+ #accountingPage>.teacher-page-heading>#acctAdd{width:auto!important;min-height:44px;flex:0 0 auto}
+ @media(max-width:420px){
+  #teacherLibraryPage>.teacher-page-heading>.teacher-library-new{font-size:0!important;width:44px!important;height:44px;padding:0!important}
+  #teacherLibraryPage>.teacher-page-heading>.teacher-library-new::before{content:"+";font-size:25px;line-height:1}
+ }
+ #teacherNotesBody{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+ #teacherNotesBody .teacher-picker-students{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+ #teacherNotesBody .teacher-picker-students button{white-space:normal;overflow-wrap:anywhere}
+ @media(min-width:620px){
+  #teacherNotesBody{grid-template-columns:auto minmax(0,1fr)}
+  #teacherNotesBody>:is(input,.teacher-note-picker-lessons,.teacher-picker-students){grid-column:1/-1}
+ }
+ @media(max-width:480px){
+  #teacherNotesPage #teacherNotesBody .teacher-note-picker-lesson{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}
+  #teacherNotesBody .teacher-note-picker-lesson>button{grid-area:1/2/3/3}
+  #teacherNotesPage #teacherNotesBody .teacher-note-picker-date>input{flex-basis:110px}
+ }
+ #teacherNotesPage :is(.teacher-note-picker-tabs,.teacher-note-picker-date){display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+ #teacherNotesPage :is(.teacher-note-picker-tabs,.teacher-note-picker-date,.teacher-note-picker-lesson)>button{width:auto!important;min-width:0;max-width:100%;min-height:44px;margin:0;padding:6px 10px;white-space:nowrap;font-weight:500}
+ #teacherNotesPage .teacher-note-picker-date>input{flex:1 1 132px;width:auto;min-width:0;max-width:100%;min-height:44px;margin:0}
+ #teacherNotesBody>input[type=search]{min-width:0;margin:0}
+ #teacherNotesPage .teacher-note-picker-lessons{display:grid;gap:0;min-width:0;grid-template-columns:minmax(0,1fr)}
+ #teacherNotesPage :is(.teacher-note-picker-date,.teacher-note-picker-lessons,.teacher-picker-students)[hidden]{display:none}
+ #teacherNotesPage .teacher-note-picker-lesson{display:grid;grid-template-columns:minmax(68px,112px) minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;min-width:0;border-bottom:1px solid var(--studio-surface-border)}
+ #teacherNotesPage .teacher-note-picker-lesson:last-child{border-bottom:0}
+ #teacherNotesPage .teacher-note-picker-time{font-size:16px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ #teacherNotesPage .teacher-note-picker-date>button{min-width:40px!important}
+ #teacherNotesPage .teacher-note-picker-person{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+ #teacherNotesPage .teacher-note-picker-person>strong{font-weight:600}
+ #teacherNotesPage .teacher-note-written{font-size:16px;color:#43634a}
+}
+@media screen and (min-width:1350px){
+ /* The rail sits on the right. --studio-rail-space is the only place its footprint is
+    defined: the page and footer give up that width and centre in what is left, so a
+    teacher screen needs no offset of its own. It is 0 whenever the rail is not shown. */
+ body.teacher-compact-workspace{--studio-rail-width:190px;--studio-rail-edge:16px;--studio-rail-space:0px}
+ body.teacher-compact-workspace:has(#teacherWorkspaceSideNav>.teacher-workspace-nav-details:not([open])){--studio-rail-width:48px}
+ body.teacher-compact-workspace:has(#teacherWorkspaceSideNav:not([hidden],.hidden)):not([data-view~=adminAllNotesPage][data-view-mode~=note-writing-active]:is([data-view-mode~=note-nav-collapsed],[data-view-mode~=note-editor-focus])>*,#_._._._){--studio-rail-space:calc(var(--studio-rail-width) + var(--studio-rail-edge))}
+ body.teacher-compact-workspace #teacherWorkspaceSideNav{position:fixed;right:var(--studio-rail-edge);top:var(--teacher-nav-top,140px);width:var(--studio-rail-width);max-height:calc(100dvh - var(--teacher-nav-top,140px) - 16px);overflow:auto;scrollbar-width:thin;z-index:5;padding:0}
+ body.teacher-compact-workspace #studioMain{width:calc(100% - var(--studio-rail-space));margin-inline:0 var(--studio-rail-space)}
+ body.teacher-compact-workspace>footer{margin-inline-end:var(--studio-rail-space)}
+ body.teacher-compact-workspace>footer .footer-business-row{width:min(1050px,100%);margin-inline:auto}
+ .teacher-workspace-nav-details[open]{padding-block-start:0}
+ /* Folded, the rail keeps a narrow labeled handle and returns the rest to the page. */
+ .teacher-workspace-nav-details:not([open]){padding:0}
+ .teacher-workspace-nav-details:not([open])>summary{writing-mode:vertical-rl;justify-content:flex-start;gap:6px;padding:12px 0;width:100%}
+ #teacherWorkspaceSideNav>.teacher-workspace-nav-details:not([open])>summary::after{order:-1;margin:0;transform:rotate(90deg)}
+}
+/* A short laptop window with a mouse shows every destination without scrolling the rail.
+   Touch screens keep the 44px targets. */
+@media screen and (min-width:1350px) and (max-height:820px) and (hover:hover) and (pointer:fine){
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items{gap:3px}
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items .teacher-workspace-group{gap:3px}
+ #teacherWorkspaceSideNav .teacher-workspace-nav-items button{min-height:36px;padding-block:3px}
+ #teacherWorkspaceSideNav .teacher-workspace-label{line-height:1.2}
+ #teacherWorkspaceSideNav .teacher-workspace-nav-details{padding-block-end:6px}
+}
+@media screen and (max-width:660px){
+ .teacher-library .teacher-library-layout{grid-template-columns:minmax(0,1fr);gap:12px}
+ .teacher-library .teacher-library-toolbar input{flex:1 0 100%;width:100%}
+ .teacher-library .teacher-library-detail{padding:12px 0 0;border-inline-start:0;border-top:1px solid var(--studio-surface-border)}
+ .teacher-library button,.teacher-picker-students button{min-height:44px}
+ .teacher-workspace-nav{padding:5px 8px}
+}
+@media print{#teacherWorkspaceSideNav{display:none}}
+</style>
+<style id="teacher-workspace-library-view">
+@media screen{
+ .teacher-library .teacher-library-file{display:inline-grid;place-items:center;justify-self:start;min-width:37px;max-width:100%;min-height:24px;padding:2px 5px;border-radius:6px;background:#eee8f5;color:#513a70;font-size:11px;font-weight:600}
+ .teacher-library .teacher-library-rows.teacher-library-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+ .teacher-library .teacher-library-cards .teacher-library-row{align-items:start;border:1px solid var(--line);border-radius:9px;padding:6px}
+ .teacher-library .teacher-library-cards .teacher-library-row>button{gap:6px;padding:7px;border:1px solid transparent;align-content:start;min-height:104px}
+ .teacher-library .teacher-library-cards .teacher-library-row>button.selected{border-color:#b79acd}
+ .teacher-library .teacher-library-cards .teacher-library-file{min-height:32px;background:#eee8f5}
+}
+</style>
+
+<style id="studio-learning-section-fade">
+@media screen and (prefers-reduced-motion:no-preference){
+ @keyframes studio-learning-section-enter{from{opacity:.82}to{opacity:1}}
+ #myLessons :is(#journeyPanel,#notesPanel,#lessonNotesTabPanel,#studentMaterialsPage,#speakingSimulationPanel):not(.hidden,[hidden]),
+ main.wrap>:is(#studentMaterialsPage,#studentJournalPage:not(.writing-focus),#teacherReaderPage:not(.reader-focus-mode)):not(.hidden,[hidden]){
+  animation:studio-learning-section-enter 180ms ease-out both
+ }
+}
+</style>
+
+<style id="teacher-shared-workspace-layout">
+/* Shared teacher shell; preserves full-width calendar, Reader/Focus Mode, and print. */
+@media screen{
+ :is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#studentHomeworkPage,#adminAllNotesPage,#adminMaterialsPage,#moderator,#dailyModerator){--teacher-section-gap:16px;--teacher-settings-width:960px}
+ main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#studentHomeworkPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading,
+ main.wrap>#extras>.hero{margin-block:0 var(--teacher-section-gap);align-items:center;gap:8px}
+ main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#studentHomeworkPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading>:is(h1,h2),
+ main.wrap>#extras>.hero h1{flex:1 1 auto;min-width:0;line-height:1.3;font-family:var(--studio-display-font)!important}
+ :is(#acctAdd,#addPrivateStudent,#directTeacherOpen,#adminAddPast,#adminNewMaterial){background:#e6dff0!important;color:#514164!important;border-color:#cbbdde!important}
+ 
+ 
+ 
+ 
+ :is(#teacher .teacher-calendar-month,#manualForm .month) .arrow{width:var(--studio-ui-control);height:var(--studio-ui-control);padding:0;flex:none}
+ #extraTeacher #adminStudentDirectory{max-width:none;padding:16px}
+ #adminStudentDirectory .student-directory-heading{display:flex;justify-content:flex-start;align-items:center;gap:8px}
+ #adminStudentDirectory .student-directory-heading h2{margin:0;font-size:22px}
+ #adminStudentCount{margin:0 auto 0 0!important;white-space:nowrap}
+ #adminStudentDirectory .withdraw-tabs,
+ #accountingPage .acct-tabs{background:transparent;border:0;border-bottom:1px solid var(--studio-nav-line);border-radius:0;padding:0;gap:var(--studio-control-gap);margin-bottom:8px;justify-content:flex-start;overflow-x:auto}
+ #adminStudentDirectory .withdraw-tabs>button,#accountingPage .acct-tabs>button{border-radius:0!important;min-height:var(--studio-ui-control);flex:0 0 auto;padding:7px 10px!important}
+ #adminStudentDirectory .student-sort-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px}
+ #adminStudentDirectory .student-sort-bar #adminStudentSearch{width:auto;flex:1 1 220px;min-width:0;margin:0}
+ #adminStudentDirectory .student-sort-bar select{max-width:200px;width:auto;flex:0 1 auto;margin:0}
+ #adminStudentDirectory .student-invitation-row{display:flex;justify-content:flex-end;margin:0 0 8px}
+ #adminStudentDirectory .student-invitation-row button{font-size:13px!important;min-height:var(--studio-ui-control)!important;padding:4px 8px;background:transparent}
+ #accountingPage .acct-toolbar{justify-content:flex-start;}
+ #accountingPage .acct-toolbar label{flex:0 1 180px;max-width:220px}
+ #accountingPage #acctOverview{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ #accountingPage #acctOverviewSecondary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+ #accountingPage #acctOverview .acct-kpi:nth-child(1){background:#f4f0e6}
+ #accountingPage #acctOverview .acct-kpi:nth-child(2){background:#e7ede2}
+ #accountingPage #acctOverview .acct-kpi:nth-child(3){background:#eee8f4}
+ #accountingPage #acctOverview .acct-kpi:nth-child(n+4){background:#f5f4f0}
+ #accountingPage :is(.acct-kpi output,.acct-row strong){font-variant-numeric:tabular-nums}
+ #teacherProfile>:not(.teacher-page-heading){width:100%;max-width:var(--teacher-settings-width);margin:0 0 var(--teacher-section-gap)!important}
+ #teacherProfile :is(.compact-voice-row,.notice-preference-actions){gap:var(--studio-control-gap)}
+ #teacherProfile .compact-voice-row label{flex:0 1 360px;min-width:0;max-width:360px;margin:0}
+ #teacherProfile .compact-voice-row select{width:100%;min-width:0}
+ #teacherProfile .teacher-settings-group{border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 16px}
+ #teacherProfile .teacher-settings-group>details.card{border:0;border-radius:0;box-shadow:none;background:transparent;margin:0;max-width:none}
+ #teacherProfile .teacher-settings-group>details+details{border-top:1px solid var(--line)}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)>summary{min-height:36px;cursor:pointer;padding:6px 0}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)>summary::-webkit-details-marker{display:none}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)>summary{list-style:none}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)>summary:has(>.studio-heading-caption){display:flex;align-items:baseline}
+ #teacherProfile .teacher-settings-group details:not(.studio-feature-description)>summary>.studio-heading-caption{max-width:none}
+ #teacherCalendarSyncCard[open]>summary{float:inline-start;max-width:40%;margin-inline-end:8px}
+ #teacherProfile details[open]>summary .studio-heading-caption:has(>:nth-child(2))>:first-child{max-width:40%}
+ #teacherCalendarSyncCard[open]>summary+p{display:flow-root;margin:0;padding-top:6px}
+ #teacherCalendarSyncStatus{clear:both}
+ #teacherProfile #teacherStudyNoticeSettings .study-notice-preferences{margin:0;border:0;padding:0}
+
+ #teacherMessagesPage .teacher-split{grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:520px;align-items:stretch}
+ #teacherMessagesPage .teacher-split>.card{margin:0;border:0;border-radius:0;box-shadow:none;min-width:0;padding:16px}
+ #teacherMessagesPage .teacher-list-pane{border-inline-end:1px solid var(--line)!important}
+ #teacherMessagesPage .teacher-msg-detail{background:#faf9f6}
+ #teacherMessagesPage .teacher-message-empty{display:grid;place-content:center;text-align:center;gap:6px;min-height:100%;color:var(--muted)}
+ #teacherMessageEmpty.hidden{display:none!important}
+ #teacherMessageThreads>.tiny{padding:16px 0;text-align:center}
+ .teacher-msg-who{display:flex;align-items:baseline;gap:6px;min-width:0}
+ .teacher-msg-kind{flex:none;padding:0 6px;border-radius:6px;background:#eef4eb;color:#3f5a37;font-size:12px;line-height:1.6}
+ .teacher-msg-kind.direct{background:#ece5f7;color:#553c80}
+ .teacher-msg-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ #teacherMessagesPage .teacher-message-filters{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--studio-control-gap)}
+ #teacherMessagesPage .teacher-message-filters>button{border:0;min-height:var(--studio-ui-control)!important;font-size:var(--studio-ui-control-font)!important;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline);margin:0;box-shadow:none}
+ #teacherMessageCount{flex-basis:100%}
+ #teacherMessageBack{display:none}
+ #teacherMessagesPage #teacherMessageReply textarea{min-height:88px}
+ #teacherMessagesPage #teacherMessageReply .primary{width:auto;min-width:0}
+ #teacherMessagesPage #teacherMessageConversation{min-height:180px}
+ :is(#adminAllNotesPage,#adminMaterialsPage) .teacher-split{grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:12px}
+ :is(#adminAllNotesPage,#adminMaterialsPage) .teacher-list-pane{min-width:0}
+ :is(#adminAllNotesPage,#adminMaterialsPage) .teacher-detail-pane{min-width:0;overflow-wrap:anywhere}
+ :is(#adminAllNotesPage,#adminMaterialsPage) .teacher-detail-pane textarea{width:100%;min-height:100px}
+ body:is([data-view~=teacherMessagesPage]>*,main._>#_._){min-height:100dvh;display:flex;flex-direction:column}
+ body:is([data-view~=teacherMessagesPage]>*,main._>#_._) main.wrap{flex:1 0 auto}
+}
+@media screen and (max-width:760px){
+ #adminStudentDirectory .student-sort-bar #adminStudentSearch{flex:1 0 100%}
+ #adminStudentDirectory .student-sort-bar select{flex:1 1 0;max-width:none;min-width:0}
+ #adminStudentDirectory .student-directory-heading h2{flex-basis:auto}
+ #accountingPage #acctOverview{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #accountingPage .acct-toolbar label{flex:1 1 130px;max-width:none}
+ #teacherProfile .compact-voice-row label{flex:1 1 100%;max-width:none}
+ #teacherMessagesPage .teacher-split{grid-template-columns:minmax(0,1fr);min-height:380px}
+ #teacherMessagesPage .teacher-list-pane{border:0!important}
+ #teacherMessagesPage .teacher-split:has(#teacherMessageDetail:not(.hidden)) .teacher-list-pane{display:none}
+ #teacherMessagesPage .teacher-split:has(#teacherMessageDetail.hidden) .teacher-msg-detail{display:none}
+ #teacherMessagesPage #teacherMessageBack{display:inline-flex}
+ :is(#adminAllNotesPage,#adminMaterialsPage) .teacher-split{grid-template-columns:minmax(0,1fr)}
+}
+</style>

@@ -1,0 +1,138 @@
+<style id="student-preview-banner-style">
+@media screen{.student-preview-banner{position:sticky;top:0;z-index:50;background:#e9e2f2;color:#514164;font-size:13px;text-align:center;padding:8px;overflow-wrap:anywhere}
+ .visitor-sample-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 14px;padding:2px 8px;font-size:15px}
+ .visitor-sample-bar a{display:inline-flex;align-items:center;min-height:44px;color:#514164}
+ .visitor-sample-bar .visitor-sample-join{font-weight:600}
+}
+
+</style>
+<style id="studio-expression-writing-and-periods">
+@media screen{
+ #notesPanel .vocab-entry-heading{display:flex;align-items:center;gap:4px;flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+ #notesPanel .vocab-pronunciation>.source-study-actions{flex-wrap:nowrap;}
+ .study-mode-switch{white-space:nowrap;min-height:var(--studio-ui-control);width:auto!important}
+ #notesPanel .vocab-entry-heading>b{flex:1 1 6ch;min-width:0;overflow-wrap:anywhere}
+ #notesPanel .notebook-vocab-entry>.notebook-entry-actions :is(.vocab-management>summary,button[aria-controls]){
+  display:inline-flex;align-items:center;justify-content:center;margin:0;box-sizing:border-box;
+  min-height:var(--studio-ui-control);min-width:7em;max-width:100%;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)!important;
+  font:400 var(--studio-ui-control-font)/1.35 var(--studio-display-font)!important;white-space:nowrap;border-radius:var(--studio-control-radius)
+ }
+ :is(#notesPanel,#learningToolsDialog) :is(.vocab-writing-panel,.vocab-linked-mistakes)[hidden]{display:none}
+ :is(#notesPanel,#learningToolsDialog) :is(.vocab-writing-panel,.vocab-linked-mistakes){display:grid;gap:4px;margin-top:4px;padding:6px;border:1px solid var(--studio-surface-border);border-radius:var(--studio-control-radius);background:var(--studio-surface-subtle,#f7f5f9);min-width:0}
+ :is(#notesPanel,#learningToolsDialog) .vocab-writing-panel>label{font:400 16px/1.4 var(--studio-display-font);font-synthesis:none;margin:0}
+ :is(#notesPanel,#learningToolsDialog) .vocab-writing-panel textarea{display:block;width:100%!important;min-height:75px;resize:vertical;box-sizing:border-box;margin:0!important;font-size:16px}
+ :is(#notesPanel,#learningToolsDialog) :is(.vocab-writing-result:empty,.vocab-writing-panel>.message:empty){display:none}
+ :is(#notesPanel,#learningToolsDialog) .vocab-writing-result{display:grid;gap:4px;white-space:normal;overflow-wrap:anywhere}
+ :is(#notesPanel,#learningToolsDialog) .vocab-correction-feedback{white-space:pre-wrap;font-size:14px;margin:0}
+ :is(#notesPanel,#learningToolsDialog) :is(.vocab-writing-result,.vocab-mistake-selection,.vocab-linked-row,.vocab-linked-list)>button{width:fit-content!important;min-height:var(--studio-ui-control);margin:0}
+ :is(#notesPanel,#learningToolsDialog) .vocab-corrected-text{font:400 18px/1.45 var(--studio-display-font);margin:0}
+ :is(#notesPanel,#learningToolsDialog) .vocab-mistake-selection{display:grid;gap:4px;border-top:1px solid var(--studio-surface-border);padding-top:4px}
+ :is(#notesPanel,#learningToolsDialog) .vocab-mistake-choice{display:flex;align-items:center;gap:6px;min-height:var(--studio-ui-control);overflow-wrap:anywhere;margin:0}
+ :is(#notesPanel,#learningToolsDialog) .vocab-mistake-choice>input{width:18px;height:18px;flex:none}
+ #notesPanel .vocab-linked-row{padding:6px 0;border-bottom:1px solid var(--studio-surface-border)}
+ #notesPanel .vocab-linked-list:empty{display:none}
+ :is(#notesPanel,#learningToolsDialog) :is(.expression-writing-actions,.expression-writing-controls){display:flex!important;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap)!important;min-width:0;margin:0!important}
+ :is(#notesPanel,#learningToolsDialog) .expression-writing-actions{justify-content:flex-start}
+ :is(#notesPanel,#learningToolsDialog) .expression-writing-controls{justify-content:flex-end}
+ :is(#notesPanel,#learningToolsDialog) :is(.expression-writing-actions,.expression-writing-controls)>button{width:auto!important;flex:0 0 auto!important;min-width:0;max-width:100%;min-height:var(--studio-ui-control);margin:0!important;padding:4px 6px!important;white-space:nowrap!important;line-height:1.3;box-shadow:none}
+ :is(#notesPanel,#learningToolsDialog) .expression-writing-controls>button[data-action-icon]::before{display:none}
+ :is(#notesPanel,#learningToolsDialog) .expression-writing-actions>button.study-shadow-toggle{margin-inline-start:auto!important}
+ @media(max-width:365px){
+  :is(#notesPanel,#learningToolsDialog) .expression-writing-actions>button:not(.study-shadow-toggle)[data-action-icon]::before{display:none}
+ }
+}
+</style>
+
+<style id="studio-student-workspace-spacing">
+@media screen {
+ :is(#myLessons,#profile,#studentJournalPage,#sevenBeatitudes){--workspace-section-gap:20px;--workspace-card-gap:12px;--workspace-card-padding:16px}
+ #studentProgress .journey-top-grid,#studentProgress .learning-work-grid{gap:var(--workspace-card-gap)!important}
+ #studentProgress .learning-dashboard-grid,#studentProgress .learning-dashboard-side{gap:var(--workspace-card-gap)}
+ #studentProgress .garden-card{padding:var(--workspace-card-padding)}
+ #studentProgress #learningGoalActions{min-height:0;padding:0}
+ #studentProgress .learning-task-row{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:6px 8px;gap:2px}
+ #studentProgress .learning-task-row .learning-task-label{width:100%;grid-template-columns:18px minmax(0,1fr)}
+ #studentProgress .learning-task-label .learning-task-deadline{grid-column:2;white-space:normal}
+ #studentProgress .learning-task-label span{overflow-wrap:anywhere}
+ #studentProgress .learning-task-row .learning-task-actions{grid-column:1/-1;justify-self:end}
+ #studentProgress .learning-task-label:not(:has(+.learning-task-moves)){grid-column:1/-1}
+ #learningTasks .learning-task-moves{display:flex;flex:none;align-self:start}
+ #learningTasks .learning-task-moves>button:disabled{opacity:.35;cursor:default}
+ #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button) .journey-calendar-icon{display:none!important}
+ /* Without a lesson, booking stands at the right of the title and its message, in one short card. */
+ #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button) #progressNext{display:contents}
+ #studentProgress .progress-next #progressNext:has(>button)>p{grid-column:1;grid-row:2}
+ #studentProgress .progress-next #progressNext:has(>p)>button.secondary{grid-column:2;grid-row:1/3;align-self:center;justify-self:end;width:auto}
+ #profile #passHistoryCard .journey-pass-totals{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ #profile #profileEmailPassword[hidden]{display:none!important}
+ .studio-form-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px}
+ .studio-form-actions>:is(p,div){flex:1 1 180px;margin:0}
+ .studio-form-actions button{flex:none;width:auto!important;min-height:var(--studio-ui-control);margin:0 0 0 auto!important}
+ #profile :is(#profileSave,#certificatePreview,#notificationSave){width:auto!important;max-width:100%;min-height:var(--studio-ui-control)}
+ #profile #profileCertificates .fields>.full{grid-column:1/-1}
+ .studio-booking-policy{border-top:1px solid var(--studio-surface-border);margin-top:14px;padding-top:8px;font-size:14px;line-height:1.65}
+ .studio-booking-policy summary{cursor:pointer;color:var(--studio-ui-muted);min-height:var(--studio-ui-control);padding-top:9px;box-sizing:border-box}
+ .studio-empty-state{display:grid;justify-items:center;text-align:center;gap:12px;padding:20px 12px;color:var(--studio-ui-muted)}
+ .studio-empty-state>p{margin:0}
+ .studio-empty-state>button{width:auto!important;margin:0!important}
+ :is(#directMessages,#teacherMessageConversation) .direct-date-separator{text-align:center;color:var(--studio-ui-muted);font-size:12px;padding:8px}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;width:100%;margin:3px 0}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-row.mine{align-items:flex-end}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-row>.direct-bubble{width:fit-content;max-width:75%;min-width:0;margin:0!important;padding:8px 12px;border-radius:12px;background:#f0edf5;color:#29272b}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-row.mine>.direct-bubble{background:#e5ecdf;color:#273326}
+ :is(#directMessages,#teacherMessageConversation) .direct-bubble>p{white-space:pre-wrap;margin:0!important;overflow-wrap:anywhere}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-meta{font-size:11px!important;line-height:1.35;white-space:normal;max-width:75%;text-align:start}
+ :is(#directMessages,#teacherMessageConversation) .direct-message-row.mine>.direct-message-meta{text-align:end}
+ #myLessons #journeyPanel #lessonNotesPanel>.card{padding:var(--workspace-card-padding)!important}
+ #myLessons :is(#lessonNotesPanel .history-heading h2,#studentMaterialsPage .teacher-page-heading h2){font-size:20px!important;font-family:var(--studio-display-font)!important;margin:0}
+ #myLessons #studentMaterialsPage .teacher-page-heading{margin:0 0 12px;align-items:center;gap:8px}
+ #myLessons #studentMaterialsPage .student-material-list{padding:0!important;border:0;box-shadow:none}
+ #myLessons #studentMaterialsPage .student-material-list input{min-height:var(--studio-ui-control)}
+ #myLessons #studentMaterialsPage.material-empty .student-material-grid{display:block!important}
+ #myLessons #studentMaterialsPage.material-empty :is(#studentMaterialPreview,[data-learning-list-toggle]){display:none!important}
+ #myLessons #studentMaterialsPage.material-empty .student-material-list{max-width:none;width:100%}
+ main.wrap #studentJournalPage.diary-compact-dialog.writing-focus :is(.diary-editor-heading>.diary-date-row,.journal-media-tools,.blessing-subnav){display:none!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools{display:flex!important;align-items:center;flex-wrap:wrap;gap:var(--studio-control-gap);margin:0 0 4px;padding:0;border-bottom:1px solid var(--studio-surface-border)}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools :is(input,select,.journal-media-action){width:auto!important;max-width:100%;min-height:var(--studio-ui-control)!important;margin:0;align-self:center;font-size:var(--studio-ui-control-font)!important;font-weight:400!important;border-radius:var(--studio-control-radius)!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-attachments .journal-media-action{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;gap:4px!important;padding:var(--studio-action-padding-block) var(--studio-action-padding-compact)!important;border:1px solid transparent!important;background:transparent!important;color:var(--studio-ui-ink)!important;box-shadow:none}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-attachments .journal-media-action:is(:hover,[aria-expanded=true]){background:var(--studio-surface-subtle,#f1f0f3)!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .journal-attachments .journal-media-action svg{width:17px;height:17px;flex:none}
+ /* Give long selected mood names the room otherwise used by decorative icons. */
+ @media(max-width:390px){
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools .journal-media-action{gap:2px!important;padding-inline:2px!important}
+ }
+ @media(max-width:374px){
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-media-tools:has(.journal-has-mood) .journal-attachments svg{display:none}
+ }
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field{margin:4px 0 2px!important}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea,
+ #studentJournalPage .journal-preview-heading>strong{
+  font:400 max(23px,1.4375rem)/1.35 var(--studio-display-font)!important;font-synthesis:none;overflow-wrap:anywhere
+ }
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea{min-height:var(--studio-ui-control)!important;padding:8px 18px!important;border:1px solid var(--studio-surface-border)!important;border-radius:10px;background:#fff!important;box-shadow:none}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-title-field textarea:focus{outline:2px solid var(--studio-ui-accent);outline-offset:2px}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading{align-items:center;justify-content:space-between;gap:6px!important;margin:0!important}
+ #studentJournalPage .diary-writing-heading h3{font-size:15px!important}
+ main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(260px,42dvh,460px);padding:16px 18px!important}
+ main.wrap #studentJournalPage.diary-compact-dialog.writing-focus:not(.practice-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:max(260px,60dvh)}
+ main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading .journal-format:not([open]){flex:0 0 auto}
+ main.wrap #studentJournalPage.diary-compact-dialog :is(.diary-writing-heading,.journal-practice-heading) .journal-format>summary{min-height:var(--studio-ui-control)!important}
+ #studentJournalPage .journal-entry-date{font-variant-numeric:tabular-nums}
+ /* A flow root would count as one line for the clamp. */
+
+ #studentJournalPage .journal-row .journal-preview{
+  font:400 var(--journal-body-size)/1.55 var(--studio-display-font)!important;font-synthesis:none;color:#394552
+ }
+ #studentJournalPage .journal-visibility{font:400 max(15px,.9375rem)/1.5 "Gowun Dodum",sans-serif!important;white-space:normal}
+ #sevenBeatitudes #sevenBeatitudesBoard{padding:0;border:0;box-shadow:none;background:transparent}
+
+ :is(#studentJournalPage .journal-audience-content,#sevenBeatitudesFeed,.garden-writing) :is(.journal-shared-text,.journal-shared-text p){
+  font:400 var(--journal-body-size)/1.75 var(--studio-display-font)!important;font-synthesis:none;max-width:none
+ }
+}
+@media screen and (max-width:600px){
+ :is(#myLessons,#profile,#studentJournalPage,#sevenBeatitudes){--workspace-section-gap:16px;--workspace-card-padding:12px}
+ #profile #passHistoryCard .journey-pass-cell{min-width:0;padding:8px 3px}
+}
+</style>
+

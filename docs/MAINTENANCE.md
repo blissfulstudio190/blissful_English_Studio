@@ -560,3 +560,9 @@ Clicking a material in the list to first page image, same conditions: 1.6 MB sca
 - **Study words.** 98 of 105 words on the live posts are now found in their sentence, in the form the story uses (`scrapWordSpot`). Before, about 30% of the questions showed only the Korean meaning. A word without a sentence is asked last.
 - **Safari's engine.** `diary-verification.yml` runs the loading, reading and practice tests in WebKit too.
 - **Styles.** A second parser compared every selector in every list with later rules under the same or wider conditions and found 3 more replaced declarations in 9,795 rules. Nothing else can be proved unused from the source. More reduction means rewriting a screen.
+
+## 2026-12-31: style files split by feature
+
+- **Files.** `readability.html` (545 KB) and `layers-08.html` (134 KB) are now 39 files named after their screen or feature. The largest style file is about 60 KB.
+- **Unchanged.** Every rule and its order are the same, compared with a CSS parser on the composed page before and after. Seven style tags were added where one block was cut.
+- **Remaining.** About 3,500 `!important` uses, 1,250 color values and 160 font sizes. Merging those changes what people see or needs one screen rewritten at a time.
