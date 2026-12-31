@@ -23,13 +23,14 @@ TEACHER_VIEWS = [
     ('sevenBeatitudes', None), ('studentJournalPage', None), ('reviews', None), ('about', None)]
 
 # Titles and buttons with a face or weight other than Georgia / Gowun Dodum at 400, controls outside the
-# window, and a page title that leaves the column of its own section.
+# window, and a page title that leaves the column of its own section. The small names and dates of the
+# teacher's week use the plain, bolder interface face so that they can be read on a phone.
 AUDIT = r'''()=>{
  const shown=e=>e.checkVisibility({contentVisibilityAuto:true,visibilityProperty:true})&&e.getBoundingClientRect().width>1;
  const name=e=>(e.id?'#'+e.id:e.tagName.toLowerCase()+'.'+e.className)+' '+(e.textContent||'').trim().slice(0,24);
  const type=[],outside=[],width=document.documentElement.clientWidth;
  for(const e of document.querySelectorAll('button,[role=tab],summary,h1,h2,h3,h4')){
-  if(!shown(e)||e.closest('.rich-editor,.rich-render,.diary-rich-editor,.rich-toolbar,.reader-paper'))continue;
+  if(!shown(e)||e.closest('.rich-editor,.rich-render,.diary-rich-editor,.rich-toolbar,.reader-paper,#weekGrid'))continue;
   const walk=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);
   for(let n;n=walk.nextNode();){
    const host=n.parentElement;
@@ -553,6 +554,7 @@ class LayoutConsistency(unittest.TestCase):
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
                     page.close()
             page = self.open(browser, self.client(teacher=True), width, 800)
+            page.get_by_role('button', name='Day', exact=True).click()
             days = page.locator('#weekStrip button')
             expect(days).to_have_count(7)
             self.assertEqual({round(day.bounding_box()['height']) for day in days.all()}, {44})

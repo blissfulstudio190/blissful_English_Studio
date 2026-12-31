@@ -254,9 +254,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  // STUDIO_MEMBER_ONLY_END
  function arrangeMenu(menu){
   // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
-  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
   if(role==='teacher'){addWorkspace(menu);alignPanel(menu,toggle);return}
-  // STUDIO_MEMBER_ONLY_END
   if(role!=='student')return;
   const profile=document.getElementById('profileNav');
   if(profile){

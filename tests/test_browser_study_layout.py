@@ -5201,7 +5201,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             if toggle:
                                 self.assertAlmostEqual(toggle['height'], bell['height'], delta=1)
                                 self.assertAlmostEqual(toggle['y'], bell['y'], delta=1)
-                                self.assertLessEqual(toggle['x'] + toggle['width'], bell['x'])
+                                self.assertLessEqual(bell['x'] + bell['width'], toggle['x'])
                         panels = [('#siteNoticeBell', '#siteNoticeDialog')]
                         if not teacher and width in (320, 1440):
                             panels.append(('#studioHeaderMenuToggle', '#studioHeaderNav .studio-adaptive-menu'))
