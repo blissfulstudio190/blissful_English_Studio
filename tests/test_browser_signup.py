@@ -1613,7 +1613,7 @@ class BrowserSignup(unittest.TestCase):
         ];
         let rows=[],sendError=false;
         async function api(path,data) {
-            if(path!=='studio/direct-messages')throw Error('Unexpected request');
+            if(!/^studio\/direct-messages(\?limit=50)?$/.test(path))throw Error('Unexpected request');
             if(data?.action==='send'&&sendError)throw Error('Test delivery failure');
             if(data?.action==='send')rows.push({sender:'student',text:data.text,created:1766110000});
             return {messages:rows};

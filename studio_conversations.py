@@ -3,8 +3,9 @@
 All callers must resolve the owner and enforce teacher/student access first.
 """
 import hashlib
+import json
 
-from studio_items import StudioActionError, studio_save, studio_text
+from studio_items import StudioActionError, decode_item, studio_save, studio_text
 from studio_student_roster import listed_ids
 
 
@@ -146,6 +147,41 @@ def message_student(c, owner, text, throttled, notify, **about):
         raise StudioActionError('Please try again later.',429)
     ident = studio_save(c,'direct_message',owner,dict(text=text,sender='teacher',teacher_read=True,student_read=False,**about))
     notify(c,'direct_message_notice',ident,owner=owner)
+
+
+MAX_PAGE = 200
+
+
+def direct_message_page(c, owner, teacher, limit, before=''):
+    """The newest messages, or those before one already shown, oldest first, and whether more remain.
+
+    The newest page reaches back to the first unread message, so opening a
+    conversation still marks every one of them read.
+    """
+    limit = int(limit)
+    if not 1 <= limit <= MAX_PAGE:
+        raise ValueError('Invalid page size.')
+    where, params = "kind='direct_message' AND owner=?", [owner]
+    if before:
+        edge = c.execute(f'SELECT created,id FROM studio_items WHERE {where} AND id=?', (owner,before)).fetchone()
+        if not edge:
+            raise StudioActionError('메시지를 찾을 수 없습니다.',404)
+        where += ' AND (created,id)<(?,?)'
+        params += edge['created'], edge['id']
+    else:
+        sender, field = ('student','teacher_read') if teacher else ('teacher','student_read')
+        unread = c.execute(f"""SELECT COUNT(*) FROM studio_items WHERE {where} AND created>=(
+            SELECT MIN(created) FROM studio_items WHERE {where} AND json_extract(payload,'$.sender')=?
+            AND NOT COALESCE(json_extract(payload,?),0))""", (owner,owner,sender,'$.'+field)).fetchone()[0]
+        limit = max(limit, unread)
+    rows = c.execute(f"""SELECT id,kind,owner,payload,created FROM studio_items WHERE {where}
+                         ORDER BY created DESC,id DESC LIMIT ?""", (*params,limit+1)).fetchall()
+    return [decode_item(row) for row in reversed(rows[:limit])], len(rows) > limit
+
+
+def conversation_version(messages, older):
+    """Changes with any message, receipt or reaction on the page, so an open chat can ask cheaply."""
+    return hashlib.sha256(json.dumps([messages,older],sort_keys=True).encode()).hexdigest()[:32]
 
 
 def mark_messages_read(c, kind, owner, messages, teacher, ids, limit):

@@ -747,7 +747,7 @@ class StudioStructure(unittest.TestCase):
         composer = page.split('id="profileDirectForm"',1)[1].split('</form>',1)[0]
         self.assertIn('placeholder="메시지 입력"',composer)
         self.assertIn('aria-label="개인 메시지 내역"',page)
-        self.assertIn("renderDirectConversation(list,rows,'student')",page)
+        self.assertIn("directConversation('student')",page)
         self.assertIn('direct-date-separator',page)
         self.assertIn("member_only:'회원만 공개'",page)
         self.assertNotIn("Karen만",student_diary_source())

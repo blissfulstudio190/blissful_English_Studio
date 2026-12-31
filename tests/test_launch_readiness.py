@@ -6634,6 +6634,49 @@ class LaunchReadiness(unittest.TestCase):
             self.assertNotEqual(self.post(student,path,dict(data,owners=[owners[2]],request_id='student')).status_code,200)
             self.assertEqual(rows(owners[2]),[])
 
+    def test_direct_messages_open_in_pages_and_report_only_changes(self):
+        s,path=self.studio,'/api/studio/direct-messages'
+        with s.db() as c:
+            for owner in ('paged_a','paged_b'):
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,1,?)',
+                          (owner,'Paged Test',owner+'@example.com','','unused',time.time(),s.POLICY_VERSION))
+            for n in range(120):
+                s.studio_save(c,'direct_message','paged_a',dict(sender='student',text=str(n),teacher_read=True),f'paged{n:03}')
+            # Several share one second, so the order inside it must not lose or repeat any.
+            c.execute("UPDATE studio_items SET created=1798000000+CAST(substr(id,6) AS INTEGER)/7 WHERE owner='paged_a'")
+            s.studio_save(c,'direct_message','paged_b',dict(sender='student',text='other'),'pagedother')
+        teacher,member=self.teacher(),s.app.test_client()
+        with member.session_transaction() as session: session.update(student_id='paged_b',student_version=0)
+        def get(client=teacher,**query): return client.get(path,query_string=dict(owner='paged_a',**query))
+        self.assertEqual(len(get().json['messages']),120)
+        self.assertNotIn('version',get().json)
+        pages,before=[],{}
+        while True:
+            page=get(limit=50,**before).json
+            pages=[m['text'] for m in page['messages']]+pages
+            if not page['older']: break
+            before=dict(before=page['messages'][0]['id'])
+        self.assertEqual(pages,[str(n) for n in range(120)])
+        for bad in (dict(limit=0),dict(limit=201),dict(limit='x'),dict(limit='')):
+            self.assertEqual(get(**bad).status_code,400)
+        # A member reaches only their own conversation, also through another one's message id.
+        self.assertEqual([m['text'] for m in get(member,limit=50).json['messages']],['other'])
+        self.assertEqual(get(member,limit=50,before='paged050').status_code,404)
+        self.assertEqual(get(limit=50,before='pagedother').status_code,404)
+        with patch.dict(s.settings.ATTEMPTS,clear=True):
+            version=get(limit=50).json['version']
+            self.assertEqual(get(limit=50,version=version).json,dict(unchanged=True))
+            for change in (dict(action='react',id='paged119',reaction='heart'),dict(action='send',text='New')):
+                self.assertEqual(self.post(teacher,path,dict(change,owner='paged_a')).status_code,200)
+                page=get(limit=50,version=version).json
+                self.assertNotEqual(page['version'],version);version=page['version']
+            with patch('studio_conversations.REACTIONS_IN_FIVE_MINUTES',1):
+                self.assertEqual(self.post(teacher,path,dict(action='react',id='paged119',reaction='',owner='paged_a')).status_code,429)
+        # Every unread message is on the first page, so opening the conversation reads them all.
+        with s.db() as c: c.execute("UPDATE studio_items SET payload=json_set(payload,'$.teacher_read',json('false')) WHERE id='paged030'")
+        page=get(limit=50).json
+        self.assertEqual((page['messages'][0]['id'],page['older']),('paged028',True))
+
     def test_direct_message_isolation(self):
         c = self.member()
         result = c.get('/api/studio/direct-messages?owner=student_b')
