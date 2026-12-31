@@ -156,7 +156,8 @@
  :is(.journal-share-actions,.journal-finished-share) .journal-edit-mark{width:20px;height:20px}
  /* Offered once beside the save notice. */
  .journal-finished-share{display:inline-flex}
- .journal-finished-share>[hidden]{display:none!important}
+ /* The card the picture is made from. The card rules above set display with !important. */
+ #studentJournalPage .journal-finished-share>.journal-card.journal-card[hidden]{display:none!important}
  main.wrap .journal-finished-share>button{display:inline-flex!important;align-items:center;gap:6px;width:auto;min-height:44px;margin:0!important;padding-inline:12px!important}
  .journal-published-actions{display:flex;flex-wrap:wrap;gap:8px}
  main.wrap .journal-card .journal-card-page.journal-card-page:is(:not([data-journal-layout]),[data-journal-layout=plain],[data-journal-layout=grid],[data-journal-layout=dotted],[data-journal-layout=lined]):not(.journal-short){--page-top:16px!important;--page-foot:16px!important}

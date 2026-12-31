@@ -8957,7 +8957,7 @@ class BrowserDiary(unittest.TestCase):
             expect(more).to_have_attribute('open','')
             self.assertEqual(errors,[])
 
-    def test_typos_get_a_red_line_in_topics_and_notes_without_changing_text(self):
+    def test_typos_get_a_red_line_in_journals_topics_and_notes_without_changing_text(self):
         import os
         import time
         shots=os.environ.get('TYPO_SHOTS')
@@ -9024,6 +9024,23 @@ class BrowserDiary(unittest.TestCase):
             student.get_by_role('button',name='새 노트').click()
             student.locator('#studentNoteForm .rich-editor').press_sequentially('I recieved a letter. ')
             marked(student,['recieved'])
+            # The journal too (owner request, December 31, 2026), on a phone, for typed and pasted-in text.
+            student.close()
+            student=visit(dict(student_id='typo-user',student_version=0,review_scope=False),390,844)
+            student.evaluate("view('studentJournalPage')")
+            journal=student.locator('#studentJournalPage .diary-rich-editor').first
+            journal.click();student.keyboard.type('I recieved a leter. ')
+            marked(student,['recieved','leter'])
+            self.assertNotIn('typo',journal.evaluate('e=>e.innerHTML'))
+            if shots:student.screenshot(path=f'{shots}/journal.png')
+            # A saved journal shows them when it opens again, and a corrected word loses its line.
+            expect(student.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=9000)
+            student.reload(wait_until='domcontentloaded');student.wait_for_function('sessionReady&&!!window.studentJournal')
+            student.evaluate("view('studentJournalPage')")
+            expect(journal).to_contain_text('recieved')
+            marked(student,['recieved','leter'])
+            journal.evaluate("e=>{e.innerHTML='<div>I received a leter.</div>';e.dispatchEvent(new InputEvent('input',{bubbles:true}))}")
+            marked(student,['leter'])
             if shots:student.screenshot(path=f'{shots}/student.png')
             self.assertEqual(errors,[])
 
@@ -11657,6 +11674,12 @@ class BrowserDiary(unittest.TestCase):
                 self.assertLess(editor.evaluate(below),24,(width,editor.bounding_box()))
             page.set_viewport_size(dict(width=390,height=844))
             if SCREENSHOTS:page.locator('#studentJournalPage .diary-rich-wrap').first.screenshot(path=SCREENSHOTS+'/page-end.png')
+            # Touching the paper below the words writes on from the end, and Enter goes down with the paper.
+            editor.click(position=dict(x=60,y=editor.bounding_box()['height']-5));tall=editor.bounding_box()['height']
+            for _ in range(3):page.keyboard.press('Enter')
+            page.keyboard.type('Below.')
+            self.assertEqual(editor.evaluate(order),[*lines,'Below.'])
+            self.assertGreater(editor.bounding_box()['height'],tall+60)
             # Enter pressed after the last word leaves no paper behind once the writer moves on.
             editor.evaluate(write,[*lines,'','',''])
             self.assertGreater(editor.evaluate(below),80)
@@ -11677,6 +11700,13 @@ class BrowserDiary(unittest.TestCase):
             with page.expect_file_chooser() as chosen:page.get_by_role('button',name='사진',exact=True).click()
             chosen.value.set_files(dict(name='bread.jpg',mimeType='image/jpeg',buffer=picture.getvalue()))
             photo=editor.locator('[data-journal-photo]');expect(photo).to_have_count(1)
+            self.assertEqual(editor.evaluate(order),[*lines,'photo'])
+            # The writing can go on below a picture that ends the page.
+            editor.click(position=dict(x=60,y=editor.bounding_box()['height']-5))
+            page.keyboard.press('Enter');page.keyboard.type('After.')
+            self.assertEqual(editor.evaluate(order),[*lines,'photo','After.'])
+            for _ in range(7):page.keyboard.press('Backspace')
+            page.evaluate("document.activeElement.blur()");page.wait_for_timeout(700)
             self.assertEqual(editor.evaluate(order),[*lines,'photo'])
             def move(name,shut=False):
                 photo.click()
@@ -11715,6 +11745,34 @@ class BrowserDiary(unittest.TestCase):
                     end('<div>one</div><div><br></div><br> '),end('<div>one<br><br></div>'),end('<div>one</div><div>'+img+'</div>'),end('one<br>')]}""")
             self.assertEqual(shapes,['one<br>#two<br>','#one<br>two','one<br>#two','#<div>one two</div>','#<div>one</div><div><br></div>',
                                      '<div>one</div>','<div>one</div>','<div>one</div><div>#</div>','one'])
+
+    def test_a_shared_journal_stays_shared_while_it_is_edited(self):
+        """The notice after 게시하기 shows only its buttons, and an autosave never makes the entry private."""
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('reader',width=360);page.evaluate("view('studentJournalPage')")
+            editor=page.locator('#studentJournalPage .diary-rich-editor').first
+            editor.click();page.keyboard.type('Today is a good day.')
+            note=page.locator('#journalVisibilityNote');expect(note).not_to_contain_text('바로 반영돼요')
+            page.get_by_role('button',name='게시하기',exact=True).click()
+            notice=page.locator('.journal-published');expect(notice).to_contain_text('전체 공개로 게시했어요.')
+            expect(notice.locator('.journal-card')).to_be_hidden()
+            for width,height in ((320,640),(390,844),(844,390),(1366,900)):
+                page.set_viewport_size(dict(width=width,height=height))
+                self.assertLess(notice.bounding_box()['height'],200,width)
+                for button in notice.get_by_role('button').all():
+                    self.assertLess(button.bounding_box()['height'],60,width)
+            if SCREENSHOTS:page.set_viewport_size(dict(width=390,height=844));page.screenshot(path=SCREENSHOTS+'/posted-notice.png')
+            page.locator('.journal-row .journal-card-heading').first.click()
+            expect(page.get_by_label('공개 범위',exact=True)).to_have_value('public')
+            expect(note).to_contain_text('고친 내용은 바로 반영돼요.')
+            editor.click();page.keyboard.press('Control+End');page.keyboard.type(' Thank you.')
+            expect(page.locator('.diary-save-status')).to_contain_text('자동 저장됨',timeout=9000)
+            item,=studio.app.test_client().get('/api/diary/community').json['items']
+            self.assertEqual(item['corrected'],'Today is a good day. Thank you.')
+            # Opened again later it still says 전체 공개.
+            page.evaluate("view('account')");page.evaluate("view('studentJournalPage')")
+            page.locator('.journal-row .journal-card-heading').first.click()
+            expect(page.get_by_label('공개 범위',exact=True)).to_have_value('public')
 
     def test_a_journal_story_plays_the_song_its_writer_shared(self):
         import time

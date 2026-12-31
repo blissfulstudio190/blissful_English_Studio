@@ -18,6 +18,8 @@ function studioSampleCommunity(state){
   if(index>=0)notes.delete(favbread.splice(index,1)[0].post_key);
   row.visibility='private';delete row.share_music;
  }
+ // Choosing a song is agreeing to share it with the journal.
+ function chosen({design:d}){return d?.track?{track:d.track,...(d.length?{start:d.start,length:d.length}:{})}:null}
  function publish(row,d){
   const shared=d.visibility!=='private';
   if(!['private','member_only','public'].includes(d.visibility)||!row.original.trim()||
@@ -31,8 +33,8 @@ function studioSampleCommunity(state){
     topic_title:row.topic_title,
     corrected:d.manual_review?row.original:row.corrected||row.original,journal_rich:d.rich_presentation?row.rich:null,
     image_url:row.image_url,image_position:row.image_position,edit_entry_id:key(row),can_delete:true,
-    card_design:d.card_design,music:d.music||null});
-   row.visibility=d.visibility;row.share_music=!!d.music;
+    card_design:d.card_design,music:chosen(row)});
+   row.visibility=d.visibility;row.share_music=!!chosen(row);
   }else unpublish(row);
   row.completed=true;
   return {ok:true,visibility:row.visibility};
@@ -60,8 +62,6 @@ function studioSampleCommunity(state){
    if(typeof d.original!=='string'||!d.original.trim()||d.original.length>2000)return unavailable();
    const row=old||{day,entry_id:id,visibility:'private',completed:false,recording_count:0};
    const free=!!d.free_topic,title=d.title||'';
-   if(old&&(row.original!==d.original||title!==row.custom_title||free!==row.free_topic||
-     JSON.stringify(row.rich)!==JSON.stringify(d.rich||null)||d.image!==undefined))unpublish(row);
    if(d.original!==row.original){row.corrected='';row.feedback=''}
    Object.assign(row,{original:d.original,updated:new Date().toISOString(),free_topic:free,custom_title:title,
     topic_title:title||(free?'Free writing':day===today?topic().topic:''),rich:d.rich||null});
@@ -70,6 +70,9 @@ function studioSampleCommunity(state){
     if(d.image){row.image_url='data:image/jpeg;base64,'+d.image;row.image_position=d.image_position??-1}
     else{delete row.image_url;delete row.image_position}
    }
+   // A shared journal keeps its audience, and its readers see the edit.
+   const post=favbread.find(p=>p.edit_entry_id===key(row));
+   if(post)Object.assign(post,{corrected:row.original,topic_title:row.topic_title,journal_rich:row.rich,image_url:row.image_url,image_position:row.image_position,music:chosen(row)});
    if(old)entries.splice(entries.indexOf(old),1);
    entries.unshift(row);
    return {ok:true,item:row};
@@ -80,8 +83,8 @@ function studioSampleCommunity(state){
    case 'design':
     if(!d.design)return unavailable();
     if(old.design?.track!==d.design.track||old.design?.start!==d.design.start||old.design?.length!==d.design.length){
-     delete old.share_music;
-     const post=favbread.find(p=>p.edit_entry_id===id);if(post)delete post.music;
+     const post=favbread.find(p=>p.edit_entry_id===id);
+     if(post){post.music=chosen(d);old.share_music=!!post.music}
     }
     old.design=d.design;return {ok:true,design:old.design};
    case 'publish':return publish(old,d);

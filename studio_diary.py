@@ -15,7 +15,7 @@ from studio_diary_design import current_design, public_card, valid_design, store
 from studio_diary_entries import journal_entries
 from studio_garden_routes import award_diary
 from studio_journal_stories import share_journal
-from studio_diary_sharing import FEED_SCOPES, set_visibility, unpublish
+from studio_diary_sharing import FEED_SCOPES, set_visibility
 from studio_journal_tracks import music_clip, valid_music
 from studio_diary_media import save_presentation
 from studio_diary_rich import clean_diary_rich, valid_rich_publication, set_rich_publication
@@ -249,7 +249,10 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         if error:
             status, message = error
             return reply(status, error=message)
-        set_visibility(c, owner, day, visibility, clip is not None, now, card)
+        # Choosing a song is agreeing to share it with the journal (owner request, December 31, 2026).
+        with_music = visibility in FEED_SCOPES and c.execute(
+            'SELECT 1 FROM diary_designs WHERE owner=? AND day=? AND track IS NOT NULL', (owner, day)).fetchone() is not None
+        set_visibility(c, owner, day, visibility, with_music, now, card)
         set_rich_publication(c, owner, day, rich_presentation)
         if visibility in FEED_SCOPES:
             if data.get('manual_review') is True:
@@ -307,7 +310,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         if cached:
             c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=?',
                 (cached['corrected'],cached['feedback'],owner,day))
-        presentation_changed = save_presentation(c, owner, day, picture, position, title, rich, changed)
+        save_presentation(c, owner, day, picture, position, title, rich, changed)
         if 'design' in data:
             store_design(c, owner, day, data['design'])
         if 'free_topic' in data:
@@ -317,10 +320,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 c.execute('''INSERT INTO diary_designs(owner,day,free_topic) VALUES(?,?,?)
                              ON CONFLICT(owner,day) DO UPDATE SET free_topic=excluded.free_topic''',
                           (owner, day, data['free_topic']))
-                presentation_changed = True
-        # A changed draft must be explicitly published again.
-        if changed or presentation_changed or title != old_title:
-            unpublish(c, owner, day)
+        # A shared journal keeps its audience while its writer edits it, and readers see the edit
+        # (owner request, December 31, 2026). Only the audience menu, a removal or a report ends it.
         saved = next(journal_entries(c, owner, day))
         c.commit()
         return reply(ok=True, item=saved)

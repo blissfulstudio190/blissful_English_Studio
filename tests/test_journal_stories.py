@@ -71,18 +71,23 @@ class JournalStories(unittest.TestCase):
         item=self.a.get('/api/student/diary').json['items'][0]
         self.assertEqual((item['likes'],item['comments'],item['post_key']),(0,0,story['payload']['post']))
 
-    def test_a_song_reaches_the_story_only_with_its_own_consent(self):
+    def test_the_song_chosen_for_a_journal_reaches_its_story(self):
         clip=dict(track='morning',start=2,length=5)
         self.diary('save',original='A quiet walk.',title='Walk')
-        def share(**music):
-            design=dict(layout='wildflower',font='serif',ratio='post',photo='fit')
-            self.diary('design',design=dict(design,**clip))
+        design=dict(layout='wildflower',font='serif',ratio='post',photo='fit')
+        def share(song):
+            self.diary('design',design=dict(design,**song))
             updated=self.a.get('/api/student/diary').json['items'][0]['updated']
-            self.diary('publish',visibility='member_only',updated=updated,share_consent=True,manual_review=True,rich_presentation=False,card_design=design,**music)
+            self.diary('publish',visibility='member_only',updated=updated,share_consent=True,manual_review=True,rich_presentation=False,card_design=design)
             return self.stories(self.b)[0]['payload']
-        self.assertNotIn('music',share())
-        self.assertEqual(share(music=clip)['music'],clip)
-        self.assertNotIn('music',share())
+        # Choosing it is agreeing to share it (owner request, December 31, 2026). No song, no music.
+        self.assertNotIn('music',share({}))
+        self.assertEqual(share(clip)['music'],clip)
+        # Another song, or none, chosen after sharing is what the story plays next.
+        self.diary('design',design=dict(design,**dict(clip,track='winter')))
+        self.assertEqual(self.stories(self.b)[0]['payload']['music'],dict(clip,track='winter'))
+        self.diary('design',design=design)
+        self.assertNotIn('music',self.stories(self.b)[0]['payload'])
 
     def test_a_journal_story_ends_after_a_day_and_the_journal_stays(self):
         self.diary('save',original='A quiet walk.',title='Walk')

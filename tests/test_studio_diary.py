@@ -296,7 +296,11 @@ class DiaryTests(unittest.TestCase):
             self.assertEqual(search_publications(c, day), [])
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_search_publications').fetchone()[0], 0)
         self.assertEqual(self.post(**dict(args, search_policy=SEARCH_POLICY)).status_code, 200)
-        self.assertEqual(self.post(action='save', day=day, original='Changed private draft.').status_code, 200)
+        self.assertEqual(self.post(action='save', day=day, original='Changed shared journal.').status_code, 200)
+        # Editing keeps the audience, and search follows the edited text.
+        with self.db() as c:
+            self.assertEqual(search_publications(c, day, feed['post_key'])[0]['content'], 'Changed shared journal.')
+        self.assertEqual(self.post(action='publish', day=day, visibility='private').status_code, 200)
         with self.db() as c:
             self.assertEqual(search_publications(c, day), [])
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_search_publications').fetchone()[0], 0)
@@ -574,7 +578,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.post(action='publish',visibility='public',share_consent=True,music=clip,updated=saved['updated']).status_code,200)
         self.assertEqual(self.client.get('/api/diary/community').json['items'][0]['music'],clip)
 
-    def test_public_music_requires_current_clip_consent_and_never_exposes_design(self):
+    def test_a_chosen_song_is_shared_with_its_journal_and_never_exposes_design(self):
         clip = dict(track='winter', start=20, length=15)
         design = dict(layout='airmail', font='serif', ratio='square', photo='fit', mood='happy', **clip)
         entry = self.post(action='save', original='A day.', design=design).json['item']
@@ -583,8 +587,10 @@ class DiaryTests(unittest.TestCase):
         def publish(music, scope='public'):
             return self.post(action='publish', share_consent=True, visibility=scope,
                              updated=entry['updated'], music=music)
+        # Choosing a song is agreeing to share it (owner request, December 31, 2026). Nothing leaves a private journal.
+        self.assertEqual(feed(), [])
         self.publish()
-        self.assertNotIn('music', feed()[0])
+        self.assertEqual(feed()[0]['music'], clip)
         for bad in (dict(clip, track='https://example.org'), dict(clip, start=True), dict(clip, length=90),
                     dict(clip, mood='happy'), 'winter'):
             self.assertEqual(publish(bad).status_code, 400)
@@ -597,14 +603,25 @@ class DiaryTests(unittest.TestCase):
         self.post(action='design', design=dict(design, layout='lined'))
         self.assertEqual(feed()[0]['music'], clip)
         self.post(action='design', design=dict(design, start=12))
-        self.assertNotIn('music', feed()[0])
+        self.assertEqual(feed()[0]['music'], dict(clip, start=12))
         self.assertEqual(publish(clip).status_code, 409)
         self.assertEqual(publish(dict(clip, start=12)).status_code, 200)
         self.publish(visibility='private')
         self.assertEqual(feed(), [])
+        self.post(action='design', design=dict(design, start=11))
+        self.assertNotIn('share_music', self.get().json['items'][0])
+        self.assertEqual(feed(), [])
         self.publish()
+        self.assertEqual(feed()[0]['music'], dict(clip, start=11))
+        # A song left out under the earlier rule stays out until its writer saves the journal again.
+        with self.db() as c:
+            c.execute('UPDATE diary_designs SET share_music=0')
+        self.post(action='design', design=dict(design, start=11, layout='lined'))
         self.assertNotIn('music', feed()[0])
-        self.assertEqual(self.get().json['items'][0]['design']['start'], 12)
+        self.publish()
+        self.assertEqual(feed()[0]['music'], dict(clip, start=11))
+        self.post(action='design', design={k: v for k, v in design.items() if k not in clip})
+        self.assertNotIn('music', feed()[0])
 
     def test_only_reviewed_card_and_song_reach_the_public_board(self):
         card = dict(layout='wildflower', font='serif', ratio='post', photo='fill',
@@ -637,13 +654,13 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(publish(card, music=song).status_code, 409)
         self.assertEqual(feed()[0], shared)
         self.post(action='design', design=dict(design, track='morning'))
-        self.assertNotIn('music', feed()[0])
+        self.assertEqual(feed()[0]['music'], dict(track='morning'))
         self.assertEqual(feed()[0]['card_design'], card)
         self.publish(visibility='member_only')
         self.assertEqual(feed(), [])
         self.publish()  # Legacy clients do not opt into a public card.
         self.assertNotIn('card_design', feed()[0])
-        self.assertNotIn('music', feed()[0])
+        self.assertEqual(feed()[0]['music'], dict(track='morning'))
         self.assertEqual(self.get().json['items'][0]['design']['mood'], 'rainy')
 
     def test_editing_and_sharing_again_keeps_the_journal_order(self):
@@ -1468,6 +1485,11 @@ class DiaryTests(unittest.TestCase):
             self.assertTrue(item['can_delete'])
             self.assertEqual(item['edit_entry_id'],item['day'])
         self.assertEqual(self.post(action='save',original='Before edit public revised').status_code,200)
+        # A shared journal stays shared while it is edited (owner request, December 31, 2026).
+        self.assertEqual(self.get().json['items'][0]['visibility'],'public')
+        edited,=self.client.get(feed).json['items']
+        self.assertEqual((edited['corrected'],edited['post_key']),('Before edit public revised',original['post_key']))
+        self.assertEqual(self.publish(visibility='private').status_code,200)
         self.assertEqual(self.client.get(feed).json['items'],[])
         with self.db() as c:
             c.execute("UPDATE private_diary SET corrected='After edit revised' WHERE owner='alice'")
@@ -1745,7 +1767,9 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(shared['card_design']['layout'],'sunset')
         self.assertEqual(self.post(**{**kwargs,'manual_review':False},rich_presentation=True).status_code,400)
         self.assertEqual(self.post(action='save',original='Updated',rich=['Updated','']).status_code,200)
-        self.assertEqual(self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items'],[])
+        edited,=self.client.get(feed,headers={'X-Test-Member':'bob'}).json['items']
+        self.assertEqual((edited['corrected'],edited['journal_rich'],edited['visibility']),('Updated',['Updated',''],'member_only'))
+        self.assertEqual(self.client.get(feed).json['items'],[])
 
     def test_inline_sticker_sizes_are_bounded_and_exclusive_with_free_placement(self):
         from studio_diary_rich import clean_diary_rich
