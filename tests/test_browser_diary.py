@@ -9914,9 +9914,10 @@ class BrowserDiary(unittest.TestCase):
                 c.execute("UPDATE friend_profiles SET audience='members' WHERE owner='grower15'")
                 from studio_diary_schema import ensure_diary_schema;ensure_diary_schema(c)
                 day=studio.now().date().isoformat();writer='grower'+str(names.index('Minty'))
-                for when,text,shared in ((day,'I watered my plants and read a poem.','public'),('2026-01-01','An older day.','public'),('2026-01-02','Only mine.',None)):
+                for when,text,shared in ((day,'I watered my plants and read a poem by the window this morning. It made me smile all day.','public'),('2026-01-01','An older day.','public'),('2026-01-02','Only mine.',None)):
                     c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)',(writer,when,text,when,when))
                     if shared:c.execute('INSERT INTO diary_sharing VALUES(?,?,?,?)',(writer,when,shared,when))
+                c.execute('INSERT INTO diary_titles(owner,day,title) VALUES(?,?,?)',(writer,day,'A slow and quiet morning'))
             errors=[]
             def visit(key=None,teacher=False):
                 page=browser.new_page(service_workers='block',viewport=dict(width=1366,height=900))
@@ -10011,27 +10012,31 @@ class BrowserDiary(unittest.TestCase):
                 for item in box.locator('button').all():self.assertGreaterEqual(item.bounding_box()['height'],43.5)
                 if preview:box.scroll_into_view_if_needed();me.wait_for_timeout(400);me.screenshot(path=f'{preview}/comments-{width}.png')
             # The newest shared entry is one press away, and the way back is the reader's own page.
-            # The garden comes first: one line up to its verb, and the rest only after a tap.
+            # The garden comes first: two or three lines, and the rest only after a tap.
             expect(me.locator('.garden-line')).to_have_count(1)
-            line=box.locator('.garden-line');expect(line).to_have_text('I watered my plants and read…')
-            expect(box).not_to_contain_text('a poem');expect(me.locator('.garden-journal-link')).to_have_count(0)
+            line=box.locator('.garden-line');expect(line.locator('strong')).to_have_text('A slow and quiet morning');expect(line.locator('span')).to_have_text('I watered my plants and read a poem by the…')
+            expect(box).not_to_contain_text('smile');expect(me.locator('.garden-journal-link')).to_have_count(0)
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height))
-                self.assertTrue(line.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&a.bottom<e.parentNode.querySelector(".growing svg").getBoundingClientRect().top+b.height*.2}'),width)
-                if preview:line.scroll_into_view_if_needed();me.wait_for_timeout(300);me.screenshot(path=f'{preview}/line-{width}.png')
+                # The bubble rests just above the flower, not under the ceiling.
+                expect(line).not_to_have_class(re.compile('unplaced'));me.wait_for_timeout(100)
+                gaps=line.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect(),blooms=[...e.parentNode.querySelectorAll(".growing .garden-crown svg")].map(x=>x.getBoundingClientRect()),highest=blooms.sort((p,q)=>p.top-q.top)[0];return {inside:a.left>=b.left&&a.right<=b.right&&a.top>=b.top,sky:(a.top-b.top)/b.height,over:(highest.top+highest.height/2-a.bottom)/b.height}}')
+                self.assertTrue(gaps['inside'],width);self.assertGreater(gaps['sky'],.07,width);self.assertTrue(-.06<gaps['over']<.2,gaps)
+                self.assertIn(line.locator('span').evaluate('e=>Math.round(e.getBoundingClientRect().height/parseFloat(getComputedStyle(e).lineHeight))'),(2,3),width)
+                if preview:me.wait_for_timeout(300);box.screenshot(path=f'{preview}/line-{width}.png')
             with studio.db() as c:c.execute('INSERT INTO diary_designs(owner,day,published_card) VALUES(?,?,?)',(writer,day,json.dumps(dict(layout='wildflower',font='serif',ratio='square',photo='fit'))))
             line.click()
             # The page opens as its writer decorated it, exactly as on Favbread.
             look="e=>{const s=getComputedStyle(e);return [s.backgroundImage,s.backgroundColor,s.fontFamily,s.fontSize,s.lineHeight,s.textAlign,s.color]}"
             written=box.locator('.garden-writing .journal-shared-text');words='.journal-pages-track>*'
-            expect(line).to_have_attribute('aria-expanded','true');expect(written).to_have_text('I watered my plants and read a poem.')
+            expect(line).to_have_attribute('aria-expanded','true');expect(written).to_have_text('I watered my plants and read a poem by the window this morning. It made me smile all day.')
             expect(written).to_have_attribute('data-journal-layout','wildflower');me.set_viewport_size(dict(width=390,height=844));decorated=[written.evaluate(look),written.locator(words).evaluate(look)];me.set_viewport_size(dict(width=1366,height=900));self.assertIn('url(',decorated[0][0])
             expect(box.locator('.garden-lines')).to_have_count(0)
             if preview:me.set_viewport_size(dict(width=390,height=844));box.scroll_into_view_if_needed();me.wait_for_timeout(300);me.screenshot(path=preview+'/open-390.png');me.set_viewport_size(dict(width=1366,height=900))
             box.get_by_role('button',name='Minty의 최근 일기 읽기').click()
             posts=me.locator('#sevenBeatitudesFeed .diary-feed-post')
             expect(posts).to_have_count(1)
-            expect(posts).to_contain_text('I watered my plants and read a poem.')
+            expect(posts).to_contain_text('I watered my plants and read a poem by the window this morning. It made me smile all day.')
             me.set_viewport_size(dict(width=390,height=844));self.assertEqual([posts.locator('.journal-shared-text').evaluate(look),posts.locator('.journal-shared-text '+words).evaluate(look)],decorated)
             if preview:me.wait_for_timeout(400);me.screenshot(path=preview+'/board-page.png')
             me.set_viewport_size(dict(width=1366,height=900))
@@ -10295,9 +10300,9 @@ class BrowserDiary(unittest.TestCase):
                 c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)',('me',day,'I walked alone at night. I turned my phone off for the first time. Nobody knew where I was.',day,day))
                 c.execute('INSERT INTO diary_sharing VALUES(?,?,?,?)',('me',day,'public',day))
             writer=visit('me');writer.set_viewport_size(dict(width=390,height=844));mine=writer.locator('.garden-post').first;line=mine.locator('.garden-line')
-            expect(line).to_have_text('I turned my phone…');line.click()
+            expect(line).to_have_text('I turned my phone off for the first time. Nobody knew where I was.');line.click()
             mine.get_by_text('보여줄 문장 고르기').click();mine.get_by_role('button',name='Nobody knew where I…').click()
-            expect(line).to_have_text('Nobody knew where I…');expect(mine.locator('.garden-line-choice[aria-pressed=true]')).to_have_text('Nobody knew where I…')
+            expect(line).to_have_text('Nobody knew where I was.');expect(mine.locator('.garden-line-choice[aria-pressed=true]')).to_have_text('Nobody knew where I…')
             expect(mine.locator('.garden-lines')).to_have_attribute('open','')
             for width,height in [(320,740),(390,844)]:
                 writer.set_viewport_size(dict(width=width,height=height))
