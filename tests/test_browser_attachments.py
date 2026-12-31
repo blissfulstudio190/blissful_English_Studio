@@ -838,6 +838,78 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(whole(lesson)).to_have_count(0)
                 self.assertEqual(self.errors, [])
 
+    def test_the_last_picture_starts_the_lesson_of_its_post(self):
+        from studio_attachment_files import init_attachment_files
+        raw = self.pictures(1)[0]['buffer']
+        word = dict(text='He followed the rule.', meaning='그는 규칙을 따랐어요.', words=[dict(expression='rule', meaning='규칙')])
+        cut = lambda key, **note: dict(id=key * 16, name='cut.jpg', **note)
+        posts = dict(rules=('Rules one', [cut('d0', text='Rules'), cut('d1', **word)], dict(series='Rules', episode=1)),
+                     rules2=('Rules two', [cut('d2', text='Two'), cut('d3', **word)], dict(series='Rules', episode=2)),
+                     plain=('No words', [cut('d4', text='One'), cut('d5', text='Two')], {}))
+
+        def clean():
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id IN ('rules','rules2','plain') OR owner='file_student' AND kind IN ('vocab','scrap')")
+        self.addCleanup(clean)
+        with self.studio.db() as c:
+            init_attachment_files(c)
+            c.executemany('INSERT OR REPLACE INTO attachment_files(id,name,data,created) VALUES(?,?,?,1)',
+                          [(s['id'], s['name'], raw) for _, slides, _ in posts.values() for s in slides])
+        clean()
+        with self.studio.db() as c:
+            for n, (ident, (title, slides, series)) in enumerate(posts.items()):
+                c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES(?,'daily_marketing','public_marketing',?,?)",
+                          (ident, json.dumps(dict(source='직접 작성', category='Daily English', url='', title=title, content='본문', expression='', published=True,
+                                                  rich=None, attachment=None, slides=slides, **series)), time.time() + 500 + n))
+        for width, height, reader in ((320, 640, 'file_student'), (390, 844, 'file_student'), (844, 390, 'file_student'), (1280, 800, 'file_student'), (390, 844, None)):
+            with self.subTest(width=width, reader=reader):
+                page = self.open(width, **dict(student_id=reader)) if reader else self.open(width, '/?page=daily-beatitudes')
+                page.set_viewport_size(dict(width=width, height=height))
+                page.evaluate("view('dailyBeatitudes')")
+                card = lambda title: page.locator('#dailyPosts .daily-post', has_text=title)
+                first, lesson = card('Rules one'), page.locator('#learningToolsDialog .scrap-lesson-count')
+                study = lambda place: place.get_by_role('button', name='이 글 공부하기')
+                expect(first.locator('.post-slides-count')).to_have_text('1 / 2')
+                expect(study(first)).to_have_count(0)
+                foot = first.locator('.post-slides-foot')
+                before = foot.evaluate('e=>e.offsetHeight')
+                for title in ('Rules one', 'Rules two', 'No words'):
+                    card(title).locator('.post-slides-track').press('ArrowRight')
+                    expect(card(title).locator('.post-slides-count')).to_have_text('2 / 2')
+                # No words, no lesson; visitors read only. The next episode stays as it was.
+                expect(study(card('No words'))).to_have_count(0)
+                expect(first.locator('.post-slides-next', has_text='다음 화')).to_be_visible()
+                if not reader:
+                    expect(page.locator('.post-slides-study')).to_have_count(0)
+                    continue
+                expect(study(card('Rules two'))).to_be_visible()
+                # The row keeps its height and nothing in it overlaps.
+                self.assertEqual(foot.evaluate('e=>e.offsetHeight'), before)
+                spans = foot.evaluate("e=>[...e.children].filter(c=>c.offsetWidth).map(c=>c.getBoundingClientRect()).map(r=>[r.left,r.right])")
+                self.assertEqual(len(spans), 3)
+                for (_, end), (start, _) in zip(spans, spans[1:]):
+                    self.assertGreaterEqual(start, end, spans)
+                self.fits(page)
+                foot.scroll_into_view_if_needed()
+                page.wait_for_load_state('networkidle')
+                self.shot(page, f'study-post-{width}')
+                study(first).click()
+                expect(lesson).to_contain_text('읽기 1 / ')
+                page.locator('#learningToolsClose').click()
+                # The opened post has it too, and does not keep the post twice.
+                page.evaluate("openDailyPostPopup(dailyRows.find(p=>p.id==='rules'))")
+                popup = page.locator('#dailyPostPopup')
+                expect(popup.locator('.post-slides-count')).to_have_text('2 / 2')
+                self.fits(page)
+                self.shot(page, f'study-popup-{width}')
+                study(popup).click()
+                expect(lesson).to_contain_text('읽기 1 / ')
+                with self.studio.db() as c:
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM studio_items WHERE owner='file_student' AND kind='scrap'").fetchone()[0], 1)
+                page.locator('#learningToolsClose').click()
+                expect(popup).to_be_visible()
+                self.assertEqual(self.errors, [])
+
     def test_scrapped_cuts_open_as_practice_in_my_scraps(self):
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")

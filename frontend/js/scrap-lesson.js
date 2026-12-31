@@ -111,22 +111,26 @@ function scrapQuestions(cuts,saved=[],level='normal',quiz=null){
 }
 // A cover often has a title and no words. Its level buttons would change nothing.
 const scrapHasQuiz=(cuts,quiz)=>scrapLevels.some(([level])=>scrapQuestions(cuts,[],level,quiz).length);
-// The way on from a picture without a question: keep its whole post, or find it kept already, and start there.
+// Keep a whole post, or find it kept already, and start its lesson. `control` is locked meanwhile, so it is kept once.
+async function studyWholePost(postId,control){
+ const owner=student?.id;if(control.disabled||!canUseVocabulary())return;
+ control.disabled=true;
+ try{
+  // The study code comes after the first page; an early press waits for it.
+  await ensureStudioScripts({student:true},true);
+  await api('studio/action',{action:'daily_scrap_add',post_id:postId});
+  if(student?.id!==owner)return;
+  const post=dailyRows.find(p=>p.id===postId);if(post)post.scrapped=true;
+  await loadVocabulary();
+  const whole=student?.id===owner&&scrapItems.find(r=>r.post_id==='daily:'+postId);
+  $('#studioToast')?.classList.remove('show');
+  if(whole)openScrapLesson(whole);
+ }catch(e){if(student?.id===owner)studioProblem(e.message)}
+ finally{control.disabled=false}
+}
+// The way on from a picture without a question.
 function scrapWholeButton(postId,title,look='primary scrap-lesson-start'){
- const start=button('글 전체 공부하기',look,async()=>{
-  const owner=student?.id;if(start.disabled||!canUseVocabulary())return;
-  start.disabled=true;
-  try{
-   await api('studio/action',{action:'daily_scrap_add',post_id:postId});
-   if(student?.id!==owner)return;
-   const post=dailyRows.find(p=>p.id===postId);if(post)post.scrapped=true;
-   await loadVocabulary();
-   const whole=student?.id===owner&&scrapItems.find(r=>r.post_id==='daily:'+postId);
-   $('#studioToast').classList.remove('show');
-   if(whole)openScrapLesson(whole);
-  }catch(e){if(student?.id===owner)studioProblem(e.message)}
-  finally{start.disabled=false}
- });
+ const start=button('글 전체 공부하기',look,()=>void studyWholePost(postId,start));
  start.setAttribute('aria-label',title+' 글 전체 공부하기');return start;
 }
 // One question on screen. The lesson and the teacher's preview share it.

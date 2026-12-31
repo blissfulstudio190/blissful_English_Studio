@@ -291,6 +291,10 @@ function postSlides(post,start=0,open=false){
  // Only after the last picture, and only within the same series.
  const on=following?button('다음 화 ›','post-slides-next',()=>openNextEpisode(following.id)):null;
  if(on){on.setAttribute('aria-label','다음 화: '+following.title);on.title=following.title}
+ // A post with words is studied from there too, for members. It takes the bar's place, so nothing below moves.
+ const study=tools&&!local&&post.slides.some(slide=>slide.words?.length)?button('공부하기','post-slides-next post-slides-study',()=>void studyWholePost(post.id,study)):null;
+ if(study)study.setAttribute('aria-label',post.title+' 이 글 공부하기');
+ const ends=[study,on].filter(Boolean);
  bar.setAttribute('aria-hidden','true');bar.append(make('span'));
  let at=first,width=0,seen=false;
  // Only the pictures around this one: the next two are ready before the finger moves.
@@ -304,7 +308,7 @@ function postSlides(post,start=0,open=false){
   tools?.paint(post.slides[at]);reading?.paint(post.slides[at]);
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
   bar.firstChild.style.width=(at+1)/total*100+'%';
-  if(on)on.hidden=!(bar.hidden=at===total-1);
+  if(ends.length){bar.hidden=at===total-1;for(const b of ends)b.hidden=!bar.hidden}
   if(seen)load();
  }
  track.addEventListener('scroll',()=>{
@@ -320,7 +324,7 @@ function postSlides(post,start=0,open=false){
   if(step){e.preventDefault();go(Math.max(0,Math.min(total-1,at+step)))}
  });
  // Below the picture: a corner of it may hold a logo, and its foot the subtitles.
- const foot=make('div','post-slides-foot');foot.append(bar,...(on?[on]:[]),count);
+ const foot=make('div','post-slides-foot');foot.append(bar,...ends,count);
  wrap.append(back,next,foot);paint();
  // A post further down the feed loads nothing more until the reader comes near it.
  new IntersectionObserver((entries,watch)=>{if(entries.some(e=>e.isIntersecting)){watch.disconnect();seen=true;load()}},{rootMargin:'200px'}).observe(track);
