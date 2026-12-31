@@ -1066,6 +1066,31 @@ class AttachmentBrowser(unittest.TestCase):
             # The way on fills the lesson's column, unlike a form's button.
             self.assertLess(lesson.locator('.scrap-lesson-nav').evaluate(
                 'n=>n.getBoundingClientRect().right-n.lastElementChild.getBoundingClientRect().right'), 2)
+            # The same passage then asks for its words, with the lettered picture out of sight.
+            expect(forward).to_have_text('빈칸 채우기')
+            forward.click()
+            expect(count).to_have_text('빈칸 1 / 6')
+            expect(lesson).to_have_class('scrap-lesson is-quiz is-asking')
+            slots, bank = lesson.locator('.scrap-lesson-slot'), lesson.locator('.scrap-lesson-bank>button')
+            expect(slots).to_have_count(2)
+            expect(bank).to_have_count(4)
+            expect(lesson.locator('.scrap-lesson-ask')).to_have_text('~을 살 형편이 안 되다')
+            for control in (*slots.all(), *bank.all()):
+                self.assertGreaterEqual(control.bounding_box()['height'], 44)
+            # A word of the other blank is wrong here and stays for its own place.
+            bank.filter(has_text='decent').click()
+            expect(lesson.locator('.scrap-lesson-status')).to_have_text('다시 골라 보세요.')
+            self.shot(page, f'lesson-blanks-{width}')
+            bank.filter(has_text='afford').click()
+            expect(slots.nth(0)).to_have_text('can’t afford')
+            expect(lesson.locator('.scrap-lesson-ask')).to_have_text('괜찮은, 제대로 된')
+            bank.filter(has_text='decent').click()
+            expect(lesson.locator('.scrap-lesson-status')).to_contain_text('다 채웠어요!')
+            expect(lesson).to_have_class('scrap-lesson is-quiz')
+            expect(lesson.locator('.scrap-lesson-english')).to_contain_text('He can’t afford a decent lunch.')
+            expect(lesson.locator('.study-shadow-toggle')).to_be_visible()
+            self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1, width)
+            self.shot(page, f'lesson-filled-{width}')
             forward.click()
             expect(count).to_have_text('읽기 2 / 6')
             expect(lesson.locator('.source-study-player')).to_be_empty()
@@ -1081,6 +1106,12 @@ class AttachmentBrowser(unittest.TestCase):
             expect(lesson.locator('.scrap-lesson-resume')).to_be_visible()
             self.shot(page, f'lesson-resume-{width}')
             forward.click()
+            # "rob" is not in the passage, so only one blank is asked. Nobody is held up by it.
+            expect(slots).to_have_count(1)
+            lesson.get_by_role('button', name='이전', exact=True).click()
+            expect(count).to_have_text('읽기 2 / 6')
+            forward.click()
+            lesson.get_by_role('button', name='건너뛰기').click()
             for step, (word, sentence) in enumerate((("can't afford", 'He can’t afford a decent lunch.'), ('decent', 'He can’t afford a decent lunch.'),
                                                      ('bank robber', "And no, he isn't a bank robber."), ('rob', 'rob')), 3):
                 expect(count).to_have_text(f'퀴즈 {step} / 6')
@@ -1209,10 +1240,35 @@ class AttachmentBrowser(unittest.TestCase):
             lesson = page.locator('#learningToolsDialog .scrap-lesson')
             count, choose = lesson.locator('.scrap-lesson-count'), lesson.locator('.scrap-lesson-levels button')
             forward, answers = lesson.locator('.scrap-lesson-nav .primary'), lesson.locator('.scrap-lesson-options button')
-            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('보통')
+            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('보통섞인 보기')
             # The first picture keeps two of the teacher's 보통 questions.
             expect(count).to_have_text('읽기 1 / 3')
-            forward.click()
+            # On a passage each level looks different at once.
+            bank, field = lesson.locator('.scrap-lesson-bank>button'), lesson.get_by_label('빈칸에 들어갈 말')
+            inside = lesson.locator('.scrap-lesson-pick').count()
+            choose.nth(0).click()
+            expect(count).to_have_text(re.compile('빈칸 1 / '))
+            expect(bank).to_have_count(max(2, inside))
+            expect(lesson.locator('.scrap-lesson-korean')).to_be_visible()
+            choose.nth(1).click()
+            expect(lesson.locator('.scrap-lesson-korean')).to_have_count(0)
+            expect(field).to_have_count(0)
+            choose.nth(2).click()
+            expect(field).to_be_visible()
+            for _ in range(2):
+                field.fill('wrong')
+                field.press('Enter')
+                expect(lesson.locator('.scrap-lesson-status')).to_have_text('다시 써 보세요.')
+            self.shot(page, f'blanks-hard-{width}')
+            for _ in range(inside):
+                if not lesson.get_by_role('button', name='정답 보기').is_visible():
+                    for _ in range(2):
+                        field.fill('wrong')
+                        field.press('Enter')
+                lesson.get_by_role('button', name='정답 보기').click()
+            expect(lesson.locator('.scrap-lesson-status')).to_contain_text('다 채웠어요!')
+            choose.nth(1).click()
+            lesson.get_by_role('button', name='건너뛰기').click()
             expect(answers).to_have_count(2)
             answers.filter(has_text='hard to find').click()
             expect(lesson.locator('.scrap-lesson-status')).to_have_text('맞았어요!')
@@ -1222,7 +1278,6 @@ class AttachmentBrowser(unittest.TestCase):
             expect(lesson.locator('.scrap-lesson-korean')).to_have_text('점심 사 먹을 돈이 없어요.')
             self.shot(page, f'quiz-easy-{width}')
             choose.nth(2).click()
-            field = lesson.get_by_label('빈칸에 들어갈 말')
             expect(field).to_have_attribute('placeholder', 'c… a…')
             expect(forward).to_be_disabled()
             for attempt in range(2):
@@ -1242,7 +1297,7 @@ class AttachmentBrowser(unittest.TestCase):
             page.locator('#learningToolsClose').click()
             page.wait_for_load_state('networkidle')
             page.evaluate("loadVocabulary().then(()=>openScrapLesson(scrapItems[0]))")
-            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('어려움')
+            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('어려움직접 쓰기')
             expect(count).to_have_text('퀴즈 3 / 3')
             self.assertEqual(self.errors, [])
 
@@ -1317,9 +1372,16 @@ class AttachmentBrowser(unittest.TestCase):
                 page.wait_for_function(loaded, arg=scan.element_handle())
                 self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
                 self.shot(page, f'pdf-lesson-{width}')
+                # The margins are gone and the page is as wide as its column.
+                self.assertIn('trim=1', scan.get_attribute('src'))
+                self.assertLess(scan.evaluate('i=>i.naturalHeight/i.naturalWidth'), 1)
+                self.assertGreaterEqual(scan.evaluate("i=>i.offsetWidth/i.parentElement.clientWidth"), .98)
+                forward, skip = lesson.locator('.scrap-lesson-nav .primary'), lesson.get_by_role('button', name='건너뛰기')
                 lesson.get_by_role('button', name='쉬움', exact=True).click()
-                for _ in range(2):
-                    lesson.locator('.scrap-lesson-nav .primary').click()
+                self.shot(page, f'pdf-blanks-{width}')
+                skip.click()
+                forward.click()
+                skip.click()
                 expect(lesson.locator('.scrap-lesson-options button')).to_have_count(2)
                 expect(lesson.locator('.scrap-lesson-english')).to_contain_text('빈칸')
                 self.shot(page, f'pdf-quiz-{width}')

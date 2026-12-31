@@ -77,6 +77,39 @@ def page_picture(raw, number=1, edge=PAGE_EDGE):
     return _open(raw, lambda doc: _render(doc, number, edge))
 
 
+def trimmed_page(image):
+    """The page without its empty margins, so its words are as large as the screen allows.
+
+    A page number alone at the top or bottom goes with them. A page with a colour or picture
+    to its edges has no margin and stays whole.
+    """
+    width, height = image.size
+    ink = image.convert('L').point(lambda value: 255 if value < 235 else 0)
+    bands = []
+    for y in range(height):
+        row = ink.crop((0, y, width, y + 1)).getbbox()
+        if not row:
+            continue
+        # Lines closer than a wide gap belong together.
+        if bands and y - bands[-1][3] < height * .025:
+            left, top, right, _ = bands[-1]
+            bands[-1] = (min(left, row[0]), top, max(right, row[2]), y + 1)
+        else:
+            bands.append((row[0], y, row[2], y + 1))
+    number = lambda band: band[2] - band[0] < width * .08 and band[3] - band[1] < height * .03
+    for end in (-1, 0):
+        if len(bands) > 1 and number(bands[end]):
+            bands.pop(end)
+    if not bands:
+        return image
+    left, right = min(b[0] for b in bands), max(b[2] for b in bands)
+    # A few words in the middle of a page are not blown up to its full width.
+    spare = max(0, width * .4 - (right - left)) / 2
+    pad = width * .015
+    return image.crop((max(0, round(left - spare - pad)), max(0, round(bands[0][1] - pad)),
+                       min(width, round(right + spare + pad)), min(height, round(bands[-1][3] + pad))))
+
+
 def page_jpeg(image):
     out = BytesIO()
     image.save(out, 'JPEG', quality=88)

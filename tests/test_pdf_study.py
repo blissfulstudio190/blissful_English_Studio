@@ -75,6 +75,27 @@ class PdfStudy(unittest.TestCase):
     def shown(self):
         return self.client().get('/api/daily-beatitudes').json['posts'][0]
 
+    def test_a_page_loses_its_margins_and_nothing_else(self):
+        from studio_pdf_study import trimmed_page
+
+        def page(*boxes, back='white'):
+            image = Image.new('RGB', (1000, 1400), back)
+            for box in boxes:
+                image.paste('black', box)
+            return trimmed_page(image)
+        text, number = (260, 200, 740, 900), (490, 1200, 510, 1220)
+        # 15 pixels of air stay on every side.
+        self.assertEqual(page(text).size, (510, 730))
+        self.assertEqual(page(text, number).size, (510, 730))
+        self.assertEqual(page((490, 60, 510, 80), text, number).size, (510, 730))
+        # A short last line, a wide footer and a number close to the text are text.
+        self.assertEqual(page(text, (260, 1200, 500, 1220)).height, 1050)
+        self.assertEqual(page(text, (260, 920, 300, 940)).height, 770)
+        # A number alone is all a page has, so it is not enlarged to the full width.
+        self.assertEqual(page(number).width, 430)
+        self.assertEqual(page().size, (1000, 1400))
+        self.assertEqual(page(back='navy').size, (1000, 1400))
+
     def test_the_first_page_is_the_picture_while_the_post_is_public(self):
         saved, _ = self.save(text_pdf(*STORY))
         client, path = self.client(), '/api/post-thumbnail/' + saved['id']
@@ -85,6 +106,10 @@ class PdfStudy(unittest.TestCase):
                 self.assertEqual(image.format, 'WEBP')
                 self.assertLessEqual(max(a - b for a, b in zip(image.size, size)), 1, image.size)
                 self.assertGreater(len(image.convert('RGB').getcolors(1 << 20)), 1)
+        # A page to read has no margins, and no other page or picture is drawn this way.
+        with Image.open(BytesIO(client.get(path + '?large=1&page=1&trim=1').data)) as image:
+            self.assertGreater(image.width, image.height * 3)
+        self.assertEqual(client.get(path + '?page=2&trim=1').status_code, 404)
         # Only the first page and the pages of the passages are drawn.
         self.assertEqual(client.get(path + '?page=2').status_code, 404)
         self.fill(provider(PASSAGES))
