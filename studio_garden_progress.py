@@ -15,10 +15,21 @@ GARDEN_PLANT_DAYS = 40
 GARDEN_DAILY_FROM = '2027-01-01'
 
 
-def growth_steps(c, owner):
+def growth_steps(c, owner, through='9999-12-31'):
     earlier, days = c.execute('''SELECT COUNT(CASE WHEN day<? THEN 1 END),COUNT(DISTINCT CASE WHEN day>=? THEN day END)
-                        FROM learning_garden WHERE owner=?''', (GARDEN_DAILY_FROM, GARDEN_DAILY_FROM, owner)).fetchone()
+                        FROM learning_garden WHERE owner=? AND day<=?''', (GARDEN_DAILY_FROM, GARDEN_DAILY_FROM, owner, through)).fetchone()
     return earlier + days * GARDEN_PLANT_STEPS // GARDEN_PLANT_DAYS
+
+
+def growth_timeline(c, owner):
+    """(day, steps grown by its end) for every learning day, by the same rule as growth_steps."""
+    earlier = days = 0
+    for day, count in c.execute('SELECT day,COUNT(*) FROM learning_garden WHERE owner=? GROUP BY day ORDER BY day', (owner,)):
+        if day < GARDEN_DAILY_FROM:
+            earlier += count
+        else:
+            days += 1
+        yield day, earlier + days * GARDEN_PLANT_STEPS // GARDEN_PLANT_DAYS
 
 
 def garden_level_progress(c, owner, *, persist=True):
@@ -43,6 +54,16 @@ def gifts_today(c, owner, day):
     return {gift: gift in given for gift in ('sun', 'water', 'food')}
 
 
+def neglected_gift(c, owner, given):
+    """Of what is still to come today, what this plant has gone without the longest. None when all three are done."""
+    last = {gift: '' for gift, done in given.items() if not done}
+    for row in c.execute('SELECT activity,MAX(day) AS day FROM learning_garden WHERE owner=? GROUP BY activity', (owner,)):
+        gift = GARDEN_GIFTS.get(row['activity'], 'water')
+        if gift in last:
+            last[gift] = max(last[gift], row['day'])
+    return min(last, key=last.get, default=None)
+
+
 def garden_progress(c, owner, day=None, *, persist=False):
     rows = c.execute('''SELECT activity, COUNT(*) AS n, SUM(day=?) AS today
                         FROM learning_garden WHERE owner=? GROUP BY activity''', (day, owner)).fetchall()
@@ -51,5 +72,7 @@ def garden_progress(c, owner, day=None, *, persist=False):
     result = garden_level_progress(c, owner, persist=persist)
     result.update(points=total, counts=counts, variety_order=garden_order(c, owner, result))
     if day is not None:
-        result.update(today=sum(row['today'] or 0 for row in rows), limit=GARDEN_LIMIT, gifts=gifts_today(c, owner, day))
+        gifts = gifts_today(c, owner, day)
+        result.update(today=sum(row['today'] or 0 for row in rows), limit=GARDEN_LIMIT, gifts=gifts,
+                      next_gift=neglected_gift(c, owner, gifts))
     return result

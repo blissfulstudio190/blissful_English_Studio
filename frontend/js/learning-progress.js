@@ -421,7 +421,7 @@ async function refreshLearningOverview(){
   const opened=identity+'|'+d.day;
   if(progressOwner!==opened){progressOwner=opened;progressPeriod=d.progress_default||'today';reviewProgressMonth=''}
   progressSnapshot={periods:d.progress_periods||{month:d.progress},day:d.day,starts:d.progress_starts,encouragements:d.encouragements};paintProgress();paintMistakeProgress(d.mistake_progress,d.review_cohorts);
-  $('#myProgressOverview').hidden=false;status.textContent='';
+  $('#myProgressOverview').hidden=false;status.textContent='';StudioFlow.placeWeek();
  }catch(e){if(current())status.textContent=e.message}
 }
 // Returning to Overview updates the figures without clearing an unfinished task.

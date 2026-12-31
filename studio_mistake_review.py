@@ -8,7 +8,8 @@ from studio_http import private_response
 import studio_request_context as context
 from studio_diary import diary_entry_key, mistake_candidates
 from studio_diary_correction_store import reviewed_correction
-from studio_garden_routes import award_review
+from studio_garden_routes import award_review, garden_gain
+from studio_garden_progress import growth_steps
 from studio_items import StudioActionError, studio_read, studio_save, studio_text
 from studio_notebook import check_notebook_account, notebook_origin
 from studio_request_context import body, error
@@ -216,9 +217,10 @@ def register_routes(app):
                     elif action == 'save':
                         response = jsonify(saved=_save_diary_selection(c, owner, x))
                     elif action == 'review':
+                        before = growth_steps(c, owner)
                         _review_mistake(c, owner, x)
-                        award_review(c, owner, context.now().date().isoformat(), 'correct')
-                        response = jsonify(ok=True)
+                        watered = award_review(c, owner, context.now().date().isoformat(), 'correct')
+                        response = jsonify(ok=True, gain=garden_gain(c, owner, before, water=watered))
                     elif action=='delete':
                         ident=studio_text(x,'id',100)
                         c.execute("DELETE FROM studio_items WHERE id=? AND owner=? AND kind='mistake'",(ident,owner));response=jsonify(ok=True)

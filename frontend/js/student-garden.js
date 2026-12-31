@@ -110,6 +110,7 @@ function gardenSpecimen(owner,cycle){
   pair.append(view);
  }
  item.append(pair,label);
+ if(owner===qaIdentity())item.append(button('키우며 쓴 일기','link',()=>void StudioFlow.plant(cycle)));
  return item;
 }
 function addGardenBatch(){
@@ -445,12 +446,15 @@ function paintGreenhouse(count){
    plant=make('div','greenhouse-plant');
    plant.dataset.plant=id;plant.tabIndex=0;
    plant.setAttribute('role','button');
-   plant.setAttribute('aria-label',v.name+' · '+v.ko+' 화분 옮기기, 방향키로도 옮길 수 있어요');
+   plant.setAttribute('aria-label',v.name+' · '+v.ko+' 화분. 누르면 키우며 쓴 일기를 보고, 끌거나 방향키로 옮길 수 있어요');
    plant.innerHTML=glazedPlant(StudioGardenArt.plant(3,57,cycle,gardenOwner,'greenhouse'+cycle,0,gardenOrder),cycle%5);
    // Neighbouring plants differ in height, as on a real shelf.
    plant.style.setProperty('--height',[1,.88,1.08,.94,1.12,.9,1.04][cycle%7]);
    plant.style.setProperty('--tone',plantTone(v.index,cycle));
    movablePot(plant,()=>cycle);
+   // A tap opens the days it grew; a drag has already been stopped above.
+   plant.addEventListener('click',()=>void StudioFlow.plant(cycle));
+   plant.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();void StudioFlow.plant(cycle)}});
    breezeOnTouch(plant);
   }
   plant.dataset.place=place;
@@ -622,9 +626,10 @@ async function refreshGarden(){
   paintGarden(d);
   gardenLoading('');
   void revealGreenhouse($('#learningGarden'),()=>gardenOwner===id);
+  return d;
  }catch(err){
   if(current())gardenLoading('Could not load your Greenhouse.',true);
  }
 }
 $('#gardenRetry').onclick=refreshGarden;
-async function gardenCredit(activity,text,identity){if(local||!identity.startsWith('student:')||identity!==qaIdentity()||!text||!window.crypto?.subtle)return;try{const normal=String(text).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase(),digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(normal)),item_hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');if(identity!==qaIdentity())return;await learningApi('garden',{activity,item_hash});if(identity===qaIdentity()){refreshGarden();if(currentStudioView==='myLessons')void refreshLearningOverview();refreshSiteNotices()}}catch{}}
+async function gardenCredit(activity,text,identity){if(local||!identity.startsWith('student:')||identity!==qaIdentity()||!text||!window.crypto?.subtle)return;try{const normal=String(text).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase(),digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(normal)),item_hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');if(identity!==qaIdentity())return;const d=await learningApi('garden',{activity,item_hash});if(identity===qaIdentity()){refreshGarden();if(currentStudioView==='myLessons')void refreshLearningOverview();refreshSiteNotices();return d.gain}}catch{}}

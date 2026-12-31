@@ -203,7 +203,8 @@ def greenhouse(c, owner, growth, order):
             places[usual if places[usual] is None else places.index(None)] = cycle
     return dict(look=garden_look(c, owner), growing_place=places.index(growing),
                 pots=[dict(place=place, slot=order[pot % len(order)], glaze=pot % 5)
-                      for place, pot in enumerate(places) if pot is not None and pot != growing])
+                      for place, pot in enumerate(places) if pot is not None and pot != growing],
+                pot_cycles=[pot for pot in places if pot is not None and pot != growing])
 
 
 def care(c, owner, today, visitor):

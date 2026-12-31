@@ -9,7 +9,8 @@ window.studioFriends=(()=>{
  let waterPopup,waterOwner;
  // The server keeps each visitor's turn, so a reload or another device never restarts the round.
  function showWaterMessage(d,plant,invite,share){
-  if(d.water_message&&plant)presentWaterMessage(plant,d.water_message,invite,share);
+  const hello=!d.mine&&d.journal?.hook&&qaIdentity().startsWith('student:')?StudioFlow.hello(d.journal,()=>{waterPopup?.close();journalLink(d).onclick()}):null;
+  if(d.water_message&&plant)presentWaterMessage(plant,d.water_message,invite,share,hello);
  }
  // The usual sizes come from CSS. When a long message or enlarged text would need scrolling,
  // share the reduction between the picture and the words, and only as much as it takes.
@@ -31,7 +32,7 @@ window.studioFriends=(()=>{
  }
  // Use the same scene for an administrator's local preview, without consuming a watering.
  // `invite` adds one quiet link to 오늘의 10분.
- function presentWaterMessage(plant,[english,korean],invite,share){
+ function presentWaterMessage(plant,[english,korean],invite,share,hello){
   const en=make('div','garden-water-en',english),ko=make('div','garden-water-ko',korean);
   en.lang='en';ko.lang='ko';en.id='gardenWaterEnglish';ko.id='gardenWaterKorean';
   const popup=make('dialog','studio-compact-dialog garden-water-popup');
@@ -48,6 +49,7 @@ window.studioFriends=(()=>{
   words.append(en,ko);
   if(invite)words.append(button('물주러 가기','link garden-water-invite',e=>{e?.stopPropagation?.();popup.close();invite()}));
   if(share)words.append(button('스토리에 올리기','link garden-water-invite',e=>{e?.stopPropagation?.();popup.close();share()}));
+  if(hello){hello.onclick=e=>e.stopPropagation();words.append(hello);popup.classList.add('garden-water-hello')}
   // Always an obvious way out. It stays last, so the message itself is what opens in focus.
   const close=button('','garden-water-close',e=>{e?.stopPropagation?.();popup.close()});
   close.setAttribute('aria-label','닫기');close.append(teacherActionIcon('close'));popup.autofocus=true;
@@ -59,7 +61,7 @@ window.studioFriends=(()=>{
   fit();document.fonts?.ready.then(fit);addEventListener('resize',fit);
   waterPopup=popup;waterOwner=qaIdentity();
   // A message with a link waits for the reader. Tapping anywhere still closes it.
-  const timeout=invite||share?0:setTimeout(()=>popup.close(),4500);
+  const timeout=invite||share||hello?0:setTimeout(()=>popup.close(),4500);
   popup.onclose=()=>{
    clearTimeout(timeout);removeEventListener('resize',fit);
    if(waterPopup===popup){waterPopup=null;waterOwner=''}
@@ -222,7 +224,41 @@ window.studioFriends=(()=>{
   link.title=Number(d.journal.day.slice(5,7))+'월 '+Number(d.journal.day.slice(8,10))+'일 일기';
   return link
  }
- // The garden is seen first. One line of the journal behind it stops at its verb, and a tap opens the rest.
+ // Each cell of a painting has clear edges, so the highest painted point of every column is read once.
+ const inkTops=new Map();
+ function inkTop(image){
+  const box=['x','y','width','height'].map(k=>Number(image.getAttribute(k))),url=image.getAttribute('href'),key=url+box;
+  if(!inkTops.has(key))inkTops.set(key,(async()=>{
+   const sheet=new Image();sheet.src=url;await sheet.decode();
+   const n=48,canvas=document.createElement('canvas');canvas.width=canvas.height=n;
+   const ink=canvas.getContext('2d',{willReadFrequently:true}),points=[];ink.drawImage(sheet,...box.map(v=>v*n));
+   const seen=ink.getImageData(0,0,n,n).data;
+   for(let x=0;x<n;x++)for(let y=0;y<n;y++)if(seen[(y*n+x)*4+3]>40){points.push([(x+.5)/n,y/n]);break}
+   return points
+  })().catch(()=>{inkTops.delete(key);return []}));
+  return inkTops.get(key)
+ }
+ // The bubble sits right above the tallest plant, and its tip points at the one still growing.
+ function perchLine(frame,line){
+  let turn=0;line.classList.add('unplaced');
+  const perch=async()=>{
+   const mine=++turn,cells=[...frame.querySelectorAll('.garden-scene-pot svg svg>image')],inks=await Promise.all(cells.map(inkTop));
+   const room=frame.querySelector('.garden-scene').getBoundingClientRect();
+   if(mine!==turn||!room.height)return;
+   let top=Infinity;
+   cells.forEach((cell,i)=>{const m=cell.parentNode.getScreenCTM();
+    if(m)for(const [x,y] of inks[i])top=Math.min(top,m.b*x+m.d*y+m.f)});
+   if(top<Infinity){
+    line.style.top=Math.max(room.height*.03,top-room.top-line.offsetHeight-room.width*.09)+'px';
+    const plant=frame.querySelector('.growing').getBoundingClientRect(),left=line.getBoundingClientRect().left;
+    line.style.setProperty('--tip',Math.min(line.offsetWidth-26,Math.max(26,plant.left+plant.width/2-left))+'px')
+   }
+   line.classList.remove('unplaced')
+  };
+  const watch=new ResizeObserver(()=>void perch());watch.observe(frame);watch.observe(line);
+  return ()=>void perch()
+ }
+ // The garden is seen first. Two or three lines of the journal behind it stand in a bubble, and a tap opens the rest.
  function journalLine(d,active){
   if(!d.journal?.hook)return null;
   const english=text=>/[가-힣]/.test(text)?'ko':'en',line=button('','garden-line',()=>void toggle()),panel=make('section','garden-writing');
@@ -242,10 +278,14 @@ window.studioFriends=(()=>{
    }catch{return null}
   }
   panel.hidden=true;panel.setAttribute('aria-label',(d.name?d.name+'의 ':'')+'일기');line.setAttribute('aria-expanded','false');
-  const say=hook=>{line.textContent=hook;line.lang=english(hook);line.setAttribute('aria-label',hook+' '+(d.name?d.name+'의 ':'')+'일기 읽기')};
+  const say=({title,hook})=>{
+   const words=make('span','',hook);words.lang=english(hook);line.replaceChildren(words);
+   if(title){const head=make('strong','',title);head.lang=english(title);line.prepend(head)}
+   line.setAttribute('aria-label',(title?title+'. ':'')+hook+' '+(d.name?d.name+'의 ':'')+'일기 읽기')
+  };
   async function choose(text){
    if(busy)return;busy=true;
-   try{const r=await rpc('line',{code:d.code,line:text});if(active()){d.journal.hook=r.hook;say(r.hook);read=r;render()}}
+   try{const r=await rpc('line',{code:d.code,line:text});if(active()){d.journal.hook=r.hook;say(r);read=r;render()}}
    catch(e){if(active())setStudioNotice(said,e.message,'error')}finally{busy=false}
   }
   const said=make('p','tiny');said.setAttribute('role','status');
@@ -271,7 +311,7 @@ window.studioFriends=(()=>{
    finally{busy=false}
    panel.hidden=false;line.setAttribute('aria-expanded','true');panel.scrollIntoView({block:'nearest'})
   }
-  say(d.journal.hook);return {line,panel}
+  say(d.journal);return {line,panel}
  }
  // Other members' gardens are visited in the app. Here a member opens only their own.
  const browsing=()=>!!config.gardenBrowsing||qaIdentity()==='teacher';
@@ -510,13 +550,13 @@ window.studioFriends=(()=>{
  function releaseLooks(){if(typeof gardenDecorate!=='undefined')gardenDecorate.release()}
  function ownGarden(d,home,alive,done){
   releaseLooks();home.code=d.code;home.state='self';
-  const said=make('p','tiny'),identity=qaIdentity(),live=()=>identity===qaIdentity()&&alive(),choices=make('div','garden-tool-choices'),tools=make('div','garden-tools'),items={};
-  let card=feed.card(home,alive,done);
+  const said=make('p','tiny'),identity=qaIdentity(),live=()=>identity===qaIdentity()&&alive(),choices=make('div','garden-tool-choices'),tools=make('div','garden-tools'),dress=make('div','garden-looks'),items={};
+  let card=feed.card(home,alive,done);card.classList.add('garden-mine');
   said.setAttribute('role','status');feed.scopeMenu(card.querySelector('.garden-post-head'),d,said,live);
   tools.setAttribute('role','group');tools.setAttribute('aria-label','내 정원 돌보기와 꾸미기');
-  const tool=(name,path,run)=>{
+  const tool=(name,path,run,host=tools)=>{
    const item=button('','garden-tool',run),words=make('span','garden-tool-name',name);
-   item.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';item.append(words);tools.append(item);return item
+   item.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';item.append(words);host.append(item);return item
   };
   for(const [key,name,study,path,run] of cares){
    const item=tool(name,path,run),small=make('small','',study);small.lang='en';item.lastChild.append(small);item.dataset.gardenCare=key;item.setAttribute('aria-label',name+' · '+study)
@@ -532,12 +572,18 @@ window.studioFriends=(()=>{
    })
   };
   for(const [part,name,path] of looks){
-   items[part]=tool(name,path,()=>show(items[part].getAttribute('aria-expanded')==='true'?'':part));items[part].dataset.gardenLook=part;items[part].setAttribute('aria-expanded','false')
+   items[part]=tool(name,path,()=>show(items[part].getAttribute('aria-expanded')==='true'?'':part),dress);items[part].dataset.gardenLook=part;items[part].setAttribute('aria-expanded','false')
   }
+  // One button holds the pot, the place and the background.
+  dress.hidden=true;dress.id='gardenLooks';dress.setAttribute('role','group');dress.setAttribute('aria-label','꾸미기');
+  const open=tool('꾸미기','M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3M5 4v4M3 6h4M19 15v4M17 17h4',()=>{
+   dress.hidden=!dress.hidden;open.setAttribute('aria-expanded',String(!dress.hidden));if(dress.hidden)show('')
+  });
+  open.dataset.gardenDress='';open.setAttribute('aria-expanded','false');open.setAttribute('aria-controls',dress.id);
   growth=make('div','garden-growth');growth.hidden=true;const mine=growth;
   // The member's own data: today's care and the way to the flower.
   void refreshGarden().then(()=>{if(live()&&mine===growth&&mounted&&strip?.dataset.owner===identity)paintGrowth()});
-  return [growth,card,said,tools,choices,shelf(home)]
+  return [card,growth,said,tools,dress,choices,...(StudioFlow.weekOpen()?[StudioFlow.weekButton()]:[]),shelf(home)]
  }
  // Five stages to the flower. A learning day grows a plant by two and a half of its hundred steps.
  function paintGrowth(){
@@ -557,6 +603,19 @@ window.studioFriends=(()=>{
   for(const item of document.querySelectorAll('[data-garden-care]')){
    const done=!!d.gifts?.[item.dataset.gardenCare],name=item.getAttribute('aria-label').replace(' · 오늘 했어요','');
    item.toggleAttribute('data-done',done);item.setAttribute('aria-label',name+(done?' · 오늘 했어요':''))
+  }
+  suggestCare(d)
+ }
+ // One of the three stands out: what the plant has gone without the longest. It is the same button, only larger.
+ const reasons={sun:'영어로 한 줄만 써도 햇빛을 받아요',water:'표현 하나만 복습해도 물을 마셔요',food:'짧은 글 하나면 흙이 부드러워져요'};
+ function suggestCare(d){
+  for(const tools of document.querySelectorAll('.garden-tools')){
+   tools.querySelector('.garden-next-why')?.remove();tools.querySelector('.garden-all-done')?.remove();
+   for(const item of tools.querySelectorAll('[data-garden-care]')){
+    const on=item.dataset.gardenCare===d.next_gift;item.toggleAttribute('data-next',on);
+    if(on)item.lastChild.append(make('small','garden-next-why',reasons[d.next_gift]))
+   }
+   if(d.next_gift===null)tools.prepend(make('p','garden-all-done','오늘 돌보기를 모두 했어요. 내일 또 만나요.'))
   }
  }
  function paintMine(d,home){
@@ -668,6 +727,7 @@ window.studioFriends=(()=>{
    let picture=scene(item);
    const writing=journalLine(item,()=>shownHere()&&box.isConnected),frame=make('div','garden-frame'+(writing?' has-line':''));
    frame.append(picture,writing?.line||'');
+   const perch=writing?perchLine(frame,writing.line):()=>{};
    said.setAttribute('role','status');box.setAttribute('aria-label',item.name?item.name+'의 Greenhouse':'Greenhouse');
    const talk=typeof item.comments==='number'?comments(item,item.code,()=>shownHere()&&box.isConnected):null;
    const identity=qaIdentity(),surface={status:said,token:()=>run,valid:id=>id===run&&identity===qaIdentity()&&shownHere()&&box.isConnected};
@@ -682,7 +742,7 @@ window.studioFriends=(()=>{
     const water=control('물주기',async()=>{
      const id=run,r=await rpc('water',{code:item.code});if(!surface.valid(id))return;
      const {water_message,water_added,...garden}=r;Object.assign(item,garden);
-     const fresh=scene(item);fresh.classList.remove('greenhouse-loading');picture.replaceWith(fresh);picture=fresh;paint();
+     const fresh=scene(item);fresh.classList.remove('greenhouse-loading');picture.replaceWith(fresh);picture=fresh;perch();paint();
      if(item.mine)refreshGarden();changed();
      actions.querySelector('button:enabled')?.focus({preventScroll:true});
      showWaterMessage(r,picture.querySelector('.growing>svg'))

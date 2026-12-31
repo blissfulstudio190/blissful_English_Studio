@@ -1,0 +1,131 @@
+<style id="studio-learning-flow-style">
+ /* The moment a plant grows: a small card above the bottom menu that never covers what someone is doing. */
+ .grow-moment{position:fixed;z-index:9999;inset-inline:0;bottom:calc(76px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:76px minmax(0,1fr) 44px;align-items:center;gap:12px;box-sizing:border-box;width:min(380px,calc(100vw - 24px));margin-inline:auto;padding:10px 4px 10px 12px;border:1px solid #d3dfd2;border-radius:18px;background:#fffefa;color:#1f3a30;box-shadow:0 10px 30px #1a302e38}
+ .grow-moment-plant{position:relative;height:88px;border-radius:12px;overflow:hidden;background:linear-gradient(#d8eaf5,#eff5ec)}
+ .grow-moment-plant>svg{position:absolute;inset:auto 0 0;width:100%;height:100%}
+ .grow-moment-plant>i{position:absolute;pointer-events:none}
+ .grow-sun{inset:-30% -30% auto auto;width:90%;aspect-ratio:1;border-radius:50%;background:radial-gradient(#ffe9a3,#ffe9a300 68%)}
+ .grow-water{top:8px;left:50%;width:7px;height:10px;border-radius:60% 60% 50% 50%/80% 80% 40% 40%;background:#4b9bd0;box-shadow:-14px 7px 0 -1px #6db2de,13px 11px 0 -1px #6db2de}
+ .grow-food{inset:auto 0 0;height:7px;background:linear-gradient(#8a6243,#6f4d33)}
+ .grow-moment-words{display:grid;gap:5px;min-width:0;word-break:keep-all}
+ .grow-moment-words>[role=status]{display:grid;gap:1px;min-height:66px;align-content:center}
+ .grow-moment strong{font-size:17px;line-height:1.3}.grow-moment :is(span,small){font-size:14px;line-height:1.4;color:#40574a}
+ .grow-moment .garden-growth-bar{height:6px}
+ .grow-moment-actions{display:flex;flex-wrap:wrap;gap:0 14px}
+ .grow-moment button{display:inline-flex;align-items:center;width:auto;min-height:44px;margin:0;padding:0;border:0;background:none;color:#2f6350;font-size:15px;text-decoration:underline;text-underline-offset:4px;box-shadow:none}
+ .grow-moment button.grow-moment-close{justify-content:center;align-self:start;width:44px;text-decoration:none}
+ .grow-moment button:focus-visible{outline:2px solid #315f50;outline-offset:-2px}
+ @keyframes grow-in{from{opacity:0;transform:translateY(14px)}}
+ @keyframes grow-shine{from{opacity:0;transform:scale(.4)}}
+ @keyframes grow-rain{from{opacity:0;transform:translateY(-14px)}70%{opacity:1}to{transform:translateY(34px);opacity:.15}}
+ @media(prefers-reduced-motion:no-preference){
+  .grow-moment .garden-growth-bar>i{transition:width 1.2s .3s ease-out}.grow-moment{animation:grow-in .35s ease-out}.grow-sun{animation:grow-shine 1.4s ease-out}.grow-water{animation:grow-rain 1.1s ease-in 3 forwards}
+  .grow-moment-plant>svg{transform-origin:50% 100%;animation:grow-up 1.4s .3s ease-out backwards}
+ }
+ @keyframes grow-up{from{transform:scale(.88)}}
+ /* On a short screen the card keeps to one side and to the height that is left. */
+ @media(orientation:landscape) and (max-height:540px){.grow-moment{margin-inline:auto 12px;bottom:calc(60px + env(safe-area-inset-bottom,0px))}}
+ @media(min-width:901px){.grow-moment{bottom:28px}}
+
+ button.flow-write{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:44px}
+ @media(max-width:359px){#teacherReaderPage .reader-main>#readerSelectionActions:not([hidden],.x){gap:0;padding:2px 0!important}}
+ #readerSelectionJournal>[data-action-icon]::before{width:24px;height:24px;margin:0}
+ /* Saved words to try, one quiet line over the paper. */
+ .flow-words:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;margin:0 0 4px}.flow-words-head{display:flex;align-items:center;min-height:44px}
+ .flow-words-title{font-size:14px;color:#51655b}
+ .flow-words-row{display:flex;flex:1 1 0;min-width:0;gap:0 10px;overflow-x:auto;scrollbar-width:none}
+ #studentJournalPage .flow-words button{display:inline-flex;align-items:center;gap:5px;flex:none;width:auto;min-height:44px;margin:0;padding:0 4px;border:0;background:none;color:#234939;font-size:15px;box-shadow:none;white-space:nowrap}
+ #studentJournalPage .flow-words .flow-word{text-decoration:underline dotted #7fa083 1.5px;text-underline-offset:5px}
+ #studentJournalPage .flow-words .flow-word[data-used]{color:#2c6a4c;text-decoration:none;font-weight:600}
+ .flow-word[data-used]::before{content:"✓"}
+ #studentJournalPage .flow-words .flow-next{justify-content:center;width:44px}
+ .flow-meaning{flex:1 0 100%;margin:0;font-size:15px;line-height:1.5;color:#40574a;overflow-wrap:anywhere}
+
+ dialog.flow-dialog{--studio-dialog-limit:460px;border:1px solid #d6e1d5;border-radius:19px;background:#fffefa;color:#253e35}
+ .flow-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+ .flow-head>h2{margin:0;font-size:19px;line-height:1.35}
+ .neighbor-surface button.flow-close{flex:none;display:grid;place-items:center;width:44px;min-height:44px;padding:0;border:0;background:none}
+ .flow-lines{display:grid;margin:4px 0 12px;border-top:1px solid #e2eae0}
+ .neighbor-surface button.flow-pick{width:100%;min-height:48px;padding:10px 4px;border:0;border-bottom:1px solid #e2eae0;border-radius:0;background:none;font-size:16px;line-height:1.5;text-align:left;font-weight:400;overflow-wrap:anywhere}
+ .flow-entry>small{display:block;font-size:13px;color:#5b6a61}
+ .flow-when{margin:0;font-size:15px;color:#51655b}
+ .flow-week-card{display:grid;justify-items:center;gap:8px;padding:14px;border-radius:16px;background:linear-gradient(#e2eff6,#f3f7ee);text-align:center}
+ .flow-week-card>p{margin:0;overflow-wrap:anywhere}.flow-week-words{font-size:15px;color:#40574a}.flow-week-said{font-size:16px}
+ .flow-week-plant{width:132px;height:120px}.flow-week-plant>svg{width:100%;height:100%}
+ .flow-week-figures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;color:#24453a}
+ .flow-week-figures>div{display:grid;gap:2px;min-width:0;text-align:center}.flow-week-figures strong{font-size:22px;line-height:1.2}.flow-week-figures span{font-size:14px}
+ .flow-dialog .board-actions{margin-top:12px}
+ .neighbor-surface button.flow-week,#studentProgress button.flow-week{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;margin:0 0 10px}
+ .story-card[data-kind=week] .garden-scene{width:100%;flex:1 1 auto;min-height:0}
+
+ /* What the plant needs most today: the same button, larger. The other two and the looks share the rows below. */
+ .garden-tools:has([data-next]){grid-template-columns:repeat(6,minmax(0,1fr))}
+ .garden-tools:has([data-next])>*{grid-column:span 2}
+ .garden-tools>[data-garden-care][data-next]{grid-column:1/-1;order:-1}
+ .neighbor-surface button.garden-tool[data-next]{justify-content:flex-start;gap:14px;min-height:68px;padding:10px 16px;border-color:#9dc0a6;background:#eef6ec;font-size:18px;text-align:left}
+ .garden-tool[data-next]>svg{width:34px;height:34px}.garden-tool[data-next]>.garden-tool-name{white-space:normal}
+ .garden-tool-name>small.garden-next-why{margin-top:4px;font-size:14px!important;line-height:1.35}
+ .garden-all-done{grid-column:1/-1;margin:0;font-size:15px;text-align:center;color:#40574a}
+ @media(max-width:359px){.neighbor-surface button.garden-tool.garden-tool[data-next]{flex-direction:row;gap:10px;padding:8px 12px;font-size:16px!important;text-align:left}}
+ .garden-scene-pot[role=button],.greenhouse-plant{cursor:pointer}
+ .garden-scene-pot[role=button]:focus-visible{outline:2px solid #315f50;outline-offset:2px;border-radius:8px}
+
+ /* After watering a neighbour: their first line, and a hello that is one tap away. */
+ dialog.garden-water-popup.garden-water-hello{cursor:auto}
+ .flow-hello{display:grid;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid #dfe8dd;cursor:auto}
+ .garden-water-popup button.flow-hello-line{width:100%;min-height:44px;margin:0;padding:4px;border:0;background:none;color:#294b41;font:400 17px/1.5 Georgia,serif;text-decoration:underline;text-decoration-color:#a9c0ab;text-underline-offset:5px;box-shadow:none}
+ .flow-hello-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;font-size:15px}
+ .garden-water-popup button.flow-hello-choice{display:grid;gap:0;width:auto;min-height:48px;margin:0;padding:5px 12px;border:1px solid #cbdccc;border-radius:14px;background:#fff;color:#234939;font-size:15px;line-height:1.3;box-shadow:none}
+ .flow-hello-choice>small{font-size:12.5px;color:#51655b}
+ .garden-water-popup .flow-hello-row>button.link{width:auto;min-height:44px;margin:0;padding:0 10px}
+
+ /* Garden first, then the way to the flower and today's care. 꾸미기 opens the pot, the place and the background. */
+ .garden-tools:not(:has([data-next])){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .garden-looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:-2px 0 8px}.garden-looks[hidden]{display:none}
+ .garden-growth{margin-top:10px}
+ @media(max-width:600px){.garden-mine .has-line>.garden-scene,.garden-mine.has-line>.garden-scene{aspect-ratio:11/9;background-size:100% 94%,cover}.garden-mine .has-line>.garden-scene>.garden-scene-pot{bottom:8.4%}.garden-mine .has-line>.garden-scene>.garden-scene-pot.growing{bottom:5.6%}}
+ @media(min-width:761px){
+  /* On a computer the garden stands beside its care, so both are in view. */
+  :where(#favbreadBoard *,.treedays-own):has(>.garden-mine):not([hidden]){display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:repeat(6,auto) 1fr auto;column-gap:20px}
+  :where(#favbreadBoard *,.treedays-own):has(>.garden-mine)>*{grid-column:2}.garden-mine.garden-mine{grid-area:1/1/8/2;align-self:start}.garden-mine~.profile-shelf{grid-area:8/1/9/3}
+  .garden-mine~.garden-growth{margin-top:0}
+ }
+ .neighbor-surface button.garden-tool[aria-expanded=true]{background:#eef6ec}
+
+ /* Writing: the title, words to try, the paper, one row of tools, and publishing always in reach. */
+ main.wrap #studentJournalPage>.diary-title-field{margin:6px 0!important;overflow-wrap:anywhere}
+ main.wrap #studentJournalPage.practice-focus>.diary-title-field,main.wrap #studentJournalPage>.diary-title-field[hidden]{display:none!important}
+ main.wrap #studentJournalPage#studentJournalPage.journal-blank .journal-correction-actions>:not(.journal-delete-action){display:none!important}
+  #studentJournalPage#studentJournalPage .journal-practice-heading>.journal-format>summary::before{content:none!important}
+  #studentJournalPage .journal-practice-heading>.journal-format>summary::after{content:"Aa";font:400 19px/1 Georgia,serif;color:#332b3e}
+ #studentJournalPage .journal-practice-heading{scroll-margin-bottom:130px}
+ #studentJournalPage#studentJournalPage .journal-practice-heading .diary-rich-toolbar{order:-1}
+ /* Six tools and Aa share one row on the smallest phones: names stay, only stickers keep a picture. */
+ @media(max-width:374px){#studentJournalPage .journal-attachments>:not(.journal-sticker-menu) svg,#studentJournalPage .journal-mood>summary svg{display:none!important}}
+ @media(min-height:501px){
+  main.wrap #studentJournalPage.journal-writing-now:not(.practice-focus)>.diary-study-actions{position:sticky;bottom:0;z-index:20;padding:6px 0!important;background:var(--studio-page-bg)}
+ }
+ @media(max-width:760px){
+  main.wrap #studentJournalPage .diary-rich-wrap:not(.journal-reading-mode) .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(180px,36dvh,420px)}
+ }
+ @media(max-width:760px) and (min-height:501px){
+  /* Only the last row stays in view: the row above it scrolls with the page. */
+  main.wrap #studentJournalPage.journal-writing-now:not(.practice-focus)>.diary-study-actions{display:contents!important}
+  main.wrap #studentJournalPage.journal-writing-now:not(.practice-focus) .journal-save-controls{position:sticky;bottom:0;z-index:20;width:100%;margin:0;padding:6px 0;box-shadow:-12px 0 var(--studio-page-bg),12px 0 var(--studio-page-bg);border-top:1px solid #e8e1ea;background:var(--studio-page-bg);transition:bottom 0s .4s}
+  body.studio-bottom-menu #studentJournalPage.journal-writing-now:not(:has(:is([contenteditable=true],textarea):focus)) .journal-save-controls{bottom:calc(57px + env(safe-area-inset-bottom,0px))!important}
+ }
+ @media(max-width:600px){
+  /* The menu above already names the page, so the title is small and the first entry starts higher. */
+  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.community-page-heading{position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%)}
+  main.wrap #studentJournalPage#studentJournalPage .journal-archive-heading{min-height:0;margin-bottom:2px!important}
+  main.wrap #studentJournalPage#studentJournalPage .journal-archive-heading>.community-page-heading{min-height:0}
+  main.wrap #studentJournalPage#studentJournalPage .journal-archive-heading h2{font-size:17px!important}
+  main.wrap #studentJournalPage#studentJournalPage .journal-profile.journal-profile{gap:8px}
+  main.wrap #studentJournalPage#studentJournalPage .journal-profile>.journal-member-photo{width:32px!important;height:32px!important;font-size:16px}
+  main.wrap #studentJournalPage#studentJournalPage .journal-profile-about{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
+  main.wrap #studentJournalPage#studentJournalPage .journal-profile-about>strong{font-size:16px}
+ }
+
+ /* An opened post: its practice buttons stay at the foot of the window while the words scroll. */
+ @media(min-height:501px){#dailyPostPopup .source-study-tools:has(>.source-study-player:not(:empty)){position:sticky;bottom:0;z-index:3;max-height:50dvh;overflow:auto;background:#fff}}
+</style>
