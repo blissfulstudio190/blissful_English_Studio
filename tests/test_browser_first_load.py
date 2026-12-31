@@ -68,6 +68,8 @@ class BrowserFirstLoad(unittest.TestCase):
             req, url = route.request, urlsplit(route.request.url)
             if url.hostname != 'studio.test':
                 return route.abort()
+            if url.path.startswith('/api/post-slide/'):
+                return route.fulfill(content_type='image/svg+xml', body='<svg xmlns="http://www.w3.org/2000/svg" width="4" height="5"/>')
             reply = client.open(url.path + ('?' + url.query if url.query else ''), method=req.method,
                                 data=req.post_data_buffer, headers={
                                     k: v for k, v in req.headers.items() if k in ('content-type', 'x-booking-request')})
@@ -253,6 +255,56 @@ class BrowserFirstLoad(unittest.TestCase):
         for engine in ENGINES:
             with self.subTest(engine=engine):
                 self.check_steady_pages(engine, pages)
+
+    def test_a_shared_post_shows_its_picture_first_and_stays_in_place(self):
+        """A shared link sent the whole site again and the banner jumped while it loaded (owner report, December 31, 2026)."""
+        slides = [dict(id=c * 32, name=c, text='Line ' + c, meaning='') for c in 'ab']
+        with self.studio.db() as c:
+            c.execute("INSERT OR IGNORE INTO studio_items(id,kind,owner,payload,created) VALUES('shared-post','daily_marketing','public_marketing',?,?)",
+                      (json.dumps(dict(source='직접 작성', category='Daily English', url='', title='Shared <b>', content='Read me.', expression='',
+                                       published=True, rich=None, slides=slides, attachment=None)), 1))
+            c.execute("INSERT OR IGNORE INTO studio_items(id,kind,owner,payload,created) VALUES('hidden-post','daily_marketing','public_marketing',?,?)",
+                      (json.dumps(dict(title='Secret', content='', published=False, slides=slides)), 1))
+        self.addCleanup(self.drop_shared_posts)
+        guest = self.studio.app.test_client()
+        page = guest.get('/public/beatitudes/shared-post').get_data(as_text=True)
+        self.assertLess(len(page.encode()), 400_000)
+        self.assertLess(page.index('id="sharedPost"'), page.index('id="studioStyles"'))
+        self.assertIn('/api/post-slide/shared-post/' + 'a' * 32, page)
+        self.assertIn('/api/post-slide/shared-post/' + 'b' * 32 + '" alt="" fetchpriority', guest.get('/?page=daily-beatitudes&post=shared-post&slide=2').get_data(as_text=True))
+        self.assertEqual(guest.get('/public/beatitudes/hidden-post').status_code, 404)
+        self.assertNotIn('id="sharedPost"', guest.get('/?page=daily-beatitudes&post=hidden-post').get_data(as_text=True))
+        for engine in ENGINES:
+            with sync_playwright() as pw, getattr(pw, engine).launch() as browser:
+                for path in ('/public/beatitudes/shared-post', '/?page=daily-beatitudes&post=shared-post'):
+                    for student, width in ((None, 360), (None, 390), (None, 1280), ('steady', 390)):
+                        with self.subTest(engine=engine, path=path, student=student, width=width):
+                            if student:
+                                self.add_steady_member()
+                            page = self.open(browser, path, None, student, width, 'member' if student else 'guest', watch=True)
+                            place = "e=>{const b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height].map(Math.round)}"
+                            first = page.locator('#sharedPost>img')
+                            before = first.evaluate(place) if width < 600 else None
+                            page.wait_for_function('window.shown&&performance.now()>shown+700')
+                            expect(page.locator('#dailyPostPopup')).to_be_visible()
+                            expect(first).to_be_hidden()
+                            if before:
+                                # The space for a computer's scroll bar is the only difference; a phone has none.
+                                after = page.locator('#dailyPostPopup .post-slides-track').evaluate(place)
+                                self.assertEqual(before[:2], after[:2])
+                                self.assertAlmostEqual(before[2], after[2], delta=16)
+                            self.assertEqual(page.evaluate('changes'), [])
+                            self.assertEqual(self.errors, [])
+                            page.close()
+
+    def drop_shared_posts(self):
+        with self.studio.db() as c:
+            c.execute("DELETE FROM studio_items WHERE id IN ('shared-post','hidden-post')")
+
+    def add_steady_member(self):
+        with self.studio.db() as c:
+            c.execute('INSERT OR IGNORE INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                      ('steady', 'Sam', 'steady@example.invalid', '', 'unused', 1, 1, self.studio.POLICY_VERSION))
 
     def drop_steady_post(self):
         """With a public post the member's first page is another one, so later tests start without it."""

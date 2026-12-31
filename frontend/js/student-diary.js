@@ -1223,7 +1223,7 @@
   pictureField,renderJournalPrompt
  }):null;
  dialog.classList.add('diary-compact-dialog');
- const compactStyle=node('style',studioJournalStyles);document.head.append(compactStyle);
+ const compactStyle=node('style',studioJournalStyles);addStudioStyle(compactStyle);
  mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,journalViewModes,journalDate,topicManager});
  sync();
 })();

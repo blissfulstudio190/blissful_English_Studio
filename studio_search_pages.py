@@ -8,12 +8,15 @@ from html import escape
 from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree as ET
 
-from flask import Response, abort, redirect, render_template_string
+from flask import Response, abort, redirect, render_template_string, request, session
 
 import studio_member_sessions as member_sessions
 import studio_request_context as context
 import studio_settings as settings
+import studio_shared_post as shared_post
 import studio_site_content as site_content
+import studio_teacher_profile as teacher_profile
+from studio_assets import startup_shell
 from studio_diary_search import search_publications
 from studio_diary_community import journal_search_available
 from studio_page import select_initial_studio_view
@@ -172,7 +175,13 @@ def seo_shared_rows(section, ident=None):
 def seo_shared_html(title,description,path,section,ident=None, *, rows=None):
     # Reuse the exact regular site template, including styles, navigation and About tabs.
     # No private API is made public, even while the payment-review site is active.
-    page=site_content.studio_page_with_business()
+    if settings.REVIEW_MODE or context.review_request():
+        page=site_content.studio_page_with_business()
+    else:
+        # A shared link gets the site's cached styles and scripts, not a copy of them all (owner report, December 31, 2026).
+        role='teacher' if context.auth() else 'member' if session.get('student_id') else 'guest'
+        fields=tuple((item['label'],item['value']) for item in site_content.public_business_details())
+        page=startup_shell(context.now().date(),fields,role)
     if rows is None:
         rows = [] if section == 'about' else seo_shared_rows(section, ident)
     if ident is not None and not rows: abort(404)
@@ -197,9 +206,18 @@ def seo_shared_html(title,description,path,section,ident=None, *, rows=None):
         loginBase='/studio' if settings.REVIEW_MODE else '/',trialEnabled=bool((settings.GUEST_TRIAL_NO_SMS_ENABLED or settings.GUEST_TRIAL_ENABLED) and settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE),contact=settings.CONTACT)
     data=json.dumps(payload,ensure_ascii=True).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
     page=page.replace('</head>','<script type="application/json" id="publicPageData">'+data+'</script></head>',1)
-    response=Response(page if settings.REVIEW_MODE else member_sessions.add_studio_bootstrap(page),mimetype='text/html')
+    if not settings.REVIEW_MODE:
+        page=open_shared_post(member_sessions.add_studio_bootstrap(page),post if section=='beatitudes' else None)
+    response=Response(page,mimetype='text/html')
     response.vary.add('Cookie')
     return response
+
+
+def open_shared_post(page, post):
+    """Send the opened post's first picture ahead of the rest of the page."""
+    if not post: return page
+    with context.db(settings.DB) as c: author=teacher_profile.teacher_identity(c)['username']
+    return shared_post.first_look(page,post,request.args.get('slide'),author)
 
 
 def journal_search_enabled():
