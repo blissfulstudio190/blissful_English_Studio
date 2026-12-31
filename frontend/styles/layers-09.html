@@ -7,12 +7,12 @@
  main.wrap>section>.card:not(:is(.student-progress,.withdrawal-card,.profile-grid,.garden-card,.notice,.success,.error,.warning,.active,.selected)){
   padding:var(--studio-card-pad);margin-block-end:var(--studio-card-gap);
  }
- main.wrap :is(.layout,.welcome-layout,.notes-layout,.student-material-grid,.teacher-split,.checkout-grid,.pass-purchase-layout,.booking-management-grid,.admin-students-grid,.teacher-profile-settings-grid,.journey-top-grid,.daily-grid){gap:var(--studio-card-gap)}
- main.wrap :is(.layout,.welcome-layout,.notes-layout,.student-material-grid,.teacher-split,.checkout-grid,.pass-purchase-layout,.booking-management-grid,.admin-students-grid,.teacher-profile-settings-grid)>.card:not(:is(.garden-card,.student-progress,.notice,.success,.error,.warning,.active,.selected)){margin:0;min-width:0}
+ main.wrap :is(.layout,.welcome-layout,.notes-layout,.student-material-grid,.teacher-split,.checkout-grid,.pass-purchase-layout,.booking-management-grid,.admin-students-grid,.journey-top-grid,.daily-grid){gap:var(--studio-card-gap)}
+ main.wrap :is(.layout,.welcome-layout,.notes-layout,.student-material-grid,.teacher-split,.checkout-grid,.pass-purchase-layout,.booking-management-grid,.admin-students-grid)>.card:not(:is(.garden-card,.student-progress,.notice,.success,.error,.warning,.active,.selected)){margin:0;min-width:0}
  main.wrap :is(.student-material-preview,.student-material-list,.teacher-list-pane,.teacher-detail-pane,.board-post,.daily-post,.diary-feed-post){
   background-color:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:var(--studio-card-radius);padding:var(--studio-card-pad);box-shadow:none;
  }
- :is(main,dialog) :is(.read-aloud-passage,.material-reading-text,.learning-feedback:not(:empty),.lesson-note-inline,.diary-corrected-card){
+ :is(main,dialog) :is(.read-aloud-passage,.material-reading-text,.learning-feedback:not(:empty),.diary-corrected-card){
   background-color:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:var(--studio-card-radius);color:var(--studio-reading-ink,#1f2937);padding:9px 12px;margin-block:4px;
  }
  :is(main,dialog) .learning-feedback:not(:empty){background-color:var(--studio-feedback-surface);border-color:var(--studio-surface-border)}
@@ -247,7 +247,7 @@
 
  #teacherReaderPage.reader-focus-mode:not(.hidden){position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;gap:0;overflow:hidden;background:#f8f8f5;padding:5px;box-sizing:border-box;width:auto;max-width:none;margin:0}
  body:is([data-view~=teacherReaderPage][data-view-mode~=reader-focus-mode]>*,#_._._){overflow:hidden}
- #teacherReaderPage.reader-focus-mode :is(.reader-hero,.reader-footer,#readerLibrary){display:none}
+ #teacherReaderPage.reader-focus-mode :is(.reader-hero,#readerLibrary){display:none}
  #teacherReaderPage.reader-focus-mode .reader-workspace{display:flex;flex-direction:column;flex:1;margin:0;overflow:hidden}
  #teacherReaderPage.reader-focus-mode .reader-inline-controls{display:flex;flex-wrap:wrap;align-items:center;flex:none;margin:0 0 4px;}
  #teacherReaderPage.reader-focus-mode .reader-toolbar{flex:1 1 740px;align-items:center;min-width:0;padding:0;border:0;background:transparent}

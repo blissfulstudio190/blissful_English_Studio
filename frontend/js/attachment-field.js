@@ -112,7 +112,7 @@ function attachmentField(input,types=STUDIO_ATTACHMENT_TYPES,{max=STUDIO_ATTACHM
   const item=items[0];
   return !item?null:item.file?{name:item.name,data:await readFileData(item.file)}:item.id==='current'?source:null;
  }
- const field={set,setFiles,collect,upload,first,snapshot,count:()=>items.length};
+ const field={set,setFiles,collect,upload,first,snapshot,count:()=>items.length,names:()=>items.map(item=>item.name)};
  attachmentFields.set(input,field);paint();return field;
 }
 // A new post opens its form as it is, so these lists must exist before the first edit.

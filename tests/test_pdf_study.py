@@ -75,6 +75,44 @@ class PdfStudy(unittest.TestCase):
     def shown(self):
         return self.client().get('/api/daily-beatitudes').json['posts'][0]
 
+    def test_the_teacher_writes_the_passages(self):
+        note = dict(page=2, text='He fell down.', words=[dict(expression='fell down', meaning='쓰러졌다')], tip='과거형', activity='read')
+        saved, _ = self.save(text_pdf(*STORY), slide_notes=[note, dict(page=3, text='Nobody saw him.')])
+        first, second = self.shown()['pdf_cuts']
+        self.assertEqual({k: v for k, v in first.items() if k != 'id'}, note)
+        # What the teacher wrote is never sent to the provider.
+        results, call = self.fill()
+        self.assertEqual((any(results), call.call_count), (False, 0))
+        # A known passage keeps its id wherever it goes; an unknown or repeated id is replaced.
+        self.save(id=saved['id'], slide_notes=[second, first, dict(first), dict(note, id='f' * 32)])
+        ids = [cut['id'] for cut in self.shown()['pdf_cuts']]
+        self.assertEqual(ids[:2], [second['id'], first['id']])
+        self.assertEqual(len(set(ids)), 4)
+        self.assertNotIn('f' * 32, ids)
+        for wrong in (dict(page=0, text='x'), dict(page='2', text='x'), dict(page=1), dict(page=1, text='x', activity='sing'), dict(page=1, text='x', tip='t' * 601)):
+            self.save(id=saved['id'], slide_notes=[wrong], status=400)
+        self.save(id=saved['id'], slide_notes=[note] * 21, status=400)
+        self.save(id=saved['id'], slide_notes=[])
+        self.assertEqual(self.shown()['pdf_cuts'], [])
+
+    def test_only_the_teacher_turns_the_pages(self):
+        teacher, path = self.client(teacher=True), '/api/admin/lesson-page'
+        ask = lambda client, **data: client.post(path, json=data, headers={'X-Booking-Request': '1'})
+        raw = base64.b64encode(text_pdf(*STORY)).decode()
+        stored = teacher.post('/api/admin/attachment-file', json=dict(name='Story.pdf', data=raw), headers={'X-Booking-Request': '1'}).json['id']
+        saved, _ = self.save(text_pdf(*STORY), published=False)
+        for place in (dict(file=stored), dict(file='current', post=saved['id'])):
+            page = ask(teacher, page=2, **place)
+            self.assertEqual((page.status_code, page.json['pages']), (200, 3))
+            self.assertIn('He fell down on the floor at once.', page.json['text'])
+            self.assertTrue(page.json['image'].startswith('data:image/jpeg;base64,'))
+            for number in (0, 4, '1', None):
+                self.assertEqual(ask(teacher, page=number, **place).status_code, 400)
+        for wrong in (dict(file='f' * 32), dict(file='current', post='missing'), dict(file='current'), dict()):
+            self.assertEqual(ask(teacher, page=1, **wrong).status_code, 400, wrong)
+        for client in (self.client(), self.client(student_id='reader')):
+            self.assertIn(ask(client, page=1, file=stored).status_code, (401, 403))
+
     def test_a_page_loses_its_margins_and_nothing_else(self):
         from studio_pdf_study import trimmed_page
 

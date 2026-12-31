@@ -73,7 +73,7 @@
 .study-advanced-tools>summary{display:flex;align-items:center;min-height:36px;padding:4px 9px;border:1px solid var(--studio-ui-control-border);border-radius:7px;background:white;color:var(--studio-ui-ink);cursor:pointer;white-space:nowrap;box-sizing:border-box}
 .study-advanced-tools[open]{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .study-advanced-tools[open]>summary{margin-bottom:4px}
-:is(#myLessons,#adminMaterialsPage,#adminAllNotesPage,#studentJournalPage,#dailyBeatitudes,#sevenBeatitudes,#board,#moderator,#extras,dialog) :is(.list-filters,.board-compact-filters,.daily-filters,.lesson-annotation-toolbar,.journal-heading-actions,.lesson-note-actions,.pdf-study-toolbar,.reader-annotation-filters){gap:var(--studio-control-gap);min-width:0;flex-wrap:wrap;align-items:center}
+:is(#myLessons,#adminMaterialsPage,#adminAllNotesPage,#studentJournalPage,#dailyBeatitudes,#sevenBeatitudes,#board,#moderator,#extras,dialog) :is(.list-filters,.board-compact-filters,.daily-filters,.lesson-annotation-toolbar,.journal-heading-actions,.lesson-note-actions,.reader-annotation-filters){gap:var(--studio-control-gap);min-width:0;flex-wrap:wrap;align-items:center}
 :is(#myLessons,#adminMaterialsPage,#adminAllNotesPage,#studentJournalPage,#dailyBeatitudes,#sevenBeatitudes,#board,#moderator,#extras,dialog) :is(.extra-item,.saved-post,.learning-entry,.board-post,.daily-post){min-width:0;overflow-wrap:anywhere}
 :is(#myLessons,#adminMaterialsPage,#adminAllNotesPage,#studentJournalPage,#dailyBeatitudes,#sevenBeatitudes,#board,#moderator,#extras,dialog) :is(.extra-item,.saved-post,.learning-entry)>:is(h3,h4,summary){color:var(--studio-ui-ink);line-height:1.35}
 
@@ -86,24 +86,24 @@
   #studentMaterialPreview .pdf-study{margin-inline:-8px}
  }
 
-:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-marker{position:absolute;z-index:8;pointer-events:auto;display:block;box-sizing:border-box;transform:none;margin:0;padding:0;min-width:0;min-height:0;max-width:100%;max-height:100%;line-height:1.3;overflow:hidden;box-shadow:none;text-align:left}
-:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-type{background:transparent;border:0;border-radius:0;color:#214061;white-space:pre-wrap;overflow-wrap:anywhere;font-size:clamp(5px,1.9cqw,30px)}
-:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky {
+#teacherReaderPage .reader-pdf-overlay button.pdf-annotation-marker{position:absolute;z-index:8;pointer-events:auto;display:block;box-sizing:border-box;transform:none;margin:0;padding:0;min-width:0;min-height:0;max-width:100%;max-height:100%;line-height:1.3;overflow:hidden;box-shadow:none;text-align:left}
+#teacherReaderPage .reader-pdf-overlay button.pdf-annotation-type{background:transparent;border:0;border-radius:0;color:#214061;white-space:pre-wrap;overflow-wrap:anywhere;font-size:clamp(5px,1.9cqw,30px)}
+#teacherReaderPage .reader-pdf-overlay button.pdf-annotation-sticky {
  display:grid;place-items:center;overflow:visible;border:0;background:transparent;touch-action:manipulation
 }
-:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky.pdf-note-movable{cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky.pdf-note-moving{z-index:12;cursor:grabbing}
-:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky.pdf-note-moving::before{transform:scale(1.18);filter:drop-shadow(0 0 3px #fff)}
-:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky::before {
+#teacherReaderPage .reader-pdf-overlay button.pdf-annotation-sticky.pdf-note-movable{cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#teacherReaderPage .reader-pdf-overlay button.pdf-annotation-sticky.pdf-note-moving{z-index:12;cursor:grabbing}
+#teacherReaderPage .reader-pdf-overlay button.pdf-annotation-sticky.pdf-note-moving::before{transform:scale(1.18);filter:drop-shadow(0 0 3px #fff)}
+#teacherReaderPage .reader-pdf-overlay button.pdf-annotation-sticky::before {
  content:"";position:absolute;width:24px;height:24px;background:var(--reader-annotation-icon) center/contain no-repeat
 }
-:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky::after {
+#teacherReaderPage .reader-pdf-overlay button.pdf-annotation-sticky::after {
  content:"";position:absolute;width:36px;height:36px;border-radius:50%
 }
 @media(pointer:coarse){
- :is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-sticky::after{width:44px;height:44px}
+ #teacherReaderPage .reader-pdf-overlay button.pdf-annotation-sticky::after{width:44px;height:44px}
 }
-:is(#teacherReaderPage .reader-pdf-overlay,.pdf-study-page) button.pdf-annotation-marker:focus-visible{outline:2px solid #655087;outline-offset:2px}
+#teacherReaderPage .reader-pdf-overlay button.pdf-annotation-marker:focus-visible{outline:2px solid #655087;outline-offset:2px}
 #teacherReaderPage .reader-area-tools{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0;max-width:100%;margin:0;padding:0}
 #teacherReaderPage .reader-area-tools[hidden],#teacherReaderPage .reader-layout-tools[hidden]{display:none}
 #teacherReaderPage .reader-area-label{font-weight:500;font-size:13px;white-space:nowrap}
@@ -156,7 +156,7 @@
  color:#664f1c;word-spacing:1px;overflow-wrap:anywhere
 }
 :is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor :is(.pdf-note-bar,.pdf-note-footer) button[data-study-icon]:not([hidden]){
- display:grid;place-items:center;box-sizing:border-box;flex:none;min-inline-size:44px!important;min-block-size:44px!important;--study-icon-ratio:.5;
+ display:grid;place-items:center;box-sizing:border-box;flex:none;min-inline-size:44px!important;min-block-size:44px!important;
  background:transparent;border:0;margin:0;padding:0;color:#544216
 }
 :is(#teacherReaderPage,#studentMaterialPreview,body) .pdf-annotation-editor :is(.pdf-note-bar,.pdf-note-footer) button[data-study-icon]:hover{background:#fff9e3}
@@ -206,7 +206,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  :is(#myLessons,#adminMaterialsPage,#adminAllNotesPage,#studentJournalPage,#dailyBeatitudes,#sevenBeatitudes,#board,#moderator,#extras,dialog) :is(.list-filters,.board-compact-filters,.daily-filters,.reader-annotation-filters) input[type=search]{flex:1 1 160px;min-width:0;max-width:100%}
 }
 
-:is(#vocabList,#scrapList,#studentMaterialList,#adminMaterialsPage,#adminAllNotesPage) :is(.extra-item,.saved-post,.learning-entry){border-color:var(--studio-ui-control-border)}
+:is(#vocabList,#scrapList,#adminMaterialsPage,#adminAllNotesPage) :is(.extra-item,.saved-post,.learning-entry){border-color:var(--studio-ui-control-border)}
 :is(#vocabList,#scrapList) :is(.extra-item,.saved-post)>:is(b,h3){display:block;color:var(--studio-ui-ink);font-size:17px;line-height:1.4}
 :is(#board,#dailyBeatitudes,#sevenBeatitudes,#scrapList) :is(.board-actions,.daily-actions){display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 :is(#board,#dailyBeatitudes,#sevenBeatitudes,#scrapList) :is(.board-actions,.daily-actions)>button{flex:0 1 auto;width:auto;max-width:100%;margin:0}
@@ -232,10 +232,10 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text){
   font-size:var(--study-reading-size,20px);line-height:1.75
  }
- :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-dictionary,.lesson-annotation-toolbar,.pdf-study-toolbar){
+ :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-dictionary,.lesson-annotation-toolbar){
   position:static;gap:6px;min-width:0
  }
- :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-dictionary,.lesson-annotation-toolbar,.pdf-study-toolbar) button:not(.pdf-annotation-marker){
+ :is(#studentMaterialPreview,#adminMaterialPreview,#adminNotePreview,#lessonNoteBody) :is(.material-dictionary,.lesson-annotation-toolbar) button:not(.pdf-annotation-marker){
   min-height:var(--studio-ui-control)!important;max-width:100%;white-space:normal
  }
  :is(#inlineNoteForm,#materialNoteForm,#studentNotePage,#studentHomeworkPage,#lessonNotesPanel) :is(input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select){
@@ -247,11 +247,11 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  }
  #studentJournalPage.diary-compact-dialog .diary-rich-editor{padding:10px 12px}
  #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:180px}
- #studentJournalPage :is(.journal-format,.journal-more,.journal-lesson)>summary{
+ #studentJournalPage :is(.journal-format,.journal-lesson)>summary{
   box-sizing:border-box;min-height:var(--studio-ui-control);line-height:1.5;display:list-item;padding:11px 0
  }
  #studentJournalPage .journal-switch button{min-height:var(--studio-ui-control)}
- #studentJournalPage :is(.journal-format,.journal-more,.journal-lesson,.journal-switch){min-width:0;max-width:100%}
+ #studentJournalPage :is(.journal-format,.journal-lesson,.journal-switch){min-width:0;max-width:100%}
  #studentJournalPage.diary-compact-dialog .journal-row{padding:10px 8px}
  :is(#dailyBeatitudes,#sevenBeatitudes,#board) :is(.daily-text,.board-content,.diary-feed-body):not(.studio-readable-source),#dailyPostPopupBody .daily-text:not(.studio-readable-source){
   font-size:18px!important;line-height:1.75!important;overflow-wrap:anywhere

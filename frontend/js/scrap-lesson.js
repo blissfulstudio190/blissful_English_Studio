@@ -108,7 +108,8 @@ function scrapQuestions(cuts,saved=[],level='normal',quiz=null){
    if(wrong.length===scrapWrongChoices[level])break;
    if(/[A-Za-z]/.test(other.expression||'')&&!same(other.expression,word.expression)&&!same(other.meaning,word.meaning)&&!wrong.some(w=>same(w,other.expression)))wrong.push(other.expression);
   }
-  return scrapWrittenQuestion({kind:level==='hard'?'type':'choice',sentence,answer,hint:word.meaning,wrong,base:word.expression},word.cut,level);
+  // One word alone leaves nothing to choose between, so it is written.
+  return scrapWrittenQuestion({kind:level==='hard'||!wrong.length?'type':'choice',sentence,answer,hint:word.meaning,wrong,base:word.expression},word.cut,level);
  });
 }
 // A cover often has a title and no words. Its level buttons would change nothing.
@@ -172,11 +173,15 @@ function scrapQuizView(question,{solved=()=>{},missed=()=>{}}={}){
  nodes.push(list,status);if(question.solved)solve();
  return nodes;
 }
-// The words a passage can ask for: those that stand in its text.
-const scrapBlanks=cut=>cut.text?scrapTextParts(cut.text,cut.words||[]).filter(p=>p.word):[];
+// What the teacher wrote about a passage (lesson-builder.js).
+function scrapTipView(text){
+ const box=make('div','scrap-lesson-word scrap-lesson-tip'),copy=make('div'),said=make('span','scrap-lesson-korean',text);copy.append(make('small','','설명'),said);box.append(copy);return box;
+}
+// The words a passage can ask for: those that stand in its text. A passage may be for reading only.
+const scrapBlanks=cut=>cut.text&&cut.activity!=='read'?scrapTextParts(cut.text,cut.words||[]).filter(p=>p.word):[];
 // The passage itself with its words taken out. Each blank tells its meaning; the words wait below, or are written.
 function scrapBlanksView(cut,others,level,solved){
- const parts=scrapTextParts(cut.text,cut.words||[]),line=make('p','scrap-lesson-english'),ask=make('p','scrap-lesson-ask'),status=make('p','scrap-lesson-status'),work=make('div','scrap-lesson-bank');
+ const parts=scrapTextParts(cut.text,cut.words||[]),line=make('p','scrap-lesson-english'),ask=make('p','scrap-lesson-ask'),status=make('p','scrap-lesson-status'),work=make('div','scrap-lesson-words scrap-lesson-bank');
  const plain=text=>scrapPlainText(text).replace(/\s+/g,' ').trim(),nodes=[line];
  line.lang='en';ask.setAttribute('aria-live','polite');status.setAttribute('role','status');
  const blanks=parts.filter(p=>p.word).map((part,n)=>{
@@ -255,7 +260,7 @@ function openScrapLesson(r){
  bar.setAttribute('aria-hidden','true');bar.append(make('span'));progress.append(bar,count);
  const back=button('이전','secondary',()=>filling?show(at):at<steps.length?show(at-1):begin(whole)),next=button('','primary',()=>{if(at<steps.length)return canFill()?show(at,true):show(at+1);const missed=missedWords();missed.length?begin(quizSteps(missed)):begin(whole)}),nav=make('div','scrap-lesson-nav');
  const levels=make('div','scrap-lesson-levels');levels.setAttribute('role','group');levels.setAttribute('aria-label','난이도');
- for(const [key,name] of scrapLevels){const b=button(name,'secondary',()=>setLevel(key)),task=make('small','',scrapLevelTasks[key]);task.setAttribute('aria-hidden','true');b.append(task);b.dataset.level=key;levels.append(b)}
+ for(const [key,name] of scrapLevels){const b=button(name,'secondary',()=>setLevel(key)),task=make('small','',scrapLevelTasks[key]);task.setAttribute('aria-hidden','true');b.append(make('br'),task);b.dataset.level=key;levels.append(b)}
  const hasQuiz=scrapHasQuiz(cuts,r.quiz);levels.hidden=!hasQuiz;
  nav.append(back,next);
  if(!hasQuiz&&r.whole_post){next.className='secondary';nav.append(scrapWholeButton(r.whole_post,r.title))}
@@ -326,6 +331,7 @@ function openScrapLesson(r){
    content.append(study);
   }else if(toggle)content.append(toggle);
   if(words.length){content.append(holder);choose(parts.find(p=>p.word)?.word||words[0])}
+  if(cut.tip)content.append(scrapTipView(cut.tip));
  }
  function fillIn({cut}){
   next.className='secondary';next.textContent='건너뛰기';

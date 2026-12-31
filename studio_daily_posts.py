@@ -13,6 +13,7 @@ from studio_board import attach_discussion, saved_post_ids
 from studio_attachment_files import chosen_attachment
 from studio_journal_tracks import valid_music
 from studio_post_slides import chosen_slides, next_episodes, noted_slides, post_series, quiz_levels, saved_slide_ids
+from studio_http import private_json
 from studio_items import studio_read, studio_save, studio_text
 from studio_markup import clean_rich
 from studio_request_context import auth, body, error, teacher_required
@@ -80,6 +81,15 @@ def register_routes(app):
             for post in posts: post['next_episode'] = following[post['id']]['id'] if post['id'] in following else None
             attach_discussion(c, posts, None, teacher_profile.teacher_identity(c) if posts else None, prefix='daily:', real_names=True)
             return jsonify(posts=posts, author=daily_author(c, True))
+
+    @app.post('/api/admin/lesson-page')
+    @teacher_required('Admin access required.')
+    def lesson_page():
+        if context.in_review_scope(): return error('Unavailable in review mode.',403)
+        try:
+            with context.db() as c: return private_json(**pdf_study.lesson_page(c,body()))
+        except TimeoutError: return error('잠시 후 다시 시도해 주세요.',503)
+        except (ValueError,TypeError,OSError): return error('PDF를 열 수 없어요. 파일을 확인해 주세요.')
 
     @app.post('/api/admin/daily-beatitudes/save')
     @teacher_required('Admin access required.')

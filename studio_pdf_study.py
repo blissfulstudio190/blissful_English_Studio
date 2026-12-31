@@ -12,9 +12,9 @@ from io import BytesIO
 import json
 import secrets
 
-from studio_attachment_files import stored_file
+from studio_attachment_files import CURRENT, stored_file
 from studio_documents import PDF_RENDER_LOCK, pdf_page_text
-from studio_items import studio_save
+from studio_items import studio_save, studio_text
 from studio_post_slides import slide_note
 
 MAX_CUTS = 6
@@ -157,8 +157,51 @@ def saved_study(x, post, old):
     if not isinstance(notes, list) or len(notes) > MAX_EDITED:
         raise ValueError(f'PDF의 공부 카드는 {MAX_EDITED}개까지 넣을 수 있어요.')
     before = kept.get('cuts') or []
+    if notes and all(isinstance(note, dict) and 'page' in note for note in notes):
+        return dict(file=key, cuts=built_cuts(notes, {cut['id'] for cut in before}))
     places = [(cut['id'], cut['page']) for cut in before] + [(secrets.token_hex(16), 1) for _ in notes[len(before):]]
     return dict(file=key, cuts=[dict(id=ident, page=page, **slide_note(note)) for (ident, page), note in zip(places, notes)])
+
+
+def built_cuts(notes, known):
+    """The passages of the lesson builder, in the teacher's order. A passage kept from before keeps its id, so its questions stay."""
+    cuts, known = [], set(known)
+    for note in notes:
+        saved = slide_note(note)
+        page, activity, tip = note.get('page', 1), note.get('activity', 'blanks'), studio_text(note, 'tip', 600, False)
+        if type(page) is not int or not 1 <= page <= 5000 or activity not in ('blanks', 'read'):
+            raise ValueError('공부 문단을 확인해 주세요.')
+        if not saved.get('text') and not saved.get('words'):
+            raise ValueError('빈 문단이 있어요. 영어 문장을 적거나 문단을 지워 주세요.')
+        ident = note.get('id')
+        if isinstance(ident, str) and ident in known:
+            known.discard(ident)
+        else:
+            ident = secrets.token_hex(16)
+        cuts.append(dict(id=ident, page=page, **saved, **({'tip': tip} if tip else {}),
+                         **({'activity': activity} if activity == 'read' else {})))
+    return cuts
+
+
+def lesson_page(c, data):
+    """One page for the lesson builder: its picture and the words that can be taken from it."""
+    number, ident = data.get('page'), studio_text(data, 'file', 32)
+    if type(number) is not int:
+        raise ValueError('Page not found.')
+    if ident == CURRENT:
+        row = c.execute("""SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing'
+            AND owner='public_marketing'""", (studio_text(data, 'post', 100),)).fetchone()
+        attachment = (json.loads(row['payload']) if row else {}).get('attachment') or {}
+        raw = base64.b64decode(attachment.get('data') or '')
+    else:
+        raw = stored_file(c, ident)['data']
+
+    def read(doc):
+        picture = trimmed_page(_render(doc, number, PAGE_EDGE))
+        with closing(doc[number - 1]) as page:
+            return len(doc), pdf_page_text(page, False)[0].replace('\x00', '')[:20000], page_jpeg(picture)
+    pages, text, picture = _open(raw, read)
+    return dict(page=number, pages=pages, text=text, image='data:image/jpeg;base64,' + base64.b64encode(picture).decode())
 
 
 def waiting(post):
