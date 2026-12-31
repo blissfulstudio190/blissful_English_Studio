@@ -44,6 +44,8 @@ class FirstView(unittest.TestCase):
             with self.subTest(view=view):
                 now = open_sections(select_initial_studio_view(page, view))
                 self.assertNotIn('account', now)
+                # The styles hear about the same section.
+                self.assertIn(view, re.search(r'data-view="([^"]*)"', select_initial_studio_view(page, view))[1].split())
                 self.assertEqual(now - usual, {view, 'myLessons'} if view == 'studentMaterialsPage' else {view})
         waiting = select_initial_studio_view(page, WAIT)
         self.assertEqual(open_sections(waiting), usual - {'account'})

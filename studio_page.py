@@ -60,10 +60,13 @@ def select_initial_studio_view(page,view):
         return page
     page=page.replace('<section id="account">','<section class="hidden" id="account">',1)
     if not view:
-        return page.replace('<main class="wrap"','<main class="wrap" data-waiting',1)
+        return page.replace('data-view="account"','data-view=""',1).replace('<main class="wrap"','<main class="wrap" data-waiting',1)
     display='authPage' if view in ('signupPage','loginPage') else view
     # The inbox of lesson materials is a tab inside My Learning.
-    for section in (('myLessons',display) if display=='studentMaterialsPage' else (display,)):
+    sections=('myLessons',display) if display=='studentMaterialsPage' else (display,)
+    # The styles read the open sections from here; syncStudioView keeps them current.
+    page=page.replace('data-view="account"','data-view="'+' '.join(sections)+'"',1)
+    for section in sections:
         page=re.sub(r'<section\b(?=[^>]*\bid="'+section+r'")[^>]*>',show_section,page,count=1)
     if display=='authPage':
         page=page.replace('id="authStartupStatus" role="status" hidden','id="authStartupStatus" role="status"',1)

@@ -100,6 +100,8 @@ def register_routes(app):
         page=page.replace('<!-- HOME_REVIEWS -->', '' if admin_entry or role!='guest' else lesson_reviews.home_reviews(), 1)
         sections, feed = home_feed.home_feed('teacher' if admin_entry else role)
         page=page.replace('<!-- HOME_SECTIONS -->', sections, 1).replace('<!-- HOME_FEED -->', feed, 1)
+        if 'data-for="student"' in sections:
+            page=page.replace('<html lang="ko"', '<html lang="ko" data-home="student"', 1)
         response=Response(member_sessions.add_studio_bootstrap(page,route='admin' if admin_entry else request.args.get('page', '')),mimetype='text/html')
         response.vary.add('Cookie')
         response.vary.add('User-Agent')

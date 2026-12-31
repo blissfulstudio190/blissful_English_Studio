@@ -9169,6 +9169,8 @@ class BrowserDiary(unittest.TestCase):
             wide=b.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위')
             expect(wide).to_have_value('friends');wide.select_option('public')
             expect(b.locator('.garden-audience-notice')).to_contain_text('내 정보 → 설정 → 계정 공개');expect(wide).to_have_value('friends')
+            # The answer stays when the garden behind it is drawn again.
+            b.evaluate('refreshGarden()');expect(b.locator('.garden-audience-notice')).to_contain_text('계정 공개')
             b.evaluate("view('profile',false,{settingsTab:'privacy'})")
             expect(closed).to_be_enabled();expect(closed).to_have_attribute('aria-checked','true')
             closed.click();expect(b.locator('#studioToast')).to_have_text('공개 계정으로 바꿨어요.')

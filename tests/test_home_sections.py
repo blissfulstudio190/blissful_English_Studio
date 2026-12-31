@@ -773,7 +773,10 @@ class HomeSectionTests(unittest.TestCase):
                         page.screenshot(path=f'{shots}/m{width}-3.png')
                     # The plant itself stays on My Learning.
                     places[1].click()
-                    expect(page.locator('#gardenArt svg').first).to_be_visible()
+                    # The plant as it was stands in until its garden is in view; only then does it grow.
+                    expect(page.locator('#gardenArt svg:visible').first).to_be_attached()
+                    page.locator('#gardenProgress').scroll_into_view_if_needed()
+                    expect(page.locator('#gardenArt .garden-illustration>svg')).to_be_visible(timeout=10000)
                     self.assertEqual(errors, [])
                     page.close()
             browser.close()

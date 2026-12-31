@@ -908,7 +908,9 @@ window.studioFriends=(()=>{
   strip.dataset.owner=qaIdentity();mounted=d;butterflies(!!d.party);
   // Who can see this Greenhouse is always in view here, and changes in place.
   const seen=gardenMenu.parentElement?.querySelector('span:first-child');
-  if(seen&&d.audience){
+  // A choice being saved, or its answer, outlives a redraw of the garden behind it.
+  const busy=seen?.querySelector('select[data-garden-audience]:disabled,.garden-audience-notice:not(:empty)');
+  if(seen&&d.audience&&!busy){
    const who=qaIdentity(),notice=make('span','garden-audience-notice');notice.setAttribute('role','status');
    const select=audienceSelect(d,notice,()=>who===qaIdentity()&&select.isConnected,undefined,true);
    select.lang='ko';
