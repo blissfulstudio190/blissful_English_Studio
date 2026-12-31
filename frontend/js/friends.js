@@ -759,9 +759,17 @@ window.studioFriends=(()=>{
   const id=screen(p.name,back),list=make('div','thread'),input=make('input'),items=new Map();
   list.setAttribute('role','log');input.placeholder='메시지 보내기';input.maxLength=2000;input.setAttribute('aria-label',input.placeholder);
   let busy=false,queued=false;
-  const report=button('신고','link garden-comment-report',()=>reportForm(report,reason=>rpc('report_messages',{code:p.code,reason})));
-  report.setAttribute('aria-label',p.name+'님의 메시지 신고');report.title='최근 받은 메시지 5개가 스튜디오에 전달돼요';
   const older=asyncButton('이전 메시지',()=>update('chat',true));older.hidden=true;
+  const report=button('신고','garden-comment-report',()=>reportForm(older,reason=>rpc('report_messages',{code:p.code,reason})));
+  report.setAttribute('aria-label',p.name+'님의 메시지 신고');report.title='최근 받은 메시지 5개가 스튜디오에 전달돼요';
+  const more=studioMoreControl(button('','',()=>{more.replaceWith(report);report.focus()}),p.name+' 대화 더보기');
+  header.lastChild.before(more);
+  // One date above each day's messages, also after older ones arrive.
+  function days(){
+   let last='';
+   for(const mark of list.querySelectorAll('.direct-date-separator'))mark.remove();
+   for(const row of list.querySelectorAll('.direct-message-row'))if(row.dataset.day!==last){last=row.dataset.day;row.before(make('div','direct-date-separator',last))}
+  }
   async function update(action='chat',past=false){
    if(!valid(id))return;
    if(busy){if(action==='send')queued=true;return}
@@ -774,23 +782,27 @@ window.studioFriends=(()=>{
     setStudioNotice(status);
     if(past||!items.size)older.hidden=!r.more;
     const height=list.scrollHeight,near=height-list.scrollTop-list.clientHeight<60;
-    if(action==='send'&&input.value.trim()===text)input.value='';
+    if(action==='send'&&input.value.trim()===text){input.value='';composer.classList.remove('typing')}
     const fragment=document.createDocumentFragment();
     for(const m of r.items){
      if(items.has(m.id)){items.get(m.id)(m.reaction,asked);continue}
-     const row=make('div','direct-message-row'+(m.mine?' own':''));
+     const row=make('div','direct-message-row'+(m.mine?' own':''));row.dataset.day=seoulConversationDay(m.created);
      const bubble=make('div','bubble'+(m.mine?' mine':'')+(onlyEmoji(m.text)?' emoji':''),m.text);
-     bubble.append(make('time','',seoulConversationTime(m.created,true)));row.append(bubble);fragment.append(row);
+     bubble.append(make('time','',seoulConversationTime(m.created)));row.append(bubble);fragment.append(row);
      items.set(m.id,messageReaction(m,row,bubble,m.mine,reaction=>rpc('react',{code:p.code,id:m.id,reaction})))
     }
-    if(past){list.prepend(fragment);list.scrollTop+=list.scrollHeight-height}
-    else{list.append(fragment);if(near||action==='send')list.scrollTop=list.scrollHeight}
+    const fresh=fragment.childElementCount,place=()=>{if(fresh)days()};
+    if(past){list.prepend(fragment);place();list.scrollTop+=list.scrollHeight-height}
+    else{list.append(fragment);place();if(near||action==='send')list.scrollTop=list.scrollHeight}
    }catch(e){if(valid(id)){setStudioNotice(status,e.message,'error');if([401,403,404].includes(e.httpStatus)){clearInterval(timer);body.replaceChildren()}}}
    finally{busy=false;if(queued){queued=false;update('send')}}
   }
   const send=asyncButton('보내기',()=>update('send'),'primary');
   input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)send.click()};
-  body.append(report,older,list,emojiRow(input),line(input,send));update();
+  // The emoji go into a new message, so they wait until one is being written.
+  const composer=make('div','friend-composer');composer.append(emojiRow(input),line(input,send));
+  input.addEventListener('input',()=>composer.classList.toggle('typing',!!input.value));
+  body.append(older,list,composer);update();
   timer=setInterval(()=>{if(!document.hidden)update()},5000)
  }
  // The member's own address and search choice, asked for once per account.

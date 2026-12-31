@@ -167,9 +167,10 @@ def save_message(c, kind, owner, message, **changes):
 
 
 REACTIONS = ('', 'heart', 'like')
+REACTIONS_IN_FIVE_MINUTES = 60
 
 
-def react_to_message(c, owner, messages, teacher, ident, reaction):
+def react_to_message(c, owner, messages, teacher, ident, reaction, throttled):
     """One reaction per message, from the side that received it. An empty one takes it back.
 
     It is kept with the message and sends no notification.
@@ -180,6 +181,8 @@ def react_to_message(c, owner, messages, teacher, ident, reaction):
     message = next((m for m in messages if m['id'] == ident and m.get('sender') == sender), None)
     if not message:
         raise StudioActionError('메시지를 찾을 수 없습니다.',404)
+    if throttled('message_reaction', REACTIONS_IN_FIVE_MINUTES):
+        raise StudioActionError('잠시 후 다시 시도해 주세요.',429)
     save_message(c, 'direct_message', owner, message, reaction=reaction)
 
 

@@ -34,37 +34,66 @@ function saveDraft(){if(owner)drafts.set(owner,teacherComposer.value)}
 // A heart or a like on a message from the other side. send saves it; the answer takes in what a later reading of the conversation shows.
 const REACTIONS={heart:['❤️','하트'],like:['👍','좋아요']};
 function messageReaction(m,item,bubble,mine,send){
- const host=make('div','direct-reactions');
- let open=false,busy=false,problem='',saved=0;
+ const host=make('div','direct-reactions'),pill=make('div','direct-react-pill');
+ let open=false,busy=false,problem='',saved=0,hold=0,press=null;
+ pill.setAttribute('role','group');pill.setAttribute('aria-label','반응');
  const add=make('button','direct-react-add');add.type='button';add.setAttribute('aria-label','반응 남기기');add.title='반응 남기기';
  add.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"/></svg>';
- const toggle=()=>{open=!open;problem='';paint();(open?host.querySelector('button'):trigger())?.focus({preventScroll:true});if(open)host.scrollIntoView({block:'nearest'})};
  const trigger=()=>host.querySelector('.direct-reaction')||add;
+ const outside=e=>{if(!pill.contains(e.target)&&!trigger().contains(e.target))show(false)};
+ // The choice floats over the conversation, above the bubble when there is room, so no message moves.
+ function show(on,focus=false){
+  if(open===on)return;
+  open=on;problem='';paint();
+  document[on?'addEventListener':'removeEventListener']('pointerdown',outside,true);
+  if(on){
+   const log=item.parentElement.getBoundingClientRect();
+   pill.classList.toggle('below',bubble.getBoundingClientRect().top-log.top<pill.offsetHeight);
+   pill.scrollIntoView({block:'nearest'});
+  }
+  if(focus)(on?pill.querySelector('button'):trigger()).focus({preventScroll:true});
+ }
+ const toggle=()=>show(!open,true);
  async function save(reaction){
   if(busy)return;
-  const before=m.reaction||'',focused=host.contains(document.activeElement);
-  busy=true;open=false;problem='';m.reaction=reaction;paint();if(focused)trigger().focus({preventScroll:true});
+  const before=m.reaction||'',focused=item.contains(document.activeElement);
+  busy=true;show(false);problem='';m.reaction=reaction;paint();if(focused)trigger().focus({preventScroll:true});
   try{await send(reaction)}
   catch(e){m.reaction=before;problem=e.message;paint()}
   finally{busy=false;saved=performance.now()}
  }
+ async function copy(){
+  let said='복사했어요.';
+  try{await copyStudioText(m.text)}catch{said='복사하지 못했어요.'}
+  show(false,true);problem=said;paint();setTimeout(()=>{if(problem===said){problem='';paint()}},2500);
+ }
  function paint(){
-  const shown=REACTIONS[m.reaction];host.replaceChildren();
+  const shown=REACTIONS[m.reaction];host.replaceChildren();pill.replaceChildren();
   add.hidden=!!shown;add.setAttribute('aria-expanded',String(open));
-  if(open)for(const [key,[mark,name]] of Object.entries(REACTIONS)){
-   const b=make('button','direct-react-choice',mark),on=m.reaction===key;b.type='button';b.setAttribute('aria-label',name);b.title=name;
-   b.setAttribute('aria-pressed',String(on));b.onclick=()=>save(on?'':key);host.append(b);
-  }else if(shown){
+  if(open){
+   for(const [key,[mark,name]] of Object.entries(REACTIONS)){
+    const b=make('button','direct-react-choice',mark),on=m.reaction===key;b.type='button';b.setAttribute('aria-label',name);b.title=name;
+    b.setAttribute('aria-pressed',String(on));b.onclick=()=>save(on?'':key);pill.append(b);
+   }
+   const b=make('button','direct-react-copy','복사');b.type='button';b.onclick=copy;pill.append(b);
+   bubble.append(pill);
+  }else pill.remove();
+  if(shown){
    const b=make(mine?'span':'button','direct-reaction',shown[0]);b.setAttribute(mine?'role':'type',mine?'img':'button');
-   b.setAttribute('aria-label',mine?'받은 반응: '+shown[1]:'내 반응: '+shown[1]+', 바꾸기');if(!mine)b.onclick=toggle;host.append(b);
+   b.setAttribute('aria-label',mine?'받은 반응: '+shown[1]:'내 반응: '+shown[1]+', 바꾸기');if(!mine){b.setAttribute('aria-expanded',String(open));b.onclick=toggle}host.append(b);
   }
   if(problem){const note=make('span','tiny',problem);note.setAttribute('role','alert');host.append(note)}
  }
  if(!mine){
   add.onclick=toggle;bubble.append(add);
-  // Two quick taps leave a heart, as on a picture in Greenhouses.
+  // Two quick taps leave a heart, as on a picture in Greenhouses. A long press on a touch screen opens the choice.
   bubble.ondblclick=e=>{if(e.target.closest('button'))return;getSelection()?.removeAllRanges();if(m.reaction!=='heart')void save('heart')};
-  item.onkeydown=e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();toggle()}};
+  const release=()=>{clearTimeout(hold);press=null};
+  bubble.addEventListener('pointerdown',e=>{release();if(e.pointerType!=='touch'||e.target.closest('button'))return;press=[e.clientX,e.clientY];hold=setTimeout(()=>{press=null;show(true)},450)});
+  bubble.addEventListener('pointermove',e=>{if(press&&Math.hypot(e.clientX-press[0],e.clientY-press[1])>10)release()});
+  for(const kind of ['pointerup','pointercancel'])bubble.addEventListener(kind,release);
+  bubble.addEventListener('contextmenu',e=>{if(press||open)e.preventDefault()});
+  item.addEventListener('keydown',e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();toggle()}});
  }
  paint();item.append(host);
  // A reading that began before the last save is out of date.

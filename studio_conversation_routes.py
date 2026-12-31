@@ -73,7 +73,7 @@ def register_routes(app):
                     elif x.get('action')=='read':
                         mark_messages_read(c, 'direct_message', owner, messages, teacher, x.get('ids',[]), 2000)
                     elif x.get('action')=='react':
-                        react_to_message(c, owner, messages, teacher, x.get('id'), x.get('reaction'))
+                        react_to_message(c, owner, messages, teacher, x.get('id'), x.get('reaction'), context.throttled)
                     else: return error('Invalid action.')
                     c.commit()
                     return jsonify(ok=True)

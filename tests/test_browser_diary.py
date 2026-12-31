@@ -9969,7 +9969,7 @@ class BrowserDiary(unittest.TestCase):
             # Emoji go in with one press, and one alone is large. The inbox keeps every conversation.
             me.evaluate("studioFriends.openChat('0000000000000007')")
             sheet=me.locator('.friend-sheet')
-            sheet.get_by_role('button',name='하트',exact=True).click()
+            sheet.locator('input').focus();sheet.get_by_role('button',name='하트',exact=True).click()
             expect(sheet.locator('input')).to_have_value('❤️')
             sheet.get_by_role('button',name='보내기').click()
             expect(sheet.locator('.bubble.emoji')).to_contain_text('❤️')

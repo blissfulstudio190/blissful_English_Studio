@@ -3,7 +3,7 @@ import secrets
 import time
 
 import studio_request_context as context
-from studio_conversations import REACTIONS
+from studio_conversations import REACTIONS, REACTIONS_IN_FIVE_MINUTES
 from studio_friend_directory import profile
 from studio_friend_rules import follow_state, narrow, open_to_messages
 from studio_http import private_json
@@ -70,6 +70,8 @@ def react(c, other, pair, data):
     ident, reaction = data.get('id'), data.get('reaction')
     if reaction not in REACTIONS or type(ident) is not int or not 0 < ident < 2**63:
         return context.error('요청을 확인해 주세요.')
+    if context.throttled('message_reaction', REACTIONS_IN_FIVE_MINUTES):
+        return context.error('잠시 후 다시 시도해 주세요.', 429)
     if not pair or c.execute('UPDATE friend_messages SET reaction=? WHERE id=? AND thread=? AND sender=?',
                              (reaction, ident, pair['thread'], other)).rowcount != 1:
         return context.error('메시지를 찾을 수 없어요.', 404)

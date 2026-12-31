@@ -320,6 +320,8 @@ class LaunchReadiness(unittest.TestCase):
         with self.studio.db() as c:
             other=c.execute("INSERT INTO friend_messages(thread,sender,body,created) VALUES('elsewhere','student_b','Private',1)").lastrowid;c.commit()
         call(a,'react',two,404,id=other,reaction='heart')
+        with patch('studio_request_context.throttled',side_effect=lambda kind,limit=12:(kind,limit)==('message_reaction',60)):
+            call(a,'react',two,429,id=given['id'],reaction='heart')
         # An older database gains the column and keeps its messages.
         with self.studio.db() as c:
             before=[tuple(r) for r in c.execute('SELECT id,thread,sender,body,created,seen FROM friend_messages')]
