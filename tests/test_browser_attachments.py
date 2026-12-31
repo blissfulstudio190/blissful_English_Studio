@@ -41,6 +41,8 @@ class AttachmentBrowser(unittest.TestCase):
         with studio.db() as c:
             c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
                       ('file_student', 'File Example', 'files@example.invalid', '', 'unused', time.time(), 1, studio.POLICY_VERSION))
+        # The first request for the footer mark draws it, for several seconds; a page must not wait for that.
+        studio.app.test_client().get('/blissful-footer-wordmark.webp')
         cls.server = make_server('127.0.0.1', 0, studio.app, threaded=True)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.url = f'http://127.0.0.1:{cls.server.server_port}/'
@@ -1003,7 +1005,8 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertTrue(0 < height < 170, (width, heights))
             expect(page.locator('#scrapList .study-shadow-toggle')).to_have_count(0)
             expect(page.locator('#scrapList .studio-rights-notice:visible')).to_have_count(0)
-            entry.scroll_into_view_if_needed()
+            # The list may redraw meanwhile, so nothing waits on one row to stand still.
+            entry.evaluate("e=>e.scrollIntoView({block:'nearest'})")
             self.fits(page)
             more = entry.locator('.vocab-management > summary')
             more.click()
