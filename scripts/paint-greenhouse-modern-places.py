@@ -220,7 +220,7 @@ def fireplace():
 SCENES=dict(hanriver=hanriver,desk=desk,office=office,living=living,kitchen=kitchen,fireplace=fireplace)
 
 
-PALE=dict(fireplace=.22,hanriver=.2)
+PALE=dict(fireplace=.1)
 def lab(a):return cv2.cvtColor(a.astype(np.float32)/255,cv2.COLOR_BGR2LAB)
 def brush(n,rng,l=128,w=40):
     out=[]
@@ -232,14 +232,16 @@ def brush(n,rng,l=128,w=40):
 def paint(name,src,seed=3):
     rng=np.random.default_rng(seed);H,W=src.shape[:2]
     drift=lambda s,k:(lambda v:v/v.std()*k)(cv2.GaussianBlur(rng.normal(size=(H,W)).astype(np.float32),(0,0),s))
-    # No ruled lines: the drawing leans a little, as by hand, and its edges melt.
-    y,x=np.mgrid[0:H,0:W].astype(np.float32)
-    src=cv2.remap(src,x+drift(40,3)+drift(9,.5),y+drift(40,3)+drift(9,.5),cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT)
+    # Edges melt, but windows, shelves and lamps stay straight.
     S=lab(cv2.GaussianBlur(src,(0,0),1.6))
     # Renoir's light: rose and gold where it is bright, blue violet in the shade, and fuller colour throughout.
-    light=np.clip((S[...,0]-38)/52,0,1)[...,None];S[...,1:]=S[...,1:]*1.2+light*np.float32([4.5,6.5])+(1-light)*np.float32([5,-9])
+    y,x=np.mgrid[0:H,0:W].astype(np.float32)
+    # Deeper than the drawing, most of all toward the corners; the middle of the wall stays light behind the plant's name.
+    far=np.clip(np.hypot((x-W/2)/(W*.52),(y-H*.3)/(H*.72)),0,1.3)**2
+    S[...,0]=100*(S[...,0]/100)**(1.42+.42*far)
+    light=np.clip((S[...,0]-34)/50,0,1)[...,None];S[...,1:]=S[...,1:]*1.5+light*np.float32([5,7.5])+(1-light)*np.float32([8,-10])
     # Sunlight falls in patches, warm where it lands and violet between them.
-    sun=np.tanh(drift(30,1.5));S+=sun[...,None]*np.float32([3.6,.6,3.4])
+    sun=np.tanh(drift(30,1.5));S+=sun[...,None]*np.float32([4.6,.2,5.5])
     touch=np.float32([[4,17,7],[5,4,22],[-5,3,-19],[-3,-13,11]])
     ref=lab(cv2.imread(str(ART/'greenhouse-sky-place-harbor.webp')));rab=ref[...,1:].reshape(-1,2);rab=(rab-rab.mean(0))*1.25
     g=cv2.GaussianBlur(S[...,0],(0,0),3);gx,gy=cv2.Sobel(g,5,1,0),cv2.Sobel(g,5,0,1)
@@ -251,14 +253,14 @@ def paint(name,src,seed=3):
     det=sum(np.abs(cv2.Sobel(cv2.GaussianBlur(S[...,q],(0,0),1.2),5,dx,1-dx)) for q in range(3) for dx in (0,1))
     det=cv2.dilate(det,np.ones((5,5)));det=np.clip(cv2.GaussianBlur(det,(0,0),3)/np.percentile(det,88),0,1)
     C=cv2.GaussianBlur(S,(0,0),9).copy();T=np.zeros((H,W),np.float32);B=brush(14,rng)
-    for ln,wd,gap,thr,jl,jc in ((130,40,13,0,3.4,1.2),(92,19,8,0,3.2,1.2),(58,10,5.5,.03,2.8,1),(28,6,3.6,.26,1.4,.4)):
+    for ln,wd,gap,thr,jl,jc in ((130,40,13,0,3.4,1.2),(92,19,8,0,3.2,1.2),(58,10,5.5,.03,2.8,1),(30,5,3,.2,1.1,.3)):
         ref_s=cv2.GaussianBlur(S,(0,0),max(.8,wd/7));ys,xs=np.mgrid[0:H:gap,0:W:gap];q=np.stack([ys.ravel(),xs.ravel()],1)+rng.uniform(-gap/2,gap/2,(ys.size,2))
         q=q[rng.permutation(len(q))]
         for y,x in q:
             iy,ix=int(np.clip(y,0,H-1)),int(np.clip(x,0,W-1))
             if det[iy,ix]<thr*rng.uniform(.5,1.2):continue
             m,h=B[rng.integers(14)];f=rng.uniform(.75,1.2);L,D=ln*f*(1-.45*det[iy,ix]),wd*f
-            t=ang[iy,ix]+rng.normal(0,.2);co,si=np.cos(t),np.sin(t)
+            t=ang[iy,ix]+rng.normal(0,.2*(1-.85*det[iy,ix]));co,si=np.cos(t),np.sin(t)
             r=int(L/2+D/2+2);x0,x1,y0,y1=max(0,ix-r),min(W,ix+r),max(0,iy-r),min(H,iy+r)
             if x1-x0<2 or y1-y0<2:continue
             sx,sy=L/m.shape[1],D/m.shape[0]
@@ -270,11 +272,13 @@ def paint(name,src,seed=3):
             q2=T[y0:y1,x0:x1];q2+=al*(hh-q2)
     # Wet paint runs together: a last soft brush, which keeps the shapes and loses the separate marks.
     C=cv2.bilateralFilter(C,0,3,2.5)*.75+cv2.GaussianBlur(C,(0,0),2)*.25
+    # The shapes come back once more under the paint, so no edge is ragged.
+    edge=(det**1.5*.5)[...,None];C=C*(1-edge)+cv2.GaussianBlur(S,(0,0),1)*edge
     # The light catches the ridges the bristles leave
     e=cv2.GaussianBlur(T,(0,0),.7);C[...,0]+=np.clip((cv2.Sobel(e,5,0,1)+cv2.Sobel(e,5,1,0))*.35,-.5,.5)
     o=np.clip(cv2.cvtColor(C,cv2.COLOR_LAB2RGB),0,1)
     # A little softer and paler, so the plants stay the clearest thing.
-    o=cv2.GaussianBlur(o,(0,0),1.1)*(1-PALE.get(name,.16))+np.float32([1,.99,.97])*PALE.get(name,.16)
+    o=cv2.GaussianBlur(o,(0,0),1.1)*(1-PALE.get(name,.05))+np.float32([1,.99,.97])*PALE.get(name,.05)
     return Image.fromarray((o.clip(0,1)*255).round().astype(np.uint8))
 
 
