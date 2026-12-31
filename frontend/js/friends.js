@@ -224,7 +224,41 @@ window.studioFriends=(()=>{
   link.title=Number(d.journal.day.slice(5,7))+'월 '+Number(d.journal.day.slice(8,10))+'일 일기';
   return link
  }
- // The garden is seen first. One line of the journal behind it stops at its verb, and a tap opens the rest.
+ // Each cell of a painting has clear edges, so the highest painted point of every column is read once.
+ const inkTops=new Map();
+ function inkTop(image){
+  const box=['x','y','width','height'].map(k=>Number(image.getAttribute(k))),url=image.getAttribute('href'),key=url+box;
+  if(!inkTops.has(key))inkTops.set(key,(async()=>{
+   const sheet=new Image();sheet.src=url;await sheet.decode();
+   const n=48,canvas=document.createElement('canvas');canvas.width=canvas.height=n;
+   const ink=canvas.getContext('2d',{willReadFrequently:true}),points=[];ink.drawImage(sheet,...box.map(v=>v*n));
+   const seen=ink.getImageData(0,0,n,n).data;
+   for(let x=0;x<n;x++)for(let y=0;y<n;y++)if(seen[(y*n+x)*4+3]>40){points.push([(x+.5)/n,y/n]);break}
+   return points
+  })().catch(()=>{inkTops.delete(key);return []}));
+  return inkTops.get(key)
+ }
+ // The bubble sits right above the tallest plant, and its tip points at the one still growing.
+ function perchLine(frame,line){
+  let turn=0;line.classList.add('unplaced');
+  const perch=async()=>{
+   const mine=++turn,cells=[...frame.querySelectorAll('.garden-scene-pot svg svg>image')],inks=await Promise.all(cells.map(inkTop));
+   const room=frame.querySelector('.garden-scene').getBoundingClientRect();
+   if(mine!==turn||!room.height)return;
+   let top=Infinity;
+   cells.forEach((cell,i)=>{const m=cell.parentNode.getScreenCTM();
+    if(m)for(const [x,y] of inks[i])top=Math.min(top,m.b*x+m.d*y+m.f)});
+   if(top<Infinity){
+    line.style.top=Math.max(room.height*.03,top-room.top-line.offsetHeight-room.width*.09)+'px';
+    const plant=frame.querySelector('.growing').getBoundingClientRect(),left=line.getBoundingClientRect().left;
+    line.style.setProperty('--tip',Math.min(line.offsetWidth-26,Math.max(26,plant.left+plant.width/2-left))+'px')
+   }
+   line.classList.remove('unplaced')
+  };
+  const watch=new ResizeObserver(()=>void perch());watch.observe(frame);watch.observe(line);
+  return ()=>void perch()
+ }
+ // The garden is seen first. Two or three lines of the journal behind it stand in a bubble, and a tap opens the rest.
  function journalLine(d,active){
   if(!d.journal?.hook)return null;
   const english=text=>/[가-힣]/.test(text)?'ko':'en',line=button('','garden-line',()=>void toggle()),panel=make('section','garden-writing');
@@ -244,10 +278,14 @@ window.studioFriends=(()=>{
    }catch{return null}
   }
   panel.hidden=true;panel.setAttribute('aria-label',(d.name?d.name+'의 ':'')+'일기');line.setAttribute('aria-expanded','false');
-  const say=hook=>{line.textContent=hook;line.lang=english(hook);line.setAttribute('aria-label',hook+' '+(d.name?d.name+'의 ':'')+'일기 읽기')};
+  const say=({title,hook})=>{
+   const words=make('span','',hook);words.lang=english(hook);line.replaceChildren(words);
+   if(title){const head=make('strong','',title);head.lang=english(title);line.prepend(head)}
+   line.setAttribute('aria-label',(title?title+'. ':'')+hook+' '+(d.name?d.name+'의 ':'')+'일기 읽기')
+  };
   async function choose(text){
    if(busy)return;busy=true;
-   try{const r=await rpc('line',{code:d.code,line:text});if(active()){d.journal.hook=r.hook;say(r.hook);read=r;render()}}
+   try{const r=await rpc('line',{code:d.code,line:text});if(active()){d.journal.hook=r.hook;say(r);read=r;render()}}
    catch(e){if(active())setStudioNotice(said,e.message,'error')}finally{busy=false}
   }
   const said=make('p','tiny');said.setAttribute('role','status');
@@ -273,7 +311,7 @@ window.studioFriends=(()=>{
    finally{busy=false}
    panel.hidden=false;line.setAttribute('aria-expanded','true');panel.scrollIntoView({block:'nearest'})
   }
-  say(d.journal.hook);return {line,panel}
+  say(d.journal);return {line,panel}
  }
  // Other members' gardens are visited in the app. Here a member opens only their own.
  const browsing=()=>!!config.gardenBrowsing||qaIdentity()==='teacher';
@@ -689,6 +727,7 @@ window.studioFriends=(()=>{
    let picture=scene(item);
    const writing=journalLine(item,()=>shownHere()&&box.isConnected),frame=make('div','garden-frame'+(writing?' has-line':''));
    frame.append(picture,writing?.line||'');
+   const perch=writing?perchLine(frame,writing.line):()=>{};
    said.setAttribute('role','status');box.setAttribute('aria-label',item.name?item.name+'의 Greenhouse':'Greenhouse');
    const talk=typeof item.comments==='number'?comments(item,item.code,()=>shownHere()&&box.isConnected):null;
    const identity=qaIdentity(),surface={status:said,token:()=>run,valid:id=>id===run&&identity===qaIdentity()&&shownHere()&&box.isConnected};
@@ -703,7 +742,7 @@ window.studioFriends=(()=>{
     const water=control('물주기',async()=>{
      const id=run,r=await rpc('water',{code:item.code});if(!surface.valid(id))return;
      const {water_message,water_added,...garden}=r;Object.assign(item,garden);
-     const fresh=scene(item);fresh.classList.remove('greenhouse-loading');picture.replaceWith(fresh);picture=fresh;paint();
+     const fresh=scene(item);fresh.classList.remove('greenhouse-loading');picture.replaceWith(fresh);picture=fresh;perch();paint();
      if(item.mine)refreshGarden();changed();
      actions.querySelector('button:enabled')?.focus({preventScroll:true});
      showWaterMessage(r,picture.querySelector('.growing>svg'))

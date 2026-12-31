@@ -281,7 +281,7 @@ class StoriesAndQuestions(Fixture):
 
     def test_a_garden_wears_the_sky_of_the_writing_it_may_show(self):
         from studio_diary_schema import ensure_diary_schema
-        from studio_garden_writing import chosen_line, hook, matching_sky
+        from studio_garden_writing import chosen_line, hook, matching_sky, preview, sentences
         for text, shown in (('The bus driver remembered my name.', 'The bus driver remembered…'),
                             ('I said no, and nobody was angry.', 'I said no, and nobody was…'),
                             ('She doesn’t like coffee.', 'She doesn’t like…'), ('It was quiet.', 'It was…'),
@@ -290,6 +290,13 @@ class StoriesAndQuestions(Fixture):
                             ('오늘은 친구를 만나서 정말 즐거웠다.', '오늘은 친구를 만나서 정말…')):
             self.assertEqual(hook(text), shown)
         self.assertLess(len(hook('word ' * 200)), 92)
+        # The bubble starts at the chosen sentence and holds what two or three phone lines hold.
+        self.assertEqual(preview('First. I hope to grow a little.\nIt takes time.', 'I hope to grow a little.'), 'I hope to grow a little. It takes time.')
+        self.assertEqual((preview('Hi', 'Hi'), preview('', '')), ('', ''))
+        self.assertEqual(preview('I hope to grow a little every day, like the plant on my desk.', 'I hope to grow a little every day, like the plant on my desk.', 'Growing'), 'I hope to grow a little every day, like the…')
+        for long in ('word ' * 200, '오늘은 친구를 만났다. ' * 20, 'a ' + 'b' * 500, 'b' * 500 + ' a'):
+            shown = preview(long, sentences(long)[0])
+            self.assertTrue(shown.endswith('…') and len(shown) <= 73, shown)
         self.assertEqual(chosen_line('One here now. A longer second sentence.', 'Gone.'), 'A longer second sentence.')
         self.assertTrue(matching_sky('We had dinner together.', 'x').startswith('sunset'))
         for plain in ('It was not night.', 'I felt so sad and lonely.', ''):
@@ -319,7 +326,7 @@ class StoriesAndQuestions(Fixture):
         write('student_a', '2026-01-02', 'We cooked dinner together. Nobody burned the rice.', 'public')
         seen = visit(self.b)
         self.assertTrue(seen['look']['sky'].startswith('sunset'))
-        self.assertEqual(seen['journal']['hook'], 'We cooked dinner…')
+        self.assertEqual(seen['journal']['hook'], 'We cooked dinner together. Nobody burned the rice.')
         self.assertNotIn('text', seen['journal'])
         self.assertEqual(self.a.get('/api/studio/garden').json['writing_sky'], seen['look']['sky'])
         # Without an account there is no name, no journal, and no colour that comes from one.
@@ -333,8 +340,8 @@ class StoriesAndQuestions(Fixture):
         self.assertNotIn('lines', read)
         visit(self.b, status=400, action='line', line='Nobody burned the rice.')
         visit(self.a, status=400, action='line', line='Not in my journal.')
-        self.assertEqual(visit(self.a, action='line', line='Nobody burned the rice.')['hook'], 'Nobody burned…')
-        self.assertEqual(visit(self.b)['journal']['hook'], 'Nobody burned…')
+        self.assertEqual(visit(self.a, action='line', line='Nobody burned the rice.')['hook'], 'Nobody burned the rice.')
+        self.assertEqual(visit(self.b)['journal']['hook'], 'Nobody burned the rice.')
         # A background the member chose stays. Following the writing is one of the choices.
         for sky in ('soft', 'day-1'):
             self.post(self.a, '/api/studio/garden', {'look': {'sky': sky}})
