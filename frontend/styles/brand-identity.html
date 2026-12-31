@@ -1,8 +1,10 @@
 <style id="service-brand-identity">
-/* Toofish is blue, Treedays green and Favbread bread-brown, from their own marks (owner request, December 30, 2026).
+/* Toofish is blue, Treedays green and Favbread beige with bread-brown, from their own marks. My Learning is the
+   studio's purple (owner decision, December 31, 2026).
    Each page shows its color in the title band and the chosen controls. Reading areas stay white. */
 #dailyBeatitudes,#studioBottomMenu>[data-place=toofish],#dailyNav,#serviceHeaderBrand[data-service=toofish]{--brand-ink:#35518a;--brand-tint:#dfe6f5;--brand-soft:#f1f4fb}
-#neighborsPage,#myLessons,#studioBottomMenu>:is([data-place=treedays],[data-place=learning]),#neighborsNav,#studentNav[data-service],#serviceHeaderBrand:is([data-service=treedays],[data-service=learning]){--brand-ink:#35694a;--brand-tint:#dcebdc;--brand-soft:#eff6ef}
+#neighborsPage,#studioBottomMenu>[data-place=treedays],#neighborsNav,#serviceHeaderBrand[data-service=treedays]{--brand-ink:#35694a;--brand-tint:#dcebdc;--brand-soft:#eff6ef}
+#myLessons,#studioBottomMenu>[data-place=learning],#studentNav[data-service],#serviceHeaderBrand[data-service=learning]{--brand-ink:#563579;--brand-tint:#e9e1f3;--brand-soft:#f3eefa}
 #sevenBeatitudes,#favbreadPage,#studioBottomMenu>[data-place=favbread],#favbreadNav,body[data-studio-session-role=guest] #neighborsNav,#serviceHeaderBrand[data-service=favbread]{--brand-ink:#7a4a26;--brand-tint:#f7e9cb;--brand-soft:#fdf6e7}
 @media screen{
  /* The names use the site's own heading letters, in the service's color (owner request, December 30, 2026). */
@@ -22,7 +24,7 @@
  main.wrap #dailyBeatitudes .daily-search-toggle{color:var(--brand-ink)!important}
  main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:var(--brand-tint)}
  main.wrap #dailyBeatitudes #dailyFilters{border-color:var(--brand-tint)!important;background:var(--brand-soft)!important}
- main.wrap :is(#sevenBeatitudes,#neighborsPage,#favbreadPage) .journal-feed-rail .journal-feed-menu.journal-feed-menu[aria-current=page]{background:var(--brand-tint)!important;color:var(--brand-ink)!important}
+ main.wrap :is(#sevenBeatitudes,#favbreadPage) .journal-feed-rail .journal-feed-menu.journal-feed-menu[aria-current=page]{background:var(--brand-tint)!important;color:var(--brand-ink)!important}
  #studioBottomMenu>button.link[data-place][aria-current=page]{background:var(--brand-soft,var(--studio-nav-selected));color:var(--brand-ink,var(--studio-nav-selected-ink))}
 }
 @media screen and (max-width:600px){
@@ -47,12 +49,20 @@
 }
 @media screen and (min-width:410px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:108px}}
 @media screen and (min-width:440px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:136px}}
-/* What a service is, in two short lines right of its name (owner request, December 31, 2026). A narrower phone has no room there and keeps it on the page. */
-#serviceHeaderBrand>small{display:none}
-@media screen and (min-width:380px) and (max-width:600px){
- #serviceHeaderBrand>small:not(:empty){position:absolute;left:calc(100% + 6px);display:block;color:#4a5872;font:400 12px/1.35 "Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.3px;white-space:pre}
- body.studio-bottom-menu.service-in-header main.wrap #dailyBeatitudes#dailyBeatitudes>.hero .community-intro{position:absolute;width:1px;height:1px;margin:0!important;overflow:hidden;clip-path:inset(50%)}
+/* On a wide computer the menu says what each place is for, right of its name. The empty alternative keeps it out of the button's name. */
+@media screen{
+ @container student-actions (width >= 980px) and (not style(--studio-icon-row:1)){
+  body[data-studio-session-role=student] #studioHeaderNav :is(.nav-left,.nav-right)>:is(#dailyNav,#favbreadNav,#neighborsNav,#studentNav[data-service])[data-compact-primary].link>.header-menu-label::after{content:var(--place-hint) / "";margin-left:5px;font:400 13px "Gowun Dodum",sans-serif;color:#5d5868}
+ }
+ #dailyNav{--place-hint:"콘텐츠"}#favbreadNav{--place-hint:"일기"}#neighborsNav{--place-hint:"정원"}#studentNav{--place-hint:"공부"}
 }
+#studentNav[data-service]{--menu-tint:var(--brand-tint)!important;--menu-tint-ink:var(--brand-ink)!important}
+/* Treedays has the gardens only (owner decision, December 31, 2026). */
+#neighborsPage>.treedays-tabs{display:flex;gap:8px;margin:0 0 10px}
+#neighborsPage>.treedays-tabs>button{flex:0 1 auto;width:auto!important;min-width:96px;min-height:44px;margin:0;padding:6px 14px;border:1px solid #cfe0cd;border-radius:10px;background:#fff;color:var(--brand-ink);font-size:15px;line-height:1.3;box-shadow:none}
+#neighborsPage>.treedays-tabs>button[aria-current=page]{border-color:#8fb98d;background:var(--brand-tint)}
+#neighborsPage>.treedays-tabs>button:focus-visible{outline:3px solid #624886;outline-offset:2px}
+@media(max-width:600px){#neighborsPage>.treedays-tabs>button{flex:1 1 auto;min-width:0;padding-inline:4px;font-size:14px;white-space:nowrap}}
 @media screen and (max-width:439px){#serviceHeaderBrand:not([hidden]){--name-size:17px}#serviceHeaderBrand>img{width:28px;height:28px;margin-right:4px}}
 @media screen and (max-width:409px){#serviceHeaderBrand:not([hidden]){left:max(97px,calc(13px + 22vw))}}
 @media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px;padding:0 6px 0 2px;--name-size:16px}#serviceHeaderBrand>img{width:26px;height:26px;margin-right:3px}}

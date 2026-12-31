@@ -643,16 +643,11 @@ class HomeSectionTests(unittest.TestCase):
                 self.assertEqual(page.evaluate('[...seen]'), [view])
             page.goto('https://studio.test/?page=daily-beatitudes')
             page.wait_for_function("currentStudioView==='dailyBeatitudes'")
-            # What each service is, right of its name and clear of the bell.
-            for view, words in (('dailyBeatitudes', '영어로 만나는 더 넓은 바다'), ('neighborsPage', '배움이 자라는 정원'),
-                                ('sevenBeatitudes', '오늘의 일용할 일기')):
+            # The header holds the logo, the open service, the bell and the menu. What each place is for stands at the foot.
+            for view in ('neighborsPage', 'sevenBeatitudes'):
                 page.evaluate(f"view('{view}')")
-                caption = page.locator('#serviceHeaderBrand>small')
-                expect(caption).to_have_text(words)
-                right, lines, bell = caption.evaluate("""e=>{const r=document.createRange();r.selectNodeContents(e);const b=[...r.getClientRects()];
-                    return [Math.max(...b.map(x=>x.right)),new Set(b.map(x=>Math.round(x.top))).size,document.querySelector('#siteNoticeBell').getBoundingClientRect().left]}""")
-                self.assertEqual(lines, 2)
-                self.assertLess(right, bell)
+                self.assertEqual(brand.evaluate('e=>[...e.children].map(c=>c.tagName)'), ['IMG', 'SPAN'])
+            self.assertEqual(bar.locator('.bottom-menu-hint').all_text_contents(), ['콘텐츠', '일기', '정원', '공부', '프로필'])
             # The stories keep their row while the journals are on their way, so the menu under them stays put.
             waiting = []
             page.route('**/api/diary/community?*', lambda route: waiting.append(route))

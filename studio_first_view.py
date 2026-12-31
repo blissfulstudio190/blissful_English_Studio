@@ -54,8 +54,8 @@ def first_view(route, role, *, gardens, trial=False, feed=True):
 
 # The five places of a member's phone, as bottom-menu.js builds them. It replaces both parts when it starts.
 SERVICES = (
-    ('toofish', 'Toofish', '영어로 만나는\n더 넓은 바다'), ('treedays', 'Treedays', '배움이\n자라는 정원'),
-    ('favbread', 'Favbread', '오늘의\n일용할 일기'), ('learning', 'My Learning', ''), ('profile', '내 정보', ''),
+    ('toofish', 'Toofish', '콘텐츠'), ('favbread', 'Favbread', '일기'), ('treedays', 'Treedays', '정원'),
+    ('learning', 'My Learning', '공부'), ('profile', '내 정보', '프로필'),
 )
 OWNERS = {
     'account': 'toofish', 'dailyBeatitudes': 'toofish', 'myLessons': 'learning', 'studentMaterialsPage': 'learning',
@@ -71,17 +71,17 @@ def member_frame(page, view, route):
     """Draw a member's header name and bottom menu into the page, for a phone's first paint."""
     here = 'favbread' if route == 'my-journal' and view == WAIT else 'learning' if route in ('lesson-note', 'homework', 'reader') else OWNERS.get(view, '')
     brand, items = '', []
-    for key, name, caption in SERVICES:
+    for key, name, hint in SERVICES:
         marked = key not in LINES
         mark = f'<img src="/static/{key}-mark.svg" alt="">' if marked else (
             '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" '
             f'stroke-linecap="round" stroke-linejoin="round">{LINES[key]}</svg>')
         current = ' aria-current="page"' if key == here else ''
-        items.append(f'<button type="button" class="link" data-place="{key}"{current}>{mark}<span class="bottom-menu-name">{escape(name)}</span></button>')
+        items.append(f'<button type="button" class="link" data-place="{key}"{current}>{mark}<span class="bottom-menu-name">{escape(name)}</span>'
+                     f'<span class="bottom-menu-hint" aria-hidden="true">{escape(hint)}</span></button>')
         if key == here and key != 'profile':
             logo = f'<img src="/static/{key}-logo.svg" alt="">' if marked else '<img alt="" hidden>'
-            brand = (f'<div id="serviceHeaderBrand" data-service="{key}">{logo}<span lang="en" aria-hidden="true">{escape(name)}</span>'
-                     f'<small aria-hidden="true">{escape(caption)}</small></div>')
+            brand = (f'<div id="serviceHeaderBrand" data-service="{key}">{logo}<span lang="en" aria-hidden="true">{escape(name)}</span></div>')
     page = page.replace('</header>', brand + '</header>', 1)
     # Right after the header, so it is on screen before the long page below has arrived.
     return page.replace(brand + '</header>', brand + '</header><nav id="studioBottomMenu" aria-label="주요 메뉴">' + ''.join(items) + '</nav>', 1)
