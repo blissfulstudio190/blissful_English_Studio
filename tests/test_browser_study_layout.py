@@ -6823,13 +6823,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             control = nav.locator(selector)
                             control.evaluate("e=>e.blur()")
                             fills[selector] = surface(control)['fill']
-                        filled = {'bookNav':'rgb(238, 232, 245)', 'studentNav':'rgb(220, 235, 220)'}.get(current)
+                        filled = {'bookNav':'rgb(238, 232, 245)', 'studentNav':'rgb(233, 225, 243)'}.get(current)
                         self.assertEqual(fills, {s: filled if s=='#'+str(current) else 'rgba(0, 0, 0, 0)'
                                                  for s in selectors})
                         if current == 'bookNav':
                             expect(nav.locator('#bookNav .header-menu-label')).to_have_css('color','rgb(89, 69, 120)')
                         elif current:
-                            expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(53, 105, 74)')
+                            expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(86, 53, 121)')
                         marks = nav.evaluate('''(nav,selectors)=>selectors.map(s=>[...nav.querySelectorAll(s+'>:is(img,svg)')]
                             .filter(e=>getComputedStyle(e).display!=='none').map(e=>e.getAttribute('src')||'svg'))''', selectors)
                         own = [['/static/toofish-logo.svg'],['/static/favbread-logo.svg'],['svg'],['svg']]
@@ -6897,15 +6897,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         row, logo = metrics['row'], metrics['logo']
                         labels = row[:4]  # The three services and booking. Passes and 내 정보 are in ☰.
                         if width <= 600:
-                            # Phones: logo, bell and ☰ above. Five equal places, each one word, in a slim bar at the foot.
+                            # Phones: logo, bell and ☰ above. Five equal places, each a name over what it is for, at the foot.
                             bar = page.locator('#studioBottomMenu')
                             expect(bar).to_be_visible()
                             self.assertEqual([b['w'] for b in labels], [0]*4, row)
                             places = bar.locator('button').evaluate_all('''els=>els.map(e=>{const b=e.getBoundingClientRect();
                                 return [e.innerText,b.width,b.height,b.bottom,[...e.children].every(c=>{const r=c.getBoundingClientRect();
                                     return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top&&r.bottom<=b.bottom})]})''')
-                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['Toofish', 'Treedays', 'Favbread', 'My Learning', '내 정보'])
-                            self.assertLess(bar.bounding_box()['height'], 50)
+                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['Toofish 콘텐츠', 'Favbread 일기', 'Treedays 정원', 'My Learning 공부', '내 정보 프로필'])
+                            self.assertLessEqual(bar.bounding_box()['height'], 60)
                             self.assertTrue(all(w >= 44 and h >= 44 and bottom <= height and fits for _, w, h, bottom, fits in places), places)
                             self.assertLessEqual(max(p[1] for p in places)-min(p[1] for p in places), 1)
                             self.assertTrue(all(b['w'] == b['h'] == 44 and b['hit'] and b['right'] <= metrics['width']-11 for b in row[4:]), row)
