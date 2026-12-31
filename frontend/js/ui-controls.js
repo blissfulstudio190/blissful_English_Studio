@@ -15,6 +15,8 @@ function button(text,cls,fn){
 }
 
 // STUDIO_APP_CONTROLS
+// A script's own styles follow the site's. On a shared post those stand after the first picture (studio_shared_post.py).
+function addStudioStyle(style){(document.getElementById('studioStyles')?.parentNode||document.head).append(style)}
 // Show the start of a panel, never behind the header that stays on top while scrolling.
 function revealBelowHeader(el){
  const header=document.querySelector('header'),covered=header&&/sticky|fixed/.test(getComputedStyle(header).position)?header.offsetHeight:0;

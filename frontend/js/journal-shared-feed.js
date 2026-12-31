@@ -24,7 +24,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    #sevenBeatitudesMore {display:block;margin:8px auto}
 
    #sevenBeatitudesMore[hidden] {display:none}
-  `);document.head.append(style);
+  `);addStudioStyle(style);
   const filters=document.getElementById('sevenBeatitudesFilters'),dateFilter=node('input');
   filters.classList.add('beatitudes-filter-toolbar');filters.setAttribute('role','group');filters.setAttribute('aria-label','게시판 날짜 및 음악');
   dateFilter.type='date';dateFilter.setAttribute('aria-label','일기 날짜 검색');

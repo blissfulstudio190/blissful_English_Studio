@@ -587,9 +587,14 @@ async function studioPageSettled(limit,frames){
 }
 // The served page stays covered (LOADING in studio_assets.py) until its first view is complete.
 // A slow list does not hold the rest of the page for long.
+// A shared post already shows its first picture (studio_shared_post.py). The opened post takes over once it has drawn the same one.
+async function sharedPictureReady(){
+ const first=document.querySelector('#sharedPost>img'),same=first&&[...document.querySelectorAll('#dailyPostPopup[open] .post-slides img')].find(img=>img.src===first.src);
+ if(same)await Promise.race([same.decode().catch(()=>{}),new Promise(done=>setTimeout(done,1500))]);
+}
 async function showStudioPage(){
  if(!window.studioShowPage)return;
- await studioPageSettled(2500,6);studioShowPage();
+ await studioPageSettled(2500,6);await sharedPictureReady();studioShowPage();
 }
 // Another page inside the app appears the same way: the menus stay, its content comes at once.
 let studioPageTurn=0;

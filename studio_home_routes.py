@@ -103,7 +103,10 @@ def register_routes(app):
         page=page.replace('<!-- HOME_SECTIONS -->', sections, 1).replace('<!-- HOME_FEED -->', feed, 1)
         if 'data-for="student"' in sections:
             page=page.replace('<html lang="ko"', '<html lang="ko" data-home="student"', 1)
-        response=Response(member_sessions.add_studio_bootstrap(page,route='admin' if admin_entry else request.args.get('page', '')),mimetype='text/html')
+        page=member_sessions.add_studio_bootstrap(page,route='admin' if admin_entry else request.args.get('page', ''))
+        if request.args.get('page')=='daily-beatitudes' and request.args.get('post') and not admin_entry:
+            page=search_pages.open_shared_post(page,next(iter(search_pages.seo_shared_rows('beatitudes',request.args['post'])),None))
+        response=Response(page,mimetype='text/html')
         response.vary.add('Cookie')
         response.vary.add('User-Agent')
         # Only the uncredentialed, canonical public homepage can be compressed.
