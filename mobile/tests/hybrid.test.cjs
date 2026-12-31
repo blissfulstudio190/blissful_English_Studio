@@ -80,6 +80,10 @@ test('post images are bounded and require the active Favbread session', async()=
  e.context.currentStudioView='sevenBeatitudes';
  e.receive({type:'init',postShare:true});
  assert.equal(e.bridge.canSharePost(),true);
+ // Only an app that says so takes the taller story pictures.
+ assert.equal(e.bridge.canShareStory(),false);
+ e.receive({type:'init',postShare:true,storyShare:true});
+ assert.equal(e.bridge.canShareStory(),true);
  const shared=e.bridge.sharePost(['/9j/AA==','/9j/AA==']);
  const post=e.outgoing.at(-1);
  assert.equal(post.type,'share-post');

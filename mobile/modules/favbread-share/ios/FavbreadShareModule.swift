@@ -4,6 +4,8 @@ import UIKit
 public final class FavbreadShareModule: Module {
   public func definition() -> ModuleDefinition {
     Name("FavbreadShare")
+    // The page offers the story size only to an app that takes it.
+    Constants(["story": true])
     AsyncFunction("share") { (encoded: [String], promise: Promise) in
       guard (1...10).contains(encoded.count),
             encoded.reduce(0, { $0 + $1.utf8.count }) <= 5_500_000 else {
@@ -13,7 +15,7 @@ public final class FavbreadShareModule: Module {
       var images = [UIImage]()
       for page in encoded {
         guard let data = Data(base64Encoded: page), data.starts(with: [0xff, 0xd8, 0xff]),
-              let image = UIImage(data: data), image.size == CGSize(width: 1080, height: 1350) else {
+              let image = UIImage(data: data), image.size.width == 1080, [1350, 1920].contains(image.size.height) else {
           promise.resolve("failed")
           return
         }

@@ -76,7 +76,7 @@
   reader.readAsDataURL(blob);
   return clip;
  }
- let postShare=false,pendingShare=null;
+ let postShare=false,storyShare=false,pendingShare=null;
  function sharePost(images){
   if(!postShare||pendingShare||!['sevenBeatitudes','studentJournalPage'].includes(currentStudioView)||!capability)return Promise.resolve('failed');
   sync();
@@ -93,7 +93,7 @@
   if(!x||typeof x!=='object')return;
   if(x.type==='init'&&typeof x.capability==='string'&&/^[a-f0-9]{64}$/.test(x.capability)){
    if(capability!==x.capability){pendingShare?.finish('cancelled');media?.dispose();capability=x.capability;last=''}
-   postShare=x.postShare===true;
+   postShare=x.postShare===true;storyShare=postShare&&x.storyShare===true;
    background=x.background===true;sync();document.dispatchEvent(new Event('studio-native-ready'));return;
   }
   if(!capability||x.capability!==capability)return;
@@ -109,7 +109,7 @@
   if(x.type==='audio-status'&&media?.id===x.id)media.status(x);
   if(x.type==='offline-result')document.dispatchEvent(new CustomEvent('studio-offline-result',{detail:{ok:x.ok===true}}));
  }
- window.StudioNativeBridge={receive,sync,createAudio,canSharePost:()=>postShare&&!!capability,sharePost,signedOut(){pendingShare?.finish('cancelled');signedOut=true;media?.dispose();last='';sync()},available:()=>!!capability,saveOffline(document){
+ window.StudioNativeBridge={receive,sync,createAudio,canSharePost:()=>postShare&&!!capability,canShareStory:()=>storyShare&&!!capability,sharePost,signedOut(){pendingShare?.finish('cancelled');signedOut=true;media?.dispose();last='';sync()},available:()=>!!capability,saveOffline(document){
   const r=role();if(!capability||!['member','teacher'].includes(r)||currentStudioView!=='teacherReaderPage')return false;
   send({type:'offline-save',owner:qaIdentity(),document});return true;
  },removeOffline(id){if(capability&&['member','teacher'].includes(role()))send({type:'offline-remove',owner:qaIdentity(),id})}};
