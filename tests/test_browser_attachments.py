@@ -1766,6 +1766,7 @@ class AttachmentBrowser(unittest.TestCase):
         page = self.open(390, student_id='file_student')
         page.locator('#studioBottomMenu [data-place=favbread]').click()
         # The bar holds five places. The gardens are Treedays in the site's menu.
+        expect(page.locator('#sevenBeatitudes .journal-feed-menu')).to_have_count(5, timeout=15000)
         self.assertEqual(page.locator('#sevenBeatitudes .journal-feed-menu').evaluate_all('els=>els.map(e=>e.dataset.feedMenu)'), ['home', 'journal', 'new', 'messages', 'me'])
         page.locator('#studioBottomMenu [data-place=treedays]').click()
         page.wait_for_function("currentStudioView==='neighborsPage'")
