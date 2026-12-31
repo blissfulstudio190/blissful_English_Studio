@@ -93,6 +93,14 @@ test('post images are bounded and require the active Favbread session', async()=
  }
  e.receive({type:'post-share-result',id:post.id,result:'opened'});
  assert.equal(await shared,'opened');
+ // 내 일기장 belongs to the Favbread tab, so installed apps accept its pictures too.
+ e.context.currentStudioView='studentJournalPage';
+ e.bridge.sync();
+ assert.equal(e.outgoing.filter(x=>x.type==='state').at(-1).tab,'favbread');
+ const own=e.bridge.sharePost(['/9j/AA==']);
+ assert.equal(e.outgoing.at(-1).type,'share-post');
+ e.receive({type:'post-share-result',id:e.outgoing.at(-1).id,result:'opened'});
+ assert.equal(await own,'opened');
  e.context.currentStudioView='teacherReaderPage';
  assert.equal(await e.bridge.sharePost(['/9j/AA==']),'failed');
 });

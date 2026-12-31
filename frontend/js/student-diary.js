@@ -254,6 +254,8 @@
     if(mood)meta.append(mood);
     meta.append(vis,journalEditMark());heading.title=caption.title='일기 수정';heading.append(meta);caption.append(topic);
     row.append(heading,body,caption);
+    // A draft is not finished writing, so it has nothing to share yet.
+    if(item.completed!==false)row.append(journalShareButton(b,item,text,myName,()=>current(e)&&row.isConnected));
     if(item.post_key){
      const received=b('',()=>{if(current(e))void openShared(item.post_key)},'journal-row-reactions');
      received.setAttribute('aria-label','하트 '+(item.likes||0)+'개, 댓글 '+(item.comments||0)+'개 보기');

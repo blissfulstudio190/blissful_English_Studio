@@ -229,8 +229,6 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    panel.append(...buttons);root.append(trigger,panel);
    function open(last=false){
     closeActions();
-    const photo=root.closest('article')?.querySelector('.journal-shared-text img');
-    if(photo&&panel.querySelector('.diary-feed-share'))photo.loading='eager';
     openedActions={root,trigger,panel};
     panel.hidden=false;trigger.setAttribute('aria-expanded','true');
     const r=trigger.getBoundingClientRect();
@@ -260,12 +258,8 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    const identity=qaIdentity(),active=()=>card.isConnected&&identity===qaIdentity()&&currentStudioView==='sevenBeatitudes';
    const buttons=[...study];
    if(item.visibility==='public'){
-    const share=b('SNS 공유',async()=>{
-     if(share.disabled||!active())return;
-     share.disabled=true;
-     try{await shareFavbreadPost(item,card,active,feedback)}
-     finally{share.disabled=false}
-    },'diary-feed-share');
+    const share=b('Instagram에 공유',()=>void shareFavbreadPost(b,item,card,active),'diary-feed-share');
+    share.append(journalLineIcon(journalInstagramMark));
     buttons.push(share);
    }
    if(!item.can_delete){

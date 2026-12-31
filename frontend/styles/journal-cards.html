@@ -123,7 +123,34 @@
   .journal-card .journal-card-page:is([data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=pool],[data-journal-layout=sea],[data-journal-layout=aurora],[data-journal-layout=snow],[data-journal-layout=cherry],[data-journal-layout=track]){--page-foot:14px!important}
  }
 
+ main.wrap .journal-card button:is(.journal-card-share,.journal-share-close){
+  display:grid;place-items:center;width:44px!important;min-width:44px;height:44px;min-height:44px!important;margin:0!important;padding:0!important;border:0!important;border-radius:8px;background:none!important;box-shadow:none!important;color:#59635a!important
+ }
+ main.wrap .journal-card button:is(.journal-card-share,.journal-share-close)::before{display:none}
+ @media(hover:hover){main.wrap .journal-card button:is(.journal-card-share,.journal-share-close):hover{color:var(--studio-fold-hover)!important}}
+ main.wrap .journal-card button:is(.journal-card-share,.journal-share-close):focus-visible{outline:2px solid var(--studio-fold-hover);outline-offset:-2px}
  .journal-row{position:relative}
+ main.wrap #studentJournalPage .journal-row>button:is(.journal-card-share,.journal-share-close){position:absolute;z-index:1;inset-block-end:2px;inset-inline-end:4px}
+ #studentJournalPage .journal-card-share .journal-edit-mark{width:22px;height:22px}
+ main.wrap #studentJournalPage .journal-row:has(>.journal-card-share)>button.journal-card-caption{padding-inline-end:52px!important}
+ /* The pictures as they will leave for Instagram, before they do. */
+ .journal-card dialog.journal-share{
+  box-sizing:border-box;width:min(440px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto;padding:12px 16px 16px;border:0;border-radius:14px;background:#fff;color:#2b3036;overflow:auto;overscroll-behavior:contain;text-align:start;cursor:auto
+ }
+ .journal-card dialog.journal-share::backdrop{background:#2b303680}
+ .journal-share-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .journal-share-heading h2{margin:0;min-width:0;font:400 max(20px,1.25rem)/1.4 'Gowun Dodum',sans-serif!important;color:#2f3b2c;overflow-wrap:anywhere}
+ .journal-share-pages{display:flex;gap:8px;margin-top:4px;overflow:auto hidden;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;border:1px solid #dfe3da;border-radius:8px;scrollbar-width:none}
+ .journal-share-pages:empty{display:none}
+ .journal-share-pages::-webkit-scrollbar{display:none}
+ .journal-share-pages:focus-visible{outline:2px solid var(--studio-fold-hover);outline-offset:2px}
+ .journal-card .journal-share-pages img{flex:0 0 100%;width:100%!important;max-width:none!important;height:auto!important;max-height:max(220px,calc(100dvh - 280px))!important;margin:0!important;border:0!important;border-radius:0!important;object-fit:contain;scroll-snap-align:center}
+ .journal-share :is(.journal-share-place,.journal-share-note,.journal-share-status){margin:8px 0 0!important;font:400 max(15px,.9375rem)/1.5 'Gowun Dodum',sans-serif!important;color:#59635a;word-break:keep-all;overflow-wrap:anywhere}
+ .journal-share .journal-share-place{text-align:center;font-variant-numeric:tabular-nums}
+ .journal-share-status:empty{display:none}
+ .journal-share-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+ main.wrap .journal-share .journal-share-actions>button:not([hidden]){display:flex!important;align-items:center;justify-content:center;gap:6px;flex:1 1 auto;min-width:0;min-height:44px;margin:0!important;padding-inline:12px!important;word-break:keep-all}
+ .journal-share-actions .journal-edit-mark{width:20px;height:20px}
  main.wrap .journal-card .journal-card-page.journal-card-page:is(:not([data-journal-layout]),[data-journal-layout=plain],[data-journal-layout=grid],[data-journal-layout=dotted],[data-journal-layout=lined]):not(.journal-short){--page-top:16px!important;--page-foot:16px!important}
  main.wrap .journal-card .journal-card-page.journal-card-page[data-journal-layout=ringnote]{--page-top:12px!important;--page-foot:12px!important}
  /* Long writing runs the full width, so it starts below the artwork instead of between the corners. */
@@ -287,7 +314,9 @@
  }
  #sevenBeatitudesFeed .post-options button.post-options-item:is(:hover,:focus-visible){background:#f1eff6}
  #sevenBeatitudesFeed .post-options button.post-options-item[aria-pressed=true]{color:var(--studio-fold-hover)!important}
- #sevenBeatitudesFeed .post-options button.post-options-item::before,#sevenBeatitudesFeed .post-options button.post-options-item>:is(svg,img){display:none}
+ #sevenBeatitudesFeed .post-options button.diary-feed-share.post-options-item.post-options-item{display:flex!important;align-items:center;justify-content:space-between;gap:12px}
+ #sevenBeatitudesFeed .post-options .diary-feed-share>.journal-edit-mark{width:20px;height:20px}
+ #sevenBeatitudesFeed .post-options button.post-options-item::before,#sevenBeatitudesFeed .post-options button.post-options-item>:is(svg:not(.journal-edit-mark),img){display:none}
  #sevenBeatitudesFeed .diary-feed-tools{display:flex;flex:0 1 auto;flex-wrap:wrap;min-width:0;max-width:100%;margin:0;padding-inline-start:4px}
  #sevenBeatitudesFeed .diary-feed-tools :is(.journal-apple-attachment,.feed-music){max-width:100%;min-width:0;flex:0 1 auto}
  #sevenBeatitudesFeed .diary-feed-reactions>button.study-text-expand.studio-fold{margin-inline-start:auto!important;padding:0!important}

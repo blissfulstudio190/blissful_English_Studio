@@ -2,7 +2,7 @@
 (function(){
  const transport=window.ReactNativeWebView;
  if(!isStudioNativeApp()||!transport||typeof transport.postMessage!=='function')return;
- const routeTabs={account:'home',myLessons:'learning',studentJournalPage:'learning',studentMaterialsPage:'learning',studentNotePage:'learning',studentHomeworkPage:'learning',neighborsPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',messagesPage:'favbread',sharedNotesPage:'favbread',teacherReaderPage:'learning',student:'booking',sevenBeatitudes:'favbread',profile:'profile'};
+ const routeTabs={account:'home',myLessons:'learning',studentJournalPage:'favbread',studentMaterialsPage:'learning',studentNotePage:'learning',studentHomeworkPage:'learning',neighborsPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',messagesPage:'favbread',sharedNotesPage:'favbread',teacherReaderPage:'learning',student:'booking',sevenBeatitudes:'favbread',profile:'profile'};
  const excluded=new Set(['cart','passes','checkout','orderReceived','loginPage','signupPage','guestTrialPage']);
  let capability='',background=false,last='',media=null,signedOut=false;
  const send=x=>{if(capability)transport.postMessage(JSON.stringify({v:1,capability,...x}))};
@@ -78,7 +78,7 @@
  }
  let postShare=false,pendingShare=null;
  function sharePost(images){
-  if(!postShare||pendingShare||currentStudioView!=='sevenBeatitudes'||!capability)return Promise.resolve('failed');
+  if(!postShare||pendingShare||!['sevenBeatitudes','studentJournalPage'].includes(currentStudioView)||!capability)return Promise.resolve('failed');
   sync();
   const owner=['member','teacher'].includes(role())?qaIdentity():'';
   const id='post_'+crypto.getRandomValues(new Uint32Array(4)).join('_');

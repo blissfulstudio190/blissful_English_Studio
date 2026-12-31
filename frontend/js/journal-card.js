@@ -71,6 +71,16 @@ function journalReading(node,b,root,{onFold=()=>{}}={}){
  };
 }
 
+// The writer sends an entry to Instagram as pictures. Nothing in the studio is published by it.
+const journalInstagramMark='M8 3h8a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5ZM12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8ZM17.2 6.7v.1';
+function journalShareButton(b,item,page,name,active){
+ const share=b('',()=>void openJournalShare(b,{text:item.original,title:item.topic_title||studioJournalLabels.diary,day:item.day,style:item.design,
+  hasImage:!!item.image_url,name,unpublished:item.visibility==='private'?'나만 보는':item.visibility==='member_only'?'회원만 보는':''},page,active),'journal-card-share');
+ share.append(journalLineIcon(journalInstagramMark));
+ share.setAttribute('aria-label','Instagram에 공유');share.title='Instagram에 공유';
+ return share;
+}
+
 // The shared dropdown keeps keyboard focus and closes when the user clicks elsewhere.
 function journalDropdown(node,label,panel,align='end'){
  const menu=node('details','','journal-picker'),trigger=node('summary',label,'journal-media-action');
@@ -260,7 +270,7 @@ function journalDecorations({node,b,picker,initial,readText,changed,active,apply
   }};
 }
 
-// Rendering below is limited to existing publications and the public feed.
+// Rendering below serves the public feed and a writer's own journal.
 function journalLines(ctx,text,width){
  const lines=[];
  const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
@@ -269,6 +279,8 @@ function journalLines(ctx,text,width){
   for(const word of paragraph.match(/\S+|\s+/gu)||[]){
    if(ctx.measureText(line+word).width<=width){line+=word;continue}
    if(line){lines.push(line);line=''}
+   // The space at a turn of the line belongs to neither line.
+   if(!word.trim())continue;
    const parts=segmenter?Array.from(segmenter.segment(word),x=>x.segment):Array.from(word);
    for(const part of parts){
     if(line&&ctx.measureText(line+part).width>width){lines.push(line);line=''}
@@ -284,10 +296,12 @@ function journalLines(ctx,text,width){
 const journalPaperArt={wildflower:'wildflower-top',eucalyptus:'eucalyptus-top',sunset:'sunset-top',night:'night-top',news:'page-news',craft:'page-craft',airmail:'postage',pool:'pool-top',sea:'sea-top',aurora:'aurora-top',snow:'snow-top',cherry:'cherry-top',track:'track-top'};
 // Papers painted as one band across the top of the page.
 const journalBandPapers=new Set(['sunset','night','pool','sea','aurora','snow','cherry','track']);
+const journalPaperFeet={wildflower:'wildflower-foot',eucalyptus:'eucalyptus-foot'};
 const journalPaperImages=new Map();
 function loadJournalPaper(layout){
- const name=journalPaperArt[layout];
- if(!name)return Promise.resolve();
+ return Promise.all([journalPaperArt[layout],journalPaperFeet[layout]].filter(Boolean).map(loadJournalArt));
+}
+function loadJournalArt(name){
  if(!journalPaperImages.has(name)){
   const image=new Image();image.src=journalArtUrl(name);
   // A picture without its paper is better than no picture, so a failed load is not fatal.
@@ -314,12 +328,26 @@ function drawJournalFrame(ctx,layout,height){
  }else if(ready&&(layout==='news'||layout==='craft')){
   ctx.fillStyle=ctx.createPattern(image,'repeat');ctx.fillRect(0,0,w,height);page();
  }else if(ready&&journalBandPapers.has(layout)){ctx.drawImage(image,0,0,w,236);return 170}
- else if(ready){ctx.drawImage(image,0,0,528,220);return 170}
+ else if(ready){
+  ctx.drawImage(image,0,0,528,220);
+  const foot=journalPaperImages.get(journalPaperFeet[layout])?.image;
+  if(foot?.naturalWidth)ctx.drawImage(foot,w-528,height-220,528,220);
+  return 170;
+ }else if(layout==='grid'){
+  ctx.fillStyle='#dfe7f1';
+  for(let x=54;x<w;x+=54)ctx.fillRect(x,0,2,height);
+  for(let y=54;y<height;y+=54)ctx.fillRect(0,y,w,2);
+ }else if(layout==='dotted'){
+  ctx.fillStyle='#c3cad8';
+  for(let x=25;x<w;x+=50)for(let y=25;y<height;y+=50){ctx.beginPath();ctx.arc(x,y,3,0,7);ctx.fill()}
+ }
  return 0;
 }
 
-function drawJournalCard(canvas,{text,title,day,image,style},index,scale=1){
- const {layout,font,ratio}=style;
+// Short writing sits large in the middle of its picture, as on the card. Longer writing starts at the
+// top left and goes on over as many pictures as it needs. `family` is the card's own typeface.
+function drawJournalCard(canvas,{text,title,day,image,style,photos=[],family,imageFirst=true},index,scale=1){
+ const {layout,ratio}=style,font=family||style.font;
  const themes={
   wildflower:['#fdfbf5','#3f4a3a'],eucalyptus:['#fdfbf5','#37493f'],sunset:['#fdfaf4','#5a3f42'],night:['#fbfaf6','#2f3a5c'],airmail:['#fbf7ee','#453b2c'],ringnote:['#fefdf9','#3f3c36'],news:['#fdfbf5','#3d362e'],craft:['#fdfbf5','#46382a'],
   pool:['#fafdfd','#24505c'],sea:['#fdfbf5','#2c4f56'],track:['#fdfaf6','#5a3a30'],cherry:['#fefafa','#5c3a42'],snow:['#fbfcfd','#33465a'],aurora:['#fbfafc','#30365a'],
@@ -328,99 +356,197 @@ function drawJournalCard(canvas,{text,title,day,image,style},index,scale=1){
  const [paper,ink]=themes[layout]||themes.plain;
  const height=ratio==='portrait'?1920:ratio==='post'?1350:1080;
  canvas.width=Math.round(1080*scale);canvas.height=Math.round(height*scale);
- const ctx=canvas.getContext('2d'),width=920,step=66;
+ const ctx=canvas.getContext('2d'),width=920;
  ctx.scale(scale,scale);
  ctx.fillStyle=paper;ctx.fillRect(0,0,1080,height);
- const top=drawJournalFrame(ctx,layout,height);
- ctx.fillStyle=ink;ctx.font='32px sans-serif';ctx.fillText(day,80,95+top);
- ctx.font='46px '+font;
- const lines=journalLines(ctx,title?title+'\n\n'+text:text,width);
- const photoHeight=image?Math.round(height*.4):0;
- const capacity=Math.floor((height-240-top)/step), first=Math.floor((height-240-top-photoHeight)/step);
- const pages=1+Math.ceil(Math.max(0,lines.length-first)/capacity);
- const start=index?first+(index-1)*capacity:0;
- const visible=lines.slice(start,start+(index?capacity:first));
- let y=195+top;
- if(!index&&image){
-  const scale=Math[style.photo==='fill'?'max':'min'](width/image.naturalWidth,photoHeight/image.naturalHeight);
-  const zoom=style.photo==='fill'?(style.zoom||100)/100:1;
-  const w=image.naturalWidth*scale*zoom,h=image.naturalHeight*scale*zoom;
-  ctx.save();ctx.beginPath();ctx.rect(80,130+top,width,photoHeight);ctx.clip();
-  ctx.drawImage(image,80+(width-w)*(style.x??50)/100,130+top+(photoHeight-h)*(style.y??50)/100,w,h);ctx.restore();
-  y+=photoHeight;
+ const top=drawJournalFrame(ctx,layout,height),foot=journalPaperFeet[layout]?150:0;
+ const start=130+top,end=height-105-foot;
+ function write(lines,y,step,x=80){
+  for(const line of lines){
+   if(layout==='lined'){ctx.fillStyle='#dcdfeb';ctx.fillRect(80,y+step*.28,width,2);ctx.fillStyle=ink}
+   ctx.fillText(line,x,y,width);y+=step;
+  }
  }
- const align=style.align||'left';
- ctx.textAlign=align;
- const centered=align==='center';
- if(centered){ctx.textAlign='center';y+=(height-y-85-(visible.length-1)*step)/2}
- for(const line of visible){
-  ctx.fillText(line,centered?540:align==='right'?1000:80,y,width);y+=step;
+ ctx.fillStyle=ink;
+ // An alignment or crop saved with an earlier entry keeps its layout.
+ const brief=text.length<=130,size=brief?64:54,step=brief?94:80,aligned=style.align&&style.align!=='center'||style.photo==='fill';
+ let words,heading=[],photoHeight=0,pages,shown;
+ let centered=!aligned&&text.length<=420;
+ if(centered){
+  ctx.font=size+'px '+font;words=journalLines(ctx,text.trim(),width);
+  ctx.font='42px '+font;heading=title?journalLines(ctx,title,width):[];
+  const room=end-start-words.length*step-(heading.length?heading.length*58+36:0);
+  if(image)photoHeight=Math.min(room-44,width*image.naturalHeight/image.naturalWidth);
+  centered=image?photoHeight>=300:room>=0;
  }
- ctx.textAlign='right';ctx.font='28px sans-serif';ctx.fillText((index+1)+' / '+pages,1000,height-55);
- canvas.setAttribute('aria-label',day+' · '+visible.join('\n'));
+ if(centered){
+  pages=1+photos.length;shown=words;
+  if(!index){
+   const block=(heading.length?heading.length*58+36:0)+words.length*step+(image?photoHeight+44:0);
+   let y=start+(end-start-block)/2;
+   ctx.textAlign='center';
+   if(heading.length){ctx.font='42px '+font;for(const line of heading){ctx.fillText(line,540,y+44,width);y+=58}y+=36}
+   const picture=()=>{const w=photoHeight*image.naturalWidth/image.naturalHeight;ctx.drawImage(image,540-w/2,y,w,photoHeight);y+=photoHeight+44};
+   if(image&&imageFirst)picture();
+   ctx.font=size+'px '+font;write(words,y+size,step,540);y+=words.length*step;
+   if(image&&!imageFirst){y+=44;picture()}
+  }
+ }else{
+  const leading=66;
+  ctx.font='46px '+font;
+  const lines=journalLines(ctx,title?title+'\n\n'+text:text,width);
+  photoHeight=image?Math.round(height*.4):0;
+  const capacity=Math.floor((end-start-5)/leading),first=Math.floor((end-start-5-photoHeight)/leading);
+  const written=1+Math.ceil(Math.max(0,lines.length-first)/capacity),from=index?first+(index-1)*capacity:0;
+  pages=written+photos.length;
+  shown=lines.slice(from,from+(index?capacity:first));
+  let y=start+65;
+  if(!index&&image){
+   const fill=style.photo==='fill',fit=Math[fill?'max':'min'](width/image.naturalWidth,photoHeight/image.naturalHeight)*(fill?(style.zoom||100)/100:1);
+   const w=image.naturalWidth*fit,h=image.naturalHeight*fit;
+   ctx.save();ctx.beginPath();ctx.rect(80,start,width,photoHeight);ctx.clip();
+   ctx.drawImage(image,80+(width-w)*(style.x??50)/100,start+(photoHeight-h)*(style.y??50)/100,w,h);ctx.restore();
+   y+=photoHeight;
+  }
+  const align=style.align||'left';
+  ctx.textAlign=align;
+  if(align==='center')y+=(end-y-(shown.length-1)*leading)/2;
+  write(shown,y,leading,align==='center'?540:align==='right'?1000:80);
+ }
+ // Every further photo of the entry has a picture of its own, whole.
+ const more=photos[index-(pages-photos.length)];
+ if(more){
+  const fit=Math.min(width/more.naturalWidth,(end-start)/more.naturalHeight),w=more.naturalWidth*fit,h=more.naturalHeight*fit;
+  ctx.drawImage(more,540-w/2,start+(end-start-h)/2,w,h);shown=['사진'];
+ }
+ ctx.textAlign='left';ctx.font='32px '+font;
+ ctx.fillText(day+(pages>1?'  ·  '+(index+1)+' / '+pages:''),80,95+top);
+ canvas.setAttribute('aria-label',day+' · '+shown.join('\n'));
  return pages;
 }
 
-// Render from the published projection only. Keep the Web Share call in the
-// user's click task when the photograph is already available.
-function favbreadImages(item,image){
- const style={layout:'plain',font:'serif',...item.card_design,ratio:'post'};
- const projection={text:String(item.corrected||'').replace(/\n{3,}/g,'\n\n'),
-  title:item.topic_title||'Daily Beatitude',day:item.day,style,image};
- const canvas=document.createElement('canvas'),images=[];
- let pages=1,total=0;
+// The pictures of one entry as JPEG text. Too much for one share is drawn again a little lighter
+// before it is refused, and the page keeps moving between pictures.
+const journalShareLimit=5500000;
+async function journalPictures({name,...entry}){
+ const canvas=document.createElement('canvas');
+ const style={layout:'plain',font:'serif',...entry.style,ratio:'post'};
  try{
-  for(let index=0;index<pages;index++){
-   pages=drawJournalCard(canvas,projection,index);
-   if(pages>10)throw new RangeError();
-   const ctx=canvas.getContext('2d');
-   ctx.textAlign='left';ctx.font='28px sans-serif';
-   ctx.fillText('Favbread · '+(item.display_name||'회원'),80,canvas.height-55,660);
-   const data=canvas.toDataURL('image/jpeg',.92).split(',')[1];
-   if(!data?.startsWith('/9j/'))throw Error();
-   total+=data.length;
-   if(total>5500000)throw new RangeError();
-   images.push(data);
+  for(const quality of [.92,.8,.65]){
+   const images=[];
+   let pages=1,total=0;
+   for(let index=0;index<pages&&total<=journalShareLimit;index++){
+    pages=drawJournalCard(canvas,{...entry,style},index);
+    if(pages>10)throw new RangeError();
+    const ctx=canvas.getContext('2d');
+    ctx.textAlign='left';ctx.font='28px '+(entry.family||'sans-serif');
+    // The flowers at the foot keep their corner.
+    ctx.fillText('Favbread · '+(name||'회원'),80,canvas.height-55,journalPaperFeet[style.layout]?440:660);
+    const data=canvas.toDataURL('image/jpeg',quality).split(',')[1];
+    if(!data?.startsWith('/9j/'))throw Error();
+    total+=data.length;images.push({data,label:canvas.getAttribute('aria-label')});
+    await new Promise(done=>setTimeout(done));
+   }
+   if(total<=journalShareLimit)return images;
   }
-  return images;
+  throw new RangeError();
  }finally{canvas.width=canvas.height=0}
 }
 
-async function shareFavbreadPost(item,card,active,feedback){
- if(item.visibility!=='public'||!active())return;
- const notify=text=>{if(active())feedback.textContent=text};
- if(window.studioSampleSession)return notify('샘플 공유를 완료했어요. 외부로 전송되지 않아요.');
- const bridge=window.StudioNativeBridge;
- const native=bridge?.canSharePost?.();
- const unavailable='이 기기에서는 이미지 공유를 지원하지 않아요. 휴대폰의 Safari나 Chrome에서 열어 주세요.';
- if(!native&&(!navigator.share||!navigator.canShare)){notify(unavailable);return}
- notify('');
- try{
-  const photo=card.querySelector('.journal-shared-text img');
-  if(item.image_url&&!photo)throw Error();
-  if(photo&&!photo.complete){
-   photo.loading='eager';await photo.decode();
-   if(!active()||document.hidden)return;
-  }
-  if(photo&&!photo.naturalWidth)throw Error();
-  await loadJournalPaper(item.card_design?.layout);
-  if(!active()||document.hidden)return;
-  const images=favbreadImages(item,photo);
-  if(!active()||document.hidden)return;
-  if(native){
-   const result=await bridge.sharePost(images);
-   if(result==='unavailable')notify('Instagram 앱을 설치하거나 최신 버전으로 업데이트해 주세요.');
-   else if(!['opened','cancelled'].includes(result))throw Error();
-   return;
-  }
-  const files=images.map((data,i)=>new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],
-   'Favbread-'+String(i+1).padStart(2,'0')+'.jpg',{type:'image/jpeg'}));
-  if(!navigator.canShare({files})){notify(unavailable);return}
-  await navigator.share({files});
- }catch(error){
-  if(error.name==='AbortError')return;
-  if(error.name==='NotAllowedError')notify('이미지 공유 권한을 확인한 뒤 다시 눌러 주세요.');
-  else if(error instanceof RangeError)notify('이미지 10장 또는 전송 용량을 초과해 공유할 수 없어요.');
-  else notify('게시글 이미지를 공유하지 못했어요. 잠시 후 다시 시도해 주세요.');
+// Everything the pictures need, read from the page on screen: nothing is fetched beyond what its reader already sees.
+async function journalShareEntry(entry,page){
+ const photos=[...page?.querySelectorAll('img')||[]];
+ if(entry.hasImage&&!photos.length)throw Error();
+ await Promise.all(photos.filter(photo=>!photo.complete).map(photo=>{photo.loading='eager';return photo.decode()}));
+ if(photos.some(photo=>!photo.naturalWidth))throw Error();
+ const text=String(entry.text||'').replace(/\n{3,}/g,'\n\n'),lines=page?.querySelector('.journal-pages-track>*')||page;
+ const family=lines?getComputedStyle(lines).fontFamily:'';
+ // The typeface is loaded first, so a phone never draws its own in place of it.
+ await Promise.all([loadJournalPaper(entry.style?.layout),
+  family&&document.fonts?.load?.('46px '+family,(entry.title||'')+text+entry.name).catch(()=>{})]);
+ let imageFirst=true;
+ if(photos[0]){
+  const walker=document.createTreeWalker(page,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.data.trim()?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP}),first=walker.nextNode();
+  imageFirst=!first||!!(photos[0].compareDocumentPosition(first)&Node.DOCUMENT_POSITION_FOLLOWING);
  }
+ return journalPictures({...entry,text,family,imageFirst,image:photos[0],photos:photos.slice(1)});
+}
+
+// The pictures are shown before anything leaves the studio. They are ready before the tap on share,
+// because phones open the share window only right after one.
+async function openJournalShare(b,entry,page,active){
+ if(!active())return;
+ if(window.studioSampleSession){studioToast('샘플 공유를 완료했어요. 외부로 전송되지 않아요.');return}
+ const el=(tag,text='',cls='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=text;return x};
+ const dialog=el('dialog','','journal-share'),head=el('div','','journal-share-heading'),strip=el('div','','journal-share-pages'),place=el('p','','journal-share-place'),status=el('p','','message journal-share-status'),actions=el('div','','journal-share-actions');
+ const close=b('',()=>dialog.close(),'journal-share-close');
+ close.append(journalLineIcon('M6 6L18 18M18 6L6 18'));close.setAttribute('aria-label','공유 닫기');close.title='닫기';
+ head.append(el('h2','Instagram에 공유'),close);
+ status.setAttribute('role','status');strip.tabIndex=0;strip.setAttribute('role','group');strip.setAttribute('aria-label','공유할 그림');
+ const opener=document.activeElement;
+ const bridge=window.StudioNativeBridge,native=!!bridge?.canSharePost?.();
+ let images=[],files=[],busy=false;
+ const here=()=>dialog.open&&active();
+ const share=b('Instagram에 공유',async()=>{
+  if(busy||!here())return;
+  busy=true;status.textContent='';
+  try{
+   if(native){
+    // The app takes pictures only while no window is open over the page.
+    dialog.close();
+    const result=await bridge.sharePost(images.map(x=>x.data));
+    if(result==='unavailable')studioToast('Instagram 앱을 설치하거나 최신 버전으로 업데이트해 주세요.');
+    else if(!['opened','cancelled'].includes(result))studioToast('그림을 공유하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    return;
+   }
+   await navigator.share({files});
+   dialog.close();
+  }catch(error){
+   if(error.name!=='AbortError'&&here())status.textContent='공유 창을 열지 못했어요. 다시 누르거나 사진 저장을 눌러 주세요.';
+  }finally{busy=false}
+ },'primary');
+ share.prepend(journalLineIcon(journalInstagramMark));
+ const save=b('사진 저장',async()=>{
+  if(busy||!here())return;
+  busy=true;
+  try{
+   for(const file of files){
+    const link=el('a'),url=URL.createObjectURL(file);link.href=url;link.download=file.name;link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    await new Promise(done=>setTimeout(done,150));
+   }
+   status.textContent='그림 '+files.length+'장을 저장했어요.';
+  }finally{busy=false}
+ },'secondary');
+ share.hidden=save.hidden=place.hidden=true;actions.append(share,save);
+ dialog.append(head,strip,place);
+ if(entry.unpublished)dialog.append(el('p',entry.unpublished+' 일기예요. 공유해도 스튜디오의 공개 범위는 바뀌지 않아요.','journal-share-note'));
+ dialog.append(status,actions);dialog.setAttribute('aria-label','Instagram에 공유');
+ dialog.addEventListener('close',()=>{if(opener?.isConnected)opener.focus({preventScroll:true})},{once:true});
+ (page?.closest('.journal-card')||document.body).append(dialog);
+ status.textContent='그림을 만드는 중…';showTemporaryDialog(dialog);
+ try{
+  images=await journalShareEntry(entry,page);
+  if(!here()){dialog.close();return}
+  files=images.map(({data},i)=>new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],
+   'Favbread-'+String(i+1).padStart(2,'0')+'.jpg',{type:'image/jpeg'}));
+  for(const {data,label} of images){
+   const picture=el('img');picture.src='data:image/jpeg;base64,'+data;picture.alt=label;picture.width=1080;picture.height=1350;strip.append(picture);
+  }
+  const paint=()=>{place.textContent=(1+Math.round(strip.scrollLeft/(strip.scrollWidth/images.length)))+' / '+images.length};
+  place.hidden=images.length<2;paint();strip.addEventListener('scroll',paint,{passive:true});
+  const app=typeof isStudioNativeApp==='function'&&isStudioNativeApp();
+  share.hidden=!native&&!(navigator.share&&navigator.canShare?.({files}));
+  // The app has no downloads of its own.
+  save.hidden=app;
+  status.textContent=!share.hidden?'':app?'앱을 최신 버전으로 업데이트하면 공유할 수 있어요.':'이 기기에서는 바로 공유할 수 없어요. 사진을 저장한 뒤 Instagram에서 올려 주세요.';
+  (share.hidden?save:share).focus({preventScroll:true});
+ }catch(error){
+  if(here())status.textContent=error instanceof RangeError?'그림이 10장을 넘거나 용량이 너무 커서 공유할 수 없어요.':'그림을 만들지 못했어요. 닫고 다시 시도해 주세요.';
+ }
+}
+function shareFavbreadPost(b,item,card,active){
+ if(item.visibility!=='public')return;
+ return openJournalShare(b,{text:item.corrected,title:item.topic_title||'Daily Beatitude',day:item.day,style:item.card_design,
+  hasImage:!!item.image_url,name:item.display_name},card.querySelector('.journal-shared-text'),active);
 }
