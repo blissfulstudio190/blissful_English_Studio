@@ -434,6 +434,7 @@
   mediaTools.append(decorations.mood,attachments);
   const status=node('p','','message diary-save-status');status.setAttribute('role','status');
   const wordCount=node('span','','tiny journal-word-count'),visibilityState=node('span','','tiny journal-current-visibility');
+  let finishedShare=null;
   const editorMeta=node('div','','journal-editor-meta');editorMeta.append(wordCount,status,visibilityState);
   const corrected=node('div','','learning-passage diary-corrected-card');corrected.append(node('h3','After Edit'));const correctedText=node('div');corrected.append(correctedText);
   const versions=node('div','','journal-switch'),comparison=node('div','','journal-comparison'),compareTexts=node('div','','journal-compare-texts');comparison.append(compareTexts);
@@ -950,11 +951,17 @@
    }catch(err){if(current(e))publishError.textContent=err.message;throw err}
    if(!current(e))return;
    row={...row,completed:true,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;
-   if(scope==='private'){setStudioNotice(status,'저장되었습니다.','success');return}
+   if(scope==='private'){
+    setStudioNotice(status,'저장되었습니다.','success');
+    finishedShare?.remove();finishedShare=journalFinishedShare(node,b,row,journalMemberName(),()=>current(e));status.after(finishedShare);
+    return;
+   }
    journal();
    if(fromCommunity){openFavbread();return}
    const result=node('div','','journal-published'),notice=node('p',music?'음악과 함께 게시했어요.':visibilityLabel(scope)+'로 게시했어요.');
-   notice.setAttribute('role','status');result.append(notice,b('Favbread에서 보기',openFavbread));
+   const finished=row,actions=node('span','','journal-published-actions');
+   actions.append(journalFinishedShare(node,b,finished,journalMemberName(),()=>result.isConnected),b('Favbread에서 보기',openFavbread));
+   notice.setAttribute('role','status');result.append(notice,actions);
    dialog.querySelector('.journal-heading').after(result);
    window.scrollTo(0,0);
   }),'primary diary-publish-button');
@@ -1070,6 +1077,7 @@
    refreshReview();mountStudy(version!=='original');placePracticeSource();del.hidden=!row;
   }
   function changed(){
+   finishedShare?.remove();finishedShare=null;
    updateVisibility();
    // After a rewrite the correction no longer describes this entry.
    if(version==='original'&&compared&&row?.original!==picture.text&&!journalStillCorrects(picture.text,compared.corrected)){compared=null;keptSaved='[]'}

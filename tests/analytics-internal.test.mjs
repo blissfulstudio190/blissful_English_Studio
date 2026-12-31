@@ -185,3 +185,14 @@ test('frame sanitizes its URL before loading GA and sets canonical context witho
 test('frame fails closed without consent or on excluded browser or when safe URL masking fails',()=>{
  for(const opts of [{consented:false},{excluded:true},{failHistory:true}]){const f=statsFrame(opts);f.emit('account');assert.equal(f.loaded.length,0);assert.equal(f.window.dataLayer,undefined);}
 });
+test('a shared journal is counted by size and way only, and only with consent',()=>{
+ for(const [stored,expected] of [[[[consentKey,'yes']],1],[[],0]]){
+  const b=browser({storage:new Map(stored)});b.api.view('studentJournalPage',{signed:true});if(expected)b.ready();
+  b.api.send('share',{method:'instagram',content_type:'journal_story',text:'private words',title:'private'});
+  assert.equal(b.api.send('share',{method:'private words',content_type:'journal_post'}),false);
+  const sent=b.messages.filter(m=>m.name==='share');
+  assert.equal(sent.length,expected);
+  for(const m of sent)assert.deepEqual({...m.params},{method:'instagram',content_type:'journal_story'});
+  assert.equal(JSON.stringify(b.messages).includes('private'),false);
+ }
+});

@@ -173,7 +173,7 @@ function Studio() {
   function initializeBridge(){
     if(capability.current)audio.current.discard();
     capability.current=Array.from(Crypto.getRandomBytes(32),b=>b.toString(16).padStart(2,'0')).join('');
-    send({type:'init',background:prefsRef.current.background,postShare:!!postShare});
+    send({type:'init',background:prefsRef.current.background,postShare:!!postShare,storyShare:postShare?.story===true});
   }
   function onMessage({nativeEvent}){
     const x=readBridgeMessage(nativeEvent.data,nativeEvent.url,origin,capability.current);

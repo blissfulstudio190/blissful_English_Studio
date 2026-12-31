@@ -327,6 +327,9 @@ The file is encrypted (AES-256-GCM) before it leaves. Seven daily copies replace
   #338 speaking tab uses its two known exam button values; the implementation
   is compatible with the tab when that independent PR is merged, not a new
   exam implementation. Teacher versions of all these pages remain excluded.
+- Sharing a journal as pictures sends `share` with a fixed `method` and
+  `content_type` only. In GA4 see Reports > Engagement > Events > share. The
+  numbers cover consenting, non-excluded visitors, not every share.
 - Active participation is an estimate: focus/visibility, trusted interaction,
   a 60-second inactivity ceiling, 30-second checkpoints, and final best-effort
   flush on tab hide/route switch/pagehide. Long passive reading/listening can
