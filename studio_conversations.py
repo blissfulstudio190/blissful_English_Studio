@@ -3,8 +3,9 @@
 All callers must resolve the owner and enforce teacher/student access first.
 """
 import hashlib
+import json
 
-from studio_items import StudioActionError, studio_save, studio_text
+from studio_items import StudioActionError, decode_item, studio_save, studio_text
 from studio_student_roster import listed_ids
 
 
@@ -148,6 +149,41 @@ def message_student(c, owner, text, throttled, notify, **about):
     notify(c,'direct_message_notice',ident,owner=owner)
 
 
+MAX_PAGE = 200
+
+
+def direct_message_page(c, owner, teacher, limit, before=''):
+    """The newest messages, or those before one already shown, oldest first, and whether more remain.
+
+    The newest page reaches back to the first unread message, so opening a
+    conversation still marks every one of them read.
+    """
+    limit = int(limit)
+    if not 1 <= limit <= MAX_PAGE:
+        raise ValueError('Invalid page size.')
+    where, params = "kind='direct_message' AND owner=?", [owner]
+    if before:
+        edge = c.execute(f'SELECT created,id FROM studio_items WHERE {where} AND id=?', (owner,before)).fetchone()
+        if not edge:
+            raise StudioActionError('메시지를 찾을 수 없습니다.',404)
+        where += ' AND (created,id)<(?,?)'
+        params += edge['created'], edge['id']
+    else:
+        sender, field = ('student','teacher_read') if teacher else ('teacher','student_read')
+        unread = c.execute(f"""SELECT COUNT(*) FROM studio_items WHERE {where} AND created>=(
+            SELECT MIN(created) FROM studio_items WHERE {where} AND json_extract(payload,'$.sender')=?
+            AND NOT COALESCE(json_extract(payload,?),0))""", (owner,owner,sender,'$.'+field)).fetchone()[0]
+        limit = max(limit, unread)
+    rows = c.execute(f"""SELECT id,kind,owner,payload,created FROM studio_items WHERE {where}
+                         ORDER BY created DESC,id DESC LIMIT ?""", (*params,limit+1)).fetchall()
+    return [decode_item(row) for row in reversed(rows[:limit])], len(rows) > limit
+
+
+def conversation_version(messages, older):
+    """Changes with any message, receipt or reaction on the page, so an open chat can ask cheaply."""
+    return hashlib.sha256(json.dumps([messages,older],sort_keys=True).encode()).hexdigest()[:32]
+
+
 def mark_messages_read(c, kind, owner, messages, teacher, ids, limit):
     """Only mutate messages addressed to this role in this authorized conversation."""
     if not isinstance(ids,list) or len(ids)>limit or not all(isinstance(i,str) for i in ids):
@@ -167,9 +203,10 @@ def save_message(c, kind, owner, message, **changes):
 
 
 REACTIONS = ('', 'heart', 'like')
+REACTIONS_IN_FIVE_MINUTES = 60
 
 
-def react_to_message(c, owner, messages, teacher, ident, reaction):
+def react_to_message(c, owner, messages, teacher, ident, reaction, throttled):
     """One reaction per message, from the side that received it. An empty one takes it back.
 
     It is kept with the message and sends no notification.
@@ -180,6 +217,8 @@ def react_to_message(c, owner, messages, teacher, ident, reaction):
     message = next((m for m in messages if m['id'] == ident and m.get('sender') == sender), None)
     if not message:
         raise StudioActionError('메시지를 찾을 수 없습니다.',404)
+    if throttled('message_reaction', REACTIONS_IN_FIVE_MINUTES):
+        raise StudioActionError('잠시 후 다시 시도해 주세요.',429)
     save_message(c, 'direct_message', owner, message, reaction=reaction)
 
 

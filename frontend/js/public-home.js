@@ -42,6 +42,10 @@
  assign('studentNav',()=>$('homeLearning').scrollIntoView());
  assign('aboutNav',()=>route('about'));
  assign('dailyNav',()=>route('daily-beatitudes'));
+ // The page arrives with both hidden, for the full application to decide.
+ for(const [id,page,on] of [['favbreadNav','board',true],['neighborsNav','neighbors',!!config.gardenBrowsing]]){
+  const item=$(id);item.hidden=!on;item.classList.toggle('hidden',!on);assign(id,()=>route(page));
+ }
  assign('reviewNav',()=>route('reviews'));
  assign('guestRecover',()=>route('trial',{lookup:'booking'}));
  for(const id of ['guestTrialOpen','homePrices','homeFaq','contactCenterOpen'])

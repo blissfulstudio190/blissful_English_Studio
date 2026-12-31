@@ -20,6 +20,7 @@ Needs playwright, lxml, numpy, opencv-python-headless, pillow, h5py and torch.
 import math
 import random
 import sys
+import time
 from pathlib import Path
 
 import cv2

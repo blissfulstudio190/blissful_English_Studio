@@ -11,4 +11,4 @@ MORE = '글 더보기'
 SERVICES = (('toofish', 'Toofish', '/?page=daily-beatitudes'), ('favbread', 'Favbread', '/?page=board'),
             ('treedays', 'Treedays', '/?page=neighbors'))
 # Labels drawn in the page's subset display font. Post text uses installed fonts.
-LABELS = MORE + ''.join(korean for _, _, korean, _ in SECTIONS)
+LABELS = MORE + '댓글모든단어스크랩' + ''.join(korean for _, _, korean, _ in SECTIONS)

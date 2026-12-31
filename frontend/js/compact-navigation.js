@@ -154,12 +154,12 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const primary={student:['dailyNav','studentNav','favbreadNav','bookNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
+ const primary={student:['dailyNav','studentNav','favbreadNav','bookNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','favbreadNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
   student:{...shared,account:'dailyNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',sevenBeatitudes:'favbreadNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
-  guest:{...shared,neighborsPage:'',sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
+  guest:{...shared,sevenBeatitudes:'favbreadNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link')];
@@ -167,10 +167,10 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const portrait=document.createElement('img');
  portrait.alt='';portrait.hidden=true;document.getElementById('profileNav')?.prepend(portrait);
  portrait.onerror=()=>{portrait.hidden=true};
- // Everyone sees Toofish, Treedays and Favbread themselves, in the bottom menu's order. Nothing is behind
+ // Everyone sees Toofish, Favbread and Treedays themselves, in the bottom menu's order. Nothing is behind
  // a 커뮤니티 button, and the class reviews are in ☰ (owner request, December 30, 2026).
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
- const services={student:['dailyNav','neighborsNav','favbreadNav','studentNav','aboutNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','neighborsNav','favbreadNav','aboutNav','sharedNotesNav','reviewNav']};
+ const services={student:['dailyNav','favbreadNav','neighborsNav','studentNav','aboutNav','sharedNotesNav','reviewNav'],guest:['dailyNav','favbreadNav','neighborsNav','aboutNav','reviewNav'],teacher:['dailyNav','favbreadNav','neighborsNav','aboutNav','sharedNotesNav','reviewNav']};
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const lesson=document.getElementById('studentNav'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
  // STUDIO_MEMBER_ONLY_END
@@ -188,8 +188,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   else{lesson.removeAttribute('data-service');lesson.removeAttribute('title');if(lessonLabel.textContent==='My Learning')lessonLabel.textContent=lessonName}
  }
  // STUDIO_MEMBER_ONLY_END
- // A narrow visitor's row keeps 로그인 and 나의 학습 first, then the services.
- const rank={headerStudentSignIn:4,studentNav:3,dailyNav:2};
+ // A narrow visitor's row keeps 로그인 and the three services first, then 나의 학습 (owner report, December 31, 2026).
+ const rank={headerStudentSignIn:6,dailyNav:5,favbreadNav:4,neighborsNav:3,studentNav:2};
  const normalTitle=toggle.title;
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const profileShortcuts=[
@@ -202,7 +202,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const notices=document.getElementById('siteNoticeBar');
  function placeNotices(){
   if(!notices)return;
-  if(role==='student'){
+  // ☰ is always last in the row, right of the bell (owner request, December 31, 2026).
+  if(role==='student'||role==='teacher'){
    if(notices.parentNode!==nav)nav.insertBefore(notices,toggle);
   }else if(notices.parentNode===nav)nav.before(notices);
  }
@@ -223,8 +224,37 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   panel.style.top=(anchor.bottom-parent.top+4)+'px';
   panel.style.maxHeight=Math.max(100,window.innerHeight-anchor.bottom-12)+'px';
  }
+ // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
+ // Without the rail beside the page, ☰ holds the whole Studio Workspace, above the rest of the site (owner request, December 31, 2026).
+ const railWide=matchMedia('(min-width:1350px)');
+ const workspaceNav={teacher:'adminCalendarNav',extras:'extraNav',teacherReaderPage:'teacherReaderNav',teacherMessagesPage:'teacherMessagesNav',sevenBeatitudes:'favbreadNav',accountingPage:'accountingNav',teacherProfile:'teacherProfileNav'};
+ function addWorkspace(menu){
+  if(railWide.matches)return;
+  const now={adminAllNotesPage:'teacherNotesPage',adminMaterialsPage:'teacherLibraryPage'}[currentStudioView]||currentStudioView;
+  const items=[],title=text=>{const label=make('span','site-menu-label',text);label.setAttribute('role','presentation');return label};
+  let last='';
+  for(const {key,group} of teacherWorkspaceActions.destinations){
+   // Favbread stands with the other services below.
+   if(key==='sevenBeatitudes'||!teacherWorkspaceActions.available(key))continue;
+   const id=workspaceNav[key];
+   if(id){
+    const copy=menu.querySelector('[data-overflow-source='+id+']');
+    // A place that is already in the row above is not repeated here.
+    if(!copy)continue;
+    copy.remove();
+   }
+   if(group&&group!==last){items.push(title(group));last=group}
+   const item=teacherWorkspaceActions.actionControl(key,()=>strip.close());
+   item.className='link studio-adaptive-item';item.dataset.workspaceItem=key;
+   if(key===now)item.setAttribute('aria-current','page');
+   items.push(item);
+  }
+  menu.prepend(...items,title('Blissful'));
+ }
+ // STUDIO_MEMBER_ONLY_END
  function arrangeMenu(menu){
   // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
+  if(role==='teacher'){addWorkspace(menu);alignPanel(menu,toggle);return}
   if(role!=='student')return;
   const profile=document.getElementById('profileNav');
   if(profile){
@@ -249,7 +279,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   active:el=>!window.StudioBottomMenu?.active()&&(el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]')),priority:el=>el.hasAttribute('data-compact-primary')?role==='guest'&&rank[el.id]||1:0,pinPrimary:()=>role==='student',menuOnly:el=>role==='guest'&&el.id==='reviewNav'||role==='teacher'&&['sharedNotesNav','reviewNav'].includes(el.id),maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
  nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary],#siteNoticeBell'))strip.close()});
  function alignOpenMenus(){
-  if(role==='student')alignPanel(nav.querySelector(':scope > .studio-adaptive-menu'),toggle);
+  if(role==='student'||role==='teacher')alignPanel(nav.querySelector(':scope > .studio-adaptive-menu'),toggle);
  }
  window.addEventListener('resize',alignOpenMenus);
  if(typeof ResizeObserver==='function')new ResizeObserver(alignOpenMenus).observe(nav);

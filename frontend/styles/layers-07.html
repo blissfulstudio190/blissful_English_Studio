@@ -138,6 +138,12 @@
 .post-slides-bar[hidden],.post-slides button.post-slides-next[hidden]{display:none}
 .post-slides button.post-slides-next{position:relative;width:auto;min-width:0;min-height:0!important;height:24px;margin:0;padding:0 14px;border:0;border-radius:999px;background:#6b4a97;color:#fff;font-size:14px!important;line-height:24px;white-space:nowrap}
 .post-slides button.post-slides-next::after{content:'';position:absolute;inset:-14px -8px -6px}
+/* Beside 공부하기 the next episode is the quiet one of the two. */
+.post-slides-foot:has(>.post-slides-study){gap:8px}
+.post-slides-foot:has(>.post-slides-study),#dailyPosts>.has-slides .post-slides-foot:has(>.post-slides-study){padding-left:0}
+.post-slides-foot:has(>.post-slides-study) button.post-slides-next{flex:none;padding:0 10px}
+.post-slides-foot:has(>.post-slides-study) button.post-slides-next::after{inset-inline:-4px}
+.post-slides button.post-slides-study~.post-slides-next{background:#f3edf9;color:#5b4674}
 @media(prefers-reduced-motion:reduce){.post-slides-bar>span{transition:none}}
 .daily-actions>.post-slides-status{flex:1 0 100%;margin:0}.daily-actions>.post-slides-status:empty{display:none}
 #dailyPostPopupBody .popup-slides-tile>.post-slides{margin:0;width:min(100%,calc((100dvh - 178px)*.8));max-width:none}
@@ -158,12 +164,24 @@
 }
 /* On a phone the pictures come first, as in an Instagram post. */
 @media(max-width:800px){#dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile){display:flex!important;flex-direction:column}#dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-media-pane:has(.popup-slides-tile){order:-1;padding:0 0 8px}}
-/* Study tools for the picture on screen: its words and one scrap button. */
-/* Slim to the eye, 44px to the finger: the row gap belongs to the buttons. */
-:is(.post-slides,.post-slides-side) .post-cut-quick>button{position:relative;display:inline-flex;align-items:center;gap:5px;width:auto;max-width:100%;min-height:34px!important;margin:0;padding:3px 11px;border:0;border-radius:999px;background:#f3edf9;font-size:14px!important;line-height:1.3;text-align:left;overflow-wrap:anywhere;box-shadow:none}
-:is(.post-slides,.post-slides-side) .post-cut-quick>button::after{content:'';position:absolute;inset:-5px 0}
-:is(.post-slides,.post-slides-side) .post-cut-quick>button{background:none}
-.post-cut-quick{display:flex;flex:1;align-items:center;gap:4px}.post-cut-quick>.post-cut-scrap{margin-left:auto!important}
+/* The action row under a Toofish post: the board, the opened post and the content home share these rules, and only these set
+   its size, gaps and alignment. A button is slim to the eye (--post-action) and 44px to the finger; its inset lets the icon
+   line up with the text above. A screen changes the tokens, not the buttons. */
+.post-slides,.post-slides-side{--post-action:34px;--post-action-row:44px;--post-action-inset:6px}
+:is(.post-slides,.post-slides-side) .post-slides-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0;min-height:var(--post-action-row)}
+:is(.post-slides,.post-slides-side) .post-slides-actions:not(:has(>:not([hidden]))),.post-slides-side:not(:has(.post-slides-actions>:not([hidden]),.post-music:not(:empty))){display:none!important}
+.post-cut-quick{display:flex;flex:1;align-items:center}
+:is(.post-slides,.post-slides-side) :is(.post-cut-quick>button,.home-post-talk){position:relative;display:inline-flex;align-items:center;gap:5px;flex:none;width:auto;min-width:0;max-width:100%;min-height:var(--post-action)!important;margin:0;padding:3px var(--post-action-inset);border:0;border-radius:999px;background:none;box-shadow:none;font-size:14px!important;line-height:1.3;text-align:left;white-space:nowrap}
+:is(.post-slides,.post-slides-side) :is(.post-cut-quick>button,.home-post-talk)::after{content:'';position:absolute;inset:-5px 0}
+.post-cut-quick svg{width:18px;height:18px;flex:none}
+#dailyPostPopup .post-cut-scrap{margin-left:auto!important}
+:is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side) .post-slides-actions>button{flex:none;width:auto;min-width:44px;margin:0;padding-inline:var(--post-action-inset);border:0;background:none;box-shadow:none}
+:is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side) .post-slides-actions>button.board-comment-toggle{margin-right:-10px}
+/* Every label keeps one line on a narrow phone: a little less room first, then the words without their icons. */
+@media(max-width:380px){.post-slides,.post-slides-side{--post-action-inset:4px}}
+@media(max-width:350px){.post-cut-quick>button>svg{display:none}}
+/* A finger leaves no colored pill behind the button it pressed. */
+@media(hover:none){:is(.post-slides,.post-slides-side) .post-cut-quick>button:hover{background:none!important;border-color:transparent!important;box-shadow:none!important}}
 .daily-meta:has(>.post-slides-more){display:flex;flex-wrap:nowrap;align-items:center;gap:10px}
 .post-slides-face{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;overflow:hidden;font-size:16px;line-height:1}
 .post-slides-face>img{display:block;width:100%;height:100%;object-fit:cover}
@@ -176,11 +194,8 @@ main.wrap #dailyBeatitudes .daily-search-toggle{display:grid;place-items:center;
 main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#efe8f7}
 .post-slides-name{flex:1;min-width:0;line-height:1.35}.post-slides-info{display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px}
 :is(.daily-post,.daily-popup-header).has-slides .daily-meta>.post-slides-more{flex:none;width:44px;min-width:44px;height:44px;margin:0;padding:0;border:0!important;background:none!important;box-shadow:none!important;display:grid;place-items:center}
-:is(.post-slides,.post-slides-side) .post-slides-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0;min-height:44px}
-:is(.post-slides,.post-slides-side) .post-slides-actions:not(:has(>:not([hidden]))),.post-slides-side:not(:has(.post-slides-actions>:not([hidden]),.post-music:not(:empty))){display:none!important}
 .post-slides-side{width:100%;max-width:480px;margin:0 auto 10px;min-width:0}
 #dailyPosts>.has-slides>.post-slides{margin-bottom:0}
-#dailyBeatitudes :is(.post-slides,.post-slides-side) .post-slides-actions>button,#dailyPostPopup :is(.post-slides,.post-slides-side) .post-slides-actions>button{flex:none;width:auto;min-width:44px;margin:0;border:0;background:none;box-shadow:none}
 .post-slides-sheet{box-sizing:border-box;position:fixed;inset:auto;width:max-content;min-width:190px;max-width:calc(100% - 16px);margin:0;padding:4px;border:1px solid #ddd3e8;border-radius:12px;background:#fff;color:#252130;box-shadow:0 6px 24px rgba(40,28,60,.18);overflow:auto}
 .post-slides-sheet::backdrop{background:none}
 .post-slides-sheet>.post-sheet-item{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:44px;margin:0;padding:4px 14px;border:0;border-radius:8px;background:none;box-shadow:none;font-size:15px;text-align:left}
@@ -189,7 +204,6 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
  #dailyPostPopupBody>.has-slides>.daily-popup-text-pane{display:contents}
  #dailyPostPopupBody>.has-slides>.daily-popup-media-pane{order:-1}
 }
-.post-cut-quick svg{width:18px;height:18px;flex:none}
 .scrap-slide{display:block;width:100%;max-width:320px;height:auto;margin:8px 0;border-radius:10px}
 .post-cut-notes{margin:0 0 12px}#dailyAdminForm .post-cut-actions{display:flex;gap:8px;margin:0 0 12px}#dailyAdminForm .post-cut-actions>button:not([hidden]){flex:0 1 160px;width:auto;min-width:0;margin:0;white-space:nowrap}.post-cut-notes textarea{width:100%;box-sizing:border-box;scrollbar-gutter:stable}
 /* Until it is being written in, the long list of notes lets the wheel move the page. */
@@ -201,9 +215,6 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
 #dailyBeatitudes .has-slides .post-slides-name>span,#dailyPostPopup .has-slides .post-slides-name>span{font-size:15px;line-height:1.25}
 #dailyBeatitudes .has-slides .post-slides-info,#dailyPostPopup .has-slides .post-slides-info{flex-wrap:nowrap;gap:6px;overflow:hidden}
 #dailyBeatitudes #dailyPosts .has-slides .post-slides-info>*,#dailyPostPopup .has-slides .post-slides-info>*{flex:none;margin:0;font-size:12px!important;line-height:1.4!important;white-space:nowrap}
-#dailyBeatitudes :is(.post-slides,.post-slides-side) .post-slides-actions>button,#dailyPostPopup :is(.post-slides,.post-slides-side) .post-slides-actions>button{padding-inline:6px}
-#dailyBeatitudes :is(.post-slides,.post-slides-side) .post-slides-actions>button.board-comment-toggle,#dailyPostPopup :is(.post-slides,.post-slides-side) .post-slides-actions>button.board-comment-toggle{margin-right:-10px}
-:is(.post-slides,.post-slides-side) .post-cut-quick{gap:0}:is(.post-slides,.post-slides-side) .post-cut-quick>button{padding-inline:6px}
 .has-slides .post-music{flex-wrap:nowrap;min-height:36px;overflow:hidden}
 :is(#dailyPosts,#dailyPostPopup) .has-slides .post-music>.journal-song{flex:0 1 auto;min-height:36px;font-size:14px}
 /* The song's credit is in ⋯. A list shows one line of the caption; the open post shows it all. */
@@ -286,9 +297,9 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
  .post-words .post-word>button.post-word-add{width:32px;min-width:32px;height:32px;min-height:32px;border:0!important;background:none!important;box-shadow:none!important}
  .post-words .post-word>button.post-word-add:hover:enabled{background:#efe8f7!important}
  .post-words .post-word-none{line-height:32px}
- :is(.post-slides,.post-slides-side) .post-slides-actions{min-height:34px}
- :is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side) .post-slides-actions.post-slides-actions>button:not([hidden]){min-height:34px!important}
- @layer studioIconSizing{:is(.post-slides,.post-slides-side) .post-slides-actions>button.study-shadow-toggle:not([hidden]){height:34px!important;min-height:34px!important;max-height:34px!important;padding-block:0!important}}
+ :is(.post-slides,.post-slides-side){--post-action-row:34px}
+ :is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side) .post-slides-actions.post-slides-actions>button:not([hidden]){min-height:var(--post-action)!important}
+ @layer studioIconSizing{:is(.post-slides,.post-slides-side) .post-slides-actions>button.study-shadow-toggle:not([hidden]){height:var(--post-action)!important;min-height:var(--post-action)!important;max-height:var(--post-action)!important;padding-block:0!important}}
  .has-slides .post-music,:is(#dailyPosts,#dailyPostPopup) .has-slides .post-music>.journal-song{min-height:24px}
 }
 /* A picture post on a phone reads like Instagram: the picture edge to edge, then its caption and one tidy block of actions. */

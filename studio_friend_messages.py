@@ -3,8 +3,9 @@ import secrets
 import time
 
 import studio_request_context as context
+from studio_conversations import REACTIONS, REACTIONS_IN_FIVE_MINUTES
 from studio_friend_directory import profile
-from studio_friend_rules import follow_state, narrow, open_to_messages
+from studio_friend_rules import accept_waiting, asks_first, follow_state, narrow, open_to_messages
 from studio_http import private_json
 
 # Before the other member answers, someone they do not follow can send this many messages.
@@ -17,7 +18,7 @@ def set_account(c, me, private):
     if private:
         narrow(c, me)
     else:
-        c.execute("UPDATE member_follows SET state='following',created=? WHERE followed=? AND state='requested'", (time.time(), me))
+        accept_waiting(c, me, time.time())
     mine = profile(c, me)
     return private_json(private=bool(mine['private']), audience=mine['audience'])
 
@@ -26,7 +27,7 @@ def change(c, me, target, state, action):
     other, now = target['owner'], time.time()
     follower = follow_state(c, other, me)
     if action == 'request' and state == 'none':
-        instant = not target['private']
+        instant = not asks_first(target)
         if not instant and c.execute("SELECT COUNT(*) FROM member_follows WHERE follower=? AND state='requested'",
                                      (me,)).fetchone()[0] >= 30:
             return context.error('보낸 요청은 30개까지 보관할 수 있어요.', 429)
@@ -64,7 +65,22 @@ def can_message(c, me, target, pair, state):
         pair and c.execute('SELECT 1 FROM friend_messages WHERE thread=? AND sender=?', (pair['thread'], target['owner'])).fetchone())
 
 
+def react(c, other, pair, data):
+    """One reaction per message, from the member who received it. It sends no notice."""
+    ident, reaction = data.get('id'), data.get('reaction')
+    if reaction not in REACTIONS or type(ident) is not int or not 0 < ident < 2**63:
+        return context.error('요청을 확인해 주세요.')
+    if context.throttled('message_reaction', REACTIONS_IN_FIVE_MINUTES):
+        return context.error('잠시 후 다시 시도해 주세요.', 429)
+    if not pair or c.execute('UPDATE friend_messages SET reaction=? WHERE id=? AND thread=? AND sender=?',
+                             (reaction, ident, pair['thread'], other)).rowcount != 1:
+        return context.error('메시지를 찾을 수 없어요.', 404)
+    return private_json(ok=True)
+
+
 def messages(c, me, other, pair, data):
+    if data['action'] == 'react':
+        return react(c, other, pair, data)
     if not pair:
         if data['action'] == 'chat':
             return private_json(more=False, items=[])
@@ -89,10 +105,10 @@ def messages(c, me, other, pair, data):
     before = data.get('before', 2**63-1)
     if type(before) is not int or not 0 < before <= 2**63-1:
         return context.error('메시지 범위를 확인해 주세요.')
-    rows = c.execute("""SELECT id,sender,body,created FROM friend_messages
+    rows = c.execute("""SELECT id,sender,body,created,reaction FROM friend_messages
         WHERE thread=? AND id<? ORDER BY id DESC LIMIT 51""", (thread,before)).fetchall()
     if rows:
         c.execute('UPDATE friend_messages SET seen=1 WHERE thread=? AND sender<>? AND id>=? AND id<?',
                   (thread,me,rows[min(49,len(rows)-1)]['id'],before))
     return private_json(more=len(rows)>50, items=[dict(id=r['id'],mine=r['sender']==me,
-                   text=r['body'],created=r['created']) for r in reversed(rows[:50])])
+                   text=r['body'],created=r['created'],reaction=r['reaction']) for r in reversed(rows[:50])])

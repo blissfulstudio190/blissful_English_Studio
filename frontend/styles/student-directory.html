@@ -1,0 +1,38 @@
+<style id="invited-student-directory">
+#adminStudentDirectory .student-directory-heading{flex-wrap:wrap;align-items:center}
+#adminStudentDirectory #invitedStudentsView{min-height:36px;padding:6px 10px;font-size:13px;white-space:normal}
+#adminStudentDirectory #invitedStudentsView[aria-pressed="true"]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink);border-color:var(--studio-nav-selected-edge)}
+
+/* The page title already says Students, so the count and the buttons share one row. */
+@media(max-width:480px){#adminStudentDirectory .student-directory-heading h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+</style>
+
+<style id="mobile-contact-form-clearance">
+@media (max-width:780px), (pointer:coarse), (max-width:1100px) and (max-height:540px){
+ body:is([data-view~=student]>*,[data-view~=teacher]>*,[data-view~=authPage]>*,[data-view~=guestTrialPage]>*,[data-view~=passes]>*,[data-view~=checkout]>*,[data-view~=orderReceived]>*,[data-view~=teacherReaderPage]>*,:has(#account:not(.hidden,[hidden]) .home-calendar,main :is(input:not([type="checkbox"],[type="radio"],[type="button"],[type="submit"],[type="reset"]),textarea,select,[contenteditable="true"]):focus),#_._) footer{
+  --support-placement:static;--support-row:auto;--support-gap:6px 0;padding-bottom:max(12px,env(safe-area-inset-bottom,0px))
+ }
+}
+</style>
+
+<style id="signup-phone-consent-spacing">
+/* The phone sits beside the birth date. Consent takes its own row below. */
+#authPage #studentForm #newPhone{min-width:0}
+#authPage #signupNicknameHint{margin:-4px 0 0}
+#authPage #newPhone>label,#authPage #signupPhoneCodeTools>label{display:block;margin:0 0 4px}
+#authPage #newPhone>div:first-of-type,#authPage #signupPhoneCodeTools>div{align-items:center;gap:8px;min-width:0}
+#authPage #newPhone :is(#signupPhoneInput,#signupPhoneCode){margin:0;min-height:var(--studio-ui-control);min-width:0;box-sizing:border-box}
+#authPage #newPhone :is(#signupPhoneSend,#signupPhoneVerify){margin:0;min-height:var(--studio-ui-control);box-sizing:border-box;flex:none}
+#authPage #signupPhoneTools:not(.hidden){margin-top:8px!important;gap:5px;min-width:0}
+#authPage #studentForm #registerConsent:not(.hidden){display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:8px;width:100%;box-sizing:border-box;margin:0;font-size:13px;line-height:1.5}
+#authPage #studentForm #registerConsent>input[type="checkbox"]{width:18px;height:18px;min-height:0;padding:0;margin:1px 0 0;box-sizing:border-box;accent-color:#7962a3}
+#authPage #studentForm #registerConsent>span{min-width:0;font-size:inherit;line-height:inherit;word-break:keep-all;overflow-wrap:break-word}
+#authPage #studentForm #registerConsent a.link{display:inline;margin:0;padding:0;border:0;min-height:0;font:inherit;white-space:nowrap;text-decoration:underline;text-underline-offset:2px}
+#authPage #signupPhoneStatus{margin:0!important;font-size:12px;line-height:1.45;word-break:keep-all;overflow-wrap:break-word}
+#authPage #signupPhoneStatus:empty{display:none}
+@media(max-width:360px){
+ #authPage #studentForm #registerConsent:not(.hidden){gap:6px;font-size:12px}
+ #authPage #newPhone>div:first-of-type,#authPage #signupPhoneCodeTools>div{gap:6px}
+}
+</style>
+

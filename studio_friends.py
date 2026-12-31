@@ -1,6 +1,7 @@
 """Community routes: follows, member messages and audience-checked Greenhouses."""
 import base64
 import re
+import time
 
 from flask import Response, request
 
@@ -8,7 +9,7 @@ import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
 from studio_friend_directory import PRIVATE_ACCOUNT, SCOPES, directory, member_names, profile, search
 from studio_friend_messages import can_message, change, messages, set_account
-from studio_friend_rules import account_schema, follow_schema, follow_state, news_count, permitted, person_view, standing
+from studio_friend_rules import accept_waiting, account_schema, asks_first, follow_schema, follow_state, news_count, unread_count, permitted, person_view, standing
 from studio_garden_care import water_schema
 from studio_garden_comments import change_comment, comment_list, comment_photo, comment_schema, mark_comment
 from studio_garden_feed import feed, garden_visit, taggable, waterer_list
@@ -38,7 +39,10 @@ def schema(c):
         a TEXT, b TEXT, sender TEXT, state TEXT, thread TEXT UNIQUE, changed REAL,
         PRIMARY KEY(a,b))""")
     c.execute("""CREATE TABLE IF NOT EXISTS friend_messages(
-        id INTEGER PRIMARY KEY, thread TEXT, sender TEXT, body TEXT, created REAL, seen INTEGER DEFAULT 0)""")
+        id INTEGER PRIMARY KEY, thread TEXT, sender TEXT, body TEXT, created REAL, seen INTEGER DEFAULT 0,
+        reaction TEXT NOT NULL DEFAULT '')""")
+    if 'reaction' not in {r['name'] for r in c.execute('PRAGMA table_info(friend_messages)')}:
+        c.execute("ALTER TABLE friend_messages ADD COLUMN reaction TEXT NOT NULL DEFAULT ''")
     follow_schema(c)
     comment_schema(c)
     report_schema(c)
@@ -77,7 +81,7 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','count','feed','search','discoverability','account','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','likers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send'):
+    if action not in ('list','count','feed','search','discoverability','account','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','likers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send','react'):
         return context.error('요청을 확인해 주세요.')
     teacher = context.auth()
     if not me and action not in ('visit','feed') and not (teacher and action in ('read','comments','uncomment','reports','decide','likers')):
@@ -85,7 +89,7 @@ def handle(c, me, data, today):
     if action == 'list':
         return directory(c, me)
     if action == 'count':
-        return private_json(count=news_count(c, me))
+        return private_json(count=news_count(c, me), messages=unread_count(c, me))
     if action == 'feed':
         return feed(c, me, data, today)
     if action in ('reports', 'decide'):
@@ -119,6 +123,8 @@ def handle(c, me, data, today):
                 return context.error(PRIVATE_ACCOUNT,409)
             set_account(c,me,False)
         c.execute('UPDATE friend_profiles SET audience=? WHERE owner=?',(data['audience'],me))
+        if not asks_first(profile(c, me)):
+            accept_waiting(c, me, time.time())
         return directory(c,me)
     target = None
     if action == 'author' and isinstance(data.get('post'),str):
@@ -152,7 +158,7 @@ def handle(c, me, data, today):
         return private_json(**person_view(target, me, state, member_names(c), follow_state(c, other, me)))
     if action == 'report_messages':
         return report_messages(c, me, other, pair, data)
-    if action in ('chat','send'):
+    if action in ('chat','send','react'):
         if not can_message(c, me, target, pair, state):
             return context.error('팔로우한 회원의 메시지만 받는 회원이에요.',403)
         return messages(c,me,other,pair,data)

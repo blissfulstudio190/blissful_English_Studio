@@ -16,6 +16,8 @@ ROSE, PEACH, OCHRE = (0.80, 0.42, 0.44), (0.93, 0.66, 0.52), (0.87, 0.67, 0.30)
 SAGE, MOSS, BLUEGREEN = (0.52, 0.63, 0.48), (0.38, 0.49, 0.33), (0.48, 0.62, 0.60)
 LAVENDER, PLUM, INDIGO = (0.62, 0.56, 0.76), (0.48, 0.36, 0.52), (0.20, 0.27, 0.45)
 UMBER, SKY, LEMON = (0.50, 0.38, 0.30), (0.58, 0.70, 0.80), (0.93, 0.80, 0.38)
+AQUA, TEAL, SAND = (0.55, 0.84, 0.88), (0.24, 0.62, 0.72), (0.93, 0.82, 0.66)
+BLUSH, CLAY, JADE = (0.95, 0.70, 0.75), (0.82, 0.45, 0.36), (0.40, 0.76, 0.62)
 
 
 class Sheet:
@@ -214,6 +216,111 @@ def wash_band(path, seed, layers, stars=False, height=330, ridge=.62):
     s.save(path, (1200, round(height * .8)), 72)
 
 
+def dots(sheet, spots):
+    image = np.zeros((sheet.h, sheet.w), np.uint8)
+    for x, y, r in spots:
+        cv2.circle(image, (int(x * 16), int(y * 16)), int(r * 16), 255, -1, cv2.LINE_AA, 4)
+    return image
+
+
+def ribbon(sheet, points, width):
+    image = np.zeros((sheet.h, sheet.w), np.uint8)
+    cv2.polylines(image, [np.round(np.asarray(points) * 16).astype(np.int32)], False, 255, width, cv2.LINE_AA, 4)
+    return image
+
+
+def band(sheet, color, strength, base, swing, soft=5, edge=.4, wave=97, shift=0., top=-60):
+    """One flat wash from the top of the page, or from another height, down to a wavy edge."""
+    x = np.linspace(-40, 1540, 120)
+    low = base + swing * np.sin(x / wave + shift) + swing * .5 * np.sin(x / 43 + shift * 2)
+    sheet.shape(np.concatenate([np.stack([x, low], 1), [[1560, top], [-60, top]]]), color, strength, wobble=2, soft=soft, edge=edge)
+    return np.stack([x, low], 1)
+
+
+def pool_band(path):
+    s = Sheet(1500, 330, 61)
+    band(s, AQUA, .75, 232, 9, shift=.4)
+    band(s, TEAL, .42, 150, 14, 16, .1, shift=1.3)
+    # Light on the water: a loose net where two fields of noise cross zero.
+    net = np.maximum(1 - np.abs(s.noise(46)) * 9, 1 - np.abs(s.noise(58)) * 9)
+    calm = np.clip((236 - np.arange(330, dtype=np.float32)) / 60, 0, 1)[:, None]
+    s.lift(cv2.GaussianBlur((np.clip(net, 0, 1) * calm * 255).astype(np.uint8), (0, 0), 1.6), .72)
+    x = np.arange(-10, 1520, 34, dtype=np.float32)                      # lane rope
+    for i, (px, py) in enumerate(zip(x, 128 + 9 * np.sin(x / 120))):
+        float_ = s.mask(np.stack([px + 15 * np.cos(np.linspace(0, 6.28, 24)), py + 11 * np.sin(np.linspace(0, 6.28, 24))], 1))
+        s.lift(float_, .97)
+        s.glaze(float_, CLAY if i % 4 < 2 else SKY, .95 if i % 4 < 2 else .22, wobble=.3, soft=.6)
+    s.glaze(dots(s, [(s.rng.uniform(20, 1480), s.rng.uniform(252, 300), s.rng.uniform(2, 6)) for _ in range(26)]), TEAL, .55, wobble=.4)
+    s.save(path, (1200, 264), 72)
+
+
+def sea_band(path):
+    s = Sheet(1500, 330, 62)
+    band(s, SAND, .6, 268, 9, 8, .1, 150, .8)
+    for color, strength, base, swing, shift in ((AQUA, .7, 214, 13, .2), (TEAL, .4, 160, 10, 1.9), (INDIGO, .28, 96, 6, 2.7)):
+        shore = band(s, color, strength, base, swing, 4, .3, 110, shift)
+        s.lift(cv2.GaussianBlur(ribbon(s, shore + (0, -5), 9), (0, 0), 2.2), .8)
+    s.lift(cv2.GaussianBlur(dots(s, [(s.rng.uniform(0, 1500), s.rng.uniform(20, 190), s.rng.uniform(1, 3)) for _ in range(90)]), (0, 0), .8), .8)
+    s.glaze(dots(s, [(s.rng.uniform(20, 1480), s.rng.uniform(262, 306), s.rng.uniform(1.5, 4)) for _ in range(40)]), OCHRE, .7, wobble=.4)
+    s.save(path, (1200, 264), 72)
+
+
+def aurora_band(path):
+    s = Sheet(1500, 330, 63)
+    down = np.linspace(0, 1, 330, dtype=np.float32)[:, None] * np.ones((1, 1500), np.float32)
+    for color, strength, base in ((SKY, .5, 236), (INDIGO, .95, 190), (PLUM, .35, 110)):
+        x = np.linspace(-40, 1540, 90)
+        s.glaze(s.mask(np.concatenate([np.stack([x, base + 14 * np.sin(x / 97 + base)], 1), [[1560, -60], [-60, -60]]])), color, strength,
+                wobble=4, soft=6, edge=.3, fade=np.clip(1.12 - down * .75, 0, 1.1))
+    for base, reach, color in ((112, 84, JADE), (70, 60, LAVENDER)):    # curtains of light
+        x = np.linspace(-40, 1540, 120)
+        low = base + 26 * np.sin(x / 150 + base) + 10 * np.sin(x / 57)
+        curtain = cv2.GaussianBlur(s.mask(np.concatenate([np.stack([x, low], 1), np.stack([x, low - reach], 1)[::-1]])), (0, 0), 12)
+        rays = np.clip(.72 + .4 * np.sin(np.arange(1500) / 19 + 2 * np.sin(np.arange(1500) / 83)), .3, 1)[None]
+        s.lift((curtain * rays).astype(np.uint8), .86)
+        s.glaze(curtain, color, .75, soft=3, edge=.1)
+    s.lift(cv2.GaussianBlur(dots(s, [(s.rng.uniform(0, 1500), s.rng.uniform(6, 170), s.rng.choice([1, 1.5, 2, 3])) for _ in range(110)]), (0, 0), .8), .95)
+    s.save(path, (1200, 264), 72)
+
+
+def snow_band(path):
+    s = Sheet(1500, 330, 64)
+    band(s, SKY, .75, 226, 12, 7, .25)
+    band(s, INDIGO, .22, 120, 16, 16, .1, shift=1.)
+    for px in np.arange(10, 1500, 62) + s.rng.uniform(-16, 16, 25):    # a line of pines
+        size = s.rng.uniform(58, 104)
+        for k in range(4):
+            y, half = 244 - size + size * k * .23, size * (.12 + .075 * k)
+            s.shape([(px, y - size * .1), (px + half, y + size * .27), (px - half, y + size * .27)], (BLUEGREEN, MOSS)[k % 2], .7, wobble=.7)
+    s.lift(cv2.GaussianBlur(s.mask(np.concatenate([np.stack([np.linspace(-40, 1540, 60), 238 + 7 * np.sin(np.linspace(0, 17, 60))], 1), [[1560, 400], [-60, 400]]])), (0, 0), 5), .93)
+    s.lift(cv2.GaussianBlur(dots(s, [(s.rng.uniform(0, 1500), s.rng.uniform(4, 232), s.rng.uniform(2, 7)) for _ in range(130)]), (0, 0), 1), .95)
+    s.save(path, (1200, 264), 72)
+
+
+def cherry_band(path):
+    s = Sheet(1500, 330, 65)
+    band(s, BLUSH, .3, 170, 22, 18, .1)
+    for a, b, c in (((-20, 30), (380, 120), (760, 40)), ((1520, 20), (1120, 130), (720, 60)), ((250, 70), (330, 150), (450, 200)), ((1230, 76), (1150, 150), (1040, 204))):
+        s.stroke(curve(a, b, c, 60), 13, UMBER, .9)
+    for x, y, r in ((70, 60, 50), (180, 104, 58), (300, 72, 46), (392, 168, 48), (470, 100, 56), (600, 58, 44), (720, 78, 52), (850, 62, 44), (960, 96, 56), (1062, 180, 48), (1150, 78, 50), (1270, 112, 58), (1390, 62, 50), (1470, 116, 44)):
+        bloom(s, x, y, r, BLUSH if int(x) % 3 else ROSE, ROSE, 5, x)
+    for _ in range(26):                                                # falling petals
+        s.shape(leaf(s.rng.uniform(20, 1480), s.rng.uniform(200, 300), s.rng.uniform(14, 24), s.rng.uniform(0, 6.28), .6), BLUSH, .9, wobble=.4)
+    s.save(path, (1200, 264), 72)
+
+
+def track_band(path):
+    s = Sheet(1500, 330, 66)
+    x = np.linspace(-40, 1540, 90)
+    lane = lambda y: np.stack([x, y + 34 * ((x - 750) / 750) ** 2], 1)
+    s.shape(np.concatenate([lane(-60), lane(196)[::-1]]), CLAY, .85, wobble=.6, soft=2)
+    s.shape(np.concatenate([lane(202), lane(236)[::-1]]), SAGE, .75, wobble=3, soft=3)
+    for y in (18, 64, 110, 156):
+        s.lift(cv2.GaussianBlur(ribbon(s, lane(y), 6), (0, 0), .8), .93)
+    s.glaze(dots(s, [(s.rng.uniform(20, 1480), s.rng.uniform(262, 300), s.rng.uniform(1.5, 5)) for _ in range(22)]), CLAY, .7, wobble=.4)
+    s.save(path, (1200, 264), 72)
+
+
 def stamp(path, seed):
     s = Sheet(420, 200, seed)
     s.shape([(262, 12), (396, 12), (396, 186), (262, 186)], SKY, .3, wobble=.5)
@@ -275,6 +382,8 @@ if __name__ == '__main__':
     leaf_corner(out / 'eucalyptus-foot.webp', 12, True)
     wash_band(out / 'sunset-top.webp', 21, [(PEACH, .62, 1.12), (ROSE, .3, .8), (LAVENDER, .62, .52)])
     wash_band(out / 'night-top.webp', 33, [(SKY, .7, 1.2), (INDIGO, .55, 1.0), (INDIGO, .7, .8), (PLUM, .35, .5)], stars=True)
+    for name, paint in (('pool', pool_band), ('sea', sea_band), ('aurora', aurora_band), ('snow', snow_band), ('cherry', cherry_band), ('track', track_band)):
+        paint(out / f'{name}-top.webp')
     stamp(out / 'postage.webp', 8)
     for index, (name, paint) in enumerate(STICKERS.items()):
         sticker(out / f'{name}.webp', 50 + index, paint)

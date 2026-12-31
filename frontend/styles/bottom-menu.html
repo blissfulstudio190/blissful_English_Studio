@@ -2,9 +2,11 @@
  /* A member's phone: five places in reach of the thumb, and one short header row. */
  #studioBottomMenu{position:fixed;z-index:900;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));box-sizing:border-box;padding:1px 4px calc(1px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid #e2dae9}
  #studioBottomMenu[hidden]{display:none}
- #studioBottomMenu>button.link{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;min-height:44px;margin:0;padding:2px 0;border:0;border-radius:10px;background:none;box-shadow:none;color:#4a4353;text-decoration:none;white-space:nowrap}
+ #studioBottomMenu>button.link{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;min-height:54px;margin:0;padding:2px 0;border:0;border-radius:10px;background:none;box-shadow:none;color:#4a4353;text-decoration:none;white-space:nowrap}
  #studioBottomMenu>button.link>:is(svg,img){width:22px;height:22px;flex:none}
  #studioBottomMenu>button.link>.bottom-menu-name{font-size:12px;line-height:15px}
+ #studioBottomMenu>button.link>.bottom-menu-hint{color:#5d5868;font-size:11px;line-height:13px}
+ #studioBottomMenu>button.link[aria-current=page]>.bottom-menu-hint{color:inherit}
  #studioBottomMenu>button.link{position:relative}
  /* My Learning is the longest name, so the narrowest phones give each place the full fifth. */
  @media(max-width:349px){#studioBottomMenu{padding-inline:0}#studioBottomMenu>[data-place=learning]>.bottom-menu-name{letter-spacing:-.25px}}
@@ -36,11 +38,11 @@
  @keyframes studio-start-late{to{opacity:1}}
  /* The bottom menu already leads to content and learning, and ☰ to booking. */
  body.studio-bottom-menu #homeSections[data-for],#homeSections[data-for="student"]{display:none!important}
- body.studio-bottom-menu{padding-bottom:calc(55px + env(safe-area-inset-bottom,0px))}
+ body.studio-bottom-menu{padding-bottom:calc(65px + env(safe-area-inset-bottom,0px))}
  /* My Learning in the bar already leads back to the lessons. */
  body.studio-bottom-menu #teacherReaderPage:not(.reader-focus-mode) #studentReaderBack{display:none}
- body.studio-bottom-menu .reader-follow-position.study-return-floating{bottom:calc(61px + env(safe-area-inset-bottom,0px))!important}
- body.studio-bottom-menu #studioToast{bottom:calc(63px + env(safe-area-inset-bottom,0px))}
+ body.studio-bottom-menu .reader-follow-position.study-return-floating{bottom:calc(71px + env(safe-area-inset-bottom,0px))!important}
+ body.studio-bottom-menu #studioToast{bottom:calc(73px + env(safe-area-inset-bottom,0px))}
  /* Favbread's own menu moves from the foot of the phone to the top of its page, under the bottom menu's place. */
  body.studio-bottom-menu main.wrap .journal-feed-rail:not([hidden]){position:static;translate:none;grid-template-columns:repeat(var(--rail-items,5),minmax(0,1fr));width:100%;margin:0 0 8px!important;padding:0;border-radius:0;background:none;box-shadow:none}
  body.studio-bottom-menu main.wrap .journal-feed-rail .journal-feed-menu.journal-feed-menu{gap:1px;border-radius:10px!important;font-size:12px!important}
@@ -57,4 +59,23 @@
  /* Typing, playback and a mock exam need the foot of the screen. The bar waits a moment before it returns, so it never slides under a finger that is pressing a button there. */
  #studioBottomMenu{transition:visibility 0s .4s}
  body.studio-bottom-menu:is(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden)),:has(.reader-control-dock.reader-dock-active),:has(:is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button]),textarea,[contenteditable=true]):focus)) #studioBottomMenu{visibility:hidden;transition:none}
+ /* 내 정보's six buttons are in ☰ on a phone, so its title says which page is open. */
+ body.studio-bottom-menu #profile#profile #profileMainMenu#profileMainMenu{display:none!important}
+ body.studio-bottom-menu #profile .profile-page-title[data-pane-name]::after{content:'· ' attr(data-pane-name);white-space:pre}
+ /* A phone shows one column either way, so it has no switch between a list and a gallery. Searching, help and installing are in ☰ (owner request, December 31, 2026). */
+ body.studio-bottom-menu main.wrap.wrap :is(#studentJournalPage,#sevenBeatitudes):is(#studentJournalPage,#sevenBeatitudes) .journal-modes:not(.journal-writing-modes),
+ body.studio-bottom-menu main.wrap #sevenBeatitudes#sevenBeatitudes .journal-feed-tools .journal-find,
+ body.studio-bottom-menu main.wrap #sevenBeatitudes#sevenBeatitudes .journal-feed-tools:not(:has(.journal-sound:not([hidden]))),
+ body.studio-bottom-menu main.wrap #studentJournalPage#studentJournalPage:not(.journal-finding) :is(.journal-search,.journal-month-filter),
+ body.studio-bottom-menu.studio-bottom-menu footer button:is(#installApp#installApp,#contactCenterOpen#contactCenterOpen):not([hidden]){display:none!important}
+ body.studio-bottom-menu.service-in-header main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading.journal-heading:not(:has(.journal-sound:not([hidden]))){min-height:0!important;height:0!important;margin:0!important}
+ body.studio-bottom-menu #studioHeaderNav#studioHeaderNav .studio-adaptive-menu>[data-overflow-source=studentLogout]{grid-column:1/-1!important}
+ #studioHeaderNav .studio-adaptive-menu>.menu-group{grid-column:1/-1;box-sizing:border-box;width:100%;height:auto;margin:4px 0 0;padding:6px 8px 0;border:0;border-top:1px solid #e2dae9;font-size:13px;line-height:1.3;color:#6b6374;text-align:left}
+ #studioHeaderNav .studio-adaptive-menu>hr.menu-group{padding:0}
+ #studioHeaderNav .studio-adaptive-menu>.menu-search{grid-column:1/-1;margin:0;padding:2px 4px;min-width:0}
+ #studioHeaderNav .menu-search input{box-sizing:border-box;width:100%;min-height:44px;margin:0;padding:6px 12px;border:1px solid #d9d0e2;border-radius:10px;background:#fff;color:#2f2b35;font-size:16px}
+ #studioHeaderNav .studio-adaptive-menu.menu-searching>:not(.menu-search){display:none!important}
+ #studioHeaderNav .menu-found{display:grid}
+ #studioHeaderNav .menu-found>button>svg{display:none}
+ #studioHeaderNav .menu-found>button.link{width:100%;height:auto!important;white-space:normal!important;overflow-wrap:anywhere;text-align:start}
 </style>

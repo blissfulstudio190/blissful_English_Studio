@@ -209,7 +209,7 @@ class WorkspaceNavigation(unittest.TestCase):
             expect(missing).to_have_count(0)
             nav('teacher').click()
             summary = page.locator('#teacherUnwrittenTitle')
-            expect(summary).to_contain_text('0건')
+            expect(summary).to_be_hidden()
             lesson = dict(id='ended', student_id='test', name='Casey', status='paid',
                           start='12:00', end='12:50', date='2026-12-10', duration=50,
                           lesson_note_status='unwritten')
@@ -235,12 +235,15 @@ class WorkspaceNavigation(unittest.TestCase):
             attention.update(notes=0)
             page.evaluate("notifyTeacherAttentionChanged()")
             expect(missing).to_have_count(0)
+            # The open list stays, with the button that closes it.
             expect(summary).to_contain_text('0건')
+            expect(summary).to_be_visible()
             expect(search).to_be_visible()
             expect(search).to_have_value('Casey')
             page.set_viewport_size(dict(width=320,height=640))
-            rail.locator('summary').click()
-            nav('content').click()
+            expect(rail).to_be_hidden()
+            page.locator('#studioHeaderMenuToggle').click()
+            page.locator('[data-workspace-item=content]').click()
             expect(tools).to_be_visible()
             self.assertTrue(tools.evaluate('d=>d.scrollWidth<=d.clientWidth+1'))
             page.evaluate('admin=false;syncTeacherWorkspaceNav()')

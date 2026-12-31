@@ -52,12 +52,10 @@ class FirstView(unittest.TestCase):
         self.assertIn('<main class="wrap" data-waiting', waiting)
 
     def test_the_first_menu_matches_the_one_the_script_builds(self):
-        for key, name, caption in SERVICES:
-            self.assertIn(f"['{key}','{name}',", MENU)
+        for key, name, hint in SERVICES:
+            self.assertIn(f"['{key}','{name}','{hint}',", MENU)
         for view, key in OWNERS.items():
             self.assertIn(f"{view}:'{key}'", MENU)
-        self.assertIn("treedays:'배움이\\n자라는 정원',favbread:'오늘의\\n일용할 일기'", MENU)
-        self.assertIn(SERVICES[0][2].replace('\n', ' '), (ROOT / 'frontend/pages/daily-beatitudes.html').read_text())
         page = member_frame('<body><header></header></body>', WAIT, 'my-journal')
         self.assertIn('data-place="favbread" aria-current="page"', page)
         self.assertEqual(page.count('aria-current'), 1)

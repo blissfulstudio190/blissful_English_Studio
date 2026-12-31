@@ -9,6 +9,15 @@ from studio_markup import clean_rich
 from studio_documents import teacher_reader_document
 
 class StudioStructure(unittest.TestCase):
+    def test_style_files_stay_small_and_are_all_loaded_once(self):
+        """One file per screen or feature, so two changes rarely meet in the same file."""
+        folder = ROOT / 'frontend/styles'
+        listed = re.findall(r'STUDIO_INCLUDE:frontend/styles/([^ ]+)', (ROOT / 'static/index.html').read_text(encoding='utf-8'))
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(set(listed), {path.name for path in folder.iterdir()})
+        for name in listed:
+            self.assertLess((folder / name).stat().st_size, 80_000, name)
+
     def test_obvious_labels_are_said_once_in_one_language(self):
         """닫기, not 닫기 · Close (owner decision, December 30, 2026)."""
         pairs=(('닫기','Close'),('공유','Share'),('수정','Edit'),('수정','Save changes'),('수정 저장','Save'),
@@ -120,6 +129,7 @@ class StudioStructure(unittest.TestCase):
         privacy=(ROOT/'policies/privacy.txt').read_text(encoding='utf-8')
         self.assertIn('탈퇴 시 별도로 동의한 경우에만',privacy)
         self.assertIn('Greenhouse의 기본 설정은 ‘전체 공개’이며',privacy)
+        self.assertIn('새 일기의 공개 범위는 ‘전체 공개’가 기본으로 선택되어 있으며',privacy)
         management=(pages/'student-management.html').read_text(encoding='utf-8')
         self.assertIn('보관에 동의한 이름만 최대 1년간 보관합니다.',management)
 
@@ -283,6 +293,19 @@ class StudioStructure(unittest.TestCase):
         shell = (ROOT / 'static/index.html').read_text()
         self.assertIn('<a class="studio-skip-link" href="#studioMain">',shell)
         self.assertIn('<main class="wrap" id="studioMain" tabindex="-1">',shell)
+
+    def test_styles_do_not_grow(self):
+        """The styles only get smaller (owner request, December 31, 2026). Over a limit, remove what the new rule
+        replaces instead of raising the number; after a cleanup, lower it."""
+        css=''.join(path.read_text(encoding='utf-8') for path in (ROOT/'frontend/styles').iterdir())
+        self.assertLessEqual(len(css.encode('utf-8')),1_365_000)
+        self.assertLessEqual(css.count('!important'),3_700)
+
+    def test_post_action_rows_have_one_owner(self):
+        """Size, gaps and alignment of the buttons under a post are set in one block, by tokens."""
+        owners=[path.name for path in (ROOT/'frontend/styles').iterdir()
+                if re.search(r'--post-action:|\.post-cut-quick>button[^{}]*\{[^}]*(?:height|font-size|padding)',path.read_text(encoding='utf-8'))]
+        self.assertEqual(owners,['layers-07.html'])
 
     def test_media_budget_rejects_excess_work_and_releases_after_error(self):
         from studio_media_budget import WorkBudget
@@ -605,7 +628,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('flex:1 1 var(--studio-nav-item-basis)!important',css)
         self.assertIn('gap:6px!important;padding:5px 8px!important',css)
         self.assertIn('body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav',css)
-        # Toofish, Treedays and Favbread are tabs of their own, without a 커뮤니티 button around them.
+        # Toofish, Favbread and Treedays are tabs of their own, without a 커뮤니티 button around them.
         self.assertNotIn('headerCommunity',page)
 
     def test_learning_card_alignment(self):
@@ -747,7 +770,7 @@ class StudioStructure(unittest.TestCase):
         composer = page.split('id="profileDirectForm"',1)[1].split('</form>',1)[0]
         self.assertIn('placeholder="메시지 입력"',composer)
         self.assertIn('aria-label="개인 메시지 내역"',page)
-        self.assertIn("renderDirectConversation(list,rows,'student')",page)
+        self.assertIn("directConversation('student')",page)
         self.assertIn('direct-date-separator',page)
         self.assertIn("member_only:'회원만 공개'",page)
         self.assertNotIn("Karen만",student_diary_source())

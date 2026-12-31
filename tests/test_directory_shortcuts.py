@@ -15,7 +15,7 @@ class DirectoryShortcuts(unittest.TestCase):
             page.route('**/api/studio/workspace', lambda r: r.fulfill(
                 json=dict(students=roster, items=[], adjustments=[])))
             page.route('**/api/studio/direct-messages', lambda r: r.fulfill(json=dict(students=roster[:1])))
-            page.route('**/api/studio/direct-messages?owner=a', lambda r: r.fulfill(json=dict(messages=[])))
+            page.route('**/api/studio/direct-messages?owner=a&limit=50', lambda r: r.fulfill(json=dict(messages=[])))
             page.route('**/teacher/student-preview?*', lambda r: r.fulfill(
                 content_type='text/html', body='<p>Example only</p>'))
             sample = page.locator('#teacherSamplePreview')

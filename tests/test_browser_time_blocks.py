@@ -114,8 +114,11 @@ class BrowserTimeBlocks(unittest.TestCase):
                 boxes = page.locator('#weekCard button:visible').evaluate_all(
                     'els=>els.map(e=>[e.getBoundingClientRect().height,e.matches(".week-lesson")?0:e.scrollWidth-e.clientWidth,e.textContent])')
                 phone = width <= 760
-                self.assertTrue(all(h >= (44 if phone and '더 ' not in text else 28) and over <= 0
-                                    for h, over, text in boxes), (name, boxes))
+                self.assertTrue(all(over <= 0 for h, over, text in boxes), (name, boxes))
+                # The times of a week share one screen. Everything around them, and Day, keeps its full target.
+                boxes = page.locator('#weekCard button:visible' + (':not(.week-cell,.week-lesson)' if view == 'Week' else '')).evaluate_all(
+                    'els=>els.map(e=>[e.getBoundingClientRect().height,e.textContent])')
+                self.assertTrue(all(h >= (44 if phone and '더 ' not in text else 28) for h, text in boxes), (name, boxes))
                 self.assertLessEqual(page.locator('#weekCard').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
                 expect(grid.locator('.week-day:visible')).to_have_count(1 if view == 'Day' else 7)
                 # Scrolled into the times, the date stays visible right below the site menu.
@@ -611,9 +614,13 @@ class BrowserTimeBlocks(unittest.TestCase):
                     rows.nth(1).hover()
                     self.assertGreaterEqual(add.bounding_box()['width'], 44)
                     if shots: page.screenshot(path=f'{shots}/r-{width}-start.png')
+                    height = log.evaluate('e=>e.scrollHeight')
                     add.click()
+                    # The choice floats, so no message moves.
+                    self.assertEqual(log.evaluate('e=>e.scrollHeight'), height)
                     choices = rows.nth(1).locator('.direct-react-choice')
                     expect(choices).to_have_text(['❤️', '👍'])
+                    page.locator('.direct-react-pill').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
                     if shots: page.screenshot(path=f'{shots}/r-{width}-open.png')
                     page.keyboard.press('Escape')
                     expect(choices).to_have_count(0)
@@ -646,12 +653,12 @@ class BrowserTimeBlocks(unittest.TestCase):
                     # A failed save goes back to what was there. The same mark again takes it off.
                     page.route('**/api/studio/direct-messages', lambda r: r.fulfill(status=503, json=dict(error='잠시 후 다시 시도해 주세요.')))
                     given.click()
-                    rows.nth(2).get_by_role('button', name='하트').click()
+                    rows.nth(2).get_by_role('button', name='하트', exact=True).click()
                     expect(rows.nth(2).get_by_role('alert')).to_contain_text('잠시 후')
                     expect(given).to_have_text('❤️')
                     page.unroute('**/api/studio/direct-messages')
                     given.click()
-                    rows.nth(2).get_by_role('button', name='하트').click()
+                    rows.nth(2).get_by_role('button', name='하트', exact=True).click()
                     expect(given).to_have_count(0)
                     page.wait_for_timeout(100)
                     self.assertEqual(message('react2')['reaction'], '')
@@ -659,6 +666,122 @@ class BrowserTimeBlocks(unittest.TestCase):
                     page.close()
                     with s.db() as c:
                         c.execute("UPDATE studio_items SET payload=json_remove(payload,'$.reaction') WHERE owner='casey'")
+        self.assertEqual(errors, [])
+
+    def test_members_leave_a_heart_on_each_others_messages(self):
+        s, shots, errors = self.studio, os.environ.get('TIME_BLOCK_PREVIEW'), []
+        clients = {}
+        with s.db() as c:
+            for name in ('Juniper', 'Rowan'):
+                c.execute("""INSERT OR REPLACE INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name)
+                             VALUES(?,?,?,'','unused',1,1,?,?)""", (name.lower(), name, name.lower() + '@example.invalid', s.POLICY_VERSION, name))
+        for ident in ('juniper', 'rowan'):
+            clients[ident] = s.app.test_client()
+            with clients[ident].session_transaction() as sess:
+                sess.update(student_id=ident, student_version=0)
+        def call(who, action, **extra):
+            answer = clients[who].post('/api/friends', json=dict(action=action, **extra), headers={'X-Booking-Request': '1'})
+            self.assertEqual(answer.status_code, 200, answer.data)
+            return answer.json
+        code = {who: call(who, 'list')['code'] for who in clients}
+        for who in clients:
+            call(who, 'scope', audience='public')
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            def show(who, other, width, height):
+                phone = width < 1000
+                page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=phone, is_mobile=phone,
+                                        device_scale_factor=2 if shots else 1, service_workers='block')
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.route('**/*', self.serve(clients[who]))
+                page.goto('https://studio.test/?page=favbread', wait_until='domcontentloaded')
+                page.wait_for_function('sessionReady&&window.studioFriends')
+                page.evaluate('code=>studioFriends.openChat(code)', code[other])
+                return page, page.locator('.friend-sheet .direct-message-row')
+            for width, height in ((390, 844), (320, 640), (844, 390), (1460, 900)):
+                with self.subTest(width=width):
+                    with s.db() as c:
+                        c.execute('DELETE FROM friend_messages')
+                    call('juniper', 'send', code=code['rowan'], text='오늘 일기 잘 읽었어요! 저도 산책하면서 영어로 생각해 보려고요.')
+                    call('rowan', 'send', code=code['juniper'], text='고마워요. 같이 해요!')
+                    call('juniper', 'send', code=code['rowan'], text='🌱')
+                    page, rows = show('rowan', 'juniper', width, height)
+                    away, theirs = show('juniper', 'rowan', width, height)
+                    expect(rows).to_have_count(3)
+                    expect(theirs).to_have_count(3)
+                    expect(page.locator('.friend-sheet .direct-react-add')).to_have_count(2)
+                    # One date for the day, and the emoji wait until a message is being written.
+                    expect(page.locator('.friend-sheet .direct-date-separator')).to_have_count(1)
+                    emoji = page.locator('.friend-sheet .emoji-row')
+                    expect(emoji).to_be_hidden()
+                    page.locator('.friend-sheet input').focus()
+                    expect(emoji).to_be_visible()
+                    page.locator('.friend-sheet').get_by_role('button', name='닫기').focus()
+                    expect(emoji).to_be_hidden()
+                    touch = width < 1000
+                    seen = [r.locator('.direct-react-add').evaluate('e=>getComputedStyle(e).opacity') for r in (rows.nth(0), rows.nth(2))]
+                    self.assertEqual(seen, ['0', '1'] if touch else ['0', '0'])
+                    rows.nth(0).hover()
+                    add = rows.nth(0).get_by_role('button', name='반응 남기기')
+                    sheet, box = page.locator('.friend-sheet').bounding_box(), add.bounding_box()
+                    self.assertGreaterEqual(min(box['width'], box['height']), 44)
+                    self.assertLessEqual(box['x'] + box['width'], sheet['x'] + sheet['width'])
+                    height = page.locator('.friend-sheet .thread').evaluate('e=>e.scrollHeight')
+                    choices = rows.nth(0).locator('.direct-react-choice')
+                    if touch:
+                        # An older message answers to a long press, and a moving finger only scrolls.
+                        press = dict(pointerType='touch', bubbles=True, clientX=60, clientY=60)
+                        bubble = rows.nth(0).locator('.bubble')
+                        bubble.dispatch_event('pointerdown', press)
+                        bubble.dispatch_event('pointermove', dict(press, clientY=90))
+                        page.wait_for_timeout(600)
+                        expect(choices).to_have_count(0)
+                        bubble.dispatch_event('pointerdown', press)
+                    else:
+                        add.click()
+                    expect(choices).to_have_text(['❤️', '👍'])
+                    self.assertEqual(page.locator('.friend-sheet .thread').evaluate('e=>e.scrollHeight'), height)
+                    page.locator('.direct-react-pill').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
+                    self.assertTrue(page.locator('.direct-react-pill').evaluate("e=>{const r=e.getBoundingClientRect(),log=e.closest('.thread').getBoundingClientRect();return r.top>=log.top-1&&r.bottom<=log.bottom+1&&r.right<=log.right}"))
+                    for choice in choices.all():
+                        self.assertTrue(choice.evaluate('e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}'))
+                        self.assertGreaterEqual(min(choice.bounding_box()['width'], choice.bounding_box()['height']), 44)
+                    if shots: page.screenshot(path=f'{shots}/m-{width}-open.png')
+                    # The regular reading of the conversation leaves an open choice alone.
+                    with page.expect_response('**/api/friends', timeout=8000):
+                        pass
+                    rows.nth(0).get_by_role('button', name='하트', exact=True).click()
+                    expect(rows.nth(0).locator('.direct-reaction')).to_have_text('❤️')
+                    rows.nth(2).locator('.bubble').dblclick(position={'x': 12, 'y': 12})
+                    expect(rows.nth(2).locator('.direct-reaction')).to_have_text('❤️')
+                    # The other member sees it without opening the conversation again.
+                    expect(theirs.nth(0).get_by_role('img', name='받은 반응: 하트')).to_be_visible(timeout=8000)
+                    for row in (rows.nth(0), rows.nth(2)):
+                        words, mark = row.locator('time').bounding_box(), row.locator('.direct-reaction').bounding_box()
+                        self.assertGreaterEqual(mark['y'], words['y'] + words['height'] - 1)
+                    for view in (page, away):
+                        self.assertLessEqual(view.locator('.friend-sheet .thread').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
+                        self.assertLessEqual(view.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    if shots:
+                        page.screenshot(path=f'{shots}/m-{width}-heart.png')
+                        away.screenshot(path=f'{shots}/m-{width}-other.png')
+                    rows.nth(0).locator('.direct-reaction').click()
+                    rows.nth(0).get_by_role('button', name='하트', exact=True).click()
+                    expect(rows.nth(0).locator('.direct-reaction')).to_have_count(0)
+                    expect(theirs.nth(0).locator('.direct-reaction')).to_have_count(0, timeout=8000)
+                    # Copying keeps working on a touch screen, and pressing elsewhere closes the choice.
+                    page.evaluate("copyStudioText=async text=>{window.copied=text}")
+                    rows.nth(2).hover()
+                    rows.nth(2).locator('.direct-reaction').click()
+                    page.locator('#friendTitle').click()
+                    expect(page.locator('.direct-react-pill')).to_have_count(0)
+                    rows.nth(2).locator('.direct-reaction').click()
+                    rows.nth(2).get_by_role('button', name='복사').click()
+                    self.assertEqual(page.evaluate('window.copied'), '🌱')
+                    page.get_by_role('button', name='Juniper 대화 더보기').click()
+                    page.get_by_role('button', name='Juniper님의 메시지 신고').click()
+                    expect(page.get_by_label('신고 이유')).to_be_visible()
+                    page.close()
+                    away.close()
         self.assertEqual(errors, [])
 
     def test_teacher_asks_to_move_a_lesson_and_the_student_picks_a_new_time(self):
@@ -777,7 +900,7 @@ class BrowserTimeBlocks(unittest.TestCase):
                     chips = page.locator('.teacher-today-chip')
                     expect(chips).to_have_count(6)
                     # Six lessons and the note count share one line on every screen.
-                    tops = page.locator('.teacher-today-line button').evaluate_all('els=>els.map(e=>Math.round(e.getBoundingClientRect().top))')
+                    tops = page.locator('.teacher-today-line button:visible').evaluate_all('els=>els.map(e=>Math.round(e.getBoundingClientRect().top))')
                     self.assertEqual(len(set(tops)), 1, tops)
                     self.assertLess(page.locator('#calendarViews').bounding_box()['y'] + 44, height)
                     if width > 1100:
@@ -818,6 +941,8 @@ class BrowserTimeBlocks(unittest.TestCase):
                     expect(row('n1')).to_have_count(1)
                     expect(row('n1').get_by_role('button', name='Lesson notes')).to_be_visible()
                     expect(row('n2').get_by_role('button', name='회의 링크 등록')).to_be_visible()
+                    if touch:
+                        page.get_by_role('button', name='Day', exact=True).click()
                     place = page.locator('.week-day[data-date="2027-01-08"] .week-place')
                     expect(place).to_have_css('border-top-width', '0px')
                     self.assertGreaterEqual(place.bounding_box()['height'], 44 if touch else 24)
@@ -830,6 +955,74 @@ class BrowserTimeBlocks(unittest.TestCase):
                         row('n3').get_by_role('button', name='Remove').click()
                         expect(row('n3')).to_have_count(0)
                     page.close()
+        self.assertEqual(errors, [])
+
+    def test_a_phone_shows_the_whole_week_and_the_workspace_is_in_the_site_menu(self):
+        s, errors = self.studio, []
+        with s.db() as c:
+            c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,student_id,lesson_location)
+                         VALUES('fit','2027-01-08','17:00','17:50',50,'김샘플','paid','sample','yeongdeungpo')""")
+        client = s.app.test_client()
+        with client.session_transaction() as sess:
+            sess['teacher'] = True
+        fixed = datetime(2027, 1, 7, 9, 0, tzinfo=s.KST)
+        with patch('studio_request_context.now', return_value=fixed), \
+                sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, service_workers='block')
+            page.clock.set_fixed_time(fixed)
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', self.serve(client))
+            page.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
+            grid = page.locator('#weekGrid')
+            expect(grid.locator('.week-lesson')).to_have_count(1)
+            # A day without lessons has no line of its own.
+            expect(page.locator('#teacherTodaySummary')).to_be_hidden()
+            expect(page.get_by_text('오늘 예정된 수업이 없습니다')).to_have_count(0)
+            # Seven days and every shown time are on the screen without scrolling.
+            page.wait_for_function('''()=>{
+                const times=document.querySelector('.week-times').getBoundingClientRect();
+                return document.querySelectorAll('.week-day').length===7&&times.bottom<=innerHeight&&times.right<=innerWidth}''')
+            expect(grid.locator('.week-hours span').last).to_have_text('21:00')
+            # The arrow goes on by a week, and a date opens its day with full-size times.
+            page.locator('#weekNext').click()
+            expect(grid.locator('.week-day').first).to_have_attribute('data-date', '2027-01-11')
+            grid.locator('[data-date="2027-01-12"] .week-date').click()
+            expect(grid.locator('.week-day')).to_have_count(1)
+            self.assertGreaterEqual(grid.locator('.week-cell').first.bounding_box()['height'], 44)
+            page.get_by_role('button', name='Week', exact=True).click()
+
+            # One menu, right of the bell, in place of a second Studio Workspace menu.
+            expect(page.locator('#teacherWorkspaceSideNav')).to_be_hidden()
+            toggle = page.locator('#studioHeaderMenuToggle')
+            menu = page.locator('#studioHeaderNav > .studio-adaptive-menu')
+            for width, height in ((320, 640), (390, 844), (844, 390), (1280, 800)):
+                with self.subTest(width=width):
+                    page.set_viewport_size(dict(width=width, height=height))
+                    expect(toggle).to_be_visible()
+                    self.assertLess(page.locator('#siteNoticeBell').bounding_box()['x'], toggle.bounding_box()['x'])
+                    toggle.click()
+                    expect(menu.locator('.site-menu-label')).to_have_text(['Lessons', 'Learning', 'Connect', 'Admin', 'Blissful'])
+                    places = page.locator('#studioHeaderNav button:visible').evaluate_all(
+                        "els=>els.map(e=>(e.querySelector('.header-menu-label')||e).innerText.replace(/\\d+\\+?$/,'').trim()).filter(Boolean)")
+                    for name in ('Search', 'Calendar', 'Students', 'Lesson Notes', 'Lesson Materials', 'Content', 'Reader',
+                                 'Messages', 'Accounting', 'Settings', 'Toofish', 'Treedays', 'Favbread', 'Log out'):
+                        self.assertEqual(places.count(name), 1, (name, places))
+                    box = menu.bounding_box()
+                    self.assertTrue(box['x'] >= 0 and box['x'] + box['width'] <= width and box['y'] + box['height'] <= height, box)
+                    self.assertTrue(menu.locator('button').evaluate_all('els=>els.every(e=>e.offsetHeight>=44&&e.scrollWidth<=e.clientWidth+1)'))
+                    toggle.click()
+            page.set_viewport_size(dict(width=390, height=844))
+            toggle.click()
+            menu.get_by_role('button', name='Lesson Materials', exact=True).click()
+            expect(page.locator('#teacherLibraryPage')).to_be_visible()
+            expect(menu).to_be_hidden()
+            toggle.click()
+            expect(menu.locator('[aria-current=page]')).to_have_text('Lesson Materials')
+            page.keyboard.press('Escape')
+            expect(menu).to_be_hidden()
+            page.evaluate("view('dailyBeatitudes')")
+            toggle.click()
+            expect(menu.get_by_role('button', name='Calendar', exact=True)).to_be_visible()
         self.assertEqual(errors, [])
 
     def test_time_is_closed_from_the_form_every_week_and_for_dates(self):
@@ -945,20 +1138,21 @@ class BrowserTimeBlocks(unittest.TestCase):
             with s.db() as c:
                 self.assertEqual(c.execute("SELECT status FROM bookings WHERE id='kept'").fetchone()[0], 'paid')
 
-            # The chosen view is kept on this device; the month starts on Monday.
+            # The month starts on Monday.
             page.get_by_role('button', name='Month', exact=True).click()
             expect(page.locator('#weekTitle')).to_have_text('2027년 2월')
             if preview:
                 page.locator('#weekCard').screenshot(path=f'{preview}/month.png')
-            page.reload(wait_until='domcontentloaded')
             expect(page.locator('#adminCalendarGrid .dow').first).to_have_text('월')
             expect(grid).to_be_hidden()
-            # A phone opens on Day.
+            # The calendar opens on Week again, and so does a phone.
+            page.reload(wait_until='domcontentloaded')
+            expect(grid.locator('.week-day')).to_have_count(7)
             phone = browser.new_context(viewport={'width': 390, 'height': 844}, service_workers='block').new_page()
             phone.clock.set_fixed_time(fixed)
             phone.route('**/*', self.serve(client))
             phone.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
-            expect(phone.locator('#weekGrid .week-day')).to_have_count(1)
+            expect(phone.locator('#weekGrid .week-day')).to_have_count(7)
             self.assertEqual(errors, [])
 
 

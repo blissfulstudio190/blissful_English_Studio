@@ -1,6 +1,6 @@
 
 (()=>{
-let owner='',people=[],epoch=0,session=0,role='';
+let owner='',people=[],epoch=0,session=0,role='',dialogChat=null;
 const d=$('#directDialog'),f=$('#directForm'),status=$('#directStatus'),messages=$('#directMessages'),students=$('#directStudents'),search=$('#directSearch'),back=$('#directBack'),heading=$('#directHeading'),recipient=$('#directRecipient'),teacherSend=f.querySelector('button'),teacherComposer=f.elements.text;
 // GROUP is the draft/sending key while one message is written to every picked student.
 const GROUP='*',picked=new Set(),pickAll=$('#directPickAll'),pickClear=$('#directPickClear'),pickWrite=$('#directPickWrite');
@@ -31,42 +31,73 @@ function syncTeacherSend(){
 }
 function saveDraft(){if(owner)drafts.set(owner,teacherComposer.value)}
 
-// A heart or a like on a message from the other side, saved with the message itself.
+// A heart or a like on a message from the other side. send saves it; the answer takes in what a later reading of the conversation shows.
 const REACTIONS={heart:['❤️','하트'],like:['👍','좋아요']};
-function messageReaction(m,item,bubble,self){
- const host=make('div','direct-reactions'),mine=m.sender===self;
- let open=false,busy=false,problem='';
+function messageReaction(m,item,bubble,mine,send){
+ const host=make('div','direct-reactions'),pill=make('div','direct-react-pill');
+ let open=false,busy=false,problem='',saved=0,hold=0,press=null;
+ pill.setAttribute('role','group');pill.setAttribute('aria-label','반응');
  const add=make('button','direct-react-add');add.type='button';add.setAttribute('aria-label','반응 남기기');add.title='반응 남기기';
  add.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"/></svg>';
- const toggle=()=>{open=!open;problem='';paint();(open?host.querySelector('button'):trigger())?.focus({preventScroll:true});if(open)host.scrollIntoView({block:'nearest'})};
  const trigger=()=>host.querySelector('.direct-reaction')||add;
+ const outside=e=>{if(!pill.contains(e.target)&&!trigger().contains(e.target))show(false)};
+ // The choice floats over the conversation, above the bubble when there is room, so no message moves.
+ function show(on,focus=false){
+  if(open===on)return;
+  open=on;problem='';paint();
+  document[on?'addEventListener':'removeEventListener']('pointerdown',outside,true);
+  if(on){
+   const log=item.parentElement.getBoundingClientRect();
+   pill.classList.toggle('below',bubble.getBoundingClientRect().top-log.top<pill.offsetHeight);
+   pill.scrollIntoView({block:'nearest'});
+  }
+  if(focus)(on?pill.querySelector('button'):trigger()).focus({preventScroll:true});
+ }
+ const toggle=()=>show(!open,true);
  async function save(reaction){
   if(busy)return;
-  const before=m.reaction||'',focused=host.contains(document.activeElement);
-  busy=true;open=false;problem='';m.reaction=reaction;paint();if(focused)trigger().focus({preventScroll:true});
-  try{await api('studio/direct-messages',{action:'react',id:m.id,reaction,...(self==='teacher'?{owner:m.owner}:{})})}
+  const before=m.reaction||'',focused=item.contains(document.activeElement);
+  busy=true;show(false);problem='';m.reaction=reaction;paint();if(focused)trigger().focus({preventScroll:true});
+  try{await send(reaction)}
   catch(e){m.reaction=before;problem=e.message;paint()}
-  finally{busy=false}
+  finally{busy=false;saved=performance.now()}
+ }
+ async function copy(){
+  let said='복사했어요.';
+  try{await copyStudioText(m.text)}catch{said='복사하지 못했어요.'}
+  show(false,true);problem=said;paint();setTimeout(()=>{if(problem===said){problem='';paint()}},2500);
  }
  function paint(){
-  const shown=REACTIONS[m.reaction];host.replaceChildren();
+  const shown=REACTIONS[m.reaction];host.replaceChildren();pill.replaceChildren();
   add.hidden=!!shown;add.setAttribute('aria-expanded',String(open));
-  if(open)for(const [key,[mark,name]] of Object.entries(REACTIONS)){
-   const b=make('button','direct-react-choice',mark),on=m.reaction===key;b.type='button';b.setAttribute('aria-label',name);b.title=name;
-   b.setAttribute('aria-pressed',String(on));b.onclick=()=>save(on?'':key);host.append(b);
-  }else if(shown){
+  if(open){
+   for(const [key,[mark,name]] of Object.entries(REACTIONS)){
+    const b=make('button','direct-react-choice',mark),on=m.reaction===key;b.type='button';b.setAttribute('aria-label',name);b.title=name;
+    b.setAttribute('aria-pressed',String(on));b.onclick=()=>save(on?'':key);pill.append(b);
+   }
+   const b=make('button','direct-react-copy','복사');b.type='button';b.onclick=copy;pill.append(b);
+   bubble.append(pill);
+  }else pill.remove();
+  if(shown){
    const b=make(mine?'span':'button','direct-reaction',shown[0]);b.setAttribute(mine?'role':'type',mine?'img':'button');
-   b.setAttribute('aria-label',mine?'받은 반응: '+shown[1]:'내 반응: '+shown[1]+', 바꾸기');if(!mine)b.onclick=toggle;host.append(b);
+   b.setAttribute('aria-label',mine?'받은 반응: '+shown[1]:'내 반응: '+shown[1]+', 바꾸기');if(!mine){b.setAttribute('aria-expanded',String(open));b.onclick=toggle}host.append(b);
   }
   if(problem){const note=make('span','tiny',problem);note.setAttribute('role','alert');host.append(note)}
  }
  if(!mine){
   add.onclick=toggle;bubble.append(add);
-  // Two quick taps leave a heart, as on a picture in Greenhouses.
+  // Two quick taps leave a heart, as on a picture in Greenhouses. A long press on a touch screen opens the choice.
   bubble.ondblclick=e=>{if(e.target.closest('button'))return;getSelection()?.removeAllRanges();if(m.reaction!=='heart')void save('heart')};
-  item.onkeydown=e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();toggle()}};
+  const release=()=>{clearTimeout(hold);press=null};
+  bubble.addEventListener('pointerdown',e=>{release();if(e.pointerType!=='touch'||e.target.closest('button'))return;press=[e.clientX,e.clientY];hold=setTimeout(()=>{press=null;show(true)},450)});
+  bubble.addEventListener('pointermove',e=>{if(press&&Math.hypot(e.clientX-press[0],e.clientY-press[1])>10)release()});
+  for(const kind of ['pointerup','pointercancel'])bubble.addEventListener(kind,release);
+  bubble.addEventListener('contextmenu',e=>{if(press||open)e.preventDefault()});
+  item.addEventListener('keydown',e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();toggle()}});
  }
  paint();item.append(host);
+ // A reading that began before the last save is out of date.
+ return (reaction,asked)=>{if(!open&&!busy&&asked>=saved&&(m.reaction||'')!==(reaction||'')){m.reaction=reaction;paint()}};
 }
 // One conversation renderer. Dates are grouped in KST; no message text is interpolated as HTML.
 function renderDirectConversation(target,rows,self){
@@ -76,11 +107,11 @@ function renderDirectConversation(target,rows,self){
   const created=timestamp(m);
   const day=created?seoulConversationDay(m.created):'',time=created?seoulConversationTime(m.created):orderDate(m),mine=m.sender===self;
   if(day&&day!==lastDay){target.append(make('div','direct-date-separator',day));lastSender='';lastTime='';lastDay=day}
-  const item=make('div','direct-message-row'+(mine?' mine':'')),bubble=make('div','direct-bubble'+(mine?' mine':''));
+  const item=make('div','direct-message-row'+(mine?' mine':'')),bubble=make('div','direct-bubble'+(mine?' mine':''));if(m.id)item.dataset.message=m.id;
   const about=messageReferenceText(m);if(about)bubble.append(make('span','direct-lesson',about));
   bubble.append(make('p','',m.text));item.append(bubble);
   if(self==='student'&&m.change_open)bubble.append(button('다른 시간 고르기','secondary',()=>openRequestedChange(m.lesson.id)));
-  if(m.id)messageReaction(m,item,bubble,self);
+  if(m.id)messageReaction(m,item,bubble,mine,reaction=>api('studio/direct-messages',{action:'react',id:m.id,reaction,...(self==='teacher'?{owner:m.owner}:{})}));
   const labels=[],next=rows[i+1];
   // In 내 정보 the time and receipt share the last bubble of each minute.
   const showTime=self==='student'
@@ -91,6 +122,60 @@ function renderDirectConversation(target,rows,self){
   if(labels.length)item.append(make('span','tiny direct-message-meta',labels.join(' · ')));
   target.append(item);lastSender=m.sender;lastTime=time;
  });
+}
+// One 1:1 conversation on screen. It opens on the newest messages, adds older ones on request, and
+// afterwards asks the server only whether those newest messages changed. Every screen that shows
+// one keeps its own object, so a slow answer for another student never reaches this one.
+function directConversation(self,ownerId='',about={}){
+ let rows=[],more=false,version='',seen=null;
+ const read=extra=>req('?'+new URLSearchParams({...(ownerId?{owner:ownerId}:{}),...about,limit:50,...extra}));
+ const chat={
+  get rows(){return rows},lesson:null,
+  // Whether the messages differ from the last reading.
+  async load(){
+   const d=await read(version?{version}:{});if(d.unchanged)return false;
+   const fresh=d.messages||[],state=JSON.stringify(fresh),first=fresh[0]?.id,at=first?rows.findIndex(m=>m.id===first):-1;
+   if(at>0)rows=[...rows.slice(0,at),...fresh];
+   else{rows=fresh;more=!!d.older}
+   if(d.lesson)chat.lesson=d.lesson;
+   version=d.version||'';
+   const changed=state!==seen;seen=state;return changed;
+  },
+  async older(target){
+   const first=rows[0]?.id,d=await read({before:first});
+   if(rows[0]?.id!==first)return;
+   rows=[...d.messages,...rows];more=d.older;
+   const below=target.scrollHeight-target.scrollTop;
+   chat.draw(target);target.scrollTop=target.scrollHeight-below;
+   target.querySelector('.direct-older')?.focus({preventScroll:true});
+  },
+  draw(target){
+   const held=target.contains(document.activeElement)&&document.activeElement.closest('.direct-message-row')?.dataset.message;
+   target.replaceChildren();
+   if(more){
+    const b=button('이전 메시지','secondary direct-older',async()=>{
+     b.disabled=true;
+     try{if(b.isConnected)await chat.older(target)}catch(e){b.disabled=false;b.textContent='다시 시도';b.title=e.message}
+    });target.append(b);
+   }
+   renderDirectConversation(target,rows,self);
+   if(held)[...target.querySelectorAll('.direct-message-row')].find(r=>r.dataset.message===held)?.querySelector('button')?.focus({preventScroll:true});
+  },
+  // Draw what arrived without moving someone who is reading further up.
+  update(target){
+   const top=target.scrollTop,near=target.scrollHeight-top-target.clientHeight<60;
+   chat.draw(target);target.scrollTop=near?target.scrollHeight:top;
+  },
+  unread(){return rows.filter(m=>m.sender!==self&&!m[self+'_read']).map(m=>m.id)},
+  // An open choice or selected words would be lost if the messages were drawn again.
+  held(target){const picked=getSelection();return !!target.querySelector('.direct-react-pill')||!!picked&&!picked.isCollapsed&&target.contains(picked.anchorNode)}
+ };
+ return chat;
+}
+// Keep an open conversation current. A failed check stays quiet: the next one follows soon.
+function watchConversation(refresh){
+ let busy=false;
+ setInterval(async()=>{if(busy||document.hidden)return;busy=true;try{await refresh()}catch{}finally{busy=false}},5000);
 }
 async function openRequestedChange(id){
  const identity=qaIdentity(),note=$('#profileDirectStatus');note.textContent='';
@@ -171,17 +256,24 @@ async function load(){
  if(!valid()||!selected||selected===GROUP)return;
  f.hidden=true;messages.replaceChildren();status.textContent='Loading…';
  try{
-  const data=await req('?owner='+encodeURIComponent(selected));if(!valid()||e!==epoch)return;
-  const rows=data.messages||[];renderDirectConversation(messages,rows,'teacher');
-  if(!rows.length)messages.append(make('p','tiny direct-empty','Start a conversation.'));
+  const chat=directConversation('teacher',selected);await chat.load();if(!valid()||e!==epoch)return;
+  dialogChat=chat;chat.draw(messages);
+  if(!chat.rows.length)messages.append(make('p','tiny direct-empty','Start a conversation.'));
   f.hidden=false;syncTeacherSend();resizeTeacherComposer();messages.scrollTop=messages.scrollHeight;status.textContent='';
-  const ids=rows.filter(m=>m.sender==='student'&&!m.teacher_read).map(m=>m.id);
-  if(ids.length){
-   await req('',{owner:selected,action:'read',ids});
-   if(valid()&&e===epoch){const person=people.find(p=>p.id===selected);if(person)person.unread=0;directory();syncSiteNotices();}
-  }
+  await readDialog(selected,e);
  }catch(err){if(valid()&&e===epoch)status.textContent=err.message}
 }
+async function readDialog(selected,e){
+ const ids=dialogChat.unread();if(!ids.length)return;
+ await req('',{owner:selected,action:'read',ids});
+ if(valid()&&e===epoch){const person=people.find(p=>p.id===selected);if(person)person.unread=0;directory();syncSiteNotices();}
+}
+watchConversation(async()=>{
+ const selected=owner,e=epoch,chat=dialogChat;
+ if(!valid()||!selected||selected===GROUP||!chat||f.hidden||sending.has(selected)||chat.held(messages))return;
+ if(!await chat.load()||!valid()||e!==epoch)return;
+ chat.update(messages);await readDialog(selected,e);
+});
 async function open(initialOwner=''){
  const identity=qaIdentity();if(!identity)return;
  if(identity.startsWith('student:')){if(d.open)d.close();openProfile();selectProfilePane('messages');return;}
@@ -275,21 +367,30 @@ async function loadProfileMessages(){
  if(form.hidden)note.textContent='불러오는 중…';
  if(local){form.hidden=true;note.textContent='실제 웹사이트에서 메시지를 이용할 수 있습니다.';refresh.disabled=false;return}
  try{
-  const data=await req();if(!profileValid(identity,generation))return;
-  const rows=data.messages||[];
+  const chat=profileState.chat??=directConversation('student');
+  await chat.load();if(!profileValid(identity,generation))return;
   if(profileState.sending)profileState.follow=true;
   else rememberProfileScroll();
-  list.replaceChildren();
-  renderDirectConversation(list,rows,'student');
-  if(!rows.length)list.append(make('p','tiny profile-message-empty','아직 메시지가 없습니다.'));
+  chat.draw(list);
+  if(!chat.rows.length)list.append(make('p','tiny profile-message-empty','아직 메시지가 없습니다.'));
   form.hidden=false;note.textContent='';
   if(!profileState.follow)list.scrollTop=profileState.top;
   scheduleProfileLayout();
-  const ids=rows.filter(m=>m.sender==='teacher'&&!m.student_read).map(m=>m.id);
-  if(ids.length){await req('',{action:'read',ids});if(profileValid(identity,generation))syncSiteNotices();}
+  await readProfileMessages(chat,identity,generation);
  }catch(err){if(profileValid(identity,generation))note.textContent=err.message}
  finally{if(profileValid(identity,generation))refresh.disabled=profileState.sending}
 }
+async function readProfileMessages(chat,identity,generation){
+ const ids=chat.unread();if(!ids.length)return;
+ await req('',{action:'read',ids});if(profileValid(identity,generation))syncSiteNotices();
+}
+watchConversation(async()=>{
+ const identity=profileIdentity(),generation=profileEpoch,state=profileState,chat=state?.chat;
+ if(!chat||!profileValid(identity,generation)||form.hidden||!panel.getClientRects().length||state.sending||chat.held(list))return;
+ if(!await chat.load()||!profileValid(identity,generation)||state.sending)return;
+ chat.update(list);rememberProfileScroll();scheduleProfileLayout();
+ await readProfileMessages(chat,identity,generation);
+});
 refresh.onclick=()=>{if(!profileState?.sending)loadProfileMessages()};
 form.onsubmit=async e=>{
  e.preventDefault();const identity=profileIdentity(),generation=profileEpoch,state=profileState,original=composer.value,value=original.trim();
@@ -311,7 +412,8 @@ form.onsubmit=async e=>{
 };
 window.clearProfileDirectMessages=()=>clearProfileMessages(true);window.loadProfileDirectMessages=loadProfileMessages;
 for(const id of ['studentLogout','teacherLogout'])$('#'+id).addEventListener('click',()=>clearProfileMessages());
-window.openDirectMessage=open;window.renderDirectConversation=renderDirectConversation;
+window.openDirectMessage=open;window.directConversation=directConversation;window.watchConversation=watchConversation;window.messageReaction=messageReaction;
+watchConversation(()=>refreshTeacherChat());
 $('#directTeacherOpen').onclick=()=>open();
 $('#directClose').onclick=()=>d.close();
 back.onclick=showDirectory;

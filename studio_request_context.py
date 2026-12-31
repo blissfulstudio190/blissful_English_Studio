@@ -25,10 +25,10 @@ def in_review_scope():
     return bool(review_request() or session.get('review_scope'))
 
 
-def throttled(kind):
+def throttled(kind,limit=12):
     q=settings.ATTEMPTS[(kind,request.remote_addr)]; t=time.monotonic()
     while q and q[0]<t-300: q.popleft()
-    if len(q)>=12: return True
+    if len(q)>=limit: return True
     q.append(t); return False
 
 

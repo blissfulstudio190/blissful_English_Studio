@@ -41,6 +41,8 @@ class AttachmentBrowser(unittest.TestCase):
         with studio.db() as c:
             c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
                       ('file_student', 'File Example', 'files@example.invalid', '', 'unused', time.time(), 1, studio.POLICY_VERSION))
+        # The first request for the footer mark draws it, for several seconds; a page must not wait for that.
+        studio.app.test_client().get('/blissful-footer-wordmark.webp')
         cls.server = make_server('127.0.0.1', 0, studio.app, threaded=True)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.url = f'http://127.0.0.1:{cls.server.server_port}/'
@@ -70,7 +72,8 @@ class AttachmentBrowser(unittest.TestCase):
         self.errors = []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
         page.on('dialog', lambda d: d.accept())
-        page.goto(self.url + path)
+        # The next line waits for the site itself. Fonts on another server may take longer than the limit.
+        page.goto(self.url + path, wait_until='domcontentloaded')
         page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady" + ("&&(admin||!!student)" if identity else ''))
         return page
 
@@ -700,7 +703,7 @@ class AttachmentBrowser(unittest.TestCase):
             words.click()
             expect(words).to_have_count(0)
             slides.get_by_role('button', name='스크랩', exact=True).click()
-            expect(slides.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            expect(slides.locator('.post-cut-scrap')).to_have_text('공부하기')
             with self.studio.db() as c:
                 saved = [dict(kind=r['kind'], **json.loads(r['payload'])) for r in
                          c.execute("SELECT kind,payload FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap') ORDER BY created")]
@@ -715,7 +718,7 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('dailyBeatitudes')")
             page.wait_for_load_state('networkidle')
             slides.locator('.post-slides-track').press('ArrowRight')
-            expect(slides.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            expect(slides.locator('.post-cut-scrap')).to_have_text('공부하기')
             # The last picture offers its own words and every word on one row; saved words are skipped.
             expect(slides.locator('.post-slides-count')).to_have_text('2 / 3')
             page.wait_for_timeout(500)
@@ -737,7 +740,7 @@ class AttachmentBrowser(unittest.TestCase):
             self.fits(page)
             self.shot(page, f'cuts-last-{width}')
             every.click()
-            expect(page.get_by_text('단어 1개를 단어장에 추가했습니다')).to_be_visible()
+            expect(page.locator('#studioToast.show')).to_have_text('단어장에 추가되었습니다단어장 보기')
             expect(every).to_have_count(0)
             expect(words).to_have_count(0)
             with self.studio.db() as c:
@@ -751,6 +754,175 @@ class AttachmentBrowser(unittest.TestCase):
             self.fits(page)
             self.shot(page, f'cuts-scrap-{width}')
             self.assertEqual(self.errors, [])
+
+    def test_a_cover_without_words_leads_to_the_whole_post(self):
+        from studio_attachment_files import init_attachment_files
+        raw = self.pictures(1)[0]['buffer']
+        notes = [dict(text='Nine Judges', meaning='아홉 명의 판사'),
+                 dict(text='He followed the rule.', meaning='그는 규칙을 따랐어요.', words=[dict(expression='rule', meaning='규칙')]),
+                 dict(text='The judge agreed.', meaning='판사가 동의했어요.', words=[dict(expression='judge', meaning='판사')])]
+        slides = [dict(id=f'c{n}' * 16, name='cut.jpg', **note) for n, note in enumerate(notes)]
+
+        def clean():
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id='judges' OR owner='file_student' AND kind IN ('vocab','scrap')")
+
+        def published(value):
+            with self.studio.db() as c:
+                c.execute("UPDATE studio_items SET payload=json_set(payload,'$.published',json(?)) WHERE id='judges'", (value,))
+        self.addCleanup(clean)
+        with self.studio.db() as c:
+            init_attachment_files(c)
+            c.executemany('INSERT OR REPLACE INTO attachment_files(id,name,data,created) VALUES(?,?,?,1)', [(s['id'], s['name'], raw) for s in slides])
+        for width, height in ((320, 640), (390, 844), (1280, 800)):
+            with self.subTest(width=width):
+                clean()
+                with self.studio.db() as c:
+                    c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES('judges','daily_marketing','public_marketing',?,?)",
+                              (json.dumps(dict(source='직접 작성', category='Daily English', url='', title='Nine Judges', content='본문', expression='', published=True,
+                                               rich=None, attachment=None, slides=slides)), time.time() + 500))
+                page = self.open(width, student_id='file_student')
+                page.set_viewport_size(dict(width=width, height=height))
+                page.evaluate("view('dailyBeatitudes')")
+                card = page.locator('#dailyPosts .daily-post', has_text='Nine Judges')
+                toast, lesson = page.locator('#studioToast'), page.locator('#learningToolsDialog .scrap-lesson')
+                count, levels = lesson.locator('.scrap-lesson-count'), lesson.locator('.scrap-lesson-levels')
+                whole = lambda place: place.get_by_role('button', name='글 전체 공부하기')
+                card.get_by_role('button', name='스크랩', exact=True).click()
+                expect(toast).to_contain_text('이 그림 1장을 스크랩했어요')
+                expect(whole(toast)).to_be_visible()
+                self.fits(page)
+                self.shot(page, f'whole-toast-{width}')
+                # The button of the kept cover starts the whole post too, not a lesson of one page.
+                kept_button = card.locator('.post-cut-scrap')
+                expect(kept_button).to_have_text('공부하기')
+                kept_button.click()
+                expect(count).to_have_text('읽기 1 / 5')
+                page.locator('#learningToolsClose').click()
+                # The kept cover never opens a lesson of one page.
+                page.evaluate("view('myLessons')")
+                page.evaluate("activateMyLessonTab('vocab')")
+                page.evaluate("selectNotebookPane('scrap')")
+                page.wait_for_load_state('networkidle')
+                kept = page.locator('#scrapList .scrap-card', has_text='1 / 3')
+                expect(kept.locator('.scrap-card-state')).to_have_text('그림 1장')
+                expect(kept.locator('.scrap-lesson-start')).to_have_count(1)
+                self.fits(page)
+                self.shot(page, f'whole-card-{width}')
+                # At the limit the reason is shown and the button works again.
+                refuse = lambda route: route.fulfill(status=400, json=dict(error='최대 300개까지 스크랩할 수 있습니다.'))
+                page.route('**/api/studio/action', refuse)
+                whole(kept).click()
+                expect(page.get_by_text('최대 300개까지 스크랩할 수 있습니다.').first).to_be_visible()
+                expect(whole(kept)).to_be_enabled()
+                expect(page.locator('#learningToolsDialog')).to_be_hidden()
+                page.unroute('**/api/studio/action', refuse)
+                whole(kept).click()
+                expect(count).to_have_text('읽기 1 / 5')
+                expect(levels).to_be_visible()
+                page.locator('#learningToolsClose').click()
+                page.wait_for_load_state('networkidle')
+                # Kept once, however often it is pressed.
+                whole(kept).click()
+                expect(count).to_have_text('읽기 1 / 5')
+                page.locator('#learningToolsClose').click()
+                with self.studio.db() as c:
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM studio_items WHERE owner='file_student' AND kind='scrap'").fetchone()[0], 2)
+                # A lesson that still opens on the cover offers the same way on, without idle level buttons.
+                page.evaluate("openScrapLesson(scrapItems.find(r=>r.slide))")
+                expect(count).to_have_text('읽기 1 / 1')
+                expect(levels).to_be_hidden()
+                self.shot(page, f'whole-lesson-{width}')
+                self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+                whole(lesson).click()
+                expect(count).to_have_text('읽기 1 / 5')
+                page.locator('#learningToolsClose').click()
+                # A hidden post is not offered. The kept picture can still be read.
+                published('false')
+                page.evaluate('loadVocabulary()')
+                expect(whole(kept)).to_have_count(0)
+                kept.get_by_role('button', name='공부하기').click()
+                expect(count).to_have_text('읽기 1 / 1')
+                expect(levels).to_be_hidden()
+                expect(whole(lesson)).to_have_count(0)
+                self.assertEqual(self.errors, [])
+
+    def test_the_last_picture_starts_the_lesson_of_its_post(self):
+        from studio_attachment_files import init_attachment_files
+        raw = self.pictures(1)[0]['buffer']
+        word = dict(text='He followed the rule.', meaning='그는 규칙을 따랐어요.', words=[dict(expression='rule', meaning='규칙')])
+        cut = lambda key, **note: dict(id=key * 16, name='cut.jpg', **note)
+        posts = dict(rules=('Rules one', [cut('d0', text='Rules'), cut('d1', **word)], dict(series='Rules', episode=1)),
+                     rules2=('Rules two', [cut('d2', text='Two'), cut('d3', **word)], dict(series='Rules', episode=2)),
+                     plain=('No words', [cut('d4', text='One'), cut('d5', text='Two')], {}))
+
+        def clean():
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id IN ('rules','rules2','plain') OR owner='file_student' AND kind IN ('vocab','scrap')")
+        self.addCleanup(clean)
+        with self.studio.db() as c:
+            init_attachment_files(c)
+            c.executemany('INSERT OR REPLACE INTO attachment_files(id,name,data,created) VALUES(?,?,?,1)',
+                          [(s['id'], s['name'], raw) for _, slides, _ in posts.values() for s in slides])
+        clean()
+        with self.studio.db() as c:
+            for n, (ident, (title, slides, series)) in enumerate(posts.items()):
+                c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES(?,'daily_marketing','public_marketing',?,?)",
+                          (ident, json.dumps(dict(source='직접 작성', category='Daily English', url='', title=title, content='본문', expression='', published=True,
+                                                  rich=None, attachment=None, slides=slides, **series)), time.time() + 500 + n))
+        for width, height, reader in ((320, 640, 'file_student'), (390, 844, 'file_student'), (844, 390, 'file_student'), (1280, 800, 'file_student'), (390, 844, None)):
+            with self.subTest(width=width, reader=reader):
+                page = self.open(width, **dict(student_id=reader)) if reader else self.open(width, '/?page=daily-beatitudes')
+                page.set_viewport_size(dict(width=width, height=height))
+                page.evaluate("view('dailyBeatitudes')")
+                card = lambda title: page.locator('#dailyPosts .daily-post', has_text=title)
+                first, lesson = card('Rules one'), page.locator('#learningToolsDialog .scrap-lesson-count')
+                study = lambda place: place.get_by_role('button', name='글 전체 공부하기')
+                expect(first.locator('.post-slides-count')).to_have_text('1 / 2')
+                expect(study(first)).to_have_count(0)
+                foot = first.locator('.post-slides-foot')
+                before = foot.evaluate('e=>e.offsetHeight')
+                for title in ('Rules one', 'Rules two', 'No words'):
+                    card(title).locator('.post-slides-track').press('ArrowRight')
+                    expect(card(title).locator('.post-slides-count')).to_have_text('2 / 2')
+                # No words, no lesson; visitors read only. The next episode stays as it was.
+                expect(study(card('No words'))).to_have_count(0)
+                expect(first.locator('.post-slides-next', has_text='다음 화')).to_be_visible()
+                if not reader:
+                    expect(page.locator('.post-slides-study')).to_have_count(0)
+                    continue
+                expect(study(card('Rules two'))).to_be_visible()
+                # The row keeps its height and nothing in it overlaps.
+                self.assertEqual(foot.evaluate('e=>e.offsetHeight'), before)
+                spans = foot.evaluate("e=>[...e.children].filter(c=>c.offsetWidth).map(c=>c.getBoundingClientRect()).map(r=>[r.left,r.right])")
+                self.assertEqual(len(spans), 3)
+                self.assertGreaterEqual(spans[0][0], 0)
+                # The words keep their room inside each button.
+                room = foot.evaluate('''e=>[...e.querySelectorAll('button')].map(b=>{const r=document.createRange();r.selectNodeContents(b);
+                    const t=r.getBoundingClientRect(),o=b.getBoundingClientRect();return Math.min(t.left-o.left,o.right-t.right)})''')
+                self.assertGreaterEqual(min(room), 8, room)
+                for (_, end), (start, _) in zip(spans, spans[1:]):
+                    self.assertGreaterEqual(start, end, spans)
+                self.fits(page)
+                foot.scroll_into_view_if_needed()
+                page.wait_for_load_state('networkidle')
+                self.shot(page, f'study-post-{width}')
+                study(first).click()
+                expect(lesson).to_contain_text('읽기 1 / ')
+                page.locator('#learningToolsClose').click()
+                # The opened post has it too, and does not keep the post twice.
+                page.evaluate("openDailyPostPopup(dailyRows.find(p=>p.id==='rules'))")
+                popup = page.locator('#dailyPostPopup')
+                expect(popup.locator('.post-slides-count')).to_have_text('2 / 2')
+                self.fits(page)
+                self.shot(page, f'study-popup-{width}')
+                study(popup).click()
+                expect(lesson).to_contain_text('읽기 1 / ')
+                with self.studio.db() as c:
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM studio_items WHERE owner='file_student' AND kind='scrap'").fetchone()[0], 1)
+                page.locator('#learningToolsClose').click()
+                expect(popup).to_be_visible()
+                self.assertEqual(self.errors, [])
 
     def test_scrapped_cuts_open_as_practice_in_my_scraps(self):
         teacher = self.open(teacher=True)
@@ -805,11 +977,11 @@ class AttachmentBrowser(unittest.TestCase):
             card.locator('.post-slides-track').press('ArrowRight')
             expect(card.locator('.post-slides-count')).to_have_text('2 / 3')
             card.get_by_role('button', name='스크랩', exact=True).click()
-            expect(card.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            expect(card.locator('.post-cut-scrap')).to_have_text('공부하기')
             # The notice that confirms a scrap opens its practice. Clear this one picture's notice,
             # so the next one can only be the whole post's, however long that takes to save.
             toast = page.locator('#studioToast')
-            expect(toast).to_contain_text('스크랩에 추가되었습니다')
+            expect(toast).to_contain_text('이 그림 1장을 스크랩했어요')
             toast.evaluate("e=>{e.classList.remove('show');e.replaceChildren()}")
             card.get_by_role('button', name='게시글 더보기').click()
             page.locator('.post-slides-sheet').get_by_role('button', name='글 전체 스크랩').click()
@@ -822,8 +994,9 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('myLessons')")
             page.evaluate("activateMyLessonTab('vocab')")
             page.evaluate("selectNotebookPane('scrap')")
-            # Opening the notebook reads it again and redraws the list.
-            page.wait_for_load_state('networkidle')
+            # Opening the notebook reads it again and redraws the list. 'networkidle' is already reached on this page and
+            # does not wait, so read it once more to the end: only the newest read draws.
+            page.evaluate('loadVocabulary()')
             # The kept cut practises itself; the kept post practises every cut that has words.
             whole = page.get_by_role('button', name='Seven dollars 공부하기', exact=True)
             single = page.get_by_role('button', name='Seven dollars · 2 / 3 공부하기', exact=True)
@@ -845,11 +1018,8 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertTrue(0 < height < 170, (width, heights))
             expect(page.locator('#scrapList .study-shadow-toggle')).to_have_count(0)
             expect(page.locator('#scrapList .studio-rights-notice:visible')).to_have_count(0)
-            # Found and scrolled in one step for the same reason.
-            page.wait_for_function('''()=>{
-                const card=[...document.querySelectorAll('#scrapList .scrap-card')].find(c=>c.querySelector('[aria-label="Seven dollars 공부하기"]'));
-                card?.scrollIntoView({block:'nearest'});return !!card;
-            }''')
+            # The list may redraw here too, so the scroll must not fail on a row that was just replaced.
+            entry.evaluate("e=>e.scrollIntoView({block:'center'})")
             self.fits(page)
             more = entry.locator('.vocab-management > summary')
             more.click()
@@ -1127,7 +1297,9 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertLess(mark['y'], date['y'] + date['height'])
                 opened.get_by_role('button', name='모든단어 단어장에 추가').click()
                 expect(words.get_by_role('button', name='disappeared 단어장에 추가됨')).to_be_disabled()
-                expect(opened.get_by_role('button', name='모든단어 단어장에 추가')).to_be_hidden()
+                # The button does not vanish: it now leads to the words it kept, and so does the notice.
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['단어장', 'Shadowing', 'PDF', '공유'])
+                expect(page.locator('#studioToast.show')).to_contain_text('단어장에 추가되었습니다')
                 opened.locator('.study-shadow-toggle').click()
                 expect(opened.locator('.source-study-player .learning-practice')).to_be_visible()
                 opened.locator('.study-shadow-toggle').click()
@@ -1156,7 +1328,7 @@ class AttachmentBrowser(unittest.TestCase):
                 # Once kept, the thanks button joins the same row; the list has one row too.
                 self.one_row(card.locator('.daily-actions>button:visible'), [re.compile('.*'), '공유', '♡'])
                 card.locator('.daily-title-toggle').click()
-                self.one_row(opened.locator('.daily-actions>button:visible'), ['모든단어', 'Shadowing', 'PDF', '공유', '♡'])
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['단어장', 'Shadowing', 'PDF', '공유', '♡'])
                 # The comments are named once, however often the post is opened.
                 expect(page.locator('#dailyPostPopup .daily-popup-comments-title')).to_have_count(1)
                 self.shot(page, f'pdf-kept-{width}')
@@ -1342,11 +1514,11 @@ class AttachmentBrowser(unittest.TestCase):
         teacher.wait_for_load_state('networkidle')
         card = teacher.locator('#dailyPosts .daily-post', has_text='Long post 1')
         head = teacher.locator('body>header').bounding_box()['height']
-        # Found and measured in one step, because the list may redraw between two reads.
-        gap = lambda: teacher.wait_for_function("""()=>{
-            const post=[...document.querySelectorAll('#dailyPosts .daily-post')].find(p=>p.textContent.includes('Long post 1'));
-            return post&&{top:post.getBoundingClientRect().top};
-        }""").json_value()['top'] - head
+        # Found and measured in one step: saving redraws the list, and a card found before that has no place.
+        gap = lambda: teacher.wait_for_function('''head=>{
+            const card=[...document.querySelectorAll('#dailyPosts .daily-post')].find(r=>r.textContent.includes('Long post 1')||[...r.querySelectorAll('[name=title]')].some(i=>i.value==='Long post 1'));
+            const box=card?.getBoundingClientRect();return !!box?.height&&[box.top-head];
+        }''', arg=head).json_value()[0]
         for finish in ('cancel', 'save'):
             card.locator('.post-slides-more').click()
             teacher.locator('.post-slides-sheet').get_by_role('button', name='Edit', exact=True).click()
@@ -1359,7 +1531,13 @@ class AttachmentBrowser(unittest.TestCase):
             done.click()
             expect(card.locator('.post-slides')).to_be_visible()
             teacher.wait_for_load_state('networkidle')
-            self.assertTrue(-1 <= gap() <= 20, (finish, gap()))
+            # The list is drawn again after a save, and the page settles a moment later.
+            for _ in range(20):
+                if -1 <= gap() <= 20:
+                    break
+                teacher.wait_for_timeout(100)
+            placed = gap()
+            self.assertTrue(-1 <= placed <= 20, (finish, placed))
         self.assertEqual(self.errors, [])
         page = self.open(1280, student_id='file_student')
         page.evaluate("view('dailyBeatitudes')")
@@ -1508,8 +1686,11 @@ class AttachmentBrowser(unittest.TestCase):
                 getComputedStyle(e.firstChild).backgroundColor!=='rgba(0, 0, 0, 0)'])''')
             self.assertTrue(all(shaded == current and not tile for current, shaded, tile in shades), shades)
             self.assertEqual(bar.locator('img').evaluate_all("els=>els.map(e=>[e.getAttribute('src'),e.naturalWidth>0])"),
-                             [[f'/static/{name}-mark.svg', True] for name in ('toofish', 'treedays', 'favbread')])
+                             [[f'/static/{name}-mark.svg', True] for name in ('toofish', 'favbread', 'treedays')])
             self.fits(page)
+        # Every service keeps its own color: blue, beige, green and purple.
+        inks = bar.locator('[data-place]:not([data-place=profile])').evaluate_all("els=>els.map(e=>getComputedStyle(e).getPropertyValue('--brand-ink'))")
+        self.assertEqual(inks, ['#35518a', '#7a4a26', '#35694a', '#563579'])
         # Booking is in ☰, right after the passes, and no place at the foot is marked while it is open.
         page.locator('#studioHeaderMenuToggle').click()
         menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
@@ -1555,7 +1736,7 @@ class AttachmentBrowser(unittest.TestCase):
         menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
         self.assertEqual(menu.locator('[data-overflow-source]').evaluate_all(
             "els=>els.map(e=>e.dataset.overflowSource).filter(id=>['dailyNav','neighborsNav','favbreadNav'].includes(id))"),
-            ['dailyNav', 'neighborsNav', 'favbreadNav'])
+            ['dailyNav', 'favbreadNav', 'neighborsNav'])
         menu.get_by_role('button', name='Favbread', exact=True).click()
         page.wait_for_function("currentStudioView==='sevenBeatitudes'")
         favbread = page.locator('#favbreadNav')
@@ -1585,10 +1766,30 @@ class AttachmentBrowser(unittest.TestCase):
         page = self.open(390, student_id='file_student')
         page.locator('#studioBottomMenu [data-place=favbread]').click()
         # The bar holds five places. The gardens are Treedays in the site's menu.
+        expect(page.locator('#sevenBeatitudes .journal-feed-menu')).to_have_count(5, timeout=15000)
         self.assertEqual(page.locator('#sevenBeatitudes .journal-feed-menu').evaluate_all('els=>els.map(e=>e.dataset.feedMenu)'), ['home', 'journal', 'new', 'messages', 'me'])
         page.locator('#studioBottomMenu [data-place=treedays]').click()
         page.wait_for_function("currentStudioView==='neighborsPage'")
-        expect(page.locator('#neighborsPage .journal-feed-rail [data-feed-menu=home]')).to_be_visible()
+        # Treedays has gardens only: everyone's, my own, and who watered mine.
+        expect(page.locator('#neighborsPage .journal-feed-rail')).to_have_count(0)
+        tabs = page.locator('#neighborsPage .treedays-tabs')
+        self.assertEqual(tabs.locator('button').all_text_contents(), ['둘러보기', '내 정원', '받은 물'])
+        page.set_viewport_size(dict(width=320, height=740))
+        self.assertLessEqual(tabs.bounding_box()['height'], 46)
+        page.set_viewport_size(dict(width=390, height=844))
+        self.assertTrue(all(h >= 44 for h in tabs.locator('button').evaluate_all('els=>els.map(e=>e.offsetHeight)')))
+        tabs.get_by_role('button', name='내 정원').click()
+        own = page.locator('#neighborsPage .treedays-own')
+        expect(own.locator('.garden-scene')).to_have_count(1)
+        expect(own.locator('[data-garden-care], [data-garden-look]')).to_have_count(6)
+        expect(own.get_by_role('progressbar', name='꽃 필 때까지')).to_be_visible()
+        expect(page.locator('#neighborsBoard')).to_be_hidden()
+        self.fits(page)
+        tabs.get_by_role('button', name='받은 물').click()
+        expect(page.locator('dialog[open]')).to_contain_text('아직 받은 물이 없어요.')
+        page.keyboard.press('Escape')
+        tabs.get_by_role('button', name='둘러보기').click()
+        expect(own).to_be_hidden()
         bubble = page.locator('#neighborsPage .garden-line').first
         expect(bubble).to_contain_text('A stranger')
         bubble.click()
@@ -1671,7 +1872,7 @@ class AttachmentBrowser(unittest.TestCase):
                             expect(brand).to_be_hidden()
                 elif name == 'student':
                     # On a computer the menu itself names the open service, so no title band repeats it.
-                    names = {'dailyBeatitudes': '#dailyNav', 'neighborsPage': '#neighborsNav', 'sevenBeatitudes': '#favbreadNav', 'myLessons': '#studentNav'}
+                    names = {'dailyBeatitudes': '#dailyNav', 'sevenBeatitudes': '#favbreadNav', 'neighborsPage': '#neighborsNav', 'myLessons': '#studentNav'}
                     for wide in (800, 900, 1280):
                         page.set_viewport_size(dict(width=wide, height=900))
                         for target, current in names.items():
@@ -1702,7 +1903,7 @@ class AttachmentBrowser(unittest.TestCase):
                     self.assertLess(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 3)
                 elif not name.startswith('teacher') and width <= 600:
                     # A visitor's menu already names the open service, so the page does not name it again.
-                    for target, tab, title in (('sevenBeatitudes', '#neighborsNav', '.community-page-heading'), ('dailyBeatitudes', '#dailyNav', 'h1')):
+                    for target, tab, title in (('sevenBeatitudes', '#favbreadNav', '.community-page-heading'), ('dailyBeatitudes', '#dailyNav', 'h1')):
                         page.evaluate('id=>view(id)', target)
                         expect(page.locator(tab)).to_be_visible()
                         expect(page.locator(tab)).to_have_attribute('aria-current', 'page')

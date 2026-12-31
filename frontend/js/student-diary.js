@@ -32,6 +32,21 @@
  const lastEdited=(a,b)=>String(b.updated||'').localeCompare(String(a.updated||''));
  const newEntryKey=day=>day+'~'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
  function newJournal(day=today){editor(day,newEntryKey(day))}
+ // A choice made on an unfinished entry stays with it on this device. Nothing is shared before 게시하기.
+ const draftScopes=()=>journalPreferences().get('draftScopes',{});
+ function rememberScope(key,scope){
+  const kept=Object.entries(draftScopes()).filter(([id])=>id!==key);
+  if(scope)kept.push([key,scope]);
+  journalPreferences().set('draftScopes',Object.fromEntries(kept.slice(-40)));
+ }
+ // A new entry starts as 전체 공개 (owner decision, December 30, 2026), and so does today's unfinished one.
+ // A finished entry keeps its audience, and an older private entry never widens by itself.
+ function startingScope(row,key){
+  if(row&&(row.completed!==false||row.visibility!=='private'))return Object.hasOwn(visibilityLabels,row.visibility)?row.visibility:'private';
+  const chosen=draftScopes()[key];
+  if(Object.hasOwn(visibilityLabels,chosen||''))return chosen;
+  return !row||row.day===today?'public':'private';
+ }
  function rememberEntry(row){const at=items.findIndex(x=>entryKey(x)===entryKey(row));if(at<0)items.unshift(row);else items[at]=row}
  const node=(tag,text='',cls='')=>make(tag,cls,text);
  const journalViewModes=Object.freeze([['list','목록'],['gallery','갤러리']]);
@@ -76,7 +91,13 @@
   return studioJsonRequest('student/diary/topic?day='+encodeURIComponent(day),undefined,undefined,{noStore:true});
  }
  async function openPage(pane='diary'){
-  if(!eligible()||!activePage()||identity===qaIdentity())return;
+  if(!eligible()||!activePage())return;
+  if(identity===qaIdentity()){
+   // Favbread's menu stays on screen here, so it also moves between writing and the list.
+   const listed=!!dialog.querySelector('.journal-archive-heading'),go=pane==='archive'&&!listed?journal:pane==='new'&&listed?()=>newJournal(today):null;
+   if(go&&!beforeLeave(go,()=>{}))go();
+   return
+  }
   clear();identity=qaIdentity();
   if(cursorOwner!==identity){journalCursors.clear();cursorOwner=identity}
   const e=epoch;dialog.append(node('p','불러오는 중…'));
@@ -182,7 +203,6 @@
   // The member's own page of a photo feed: photo, name and counts, then every entry as a post.
   const profile=node('div','','journal-profile'),about=node('div','','journal-profile-about'),myName=journalMemberName();
   about.append(node('strong',myName),summary);profile.append(journalMemberPhoto(node),about);
-  const follows=window.studioFriends?.followLine?.();if(follows)about.append(follows);
   dialog.append(favbreadBar('journal'));
   if(items.length){tools.append(profile,search,modes);dialog.append(tools)}else if(!isTeacher())dialog.append(profile);
   dialog.append(list,pager);
@@ -234,7 +254,7 @@
     byline.append(journalMemberPhoto(node),node('strong',myName));meta.append(byline,date);
     if(mood)meta.append(mood);
     meta.append(vis,journalEditMark());heading.title=caption.title='일기 수정';heading.append(meta);caption.append(topic);
-    row.append(heading,body,caption,journalFullView(node,b,{title:topic.textContent,meta:item.day,render:host=>host.append(journalOriginal(node,item))}));
+    row.append(heading,body,caption);
     // A draft is not finished writing, so it has nothing to share yet.
     if(item.completed!==false)row.append(journalShareButton(b,item,text,myName,()=>current(e)&&row.isConnected));
     if(item.post_key){
@@ -244,7 +264,7 @@
      body.append(received);
     }
     list.append(row);
-    journalReading(node,b,text,{gallery:mode==='gallery'});
+    journalReading(node,b,text);
    }
    studioPager(pager,batch,n=>{page=n;paint()},'journal');
   }
@@ -355,7 +375,7 @@
   if(guided)showTopic(approvedTopic);
   else loadTopic(day).then(({topic})=>showTopic(topic)).catch(()=>showTopic(null));
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
-  let scope=Object.hasOwn(visibilityLabels,row?.visibility)?row.visibility:'private',displayName='',nameRequest=null;
+  let scope=startingScope(row,entryId),displayName='',nameRequest=null;
   const visLabel=node('section','','diary-publish-panel journal-inline-publish'),settings=node('div','','diary-publish-settings');
   const scopeOptions=node('select'),visibilityNote=node('p');
   visLabel.setAttribute('aria-label','공개 설정');
@@ -367,6 +387,7 @@
   scopeOptions.value=scope;
   scopeOptions.onchange=()=>{
    scope=scopeOptions.value;
+   if(!row||row.completed===false)rememberScope(entryId,scope);
    updateVisibility();paint();if(scope!=='private')void loadDisplayName();
   };
   const audience=node('details','','journal-audience'),previewContent=node('div','','journal-audience-content'),privacy=node('p','','tiny');
@@ -949,12 +970,16 @@
      visibility:scope,share_consent:scope!=='private',search_policy:scope==='public'?'public-search-v1':undefined,updated:row.updated});
    }catch(err){if(current(e))publishError.textContent=err.message;throw err}
    if(!current(e))return;
-   row={...row,completed:true,visibility:scope,share_music:!!music};rememberEntry(row);dirty=false;
-   if(scope==='private'){setStudioNotice(status,'저장되었습니다.','success');return}
+   row={...row,completed:true,visibility:scope,share_music:!!music};rememberEntry(row);rememberScope(entryId);dirty=false;
+   // Every save ends at the list of entries, private or shared.
    journal();
-   if(fromCommunity){openFavbread();return}
-   const result=node('div','','journal-published'),notice=node('p',music?'음악과 함께 게시했어요.':visibilityLabel(scope)+'로 게시했어요.');
-   notice.setAttribute('role','status');result.append(notice,b('Favbread에서 보기',openFavbread));
+   const shared=scope!=='private';
+   if(shared&&fromCommunity){openFavbread();return}
+   const result=node('div','','journal-published'),notice=node('p',!shared?'저장되었습니다.':music?'음악과 함께 게시했어요.':visibilityLabel(scope)+'로 게시했어요.');
+   const finished=row,actions=node('span','','journal-published-actions');
+   actions.append(journalFinishedShare(node,b,finished,journalMemberName(),()=>result.isConnected));
+   if(shared)actions.append(b('Favbread에서 보기',openFavbread));
+   notice.setAttribute('role','status');result.append(notice,actions);
    dialog.querySelector('.journal-heading').after(result);
    window.scrollTo(0,0);
   }),'primary diary-publish-button');
@@ -1056,12 +1081,13 @@
    attachRecordings(shadow);finishMount();
   }
   function attachRecordings(shadow){if(recordingsSection)shadow.append(recordingsSection);else recordingsSection=savedRecordings(day,entryId,e,shadow,row?.recording_count||0)}
-  const del=b('삭제',()=>{if(!confirm('이 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day,entry_id:entryId});if(!current(e))return;items=items.filter(x=>entryKey(x)!==entryId);journalCursors.delete(cursorKey);rememberCursor=()=>{};dirty=false;journal()})});
+  const del=b('삭제',()=>{if(!confirm('이 일기를 삭제할까요?'))return;run(async()=>{await call({action:'delete',day,entry_id:entryId});if(!current(e))return;items=items.filter(x=>entryKey(x)!==entryId);journalCursors.delete(cursorKey);rememberScope(entryId);rememberCursor=()=>{};dirty=false;journal()})});
   const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!draftQueue.flight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
   function paint(){if(busy)return;
    const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');
-   visibilityState.hidden=scope===(row?.visibility||'private');
-   visibilityState.textContent='현재: '+visibilityLabel(row?.visibility);
+   const unposted=!row||row.completed===false;
+   visibilityState.hidden=!row||!unposted&&scope===row.visibility;
+   visibilityState.textContent=unposted?'아직 게시 전이에요':'현재: '+visibilityLabel(row.visibility);
    retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!draftQueue.flight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
    publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!compared&&(!row?.corrected||draftChanged());
    if(versions.hidden){setBeforeEditing(false);version='original'}picture.formatting.hidden=version!=='original';

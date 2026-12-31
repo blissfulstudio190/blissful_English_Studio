@@ -22,30 +22,15 @@ function journalLineIcon(shape){
 }
 const journalEditMark=()=>journalLineIcon('M4 20l1-5L16 4l4 4L9 19ZM13.500 6.500l4 4');
 
-// Long writing in a journal card. The list unfolds it in place; a gallery card turns it page by
-// page, like the photos of one post, while its paper stands still. Columns split the saved text,
-// so nothing is copied, and scrolling gives swipe and keys. Up to twelve lines show whole.
-function journalReading(node,b,root,{gallery=false,onFold=()=>{}}={}){
- const tag=root.localName,view=node(tag,'','journal-pages'),track=node(tag,'','journal-pages-track'),bar=node('div','','journal-pager'),place=node('span','','journal-pager-place');
+// The page of a journal card. An entry shows whole, as it was written: only a really long one (over thirty
+// lines) folds, after twenty, and opens in place (owner request, December 31, 2026).
+const journalFoldLines=[30,20];
+function journalReading(node,b,root,{onFold=()=>{}}={}){
+ const tag=root.localName,view=node(tag,'','journal-pages'),track=node(tag,'','journal-pages-track');
  track.append(...root.childNodes);view.append(track);root.append(view);
- const back=b('',()=>go(page-1),'journal-pager-turn'),next=b('',()=>go(page+1),'journal-pager-turn journal-pager-next');
- for(const [turn,label] of [[back,'이전 장'],[next,'다음 장']]){turn.setAttribute('aria-label',label);turn.title=label}
- place.setAttribute('role','status');bar.append(back,place,next);
  const fold=b('',()=>setOpen(!open),'journal-unfold');
- bar.hidden=fold.hidden=true;root.after(bar,fold);
- const placed=[...track.querySelectorAll('[data-journal-placement]')].map(el=>({el,left:el.style.left,top:el.style.top}));
- let page=0,count=1,step=1,measured='',open=false,whole=false;
- function paint(){
-  back.disabled=page<=0;next.disabled=page>=count-1;
-  place.setAttribute('aria-label',count+'장 중 '+(page+1)+'장');
-  // Many pages read better as numbers than as a long row of dots.
-  if(count>8)place.textContent=(page+1)+' / '+count;
-  else place.replaceChildren(...Array.from({length:count},(_,i)=>node('i','',i===page?'journal-pager-dot on':'journal-pager-dot')));
- }
- function go(to){
-  page=Math.max(0,Math.min(count-1,to));paint();
-  view.scrollTo({left:page*step,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
- }
+ fold.hidden=true;root.after(fold);
+ let measured='',open=false;
  function setOpen(on){
   if(open===on)return;
   open=on;if(!on)onFold();
@@ -59,74 +44,31 @@ function journalReading(node,b,root,{gallery=false,onFold=()=>{}}={}){
   const css=getComputedStyle(track),size=view.clientWidth+'/'+css.fontSize;
   if(!force&&size===measured)return;
   measured=size;
-  for(const mark of view.querySelectorAll('.journal-page-mark'))mark.remove();
-  root.classList.remove('journal-paged','journal-folded','journal-short');view.style.removeProperty('height');view.style.removeProperty('mask-image');view.style.removeProperty('-webkit-mask-image');
-  for(const {el,left,top} of placed)Object.assign(el.style,{left,top});
-  const leaf=parseFloat(css.lineHeight)*12,paper=track.getBoundingClientRect(),images=[...track.querySelectorAll('img')];
+  root.classList.remove('journal-folded','journal-short');view.style.removeProperty('height');view.style.removeProperty('mask-image');view.style.removeProperty('-webkit-mask-image');
+  for(const part of track.querySelectorAll('.journal-rich-fragment'))journalKeepClear(part);
+  const line=parseFloat(css.lineHeight),paper=track.getBoundingClientRect(),images=[...track.querySelectorAll('img')];
   // Pictures do not count: a short entry with photos still shows whole.
   const pictures=images.reduce((sum,img)=>sum+(getComputedStyle(img).position==='absolute'?0:img.offsetHeight),0);
-  const long=track.scrollHeight-pictures>leaf+2;
-  bar.hidden=!long||!gallery||whole;fold.hidden=!long||gallery||whole;
-  for(const name of ['tabindex','role','aria-label'])view.removeAttribute(name);
-  view.scrollLeft=0;root.classList.toggle('journal-short',!long);
-  if(!long||whole)return;
-  if(!gallery){
-   studioFoldControl(fold,open);root.classList.toggle('journal-folded',!open);
-   if(open)return;
-   // A photo at the fold is shown whole rather than cut.
-   let end=leaf;
-   for(const img of images){const box=img.getBoundingClientRect();if(box.top-paper.top<end&&box.bottom-paper.top>end)end=box.bottom-paper.top+4}
-   view.style.height=end+'px';
-   if(end>leaf){view.style.setProperty('mask-image','none');view.style.setProperty('-webkit-mask-image','none')}
-   return;
-  }
-  const spots=placed.map(({el})=>{
-   const box=el.getBoundingClientRect();
-   return {x:(box.left+box.right)/2-paper.left,y:(box.top+box.bottom)/2-paper.top,half:box.height/2};
-  });
-  root.classList.add('journal-paged');
-  view.tabIndex=0;view.setAttribute('role','group');view.setAttribute('aria-label','일기 넘겨 보기');
-  step=view.clientWidth+parseFloat(getComputedStyle(track).columnGap);
-  count=Math.max(1,Math.round((track.scrollWidth+step-view.clientWidth)/step));
-  for(let i=0;i<count;i++){const mark=node('span','','journal-page-mark');mark.style.left=i*step+'px';view.append(mark)}
-  // Placed stickers and photos follow their place in the writing, whole and inside one page.
-  for(const [i,{el}] of placed.entries()){
-   const {x,y,half}=spots[i],at=Math.min(count-1,Math.floor(y/leaf));
-   el.style.left=at*step+x+'px';el.style.top=Math.max(half,Math.min(track.clientHeight-half,y-at*leaf))+'px';
-  }
-  page=Math.min(page,count-1);view.scrollLeft=page*step;paint();
+  const long=track.scrollHeight-pictures>line*journalFoldLines[0]+2;
+  fold.hidden=!long;root.classList.toggle('journal-short',!long);
+  if(!long)return;
+  studioFoldControl(fold,open);root.classList.toggle('journal-folded',!open);
+  if(open)return;
+  // A photo at the fold is shown whole rather than cut.
+  const leaf=line*journalFoldLines[1];let end=leaf;
+  for(const img of images){const box=img.getBoundingClientRect();if(box.top-paper.top<end&&box.bottom-paper.top>end)end=box.bottom-paper.top+4}
+  view.style.height=end+'px';
+  if(end>leaf){view.style.setProperty('mask-image','none');view.style.setProperty('-webkit-mask-image','none')}
  }
- view.addEventListener('scroll',()=>{
-  if(!root.classList.contains('journal-paged'))return;
-  const now=Math.max(0,Math.min(count-1,Math.round(view.scrollLeft/step)));
-  if(now!==page){page=now;paint()}
- },{passive:true});
  view.addEventListener('click',event=>{
   if(root.classList.contains('journal-folded')&&!getSelection()?.toString()&&!event.target.closest('a,button,input,select'))setOpen(true);
  });
  track.addEventListener('load',()=>measure(true),true);
  new ResizeObserver(()=>measure()).observe(view);
  return {fold,
-  setGallery(on){if(gallery!==on){gallery=on;open=false;page=0;measure(true)}},
   // An open practice reads the entry from its full text.
-  setPractising(on){if(gallery){if(whole!==on){whole=on;measure(true)}}else if(on)setOpen(true);else if(whole){whole=false;measure(true)}}
+  setPractising(on){if(on)setOpen(true)}
  };
-}
-
-// The whole entry on the whole screen, from the icon in the card's title row.
-function journalFullView(node,b,{title,meta,render}){
- const open=b('',()=>{
-  const dialog=node('dialog','','journal-full'),head=node('div','','journal-full-heading'),words=node('div'),host=node('div','','journal-full-body');
-  const close=b('',()=>dialog.close(),'journal-full-close');
-  close.append(journalLineIcon('M6 6L18 18M18 6L6 18'));close.setAttribute('aria-label','전체보기 닫기');close.title='닫기';
-  words.append(node('h2',title),node('span',meta));head.append(words,close);
-  render(host);dialog.append(head,host);dialog.setAttribute('aria-label',title);
-  dialog.addEventListener('close',()=>open.focus({preventScroll:true}),{once:true});
-  open.closest('.journal-card').append(dialog);showTemporaryDialog(dialog);
- },'journal-full-open');
- open.append(journalLineIcon('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'));
- open.setAttribute('aria-label','전체보기');open.title='전체보기';
- return open;
 }
 
 // The writer sends an entry to Instagram as pictures. Nothing in the studio is published by it.
@@ -237,6 +179,105 @@ function journalSketch(node,b,insert){
  return {dialog,open(){status.textContent='';dialog.showModal()}};
 }
 
+// After photos are chosen, each one is framed before it goes into the entry, as in a photo-sharing app:
+// drag to place, pinch or slide to enlarge, choose a shape, and put them in order (owner request, December 31, 2026).
+// open() answers with [{file,crop}] in order, or null when the writer cancels.
+function journalPhotoCrop(node,b){
+ const dialog=node('dialog','','journal-crop'),head=node('div','','journal-crop-head'),title=node('h3'),stage=node('div','','journal-crop-stage'),frame=node('div','','journal-crop-frame'),picture=node('img');
+ const shapes=node('div','','journal-crop-shapes'),zoomRow=node('label','','journal-crop-zoom'),zoom=node('input'),strip=node('div','','journal-crop-strip'),order=node('div','','journal-crop-order'),status=node('p','','message');
+ dialog.setAttribute('aria-label','사진 자르기');status.setAttribute('role','status');picture.alt='';picture.draggable=false;
+ frame.tabIndex=0;frame.setAttribute('role','group');frame.setAttribute('aria-label','사진 위치. 끌거나 화살표 키로 옮기기');
+ shapes.setAttribute('role','group');shapes.setAttribute('aria-label','사진 모양');strip.setAttribute('role','group');strip.setAttribute('aria-label','고른 사진과 순서');
+ zoom.type='range';zoom.min=1;zoom.max=4;zoom.step=.01;zoomRow.append(node('span','확대'),zoom);
+ const ratios=[[0,'원본'],[1,'1:1'],[.8,'4:5'],[16/9,'16:9']],limit=(value,low,high)=>Math.min(high,Math.max(low,value));
+ let items=[],at=0,answer=null,run=0;
+ const photo=()=>items[at],shape=item=>item.ratio||item.natural;
+ // How much of the photo the frame shows across and down.
+ function view(item){const r=shape(item);return r>=item.natural?[1/item.zoom,item.natural/r/item.zoom]:[r/item.natural/item.zoom,1/item.zoom]}
+ function settle(item){const [w,h]=view(item);item.x=limit(item.x,w/2,1-w/2);item.y=limit(item.y,h/2,1-h/2)}
+ function place(shift=0){
+  const item=photo();if(!item)return;
+  settle(item);const [w,h]=view(item);
+  frame.style.setProperty('--shape',shape(item));frame.style.setProperty('--shift',shift+'px');
+  Object.assign(picture.style,{width:100/w+'%',height:100/h+'%',left:-(item.x-w/2)/w*100+'%',top:-(item.y-h/2)/h*100+'%'});
+  zoom.value=item.zoom;zoom.setAttribute('aria-valuetext',Math.round(item.zoom*100)+'%')
+ }
+ function show(i){
+  at=limit(i,0,items.length-1);const item=photo();picture.src=item.url;
+  title.textContent=items.length>1?'사진 '+(at+1)+' / '+items.length:'사진';
+  for(const button of shapes.children)button.setAttribute('aria-pressed',String(+button.dataset.ratio===item.ratio));
+  strip.hidden=order.hidden=items.length<2;
+  strip.replaceChildren(...items.map((other,n)=>{
+   const thumb=b('',()=>{if(!moved)show(items.indexOf(other))},'journal-crop-thumb'),small=node('img');small.src=other.url;small.alt='';small.draggable=false;
+   thumb.append(small,node('span',String(n+1)));thumb.setAttribute('aria-label','사진 '+(n+1)+' 보기');thumb.setAttribute('aria-pressed',String(n===at));return thumb
+  }));
+  earlier.disabled=at===0;later.disabled=at===items.length-1;place()
+ }
+ function move(to){const [item]=items.splice(at,1);items.splice(to,0,item);show(to)}
+ for(const [ratio,label] of ratios){const button=b(label,()=>{const item=photo();item.ratio=ratio;show(at)});button.dataset.ratio=ratio;shapes.append(button)}
+ zoom.oninput=()=>{photo().zoom=+zoom.value;place()};
+ function enlarge(times){const item=photo();item.zoom=limit(item.zoom*times,1,4);place()}
+ // One finger places the photo; where it has no more room to the side, it turns to the next one. Two fingers enlarge.
+ const fingers=new Map();let over=0;
+ const apart=()=>{const [p,q]=[...fingers.values()];return Math.hypot(p.x-q.x,p.y-q.y)};
+ frame.onpointerdown=event=>{
+  if(event.button||fingers.size>1||done.disabled)return;
+  event.preventDefault();frame.focus({preventScroll:true});frame.setPointerCapture(event.pointerId);fingers.set(event.pointerId,{x:event.clientX,y:event.clientY});over=0;frame.classList.add('moving')
+ };
+ frame.onpointermove=event=>{
+  const last=fingers.get(event.pointerId),item=photo();if(!last)return;
+  const before=fingers.size>1?apart():0,dx=event.clientX-last.x,dy=event.clientY-last.y,box=frame.getBoundingClientRect();
+  fingers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+  if(fingers.size>1){over=0;if(before)enlarge(apart()/before);return}
+  const [w,h]=view(item),wanted=item.x-(dx+over)/box.width*w;
+  item.x=wanted;item.y-=dy/box.height*h;settle(item);
+  over=(item.x-wanted)*box.width/w;place(items.length>1?over*.6:0)
+ };
+ frame.onpointerup=frame.onpointercancel=event=>{
+  if(!fingers.delete(event.pointerId)||fingers.size)return;
+  frame.classList.remove('moving');const turn=event.type==='pointerup'&&Math.abs(over)>50?at-Math.sign(over):at;over=0;
+  if(turn!==at&&items[turn])show(turn);else place()
+ };
+ frame.addEventListener('wheel',event=>{event.preventDefault();if(!done.disabled)enlarge(Math.exp(-event.deltaY/400))},{passive:false});
+ frame.onkeydown=event=>{
+  const step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+  if(step){const item=photo(),[w,h]=view(item);item.x+=step[0]*w*.05;item.y+=step[1]*h*.05}
+  else if(/^[+=-]$/.test(event.key)){event.preventDefault();return enlarge(event.key==='-'?1/1.1:1.1)}
+  else return;
+  event.preventDefault();place()
+ };
+ // A small photo below can also be dragged to its place in the order.
+ let held=null,moved=false;
+ strip.onpointerdown=event=>{moved=false;const i=[...strip.children].indexOf(event.target.closest('button'));held=i<0||event.button||done.disabled?null:{id:event.pointerId,i,x:event.clientX}};
+ strip.onpointermove=event=>{
+  if(held?.id!==event.pointerId||!moved&&Math.abs(event.clientX-held.x)<10)return;
+  if(!moved){moved=true;strip.setPointerCapture(event.pointerId);show(held.i)}
+  const to=[...strip.children].findIndex(e=>{const box=e.getBoundingClientRect();return event.clientX>=box.left&&event.clientX<=box.right});
+  if(to>=0&&to!==at)move(to)
+ };
+ strip.onpointerup=strip.onpointercancel=()=>{held=null;setTimeout(()=>{moved=false})};
+ const earlier=b('순서 앞',()=>move(at-1)),later=b('순서 뒤',()=>move(at+1)),drop=b('빼기',()=>{URL.revokeObjectURL(items.splice(at,1)[0].url);show(at)});
+ earlier.setAttribute('aria-label','이 사진을 앞으로');later.setAttribute('aria-label','이 사진을 뒤로');drop.setAttribute('aria-label','이 사진 빼기');order.append(earlier,later,drop);
+ const done=b('완료',()=>{answer=items.map(item=>{settle(item);const [w,h]=view(item);return {file:item.file,crop:{x:item.x-w/2,y:item.y-h/2,w,h}}});dialog.close()},'primary');
+ head.append(b('취소',()=>dialog.close(),'secondary'),title,done);frame.append(picture);stage.append(frame);
+ dialog.append(head,stage,status,shapes,zoomRow,strip,order);
+ async function open(files){
+  const mine=++run;answer=null;items=[];at=0;done.disabled=true;title.textContent='사진';status.textContent='사진 준비 중…';picture.removeAttribute('src');strip.hidden=order.hidden=true;fingers.clear();
+  for(const part of [shapes,zoomRow])part.inert=true;
+  const closed=new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));dialog.showModal();
+  for(const file of files){
+   const url=URL.createObjectURL(file),test=new Image();test.src=url;
+   try{await test.decode();if(!test.naturalWidth)throw Error();if(mine!==run||!dialog.open)throw Error();items.push({file,url,natural:test.naturalWidth/test.naturalHeight,ratio:0,zoom:1,x:.5,y:.5})}
+   catch{URL.revokeObjectURL(url)}
+  }
+  const opened=items.length;
+  if(dialog.open){if(opened){status.textContent='';done.disabled=false;for(const part of [shapes,zoomRow])part.inert=false;show(0);frame.focus({preventScroll:true})}else dialog.close()}
+  await closed;for(const item of items)URL.revokeObjectURL(item.url);picture.removeAttribute('src');strip.replaceChildren();
+  return {opened,photos:answer}
+ }
+ return {dialog,open};
+}
+
 function journalMoodPicker(node,b,initial,changed){
  const panel=node('div','','journal-mood-panel'),choices=node('div','','journal-mood-options');
  const picker=journalDropdown(node,'Mood',panel,'start');
@@ -265,7 +306,7 @@ function journalMoodPicker(node,b,initial,changed){
  return {...picker,get value(){return value}};
 }
 
-const journalPapers={plain:'기본',lined:'줄 노트',grid:'모눈 노트',dotted:'도트 노트',ringnote:'링 노트',airmail:'편지지',wildflower:'들꽃',eucalyptus:'잎사귀',sunset:'노을',night:'밤하늘',news:'신문지',craft:'크래프트'};
+const journalPapers={plain:'기본',lined:'줄 노트',grid:'모눈 노트',dotted:'도트 노트',ringnote:'링 노트',airmail:'편지지',wildflower:'들꽃',eucalyptus:'잎사귀',sunset:'노을',night:'밤하늘',news:'신문지',craft:'크래프트',pool:'수영장',sea:'바닷가',track:'운동장',cherry:'벚꽃',snow:'겨울',aurora:'오로라'};
 // A paper with matching stickers: [sticker, horizontal place, size, angle]. A tape's size is a share of the page.
 const journalSets=[
  ['들꽃 산책','wildflower',[['tape-sage',250,42,0],['wc-fern',590,80,0],['wc-poppy',760,84,0],['wc-lavender',925,80,4]]],
@@ -274,6 +315,9 @@ const journalSets=[
  ['별밤','night',[['tape-grid',250,42,0],['word-goodday',590,84,0],['wc-moon',760,80,0],['star',925,56,10]]],
  ['콜라주','news',[['tape-kraft',250,42,0],['receipt',590,84,354],['newsprint',760,84,4],['wax',925,64,0]]],
  ['공부 노트','ringnote',[['clip',90,72,14],['pencil',590,70,8],['book',760,78,0],['check',925,60,6]]],
+ ['수영하는 날','pool',[['goggles',90,76,352],['swimmer',590,84,0],['swimring',760,80,0],['towel',925,68,6]]],
+ ['바다 산책','sea',[['shell',90,72,350],['whale',590,84,0],['palm',760,84,0],['starfish',925,68,10]]],
+ ['운동 일기','track',[['dumbbell',90,76,348],['sneaker',590,84,0],['sportbottle',760,80,6],['medal',925,72,0]]],
 ];
 function journalDecorations({node,b,picker,initial,readText,changed,active,applySet}){
  const mood=journalMoodPicker(node,b,initial?.mood,changed);
@@ -348,7 +392,9 @@ function journalLines(ctx,text,width){
 }
 
 // Shared pictures carry the same paper as the entry. The art is loaded before drawing.
-const journalPaperArt={wildflower:'wildflower-top',eucalyptus:'eucalyptus-top',sunset:'sunset-top',night:'night-top',news:'page-news',craft:'page-craft',airmail:'postage'};
+const journalPaperArt={wildflower:'wildflower-top',eucalyptus:'eucalyptus-top',sunset:'sunset-top',night:'night-top',news:'page-news',craft:'page-craft',airmail:'postage',pool:'pool-top',sea:'sea-top',aurora:'aurora-top',snow:'snow-top',cherry:'cherry-top',track:'track-top'};
+// Papers painted as one band across the top of the page.
+const journalBandPapers=new Set(['sunset','night','pool','sea','aurora','snow','cherry','track']);
 const journalPaperFeet={wildflower:'wildflower-foot',eucalyptus:'eucalyptus-foot'};
 const journalPaperImages=new Map();
 function loadJournalPaper(layout){
@@ -380,7 +426,7 @@ function drawJournalFrame(ctx,layout,height){
   page();if(ready)ctx.drawImage(image,w-300,58,230,110);
  }else if(ready&&(layout==='news'||layout==='craft')){
   ctx.fillStyle=ctx.createPattern(image,'repeat');ctx.fillRect(0,0,w,height);page();
- }else if(ready&&(layout==='sunset'||layout==='night')){ctx.drawImage(image,0,0,w,236);return 170}
+ }else if(ready&&journalBandPapers.has(layout)){ctx.drawImage(image,0,0,w,236);return 170}
  else if(ready){
   ctx.drawImage(image,0,0,528,220);
   const foot=journalPaperImages.get(journalPaperFeet[layout])?.image;
@@ -397,103 +443,224 @@ function drawJournalFrame(ctx,layout,height){
  return 0;
 }
 
+// Stickers as the pictures draw them, read from the entry on screen. Sizes follow a phone page 360px wide.
+// `x` and `y` are shares of the paper. A sticker in the text keeps its place in the writing.
+const journalPhonePage=360,journalPhoneScale=920/journalPhonePage;
+async function journalStickerMarks(page){
+ // A reader who hid the decorations shares the entry without them.
+ if(!page||page.closest('.journal-reading-mode'))return [];
+ const length=page.textContent.length||1;
+ const marks=await Promise.all([...page.querySelectorAll('[data-journal-sticker]')].map(async el=>{
+  const id=el.dataset.journalSticker,g=journalGeometry(el.dataset.journalPlacement),[least,limit]=journalLengthLimits(el);
+  const clamp=n=>Math.max(least,Math.min(limit,n)),before=document.createRange();
+  before.setStart(page,0);before.setEndBefore(el);
+  const words=el.dataset.journalNote,wrapped=el.hasAttribute('data-journal-wrap');
+  const size=g?g.legacy?g.size:clamp(g.size/1000*journalPhonePage):words!==undefined?144:wrapped?Math.max(44,(Number(el.dataset.journalWrap)||260)/1000*journalPhonePage):26;
+  const image=new Image();image.src=journalStickerUrl(id);
+  try{await image.decode()}catch{return null}
+  const mark={image,size:size*journalPhoneScale,x:g?g.x/1000:1,y:g?g.y/1000:before.toString().length/length,angle:(g?.angle||0)*Math.PI/180,layer:g?.layer||0,inText:!g,label:journalStickerLabels.get(id)};
+  if(el.hasAttribute('data-journal-stretch'))mark.thick=Math.max(18,Math.min(44,size*1000/g.ratio))*journalPhoneScale;
+  if(words){
+   // The place of the writing on each memo is written once, in the memo's own styles.
+   const css=getComputedStyle(el),after=getComputedStyle(el,'::after'),value=(name,initial)=>Number(css.getPropertyValue('--note-'+name))||initial;
+   const label=/^(label|dymo|date)$/.test(id),line=/^(dymo|date)$/.test(id),font=css.getPropertyValue('--note-font').trim()||"'Gowun Dodum',sans-serif";
+   mark.note={text:line?words.toUpperCase():words,x:value('x',0),y:value('y',0),w:value('w',.72),h:value('h',.7),size:value('size',.085),lead:value('lead',1.3),
+    ink:css.getPropertyValue('--note-ink').trim()||after.color,font,weight:line?'700 ':'',center:label,line};
+   await document.fonts?.load?.(mark.note.weight+'40px '+font,words).catch(()=>{});
+  }
+  return mark;
+ }));
+ return marks.filter(Boolean).sort((a,b)=>a.layer-b.layer);
+}
+function drawJournalSticker(ctx,{image,thick,angle,note,at:{x,y,scale},size}){
+ const long=size*scale;
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+ if(thick){
+  // A long tape repeats its pattern and keeps its torn ends.
+  const tall=thick*scale,w=tall*image.naturalWidth/image.naturalHeight,l=-long/2,t=-tall/2,tooth=4*journalPhoneScale;
+  ctx.beginPath();
+  for(const [i,px] of [0,1,0,1,0].entries())ctx.lineTo(-l-px*tooth,t+tall*i/4);
+  for(const [i,px] of [0,1,0,1,0].entries())ctx.lineTo(l+px*tooth,-t-tall*i/4);
+  ctx.clip();
+  for(let left=l;left<-l;left+=w)ctx.drawImage(image,left,t,w+1,tall);
+ }else{
+  const fit=long/Math.max(image.naturalWidth,image.naturalHeight),w=image.naturalWidth*fit,h=image.naturalHeight*fit;
+  ctx.drawImage(image,-w/2,-h/2,w,h);
+ }
+ if(note){
+  const font=Math.max(11*journalPhoneScale*scale,long*note.size),w=long*note.w,h=long*note.h,left=long*note.x-w/2,top=long*note.y-h/2;
+  ctx.beginPath();ctx.rect(left,top,w,h);ctx.clip();
+  ctx.fillStyle=note.ink;ctx.font=note.weight+font+'px '+note.font;ctx.textAlign=note.center?'center':'left';
+  const lines=note.line?[note.text]:journalLines(ctx,note.text,w);
+  lines.forEach((line,i)=>ctx.fillText(line,note.center?left+w/2:left,top+font*note.lead*(i+.5)+font*.35));
+ }
+ ctx.restore();
+}
+// Each sticker keeps its own place. Where the picture has writing there, it moves to the nearest free
+// place, so no word is ever covered. Returns the stickers that found no room.
+function placeJournalStickers(marks,pages,area){
+ const written=pages.filter(page=>!page.photo),last=written.length-1;
+ const hits=(box,list)=>list.some(o=>box[0]<o[2]&&box[2]>o[0]&&box[1]<o[3]&&box[3]>o[1]);
+ return marks.filter(mark=>{
+  const place=Math.min(last,Math.floor(mark.y*written.length)),cos=Math.abs(Math.cos(mark.angle)),sin=Math.abs(Math.sin(mark.angle));
+  const tall=mark.thick||mark.size,wide=mark.size*cos+tall*sin,high=mark.size*sin+tall*cos;
+  const order=[...new Set([place,last,...written.keys()])];
+  for(const index of order){
+   const page=written[index],down=index===place?mark.y*written.length-place:mark.y;
+   // The date and the name are the last two. A sticker in the text stays level with its words.
+   const said=page.words.slice(0,-2),from=mark.inText&&said.length?said[0][1]:area[1],to=mark.inText&&said.length?said.at(-1)[3]:area[3];
+   for(const scale of mark.note?[1,.8]:[1,.75,.55]){
+    const w=wide*scale/2,h=high*scale/2,[left,top,right,bottom]=[area[0]+w,area[1]+h,area[2]-w,area[3]-h];
+    if(left>right||top>bottom)continue;
+    const x=Math.max(left,Math.min(right,area[0]+mark.x*(area[2]-area[0]))),y=Math.max(top,Math.min(bottom,from+down*(to-from)));
+    const box=(x,y)=>[x-w,y-h,x+w,y+h];
+    let best=hits(box(x,y),page.words)?null:[0,x,y];
+    for(const taken of best?[]:[[...page.words,...page.taken,...page.photos],[...page.words,...page.taken]]){
+     for(let py=top;py<=bottom;py+=24)for(let px=left;px<=right;px+=24){
+      const far=(px-x)**2+(py-y)**2;
+      if((!best||far<best[0])&&!hits(box(px,py),taken))best=[far,px,py];
+     }
+     if(best)break;
+    }
+    if(!best)continue;
+    page.taken.push(box(best[1],best[2]));page.stickers.push({...mark,at:{x:best[1],y:best[2],scale}});
+    return false;
+   }
+  }
+  return true;
+ });
+}
+
 // Short writing sits large in the middle of its picture, as on the card. Longer writing starts at the
 // top left and goes on over as many pictures as it needs. `family` is the card's own typeface.
-function drawJournalCard(canvas,{text,title,day,image,style,photos=[],family,imageFirst=true},index,scale=1){
- const {layout,ratio}=style,font=family||style.font;
+// Everything is placed before anything is drawn: each page lists its lines, photos and stickers.
+function journalCardPages(ctx,{text,title,day,image,style,photos=[],family,imageFirst=true,stickers=[]},height,top,start,end){
+ const width=920,font=family||style.font,story=style.ratio==='portrait';
+ const area=[48,story?200:48,1032,height-(story?230:48)];
+ const blank=photo=>({photo,lines:[],images:[],words:[],photos:[],taken:[],stickers:[],shown:photo?['사진']:[]});
+ function write(page,lines,y,step,x,face,align,ruled=true){
+  ctx.font=face;
+  for(const line of lines){
+   const w=Math.min(width,ctx.measureText(line).width),left=align==='center'?x-w/2:align==='right'?x-w:x;
+   page.lines.push({line,x,y,step,face,align,ruled});
+   if(w)page.words.push([left-14,y-step*.72,left+w+14,y+step*.3]);
+   y+=step;
+  }
+ }
+ function show(page,image,x,y,w,h,clip){page.images.push({image,x,y,w,h,clip});page.photos.push(clip||[x,y,x+w,y+h])}
+ function layout(end){
+  // An alignment or crop saved with an earlier entry keeps its layout.
+  const brief=text.length<=130,size=brief?64:54,step=brief?94:80,aligned=style.align&&style.align!=='center'||style.photo==='fill';
+  let words,heading=[],photoHeight=0,pages=[];
+  let centered=!aligned&&text.length<=420;
+  if(centered){
+   ctx.font=size+'px '+font;words=journalLines(ctx,text.trim(),width);
+   ctx.font='42px '+font;heading=title?journalLines(ctx,title,width):[];
+   const room=end-start-words.length*step-(heading.length?heading.length*58+36:0);
+   if(image)photoHeight=Math.min(room-44,width*image.naturalHeight/image.naturalWidth);
+   centered=image?photoHeight>=300:room>=0;
+  }
+  if(centered){
+   const page=blank();pages.push(page);page.shown=words;
+   const block=(heading.length?heading.length*58+36:0)+words.length*step+(image?photoHeight+44:0);
+   let y=start+(end-start-block)/2;
+   if(heading.length){write(page,heading,y+44,58,540,'42px '+font,'center',false);y+=heading.length*58+36}
+   const picture=()=>{const w=photoHeight*image.naturalWidth/image.naturalHeight;show(page,image,540-w/2,y,w,photoHeight);y+=photoHeight+44};
+   if(image&&imageFirst)picture();
+   write(page,words,y+size,step,540,size+'px '+font,'center');y+=words.length*step;
+   if(image&&!imageFirst){y+=44;picture()}
+  }else{
+   const leading=66;
+   ctx.font='46px '+font;
+   const lines=journalLines(ctx,title?title+'\n\n'+text:text,width);
+   photoHeight=image?Math.round(height*.4):0;
+   const capacity=Math.floor((end-start-5)/leading),first=Math.floor((end-start-5-photoHeight)/leading);
+   const written=1+Math.ceil(Math.max(0,lines.length-first)/capacity),align=style.align||'left';
+   for(let index=0;index<written;index++){
+    const page=blank(),from=index?first+(index-1)*capacity:0;pages.push(page);
+    page.shown=lines.slice(from,from+(index?capacity:first));
+    let y=start+65;
+    if(!index&&image){
+     const fill=style.photo==='fill',fit=Math[fill?'max':'min'](width/image.naturalWidth,photoHeight/image.naturalHeight)*(fill?(style.zoom||100)/100:1);
+     const w=image.naturalWidth*fit,h=image.naturalHeight*fit;
+     show(page,image,80+(width-w)*(style.x??50)/100,start+(photoHeight-h)*(style.y??50)/100,w,h,[80,start,80+width,start+photoHeight]);
+     y+=photoHeight;
+    }
+    if(align==='center')y+=(end-y-(page.shown.length-1)*leading)/2;
+    write(page,page.shown,y,leading,align==='center'?540:align==='right'?1000:80,'46px '+font,align);
+   }
+  }
+  // The date and the name keep their corners.
+  for(const page of pages)page.words.push([66,55+top,520,110+top],[66,height-(story?270:90),620,height-(story?215:40)]);
+  return pages;
+ }
+ let pages=layout(end);
+ if(stickers.length){
+  let left=placeJournalStickers(stickers,pages,area);
+  // Full pages leave no room: keep some at the foot, and give what still does not fit a page of its own.
+  if(left.length){pages=layout(end-260);left=placeJournalStickers(stickers,pages,area)}
+  if(left.length&&pages.length+photos.length<10){
+   const page=blank();pages.push(page);page.words.push(...pages[0].words.slice(-2));
+   placeJournalStickers(left,[page],area);
+  }
+ }
+ // Every further photo of the entry has a picture of its own, whole.
+ for(const more of photos){
+  const page=blank(true),fit=Math.min(width/more.naturalWidth,(end-start)/more.naturalHeight),w=more.naturalWidth*fit,h=more.naturalHeight*fit;
+  show(page,more,540-w/2,start+(end-start-h)/2,w,h);pages.push(page);
+ }
+ return pages;
+}
+function drawJournalCard(canvas,entry,index,scale=1){
+ const {day,style,family}=entry,{layout,ratio}=style,font=family||style.font;
  const themes={
   wildflower:['#fdfbf5','#3f4a3a'],eucalyptus:['#fdfbf5','#37493f'],sunset:['#fdfaf4','#5a3f42'],night:['#fbfaf6','#2f3a5c'],airmail:['#fbf7ee','#453b2c'],ringnote:['#fefdf9','#3f3c36'],news:['#fdfbf5','#3d362e'],craft:['#fdfbf5','#46382a'],
+  pool:['#fafdfd','#24505c'],sea:['#fdfbf5','#2c4f56'],track:['#fdfaf6','#5a3a30'],cherry:['#fefafa','#5c3a42'],snow:['#fbfcfd','#33465a'],aurora:['#fbfafc','#30365a'],
   plain:['#ffffff','#222b35'],lined:['#fffefa','#2f3340'],grid:['#ffffff','#2f3340'],dotted:['#ffffff','#2f3340']
  };
- const [paper,ink]=themes[layout]||themes.plain;
- const height=ratio==='portrait'?1920:ratio==='post'?1350:1080;
+ const [paper,ink]=themes[layout]||themes.plain,story=ratio==='portrait';
+ const height=story?1920:ratio==='post'?1350:1080;
  canvas.width=Math.round(1080*scale);canvas.height=Math.round(height*scale);
  const ctx=canvas.getContext('2d'),width=920;
  ctx.scale(scale,scale);
  ctx.fillStyle=paper;ctx.fillRect(0,0,1080,height);
- const top=drawJournalFrame(ctx,layout,height),foot=journalPaperFeet[layout]?150:0;
- const start=130+top,end=height-105-foot;
- function write(lines,y,step,x=80){
-  for(const line of lines){
-   if(layout==='lined'){ctx.fillStyle='#dcdfeb';ctx.fillRect(80,y+step*.28,width,2);ctx.fillStyle=ink}
-   ctx.fillText(line,x,y,width);y+=step;
-  }
+ // Instagram lays its own controls over the top and foot of a story.
+ const art=drawJournalFrame(ctx,layout,height),top=story?Math.max(art,180):art,foot=story?215:journalPaperFeet[layout]?150:0;
+ // The places are found once and used for every picture of the entry.
+ const pages=entry.pages||=journalCardPages(ctx,entry,height,top,130+top,height-105-foot),page=pages[index];
+ for(const {image,x,y,w,h,clip} of page.images){
+  ctx.save();
+  if(clip){ctx.beginPath();ctx.rect(clip[0],clip[1],clip[2]-clip[0],clip[3]-clip[1]);ctx.clip()}
+  ctx.drawImage(image,x,y,w,h);ctx.restore();
  }
- ctx.fillStyle=ink;
- // An alignment or crop saved with an earlier entry keeps its layout.
- const brief=text.length<=130,size=brief?64:54,step=brief?94:80,aligned=style.align&&style.align!=='center'||style.photo==='fill';
- let words,heading=[],photoHeight=0,pages,shown;
- let centered=!aligned&&text.length<=420;
- if(centered){
-  ctx.font=size+'px '+font;words=journalLines(ctx,text.trim(),width);
-  ctx.font='42px '+font;heading=title?journalLines(ctx,title,width):[];
-  const room=end-start-words.length*step-(heading.length?heading.length*58+36:0);
-  if(image)photoHeight=Math.min(room-44,width*image.naturalHeight/image.naturalWidth);
-  centered=image?photoHeight>=300:room>=0;
+ for(const {line,x,y,step,face,align,ruled} of page.lines){
+  if(ruled&&layout==='lined'){ctx.fillStyle='#dcdfeb';ctx.fillRect(80,y+step*.28,width,2)}
+  ctx.fillStyle=ink;ctx.font=face;ctx.textAlign=align;ctx.fillText(line,x,y,width);
  }
- if(centered){
-  pages=1+photos.length;shown=words;
-  if(!index){
-   const block=(heading.length?heading.length*58+36:0)+words.length*step+(image?photoHeight+44:0);
-   let y=start+(end-start-block)/2;
-   ctx.textAlign='center';
-   if(heading.length){ctx.font='42px '+font;for(const line of heading){ctx.fillText(line,540,y+44,width);y+=58}y+=36}
-   const picture=()=>{const w=photoHeight*image.naturalWidth/image.naturalHeight;ctx.drawImage(image,540-w/2,y,w,photoHeight);y+=photoHeight+44};
-   if(image&&imageFirst)picture();
-   ctx.font=size+'px '+font;write(words,y+size,step,540);y+=words.length*step;
-   if(image&&!imageFirst){y+=44;picture()}
-  }
- }else{
-  const leading=66;
-  ctx.font='46px '+font;
-  const lines=journalLines(ctx,title?title+'\n\n'+text:text,width);
-  photoHeight=image?Math.round(height*.4):0;
-  const capacity=Math.floor((end-start-5)/leading),first=Math.floor((end-start-5-photoHeight)/leading);
-  const written=1+Math.ceil(Math.max(0,lines.length-first)/capacity),from=index?first+(index-1)*capacity:0;
-  pages=written+photos.length;
-  shown=lines.slice(from,from+(index?capacity:first));
-  let y=start+65;
-  if(!index&&image){
-   const fill=style.photo==='fill',fit=Math[fill?'max':'min'](width/image.naturalWidth,photoHeight/image.naturalHeight)*(fill?(style.zoom||100)/100:1);
-   const w=image.naturalWidth*fit,h=image.naturalHeight*fit;
-   ctx.save();ctx.beginPath();ctx.rect(80,start,width,photoHeight);ctx.clip();
-   ctx.drawImage(image,80+(width-w)*(style.x??50)/100,start+(photoHeight-h)*(style.y??50)/100,w,h);ctx.restore();
-   y+=photoHeight;
-  }
-  const align=style.align||'left';
-  ctx.textAlign=align;
-  if(align==='center')y+=(end-y-(shown.length-1)*leading)/2;
-  write(shown,y,leading,align==='center'?540:align==='right'?1000:80);
- }
- // Every further photo of the entry has a picture of its own, whole.
- const more=photos[index-(pages-photos.length)];
- if(more){
-  const fit=Math.min(width/more.naturalWidth,(end-start)/more.naturalHeight),w=more.naturalWidth*fit,h=more.naturalHeight*fit;
-  ctx.drawImage(more,540-w/2,start+(end-start-h)/2,w,h);shown=['사진'];
- }
- ctx.textAlign='left';ctx.font='32px '+font;
- ctx.fillText(day+(pages>1?'  ·  '+(index+1)+' / '+pages:''),80,95+top);
- canvas.setAttribute('aria-label',day+' · '+shown.join('\n'));
- return pages;
+ for(const sticker of page.stickers)drawJournalSticker(ctx,sticker);
+ ctx.fillStyle=ink;ctx.textAlign='left';ctx.font='32px '+font;
+ ctx.fillText(day+(pages.length>1?'  ·  '+(index+1)+' / '+pages.length:''),80,95+top);
+ canvas.setAttribute('aria-label',[day,page.shown.join('\n'),page.stickers.length?'스티커: '+page.stickers.map(x=>x.label+(x.note?' '+x.note.text:'')).join(', '):''].filter(Boolean).join(' · '));
+ return pages.length;
 }
 
 // The pictures of one entry as JPEG text. Too much for one share is drawn again a little lighter
 // before it is refused, and the page keeps moving between pictures.
 const journalShareLimit=5500000;
-async function journalPictures({name,...entry}){
+async function journalPictures({name,ratio='post',...entry}){
  const canvas=document.createElement('canvas');
- const style={layout:'plain',font:'serif',...entry.style,ratio:'post'};
+ const style={layout:'plain',font:'serif',...entry.style,ratio},drawn={...entry,style};
  try{
   for(const quality of [.92,.8,.65]){
    const images=[];
    let pages=1,total=0;
    for(let index=0;index<pages&&total<=journalShareLimit;index++){
-    pages=drawJournalCard(canvas,{...entry,style},index);
+    pages=drawJournalCard(canvas,drawn,index);
     if(pages>10)throw new RangeError();
     const ctx=canvas.getContext('2d');
     ctx.textAlign='left';ctx.font='28px '+(entry.family||'sans-serif');
     // The flowers at the foot keep their corner.
-    ctx.fillText('Favbread · '+(name||'회원'),80,canvas.height-55,journalPaperFeet[style.layout]?440:660);
+    ctx.fillText('Favbread · '+(name||'회원'),80,canvas.height-(ratio==='portrait'?235:55),journalPaperFeet[style.layout]&&ratio==='post'?440:660);
     const data=canvas.toDataURL('image/jpeg',quality).split(',')[1];
     if(!data?.startsWith('/9j/'))throw Error();
     total+=data.length;images.push({data,label:canvas.getAttribute('aria-label')});
@@ -514,14 +681,14 @@ async function journalShareEntry(entry,page){
  const text=String(entry.text||'').replace(/\n{3,}/g,'\n\n'),lines=page?.querySelector('.journal-pages-track>*')||page;
  const family=lines?getComputedStyle(lines).fontFamily:'';
  // The typeface is loaded first, so a phone never draws its own in place of it.
- await Promise.all([loadJournalPaper(entry.style?.layout),
+ const [stickers]=await Promise.all([journalStickerMarks(page),loadJournalPaper(entry.style?.layout),
   family&&document.fonts?.load?.('46px '+family,(entry.title||'')+text+entry.name).catch(()=>{})]);
  let imageFirst=true;
  if(photos[0]){
   const walker=document.createTreeWalker(page,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.data.trim()?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP}),first=walker.nextNode();
   imageFirst=!first||!!(photos[0].compareDocumentPosition(first)&Node.DOCUMENT_POSITION_FOLLOWING);
  }
- return journalPictures({...entry,text,family,imageFirst,image:photos[0],photos:photos.slice(1)});
+ return {...entry,text,family,imageFirst,stickers,image:photos[0],photos:photos.slice(1)};
 }
 
 // The pictures are shown before anything leaves the studio. They are ready before the tap on share,
@@ -531,14 +698,22 @@ async function openJournalShare(b,entry,page,active){
  if(window.studioSampleSession){studioToast('샘플 공유를 완료했어요. 외부로 전송되지 않아요.');return}
  const el=(tag,text='',cls='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=text;return x};
  const dialog=el('dialog','','journal-share'),head=el('div','','journal-share-heading'),strip=el('div','','journal-share-pages'),place=el('p','','journal-share-place'),status=el('p','','message journal-share-status'),actions=el('div','','journal-share-actions');
- const close=b('',()=>dialog.close(),'journal-full-close');
+ const close=b('',()=>dialog.close(),'journal-share-close');
  close.append(journalLineIcon('M6 6L18 18M18 6L6 18'));close.setAttribute('aria-label','공유 닫기');close.title='닫기';
  head.append(el('h2','Instagram에 공유'),close);
  status.setAttribute('role','status');strip.tabIndex=0;strip.setAttribute('role','group');strip.setAttribute('aria-label','공유할 그림');
  const opener=document.activeElement;
  const bridge=window.StudioNativeBridge,native=!!bridge?.canSharePost?.();
- let images=[],files=[],busy=false;
+ let ready=null,images=[],files=[],busy=false,ratio='post',turn=0;
  const here=()=>dialog.open&&active();
+ // Only how it was shared is counted, under the visitor's own statistics choice. Never what was written.
+ const count=method=>window.blissfulAnalytics?.send('share',{method,content_type:ratio==='post'?'journal_post':'journal_story'});
+ // An installed app from before stories takes only the size of a post.
+ const sizes=el('div','','journal-share-sizes');sizes.setAttribute('role','group');sizes.setAttribute('aria-label','그림 크기');
+ for(const [value,label] of [['post','게시물'],['portrait','스토리']]){
+  const size=b(label,()=>{if(!busy&&here()&&ratio!==value){ratio=value;void paint(size)}},'secondary');
+  size.value=value;size.setAttribute('aria-pressed',String(value===ratio));sizes.append(size);
+ }
  const share=b('Instagram에 공유',async()=>{
   if(busy||!here())return;
   busy=true;status.textContent='';
@@ -547,11 +722,12 @@ async function openJournalShare(b,entry,page,active){
     // The app takes pictures only while no window is open over the page.
     dialog.close();
     const result=await bridge.sharePost(images.map(x=>x.data));
+    if(result==='opened')count('instagram');
     if(result==='unavailable')studioToast('Instagram 앱을 설치하거나 최신 버전으로 업데이트해 주세요.');
     else if(!['opened','cancelled'].includes(result))studioToast('그림을 공유하지 못했어요. 잠시 후 다시 시도해 주세요.');
     return;
    }
-   await navigator.share({files});
+   await navigator.share({files});count('instagram');
    dialog.close();
   }catch(error){
    if(error.name!=='AbortError'&&here())status.textContent='공유 창을 열지 못했어요. 다시 누르거나 사진 저장을 눌러 주세요.';
@@ -567,35 +743,58 @@ async function openJournalShare(b,entry,page,active){
     setTimeout(()=>URL.revokeObjectURL(url),60000);
     await new Promise(done=>setTimeout(done,150));
    }
-   status.textContent='그림 '+files.length+'장을 저장했어요.';
+   status.textContent='그림 '+files.length+'장을 저장했어요.';count('save');
   }finally{busy=false}
  },'secondary');
- share.hidden=save.hidden=place.hidden=true;actions.append(share,save);
- dialog.append(head,strip,place);
+ const app=typeof isStudioNativeApp==='function'&&isStudioNativeApp();
+ sizes.hidden=native&&!bridge.canShareStory?.();
+ actions.append(share,save);dialog.append(head,sizes,strip,place);
  if(entry.unpublished)dialog.append(el('p',entry.unpublished+' 일기예요. 공유해도 스튜디오의 공개 범위는 바뀌지 않아요.','journal-share-note'));
  dialog.append(status,actions);dialog.setAttribute('aria-label','Instagram에 공유');
  dialog.addEventListener('close',()=>{if(opener?.isConnected)opener.focus({preventScroll:true})},{once:true});
- (page?.closest('.journal-card')||document.body).append(dialog);
- status.textContent='그림을 만드는 중…';showTemporaryDialog(dialog);
- try{
-  images=await journalShareEntry(entry,page);
-  if(!here()){dialog.close();return}
-  files=images.map(({data},i)=>new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],
-   'Favbread-'+String(i+1).padStart(2,'0')+'.jpg',{type:'image/jpeg'}));
-  for(const {data,label} of images){
-   const picture=el('img');picture.src='data:image/jpeg;base64,'+data;picture.alt=label;picture.width=1080;picture.height=1350;strip.append(picture);
+ (page?.closest('.journal-card:not([hidden])')||opener?.closest('main')||document.body).append(dialog);
+ strip.addEventListener('scroll',()=>{if(images.length)place.textContent=(1+Math.round(strip.scrollLeft/(strip.scrollWidth/images.length)))+' / '+images.length},{passive:true});
+ // Draws the chosen size. Choosing again while it draws starts over.
+ async function paint(chosen){
+  const mine=++turn,current=()=>mine===turn&&here();
+  images=[];files=[];share.hidden=save.hidden=place.hidden=true;
+  for(const size of sizes.children)size.setAttribute('aria-pressed',String(size.value===ratio));
+  status.textContent='그림을 만드는 중…';
+  try{
+   ready||=await journalShareEntry(entry,page);
+   if(!current())return;
+   const made=await journalPictures({...ready,ratio});
+   if(!current())return;
+   images=made;
+   files=images.map(({data},i)=>new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],
+    'Favbread-'+(ratio==='post'?'':'story-')+String(i+1).padStart(2,'0')+'.jpg',{type:'image/jpeg'}));
+   strip.replaceChildren(...images.map(({data,label})=>{
+    const picture=el('img');picture.src='data:image/jpeg;base64,'+data;picture.alt=label;picture.width=1080;picture.height=ratio==='post'?1350:1920;return picture;
+   }));
+   strip.scrollLeft=0;place.textContent='1 / '+images.length;place.hidden=images.length<2;
+   share.hidden=!native&&!(navigator.share&&navigator.canShare?.({files}));
+   // The app has no downloads of its own.
+   save.hidden=app;
+   status.textContent=!share.hidden?'':app?'앱을 최신 버전으로 업데이트하면 공유할 수 있어요.':'이 기기에서는 바로 공유할 수 없어요. 사진을 저장한 뒤 Instagram에서 올려 주세요.';
+   if(!chosen)(share.hidden?save:share).focus({preventScroll:true});
+  }catch(error){
+   if(!current())return;
+   strip.replaceChildren();
+   status.textContent=error instanceof RangeError?'그림이 10장을 넘거나 용량이 너무 커서 공유할 수 없어요.':'그림을 만들지 못했어요. 닫고 다시 시도해 주세요.';
   }
-  const paint=()=>{place.textContent=(1+Math.round(strip.scrollLeft/(strip.scrollWidth/images.length)))+' / '+images.length};
-  place.hidden=images.length<2;paint();strip.addEventListener('scroll',paint,{passive:true});
-  const app=typeof isStudioNativeApp==='function'&&isStudioNativeApp();
-  share.hidden=!native&&!(navigator.share&&navigator.canShare?.({files}));
-  // The app has no downloads of its own.
-  save.hidden=app;
-  status.textContent=!share.hidden?'':app?'앱을 최신 버전으로 업데이트하면 공유할 수 있어요.':'이 기기에서는 바로 공유할 수 없어요. 사진을 저장한 뒤 Instagram에서 올려 주세요.';
-  (share.hidden?save:share).focus({preventScroll:true});
- }catch(error){
-  if(here())status.textContent=error instanceof RangeError?'그림이 10장을 넘거나 용량이 너무 커서 공유할 수 없어요.':'그림을 만들지 못했어요. 닫고 다시 시도해 주세요.';
  }
+ showTemporaryDialog(dialog);
+ await paint();
+ if(dialog.open&&!active())dialog.close();
+}
+// Offered once, right where an entry was just finished. A card out of sight gives the pictures its look.
+function journalFinishedShare(node,b,item,name,active){
+ const offer=node('span','','journal-finished-share'),card=node('span','','journal-card'),page=journalOriginal(node,item);
+ card.hidden=true;card.append(page);
+ const share=journalShareButton(b,item,page,name,()=>active()&&offer.isConnected);
+ share.className='secondary';share.append('Instagram에 공유');share.removeAttribute('title');
+ offer.append(share,card);
+ return offer;
 }
 function shareFavbreadPost(b,item,card,active){
  if(item.visibility!=='public')return;

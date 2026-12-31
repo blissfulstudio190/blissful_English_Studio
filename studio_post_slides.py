@@ -133,6 +133,29 @@ def attach_quizzes(db, scraps):
                 item['quiz'] = quiz
 
 
+def attach_whole_posts(db, scraps):
+    """Name the public post a kept picture came from, when that post has something to practise.
+
+    Read each time and never stored, so pictures kept earlier have it too, and a hidden post is not offered.
+    """
+    kept = {}
+    for item in scraps:
+        if isinstance(item.get('slide'), dict):
+            kept.setdefault(item['slide'].get('id'), []).append(item)
+    if not kept:
+        return
+    for row in db.execute("""SELECT id, json_extract(payload,'$.slides') slides, json_extract(payload,'$.quiz') quiz FROM studio_items
+            WHERE kind='daily_marketing' AND owner='public_marketing' AND json_type(payload,'$.published')='true'
+              AND EXISTS(SELECT 1 FROM json_each(payload,'$.slides') s
+                         WHERE json_extract(s.value,'$.id') IN (SELECT value FROM json_each(?)))""", (json.dumps(list(kept)),)):
+        slides, quiz = json.loads(row['slides']), json.loads(row['quiz'] or 'null')
+        # The teacher's own questions replace the ones made from the words.
+        if any(quiz.values()) if quiz else any(slide.get('words') for slide in slides):
+            for slide in slides:
+                for item in kept.get(slide['id'], []):
+                    item['whole_post'] = row['id']
+
+
 def post_series(x, old):
     """The series a post belongs to and its episode. An older form that sends neither keeps them."""
     if 'series' not in x and 'episode' not in x:

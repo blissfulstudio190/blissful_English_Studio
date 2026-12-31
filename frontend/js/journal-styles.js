@@ -292,11 +292,17 @@ const studioJournalStyles=`
   background-image:linear-gradient(transparent calc(100% - 1px),#dcdfeb 0)!important;background-size:100% 1lh!important;background-origin:content-box!important;background-repeat:repeat!important
  }
  /* Painted papers. The artwork stays in the border, so writing always sits on a calm page. */
- :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample):is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft]):not([data-journal-layout=plain]){--journal-corner:14px;border:solid transparent;border-radius:8px;box-shadow:inset 0 0 0 0 transparent,0 0 0 1px #e8e1d3;color:#2b3036}
+ :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample):is([data-journal-layout=ringnote],[data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=airmail],[data-journal-layout=news],[data-journal-layout=craft],[data-journal-layout=pool],[data-journal-layout=sea],[data-journal-layout=aurora],[data-journal-layout=snow],[data-journal-layout=cherry],[data-journal-layout=track]):not([data-journal-layout=plain]){--journal-corner:14px;border:solid transparent;border-radius:8px;box-shadow:inset 0 0 0 0 transparent,0 0 0 1px #e8e1d3;color:#2b3036}
  :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=wildflower]:not([data-journal-layout=plain]){border-width:80px 10px;background:url(/static/journal/art/wildflower-top.webp?v=1) left top/216px 90px no-repeat border-box,url(/static/journal/art/wildflower-foot.webp?v=1) right bottom/216px 90px no-repeat border-box,#fdfbf5}
  :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=eucalyptus]:not([data-journal-layout=plain]){border-width:80px 10px;background:url(/static/journal/art/eucalyptus-top.webp?v=1) left top/216px 90px no-repeat border-box,url(/static/journal/art/eucalyptus-foot.webp?v=1) right bottom/216px 90px no-repeat border-box,#fdfbf5}
  :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=sunset]:not([data-journal-layout=plain]){border-width:84px 10px 14px;background:url(/static/journal/art/sunset-top.webp?v=1) center top/max(100%,560px) 116px no-repeat border-box,#fdfaf4}
  :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=night]:not([data-journal-layout=plain]){border-width:84px 10px 14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M24 3a17 17 0 1 0 13 25a14 14 0 0 1-13-25z' fill='%23f6ecd2'/%3E%3C/svg%3E") right 22px top 10px/34px 34px no-repeat border-box,url(/static/journal/art/night-top.webp?v=1) center top/max(100%,560px) 116px no-repeat border-box,#fbfaf6}
+ :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=pool]:not([data-journal-layout=plain]){border-width:84px 10px 14px;background:url(/static/journal/art/pool-top.webp?v=1) center top/max(100%,560px) 116px no-repeat border-box,#fafdfd}
+ :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=sea]:not([data-journal-layout=plain]){border-width:84px 10px 14px;background:url(/static/journal/art/sea-top.webp?v=1) center top/max(100%,560px) 116px no-repeat border-box,#fdfbf5}
+ :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=aurora]:not([data-journal-layout=plain]){border-width:84px 10px 14px;background:url(/static/journal/art/aurora-top.webp?v=1) center top/max(100%,560px) 116px no-repeat border-box,#fbfafc}
+ :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=snow]:not([data-journal-layout=plain]){border-width:84px 10px 14px;background:url(/static/journal/art/snow-top.webp?v=1) center top/max(100%,560px) 116px no-repeat border-box,#fbfcfd}
+ :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=cherry]:not([data-journal-layout=plain]){border-width:84px 10px 14px;background:url(/static/journal/art/cherry-top.webp?v=1) center top/max(100%,560px) 116px no-repeat border-box,#fefafa}
+ :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=track]:not([data-journal-layout=plain]){border-width:84px 10px 14px;background:url(/static/journal/art/track-top.webp?v=1) center top/max(100%,560px) 116px no-repeat border-box,#fdfaf6}
  :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=airmail]:not([data-journal-layout=plain]){border-width:68px 12px 12px;background:url(/static/journal/art/postage.webp?v=1) right 22px top 16px/105px 50px no-repeat border-box,linear-gradient(#fbf7ee,#fbf7ee) center/calc(100% - 16px) calc(100% - 16px) no-repeat border-box,repeating-linear-gradient(135deg,#b4665f 0 9px,#fbf7ee 9px 16px,#5d7793 16px 25px,#fbf7ee 25px 32px) border-box}
  :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=news]:not([data-journal-layout=plain]){border-width:24px 18px;background:linear-gradient(#fdfbf5,#fdfbf5) padding-box,url(/static/journal/art/page-news.webp?v=1) 0 0/420px border-box}
  :is(.diary-rich-wrap,.journal-shared-text,.journal-original,.diary-corrected-card,.journal-border-sample)[data-journal-layout=craft]:not([data-journal-layout=plain]){border-width:26px 16px 18px;background:url(/static/journal/art/tape-floral.webp?v=1) center top 5px/75px 30px no-repeat border-box,linear-gradient(#fdfbf5,#fdfbf5) padding-box,url(/static/journal/art/page-craft.webp?v=1) 0 0/320px border-box}
@@ -346,6 +352,30 @@ const studioJournalStyles=`
  .journal-sketch .journal-sketch-colors button{display:grid;place-items:center;padding:0;border:0;background:none;box-shadow:none}
  .journal-sketch-colors button::before{content:'';width:26px;height:26px;border-radius:50%;background:var(--swatch)}
  .journal-sketch-colors button[aria-pressed=true]::before{outline:2px solid #624886;outline-offset:2px}
+ /* Framing chosen photos: the whole screen on a phone. */
+ dialog.journal-crop{width:min(560px,96vw);max-width:none;height:min(780px,96dvh);max-height:none;box-sizing:border-box;margin:auto;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));border:0;border-radius:14px;overflow:auto;background:#fff}
+ dialog.journal-crop[open]{display:flex;flex-direction:column;gap:8px}
+ @media(max-width:600px){dialog.journal-crop{width:100%;height:100dvh;margin:0;border-radius:0;padding-top:calc(6px + env(safe-area-inset-top,0px))}}
+ .journal-crop button{width:auto;min-height:44px;margin:0;padding:6px 12px;font-size:16px}
+ /* A phone on its side has the photo at the left and the choices at the right. */
+ @media(min-width:601px) and (max-height:540px){dialog.journal-crop[open]{display:grid;width:min(820px,98vw);grid-template-columns:minmax(0,1fr) 270px;grid-template-rows:auto auto auto auto auto 1fr;align-content:start}dialog.journal-crop>.journal-crop-head{grid-column:1/-1}dialog.journal-crop>.journal-crop-stage{grid-column:1;grid-row:2/-1}dialog.journal-crop>:not(.journal-crop-head,.journal-crop-stage){grid-column:2}}
+ .journal-crop-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+ .journal-crop-head h3{margin:0;font-size:17px;font-weight:400}.journal-crop-head>button:first-child{justify-self:start}.journal-crop-head>button:last-child{justify-self:end}
+ .journal-crop-stage{flex:1 1 auto;min-height:140px;display:grid;place-items:center;container-type:size;background:#2b2831;border-radius:8px;overflow:hidden}
+ .journal-crop-frame{position:relative;width:min(100cqw,calc(100cqh*var(--shape,1)));aspect-ratio:var(--shape,1);overflow:hidden;translate:var(--shift,0px) 0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+ .journal-crop-frame.moving{cursor:grabbing}.journal-crop-frame:focus-visible{outline:3px solid #cbb8ea;outline-offset:-3px}
+ dialog.journal-crop .journal-crop-frame>img{position:absolute;max-width:none!important;max-height:none!important;object-fit:fill!important;margin:0;pointer-events:none}.journal-crop-frame>img:not([src]){display:none}
+ .journal-crop-frame::after{content:'';position:absolute;inset:0;opacity:0;pointer-events:none;background:linear-gradient(90deg,transparent calc(33.3% - 1px),#fff9 0 33.3%,transparent 0 calc(66.6% - 1px),#fff9 0 66.6%,transparent 0),linear-gradient(transparent calc(33.3% - 1px),#fff9 0 33.3%,transparent 0 calc(66.6% - 1px),#fff9 0 66.6%,transparent 0)}
+ .journal-crop-frame.moving::after{opacity:1}
+ .journal-crop .message{margin:0}.journal-crop .message:empty{display:none}
+ .journal-crop-shapes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+ .journal-crop-shapes>button{padding-inline:2px}.journal-crop-shapes>button[aria-pressed=true]{background:#e9e2f4;color:#403451;border-color:#9c87b8}
+ .journal-crop-zoom.journal-crop-zoom{display:flex;font-weight:400;align-items:center;gap:12px;margin:0;font-size:15px}.journal-crop-zoom>span{flex:none;font-weight:400!important}.journal-crop-zoom>input{flex:1;min-width:0;width:auto;height:44px;margin:0;padding:0;accent-color:#624886}
+ .journal-crop-strip,.journal-crop-order{display:flex;justify-content:center;gap:8px}.journal-crop :is(.journal-crop-strip,.journal-crop-order)[hidden]{display:none}
+ .journal-crop .journal-crop-thumb{position:relative;flex:none;width:64px;height:64px;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;touch-action:none}
+ .journal-crop-thumb[aria-pressed=true]{border-color:#624886!important}
+ .journal-crop-thumb>img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+ .journal-crop-thumb>span{position:absolute;left:3px;top:3px;min-width:20px;height:20px;border-radius:10px;background:#403451;color:#fff;font-size:13px;line-height:20px;text-align:center}
  .journal-shared-text[data-journal-layout]:not([data-journal-layout="plain"]),.journal-original[data-journal-layout]:not([data-journal-layout="plain"]){padding:var(--journal-corner);display:flow-root}
  .journal-rich-fragment{display:flow-root;white-space:pre-wrap;overflow-wrap:anywhere}
  .journal-picker>.studio-dropdown-panel{width:min(20rem,calc(100vw - 28px));padding:var(--studio-menu-inset,1px);margin:0;text-align:left}
@@ -439,10 +469,13 @@ const studioJournalStyles=`
  @media(prefers-reduced-motion:reduce){[data-journal-sticker]::before{animation:none!important}}
  .journal-measure-text :is([data-journal-photo],[data-journal-sticker]),.journal-reading-mode [data-journal-placement]{display:none!important}
  :is(.diary-rich-editor,.journal-rich-fragment){display:flow-root;position:relative;isolation:isolate;container-type:inline-size}
- #studentJournalPage .diary-rich-editor:has([data-journal-placement]),.journal-rich-fragment:has([data-journal-placement]){min-height:180px;overflow:clip}
+ #studentJournalPage .diary-rich-editor:has([data-journal-placement]),.journal-rich-fragment:has([data-journal-placement]){min-height:180px;overflow:clip;overflow-clip-margin:6px}
  #studentJournalPage .diary-rich-editor:has([data-journal-photo][data-journal-placement]),.journal-rich-fragment:has([data-journal-photo][data-journal-placement]){min-height:320px}
  :is(.diary-rich-editor,.journal-rich-fragment) :is(img[data-journal-photo],[data-journal-sticker])[data-journal-placement]{position:absolute;float:none;margin:0;max-width:none;max-height:none;object-fit:contain}
  .diary-rich-editor :is([data-journal-photo],[data-journal-sticker]){touch-action:manipulation;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+ /* A sticker, or the selected photo, follows the finger at once. Other photos leave the swipe to the page. */
+ .diary-rich-editor :is([data-journal-sticker],[data-journal-photo][data-journal-selected]){touch-action:none}
+ .journal-rich-fragment .journal-behind{z-index:-1!important}
  .diary-rich-editor [data-journal-dragging]{cursor:grabbing;filter:drop-shadow(0 5px 7px #35224940)}
  .diary-rich-editor :is([data-journal-photo],[data-journal-sticker]):active{cursor:grabbing}
  .diary-rich-editor :is([data-journal-photo],[data-journal-sticker]):focus-visible{outline:2px solid #78629c}

@@ -208,7 +208,7 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'scope',audience='private')
         call(guest,'visit',one,403)
 
-    def test_only_a_private_account_makes_a_follow_wait(self):
+    def test_only_a_closed_account_or_garden_makes_a_follow_wait(self):
         a,b=self.member(),self.member('student_b')
         call=lambda client,path='/api/friends',**data:self.post(client,path,data).json
         with self.studio.db() as c:
@@ -216,6 +216,11 @@ class LaunchReadiness(unittest.TestCase):
         code=call(a,action='list')['code'];call(a,action='scope',audience='public')
         call(a,path='/api/shared-notes',action='audience',kind='vocab',audience='friends')
         call(a,action='scope',audience='friends')
+        # A garden kept from other members answers first. Opening it lets in whoever was waiting, and later follows at once.
+        self.assertEqual(call(b,action='request',code=code)['state'],'requested')
+        call(a,action='scope',audience='private');self.assertEqual(call(b,action='list')['people'][0]['state'],'requested')
+        call(a,action='scope',audience='public');self.assertEqual(call(b,action='list')['people'][0]['state'],'following')
+        call(b,action='unfollow',code=code)
         self.assertEqual(call(b,action='request',code=code)['state'],'following')
         call(b,action='unfollow',code=code)
         # Closing the account narrows what was wider, and nothing can be widened until it opens again.
@@ -276,6 +281,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(call(a,action='water',code=code)['drops'],3)
 
     def test_members_write_before_they_follow(self):
+        from studio_friends import schema as friends_schema
         a,b=self.member(),self.member('student_b')
         def call(client,action,code='',status=200,**extra):
             response=self.post(client,'/api/friends',dict(action=action,code=code,**extra))
@@ -303,7 +309,34 @@ class LaunchReadiness(unittest.TestCase):
         call(b,'request',one);call(b,'cancel',one)
         self.assertEqual(len(call(b,'chat',one)['items']),5)
         call(a,'account',private=False)
+        # Each side reacts to what it received. Nothing becomes unread again.
+        items=call(b,'chat',one)['items'];given,taken=items[0],items[3]
+        self.assertEqual((given['mine'],taken['mine'],taken['reaction']),(True,False,''))
+        call(a,'chat',two)
+        for mark in ('heart','like'):
+            call(a,'react',two,id=given['id'],reaction=mark)
+            self.assertEqual(call(b,'chat',one)['items'][0],dict(given,reaction=mark))
+        self.assertEqual((call(b,'count')['count'],call(a,'count')['count']),(0,0))
+        for bad in (dict(id=given['id'],reaction='<b>'),dict(id=given['id']),dict(id=str(given['id']),reaction='heart'),dict(id=True,reaction='heart'),dict(id=2**70,reaction='heart')):
+            call(a,'react',two,400,**bad)
+        call(b,'react',one,404,id=given['id'],reaction='heart')
+        call(self.studio.app.test_client(),'react',two,403,id=given['id'],reaction='heart')
+        # A message from another conversation is out of reach.
+        with self.studio.db() as c:
+            other=c.execute("INSERT INTO friend_messages(thread,sender,body,created) VALUES('elsewhere','student_b','Private',1)").lastrowid;c.commit()
+        call(a,'react',two,404,id=other,reaction='heart')
+        with patch('studio_request_context.throttled',side_effect=lambda kind,limit=12:(kind,limit)==('message_reaction',60)):
+            call(a,'react',two,429,id=given['id'],reaction='heart')
+        # An older database gains the column and keeps its messages.
+        with self.studio.db() as c:
+            before=[tuple(r) for r in c.execute('SELECT id,thread,sender,body,created,seen FROM friend_messages')]
+            c.execute('ALTER TABLE friend_messages DROP COLUMN reaction')
+            for _ in range(2):friends_schema(c)
+            self.assertEqual([tuple(r) for r in c.execute('SELECT id,thread,sender,body,created,seen FROM friend_messages')],before)
+            self.assertEqual({r[0] for r in c.execute('SELECT reaction FROM friend_messages')},{''})
+            c.execute('DELETE FROM friend_messages WHERE id=?',(other,));c.commit()
         call(a,'block',two)
+        for client,code,status in ((a,two,403),(b,one,404)):call(client,'react',code,status,id=given['id'],reaction='heart')
         call(b,'send',one,404,text='Hi');call(a,'chat',two,403)
         self.assertEqual(call(a,'count')['count'],0)
 
@@ -925,7 +958,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(results(private),[])
             call(a,'discoverability',enabled=True)
             self.assertEqual(results('Zelda'),[])
-            self.assertEqual(call(b,'count').json,{'count':0})
+            self.assertEqual(call(b,'count').json,{'count':0,'messages':0})
             call(b,'account',private=True)
             call(a,'request',code=other['code'])
             self.assertEqual((call(a,'count').json['count'],call(b,'count').json['count'],call(c,'count').json['count']),(0,1,0))
@@ -6605,6 +6638,54 @@ class LaunchReadiness(unittest.TestCase):
             with student.session_transaction() as session: session.update(student_id=owners[0],student_version=0)
             self.assertNotEqual(self.post(student,path,dict(data,owners=[owners[2]],request_id='student')).status_code,200)
             self.assertEqual(rows(owners[2]),[])
+
+    def test_direct_messages_open_in_pages_and_report_only_changes(self):
+        s,path=self.studio,'/api/studio/direct-messages'
+        def forget():
+            with s.db() as c:
+                for table,column in (('studio_items','owner'),('students','id')):
+                    c.execute(f"DELETE FROM {table} WHERE {column} IN ('paged_a','paged_b')")
+        self.addCleanup(forget)
+        with s.db() as c:
+            for owner in ('paged_a','paged_b'):
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,1,?)',
+                          (owner,'Paged Test',owner+'@example.com','','unused',time.time(),s.POLICY_VERSION))
+            for n in range(120):
+                s.studio_save(c,'direct_message','paged_a',dict(sender='student',text=str(n),teacher_read=True),f'paged{n:03}')
+            # Several share one second, so the order inside it must not lose or repeat any.
+            c.execute("UPDATE studio_items SET created=1798000000+CAST(substr(id,6) AS INTEGER)/7 WHERE owner='paged_a'")
+            s.studio_save(c,'direct_message','paged_b',dict(sender='student',text='other'),'pagedother')
+        teacher,member=self.teacher(),s.app.test_client()
+        with member.session_transaction() as session: session.update(student_id='paged_b',student_version=0)
+        def get(client=teacher,**query): return client.get(path,query_string=dict(owner='paged_a',**query))
+        self.assertEqual(len(get().json['messages']),120)
+        self.assertNotIn('version',get().json)
+        pages,before=[],{}
+        while True:
+            page=get(limit=50,**before).json
+            pages=[m['text'] for m in page['messages']]+pages
+            if not page['older']: break
+            before=dict(before=page['messages'][0]['id'])
+        self.assertEqual(pages,[str(n) for n in range(120)])
+        for bad in (dict(limit=0),dict(limit=201),dict(limit='x'),dict(limit='')):
+            self.assertEqual(get(**bad).status_code,400)
+        # A member reaches only their own conversation, also through another one's message id.
+        self.assertEqual([m['text'] for m in get(member,limit=50).json['messages']],['other'])
+        self.assertEqual(get(member,limit=50,before='paged050').status_code,404)
+        self.assertEqual(get(limit=50,before='pagedother').status_code,404)
+        with patch.dict(s.settings.ATTEMPTS,clear=True):
+            version=get(limit=50).json['version']
+            self.assertEqual(get(limit=50,version=version).json,dict(unchanged=True))
+            for change in (dict(action='react',id='paged119',reaction='heart'),dict(action='send',text='New')):
+                self.assertEqual(self.post(teacher,path,dict(change,owner='paged_a')).status_code,200)
+                page=get(limit=50,version=version).json
+                self.assertNotEqual(page['version'],version);version=page['version']
+            with patch('studio_conversations.REACTIONS_IN_FIVE_MINUTES',1):
+                self.assertEqual(self.post(teacher,path,dict(action='react',id='paged119',reaction='',owner='paged_a')).status_code,429)
+        # Every unread message is on the first page, so opening the conversation reads them all.
+        with s.db() as c: c.execute("UPDATE studio_items SET payload=json_set(payload,'$.teacher_read',json('false')) WHERE id='paged030'")
+        page=get(limit=50).json
+        self.assertEqual((page['messages'][0]['id'],page['older']),('paged028',True))
 
     def test_direct_message_isolation(self):
         c = self.member()

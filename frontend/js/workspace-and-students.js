@@ -519,7 +519,7 @@ $('#trialBuy').onclick=openTrial;$('#homeTrial').onclick=()=>{if(!hasBookableTri
 function studentAvatarName(person){return String(person?.english_first_name||person?.nickname||'').trim()||String(person?.public_id||person?.username||'').trim()||'Student';}
 function renderAvatar(){
  window.StudioCompactNavigation?.setAvatar?.(student?.avatar);
- for(const el of [$('#profileAvatar'),$('#favbreadAvatar')])if(el)paintMyAvatar(el);
+ if($('#profileAvatar'))paintMyAvatar($('#profileAvatar'));
 }
 function paintMyAvatar(el){
  el.replaceChildren();
@@ -998,7 +998,7 @@ function syncTeacherDashboardNotes(count){
     currentStudioView!=='teacher'||unwrittenOwner!=='teacher'||teacherCalendarBusy)return;
  if(count===unwrittenNotes.length&&$('#teacherTodayDate').dataset.date===today())return;
  refresh().catch(error=>{
-  if(qaIdentity()==='teacher'&&currentStudioView==='teacher')$('#teacherTodayStatus').textContent=error.message;
+  if(qaIdentity()==='teacher'&&currentStudioView==='teacher'){$('#teacherTodayStatus').textContent=error.message;$('#teacherTodaySummary').hidden=false}
  });
 }
 // Today is one line above the calendar. A lesson or the unwritten notes open below it, one at a time.
@@ -1023,8 +1023,16 @@ function openTodayLesson(chip,r,lessons){
  host.hidden=false;
 }
 $('#teacherUnwrittenTitle').onclick=()=>{
- const open=$('#teacherUnwrittenNotes').hidden;closeTodayLesson();showUnwrittenNotes(open);renderTeacherUnwrittenNotes();
+ const open=$('#teacherUnwrittenNotes').hidden;closeTodayLesson();showUnwrittenNotes(open);renderTeacherUnwrittenNotes();showTodaySummary();
 };
+// A day without lessons or notes to write needs no line of its own (owner request, December 31, 2026).
+// An open list of notes keeps its button, which also closes it.
+function showTodaySummary(){
+ const lessons=$('#teacherTodayLessons').childElementCount>0,notes=unwrittenNotes.length>0||!$('#teacherUnwrittenNotes').hidden;
+ $('#teacherTodayHeading').hidden=!lessons;$('#teacherUnwrittenTitle').hidden=!notes;
+ $('#teacherTodaySummary').hidden=!lessons&&!notes&&$('#teacherLiveLesson').hidden;
+ fitWeek();
+}
 function paintTeacherToday(rows){
  const identity=qaIdentity(),chips=$('#teacherTodayLessons'),first=!chips.childElementCount;
  if(!admin||student||unwrittenOwner!==identity){unwrittenNotes=[];unwrittenOwner='';closeTodayLesson();showUnwrittenNotes(false);$('#teacherUnwrittenList').replaceChildren()}
@@ -1041,7 +1049,6 @@ function paintTeacherToday(rows){
   chip.dataset.bookingId=r.id;chip.setAttribute('aria-controls','teacherTodayOpen');chip.setAttribute('aria-expanded',String(r.id===opened));
   chip.classList.toggle('is-done',lessonHasEnded(r));chip.append(make('strong','',r.start),make('span','',teacherBookingName(r)));return chip;
  }));
- if(!todayRows.length)chips.append(make('p','tiny','오늘 예정된 수업이 없습니다.'));
  // On a phone the line starts at the next lesson. Earlier ones are a swipe to the left.
  const next=chips.querySelector('.teacher-today-chip:not(.is-done)');
  if(first&&next)chips.scrollLeft=next.offsetLeft-chips.firstChild.offsetLeft;
@@ -1049,6 +1056,7 @@ function paintTeacherToday(rows){
  unwrittenNotes=lessons.filter(r=>r.lesson_note_status==='unwritten');
  $('#teacherUnwrittenCount').textContent=unwrittenNotes.length+'건';
  renderTeacherUnwrittenNotes();
+ showTodaySummary();
 }
 function drawAdminCalendar(){
  if(!admin)return;

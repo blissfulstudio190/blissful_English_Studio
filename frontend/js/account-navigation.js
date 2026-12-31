@@ -148,6 +148,8 @@ function selectProfilePane(pane,refreshHistory=true){
   const selected=button.dataset.profileGroup?button.dataset.profileGroup===group:button.dataset.profilePane===pane;
   button.setAttribute('aria-pressed',String(selected));
  }
+ const open=profile.querySelector('#profileMainMenu>[aria-pressed=true]');
+ if(open)profile.querySelector('.profile-page-title')?.setAttribute('data-pane-name',open.textContent.trim());
  for(const submenu of profile.querySelectorAll('[data-profile-submenu]'))submenu.hidden=submenu.dataset.profileSubmenu!==group;
  if(group==='reservations'&&student&&!admin){
   loadHistory().catch(e=>{$('#bookingEventList').textContent=e.message;$('#upcomingRecords').textContent=e.message;});
@@ -209,9 +211,9 @@ function syncAdminNavigation(){
  $('#extraNav .header-menu-label').textContent=teacher?'Students':'Student management';
  // The legacy board link duplicates Toofish. Preserve the hidden compatibility target, not a fourth menu item.
  $('#boardNav').classList.add('hidden');$('#boardNav').hidden=true;
- // The workspace rail, or its dropdown, already lists these. syncNav restores them on
- // Reader, Community and other pages that do not show the workspace menu.
- if(document.body.classList.contains('teacher-compact-workspace')){
+ // The workspace rail already lists these. syncNav restores them on Reader, Community and
+ // other pages, and on every screen too narrow for the rail.
+ if(document.body.classList.contains('teacher-compact-workspace')&&matchMedia('(min-width:1350px)').matches){
   for(const id of ['extraNav','adminCalendarNav','accountingNav','teacherMessagesNav','teacherReaderNav','teacherProfileNav'])$('#'+id).classList.add('hidden');
  }
  window.StudioCompactNavigation?.sync(currentStudioView);

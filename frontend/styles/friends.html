@@ -184,7 +184,11 @@
   .garden-water-ko{font-size:calc(1.5rem * var(--water-text,1))}
  }
  .friend-sheet .thread{display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:48dvh;padding:4px}
- .friend-sheet .bubble{max-width:82%;align-self:flex-start;border-radius:14px 14px 14px 3px;padding:9px 12px;background:#f0ecf6;white-space:pre-wrap}
+ .friend-sheet .direct-message-row{display:flex;flex-direction:column;align-items:flex-start;flex:none}
+ .friend-sheet .direct-date-separator{padding:4px;text-align:center;font-size:13px;color:#536057}
+ .friend-composer:not(:focus-within,.typing) .emoji-row{display:none}
+ .friend-sheet .direct-message-row.own{align-items:flex-end}
+ .friend-sheet .bubble{max-width:82%;box-sizing:border-box;overflow-wrap:anywhere;border-radius:14px 14px 14px 3px;padding:9px 12px;background:#f0ecf6;white-space:pre-wrap}
  .friend-sheet .mine{align-self:flex-end;border-radius:14px 14px 3px 14px;background:#dfeee3}
  .friend-sheet time{display:block;font-size:13px;color:#536057}
  .friend-sheet [role=status]:empty{display:none}
@@ -196,19 +200,13 @@
  .diary-feed-byline[role=button]:is(:hover,:focus-visible) strong{text-decoration:underline}
  @media(max-height:450px){dialog.friend-sheet{padding:10px}.friend-sheet .thread{max-height:35dvh}}
 
- #neighborsBoard{padding:12px;font-size:16px}
+ /* The stories and the gardens stand on the page itself: a card inside a card looked cramped. */
+ main.wrap #neighborsPage#neighborsPage :is(#neighborsBoard,.treedays-own).card{padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;font-size:16px}
  :is(#neighborsPage,#sharedNotesPage)>.hero{display:flow-root;margin-bottom:var(--studio-control-gap)}
  /* Favbread: photo, name and numbers, then four destinations drawn like those of My Learning. */
  #favbreadPage>.hero{display:flow-root;margin-bottom:var(--studio-control-gap)}
  #favbreadPage .learning-page-title{display:flex;align-items:center;gap:8px}
  #favbreadBoard{padding:0;border:0;background:transparent;box-shadow:none;font-size:16px}
- .favbread-me{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:14px;margin-bottom:10px}
- #favbreadAvatar{display:grid;place-items:center;width:88px;height:88px;margin:0;border-radius:50%;overflow:hidden;font-size:32px;line-height:1;background:#f0ebd1;color:#685a34}
- #favbreadName{display:block;font-size:19px;font-weight:600;line-height:1.3;color:var(--studio-nav-strong);overflow-wrap:anywhere}
- .favbread-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:360px}
- #favbreadBoard .favbread-counts>button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:var(--studio-ui-control);margin:0;padding:2px 0;border:0;background:none;color:var(--studio-nav-ink);font-size:14px;line-height:1.3;text-align:left;white-space:nowrap}
- .favbread-counts b{font-size:18px;font-weight:600;color:var(--studio-nav-strong)}
- #favbreadBoard .favbread-counts>button:hover span{text-decoration:underline}
  .neighbor-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0 0 10px}
  #favbreadBoard .neighbor-tabs>button{position:relative;display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-height:var(--studio-ui-control);margin:0;padding:2px 4px;border-radius:var(--studio-control-radius);font-family:var(--studio-display-font)!important;font-size:15px;font-weight:400;line-height:1.25}
  .neighbor-tabs svg{box-sizing:border-box;flex:none;width:28px;height:28px;padding:4px;border-radius:8px;background:var(--menu-tint);color:var(--menu-tint-ink)}
@@ -219,7 +217,7 @@
  .neighbor-tabs .neighbor-count{position:absolute;top:-6px;right:-2px}
  #favbreadBoard [role=tabpanel][hidden]{display:none}
  /* The name and the drops already stand at the top of my own page. */
- #favbreadBoard .garden-post>.garden-post-head,#favbreadBoard .garden-post-count{display:none}
+ #favbreadBoard .garden-post-count{display:none}
  #favbreadBoard .talk-row>.neighbor-count{justify-self:end;width:auto;min-width:20px}
  @media(min-width:601px){
   #favbreadBoard .garden-scene{aspect-ratio:2/1}
@@ -228,15 +226,44 @@
   #favbreadBoard .garden-scene-pot{width:20%}
   #favbreadBoard .garden-scene-pot.growing{width:32%}
  }
- #favbreadBoard .garden-feed-scope{margin:8px 0 0;justify-content:space-between}
- #favbreadBoard .garden-feed-scope>button{flex:none;white-space:nowrap}
+ /* Favbread's own menu already names this page and has 메시지, so under it stand only the people and my garden. */
+ @media(max-width:1039.98px){
+  main.wrap #favbreadPage#favbreadPage>.hero.hero{position:absolute;width:1px;height:1px;min-height:0;margin:0!important;padding:0!important;overflow:hidden;clip-path:inset(50%)}
+  #favbreadBoard#favbreadBoard .neighbor-tabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+  #favbreadBoard .neighbor-tabs [data-favbread-tab=messages],#favbreadBoard[data-talks] .neighbor-tabs{display:none!important}
+ }
+ .garden-tool-name>small{display:block;margin:0;font-size:12px!important;line-height:1.1;color:#51655b}
+ .garden-tool[data-garden-care=sun]>svg{color:#b26a00}.garden-tool[data-garden-care=water]>svg{color:#1d6fa8}.garden-tool[data-garden-care=food]>svg{color:#7a5135}
+ .garden-tool[data-done]::after{content:"";position:absolute;right:5px;top:5px;width:14px;height:14px;border-radius:50%;background:#3f7a5f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5'%3E%3Cpath d='m6 12 4 4 8-8'/%3E%3C/svg%3E") center/11px no-repeat}
+ /* 내 정원: the way to the flower, the plant, then what cares for it and what decorates it. */
+ .garden-growth{margin:0 0 10px;padding:0 2px}.garden-growth[hidden]{display:none}
+ .garden-growth-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:16px;line-height:1.3;color:#1f3a30}
+ .garden-growth-head>span{font-size:14px;color:#51655b}
+ .garden-growth-bar{height:8px;border-radius:4px;background:#dfe8dd;overflow:hidden}
+ .garden-growth-bar>i{display:block;height:100%;min-width:8px;border-radius:4px;background:#3f7a5f}
+ .garden-growth-water{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;font-size:14px;color:#3f5a4c}
+ .neighbor-surface .garden-growth-water>button{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0;border:0;background:none;color:inherit;font-size:14px}
+ .garden-growth-water svg{width:18px;height:18px;color:#1f6fa8}
+ .garden-growth-marks{display:flex;justify-content:space-between;margin:4px 0 0;padding:0;list-style:none;font-size:13px;line-height:1.3;color:#5b6a61}
+ .garden-growth-marks>li{margin:0;padding:0;flex:1 1 0;text-align:center}.garden-growth-marks>li:first-child{flex:.5 1 0;text-align:left}.garden-growth-marks>li:last-child{flex:.5 1 0;text-align:right}
+ .garden-growth-marks>[aria-current]{font-weight:700;color:#1f3a30}
+ .garden-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+ .neighbor-surface button.garden-tool{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:46px;padding:4px 6px;border:1px solid #d3dfd2;border-radius:12px;background:#fff;color:#234939;font-size:15px;line-height:1.15;text-align:left}
+ .garden-tool>svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+ .garden-tool-name{white-space:nowrap}
+ @media(max-width:359px){.neighbor-surface button.garden-tool.garden-tool{flex-direction:column;gap:2px;padding:5px 2px;font-size:13px!important;text-align:center}.garden-tool>svg{width:20px;height:20px}}
+ .neighbor-surface button.garden-tool[aria-expanded=true]{background:#e3f0e5;border-color:#8fb79c}
+ .garden-panel[data-only] :is(.garden-panel-pair,.garden-panel-twos){display:block;margin:0}
+ .garden-panel[data-only=pot] [data-group]:not([data-group=pot]),.garden-panel[data-only=room] [data-group]:not([data-group=room]),.garden-panel[data-only=sky] [data-group]:not([data-group=sky]){display:none}
+ .garden-panel[data-only] .garden-choice-row{grid-template-columns:repeat(auto-fill,minmax(66px,1fr))}
+ .garden-panel[data-only] h4{min-height:0!important;margin:0 0 6px;padding:0}.garden-panel[data-only]>h4{margin-top:10px}
+ .garden-panel:is([data-only=pot],[data-only=room]) h4{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ :is(#favbreadBoard,.treedays-own) .garden-feed-scope{margin:8px 0 0;justify-content:space-between}
+ :is(#favbreadBoard,.treedays-own) .garden-feed-scope>button{flex:none;white-space:nowrap}
  @media(max-width:600px){
   #favbreadBoard .neighbor-tabs>button{flex-direction:column;gap:2px;padding:4px 1px;font-size:14px}
  }
  @media(max-width:369px){
-  .favbread-me{grid-template-columns:72px minmax(0,1fr);gap:10px}
-  #favbreadAvatar{width:72px;height:72px}
-  .favbread-counts{grid-template-columns:repeat(3,auto);justify-content:space-between}
   #favbreadBoard .neighbor-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
   #favbreadBoard .neighbor-tabs>button{font-size:12.5px;padding-inline:0}
  }
@@ -311,6 +338,8 @@
  .tag-list[hidden]{display:none}
  .neighbor-surface .tag-list button{padding:4px 12px;border-radius:22px;background:#edf5ee;font-size:15px}
  .neighbor-surface button.garden-tag{display:inline;min-height:0;padding:0;border:0;background:none;color:#1e5f9b;font-size:inherit;font-weight:600;line-height:inherit}
+ /* Without a coloured edge to sit on, the mark stays clear of the time. */
+ .friend-sheet .bubble.emoji+.direct-reactions .direct-reaction{margin-top:2px}
  .friend-sheet .bubble.emoji{padding:2px 4px;background:none;font-size:40px;line-height:1.25}
  .neighbor-surface .talk-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;width:100%;margin:0;padding:10px 4px;border:0;border-top:1px solid #dae2d8;border-radius:0;background:none;text-align:start}
  .neighbor-surface .talk-row:first-child{border-top:0}
