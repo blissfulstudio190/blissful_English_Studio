@@ -98,17 +98,20 @@ def latest_shared(c, owners, viewer, today):
 
 
 def shared_story(c, key, owner, viewer, today):
-    """One shared journal as a story: its title, first words and paper."""
+    """One shared journal as a story: its title, first words, paper and the song its writer agreed to share."""
     post = visible_post(c, key, today, TEACHER_DIARY_OWNER, viewer=viewer, owner=owner)
     if not post:
         return None
-    text, title, card = c.execute(f"""SELECT {PUBLIC_DIARY_TEXT},dt.title,style.published_card FROM private_diary d
+    text, title, card, *clip = c.execute(f"""SELECT {PUBLIC_DIARY_TEXT},dt.title,style.published_card,
+        CASE WHEN style.share_music=1 THEN style.track END,style.clip_start,style.clip_length FROM private_diary d
         LEFT JOIN diary_titles dt ON dt.owner=d.owner AND dt.day=d.day
         LEFT JOIN diary_designs style ON style.owner=d.owner AND style.day=d.day
         WHERE d.owner=? AND d.day=?""", (post['owner'], post['day'])).fetchone()
     words = ' '.join((text or '').split())
-    return dict(post=key, title=title or '', text=words if len(words) <= 220 else words[:219].rsplit(' ', 1)[0] + '…',
-                layout=(read_published_card(card) or {}).get('layout', 'plain'))
+    story = dict(post=key, title=title or '', text=words if len(words) <= 220 else words[:219].rsplit(' ', 1)[0] + '…',
+                 layout=(read_published_card(card) or {}).get('layout', 'plain'))
+    music = music_clip(*clip)
+    return dict(story, music=music) if music else story
 
 
 def recent_shared(c, owner, viewer, today, limit=5):

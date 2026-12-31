@@ -71,6 +71,19 @@ class JournalStories(unittest.TestCase):
         item=self.a.get('/api/student/diary').json['items'][0]
         self.assertEqual((item['likes'],item['comments'],item['post_key']),(0,0,story['payload']['post']))
 
+    def test_a_song_reaches_the_story_only_with_its_own_consent(self):
+        clip=dict(track='morning',start=2,length=5)
+        self.diary('save',original='A quiet walk.',title='Walk')
+        def share(**music):
+            design=dict(layout='wildflower',font='serif',ratio='post',photo='fit')
+            self.diary('design',design=dict(design,**clip))
+            updated=self.a.get('/api/student/diary').json['items'][0]['updated']
+            self.diary('publish',visibility='member_only',updated=updated,share_consent=True,manual_review=True,rich_presentation=False,card_design=design,**music)
+            return self.stories(self.b)[0]['payload']
+        self.assertNotIn('music',share())
+        self.assertEqual(share(music=clip)['music'],clip)
+        self.assertNotIn('music',share())
+
     def test_a_journal_story_ends_after_a_day_and_the_journal_stays(self):
         self.diary('save',original='A quiet walk.',title='Walk')
         self.share('public')
