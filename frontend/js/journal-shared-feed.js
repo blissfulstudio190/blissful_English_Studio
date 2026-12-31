@@ -334,10 +334,12 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    syncCommunity();if(!append){clearFeed();feed.classList.toggle('journal-gallery',inGallery())}if(loading||currentStudioView!=='sevenBeatitudes')return;
    if(!append){dateField.sync();resetDate.hidden=!dateFilter.value||!!onlyPost;soundtrack.restore()}
    const token=++communityEpoch,identity=qaIdentity();loading=true;more.disabled=true;status.textContent='불러오는 중…';
+   // The stories take their row at once, so the menu under them does not move when the journals arrive.
+   const early=!append&&!isTeacher()&&!onlyPost&&window.studioStories;if(early)early.mount(stories);
    try{
     const data=await studioJsonRequest('diary/community?page='+pageNumber+(onlyPost?'&post='+onlyPost:dateFilter.value?'&day='+encodeURIComponent(dateFilter.value):''),undefined,undefined,{noStore:true,failureMessage:'게시판을 불러오지 못했습니다.'});
     if(token!==communityEpoch||identity!==qaIdentity()||currentStudioView!=='sevenBeatitudes')return;
-    if(!append){showTopic(onlyPost?null:data.topic);void loadReports(token);if(!isTeacher()&&!onlyPost)void window.studioStories?.mount(stories);if(!append&&eligible()&&!isTeacher())void window.studioFriends?.suggest(suggested,data.items)}
+    if(!append){showTopic(onlyPost?null:data.topic);void loadReports(token);if(!early&&!isTeacher()&&!onlyPost)void window.studioStories?.mount(stories);if(!append&&eligible()&&!isTeacher())void window.studioFriends?.suggest(suggested,data.items)}
     for(const item of data.items){
      if(seenPosts.has(item.post_key))continue;seenPosts.add(item.post_key);
      const card=node('article','','journal-card diary-feed-post'),heading=node('div','','journal-card-heading diary-feed-heading');
@@ -417,7 +419,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    if(currentStudioView==='sevenBeatitudes')void loadCommunity();else view('sevenBeatitudes')
   }
   // The whole board, without a date chosen earlier: a new entry must be in view.
-  function openBoard(find=false){onlyPost='';dateFilter.value='';searching=find===true;if(currentStudioView==='sevenBeatitudes')void loadCommunity();else view('sevenBeatitudes')}
+  function openBoard(){onlyPost='';dateFilter.value='';searching=false;if(currentStudioView==='sevenBeatitudes')void loadCommunity();else view('sevenBeatitudes')}
   window.studioSevenBeatitudes={openBoard,load:loadCommunity,sync:syncCommunity,openPost};
  }
 }

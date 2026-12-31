@@ -29,6 +29,7 @@ window.StudioBottomMenu=(()=>{
   for(const item of bar.children)item.dataset.place===owner[page]?item.setAttribute('aria-current','page'):item.removeAttribute('aria-current');
  }
  function build(){
+  const drawn=document.getElementById('studioBottomMenu');
   bar=make('nav');bar.id='studioBottomMenu';bar.setAttribute('aria-label','주요 메뉴');
   for(const [key,name,go] of places){
    const item=button('','link',()=>go());
@@ -41,7 +42,8 @@ window.StudioBottomMenu=(()=>{
    if(key==='favbread')item.dataset.favbreadNews='';
    bar.append(item);
   }
-  document.getElementById('studioHeaderNav').before(bar);
+  // studio_first_view.py draws the same bar for the first paint; it only lacks the presses.
+  if(drawn)drawn.replaceWith(bar);else document.getElementById('studioHeaderNav').before(bar);
   window.studioFriends?.showNews();
  }
  // Review Path is drawn after My Learning's own data arrives, so wait for it, then bring it to the top.
@@ -72,6 +74,7 @@ window.StudioBottomMenu=(()=>{
   page==='teacherReaderPage'?'food':page==='messagesPage'?'messages':page==='favbreadPage'?'profile':
   page==='studentMaterialsPage'||page==='studentNotePage'||page==='myLessons'&&typeof inNotebook==='function'&&inNotebook(activeLearningTab)?'notes':'';
  function buildTasks(){
+  const drawn=document.getElementById('studioTaskMenu');
   menu=make('nav');menu.id='studioTaskMenu';menu.setAttribute('aria-label','내 활동');
   for(const [key,name,study,path,run] of tasks){
    const item=button('','link',()=>run()),words=make('span','task-name',name);
@@ -81,14 +84,14 @@ window.StudioBottomMenu=(()=>{
    if(key==='messages')item.dataset.news='messages';if(key==='profile')item.dataset.news='requests';
    item.append(words);menu.append(item)
   }
-  document.querySelector('main.wrap').before(menu);
+  if(drawn)drawn.replaceWith(menu);else document.querySelector('main.wrap').before(menu);
   window.studioFriends?.showNews();window.studioFriends?.showCare()
  }
  function syncTasks(page){
   const on=document.body.classList.contains('mobile-member')&&!document.body.classList.contains('mock-exam-page')&&(phone.matches||social.has(page));
   document.body.classList.toggle('studio-task-menu',on);
   if(on&&!menu)buildTasks();
-  if(!menu)return;
+  if(!menu){if(sessionReady)document.getElementById('studioTaskMenu')?.remove();return}
   menu.hidden=!on;const current=task(page);
   for(const item of menu.children)item.dataset.task===current?item.setAttribute('aria-current','page'):item.removeAttribute('aria-current')
  }
@@ -100,9 +103,12 @@ window.StudioBottomMenu=(()=>{
  const service=(on,page)=>on&&(logo[owner[page]]||owner[page]==='learning');
  function sync(page){
   const on=active();
+  // The menus that came with the page stay until the scripts know the member.
+  if(!on&&phone.matches&&member()&&'studioStarting' in document.body.dataset)return;
   document.body.classList.toggle('service-in-header',!!service(on,page)||(roomy.matches||phone.matches)&&named(page));
   document.body.classList.toggle('studio-bottom-menu',on);
   if(on&&!bar)build();
+  else if(sessionReady&&!on&&!bar)document.getElementById('studioBottomMenu')?.remove();
   if(bar){bar.hidden=!on;if(on)paint(page)}
   syncTasks(page)
  }

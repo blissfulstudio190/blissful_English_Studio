@@ -48,15 +48,26 @@ def load_studio_page():
     return compose_studio_page(ROOT)
 
 
+def show_section(tag):
+    return re.sub(r'class="hidden\b ?',r'class="',tag[0],count=1).replace(' class=""','',1)
+
+
 def select_initial_studio_view(page,view):
     # The homepage is the default visible section in the source template.
     # Direct links must not display its availability calendar above another page,
     # even before JavaScript runs or when an account API is temporarily unavailable.
-    if view not in ('sevenBeatitudes','dailyBeatitudes','about','teacher','signupPage','loginPage','student','myLessons','profile','passes','reviews','neighborsPage','favbreadPage','messagesPage','sharedNotesPage'):
+    if view is None or view=='account':
         return page
+    page=page.replace('<section id="account">','<section class="hidden" id="account">',1)
+    if not view:
+        return page.replace('data-view="account"','data-view=""',1).replace('<main class="wrap"','<main class="wrap" data-waiting',1)
     display='authPage' if view in ('signupPage','loginPage') else view
-    page=page.replace('<section id="account">','<section class="hidden" id="account">',1).replace(
-        '<section class="hidden" id="'+display+'">','<section id="'+display+'">',1)
+    # The inbox of lesson materials is a tab inside My Learning.
+    sections=('myLessons',display) if display=='studentMaterialsPage' else (display,)
+    # The styles read the open sections from here; syncStudioView keeps them current.
+    page=page.replace('data-view="account"','data-view="'+' '.join(sections)+'"',1)
+    for section in sections:
+        page=re.sub(r'<section\b(?=[^>]*\bid="'+section+r'")[^>]*>',show_section,page,count=1)
     if display=='authPage':
         page=page.replace('id="authStartupStatus" role="status" hidden','id="authStartupStatus" role="status"',1)
         page=page.replace('id="studentSubmit"','id="studentSubmit" disabled',1)

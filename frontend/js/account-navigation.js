@@ -287,6 +287,23 @@ function displayStudioSection(display){
   if(visible&&section.classList.contains('hidden'))resetStudioFeatureDescriptions(section);
   setStudioPanelVisible(section,visible);
  }
+ syncStudioView();
+}
+// The styles read the open section and its full-screen modes from <html>. A page-wide
+// body:has(#section:not(.hidden)) made every small change recalculate the whole page.
+const studioViewModes=['reader-focus-mode','writing-focus','practice-focus','note-editor-focus','note-writing-active','note-nav-collapsed'];
+function syncStudioView(){
+ const open=[...studioSections()].filter(section=>!section.hidden&&!section.classList.contains('hidden')),root=document.documentElement;
+ const names=open.map(section=>section.id).join(' '),modes=studioViewModes.filter(mode=>open.some(section=>section.classList.contains(mode))).join(' ');
+ if(root.dataset.view!==names)root.dataset.view=names;
+ if((root.dataset.viewMode||'')!==modes)root.dataset.viewMode=modes;
+}
+{
+ // Runs before the next paint, whichever code opened a section or its full-screen mode.
+ const watch=new MutationObserver(syncStudioView),seen=new WeakSet();
+ const add=()=>{for(const section of studioSections())if(!seen.has(section)){seen.add(section);watch.observe(section,{attributes:true,attributeFilter:['class','hidden']})}};
+ new MutationObserver(()=>{add();syncStudioView()}).observe(document.querySelector('main.wrap'),{childList:true});
+ add();syncStudioView();
 }
 function restoreCurrentRoute(){
  const url=new URL(location.href);
@@ -392,6 +409,7 @@ function view(id,replaceRoute=false,options={}){
  if(id!=='account')window.studioHomePractice?.stop();
  window.studioHomeSections?.follow(id,student?'student':admin?'teacher':'guest');
  displayStudioSection(auth?'authPage':id);
+ if(id==='account')void window.studioHomeTools?.show();else if(!student)window.studioHomeTools?.clear();
  if(id==='account'){$('#guestCalendarMessage').classList.add('hidden');$('#guestPassMessage').classList.add('hidden');renderHomeCalendar()}syncNav();if(id==='reviews'){syncReviewForm();loadReviews().catch(e=>setStudioNotice($('#reviewStatus'),e.message,'error'))}if(id==='extras'){if(admin){resetStudentDirectory(!options.studentOwner);if(options.studentOwner){extraOwner=options.studentOwner;setStudentDirectoryMode();}}if(student||admin)loadExtras().catch(e=>setStudioNotice($('#extraStatus'),e.message,'error'))}if(id==='dailyBeatitudes')loadDaily();if(id==='sevenBeatitudes')openCommunityFeed();if(id==='dailyModerator'&&admin)loadDailyAdmin();
  if(id==='neighborsPage')void window.studioFriends?.openPage();
  if(id==='favbreadPage'||id==='messagesPage')void window.studioFriends?.openPane();
@@ -451,7 +469,7 @@ if(socialSignup){
  f.elements.email.readOnly=signupBusy||signupLinkBusy||studentSubmitting;
  f.elements.password.required=true;
 }
-for(let id of ['newNickname','newName','signupNicknameHint','newPhone','newBirthDate','registerConsent'])$('#'+id).classList.toggle('hidden',!details);$('#passwordHint').classList.toggle('hidden',!details||socialSignup);
+for(let id of ['newNickname','newName','signupNicknameHint','newPhone','newBirthDate','registerConsent'])$('#'+id).classList.toggle('hidden',!details);$('#authPage').toggleAttribute('data-signup',details);$('#passwordHint').classList.toggle('hidden',!details||socialSignup);
 $('#signupPasswordLabel').classList.toggle('hidden',socialSignup);
 f.elements.password.disabled=socialSignup;
 f.elements.nickname.required=details;f.elements.nickname.disabled=!details;if(details)renderSignupNickname();f.elements.name.required=details;f.elements.name.disabled=!details;f.elements.phone.required=phoneCheck;$('#signupPhoneOptional').hidden=phoneCheck;f.elements.phone.disabled=!details;if(!details)f.elements.birth_date.setCustomValidity('');f.elements.birth_date.required=details;f.elements.birth_date.disabled=!details;f.elements.birth_date.max=today();f.elements.code.required=false;f.elements.code.disabled=!phoneCheck;f.elements.consent.required=details;f.elements.consent.disabled=!details;const confirmPassword=details&&!socialSignup;

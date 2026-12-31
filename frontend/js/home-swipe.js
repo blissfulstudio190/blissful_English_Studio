@@ -27,6 +27,7 @@
    // Opening the post goes on from this picture.
    const url=new URL(link.href);if(at)url.searchParams.set('slide',at+1);else url.searchParams.delete('slide');link.href=url.pathname+url.search;
    if(next)next.hidden=at<total-1;
+   link.dataset.at=at;link.dispatchEvent(new Event('homeslide',{bubbles:true}));
   }
   track.addEventListener('scroll',()=>{
    const now=Math.round(track.scrollLeft/(track.clientWidth||1));

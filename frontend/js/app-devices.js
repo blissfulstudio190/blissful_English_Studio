@@ -12,13 +12,15 @@ const studentApp=(()=>{
   const url=new URL(location.href),challenge=url.searchParams.get('app');
   if(challenge!==null){url.searchParams.delete('app');history.replaceState(history.state,'',url.href);if(/^[a-f0-9]{64}$/.test(challenge))pending(challenge)}
  }
+ // While the question is asked, the profile shows nothing else.
+ const setAsking=on=>{ask.hidden=!on;$('#profile').toggleAttribute('data-app-consent',on)};
  function consent(){
   const show=!!pending()&&!!allowed();
   if(show&&ask.hidden){yes.hidden=false;yes.disabled=false;back.hidden=true;said.hidden=true;$('#appConsentNo').textContent='취소'}
-  ask.hidden=!show;
+  setAsking(show);
  }
  const tell=(value,error=false)=>{said.setAttribute('role',error?'alert':'status');said.textContent=value;said.hidden=false};
- $('#appConsentNo').onclick=()=>{pending('');ask.hidden=true;back.removeAttribute('href');if($('#profile').dataset.activePane==='personal')void profile()};
+ $('#appConsentNo').onclick=()=>{pending('');setAsking(false);back.removeAttribute('href');if($('#profile').dataset.activePane==='personal')void profile()};
  yes.onclick=async()=>{
   const id=student?.id,challenge=pending();if(!id||!challenge)return;
   yes.disabled=true;said.hidden=true;

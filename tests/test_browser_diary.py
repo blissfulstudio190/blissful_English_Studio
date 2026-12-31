@@ -9203,12 +9203,26 @@ class BrowserDiary(unittest.TestCase):
             btn(b,'닫기').click()
             expect(btn(b,'메시지')).to_be_visible()
             b.evaluate("view('myLessons',false,{learningTab:'journey'})")
-            # A private account cannot open its Greenhouse wider; the reason says where to change it.
+            # A private account is asked before its garden opens wider. Saying no changes nothing.
             wide=b.locator('#learningGarden').get_by_label('내 Greenhouse 공개 범위')
-            expect(wide).to_have_value('friends');wide.select_option('public')
-            expect(b.locator('.garden-audience-notice')).to_contain_text('내 정보 → 설정 → 계정 공개');expect(wide).to_have_value('friends')
+            expect(wide).to_have_value('friends');asked=[]
+            b.once('dialog',lambda d:(asked.append(d.message),d.dismiss()));wide.select_option('public')
+            expect(wide).to_be_enabled();expect(wide).to_have_value('friends');self.assertIn('기다리던 팔로우 요청도 모두 수락돼요',asked[0])
+            expect(b.locator('.garden-audience-notice')).to_be_empty()
+            # A failure is explained, and the answer stays when the garden behind it is drawn again.
+            b.evaluate("window.keep=studioJsonFetch;studioJsonFetch=async(p,d,...r)=>{if(d?.action==='scope')throw Error('잠시 후 다시 시도해 주세요.');return keep(p,d,...r)};0")
+            wide.select_option('private');expect(b.locator('.garden-audience-notice')).to_contain_text('다시 시도');expect(wide).to_have_value('friends')
+            b.evaluate('studioJsonFetch=keep;refreshGarden()');b.wait_for_timeout(500);expect(b.locator('.garden-audience-notice')).to_contain_text('다시 시도')
+            # The same choice in the menu of the member's own garden in Treedays opens the account and the garden together.
+            b.evaluate("config.gardenBrowsing=true;view('neighborsPage')")
+            scope=b.get_by_role('button',name='내 정원 메뉴');scope.click()
+            b.once('dialog',lambda d:(asked.append(d.message),d.accept()));b.get_by_role('button',name='회원 전체',exact=True).click()
+            expect(b.locator('#studioToast')).to_have_text('공개 범위를 저장했어요.');self.assertIn('‘회원 전체’',asked[1])
+            now=b.evaluate("async()=>{const d=await studioJsonRequest('friends',{action:'list'});return [d.private,d.audience]}");self.assertEqual(now,[False,'members'])
+            scope.click();expect(b.get_by_role('button',name='회원 전체',exact=True)).to_have_attribute('aria-pressed','true');b.keyboard.press('Escape')
             b.evaluate("view('profile',false,{settingsTab:'privacy'})")
-            expect(closed).to_be_enabled();expect(closed).to_have_attribute('aria-checked','true')
+            expect(closed).to_be_enabled();expect(closed).to_have_attribute('aria-checked','false')
+            closed.click();expect(closed).to_have_attribute('aria-checked','true');expect(closed).to_be_enabled()
             closed.click();expect(b.locator('#studioToast')).to_have_text('공개 계정으로 바꿨어요.')
             b.evaluate("view('myLessons',false,{learningTab:'journey'})")
             wide.select_option('public')
@@ -9935,7 +9949,12 @@ class BrowserDiary(unittest.TestCase):
             self.assertIn('returnPage=neighbors',guest.url)
             # A member also sees gardens open to members, waters them and follows in place.
             me=visit('me')
-            expect(me.locator('#neighborsBoard').get_by_label('내 Greenhouse 공개 범위')).to_have_count(0)
+            # Who sees the garden is in the menu of the member's own card, not on a line of its own.
+            scope=me.locator('.garden-post').first.get_by_role('button',name='내 정원 메뉴')
+            scope.click();expect(me.get_by_role('button',name='팔로워만',exact=True)).to_have_attribute('aria-pressed','true')
+            if preview:me.wait_for_timeout(300);me.screenshot(path=preview+'/scope-menu.png')
+            me.keyboard.press('Escape');expect(me.get_by_role('button',name='팔로워만',exact=True)).to_be_hidden()
+            expect(me.locator('#neighborsBoard select')).to_have_count(0)
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height))
                 self.assertTrue(me.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
@@ -9951,6 +9970,7 @@ class BrowserDiary(unittest.TestCase):
                     size=picture.bounding_box();self.assertAlmostEqual(size['width']/size['height'],1 if picture.locator('xpath=..').locator('.garden-line').count() else 1.3,delta=.02)
                 columns=me.locator('.garden-post').evaluate_all('es=>new Set(es.map(e=>Math.round(e.getBoundingClientRect().left))).size')
                 self.assertEqual(columns,1 if width<=560 else 2)
+                self.assertAlmostEqual(centre(me.locator('.garden-post-name').first)[1],centre(scope)[1],delta=3)
                 post=me.locator('.garden-post').nth(1);edges=post.bounding_box()
                 self.assertLess(post.get_by_role('button',name='물주기',exact=True).bounding_box()['x']-edges['x'],10)
                 manage=me.locator('.garden-post').nth(1).locator('[data-studio-more]')
@@ -9961,10 +9981,6 @@ class BrowserDiary(unittest.TestCase):
             first=me.locator('.garden-post').first
             expect(first).not_to_contain_text('내 Greenhouse');expect(first.locator('.garden-post-name')).to_contain_text('Mina')
             expect(first.locator('.garden-post-neighbor,.garden-post-send')).to_have_count(0)
-            # Who may see it waits behind ⋮.
-            mine=first.locator('.garden-post-head [data-studio-more]');mine.click()
-            expect(first.get_by_label('내 Greenhouse 공개 범위')).to_be_visible();expect(mine).to_have_attribute('aria-expanded','true')
-            mine.click();expect(first.get_by_label('내 Greenhouse 공개 범위')).to_be_hidden()
             expect(first.get_by_role('button',name='물주기',exact=True)).to_be_enabled()
             if preview:me.screenshot(path=preview+'/feed-full.png',full_page=True)
             self.assertIn('sky-sunset-5',me.get_by_role('article',name='Rose의').locator('.garden-scene').evaluate('e=>getComputedStyle(e).backgroundImage'))
@@ -10002,14 +10018,22 @@ class BrowserDiary(unittest.TestCase):
                 me.set_viewport_size(dict(width=width,height=height))
                 self.assertTrue(line.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&a.bottom<e.parentNode.querySelector(".growing svg").getBoundingClientRect().top+b.height*.2}'),width)
                 if preview:line.scroll_into_view_if_needed();me.wait_for_timeout(300);me.screenshot(path=f'{preview}/line-{width}.png')
+            with studio.db() as c:c.execute('INSERT INTO diary_designs(owner,day,published_card) VALUES(?,?,?)',(writer,day,json.dumps(dict(layout='wildflower',font='serif',ratio='square',photo='fit'))))
             line.click()
-            expect(line).to_have_attribute('aria-expanded','true');expect(box.locator('.garden-writing-text')).to_have_text('I watered my plants and read a poem.')
+            # The page opens as its writer decorated it, exactly as on Favbread.
+            look="e=>{const s=getComputedStyle(e);return [s.backgroundImage,s.backgroundColor,s.fontFamily,s.fontSize,s.lineHeight,s.textAlign,s.color]}"
+            written=box.locator('.garden-writing .journal-shared-text');words='.journal-pages-track>*'
+            expect(line).to_have_attribute('aria-expanded','true');expect(written).to_have_text('I watered my plants and read a poem.')
+            expect(written).to_have_attribute('data-journal-layout','wildflower');me.set_viewport_size(dict(width=390,height=844));decorated=[written.evaluate(look),written.locator(words).evaluate(look)];me.set_viewport_size(dict(width=1366,height=900));self.assertIn('url(',decorated[0][0])
             expect(box.locator('.garden-lines')).to_have_count(0)
             if preview:me.set_viewport_size(dict(width=390,height=844));box.scroll_into_view_if_needed();me.wait_for_timeout(300);me.screenshot(path=preview+'/open-390.png');me.set_viewport_size(dict(width=1366,height=900))
             box.get_by_role('button',name='Minty의 최근 일기 읽기').click()
             posts=me.locator('#sevenBeatitudesFeed .diary-feed-post')
             expect(posts).to_have_count(1)
             expect(posts).to_contain_text('I watered my plants and read a poem.')
+            me.set_viewport_size(dict(width=390,height=844));self.assertEqual([posts.locator('.journal-shared-text').evaluate(look),posts.locator('.journal-shared-text '+words).evaluate(look)],decorated)
+            if preview:me.wait_for_timeout(400);me.screenshot(path=preview+'/board-page.png')
+            me.set_viewport_size(dict(width=1366,height=900))
             expect(me.get_by_role('button',name='전체 보기',exact=True)).to_be_hidden()
             me.locator('#favbreadNav, #studioBottomMenu [data-place=favbread]').filter(visible=True).first.click()
             menu_item(me,'날짜 검색');expect(me.get_by_label('일기 날짜 검색')).to_be_visible()
@@ -10095,11 +10119,9 @@ class BrowserDiary(unittest.TestCase):
             blocked.get_by_role('button',name='Slowan 관리').click()
             blocked.get_by_role('button',name='차단').click()
             expect(blocked).to_have_count(0)
-            # Opening one's own garden to everyone is one choice behind ⋮ on 내 정원, and it takes effect at once.
-            me.evaluate("studioFriends.openTab('garden')")
-            me.locator('#favbreadBoard').get_by_role('button',name='내 정원 설정').click()
-            me.locator('#favbreadBoard').get_by_label('내 Greenhouse 공개 범위').select_option('public')
-            expect(me.locator('#favbreadBoard')).to_contain_text('공개 범위를 저장했어요.')
+            # Opening one's own garden to everyone is one choice in the card's menu, and it takes effect at once.
+            scope.click();me.get_by_role('button',name='전체 공개 (비회원 포함)',exact=True).click()
+            expect(me.locator('#studioToast')).to_contain_text('공개 범위를 저장했어요.')
             # The member's own card: the audience as one icon, and decorating under it.
             me.evaluate("view('myLessons',false,{learningTab:'journey'})")
             card=me.locator('#learningGarden')

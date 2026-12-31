@@ -184,6 +184,7 @@
  #homeFeed .home-post-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
  #homeFeed .home-post-face>small{position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:999px;background:rgba(31,41,55,.72);color:#fff;font:400 12px/1.5 var(--studio-ui-font)}
  #homeFeed .home-post-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:16px;line-height:1.4}
+ #homeFeed .home-post-tools{display:none}
  #homeFeed .home-post-category{font:400 13px/1.45 "Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--studio-ui-muted)}
 }
 @media screen and (max-width:760px){
@@ -212,6 +213,7 @@
  #homeFeed .home-post-next{display:flex;align-items:center;min-height:44px;color:#553c80;font-size:16px;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
  #homeFeed .home-post-next[hidden]{display:none}
  #homeFeed .home-post-title{font-size:17px}
+ #homeFeed .home-post-tools{display:block;margin:2px -6px 0}
 }
 @media screen and (min-width:761px){
  #homeSections{--home-tabs:repeat(3,136px);--home-tab-gap:8px;--home-tab-frame:0;--home-tab-edge:0;--home-tab-surface:transparent}
@@ -228,7 +230,7 @@
    button for assistive technology; data-short is the visible word.
    The Reader keeps the one-row icon header, so its text starts as high as before. */
 @media screen and (max-width:600px){
- body:not([data-studio-session-role="teacher"]):not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
+ body:not([data-studio-session-role="teacher"]):not([data-view~=teacherReaderPage]>*,#_._)>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
   & :is(.nav-left,.nav-right,.header-student-session)>button.link:has(>[data-short]):not([data-adaptive-overflow],[hidden],.hidden){
    display:flex!important;flex-direction:column;align-items:center;justify-content:center;
    gap:2px!important;padding:0!important;height:48px!important;min-height:48px!important;
@@ -246,7 +248,7 @@
   }
  }
  /* Students without the bottom menu, such as a trial student: five equal tabs under the logo, notices and more. */
- body[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
+ body[data-studio-session-role="student"]:not([data-view~=teacherReaderPage]>*,#_._)>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav){
   padding-block:6px!important;
   &>#homeNav.global-banner{z-index:1;align-self:start}
   &>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){
@@ -326,10 +328,10 @@
  }
  /* The Reader's phone row is too small for a surface around the icon, so the icon itself gets the purple edge. */
  @media(max-width:540px){
-  body[data-studio-session-role="student"]:has(#teacherReaderPage:not(.hidden,[hidden]))>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) [aria-current="page"]>svg.header-menu-icon{
+  body[data-studio-session-role="student"]:is([data-view~=teacherReaderPage]>*,#_._)>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) [aria-current="page"]>svg.header-menu-icon{
    background:var(--studio-nav-selected)!important;color:var(--studio-nav-selected-ink)!important;box-shadow:0 0 0 2px var(--studio-nav-selected-edge)
   }
-  body[data-studio-session-role="student"]:has(#teacherReaderPage:not(.hidden,[hidden]))>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) button#studentNav[aria-current="page"]:not(:focus-visible){outline:none}
+  body[data-studio-session-role="student"]:is([data-view~=teacherReaderPage]>*,#_._)>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) button#studentNav[aria-current="page"]:not(:focus-visible){outline:none}
  }
 }
 /* The Studio Workspace menu follows the same rules, with the same tint for the same meaning. */
@@ -384,6 +386,6 @@ html.studio-app [data-web-purchase]{display:none!important}
 @media screen{
  body footer{--support-placement:static;--support-row:auto;--support-gap:6px 0}
  body:has(footer #contactCenterOpen:not([hidden])):not(.mobile-menu-active) footer{padding-bottom:24px!important}
- body:has(#account:not(.hidden)) footer .footer-business-row{padding-left:0}
+ body:is([data-view~=account]>*,#_._) footer .footer-business-row{padding-left:0}
 }
 </style>

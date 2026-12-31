@@ -226,7 +226,21 @@ window.studioFriends=(()=>{
  function journalLine(d,active){
   if(!d.journal?.hook)return null;
   const english=text=>/[가-힣]/.test(text)?'ko':'en',line=button('','garden-line',()=>void toggle()),panel=make('section','garden-writing');
-  let read=null,busy=false;
+  let read=null,busy=false,entry=null;
+  // The same page as on Favbread: its paper, handwriting, stickers and photo. Plain words stand in when it cannot be drawn.
+  async function decorated(post){
+   try{
+    if(typeof StudioJournalEditor==='undefined')await ensureStudioScripts(null,true);
+    const item=(await studioJsonRequest('diary/community?page=1&post='+encodeURIComponent(post),undefined,undefined,{noStore:true})).items?.[0];
+    if(!item)return null;
+    const card=make('article','journal-card diary-feed-post garden-writing-page'),body=make('div','journal-card-body diary-feed-body');
+    if(item.card_design?.layout)card.dataset.journalLayout=item.card_design.layout;
+    StudioJournalEditor.renderSharedEntry(body,item);body.querySelector(':scope>.journal-decoration-toggle')?.remove();
+    const page=body.querySelector('.journal-shared-text');card.append(body);
+    if(page){journalCardPage(page);journalReading((tag,text='',cls='')=>make(tag,cls,text),(text,run,cls='')=>button(text,cls,run),page)}
+    return card
+   }catch{return null}
+  }
   panel.hidden=true;panel.setAttribute('aria-label',(d.name?d.name+'의 ':'')+'일기');line.setAttribute('aria-expanded','false');
   const say=hook=>{line.textContent=hook;line.lang=english(hook);line.setAttribute('aria-label',hook+' '+(d.name?d.name+'의 ':'')+'일기 읽기')};
   async function choose(text){
@@ -239,7 +253,7 @@ window.studioFriends=(()=>{
    const words=make('p','garden-writing-text',read.text),date=make('small','',Number(read.day.slice(5,7))+'월 '+Number(read.day.slice(8,10))+'일 일기');
    words.lang=english(read.text);panel.replaceChildren(date);
    if(read.title){const title=make('strong','',read.title);title.lang=english(read.title);panel.append(title)}
-   panel.append(words,journalLink(d));
+   panel.append(entry||words,journalLink(d));
    if(read.lines?.length>1){
     const pick=make('details','garden-lines'),list=make('div');
     pick.open=panel.dataset.picking==='1';pick.ontoggle=()=>{panel.dataset.picking=pick.open?'1':''};
@@ -252,7 +266,7 @@ window.studioFriends=(()=>{
    if(busy)return;
    if(!panel.hidden){panel.hidden=true;line.setAttribute('aria-expanded','false');return}
    busy=true;setStudioNotice(said);
-   try{if(!read){const r=await rpc('read',{code:d.code});if(!active())return;read=r;render()}}
+   try{if(!read){const r=await rpc('read',{code:d.code});if(!active())return;const page=await decorated(r.post);if(!active())return;read=r;entry=page;render()}}
    catch(e){if(!active())return;setStudioNotice(said,e.message,'error');panel.replaceChildren(said)}
    finally{busy=false}
    panel.hidden=false;line.setAttribute('aria-expanded','true');panel.scrollIntoView({block:'nearest'})
@@ -340,15 +354,29 @@ window.studioFriends=(()=>{
  }
  // The Greenhouse card and the feed edit the same saved audience through this one control.
  let mounted=null;
+ const audiences={private:'나만 보기',friends:'팔로워만',members:'회원 전체',public:'전체 공개 (비회원 포함)'};
+ async function saveAudience(d,audience){
+  const who=qaIdentity();let changed;
+  try{changed=await rpc('scope',{audience})}
+  catch(e){
+   // Only a private account is refused. It can open here, once the member has read what that brings.
+   if(e.httpStatus!==409||who!==qaIdentity())throw e;
+   if(!confirm('지금은 비공개 계정이에요.\n공개 계정으로 바꾸고 정원을 ‘'+audiences[audience]+'’로 할까요?\n\n누구나 바로 팔로우할 수 있고, 기다리던 팔로우 요청도 모두 수락돼요.'))return false;
+   changed=await rpc('scope',{audience,open_account:true})
+  }
+  if(who!==qaIdentity())return false;
+  d.audience=changed.audience;if(mounted&&strip?.dataset.owner===qaIdentity())mounted.audience=changed.audience;
+  for(const other of document.querySelectorAll('select[data-garden-audience]'))other.value=changed.audience;
+  return true
+ }
  function audienceSelect(d,notice,current,saved=()=>{},toast=false){
   const select=make('select');select.setAttribute('aria-label','내 Greenhouse 공개 범위');select.dataset.menuIcons='lock people people globe';
-  for(const [value,title] of Object.entries({private:'나만 보기',friends:'팔로워만',members:'회원 전체',public:'전체 공개 (비회원 포함)'}))select.add(new Option(title,value));
+  for(const [value,title] of Object.entries(audiences))select.add(new Option(title,value));
   select.value=d.audience;select.dataset.gardenAudience='';
   select.onchange=async()=>{
    select.disabled=true;
-   try{const changed=await rpc('scope',{audience:select.value});if(current()){
-    d.audience=changed.audience;if(mounted&&strip?.dataset.owner===qaIdentity())mounted.audience=changed.audience;
-    for(const other of document.querySelectorAll('select[data-garden-audience]'))other.value=changed.audience;
+   try{const done=await saveAudience(d,select.value);if(current()){
+    if(!done){select.value=d.audience;return}
     saved();if(toast){setStudioNotice(notice);studioToast('공개 범위를 저장했어요.')}
     else setStudioNotice(notice,'공개 범위를 저장했어요.','success')
    }}
@@ -537,9 +565,9 @@ window.studioFriends=(()=>{
    clear()
   }
   function clear(){
-   run++;seed=crypto.getRandomValues(new Uint32Array(1))[0];after='';ended=busy=false;shown.clear();
+   run++;seed=crypto.getRandomValues(new Uint32Array(1))[0];after='';ended=busy=false;shown.clear();scope=mineHead=null;
    if(!host)return;
-   watcher?.disconnect();delete more.dataset.failed;more.hidden=true;own.classList.remove('garden-feed-scope');own.replaceChildren();grid.replaceChildren();setStudioNotice(notice)
+   watcher?.disconnect();delete more.dataset.failed;more.hidden=true;own.replaceChildren();grid.replaceChildren();setStudioNotice(notice)
   }
   function fill(){
    if(!host||!onPage())return;
@@ -547,6 +575,26 @@ window.studioFriends=(()=>{
     own.append(make('span','','로그인하면 물을 주고 팔로우할 수 있어요.'),button('로그인','primary',()=>{pendingStudentView='neighborsPage';view('loginPage')}))
    }
    if(!shown.size&&!ended)return load()
+  }
+  // Who sees my garden is chosen in the menu of my own card, as the menu of another garden holds 차단.
+  let scope=null,mineHead=null;
+  function audience(d){scope=d;placeScope()}
+  function placeScope(){
+   if(!scope||!mineHead?.isConnected||mineHead.querySelector('.garden-menu'))return;
+   const d=scope,identity=qaIdentity(),here=()=>identity===qaIdentity()&&onPage(),menu=make('details','garden-menu'),items=make('div','garden-menu-items garden-scope-items'),title=make('b','','공개 범위');
+   const dots=studioMoreControl(make('summary'),'내 정원 메뉴');dots.setAttribute('role','button');title.id='gardenScopeTitle';
+   items.setAttribute('role','group');items.setAttribute('aria-labelledby',title.id);
+   const paint=()=>{for(const row of items.querySelectorAll('button'))row.setAttribute('aria-pressed',String(row.value===d.audience))};
+   items.append(title,...Object.entries(audiences).map(([value,label])=>{
+    const row=button(label,'',async()=>{
+     close();if(value===d.audience)return;
+     try{if(!await saveAudience(d,value)||!here())return;setStudioNotice(notice);paint();studioToast('공개 범위를 저장했어요.')}
+     catch(e){if(here())setStudioNotice(notice,e.message,'error')}
+    });
+    row.value=value;return row
+   }));
+   menu.append(dots,items);paint();
+   const close=bindStudioDropdown(menu,items);mineHead.append(menu)
   }
   async function load(){
    if(busy||ended||!onPage())return;
@@ -556,6 +604,7 @@ window.studioFriends=(()=>{
     const d=await rpc('feed',{seed,after});if(!fresh())return;
     setStudioNotice(notice);after=d.after;ended=!d.more;
     for(const item of d.items)if(!shown.has(item.code)){shown.add(item.code);grid.append(card(item))}
+    placeScope();
     if(!shown.size)setStudioNotice(notice,'아직 공개된 Greenhouse가 없어요.');
     more.hidden=ended
    }catch(e){if(fresh()){setStudioNotice(notice,e.message,'error');more.dataset.failed='1';more.hidden=false}}
@@ -568,20 +617,7 @@ window.studioFriends=(()=>{
    }
   }
   const scene=item=>greenhouseScene(item,revealGreenhouse);
-  // Who may see the member's own garden waits behind its ⋮, as on My profile (owner request, December 31, 2026).
   function card(item,shownHere=onPage,changed=()=>{}){
-   let scope=null;
-   function ownSettings(){
-    const more=studioMoreControl(control('',async()=>{
-     if(!scope){
-      const d=mounted||await rpc('list');if(!box.isConnected||identity!==qaIdentity())return;
-      scope=make('div','friend-line garden-feed-scope');scope.hidden=true;
-      scope.append(make('span','','공개 범위'),audienceSelect(d,said,()=>identity===qaIdentity()&&box.isConnected));head.after(scope)
-     }
-     scope.hidden=!scope.hidden;more.setAttribute('aria-expanded',String(!scope.hidden))
-    }),'내 정원 설정');
-    more.setAttribute('aria-expanded',String(!!scope&&!scope.hidden));return more
-   }
    const box=make('article','garden-post'),head=make('div','garden-post-head'),name=item.name?button(item.name,'garden-post-name',()=>void visit(item.code)):'',
     actions=make('div','garden-post-actions'),said=make('p','tiny');
    let picture=scene(item);
@@ -609,7 +645,8 @@ window.studioFriends=(()=>{
     water.setAttribute('aria-label',item.watered?'물주기 완료':'물주기');water.title=water.getAttribute('aria-label');
     water.replaceChildren(teacherActionIcon('water-drop'));water.disabled=item.watered;
     if(item.mine){
-     actions.replaceChildren(water,count,talk?.toggle||'',writing?'':journalLink(item));head.append(ownSettings());
+     actions.replaceChildren(water,count,talk?.toggle||'',writing?'':journalLink(item));
+     if(shownHere===onPage){mineHead=head;if(box.isConnected)placeScope()}
      box.ondblclick=e=>{if(e.target.closest('.garden-scene')&&!water.disabled)water.click()};return
     }
     const write=control('',()=>chat(item),'garden-post-send');
@@ -631,7 +668,7 @@ window.studioFriends=(()=>{
    }
    paint();box.append(head,frame,actions,writing?.panel||'',said);return box
   }
-  return {build,clear,fill,scene,card}
+  return {build,clear,fill,audience,scene,card}
  })();
  // The menus live in a script that members load after the page.
  const withMenus=run=>(typeof journalReactionIcon==='function'?Promise.resolve():ensureStudioScripts({student,teacher:admin},true)).then(run).catch(()=>{});
@@ -643,6 +680,9 @@ window.studioFriends=(()=>{
   void window.studioStories?.mount(pageHost.querySelector('#neighborsBoard'));
   if(!member()){void loadReports();return}
   reportBox?.remove();
+  const identity=qaIdentity();
+  // Only for the audience in the menu of my own card.
+  try{const d=await rpc('list');if(identity===qaIdentity()&&onPage())feed.audience(d)}catch{}
  }
  async function loadPane(){
   if(!onPane())return;
@@ -904,7 +944,9 @@ window.studioFriends=(()=>{
   strip.dataset.owner=qaIdentity();mounted=d;queueMicrotask(paintGrowth);butterflies(!!d.party);
   // Who can see this Greenhouse opens from ⋮ and changes in place.
   const seen=gardenMenu.parentElement?.querySelector('span:first-child');
-  if(seen&&d.audience){
+  // A choice being saved, or its answer, outlives a redraw of the garden behind it.
+  const busy=seen?.querySelector('select[data-garden-audience]:disabled,.garden-audience-notice:not(:empty)');
+  if(seen&&d.audience&&!busy){
    const who=qaIdentity(),notice=make('span','garden-audience-notice');notice.setAttribute('role','status');
    const select=audienceSelect(d,notice,()=>who===qaIdentity()&&select.isConnected,undefined,true);
    select.lang='ko';if(!seen.childElementCount)seen.hidden=true;

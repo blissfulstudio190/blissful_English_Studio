@@ -11,18 +11,44 @@
  #studioBottomMenu>button.link[aria-current=page]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink)}
  #studioBottomMenu>button.link[aria-current=page]>svg{stroke-width:2.2}
  #studioBottomMenu>button.link:focus-visible{outline:3px solid #624886;outline-offset:-3px}
- /* One row on every page. Page groups style the header with many ids, so the :not() lifts these above them all. */
- body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x){display:flex!important;flex-flow:row nowrap!important;align-items:center!important;gap:4px!important;min-height:0!important;height:auto!important;padding:4px 6px!important;box-sizing:border-box}
- /* Writing or reading in focus mode has the whole screen. */
- body.studio-bottom-menu:has(:is(#studentJournalPage.writing-focus,#teacherReaderPage.reader-focus-mode):not(.hidden))>header:not(#x#x#x#x#x#x#x#x){display:none!important}
- body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x)>#homeNav{position:static!important;flex:0 0 auto!important;order:0;width:clamp(48px,16vw,76px)!important;min-width:0!important;height:44px!important;margin:0!important;padding:0!important;display:flex!important;align-items:center}
- body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x)>#homeNav>:not(.studio-compact-wordmark){display:none!important}
- body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x)>#homeNav>.studio-compact-wordmark{display:block!important;position:static!important;transform:none!important;inset:auto!important;width:100%!important;max-width:100%!important;height:auto!important;max-height:44px!important;margin:0!important;object-fit:contain}
- body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x)>#studioBottomMenu{order:1}
- body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x)>nav#studioHeaderNav{position:static!important;order:2;flex:0 0 44px!important;display:block!important;width:44px!important;min-width:44px!important;height:44px!important;margin:0!important;padding:0!important}
- body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x)>nav#studioHeaderNav>#studioHeaderMenuToggle{position:relative!important;width:44px!important;min-width:44px!important;height:44px!important;margin:0!important}
- body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x) #siteNoticeBar{display:none!important}
- body.studio-bottom-menu>header:has(#siteNoticeCount:not([hidden])) #studioHeaderMenuToggle::after{content:'';position:absolute;top:3px;right:3px;width:10px;height:10px;border-radius:50%;background:#a34a5f}
+ @media(max-width:600px){
+  /* One row on every page. Page groups style the header with many ids, so the :not() lifts these above them all. */
+  body:is(.studio-bottom-menu,[data-studio-starting=member])>header:not(#x#x#x#x#x#x#x#x){display:flex!important;flex-flow:row nowrap!important;align-items:center!important;gap:4px!important;min-height:0!important;height:auto!important;padding:4px 6px!important;box-sizing:border-box}
+  /* The ☰ of the first paint is not built yet, and its long row of buttons would widen the page. */
+  body[data-studio-starting=member]>header:not(#x#x#x#x#x#x#x#x){overflow:hidden!important}
+  /* Writing or reading in focus mode has the whole screen. */
+  body:is(.studio-bottom-menu,[data-studio-starting=member]):has(:is(#studentJournalPage.writing-focus,#teacherReaderPage.reader-focus-mode):not(.hidden))>header:not(#x#x#x#x#x#x#x#x){display:none!important}
+  body:is(.studio-bottom-menu,[data-studio-starting=member])>header:not(#x#x#x#x#x#x#x#x)>#homeNav{position:static!important;flex:0 0 auto!important;order:0;width:clamp(48px,16vw,76px)!important;min-width:0!important;height:44px!important;margin:0!important;padding:0!important;display:flex!important;align-items:center}
+  body:is(.studio-bottom-menu,[data-studio-starting=member])>header:not(#x#x#x#x#x#x#x#x)>#homeNav>:not(.studio-compact-wordmark){display:none!important}
+  body:is(.studio-bottom-menu,[data-studio-starting=member])>header:not(#x#x#x#x#x#x#x#x)>#homeNav>.studio-compact-wordmark{display:block!important;position:static!important;transform:none!important;inset:auto!important;width:100%!important;max-width:100%!important;height:auto!important;max-height:44px!important;margin:0!important;object-fit:contain}
+  body:is(.studio-bottom-menu,[data-studio-starting=member])>header:not(#x#x#x#x#x#x#x#x)>#studioBottomMenu{order:1}
+  body:is(.studio-bottom-menu,[data-studio-starting=member])>header:not(#x#x#x#x#x#x#x#x)>nav#studioHeaderNav{position:static!important;order:2;flex:0 0 44px!important;display:block!important;width:44px!important;min-width:44px!important;height:44px!important;margin:0!important;padding:0!important}
+  body:is(.studio-bottom-menu,[data-studio-starting=member])>header:not(#x#x#x#x#x#x#x#x)>nav#studioHeaderNav>#studioHeaderMenuToggle{position:relative!important;width:44px!important;min-width:44px!important;height:44px!important;margin:0!important}
+  body:is(.studio-bottom-menu,[data-studio-starting=member])>header:not(#x#x#x#x#x#x#x#x) #siteNoticeBar{display:none!important}
+  body:is(.studio-bottom-menu,[data-studio-starting=member])>header:has(#siteNoticeCount:not([hidden])) #studioHeaderMenuToggle::after{content:'';position:absolute;top:3px;right:3px;width:10px;height:10px;border-radius:50%;background:#a34a5f}
+ }
+ /* Until the scripts know the member, a phone shows only the short header with the studio's name. The rows of menu
+    buttons and the page's own title used to stand there for a moment and then disappear. */
+ @media(max-width:600px){
+  body[data-studio-starting]>header{box-sizing:border-box;height:58px!important;min-height:0!important;overflow:hidden}
+  body[data-studio-starting]>header>#homeNav#homeNav#homeNav#homeNav img.studio-compact-wordmark{position:absolute!important;top:6px!important;left:12px!important;width:min(22vw,116px)!important;height:44px!important}
+  body[data-studio-starting]>header>nav:not(#studioBottomMenu),body[data-studio-starting] main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#neighborsPage)>.hero{opacity:0;animation:studio-start-late 0s 10s forwards}
+  body[data-studio-starting]>header>#homeNav#homeNav#homeNav#homeNav#homeNav{position:static!important;overflow:visible!important}
+  body[data-studio-starting] #dailyBeatitudes #dailyFilters#dailyFilters#dailyFilters{display:none!important}
+ }
+ /* The two menus arrive with the page. A wider window has the places in its own menu. */
+ @media(min-width:601px){
+  body[data-studio-starting]>header>#studioBottomMenu,body[data-studio-starting]>#studioTaskMenu:not([data-wide]){display:none!important}
+  /* The menu row held a visitor's buttons until the scripts knew who came in. */
+  body[data-studio-starting]>header{box-sizing:border-box;height:64px!important;min-height:0!important;overflow:hidden}
+  body[data-studio-starting]>header>nav{opacity:0;animation:studio-start-late 0s 10s forwards}
+ }
+ /* A page that its script builds keeps the footer below the screen until it stands. */
+ main.wrap.wrap[data-waiting]{min-height:100vh!important;min-height:100dvh!important}
+ main.wrap.wrap[data-waiting]::before{content:"불러오는 중…";display:block;width:100%;padding:32px 0;text-align:center;color:#665d70;font-size:15px;opacity:0;animation:studio-start-late 0s .4s forwards}
+ /* Pages that fetch what they show keep the footer off the screen, so it does not rise and drop again. */
+ main.wrap>:is(#studentJournalPage,#dailyBeatitudes,#sevenBeatitudes,#neighborsPage,#favbreadPage):not(.hidden){min-height:calc(100vh - 64px);min-height:calc(100dvh - 64px)}
+ @keyframes studio-start-late{to{opacity:1}}
  /* The five places already lead to content and learning, and ☰ to booking. */
  body.studio-bottom-menu #homeSections[data-for],#homeSections[data-for="student"]{display:none!important}
  /* My Learning at the top already leads back to the lessons. */
