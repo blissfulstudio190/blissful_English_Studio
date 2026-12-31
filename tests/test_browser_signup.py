@@ -1,5 +1,6 @@
 """Browser regression: real DOM and Flask routes, disposable DB and no external mail."""
 import os
+import re
 import tempfile
 import threading
 import unittest
@@ -1982,7 +1983,9 @@ class BrowserSignup(unittest.TestCase):
 
     def test_booking_range_without_credit_stays_gray(self):
         from studio_page import ROOT
-        styles=''.join((ROOT/f'frontend/styles/layers-{i:02}.html').read_text(encoding='utf-8') for i in range(1,9))
+        # The page's own order, from the first shared layer to the last style before layers-09.
+        layers=re.findall(r'STUDIO_INCLUDE:frontend/styles/([^ ]+)',(ROOT/'static/index.html').read_text(encoding='utf-8'))
+        styles=''.join((ROOT/'frontend/styles'/name).read_text(encoding='utf-8') for name in layers[layers.index('layers-01.html'):layers.index('layers-09.html')])
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -2005,7 +2008,9 @@ class BrowserSignup(unittest.TestCase):
 
     def test_about_intro_image_and_text_align(self):
         from studio_page import ROOT
-        styles = ''.join((ROOT / f'frontend/styles/layers-{i:02}.html').read_text(encoding='utf-8') for i in range(1, 9))
+        # The page's own order, from the first shared layer to the last style before layers-09.
+        layers=re.findall(r'STUDIO_INCLUDE:frontend/styles/([^ ]+)',(ROOT/'static/index.html').read_text(encoding='utf-8'))
+        styles=''.join((ROOT/'frontend/styles'/name).read_text(encoding='utf-8') for name in layers[layers.index('layers-01.html'):layers.index('layers-09.html')])
         markup = (
             '<main class="wrap"><section id="about"><div class="about-overview">'
             '<div class="card teacher-intro"><div class="hero"><h1>스튜디오 소개</h1></div>'
@@ -2464,7 +2469,7 @@ class BrowserSignup(unittest.TestCase):
         source=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
         native_helper=source[source.index('function isStudioNativeApp()'):source.index('function pushBrowserIssue(')]
         sync=native_helper+source[source.index('function syncMobileNav()'):source.index("window.addEventListener('appinstalled'")]
-        styles=(ROOT/'frontend/styles/layers-06.html').read_text(encoding='utf-8')+(ROOT/'frontend/styles/layers-08.html').read_text(encoding='utf-8')
+        styles=(ROOT/'frontend/styles/layers-06.html').read_text(encoding='utf-8')+(ROOT/'frontend/styles/compact-workspace.html').read_text(encoding='utf-8')
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:

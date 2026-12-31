@@ -1,0 +1,187 @@
+<style id="studio-compact-workspace-controls">
+/* Shared screen-only navigation and authoring density. Keep semantic roles,
+   destination visibility, native controls, and existing selected states. */
+@media screen{
+ body>header>nav#studioHeaderNav.header-nav{
+  display:flex!important;flex-wrap:wrap!important;justify-content:flex-start!important;
+  align-items:center!important;gap:var(--studio-menu-gap)!important;padding:4px 8px!important
+ }
+ body>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session){display:contents!important}
+ body>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]){
+  flex:0 1 auto!important;width:auto!important;max-width:100%;min-width:0!important;
+  align-self:center;height:auto!important;margin:0!important
+ }
+ body>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]){
+  padding:var(--studio-menu-padding)!important;gap:5px!important;font-size:15px!important;
+  line-height:1.3!important;min-height:var(--studio-menu-height)!important
+ }
+ body>header>nav#studioHeaderNav.header-nav .header-menu-icon{width:17px;height:17px;flex:0 0 17px}
+ main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
+  :is(.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.acct-tabs,.about-tabbar,.withdraw-tabs):not(.hidden):not([hidden]){
+  gap:var(--studio-menu-gap)!important;margin-bottom:var(--student-menu-after,var(--studio-control-gap))!important
+ }
+ main.wrap :is(#myLessons,#profile,#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
+  :is(.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.acct-tabs,.about-tabbar,.withdraw-tabs)>button:not(.hidden):not([hidden]){
+  box-sizing:border-box;min-width:0!important;max-width:100%;height:auto!important;
+  min-height:var(--studio-menu-height)!important;max-height:none!important;padding:var(--studio-menu-padding)!important;
+  margin:0!important;font-size:13px!important;line-height:1.3!important;white-space:normal;overflow-wrap:anywhere
+ }
+ main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button:not(.hidden):not([hidden]){
+  display:flex!important;flex-direction:row;justify-content:center;align-items:center;gap:var(--studio-menu-button-gap,6px)!important
+ }
+ main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button svg{
+  inline-size:17px;block-size:17px;flex:none
+ }
+ /* Filters and secondary heading actions use the same rhythm; keep the
+    established grid/flex layout and native field widths of each page. */
+ main.wrap >section :is(.list-filters,.booking-history-filters,.daily-filters,.beatitudes-filter-toolbar,.acct-toolbar,.teacher-msg-toolbar,.board-compact-filters){
+  gap:var(--studio-menu-gap);min-width:0;max-width:100%
+ }
+ main.wrap >section >:is(.teacher-page-heading,.payment-page-heading,.hero){
+  gap:var(--studio-menu-gap);min-width:0
+ }
+ /* Existing rich-editor controls stay mounted so selection, shortcuts and
+    handlers are preserved. Shared tools wrap as compact groups. */
+ :is(main.wrap,dialog) :is(.rich-toolbar,.diary-rich-toolbar,.study-edit-fields,.note-writing-toolbar){
+  display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-menu-gap);min-width:0;max-width:100%;box-sizing:border-box
+ }
+ :is(main.wrap,dialog) :is(.rich-toolbar,.diary-rich-toolbar,.study-edit-fields) .study-tool-group{
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0;max-width:100%
+ }
+ :is(main.wrap,dialog) :is(.rich-toolbar,.diary-rich-toolbar,.study-edit-fields) :is(button,select,input[type=color]){
+  box-sizing:border-box;max-width:100%;min-width:0;margin:0
+ }
+ :is(main.wrap,dialog) :is(.rich-toolbar,.diary-rich-toolbar) :is(button,select):not([hidden]){
+  min-height:34px;line-height:1.3
+ }
+ main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus){max-width:var(--studio-page-booking,790px)}
+
+ main.wrap #studentJournalPage .diary-writing-heading{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;min-width:0
+ }
+ main.wrap #studentJournalPage .diary-writing-heading h3{margin:0!important}
+ main.wrap #studentJournalPage .diary-writing-heading .journal-format{margin:0;min-width:0;max-width:100%;flex:0 1 auto}
+ main.wrap #studentJournalPage .diary-writing-heading .journal-format[open]{flex:1 0 100%}
+ main.wrap #studentJournalPage .diary-writing-heading .journal-format summary{margin-inline-start:auto;display:flex!important}
+ main.wrap #studentJournalPage .diary-writing-heading .journal-format[open]>summary{margin-bottom:4px!important}
+}
+@media screen and (min-width:761px){
+ /* The fixed 나의 학습 and 내 정보 card grids are deliberately excluded. */
+ main.wrap :is(#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
+  :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.withdraw-tabs):not(.hidden):not([hidden]){
+  display:flex!important;flex-wrap:wrap;justify-content:flex-start;align-items:center
+ }
+ main.wrap :is(#extras,#accountingPage,#student,#about,#dailyBeatitudes,#sevenBeatitudes,#reviews,#studentJournalPage)
+  :is(.profile-menu,.student-management-tabs,.acct-tabs,.about-tabbar,.withdraw-tabs)>button:not(.hidden):not([hidden]){
+  width:auto!important;flex:0 1 auto!important;padding-inline:12px!important
+ }
+}
+@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
+ main.wrap :is(#myLessons,#profile,#extras,#student,#about) :is(.profile-menu:not(.profile-top-menu>.profile-menu),.student-management-tabs,.about-tabbar)>button:not(.hidden):not([hidden]){
+  padding-inline:4px!important;font-size:12px!important
+ }
+ :is(main.wrap,dialog) :is(.rich-toolbar,.diary-rich-toolbar) :is(button,select):not([hidden]){min-height:var(--studio-ui-control)}
+}
+</style>
+
+<style id="studio-tight-navigation-and-journal">
+/* Before the adaptive strip mounts, keep the primary destinations available. */
+@media screen{
+ main.wrap #studentJournalPage .diary-topic-box[hidden]{display:none}
+ main.wrap #studentJournalPage .diary-title-field{gap:3px;margin:4px 0!important;font-size:14px!important;line-height:1.25}
+ main.wrap #studentJournalPage .diary-title-field textarea{min-height:38px!important;padding:6px 8px!important;margin:2px 0 0!important}
+ main.wrap #studentJournalPage .diary-writing-heading{gap:4px!important;margin:4px 0!important}
+ main.wrap #studentJournalPage .diary-writing-heading .journal-format summary{min-height:36px!important;min-width:36px!important;padding:3px!important}
+}
+@media screen and (max-width:1100px){
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav:not([data-adaptive-nav]):has(#studioHeaderMenuToggle:not([hidden])[aria-expanded="false"]){
+  flex-wrap:nowrap!important;gap:4px!important;align-items:center!important
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav:not([data-adaptive-nav]):has(#studioHeaderMenuToggle:not([hidden])[aria-expanded="false"]) button[data-compact-primary].link:not(.hidden):not([hidden]){
+  flex:0 1 auto!important;min-width:0!important;max-width:100%!important;white-space:nowrap!important
+ }
+}
+@media screen and (max-width:600px){
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav:not([data-adaptive-nav]):has(#studioHeaderMenuToggle:not([hidden])[aria-expanded="false"]) button[data-compact-primary].link:not(.hidden):not([hidden]){
+  flex:0 1 auto!important;padding:4px 5px!important;gap:3px!important;font-size:11px!important
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav:not([data-adaptive-nav]):has(#studioHeaderMenuToggle:not([hidden])[aria-expanded="false"]) button[data-compact-primary].link:not(.hidden):not([hidden]){min-height:var(--studio-ui-control)!important}
+}
+@media screen and (max-width:380px){
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav:not([data-adaptive-nav]):has(#studioHeaderMenuToggle:not([hidden])[aria-expanded="false"]) button[data-compact-primary].link:not(.hidden):not([hidden]){
+  flex:1 1 0!important;width:0!important;flex-direction:column;gap:2px!important;padding:3px 2px!important;white-space:normal!important
+ }
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav:not([data-adaptive-nav]) button[data-compact-primary] .header-menu-label{max-width:100%;overflow-wrap:anywhere;line-height:1.15}
+}
+</style>
+
+<style id="studio-icon-only-header-actions">
+@media screen{
+ /* Keep real text for assistive technology and the sign-out pending state. */
+ body[data-studio-session-role]>header>nav#studioHeaderNav.header-nav button.link[data-header-icon-only] .header-menu-label{
+  position:absolute;clip:rect(0,0,0,0);clip-path:inset(50%);
+  width:1px;height:1px;overflow:hidden;white-space:nowrap;padding:0;margin:0;border:0
+ }
+}
+</style>
+
+<style id="studio-compact-learning-summary">
+@media screen{
+ #studentProgress{padding:0!important}
+ /* My Learning overview: Korean in Gowun Dodum, like its page title and tabs. The font has one weight. */
+ #studentProgress{--studio-ui-font:var(--studio-display-font);--studio-font:var(--studio-display-font);font-family:var(--studio-display-font)}
+ #studentProgress :is(h2,h3,h4,b,strong,label,button,summary){font-weight:400!important;font-synthesis:none!important}
+ #studentProgress :is(.monthly-progress-metric,.monthly-progress-metric>*,.today-learning-row *,.today-learning-action,.review-stage-description,#myProgressMore>summary,#myProgressMenu>summary,#myProgressPeriod button){font-family:var(--studio-display-font)!important}
+ /* Every card title on the overview has one size, whatever the card's state. */
+ #studentProgress :is(.journey-next-head>b,#myProgressTitle,#todayLearning>summary,.learning-task-heading>:first-child,#mistakeProgress .progress-summary-head h3,#learningReferences>summary){font-size:1.125rem!important;line-height:1.35!important}
+ #studentProgress #myProgressReports #learningSearchOpen#learningSearchOpen{font-size:1.125rem!important;line-height:1.35!important}
+ /* A Korean title with a number: both in the display face. */
+ #studentProgress .learning-daily #todayLearning>summary{font-family:'Gowun Dodum',var(--studio-display-font)!important}
+ /* The footer closes every page in the same type. */
+ body>footer{--studio-ui-font:var(--studio-display-font);--studio-font:var(--studio-display-font);font-family:var(--studio-display-font)}
+ body>footer #businessFooter :is(h2,button){font-weight:400!important;font-synthesis:none!important}
+ #studentProgress .journey-top-grid .progress-next{
+  display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:start;align-items:start;gap:3px 8px;
+  align-self:start;container:next-lesson / inline-size;
+  padding:8px 10px!important;min-height:0;border-radius:10px
+ }
+ #studentProgress .progress-next .journey-next-head{display:contents!important}
+ /* Card titles: a plain icon and words in one shared place, so they line up down the cards. No color. */
+ #studentProgress .card-title-icon{display:inline-flex;align-items:center;justify-self:start;font-family:inherit}
+ #studentProgress .card-title-icon::before{flex:none;width:18px;height:18px;margin:0 8px 0 0}
+ /* The bulb is tall and holds a handwritten R, so it needs a little more height than the square icons. */
+ #studentProgress .card-title-icon[data-action-icon="path"]::before{position:relative;top:2px;width:18px;height:25px;margin-block:-3px}
+ #studentProgress .learning-daily #todayLearning>summary{display:flex;align-items:center;gap:6px;min-height:28px}
+ #studentProgress .progress-next .journey-next-head>b{grid-column:1;grid-row:1;align-self:start;min-height:24px;font-size:16px;font-weight:600;white-space:nowrap;line-height:1.35}
+ #studentProgress .progress-next .journey-calendar-icon{grid-row:1;grid-column:2;margin:0;width:44px!important;min-width:var(--studio-ui-control)!important;height:44px!important;min-height:var(--studio-ui-control)!important;padding:0!important}
+ #studentProgress .progress-next #progressNext{grid-column:1/-1;grid-row:2;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+ #studentProgress .progress-next #progressNext>p{margin:0;font-size:15px}
+ #studentProgress .progress-next #progressNext>button.secondary{min-height:var(--studio-ui-control);padding:5px 10px;font-size:14px;margin:0}
+ #studentProgress .progress-next #progressCalendar:empty{display:none!important}
+ #studentProgress .progress-next .journey-next-feature{
+  display:flex!important;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:2px 6px;min-height:var(--studio-ui-control)!important;
+  width:100%!important;padding:0!important;margin:0;text-align:left;line-height:1.25;min-width:0
+ }
+ #studentProgress .journey-next-when{min-width:0;color:var(--studio-ui-ink)}
+ #studentProgress .journey-next-meta{color:var(--studio-ui-muted);min-width:0;}
+ #studentProgress .journey-next-tag{min-width:0;padding:2px 4px;font-size:13px!important;line-height:1.2!important;border-radius:4px}
+}
+@container next-lesson (min-width:19rem){
+ #studentProgress .progress-next .journey-calendar-icon{grid-row:1/3}
+ #studentProgress .progress-next #progressNext{grid-column:1}
+}
+@media screen and (max-width:370px){
+ #studentProgress .journey-top-grid .progress-next{gap:0 4px}
+}
+</style>
+
+<style id="studio-learning-visible-tabs">
+@media screen and (max-width:600px){
+ #studentProgress #learningInsights{flex:1 1 100%}
+
+ #studentProgress .progress-summary-head>h3{font-size:16px}
+ #studentProgress .monthly-progress-metric>strong{font-size:21px}
+}
+
+</style>
+

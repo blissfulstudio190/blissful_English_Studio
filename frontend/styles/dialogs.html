@@ -1,0 +1,151 @@
+<style id="studio-dialogs">
+@media screen {
+ /* Cap short forms and confirmations without changing document, message,
+    print or fullscreen surfaces. Smaller forms retain their individual caps. */
+ #learningTaskDeadlineDialog { --studio-dialog-limit:340px }
+ .purchase-refund { --studio-dialog-limit:384px }
+ #readerFolderDialog { --studio-dialog-limit:410px }
+ #readerTitleDialog, #giftChoiceDialog, .azure-reading-consent { --studio-dialog-limit:420px }
+ .notebook-save-dialog, #passExpiryDialog { --studio-dialog-limit:440px }
+ #adminPassAdjustDialog { --studio-dialog-limit:460px }
+ #adjustForm textarea { display:block; box-sizing:border-box; width:100%; min-height:66px; margin:6px 0 0; font-size:16px; resize:vertical }
+ #bankIssueDialog, #calendarSubscriptionDialog { --studio-dialog-limit:480px }
+ #manualReceiptDialog { --studio-dialog-limit:540px }
+
+ dialog:is(.studio-compact-dialog,.notebook-save-dialog) {
+  box-sizing:border-box;
+  width:min(var(--studio-dialog-limit,560px),calc(100% - var(--studio-dialog-gutter,32px)));
+  max-height:calc(min(100%,100dvh) - var(--studio-dialog-height-gutter,32px));
+  padding:16px;
+  overflow:auto;
+  overflow-wrap:anywhere;
+ }
+ dialog:is(.studio-compact-dialog,.notebook-save-dialog)::backdrop {
+  background:var(--studio-dialog-backdrop,rgb(40 36 53 / 30%));
+ }
+ :is(#inviteStudentDialog)>.month>button {
+  flex:none;white-space:nowrap
+ }
+ dialog.diary-compact-dialog .topic-actions {
+  display:flex;flex-wrap:wrap;gap:var(--studio-control-gap);margin-top:var(--studio-control-gap)
+ }
+ dialog.diary-compact-dialog .topic-actions>.studio-action-group { flex:1 1 auto }
+ dialog.diary-compact-dialog .topic-actions>.studio-action-group>button {
+  flex:1 1 auto;padding-inline:var(--studio-action-padding-inline)
+ }
+ /* Like a phone's share sheet: a colored icon with its short name below. */
+ #socialStudioDialog .social-share-grid { grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--studio-control-gap) }
+ #socialStudioDialog .social-share-grid.three { grid-template-columns:repeat(3,minmax(0,1fr)) }
+ #socialStudioDialog .social-share-grid>.social-share-icon {
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;
+  width:100%;min-width:0;height:auto;margin:0;padding:8px 2px;border-color:transparent;background:none;box-shadow:none;
+  font-size:14px;line-height:1.3;white-space:normal;text-align:center
+ }
+ #socialStudioDialog .social-share-icon::before { display:none }
+ .social-share-tile { display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:#111;color:#fff }
+ .social-share-tile>svg { width:28px;height:28px;fill:currentColor }
+ .social-share-tile[data-service=instagram] { background:radial-gradient(circle at 28% 105%,#fdc84b 0,#f56040 32%,#d62976 60%,#7b3cc4 100%) }
+ .social-share-tile[data-service=kakao] { background:#fee500;color:#191600 }
+ .social-share-tile[data-service=naver] { background:#03a94d }
+ .social-share-tile[data-service=facebook] { background:#0866ff }
+ .social-share-tile:is([data-service=save],[data-service=more],[data-service=copy]) { background:#eee7f6;color:#4b3568 }
+ .social-share-tile:is([data-service=instagram],[data-service=save],[data-service=more],[data-service=copy])>svg {
+  fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round
+ }
+ @media(min-width:700px) {
+  #socialStudioDialog .social-share-grid:is(.three,:not(.three)) { grid-template-columns:repeat(auto-fit,minmax(68px,1fr)) }
+ }
+ #dailyPostPopup .daily-actions { gap:var(--studio-control-gap) }
+
+ dialog.studio-compact-dialog > .month {
+  display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:nowrap;gap:var(--studio-control-gap);margin:0 0 8px;
+ }
+ dialog.studio-compact-dialog > .month > :is(h2,.studio-heading-caption) { min-width:0;margin:0 }
+ /* Descriptions span the row below the title and its close control. */
+ :is(#calendarSubscriptionDialog,#giftChoiceDialog)>.month {
+  display:grid;grid-template-columns:minmax(0,1fr) auto
+ }
+ :is(#calendarSubscriptionDialog,#giftChoiceDialog)>.month>.studio-heading-caption { display:contents }
+ :is(#calendarSubscriptionDialog,#giftChoiceDialog)>.month h2 { max-width:none }
+ :is(#calendarSubscriptionDialog,#giftChoiceDialog)>.month p { grid-column:1/-1;grid-row:2 }
+ #calendarSubscriptionDialog>.board-actions { margin-block:var(--studio-control-gap) }
+ dialog.studio-compact-dialog :is(h2,h3) {
+  --studio-font:var(--studio-display-font);
+ }
+ /* The visible icon uses the shared action vocabulary. The button text
+    remains its accessible name and a fallback before the icon is available. */
+ .insight-search-form > button[data-action-icon=search] {
+  flex:none;display:inline-flex;align-items:center;justify-content:center;
+  width:var(--studio-ui-control);height:var(--studio-ui-control);
+  margin:0;padding:0;font-size:0;gap:0;
+ }
+ .insight-search-form > button[data-action-icon=search]::before {
+  width:22px;height:22px;margin:0;
+ }
+ /* Every plain close button on the site is one ✕ (owner decision, December 30, 2026).
+    Older page rules set button sizes with !important, so this bridge does too. */
+ button[data-close-mark]:not([hidden],.hidden) {
+  flex:none!important;display:inline-flex!important;align-items:center;justify-content:center;
+  width:var(--studio-ui-control)!important;min-width:0!important;
+  height:var(--studio-ui-control)!important;min-height:0!important;
+  padding:0!important;font-size:0!important;gap:0;
+  border-color:transparent!important;background:transparent!important;box-shadow:none;vertical-align:middle;
+ }
+ button[data-close-mark]::before { width:22px!important;height:22px!important;margin:0!important }
+ button[data-close-mark]:is(:hover,:focus-visible) { background:var(--studio-lavender-surface)!important }
+ #studioToast>button[data-close-mark]:is(:hover,:focus-visible) { background:#ffffff26!important }
+ dialog.studio-compact-dialog > .month > button[data-close-mark] { margin:0 }
+
+ /* The same native dialog also hosts full reading and practice workspaces. */
+ #learningToolsDialog:not(.studio-compact-dialog) {
+  width:min(1180px,calc(100vw - 24px));padding:16px;
+ }
+ #learningToolsDialog:not(.studio-compact-dialog) .month { margin-bottom:10px }
+ #learningToolsDialog:has(.parallel-reading) { max-height:90vh }
+ @media(max-width:650px) {
+  #learningToolsDialog:has(.parallel-reading) { padding:12px }
+ }
+
+ /* Anchor the search row while results expand below it. Only the results
+    scroll, with native dialog scrolling as a fallback for very short screens. */
+ #learningToolsDialog[open][data-mode=search] {
+  /* Percentages follow page zoom. The dynamic viewport caps mobile height. */
+  --search-top:clamp(16px,min(25%,25dvh) - 60px,220px);
+  inset-block-start:var(--search-top);
+  margin-block:0 auto;
+  max-height:calc(min(100%,100dvh) - var(--search-top) - 16px);
+  display:flex;flex-direction:column;
+ }
+ #learningToolsDialog[data-mode=search] > .month { flex:none }
+ #learningToolsDialog[data-mode=search] #learningToolsBody {
+  display:flex;flex-direction:column;min-height:0;
+ }
+ #learningToolsDialog .insight-search-form {
+  display:grid;grid-template-columns:minmax(0,1fr) var(--studio-ui-control);
+  align-items:center;gap:var(--studio-control-gap);flex:none;
+ }
+ #learningToolsDialog .insight-search-form input {
+  width:100%;min-width:0;min-height:var(--studio-ui-control);margin:0;
+ }
+ .insight-search-form + [role=status] { flex:none;margin:8px 0 4px }
+ .insight-search-form + [role=status]:empty { margin:0 }
+ .insight-search-results { overflow:auto;overscroll-behavior:contain }
+ .insight-search-results:not(:empty) { min-height:var(--studio-ui-control) }
+ .insight-search-group {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-block:6px;
+  border-top:1px solid var(--studio-surface-border);
+ }
+ .insight-search-group h3 { font-size:14px;margin:0;font-weight:600 }
+ .insight-search-group button.insight-search-row {
+  display:grid;grid-template-columns:minmax(0,1fr);text-align:start;min-width:0;width:100%;
+  white-space:normal;overflow-wrap:anywhere;gap:4px;margin:0;padding:10px 12px;
+ }
+ .insight-search-row:focus-visible { outline-offset:-3px }
+ @media(max-height:300px) {
+  #learningToolsDialog[open][data-mode=search] { display:block }
+  #learningToolsDialog[data-mode=search] .insight-search-results { overflow:visible }
+ }
+}
+</style>
+

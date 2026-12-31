@@ -1,0 +1,127 @@
+<style id="about-credentials-subtle">#about .teacher-copy .teacher-credentials.teacher-credentials-subtle{display:flex;flex-wrap:wrap;gap:3px 12px;margin:10px 0 0;overflow:visible}#about .teacher-copy .teacher-credentials.teacher-credentials-subtle span{background:transparent;border:0;border-radius:0;color:var(--muted);padding:0;font-size:11px;line-height:1.5;white-space:normal;flex:0 1 auto}</style>
+<style id="compact-footer-wordmark">
+footer .footer-home-brand{display:flex;justify-content:center;align-items:center;margin:0 auto 2px}
+footer #footerHomeNav{display:inline-flex;justify-content:center;align-items:center;background:transparent;border:0;padding:0;margin:0;cursor:pointer;min-height:0;max-width:100%}
+footer #footerHomeNav img{display:block;width:180px;max-width:65vw;height:auto;object-fit:contain}
+footer .footer-utility{gap:3px!important}
+
+footer button:is(#installApp,#contactCenterOpen):not([hidden]):not(.hidden){font-size:10px!important;min-height:26px!important;padding:3px 7px!important;line-height:1.2!important;border-radius:6px!important;margin:0}
+footer .policyLinks{margin:5px auto 0!important;gap:3px 8px!important}
+
+</style>
+
+<style id="korean-public-holidays">button.day.studio-public-holiday,button.day.studio-public-holiday:disabled,.admin-day-area.studio-public-holiday{color:#b42338!important}button.day.studio-public-holiday.active{color:#b42338!important;background:#fff0f2!important;border-color:#b42338!important}</style>
+
+<style id="minimal-footer-actions">
+footer .footer-utility{margin:0 auto 2px!important}
+footer .footer-utility>button#installApp:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;gap:0;background:transparent!important;color:#8fa68e!important;border:0!important;border-radius:0!important;box-shadow:none;font-size:10px!important;min-height:var(--studio-ui-control)!important;min-width:var(--studio-ui-control)!important;padding:1px 3px!important;line-height:1.2!important;width:auto!important;text-shadow:none}
+footer .footer-utility>button#installApp .footer-install-icon{display:none}
+footer .footer-utility>button#installApp:not([hidden]):is(:hover,:focus-visible){background:transparent!important;color:#51346f!important;text-decoration:underline}
+footer .footer-business-row{display:grid;grid-template-columns:minmax(0,1050px);align-items:start;justify-content:start;gap:4px;width:100%;margin:10px 0 0;padding:8px 0 0;border-top:1px solid var(--line);text-align:left;box-sizing:border-box}
+footer .footer-business-row .business-footer{width:100%;max-width:none;min-width:0;margin:0;padding:0;border:0;text-align:left}
+footer .business-footer h2{font-size:11px;margin:0 0 4px}
+footer .business-footer dl{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:3px 14px;font-size:11px;text-align:left}
+footer .business-footer .business-name-admin{appearance:none;display:inline;padding:0!important;margin:0!important;border:0!important;background:transparent!important;color:inherit!important;font:inherit!important;min-height:0!important;box-shadow:none!important;text-align:left;white-space:normal;cursor:pointer;text-decoration:none}
+footer .business-footer .business-name-admin:hover{text-decoration:underline;text-underline-offset:2px}
+footer .business-footer .business-name-admin:disabled{cursor:default;text-decoration:none;opacity:1}
+footer .footer-business-row .policyLinks{grid-column:1;display:flex!important;flex-flow:row wrap;justify-content:flex-start!important;gap:0!important;margin:0!important;text-align:left}
+footer .policyLinks a{font-size:10px!important;color:#71677e!important;white-space:nowrap}
+footer .footer-business-row .policyLinks a{padding:2px 6px!important;margin:0!important;line-height:1.5}
+footer .footer-business-row .policyLinks a:first-child{padding-left:0!important}
+footer .footer-business-row .policyLinks a+a{border-left:1px solid var(--line)}
+footer .policyLinks a,footer .policyLinks a:is(:visited,:hover,:active,:focus-visible){text-decoration:none!important}
+footer .policyLinks a:focus-visible{outline:2px solid #795ca7;outline-offset:2px}
+footer .footer-bottom-row{height:var(--support-row,0);margin:0;text-align:left}
+footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){position:var(--support-placement,fixed)!important;z-index:45;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));display:inline-flex!important;align-items:center;justify-content:center;width:44px!important;min-width:44px!important;height:44px!important;min-height:var(--studio-ui-control)!important;padding:0!important;margin:var(--support-gap,0)!important;border:1px solid #cbb9e1!important;border-radius:22px!important;background:#e4d8f2!important;color:#604580!important;font-size:12px!important;box-shadow:none}
+footer .footer-bottom-row>button#contactCenterOpen:hover{background:#d8c6ed!important}
+/* The navigation state class is also present on desktop; reserve the extra space only when the mobile bar can be visible. */
+
+@media(min-width:781px){footer .footer-bottom-row>button#contactCenterOpen:not([hidden]):not(.hidden){bottom:8px}}
+body:has(footer #contactCenterOpen:not([hidden])) footer{padding-bottom:64px}
+
+/* Keep a single footer placement rule for all screens with competing controls. */
+body:is([data-view~=teacherProfile]>*,[data-view~=profile]>*,[data-view~=myLessons]>*,[data-view~=studentNotePage]>*,[data-view~=studentHomeworkPage]>*,[data-view~=teacherNotesPage]>*,[data-view~=teacherLibraryPage]>*,[data-view~=adminAllNotesPage]>*,[data-view~=adminMaterialsPage]>*,[data-view~=accountingPage]>*,[data-view~=teacherMessagesPage]>*,[data-view~=studentJournalPage]>*,[data-view~=sevenBeatitudes]>*,:has(#studentMaterialsPage:not(.hidden,[hidden]) .pdf-study),#_._) footer{
+ --support-placement:static;--support-row:auto;--support-gap:6px 0;padding-bottom:24px
+}
+
+footer :is(#contactCenterOpen,#installApp,.business-name-admin):focus-visible{outline:2px solid #795ca7;outline-offset:2px}
+@media(max-width:760px){
+ footer .footer-business-row{grid-template-columns:minmax(0,1fr);gap:2px;align-items:start}
+ footer .business-footer dl{grid-template-columns:minmax(0,1fr);gap:4px;font-size:11px;line-height:1.5}
+ footer .business-footer dl>[data-field]{grid-column:1;grid-row:auto;display:grid;grid-template-columns:7em minmax(0,1fr);column-gap:8px;align-items:baseline;min-width:0}
+ footer .business-footer dl dt{white-space:nowrap;line-height:inherit}
+ footer .business-footer dl dd{min-width:0;width:100%;max-width:100%;overflow-wrap:anywhere;word-break:normal;line-height:inherit}
+ footer .business-footer dl dd .business-name-admin{max-width:100%;overflow-wrap:anywhere}
+ footer .business-footer dl>[data-field="상호명"]{order:0}
+ footer .business-footer dl>[data-field="대표자명"]{order:1}
+ footer .business-footer dl>[data-field="사업자등록번호"]{order:2}
+ footer .business-footer dl>[data-field="사업장 주소"]{order:3}
+ footer .business-footer dl>[data-field="전화번호"]{order:4}
+ footer .business-footer dl>[data-field="이메일"]{order:5}
+ footer .footer-business-row .business-footer{grid-column:1;grid-row:1}
+ footer .footer-business-row .policyLinks{grid-column:1;grid-row:2;display:flex!important;flex-flow:row nowrap;flex-wrap:nowrap!important;justify-content:flex-start!important;justify-self:stretch;gap:0!important;text-align:left}
+ footer .footer-business-row .policyLinks a{display:block;line-height:1.5;padding:2px 6px!important;margin:0!important;min-height:20px;white-space:nowrap}
+ footer .footer-business-row .policyLinks a:first-child{padding-left:0!important}
+ footer .footer-business-row .policyLinks a+a{border-left:1px solid var(--line)}
+ footer .footer-business-row:has(.business-footer.hidden) .policyLinks{grid-row:1}
+}
+/* Each label and value share the full phone width, so the studio name stays on one line. */
+@media(max-width:480px){
+ footer .business-footer dl>[data-field]{display:block}
+ footer .business-footer dl :is(dt,dd){display:inline;word-break:keep-all}
+ footer .business-footer dl dt{margin-right:5px}
+}
+/* Leave room for wider device fonts on the smallest phones and on tablets. */
+@media(max-width:340px){footer .business-footer dl>[data-field="상호명"]{letter-spacing:-.035em}}
+@media(min-width:761px) and (max-width:960px){footer .business-footer dl{grid-template-columns:repeat(2,minmax(0,1fr))}footer .business-footer dl>[data-field]{grid-area:auto}}
+@media(max-width:360px){footer .footer-business-row .policyLinks a{font-size:10px!important;padding:2px 5px!important}}
+</style>
+
+<style id="student-password-visibility">
+:is(#studentForm,#loginForm,#databaseBackupForm,#passExpiryDialog) .password-input-wrap{display:block;position:relative;width:100%}
+:is(#studentForm,#loginForm,#databaseBackupForm,#passExpiryDialog) .password-input-wrap input{width:100%;padding-right:44px!important}
+:is(#studentForm,#loginForm,#databaseBackupForm,#passExpiryDialog) .password-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:0;padding:0!important;margin:0!important;border:0!important;border-radius:6px;background:transparent!important;color:var(--muted);box-shadow:none;cursor:pointer}
+:is(#studentForm,#loginForm,#databaseBackupForm,#passExpiryDialog) .password-eye:focus-visible{outline:2px solid var(--purple);outline-offset:1px}
+:is(#studentForm,#loginForm,#databaseBackupForm,#passExpiryDialog) .password-eye[aria-pressed="false"] .password-eye-slash{display:none}
+#studentForm #signupPasswordLabel>label,#studentForm #signupPasswordConfirmLabel>label{margin-bottom:4px}
+</style>
+
+<style id="home-compact-footer-visibility">
+/* Keep the homepage in normal document flow, with no viewport clipping. */
+body:is([data-view~=account]>*,#_._) main.wrap{padding-top:clamp(12px,1.4vh,18px)!important;padding-bottom:2px!important}
+#account>.hero.home-availability-hero{margin-bottom:7px}
+#account #homeCalendarTitle{display:flex;align-items:center;gap:.32em}
+#account #homeCalendarTitle .availability-title-icon{width:.78em;height:.78em;flex:none;color:inherit}
+#account .welcome-layout{margin-bottom:0!important}
+#account .home-calendar-grid>div:first-child>p.tiny:last-child{margin-top:4px!important;margin-bottom:0}
+body:is([data-view~=account]>*,#_._) footer .footer-home-brand{margin-bottom:0}
+body:is([data-view~=account]>*,#_._) footer .footer-business-row{margin-top:3px;padding-top:4px}
+body:is([data-view~=account]>*,#_._) footer #footerContact:empty{display:none}
+@media(min-width:1001px){
+ #account .welcome-layout>.home-calendar{padding:9px 12px}
+ #account .home-calendar .day{height:clamp(28px,3.8vh,34px)!important}
+ #account .home-calendar .calendar{gap:2px}
+ #account .home-calendar .month{margin-bottom:3px}
+ #account>.hero.home-availability-hero #homeCalendarTitle{margin:1px 0 3px!important}
+ #account #homeBook{margin-bottom:4px;padding:5px 4px!important}
+ #account .home-times #homeSlotTitle{margin:3px 0 4px}
+ #account .home-times .slots button{padding:4px 3px!important;min-height:28px!important}
+ body:is([data-view~=account]>*,#_._) footer{padding-top:0!important;padding-bottom:12px!important}
+ body:is([data-view~=account]>*,#_._) footer #footerHomeNav img{width:150px;max-width:65vw;height:auto}
+ body:is([data-view~=account]>*,#_._) footer .footer-home-brand{margin:0 auto!important;min-height:0}
+ /* Keep the floating support button from covering the policy links. */
+ body:is([data-view~=account]>*,#_._) footer .footer-business-row{padding-left:124px;grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:1000px){
+ body:is([data-view~=account]>*,#_._) main.wrap{padding-bottom:3px!important}
+ #account .welcome-layout>.home-calendar{padding:10px}
+}
+@media(max-width:780px){
+ /* Reserve space only for controls that are actually visible. */
+ body:is([data-view~=account]>*,#_._):not(.mobile-menu-active) footer{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))!important}
+
+ body.mobile-member:not(.mobile-menu-active):is([data-view~=account]>*,#_._) footer{padding-top:0!important}
+ body.mobile-member:not(.mobile-menu-active):is([data-view~=account]>*,#_._) footer .footer-home-brand{margin-top:0!important;margin-bottom:0!important}
+}
+</style>
+
