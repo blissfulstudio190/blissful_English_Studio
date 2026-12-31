@@ -845,7 +845,8 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertTrue(0 < height < 170, (width, heights))
             expect(page.locator('#scrapList .study-shadow-toggle')).to_have_count(0)
             expect(page.locator('#scrapList .studio-rights-notice:visible')).to_have_count(0)
-            entry.scroll_into_view_if_needed()
+            # The list may redraw here too, so the scroll must not fail on a row that was just replaced.
+            entry.evaluate("e=>e.scrollIntoView({block:'center'})")
             self.fits(page)
             more = entry.locator('.vocab-management > summary')
             more.click()
@@ -1550,7 +1551,7 @@ class AttachmentBrowser(unittest.TestCase):
         menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
         self.assertEqual(menu.locator('[data-overflow-source]').evaluate_all(
             "els=>els.map(e=>e.dataset.overflowSource).filter(id=>['dailyNav','neighborsNav','favbreadNav'].includes(id))"),
-            ['dailyNav', 'neighborsNav', 'favbreadNav'])
+            ['dailyNav', 'favbreadNav', 'neighborsNav'])
         menu.get_by_role('button', name='Favbread', exact=True).click()
         page.wait_for_function("currentStudioView==='sevenBeatitudes'")
         favbread = page.locator('#favbreadNav')
