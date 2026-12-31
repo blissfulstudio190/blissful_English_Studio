@@ -1,7 +1,7 @@
 """Paint the modern places of the Greenhouse: the Han River, a desk, an office, a living room, a kitchen and a fireplace.
 
 No museum painting shows these, so each is our own drawing, painted over in the manner of Renoir (owner request,
-December 31, 2026): long feathered strokes, melting edges, patches of sunlight, rose and gold light and blue violet shade.
+December 31, 2026): soft strokes that run together like silk, melting edges, patches of sunlight, rose and gold light and blue violet shade.
 The colours wander as much as those of his Bay of Naples, the place called 항구.
 
     python scripts/paint-greenhouse-modern-places.py     # needs playwright, numpy, opencv-python-headless and pillow
@@ -225,9 +225,9 @@ def lab(a):return cv2.cvtColor(a.astype(np.float32)/255,cv2.COLOR_BGR2LAB)
 def brush(n,rng,l=128,w=40):
     out=[]
     for _ in range(n):
-        h=cv2.GaussianBlur(rng.random((w,l)).astype(np.float32),(0,0),sigmaX=26,sigmaY=.9);h=(h-h.min())/(np.ptp(h)+1e-6)
+        h=cv2.GaussianBlur(rng.random((w,l)).astype(np.float32),(0,0),sigmaX=30,sigmaY=3.2);h=(h-h.min())/(np.ptp(h)+1e-6)
         y,x=np.mgrid[0:w,0:l];v=np.abs((y-w/2+.5)/(w/2));u=np.abs((x-l/2+.5)/(l/2))
-        m=np.clip((1-v**2-u**3+(h-.5)*.9)*1.5,0,1);out.append((m.astype(np.float32),h))
+        m=np.clip((1-v**1.8-u**2+(h-.5)*.4)*1.25,0,1);out.append((m.astype(np.float32),h))
     return out
 def paint(name,src,seed=3):
     rng=np.random.default_rng(seed);H,W=src.shape[:2]
@@ -251,7 +251,7 @@ def paint(name,src,seed=3):
     det=sum(np.abs(cv2.Sobel(cv2.GaussianBlur(S[...,q],(0,0),1.2),5,dx,1-dx)) for q in range(3) for dx in (0,1))
     det=cv2.dilate(det,np.ones((5,5)));det=np.clip(cv2.GaussianBlur(det,(0,0),3)/np.percentile(det,88),0,1)
     C=cv2.GaussianBlur(S,(0,0),9).copy();T=np.zeros((H,W),np.float32);B=brush(14,rng)
-    for ln,wd,gap,thr,jl,jc in ((120,30,13,0,4,1),(74,15,8,0,3.4,.95),(46,9,5,.08,3,.8),(27,5.4,3.5,.27,2,.5)):
+    for ln,wd,gap,thr,jl,jc in ((130,40,13,0,3.4,1.2),(92,19,8,0,3.2,1.2),(58,10,5.5,.03,2.8,1),(28,6,3.6,.26,1.4,.4)):
         ref_s=cv2.GaussianBlur(S,(0,0),max(.8,wd/7));ys,xs=np.mgrid[0:H:gap,0:W:gap];q=np.stack([ys.ravel(),xs.ravel()],1)+rng.uniform(-gap/2,gap/2,(ys.size,2))
         q=q[rng.permutation(len(q))]
         for y,x in q:
@@ -263,13 +263,15 @@ def paint(name,src,seed=3):
             if x1-x0<2 or y1-y0<2:continue
             sx,sy=L/m.shape[1],D/m.shape[0]
             M=np.float32([[co*sx,-si*sy,x-x0-co*L/2+si*D/2],[si*sx,co*sy,y-y0-si*L/2-co*D/2]])
-            al=cv2.warpAffine(m,M,(x1-x0,y1-y0),flags=cv2.INTER_AREA)*.8;hh=cv2.warpAffine(h,M,(x1-x0,y1-y0))
+            al=cv2.warpAffine(m,M,(x1-x0,y1-y0),flags=cv2.INTER_AREA)*.62;hh=cv2.warpAffine(h,M,(x1-x0,y1-y0))
             col=ref_s[iy,ix].copy();col[0]+=rng.normal(0,jl);col[1:]+=rab[rng.integers(len(rab))]*jc*(.6 if thr else 1)
-            if rng.random()<.13:col+=touch[rng.integers(4)]*rng.uniform(.4,1)
-            p=C[y0:y1,x0:x1];p+=al[...,None]*(col+np.float32([1,0,0])*((hh-.5)*4.6)[...,None]-p)
+            if rng.random()<.1:col+=touch[rng.integers(4)]*rng.uniform(.4,.9)
+            p=C[y0:y1,x0:x1];p+=al[...,None]*(col+np.float32([1,0,0])*((hh-.5)*2)[...,None]-p)
             q2=T[y0:y1,x0:x1];q2+=al*(hh-q2)
+    # Wet paint runs together: a last soft brush, which keeps the shapes and loses the separate marks.
+    C=cv2.bilateralFilter(C,0,3,2.5)*.75+cv2.GaussianBlur(C,(0,0),2)*.25
     # The light catches the ridges the bristles leave
-    e=cv2.GaussianBlur(T,(0,0),.7);C[...,0]+=np.clip((cv2.Sobel(e,5,0,1)+cv2.Sobel(e,5,1,0))*1.7,-2.2,2.2)
+    e=cv2.GaussianBlur(T,(0,0),.7);C[...,0]+=np.clip((cv2.Sobel(e,5,0,1)+cv2.Sobel(e,5,1,0))*.35,-.5,.5)
     o=np.clip(cv2.cvtColor(C,cv2.COLOR_LAB2RGB),0,1)
     # A little softer and paler, so the plants stay the clearest thing.
     o=cv2.GaussianBlur(o,(0,0),1.1)*(1-PALE.get(name,.16))+np.float32([1,.99,.97])*PALE.get(name,.16)
