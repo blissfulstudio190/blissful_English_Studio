@@ -1105,9 +1105,16 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("learningApi=async()=>({points:800,growth_points:55,master_count:4,level:'',counts:{}})")
                 page.locator('#gardenRetry').click()
                 expect(page.locator('.greenhouse-plant')).to_have_count(4)
-                expect(page.locator('#learningGarden')).to_have_class(re.compile('greenhouse-loading'))
-                page.clock.run_for(10500)
-                expect(page.locator('#learningGarden')).not_to_have_class(re.compile('greenhouse-loading'))
+                card,status=page.locator('#learningGarden'),page.locator('#gardenLoadStatus')
+                expect(card).to_have_class(re.compile('greenhouse-loading'));expect(status).to_be_hidden()
+                # After a second the empty place says what is coming, and nothing in it takes a tap.
+                page.clock.run_for(1100)
+                expect(status).to_have_text('정원을 불러오는 중…');expect(status).to_be_visible();expect(card).to_have_css('opacity','1')
+                expect(page.locator('#gardenArt svg').first).to_be_hidden()
+                page.clock.run_for(9500)
+                expect(card).not_to_have_class(re.compile('greenhouse-loading|greenhouse-slow'));expect(status).to_be_hidden()
+                # The plant is not left out because its pot or a leaf never came.
+                self.assertEqual(card.locator('.garden-waiting').count(),0);expect(page.locator('#gardenArt svg.garden-watercolor')).to_be_visible()
             finally:
                 browser.close()
 

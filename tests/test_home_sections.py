@@ -915,7 +915,8 @@ class HomeSectionTests(unittest.TestCase):
                     # The plant as it was stands in until its garden is in view; only then does it grow.
                     expect(page.locator('#gardenArt svg:visible').first).to_be_attached()
                     page.locator('#gardenProgress').scroll_into_view_if_needed()
-                    expect(page.locator('#gardenArt .garden-illustration>svg')).to_be_visible(timeout=10000)
+                    # A picture that is late may hold the garden back for ten seconds, most likely on the first page opened.
+                    expect(page.locator('#learningGarden:not(.greenhouse-loading) #gardenArt .garden-illustration>svg')).to_be_visible(timeout=20000)
                     self.assertEqual(errors, [])
                     page.close()
             browser.close()
