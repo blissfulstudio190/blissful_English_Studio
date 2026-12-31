@@ -153,7 +153,10 @@ function placeNotebookSelectionTools(){
  const rect=tools.getBoundingClientRect();
  const x=(box.left+box.right-rect.width)/2;
  const below=box.bottom+pad,above=box.top-rect.height-pad;
- const fitsBelow=below+rect.height<=bottom;
+ // The letters' tools under a short entry stay free: the words are often chosen for them.
+ const letters=document.querySelector('.journal-format[open] .diary-rich-toolbar')?.getBoundingClientRect();
+ const covers=letters?.height&&above>=top&&below<letters.bottom&&below+rect.height>letters.top;
+ const fitsBelow=!covers&&below+rect.height<=bottom;
  const y=fitsBelow||above<top&&bottom-box.bottom>box.top-top?below:above;
  tools.style.left=Math.max(left,Math.min(x,right-rect.width))/zoom+'px';
  tools.style.top=Math.max(top,Math.min(y,bottom-rect.height))/zoom+'px';

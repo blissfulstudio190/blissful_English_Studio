@@ -1578,7 +1578,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   saveScrap.disabled=!ready||!allowed||selectedText.length>4000;
   dictionary.disabled=!ready||selectedText.length>200;
   selectionShadow.disabled=!ready;
-  beginJournal.hidden=!allowed||!StudioFlow.writes();beginJournal.disabled=!ready||selectedText.length>500;
+  beginJournal.hidden=!allowed||!window.StudioFlow?.writes();beginJournal.disabled=!ready||selectedText.length>500;
   if(!ready)selectionActions.classList.remove('reader-selection-room');
   else placeSelectionActions();
  }

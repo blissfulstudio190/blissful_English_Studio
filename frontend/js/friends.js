@@ -512,13 +512,13 @@ window.studioFriends=(()=>{
  function releaseLooks(){if(typeof gardenDecorate!=='undefined')gardenDecorate.release()}
  function ownGarden(d,home,alive,done){
   releaseLooks();home.code=d.code;home.state='self';
-  const said=make('p','tiny'),identity=qaIdentity(),live=()=>identity===qaIdentity()&&alive(),choices=make('div','garden-tool-choices'),tools=make('div','garden-tools'),items={};
-  let card=feed.card(home,alive,done);
+  const said=make('p','tiny'),identity=qaIdentity(),live=()=>identity===qaIdentity()&&alive(),choices=make('div','garden-tool-choices'),tools=make('div','garden-tools'),dress=make('div','garden-looks'),items={};
+  let card=feed.card(home,alive,done);card.classList.add('garden-mine');
   said.setAttribute('role','status');feed.scopeMenu(card.querySelector('.garden-post-head'),d,said,live);
   tools.setAttribute('role','group');tools.setAttribute('aria-label','내 정원 돌보기와 꾸미기');
-  const tool=(name,path,run)=>{
+  const tool=(name,path,run,host=tools)=>{
    const item=button('','garden-tool',run),words=make('span','garden-tool-name',name);
-   item.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';item.append(words);tools.append(item);return item
+   item.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';item.append(words);host.append(item);return item
   };
   for(const [key,name,study,path,run] of cares){
    const item=tool(name,path,run),small=make('small','',study);small.lang='en';item.lastChild.append(small);item.dataset.gardenCare=key;item.setAttribute('aria-label',name+' · '+study)
@@ -534,12 +534,18 @@ window.studioFriends=(()=>{
    })
   };
   for(const [part,name,path] of looks){
-   items[part]=tool(name,path,()=>show(items[part].getAttribute('aria-expanded')==='true'?'':part));items[part].dataset.gardenLook=part;items[part].setAttribute('aria-expanded','false')
+   items[part]=tool(name,path,()=>show(items[part].getAttribute('aria-expanded')==='true'?'':part),dress);items[part].dataset.gardenLook=part;items[part].setAttribute('aria-expanded','false')
   }
+  // One button holds the pot, the place and the background.
+  dress.hidden=true;dress.id='gardenLooks';dress.setAttribute('role','group');dress.setAttribute('aria-label','꾸미기');
+  const open=tool('꾸미기','M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3M5 4v4M3 6h4M19 15v4M17 17h4',()=>{
+   dress.hidden=!dress.hidden;open.setAttribute('aria-expanded',String(!dress.hidden));if(dress.hidden)show('')
+  });
+  open.dataset.gardenDress='';open.setAttribute('aria-expanded','false');open.setAttribute('aria-controls',dress.id);
   growth=make('div','garden-growth');growth.hidden=true;const mine=growth;
   // The member's own data: today's care and the way to the flower.
   void refreshGarden().then(()=>{if(live()&&mine===growth&&mounted&&strip?.dataset.owner===identity)paintGrowth()});
-  return [growth,...(StudioFlow.weekOpen()?[StudioFlow.weekButton()]:[]),card,said,tools,choices,shelf(home)]
+  return [card,growth,said,tools,dress,choices,...(StudioFlow.weekOpen()?[StudioFlow.weekButton()]:[]),shelf(home)]
  }
  // Five stages to the flower. A learning day grows a plant by two and a half of its hundred steps.
  function paintGrowth(){

@@ -469,7 +469,7 @@
   });
   journalMediaLabel(dictionary,'dictionary','사전');dictionary.title='사전';
   dictionary.onmousedown=event=>event.preventDefault();
-  attachments.append(picture.choose,decorations.music.toggle,decorations.toggle,dictionary);
+  attachments.append(picture.choose,decorations.music.toggle,decorations.toggle,picture.stickers,dictionary);
   mediaTools.append(decorations.mood,attachments);
   const status=node('p','','message diary-save-status');status.setAttribute('role','status');
   const wordCount=node('span','','tiny journal-word-count'),visibilityState=node('span','','tiny journal-current-visibility');
@@ -573,7 +573,9 @@
     last=Math.abs(by);moved=by;area.scrollBy({top:by,behavior:'instant'});
    }
    const row=fix.root.getBoundingClientRect();
-   if(row.top<0||row.bottom>innerHeight)fix.root.scrollIntoView({block:'center',behavior:'instant'});
+   // A row behind the pinned page header is out of sight too.
+   const clear=area===window?Math.max(0,pageHeader?.getBoundingClientRect().bottom||0):0;
+   if(row.top<clear||row.bottom>innerHeight)fix.root.scrollIntoView({block:'center',behavior:'instant'});
    showFix(fix);button?.focus({preventScroll:true});
   }
   function linkMarks(line,parts,find){
@@ -704,6 +706,8 @@
    }
    applyCorrection.hidden=!revert&&!Number(applyRow.dataset.left);
   }
+  // Publishing stays in reach while writing. A correction or practice needs the whole screen.
+  function paintWritingNow(){dialog.classList.toggle('journal-writing-now',lesson.hidden&&version==='original')}
   function switchVersion(id){
    if(id!=='compare')setBeforeEditing(false);
    if(id!=='original'&&!compared&&row?.corrected)compared={original:row.original,corrected:row.corrected,feedback:row.feedback,kept:new Set()};
@@ -716,7 +720,7 @@
    paintComparison();
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
    if(typeof suspendInlineStudy==='function')suspendInlineStudy();
-   mountStudy(id!=='original');placePracticeSource();refreshReview();
+   mountStudy(id!=='original');placePracticeSource();refreshReview();paintWritingNow();
   }
   // Keep the pressed tab in place when the versions differ in height.
   const versionSpace=node('div');versionSpace.hidden=true;versionSpace.setAttribute('aria-hidden','true');
@@ -853,7 +857,7 @@
   practiceToggle.classList.add('journal-practice-toggle');
   practiceToggle.dataset.practice='Shadowing';
   const titleRow=node('div','','journal-practice-heading');
-  titleRow.append(titleLine,mediaTools,picture.formatting,decorations.music.panel);
+  titleRow.append(mediaTools,picture.formatting,decorations.music.panel);
   function placePracticeSource(){
    if(!lesson.hidden)setBeforeEditing(false);
    editBefore.hidden=applyRow.hidden=!lesson.hidden;
@@ -867,6 +871,7 @@
    practiceToggle.hidden=lesson.hidden&&dialog.classList.contains('writing-focus');
    if(!lesson.hidden&&picture.formatting.parentElement!==picture.heading)picture.heading.append(picture.formatting);
    if(lesson.hidden&&picture.formatting.parentElement!==titleRow)titleRow.insertBefore(picture.formatting,decorations.music.panel);
+   paintWritingNow();
    syncPracticeHeader();
    if(active){
     const dock=active.querySelector('.reader-control-dock');
@@ -1061,7 +1066,7 @@
    savedCorrection.hidden=!saved||!versions.hidden;
    correct.hidden=saved;
    correct.disabled=!canCorrect();
-   openPronunciation.disabled=!picture.text.trim();
+   openPronunciation.disabled=!picture.text.trim();dialog.classList.toggle('journal-blank',!picture.text.trim());
    correct.title=!aiAvailable?'현재 AI 다듬기를 사용할 수 없어요.':'';
    checkCorrection.hidden=aiAvailable||saved||!picture.text.trim()||!!window.studioStudentPreview;
   }
@@ -1111,7 +1116,7 @@
    if(versions.hidden){setBeforeEditing(false);version='original'}picture.formatting.hidden=version!=='original';
    picture.root.hidden=version!=='original'&&!editingBefore;picture.root.dataset.journalLayout=corrected.dataset.journalLayout=decorations.layout;corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';paintComparison();paintCorrection();
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===version));
-   refreshReview();mountStudy(version!=='original');placePracticeSource();del.hidden=!row;
+   refreshReview();mountStudy(version!=='original');placePracticeSource();paintWritingNow();del.hidden=!row;
   }
   function changed(){
    updateVisibility();
@@ -1142,7 +1147,8 @@
   // Left to right: 삭제, AI 다듬기, 발음 피드백, then Shadowing.
   correctionActions.append(del,correct,savedCorrection,pronunciation,practiceToggle);
   editorMeta.append(checkCorrection,retryDraft,correctionActions);
-  dialog.append(picture.media,picture.message,titleRow,workspace);if(tryWords)titleRow.after(tryWords.root);
+  // Title, words to try, the paper, then its tools. Sharing and publishing stay at the foot of the screen.
+  dialog.append(picture.media,picture.message,titleLine,workspace,titleRow);if(tryWords)titleLine.after(tryWords.root);
   picture.heading.prepend(versions);
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
   dialog.append(visLabel,actions);
