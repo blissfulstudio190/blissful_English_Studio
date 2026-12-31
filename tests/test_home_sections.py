@@ -571,6 +571,20 @@ class HomeSectionTests(unittest.TestCase):
             item = page.locator('#homePosts li', has_text='Nine Judges')
             tools = item.locator('.home-post-tools')
             expect(tools.get_by_role('button')).to_have_text(['댓글', '+ 모든단어', '단어추가', '스크랩'])
+            # Every label is one line on the narrowest phones, on the home and in the opened post.
+            for width in (320, 360, 390):
+                page.set_viewport_size(dict(width=width, height=844))
+                for row in ('#homePosts .home-post-tools:has(.post-cut-all)', '#dailyPostPopup .post-slides-actions'):
+                    if row.startswith('#daily'):
+                        page.evaluate("async()=>{await loadDaily();openDailyPostPopup(dailyRows.find(p=>p.id==='truck'))}")
+                    boxes = page.locator(row + ' button:visible').evaluate_all('''es=>es.map(e=>{
+                        const text=document.createRange();text.selectNodeContents(e.querySelector('span')||e);
+                        return [e.textContent,text.getBoundingClientRect().height,e.getBoundingClientRect().right]})''')
+                    self.assertGreaterEqual(len(boxes), 3)
+                    for name, height, right in boxes:
+                        self.assertLess(height, 30, (width, row, name))
+                        self.assertLessEqual(right, width - 4, (width, row, name))
+                page.evaluate('dailyPostPopup.close()')
             title, box = item.locator('.home-post-category').bounding_box(), tools.bounding_box()
             self.assertGreaterEqual(box['y'], title['y'] + title['height'] - 1)
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
