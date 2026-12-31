@@ -12,19 +12,18 @@ window.StudioBottomMenu=(()=>{
   profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'
  };
  const learn=()=>view('myLessons',false,{learningTab:'journey'});
+ // Each place says what it is for under its name (owner decision, December 31, 2026).
  const places=[
-  ['toofish','Toofish',()=>view(document.getElementById('homeFeed')?'account':'dailyBeatitudes')],
+  ['toofish','Toofish','콘텐츠',()=>view(document.getElementById('homeFeed')?'account':'dailyBeatitudes')],
+  ['favbread','Favbread','일기',()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes')],
   // The gardens are Treedays. Where they are off, a member's own Greenhouse stands in for them.
-  ['treedays','Treedays',()=>config.gardenBrowsing?window.studioFriends.explore():learn()],
-  ['favbread','Favbread',()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes')],
-  ['learning','My Learning',learn],
-  ['profile','내 정보',()=>view('profile')]
+  ['treedays','Treedays','정원',()=>config.gardenBrowsing?window.studioFriends.explore():learn()],
+  ['learning','My Learning','공부',learn],
+  ['profile','내 정보','프로필',()=>view('profile')]
  ];
  // The content home opens on Toofish, so both belong to the first place.
  const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'learning',studentMaterialsPage:'learning',teacherReaderPage:'learning',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'treedays',profile:'profile'};
  let bar=null,brand=null;
- // Each service says what it is beside its name, in two short lines. Toofish's words come from its own page.
- const captions={toofish:document.querySelector('#dailyBeatitudes .community-intro')?.textContent.replace(/^(\S+ \S+) /,'$1\n')||'',treedays:'배움이\n자라는 정원',favbread:'오늘의\n일용할 일기'};
  const active=()=>phone.matches&&document.body.classList.contains('mobile-member')&&!document.body.classList.contains('mock-exam-page');
  function paint(page){
   for(const item of bar.children)item.dataset.place===owner[page]?item.setAttribute('aria-current','page'):item.removeAttribute('aria-current');
@@ -32,12 +31,13 @@ window.StudioBottomMenu=(()=>{
  function build(){
   const drawn=document.getElementById('studioBottomMenu');
   bar=make('nav');bar.id='studioBottomMenu';bar.setAttribute('aria-label','주요 메뉴');
-  for(const [key,name,go] of places){
+  for(const [key,name,hint,go] of places){
    const item=button('','link',()=>go());
    item.dataset.place=key;
    if(logo[key]){const mark=make('img');mark.src=plain(key);mark.alt='';item.append(mark)}
    else item.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+icon[key]+'</svg>';
-   item.append(make('span','bottom-menu-name',name));
+   const says=make('span','bottom-menu-hint',hint);says.setAttribute('aria-hidden','true');
+   item.append(make('span','bottom-menu-name',name),says);
    // Requests to answer and unread messages show on Favbread, as they do on 커뮤니티 on wider screens.
    if(key==='favbread')item.dataset.favbreadNews='';
    bar.append(item);
@@ -61,13 +61,12 @@ window.StudioBottomMenu=(()=>{
    brand=make('div');brand.id='serviceHeaderBrand';
    const mark=make('img');mark.alt='';
    const label=make('span');label.lang='en';label.setAttribute('aria-hidden','true');
-   const caption=make('small');caption.setAttribute('aria-hidden','true');
-   brand.append(mark,label,caption);document.querySelector('body>header').append(brand);
+   brand.append(mark,label);document.querySelector('body>header').append(brand);
   }
   document.body.classList.toggle('service-in-header',!!key||(roomy.matches||phone.matches)&&named(page));
   if(brand)brand.hidden=!key;
   if(key&&brand.dataset.service!==key){
-   brand.dataset.service=key;brand.firstChild.hidden=!logo[key];if(logo[key])brand.firstChild.src=logo[key];brand.children[1].textContent=places.find(place=>place[0]===key)[1];brand.children[2].textContent=captions[key]||'';
+   brand.dataset.service=key;brand.firstChild.hidden=!logo[key];if(logo[key])brand.firstChild.src=logo[key];brand.children[1].textContent=places.find(place=>place[0]===key)[1];
   }
  }
  function sync(page){
