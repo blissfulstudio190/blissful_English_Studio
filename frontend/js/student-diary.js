@@ -1078,8 +1078,9 @@
   const retryDraft=b('초안 다시 저장',()=>{if(!busy&&!draftQueue.flight&&current(e))void autosave()},'secondary');retryDraft.hidden=true;
   function paint(){if(busy)return;
    const words=picture.text.trim().match(/[^\s]+/gu)||[];wordCount.textContent=words.length+' '+(words.length===1?'word':'words');
-   visibilityState.hidden=scope===(row?.visibility||'private');
-   visibilityState.textContent='현재: '+visibilityLabel(row?.visibility);
+   const unposted=!row||row.completed===false;
+   visibilityState.hidden=!row||!unposted&&scope===row.visibility;
+   visibilityState.textContent=unposted?'아직 게시 전이에요':'현재: '+visibilityLabel(row.visibility);
    retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!draftQueue.flight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
    publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!compared&&(!row?.corrected||draftChanged());
    if(versions.hidden){setBeforeEditing(false);version='original'}picture.formatting.hidden=version!=='original';

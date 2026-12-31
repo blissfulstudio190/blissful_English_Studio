@@ -11523,6 +11523,56 @@ class BrowserDiary(unittest.TestCase):
                     return page
                 yield studio,visit
 
+    def test_a_card_is_the_page_as_it_was_written(self):
+        """Paper and stickers stand on the card where they stood in the editor, and never on the words."""
+        text="Today is New Year's Eve.\nThis year feels like it has passed so fast.\nLooking back I don't know how it went by like a blink of an eye.\nI hope 2027 is also full of love and blessing.\nI hope to grow as a more loving, more forgiving and more generous person."
+        shape="""e=>{const o=e.getBoundingClientRect(),f=e.querySelector('.diary-rich-editor,.journal-rich-fragment'),w=document.createTreeWalker(f,4),r=document.createRange();let words=[];
+            for(let n;n=w.nextNode();)if(!n.parentElement.closest('[data-journal-sticker]')){r.selectNodeContents(n);words.push(...r.getClientRects())}
+            const marks=[...f.querySelectorAll('[data-journal-placement]')].map(m=>m.getBoundingClientRect());
+            return {width:f.getBoundingClientRect().width,words:[words[0].left-o.left,words[0].top-o.top],marks:marks.map(m=>[m.left+m.width/2-o.left,m.top+m.height/2-o.top]),
+                over:marks.filter(m=>words.some(t=>t.left<m.right-2&&t.right>m.left+2&&t.top<m.bottom-2&&t.bottom>m.top+2)).length}}"""
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('reader');page.evaluate("view('studentJournalPage')")
+            editor=page.locator('#studentJournalPage .diary-rich-editor').first;expect(editor).to_be_visible()
+            page.evaluate("Element.prototype.setPointerCapture=()=>{}")
+            editor.evaluate("(e,t)=>{e.innerHTML=t.split('\\n').map(x=>'<div>'+x+'</div>').join('');e.dispatchEvent(new InputEvent('input',{bubbles:true}))}",text)
+            page.get_by_role('button',name='다꾸',exact=True).click()
+            page.locator('.journal-set-option').filter(has_text='공부 노트').click()
+            expect(editor.locator('[data-journal-placement]').first).to_be_visible();page.keyboard.press('Escape')
+            pencil=editor.locator('[data-journal-sticker=pencil]');pencil.evaluate("e=>e.scrollIntoView({block:'center'})")
+            # A sticker follows the finger from its first touch, and the page stays where it is.
+            touch=page.context.new_cdp_session(page);touch.send('Emulation.setTouchEmulationEnabled',dict(enabled=True))
+            old,at=pencil.bounding_box(),page.evaluate('scrollY');x,y=old['x']+old['width']/2,old['y']+old['height']/2
+            touch.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=[dict(x=x,y=y)]))
+            for n in range(1,7):touch.send('Input.dispatchTouchEvent',dict(type='touchMove',touchPoints=[dict(x=x-5*n,y=y)]))
+            touch.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+            self.assertAlmostEqual(pencil.bounding_box()['x'],old['x']-30,delta=4);self.assertEqual(page.evaluate('scrollY'),at)
+            for width in (320,384,412):
+                page.set_viewport_size(dict(width=width,height=844));page.wait_for_timeout(200)
+                written=page.locator('#studentJournalPage .diary-rich-wrap').first.evaluate(shape)
+                rich=editor.evaluate("e=>{const c=e.cloneNode(true);c.querySelectorAll('.journal-sticker-resize').forEach(x=>x.remove());return c.innerHTML}")
+                layout=editor.evaluate("e=>e.closest('[data-journal-layout]')?.dataset.journalLayout||'ringnote'")
+                other=visit('reader',width=width)
+                other.route('**/api/diary/community?*',lambda r:r.fulfill(json=dict(has_more=False,items=[dict(post_key='a'*64,day='2026-12-23',topic='Eve',text=text,corrected=text,
+                    display_name='Mina',author_name='Mina',likes=0,comments=0,journal_rich=[rich,''],card_design=dict(layout=layout))])))
+                other.evaluate('studioSevenBeatitudes.load()')
+                card=other.locator('#sevenBeatitudesFeed .journal-shared-text').first;expect(card.locator('[data-journal-placement]').first).to_be_attached()
+                other.wait_for_timeout(300);shown=card.evaluate(shape)
+                self.assertEqual(len(shown['marks']),len(written['marks']));self.assertEqual(shown['over'],0,(width,shown))
+                # The same room for words, so every line turns at the same place.
+                self.assertAlmostEqual(shown['width'],written['width'],delta=.1)
+                for a,b in zip([written['words'],*written['marks']],[shown['words'],*shown['marks']]):
+                    for p,q in zip(a,b):self.assertAlmostEqual(p,q,delta=4,msg=(width,written,shown))
+                other.close()
+
+    def test_an_android_phone_asks_where_to_look_for_a_photo(self):
+        """With only image/* Android opens one photo app; a wider list shows the gallery, camera and files too."""
+        for app in (False,True):
+            with self.shared_journal_people(app_marker=app) as (studio,visit):
+                page=visit('reader');page.evaluate("view('studentJournalPage')")
+                with page.expect_file_chooser() as chooser:page.locator('#studentJournalPage').get_by_role('button',name='사진',exact=True).first.click()
+                self.assertEqual(chooser.value.element.get_attribute('accept'),'image/*,application/octet-stream' if app else 'image/*')
+
     def test_comment_box_stays_above_the_phone_keyboard(self):
         with self.shared_journal_people() as (studio,visit):
             page=visit('reader')
