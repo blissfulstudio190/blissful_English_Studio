@@ -125,6 +125,10 @@ def add_studio_bootstrap(page, *, initial_member_route=False):
     if initial_member_route and payload['me']['student']:
         # Render the verified member's requested section before optional scripts run.
         # The normal API ownership checks still protect all private data.
+        # The member's own header stands from the first paint; bottom-menu.js ends the starting state.
+        page=page.replace('<body>','<body data-studio-session-role="student" data-studio-starting>',1)
+        # That header shows the small wordmark, never the visitors' wide banner.
+        page=page.replace('<link rel="preload" as="image" href="/static/top-banner.webp"','<link rel="preload" as="image" href="/blissful-footer-wordmark.webp"',1)
         route=request.args.get('page')
         member_views={'booking':'student','my-lessons':'myLessons','passes':'passes'}
         if not payload['me']['student'].get('guest_trial'):

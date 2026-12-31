@@ -160,9 +160,9 @@
 @media(max-width:800px){#dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile){display:flex!important;flex-direction:column}#dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-media-pane:has(.popup-slides-tile){order:-1;padding:0 0 8px}}
 /* Study tools for the picture on screen: its words and one scrap button. */
 /* Slim to the eye, 44px to the finger: the row gap belongs to the buttons. */
-.post-slides .post-cut-quick>button{position:relative;display:inline-flex;align-items:center;gap:5px;width:auto;max-width:100%;min-height:34px!important;margin:0;padding:3px 11px;border:0;border-radius:999px;background:#f3edf9;font-size:14px!important;line-height:1.3;text-align:left;overflow-wrap:anywhere;box-shadow:none}
-.post-slides .post-cut-quick>button::after{content:'';position:absolute;inset:-5px 0}
-.post-slides .post-cut-quick>button{background:none}
+:is(.post-slides,.post-slides-side) .post-cut-quick>button{position:relative;display:inline-flex;align-items:center;gap:5px;width:auto;max-width:100%;min-height:34px!important;margin:0;padding:3px 11px;border:0;border-radius:999px;background:#f3edf9;font-size:14px!important;line-height:1.3;text-align:left;overflow-wrap:anywhere;box-shadow:none}
+:is(.post-slides,.post-slides-side) .post-cut-quick>button::after{content:'';position:absolute;inset:-5px 0}
+:is(.post-slides,.post-slides-side) .post-cut-quick>button{background:none}
 .post-cut-quick{display:flex;flex:1;align-items:center;gap:4px}.post-cut-quick>.post-cut-scrap{margin-left:auto!important}
 .daily-meta:has(>.post-slides-more){display:flex;flex-wrap:nowrap;align-items:center;gap:10px}
 .post-slides-face{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;overflow:hidden;font-size:16px;line-height:1}
@@ -176,9 +176,11 @@ main.wrap #dailyBeatitudes .daily-search-toggle{display:grid;place-items:center;
 main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#efe8f7}
 .post-slides-name{flex:1;min-width:0;line-height:1.35}.post-slides-info{display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px}
 :is(.daily-post,.daily-popup-header).has-slides .daily-meta>.post-slides-more{flex:none;width:44px;min-width:44px;height:44px;margin:0;padding:0;border:0!important;background:none!important;box-shadow:none!important;display:grid;place-items:center}
-.post-slides .post-slides-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0;min-height:44px}
-.post-slides .post-slides-actions:empty{display:none}
-#dailyBeatitudes .post-slides .post-slides-actions>button,#dailyPostPopup .post-slides .post-slides-actions>button{flex:none;width:auto;min-width:44px;margin:0;border:0;background:none;box-shadow:none}
+:is(.post-slides,.post-slides-side) .post-slides-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0;min-height:44px}
+:is(.post-slides,.post-slides-side) .post-slides-actions:not(:has(>:not([hidden]))),.post-slides-side:not(:has(.post-slides-actions>:not([hidden]),.post-music:not(:empty))){display:none!important}
+.post-slides-side{width:100%;max-width:480px;margin:0 auto 10px;min-width:0}
+#dailyPosts>.has-slides>.post-slides{margin-bottom:0}
+#dailyBeatitudes :is(.post-slides,.post-slides-side) .post-slides-actions>button,#dailyPostPopup :is(.post-slides,.post-slides-side) .post-slides-actions>button{flex:none;width:auto;min-width:44px;margin:0;border:0;background:none;box-shadow:none}
 .post-slides-sheet{box-sizing:border-box;position:fixed;inset:auto;width:max-content;min-width:190px;max-width:calc(100% - 16px);margin:0;padding:4px;border:1px solid #ddd3e8;border-radius:12px;background:#fff;color:#252130;box-shadow:0 6px 24px rgba(40,28,60,.18);overflow:auto}
 .post-slides-sheet::backdrop{background:none}
 .post-slides-sheet>.post-sheet-item{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:44px;margin:0;padding:4px 14px;border:0;border-radius:8px;background:none;box-shadow:none;font-size:15px;text-align:left}
@@ -189,7 +191,9 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
 }
 .post-cut-quick svg{width:18px;height:18px;flex:none}
 .scrap-slide{display:block;width:100%;max-width:320px;height:auto;margin:8px 0;border-radius:10px}
-.post-cut-notes{margin:0 0 12px}#dailyAdminForm .post-cut-actions{display:flex;gap:8px;margin:0 0 12px}#dailyAdminForm .post-cut-actions>button:not([hidden]){flex:0 1 160px;width:auto;min-width:0;margin:0;white-space:nowrap}.post-cut-notes textarea{width:100%;box-sizing:border-box}
+.post-cut-notes{margin:0 0 12px}#dailyAdminForm .post-cut-actions{display:flex;gap:8px;margin:0 0 12px}#dailyAdminForm .post-cut-actions>button:not([hidden]){flex:0 1 160px;width:auto;min-width:0;margin:0;white-space:nowrap}.post-cut-notes textarea{width:100%;box-sizing:border-box;scrollbar-gutter:stable}
+/* Until it is being written in, the long list of notes lets the wheel move the page. */
+.post-cut-notes textarea:not(:focus){overflow:hidden!important}
 @media(hover:none){.post-slides button.post-slides-arrow{display:none}}
 /* One line each for the name, the actions and the song. */
 #dailyBeatitudes .has-slides .daily-meta,#dailyPostPopup .has-slides .daily-meta{gap:8px;margin:0 0 6px}
@@ -197,9 +201,9 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
 #dailyBeatitudes .has-slides .post-slides-name>span,#dailyPostPopup .has-slides .post-slides-name>span{font-size:15px;line-height:1.25}
 #dailyBeatitudes .has-slides .post-slides-info,#dailyPostPopup .has-slides .post-slides-info{flex-wrap:nowrap;gap:6px;overflow:hidden}
 #dailyBeatitudes #dailyPosts .has-slides .post-slides-info>*,#dailyPostPopup .has-slides .post-slides-info>*{flex:none;margin:0;font-size:12px!important;line-height:1.4!important;white-space:nowrap}
-#dailyBeatitudes .post-slides .post-slides-actions>button,#dailyPostPopup .post-slides .post-slides-actions>button{padding-inline:6px}
-#dailyBeatitudes .post-slides .post-slides-actions>button.board-comment-toggle,#dailyPostPopup .post-slides .post-slides-actions>button.board-comment-toggle{margin-right:-10px}
-.post-slides .post-cut-quick{gap:0}.post-slides .post-cut-quick>button{padding-inline:6px}
+#dailyBeatitudes :is(.post-slides,.post-slides-side) .post-slides-actions>button,#dailyPostPopup :is(.post-slides,.post-slides-side) .post-slides-actions>button{padding-inline:6px}
+#dailyBeatitudes :is(.post-slides,.post-slides-side) .post-slides-actions>button.board-comment-toggle,#dailyPostPopup :is(.post-slides,.post-slides-side) .post-slides-actions>button.board-comment-toggle{margin-right:-10px}
+:is(.post-slides,.post-slides-side) .post-cut-quick{gap:0}:is(.post-slides,.post-slides-side) .post-cut-quick>button{padding-inline:6px}
 .has-slides .post-music{flex-wrap:nowrap;min-height:36px;overflow:hidden}
 :is(#dailyPosts,#dailyPostPopup) .has-slides .post-music>.journal-song{flex:0 1 auto;min-height:36px;font-size:14px}
 /* The song's credit is in ⋯. A list shows one line of the caption; the open post shows it all. */
@@ -211,7 +215,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
 #dailyPosts:has(>.has-slides){grid-template-columns:minmax(0,1fr)!important}
 @media(min-width:601px){
  #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)){box-sizing:border-box;width:100%;max-width:600px;justify-self:center}
- #dailyPosts>.has-slides>.post-slides{max-width:min(560px,max(320px,60dvh))}
+ #dailyPosts>.has-slides>:is(.post-slides,.post-slides-side){max-width:min(560px,max(320px,60dvh))}
 }
 /* What the picture teaches: each word, its meaning and one button. A phone's list leaves it to the opened post. */
 .post-words{min-width:0;margin:12px 0 0;padding:10px 0 0;border-top:1px solid #ece5f1}
@@ -250,14 +254,20 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
 #dailyPostPopupBody .post-inline-previews>img.post-pdf-cover{width:min(100%,420px)!important}
 .post-inline-previews>img.post-pdf-cover{box-sizing:border-box;border:1px solid #ddd3e6}
 @media(max-width:900px),(max-height:559px){#dailyPosts .post-words{display:none}}
-/* On a computer the words stand beside the picture, so picture, progress and buttons fit one screen under the header.
-   The text keeps a comfortable line and stays close to the picture, however wide the page is. */
+/* On a computer the words stand beside the picture, with the buttons and the song at the foot of that column, so the
+   picture has the height of the screen under the header. The card is as wide as the picture and its text need, with no
+   empty band beside them (owner decision, December 31, 2026). */
 @media(min-width:901px) and (min-height:560px){
- #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)){max-width:none}
- #dailyPosts>.has-slides:not(:has(.post-editing)){--slides-chrome:166px;display:grid;grid-template-columns:auto minmax(0,400px);grid-template-rows:auto auto auto auto 1fr;column-gap:24px;justify-content:center;align-items:start}
- #dailyPosts>.has-slides:has(>.post-slides>.post-music:not(:empty)){--slides-chrome:190px}
+ main.wrap #dailyFeed#dailyFeed:has(.has-slides){--slide-width:min(560px,44vw,calc((100dvh - 132px)*.8));--post-width:calc(var(--slide-width) + 446px);padding-inline:0!important;border:0!important;background:none!important;box-shadow:none!important}
+ main.wrap #dailyFeed:has(.has-slides)>.month{max-width:var(--post-width);margin-inline:auto!important}
+ #dailyPosts:has(>.has-slides){justify-items:center;padding:0;background:none}
+ #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)){width:var(--post-width);max-width:100%}
+ #dailyPosts>.has-slides:not(:has(.post-editing)){display:grid;grid-template-columns:var(--slide-width) minmax(0,1fr);grid-template-rows:auto auto auto auto 1fr auto;column-gap:20px;align-items:start}
  #dailyPosts>.has-slides:not(:has(.post-editing))>*{grid-column:2;min-width:0}
- #dailyPosts>.has-slides:not(:has(.post-editing))>.post-slides{grid-column:1;grid-row:1/-1;width:min(560px,44vw,calc((100dvh - var(--slides-chrome))*.8));max-width:none;margin:0}
+ #dailyPosts>.has-slides:not(:has(.post-editing))>.post-slides{grid-column:1;grid-row:1/-1;width:100%;max-width:none;margin:0}
+ #dailyPosts>.has-slides:not(:has(.post-editing))>.post-slides-side{grid-row:6;max-width:none;margin:6px 0 0;padding-top:4px;border-top:1px solid #ece5f1}
+ /* The icons line up with the text; their tap areas reach past it. */
+ #dailyPosts>.has-slides:not(:has(.post-editing))>.post-slides-side>.post-slides-actions{margin-inline:-6px}
  #dailyPosts>.has-slides .post-slides-track{cursor:zoom-in}
  #dailyPosts>.has-slides .daily-text{-webkit-line-clamp:10}
  #dailyPosts>.has-slides:has(>.post-words) .daily-text{-webkit-line-clamp:5}
@@ -276,9 +286,9 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
  .post-words .post-word>button.post-word-add{width:32px;min-width:32px;height:32px;min-height:32px;border:0!important;background:none!important;box-shadow:none!important}
  .post-words .post-word>button.post-word-add:hover:enabled{background:#efe8f7!important}
  .post-words .post-word-none{line-height:32px}
- .post-slides .post-slides-actions{min-height:34px}
- @layer studioIconSizing{.post-slides .post-slides-actions>button.study-shadow-toggle:not([hidden]){height:34px!important;min-height:34px!important;max-height:34px!important;padding-block:0!important}}
- :is(#dailyBeatitudes,#dailyPostPopup) .post-slides .post-slides-actions.post-slides-actions>button:not([hidden]){min-height:34px!important}
+ :is(.post-slides,.post-slides-side) .post-slides-actions{min-height:34px}
+ :is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side) .post-slides-actions.post-slides-actions>button:not([hidden]){min-height:34px!important}
+ @layer studioIconSizing{:is(.post-slides,.post-slides-side) .post-slides-actions>button.study-shadow-toggle:not([hidden]){height:34px!important;min-height:34px!important;max-height:34px!important;padding-block:0!important}}
  .has-slides .post-music,:is(#dailyPosts,#dailyPostPopup) .has-slides .post-music>.journal-song{min-height:24px}
 }
 /* A picture post on a phone reads like Instagram: the picture edge to edge, then its caption and one tidy block of actions. */
@@ -287,8 +297,9 @@ main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:#
  main.wrap #dailyFeed:has(.has-slides)>:not(#dailyPosts){margin-inline:12px!important}
  #dailyFeed:has(.has-slides)>#dailyPosts{padding-inline:0;border-radius:0;background:none}
  main.wrap #dailyPosts>.has-slides{border-inline:0;border-radius:0;padding:8px 0 10px}
- #dailyPosts>.has-slides>:not(.post-slides){margin-inline:14px}
- #dailyPosts>.has-slides>.post-slides{max-width:none;margin:8px 0 4px}
+ #dailyPosts>.has-slides>:not(.post-slides,.post-slides-side){margin-inline:14px}
+ #dailyPosts>.has-slides>.post-slides{max-width:none;margin:8px 0 0}
+ #dailyPosts>.has-slides>.post-slides-side{max-width:none;margin:0 0 4px}
  #dailyPosts>.has-slides .post-slides-track{border-radius:0}
  #dailyPosts>.has-slides .post-slides-foot{padding-inline:58px}
  #dailyPosts>.has-slides .post-slides-count{right:14px}

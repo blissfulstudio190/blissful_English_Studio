@@ -537,7 +537,7 @@ class LayoutConsistency(unittest.TestCase):
                     expect(rail).to_be_visible()
                     boxes = rail.locator('button:visible').evaluate_all(
                         'els=>els.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.top),Math.round(r.height)]})')
-                    self.assertGreaterEqual(len(boxes), 6)
+                    self.assertEqual(len(boxes), 5)
                     self.assertTrue(all(tall >= 44 for _, tall in boxes), boxes)
                     if width < 1040:
                         self.assertEqual(len({top for top, _ in boxes}), 1, 'the menu keeps one row')
