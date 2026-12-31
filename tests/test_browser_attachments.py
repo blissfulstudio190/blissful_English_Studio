@@ -1843,7 +1843,7 @@ class AttachmentBrowser(unittest.TestCase):
         tabs.get_by_role('button', name='내 정원').click()
         own = page.locator('#neighborsPage .treedays-own')
         expect(own.locator('.garden-scene')).to_have_count(1)
-        expect(own.locator('[data-garden-care], [data-garden-look]')).to_have_count(6)
+        expect(own.locator('.garden-tools>.garden-tool')).to_have_count(4)
         expect(own.get_by_role('progressbar', name='꽃 필 때까지')).to_be_visible()
         expect(page.locator('#neighborsBoard')).to_be_hidden()
         self.fits(page)

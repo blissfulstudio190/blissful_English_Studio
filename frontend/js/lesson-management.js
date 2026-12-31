@@ -407,7 +407,7 @@ enableSpellingWithin(document);new MutationObserver(records=>{for(const record o
 document.addEventListener('focusin',e=>enableSpelling(e.target));
 // Browser dictionary support varies by OS/browser. English is the initial editor language.
 const spellingHelp=make('div','tiny spelling-help');spellingHelp.textContent='맞춤법: 밑줄이 표시된 단어를 우클릭(모바일은 길게 누르기)하여 브라우저의 교정 제안을 확인하세요.';
-const spellingStyle=document.createElement('style');spellingStyle.textContent='.spelling-help{margin:4px 0;color:var(--muted)}';document.head.append(spellingStyle);
+const spellingStyle=document.createElement('style');spellingStyle.textContent='.spelling-help{margin:4px 0;color:var(--muted)}';addStudioStyle(spellingStyle);
 // The initial teacher forms add their spelling hints when their editors mount.
 
 

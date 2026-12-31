@@ -152,7 +152,7 @@ function journalStickerUrl(id){
  const style=document.createElement('style');
  style.id='journalStickerArt';
  style.textContent=[...Object.keys(journalStickerArt),...journalPaintedStickers].map(id=>'[data-journal-sticker="'+id+'"]{--journal-sticker-image:url("'+journalStickerUrl(id)+'")}').join('\n');
- document.head.append(style);
+ (document.getElementById('studioStyles')?.parentNode||document.head).append(style);
 }
 const journalStickerLabels=new Map(Object.values(journalStickerPacks).flat());
 // A sticker pulled past 120px is marked as big. Others stay small on a wide page.

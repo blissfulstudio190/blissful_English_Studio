@@ -31,7 +31,8 @@
  const journalOrder=(a,b)=>b.day.localeCompare(a.day);
  const lastEdited=(a,b)=>String(b.updated||'').localeCompare(String(a.updated||''));
  const newEntryKey=day=>day+'~'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
- function newJournal(day=today){editor(day,newEntryKey(day))}
+ // Begun from something just read: its title, and the sentence the reader picked as the first line.
+ function newJournal(day=today){editor(day,newEntryKey(day),false,false,'',null,window.StudioFlow?.takeStart())}
  // A choice made on an unfinished entry stays with it on this device. Nothing is shared before 게시하기.
  const draftScopes=()=>journalPreferences().get('draftScopes',{});
  function rememberScope(key,scope){
@@ -94,7 +95,7 @@
   if(!eligible()||!activePage())return;
   if(identity===qaIdentity()){
    // Favbread's menu stays on screen here, so it also moves between writing and the list.
-   const listed=!!dialog.querySelector('.journal-archive-heading'),go=pane==='archive'&&!listed?journal:pane==='new'&&listed?()=>newJournal(today):null;
+   const listed=!!dialog.querySelector('.journal-archive-heading'),go=pane==='archive'&&!listed?journal:pane==='new'&&(listed||window.StudioFlow?.starting())?()=>newJournal(today):null;
    if(go&&!beforeLeave(go,()=>{}))go();
    return
   }
@@ -304,7 +305,7 @@
   section.addEventListener('diary-recordings-changed',event=>{if((event.detail?.entry_id||event.detail?.day)===entryId&&current(e)){requestId++;render(event.detail.items)}});
   load();return section;
  }
- function editor(day,entryId,fromCommunity=false,resumeReading=false,mode='',approvedTopic=null){
+ function editor(day,entryId,fromCommunity=false,resumeReading=false,mode='',approvedTopic=null,start=null){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
   // The list may be scrolled far down. Every entry opens at its title, not at the tools below it.
   if(!resumeReading)requestAnimationFrame(()=>{if(current(e))window.scrollTo({top:0,behavior:'instant'})});
@@ -381,10 +382,12 @@
    paintWriting();
   }
   const titleField=node('textarea'),titleLine=node('div','','diary-title-field');
-  titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||'';
+  titleField.rows=1;titleField.maxLength=200;titleField.value=row?.custom_title||(filledTitle=start?.title||'');
   titleField.setAttribute('aria-label','Title (Topic)');titleField.placeholder='Title';
   titleField.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)event.preventDefault()};
   titleLine.append(titleField);guide.after(writingModes);paintWriting();
+  // Words to try stand between the title and the paper, on an entry still being written.
+  const tryWords=finished?null:window.StudioFlow?.words(()=>picture.text,()=>current(e));
   if(guided)showTopic(approvedTopic);
   else loadTopic(day).then(({topic})=>showTopic(topic)).catch(()=>showTopic(null));
   const input=node('textarea');input.rows=4;input.maxLength=JOURNAL_MAX_CHARS;input.value=row?.original||'';input.placeholder='';input.setAttribute('aria-label','영어 일기');
@@ -451,7 +454,9 @@
    previewContent.append(meta);
    renderSharedEntry(previewContent,{...row,original:picture.text,corrected:picture.text,image_url:picture.legacyImage?.src,image_position:picture.position,card_design:design,journal_rich:picture.rich});
   }
-  const picture=diaryRichPicture(input,row,()=>changed(),()=>current(e),image=>studioJsonRequest('student/diary/photo',{image},undefined,{noStore:true}));
+  // What was filled in for the writer is not yet writing: it is neither saved nor published alone.
+  const startText=row?'':start?.text||'';
+  const picture=diaryRichPicture(input,row||(startText?{original:startText}:null),()=>changed(),()=>current(e),image=>studioJsonRequest('student/diary/photo',{image},undefined,{noStore:true}));
   const decorations=journalDecorations({node,b,picker:picture.picker,initial:row?.design,changed,active:()=>current(e),applySet:picture.applySet,
    readText:()=>picture.text});
   const mediaTools=node('div','','journal-media-tools');
@@ -464,7 +469,7 @@
   });
   journalMediaLabel(dictionary,'dictionary','사전');dictionary.title='사전';
   dictionary.onmousedown=event=>event.preventDefault();
-  attachments.append(picture.choose,decorations.music.toggle,decorations.toggle,dictionary);
+  attachments.append(picture.choose,decorations.music.toggle,decorations.toggle,picture.stickers,dictionary);
   mediaTools.append(decorations.mood,attachments);
   const status=node('p','','message diary-save-status');status.setAttribute('role','status');
   const wordCount=node('span','','tiny journal-word-count'),visibilityState=node('span','','tiny journal-current-visibility');
@@ -568,7 +573,9 @@
     last=Math.abs(by);moved=by;area.scrollBy({top:by,behavior:'instant'});
    }
    const row=fix.root.getBoundingClientRect();
-   if(row.top<0||row.bottom>innerHeight)fix.root.scrollIntoView({block:'center',behavior:'instant'});
+   // A row behind the pinned page header is out of sight too.
+   const clear=area===window?Math.max(0,pageHeader?.getBoundingClientRect().bottom||0):0;
+   if(row.top<clear||row.bottom>innerHeight)fix.root.scrollIntoView({block:'center',behavior:'instant'});
    showFix(fix);button?.focus({preventScroll:true});
   }
   function linkMarks(line,parts,find){
@@ -699,6 +706,8 @@
    }
    applyCorrection.hidden=!revert&&!Number(applyRow.dataset.left);
   }
+  // Publishing stays in reach while writing. A correction or practice needs the whole screen.
+  function paintWritingNow(){dialog.classList.toggle('journal-writing-now',lesson.hidden&&version==='original')}
   function switchVersion(id){
    if(id!=='compare')setBeforeEditing(false);
    if(id!=='original'&&!compared&&row?.corrected)compared={original:row.original,corrected:row.corrected,feedback:row.feedback,kept:new Set()};
@@ -711,7 +720,7 @@
    paintComparison();
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===id));
    if(typeof suspendInlineStudy==='function')suspendInlineStudy();
-   mountStudy(id!=='original');placePracticeSource();refreshReview();
+   mountStudy(id!=='original');placePracticeSource();refreshReview();paintWritingNow();
   }
   // Keep the pressed tab in place when the versions differ in height.
   const versionSpace=node('div');versionSpace.hidden=true;versionSpace.setAttribute('aria-hidden','true');
@@ -848,7 +857,7 @@
   practiceToggle.classList.add('journal-practice-toggle');
   practiceToggle.dataset.practice='Shadowing';
   const titleRow=node('div','','journal-practice-heading');
-  titleRow.append(titleLine,mediaTools,picture.formatting,decorations.music.panel);
+  titleRow.append(mediaTools,picture.formatting,decorations.music.panel);
   function placePracticeSource(){
    if(!lesson.hidden)setBeforeEditing(false);
    editBefore.hidden=applyRow.hidden=!lesson.hidden;
@@ -862,6 +871,7 @@
    practiceToggle.hidden=lesson.hidden&&dialog.classList.contains('writing-focus');
    if(!lesson.hidden&&picture.formatting.parentElement!==picture.heading)picture.heading.append(picture.formatting);
    if(lesson.hidden&&picture.formatting.parentElement!==titleRow)titleRow.insertBefore(picture.formatting,decorations.music.panel);
+   paintWritingNow();
    syncPracticeHeader();
    if(active){
     const dock=active.querySelector('.reader-control-dock');
@@ -917,7 +927,7 @@
    const title=titleField.value.trim();
    if(title!==(row?.custom_title||'')&&(row||title!==filledTitle)||picture.value!==undefined)return true;
    if(row&&!finished&&!!row.free_topic!==freeTopic())return true;
-   return picture.formatDirty||picture.text!==(row?.original||'')||
+   return picture.formatDirty||picture.text!==(row?.original||startText)||
     (picture.hasImage&&row?.image_position>=0&&picture.position!==row.image_position);
   }
   async function persist(){
@@ -978,14 +988,15 @@
    }
    // Music added to an entry is part of it. Taking it off is how to leave it out.
    const music=scope!=='private'&&decorations.music.selection.track?decorations.music.selection:undefined;
+   let gain=null;
    try{
-    await call({action:'publish',day,entry_id:entryId,music,card_design:sharedDesign(),manual_review:true,rich_presentation:scope!=='private',
-     visibility:scope,share_consent:scope!=='private',search_policy:scope==='public'?'public-search-v1':undefined,updated:row.updated});
+    ({gain}=await call({action:'publish',used_words:tryWords?.used(),day,entry_id:entryId,music,card_design:sharedDesign(),manual_review:true,rich_presentation:scope!=='private',
+     visibility:scope,share_consent:scope!=='private',search_policy:scope==='public'?'public-search-v1':undefined,updated:row.updated}));
    }catch(err){if(current(e))publishError.textContent=err.message;throw err}
    if(!current(e))return;
    row={...row,completed:true,visibility:scope,share_music:!!music};rememberEntry(row);rememberScope(entryId);dirty=false;
    // Every save ends at the list of entries, private or shared.
-   journal();
+   journal();void window.StudioFlow?.moment(gain);
    const shared=scope!=='private';
    if(shared&&fromCommunity){openFavbread();return}
    const result=node('div','','journal-published'),notice=node('p',!shared?'저장되었습니다.':music?'음악과 함께 게시했어요.':visibilityLabel(scope)+'로 게시했어요.');
@@ -1055,7 +1066,7 @@
    savedCorrection.hidden=!saved||!versions.hidden;
    correct.hidden=saved;
    correct.disabled=!canCorrect();
-   openPronunciation.disabled=!picture.text.trim();
+   openPronunciation.disabled=!picture.text.trim();dialog.classList.toggle('journal-blank',!picture.text.trim());
    correct.title=!aiAvailable?'현재 AI 다듬기를 사용할 수 없어요.':'';
    checkCorrection.hidden=aiAvailable||saved||!picture.text.trim()||!!window.studioStudentPreview;
   }
@@ -1101,11 +1112,11 @@
    visibilityState.hidden=!row||!unposted&&scope===row.visibility;
    visibilityState.textContent=unposted?'아직 게시 전이에요':'현재: '+visibilityLabel(row.visibility);
    retryDraft.hidden=!saveFailed||!dirty;retryDraft.disabled=!!draftQueue.flight||!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;
-   publish.disabled=!picture.text.trim()||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!compared&&(!row?.corrected||draftChanged());
+   publish.disabled=!picture.text.trim()||!row&&!!startText&&picture.text.trim()===startText||picture.text.length>JOURNAL_MAX_CHARS;versions.hidden=!compared&&(!row?.corrected||draftChanged());tryWords?.paint();
    if(versions.hidden){setBeforeEditing(false);version='original'}picture.formatting.hidden=version!=='original';
    picture.root.hidden=version!=='original'&&!editingBefore;picture.root.dataset.journalLayout=corrected.dataset.journalLayout=decorations.layout;corrected.hidden=version!=='corrected';comparison.hidden=version!=='compare';paintComparison();paintCorrection();
    for(const button of versions.children)button.setAttribute('aria-pressed',String(button.dataset.version===version));
-   refreshReview();mountStudy(version!=='original');placePracticeSource();del.hidden=!row;
+   refreshReview();mountStudy(version!=='original');placePracticeSource();paintWritingNow();del.hidden=!row;
   }
   function changed(){
    updateVisibility();
@@ -1136,7 +1147,8 @@
   // Left to right: 삭제, AI 다듬기, 발음 피드백, then Shadowing.
   correctionActions.append(del,correct,savedCorrection,pronunciation,practiceToggle);
   editorMeta.append(checkCorrection,retryDraft,correctionActions);
-  dialog.append(picture.media,picture.message,titleRow,workspace);
+  // Title, words to try, the paper, then its tools. Sharing and publishing stay at the foot of the screen.
+  dialog.append(picture.media,picture.message,titleLine,workspace,titleRow);if(tryWords)titleLine.after(tryWords.root);
   picture.heading.prepend(versions);
   practiceSource.append(picture.heading,picture.root,corrected,comparison);
   dialog.append(visLabel,actions);
@@ -1223,7 +1235,7 @@
   pictureField,renderJournalPrompt
  }):null;
  dialog.classList.add('diary-compact-dialog');
- const compactStyle=node('style',studioJournalStyles);document.head.append(compactStyle);
+ const compactStyle=node('style',studioJournalStyles);addStudioStyle(compactStyle);
  mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,journalViewModes,journalDate,topicManager});
  sync();
 })();

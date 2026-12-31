@@ -1166,7 +1166,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             toggle.click()
                         box = page.locator('.journal-practice-heading').evaluate("""row=>{
                             const box=e=>{const r=e.getBoundingClientRect();return {x:r.left,y:r.top,right:r.right,bottom:r.bottom,w:r.width}};
-                            return {row:box(row),title:box(row.querySelector('textarea')),edit:box(row.querySelector('.journal-format>summary')),
+                            return {row:box(row),title:box(document.querySelector('#studentJournalPage>.diary-title-field textarea')),edit:box(row.querySelector('.journal-format>summary')),
                                 song:box(row.querySelector('.journal-apple-toggle')),overflow:row.scrollWidth>row.clientWidth+1};
                         }""")
                         context = (bool(title), width, expanded, box)
@@ -1212,9 +1212,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate("view('studentJournalPage',false,{journalPane:'entry:example'})")
                     tabs = page.locator('.journal-switch>[data-version]')
                     expect(tabs).to_have_count(3)
-                    # The tools start open, except on a short landscape screen.
+                    # The letters' tools wait behind Aa.
                     tools, fold = page.locator('.diary-rich-toolbar'), page.locator('.journal-practice-heading .journal-format>summary')
-                    (expect(tools).to_be_hidden if height < 541 else expect(tools).to_be_visible)()
+                    expect(tools).to_be_hidden()
                     if tools.is_visible() != (state == 'formatting') and state in ('plain', 'formatting'):
                         fold.click()
                     if state in ('practice', 'fullscreen'):
@@ -1483,11 +1483,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
         expect(bar).to_be_hidden()
 
     def assert_reader_selection_place(self, bar):
-        """As wide as five buttons, over the top right corner of the page."""
+        """As wide as six buttons at most, over the top right corner of the page."""
         self.assertTrue(bar.evaluate("""el => {
             const r = el.getBoundingClientRect(), zoom = el.currentCSSZoom || 1;
             const pane = [...document.querySelectorAll('#readerPaper,#readerPdfPane')].find(e => e.offsetWidth).getBoundingClientRect();
-            return Math.abs(r.right - pane.right) <= 2 && r.width <= Math.min(256 * zoom, pane.width) + 1 &&
+            return Math.abs(r.right - pane.right) <= 2 && r.width <= Math.min(296 * zoom, pane.width) + 1 &&
                 (Math.abs(r.top - pane.top) <= 4 || Math.abs(r.bottom - pane.top) <= 4);
         }"""), bar.bounding_box())
 
@@ -1860,7 +1860,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assert_reader_selection_idle(tools)
                 word.click()
                 actions=tools.locator('button:visible')
-                for index,name in enumerate(('단어장에 추가','오답노트에 추가','사전','스크랩에 추가','선택 구간 쉐도잉')):
+                for index,name in enumerate(('단어장에 추가','오답노트에 추가','사전','스크랩에 추가','이 문장으로 일기 쓰기','선택 구간 쉐도잉')):
                     expect(actions.nth(index)).to_have_accessible_name(name)
                 for width,height,scale in ((320,740,1),(320,840,2),(360,780,1),(390,844,1),(844,390,1),(1366,850,1)):
                     page.set_viewport_size(dict(width=width,height=height))
@@ -1868,7 +1868,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     word.tap() if width<=390 else word.click()
                     if width<=390:
                         expect(page.locator('#readerMobileExpand')).to_have_attribute('aria-expanded','false')
-                    expect(tools.locator('button:visible:enabled')).to_have_count(5)
+                    expect(tools.locator('button:visible:enabled')).to_have_count(6)
                     self.assert_notebook_icons(tools, ['vocab', 'mistake', 'dictionary', 'scrap'], captions=True)
                     self.assertTrue(tools.evaluate('''el=>{
                         const rect=el.getBoundingClientRect();
@@ -2215,6 +2215,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     words = page.locator('#readerPaper [data-offset]').filter(has_text='came')
                     expect(words.first).to_be_visible()
                     words.first.click()
+                    # A second tap within half a second belongs to the word, not to tools that unfolded under it.
+                    page.wait_for_timeout(550)
                     page.locator('#readerSelectionMistake').click()
                     form = page.locator('.notebook-save-dialog')
                     expect(form.locator('[name=before]')).to_have_value('came')
@@ -8937,7 +8939,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
             check('.vocab-pronunciation>.source-study-actions>button, .vocab-management>summary', 2)
             check('.vocab-meaning-row>.notebook-entry-actions>button', 1)
             page.evaluate("view('studentJournalPage',false,{journalPane:'entry:demo'})")
-            check('.journal-media-tools .journal-media-action', 5, compact=True)
+            check('.journal-media-tools .journal-media-action', 6, compact=True)
             check('.diary-writing-heading .journal-switch>button', 3)
             page.evaluate(OPEN_SHARED_JOURNAL)
             expect(page.locator('.feed-sound-toggle')).to_be_visible()

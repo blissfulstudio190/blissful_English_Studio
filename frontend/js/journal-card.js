@@ -101,7 +101,7 @@ function journalDecorationPicker(node,saveSelection){
  return {...picker,borders,sets};
 }
 
-// Stickers live in the writing toolbar, next to the text they decorate.
+// Stickers stand in the paper's own row, beside 다꾸.
 function journalStickerPicker(node,stickers,saveSelection){
  const picker=journalDropdown(node,'',stickers);
  picker.menu.classList.add('journal-sticker-menu');

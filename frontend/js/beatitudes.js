@@ -66,7 +66,7 @@ function openNextEpisode(id){
 }
 const dailyListSlides=id=>[...$('#dailyPosts').children].find(card=>card.dataset.postId===id)?.querySelector(':scope > .post-slides');
 // Reading gives the member's Greenhouse sunlight: a post counts once it has been open for a few
-// seconds and its end was on screen. Nothing has to be pressed and nothing is shown here.
+// seconds and its end was on screen. Nothing has to be pressed. The plant shows what it was given.
 function rewardPostReading(post,end){
  if(!student||admin||student.guest_trial||local||config.review||!post?.published||!('IntersectionObserver' in window))return;
  const id=qaIdentity(),since=Date.now();
@@ -74,7 +74,7 @@ function rewardPostReading(post,end){
   if(!entries.some(entry=>entry.isIntersecting))return;
   watch.disconnect();
   setTimeout(()=>{
-   if(end.isConnected&&id===qaIdentity()&&!document.hidden)learningApi('garden',{post:post.id}).catch(()=>{});
+   if(end.isConnected&&id===qaIdentity()&&!document.hidden)learningApi('garden',{post:post.id}).then(d=>{if(end.isConnected&&id===qaIdentity())return StudioFlow.moment(d.gain)}).catch(()=>{});
   },Math.max(0,5000-(Date.now()-since)));
  });
  watch.observe(end);
@@ -103,6 +103,7 @@ function openDailyPostPopup(p,fromAdmin=false){
  if(comments){comments.classList.add('daily-popup-comments');if(!comments.querySelector('.daily-popup-comments-title'))comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}
  body.replaceChildren(card);
  const readingEnd=make('span','daily-reading-end');readingEnd.setAttribute('aria-hidden','true');textPane.append(readingEnd);rewardPostReading(p,readingEnd);
+ if(p.published&&!fromAdmin&&StudioFlow.writes()&&p.content?.trim())(textPane.querySelector('.daily-actions')||textPane.lastChild).after(StudioFlow.writeButton(p.title,()=>textColumn.querySelector('.daily-text')?.innerText||p.content));
  if(!dialog.open){dialog.showModal();dialog.scrollTop=0;$('#dailyPostPopupClose').focus({preventScroll:true})}
  // The list falls silent before the opened post starts its own music.
  document.dispatchEvent(new Event('studio:journal-preview'));playPostMusic(true);

@@ -15,6 +15,8 @@ function button(text,cls,fn){
 }
 
 // STUDIO_APP_CONTROLS
+// A script's own styles follow the site's. On a shared post those stand after the first picture (studio_shared_post.py).
+function addStudioStyle(style){(document.getElementById('studioStyles')?.parentNode||document.head).append(style)}
 // Show the start of a panel, never behind the header that stays on top while scrolling.
 function revealBelowHeader(el){
  const header=document.querySelector('header'),covered=header&&/sticky|fixed/.test(getComputedStyle(header).position)?header.offsetHeight:0;
@@ -144,7 +146,7 @@ function notebookAction(control,kind,label,dialog=false){
  return control;
 }
 // Short visible names for the selection toolbars. The full name stays the accessible one.
-const notebookCaptions=Object.freeze({vocab:'단어장',mistake:'오답',dictionary:'사전',scrap:'스크랩',shadowing:'쉐도잉'});
+const notebookCaptions=Object.freeze({vocab:'단어장',mistake:'오답',dictionary:'사전',scrap:'스크랩',journal:'일기',shadowing:'쉐도잉'});
 function notebookCaption(control,kind){
  const caption=make('span','notebook-caption',notebookCaptions[kind]);
  caption.setAttribute('aria-hidden','true');control.append(caption);

@@ -71,6 +71,10 @@ def garden_view(c, me, target, today, names=None, journals=None):
     reader = bool(me or context.auth())
     journal = (latest_shared(c, [other], me, today) if journals is None else journals).get(other) if reader else None
     house = greenhouse(c, other, growth, order)
+    # Which plants these are opens the owner's own entries from those days. Nobody else is told.
+    cycles = house.pop('pot_cycles')
+    if mine:
+        house['pot_cycles'] = cycles
     return {**dict(name=names.get(other), seed=art_seed(other), mine=mine, can_water=bool(me)),
             **(dict(comments=comment_count(c, other, me), journal=None) if reader else {}),
             **(dict(together=together(c, me, other)) if me and not mine else {}),
