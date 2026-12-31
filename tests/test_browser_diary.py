@@ -11170,6 +11170,110 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_shared_pictures_carry_stickers_in_both_sizes(self):
+        """Stickers never cover a word, a story keeps clear of Instagram's own controls, and a finished entry offers sharing in place."""
+        import time
+        def sticker(id,place='',extra=''):
+            return '<span data-journal-sticker="%s"%s %s></span>'%(id,' data-journal-placement="%s"'%place if place else '',extra)
+        words='The sea was quiet today. '
+        many=''.join(sticker('bear','%d,%d,330,0,1000,%d'%(100+i%5*200,i*33,i+1)) for i in range(30))
+        with self.studio_server() as (studio,origin),sync_playwright() as p:
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          ('writer','Student','writer@example.org','','unused',time.time(),1,studio.POLICY_VERSION))
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id='writer',student_version=0,review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            browser=p.chromium.launch(headless=True)
+            try:
+                page=browser.new_page(viewport=dict(width=390,height=844),service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                errors=[]
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                page.goto(origin,wait_until='domcontentloaded')
+                page.wait_for_function("()=>!!window.studentJournal && qaIdentity()==='student:writer'")
+                items=[dict(day='2026-12-18',entry_id='short',original='Sunset.',topic_title='Short',visibility='private',corrected='',
+                            rich=['Sunset.'+sticker('memo-yellow','500,500,500,0,1000,1','data-journal-note="Buy flowers"')+sticker('tape-floral','500,100,600,0,9000,2')+sticker('star')]),
+                       dict(day='2026-12-17',entry_id='full',original=words*26,topic_title='Full',visibility='private',corrected='',design=dict(layout='lined'),rich=[words*26+many])]
+                page.route('**/api/student/diary',lambda r:r.fulfill(json=dict(today='2026-12-18',ai_enabled=False,items=items)) if r.request.method=='GET' else r.continue_())
+                page.evaluate("""()=>{
+                    window.shared=[];window.counted=[];window.plans=[];
+                    window.blissfulAnalytics={...window.blissfulAnalytics,view(){},learningTab(){},send:(name,params)=>counted.push([name,params])};
+                    Object.defineProperties(navigator,{canShare:{configurable:true,value:()=>true},share:{configurable:true,value:async data=>{shared.push(data)}}});
+                    const pages=journalCardPages;journalCardPages=(...args)=>{const made=pages(...args);plans.push(made);return made};
+                    view('studentJournalPage',false,{journalPane:'archive'});
+                }""")
+                rows=page.locator('#studentJournalPage .journal-row')
+                expect(rows).to_have_count(2)
+                preview=page.locator('dialog.journal-share')
+                send=preview.get_by_role('button',name='Instagram에 공유')
+                post,story=(preview.get_by_role('button',name=name,exact=True) for name in ('게시물','스토리'))
+                for title,expected in (('Short',3),('Full',30)):
+                    page.evaluate('plans.length=0')
+                    rows.filter(has_text=title).get_by_role('button',name='Instagram에 공유').click()
+                    expect(send).to_be_focused()
+                    expect(post).to_have_attribute('aria-pressed','true')
+                    expect(preview.locator('img').first).to_have_attribute('height','1350')
+                    story.click()
+                    expect(story).to_have_attribute('aria-pressed','true')
+                    expect(preview.locator('img').first).to_have_attribute('height','1920')
+                    for button in (post,story):
+                        self.assertGreaterEqual(button.bounding_box()['height'],43.5)
+                    self.assertTrue(preview.evaluate("async d=>{for(const i of d.querySelectorAll('img')){await i.decode();if(i.naturalWidth!==1080||i.naturalHeight!==1920)return false}return true}"))
+                    plans=page.evaluate("""()=>plans.map((pages,story)=>({
+                        stickers:pages.flatMap(p=>p.stickers).length,pages:pages.length,
+                        covered:pages.flatMap(p=>p.taken.filter(a=>p.words.some(b=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1]))).length,
+                        outside:pages.flatMap(p=>[...p.taken,...p.words]).filter(b=>b[1]<(story?200:0)||b[3]>(story?1710:1350)).length}))""")
+                    self.assertEqual(len(plans),2)
+                    for plan in plans:
+                        self.assertEqual((plan['stickers'],plan['covered'],plan['outside']),(expected,0,0),plan)
+                    if title=='Short':
+                        self.assertIn('떡메모지 Buy flowers',preview.locator('img').first.get_attribute('alt'))
+                        send.click()
+                        page.wait_for_function('shared.length===1')
+                    else:
+                        page.keyboard.press('Escape')
+                self.assertEqual(page.evaluate('shared[0].files[0].name'),'Favbread-story-01.jpg')
+                self.assertEqual(page.evaluate('counted.filter(x=>x[0]==="share")'),[['share',dict(method='instagram',content_type='journal_story')]])
+                # An installed app that takes only posts is not offered a story.
+                page.evaluate("()=>{window.ownBridge=window.StudioNativeBridge;window.StudioNativeBridge={...ownBridge,canSharePost:()=>true,canShareStory:()=>false}}")
+                rows.first.get_by_role('button',name='Instagram에 공유').click()
+                expect(send).to_be_focused()
+                expect(story).to_be_hidden()
+                page.keyboard.press('Escape')
+                page.evaluate("()=>{window.StudioNativeBridge=ownBridge}")
+                # A finished entry offers sharing beside its notice. An autosave does not, and writing on takes the offer away.
+                page.unroute('**/api/student/diary')
+                page.evaluate("view('account')")
+                page.evaluate("view('studentJournalPage')")
+                editor=page.get_by_role('textbox',name='영어 일기',exact=True)
+                editor.fill('A new day by the sea.')
+                expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
+                offer=page.locator('.journal-finished-share').get_by_role('button',name='Instagram에 공유')
+                expect(offer).to_have_count(0)
+                page.get_by_label('공개 범위',exact=True).select_option('private')
+                page.get_by_role('button',name='저장',exact=True).click()
+                expect(offer).to_be_visible()
+                for width,height,size in ((320,740,'200%'),(844,390,'100%'),(1366,900,'100%'),(390,844,'100%')):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    page.evaluate("size=>document.documentElement.style.setProperty('font-size',size,'important')",size)
+                    box=offer.bounding_box()
+                    self.assertTrue(box['height']>=43.5 and box['x']>=0 and box['x']+box['width']<=width,(width,box))
+                page.evaluate("document.documentElement.style.removeProperty('font-size')")
+                offer.click()
+                expect(send).to_be_focused()
+                expect(preview).to_contain_text('나만 보는 일기예요')
+                self.assertIn('A new day by the sea.',preview.locator('img').first.get_attribute('alt').replace('\n',' '))
+                page.keyboard.press('Escape')
+                expect(offer).to_be_focused()
+                editor.fill('A new day by the sea. More.')
+                expect(offer).to_have_count(0)
+                self.assertEqual(errors,[])
+            finally:
+                browser.close()
+
     def test_journal_tabs_and_titles_match_in_the_running_app(self):
         import time
         with self.studio_server() as (studio,origin), sync_playwright() as pw:
