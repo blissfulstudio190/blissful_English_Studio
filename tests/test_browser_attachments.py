@@ -70,7 +70,8 @@ class AttachmentBrowser(unittest.TestCase):
         self.errors = []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
         page.on('dialog', lambda d: d.accept())
-        page.goto(self.url + path)
+        # The next line waits for the site itself. Fonts on another server may take longer than the limit.
+        page.goto(self.url + path, wait_until='domcontentloaded')
         page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady" + ("&&(admin||!!student)" if identity else ''))
         return page
 
@@ -1345,7 +1346,11 @@ class AttachmentBrowser(unittest.TestCase):
         teacher.wait_for_load_state('networkidle')
         card = teacher.locator('#dailyPosts .daily-post', has_text='Long post 1')
         head = teacher.locator('body>header').bounding_box()['height']
-        gap = lambda: card.bounding_box()['y'] - head
+        # Found and measured in one step: saving redraws the list, and a card found before that has no place.
+        gap = lambda: teacher.wait_for_function('''head=>{
+            const card=[...document.querySelectorAll('#dailyPosts .daily-post')].find(r=>r.textContent.includes('Long post 1')||[...r.querySelectorAll('[name=title]')].some(i=>i.value==='Long post 1'));
+            const box=card?.getBoundingClientRect();return !!box?.height&&[box.top-head];
+        }''', arg=head).json_value()[0]
         for finish in ('cancel', 'save'):
             card.locator('.post-slides-more').click()
             teacher.locator('.post-slides-sheet').get_by_role('button', name='Edit', exact=True).click()
