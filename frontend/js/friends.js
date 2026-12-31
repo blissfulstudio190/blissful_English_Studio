@@ -275,8 +275,6 @@ window.studioFriends=(()=>{
  }
  // Other members' gardens are visited in the app. Here a member opens only their own.
  const browsing=()=>!!config.gardenBrowsing||qaIdentity()==='teacher';
- // A visitor's one entry stays the shared journals.
- const visitor=()=>!student&&qaIdentity()!=='teacher';
  const visit=(key,back=null)=>load('Greenhouse','visit',{code:key},d=>{if(d.mine||browsing())garden(d,key,back);else body.replaceChildren(make('p','','다른 회원의 Greenhouse는 TREEDAYS 앱으로 옮기고 있어요.'))},back);
  // What a member shares, folded under their Greenhouse. Empty parts stay out.
  function shelf(d){
@@ -751,13 +749,9 @@ window.studioFriends=(()=>{
  function syncPage(){
   if(!navButton)return;
   const identity=member()?qaIdentity():'',visible=browsable();
-  const listed=visible&&(browsing()||!identity&&!student);navButton.hidden=!listed;navButton.classList.toggle('hidden',!listed);
-  const label=navButton.querySelector('.header-menu-label')||navButton;const gardens=browsing()&&!visitor();
-  label.textContent=gardens?'Treedays':'Favbread';
-  label.dataset.short=label.textContent;
-  const mark=navButton.querySelector('img.header-menu-icon');if(mark)mark.src='/static/'+(gardens?'treedays':'favbread')+'-logo.svg';
-  // The teacher reads the shared journals under the same name, from the same menu.
-  if(paneNav){const reads=!!identity||browsable()&&qaIdentity()==='teacher';paneNav.hidden=!reads;paneNav.classList.toggle('hidden',!reads)}
+  const listed=visible&&browsing();navButton.hidden=!listed;navButton.classList.toggle('hidden',!listed);
+  // Members, visitors and the teacher read the shared journals under the same name, from the same menu.
+  if(paneNav){const reads=!!identity||visible&&(!student||qaIdentity()==='teacher');paneNav.hidden=!reads;paneNav.classList.toggle('hidden',!reads)}
   if(identity===navOwner)return;
   navOwner=identity;setCount(0);
   // Another member must never see the previous lists.
@@ -765,7 +759,7 @@ window.studioFriends=(()=>{
   if(feedOwner!==null&&feedOwner!==qaIdentity()&&onPage())void loadPage();
   if(identity)void refreshCount()
  }
- const explore=()=>{if(feedOwner!==null){feed.clear();showGardens(false)}if(browsing()&&!visitor())view('neighborsPage');else allJournals()};
+ const explore=()=>{if(feedOwner!==null){feed.clear();showGardens(false)}if(browsing())view('neighborsPage');else allJournals()};
  // The menu always opens the whole list, also after one entry or one day was open.
  const allJournals=()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes');
  if(navButton)navButton.onclick=explore;

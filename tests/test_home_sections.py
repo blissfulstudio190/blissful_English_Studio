@@ -360,19 +360,34 @@ class HomeSectionTests(unittest.TestCase):
             page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
             page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
             page.goto(origin + '/')
+            # The three services stand in a visitor's row (owner report, December 31, 2026).
+            for width in (360, 390, 412):
+                page.set_viewport_size(dict(width=width, height=844))
+                for place, name in (('#dailyNav', 'Toofish'), ('#favbreadNav', 'Favbread'), ('#neighborsNav', 'Treedays'), ('#headerStudentSignIn', '로그인')):
+                    expect(page.locator(place)).to_be_visible()
+                    expect(page.locator(place)).to_have_accessible_name(name)
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+            page.set_viewport_size(dict(width=390, height=844))
+            # A visitor sees 댓글 and 스크랩 under every post; they lead to sign-in.
+            tools = page.locator('#homePosts li').first.locator('.home-post-tools button')
+            expect(tools).to_have_text(['댓글', '스크랩'])
+            page.locator('#favbreadNav').click()
+            page.wait_for_url('**page=board**')
+            page.go_back()
+            tools.first.click()
+            page.wait_for_url('**page=login**')
+            page.goto(origin + '/')
             page.locator('#homePosts li a').first.click()
             expect(page.locator('#dailyPostPopup')).to_be_visible()
             expect(page.locator('#dailyPostPopup')).to_contain_text("Let's touch base.")
             # From another page the header leads to the real section.
             page.locator('#dailyPostPopupClose').click()
-            # A visitor's phone names Toofish, 나의 학습 and 로그인 under their icons. What does not fit is in ☰.
-            for place in ('#dailyNav', '#studentNav', '#headerStudentSignIn'):
+            # A visitor's phone names the three services and 로그인 under their icons. What does not fit is in ☰.
+            for place in ('#dailyNav', '#favbreadNav', '#neighborsNav', '#headerStudentSignIn'):
                 expect(page.locator(place)).to_be_visible()
                 self.assertGreater(page.locator(place + '>.header-menu-label').evaluate("e=>parseFloat(getComputedStyle(e,'::after').fontSize)"), 11)
             page.locator('#studioHeaderMenuToggle').click()
-            expect(page.locator('.studio-adaptive-menu').get_by_role('button', name='Favbread', exact=True)).to_be_visible()
-            page.keyboard.press('Escape')
-            page.locator('#studentNav').click()
+            page.locator('.studio-adaptive-menu').get_by_role('button', name='나의 학습', exact=True).click()
             expect(page.locator('#homeGardenList .garden-scene')).to_have_count(1)
             # 글 더보기 below Treedays opens the gardens for a visitor too.
             page.goto(origin + '/')
@@ -566,7 +581,7 @@ class HomeSectionTests(unittest.TestCase):
             page.goto('https://studio.test/')
             item = page.locator('#homePosts li', has_text='Nine Judges')
             tools = item.locator('.home-post-tools')
-            expect(tools.get_by_role('button')).to_have_text(['+ 모든단어', '단어추가', '스크랩'])
+            expect(tools.get_by_role('button')).to_have_text(['댓글', '+ 모든단어', '단어추가', '스크랩'])
             title, box = item.locator('.home-post-category').bounding_box(), tools.bounding_box()
             self.assertGreaterEqual(box['y'], title['y'] + title['height'] - 1)
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
@@ -575,15 +590,15 @@ class HomeSectionTests(unittest.TestCase):
                 page.screenshot(path=os.environ['HOME_SHOTS'] + '/home-tools.png')
             # The buttons follow the picture: the second one has its own word and is kept by itself.
             item.locator('.home-post-track').evaluate('e=>e.scrollTo({left:e.clientWidth,behavior:"instant"})')
-            expect(tools.get_by_role('button')).to_have_text(['단어추가', '스크랩'])
+            expect(tools.get_by_role('button')).to_have_text(['댓글', '단어추가', '스크랩'])
             tools.get_by_role('button', name='단어추가').click()
             # Nothing vanishes or goes dead: what was added is one press away (owner report, December 31, 2026).
             expect(page.locator('#studioToast.show')).to_have_text('단어장에 추가되었습니다단어장 보기')
             # One line, like the notice of a scrap.
             self.assertLess(page.locator('#studioToast').bounding_box()['height'], 60)
-            expect(tools.get_by_role('button')).to_have_text(['단어장', '스크랩'])
+            expect(tools.get_by_role('button')).to_have_text(['댓글', '단어장', '스크랩'])
             tools.get_by_role('button', name='스크랩').click()
-            expect(tools.get_by_role('button')).to_have_text(['단어장', '공부하기'])
+            expect(tools.get_by_role('button')).to_have_text(['댓글', '단어장', '공부하기'])
             self.assertIn('/', page.url)
             expect(page.locator('#account')).to_be_visible()
             saved = client.get('/api/home-post-tools').get_json()['posts'][0]
@@ -595,7 +610,7 @@ class HomeSectionTests(unittest.TestCase):
             expect(page.locator('#learningToolsDialog .scrap-lesson-count')).to_have_text(re.compile('읽기 1 / '))
             page.locator('#learningToolsClose').click()
             # A post without slides offers the whole post, and then its place in the notebook.
-            plain = page.locator('#homePosts li', has_text='A plain post').locator('.home-post-tools button')
+            plain = page.locator('#homePosts li', has_text='A plain post').locator('.post-cut-quick button')
             expect(plain).to_have_text(['스크랩'])
             plain.click()
             expect(plain).to_have_text(['스크랩 보기'])
@@ -603,11 +618,12 @@ class HomeSectionTests(unittest.TestCase):
             for width in (320, 390):
                 page.set_viewport_size(dict(width=width, height=844))
                 title, first, second = (item.locator(s).bounding_box() for s in (
-                    '.home-post-title', '.post-cut-quick>button:first-child svg', '.post-cut-quick>button:last-child'))
+                    '.home-post-title', '.home-post-talk svg', '.post-cut-quick>button:last-child'))
                 self.assertAlmostEqual(first['x'], title['x'], delta=1.5)
-                self.assertLess(second['x'] - first['x'], 130)
+                self.assertLess(second['x'] - first['x'], 200)
+                self.assertLessEqual(second['x'] + second['width'], title['x'] + title['width'] + 7)
                 kind, only = (page.locator('#homePosts li', has_text='A plain post').locator(s).bounding_box() for s in (
-                    '.home-post-category', '.home-post-tools button'))
+                    '.home-post-category', '.post-cut-quick button'))
                 self.assertAlmostEqual(kind['y'] + kind['height'] / 2, only['y'] + only['height'] / 2, delta=3)
                 self.assertAlmostEqual(only['x'] + only['width'] - 6, title['x'] + title['width'], delta=1.5)
                 page.evaluate('wordsKeptNotice(1)')
@@ -618,7 +634,7 @@ class HomeSectionTests(unittest.TestCase):
                 self.assertLess(notice[1], 3)
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
             # A PDF post has its words and its practice here too.
-            pdf = page.locator('#homePosts li', has_text='A scandal').locator('.home-post-tools button')
+            pdf = page.locator('#homePosts li', has_text='A scandal').locator('.post-cut-quick button')
             expect(pdf).to_have_text(['+ 모든단어', '스크랩'])
             pdf.first.click()
             expect(pdf).to_have_text(['단어장', '스크랩'])
@@ -642,6 +658,10 @@ class HomeSectionTests(unittest.TestCase):
             expect(page.locator('#scrapList')).to_contain_text('A plain post')
             page.goto('https://studio.test/')
             expect(pdf).to_have_count(2)
+            # 댓글 opens the post at its comments.
+            item.locator('.home-post-talk').click()
+            expect(page.locator('#dailyPostPopup .daily-popup-comments')).to_be_in_viewport()
+            page.goto('https://studio.test/')
             page.set_viewport_size(dict(width=1366, height=900))
             expect(page.locator('#homePosts .home-post-tools').filter(visible=True)).to_have_count(0)
             self.assertEqual(errors, [])

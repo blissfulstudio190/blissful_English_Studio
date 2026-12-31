@@ -207,9 +207,10 @@ class LayoutConsistency(unittest.TestCase):
         expect(page.locator('#myLessons')).to_be_visible()
         # A visitor's entry keeps leading to the shared journals.
         page = self.open(browser, self.client(), 1366, 850, '?page=about')
-        expect(page.locator('#neighborsNav')).to_have_text('Favbread')
-        page.locator('#neighborsNav').click()
-        expect(page.locator('#sevenBeatitudes')).to_be_visible()
+        for place, name, target in (('#neighborsNav', 'Treedays', '#neighborsPage'), ('#favbreadNav', 'Favbread', '#sevenBeatitudes')):
+            expect(page.locator(place)).to_have_text(name)
+            page.locator(place).click()
+            expect(page.locator(target)).to_be_visible()
         # A visitor's ☰ ends the row, after 로그인, and holds the class reviews.
         toggle = page.locator('#studioHeaderMenuToggle')
         self.assertGreater(toggle.bounding_box()['x'], page.locator('#headerStudentSignIn').bounding_box()['x'])

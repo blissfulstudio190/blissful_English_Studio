@@ -159,7 +159,7 @@ def home_assets():
     # Published posts and reviews are added per request, after this cached shell is built.
     ids = parser.ids | {'homeReviews', 'homeReviewsTitle', 'homeSections', 'homeFeed', 'homeFeedKind', 'homeFeedMore', 'homePosts', 'homeOther', 'homeOtherStatus'}
     classes |= {'given', 'grew', 'home-practice-plant', 'home-practice-body', 'home-practice-say', 'home-practice-meaning',
-                'home-practice-steps', 'home-practice-next', 'home-gardens', 'home-diaries', 'home-feed-heading', 'home-post-face', 'home-post-track', 'home-post-foot', 'home-post-bar', 'home-post-count', 'home-post-next', 'home-post-title', 'home-post-category', 'home-reviews-heading', 'home-review-stars', 'home-review-text'}
+                'home-practice-steps', 'home-practice-next', 'home-post-tools', 'home-post-talk', 'post-slides-side', 'post-slides-actions', 'post-cut-quick', 'home-gardens', 'home-diaries', 'home-feed-heading', 'home-post-face', 'home-post-track', 'home-post-foot', 'home-post-bar', 'home-post-count', 'home-post-next', 'home-post-title', 'home-post-category', 'home-reviews-heading', 'home-review-stars', 'home-review-text'}
     css = fingerprint(home_css(styles, ids, classes))
     script = fingerprint(script_source)
     full_head = STYLE.sub('', full_head)

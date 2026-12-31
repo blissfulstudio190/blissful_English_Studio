@@ -1531,7 +1531,13 @@ class AttachmentBrowser(unittest.TestCase):
             done.click()
             expect(card.locator('.post-slides')).to_be_visible()
             teacher.wait_for_load_state('networkidle')
-            self.assertTrue(-1 <= gap() <= 20, (finish, gap()))
+            # The list is drawn again after a save, and the page settles a moment later.
+            for _ in range(20):
+                if -1 <= gap() <= 20:
+                    break
+                teacher.wait_for_timeout(100)
+            placed = gap()
+            self.assertTrue(-1 <= placed <= 20, (finish, placed))
         self.assertEqual(self.errors, [])
         page = self.open(1280, student_id='file_student')
         page.evaluate("view('dailyBeatitudes')")
@@ -1896,7 +1902,7 @@ class AttachmentBrowser(unittest.TestCase):
                     self.assertLess(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 3)
                 elif not name.startswith('teacher') and width <= 600:
                     # A visitor's menu already names the open service, so the page does not name it again.
-                    for target, tab, title in (('sevenBeatitudes', '#neighborsNav', '.community-page-heading'), ('dailyBeatitudes', '#dailyNav', 'h1')):
+                    for target, tab, title in (('sevenBeatitudes', '#favbreadNav', '.community-page-heading'), ('dailyBeatitudes', '#dailyNav', 'h1')):
                         page.evaluate('id=>view(id)', target)
                         expect(page.locator(tab)).to_be_visible()
                         expect(page.locator(tab)).to_have_attribute('aria-current', 'page')

@@ -154,12 +154,12 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const primary={student:['dailyNav','studentNav','favbreadNav','bookNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
+ const primary={student:['dailyNav','studentNav','favbreadNav','bookNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','favbreadNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
   student:{...shared,account:'dailyNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',sevenBeatitudes:'favbreadNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
-  guest:{...shared,neighborsPage:'',sevenBeatitudes:'neighborsNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
+  guest:{...shared,sevenBeatitudes:'favbreadNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link')];
@@ -170,7 +170,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  // Everyone sees Toofish, Favbread and Treedays themselves, in the bottom menu's order. Nothing is behind
  // a 커뮤니티 button, and the class reviews are in ☰ (owner request, December 30, 2026).
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
- const services={student:['dailyNav','favbreadNav','neighborsNav','studentNav','aboutNav','sharedNotesNav','reviewNav'],guest:['aboutNav','dailyNav','neighborsNav','reviewNav'],teacher:['dailyNav','favbreadNav','neighborsNav','aboutNav','sharedNotesNav','reviewNav']};
+ const services={student:['dailyNav','favbreadNav','neighborsNav','studentNav','aboutNav','sharedNotesNav','reviewNav'],guest:['dailyNav','favbreadNav','neighborsNav','aboutNav','reviewNav'],teacher:['dailyNav','favbreadNav','neighborsNav','aboutNav','sharedNotesNav','reviewNav']};
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const lesson=document.getElementById('studentNav'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
  // STUDIO_MEMBER_ONLY_END
@@ -188,8 +188,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   else{lesson.removeAttribute('data-service');lesson.removeAttribute('title');if(lessonLabel.textContent==='My Learning')lessonLabel.textContent=lessonName}
  }
  // STUDIO_MEMBER_ONLY_END
- // A narrow visitor's row keeps 로그인 and 나의 학습 first, then the services.
- const rank={headerStudentSignIn:4,studentNav:3,dailyNav:2};
+ // A narrow visitor's row keeps 로그인 and the three services first, then 나의 학습 (owner report, December 31, 2026).
+ const rank={headerStudentSignIn:6,dailyNav:5,favbreadNav:4,neighborsNav:3,studentNav:2};
  const normalTitle=toggle.title;
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const profileShortcuts=[
