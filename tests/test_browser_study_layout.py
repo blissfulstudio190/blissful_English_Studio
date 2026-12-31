@@ -1483,11 +1483,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
         expect(bar).to_be_hidden()
 
     def assert_reader_selection_place(self, bar):
-        """As wide as five buttons, over the top right corner of the page."""
+        """As wide as six buttons at most, over the top right corner of the page."""
         self.assertTrue(bar.evaluate("""el => {
             const r = el.getBoundingClientRect(), zoom = el.currentCSSZoom || 1;
             const pane = [...document.querySelectorAll('#readerPaper,#readerPdfPane')].find(e => e.offsetWidth).getBoundingClientRect();
-            return Math.abs(r.right - pane.right) <= 2 && r.width <= Math.min(256 * zoom, pane.width) + 1 &&
+            return Math.abs(r.right - pane.right) <= 2 && r.width <= Math.min(296 * zoom, pane.width) + 1 &&
                 (Math.abs(r.top - pane.top) <= 4 || Math.abs(r.bottom - pane.top) <= 4);
         }"""), bar.bounding_box())
 
@@ -1860,7 +1860,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assert_reader_selection_idle(tools)
                 word.click()
                 actions=tools.locator('button:visible')
-                for index,name in enumerate(('단어장에 추가','오답노트에 추가','사전','스크랩에 추가','선택 구간 쉐도잉')):
+                for index,name in enumerate(('단어장에 추가','오답노트에 추가','사전','스크랩에 추가','이 문장으로 일기 쓰기','선택 구간 쉐도잉')):
                     expect(actions.nth(index)).to_have_accessible_name(name)
                 for width,height,scale in ((320,740,1),(320,840,2),(360,780,1),(390,844,1),(844,390,1),(1366,850,1)):
                     page.set_viewport_size(dict(width=width,height=height))
@@ -1868,7 +1868,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     word.tap() if width<=390 else word.click()
                     if width<=390:
                         expect(page.locator('#readerMobileExpand')).to_have_attribute('aria-expanded','false')
-                    expect(tools.locator('button:visible:enabled')).to_have_count(5)
+                    expect(tools.locator('button:visible:enabled')).to_have_count(6)
                     self.assert_notebook_icons(tools, ['vocab', 'mistake', 'dictionary', 'scrap'], captions=True)
                     self.assertTrue(tools.evaluate('''el=>{
                         const rect=el.getBoundingClientRect();

@@ -1215,7 +1215,8 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(moving.first.evaluate('e=>getComputedStyle(e).animationName'),'none')
                 page.locator('#gardenToggle').click()
                 controls=page.locator('#gardenList .garden-specimen').first.locator('button')
-                expect(controls).to_have_count(2)
+                # The flower in bloom, the same one in seed, and the entries written while it grew.
+                expect(controls).to_have_count(3);controls=page.locator('#gardenList .garden-specimen').first.locator('button:not(.link)')
                 self.assertNotEqual(controls.first.get_attribute('id'),controls.last.get_attribute('id'))
                 page.locator('#gardenList .garden-name').first.click()
                 expect(controls.last).to_have_attribute('aria-expanded','true')
@@ -9149,7 +9150,7 @@ class BrowserDiary(unittest.TestCase):
             tab(a,'내 정원')
             expect(a.locator('#favbreadBoard .garden-post')).to_have_count(1)
             expect(a.get_by_role('progressbar',name='꽃 필 때까지')).to_be_visible()
-            expect(a.locator('#favbreadBoard .garden-tool')).to_have_text(['햇빛받기Journal','물주기Review','흙갈아주기Reading','화분','공간','배경'])
+            expect(a.locator('#favbreadBoard .garden-tool')).to_have_text(['햇빛받기Journal영어로 한 줄만 써도 햇빛을 받아요','물주기Review','흙갈아주기Reading','화분','공간','배경'])
             a.locator('[data-garden-look=room]').click()
             rooms=a.locator('#favbreadBoard #gardenDecorate .garden-choice:visible');expect(rooms).to_have_count(3)
             rooms.nth(2).click();expect(a.locator('#favbreadBoard .garden-scene')).to_have_attribute('data-room','walnut')
@@ -9921,7 +9922,7 @@ class BrowserDiary(unittest.TestCase):
             dialog.locator('.flow-entry').first.click();expect(page.locator('#studentJournalPage [contenteditable=true]').first).to_contain_text('I planted a small seed')
             self.assertEqual(page.errors,[])
             # A visitor sees the same plant and is told nothing about it.
-            other=open_('reader');code=other.evaluate("studioJsonRequest('friends',{action:'feed',seed:1,after:''}).then(d=>JSON.stringify(d))")
+            other=open_('reader');code=other.evaluate("studioJsonRequest('friends',{action:'feed',seed:1,after:''}).then(d=>JSON.stringify(d.items.filter(item=>!item.mine)))")
             self.assertIn('"pots":[{',code);self.assertNotIn('pot_cycles',code)
             self.assertEqual(other.evaluate("fetch('/api/learning/flow/plant?cycle=0').then(r=>r.status)"),404)
 

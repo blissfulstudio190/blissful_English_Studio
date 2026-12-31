@@ -1557,13 +1557,14 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   return notebookOrigin('reader',documentId||'',pageNumber);
  }
  const saveVocab=$r('readerSelectionVocab'),saveMistake=$r('readerSelectionMistake'),selectionShadow=$r('readerSelectionShadow');
- const dictionary=$r('readerSelectionDictionary'),saveScrap=$r('readerSelectionScrap'),beginJournal=$r('readerSelectionJournal');
+ const dictionary=$r('readerSelectionDictionary'),saveScrap=$r('readerSelectionScrap'),beginJournal=button('','secondary',null);
  for(const [control,kind] of [[saveVocab,'vocab'],[saveMistake,'mistake'],[dictionary,'dictionary'],[saveScrap,'scrap']]){
   notebookCaption(notebookAction(control,kind,control.getAttribute('aria-label'),true),kind);
  }
  notebookCaption(selectionShadow,'shadowing');
  // What was just read can begin today's diary: the document's title and the chosen words.
- beginJournal.append(teacherActionIcon('edit'));notebookCaption(beginJournal,'journal');
+ beginJournal.id='readerSelectionJournal';beginJournal.title='이 문장으로 일기 쓰기';beginJournal.setAttribute('aria-label',beginJournal.title);
+ selectionShadow.before(beginJournal);beginJournal.append(teacherActionIcon('edit'));notebookCaption(beginJournal,'journal');
  let selectionTabEntered=false;
  // The toolbar stays in the document flow. Closing a selection must not discard
  // the independent source ranges used by the highlighter.

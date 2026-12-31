@@ -18,7 +18,7 @@ window.StudioFlow=(()=>{
  let shown=null;
  async function moment(gain,then=null){
   const given=(gain?.gifts||[]).filter(key=>gifts[key]);if(!given.length||!member())return;
-  const identity=qaIdentity(),d=await refreshGarden();
+  const identity=qaIdentity(),d=await refreshGarden()||await learningApi('garden').catch(()=>null);
   if(!d||identity!==qaIdentity())return;
   shown?.remove();
   const now=stage(d.growth_points),grown=Math.max(0,gain.grown||0),past=d.growth_points-grown;
