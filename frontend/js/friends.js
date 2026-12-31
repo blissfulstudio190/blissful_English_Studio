@@ -247,7 +247,7 @@ window.studioFriends=(()=>{
    cells.forEach((cell,i)=>{const m=cell.parentNode.getScreenCTM();
     if(m)for(const [x,y] of inks[i])top=Math.min(top,m.b*x+m.d*y+m.f)});
    if(top<Infinity){
-    line.style.top=Math.max(room.height*.03,top-room.top-line.offsetHeight-12)+'px';
+    line.style.top=Math.max(room.height*.03,top-room.top-line.offsetHeight-room.width*.09)+'px';
     const plant=frame.querySelector('.growing').getBoundingClientRect(),left=line.getBoundingClientRect().left;
     line.style.setProperty('--tip',Math.min(line.offsetWidth-26,Math.max(26,plant.left+plant.width/2-left))+'px')
    }
