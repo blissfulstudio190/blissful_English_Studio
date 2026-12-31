@@ -836,6 +836,7 @@ class AttachmentBrowser(unittest.TestCase):
             # Two kept pictures fit on one phone screen, and a row has no second player or open rights notice.
             # Measured in one step, because the list may redraw between two reads.
             page.wait_for_function("(r=>r.length===2&&r.every(x=>x.offsetHeight))([...document.querySelectorAll('#scrapList .scrap-card')])")
+            page.wait_for_function("(all=>all.length===2&&all.every(r=>r.getBoundingClientRect().height>0))([...document.querySelectorAll('#scrapList .scrap-card')])")
             heights = page.locator('#scrapList .scrap-card').evaluate_all('rows=>rows.map(r=>r.getBoundingClientRect().height)')
             self.assertEqual(len(heights), 2)
             for height in heights:
