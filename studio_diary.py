@@ -21,6 +21,7 @@ from studio_diary_media import save_presentation
 from studio_diary_saved import keep_saved_version, release_saved_version, shared_image_scope
 from studio_diary_rich import clean_diary_rich, valid_rich_publication, set_rich_publication
 from studio_diary_images import image_from_payload, image_position
+from studio_diary_photos import own_photos, record_photo_uses, register_diary_photos
 from studio_diary_community import CURRENT_DIARY_TEXT, TEACHER_DIARY_OWNER, diary_display_names, visible_post, register_diary_community
 from studio_diary_search import record_search_publication
 from studio_diary_comments import register_diary_comments
@@ -130,7 +131,7 @@ def publication_media_error(c, owner, day, visibility, card, clip, *, rich_prese
     return None
 
 
-def draft_text_fields(data, old_title):
+def draft_text_fields(data, old_title, photos=None):
     """Validate editable content independently of persistence and sharing."""
     title = data.get('title', old_title)
     if not isinstance(title, str) or len(title)>200 or '\n' in title or '\r' in title:
@@ -138,7 +139,7 @@ def draft_text_fields(data, old_title):
     original = data.get('original')
     if not isinstance(original, str) or not original.strip() or len(original)>DIARY_MAX_CHARS:
         raise ValueError(f'일기를 1–{DIARY_MAX_CHARS:,}자로 작성해 주세요.')
-    rich = clean_diary_rich(data['rich']) if 'rich' in data else None
+    rich = clean_diary_rich(data['rich'], photos) if 'rich' in data else None
     if 'free_topic' in data and type(data['free_topic']) is not bool:
         raise ValueError('주제 선택을 확인해 주세요.')
     return title.strip(), original, rich
@@ -225,6 +226,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
 
 
     register_diary_recordings(app, db, diary_owner, now, reply, diary_entry_key)
+    register_diary_photos(app, db, diary_owner, now, reply, schema, lambda c, key, viewer: visible_post(
+        c, key, now().date().isoformat(), TEACHER_DIARY_OWNER, viewer=viewer))
 
 
     def publish_diary(c, owner, day, data):
@@ -285,7 +288,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         old_title_row=c.execute('SELECT title FROM diary_titles WHERE owner=? AND day=?',(owner,day)).fetchone()
         old_title=old_title_row['title'] if old_title_row else ''
         try:
-            title, original, rich = draft_text_fields(data, old_title)
+            title, original, rich = draft_text_fields(data, old_title, own_photos(c, owner, data.get('rich')))
         except ValueError as exc:
             return reply(400, error=str(exc))
         return write_draft(c, owner, day, original, rich, picture, position, title, old_title, data)
@@ -315,6 +318,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=?',
                 (cached['corrected'],cached['feedback'],owner,day))
         save_presentation(c, owner, day, picture, position, title, rich, changed)
+        record_photo_uses(c, owner, day, now)
         if 'design' in data:
             store_design(c, owner, day, data['design'])
         if 'free_topic' in data:

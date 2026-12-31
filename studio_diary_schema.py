@@ -2,6 +2,7 @@
 
 from studio_diary_rich import ensure_rich_publication_schema
 from studio_diary_saved import ensure_saved_version_schema
+from studio_diary_photos import ensure_photo_schema
 
 
 def ensure_diary_schema(c):
@@ -158,6 +159,7 @@ def ensure_diary_schema(c):
     if 'position' not in {r[1] for r in c.execute('PRAGMA table_info(diary_images)')}:
         c.execute('ALTER TABLE diary_images ADD COLUMN position INTEGER NOT NULL DEFAULT -1')
     ensure_saved_version_schema(c)
+    ensure_photo_schema(c)
     c.execute("""CREATE TRIGGER IF NOT EXISTS diary_image_student_deleted
         AFTER DELETE ON students BEGIN
         DELETE FROM diary_images WHERE scope='student' AND owner=OLD.id;
