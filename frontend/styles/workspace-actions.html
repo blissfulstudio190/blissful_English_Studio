@@ -135,7 +135,8 @@
  /* All days of the week stay one tap away in Day. */
  .week-strip{position:sticky;top:64px;z-index:2;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:4px 0;background:#fff}
  :is(.week-strip,.week-grid,#monthView)[hidden]{display:none}
- #weekCard .week-strip button{width:auto;min-width:0;min-height:44px;margin:0;padding:4px 1px;font-size:16px;line-height:1.2}
+ #weekCard .week-strip button{width:auto;min-width:0;min-height:44px;margin:0;padding:4px 0;font-size:16px;line-height:1.2;white-space:nowrap}
+ @media(max-width:379px){#weekCard .week-strip button{font-size:14px}}
  #weekCard .week-strip button.today{border-color:#6b4f94}
  #weekCard .week-strip button[aria-pressed=true]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)}
  .week-body{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}

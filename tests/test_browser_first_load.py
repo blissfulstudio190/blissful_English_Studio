@@ -1,4 +1,5 @@
 """The first page opens before the Reader and journal code. Synthetic data only."""
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -9,6 +10,30 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from werkzeug.serving import make_server
+
+
+# Every control on screen, frame by frame: what appears, moves or goes after the first one is seen.
+WATCH = '''()=>{
+ window.changes=[];window.shown=0;let before=new Map();
+ const name=e=>(e.id||'')+' '+(e.getAttribute('aria-label')||e.textContent.trim()).slice(0,30);
+ const look=()=>{
+  const now=new Map();
+  for(const e of document.querySelectorAll('button,a,select,summary')){
+   const r=e.getBoundingClientRect();
+   if(r.width>1&&r.height>1&&r.top<innerHeight&&r.bottom>0&&e.checkVisibility({opacityProperty:true,visibilityProperty:true}))now.set(name(e),[r.x,r.y].map(Math.round).join());
+  }
+  if(shown)for(const k of new Set([...before.keys(),...now.keys()]))if(before.get(k)!==now.get(k))changes.push([k,before.get(k)||'',now.get(k)||''].join(' | '));
+  if(now.size)shown||=performance.now();
+  before=now;next();
+ };
+ // After the frame is painted, so a layout finished in time does not count.
+ const painted=new MessageChannel(),next=()=>requestAnimationFrame(()=>painted.port2.postMessage(0));
+ painted.port1.onmessage=look;next();
+}'''
+
+
+# WebKit is the engine of Safari on an iPhone.
+ENGINES = os.environ.get('STUDY_ENGINES', 'chromium').split(',')
 
 
 class BrowserFirstLoad(unittest.TestCase):
@@ -27,12 +52,15 @@ class BrowserFirstLoad(unittest.TestCase):
         cls.studio = app
         app.app.config.update(TESTING=True)
 
-    def open(self, browser, path, held, student=None):
+    def open(self, browser, path, held, student=None, width=1460, role=None, watch=False):
         """Open a teacher page. Study-code requests wait in `held` until the test answers them."""
         client = self.studio.app.test_client()
         with client.session_transaction() as sess:
-            sess.update(dict(student_id=student, student_version=0, review_scope=False) if student else dict(teacher=True))
-        page = browser.new_page(viewport={'width': 1460, 'height': 1000}, service_workers='block')
+            if role != 'guest':
+                sess.update(dict(student_id=student, student_version=0, review_scope=False) if student else dict(teacher=True))
+        page = browser.new_page(viewport={'width': width, 'height': 1000}, service_workers='block')
+        if watch:
+            page.add_init_script(f'({WATCH})()')
         self.errors = []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
 
@@ -208,6 +236,86 @@ class BrowserFirstLoad(unittest.TestCase):
             expect(page.locator('#teacherReaderPage')).to_be_visible()
             self.assertTrue(page.evaluate('!!window.teacherReader&&!!window.studentJournal'))
             self.assertEqual(self.errors, [])
+
+    def test_every_page_appears_once_and_nothing_moves(self):
+        """Buttons used to appear, move and disappear while a page loaded (owner request, December 31, 2026)."""
+        with self.studio.db() as c:
+            c.execute('INSERT OR IGNORE INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                      ('steady', 'Sam', 'steady@example.invalid', '', 'unused', 1, 1, self.studio.POLICY_VERSION))
+            # The visitor's homepage opens on its posts, as on the live site.
+            c.execute("INSERT OR IGNORE INTO studio_items(id,kind,owner,payload,created) VALUES('steady-post','daily_marketing','public_marketing',?,?)",
+                      (json.dumps(dict(source='직접 작성', category='Daily English', url='', title='Steady', content='Read me.', expression='',
+                                       published=True, rich=None, slides=[], attachment=None)), 1))
+        pages = dict(guest=('', 'daily-beatitudes', 'board', 'about', 'passes', 'login'),
+                     member=('', 'booking', 'my-journal', 'profile', 'daily-beatitudes', 'following'),
+                     teacher=('', 'students', 'accounting', 'my-journal', 'daily-beatitudes'))
+        self.addCleanup(self.drop_steady_post)
+        for engine in ENGINES:
+            with self.subTest(engine=engine):
+                self.check_steady_pages(engine, pages)
+
+    def drop_steady_post(self):
+        """With a public post the member's first page is another one, so later tests start without it."""
+        with self.studio.db() as c:
+            c.execute("DELETE FROM studio_items WHERE id='steady-post'")
+
+    def check_steady_pages(self, engine, pages):
+        with sync_playwright() as pw, getattr(pw, engine).launch() as browser:
+            for role, paths in pages.items():
+                for width in (390, 1280):
+                    for path in paths:
+                        with self.subTest(role=role, width=width, page=path):
+                            page = self.open(browser, '/' + ('?page=' + path if path else ''), None,
+                                             'steady' if role == 'member' else None, width, role, watch=True)
+                            page.wait_for_function('window.shown&&performance.now()>shown+700')
+                            self.assertEqual(page.evaluate('changes'), [])
+                            self.assertFalse(page.evaluate("document.documentElement.hasAttribute('data-loading')"))
+                            self.assertEqual(self.errors, [])
+                            page.close()
+
+    def test_another_page_in_the_app_appears_at_once(self):
+        """The old page leaves, then the new one comes complete: nothing on it is drawn and moved in between."""
+        for engine in ENGINES:
+            with self.subTest(engine=engine):
+                self.check_moves(engine)
+
+    def check_moves(self, engine):
+        with sync_playwright() as pw, getattr(pw, engine).launch() as browser:
+            for width in (390, 1280):
+                page = self.open(browser, '/', None, None, width, watch=True)
+                page.wait_for_function('window.shown&&performance.now()>shown+700')
+                for name in ('extras', 'accountingPage', 'dailyBeatitudes', 'teacherReaderPage'):
+                    with self.subTest(width=width, page=name):
+                        page.evaluate("v=>{changes.length=0;view(v)}", name)
+                        page.wait_for_function("!document.documentElement.hasAttribute('data-switching')")
+                        page.wait_for_timeout(60)
+                        page.evaluate('changes.length=0')
+                        page.wait_for_timeout(500)
+                        self.assertEqual(page.evaluate('changes'), [])
+                self.assertEqual(self.errors, [])
+                page.close()
+
+    def test_a_page_whose_code_fails_still_appears(self):
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(service_workers='block')
+            page.clock.install()
+            home = self.studio.app.test_client().get('/?page=about')
+            page.route('**/*', lambda r: r.fulfill(status=200, body=home.data, content_type='text/html')
+                       if r.request.resource_type == 'document' else r.abort())
+            page.goto('https://studio.test/?page=about')
+            covered = "document.documentElement.hasAttribute('data-loading')"
+            self.assertTrue(page.evaluate(covered))
+            page.clock.run_for(8100)
+            self.assertFalse(page.evaluate(covered))
+            page.close()
+            # Without JavaScript nothing is covered at all.
+            context = browser.new_context(java_script_enabled=False, service_workers='block')
+            page = context.new_page()
+            page.route('**/*', lambda r: r.fulfill(status=200, body=home.data, content_type='text/html')
+                       if r.request.resource_type == 'document' else r.abort())
+            page.goto('https://studio.test/?page=about')
+            self.assertEqual(page.locator('html[data-loading]').count(), 0)
+            context.close()
 
 
 if __name__ == '__main__':
