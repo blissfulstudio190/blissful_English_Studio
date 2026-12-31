@@ -10,7 +10,7 @@ import studio_review_pages as review_pages
 import studio_search_pages as search_pages
 import studio_settings as settings
 import studio_site_content as site_content
-from studio_assets import public_scripts, public_styles, startup_shell
+from studio_assets import brotli_body, public_scripts, public_styles, startup_shell
 from studio_page import select_initial_studio_view
 from studio_public_home import garden_script, guest_home, home_assets
 from studio_request_context import auth
@@ -84,10 +84,11 @@ def register_routes(app):
             asset = public_scripts().get(group) if extension == 'js' else None
         if not asset or asset[0] != digest:
             abort(404)
-        compressed = request.accept_encodings['gzip'] > 0
-        response = Response(asset[2] if compressed else asset[1], mimetype='text/css' if extension == 'css' else 'text/javascript')
-        if compressed:
-            response.headers['Content-Encoding'] = 'gzip'
+        smallest = brotli_body(asset) if request.accept_encodings['br'] > 0 else None
+        encoding = 'br' if smallest else 'gzip' if request.accept_encodings['gzip'] > 0 else ''
+        response = Response(smallest or asset[2 if encoding else 1], mimetype='text/css' if extension == 'css' else 'text/javascript')
+        if encoding:
+            response.headers['Content-Encoding'] = encoding
         response.vary.add('Accept-Encoding')
         return response
 

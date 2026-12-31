@@ -32,6 +32,10 @@ WATCH = '''()=>{
 }'''
 
 
+# WebKit is the engine of Safari on an iPhone.
+ENGINES = os.environ.get('STUDY_ENGINES', 'chromium').split(',')
+
+
 class BrowserFirstLoad(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -245,7 +249,18 @@ class BrowserFirstLoad(unittest.TestCase):
         pages = dict(guest=('', 'daily-beatitudes', 'board', 'about', 'passes', 'login'),
                      member=('', 'booking', 'my-journal', 'profile', 'daily-beatitudes', 'following'),
                      teacher=('', 'students', 'accounting', 'my-journal', 'daily-beatitudes'))
-        with sync_playwright() as pw, pw.chromium.launch() as browser:
+        self.addCleanup(self.drop_steady_post)
+        for engine in ENGINES:
+            with self.subTest(engine=engine):
+                self.check_steady_pages(engine, pages)
+
+    def drop_steady_post(self):
+        """With a public post the member's first page is another one, so later tests start without it."""
+        with self.studio.db() as c:
+            c.execute("DELETE FROM studio_items WHERE id='steady-post'")
+
+    def check_steady_pages(self, engine, pages):
+        with sync_playwright() as pw, getattr(pw, engine).launch() as browser:
             for role, paths in pages.items():
                 for width in (390, 1280):
                     for path in paths:
@@ -260,7 +275,12 @@ class BrowserFirstLoad(unittest.TestCase):
 
     def test_another_page_in_the_app_appears_at_once(self):
         """The old page leaves, then the new one comes complete: nothing on it is drawn and moved in between."""
-        with sync_playwright() as pw, pw.chromium.launch() as browser:
+        for engine in ENGINES:
+            with self.subTest(engine=engine):
+                self.check_moves(engine)
+
+    def check_moves(self, engine):
+        with sync_playwright() as pw, getattr(pw, engine).launch() as browser:
             for width in (390, 1280):
                 page = self.open(browser, '/', None, None, width, watch=True)
                 page.wait_for_function('window.shown&&performance.now()>shown+700')

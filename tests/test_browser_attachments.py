@@ -18,6 +18,8 @@ from pdf_fixture import STORY, text_pdf
 from touch_swipe import swipe
 
 SHOTS = os.environ.get('ATTACHMENT_SHOTS')
+# WebKit is the engine of Safari on an iPhone.
+ENGINE = os.environ.get('ATTACHMENT_ENGINE', 'chromium')
 
 
 def file(name, text='Hello reader.'):
@@ -43,8 +45,9 @@ class AttachmentBrowser(unittest.TestCase):
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.url = f'http://127.0.0.1:{cls.server.server_port}/'
         cls.pw = sync_playwright().start()
-        channel = {} if Path(cls.pw.chromium.executable_path).exists() else dict(channel='chrome')
-        cls.browser = cls.pw.chromium.launch(headless=True, **channel)
+        engine = getattr(cls.pw, ENGINE)
+        channel = {} if ENGINE != 'chromium' or Path(engine.executable_path).exists() else dict(channel='chrome')
+        cls.browser = engine.launch(headless=True, **channel)
 
     @classmethod
     def tearDownClass(cls):

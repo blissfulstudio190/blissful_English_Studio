@@ -2517,3 +2517,21 @@ test('shared photo policies keep native selection, separate limits and cleanup',
   decodable=false;await assert.rejects(photos.withImage(jpeg,'journal',()=>null),/열 수 없어요/);
   assert.deepEqual(revoked,['blob:example','blob:example']);
 });
+
+test('a study word is found in its sentence in whatever form the story uses',()=>{
+ const source=readFileSync(new URL('../frontend/js/scrap-lesson.js',import.meta.url),'utf8').split('// One question on screen')[0];
+ const {scrapWordSpot,scrapQuestions}=vm.runInNewContext(source+'\n;({scrapWordSpot,scrapQuestions})',{localStorage:{}});
+ const found=(text,word)=>{const spot=scrapWordSpot(text,word);return spot&&text.slice(spot.start,spot.end)};
+ for(const [text,word,wanted] of [
+  ['Kevin follows the rule.','follow the rule','follows the rule'],['The law is on his side.','on one’s side','on his side'],
+  ['He won’t let her go.','let ~ go','let her go'],['Then he’s fired.','be fired','’s fired'],['His hands are shaking.','shake','shaking'],
+  ['The man has grabbed another woman.','grab','grabbed'],['He takes the company to court.','take ~ to court','takes the company to court'],
+  ['She carries a bag.','carry','carries'],['They hid behind a plant.','hide','hid'],['He can’t afford a decent lunch.','can\'t afford','can’t afford'],
+  ['The firemen came.','fire',null],['He is a good driver.','drive',null],['(quiet)','a.b(','' ],['A C++ book','c++','C++'],
+ ])assert.equal(found(text,word)??null,wanted||null,text+' / '+word);
+ // The sentence is completed with its own form, the notebook keeps the dictionary form, and a word without a sentence comes last.
+ const cut={text:'Kevin follows the rule.\nHe sits there.',meaning:'케빈은 규칙을 지켜요.',words:[{expression:'sneeze',meaning:'재채기하다'},{expression:'follow the rule',meaning:'규칙을 지키다'}]};
+ const [first,last]=scrapQuestions([cut],[],'hard');
+ assert.deepEqual([first.before,first.word.expression,first.after,first.word.base],['Kevin ','follows the rule','.','follow the rule']);
+ assert.deepEqual([last.word.expression,last.sentence],['sneeze','']);
+});

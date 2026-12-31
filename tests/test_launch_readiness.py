@@ -7518,14 +7518,19 @@ class LaunchReadiness(unittest.TestCase):
         for client, groups in [(guest, ['home']), (member, ['core']), (teacher, ['core','accounting'])]:
             page = client.get('/')
             self.assertEqual(page.headers['Cache-Control'], 'no-store')
-            scripts = re.findall(r' src="(/studio-assets/(\w+)-([a-f0-9]+)\.js)"', page.get_data(as_text=True))
+            named = re.findall(r' src="(/studio-assets/(\w+)-([a-f0-9]+)\.js)"', page.get_data(as_text=True))
+            # The page's own larger script blocks are cached files too, in their old places.
+            own = [script for script in named if script[1].startswith('page')]
+            self.assertEqual(bool(own), client is not guest)
+            self.assertLess(len(page.data), 60_000 if client is guest else 260_000)
+            scripts = [script for script in named if script not in own]
             self.assertEqual([group for _,group,_ in scripts], groups)
             links = re.findall(r'<link rel="preload" as="script" href="([^"]+)">', page.get_data(as_text=True))
             self.assertEqual(links, [url for url,_,_ in scripts])
             # The Reader and journal code is fetched early at low priority and runs after the first page.
             later = re.findall(r'<link rel="preload" as="script" fetchpriority="low" href="(/studio-assets/(study)-([a-f0-9]+)\.js)">', page.get_data(as_text=True))
             self.assertEqual(len(later), 0 if client is guest else 1)
-            for url, _, digest in scripts + later:
+            for url, _, digest in scripts + own + later:
                 asset = client.get(url, headers={'Accept-Encoding':'gzip'})
                 self.assertNotIn('Set-Cookie', asset.headers)
                 self.assertIn('immutable', asset.headers['Cache-Control'])
