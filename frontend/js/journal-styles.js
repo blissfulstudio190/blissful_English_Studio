@@ -368,14 +368,40 @@ const studioJournalStyles=`
  .journal-crop-frame::after{content:'';position:absolute;inset:0;opacity:0;pointer-events:none;background:linear-gradient(90deg,transparent calc(33.3% - 1px),#fff9 0 33.3%,transparent 0 calc(66.6% - 1px),#fff9 0 66.6%,transparent 0),linear-gradient(transparent calc(33.3% - 1px),#fff9 0 33.3%,transparent 0 calc(66.6% - 1px),#fff9 0 66.6%,transparent 0)}
  .journal-crop-frame.moving::after{opacity:1}
  .journal-crop .message{margin:0}.journal-crop .message:empty{display:none}
- .journal-crop-shapes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
- .journal-crop-shapes>button{padding-inline:2px}.journal-crop-shapes>button[aria-pressed=true]{background:#e9e2f4;color:#403451;border-color:#9c87b8}
- .journal-crop-zoom.journal-crop-zoom{display:flex;font-weight:400;align-items:center;gap:12px;margin:0;font-size:15px}.journal-crop-zoom>span{flex:none;font-weight:400!important}.journal-crop-zoom>input{flex:1;min-width:0;width:auto;height:44px;margin:0;padding:0;accent-color:#624886}
- .journal-crop-strip,.journal-crop-order{display:flex;justify-content:center;gap:8px}.journal-crop :is(.journal-crop-strip,.journal-crop-order)[hidden]{display:none}
- .journal-crop .journal-crop-thumb{position:relative;flex:none;width:64px;height:64px;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;touch-action:none}
+ .journal-crop-panel{min-height:84px;display:grid;align-items:center}.journal-crop-panel>[hidden]{display:none!important}
+ .journal-crop-shapes,.journal-crop-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+ .journal-crop-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid #ddd6e6}
+ .journal-crop :is(.journal-crop-shapes,.journal-crop-tabs)>button{padding-inline:2px}.journal-crop-shapes>button[aria-pressed=true]{background:#e9e2f4;color:#403451;border-color:#9c87b8}
+ .journal-crop .journal-crop-tabs>button{border:0;border-radius:0;background:none;box-shadow:none;color:#6b6474}.journal-crop .journal-crop-tabs>button[aria-pressed=true]{color:#403451;box-shadow:inset 0 2px #624886}
+ .journal-crop .journal-crop-tabs>button::before{display:none!important}
+ .journal-crop-slider.journal-crop-slider{display:flex;font-weight:400;align-items:center;gap:12px;margin:0;font-size:15px}.journal-crop-slider>span{flex:none;font-weight:400!important}.journal-crop-slider>input{flex:1;min-width:0;width:auto;height:44px;margin:0;padding:0;accent-color:#624886}
+ .journal-crop-filters{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+ .journal-crop .journal-crop-filter{flex:none;display:grid;justify-items:center;gap:3px;width:66px;padding:0;border:0;background:none;box-shadow:none;font-size:13px;color:#403451}
+ .journal-crop .journal-crop-filter>img{width:60px;height:60px;max-width:none;margin:0;object-fit:cover;border-radius:8px}.journal-crop-filter[aria-pressed=true]>img{outline:2px solid #624886;outline-offset:-2px}
+ .journal-crop-filter[aria-pressed=true]>span{font-weight:600}
+ .journal-crop-strip,.journal-crop-order{display:flex;justify-content:center;gap:10px}.journal-crop :is(.journal-crop-strip,.journal-crop-order)[hidden]{display:none}
+ /* Fingers do these on the photo itself; a keyboard or a screen reader still finds them. */
+ .journal-crop-order:not(:focus-within){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ @media(hover:none) and (pointer:coarse){.journal-crop .journal-crop-zoom:not(:focus-within){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+ .journal-crop-item{position:relative;flex:none}
+ .journal-crop .journal-crop-thumb{position:relative;display:block;width:64px;height:64px;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;touch-action:none}
  .journal-crop-thumb[aria-pressed=true]{border-color:#624886!important}
  .journal-crop-thumb>img{width:100%;height:100%;object-fit:cover;pointer-events:none}
- .journal-crop-thumb>span{position:absolute;left:3px;top:3px;min-width:20px;height:20px;border-radius:10px;background:#403451;color:#fff;font-size:13px;line-height:20px;text-align:center}
+ .journal-crop-thumb>span{position:absolute;left:3px;bottom:3px;min-width:20px;height:20px;border-radius:10px;background:#403451;color:#fff;font-size:13px;line-height:20px;text-align:center}
+ .journal-crop .journal-crop-drop{position:absolute;top:-14px;right:-16px;width:44px;min-width:0;height:44px;padding:0;border:0;background:none;box-shadow:none}
+ .journal-crop-drop::before{content:'';position:absolute;inset:10px;border:2px solid #fff;border-radius:50%;background:#403451 linear-gradient(#fff,#fff) center/10px 2px no-repeat}
+ /* Photos in one place: turned sideways, with dots below. */
+ :is(.diary-rich-editor,.journal-rich-fragment) [data-journal-photos]{display:block;position:relative;box-sizing:border-box;width:min(100%,calc(460px*var(--photo-ratio,1)));margin:8px auto;white-space:normal;user-select:none;-webkit-user-select:none}
+ .journal-photos-track{display:flex;aspect-ratio:var(--photo-ratio,1);overflow:auto hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:6px;outline:0}
+ .journal-photos-track::-webkit-scrollbar{display:none}
+ [data-journal-photos] .journal-photos-track>img[data-journal-photo][data-journal-photo]{flex:0 0 100%;display:block!important;float:none!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border-radius:0!important;object-fit:cover!important;scroll-snap-align:center;scroll-snap-stop:always}
+ .journal-photos-dots{display:flex;justify-content:center;gap:5px;padding:8px 0 2px}.journal-photos-dots>span{width:6px;height:6px;border-radius:50%;background:#403451;opacity:.28}.journal-photos-dots>span.on{opacity:1}
+ [data-journal-photos]:focus-visible{outline:2px solid #78629c;outline-offset:2px}
+ .journal-photos-turn.journal-photos-turn.journal-photos-turn{display:none;position:absolute;top:calc(50% - 30px);width:44px;min-width:0;height:44px;min-height:0;margin:0;padding:0;border:0;background:none;box-shadow:none;cursor:pointer}
+ .journal-photos-turn.before{left:0}.journal-photos-turn.after{right:0}
+ .journal-photos-turn::before{content:'';position:absolute;inset:8px;border-radius:50%;background:#fffd url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 5l7 7-7 7' fill='none' stroke='%23403451' stroke-width='2.500' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat;box-shadow:0 1px 4px #0004}
+ .journal-photos-turn.before::before{rotate:180deg}
+ @media(hover:hover) and (pointer:fine){.journal-photos-turn.journal-photos-turn.journal-photos-turn:not([hidden]){display:block}}
  .journal-shared-text[data-journal-layout]:not([data-journal-layout="plain"]),.journal-original[data-journal-layout]:not([data-journal-layout="plain"]){padding:var(--journal-corner);display:flow-root}
  .journal-rich-fragment{display:flow-root;white-space:pre-wrap;overflow-wrap:anywhere}
  .journal-picker>.studio-dropdown-panel{width:min(20rem,calc(100vw - 28px));padding:var(--studio-menu-inset,1px);margin:0;text-align:left}
@@ -468,12 +494,12 @@ const studioJournalStyles=`
  @keyframes journal-heart{0%,100%{transform:scale(.9)}50%{transform:scale(1.08)}}
  @keyframes journal-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7%)}}
  @media(prefers-reduced-motion:reduce){[data-journal-sticker]::before{animation:none!important}}
- .journal-measure-text :is([data-journal-photo],[data-journal-sticker]),.journal-reading-mode [data-journal-placement]{display:none!important}
+ .journal-measure-text :is([data-journal-photos],[data-journal-photo],[data-journal-sticker]),.journal-reading-mode [data-journal-placement]{display:none!important}
  :is(.diary-rich-editor,.journal-rich-fragment){display:flow-root;position:relative;isolation:isolate;container-type:inline-size}
  #studentJournalPage .diary-rich-editor:has([data-journal-placement]),.journal-rich-fragment:has([data-journal-placement]){min-height:180px;overflow:clip;overflow-clip-margin:6px}
  #studentJournalPage .diary-rich-editor:has([data-journal-photo][data-journal-placement]),.journal-rich-fragment:has([data-journal-photo][data-journal-placement]){min-height:320px}
  :is(.diary-rich-editor,.journal-rich-fragment) :is(img[data-journal-photo],[data-journal-sticker])[data-journal-placement]{position:absolute;float:none;margin:0;max-width:none;max-height:none;object-fit:contain}
- .diary-rich-editor :is([data-journal-photo],[data-journal-sticker]){touch-action:manipulation;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+ .diary-rich-editor :is([data-journal-photo]:not([data-journal-photos] *),[data-journal-sticker]){touch-action:manipulation;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
  /* A sticker, or the selected photo, follows the finger at once. Other photos leave the swipe to the page. */
  .diary-rich-editor :is([data-journal-sticker],[data-journal-photo][data-journal-selected]){touch-action:none}
  .journal-rich-fragment .journal-behind{z-index:-1!important}

@@ -451,7 +451,7 @@
    previewContent.append(meta);
    renderSharedEntry(previewContent,{...row,original:picture.text,corrected:picture.text,image_url:picture.legacyImage?.src,image_position:picture.position,card_design:design,journal_rich:picture.rich});
   }
-  const picture=diaryRichPicture(input,row,()=>changed(),()=>current(e));
+  const picture=diaryRichPicture(input,row,()=>changed(),()=>current(e),image=>studioJsonRequest('student/diary/photo',{image},undefined,{noStore:true}));
   const decorations=journalDecorations({node,b,picker:picture.picker,initial:row?.design,changed,active:()=>current(e),applySet:picture.applySet,
    readText:()=>picture.text});
   const mediaTools=node('div','','journal-media-tools');

@@ -11,7 +11,7 @@ let skyWeather='clear',skyChecked=0,skyAnswer;
 const skyPaintings={dawn:2,day:4,cloudy:3,sunset:6,night:3};
 // The usual sky is the first soft one, at any hour. 시간에 따라 is morning, afternoon or night by the viewer's
 // clock; 오늘 날씨 follows the weather and the clock of Seoul, wherever the viewer is, and shows another painting each day; any other choice
-// stays as the member left it.
+// stays as the member left it. A place (place-sea) is a painting with a name.
 function greenhouseBackground(choice='soft',now=new Date()){
  if(choice==='soft')return {sky:'soft',painting:1,weather:'clear'};
  // Korea keeps one time all year, nine hours ahead of UTC. Its weather belongs under its own sky and date.
@@ -25,7 +25,7 @@ function greenhouseBackground(choice='soft',now=new Date()){
   return {sky,painting:day%(skyPaintings[sky]||1)+1,weather};
  }
  const [sky,n]=choice.split('-');
- return {sky,painting:Number(n),weather:['cloudy','rain','rainbow'].includes(sky)?sky:'clear'};
+ return {sky,painting:sky==='place'?n:Number(n),weather:['cloudy','rain','rainbow'].includes(sky)?sky:'clear'};
 }
 const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp?v=3)';
 // A matt white pot in a stone room, until the member chooses.

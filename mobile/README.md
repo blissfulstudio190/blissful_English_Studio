@@ -102,3 +102,15 @@ On a public Favbread post choose **⋯ → Instagram에 공유**, or press the I
 Story pictures (1080 × 1920) need a module that reports `story`. The page hides 스토리 in apps installed before it.
 
 This local Expo module requires a new native build. Expo Go and earlier clients can use Web Share only where supported. On real hardware check a short post with a photo, multiple pages, cancellation, a device without Instagram, member-only posts and account switching. Use synthetic content and discard the draft in Instagram.
+
+### Choosing journal photos
+
+사진 in the journal editor opens the phone's own photo picker when the app reports `photoPicker` in its `init` message (`expo-image-picker`). Android's photo picker and iOS's picker hand over only the chosen photos, so the app still asks for no gallery permission. The page's framing screen follows, as on the website. Apps installed before this keep the page's file field.
+
+- The page sends `pick-photos` `{id, owner, limit}` with a limit of 1 to 3. The app answers with one `picked-photo` `{id, mime, data}` for each photo, then `pick-photos-result` `{id, result}`: `picked`, `cancelled`, `unreadable` or `failed`.
+- The app opens it only for a signed-in writer on the Favbread tab, with the app unlocked and no window open.
+- A gallery grid inside the app would need `READ_MEDIA_IMAGES`, which this app blocks and Google Play limits to apps that need it all the time. Use the phone's picker unless the owner decides otherwise.
+
+`expo-image-picker` is linked without its config plugin on purpose: turning off the plugin's camera or microphone text also removes the CAMERA and RECORD_AUDIO permissions that lessons need.
+
+This needs a new native build. On real devices check one and three photos, their order, a HEIC photo on iPhone, a very large photo, cancelling, and switching accounts.

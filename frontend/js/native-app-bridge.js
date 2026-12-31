@@ -89,15 +89,36 @@
    try{send({type:'share-post',owner,id,images})}catch{finish('failed')}
   });
  }
+ // An app that says so opens the phone's photo picker at once. Older apps keep the page's own file field.
+ let photoPicker=false,pendingPick=null;
+ function pickPhotos(limit){
+  if(!photoPicker||pendingPick||!capability||currentStudioView!=='studentJournalPage'||!['member','teacher','trial'].includes(role()))return Promise.resolve({result:'failed',files:[]});
+  sync();
+  const owner=['member','teacher'].includes(role())?qaIdentity():'',id='pick_'+crypto.getRandomValues(new Uint32Array(4)).join('_'),files=[];
+  return new Promise(resolve=>{
+   function finish(result){pendingPick=null;resolve({result,files:result==='picked'?files:[]})}
+   pendingPick={id,limit,files,finish};
+   try{send({type:'pick-photos',owner,id,limit})}catch{finish('failed')}
+  });
+ }
+ function takePhoto(x){
+  if(pendingPick.files.length>=pendingPick.limit||!['image/jpeg','image/png','image/webp'].includes(x.mime)||typeof x.data!=='string')return;
+  try{
+   const text=atob(x.data),bytes=new Uint8Array(text.length);for(let i=0;i<text.length;i++)bytes[i]=text.charCodeAt(i);
+   pendingPick.files.push(new File([bytes],'photo-'+(pendingPick.files.length+1),{type:x.mime}));
+  }catch{}
+ }
  function receive(x){
   if(!x||typeof x!=='object')return;
   if(x.type==='init'&&typeof x.capability==='string'&&/^[a-f0-9]{64}$/.test(x.capability)){
-   if(capability!==x.capability){pendingShare?.finish('cancelled');media?.dispose();capability=x.capability;last=''}
-   postShare=x.postShare===true;storyShare=postShare&&x.storyShare===true;
+   if(capability!==x.capability){pendingShare?.finish('cancelled');pendingPick?.finish('cancelled');media?.dispose();capability=x.capability;last=''}
+   postShare=x.postShare===true;storyShare=postShare&&x.storyShare===true;photoPicker=x.photoPicker===true;
    background=x.background===true;sync();document.dispatchEvent(new Event('studio-native-ready'));return;
   }
   if(!capability||x.capability!==capability)return;
   if(x.type==='post-share-result'&&pendingShare&&pendingShare.id===x.id)pendingShare.finish(x.result);
+  if(x.type==='picked-photo'&&pendingPick?.id===x.id)takePhoto(x);
+  if(x.type==='pick-photos-result'&&pendingPick?.id===x.id)pendingPick.finish(x.result);
   if(x.type==='route')route(x.tab);
   if(x.type==='push-request'&&typeof x.id==='string'&&['register','disconnect'].includes(x.action)&&/^[a-f0-9]{64}$/.test(x.installation||'')){
    const r=role();
@@ -109,7 +130,7 @@
   if(x.type==='audio-status'&&media?.id===x.id)media.status(x);
   if(x.type==='offline-result')document.dispatchEvent(new CustomEvent('studio-offline-result',{detail:{ok:x.ok===true}}));
  }
- window.StudioNativeBridge={receive,sync,createAudio,canSharePost:()=>postShare&&!!capability,canShareStory:()=>storyShare&&!!capability,sharePost,signedOut(){pendingShare?.finish('cancelled');signedOut=true;media?.dispose();last='';sync()},available:()=>!!capability,saveOffline(document){
+ window.StudioNativeBridge={receive,sync,createAudio,canSharePost:()=>postShare&&!!capability,canShareStory:()=>storyShare&&!!capability,sharePost,canPickPhotos:()=>photoPicker&&!!capability,pickPhotos,signedOut(){pendingShare?.finish('cancelled');pendingPick?.finish('cancelled');signedOut=true;media?.dispose();last='';sync()},available:()=>!!capability,saveOffline(document){
   const r=role();if(!capability||!['member','teacher'].includes(r)||currentStudioView!=='teacherReaderPage')return false;
   send({type:'offline-save',owner:qaIdentity(),document});return true;
  },removeOffline(id){if(capability&&['member','teacher'].includes(role()))send({type:'offline-remove',owner:qaIdentity(),id})}};

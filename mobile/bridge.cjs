@@ -26,6 +26,14 @@ function postShareAllowed(state,x){
   return state?.tab==='favbread'&&!state.hideTabs&&state.owner===x.owner&&
     ['guest','member','teacher','trial'].includes(state.role);
 }
+const MAX_PHOTO = 20971520; // 15 MB of picture, the journal's own limit, as base64.
+function photoPickAllowed(state,x){return postShareAllowed(state,x)&&['member','teacher','trial'].includes(state.role)}
+// What the phone's picker returned, as messages of one photo each. Formats the journal cannot read are left out.
+function pickedPhotoMessages(id,assets,limit){
+  const photos=(assets||[]).slice(0,limit).filter(a=>a&&['image/jpeg','image/png','image/webp'].includes(a.mimeType)&&
+    typeof a.base64==='string'&&a.base64.length>0&&a.base64.length<=MAX_PHOTO);
+  return photos.map(a=>({type:'picked-photo',id,mime:a.mimeType,data:a.base64}));
+}
 function readBridgeMessage(raw, url, origin, capability) {
   if (classifyNavigation(url,origin)!=='studio' || typeof raw!=='string' || raw.length>MAX_PAYLOAD+10000) return null;
   let x; try{x=JSON.parse(raw)}catch{return null}
@@ -40,6 +48,8 @@ function readBridgeMessage(raw, url, origin, capability) {
         Array.isArray(x.images)&&x.images.length>0&&x.images.length<=10&&
         x.images.every(s=>typeof s==='string'&&s.startsWith('/9j/')&&s.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(s))&&
         x.images.reduce((n,s)=>n+s.length,0)<=MAX_PAYLOAD?x:null;
+    case 'pick-photos':
+      return idValid(x.id)&&(x.owner===''||ownerValid(x.owner))&&Number.isInteger(x.limit)&&x.limit>=1&&x.limit<=3?x:null;
     case 'audio-load':
       return idValid(x.id)&&ownerValid(x.owner)&&['audio/mpeg','audio/wav'].includes(x.mime)&&
         typeof x.data==='string'&&x.data.length>0&&x.data.length<=MAX_PAYLOAD&&x.data.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(x.data)&&
@@ -54,4 +64,4 @@ function readBridgeMessage(raw, url, origin, capability) {
   }
 }
 function routeMessage(tab){return tabIds.has(tab)||['reader','notifications'].includes(tab)?{type:'route',tab}:null}
-module.exports={postShareAllowed,tabs,readBridgeMessage,routeMessage,validOfflineDocument,MAX_TEXT,ownerValid,documentValid};
+module.exports={postShareAllowed,photoPickAllowed,pickedPhotoMessages,tabs,readBridgeMessage,routeMessage,validOfflineDocument,MAX_TEXT,ownerValid,documentValid};

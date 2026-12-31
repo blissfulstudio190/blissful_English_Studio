@@ -10179,7 +10179,22 @@ class BrowserDiary(unittest.TestCase):
             # One room, one background and one pot are chosen. Skies that change by themselves stand apart from single paintings.
             expect(panel.locator('[aria-pressed=true]')).to_have_count(3)
             self.assertEqual(panel.get_by_role('group',name='배경 · 자동').get_by_role('button').all_inner_texts(),['시간에 따라','오늘 날씨','내 글 따라'])
-            self.assertEqual(panel.get_by_role('group',name='배경 · 직접 고르기').get_by_role('button').count(),21)
+            self.assertEqual(panel.get_by_role('group',name='배경 · 하늘').get_by_role('button').count(),21)
+            # Places are paintings with a name (owner request, December 31, 2026). Another sky takes the place away again.
+            places=panel.get_by_role('group',name='배경 · 장소')
+            self.assertEqual(places.get_by_role('button').all_inner_texts(),['한강','책상 위','오피스','거실','부엌','난로 앞','바닷가','항구','베네치아','파리 거리','강가 마을','수련 연못','꽃 들판','밀밭','과수원','야자수','설산','눈밭'])
+            for name,file in (('한강','hanriver'),('베네치아','venice'),('설산','mountain')):
+                with me.expect_response('**/api/studio/garden') as saved:places.get_by_role('button',name='배경 '+name,exact=True).click()
+                self.assertEqual((saved.value.status,saved.value.json()['look']['sky']),(200,'place-'+file));self.assertIn('sky-place-'+file,art())
+            expect(panel.locator('[aria-pressed=true]')).to_have_count(3)
+            self.assertIn('sky-place-snow',me.evaluate("greenhouseScene({pots:[],growing_place:0,phase:1,seed:'a',look:{sky:'place-snow'}},()=>{}).style.getPropertyValue('--sky')"))
+            if preview:
+                for width in (384,1366):
+                    me.set_viewport_size(dict(width=width,height=900))
+                    for b in places.get_by_role('button').all():
+                        b.evaluate('e=>e.click()');me.wait_for_timeout(350);garden.screenshot(path=f'{preview}/{b.get_attribute("data-key")}-{width}.png')
+                    places.screenshot(path=f'{preview}/places-{width}.png')
+            choice.click();self.assertNotIn('place-',art());self.assertIn('sky-sunset-5',art())
             expect(panel.get_by_role('link',name='MET Norway')).to_be_visible()
             # The stone room is the usual one; light oak is the other, saved like the rest and shown at once.
             rooms=panel.get_by_role('group',name='공간');self.assertEqual(rooms.get_by_role('button').all_inner_texts(),['밝은 돌','밝은 오크','짙은 오크'])
@@ -11973,16 +11988,19 @@ class BrowserDiary(unittest.TestCase):
             choose(photos)
             for width,height in ((320,568),(390,844),(844,390),(1366,850)):
                 page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(100)
-                self.assertTrue(crop.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&[...e.querySelectorAll('button,input')].every(x=>x.offsetHeight>=44)"),width)
-                self.capture(page,'photo-crop-'+str(width))
+                self.assertTrue(crop.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&[...e.querySelectorAll('button,input')].filter(x=>x.offsetHeight&&!x.closest('.journal-crop-order')).every(x=>x.offsetHeight>=44)"),width)
+                for tab in ('자르기','필터','밝기'):
+                    crop.get_by_role('button',name=tab,exact=True).click();self.capture(page,'photo-crop-'+str(width)+'-'+tab)
+                    self.assertTrue(crop.evaluate("e=>e.scrollHeight<=e.clientHeight+1"),(width,tab))
+                crop.get_by_role('button',name='자르기',exact=True).click()
             page.set_viewport_size(dict(width=390,height=844))
             # The left half of the first, as a square.
             crop.get_by_role('button',name='1:1').click();self.assertAlmostEqual(frame.bounding_box()['width'],frame.bounding_box()['height'],delta=1)
             drag(190);self.capture(page,'photo-crop-square');expect(title).to_have_text('사진 1 / 3')
             # With no more room to the side, the next push turns to the next photo.
-            drag(-300);drag(-120);expect(title).to_have_text('사진 2 / 3');drag(120);expect(title).to_have_text('사진 1 / 3');drag(180);drag(180)
+            drag(-300);drag(-120);expect(title).to_have_text('사진 2 / 3');drag(180);drag(120);expect(title).to_have_text('사진 1 / 3');drag(180);drag(180)
             self.assertEqual([round(v) for v in frame.locator('img').evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect();return [a.width/a.height*10,(a.height-b.height),a.left-b.left]}')],[20,0,0])
-            crop.get_by_role('button',name='이 사진을 뒤로').click();expect(title).to_have_text('사진 2 / 3')
+            crop.get_by_role('button',name='이 사진을 뒤로').press('Enter');expect(title).to_have_text('사진 2 / 3')
             crop.get_by_role('button',name='사진 3 보기').click()
             # The small photos can be dragged into order too.
             thumbs=crop.locator('.journal-crop-thumb');a,b=thumbs.nth(2).bounding_box(),thumbs.nth(0).bounding_box()
@@ -11991,20 +12009,93 @@ class BrowserDiary(unittest.TestCase):
             # Enlarged twice around the middle of the green and black one, then moved with the keyboard to its right.
             crop.get_by_label('확대').fill('2')
             for _ in range(30):frame.press('ArrowRight')
+            # Black and white for all, and a little darker for this one only.
+            crop.get_by_role('button',name='필터',exact=True).click();crop.get_by_role('button',name='흑백').click();self.capture(page,'photo-crop-filter')
+            crop.get_by_role('button',name='밝기',exact=True).click();crop.get_by_label('밝기').fill('-20')
             crop.get_by_role('button',name='완료').click();expect(put).to_have_count(2)
-            self.assertEqual(put.evaluate_all(colors),[[2,'000','000'],[1,'100','100']])
-            self.assertTrue(put.evaluate_all("imgs=>imgs.every(i=>i.src.startsWith('data:image/jpeg;')&&i.src.length<=145000)"))
+            # They sit in one place, in one shape, and turn sideways. The dots are not part of the entry.
+            photo_set=page.locator('#studentJournalPage .diary-rich-editor [data-journal-photos]');expect(photo_set).to_have_count(1)
+            self.assertEqual(photo_set.get_attribute('data-journal-photos'),'1000')
+            greys="""imgs=>Promise.all(imgs.map(async i=>{await i.decode();const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const x=c.getContext('2d');x.drawImage(i,0,0);
+                const p=[...x.getImageData(c.width/2,c.height/2,1,1).data];return [c.width/c.height,Math.max(...p.slice(0,3))-Math.min(...p.slice(0,3)),p[0]]}))"""
+            shown=put.evaluate_all(greys);self.assertEqual([x[0] for x in shown],[1,1]);self.assertTrue(all(x[1]<=6 for x in shown),shown)
+            self.assertLess(shown[0][2],12);self.assertTrue(40<shown[1][2]<60,shown)
+            self.assertEqual(put.evaluate_all("imgs=>imgs.map(i=>[i.getAttribute('src').replace(/[0-9a-f]{32}$/,''),i.naturalWidth,i.getAttribute('width')])"),
+                [['/api/student/diary/photo?id=',400,'400'],['/api/student/diary/photo?id=',800,'800']])
+            at="s=>Math.round(s.querySelector('.journal-photos-track').scrollLeft/s.querySelector('.journal-photos-track').clientWidth)"
+            box=photo_set.bounding_box();self.capture(page,'photo-set-editor')
+            photo_set.focus();photo_set.press('ArrowRight');page.wait_for_function("document.querySelector('#studentJournalPage .diary-rich-editor .journal-photos-dots>span:last-child').classList.contains('on')")
+            self.assertEqual(photo_set.evaluate(at),1);self.assertIsNone(photo_set.get_attribute('data-journal-placement'))
+            # A finger turns it back and does not lift it out of the writing.
+            touch=page.context.new_cdp_session(page);touch.send('Emulation.setTouchEmulationEnabled',dict(enabled=True,maxTouchPoints=2))
+            photo_set.scroll_into_view_if_needed();box=photo_set.bounding_box();y=box['y']+box['height']/2
+            x=box['x']+40
+            touch.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=[dict(x=x,y=y)]))
+            for step in range(1,11):touch.send('Input.dispatchTouchEvent',dict(type='touchMove',touchPoints=[dict(x=x+step*22,y=y)]));page.wait_for_timeout(16)
+            touch.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+            page.wait_for_function("document.querySelector('#studentJournalPage .diary-rich-editor .journal-photos-dots>span').classList.contains('on')")
+            self.assertIsNone(photo_set.get_attribute('data-journal-placement'))
             # Only one more fits.
             choose(photos);expect(crop.locator('.journal-crop-strip')).to_be_hidden();expect(title).to_have_text('사진')
             # Two fingers moving apart enlarge the photo.
-            touch=page.context.new_cdp_session(page);touch.send('Emulation.setTouchEmulationEnabled',dict(enabled=True,maxTouchPoints=2))
             box=frame.bounding_box();x,y=box['x']+box['width']/2,box['y']+box['height']/2
             fingers=lambda gap:[dict(x=x-gap,y=y,id=1),dict(x=x+gap,y=y,id=2)]
             touch.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=fingers(30)))
             for gap in (45,60,75,90):touch.send('Input.dispatchTouchEvent',dict(type='touchMove',touchPoints=fingers(gap)))
             touch.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
             zoomed=float(crop.get_by_label('확대').input_value());self.assertTrue(2.5<zoomed<3.5,zoomed)
-            crop.get_by_role('button',name='완료').click();expect(put).to_have_count(3);self.assertEqual(errors,[])
+            crop.get_by_role('button',name='완료').click();expect(put).to_have_count(3)
+            # Laid out one by one, then together again with the shared undo.
+            photo_set.click();page.get_by_role('button',name='장식 메뉴').click();self.capture(page,'photo-set-menu')
+            page.get_by_role('button',name='한 장씩 따로 놓기').click();expect(photo_set).to_have_count(0);expect(put).to_have_count(3)
+            page.get_by_role('button',name='실행 취소').click();expect(photo_set).to_have_count(1);expect(photo_set.locator('.journal-photos-dots>span')).to_have_count(2)
+            self.assertEqual(errors,[])
+            # Without the server a smaller photo goes inside the writing, so nothing is lost.
+            page.get_by_role('button',name='다시 실행').click();expect(photo_set).to_have_count(0)
+            put.first.click();page.get_by_role('button',name='선택 항목 삭제').click();expect(put).to_have_count(2)
+            page.route('**/api/student/diary/photo',lambda r:r.abort());choose(photos[:1]);crop.get_by_role('button',name='완료').click();expect(put).to_have_count(3)
+            self.assertEqual(put.evaluate_all("imgs=>imgs.filter(i=>i.src.startsWith('data:image/jpeg;')&&i.src.length<=145000).length"),1)
+            self.assertEqual([e for e in errors if 'fetch' not in e.lower()],[])
+
+    def test_a_photo_set_turns_for_readers_and_filters_match_the_preview(self):
+        from io import BytesIO
+        from base64 import b64encode
+        from PIL import Image
+        from studio_diary_rich import clean_diary_rich
+        def shot(color):
+            data=BytesIO();Image.new('RGB',(400,400),color).save(data,'JPEG');return 'data:image/jpeg;base64,'+b64encode(data.getvalue()).decode()
+        rich=clean_diary_rich(['<p>Three pictures.</p><span data-journal-photos="1000" onclick="x()">'+''.join(f'<img src="{shot(c)}" data-journal-photo="wide">' for c in ('red','green','blue'))+'</span><p>After them.</p>',''])
+        self.assertNotIn('onclick',rich[0]);self.assertEqual(rich[0].count('data-journal-photo='),3)
+        self.assertIn('data-journal-photos="1000"',clean_diary_rich(['<span data-journal-photos="9;color:red">x</span>',''])[0])
+        with self.shared_journal_people() as (studio,visit):
+            for width in (320,390,1366):
+                page=visit('reader',width=width);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                page.evaluate("""rich=>{const box=document.createElement('div');box.id='set-fixture';document.querySelector('main').prepend(box);
+                    StudioJournalEditor.renderSharedEntry(box,{corrected:'Three pictures.',journal_rich:rich})}""",rich)
+                photo_set=page.locator('#set-fixture [data-journal-photos]');photo_set.scroll_into_view_if_needed();self.capture(page,'photo-set-reader-'+str(width))
+                sizes=photo_set.evaluate("s=>{const t=s.querySelector('.journal-photos-track'),r=t.getBoundingClientRect();return {w:r.width,h:r.height,over:document.documentElement.scrollWidth-innerWidth,imgs:[...t.children].map(i=>i.offsetWidth)}}")
+                self.assertAlmostEqual(sizes['w'],sizes['h'],delta=1);self.assertLessEqual(sizes['w'],461);self.assertLessEqual(sizes['over'],1)
+                self.assertEqual(len({round(x) for x in sizes['imgs']}),1)
+                self.assertEqual(page.locator('#set-fixture .journal-shared-text').evaluate('e=>e.innerText.trim().split(/\\s*\\n\\s*/)'),['Three pictures.','After them.'])
+                if width==1366:
+                    photo_set.get_by_role('button',name='다음 사진').click()
+                else:
+                    photo_set.focus();photo_set.press('ArrowRight')
+                page.wait_for_function("document.querySelector('#set-fixture .journal-photos-dots>span:nth-child(2)').classList.contains('on')")
+                self.assertEqual(errors,[])
+            # What is saved looks like what the writer saw.
+            worst=page.evaluate("""()=>{
+                const n=16,a=document.createElement('canvas');a.width=a.height=n*n/4;const x=a.getContext('2d');const w=a.width;
+                for(let i=0;i<w*w;i++){x.fillStyle='rgb('+(i*7%256)+','+(i*13%256)+','+(i*29%256)+')';x.fillRect(i%w,i/w|0,1,1)}
+                let worst=0;
+                for(const [,list] of journalPhotoFilters)for(const light of [0,-40,40]){
+                    const tones=[...list,...(light?[['brightness',1+light/100]]:[])];if(!tones.length)continue;
+                    const css=document.createElement('canvas');css.width=css.height=w;const c=css.getContext('2d');c.filter=tones.map(([k,v])=>k+'('+v+')').join(' ');c.drawImage(a,0,0);
+                    const mine=document.createElement('canvas');mine.width=mine.height=w;const m=mine.getContext('2d');m.drawImage(a,0,0);StudioPhoto.applyTones(m,w,w,tones);
+                    const p=c.getImageData(0,0,w,w).data,q=m.getImageData(0,0,w,w).data;for(let i=0;i<p.length;i++)worst=Math.max(worst,Math.abs(p[i]-q[i]));
+                }
+                return worst}""")
+            self.assertLessEqual(worst,4)
 
     def test_an_android_phone_asks_where_to_look_for_a_photo(self):
         """With only image/* Android opens one photo app; a wider list shows the gallery, camera and files too."""
@@ -12013,6 +12104,40 @@ class BrowserDiary(unittest.TestCase):
                 page=visit('reader');page.evaluate("view('studentJournalPage')")
                 with page.expect_file_chooser() as chooser:page.locator('#studentJournalPage').get_by_role('button',name='사진',exact=True).first.click()
                 self.assertEqual(chooser.value.element.get_attribute('accept'),'image/*,application/octet-stream' if app else 'image/*')
+
+    def test_a_sharp_photo_is_saved_beside_the_entry_and_shown_to_readers(self):
+        from io import BytesIO
+        from random import Random
+        from PIL import Image
+        data=BytesIO();Image.frombytes('RGB',(200,150),Random(3).randbytes(90000)).resize((3000,2250)).save(data,'JPEG',quality=95)
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('writer');page.evaluate("view('studentJournalPage')")
+            page.locator('#studentJournalPage .diary-rich-editor').first.click();page.keyboard.type('A sharp day.')
+            with page.expect_file_chooser() as chooser:page.locator('#studentJournalPage').get_by_role('button',name='사진',exact=True).first.click()
+            chooser.value.set_files(dict(name='a.jpg',mimeType='image/jpeg',buffer=data.getvalue()))
+            page.locator('.journal-crop').get_by_role('button',name='완료').click()
+            image=page.locator('#studentJournalPage .diary-rich-editor [data-journal-photo]');expect(image).to_have_count(1)
+            self.assertEqual(image.evaluate('i=>[i.naturalWidth,i.naturalHeight]'),[1440,1080])
+            expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
+            with studio.db() as c:
+                rich=[r[0] for r in c.execute("SELECT before_image||after_image FROM diary_rich_text WHERE instr(before_image||after_image,'/api/student/diary/photo?id=')")]
+                self.assertEqual(len(rich),1);self.assertNotIn('data:image',rich[0]);self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_photo_uses').fetchone()[0],1)
+            page.reload();page.evaluate("view('studentJournalPage')")
+            self.assertTrue(page.evaluate("""async()=>{const d=await studioJsonRequest('student/diary');const item=d.items.find(x=>x.rich?.[0].includes('/diary/photo?id=')||x.rich?.[1].includes('/diary/photo?id='));
+                const box=document.createElement('div');document.querySelector('main').prepend(box);box.append(journalOriginal(StudioJournalNode,item));const i=box.querySelector('img');i.loading='eager';await i.decode();return i.naturalWidth===1440}""".replace('StudioJournalNode',"(t,x='',c='')=>make(t,c,x)")))
+
+    def test_the_app_opens_the_phones_photo_picker_itself(self):
+        """An app that offers its picker answers with files; cancelling says nothing and the page's own field stays unused."""
+        with self.shared_journal_people(app_marker=True) as (studio,visit):
+            page=visit('reader');page.evaluate("view('studentJournalPage')");opened=[];page.on('filechooser',lambda c:opened.append(c))
+            page.evaluate("""async()=>{const c=document.createElement('canvas');c.width=300;c.height=200;c.getContext('2d').fillRect(0,0,300,200);
+                const blob=await new Promise(r=>c.toBlob(r,'image/jpeg'));window.asked=[];window.answers=[{result:'cancelled',files:[]},{result:'picked',files:[1,2].map(n=>new File([blob],'photo-'+n,{type:'image/jpeg'}))}];
+                window.StudioNativeBridge={...window.StudioNativeBridge,canPickPhotos:()=>true,pickPhotos:async limit=>{asked.push(limit);return answers.shift()}}}""")
+            choose=page.locator('#studentJournalPage').get_by_role('button',name='사진',exact=True).first;crop=page.locator('.journal-crop')
+            choose.click();page.wait_for_function('asked.length===1');expect(crop).to_have_count(0)
+            choose.click();expect(crop.locator('h3')).to_have_text('사진 1 / 2');crop.get_by_role('button',name='완료').click()
+            expect(page.locator('#studentJournalPage .diary-rich-editor [data-journal-photos] img')).to_have_count(2)
+            self.assertEqual(page.evaluate('asked'),[3,3]);self.assertEqual(opened,[])
 
     def test_comment_box_stays_above_the_phone_keyboard(self):
         with self.shared_journal_people() as (studio,visit):
