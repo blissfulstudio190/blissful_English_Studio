@@ -45,6 +45,8 @@ def public_posts():
                    json_extract(payload,'$.category') AS category, substr(json_extract(payload,'$.content'),1,600) AS content, json_extract(payload,'$.url') AS url,
                    COALESCE(json_array_length(payload,'$.slides'),0) AS slides,
                    COALESCE(json_array_length(payload,'$.cards'),0) AS cards,
+                   (EXISTS(SELECT 1 FROM json_each(payload,'$.slides') WHERE json_array_length(value,'$.words')>0)
+                    OR EXISTS(SELECT 1 FROM json_each(payload,'$.pdf_study.cuts') WHERE json_array_length(value,'$.words')>0)) AS words,
                    (instr(COALESCE(json_extract(payload,'$.rich'),''),'data:image/')>0
                     OR lower(COALESCE(json_extract(payload,'$.attachment.name'),'')) GLOB '*.png'
                     OR lower(COALESCE(json_extract(payload,'$.attachment.name'),'')) GLOB '*.jp*g'
@@ -98,6 +100,8 @@ def tile(post, following=None, hidden=False):
         turns = ' data-slides="' + str(post['slides']) + '"'
         if following:
             turns += ' data-next="' + escape(following['id']) + '" data-next-title="' + escape(str(following['title'] or '')) + '"'
+    # A visitor's buttons under the post lead to sign-in (home-swipe.js).
+    turns += ' data-words' if post['words'] else ''
     return ('<li' + (' hidden' if hidden else '') + '><a href="/?page=daily-beatitudes&amp;post=' + quote(post['id'], safe='') + '"' + turns + practice(post) + '><span class="home-post-face">'
             + face + '</span><span class="home-post-title">' + escape(title or expression)
             + '</span><span class="home-post-category">' + escape(category) + '</span></a></li>')
@@ -185,12 +189,13 @@ def member_tools(c, owner):
     posts = []
     for row in c.execute("""
             SELECT id, created, json_extract(payload,'$.title') AS title, json_extract(payload,'$.slides') AS slides,
-                   json_extract(payload,'$.pdf_study.cuts') AS cuts
+                   json_extract(payload,'$.pdf_study.cuts') AS cuts,
+                   (SELECT COUNT(*) FROM board_comments WHERE post_id='daily:' || studio_items.id) AS comments
             FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
               AND json_valid(payload) AND json_extract(payload,'$.published')=1
             ORDER BY created DESC, id LIMIT ?""", (POSTS,)):
         slides = json.loads(row['slides'] or '[]')
-        posts.append(dict(id=row['id'], created=row['created'], title=row['title'], published=True, slides=slides, pdf_cuts=json.loads(row['cuts'] or '[]'),
+        posts.append(dict(id=row['id'], created=row['created'], title=row['title'], comments=row['comments'], published=True, slides=slides, pdf_cuts=json.loads(row['cuts'] or '[]'),
                           scrapped='daily:' + row['id'] in saved, scrapped_slides=[s['id'] for s in slides if s['id'] in kept]))
     return posts
 

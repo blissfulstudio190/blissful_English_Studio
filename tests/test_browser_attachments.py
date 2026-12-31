@@ -1895,7 +1895,7 @@ class AttachmentBrowser(unittest.TestCase):
                     self.assertLess(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 3)
                 elif not name.startswith('teacher') and width <= 600:
                     # A visitor's menu already names the open service, so the page does not name it again.
-                    for target, tab, title in (('sevenBeatitudes', '#neighborsNav', '.community-page-heading'), ('dailyBeatitudes', '#dailyNav', 'h1')):
+                    for target, tab, title in (('sevenBeatitudes', '#favbreadNav', '.community-page-heading'), ('dailyBeatitudes', '#dailyNav', 'h1')):
                         page.evaluate('id=>view(id)', target)
                         expect(page.locator(tab)).to_be_visible()
                         expect(page.locator(tab)).to_have_attribute('aria-current', 'page')
