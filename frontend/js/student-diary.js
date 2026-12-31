@@ -249,7 +249,7 @@
     byline.append(journalMemberPhoto(node),node('strong',myName));meta.append(byline,date);
     if(mood)meta.append(mood);
     meta.append(vis,journalEditMark());heading.title=caption.title='일기 수정';heading.append(meta);caption.append(topic);
-    row.append(heading,body,caption,journalFullView(node,b,{title:topic.textContent,meta:item.day,render:host=>host.append(journalOriginal(node,item))}));
+    row.append(heading,body,caption);
     // A draft is not finished writing, so it has nothing to share yet.
     if(item.completed!==false)row.append(journalShareButton(b,item,text,myName,()=>current(e)&&row.isConnected));
     if(item.post_key){
@@ -259,7 +259,7 @@
      body.append(received);
     }
     list.append(row);
-    journalReading(node,b,text,{gallery:mode==='gallery'});
+    journalReading(node,b,text);
    }
    studioPager(pager,batch,n=>{page=n;paint()},'journal');
   }

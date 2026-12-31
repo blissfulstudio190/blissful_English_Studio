@@ -242,6 +242,27 @@ function journalPlacement(el,value){
  el.style.setProperty('--journal-size',length);
  return true;
 }
+// Stickers keep the place they have in the editor. On a narrower page the writing can grow into the room they
+// stand in: the page then gets longer below, and one placed on the writing itself goes behind the words.
+function journalKeepClear(part){
+ const marks=[...part.querySelectorAll('[data-journal-sticker][data-journal-placement]')];
+ if(!marks.length)return;
+ part.style.removeProperty('min-height');for(const mark of marks)mark.classList.remove('journal-behind');
+ const words=[],walk=document.createTreeWalker(part,NodeFilter.SHOW_TEXT),range=document.createRange();
+ for(let text;text=walk.nextNode();)if(text.data.trim()&&!text.parentElement.closest('[data-journal-sticker]')){range.selectNodeContents(text);words.push(...range.getClientRects())}
+ const over=mark=>{const box=mark.getBoundingClientRect();return words.filter(word=>word.left<box.right-2&&word.right>box.left+2&&word.top<box.bottom-2&&word.bottom>box.top+2)};
+ const height=part.offsetHeight;let more=0;
+ for(const mark of marks){
+  const y=journalGeometry(mark.dataset.journalPlacement).y/1000;
+  if(y<.5||!over(mark).length)continue;
+  const box=mark.getBoundingClientRect(),foot=Math.max(...words.filter(word=>word.left<box.right&&word.right>box.left).map(word=>word.bottom));
+  const room=(foot+4-box.top)/y;if(room<=Math.max(120,height*.3))more=Math.max(more,room);
+ }
+ if(more){
+  part.style.minHeight=Math.ceil(height+more)+'px';
+ }
+ for(const mark of marks)mark.classList.toggle('journal-behind',over(mark).length>0);
+}
 function clearJournalPlacement(el){
  delete el.dataset.journalPlacement;
  el.removeAttribute('data-journal-stretch');el.removeAttribute('data-journal-set');el.removeAttribute('data-journal-big');
@@ -280,8 +301,8 @@ function reorderJournalDecoration(mark,ed,toFront){
 }
 // Pointer capture lets touch/mouse drag outside a mark without stealing text selections.
 // The host chooses when to persist (only after a committed gesture).
-// A mouse drags at once, and so does a finger on the selected mark. On any other mark a finger
-// must rest first, so an ordinary swipe that happens to start on a sticker still scrolls the page.
+// A mouse drags at once, and so does a finger on a sticker or the selected photo (owner request, December 31, 2026).
+// On any other photo, which can fill the page, a finger must rest first, so an ordinary swipe still scrolls.
 const journalLongPress=280;
 function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=()=>{}}){
  let drag=null;
@@ -293,7 +314,7 @@ function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=
  ed.addEventListener('pointerdown',e=>{
   const mark=e.target.closest(journalDecorSelector);
   if(!mark||!enabled()||!e.isPrimary||e.button!==0||drag)return;
-  const corner=e.target.closest('.journal-sticker-resize')?.dataset.turn,touch=e.pointerType==='touch',wait=touch&&corner===undefined&&!mark.hasAttribute('data-journal-selected');
+  const corner=e.target.closest('.journal-sticker-resize')?.dataset.turn,touch=e.pointerType==='touch',wait=touch&&corner===undefined&&!mark.hasAttribute('data-journal-selected')&&!mark.hasAttribute('data-journal-sticker');
   if(!wait)e.preventDefault();
   const rect=mark.getBoundingClientRect();
   drag={id:e.pointerId,mark,x:e.clientX,y:e.clientY,dx:rect.left+rect.width/2-e.clientX,

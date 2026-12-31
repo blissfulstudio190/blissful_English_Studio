@@ -449,8 +449,9 @@ const studioJournalStyles=`
  #studentJournalPage .diary-rich-editor:has([data-journal-photo][data-journal-placement]),.journal-rich-fragment:has([data-journal-photo][data-journal-placement]){min-height:320px}
  :is(.diary-rich-editor,.journal-rich-fragment) :is(img[data-journal-photo],[data-journal-sticker])[data-journal-placement]{position:absolute;float:none;margin:0;max-width:none;max-height:none;object-fit:contain}
  .diary-rich-editor :is([data-journal-photo],[data-journal-sticker]){touch-action:manipulation;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
- /* A selected mark follows the finger at once. Others leave the swipe to the page. */
- .diary-rich-editor :is([data-journal-photo],[data-journal-sticker])[data-journal-selected]{touch-action:none}
+ /* A sticker, or the selected photo, follows the finger at once. Other photos leave the swipe to the page. */
+ .diary-rich-editor :is([data-journal-sticker],[data-journal-photo][data-journal-selected]){touch-action:none}
+ .journal-rich-fragment .journal-behind{z-index:-1!important}
  .diary-rich-editor [data-journal-dragging]{cursor:grabbing;filter:drop-shadow(0 5px 7px #35224940)}
  .diary-rich-editor :is([data-journal-photo],[data-journal-sticker]):active{cursor:grabbing}
  .diary-rich-editor :is([data-journal-photo],[data-journal-sticker]):focus-visible{outline:2px solid #78629c}

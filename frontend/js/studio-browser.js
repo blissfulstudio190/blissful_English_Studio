@@ -32,6 +32,12 @@ const StudioPhoto=(()=>{
   journal:makePolicy(15*1024*1024,formats,journalError),
   rich:makePolicy(650000,Object.freeze([...formats,'image/gif']),'본문 이미지 한 장은 약 650 KB 이하로 줄여 주세요.','지원되는 이미지 형식: PNG, JPEG, WEBP, GIF')
  });
+ // Android opens one photo app (Google Photos on many phones) for a field that takes images only. With a second
+ // type it asks instead: camera, gallery or files. A file that is not a photo is still refused by read().
+ if(/Android/i.test(navigator.userAgent))document.addEventListener('click',event=>{
+  const field=event.target;
+  if(field.matches?.('input[type=file][accept="image/*"]'))field.accept='image/*,application/octet-stream';
+ },true);
  function createInput({multiple=false}={}){
   const input=document.createElement('input');
   input.type='file';input.accept='image/*';input.hidden=true;input.multiple=multiple;
