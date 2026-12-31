@@ -143,7 +143,7 @@ class MemberSettings(unittest.TestCase):
             expect(page.locator('#profileMainMenu [data-profile-pane=settings]')).to_be_visible()
             expect(page.locator('#profile')).to_have_attribute('data-active-pane','learning')
             page.evaluate("view('profile',false,{settingsTab:'notifications'})")
-            # Favbread tabs match the My Profile destination buttons at rest, hover and selected.
+            # My profile's row of places matches the 내 정보 buttons at rest, hover and selected.
             page.evaluate("()=>{document.documentElement.style.zoom=''}")
             look = '''e=>{const s=getComputedStyle(e);return Object.fromEntries(
                 ['backgroundColor','color','borderTopColor','borderBottomColor','borderBottomWidth',
@@ -159,11 +159,12 @@ class MemberSettings(unittest.TestCase):
                 page.set_viewport_size(dict(width=width,height=800))
                 page.evaluate("view('profile');selectProfilePane('history')")
                 menu = page.locator('#profileMainMenu')
-                expected = states(menu.locator('[data-profile-pane=history]'),menu.locator('[data-profile-pane=certificates]'))
+                # On a phone those six are in ☰.
+                expected = states(menu.locator('[data-profile-pane=history]'),menu.locator('[data-profile-pane=certificates]')) if width>600 else None
                 page.evaluate("studioFriends.openTab('followers')")
-                tabs = page.locator('.neighbor-tabs>button')
-                actual = states(tabs.nth(0),tabs.nth(1))
-                self.assertEqual(actual,expected,width)
+                tabs = page.locator('#favbreadPage .people-row>button')
+                actual = states(tabs.filter(has_text='Followers'),tabs.filter(has_text='Following'))
+                if expected:self.assertEqual(actual,expected,width)
                 self.assertNotEqual(actual[1]['backgroundColor'],actual[2]['backgroundColor'])
                 self.assertEqual(actual[0]['boxShadow'],'none')
                 self.assertTrue(tabs.evaluate_all("es=>es.every(e=>e.offsetHeight>=44&&e.scrollWidth<=e.clientWidth+1)"))

@@ -418,7 +418,7 @@ window.studioFriends=(()=>{
  function placeMenu(){
   if(!onPane()||onTalks())return;
   paneHost.querySelector('.people-row')?.remove();
-  const row=make('nav','studio-segments people-row');row.setAttribute('aria-label','My profile');
+  const row=make('nav','people-row');row.setAttribute('aria-label','My profile');
   for(const name of Object.keys(panels)){
    const item=button(tabNames[name],'secondary',()=>openTab(name));
    if(name==='followers')item.dataset.news='requests';if(name===shownTab)item.setAttribute('aria-current','page');row.append(item)

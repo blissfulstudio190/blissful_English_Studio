@@ -2493,7 +2493,7 @@ test('shared photo policies keep native selection, separate limits and cleanup',
     readAsDataURL(file){if(!readable){this.onerror();return}this.result='data:'+file.type+';base64,AA==';this.onload()}
   }
   const photos=vm.runInNewContext(browser+';StudioPhoto',{
-    document:{createElement:tag=>({tag})},Image:ImageStub,FileReader:ReaderStub,
+    navigator:{userAgent:'Mozilla/5.0 (iPhone)'},document:{createElement:tag=>({tag})},Image:ImageStub,FileReader:ReaderStub,
     URL:{createObjectURL:()=> 'blob:example',revokeObjectURL:url=>revoked.push(url)}
   });
   const single=photos.createInput(),multi=photos.createInput({multiple:true});
