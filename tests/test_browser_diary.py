@@ -9330,7 +9330,9 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#favbreadBoard :is(.person,.talk-row,.garden-post)')).to_have_count(0)
             expect(a.locator('#favbreadCounts')).to_be_empty()
             expect(a.locator('#favbreadName')).to_be_empty()
-            expect(a.locator('#favbreadNav')).to_be_hidden()
+            # A visitor keeps Favbread itself, without the member's unread count.
+            expect(a.locator('#favbreadNav')).not_to_have_attribute('hidden', '')
+            expect(a.locator('#favbreadNav .neighbor-count').filter(visible=True)).to_have_count(0)
 
     def test_stories_and_member_pages(self):
         import io
@@ -11935,10 +11937,14 @@ class BrowserDiary(unittest.TestCase):
             self.assertNotIn('members only word',notes.inner_text())
             for width in (320,390,1366):
                 page=visit('','/?page=home',width)
-                for control in ('#studentNav','#headerStudentSignIn'):
+                # A phone's row holds the services and 로그인, and 나의 학습 moves into ☰ where there is no room.
+                for control in ('#dailyNav','#favbreadNav','#headerStudentSignIn'):
                     expect(page.locator(control)).to_be_visible()
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),0)
-                page.locator('#studentNav').click()
+                if not page.locator('#studentNav').is_visible():
+                    page.locator('#studioHeaderMenuToggle').click()
+                    page.locator('.studio-adaptive-menu').get_by_role('button',name='나의 학습',exact=True).click()
+                else:page.locator('#studentNav').click()
                 # The learning item stays on the real homepage instead of opening a sample student.
                 expect(page.locator('#account')).to_be_visible()
                 self.assertNotIn('/explore',page.url)

@@ -38,4 +38,24 @@
  }
  const start=()=>{if(phone.matches)for(const link of document.querySelectorAll('#homePosts a[data-slides]'))mount(link)};
  phone.addEventListener('change',start);start();
+ // A visitor sees what a member can do with a post, and signs in to do it (owner request, December 31, 2026).
+ const drawing={
+  talk:'M20 11.5a7.5 7.5 0 0 1-8 7.4 8.6 8.6 0 0 1-3.3-.6L4.5 20l1.3-3.8A7.2 7.2 0 0 1 4 11.5C4 7.4 7.6 4 12 4s8 3.4 8 7.5Z',
+  words:'M12 5.5C9.5 4 6.5 3.7 3 4.5v14c3.5-.8 6.5-.5 9 1 2.5-1.5 5.5-1.8 9-1v-14c-3.5-.8-6.5-.5-9 1Zm0 0v14',
+  scrap:'M7 4h10v16l-5-3.5L7 20Z'
+ };
+ function dress(item,kind,text){
+  item.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="'+drawing[kind]+'"/></svg>';
+  item.append(make('span','',text));
+ }
+ window.studioHomeButton=dress;
+ if(document.getElementById('homeSections')?.dataset.for==='guest')for(const link of document.querySelectorAll('#homePosts>li>a')){
+  const box=make('div','post-slides-side home-post-tools home-post-guest'),row=make('div','post-slides-actions'),quick=make('div','post-cut-quick');
+  const ask=(kind,text)=>{
+   const item=button('','secondary home-post-'+kind,()=>document.getElementById('headerStudentSignIn').click());
+   dress(item,kind,text);item.setAttribute('aria-label',text+' · 로그인');return item;
+  };
+  if('words' in link.dataset)quick.append(ask('words','+ 모든단어'));
+  quick.append(ask('scrap','스크랩'));row.append(ask('talk','댓글'),quick);box.append(row);link.after(box);
+ }
 })();
