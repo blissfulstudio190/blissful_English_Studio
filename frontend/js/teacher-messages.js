@@ -188,4 +188,3 @@ $('#teacherMessagesRefresh').onclick=()=>{
 };
 teacherReply().oninput=countTeacherReply;
 $('#teacherMessageReply').onsubmit=e=>{e.preventDefault();void sendTeacherReply()};
-
