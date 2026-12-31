@@ -134,23 +134,31 @@
  #studentJournalPage .journal-card-share .journal-edit-mark{width:22px;height:22px}
  main.wrap #studentJournalPage .journal-row:has(>.journal-card-share)>button.journal-card-caption{padding-inline-end:52px!important}
  /* The pictures as they will leave for Instagram, before they do. */
- .journal-card dialog.journal-share{
+ main.wrap dialog.journal-share{
   box-sizing:border-box;width:min(440px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto;padding:12px 16px 16px;border:0;border-radius:14px;background:#fff;color:#2b3036;overflow:auto;overscroll-behavior:contain;text-align:start;cursor:auto
  }
- .journal-card dialog.journal-share::backdrop{background:#2b303680}
+ main.wrap dialog.journal-share::backdrop{background:#2b303680}
  .journal-share-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
  .journal-share-heading h2{margin:0;min-width:0;font:400 max(20px,1.25rem)/1.4 'Gowun Dodum',sans-serif!important;color:#2f3b2c;overflow-wrap:anywhere}
  .journal-share-pages{display:flex;gap:8px;margin-top:4px;overflow:auto hidden;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;border:1px solid #dfe3da;border-radius:8px;scrollbar-width:none}
  .journal-share-pages:empty{display:none}
  .journal-share-pages::-webkit-scrollbar{display:none}
  .journal-share-pages:focus-visible{outline:2px solid var(--studio-fold-hover);outline-offset:2px}
- .journal-card .journal-share-pages img{flex:0 0 100%;width:100%!important;max-width:none!important;height:auto!important;max-height:max(220px,calc(100dvh - 280px))!important;margin:0!important;border:0!important;border-radius:0!important;object-fit:contain;scroll-snap-align:center}
+ main.wrap .journal-share .journal-share-pages img{flex:0 0 100%;width:100%!important;max-width:none!important;height:auto!important;max-height:max(220px,calc(100dvh - 390px))!important;margin:0!important;border:0!important;border-radius:0!important;object-fit:contain;scroll-snap-align:center}
  .journal-share :is(.journal-share-place,.journal-share-note,.journal-share-status){margin:8px 0 0!important;font:400 max(15px,.9375rem)/1.5 'Gowun Dodum',sans-serif!important;color:#59635a;word-break:keep-all;overflow-wrap:anywhere}
  .journal-share .journal-share-place{text-align:center;font-variant-numeric:tabular-nums}
  .journal-share-status:empty{display:none}
+ .journal-share-sizes:not([hidden]){display:flex;gap:6px;margin:4px 0 8px}
+ main.wrap .journal-share .journal-share-sizes>button{flex:1 1 0;min-width:0;min-height:44px;margin:0!important;padding-inline:8px!important}
+ main.wrap .journal-share .journal-share-sizes>button[aria-pressed=true]{background:#e9e2f4;color:#403451;border-color:#9c87b8}
  .journal-share-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
  main.wrap .journal-share .journal-share-actions>button:not([hidden]){display:flex!important;align-items:center;justify-content:center;gap:6px;flex:1 1 auto;min-width:0;min-height:44px;margin:0!important;padding-inline:12px!important;word-break:keep-all}
- .journal-share-actions .journal-edit-mark{width:20px;height:20px}
+ :is(.journal-share-actions,.journal-finished-share) .journal-edit-mark{width:20px;height:20px}
+ /* Offered once beside the save notice. */
+ .journal-finished-share{display:inline-flex}
+ .journal-finished-share>[hidden]{display:none!important}
+ main.wrap .journal-finished-share>button{display:inline-flex!important;align-items:center;gap:6px;width:auto;min-height:44px;margin:0!important;padding-inline:12px!important}
+ .journal-published-actions{display:flex;flex-wrap:wrap;gap:8px}
  main.wrap .journal-card .journal-card-page.journal-card-page:is(:not([data-journal-layout]),[data-journal-layout=plain],[data-journal-layout=grid],[data-journal-layout=dotted],[data-journal-layout=lined]):not(.journal-short){--page-top:16px!important;--page-foot:16px!important}
  main.wrap .journal-card .journal-card-page.journal-card-page[data-journal-layout=ringnote]{--page-top:12px!important;--page-foot:12px!important}
  /* Long writing runs the full width, so it starts below the artwork instead of between the corners. */
@@ -281,6 +289,8 @@
   #sevenBeatitudes .story-bar{margin-bottom:0}
   #sevenBeatitudes .journal-feed-aside:not(:has(>:is(.beatitudes-filter-toolbar:not(.journal-search-closed),#sevenBeatitudesTopic:not([hidden])))){display:none}
   main.wrap #sevenBeatitudes #sevenBeatitudesFeed>.journal-card.journal-card{box-sizing:border-box;width:calc(100% + 24px)!important;max-width:none!important;margin-inline:-12px!important;border-width:1px 0 0!important;border-radius:0!important}
+  /* These cards run to the screen's edges, but a page with a paper or stickers keeps the editor's width: a line must turn where it turned there. */
+  main.wrap #sevenBeatitudes #sevenBeatitudesFeed .journal-card .journal-card-page.journal-as-written.journal-as-written{width:calc(100% - 24px)!important;max-width:none!important;margin-inline:12px!important}
   main.wrap #sevenBeatitudes #sevenBeatitudesFeed>.journal-card .journal-card-page.journal-card-page{border-radius:0!important}
  }
  /* Reports: the form follows the reported text, and the teacher's list leads the board. */

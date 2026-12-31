@@ -16,6 +16,8 @@ class FavbreadImageProvider : FileProvider()
 class FavbreadShareModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("FavbreadShare")
+    // The page offers the story size only to an app that takes it.
+    Constants("story" to true)
     AsyncFunction("share") { encoded: List<String>, promise: Promise ->
       val activity = appContext.currentActivity
       if (activity == null || encoded.size !in 1..10 || encoded.sumOf { it.length.toLong() } > 5500000L) {
@@ -32,7 +34,7 @@ class FavbreadShareModule : Module() {
           val bytes = Base64.decode(data, Base64.NO_WRAP)
           val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
           BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-          require(bounds.outMimeType == "image/jpeg" && bounds.outWidth == 1080 && bounds.outHeight == 1350)
+          require(bounds.outMimeType == "image/jpeg" && bounds.outWidth == 1080 && (bounds.outHeight == 1350 || bounds.outHeight == 1920))
           val file = File.createTempFile("favbread-${index + 1}-", ".jpg", folder)
           files.add(file)
           file.writeBytes(bytes)

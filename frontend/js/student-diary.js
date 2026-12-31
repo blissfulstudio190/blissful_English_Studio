@@ -971,8 +971,10 @@
    const shared=scope!=='private';
    if(shared&&fromCommunity){openFavbread();return}
    const result=node('div','','journal-published'),notice=node('p',!shared?'저장되었습니다.':music?'음악과 함께 게시했어요.':visibilityLabel(scope)+'로 게시했어요.');
-   notice.setAttribute('role','status');result.append(notice);
-   if(shared)result.append(b('Favbread에서 보기',openFavbread));
+   const finished=row,actions=node('span','','journal-published-actions');
+   actions.append(journalFinishedShare(node,b,finished,journalMemberName(),()=>result.isConnected));
+   if(shared)actions.append(b('Favbread에서 보기',openFavbread));
+   notice.setAttribute('role','status');result.append(notice,actions);
    dialog.querySelector('.journal-heading').after(result);
    window.scrollTo(0,0);
   }),'primary diary-publish-button');
