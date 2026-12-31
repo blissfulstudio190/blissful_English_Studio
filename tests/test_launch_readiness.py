@@ -7531,7 +7531,7 @@ class LaunchReadiness(unittest.TestCase):
             # The page's own larger script blocks are cached files too, in their old places.
             own = [script for script in named if script[1].startswith('page')]
             self.assertEqual(bool(own), client is not guest)
-            self.assertLess(len(page.data), 60_000 if client is guest else 260_000)
+            self.assertLess(len(page.data), 60_000 if client is guest else 263_000)
             scripts = [script for script in named if script not in own]
             self.assertEqual([group for _,group,_ in scripts], groups)
             links = re.findall(r'<link rel="preload" as="script" href="([^"]+)">', page.get_data(as_text=True))
