@@ -9840,6 +9840,119 @@ class BrowserDiary(unittest.TestCase):
             care('sun');expect(page.locator('#studentJournalPage [contenteditable=true]').first).to_be_visible()
             self.assertEqual(errors,[])
 
+    @contextmanager
+    def linked_learning(self, today):
+        """A member with a grown plant, entries and saved words, beside a neighbour with an open garden, on one fixed day."""
+        import datetime
+        import json
+        import studio_request_context as context
+        real=context.now()
+        moment=real.replace(year=int(today[:4]),month=int(today[5:7]),day=int(today[8:]),hour=12,minute=0)
+        back=lambda n:(moment.date()-datetime.timedelta(days=n)).isoformat()
+        with patch.object(context,'now',lambda:moment), self.shared_journal_people() as (studio,visit):
+            studio.app.test_client().get('/api/learning/flow/week')
+            with studio.db() as c:
+                for ident,expression,meaning in (('w1','look forward to','기대하다'),('w2','give (someone) a hand','도와주다'),('w3','run into','우연히 만나다'),('w4','make up my mind','결심하다')):
+                    c.execute("INSERT INTO studio_items(id,owner,kind,created,payload) VALUES(?,'writer','vocab',?,?)",(ident,moment.timestamp()-86400*2+int(ident[1]),json.dumps(dict(expression=expression,meaning=meaning))))
+                c.execute("INSERT INTO studio_items(id,owner,kind,created,payload) VALUES('other','reader','vocab',1,?)",(json.dumps(dict(expression='break the ice',meaning='')),))
+                # One plant finished 20 days ago, and the next one is a few days old.
+                steps=[(back(60-i//3),i) for i in range(105)]+[(back(3),200),(back(2),201)]
+                c.executemany("INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES('writer',?,'read',?,1)",[(day,format(i,'064x')) for day,i in steps])
+                for n,text in ((50,'I planted a small seed by the window.'),(40,'It rained, so I read all afternoon.'),(5,'Private words of a later day.'),(2,'A slow walk by the river.')):
+                    c.execute("INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES('writer',?,?,?,?)",(back(n),text,back(n),back(n)))
+            def open_(person,width=390,path='/',height=844,moment=moment):
+                page=visit(person,path,width);page.set_viewport_size(dict(width=width,height=height));page.clock.install(time=moment)
+                page.reload(wait_until='domcontentloaded');page.wait_for_function("()=>typeof sessionReady!=='undefined'&&sessionReady")
+                page.evaluate('()=>ensureStudioScripts(null,true)');page.evaluate('config.gardenBrowsing=true')
+                page.errors=[];page.on('pageerror',lambda e:page.errors.append(str(e)));return page
+            def shot(page,name):
+                if SCREENSHOTS:page.wait_for_timeout(300);page.screenshot(path=str(Path(SCREENSHOTS)/(name+'.png')))
+            yield studio,open_,shot,back
+
+    def test_writing_uses_saved_words_and_shows_the_plant_growing(self):
+        with self.linked_learning('2026-12-20') as (studio,open_,shot,back):
+            page=open_('writer')
+            page.evaluate("view('studentJournalPage',false,{journalPane:'new'})")
+            words=page.locator('#studentJournalPage .flow-words');expect(words.locator('.flow-word')).to_have_count(3)
+            paper=page.locator('#studentJournalPage [contenteditable=true]').first
+            words.locator('[data-word=w4]').click();expect(words.locator('.flow-meaning')).to_have_text('결심하다')
+            paper.click();page.keyboard.type('I made up my mind and ran into Mina.')
+            expect(words.locator('[data-word=w4]')).to_have_attribute('data-used','');expect(words.locator('[data-word=w3]')).to_have_attribute('data-used','')
+            expect(words.locator('[data-word=w2]')).not_to_have_attribute('data-used','')
+            shot(page,'flow-words')
+            page.locator('#studentJournalPage select[aria-label="공개 범위"]').evaluate("s=>{s.value='private';s.dispatchEvent(new Event('change'))}")
+            page.locator('.diary-publish-button').click()
+            card=page.locator('.grow-moment');expect(card).to_be_visible();expect(card.locator('strong')).to_have_text('오늘 자랐어요')
+            expect(card).to_contain_text('햇빛을 받았어요 · 물을 마셨어요');expect(card).not_to_contain_text('40일')
+            page.clock.run_for(2500);shot(page,'flow-moment')
+            with studio.db() as c:
+                self.assertEqual({r[0]:r[1] for r in c.execute('SELECT item_id,stage FROM vocab_review_schedule')},{'w3':1,'w4':1})
+            page.mouse.move(5,5);page.clock.run_for(9500);expect(card).to_have_count(0)
+            self.assertEqual(page.errors,[])
+
+    def test_a_reading_begins_a_diary_with_its_title_and_one_sentence(self):
+        with self.linked_learning('2026-12-20') as (studio,open_,shot,back):
+            page=open_('writer')
+            page.evaluate("openParallelReading('A Quiet Morning','The house was still when I woke up. A small bird sat on the fence. 새 한 마리가 있었어요.')")
+            page.get_by_role('button',name='읽기 완료 ✓').click()
+            expect(page.locator('.grow-moment')).to_contain_text('흙이 부드러워졌어요');shot(page,'flow-reading')
+            page.locator('.grow-moment').get_by_role('button',name='이 글로 일기 쓰기').click()
+            dialog=page.get_by_role('dialog',name='어떤 문장으로 시작할까요?');expect(dialog.locator('.flow-line')).to_have_count(2);shot(page,'flow-choose')
+            dialog.get_by_role('button',name='A small bird sat on the fence.').click()
+            paper=page.locator('#studentJournalPage [contenteditable=true]').first
+            expect(page.get_by_label('Title (Topic)')).to_have_value('A Quiet Morning');expect(paper).to_contain_text('“A small bird sat on the fence.”')
+            expect(page.locator('.diary-publish-button')).to_be_disabled()
+            with studio.db() as c:before=c.execute("SELECT COUNT(*) FROM private_diary WHERE owner='writer'").fetchone()[0]
+            page.clock.run_for(8000)
+            with studio.db() as c:self.assertEqual(c.execute("SELECT COUNT(*) FROM private_diary WHERE owner='writer'").fetchone()[0],before)
+            paper.click();page.keyboard.press('Control+End');page.keyboard.type(' I saw one too.');expect(page.locator('.diary-publish-button')).to_be_enabled()
+            shot(page,'flow-begun');self.assertEqual(page.errors,[])
+
+    def test_garden_suggests_one_thing_and_keeps_the_entries_of_a_grown_plant(self):
+        with self.linked_learning('2026-12-20') as (studio,open_,shot,back):
+            page=open_('writer');page.evaluate('studioFriends.openProfile()')
+            tools=page.locator('#favbreadBoard .garden-tools');expect(tools.locator('[data-next]')).to_have_count(1)
+            expect(tools.locator('[data-next]')).to_have_attribute('data-garden-care','sun')
+            expect(tools.locator('[data-garden-care]')).to_have_count(3)
+            tools.scroll_into_view_if_needed();shot(page,'flow-garden')
+            page.locator('#favbreadBoard .garden-scene-pot[role=button]').first.click()
+            dialog=page.get_by_role('dialog',name='이 꽃을 키우며 쓴 일기');expect(dialog.locator('.flow-entry')).to_have_count(2)
+            expect(dialog).not_to_contain_text('Private words of a later day');shot(page,'flow-plant')
+            dialog.locator('.flow-entry').first.click();expect(page.locator('#studentJournalPage [contenteditable=true]').first).to_contain_text('I planted a small seed')
+            self.assertEqual(page.errors,[])
+            # A visitor sees the same plant and is told nothing about it.
+            other=open_('reader');code=other.evaluate("studioJsonRequest('friends',{action:'feed',seed:1,after:''}).then(d=>JSON.stringify(d))")
+            self.assertIn('"pots":[{',code);self.assertNotIn('pot_cycles',code)
+            self.assertEqual(other.evaluate("fetch('/api/learning/flow/plant?cycle=0').then(r=>r.status)"),404)
+
+    def test_watering_a_neighbour_offers_their_line_and_a_ready_hello(self):
+        with self.linked_learning('2026-12-20') as (studio,open_,shot,back):
+            owner=open_('writer');owner.evaluate("studioJsonRequest('friends',{action:'scope',audience:'members'})")
+            page=open_('reader');page.evaluate("studioFriends.explore()")
+            page.locator('.garden-post-actions,.garden-post').filter(has=page.locator('.garden-post-send')).last.locator('.garden-post-water').click()
+            hello=page.locator('.flow-hello');expect(hello.locator('.flow-hello-choice')).to_have_count(3);expect(hello).to_contain_text('A stranger held')
+            shot(page,'flow-hello');hello.locator('.flow-hello-choice').first.click();expect(hello).to_contain_text('댓글을 남겼어요');shot(page,'flow-hello-sent')
+            with studio.db() as c:self.assertEqual(c.execute("SELECT COUNT(*) FROM diary_comments WHERE author='reader'").fetchone()[0],1)
+            hello.get_by_role('button',name='취소').click();expect(hello.locator('.flow-hello-choice')).to_have_count(3)
+            with studio.db() as c:self.assertEqual(c.execute("SELECT COUNT(*) FROM diary_comments WHERE author='reader'").fetchone()[0],0)
+            self.assertEqual(page.errors,[])
+
+    def test_week_review_opens_on_sunday_and_shares_only_numbers(self):
+        with self.linked_learning('2026-12-20') as (studio,open_,shot,back):
+            page=open_('writer');page.evaluate('studioFriends.openProfile()')
+            page.locator('#favbreadBoard .flow-week').click()
+            dialog=page.get_by_role('dialog',name='이번 주 돌아보기');expect(dialog.locator('.week-figures')).to_contain_text('4개');shot(page,'flow-week')
+            dialog.get_by_role('button',name='스토리에 올리기').click()
+            composer=page.locator('.story-composer');expect(composer.locator('.week-figures')).to_be_visible();expect(composer.get_by_label('누가 볼까요')).to_have_value('friends');shot(page,'flow-week-story')
+            composer.get_by_role('button',name='스토리에 올리기').click();expect(composer).to_have_count(0)
+            with studio.db() as c:payload=c.execute("SELECT payload FROM stories WHERE owner='writer' AND kind='week'").fetchone()[0]
+            for hidden in ('look forward','river','pot_cycles'):self.assertNotIn(hidden,payload)
+            page.evaluate('studioStories.openMine()');expect(page.locator('.story-card[data-kind=week] .week-figures')).to_be_visible();shot(page,'flow-week-seen')
+            self.assertEqual(page.errors,[])
+            import datetime
+            page=open_('writer',moment=datetime.datetime(2026,12,22,3,tzinfo=datetime.timezone.utc));page.evaluate('studioFriends.openProfile()');expect(page.locator('#favbreadBoard .garden-tools')).to_be_visible()
+            expect(page.locator('#favbreadBoard .flow-week')).to_have_count(0)
+
     def test_member_connects_the_app_from_the_profile(self):
         import os
         import time

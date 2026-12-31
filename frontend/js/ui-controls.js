@@ -144,7 +144,7 @@ function notebookAction(control,kind,label,dialog=false){
  return control;
 }
 // Short visible names for the selection toolbars. The full name stays the accessible one.
-const notebookCaptions=Object.freeze({vocab:'단어장',mistake:'오답',dictionary:'사전',scrap:'스크랩',shadowing:'쉐도잉'});
+const notebookCaptions=Object.freeze({vocab:'단어장',mistake:'오답',dictionary:'사전',scrap:'스크랩',journal:'일기',shadowing:'쉐도잉'});
 function notebookCaption(control,kind){
  const caption=make('span','notebook-caption',notebookCaptions[kind]);
  caption.setAttribute('aria-hidden','true');control.append(caption);

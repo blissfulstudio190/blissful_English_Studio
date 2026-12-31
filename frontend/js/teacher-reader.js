@@ -1557,11 +1557,13 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   return notebookOrigin('reader',documentId||'',pageNumber);
  }
  const saveVocab=$r('readerSelectionVocab'),saveMistake=$r('readerSelectionMistake'),selectionShadow=$r('readerSelectionShadow');
- const dictionary=$r('readerSelectionDictionary'),saveScrap=$r('readerSelectionScrap');
+ const dictionary=$r('readerSelectionDictionary'),saveScrap=$r('readerSelectionScrap'),beginJournal=$r('readerSelectionJournal');
  for(const [control,kind] of [[saveVocab,'vocab'],[saveMistake,'mistake'],[dictionary,'dictionary'],[saveScrap,'scrap']]){
   notebookCaption(notebookAction(control,kind,control.getAttribute('aria-label'),true),kind);
  }
  notebookCaption(selectionShadow,'shadowing');
+ // What was just read can begin today's diary: the document's title and the chosen words.
+ beginJournal.append(teacherActionIcon('edit'));notebookCaption(beginJournal,'journal');
  let selectionTabEntered=false;
  // The toolbar stays in the document flow. Closing a selection must not discard
  // the independent source ranges used by the highlighter.
@@ -1575,6 +1577,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   saveScrap.disabled=!ready||!allowed||selectedText.length>4000;
   dictionary.disabled=!ready||selectedText.length>200;
   selectionShadow.disabled=!ready;
+  beginJournal.hidden=!allowed||!StudioFlow.writes();beginJournal.disabled=!ready||selectedText.length>500;
   if(!ready)selectionActions.classList.remove('reader-selection-room');
   else placeSelectionActions();
  }
@@ -1628,6 +1631,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   openStudioDictionary(selectedText,{anchor:selectedWords(),origin:readerNotebookOrigin(),passage:{text:pages[section].text,start,end}});
  };
  saveScrap.onclick=()=>saveSelection(openScrapSaveDialog);
+ beginJournal.onclick=()=>saveSelection(text=>StudioFlow.begin(fileTitle,text.replace(/\s+/g,' ').trim()));
  selectionShadow.onclick=()=>{if(selectedRange){const range=selectedRange;if(range.section!==pageIndex)go(range.section);openShadow(range)}};
  saveVocab.onclick=()=>saveSelection(openVocabularySaveDialog);
  saveMistake.onclick=()=>saveSelection(openMistakeSaveDialog);

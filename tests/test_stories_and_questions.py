@@ -3,6 +3,7 @@ import base64
 from io import BytesIO
 import json
 import time
+from unittest.mock import patch
 
 from tests.test_launch_readiness import LaunchReadiness as Fixture
 
@@ -94,6 +95,61 @@ class StoriesAndQuestions(Fixture):
         ask(self.a, 'answer', choice=1)
         ask(self.t, 'save', 409, days=[dict(new, q='Changed?')])
         self.assertFalse(next(d for d in ask(self.t, 'week')['days'] if d['day'] == today['day'])['editable'])
+
+    def test_the_learning_flow_shows_a_member_only_their_own(self):
+        """Words to try, the entries behind a grown plant and the week belong to one member; only numbers can be shared."""
+        import datetime
+        import json
+        import studio_request_context as context
+        self.a.get('/api/diary/community?page=1')
+        sunday = context.now().replace(year=2027, month=1, day=10, hour=12)
+        with patch.object(context, 'now', lambda: sunday), self.studio.db() as c:
+            for ident, owner, words in (('v1', 'student_a', 'look forward to'), ('v2', 'student_a', '사과'), ('v3', 'student_b', 'break the ice')):
+                c.execute("INSERT INTO studio_items(id,owner,kind,created,payload) VALUES(?,?,'vocab',?,?)", (ident, owner, sunday.timestamp(), json.dumps(dict(expression=words, meaning=''))))
+            # 97 steps by the end of 2026, then two learning days of the new rule finish the first plant.
+            c.executemany("INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES('student_a','2026-12-01','read',?,1)", [(format(i, '064x'),) for i in range(97)])
+            c.executemany("INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES('student_a',?,'read',?,1)", [(day, format(500 + i, '064x')) for i, day in enumerate(('2027-01-04', '2027-01-05', '2027-01-08'))])
+            for owner, day, text in (('student_a', '2026-11-30', 'Before the seed.'), ('student_a', '2027-01-05', 'The day it bloomed.'), ('student_a', '2027-01-08', 'A new seed.'), ('student_b', '2027-01-05', 'Not yours.')):
+                c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)', (owner, day, text, day, day))
+            c.commit()
+            get = lambda client, path: client.get('/api/learning/flow/' + path)
+            for path in ('words', 'week', 'plant?cycle=0'):
+                self.assertEqual(get(self.guest, path).status_code, 403)
+            self.assertEqual([row['expression'] for row in get(self.a, 'words').json['items']], ['look forward to'])
+            # An entry from before the first learning day still belongs to the first plant.
+            self.assertEqual([j['line'] for j in get(self.a, 'plant?cycle=0').json['journals']], ['Before the seed.', 'The day it bloomed.'])
+            self.assertEqual(get(self.a, 'plant?cycle=0').json['to'], '2027-01-05')
+            for path in ('plant?cycle=1', 'plant?cycle=-1', 'plant?cycle=x', 'plant', 'nothing'):
+                self.assertEqual(get(self.a, path).status_code, 404)
+            self.assertEqual(get(self.b, 'plant?cycle=0').status_code, 404)
+            week = get(self.a, 'week').json
+            self.assertEqual([week[k] for k in ('start', 'end', 'journals', 'words', 'days', 'shown')], ['2027-01-04', '2027-01-10', 2, 2, 3, True])
+            self.assertEqual(week['grown'], 7)
+            self.assertIn('pot_cycles', self.call(self.a, 'friends', 'visit', code=self.a.get('/api/studio/garden').json['code']))
+            self.call(self.a, 'stories', 'post', kind='week', audience='friends')
+            shared = c.execute("SELECT payload FROM stories WHERE owner='student_a' AND kind='week'").fetchone()[0]
+            for hidden in ('look forward', 'bloomed', 'pot_cycles'):
+                self.assertNotIn(hidden, shared)
+            self.call(self.b, 'stories', 'post', 400, kind='week', audience='friends')
+        with patch.object(context, 'now', lambda: sunday + datetime.timedelta(days=2)):
+            self.assertFalse(self.a.get('/api/learning/flow/week').json['shown'])
+            self.call(self.a, 'stories', 'post', 400, kind='week', audience='friends')
+
+    def test_a_saved_word_counts_only_when_it_was_written(self):
+        """The browser says which words were used; the server reads the entry and the member's own list."""
+        import json
+        from studio_learning_flow import credit_used_words
+        import studio_request_context as context
+        self.a.get('/api/learning/flow/words')
+        today = context.now().date()
+        with self.studio.db() as c:
+            for ident, owner in (('u1', 'student_a'), ('u2', 'student_a'), ('u3', 'student_b')):
+                c.execute("INSERT INTO studio_items(id,owner,kind,created,payload) VALUES(?,?,'vocab',1,?)", (ident, owner, json.dumps(dict(expression=dict(u1='run into', u2='give up', u3='run into')[ident], meaning=''))))
+            text = 'I ran into Mina.'
+            self.assertEqual(credit_used_words(c, 'student_a', ['u1', 'u1', 'u2', 'u3', 7, 'none'], text, today), 1)
+            self.assertEqual(credit_used_words(c, 'student_a', ['u1'], text, today), 0)
+            self.assertEqual(credit_used_words(c, 'student_a', 'u1', text, today), 0)
+            self.assertEqual([tuple(r) for r in c.execute('SELECT item_id,stage FROM vocab_review_schedule')], [('u1', 1)])
 
     def test_stories_follow_their_audience_and_end_after_a_day(self):
         from studio_items import studio_save

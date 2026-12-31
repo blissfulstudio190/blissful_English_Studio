@@ -609,7 +609,7 @@ test('a topic fills an empty new title only when the writer chose the topic',()=
   const control=journal.slice(journal.indexOf('  function showTopic(t){'),journal.indexOf('  if(guided)showTopic(approvedTopic)'));
   for(const guided of [true,false]){
     for(const row of [undefined,{custom_title:''},{custom_title:'My own words'}]){
-      const ctx={node:()=>({setAttribute(){},append(){}}),row,current:()=>true,e:1,topicTitle:'',filledTitle:'',journalTopicTitle:topic=>String(topic||'').trim(),
+      const ctx={node:()=>({setAttribute(){},append(){}}),row,finished:!!row,start:null,picture:{text:''},window:{},current:()=>true,e:1,topicTitle:'',filledTitle:'',journalTopicTitle:topic=>String(topic||'').trim(),
         dialog:{append(){}},writingModes:{},paintWriting(){},
         guide:{append(){},after(){}},topicBox:{open:false},guided,renderJournalPrompt(box,t){box.question=t.topic}};
       const {showTopic,titleField}=vm.runInNewContext(control+';({showTopic,titleField})',ctx);

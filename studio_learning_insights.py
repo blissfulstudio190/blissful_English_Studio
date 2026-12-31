@@ -9,7 +9,9 @@ import re
 
 from flask import request
 from studio_http import private_json
-from studio_garden_routes import award_review
+from studio_garden_routes import award_review, garden_gain
+from studio_garden_progress import growth_steps
+from studio_learning_flow import plant_memory, week_review, words_for_journal
 from studio_vocab_review import init_vocab_review, review_vocab, vocab_review_due
 from studio_review_periods import parse_review_period
 
@@ -174,13 +176,25 @@ def register_learning_insights(app,*,db,member_id,body,error,now):
                     raise ValueError('복습 단계를 확인해 주세요.')
                 stage=int(stage) if stage is not None else None
                 offset=int(offset)
+                gain=None
                 if request.method=='POST':
-                    c.execute('BEGIN IMMEDIATE');review_vocab(c,owner,body(),today)
-                    award_review(c,owner,today.isoformat(),'recall');c.commit()
-                return private_json(**vocab_review_due(c,owner,today.isoformat(),items=True,stage=stage,offset=offset,month=month))
+                    c.execute('BEGIN IMMEDIATE');before=growth_steps(c,owner);review_vocab(c,owner,body(),today)
+                    gain=garden_gain(c,owner,before,water=award_review(c,owner,today.isoformat(),'recall'));c.commit()
+                return private_json(gain=gain,**vocab_review_due(c,owner,today.isoformat(),items=True,stage=stage,offset=offset,month=month))
         except LookupError as exc:return error(str(exc),404)
         except RuntimeError as exc:return error(str(exc),409)
         except (ValueError,TypeError) as exc:return error(str(exc),400)
+
+    @app.get('/api/learning/flow/<part>')
+    def learning_flow(part):
+        owner=member_id()
+        if not owner:return error('Member sign-in required.',403)
+        with db() as c:
+            if part=='words':return private_json(items=words_for_journal(c,owner,now().date().isoformat()))
+            if part=='week':return private_json(**week_review(c,owner,now()))
+            cycle=request.args.get('cycle','')
+            memory=plant_memory(c,owner,int(cycle)) if part=='plant' and cycle.isdecimal() and len(cycle)<5 else None
+            return private_json(**memory) if memory else error('기록을 찾을 수 없어요.',404)
 
     @app.get('/api/learning/search')
     def learning_search():

@@ -8,12 +8,15 @@ from studio_daily_question import question
 from studio_friend_directory import profile
 from studio_garden_feed import garden_view
 from studio_http import private_json
+from studio_learning_flow import week_review
+import studio_request_context as context
 
 CHOICES = json.loads((Path(__file__).resolve().parent / 'frontend/shared/stories.json').read_text(encoding='utf-8'))
 WEATHER = {row[0] for row in CHOICES['weather']}
 PHOTO_ENCODED = 2_800_000
 PHOTO_SIDE = 1280
 SENTENCE_LIMIT = 200
+GARDEN_PARTS = ('seed', 'phase', 'variety_offset', 'new_seed', 'wilt', 'growing_place', 'pots', 'look')
 
 
 def options(c, me, today):
@@ -74,7 +77,12 @@ def build(c, me, teacher, kind, data, today):
         return dict(text=_short(data.get('text'), 160)) if kind == 'note' else None
     if kind == 'garden':
         view = garden_view(c, me, profile(c, me), today)
-        return {key: view[key] for key in ('seed', 'phase', 'variety_offset', 'new_seed', 'wilt', 'growing_place', 'pots', 'look')}
+        return {key: view[key] for key in GARDEN_PARTS}
+    if kind == 'week':
+        # Numbers and the plant only: which words and which entries stay with the member.
+        week, view = week_review(c, me, context.now()), garden_view(c, me, profile(c, me), today)
+        return dict({key: week[key] for key in ('start', 'end', 'journals', 'words', 'days')},
+                    garden={key: view[key] for key in GARDEN_PARTS}) if week['shown'] and week['days'] else None
     if kind == 'word':
         item = _saved(c, me, 'vocab', data.get('item'))
         return dict(expression=str(item.get('expression') or '')[:200], meaning=str(item.get('meaning') or '')[:300])

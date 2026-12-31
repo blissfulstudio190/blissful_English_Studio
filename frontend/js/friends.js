@@ -9,7 +9,8 @@ window.studioFriends=(()=>{
  let waterPopup,waterOwner;
  // The server keeps each visitor's turn, so a reload or another device never restarts the round.
  function showWaterMessage(d,plant,invite,share){
-  if(d.water_message&&plant)presentWaterMessage(plant,d.water_message,invite,share);
+  const hello=!d.mine&&d.journal?.hook&&qaIdentity().startsWith('student:')?StudioFlow.hello(d.journal,()=>{waterPopup?.close();journalLink(d).onclick()}):null;
+  if(d.water_message&&plant)presentWaterMessage(plant,d.water_message,invite,share,hello);
  }
  // The usual sizes come from CSS. When a long message or enlarged text would need scrolling,
  // share the reduction between the picture and the words, and only as much as it takes.
@@ -31,7 +32,7 @@ window.studioFriends=(()=>{
  }
  // Use the same scene for an administrator's local preview, without consuming a watering.
  // `invite` adds one quiet link to 오늘의 10분.
- function presentWaterMessage(plant,[english,korean],invite,share){
+ function presentWaterMessage(plant,[english,korean],invite,share,hello){
   const en=make('div','garden-water-en',english),ko=make('div','garden-water-ko',korean);
   en.lang='en';ko.lang='ko';en.id='gardenWaterEnglish';ko.id='gardenWaterKorean';
   const popup=make('dialog','studio-compact-dialog garden-water-popup');
@@ -48,6 +49,7 @@ window.studioFriends=(()=>{
   words.append(en,ko);
   if(invite)words.append(button('물주러 가기','link garden-water-invite',e=>{e?.stopPropagation?.();popup.close();invite()}));
   if(share)words.append(button('스토리에 올리기','link garden-water-invite',e=>{e?.stopPropagation?.();popup.close();share()}));
+  if(hello){hello.onclick=e=>e.stopPropagation();words.append(hello);popup.classList.add('garden-water-hello')}
   // Always an obvious way out. It stays last, so the message itself is what opens in focus.
   const close=button('','garden-water-close',e=>{e?.stopPropagation?.();popup.close()});
   close.setAttribute('aria-label','닫기');close.append(teacherActionIcon('close'));popup.autofocus=true;
@@ -59,7 +61,7 @@ window.studioFriends=(()=>{
   fit();document.fonts?.ready.then(fit);addEventListener('resize',fit);
   waterPopup=popup;waterOwner=qaIdentity();
   // A message with a link waits for the reader. Tapping anywhere still closes it.
-  const timeout=invite||share?0:setTimeout(()=>popup.close(),4500);
+  const timeout=invite||share||hello?0:setTimeout(()=>popup.close(),4500);
   popup.onclose=()=>{
    clearTimeout(timeout);removeEventListener('resize',fit);
    if(waterPopup===popup){waterPopup=null;waterOwner=''}
@@ -537,7 +539,7 @@ window.studioFriends=(()=>{
   growth=make('div','garden-growth');growth.hidden=true;const mine=growth;
   // The member's own data: today's care and the way to the flower.
   void refreshGarden().then(()=>{if(live()&&mine===growth&&mounted&&strip?.dataset.owner===identity)paintGrowth()});
-  return [growth,card,said,tools,choices,shelf(home)]
+  return [growth,...(StudioFlow.weekOpen()?[StudioFlow.weekButton()]:[]),card,said,tools,choices,shelf(home)]
  }
  // Five stages to the flower. A learning day grows a plant by two and a half of its hundred steps.
  function paintGrowth(){
@@ -557,6 +559,19 @@ window.studioFriends=(()=>{
   for(const item of document.querySelectorAll('[data-garden-care]')){
    const done=!!d.gifts?.[item.dataset.gardenCare],name=item.getAttribute('aria-label').replace(' · 오늘 했어요','');
    item.toggleAttribute('data-done',done);item.setAttribute('aria-label',name+(done?' · 오늘 했어요':''))
+  }
+  suggestCare(d)
+ }
+ // One of the three stands out: what the plant has gone without the longest. It is the same button, only larger.
+ const reasons={sun:'영어로 한 줄만 써도 햇빛을 받아요',water:'표현 하나만 복습해도 물을 마셔요',food:'짧은 글 하나면 흙이 부드러워져요'};
+ function suggestCare(d){
+  for(const tools of document.querySelectorAll('.garden-tools')){
+   tools.querySelector('.garden-next-why')?.remove();tools.querySelector('.garden-all-done')?.remove();
+   for(const item of tools.querySelectorAll('[data-garden-care]')){
+    const on=item.dataset.gardenCare===d.next_gift;item.toggleAttribute('data-next',on);
+    if(on)item.lastChild.append(make('small','garden-next-why',reasons[d.next_gift]))
+   }
+   if(d.next_gift===null)tools.prepend(make('p','garden-all-done','오늘 돌보기를 모두 했어요. 내일 또 만나요.'))
   }
  }
  function paintMine(d,home){

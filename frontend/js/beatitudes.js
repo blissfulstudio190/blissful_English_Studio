@@ -103,6 +103,7 @@ function openDailyPostPopup(p,fromAdmin=false){
  if(comments){comments.classList.add('daily-popup-comments');if(!comments.querySelector('.daily-popup-comments-title'))comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}
  body.replaceChildren(card);
  const readingEnd=make('span','daily-reading-end');readingEnd.setAttribute('aria-hidden','true');textPane.append(readingEnd);rewardPostReading(p,readingEnd);
+ if(p.published&&!fromAdmin&&StudioFlow.writes()&&p.content?.trim())textPane.append(StudioFlow.writeButton(p.title,()=>textColumn.querySelector('.daily-text')?.innerText||p.content));
  if(!dialog.open){dialog.showModal();dialog.scrollTop=0;$('#dailyPostPopupClose').focus({preventScroll:true})}
  // The list falls silent before the opened post starts its own music.
  document.dispatchEvent(new Event('studio:journal-preview'));playPostMusic(true);
