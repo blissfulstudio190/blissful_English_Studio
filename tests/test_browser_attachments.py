@@ -1017,8 +1017,8 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertTrue(0 < height < 170, (width, heights))
             expect(page.locator('#scrapList .study-shadow-toggle')).to_have_count(0)
             expect(page.locator('#scrapList .studio-rights-notice:visible')).to_have_count(0)
-            # The list may redraw meanwhile, so nothing waits on one row to stand still.
-            entry.evaluate("e=>e.scrollIntoView({block:'nearest'})")
+            # The list may redraw here too, so the scroll must not fail on a row that was just replaced.
+            entry.evaluate("e=>e.scrollIntoView({block:'center'})")
             self.fits(page)
             more = entry.locator('.vocab-management > summary')
             more.click()
@@ -1675,8 +1675,11 @@ class AttachmentBrowser(unittest.TestCase):
                 getComputedStyle(e.firstChild).backgroundColor!=='rgba(0, 0, 0, 0)'])''')
             self.assertTrue(all(shaded == current and not tile for current, shaded, tile in shades), shades)
             self.assertEqual(bar.locator('img').evaluate_all("els=>els.map(e=>[e.getAttribute('src'),e.naturalWidth>0])"),
-                             [[f'/static/{name}-mark.svg', True] for name in ('toofish', 'treedays', 'favbread')])
+                             [[f'/static/{name}-mark.svg', True] for name in ('toofish', 'favbread', 'treedays')])
             self.fits(page)
+        # Every service keeps its own color: blue, beige, green and purple.
+        inks = bar.locator('[data-place]:not([data-place=profile])').evaluate_all("els=>els.map(e=>getComputedStyle(e).getPropertyValue('--brand-ink'))")
+        self.assertEqual(inks, ['#35518a', '#7a4a26', '#35694a', '#563579'])
         # Booking is in ☰, right after the passes, and no place at the foot is marked while it is open.
         page.locator('#studioHeaderMenuToggle').click()
         menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
@@ -1722,7 +1725,7 @@ class AttachmentBrowser(unittest.TestCase):
         menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
         self.assertEqual(menu.locator('[data-overflow-source]').evaluate_all(
             "els=>els.map(e=>e.dataset.overflowSource).filter(id=>['dailyNav','neighborsNav','favbreadNav'].includes(id))"),
-            ['dailyNav', 'neighborsNav', 'favbreadNav'])
+            ['dailyNav', 'favbreadNav', 'neighborsNav'])
         menu.get_by_role('button', name='Favbread', exact=True).click()
         page.wait_for_function("currentStudioView==='sevenBeatitudes'")
         favbread = page.locator('#favbreadNav')
@@ -1755,7 +1758,25 @@ class AttachmentBrowser(unittest.TestCase):
         self.assertEqual(page.locator('#sevenBeatitudes .journal-feed-menu').evaluate_all('els=>els.map(e=>e.dataset.feedMenu)'), ['home', 'journal', 'new', 'messages', 'me'])
         page.locator('#studioBottomMenu [data-place=treedays]').click()
         page.wait_for_function("currentStudioView==='neighborsPage'")
-        expect(page.locator('#neighborsPage .journal-feed-rail [data-feed-menu=home]')).to_be_visible()
+        # Treedays has gardens only: everyone's, my own, and who watered mine.
+        expect(page.locator('#neighborsPage .journal-feed-rail')).to_have_count(0)
+        tabs = page.locator('#neighborsPage .treedays-tabs')
+        self.assertEqual(tabs.locator('button').all_text_contents(), ['둘러보기', '내 Greenhouse', '받은 물'])
+        page.set_viewport_size(dict(width=320, height=740))
+        self.assertLessEqual(tabs.bounding_box()['height'], 46)
+        page.set_viewport_size(dict(width=390, height=844))
+        self.assertTrue(all(h >= 44 for h in tabs.locator('button').evaluate_all('els=>els.map(e=>e.offsetHeight)')))
+        tabs.get_by_role('button', name='내 Greenhouse').click()
+        own = page.locator('#neighborsPage .treedays-own')
+        expect(own.locator('.garden-scene')).to_have_count(1)
+        expect(own.get_by_role('button', name='꾸미기')).to_be_visible()
+        expect(page.locator('#neighborsBoard')).to_be_hidden()
+        self.fits(page)
+        tabs.get_by_role('button', name='받은 물').click()
+        expect(page.locator('dialog[open]')).to_contain_text('아직 받은 물이 없어요.')
+        page.keyboard.press('Escape')
+        tabs.get_by_role('button', name='둘러보기').click()
+        expect(own).to_be_hidden()
         bubble = page.locator('#neighborsPage .garden-line').first
         expect(bubble).to_contain_text('A stranger')
         bubble.click()
@@ -1838,7 +1859,7 @@ class AttachmentBrowser(unittest.TestCase):
                             expect(brand).to_be_hidden()
                 elif name == 'student':
                     # On a computer the menu itself names the open service, so no title band repeats it.
-                    names = {'dailyBeatitudes': '#dailyNav', 'neighborsPage': '#neighborsNav', 'sevenBeatitudes': '#favbreadNav', 'myLessons': '#studentNav'}
+                    names = {'dailyBeatitudes': '#dailyNav', 'sevenBeatitudes': '#favbreadNav', 'neighborsPage': '#neighborsNav', 'myLessons': '#studentNav'}
                     for wide in (800, 900, 1280):
                         page.set_viewport_size(dict(width=wide, height=900))
                         for target, current in names.items():
