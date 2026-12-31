@@ -39,11 +39,38 @@ function scrapWordAt(text,expression){
   if(!letter(source[at-1])&&!letter(source[at+wanted.length]))return at;
  return -1;
 }
+// Words are kept in dictionary form, but the story bends them: follow the rule → follows the rule, on one’s side →
+// on his side, let ~ go → let her go. Common irregular verbs are listed; the rest follow the spelling rules.
+const scrapVerbForms='be am is are was were been being|go goes went gone going|do does did done doing|have has had having|take took taken|come came|see saw seen|get got gotten|make made|give gave given|keep kept|hold held|hide hid hidden|shake shook shaken|break broke broken|think thought|know knew known|say said|tell told|feel felt|leave left|find found|stand stood|sit sat|write wrote written|speak spoke spoken|buy bought|bring brought|teach taught|catch caught|fight fought|meet met|lose lost|win won|begin began begun|drive drove driven|ride rode ridden|wear wore worn|throw threw thrown|fall fell fallen|fly flew flown|grow grew grown|hear heard|pay paid|send sent|spend spent|build built|sell sold|eat ate eaten|drink drank drunk|forget forgot forgotten|choose chose chosen|rise rose risen|steal stole stolen|wake woke woken|sleep slept|run ran|swim swam swum|sing sang sung|ring rang rung|draw drew drawn|hang hung|stick stuck|strike struck|swear swore sworn|tear tore torn|lead led|lie lay lain|understand understood|mean meant|deal dealt|dig dug|feed fed|shoot shot|shine shone|slide slid|spin spun|sweep swept|swing swung'.split('|').map(line=>line.split(' '));
+function scrapWordForms(word){
+ const forms=new Set([word]),known=scrapVerbForms.find(line=>line[0]===word);
+ for(const form of known||[])forms.add(form);
+ if(word==='be')for(const form of ["'s","'re","'m"])forms.add(form);
+ if(!/^[a-z]{2,}$/.test(word))return [...forms];
+ const stem=word.replace(/e$/,''),last=word.at(-1);
+ forms.add(word+(/(s|x|z|ch|sh)$/.test(word)?'es':'s')).add(stem+'ing').add(stem+'ed');
+ if(/[^aeiou]y$/.test(word))forms.add(word.slice(0,-1)+'ies').add(word.slice(0,-1)+'ied').add(word+'ing');
+ if(/ie$/.test(word))forms.add(word.slice(0,-2)+'ying');
+ if(/[^aeiou][aeiou][^aeiouwxy]$/.test(word))forms.add(word+last+'ing').add(word+last+'ed');
+ return [...forms];
+}
+// Where an expression stands in the text, in whatever form: {start,end}, or null.
+function scrapWordSpot(text,expression){
+ const exact=scrapWordAt(text,expression);
+ if(exact>=0)return {start:exact,end:exact+expression.trim().length};
+ const words=scrapPlainText(expression).replace(/[()]/g,' ').trim().split(/\s+/),safe=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ if(!words.some(w=>/[a-z]/.test(w)))return null;
+ const parts=words.map(w=>w==='~'||w==='…'?"[a-z']+(?:\\s+[a-z']+){0,3}?":w==="one's"?"(?:my|your|his|her|its|our|their|[a-z]+'s)":'(?:'+scrapWordForms(w).sort((a,b)=>b.length-a.length).map(safe).join('|')+')');
+ // 's joins the word before it, so a contraction needs no space or word break of its own.
+ const pattern=(/^\(\?:.*'s/.test(parts[0])&&words[0]==='be'?"(?<![a-z0-9](?!'))":'(?<![a-z0-9])')+parts.join('\\s+')+'(?![a-z0-9])';
+ const found=new RegExp(pattern).exec(scrapPlainText(text));
+ return found?{start:found.index,end:found.index+found[0].length}:null;
+}
 // The text in order, with each study word it contains marked. Overlapping words keep the longer one.
 function scrapTextParts(text,words){
  const found=[];
  for(const word of [...words].sort((a,b)=>b.expression.length-a.expression.length)){
-  const start=scrapWordAt(text,word.expression),end=start+word.expression.trim().length;
+  const {start,end}=scrapWordSpot(text,word.expression)||{start:-1,end:-1};
   if(start>=0&&!found.some(f=>start<f.end&&end>f.start))found.push({start,end,word});
  }
  const parts=[];let at=0;
@@ -60,9 +87,9 @@ function scrapShuffle(list){
  return out;
 }
 // A question as the lesson shows it, from what the teacher wrote or from the generator below.
-function scrapWrittenQuestion({kind,sentence,answer,hint,wrong},cut,level){
+function scrapWrittenQuestion({kind,sentence,answer,hint,wrong,base=answer},cut,level){
  const at=scrapWordAt(sentence,answer);
- return {word:{expression:answer,meaning:hint},cut,kind,sentence,wrong,before:sentence.slice(0,Math.max(0,at)),after:at<0?'':sentence.slice(at+answer.trim().length),
+ return {word:{expression:answer,meaning:hint,base},cut,kind,sentence,wrong,before:sentence.slice(0,Math.max(0,at)),after:at<0?'':sentence.slice(at+answer.trim().length),
   korean:level==='easy'?cut.meaning||'':'',options:kind==='choice'&&wrong.length?scrapShuffle([answer,...wrong]):[]};
 }
 // The teacher's own questions of a level, or one per word, answered from the other words of the scrap and then the member's notebook.
@@ -70,13 +97,16 @@ function scrapQuestions(cuts,saved=[],level='normal',quiz=null){
  level=scrapLevel(level);
  if(quiz)return (quiz[level]||[]).flatMap(q=>{const cut=cuts.find(c=>c.id===q.slide);return cut?[scrapWrittenQuestion(q,cut,level)]:[]});
  const same=scrapSameText,words=scrapLessonWords(cuts);
- return words.slice(0,SCRAP_LESSON_QUESTIONS).map(word=>{
-  const sentence=String(word.cut.text||'').split(/\n+|(?<=[.!?])\s+/).find(s=>scrapWordAt(s,word.expression)>=0)||'',wrong=[];
+ const sentenceOf=word=>String(word.cut.text||'').split(/\n+|(?<=[.!?])\s+/).find(s=>scrapWordSpot(s,word.expression))||'';
+ // A word that its picture only lists has no sentence to complete, so it waits behind the others.
+ const asked=[...words.filter(sentenceOf),...words.filter(word=>!sentenceOf(word))];
+ return asked.slice(0,SCRAP_LESSON_QUESTIONS).map(word=>{
+  const sentence=sentenceOf(word),spot=scrapWordSpot(sentence,word.expression),shown=spot?sentence.slice(spot.start,spot.end):word.expression,answer=same(shown,word.expression)?word.expression:shown,wrong=[];
   for(const other of [...scrapShuffle(words),...scrapShuffle(saved)]){
    if(wrong.length===scrapWrongChoices[level])break;
    if(/[A-Za-z]/.test(other.expression||'')&&!same(other.expression,word.expression)&&!same(other.meaning,word.meaning)&&!wrong.some(w=>same(w,other.expression)))wrong.push(other.expression);
   }
-  return scrapWrittenQuestion({kind:level==='hard'?'type':'choice',sentence,answer:word.expression,hint:word.meaning,wrong},word.cut,level);
+  return scrapWrittenQuestion({kind:level==='hard'?'type':'choice',sentence,answer,hint:word.meaning,wrong,base:word.expression},word.cut,level);
  });
 }
 // One question on screen. The lesson and the teacher's preview share it.
@@ -99,7 +129,8 @@ function scrapQuizView(question,{solved=()=>{},missed=()=>{}}={}){
   const plain=text=>scrapPlainText(text).replace(/\s+/g,' ').trim().replace(/[.!?,]+$/,'');
   row.onsubmit=e=>{
    e.preventDefault();if(question.solved||!field.value.trim())return;
-   if(plain(field.value)===plain(word.expression)){field.disabled=check.disabled=true;list.querySelector('.scrap-lesson-reveal')?.remove();status.textContent='맞았어요!';solve();return}
+   // The dictionary form is right too.
+   if([word.expression,word.base].some(form=>plain(field.value)===plain(form))){field.disabled=check.disabled=true;list.querySelector('.scrap-lesson-reveal')?.remove();status.textContent='맞았어요!';solve();return}
    question.missed=true;missed();status.textContent='다시 써 보세요.';field.select();
    if(++tries===2){const show=reveal();show.classList.add('scrap-lesson-reveal');list.append(show)}
   };
@@ -212,7 +243,7 @@ function openScrapLesson(r){
   content.append(...scrapQuizView(question,{solved:()=>{root.classList.remove('is-asking');next.disabled=false}}));
  }
  function finish(){
-  const missed=missedWords(),entry=q=>({...q.word,sentence:q.cut.text}),card=q=>wordCard(entry(q));
+  const missed=missedWords(),entry=q=>({...q.word,expression:q.word.base,sentence:q.cut.text}),card=q=>wordCard(entry(q));
   content.append(make('h3','',missed.length?'틀린 단어 '+missed.length+'개':'공부를 마쳤어요'));
   if(!missed.length){content.append(...questions.map(card));return}
   const list=make('div','scrap-lesson-missed'),left=()=>missed.map(entry).filter(w=>!isKept(w));

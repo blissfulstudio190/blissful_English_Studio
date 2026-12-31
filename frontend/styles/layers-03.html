@@ -80,12 +80,12 @@ body, input, select, textarea, option {font-family:var(--studio-font);}
 /* Desktop: keep every visible banner navigation button on a single row. */
 @media (min-width:851px){
  body>header>.header-nav{
-  display:flex;flex-wrap:nowrap;justify-content:flex-start;min-width:0;
+  min-width:0;
  }
 
  body>header>.header-nav button.link:not(.hidden):not([hidden]){
-  flex:0 1 auto!important;width:clamp(78px,10vw,146px)!important;padding:2px 4px!important;
-  font-size:clamp(11px,1.12vw,15px)!important;
+  padding:2px 4px!important;
+  
  }
  body>header>.header-nav button.link.hidden,body>header>.header-nav button.link[hidden]{display:none!important;}
 }

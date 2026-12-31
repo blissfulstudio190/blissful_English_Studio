@@ -324,7 +324,7 @@
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) nav.blessing-subnav>button[data-action-icon]::before{display:none}
  .blessing-subnav .journal-tab-name{font-size:inherit!important;color:inherit;white-space:nowrap}
  .blessing-subnav .journal-tab-label{font-size:max(15px,.9375rem)!important;line-height:1.3;color:inherit;white-space:nowrap}
- #sevenBeatitudes .blessing-community-navigation[hidden]{display:none}
+ 
 
  /* Use the same title and first control row for writing, history and the public feed. */
  main.wrap :is(#studentJournalPage,#sevenBeatitudes)>.journal-heading{
@@ -2029,7 +2029,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  main.wrap #dailyFeed .daily-filters{
   --daily-filter-width:100%;
-  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;
+  grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;
   gap:6px!important;margin:4px 0 8px!important;padding:7px!important;min-width:0;max-width:100%;box-sizing:border-box;
  }
  main.wrap #dailyFeed .daily-filters>label{display:grid!important;grid-template-columns:minmax(0,1fr);gap:3px;text-align:left;min-width:0;width:100%!important;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;font-size:12px!important}
@@ -2304,7 +2304,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  body>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session){display:contents!important}
  body>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]){
   flex:0 1 auto!important;width:auto!important;max-width:100%;min-width:0!important;
-  align-self:center;height:auto!important;min-height:var(--studio-menu-height)!important;margin:0!important
+  align-self:center;height:auto!important;margin:0!important
  }
  body>header>nav#studioHeaderNav.header-nav :is(.nav-left,.nav-right,.header-student-session)>button.link:not(.hidden):not([hidden]){
   padding:var(--studio-menu-padding)!important;gap:5px!important;font-size:15px!important;
@@ -2359,7 +2359,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  main.wrap #studentJournalPage .diary-writing-heading .journal-format[open]{flex:1 0 100%}
  main.wrap #studentJournalPage .diary-writing-heading .journal-format summary{margin-inline-start:auto;display:flex!important}
  main.wrap #studentJournalPage .diary-writing-heading .journal-format[open]>summary{margin-bottom:4px!important}
- main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(220px,36dvh,420px)}
 }
 @media screen and (min-width:761px){
  /* The fixed 나의 학습 and 내 정보 card grids are deliberately excluded. */
@@ -3572,10 +3571,10 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
  main.wrap>:is(#extras,#accountingPage,#teacherMessagesPage,#teacherProfile,#teacherNotesPage,#teacherLibraryPage,#studentNotePage,#studentHomeworkPage,#adminAllNotesPage,#adminMaterialsPage)>.teacher-page-heading>:is(h1,h2),
  main.wrap>#extras>.hero h1{flex:1 1 auto;min-width:0;line-height:1.3;font-family:var(--studio-display-font)!important}
  :is(#acctAdd,#addPrivateStudent,#directTeacherOpen,#adminAddPast,#adminNewMaterial){background:#e6dff0!important;color:#514164!important;border-color:#cbbdde!important}
- .teacher-calendar-toolbar{flex-wrap:wrap;gap:var(--studio-control-gap);justify-content:flex-start}
- .teacher-calendar-toolbar>.studio-heading-caption{flex:1 1 auto}
- .teacher-calendar-month{display:flex;align-items:center;gap:var(--studio-control-gap);max-width:100%}
- #teacher .teacher-calendar-toolbar button{min-height:var(--studio-ui-control);margin:0;border-radius:var(--studio-control-radius)}
+ 
+ 
+ 
+ 
  :is(#teacher .teacher-calendar-month,#manualForm .month) .arrow{width:var(--studio-ui-control);height:var(--studio-ui-control);padding:0;flex:none}
  #extraTeacher #adminStudentDirectory{max-width:none;padding:16px}
  #adminStudentDirectory .student-directory-heading{display:flex;justify-content:flex-start;align-items:center;gap:8px}
@@ -3821,6 +3820,12 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 @media screen {
  .rich-writing-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
  .rich-writing-heading>[data-rich-writing-focus]{margin-inline-start:auto;flex:none}
+ /* The tools button stands beside full screen, not on a row of its own. */
+ .rich-writing-heading:has(+.study-edit-disclosure){padding-inline-end:50px;position:relative;min-height:44px}
+ .rich-writing-heading:has(+.study-edit-disclosure)>[data-rich-writing-focus]{position:absolute;right:0;top:0}
+ .rich-writing-heading+.study-edit-disclosure{position:relative}
+ .rich-writing-heading+.study-edit-disclosure>summary{position:absolute;right:50px;bottom:calc(100% + 6px);margin:0!important}
+ .rich-writing-heading+.study-edit-disclosure:not([open]){min-height:0;height:0}
  /* Match the study-icon rule's specificity so the 44px target wins over its 40px default. */
  :is(body,#studioMain) button[data-studio-writing-focus][data-study-icon]{inline-size:44px!important;min-inline-size:44px!important;min-block-size:44px!important}
  /* The page's reserved scrollbar gutter would leave an uncovered strip beside the writer. */

@@ -520,6 +520,49 @@ class LayoutConsistency(unittest.TestCase):
                         self.assertLessEqual(row.evaluate('e=>e.scrollWidth-e.clientWidth'), 1)
                     page.close()
 
+    def test_no_button_stands_on_a_row_of_its_own(self):
+        """Buttons that belong together share one row on a phone (owner request, December 31, 2026)."""
+        with self.studio.db() as c:
+            c.execute("INSERT OR IGNORE INTO studio_items(id,kind,owner,payload,created) VALUES('kept','scrap','ha',?,?)", (json.dumps(dict(
+                title='Kept', text='A short reflection.', post_id='daily:post', source_type='daily', category='Daily English')), self.now.timestamp()))
+            c.commit()
+            self.addCleanup(self.drop_kept_scrap)
+        browser = self.browse()
+        middle = '(e=>{const r=e.getBoundingClientRect();return Math.round(r.top+r.height/2)})'
+        rows = [
+            (dict(student_id='ha', student_version=0), "view('myLessons',false,{learningTab:'vocab'});setTimeout(()=>selectNotebookPane('scrap'),600)",
+             '#scrapList .board-actions>:is(details,button)', 3),
+            (dict(teacher=True), "view('extras')", '#adminStudentCount, .student-directory-heading button', 3),
+            (dict(teacher=True), "view('dailyBeatitudes');$('#inlineDailyEditor').open=true",
+             '#dailyAdminForm .rich-writing-heading>button, #dailyAdminForm .study-edit-disclosure>summary', 2),
+        ]
+        for width in (390, 360):
+            for session, code, wanted, count in rows:
+                with self.subTest(width=width, wanted=wanted):
+                    page = self.open(browser, self.client(**session), width, 800)
+                    page.evaluate('()=>{' + code + '}')
+                    found = page.locator(wanted)
+                    expect(found).to_have_count(count)
+                    expect(found.last).to_be_visible()
+                    page.wait_for_function("!document.documentElement.hasAttribute('data-switching')")
+                    middles = found.evaluate_all('all=>all.map' + middle)
+                    self.assertLessEqual(max(middles) - min(middles), 4, middles)
+                    boxes = [box.bounding_box() for box in found.all()]
+                    boxes.sort(key=lambda b: b['x'])
+                    self.assertTrue(all(a['x'] + a['width'] <= b['x'] + 1 for a, b in zip(boxes, boxes[1:])), boxes)
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                    page.close()
+            page = self.open(browser, self.client(teacher=True), width, 800)
+            days = page.locator('#weekStrip button')
+            expect(days).to_have_count(7)
+            self.assertEqual({round(day.bounding_box()['height']) for day in days.all()}, {44})
+            page.close()
+
+    def drop_kept_scrap(self):
+        with self.studio.db() as c:
+            c.execute("DELETE FROM studio_items WHERE id='kept'")
+            c.commit()
+
     def test_controls_and_titles_fit_the_window(self):
         """Large type and controls shrink with the window's width and height, and stay 44px tall to the finger."""
         browser = self.browse()

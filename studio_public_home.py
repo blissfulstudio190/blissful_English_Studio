@@ -4,7 +4,7 @@ import re
 from html.parser import HTMLParser
 from urllib.parse import quote
 
-from studio_assets import fingerprint
+from studio_assets import LOADING, fingerprint
 from studio_home_labels import LABELS
 from studio_page import ROOT, compose_studio_page, public_page_shell
 
@@ -171,6 +171,7 @@ def home_assets():
         '<script defer src="/analytics-client.js"></script>')
     public_chars = ''.join(sorted(set(re.findall(r'[가-힣ㄱ-ㅎㅏ-ㅣ]', markup+script_source+full_head+LABELS)) | set(chr(n) for n in range(32,127)) | set('·‹›₩…–—×✕✓년월일부터화수목금토오전낮후밤시분')))
     full_head = full_head.replace('display=swap"', 'display=swap&amp;text='+quote(public_chars, safe='')+'"')
+    full_head += LOADING
     full_head += '<link rel="stylesheet" href="/studio-assets/home-'+css[0]+'.css">'
     full_head += '<link rel="preload" as="script" href="/studio-assets/home-'+script[0]+'.js">'
     page = full_head+'</head>'+markup+'<script src="/studio-assets/home-'+script[0]+'.js" defer></script></body></html>'
