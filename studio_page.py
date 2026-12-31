@@ -55,6 +55,8 @@ def select_initial_studio_view(page,view):
     if view not in ('sevenBeatitudes','dailyBeatitudes','about','teacher','signupPage','loginPage','student','myLessons','profile','passes','reviews','neighborsPage','favbreadPage','sharedNotesPage'):
         return page
     display='authPage' if view in ('signupPage','loginPage') else view
+    # The styles read the open section from here; syncStudioView keeps it current.
+    page=page.replace('data-view="account"','data-view="'+display+'"',1)
     page=page.replace('<section id="account">','<section class="hidden" id="account">',1).replace(
         '<section class="hidden" id="'+display+'">','<section id="'+display+'">',1)
     if display=='authPage':

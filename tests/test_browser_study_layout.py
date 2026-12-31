@@ -20,6 +20,18 @@ UI_CONTROLS = (ROOT / 'frontend/js/ui-controls.js').read_text()
 STUDIO_DATES = (ROOT / 'frontend/js/studio-dates.js').read_text()
 
 
+def follow_open_section(page):
+    """Give a page built from parts the site's own <html data-view>, which its styles read."""
+    source = (ROOT / 'frontend/js/account-navigation.js').read_text()
+    start = source.index('function studioSections(){')
+    sections = source[start:source.index('\n}', start) + 2]
+    start = source.index('const studioViewModes=')
+    sync = source[start:source.index('\n}', start) + 2]
+    page.add_script_tag(content='{' + sections + '\n' + sync + '''
+        syncStudioView();new MutationObserver(syncStudioView).observe(document.querySelector('main.wrap'),
+            {subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden']})}''')
+
+
 def expect_shadowing_state(toggle, active):
     """Check the visible icon and inset, including after moving or switching players."""
     state = 'true' if active else 'false'
@@ -3587,6 +3599,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.set_content(styles + '<body class="teacher-compact-workspace"><header>Header</header>'
                                  '<aside id="teacherWorkspaceSideNav">Workspace</aside><main class="wrap" id="studioMain">'
                                  + markup.replace('class="hidden"', '') + '</main><footer>Footer</footer></body>')
+                follow_open_section(page)
                 page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s);
@@ -5333,6 +5346,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page = browser.new_page(viewport={'width':1920,'height':1000})
                 page.set_content(styles + '<body class="studio-visitor-nav" data-studio-session-role="guest">'
                                  + header + '<main class="wrap" id="studioMain">' + pages + '</main></body>')
+                follow_open_section(page)
                 # Public desktop navigation starts at the left edge of the ivory row beneath the intact artwork.
                 nav = page.locator('#studioHeaderNav')
                 banner = page.locator('#homeNav')
@@ -7907,6 +7921,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         </div></div><div class="reader-progress"><span>42%</span><input type="range"></div>
                         </div><div class="reader-body reader-pages-hidden"><div class="reader-main"><div class="reader-paper-tools"></div>
                         <div class="reader-paper">Reading area</div></div></div></div></section></main>''')
+                        follow_open_section(page)
                         page.add_script_tag(content=fixture+runtime+'''
                         const dock=document.querySelector('.document-reader-dock');
                         const settings=studyDockSettings(dock),panel=studySettingsHost(settings);

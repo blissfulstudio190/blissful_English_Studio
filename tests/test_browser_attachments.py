@@ -432,7 +432,8 @@ class AttachmentBrowser(unittest.TestCase):
             title = first.locator('.daily-title-toggle')
             if width > 900:
                 # Beside each other on a computer: the whole post fits one screen under the header.
-                self.assertAlmostEqual(a['width'], feed['width'] - 16, delta=2)
+                # The card is only as wide as its picture and text (owner decision, December 31, 2026).
+                self.assertAlmostEqual(a['width'], picture['width'] + 446, delta=2)
                 self.assertGreaterEqual(title.bounding_box()['x'], picture['x'] + picture['width'])
                 # Close to the picture and easy to read across (owner request, December 30, 2026).
                 self.assertTrue(360 <= first.locator('.daily-text').bounding_box()['width'] <= 401)
@@ -678,7 +679,7 @@ class AttachmentBrowser(unittest.TestCase):
             page.set_viewport_size(dict(width=width, height=height))
             page.evaluate("view('dailyBeatitudes')")
             page.wait_for_load_state('networkidle')
-            slides = page.locator('#dailyPosts .daily-post', has_text='Cut words').locator('.post-slides')
+            slides = page.locator('#dailyPosts .daily-post', has_text='Cut words')
             words = slides.get_by_role('button', name='단어추가', exact=True)
             every = slides.get_by_role('button', name='모든단어 단어장에 추가')
             expect(words).to_have_count(0)
@@ -831,6 +832,7 @@ class AttachmentBrowser(unittest.TestCase):
             expect(state).to_have_text('단어 4개 · 공부 전')
             # Two kept pictures fit on one phone screen, and a row has no second player or open rights notice.
             # Measured in one step, because the list may redraw between two reads.
+            page.wait_for_function("(r=>r.length===2&&r.every(x=>x.offsetHeight))([...document.querySelectorAll('#scrapList .scrap-card')])")
             heights = page.locator('#scrapList .scrap-card').evaluate_all('rows=>rows.map(r=>r.getBoundingClientRect().height)')
             self.assertEqual(len(heights), 2)
             for height in heights:
@@ -1022,7 +1024,7 @@ class AttachmentBrowser(unittest.TestCase):
             # A reader of the post never receives the answers the teacher wrote.
             self.assertFalse(page.evaluate("'quiz' in dailyRows.find(p=>p.title==='Three levels')"))
             post = page.locator('#dailyPosts .daily-post', has_text='Three levels')
-            post.locator('.post-slides').get_by_role('button', name='스크랩', exact=True).click()
+            post.get_by_role('button', name='스크랩', exact=True).click()
             page.locator('#studioToast').get_by_role('button', name='공부하기').click()
             lesson = page.locator('#learningToolsDialog .scrap-lesson')
             count, choose = lesson.locator('.scrap-lesson-count'), lesson.locator('.scrap-lesson-levels button')
@@ -1273,6 +1275,96 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
             self.assertEqual(self.errors, [])
 
+    def test_buttons_stand_below_the_words_and_no_empty_band_is_left(self):
+        """On a computer the card is as wide as its picture and text, with the buttons at the foot of the text."""
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        for title, published in (('Shown post', True), ('Draft post', False)):
+            teacher.evaluate("$('#inlineDailyEditor').open=true")
+            form = teacher.locator('#dailyAdminForm')
+            form.locator('[name=title]').fill(title)
+            form.locator('.rich-editor').fill('What is he up to?')
+            form.locator('[name=published]').set_checked(published)
+            form.locator('[name=slides]').set_input_files(self.pictures(2))
+            expect(form.locator('.attachment-file-name')).to_have_count(2)
+            form.locator('button[type=submit]').first.click()
+            expect(teacher.locator('#dailyPosts .daily-post', has_text=title)).to_be_visible()
+        # A draft has no buttons yet, so it keeps no empty row for them.
+        expect(teacher.locator('#dailyPosts .daily-post', has_text='Draft post').locator('.post-slides-side')).to_be_hidden()
+        for width, height in ((1524, 600), (1280, 720), (1920, 1080), (820, 1000), (390, 844)):
+            with self.subTest(width=width):
+                page = self.open(width, student_id='file_student')
+                page.set_viewport_size(dict(width=width, height=height))
+                page.evaluate("view('dailyBeatitudes')")
+                page.wait_for_load_state('networkidle')
+                card = page.locator('#dailyPosts .daily-post', has_text='Shown post')
+                box = lambda s: card.locator(s).bounding_box()
+                outer, picture, foot, side, text = card.bounding_box(), box('.post-slides-track'), box('.post-slides-foot'), box('.post-slides-side'), box('.daily-text')
+                if width > 900:
+                    self.assertGreaterEqual(side['x'], picture['x'] + picture['width'])
+                    self.assertGreater(side['y'], text['y'] + text['height'])
+                    self.assertAlmostEqual(side['y'] + side['height'], foot['y'] + foot['height'], delta=1)
+                    self.assertLessEqual(picture['x'] - outer['x'], 16)
+                    self.assertLessEqual(outer['x'] + outer['width'] - text['x'] - text['width'], 16)
+                    self.assertLessEqual(outer['height'], height - page.locator('body>header').bounding_box()['height'])
+                else:
+                    # A phone and a tablet keep the buttons right under the picture, before the caption.
+                    self.assertAlmostEqual(side['y'], foot['y'] + foot['height'], delta=1)
+                    self.assertLess(side['y'], text['y'])
+                self.fits(page)
+                self.assertEqual(self.errors, [])
+
+    def test_scrolling_stays_with_the_reader_and_the_editor(self):
+        """A slanted touchpad move over a picture scrolls the page, and editing starts and ends at its own post."""
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        for i in range(3):
+            teacher.evaluate("$('#inlineDailyEditor').open=true")
+            form = teacher.locator('#dailyAdminForm')
+            form.locator('[name=title]').fill(f'Long post {i}')
+            form.locator('.rich-editor').fill('What is he up to?')
+            form.locator('[name=published]').check()
+            form.locator('[name=slides]').set_input_files(self.pictures(8))
+            expect(form.locator('.attachment-file-name')).to_have_count(8)
+            form.locator('button[type=submit]').first.click()
+            expect(teacher.locator('#dailyPosts .daily-post', has_text=f'Long post {i}')).to_be_visible()
+        teacher.set_viewport_size(dict(width=1280, height=620))
+        teacher.wait_for_load_state('networkidle')
+        card = teacher.locator('#dailyPosts .daily-post', has_text='Long post 1')
+        head = teacher.locator('body>header').bounding_box()['height']
+        gap = lambda: card.bounding_box()['y'] - head
+        for finish in ('cancel', 'save'):
+            card.locator('.post-slides-more').click()
+            teacher.locator('.post-slides-sheet').get_by_role('button', name='Edit', exact=True).click()
+            expect(card.locator('.post-edit-heading')).to_be_visible()
+            self.assertTrue(-1 <= gap() <= 20, (finish, gap()))
+            notes = card.locator('[name=slide_notes]')
+            self.assertEqual(notes.evaluate('e=>getComputedStyle(e).overflowY'), 'hidden')
+            done = card.locator('#dailyAdminCancel' if finish == 'cancel' else 'button[type=submit]').first
+            done.scroll_into_view_if_needed()
+            done.click()
+            expect(card.locator('.post-slides')).to_be_visible()
+            teacher.wait_for_load_state('networkidle')
+            self.assertTrue(-1 <= gap() <= 20, (finish, gap()))
+        self.assertEqual(self.errors, [])
+        page = self.open(1280, student_id='file_student')
+        page.evaluate("view('dailyBeatitudes')")
+        page.wait_for_load_state('networkidle')
+        track = page.locator('#dailyPosts .post-slides-track').first
+        box = track.bounding_box()
+        page.mouse.move(box['x'] + box['width'] / 2, box['y'] + 200)
+        for _ in range(4):
+            page.mouse.wheel(12, 100)
+        page.wait_for_function('scrollY>=390')
+        self.assertEqual(track.evaluate('e=>e.scrollLeft'), 0)
+        # Sideways still turns the picture and leaves the page alone.
+        page.evaluate('scrollTo(0,0)')
+        page.wait_for_timeout(300)
+        page.mouse.wheel(box['width'], 20)
+        expect(page.locator('#dailyPosts .post-slides-count').first).to_have_text('2 / 8')
+        self.assertEqual(page.evaluate('scrollY'), 0)
+        self.assertEqual(self.errors, [])
+
     def test_only_the_first_and_last_pictures_offer_every_word(self):
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")
@@ -1478,7 +1570,9 @@ class AttachmentBrowser(unittest.TestCase):
         self.open(390, student_id='neighbor').evaluate("api('friends',{action:'list'})")
         page = self.open(390, student_id='file_student')
         page.locator('#studioBottomMenu [data-place=favbread]').click()
-        page.locator('#sevenBeatitudes [data-feed-menu=gardens]').click()
+        # The bar holds five places. The gardens are Treedays in the site's menu.
+        self.assertEqual(page.locator('#sevenBeatitudes .journal-feed-menu').evaluate_all('els=>els.map(e=>e.dataset.feedMenu)'), ['home', 'journal', 'new', 'messages', 'me'])
+        page.locator('#studioBottomMenu [data-place=treedays]').click()
         page.wait_for_function("currentStudioView==='neighborsPage'")
         expect(page.locator('#neighborsPage .journal-feed-rail [data-feed-menu=home]')).to_be_visible()
         bubble = page.locator('#neighborsPage .garden-line').first
@@ -1533,8 +1627,8 @@ class AttachmentBrowser(unittest.TestCase):
                             row = [page.locator(s).bounding_box() for s in ('#homeNav', '#serviceHeaderBrand', '#siteNoticeBell')]
                             self.assertGreaterEqual(row[1]['x'], row[0]['x'] + row[0]['width'], (phone, target))
                             self.assertLessEqual(row[1]['x'] + row[1]['width'], row[2]['x'] + 1, (phone, target))
-                            # The mark and the name sit together inside one tinted button shape.
-                            inside = brand.evaluate("e=>{const b=e.getBoundingClientRect();return [...e.children].filter(c=>c.getClientRects().length).every(c=>{const r=c.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right-4&&r.top>=b.top&&r.bottom<=b.bottom})}")
+                            # The mark and the name sit together inside one tinted button shape. The caption stands after it.
+                            inside = brand.evaluate("e=>{const b=e.getBoundingClientRect();return [...e.children].filter(c=>c.tagName!=='SMALL'&&c.getClientRects().length).every(c=>{const r=c.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right-4&&r.top>=b.top&&r.bottom<=b.bottom})}")
                             self.assertTrue(inside, (phone, target))
                             self.assertNotEqual(brand.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgba(0, 0, 0, 0)')
                             if SHOTS:

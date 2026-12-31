@@ -50,27 +50,27 @@
 /* Wider, compact registration forms; leave the sign-in form unchanged. */
 @media screen {
  #guestTrialPage>.guest-trial-form,
- #authPage:has(#newName:not(.hidden))>.auth-page{
+ #authPage:is([data-signup],#_._)>.auth-page{
   box-sizing:border-box;width:100%;min-width:0;margin-inline:auto;
  }
  #guestTrialPage>.guest-trial-form,
- #authPage:has(#newName:not(.hidden)) #studentAuthCard{
+ #authPage:is([data-signup],#_._) #studentAuthCard{
   box-sizing:border-box;min-width:0;padding:clamp(14px,2vw,24px);
  }
  #guestTrialForm>.fields,
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields{
+ #authPage:is([data-signup],#_._) #studentForm>.fields{
   display:grid;grid-template-columns:minmax(0,1fr);gap:10px 16px;align-items:start;
  }
  #guestTrialForm>.fields>*,
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields>*{
+ #authPage:is([data-signup],#_._) #studentForm>.fields>*{
   min-width:0;box-sizing:border-box;
  }
  #guestTrialForm input:not([type=checkbox]),#guestTrialForm textarea,
- #authPage:has(#newName:not(.hidden)) #studentForm input:not([type=checkbox]){
+ #authPage:is([data-signup],#_._) #studentForm input:not([type=checkbox]){
   box-sizing:border-box;max-width:100%;min-width:0;
  }
  #guestTrialForm .fields>label:not(.check),
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields>label{
+ #authPage:is([data-signup],#_._) #studentForm>.fields>label{
   min-width:0;
  }
  #guestTrialPage .guest-trial-heading{margin-bottom:12px}
@@ -79,16 +79,16 @@
 }
 @media screen and (min-width:761px){
  #guestTrialForm>.fields,
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields{
+ #authPage:is([data-signup],#_._) #studentForm>.fields{
   grid-template-columns:repeat(2,minmax(0,1fr));
  }
  #guestTrialForm>.fields>label:has(input[name=name]),
  #guestTrialForm>.fields>#guestTrialEmailField,
  #guestTrialForm>.fields>label:has(input[name=phone]),
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#newNickname,#newName,#newBirthDate,#newPhone,#signupPasswordLabel,#signupPasswordConfirmLabel){
+ #authPage:is([data-signup],#_._) #studentForm>.fields>:is(#newNickname,#newName,#newBirthDate,#newPhone,#signupPasswordLabel,#signupPasswordConfirmLabel){
   grid-column:auto;
  }
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields>:is(#signupNicknameHint,#registerConsent,#signupEmailTools){
+ #authPage:is([data-signup],#_._) #studentForm>.fields>:is(#signupNicknameHint,#registerConsent,#signupEmailTools){
   grid-column:1/-1;
  }
  #guestTrialForm #guestTrialFocusField,#guestTrialForm .fields>.check,
@@ -99,7 +99,7 @@
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
 
  #guestTrialForm>.fields>*,
- #authPage:has(#newName:not(.hidden)) #studentForm>.fields>*{
+ #authPage:is([data-signup],#_._) #studentForm>.fields>*{
   grid-column:1/-1;
  }
 }
@@ -118,10 +118,10 @@
   --studio-page-booking:min(1280px,88vw);
  }
  body{--studio-active-page-max:var(--studio-page-standard)}
- body:has(main.wrap>:is(#extras,#accountingPage):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-wide)}
- body:has(main.wrap>#teacher:not(.hidden,[hidden])){--studio-active-page-max:var(--studio-calendar-max)}
- body:has(main.wrap>:is(#student,#account,#myLessons,#studentNotePage,#studentHomeworkPage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherNotesPage,#teacherLibraryPage,#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes):not(.hidden,[hidden])){--studio-active-page-max:var(--studio-page-booking)}
- body:has(main.wrap>#teacherReaderPage:not(.hidden,[hidden])){--studio-active-page-max:100vw}
+ body:is([data-view~=extras]>*,[data-view~=accountingPage]>*,main._>#_._){--studio-active-page-max:var(--studio-page-wide)}
+ body:is([data-view~=teacher]>*,main._>#_._){--studio-active-page-max:var(--studio-calendar-max)}
+ body:is([data-view~=student]>*,[data-view~=account]>*,[data-view~=myLessons]>*,[data-view~=studentNotePage]>*,[data-view~=studentHomeworkPage]>*,[data-view~=studentMaterialsPage]>*,[data-view~=adminMaterialsPage]>*,[data-view~=adminAllNotesPage]>*,[data-view~=teacherNotesPage]>*,[data-view~=teacherLibraryPage]>*,[data-view~=studentJournalPage]>*,[data-view~=sevenBeatitudes]>*,[data-view~=dailyBeatitudes]>*,main._>#_._){--studio-active-page-max:var(--studio-page-booking)}
+ body:is([data-view~=teacherReaderPage]>*,main._>#_._){--studio-active-page-max:100vw}
  main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:var(--studio-page-gutter)}
  main.wrap>section[id],main.wrap#studioMain>section[id]{
   min-width:0;box-sizing:border-box;width:100%;max-width:var(--studio-page-max,var(--studio-page-standard));margin-inline:auto;
@@ -142,8 +142,8 @@
  main.wrap>#student,main.wrap>#account{--studio-page-max:var(--studio-page-booking);max-width:var(--studio-page-booking);margin-inline:auto}
  #passes .pass-purchase-layout{width:100%;max-width:100%;margin-inline:auto}
  #guestTrialPage>.guest-trial-form{max-width:900px}
- #authPage:has(#newName:not(.hidden))>.auth-page{max-width:1040px}
- #authPage:not(:has(#newName:not(.hidden)))>.auth-page{max-width:490px}
+ #authPage:is([data-signup],#_._)>.auth-page{max-width:1040px}
+ #authPage:not([data-signup],#_._)>.auth-page{max-width:490px}
  #teacher #login{max-width:490px;margin-inline:auto}
  /* Limit long reading lines without narrowing the surrounding page or its tools. */
  :is(#board,#dailyBeatitudes,#sevenBeatitudes) :is(.post-text-column)>p{max-inline-size:80ch}
@@ -161,7 +161,7 @@
  html:has(body[data-studio-session-role="student"]){scrollbar-gutter:stable}
  body[data-studio-session-role="student"]{--studio-page-booking:var(--studio-page-standard)}
  main.wrap{padding-inline:var(--studio-page-gutter)}
- #guestTrialPage>.guest-trial-form,#authPage:has(#newName:not(.hidden))>.auth-page{max-width:100%}
+ #guestTrialPage>.guest-trial-form,#authPage:is([data-signup],#_._)>.auth-page{max-width:100%}
 }
 </style>
 
@@ -245,8 +245,8 @@
  #teacherReaderPage .reader-visible-status{margin:4px 0 0;font-size:13px;line-height:1.4;color:#74451b;background:#fff5df;border-radius:5px;padding:4px 8px;overflow-wrap:anywhere}
  #teacherReaderPage .reader-visible-status:empty{display:none}
 
- #teacherReaderPage.reader-focus-mode:not(.hidden){position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;gap:0;overflow:hidden;background:#f8f8f5;box-sizing:border-box;width:auto;max-width:none;margin:0}
- body:has(#teacherReaderPage.reader-focus-mode:not(.hidden)){overflow:hidden}
+ #teacherReaderPage.reader-focus-mode:not(.hidden){position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;gap:0;overflow:hidden;background:#f8f8f5;padding:5px;box-sizing:border-box;width:auto;max-width:none;margin:0}
+ body:is([data-view~=teacherReaderPage][data-view-mode~=reader-focus-mode]>*,#_._._){overflow:hidden}
  #teacherReaderPage.reader-focus-mode :is(.reader-hero,.reader-footer,#readerLibrary){display:none}
  #teacherReaderPage.reader-focus-mode .reader-workspace{display:flex;flex-direction:column;flex:1;margin:0;overflow:hidden}
  #teacherReaderPage.reader-focus-mode .reader-inline-controls{display:flex;flex-wrap:wrap;align-items:center;flex:none;margin:0 0 4px;}
@@ -532,7 +532,7 @@
 #appConsent[hidden],#appConsent [hidden]{display:none!important}
 #appConsent{margin:12px 0;padding:18px;border:1px solid #cfe0d2;border-radius:16px;background:#eff4ec;word-break:keep-all}
 /* One question, nothing else beside it. Everything returns once it is answered. */
-#profile:has(#appConsent:not([hidden]))>:not(:has(#appConsent)),#appConsent:not([hidden])~*,.profile-top-menu:has(~#appConsent:not([hidden])){display:none!important}
+#profile[data-app-consent]>:not(.profile-grid),#profile[data-app-consent] #appConsent~*,#profile[data-app-consent] .profile-top-menu{display:none!important}
 #appConsent h2{margin:0 0 6px;font-size:22px;line-height:1.35}
 #appConsent p{margin:0 0 12px;color:#40574a}#appConsent p[role=alert]{color:#95283f}
 #appConsent .studio-action-group{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}

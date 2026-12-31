@@ -36,7 +36,7 @@ const postSounds={};
 const postSoundState=open=>postSounds[open]||={player:null,cards:[]};
 function addPostMusic(card,post,open){
  const row=make('div','post-music');
- if(post.music)(card.querySelector(':scope > .post-slides')||card).append(row);
+ if(post.music)(card.querySelector(':scope > .post-slides-side')||card.querySelector(':scope > .post-slides')||card).append(row);
  postSoundState(open).cards.push([card,post,row]);
 }
 function clearPostMusic(open){

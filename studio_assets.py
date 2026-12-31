@@ -21,6 +21,9 @@ LOADING = ('<script>(()=>{const root=document.documentElement;let timer=0;'
            'root.setAttribute("data-loading","");timer=setTimeout(studioShowPage,8000)})()</script>')
 CSS_BRACE = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]', re.S)
 
+# Notes for the reader of the source are a sixth of what a phone downloads. Quoted text stays as it is.
+CSS_NOTE = re.compile(r'("(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')|/\*.*?\*/', re.S)
+
 
 def fingerprint(body: str):
     """Build one deterministic version for raw and gzip representations."""
@@ -44,7 +47,7 @@ def external_styles(page: str):
                 break
         if depth or re.search(r'@(?:import|charset|namespace)\b', css):
             raise ValueError('Unsafe studio style block: ' + css.strip()[:80])
-    asset = fingerprint('\n'.join(blocks))
+    asset = fingerprint(CSS_NOTE.sub(lambda m: m[1] or ' ', '\n'.join(blocks)))
     link = f'<link id="studioStyles" rel="stylesheet" href="/studio-assets/styles-{asset[0]}.css">'
     head = STYLE.sub(lambda _: PRELOAD + link, head, count=1)
     return STYLE.sub('', head) + page[end:], asset
