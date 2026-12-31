@@ -15,12 +15,14 @@ from studio_diary_design import current_design, public_card, valid_design, store
 from studio_diary_entries import journal_entries
 from studio_garden_routes import award_diary
 from studio_journal_stories import share_journal
-from studio_diary_sharing import FEED_SCOPES, set_visibility, unpublish
+from studio_diary_sharing import FEED_SCOPES, set_visibility
 from studio_journal_tracks import music_clip, valid_music
 from studio_diary_media import save_presentation
+from studio_diary_saved import keep_saved_version, release_saved_version, shared_image_scope
 from studio_diary_rich import clean_diary_rich, valid_rich_publication, set_rich_publication
 from studio_diary_images import image_from_payload, image_position
-from studio_diary_community import TEACHER_DIARY_OWNER, diary_display_names, visible_post, register_diary_community
+from studio_diary_photos import own_photos, record_photo_uses, register_diary_photos
+from studio_diary_community import CURRENT_DIARY_TEXT, TEACHER_DIARY_OWNER, diary_display_names, visible_post, register_diary_community
 from studio_diary_search import record_search_publication
 from studio_diary_comments import register_diary_comments
 from studio_diary_reports import register_diary_reports
@@ -129,7 +131,7 @@ def publication_media_error(c, owner, day, visibility, card, clip, *, rich_prese
     return None
 
 
-def draft_text_fields(data, old_title):
+def draft_text_fields(data, old_title, photos=None):
     """Validate editable content independently of persistence and sharing."""
     title = data.get('title', old_title)
     if not isinstance(title, str) or len(title)>200 or '\n' in title or '\r' in title:
@@ -137,7 +139,7 @@ def draft_text_fields(data, old_title):
     original = data.get('original')
     if not isinstance(original, str) or not original.strip() or len(original)>DIARY_MAX_CHARS:
         raise ValueError(f'일기를 1–{DIARY_MAX_CHARS:,}자로 작성해 주세요.')
-    rich = clean_diary_rich(data['rich']) if 'rich' in data else None
+    rich = clean_diary_rich(data['rich'], photos) if 'rich' in data else None
     if 'free_topic' in data and type(data['free_topic']) is not bool:
         raise ValueError('주제 선택을 확인해 주세요.')
     return title.strip(), original, rich
@@ -209,7 +211,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             post=visible_post(c,key,now().date().isoformat(),TEACHER_DIARY_OWNER,viewer=viewer)
             if not post:
                 return reply(404,error='이미지가 없습니다.')
-            return image_response(c,'student',post['owner'],post['day'])
+            return image_response(c,shared_image_scope(c,post['owner'],post['day']),post['owner'],post['day'])
 
 
     register_diary_topics(app, db, diary_owner, teacher_allowed, now, reply, valid_day,
@@ -224,6 +226,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
 
 
     register_diary_recordings(app, db, diary_owner, now, reply, diary_entry_key)
+    register_diary_photos(app, db, diary_owner, now, reply, schema, lambda c, key, viewer: visible_post(
+        c, key, now().date().isoformat(), TEACHER_DIARY_OWNER, viewer=viewer))
 
 
     def publish_diary(c, owner, day, data):
@@ -249,7 +253,11 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         if error:
             status, message = error
             return reply(status, error=message)
-        set_visibility(c, owner, day, visibility, clip is not None, now, card)
+        # Choosing a song is agreeing to share it with the journal (owner request, December 31, 2026).
+        with_music = visibility in FEED_SCOPES and c.execute(
+            'SELECT 1 FROM diary_designs WHERE owner=? AND day=? AND track IS NOT NULL', (owner, day)).fetchone() is not None
+        set_visibility(c, owner, day, visibility, with_music, now, card)
+        release_saved_version(c, owner, day)
         set_rich_publication(c, owner, day, rich_presentation)
         if visibility in FEED_SCOPES:
             if data.get('manual_review') is True:
@@ -280,7 +288,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         old_title_row=c.execute('SELECT title FROM diary_titles WHERE owner=? AND day=?',(owner,day)).fetchone()
         old_title=old_title_row['title'] if old_title_row else ''
         try:
-            title, original, rich = draft_text_fields(data, old_title)
+            title, original, rich = draft_text_fields(data, old_title, own_photos(c, owner, data.get('rich')))
         except ValueError as exc:
             return reply(400, error=str(exc))
         return write_draft(c, owner, day, original, rich, picture, position, title, old_title, data)
@@ -290,6 +298,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         old = c.execute('SELECT original,corrected,feedback FROM private_diary WHERE owner=? AND day=?', (owner, day)).fetchone()
         if not old and c.execute('SELECT COUNT(*) FROM private_diary WHERE owner=?', (owner,)).fetchone()[0]>=366:
             return reply(409, error='일기는 최대 366개까지 저장할 수 있습니다.')
+        # A shared journal keeps its audience, and its readers keep the saved version until 게시하기.
+        keep_saved_version(c, owner, day, CURRENT_DIARY_TEXT)
         changed = not old or old['original'] != original
         if old and changed:
             remember_correction(c,owner,day,old['original'],old['corrected'],old['feedback'],now().isoformat())
@@ -307,7 +317,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
         if cached:
             c.execute('UPDATE private_diary SET corrected=?,feedback=? WHERE owner=? AND day=?',
                 (cached['corrected'],cached['feedback'],owner,day))
-        presentation_changed = save_presentation(c, owner, day, picture, position, title, rich, changed)
+        save_presentation(c, owner, day, picture, position, title, rich, changed)
+        record_photo_uses(c, owner, day, now)
         if 'design' in data:
             store_design(c, owner, day, data['design'])
         if 'free_topic' in data:
@@ -317,10 +328,6 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
                 c.execute('''INSERT INTO diary_designs(owner,day,free_topic) VALUES(?,?,?)
                              ON CONFLICT(owner,day) DO UPDATE SET free_topic=excluded.free_topic''',
                           (owner, day, data['free_topic']))
-                presentation_changed = True
-        # A changed draft must be explicitly published again.
-        if changed or presentation_changed or title != old_title:
-            unpublish(c, owner, day)
         saved = next(journal_entries(c, owner, day))
         c.commit()
         return reply(ok=True, item=saved)
@@ -483,6 +490,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
             if action == 'comparison':
                 c.commit()
                 return reply(ok=True)
+            keep_saved_version(c, owner, day, CURRENT_DIARY_TEXT)
             store_design(c, owner, day, data['design'])
             c.commit()
             return reply(ok=True, design=data['design'])

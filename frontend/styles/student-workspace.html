@@ -116,6 +116,8 @@
  #studentJournalPage .diary-writing-heading h3{font-size:15px!important}
  main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:clamp(260px,42dvh,460px);padding:16px 18px!important}
  main.wrap #studentJournalPage.diary-compact-dialog.writing-focus:not(.practice-focus) .diary-rich-editor:not(.diary-rich-tail){min-height:max(260px,60dvh)}
+ /* Once there is writing, the page ends with it (owner request, December 31, 2026). Free decorations keep their room, and so does full-screen writing. */
+ main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-rich-editor.diary-rich-editor:not(.diary-rich-tail,[data-empty],.journal-lesson *,:has([data-journal-placement])){min-height:96px}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-writing-heading .journal-format:not([open]){flex:0 0 auto}
  main.wrap #studentJournalPage.diary-compact-dialog :is(.diary-writing-heading,.journal-practice-heading) .journal-format>summary{min-height:var(--studio-ui-control)!important}
  #studentJournalPage .journal-entry-date{font-variant-numeric:tabular-nums}

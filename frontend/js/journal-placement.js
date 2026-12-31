@@ -1,7 +1,42 @@
 // Journal decoration geometry. No Studio identity, booking, API or storage dependencies.
 // Legacy v1 (x,y,pixels,angle) remains readable. V2 uses per-mille paper coordinates,
 // long-edge per-mille width, angle, aspect ratio (width/height * 1000), layer.
-const journalDecorSelector='[data-journal-photo],[data-journal-sticker]';
+// A photo in a set is not a decoration of its own: the set is chosen, and removed, as one.
+const journalDecorSelector='[data-journal-photos],[data-journal-photo]:not([data-journal-photos] *),[data-journal-sticker]';
+// Photos chosen together stay in one place and turn sideways, with dots below (owner request, December 31, 2026).
+// Saved as a plain span around its pictures; the dots and arrows are added when it is shown and never saved.
+function journalPhotoSet(ratio){
+ const set=document.createElement('span'),n=Math.round(Number(ratio))||1000;
+ set.dataset.journalPhotos=Math.max(200,Math.min(5000,n));set.contentEditable='false';
+ return set;
+}
+const journalPhotoSetAt=set=>{const track=set.querySelector('.journal-photos-track');return track?.clientWidth?Math.round(track.scrollLeft/track.clientWidth):0};
+function showJournalPhotoSets(root){
+ for(const set of root.matches?.('[data-journal-photos]')?[root]:root.querySelectorAll('[data-journal-photos]')){
+  const photos=[...set.querySelectorAll('img')],el=(tag,cls)=>{const x=document.createElement(tag);x.className=cls;return x};
+  const track=el('span','journal-photos-track'),dots=el('span','journal-photos-dots');
+  const turn=step=>track.scrollTo({left:(journalPhotoSetAt(set)+step)*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
+  const arrows=[[-1,'이전 사진','before'],[1,'다음 사진','after']].map(([step,label,cls])=>{
+   const arrow=el('button','journal-photos-turn '+cls);arrow.type='button';arrow.tabIndex=-1;arrow.setAttribute('aria-label',label);
+   arrow.onclick=event=>{event.preventDefault();turn(step)};return arrow;
+  });
+  photos.forEach((photo,i)=>{photo.alt='일기 사진 '+(i+1)+' / '+photos.length;dots.append(el('span',''))});
+  dots.setAttribute('aria-hidden','true');track.tabIndex=-1;track.append(...photos);
+  function paint(){
+   const at=journalPhotoSetAt(set);
+   [...dots.children].forEach((dot,i)=>dot.classList.toggle('on',i===at));
+   arrows[0].hidden=at<=0;arrows[1].hidden=at>=photos.length-1;
+  }
+  track.addEventListener('scroll',paint,{passive:true});
+  set.style.setProperty('--photo-ratio',set.dataset.journalPhotos/1000);
+  set.tabIndex=0;set.setAttribute('role','group');set.setAttribute('aria-label','사진 '+photos.length+'장. 옆으로 넘겨 보기');
+  set.onkeydown=event=>{
+   const step={ArrowLeft:-1,ArrowRight:1}[event.key];
+   if(step&&!event.altKey&&!event.ctrlKey&&!event.metaKey){event.preventDefault();event.stopPropagation();turn(step)}
+  };
+  set.replaceChildren(track,...arrows,dots);paint();
+ }
+}
 const journalStickerPacks={
  watercolor:[['wc-poppy','양귀비'],['wc-lavender','라벤더'],['wc-eucalyptus','유칼립투스'],['wc-fern','고사리 잎'],['wc-moon','초승달'],['wc-wash','물감 자국']],
  vintage:[['ticket','빈티지 티켓'],['receipt','영수증'],['newsprint','영자신문'],['doily','레이스 페이퍼'],['tag','크라프트 태그'],['postage','우표와 소인']],
@@ -289,9 +324,69 @@ function journalDecorationCenter(mark,ed){
  return [box.left+box.width/2-area.left-ed.clientLeft,box.top+box.height/2-area.top-ed.clientTop];
 }
 function placeJournalDecoration(mark,ed,x,y,g){
- const unit=n=>Math.max(0,Math.min(1000,Math.round(1000*n)));
- return journalPlacement(mark,[unit(x/Math.max(1,ed.clientWidth)),unit(y/Math.max(1,ed.clientHeight)),
+ const unit=n=>Math.max(0,Math.min(1000,Math.round(1000*n))),height=ed.clientHeight;
+ const place=()=>journalPlacement(mark,[unit(x/Math.max(1,ed.clientWidth)),unit(y/Math.max(1,ed.clientHeight)),
   g.size,(g.angle+360)%360,g.ratio,g.layer].join(','));
+ const placed=place();
+ // The first free decoration gives the page more room, and its place is a share of that height.
+ return ed.clientHeight===height?placed:place();
+}
+// Pictures in the writing move past whole lines, never into one. Blank lines are passed over.
+const journalBlocks=/^(?:DIV|P|UL|OL|LI|BLOCKQUOTE|H[1-6]|PRE|TABLE)$/;
+function journalLineSays(node){
+ return !!node.textContent.trim()||node.nodeType===1&&(node.matches(journalDecorSelector)||!!node.querySelector(journalDecorSelector));
+}
+// Where the picture would go: the node it would stand before, null for the end, undefined when it is there already.
+function journalPhotoTarget(mark,ed,up,all){
+ let top=mark;while(top.parentNode!==ed)top=top.parentNode;
+ const next=up?'previousSibling':'nextSibling';
+ // Writing in the same line as the picture counts as the first line to pass.
+ let passed=false,node=top;
+ if(top!==mark){
+  const range=document.createRange();range.selectNodeContents(top);
+  if(up)range.setEndBefore(mark);else range.setStartAfter(mark);
+  const part=range.cloneContents();passed=[...part.childNodes].some(journalLineSays);
+ }
+ while(node[next]&&(all||!passed)){
+  node=node[next];
+  let says=journalLineSays(node);
+  // A line without its own block runs to the next break or block.
+  if(!journalBlocks.test(node.nodeName))while(node[next]&&!journalBlocks.test(node[next].nodeName)){
+   if(up?node[next].nodeName==='BR'&&says:node.nodeName==='BR')break;
+   node=node[next];says||=journalLineSays(node);
+  }
+  passed||=says;
+ }
+ return passed?(up?node:node.nextSibling):undefined;
+}
+function moveJournalPhoto(mark,ed,up,all){
+ const target=journalPhotoTarget(mark,ed,up,all);if(target===undefined)return;
+ let home=mark.parentNode;ed.insertBefore(mark,target);
+ // A line made only for the picture leaves with it.
+ while(home!==ed&&!journalLineSays(home)){const parent=home.parentNode;home.remove();home=parent}
+}
+// Take blank lines off the end of an entry. Says whether there were any.
+function trimJournalEnd(part){
+ let cut=false;
+ for(let last;last=part.lastChild;cut=true){
+  if(journalLineSays(last)||last.nodeName==='IMG'||last.querySelector?.('img'))return journalBlocks.test(last.nodeName)&&trimJournalEnd(last)||cut;
+  last.remove();
+ }
+ return cut;
+}
+// The same in the editor. Free decorations stay where they are on the paper, and one below the words keeps the page as it is.
+function fitJournalPage(ed){
+ if(!ed.textContent.trim())return false;
+ const marks=[...ed.querySelectorAll('[data-journal-placement]')];
+ if(marks.length){
+  const range=document.createRange(),walk=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT);let foot=0;
+  for(let text;text=walk.nextNode();)if(text.data.trim()){range.selectNodeContents(text);foot=Math.max(foot,range.getBoundingClientRect().bottom)}
+  if(marks.some(mark=>mark.getBoundingClientRect().bottom>foot))return false;
+ }
+ const places=marks.map(mark=>[mark,journalDecorationCenter(mark,ed),journalDecorationGeometry(mark,ed)]);
+ if(!trimJournalEnd(ed))return false;
+ for(const [mark,[x,y],g] of places)placeJournalDecoration(mark,ed,x,y,g);
+ return true;
 }
 // Preserve relative stacking for all other objects. No dependency on the editor UI.
 function reorderJournalDecoration(mark,ed,toFront){
@@ -319,7 +414,8 @@ function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=
  }
  ed.addEventListener('pointerdown',e=>{
   const mark=e.target.closest(journalDecorSelector);
-  if(!mark||!enabled()||!e.isPrimary||e.button!==0||drag)return;
+  // A set keeps its place in the writing, so a finger on it turns its photos.
+  if(!mark||mark.hasAttribute('data-journal-photos')||!enabled()||!e.isPrimary||e.button!==0||drag)return;
   const corner=e.target.closest('.journal-sticker-resize')?.dataset.turn,touch=e.pointerType==='touch',wait=touch&&corner===undefined&&!mark.hasAttribute('data-journal-selected')&&!mark.hasAttribute('data-journal-sticker');
   if(!wait)e.preventDefault();
   const rect=mark.getBoundingClientRect();
@@ -363,7 +459,7 @@ function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=
  for(const event of ['pointerup','pointercancel','lostpointercapture'])ed.addEventListener(event,finish);
  ed.addEventListener('keydown',e=>{
   const mark=e.target.closest(journalDecorSelector),delta={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10]}[e.key];
-  if(!mark||!delta||!enabled())return;
+  if(!mark||mark.hasAttribute('data-journal-photos')||!delta||!enabled())return;
   e.preventDefault();
   const [x,y]=journalDecorationCenter(mark,ed);before();
   placeJournalDecoration(mark,ed,x+delta[0],y+delta[1],journalDecorationGeometry(mark,ed));select(mark);change();

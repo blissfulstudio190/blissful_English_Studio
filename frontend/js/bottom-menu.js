@@ -136,7 +136,7 @@ window.StudioBottomMenu=(()=>{
    // Searching a page is for now and then: Favbread by date, and 내 일기장 by month or words.
    const page=document.getElementById('studentJournalPage'),search=page?.querySelector('.journal-search'),glass='M10.8 17.6a6.8 6.8 0 1 0 0-13.6 6.8 6.8 0 0 0 0 13.6ZM16 16l4.6 4.6';
    const finding=currentStudioView==='sevenBeatitudes'?group('Favbread',seldom('find','날짜 검색',glass,document.querySelector('#sevenBeatitudes .journal-find'))):
-    currentStudioView==='studentJournalPage'&&search?group('내 일기장',[entry('find','일기 검색',glass,()=>{if(page.classList.toggle('journal-finding'))search.focus()})]):[];
+    currentStudioView==='studentJournalPage'&&search?group('내 일기장',[entry('find','일기 검색 · 기간',glass,()=>{if(page.classList.toggle('journal-finding'))search.focus()})]):[];
    const groups=[...finding,...group('내 정보',mine),make('hr','menu-group')],first=book||pass;
    first?first.after(...groups):menu.prepend(...groups);
    const help=[...seldom('contact','고객센터','M20.5 11.2a8.5 8.5 0 0 1-12.3 7.6l-4.7 1.7 1.5-4.5A8.5 8.5 0 1 1 20.5 11.2Z',document.getElementById('contactCenterOpen')),
