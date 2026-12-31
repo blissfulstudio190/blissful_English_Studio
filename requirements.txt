@@ -11,6 +11,9 @@ imageio-ffmpeg>=0.5,<1
 tesserocr==2.13.0
 tessdata.fast-eng==1.0.0
 
+# Smaller scripts and styles. Without it they are sent as gzip.
+brotli>=1.1,<2
+
 # Encrypts the outside backup copy (Web Push already installs it).
 cryptography>=42
 

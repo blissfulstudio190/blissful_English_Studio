@@ -434,6 +434,8 @@ class BrowserSignup(unittest.TestCase):
             def check_row(selector, count, widths, equal_width=True):
                 controls = page.locator(selector)
                 expect(controls).to_have_count(count)
+                # The controls can be in the page a moment before their section shows.
+                expect(controls.first).to_be_visible()
                 for width in widths:
                     with self.subTest(width=width, selector=selector):
                         page.set_viewport_size(dict(width=width, height=390 if width == 844 else 850))
@@ -3062,6 +3064,7 @@ class StudentLanding(unittest.TestCase):
                             self.assertRegex(page.locator('#learningGarden').get_attribute('data-painting'),r'^[1-6]$')
                             self.assertEqual(page.locator('#learningGarden').evaluate('''async e=>{const bad=[];for(const u of getComputedStyle(e).backgroundImage.matchAll(/url\\("([^"]+)/g)){const r=await fetch(u[1]);if(!r.ok)bad.push(u[1])}return bad}'''),[])
                             # Both are drawn at full finger size, and nothing covers their edges.
+                            page.wait_for_function("!document.documentElement.matches('[data-loading],[data-switching]')")
                             for control in (gear,page.locator('#learningGarden .garden-water-icon')):
                                 area=control.evaluate('''e=>{e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),x=r.x+r.width/2;return {w:r.width,h:r.height,up:e.contains(document.elementFromPoint(x,r.y+2)),down:e.contains(document.elementFromPoint(x,r.bottom-2))}}''')
                                 self.assertGreaterEqual(min(area['w'],area['h']),43.5,area); self.assertTrue(area['up'] and area['down'],area)

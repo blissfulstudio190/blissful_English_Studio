@@ -1,0 +1,26 @@
+name: Keep browser packages
+# Pull requests can read only what main has saved, and main usually skips the browser suites.
+on:
+  schedule:
+    - cron: '23 18 * * 0'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/browser-packages.yml'
+      - '.github/actions/webkit/**'
+permissions:
+  contents: read
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - uses: ./.github/actions/webkit
+        with:
+          save: 'true'

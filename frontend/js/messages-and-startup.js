@@ -577,5 +577,27 @@ async function startStudioWithEntry(){
   document.getElementById(guestHomeEntry==='guestTrialNav'?'guestTrialOpen':guestHomeEntry)?.click();
  }
 }
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>startStudioWithEntry().catch(reportStudioStartupFailure),{once:true});else startStudioWithEntry().catch(reportStudioStartupFailure);
+// Resolves once the lists of the page have arrived and nothing moves for a few frames, or after the limit.
+async function studioPageSettled(limit,frames){
+ const until=performance.now()+limit,main=document.getElementById('studioMain');let quiet=0,height=0;
+ while(quiet<frames&&performance.now()<until){
+  await new Promise(requestAnimationFrame);
+  const now=main.offsetHeight;quiet=studioReadsRunning||now!==height||document.fonts?.status==='loading'?0:quiet+1;height=now;
+ }
+}
+// The served page stays covered (LOADING in studio_assets.py) until its first view is complete.
+// A slow list does not hold the rest of the page for long.
+async function showStudioPage(){
+ if(!window.studioShowPage)return;
+ await studioPageSettled(2500,6);studioShowPage();
+}
+// Another page inside the app appears the same way: the menus stay, its content comes at once.
+let studioPageTurn=0;
+async function coverStudioPage(){
+ const root=document.documentElement,turn=++studioPageTurn;
+ if(!window.studioShowPage||root.hasAttribute('data-loading'))return;
+ root.setAttribute('data-switching','');await studioPageSettled(700,3);
+ if(turn===studioPageTurn)root.removeAttribute('data-switching');
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>startStudioWithEntry().catch(reportStudioStartupFailure).finally(showStudioPage),{once:true});else void startStudioWithEntry().catch(reportStudioStartupFailure).finally(showStudioPage);
 
