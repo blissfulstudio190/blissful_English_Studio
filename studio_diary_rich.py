@@ -3,6 +3,7 @@
 import re
 from html import escape
 from studio_markup import RichCleaner, valid_image
+from studio_diary_photos import OWN_PHOTO_SRC
 
 JOURNAL_STICKERS = frozenset((
     'wc-poppy', 'wc-lavender', 'wc-eucalyptus', 'wc-fern', 'wc-moon', 'wc-wash',
@@ -94,21 +95,32 @@ def decoration_placement(value, photo=False, tape=False):
 
 
 class DiaryRichCleaner(RichCleaner):
-    def __init__(self, budget):
+    def __init__(self, budget, photos):
         super().__init__()
         self.budget = budget
+        self.photos = photos
+
+    def photo_source(self, src):
+        """A picture inside the entry, or a stored one that the caller found to be this writer's."""
+        stored = OWN_PHOTO_SRC.fullmatch(src)
+        if stored:
+            size = self.photos.get(stored[1])
+            return size and f'src="{src}" width="{size[0]}" height="{size[1]}"'
+        return len(src) <= 145_000 and valid_image(src) and f'src="{escape(src, quote=True)}"'
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == 'img':
             src, layout = attrs.get('src') or '', attrs.get('data-journal-photo')
-            if (layout not in PHOTO_LAYOUTS or self.budget['photos'] >= MAX_INLINE_PHOTOS
-                    or len(src) > 145_000 or not valid_image(src)):
+            if layout not in PHOTO_LAYOUTS or self.budget['photos'] >= MAX_INLINE_PHOTOS:
+                return
+            source = self.photo_source(src)
+            if not source:
                 return
             self.budget['photos'] += 1
             frame = attrs.get('data-journal-frame')
             frame = f' data-journal-frame="{frame}"' if frame in PHOTO_FRAMES else ''
-            self.out.append(f'<img src="{escape(src, quote=True)}" alt="일기 사진" data-journal-photo="{layout}"{frame}{decoration_placement(attrs.get("data-journal-placement"), photo=True)}>')
+            self.out.append(f'<img {source} alt="일기 사진" data-journal-photo="{layout}"{frame}{decoration_placement(attrs.get("data-journal-placement"), photo=True)}>')
             return
         if tag == 'span' and 'data-journal-photos' in attrs:
             ratio = attrs['data-journal-photos'] or ''
@@ -128,13 +140,14 @@ class DiaryRichCleaner(RichCleaner):
             return super().handle_starttag(tag, list(attrs.items()))
         super().handle_starttag(tag, list(attrs.items()))
 
-def clean_diary_rich(value):
+def clean_diary_rich(value, photos=None):
+    """`photos` are the stored photos this writer may show: {id: (width, height)}."""
     if not isinstance(value,list) or len(value)!=2 or any(not isinstance(v,str) for v in value) or sum(map(len,value))>MAX_RICH_SIZE:
         raise ValueError('일기 서식이 너무 길거나 올바르지 않아요.')
     cleaned=[]
     budget={'photos': 0, 'stickers': 0}
     for v in value:
-        parser=DiaryRichCleaner(budget)
+        parser=DiaryRichCleaner(budget, photos or {})
         parser.feed(v)
         cleaned.append(parser.result())
     return cleaned

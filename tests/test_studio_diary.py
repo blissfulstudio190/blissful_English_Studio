@@ -65,6 +65,69 @@ class DiaryTests(unittest.TestCase):
             c.execute('INSERT INTO diary_teacher_sharing VALUES(?,?,?)',
                       (owner,day,'2026-12-15T12:00:00'))
 
+    def photo(self, owner='alice', size=(1440,1080), color='#336699', form='JPEG'):
+        import base64
+        from PIL import Image
+        data=BytesIO();Image.new('RGB',size,color).save(data,form)
+        return self.client.post('/api/student/diary/photo',json=dict(image=base64.b64encode(data.getvalue()).decode()),headers={'X-Test-Member':owner} if owner else {})
+
+    def test_stored_journal_photos_open_only_for_their_writer_and_readers_of_the_shared_version(self):
+        self.assertEqual(self.photo(None).status_code,403)
+        self.assertEqual(self.photo(form='PNG').status_code,400)
+        self.assertEqual(self.photo(size=(2400,900)).status_code,400)
+        self.assertEqual(self.client.post('/api/student/diary/photo',json=dict(image='x'),headers={'X-Test-Member':'alice'}).status_code,400)
+        first,second,other=(self.photo().json,self.photo().json,self.photo('bob').json)
+        self.assertEqual((first['width'],first['height']),(1440,1080))
+        def opens(url,member=None):
+            answer=self.client.get(url,headers={'X-Test-Member':member} if member else {})
+            if answer.status_code==200:
+                self.assertEqual((answer.mimetype,answer.headers['Cache-Control']),('image/jpeg','private, no-store'))
+            return answer.status_code
+        self.assertEqual([opens(first['src'],who) for who in ('alice','bob',None)],[200,404,403])
+        html=lambda *photos:['<p>Hello.</p>'+''.join(f'<img src="{p["src"]}" data-journal-photo="wide" width="9" onerror="x()">' for p in photos),'']
+        # Another member's photo cannot be put in an entry, and only the server's own size is kept.
+        saved=self.post(action='save',day='2026-12-15',original='Hello.',rich=html(first,other)).json['item']['rich'][0]
+        self.assertIn(f'<img src="{first["src"]}" width="1440" height="1080"',saved)
+        self.assertNotIn(other['src'],saved);self.assertNotIn('onerror',saved)
+        def shared():return self.client.get('/api/diary/community?day=2026-12-15',headers={'X-Test-Member':'bob'}).json['items']
+        def share(rich,visibility='public'):
+            item=self.get().json['items'][0]
+            return self.post(action='publish',day='2026-12-15',visibility=visibility,share_consent=True,updated=item['updated'],manual_review=True,rich_presentation=rich)
+        # Shared as plain text, the photo stays private.
+        self.assertEqual(share(False).status_code,200);key=shared()[0]['post_key'];ident=first['src'][-32:]
+        link=lambda photo:f'/api/diary/community/journal-photo?post={key}&id={photo["src"][-32:]}'
+        self.assertNotIn('journal_rich',shared()[0]);self.assertEqual(opens(link(first),'bob'),404)
+        self.assertEqual(share(True).status_code,200)
+        self.assertIn(link(first).replace('&','&amp;'),shared()[0]['journal_rich'][0]);self.assertNotIn('/api/student/',shared()[0]['journal_rich'][0])
+        self.assertEqual([opens(link(first),who) for who in ('bob',None)],[200,200])
+        self.assertEqual([opens(link(x),'bob') for x in (second,other)],[404,404])
+        # An edit in progress changes neither what readers see nor which photo they may open.
+        self.post(action='save',day='2026-12-15',original='Hello.',rich=html(second))
+        self.assertEqual([opens(link(x),'bob') for x in (first,second)],[200,404])
+        self.assertEqual(share(True).status_code,200)
+        self.assertEqual([opens(link(x),'bob') for x in (first,second)],[404,200])
+        self.assertEqual(share(True,'member_only').status_code,200)
+        self.assertEqual(opens(link(second)),404)
+        self.assertEqual(self.post(action='publish',day='2026-12-15',visibility='private').status_code,200)
+        self.assertEqual([opens(link(second),who) for who in ('bob','alice')],[404,404]);self.assertEqual(opens(second['src'],'alice'),200)
+        # Undo can bring a photo back for a day. After that, one that no entry shows is removed.
+        self.assertEqual(opens(first['src'],'alice'),200)
+        with self.db() as c:c.execute("UPDATE diary_photos SET created='2026-12-01T00:00:00'")
+        self.post(action='save',day='2026-12-15',original='Hello again.',rich=html(second))
+        self.assertEqual([opens(x['src'],'alice') for x in (first,second)],[404,200])
+        # A photo in two entries outlives the first of them, and goes with the last.
+        self.post(action='save',day='2026-12-14',original='Hello.',rich=html(second))
+        self.post(action='delete',day='2026-12-15');self.assertEqual(opens(second['src'],'alice'),200)
+        self.post(action='delete',day='2026-12-14');self.assertEqual(opens(second['src'],'alice'),404)
+        with self.db() as c:
+            c.execute("DELETE FROM students WHERE id='bob'")
+            self.assertEqual([c.execute('SELECT COUNT(*) FROM '+t).fetchone()[0] for t in ('diary_photos','diary_photo_uses')],[0,0])
+
+    def test_photos_that_no_entry_uses_are_limited(self):
+        from studio_diary_photos import MAX_UNUSED
+        self.assertEqual([self.photo(size=(20,20)).status_code for _ in range(MAX_UNUSED+1)],[200]*MAX_UNUSED+[429])
+        self.assertEqual(self.photo('bob',size=(20,20)).status_code,200)
+
     def test_members_only_requires_explicit_consent_and_authenticates_every_read(self):
         import base64
         from PIL import Image

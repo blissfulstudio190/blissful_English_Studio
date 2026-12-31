@@ -11985,9 +11985,8 @@ class BrowserDiary(unittest.TestCase):
                 const p=[...x.getImageData(c.width/2,c.height/2,1,1).data];return [c.width/c.height,Math.max(...p.slice(0,3))-Math.min(...p.slice(0,3)),p[0]]}))"""
             shown=put.evaluate_all(greys);self.assertEqual([x[0] for x in shown],[1,1]);self.assertTrue(all(x[1]<=6 for x in shown),shown)
             self.assertLess(shown[0][2],12);self.assertTrue(40<shown[1][2]<60,shown)
-            self.assertTrue(put.evaluate_all("imgs=>imgs.every(i=>i.src.startsWith('data:image/jpeg;')&&i.src.length<=145000)"))
-            def saved():
-                with studio.db() as c:return ''.join(row[0] or '' for row in c.execute("SELECT group_concat(COALESCE(rich_before,'')||COALESCE(rich_after,'')) FROM private_diary"))
+            self.assertEqual(put.evaluate_all("imgs=>imgs.map(i=>[i.getAttribute('src').replace(/[0-9a-f]{32}$/,''),i.naturalWidth,i.getAttribute('width')])"),
+                [['/api/student/diary/photo?id=',400,'400'],['/api/student/diary/photo?id=',800,'800']])
             at="s=>Math.round(s.querySelector('.journal-photos-track').scrollLeft/s.querySelector('.journal-photos-track').clientWidth)"
             box=photo_set.bounding_box();self.capture(page,'photo-set-editor')
             photo_set.focus();photo_set.press('ArrowRight');page.wait_for_function("document.querySelector('#studentJournalPage .diary-rich-editor .journal-photos-dots>span:last-child').classList.contains('on')")
@@ -12016,6 +12015,12 @@ class BrowserDiary(unittest.TestCase):
             page.get_by_role('button',name='한 장씩 따로 놓기').click();expect(photo_set).to_have_count(0);expect(put).to_have_count(3)
             page.get_by_role('button',name='실행 취소').click();expect(photo_set).to_have_count(1);expect(photo_set.locator('.journal-photos-dots>span')).to_have_count(2)
             self.assertEqual(errors,[])
+            # Without the server a smaller photo goes inside the writing, so nothing is lost.
+            page.get_by_role('button',name='다시 실행').click();expect(photo_set).to_have_count(0)
+            put.first.click();page.get_by_role('button',name='선택 항목 삭제').click();expect(put).to_have_count(2)
+            page.route('**/api/student/diary/photo',lambda r:r.abort());choose(photos[:1]);crop.get_by_role('button',name='완료').click();expect(put).to_have_count(3)
+            self.assertEqual(put.evaluate_all("imgs=>imgs.filter(i=>i.src.startsWith('data:image/jpeg;')&&i.src.length<=145000).length"),1)
+            self.assertEqual([e for e in errors if 'fetch' not in e.lower()],[])
 
     def test_a_photo_set_turns_for_readers_and_filters_match_the_preview(self):
         from io import BytesIO
@@ -12064,6 +12069,27 @@ class BrowserDiary(unittest.TestCase):
                 page=visit('reader');page.evaluate("view('studentJournalPage')")
                 with page.expect_file_chooser() as chooser:page.locator('#studentJournalPage').get_by_role('button',name='사진',exact=True).first.click()
                 self.assertEqual(chooser.value.element.get_attribute('accept'),'image/*,application/octet-stream' if app else 'image/*')
+
+    def test_a_sharp_photo_is_saved_beside_the_entry_and_shown_to_readers(self):
+        from io import BytesIO
+        from random import Random
+        from PIL import Image
+        data=BytesIO();Image.frombytes('RGB',(200,150),Random(3).randbytes(90000)).resize((3000,2250)).save(data,'JPEG',quality=95)
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('writer');page.evaluate("view('studentJournalPage')")
+            page.locator('#studentJournalPage .diary-rich-editor').first.click();page.keyboard.type('A sharp day.')
+            with page.expect_file_chooser() as chooser:page.locator('#studentJournalPage').get_by_role('button',name='사진',exact=True).first.click()
+            chooser.value.set_files(dict(name='a.jpg',mimeType='image/jpeg',buffer=data.getvalue()))
+            page.locator('.journal-crop').get_by_role('button',name='완료').click()
+            image=page.locator('#studentJournalPage .diary-rich-editor [data-journal-photo]');expect(image).to_have_count(1)
+            self.assertEqual(image.evaluate('i=>[i.naturalWidth,i.naturalHeight]'),[1440,1080])
+            expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
+            with studio.db() as c:
+                rich=[r[0] for r in c.execute("SELECT before_image||after_image FROM diary_rich_text WHERE instr(before_image||after_image,'/api/student/diary/photo?id=')")]
+                self.assertEqual(len(rich),1);self.assertNotIn('data:image',rich[0]);self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_photo_uses').fetchone()[0],1)
+            page.reload();page.evaluate("view('studentJournalPage')")
+            self.assertTrue(page.evaluate("""async()=>{const d=await studioJsonRequest('student/diary');const item=d.items.find(x=>x.rich?.[0].includes('/diary/photo?id=')||x.rich?.[1].includes('/diary/photo?id='));
+                const box=document.createElement('div');document.querySelector('main').prepend(box);box.append(journalOriginal(StudioJournalNode,item));const i=box.querySelector('img');i.loading='eager';await i.decode();return i.naturalWidth===1440}""".replace('StudioJournalNode',"(t,x='',c='')=>make(t,c,x)")))
 
     def test_the_app_opens_the_phones_photo_picker_itself(self):
         """An app that offers its picker answers with files; cancelling says nothing and the page's own field stays unused."""

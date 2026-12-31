@@ -94,17 +94,19 @@ const StudioPhoto=(()=>{
   }
   ctx.putImageData(image,0,0);
  }
- // crop is the part to keep, as fractions of the photo: {x,y,w,h}.
- async function journalImage(file,crop={x:0,y:0,w:1,h:1},tones=[]){
+ // crop is the part to keep, as fractions of the photo: {x,y,w,h}. `stored` makes the sharper picture that is
+ // kept beside the entry; without it the picture is small enough to live inside the writing.
+ async function journalImage(file,crop={x:0,y:0,w:1,h:1},tones=[],stored=false){
+  const [bounds,best,least,limit]=stored?[[1440,1200,1000],.88,.48,700000]:[[1000,800,640,512],.8,.24,145000];
   // Decode originals locally and sequentially at the call site; retain the
   // existing saved inline-photo dimensions and data-URL budget.
   return withImage(file,'journal',img=>{
    const canvas=document.createElement('canvas'),left=crop.x*img.naturalWidth,top=crop.y*img.naturalHeight,wide=crop.w*img.naturalWidth,high=crop.h*img.naturalHeight;
-   for(const bound of [1000,800,640,512]){
+   for(const bound of bounds){
     const scale=Math.min(1,bound/Math.max(wide,high));
     canvas.width=Math.max(1,Math.round(wide*scale));canvas.height=Math.max(1,Math.round(high*scale));
     const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,left,top,wide,high,0,0,canvas.width,canvas.height);applyTones(ctx,canvas.width,canvas.height,tones);
-    for(let quality=.8;quality>=.24;quality-=.08){const result=canvas.toDataURL('image/jpeg',quality);if(result.length<=145000)return result}
+    for(let quality=best;quality>=least;quality-=.08){const result=canvas.toDataURL('image/jpeg',quality);if(result.length<=limit)return result}
    }
    throw Error('사진 용량');
   });

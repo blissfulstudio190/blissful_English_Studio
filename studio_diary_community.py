@@ -1,5 +1,6 @@
 """Audience-filtered journal feeds, excluding private feedback."""
 import base64
+from studio_diary_photos import shared_photo_links
 from studio_diary_social import feed_item, post_key
 from studio_friend_rules import follow_states
 import re
@@ -282,7 +283,7 @@ def register_diary_community(app, db, diary_owner, teacher_display_name,
                 if card:
                     item['card_design'] = card
                 if row['published_before'] is not None:
-                    item['journal_rich'] = [row['published_before'], row['published_after']]
+                    item['journal_rich'] = [shared_photo_links(row[part], item['post_key']) for part in ('published_before', 'published_after')]
                 search_key=row['search_post_key']
                 if item['visibility']=='public' and search_key==item['post_key'] and journal_search_available():
                     item['search_path']='/public/journal/'+search_key

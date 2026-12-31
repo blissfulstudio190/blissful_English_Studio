@@ -53,7 +53,7 @@ const StudioJournalEditor=(function(){
   tail.oninput=()=>onChange();toolbar.append(choose,remove,file);root.append(input,preview,tail,toolbar,message);reset(initial,initialPosition);
   return {root,get value(){return value},get source(){return source},get position(){return position()},get text(){return text()},get hasImage(){return !!source},acknowledge(sent){if(value===sent)value=undefined},reset,disable(flag){disabled=flag;file.disabled=choose.disabled=remove.disabled=tail.disabled=flag;if(flag)generation++}};
  }
- function diaryRichPicture(input,row,onChange,active){
+ function diaryRichPicture(input,row,onChange,active,storePhoto=null){
   const root=node('div','','diary-illustrated-editor diary-rich-wrap'),bar=node('div','','diary-rich-toolbar'),file=StudioPhoto.createInput({multiple:true}),preview=node('div'),message=node('p','','tiny');
   const front=node('div','','diary-rich-editor'),tail=node('div','','diary-rich-editor diary-rich-tail');
   for(const [ed,label] of [[front,'영어 일기'],[tail,'사진 아래 글']]){ed.contentEditable='true';ed.spellcheck=true;ed.lang='en';ed.setAttribute('role','textbox');ed.setAttribute('aria-multiline','true');ed.setAttribute('aria-label',label);}
@@ -415,6 +415,15 @@ const StudioJournalEditor=(function(){
    media.hidden=!source&&gallery.hidden;preview.hidden=remove.hidden=!source;tail.hidden=!legacy;
    journalMediaLabel(choose,'photo','사진');
   }
+  // A stored photo is sharp. Without a connection, or without an account, a smaller one goes inside the writing instead.
+  async function keepPhoto({file,crop,tones}){
+   if(storePhoto)try{
+    const saved=await storePhoto((await StudioPhoto.journalImage(file,crop,tones,true)).split(',')[1]);
+    const shown=new Image();shown.src=saved.src;await shown.decode();
+    return saved;
+   }catch{}
+   return {src:await StudioPhoto.journalImage(file,crop,tones)};
+  }
   // The app opens the phone's photo picker itself; a browser, or an older app, uses the page's file field.
   async function openPhotos(){
    const bridge=window.StudioNativeBridge;
@@ -445,11 +454,11 @@ const StudioJournalEditor=(function(){
      // Saving may have run while the writer framed the photos, so the turn starts here.
      const turn=++generation,prepared=[];message.textContent='사진 준비 중…';
      // Decode one original at a time to limit memory on mobile devices.
-     for(const {file:selected,crop,tones} of photos){
-      try{prepared.push(await StudioPhoto.journalImage(selected,crop,tones))}catch{}
+     for(const photo of photos){
+      try{prepared.push(await keepPhoto(photo))}catch{}
       if(turn!==generation||!active()||disabled)return;
      }
-     const images=prepared.map(src=>{const img=node('img');img.src=src;img.alt='일기 사진';img.dataset.journalPhoto='wide';img.draggable=false;return img});
+     const images=prepared.map(({src,width,height})=>{const img=node('img');img.src=src;if(width&&height){img.width=width;img.height=height}img.alt='일기 사진';img.dataset.journalPhoto='wide';img.draggable=false;return img});
      let whole=images[0];
      if(images.length>1){whole=journalPhotoSet(ratio*1000);whole.append(...images);showJournalPhotoSets(whole)}
      const inserted=whole&&insertAtom(whole)?images.length:0;
