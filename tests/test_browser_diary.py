@@ -4928,12 +4928,19 @@ class BrowserDiary(unittest.TestCase):
                     }""")
                     options=cards.get_by_role('button',name='게시글 더보기')
                     options.click()
-                    share=cards.get_by_role('button',name='SNS 공유')
+                    share=cards.locator('.diary-feed-share')
+                    preview=page.locator('dialog.journal-share')
+                    send=preview.get_by_role('button',name='Instagram에 공유')
                     expect(share).to_be_visible()
-                    self.assertEqual(cards.locator('.post-options button').all_text_contents(),['수정','SNS 공유','삭제'])
+                    self.assertEqual(cards.locator('.post-options button').all_text_contents(),['수정','Instagram에 공유','삭제'])
                     if width==375:
                         share.click()
+                        # Nothing leaves before the writer has seen the pictures.
+                        expect(send).to_be_focused()
+                        self.assertEqual(page.evaluate('shareCalls.length'),0)
+                        send.click()
                         page.wait_for_function('shareCalls.length===1')
+                        expect(preview).to_have_count(0)
                         self.assertTrue(page.evaluate("""async()=>{
                             const message=shareCalls[0];
                             if(Object.keys(message).join()!=='files'||message.files.length<2)return false;
@@ -4949,6 +4956,8 @@ class BrowserDiary(unittest.TestCase):
                             sharePost:async images=>{window.nativeImages=images;return 'opened'}}""")
                         options.click()
                         share.click()
+                        send.click()
+                        page.wait_for_function('window.nativeImages')
                         self.assertTrue(page.evaluate("nativeImages.length===shareCalls[0].files.length&&nativeImages.every(s=>s.startsWith('/9j/'))"))
                         self.assertEqual(page.evaluate('shareCalls.length'),1)
                         page.evaluate('delete window.StudioNativeBridge')
@@ -11062,8 +11071,36 @@ class BrowserDiary(unittest.TestCase):
                             self.assertTrue(all(shape.values()),(mode,width,shape))
                 page.evaluate("document.documentElement.style.removeProperty('font-size')")
                 page.set_viewport_size(dict(width=390,height=844))
+                preview=page.locator('dialog.journal-share')
+                send=preview.get_by_role('button',name='Instagram에 공유')
+                save=preview.get_by_role('button',name='사진 저장')
                 button(long).click()
+                # The pictures come first; nothing leaves before the second tap.
+                expect(send).to_be_focused()
+                expect(preview).to_contain_text('나만 보는 일기예요')
+                self.assertGreater(preview.locator('img').count(),1)
+                # Large enough to read, and the button keeps one line on a phone.
+                self.assertGreater(preview.locator('img').first.bounding_box()['height'],380)
+                self.assertLessEqual(send.bounding_box()['height'],50)
+                self.assertEqual(page.evaluate("""()=>{const c=document.createElement('canvas').getContext('2d');c.font='46px serif';
+                    return journalLines(c,'The story moved slowly. '.repeat(30).trim(),920).filter(l=>l!==l.trimStart()).length}"""),0)
+                expect(preview.locator('.journal-share-place')).to_have_text('1 / '+str(preview.locator('img').count()))
+                preview.locator('.journal-share-pages').evaluate("el=>el.scrollTo({left:el.scrollWidth,behavior:'instant'})")
+                expect(preview.locator('.journal-share-place')).to_have_text(' / '.join([str(preview.locator('img').count())]*2))
+                self.assertEqual(page.evaluate('shared.length'),0)
+                for width,height,size in ((320,740,'200%'),(844,390,'100%'),(1366,900,'100%'),(390,844,'100%')):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    page.evaluate("size=>document.documentElement.style.setProperty('font-size',size,'important')",size)
+                    self.assertTrue(preview.evaluate("d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().right<=innerWidth"),width)
+                    for control in (send,save,preview.get_by_role('button',name='공유 닫기')):
+                        control.scroll_into_view_if_needed()
+                        expect(control).to_be_in_viewport(ratio=.99)
+                        self.assertGreaterEqual(control.bounding_box()['height'],43.5)
+                page.evaluate("document.documentElement.style.removeProperty('font-size')")
+                send.click()
                 page.wait_for_function('shared.length===1')
+                expect(preview).to_have_count(0)
+                expect(button(long)).to_be_focused()
                 self.assertTrue(page.evaluate("""async()=>{
                     const [message]=shared;
                     if(Object.keys(message).join()!=='files'||message.files.length<2)return false;
@@ -11077,6 +11114,8 @@ class BrowserDiary(unittest.TestCase):
                 photos.evaluate("""el=>{for(const name of ['first','second']){
                     const img=document.createElement('img');img.loading='lazy';img.src='/sample-photo/'+name;el.querySelector('.journal-pages-track').append(img)}}""")
                 button(photos).click()
+                expect(preview).to_contain_text('회원만 보는 일기예요')
+                send.click()
                 page.wait_for_function('shared.length===2')
                 self.assertEqual(page.evaluate("""async()=>{
                     const seen=[];
@@ -11089,19 +11128,41 @@ class BrowserDiary(unittest.TestCase):
                     }
                     return seen;
                 }"""),[[True,False],[False,True]])
-                # A cancelled share says nothing; a device without sharing says so.
-                toast=page.locator('#studioToast.show')
+                # A cancelled share says nothing and keeps the preview; a refused one can be tried again.
+                status=preview.locator('.journal-share-status')
                 page.evaluate("shareFails='AbortError'")
                 button(long).click()
-                expect(button(long)).to_be_enabled()
-                expect(toast).to_have_count(0)
+                send.click()
+                expect(preview).to_be_visible()
+                expect(status).to_have_text('')
+                page.evaluate("shareFails='NotAllowedError'")
+                send.click()
+                expect(status).to_contain_text('다시 누르거나 사진 저장')
+                page.keyboard.press('Escape')
+                # Without a share window the pictures can still be saved.
                 page.evaluate("Object.defineProperty(navigator,'canShare',{configurable:true,value:undefined})")
+                button(photos).click()
+                expect(save).to_be_focused()
+                expect(send).to_be_hidden()
+                expect(status).to_contain_text('사진을 저장한 뒤')
+                with page.expect_download() as saved:
+                    save.click()
+                self.assertEqual(saved.value.suggested_filename,'Favbread-01.jpg')
+                expect(status).to_have_text('그림 2장을 저장했어요.')
+                page.keyboard.press('Escape')
+                # Too large for one share: lighter pictures, not a refusal.
+                self.assertEqual(page.evaluate("""async()=>{
+                    const make=HTMLCanvasElement.prototype.toDataURL,used=[];
+                    HTMLCanvasElement.prototype.toDataURL=function(type,quality){used.push(quality);return 'data:image/jpeg;base64,/9j/'+'A'.repeat(quality>.9?6000000:400)};
+                    try{return [(await journalPictures({text:'Hi',day:'2026-12-18',name:'J'})).length,used]}
+                    finally{HTMLCanvasElement.prototype.toDataURL=make}
+                }"""),[1,[.92,.8]])
+                # The app takes the same pictures, and only once no window is open over the page.
+                page.evaluate("()=>{window.StudioNativeBridge={...window.StudioNativeBridge,canSharePost:()=>true,sharePost:async images=>{window.openWindows=document.querySelectorAll('dialog[open]').length;window.nativeImages=images;return 'opened'}}}")
                 button(long).click()
-                expect(toast).to_contain_text('이미지 공유를 지원하지 않아요')
-                # The app takes the same pictures.
-                page.evaluate("()=>{window.StudioNativeBridge={...window.StudioNativeBridge,canSharePost:()=>true,sharePost:async images=>{window.nativeImages=images;return 'opened'}}}")
-                button(long).click()
+                send.click()
                 page.wait_for_function('window.nativeImages')
+                self.assertEqual(page.evaluate('openWindows'),0)
                 self.assertTrue(page.evaluate("nativeImages.length===shared[0].files.length&&nativeImages.every(s=>s.startsWith('/9j/'))"))
                 self.assertEqual(page.evaluate('shared.length'),2)
                 self.assertEqual([url for url in writes if '/api/student/diary' in url],[])
