@@ -1124,7 +1124,7 @@ class AttachmentBrowser(unittest.TestCase):
                 opened.get_by_role('button', name='모든단어 단어장에 추가').click()
                 expect(words.get_by_role('button', name='disappeared 단어장에 추가됨')).to_be_disabled()
                 # The button does not vanish: it now leads to the words it kept, and so does the notice.
-                self.one_row(opened.locator('.daily-actions>button:visible'), ['단어장 보기', 'Shadowing', 'PDF', '공유'])
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['단어장', 'Shadowing', 'PDF', '공유'])
                 expect(page.locator('#studioToast.show')).to_contain_text('단어장에 추가되었습니다')
                 opened.locator('.study-shadow-toggle').click()
                 expect(opened.locator('.source-study-player .learning-practice')).to_be_visible()
@@ -1154,7 +1154,7 @@ class AttachmentBrowser(unittest.TestCase):
                 # Once kept, the thanks button joins the same row; the list has one row too.
                 self.one_row(card.locator('.daily-actions>button:visible'), [re.compile('.*'), '공유', '♡'])
                 card.locator('.daily-title-toggle').click()
-                self.one_row(opened.locator('.daily-actions>button:visible'), ['단어장 보기', 'Shadowing', 'PDF', '공유', '♡'])
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['단어장', 'Shadowing', 'PDF', '공유', '♡'])
                 # The comments are named once, however often the post is opened.
                 expect(page.locator('#dailyPostPopup .daily-popup-comments-title')).to_have_count(1)
                 self.shot(page, f'pdf-kept-{width}')

@@ -570,9 +570,9 @@ class HomeSectionTests(unittest.TestCase):
             expect(page.locator('#studioToast.show')).to_have_text('단어장에 추가되었습니다단어장 보기')
             # One line, like the notice of a scrap.
             self.assertLess(page.locator('#studioToast').bounding_box()['height'], 60)
-            expect(tools.get_by_role('button')).to_have_text(['단어장 보기', '스크랩'])
+            expect(tools.get_by_role('button')).to_have_text(['단어장', '스크랩'])
             tools.get_by_role('button', name='스크랩').click()
-            expect(tools.get_by_role('button')).to_have_text(['단어장 보기', '공부하기'])
+            expect(tools.get_by_role('button')).to_have_text(['단어장', '공부하기'])
             self.assertIn('/', page.url)
             expect(page.locator('#account')).to_be_visible()
             saved = client.get('/api/home-post-tools').get_json()['posts'][0]
@@ -588,13 +588,31 @@ class HomeSectionTests(unittest.TestCase):
             expect(plain).to_have_text(['스크랩'])
             plain.click()
             expect(plain).to_have_text(['스크랩 보기'])
+            # In line, close together, and never a button on a row of its own (owner request, December 31, 2026).
+            for width in (320, 390):
+                page.set_viewport_size(dict(width=width, height=844))
+                title, first, second = (item.locator(s).bounding_box() for s in (
+                    '.home-post-title', '.post-cut-quick>button:first-child svg', '.post-cut-quick>button:last-child'))
+                self.assertAlmostEqual(first['x'], title['x'], delta=1.5)
+                self.assertLess(second['x'] - first['x'], 130)
+                kind, only = (page.locator('#homePosts li', has_text='A plain post').locator(s).bounding_box() for s in (
+                    '.home-post-category', '.home-post-tools button'))
+                self.assertAlmostEqual(kind['y'] + kind['height'] / 2, only['y'] + only['height'] / 2, delta=3)
+                self.assertAlmostEqual(only['x'] + only['width'] - 6, title['x'] + title['width'], delta=1.5)
+                page.evaluate('wordsKeptNotice(1)')
+                notice = page.evaluate('''()=>{const t=document.querySelector('#studioToast'),b=t.querySelector('button').getBoundingClientRect(),
+                    r=document.createRange();r.selectNodeContents(t.firstChild);const w=r.getBoundingClientRect();
+                    return [b.left-w.right,Math.abs(b.top+b.height/2-w.top-w.height/2)]}''')
+                self.assertGreaterEqual(notice[0], 0)
+                self.assertLess(notice[1], 3)
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
             # A PDF post has its words and its practice here too.
             pdf = page.locator('#homePosts li', has_text='A scandal').locator('.home-post-tools button')
             expect(pdf).to_have_text(['+ 모든단어', '스크랩'])
             pdf.first.click()
-            expect(pdf).to_have_text(['단어장 보기', '스크랩'])
+            expect(pdf).to_have_text(['단어장', '스크랩'])
             pdf.last.click()
-            expect(pdf).to_have_text(['단어장 보기', '공부하기'])
+            expect(pdf).to_have_text(['단어장', '공부하기'])
             pdf.last.click()
             expect(page.locator('#learningToolsDialog .scrap-lesson-count')).to_have_text(re.compile('읽기 1 / '))
             page.locator('#learningToolsClose').click()

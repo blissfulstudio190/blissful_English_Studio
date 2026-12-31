@@ -9,7 +9,7 @@
  function mount(item,post){
   const link=item.querySelector('a'),box=make('div','post-slides-side home-post-tools'),actions=make('div','post-slides-actions');
   if(post.slides.length){
-   const tools=postCutTools(post),paint=()=>tools.paint(post.slides[Number(link.dataset.at)||0]||post.slides[0]);
+   const tools=postCutTools(post,false,true),paint=()=>tools.paint(post.slides[Number(link.dataset.at)||0]||post.slides[0]);
    // Swiping the picture changes which words the buttons keep.
    link.onhomeslide=paint;paint();actions.append(tools.quick);
   }else actions.append(postWholeTools(post));

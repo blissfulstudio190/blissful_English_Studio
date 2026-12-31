@@ -154,7 +154,7 @@ function postPdfWords(post,icon=false){
  function paint(){
   list.replaceChildren(...words.map(word=>postWordRow(word,allowed()?word=>void keep([word]):null,done.has(slideWordKey(word)),busy)));
   const every=words.every(word=>done.has(slideWordKey(word)));
-  all.replaceChildren(...icon?[notebookGlyph('vocab'),make('span','',every?'단어장 보기':'+ 모든단어')]:[every?'단어장 보기':'모든단어']);all.setAttribute('aria-label',every?'단어장 보기':'모든단어 단어장에 추가');
+  all.replaceChildren(...icon?[notebookGlyph('vocab'),make('span','',every?'단어장':'+ 모든단어')]:[every?'단어장':'모든단어']);all.setAttribute('aria-label',every?'단어장 보기':'모든단어 단어장에 추가');
   all.hidden=!allowed();all.disabled=busy;
  }
  async function keep(chosen){
@@ -191,7 +191,8 @@ function postSlideWords(post,open,save=null){
  return {panel,paint};
 }
 // The buttons that keep the words of the picture on screen, or the picture, for members. The picture itself shows the words.
-function postCutTools(post,open){
+// On the content home (`home`) a picture without words offers the post's words, so the scrap button is never alone.
+function postCutTools(post,open,home=false){
  // The list and the opened post share what was already added.
  const quick=make('div','post-cut-quick'),owner=student?.id,done=postWordsKept(),kept=new Set(post.scrapped_slides||[]);
  const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[slideWordKey(w),{...w,sentence:s.text}])))];
@@ -217,7 +218,7 @@ function postCutTools(post,open){
   const rest=(slide.words||[]).map(word=>[slideWordKey(word),{...word,sentence:slide.text}]).filter(([key])=>!done.has(key));
   // The first and last pictures also keep every word of the post, unless this picture has them all.
   const left=episode.filter(([key])=>!done.has(key));
-  const ends=slide===post.slides[0]||slide===post.slides.at(-1);
+  const ends=slide===post.slides[0]||slide===post.slides.at(-1)||home&&!slide.words?.length;
   if(ends&&left.length>rest.length){
    const whole=button('','secondary post-cut-all',()=>void run(()=>addAll(left)));
    whole.append(notebookGlyph('vocab'),make('span','','+ 모든단어'));whole.setAttribute('aria-label','모든단어 단어장에 추가');
@@ -229,7 +230,7 @@ function postCutTools(post,open){
   }
   if(!actions.length&&(slide.words?.length||ends&&episode.length)){
    const book=button('','secondary',()=>openSavedNotebook('vocab'));
-   book.append(notebookGlyph('vocab'),make('span','','단어장 보기'));actions.push(book);
+   book.append(notebookGlyph('vocab'),make('span','','단어장'));book.setAttribute('aria-label','단어장 보기');actions.push(book);
   }
   const same=r=>r.slide?.id===slide.id,has=kept.has(slide.id),[name,practise]=has?keptScrapAction([slide],same):['스크랩'];
   const scrap=button('','secondary post-cut-scrap',practise||(()=>void run(async()=>{
