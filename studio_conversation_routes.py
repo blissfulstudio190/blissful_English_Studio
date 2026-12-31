@@ -8,8 +8,8 @@ import studio_notice_visibility as notice_visibility
 import studio_pass_orders as pass_orders
 import studio_request_context as context
 from studio_conversations import (
-    direct_message_students, direct_threads, mark_messages_read, question_threads, react_to_message,
-    send_direct_messages, send_note_question,
+    conversation_version, direct_message_page, direct_message_students, direct_threads,
+    mark_messages_read, question_threads, react_to_message, send_direct_messages, send_note_question,
 )
 from studio_notification_state import record_teacher_notice
 from studio_items import StudioActionError, studio_read, studio_save, studio_text
@@ -57,7 +57,10 @@ def register_routes(app):
                     return jsonify(students=direct_message_students(c, names))
                 target=c.execute("SELECT id FROM students WHERE id=? AND verified=1 AND id NOT LIKE 'trial%'",(owner,)).fetchone()
                 if not target: return error('Student not found.',404)
-                messages=studio_read(c,'direct_message',owner)
+                # A tab opened before pages existed sends no limit and still gets every message.
+                paged,older=request.method=='GET' and 'limit' in x,False
+                if paged: messages,older=direct_message_page(c,owner,teacher,x['limit'],studio_text(x,'before',100,False))
+                else: messages=studio_read(c,'direct_message',owner)
                 if request.method=='POST':
                     if x.get('action')=='send':
                         text=studio_text(x,'text',3000)
@@ -73,7 +76,7 @@ def register_routes(app):
                     elif x.get('action')=='read':
                         mark_messages_read(c, 'direct_message', owner, messages, teacher, x.get('ids',[]), 2000)
                     elif x.get('action')=='react':
-                        react_to_message(c, owner, messages, teacher, x.get('id'), x.get('reaction'))
+                        react_to_message(c, owner, messages, teacher, x.get('id'), x.get('reaction'), context.throttled)
                     else: return error('Invalid action.')
                     c.commit()
                     return jsonify(ok=True)
@@ -83,7 +86,11 @@ def register_routes(app):
                     if not asked.get('requested'): continue
                     row=c.execute('SELECT * FROM bookings WHERE id=? AND student_id=?',(asked['id'],owner)).fetchone()
                     m['change_open']=booking_slots.request_open(c,row) and (row['date'],row['start'])==(asked['date'],asked['start'])
-                return jsonify(messages=sorted(messages,key=lambda m:(m['created'],m['id'])),
+                state={}
+                if paged:
+                    state=dict(older=older,version=conversation_version(messages,older))
+                    if x.get('version')==state['version']: return jsonify(unchanged=True)
+                return jsonify(messages=sorted(messages,key=lambda m:(m['created'],m['id'])),**state,
                                **(dict(lesson=lesson_reference(c,owner,about)) if about else {}))
         except StudioActionError as e: return error(str(e),e.status)
         except (ValueError,TypeError,KeyError) as e: return error(str(e))

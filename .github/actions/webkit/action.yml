@@ -1,0 +1,47 @@
+name: WebKit
+description: >-
+  Installs WebKit for Playwright with the browser and its Ubuntu packages kept from an earlier
+  run, so a slow mirror cannot use up the time of the tests. Nothing kept means a normal download.
+inputs:
+  save:
+    description: "'true' only in the weekly run on main, which every pull request can read"
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - id: kept
+      shell: bash
+      run: |
+        mkdir -p ~/apt-kept
+        # The packages belong to one Ubuntu release and one Playwright release.
+        prefix="webkit-$(. /etc/os-release && echo "$VERSION_ID")-$(python -m playwright --version | tr -dc '0-9.')-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@v4
+      id: restore
+      continue-on-error: true
+      with:
+        path: |
+          ~/apt-kept
+          ~/.cache/ms-playwright/webkit*
+        key: ${{ steps.kept.outputs.key }}
+        restore-keys: ${{ steps.kept.outputs.prefix }}
+    - shell: bash
+      run: |
+        # apt checks every kept package against the current index, and fetches the ones that changed.
+        sudo find ~/apt-kept -name '*.deb' -exec cp -t /var/cache/apt/archives {} +
+        python -m playwright install --with-deps webkit
+    - if: ${{ inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: |
+        rm -f ~/apt-kept/*.deb
+        find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t ~/apt-kept {} +
+        ls ~/apt-kept | wc -l
+        du -sh ~/apt-kept
+    - if: ${{ inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/apt-kept
+          ~/.cache/ms-playwright/webkit*
+        key: ${{ steps.kept.outputs.key }}

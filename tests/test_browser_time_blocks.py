@@ -611,9 +611,13 @@ class BrowserTimeBlocks(unittest.TestCase):
                     rows.nth(1).hover()
                     self.assertGreaterEqual(add.bounding_box()['width'], 44)
                     if shots: page.screenshot(path=f'{shots}/r-{width}-start.png')
+                    height = log.evaluate('e=>e.scrollHeight')
                     add.click()
+                    # The choice floats, so no message moves.
+                    self.assertEqual(log.evaluate('e=>e.scrollHeight'), height)
                     choices = rows.nth(1).locator('.direct-react-choice')
                     expect(choices).to_have_text(['❤️', '👍'])
+                    page.locator('.direct-react-pill').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
                     if shots: page.screenshot(path=f'{shots}/r-{width}-open.png')
                     page.keyboard.press('Escape')
                     expect(choices).to_have_count(0)
@@ -646,12 +650,12 @@ class BrowserTimeBlocks(unittest.TestCase):
                     # A failed save goes back to what was there. The same mark again takes it off.
                     page.route('**/api/studio/direct-messages', lambda r: r.fulfill(status=503, json=dict(error='잠시 후 다시 시도해 주세요.')))
                     given.click()
-                    rows.nth(2).get_by_role('button', name='하트').click()
+                    rows.nth(2).get_by_role('button', name='하트', exact=True).click()
                     expect(rows.nth(2).get_by_role('alert')).to_contain_text('잠시 후')
                     expect(given).to_have_text('❤️')
                     page.unroute('**/api/studio/direct-messages')
                     given.click()
-                    rows.nth(2).get_by_role('button', name='하트').click()
+                    rows.nth(2).get_by_role('button', name='하트', exact=True).click()
                     expect(given).to_have_count(0)
                     page.wait_for_timeout(100)
                     self.assertEqual(message('react2')['reaction'], '')
@@ -659,6 +663,122 @@ class BrowserTimeBlocks(unittest.TestCase):
                     page.close()
                     with s.db() as c:
                         c.execute("UPDATE studio_items SET payload=json_remove(payload,'$.reaction') WHERE owner='casey'")
+        self.assertEqual(errors, [])
+
+    def test_members_leave_a_heart_on_each_others_messages(self):
+        s, shots, errors = self.studio, os.environ.get('TIME_BLOCK_PREVIEW'), []
+        clients = {}
+        with s.db() as c:
+            for name in ('Juniper', 'Rowan'):
+                c.execute("""INSERT OR REPLACE INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name)
+                             VALUES(?,?,?,'','unused',1,1,?,?)""", (name.lower(), name, name.lower() + '@example.invalid', s.POLICY_VERSION, name))
+        for ident in ('juniper', 'rowan'):
+            clients[ident] = s.app.test_client()
+            with clients[ident].session_transaction() as sess:
+                sess.update(student_id=ident, student_version=0)
+        def call(who, action, **extra):
+            answer = clients[who].post('/api/friends', json=dict(action=action, **extra), headers={'X-Booking-Request': '1'})
+            self.assertEqual(answer.status_code, 200, answer.data)
+            return answer.json
+        code = {who: call(who, 'list')['code'] for who in clients}
+        for who in clients:
+            call(who, 'scope', audience='public')
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            def show(who, other, width, height):
+                phone = width < 1000
+                page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=phone, is_mobile=phone,
+                                        device_scale_factor=2 if shots else 1, service_workers='block')
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.route('**/*', self.serve(clients[who]))
+                page.goto('https://studio.test/?page=favbread', wait_until='domcontentloaded')
+                page.wait_for_function('sessionReady&&window.studioFriends')
+                page.evaluate('code=>studioFriends.openChat(code)', code[other])
+                return page, page.locator('.friend-sheet .direct-message-row')
+            for width, height in ((390, 844), (320, 640), (844, 390), (1460, 900)):
+                with self.subTest(width=width):
+                    with s.db() as c:
+                        c.execute('DELETE FROM friend_messages')
+                    call('juniper', 'send', code=code['rowan'], text='오늘 일기 잘 읽었어요! 저도 산책하면서 영어로 생각해 보려고요.')
+                    call('rowan', 'send', code=code['juniper'], text='고마워요. 같이 해요!')
+                    call('juniper', 'send', code=code['rowan'], text='🌱')
+                    page, rows = show('rowan', 'juniper', width, height)
+                    away, theirs = show('juniper', 'rowan', width, height)
+                    expect(rows).to_have_count(3)
+                    expect(theirs).to_have_count(3)
+                    expect(page.locator('.friend-sheet .direct-react-add')).to_have_count(2)
+                    # One date for the day, and the emoji wait until a message is being written.
+                    expect(page.locator('.friend-sheet .direct-date-separator')).to_have_count(1)
+                    emoji = page.locator('.friend-sheet .emoji-row')
+                    expect(emoji).to_be_hidden()
+                    page.locator('.friend-sheet input').focus()
+                    expect(emoji).to_be_visible()
+                    page.locator('.friend-sheet').get_by_role('button', name='닫기').focus()
+                    expect(emoji).to_be_hidden()
+                    touch = width < 1000
+                    seen = [r.locator('.direct-react-add').evaluate('e=>getComputedStyle(e).opacity') for r in (rows.nth(0), rows.nth(2))]
+                    self.assertEqual(seen, ['0', '1'] if touch else ['0', '0'])
+                    rows.nth(0).hover()
+                    add = rows.nth(0).get_by_role('button', name='반응 남기기')
+                    sheet, box = page.locator('.friend-sheet').bounding_box(), add.bounding_box()
+                    self.assertGreaterEqual(min(box['width'], box['height']), 44)
+                    self.assertLessEqual(box['x'] + box['width'], sheet['x'] + sheet['width'])
+                    height = page.locator('.friend-sheet .thread').evaluate('e=>e.scrollHeight')
+                    choices = rows.nth(0).locator('.direct-react-choice')
+                    if touch:
+                        # An older message answers to a long press, and a moving finger only scrolls.
+                        press = dict(pointerType='touch', bubbles=True, clientX=60, clientY=60)
+                        bubble = rows.nth(0).locator('.bubble')
+                        bubble.dispatch_event('pointerdown', press)
+                        bubble.dispatch_event('pointermove', dict(press, clientY=90))
+                        page.wait_for_timeout(600)
+                        expect(choices).to_have_count(0)
+                        bubble.dispatch_event('pointerdown', press)
+                    else:
+                        add.click()
+                    expect(choices).to_have_text(['❤️', '👍'])
+                    self.assertEqual(page.locator('.friend-sheet .thread').evaluate('e=>e.scrollHeight'), height)
+                    page.locator('.direct-react-pill').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
+                    self.assertTrue(page.locator('.direct-react-pill').evaluate("e=>{const r=e.getBoundingClientRect(),log=e.closest('.thread').getBoundingClientRect();return r.top>=log.top-1&&r.bottom<=log.bottom+1&&r.right<=log.right}"))
+                    for choice in choices.all():
+                        self.assertTrue(choice.evaluate('e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}'))
+                        self.assertGreaterEqual(min(choice.bounding_box()['width'], choice.bounding_box()['height']), 44)
+                    if shots: page.screenshot(path=f'{shots}/m-{width}-open.png')
+                    # The regular reading of the conversation leaves an open choice alone.
+                    with page.expect_response('**/api/friends', timeout=8000):
+                        pass
+                    rows.nth(0).get_by_role('button', name='하트', exact=True).click()
+                    expect(rows.nth(0).locator('.direct-reaction')).to_have_text('❤️')
+                    rows.nth(2).locator('.bubble').dblclick(position={'x': 12, 'y': 12})
+                    expect(rows.nth(2).locator('.direct-reaction')).to_have_text('❤️')
+                    # The other member sees it without opening the conversation again.
+                    expect(theirs.nth(0).get_by_role('img', name='받은 반응: 하트')).to_be_visible(timeout=8000)
+                    for row in (rows.nth(0), rows.nth(2)):
+                        words, mark = row.locator('time').bounding_box(), row.locator('.direct-reaction').bounding_box()
+                        self.assertGreaterEqual(mark['y'], words['y'] + words['height'] - 1)
+                    for view in (page, away):
+                        self.assertLessEqual(view.locator('.friend-sheet .thread').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
+                        self.assertLessEqual(view.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    if shots:
+                        page.screenshot(path=f'{shots}/m-{width}-heart.png')
+                        away.screenshot(path=f'{shots}/m-{width}-other.png')
+                    rows.nth(0).locator('.direct-reaction').click()
+                    rows.nth(0).get_by_role('button', name='하트', exact=True).click()
+                    expect(rows.nth(0).locator('.direct-reaction')).to_have_count(0)
+                    expect(theirs.nth(0).locator('.direct-reaction')).to_have_count(0, timeout=8000)
+                    # Copying keeps working on a touch screen, and pressing elsewhere closes the choice.
+                    page.evaluate("copyStudioText=async text=>{window.copied=text}")
+                    rows.nth(2).hover()
+                    rows.nth(2).locator('.direct-reaction').click()
+                    page.locator('#friendTitle').click()
+                    expect(page.locator('.direct-react-pill')).to_have_count(0)
+                    rows.nth(2).locator('.direct-reaction').click()
+                    rows.nth(2).get_by_role('button', name='복사').click()
+                    self.assertEqual(page.evaluate('window.copied'), '🌱')
+                    page.get_by_role('button', name='Juniper 대화 더보기').click()
+                    page.get_by_role('button', name='Juniper님의 메시지 신고').click()
+                    expect(page.get_by_label('신고 이유')).to_be_visible()
+                    page.close()
+                    away.close()
         self.assertEqual(errors, [])
 
     def test_teacher_asks_to_move_a_lesson_and_the_student_picks_a_new_time(self):

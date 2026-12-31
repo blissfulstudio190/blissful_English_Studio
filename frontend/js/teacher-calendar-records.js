@@ -375,11 +375,12 @@ function weekContact(row){
  };
  contact.ask=on=>{contact.asking=on;showAbout()};showAbout();
  form.append(about,text,send,status);panel.append(log,form);
+ const chat=local?null:directConversation('teacher',owner,{booking:row.id});
  const load=async()=>{
-  const data=await api('studio/direct-messages?owner='+encodeURIComponent(owner)+'&booking='+encodeURIComponent(row.id));if(!current())return;
-  const {messages}=data;lesson=data.lesson;showAbout();
-  log.replaceChildren();renderDirectConversation(log,messages,'teacher');log.scrollTop=log.scrollHeight;
-  const ids=messages.filter(m=>m.sender==='student'&&!m.teacher_read).map(m=>m.id);
+  await chat.load();if(!current())return;
+  lesson=chat.lesson;showAbout();
+  chat.draw(log);log.scrollTop=log.scrollHeight;
+  const ids=chat.unread();
   if(ids.length){await api('studio/direct-messages',{owner,action:'read',ids});if(current())syncSiteNotices()}
  };
  const attempt=async work=>{try{await work();return true}catch(e){status.textContent=e.message;return false}};
