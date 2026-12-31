@@ -9923,6 +9923,12 @@ class BrowserDiary(unittest.TestCase):
             expect(tools.locator('[data-next]')).to_have_attribute('data-garden-care','sun')
             expect(tools.locator('[data-garden-care]')).to_have_count(3)
             tools.scroll_into_view_if_needed();shot(page,'flow-garden')
+            # On a computer the garden stands beside its care, in 내 프로필 and in Treedays alike.
+            beside="b=>{const [g,t]=['.garden-mine','.garden-tools'].map(s=>b.querySelector(s).getBoundingClientRect());return t.left>=g.right&&t.top<g.bottom}"
+            page.set_viewport_size(dict(width=1366,height=800));self.assertTrue(page.locator('#favbreadBoard').evaluate(beside))
+            page.evaluate('studioFriends.explore()');page.locator('#neighborsPage').get_by_role('button',name='내 정원',exact=True).click()
+            own=page.locator('.treedays-own');expect(own.locator('.garden-tools')).to_be_visible();self.assertTrue(own.evaluate(beside))
+            page.set_viewport_size(dict(width=390,height=844));page.evaluate('studioFriends.openProfile()');expect(tools).to_be_visible()
             page.locator('#favbreadBoard .garden-scene-pot[role=button]').first.click()
             dialog=page.get_by_role('dialog',name='이 꽃을 키우며 쓴 일기');expect(dialog.locator('.flow-entry')).to_have_count(2)
             expect(dialog).not_to_contain_text('Private words of a later day');shot(page,'flow-plant')

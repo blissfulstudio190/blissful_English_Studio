@@ -86,8 +86,8 @@
  @media(max-width:600px){.garden-mine .has-line>.garden-scene,.garden-mine.has-line>.garden-scene{aspect-ratio:11/9;background-size:100% 94%,cover}.garden-mine .has-line>.garden-scene>.garden-scene-pot{bottom:8.4%}.garden-mine .has-line>.garden-scene>.garden-scene-pot.growing{bottom:5.6%}}
  @media(min-width:761px){
   /* On a computer the garden stands beside its care, so both are in view. */
-  :has(>.garden-mine):not([hidden]){display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:repeat(6,auto) 1fr auto;column-gap:20px}
-  :has(>.garden-mine)>*{grid-column:2}.garden-mine.garden-mine{grid-area:1/1/8/2;align-self:start}.garden-mine~.profile-shelf{grid-area:8/1/9/3}
+  :where(#favbreadBoard *,.treedays-own):has(>.garden-mine):not([hidden]){display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:repeat(6,auto) 1fr auto;column-gap:20px}
+  :where(#favbreadBoard *,.treedays-own):has(>.garden-mine)>*{grid-column:2}.garden-mine.garden-mine{grid-area:1/1/8/2;align-self:start}.garden-mine~.profile-shelf{grid-area:8/1/9/3}
   .garden-mine~.garden-growth{margin-top:0}
  }
  .neighbor-surface button.garden-tool[aria-expanded=true]{background:#eef6ec}
