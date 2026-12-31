@@ -702,7 +702,7 @@ class AttachmentBrowser(unittest.TestCase):
             words.click()
             expect(words).to_have_count(0)
             slides.get_by_role('button', name='스크랩', exact=True).click()
-            expect(slides.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            expect(slides.locator('.post-cut-scrap')).to_have_text('공부하기')
             with self.studio.db() as c:
                 saved = [dict(kind=r['kind'], **json.loads(r['payload'])) for r in
                          c.execute("SELECT kind,payload FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap') ORDER BY created")]
@@ -717,7 +717,7 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('dailyBeatitudes')")
             page.wait_for_load_state('networkidle')
             slides.locator('.post-slides-track').press('ArrowRight')
-            expect(slides.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            expect(slides.locator('.post-cut-scrap')).to_have_text('공부하기')
             # The last picture offers its own words and every word on one row; saved words are skipped.
             expect(slides.locator('.post-slides-count')).to_have_text('2 / 3')
             page.wait_for_timeout(500)
@@ -739,7 +739,7 @@ class AttachmentBrowser(unittest.TestCase):
             self.fits(page)
             self.shot(page, f'cuts-last-{width}')
             every.click()
-            expect(page.get_by_text('단어 1개를 단어장에 추가했습니다')).to_be_visible()
+            expect(page.locator('#studioToast.show')).to_have_text('단어장에 추가되었습니다단어장 보기')
             expect(every).to_have_count(0)
             expect(words).to_have_count(0)
             with self.studio.db() as c:
@@ -792,6 +792,12 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(whole(toast)).to_be_visible()
                 self.fits(page)
                 self.shot(page, f'whole-toast-{width}')
+                # The button of the kept cover starts the whole post too, not a lesson of one page.
+                kept_button = card.locator('.post-cut-scrap')
+                expect(kept_button).to_have_text('공부하기')
+                kept_button.click()
+                expect(count).to_have_text('읽기 1 / 5')
+                page.locator('#learningToolsClose').click()
                 # The kept cover never opens a lesson of one page.
                 page.evaluate("view('myLessons')")
                 page.evaluate("activateMyLessonTab('vocab')")
@@ -870,7 +876,7 @@ class AttachmentBrowser(unittest.TestCase):
                 page.evaluate("view('dailyBeatitudes')")
                 card = lambda title: page.locator('#dailyPosts .daily-post', has_text=title)
                 first, lesson = card('Rules one'), page.locator('#learningToolsDialog .scrap-lesson-count')
-                study = lambda place: place.get_by_role('button', name='이 글 공부하기')
+                study = lambda place: place.get_by_role('button', name='글 전체 공부하기')
                 expect(first.locator('.post-slides-count')).to_have_text('1 / 2')
                 expect(study(first)).to_have_count(0)
                 foot = first.locator('.post-slides-foot')
@@ -889,6 +895,11 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertEqual(foot.evaluate('e=>e.offsetHeight'), before)
                 spans = foot.evaluate("e=>[...e.children].filter(c=>c.offsetWidth).map(c=>c.getBoundingClientRect()).map(r=>[r.left,r.right])")
                 self.assertEqual(len(spans), 3)
+                self.assertGreaterEqual(spans[0][0], 0)
+                # The words keep their room inside each button.
+                room = foot.evaluate('''e=>[...e.querySelectorAll('button')].map(b=>{const r=document.createRange();r.selectNodeContents(b);
+                    const t=r.getBoundingClientRect(),o=b.getBoundingClientRect();return Math.min(t.left-o.left,o.right-t.right)})''')
+                self.assertGreaterEqual(min(room), 8, room)
                 for (_, end), (start, _) in zip(spans, spans[1:]):
                     self.assertGreaterEqual(start, end, spans)
                 self.fits(page)
@@ -965,7 +976,7 @@ class AttachmentBrowser(unittest.TestCase):
             card.locator('.post-slides-track').press('ArrowRight')
             expect(card.locator('.post-slides-count')).to_have_text('2 / 3')
             card.get_by_role('button', name='스크랩', exact=True).click()
-            expect(card.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            expect(card.locator('.post-cut-scrap')).to_have_text('공부하기')
             # The notice that confirms a scrap opens its practice. Clear this one picture's notice,
             # so the next one can only be the whole post's, however long that takes to save.
             toast = page.locator('#studioToast')
@@ -982,8 +993,9 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('myLessons')")
             page.evaluate("activateMyLessonTab('vocab')")
             page.evaluate("selectNotebookPane('scrap')")
-            # Opening the notebook reads it again and redraws the list.
-            page.wait_for_load_state('networkidle')
+            # Opening the notebook reads it again and redraws the list. 'networkidle' is already reached on this page and
+            # does not wait, so read it once more to the end: only the newest read draws.
+            page.evaluate('loadVocabulary()')
             # The kept cut practises itself; the kept post practises every cut that has words.
             whole = page.get_by_role('button', name='Seven dollars 공부하기', exact=True)
             single = page.get_by_role('button', name='Seven dollars · 2 / 3 공부하기', exact=True)
@@ -1284,7 +1296,9 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertLess(mark['y'], date['y'] + date['height'])
                 opened.get_by_role('button', name='모든단어 단어장에 추가').click()
                 expect(words.get_by_role('button', name='disappeared 단어장에 추가됨')).to_be_disabled()
-                expect(opened.get_by_role('button', name='모든단어 단어장에 추가')).to_be_hidden()
+                # The button does not vanish: it now leads to the words it kept, and so does the notice.
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['단어장', 'Shadowing', 'PDF', '공유'])
+                expect(page.locator('#studioToast.show')).to_contain_text('단어장에 추가되었습니다')
                 opened.locator('.study-shadow-toggle').click()
                 expect(opened.locator('.source-study-player .learning-practice')).to_be_visible()
                 opened.locator('.study-shadow-toggle').click()
@@ -1313,7 +1327,7 @@ class AttachmentBrowser(unittest.TestCase):
                 # Once kept, the thanks button joins the same row; the list has one row too.
                 self.one_row(card.locator('.daily-actions>button:visible'), [re.compile('.*'), '공유', '♡'])
                 card.locator('.daily-title-toggle').click()
-                self.one_row(opened.locator('.daily-actions>button:visible'), ['모든단어', 'Shadowing', 'PDF', '공유', '♡'])
+                self.one_row(opened.locator('.daily-actions>button:visible'), ['단어장', 'Shadowing', 'PDF', '공유', '♡'])
                 # The comments are named once, however often the post is opened.
                 expect(page.locator('#dailyPostPopup .daily-popup-comments-title')).to_have_count(1)
                 self.shot(page, f'pdf-kept-{width}')

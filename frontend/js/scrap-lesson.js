@@ -116,15 +116,11 @@ async function studyWholePost(postId,control){
  const owner=student?.id;if(control.disabled||!canUseVocabulary())return;
  control.disabled=true;
  try{
-  // The study code comes after the first page; an early press waits for it.
-  await ensureStudioScripts({student:true},true);
   await api('studio/action',{action:'daily_scrap_add',post_id:postId});
   if(student?.id!==owner)return;
   const post=dailyRows.find(p=>p.id===postId);if(post)post.scrapped=true;
-  await loadVocabulary();
-  const whole=student?.id===owner&&scrapItems.find(r=>r.post_id==='daily:'+postId);
   $('#studioToast')?.classList.remove('show');
-  if(whole)openScrapLesson(whole);
+  await openKeptScrap(r=>r.post_id==='daily:'+postId);
  }catch(e){if(student?.id===owner)studioProblem(e.message)}
  finally{control.disabled=false}
 }
@@ -351,6 +347,16 @@ function scrapSlideCard(entry,r,detail,{save,remove}){
  if(r.memo)entry.append(make('p','scrap-memo-preview',r.memo));
  entry.append(editor,detail);
 }
+// The practice of something already kept, wherever its button stands.
+async function openKeptScrap(match){
+ const owner=student?.id;
+ try{
+  await loadVocabulary();
+  if(student?.id!==owner)return;
+  const kept=scrapItems.find(match);
+  if(kept)openScrapLesson(kept);else centerNotice('스크랩에서 찾을 수 없어요. 페이지를 새로고침해 주세요.');
+ }catch(e){studioProblem(e.message)}
+}
 // Right after a scrap is kept, its practice is one tap away.
 // `post` comes with a single kept picture: the notice says so, and a picture without words leads to the whole post.
 function scrapKeptNotice(slides,match,post=null){
@@ -360,11 +366,7 @@ function scrapKeptNotice(slides,match,post=null){
  if(!scrapLessonCuts({slides}).length||!studioLearningInteractive())return notebookSavedNotice('scrap');
  const start=button('공부하기','',async()=>{
   $('#studioToast').classList.remove('show');
-  try{
-   await loadVocabulary();
-   const kept=student?.id===owner&&scrapItems.find(match);
-   if(kept)openScrapLesson(kept);
-  }catch(e){studioProblem(e.message)}
+  await openKeptScrap(match);
  });
  studioToast(said,start);
 }
