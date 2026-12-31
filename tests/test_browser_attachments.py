@@ -845,7 +845,14 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertTrue(0 < height < 170, (width, heights))
             expect(page.locator('#scrapList .study-shadow-toggle')).to_have_count(0)
             expect(page.locator('#scrapList .studio-rights-notice:visible')).to_have_count(0)
-            entry.scroll_into_view_if_needed()
+            # The page scrolls by itself once the same card has stayed for half a second: a redraw
+            # between finding a card and scrolling to it would leave the test holding the old one.
+            page.wait_for_function('''()=>{
+                const card=[...document.querySelectorAll('#scrapList .scrap-card')].find(r=>r.querySelector('[aria-label="Seven dollars 공부하기"]'));
+                if(card!==window.keptCard){window.keptCard=card;window.keptSince=performance.now()}
+                if(!card||performance.now()-window.keptSince<500)return false;
+                card.scrollIntoView({block:'nearest'});return true;
+            }''')
             self.fits(page)
             more = entry.locator('.vocab-management > summary')
             more.click()
