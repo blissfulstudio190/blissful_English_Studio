@@ -494,10 +494,7 @@ function syncTeacherWorkspaceNav(){
  document.body.classList.toggle('teacher-compact-workspace',enabled);
  if(!admin||student||config.review)teacherWorkspaceActions.reset();
  if(!enabled){
-  if(nav){
-   if(window.innerWidth<1350)nav.querySelector('details').open=false;
-   nav.hidden=true;
-  }
+  if(nav)nav.hidden=true;
   if(!admin){teacherNotesFilters=null;activeLibrary?.dispose();for(const id of ['teacherStudentPicker','lessonStudentPreview']){const d=$('#'+id);if(d?.open)d.close();}}
   return;
  }
@@ -505,8 +502,8 @@ function syncTeacherWorkspaceNav(){
   nav=make('aside','teacher-workspace-nav');nav.id='teacherWorkspaceSideNav';nav.setAttribute('aria-label','Studio workspace navigation');
   const disclosure=make('details','teacher-workspace-nav-details'),content=make('nav','teacher-workspace-nav-items');
   disclosure.append(make('summary','','Studio Workspace'));content.setAttribute('aria-label','Teaching');
+  // Beside the page on a wide screen. Narrower screens have the same places in ☰ (compact-navigation.js).
   const rail=matchMedia('(min-width:1350px)');
-  // A desktop rail can stay open across destinations. A narrow dropdown only opens on request.
   // Folding is a choice about this browser's window, so it survives a reload here only.
   const railKey='studio-workspace-rail';
   let railOpen=true;
@@ -518,7 +515,7 @@ function syncTeacherWorkspaceNav(){
    railOpen=!disclosure.open;
    try{localStorage.setItem(railKey,railOpen?'open':'folded')}catch{}
   });
-  rail.addEventListener('change',()=>{disclosure.open=rail.matches&&railOpen});
+  rail.addEventListener('change',()=>{disclosure.open=rail.matches&&railOpen;syncNav()});
   const groups=new Map();
   for(const {key,group} of teacherWorkspaceActions.destinations){
    if(!teacherWorkspaceActions.available(key))continue;
@@ -528,15 +525,12 @@ function syncTeacherWorkspaceNav(){
     section.setAttribute('role','group');section.setAttribute('aria-labelledby',title.id);
     section.append(title);content.append(section);groups.set(group,section);
    }
-   const b=teacherWorkspaceActions.actionControl(key,()=>{
-    if(!rail.matches){disclosure.open=false;disclosure.querySelector('summary').focus({preventScroll:true})}
-   });
+   const b=teacherWorkspaceActions.actionControl(key);
    b.dataset.navView=key;
    if(['content','search'].includes(key))b.setAttribute('aria-haspopup','dialog');
    (groups.get(group)||content).append(b);
   }
   disclosure.append(content);nav.append(disclosure);main.parentNode.insertBefore(nav,main);
-  bindStudioDropdown(disclosure,content,{align:'end',enabled:()=>!rail.matches});
   const header=document.querySelector('body > header');if(header&&typeof ResizeObserver==='function'){const update=()=>document.body.style.setProperty('--teacher-nav-top',Math.ceil(header.getBoundingClientRect().height+12)+'px');new ResizeObserver(update).observe(header);}
  }
  const active=({adminAllNotesPage:'teacherNotesPage',adminMaterialsPage:'teacherLibraryPage'})[currentStudioView]||currentStudioView;

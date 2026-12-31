@@ -209,9 +209,9 @@ function syncAdminNavigation(){
  $('#extraNav .header-menu-label').textContent=teacher?'Students':'Student management';
  // The legacy board link duplicates Toofish. Preserve the hidden compatibility target, not a fourth menu item.
  $('#boardNav').classList.add('hidden');$('#boardNav').hidden=true;
- // The workspace rail, or its dropdown, already lists these. syncNav restores them on
- // Reader, Community and other pages that do not show the workspace menu.
- if(document.body.classList.contains('teacher-compact-workspace')){
+ // The workspace rail already lists these. syncNav restores them on Reader, Community and
+ // other pages, and on every screen too narrow for the rail.
+ if(document.body.classList.contains('teacher-compact-workspace')&&matchMedia('(min-width:1350px)').matches){
   for(const id of ['extraNav','adminCalendarNav','accountingNav','teacherMessagesNav','teacherReaderNav','teacherProfileNav'])$('#'+id).classList.add('hidden');
  }
  window.StudioCompactNavigation?.sync(currentStudioView);
