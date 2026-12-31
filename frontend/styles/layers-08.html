@@ -443,8 +443,7 @@ body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav>:is(.nav-l
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .header-student-session :is(#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]){
  flex:1 1 var(--studio-nav-item-basis)!important;width:auto!important;min-width:0!important;max-width:100%!important;
- margin:0!important;align-self:stretch;box-sizing:border-box
-}
+ margin:0!important;align-self:stretch;}
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav :is(#aboutNav,#studentNav,#bookNav,#passNav,#profileNav,#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]),
 body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav .header-student-session :is(#guestTrialNav,#headerStudentSignIn,#studentLogout).link:not(.hidden):not([hidden]){
  display:flex!important;align-items:center;justify-content:center;gap:6px!important;
@@ -889,7 +888,8 @@ button.compact-action{min-height:var(--studio-compact-action-min-height,32px)!im
 #adminStudentDirectory #invitedStudentsView{min-height:36px;padding:6px 10px;font-size:13px;white-space:normal}
 #adminStudentDirectory #invitedStudentsView[aria-pressed="true"]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink);border-color:var(--studio-nav-selected-edge)}
 
-@media(max-width:480px){#adminStudentDirectory .student-directory-heading h2{flex-basis:100%;}}
+/* The page title already says Students, so the count and the buttons share one row. */
+@media(max-width:480px){#adminStudentDirectory .student-directory-heading h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 </style>
 
 <style id="mobile-contact-form-clearance">
@@ -1189,8 +1189,6 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 }
 @container student-directory (max-width: 420px){
  #adminStudentDirectory .withdraw-tabs button{flex:1;min-width:0;font-size:12px;padding-inline:6px}
- #adminStudentDirectory .student-directory-heading h2{flex-basis:100%}
- #adminStudentDirectory #adminStudentCount{flex-basis:100%;margin:0}
  #extraTeacher #adminStudentDirectory #adminStudentList .student-directory-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 10px;gap:7px 8px;padding:10px 4px!important}
  #adminStudentDirectory #adminStudentList .inline-level-select{font-size:12px;padding-inline:4px 18px}
  #adminStudentDirectory .directory-avatar{width:28px;height:28px}
@@ -1284,7 +1282,7 @@ body :is(.rich-editor,.rich-render,.diary-rich-editor) :is(i,em){font-style:ital
 .reader-control-dock.reader-dock-active :is(.reader-drag-handle,.reader-reset-position,.reader-unpin){font-size:12px;min-height:32px;margin:0;padding:4px 7px}
 
 .reader-control-dock.shadow-control-dock{overflow-wrap:anywhere}
-.reader-control-dock.reader-dock-active{position:fixed;z-index:1100;left:50%;right:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);box-sizing:border-box;width:min(580px,calc(100vw - 24px));max-height:45vh;overflow:auto;box-shadow:0 4px 20px #40315426;background:#f8f9fa}
+.reader-control-dock.reader-dock-active{position:fixed;z-index:1100;left:50%;right:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);box-sizing:border-box;width:min(580px,calc(100vw - 24px));overflow:auto;box-shadow:0 4px 20px #40315426;background:#f8f9fa}
 .reader-panel:has(.reader-dock-active)>h3{display:none}
 
 main.wrap:has(.reader-dock-active){padding-bottom:calc(118px + env(safe-area-inset-bottom))}
@@ -1308,7 +1306,7 @@ dialog[open]:has(.reader-dock-active){scroll-padding-bottom:120px;padding-bottom
 :is(.payment-approved-center,.payment-approved-toast) .payment-approved-words h2{font-size:18px!important;line-height:1.35;margin:0 0 4px!important;color:#40583b}
 :is(.payment-approved-center,.payment-approved-toast) .payment-approved-words p{margin:2px 0!important;line-height:1.4}
 
-.payment-approved-toast{position:fixed!important;z-index:9999;top:max(10px,env(safe-area-inset-top,0px));box-sizing:border-box;display:flex!important;align-items:center;gap:9px;padding:9px 11px;background:#f3f6f0;border:1px solid #bacbb0;border-radius:10px;box-shadow:0 4px 18px #344b3320;color:#40583b}
+.payment-approved-toast{position:fixed!important;z-index:9999;box-sizing:border-box;display:flex!important;align-items:center;gap:9px;padding:9px 11px;background:#f3f6f0;border:1px solid #bacbb0;border-radius:10px;box-shadow:0 4px 18px #344b3320;color:#40583b}
 .payment-approved-toast .payment-approved-leaf{width:30px;height:30px;flex:0 0 30px;margin:0}
 .payment-approved-toast .payment-approved-words{flex:1}
 .payment-approved-toast .payment-approved-words h2{font-size:15px!important}
