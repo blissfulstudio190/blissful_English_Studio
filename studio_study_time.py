@@ -5,6 +5,7 @@ Only the area name and a duration are kept, never the text, document or post.
 from flask import request
 
 import studio_request_context as context
+from studio_garden_routes import award_reader
 from studio_http import private_json
 
 STUDY_AREAS = ('journal', 'community', 'reader', 'speaking', 'notebook', 'materials', 'notes')
@@ -59,6 +60,8 @@ def register_routes(app):
             try:
                 c.execute('BEGIN IMMEDIATE')
                 credit = record_study_time(c, owner, data.get('area'), data.get('seconds'), context.now())
+                if data.get('area') == 'reader':
+                    award_reader(c, owner, context.now().date().isoformat())
                 c.commit()
             except ValueError as exc:
                 return context.error(str(exc), 400)

@@ -21,15 +21,15 @@
 </div>
 <section id="gardenDecorate" class="garden-panel" aria-label="Greenhouse 공간, 화분, 배경" hidden>
  <button type="button" id="gardenDecorateClose" class="secondary">닫기</button>
- <div class="garden-panel-pair"><div><h4 id="gardenPotTitle">화분</h4>
+ <div class="garden-panel-pair"><div data-group="pot"><h4 id="gardenPotTitle">화분</h4>
  <div id="gardenPotChoices" class="garden-choice-row" role="group" aria-labelledby="gardenPotTitle"></div></div>
  <div class="garden-panel-twos">
-  <div><h4 id="gardenRoomTitle">공간</h4><div id="gardenRoomChoices" class="garden-choice-row" role="group" aria-labelledby="gardenRoomTitle"></div></div>
-  <div><h4 id="gardenAutoTitle">배경 · 자동</h4><div id="gardenAutoChoices" class="garden-choice-row" role="group" aria-labelledby="gardenAutoTitle"></div></div>
-  <p>시계, 날씨, 최근 공유한 일기에 맞춰 바뀌어요.<small>서울 날씨: <a href="https://api.met.no/" rel="noopener">MET Norway</a> · <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener">CC BY 4.0</a></small></p>
+  <div data-group="room"><h4 id="gardenRoomTitle">공간</h4><div id="gardenRoomChoices" class="garden-choice-row" role="group" aria-labelledby="gardenRoomTitle"></div></div>
+  <div data-group="sky"><h4 id="gardenAutoTitle">배경 · 자동</h4><div id="gardenAutoChoices" class="garden-choice-row" role="group" aria-labelledby="gardenAutoTitle"></div></div>
+  <p data-group="sky">시계, 날씨, 최근 공유한 일기에 맞춰 바뀌어요.<small>서울 날씨: <a href="https://api.met.no/" rel="noopener">MET Norway</a> · <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener">CC BY 4.0</a></small></p>
  </div></div>
- <h4 id="gardenSkyTitle">배경 · 직접 고르기</h4>
- <div id="gardenSkyChoices" class="garden-choice-row" role="group" aria-labelledby="gardenSkyTitle"></div>
+ <h4 id="gardenSkyTitle" data-group="sky">배경 · 직접 고르기</h4>
+ <div id="gardenSkyChoices" data-group="sky" class="garden-choice-row" role="group" aria-labelledby="gardenSkyTitle"></div>
  <script type="application/json" id="greenhouseLook"><!-- STUDIO_INCLUDE:frontend/shared/greenhouse-look.json --></script>
 </section>
 <section id="gardenSettings" class="garden-panel" aria-label="Greenhouse 설정" hidden>

@@ -294,6 +294,19 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('<a class="studio-skip-link" href="#studioMain">',shell)
         self.assertIn('<main class="wrap" id="studioMain" tabindex="-1">',shell)
 
+    def test_styles_do_not_grow(self):
+        """The styles only get smaller (owner request, December 31, 2026). Over a limit, remove what the new rule
+        replaces instead of raising the number; after a cleanup, lower it."""
+        css=''.join(path.read_text(encoding='utf-8') for path in (ROOT/'frontend/styles').iterdir())
+        self.assertLessEqual(len(css.encode('utf-8')),1_365_000)
+        self.assertLessEqual(css.count('!important'),3_700)
+
+    def test_post_action_rows_have_one_owner(self):
+        """Size, gaps and alignment of the buttons under a post are set in one block, by tokens."""
+        owners=[path.name for path in (ROOT/'frontend/styles').iterdir()
+                if re.search(r'--post-action:|\.post-cut-quick>button[^{}]*\{[^}]*(?:height|font-size|padding)',path.read_text(encoding='utf-8'))]
+        self.assertEqual(owners,['layers-07.html'])
+
     def test_media_budget_rejects_excess_work_and_releases_after_error(self):
         from studio_media_budget import WorkBudget
         budget=WorkBudget(1)

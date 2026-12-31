@@ -435,24 +435,35 @@ class HomeSectionTests(unittest.TestCase):
         self.assertEqual(self.send(client, path, dict(post='draft')).status_code, 404)
         self.assertEqual(self.send(client, path, dict(post=['open'])).status_code, 404)
         read = self.send(client, path, dict(post='open')).json
-        self.assertEqual((read['awarded'], read['gifts']), (True, dict(sun=True, water=False, food=False)))
+        self.assertEqual((read['awarded'], read['gifts']), (True, dict(sun=False, water=False, food=True)))
         self.assertFalse(self.send(client, path, dict(post='open')).json['awarded'])
         # Eleven study activities fill the day; a diary still counts.
         for n in range(12):
             study = self.send(client, path, dict(activity='read', item_hash=f'{n:064x}')).json
-        self.assertEqual((study['today'], study['gifts']), (12, dict(sun=True, water=True, food=False)))
+        self.assertEqual((study['today'], study['gifts']), (12, dict(sun=False, water=False, food=True)))
         # An autosave is not a finished diary.
         day, saved = self.write(client)
-        self.assertFalse(client.get(path).json['gifts']['food'])
+        self.assertFalse(client.get(path).json['gifts']['sun'])
         for again in range(2):
             done = self.send(client, '/api/student/diary', dict(action='publish', day=day, entry_id=day + '~' + 'a' * 32, visibility='private', manual_review=True))
             self.assertEqual(done.status_code, 200, done.json)
         full = client.get(path).json
-        self.assertEqual((full['gifts'], full['counts']['diary'], full['today']), (dict(sun=True, water=True, food=True), 1, 13))
+        self.assertEqual((full['gifts'], full['counts']['diary'], full['today']), (dict(sun=True, water=False, food=True), 1, 13))
         with self.context.db() as c:
             c.execute("INSERT INTO garden_water VALUES('ha',?,'no')", (day,))
             c.execute("INSERT INTO garden_water VALUES('ha',?,'ha')", (day,))
         self.assertEqual(client.get(path).json['visitors'], 1)
+
+    def test_a_minute_in_reader_gives_fresh_soil_once_a_day(self):
+        client, path = self.member(), '/api/studio/garden'
+        self.send(client, '/api/learning/study-time', dict(area='reader', seconds=40))
+        self.assertFalse(client.get(path).json['gifts']['food'])
+        with self.context.db() as c:
+            c.execute("UPDATE study_time SET seconds=70")
+        for _ in range(2):
+            self.send(client, '/api/learning/study-time', dict(area='reader', seconds=5))
+        garden = client.get(path).json
+        self.assertEqual((garden['gifts'], garden['counts']), (dict(sun=False, water=False, food=True), {'read': 1}))
 
     def test_a_diary_is_saved_even_when_the_garden_cannot_be(self):
         import sqlite3
@@ -461,7 +472,7 @@ class HomeSectionTests(unittest.TestCase):
         with patch('studio_garden_routes.settle_plant', side_effect=sqlite3.OperationalError('locked')):
             done = self.send(client, '/api/student/diary', dict(action='publish', day=day, entry_id=day + '~' + 'a' * 32, visibility='private', manual_review=True))
         self.assertEqual(done.status_code, 200, done.json)
-        self.assertFalse(client.get('/api/studio/garden').json['gifts']['food'])
+        self.assertFalse(client.get('/api/studio/garden').json['gifts']['sun'])
         with self.context.db() as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM private_diary WHERE completed_at IS NOT NULL').fetchone()[0], 1)
 
@@ -571,6 +582,20 @@ class HomeSectionTests(unittest.TestCase):
             item = page.locator('#homePosts li', has_text='Nine Judges')
             tools = item.locator('.home-post-tools')
             expect(tools.get_by_role('button')).to_have_text(['댓글', '+ 모든단어', '단어추가', '스크랩'])
+            # Every label is one line on the narrowest phones, on the home and in the opened post.
+            for width in (320, 360, 390):
+                page.set_viewport_size(dict(width=width, height=844))
+                for row in ('#homePosts .home-post-tools:has(.post-cut-all)', '#dailyPostPopup .post-slides-actions'):
+                    if row.startswith('#daily'):
+                        page.evaluate("async()=>{await loadDaily();openDailyPostPopup(dailyRows.find(p=>p.id==='truck'))}")
+                    boxes = page.locator(row + ' button:visible').evaluate_all('''es=>es.map(e=>{
+                        const text=document.createRange();text.selectNodeContents(e.querySelector('span')||e);
+                        return [e.textContent,text.getBoundingClientRect().height,e.getBoundingClientRect().right]})''')
+                    self.assertGreaterEqual(len(boxes), 3)
+                    for name, height, right in boxes:
+                        self.assertLess(height, 30, (width, row, name))
+                        self.assertLessEqual(right, width - 4, (width, row, name))
+                page.evaluate('dailyPostPopup.close()')
             title, box = item.locator('.home-post-category').bounding_box(), tools.bounding_box()
             self.assertGreaterEqual(box['y'], title['y'] + title['height'] - 1)
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
@@ -863,12 +888,12 @@ class HomeSectionTests(unittest.TestCase):
                         page.locator('#footerHomeNav').click()
                     expect(page.locator('#homePosts')).to_be_visible()
                     self.assertEqual(page.locator('#homeFeedKind').input_value(), 'toofish')
-                    # Reading to the end gives sunlight; nothing has to be pressed.
+                    # Reading to the end gives fresh soil; nothing has to be pressed.
                     page.locator('#homePosts li a').first.click()
                     expect(page.locator('#dailyPostPopup')).to_be_visible()
                     with page.expect_response(lambda r: r.url.endswith('/api/studio/garden') and r.request.method == 'POST', timeout=12000) as read:
                         page.locator('.daily-reading-end').evaluate("e=>e.scrollIntoView()")
-                    self.assertTrue(read.value.json()['gifts']['sun'])
+                    self.assertTrue(read.value.json()['gifts']['food'])
                     page.locator('#dailyPostPopupClose').click()
                     expect(places[0]).to_have_attribute('aria-current', re.compile('true|page'))
                     # Saving a diary feeds the plant too.

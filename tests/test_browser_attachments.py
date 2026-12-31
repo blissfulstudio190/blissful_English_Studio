@@ -1531,7 +1531,13 @@ class AttachmentBrowser(unittest.TestCase):
             done.click()
             expect(card.locator('.post-slides')).to_be_visible()
             teacher.wait_for_load_state('networkidle')
-            self.assertTrue(-1 <= gap() <= 20, (finish, gap()))
+            # The list is drawn again after a save, and the page settles a moment later.
+            for _ in range(20):
+                if -1 <= gap() <= 20:
+                    break
+                teacher.wait_for_timeout(100)
+            placed = gap()
+            self.assertTrue(-1 <= placed <= 20, (finish, placed))
         self.assertEqual(self.errors, [])
         page = self.open(1280, student_id='file_student')
         page.evaluate("view('dailyBeatitudes')")
@@ -1760,21 +1766,23 @@ class AttachmentBrowser(unittest.TestCase):
         page = self.open(390, student_id='file_student')
         page.locator('#studioBottomMenu [data-place=favbread]').click()
         # The bar holds five places. The gardens are Treedays in the site's menu.
+        expect(page.locator('#sevenBeatitudes .journal-feed-menu')).to_have_count(5, timeout=15000)
         self.assertEqual(page.locator('#sevenBeatitudes .journal-feed-menu').evaluate_all('els=>els.map(e=>e.dataset.feedMenu)'), ['home', 'journal', 'new', 'messages', 'me'])
         page.locator('#studioBottomMenu [data-place=treedays]').click()
         page.wait_for_function("currentStudioView==='neighborsPage'")
         # Treedays has gardens only: everyone's, my own, and who watered mine.
         expect(page.locator('#neighborsPage .journal-feed-rail')).to_have_count(0)
         tabs = page.locator('#neighborsPage .treedays-tabs')
-        self.assertEqual(tabs.locator('button').all_text_contents(), ['둘러보기', '내 Greenhouse', '받은 물'])
+        self.assertEqual(tabs.locator('button').all_text_contents(), ['둘러보기', '내 정원', '받은 물'])
         page.set_viewport_size(dict(width=320, height=740))
         self.assertLessEqual(tabs.bounding_box()['height'], 46)
         page.set_viewport_size(dict(width=390, height=844))
         self.assertTrue(all(h >= 44 for h in tabs.locator('button').evaluate_all('els=>els.map(e=>e.offsetHeight)')))
-        tabs.get_by_role('button', name='내 Greenhouse').click()
+        tabs.get_by_role('button', name='내 정원').click()
         own = page.locator('#neighborsPage .treedays-own')
         expect(own.locator('.garden-scene')).to_have_count(1)
-        expect(own.get_by_role('button', name='꾸미기')).to_be_visible()
+        expect(own.locator('[data-garden-care], [data-garden-look]')).to_have_count(6)
+        expect(own.get_by_role('progressbar', name='꽃 필 때까지')).to_be_visible()
         expect(page.locator('#neighborsBoard')).to_be_hidden()
         self.fits(page)
         tabs.get_by_role('button', name='받은 물').click()

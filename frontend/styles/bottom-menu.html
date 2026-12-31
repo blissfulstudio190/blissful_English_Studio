@@ -59,4 +59,23 @@
  /* Typing, playback and a mock exam need the foot of the screen. The bar waits a moment before it returns, so it never slides under a finger that is pressing a button there. */
  #studioBottomMenu{transition:visibility 0s .4s}
  body.studio-bottom-menu:is(:has(#speakingSimulationPanel.speaking-exam-active:not(.hidden)),:has(.reader-control-dock.reader-dock-active),:has(:is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button]),textarea,[contenteditable=true]):focus)) #studioBottomMenu{visibility:hidden;transition:none}
+ /* 내 정보's six buttons are in ☰ on a phone, so its title says which page is open. */
+ body.studio-bottom-menu #profile#profile #profileMainMenu#profileMainMenu{display:none!important}
+ body.studio-bottom-menu #profile .profile-page-title[data-pane-name]::after{content:'· ' attr(data-pane-name);white-space:pre}
+ /* A phone shows one column either way, so it has no switch between a list and a gallery. Searching, help and installing are in ☰ (owner request, December 31, 2026). */
+ body.studio-bottom-menu main.wrap.wrap :is(#studentJournalPage,#sevenBeatitudes):is(#studentJournalPage,#sevenBeatitudes) .journal-modes:not(.journal-writing-modes),
+ body.studio-bottom-menu main.wrap #sevenBeatitudes#sevenBeatitudes .journal-feed-tools .journal-find,
+ body.studio-bottom-menu main.wrap #sevenBeatitudes#sevenBeatitudes .journal-feed-tools:not(:has(.journal-sound:not([hidden]))),
+ body.studio-bottom-menu main.wrap #studentJournalPage#studentJournalPage:not(.journal-finding) :is(.journal-search,.journal-month-filter),
+ body.studio-bottom-menu.studio-bottom-menu footer button:is(#installApp#installApp,#contactCenterOpen#contactCenterOpen):not([hidden]){display:none!important}
+ body.studio-bottom-menu.service-in-header main.wrap #sevenBeatitudes#sevenBeatitudes>.hero.hero.journal-heading.journal-heading:not(:has(.journal-sound:not([hidden]))){min-height:0!important;height:0!important;margin:0!important}
+ body.studio-bottom-menu #studioHeaderNav#studioHeaderNav .studio-adaptive-menu>[data-overflow-source=studentLogout]{grid-column:1/-1!important}
+ #studioHeaderNav .studio-adaptive-menu>.menu-group{grid-column:1/-1;box-sizing:border-box;width:100%;height:auto;margin:4px 0 0;padding:6px 8px 0;border:0;border-top:1px solid #e2dae9;font-size:13px;line-height:1.3;color:#6b6374;text-align:left}
+ #studioHeaderNav .studio-adaptive-menu>hr.menu-group{padding:0}
+ #studioHeaderNav .studio-adaptive-menu>.menu-search{grid-column:1/-1;margin:0;padding:2px 4px;min-width:0}
+ #studioHeaderNav .menu-search input{box-sizing:border-box;width:100%;min-height:44px;margin:0;padding:6px 12px;border:1px solid #d9d0e2;border-radius:10px;background:#fff;color:#2f2b35;font-size:16px}
+ #studioHeaderNav .studio-adaptive-menu.menu-searching>:not(.menu-search){display:none!important}
+ #studioHeaderNav .menu-found{display:grid}
+ #studioHeaderNav .menu-found>button>svg{display:none}
+ #studioHeaderNav .menu-found>button.link{width:100%;height:auto!important;white-space:normal!important;overflow-wrap:anywhere;text-align:start}
 </style>

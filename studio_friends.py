@@ -1,6 +1,7 @@
 """Community routes: follows, member messages and audience-checked Greenhouses."""
 import base64
 import re
+import time
 
 from flask import Response, request
 
@@ -8,7 +9,7 @@ import studio_request_context as context
 from studio_diary_community import TEACHER_DIARY_OWNER, visible_post
 from studio_friend_directory import PRIVATE_ACCOUNT, SCOPES, directory, member_names, profile, search
 from studio_friend_messages import can_message, change, messages, set_account
-from studio_friend_rules import account_schema, follow_schema, follow_state, news_count, permitted, person_view, standing
+from studio_friend_rules import accept_waiting, account_schema, asks_first, follow_schema, follow_state, news_count, unread_count, permitted, person_view, standing
 from studio_garden_care import water_schema
 from studio_garden_comments import change_comment, comment_list, comment_photo, comment_schema, mark_comment
 from studio_garden_feed import feed, garden_visit, taggable, waterer_list
@@ -88,7 +89,7 @@ def handle(c, me, data, today):
     if action == 'list':
         return directory(c, me)
     if action == 'count':
-        return private_json(count=news_count(c, me))
+        return private_json(count=news_count(c, me), messages=unread_count(c, me))
     if action == 'feed':
         return feed(c, me, data, today)
     if action in ('reports', 'decide'):
@@ -122,6 +123,8 @@ def handle(c, me, data, today):
                 return context.error(PRIVATE_ACCOUNT,409)
             set_account(c,me,False)
         c.execute('UPDATE friend_profiles SET audience=? WHERE owner=?',(data['audience'],me))
+        if not asks_first(profile(c, me)):
+            accept_waiting(c, me, time.time())
         return directory(c,me)
     target = None
     if action == 'author' and isinstance(data.get('post'),str):
