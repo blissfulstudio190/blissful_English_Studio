@@ -155,7 +155,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(first['audience'],'public')
         call(a,'account',private=True)
         self.assertEqual(call(a,'list')['audience'],'friends')
-        call(a,'scope',audience='public',status=409);call(a,'account',private=1,status=400)
+        call(a,'scope',audience='public',status=409);call(a,'scope',audience='public',open_account=1,status=409);call(a,'account',private=1,status=400)
         one=first['code']
         two=call(b,'list')['code']
         call(guest,'list',status=403)

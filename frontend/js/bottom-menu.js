@@ -30,6 +30,7 @@ window.StudioBottomMenu=(()=>{
   for(const item of bar.children)item.dataset.place===owner[page]?item.setAttribute('aria-current','page'):item.removeAttribute('aria-current');
  }
  function build(){
+  const drawn=document.getElementById('studioBottomMenu');
   bar=make('nav');bar.id='studioBottomMenu';bar.setAttribute('aria-label','주요 메뉴');
   for(const [key,name,go] of places){
    const item=button('','link',()=>go());
@@ -41,7 +42,8 @@ window.StudioBottomMenu=(()=>{
    if(key==='favbread')item.dataset.favbreadNews='';
    bar.append(item);
   }
-  document.body.append(bar);
+  // studio_first_view.py draws the same bar for the first paint; it only lacks the presses.
+  if(drawn)drawn.replaceWith(bar);else document.body.append(bar);
   window.studioFriends?.showNews();
  }
  // On a member's phone the open tab's mark and name stand right of the studio's logo, so its page needs no title
@@ -53,6 +55,8 @@ window.StudioBottomMenu=(()=>{
  // My Learning has no mark of its own, so its name stands there alone.
  const service=(on,page)=>on&&(logo[owner[page]]||owner[page]==='learning')?owner[page]:'';
  function name(key,page){
+  // The name in the page as it arrived (studio_first_view.py) goes on; its place never changes.
+  brand||=document.getElementById('serviceHeaderBrand');
   if(key&&!brand){
    brand=make('div');brand.id='serviceHeaderBrand';
    const mark=make('img');mark.alt='';
@@ -68,11 +72,12 @@ window.StudioBottomMenu=(()=>{
  }
  function sync(page){
   const on=active();
-  // Two frames later the header's buttons have found their places.
-  if(sessionReady&&(on||!phone.matches||!member()))requestAnimationFrame(()=>requestAnimationFrame(()=>{delete document.body.dataset.studioStarting}));
+  // The header and bar that came with the page stay until the scripts know the member.
+  if(!on&&phone.matches&&member()&&'studioStarting' in document.body.dataset)return;
   name(service(on,page),page);
   document.body.classList.toggle('studio-bottom-menu',on);
   if(on&&!bar)build();
+  else if(sessionReady&&!on&&!bar)document.getElementById('studioBottomMenu')?.remove();
   if(bar){bar.hidden=!on;if(on)paint(page)}
  }
  // ☰ leaves out what the bottom menu already has. Passes come first in what is left, then booking.
