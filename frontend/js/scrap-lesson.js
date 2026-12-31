@@ -322,16 +322,21 @@ function scrapSlideCard(entry,r,detail,{save,remove}){
  entry.append(editor,detail);
 }
 // Right after a scrap is kept, its practice is one tap away.
-function scrapKeptNotice(slides,match){
+// The practice of something already kept, wherever its button stands.
+async function openKeptScrap(match){
  const owner=student?.id;
+ try{
+  await loadVocabulary();
+  if(student?.id!==owner)return;
+  const kept=scrapItems.find(match);
+  if(kept)openScrapLesson(kept);else centerNotice('스크랩에서 찾을 수 없어요. 페이지를 새로고침해 주세요.');
+ }catch(e){studioProblem(e.message)}
+}
+function scrapKeptNotice(slides,match){
  if(!scrapLessonCuts({slides}).length||!studioLearningInteractive())return notebookSavedNotice('scrap');
  const start=button('공부하기','',async()=>{
   $('#studioToast').classList.remove('show');
-  try{
-   await loadVocabulary();
-   const kept=student?.id===owner&&scrapItems.find(match);
-   if(kept)openScrapLesson(kept);
-  }catch(e){studioProblem(e.message)}
+  await openKeptScrap(match);
  });
  studioToast('스크랩에 추가되었습니다',start);
 }
