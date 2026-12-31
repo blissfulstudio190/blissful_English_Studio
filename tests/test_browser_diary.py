@@ -9917,6 +9917,7 @@ class BrowserDiary(unittest.TestCase):
                 for when,text,shared in ((day,'I watered my plants and read a poem by the window this morning. It made me smile all day.','public'),('2026-01-01','An older day.','public'),('2026-01-02','Only mine.',None)):
                     c.execute('INSERT INTO private_diary(owner,day,original,updated,completed_at) VALUES(?,?,?,?,?)',(writer,when,text,when,when))
                     if shared:c.execute('INSERT INTO diary_sharing VALUES(?,?,?,?)',(writer,when,shared,when))
+                c.execute('INSERT INTO diary_titles(owner,day,title) VALUES(?,?,?)',(writer,day,'A slow and quiet morning'))
             errors=[]
             def visit(key=None,teacher=False):
                 page=browser.new_page(service_workers='block',viewport=dict(width=1366,height=900))
@@ -10013,11 +10014,14 @@ class BrowserDiary(unittest.TestCase):
             # The newest shared entry is one press away, and the way back is the reader's own page.
             # The garden comes first: two or three lines, and the rest only after a tap.
             expect(me.locator('.garden-line')).to_have_count(1)
-            line=box.locator('.garden-line');expect(line).to_have_text('I watered my plants and read a poem by the window this morning. It made…')
+            line=box.locator('.garden-line');expect(line.locator('strong')).to_have_text('A slow and quiet morning');expect(line.locator('span')).to_have_text('I watered my plants and read a poem by the…')
             expect(box).not_to_contain_text('smile');expect(me.locator('.garden-journal-link')).to_have_count(0)
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 me.set_viewport_size(dict(width=width,height=height))
-                self.assertTrue(line.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&a.bottom<e.parentNode.querySelector(".growing svg").getBoundingClientRect().top+b.height*.2}'),width)
+                # The bubble rests just above the flower, not under the ceiling.
+                expect(line).not_to_have_class(re.compile('unplaced'));me.wait_for_timeout(100)
+                gaps=line.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect(),blooms=[...e.parentNode.querySelectorAll(".growing .garden-crown svg")].map(x=>x.getBoundingClientRect()),highest=blooms.sort((p,q)=>p.top-q.top)[0];return {inside:a.left>=b.left&&a.right<=b.right&&a.top>=b.top,sky:(a.top-b.top)/b.height,over:(highest.top+highest.height/2-a.bottom)/b.height}}')
+                self.assertTrue(gaps['inside'],width);self.assertGreater(gaps['sky'],.07,width);self.assertTrue(-.06<gaps['over']<.2,gaps)
                 self.assertIn(line.locator('span').evaluate('e=>Math.round(e.getBoundingClientRect().height/parseFloat(getComputedStyle(e).lineHeight))'),(2,3),width)
                 if preview:me.wait_for_timeout(300);box.screenshot(path=f'{preview}/line-{width}.png')
             with studio.db() as c:c.execute('INSERT INTO diary_designs(owner,day,published_card) VALUES(?,?,?)',(writer,day,json.dumps(dict(layout='wildflower',font='serif',ratio='square',photo='fit'))))

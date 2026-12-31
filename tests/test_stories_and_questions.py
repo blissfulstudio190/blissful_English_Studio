@@ -237,6 +237,7 @@ class StoriesAndQuestions(Fixture):
         # The bubble starts at the chosen sentence and holds what two or three phone lines hold.
         self.assertEqual(preview('First. I hope to grow a little.\nIt takes time.', 'I hope to grow a little.'), 'I hope to grow a little. It takes time.')
         self.assertEqual((preview('Hi', 'Hi'), preview('', '')), ('', ''))
+        self.assertEqual(preview('I hope to grow a little every day, like the plant on my desk.', 'I hope to grow a little every day, like the plant on my desk.', 'Growing'), 'I hope to grow a little every day, like the…')
         for long in ('word ' * 200, '오늘은 친구를 만났다. ' * 20, 'a ' + 'b' * 500, 'b' * 500 + ' a'):
             shown = preview(long, sentences(long)[0])
             self.assertTrue(shown.endswith('…') and len(shown) <= 73, shown)

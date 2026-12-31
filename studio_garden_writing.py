@@ -36,6 +36,8 @@ VERBS = frozenset("""said told went came knew thought felt found left lost made 
 WEAK_END = frozenset('a an the my your his her our their at in on to for about with of and but so or from by'.split())
 HOOK_LIMIT = 90
 PREVIEW_ROOM = 72
+# A title takes the first of the three lines.
+TITLED_ROOM = 48
 
 
 def sentences(text):
@@ -70,18 +72,18 @@ def hook(sentence):
     return shown.rstrip('.,!?;:。') + '…'
 
 
-def preview(text, line):
+def preview(text, line, title=''):
     """The bubble above a garden: the chosen sentence and what follows it, as much as two or three phone lines hold."""
     if not hook(line):
         return ''
     lines = sentences(text)
-    words, shown, room = ' '.join(lines[lines.index(line):]).split(), '', PREVIEW_ROOM
+    words, shown, room = ' '.join(lines[lines.index(line):]).split(), '', TITLED_ROOM if title else PREVIEW_ROOM
     for i, word in enumerate(words):
         # A Korean letter is about twice as wide as an English one.
         room -= sum(2 if ord(letter) > 0x1100 else 1 for letter in word) + 1
         if room < 0:
             if not i:
-                return word[:PREVIEW_ROOM // 2] + '…'
+                return word[:TITLED_ROOM // 2] + '…'
             return shown.rstrip('.,!?;:。') + '…'
         shown = (shown + ' ' + word).strip()
     return shown
@@ -124,7 +126,8 @@ def dressed(c, owner, look, journal):
     if not journal:
         return dict(look=look)
     line = chosen_line(journal['text'], saved_line(c, owner, journal['post']))
-    return dict(look=look, journal=dict(post=journal['post'], day=journal['day'], hook=preview(journal['text'], line)))
+    return dict(look=look, journal=dict(post=journal['post'], day=journal['day'], title=journal['title'],
+                                        hook=preview(journal['text'], line, journal['title'])))
 
 
 def own_sky(c, owner, today):
@@ -145,4 +148,4 @@ def open_writing(c, me, owner, today, action, data):
         c.execute('INSERT OR REPLACE INTO garden_lines VALUES(?,?,?)', (owner, journal['post'], data['line']))
     line = chosen_line(journal['text'], saved_line(c, owner, journal['post']))
     mine = dict(lines=[dict(text=x, hook=hook(x)) for x in lines[:40] if hook(x)], line=line) if me == owner else {}
-    return private_json(**journal, hook=preview(journal['text'], line), **mine)
+    return private_json(**journal, hook=preview(journal['text'], line, journal['title']), **mine)
