@@ -385,7 +385,7 @@ window.studioFriends=(()=>{
  }
  // Greenhouses is for browsing others. Favbread is the member's own page, like a social profile: their Greenhouse,
  // Followers, Following with name search, and messages. How many followers someone has shows only there, to that member.
- const tabNames={garden:'Greenhouse',followers:'Followers',following:'Following',messages:'Messages'};
+ const tabNames={garden:'내 정원',followers:'Followers',following:'Following',messages:'Messages'};
  const tabIcons={garden:'M12 21V11M12 14C5 14 3 10 3 5c6 0 9 3 9 9Zm0-3c0-5 3-8 9-8 0 5-3 8-9 8Z',followers:'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.2a6.5 6.5 0 0 1 3 4.8v1',
   following:'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20M16 11l2 2 4-4',messages:'M4 5h16v11H9l-5 4z'};
  let found=new Set();
@@ -399,7 +399,7 @@ window.studioFriends=(()=>{
  let feedOwner=null,paneEpoch=0,paneOwner=null,people=[],paneReady=false,navOwner=null,panels,tabs,lists,myCard,findQuery;
  const pane={status:make('p','tiny'),token:()=>paneEpoch,valid:id=>id===paneEpoch&&paneOwner===qaIdentity()&&onPane(),back:null,done:()=>loadPane()};
  pane.status.setAttribute('role','status');
- const named=(label,found)=>found.length?[make('strong','',label+' '+found.length),...found.map(p=>person(p,pane))]:[];
+ const named=(label,found)=>found.length?[make('strong','',label),...found.map(p=>person(p,pane))]:[];
  let news=0;
  // News, not a follower count: requests to answer and unread messages.
  function setCount(count){
@@ -416,7 +416,8 @@ window.studioFriends=(()=>{
    const chosen=name===key;tab.setAttribute('aria-selected',String(chosen));tab.tabIndex=chosen?0:-1;panels[name].hidden=!chosen;
    if(chosen&&focus)tab.focus()
   }
-  // In Favbread's menu, messages have their own place and the rest is 내 프로필.
+  // In Favbread's menu, messages have their own place and the rest is 내 프로필. Where that menu shows, the tabs are of people only.
+  paneHost.toggleAttribute('data-talks',key==='messages');
   for(const item of paneHost.querySelectorAll('.journal-feed-menu'))item.dataset.feedMenu===(key==='messages'?'messages':'me')?item.setAttribute('aria-current','page'):item.removeAttribute('aria-current');
   setStudioNotice(pane.status)
  }
@@ -477,36 +478,89 @@ window.studioFriends=(()=>{
   const unread=people.reduce((n,p)=>n+(p.unread||0),0),rows=list=>list.map(p=>person(p,pane)),empty=text=>make('small','',text);
   lists.followers.replaceChildren(...named('받은 요청',asked),...(asked.length&&followers.length?named('Followers',followers):rows(followers)));
   if(!asked.length&&!followers.length)lists.followers.append(empty('아직 팔로워가 없어요.'));
-  if(blocked.length){const box=make('details','neighbor-blocked');box.append(make('summary','','차단 목록 '+blocked.length),...rows(blocked));lists.followers.append(box)}
+  if(blocked.length){const box=make('details','neighbor-blocked');box.append(make('summary','','차단 목록'),...rows(blocked));lists.followers.append(box)}
   const waiting=sent.filter(p=>!found.has(p.code)),listed=following.filter(p=>!found.has(p.code));
   lists.following.replaceChildren(...named('보낸 요청',waiting),...(waiting.length&&listed.length?named('Following',listed):rows(listed)));
   if(!sent.length&&!following.length)lists.following.append(empty('아직 팔로우하는 회원이 없어요. 닉네임으로 찾거나 공유 일기에서 이름을 눌러 보세요.'));
   const talks=people.filter(p=>p.last).sort((a,b)=>b.last.created-a.last.created);
   lists.messages.replaceChildren(...(talks.length?talks.map(talkRow):[empty('아직 메시지가 없어요. Following에서 말을 걸어 보세요.')]));
   tabNews('messages',unread);tabNews('followers',asked.length);
-  paintCounts(followers.length,following.length);
   setCount(countNews(people))
  }
- // The numbers under my name. Each opens its own list.
- function paintCounts(followers,following){
-  const count=(number,label,open)=>{const b=button('','',open);b.append(make('b','',number.toLocaleString()),make('span','',label));return b};
-  document.getElementById('favbreadCounts').replaceChildren(count(followers,'Followers',()=>selectTab('followers')),count(following,'Following',()=>selectTab('following')),
-   count(myCard?.drops||0,'받은 물',()=>void waterers()))
- }
- function paintMe(){
-  const shown=student?.nickname||englishDisplayName(student?.english_first_name,student?.english_last_name,student?.english_middle_initial)||student?.public_id||'';
-  document.getElementById('favbreadName').textContent=myCard?.name||shown;renderAvatar()
- }
- // My own Greenhouse, drawn and watered by the same card as everyone else's, then what I share.
+ // My own Greenhouse, drawn and watered by the same card as everyone else's. How far it is to the flower stands
+ // above it. What cares for the plant and what decorates it stand under it (owner request, December 31, 2026).
+ const review=()=>{
+  // Review Path is drawn after My Learning's own data arrives, so wait for it, then bring it to the top.
+  view('myLessons',false,{learningTab:'journey'});
+  const path=document.getElementById('reviewPathOverview'),who=qaIdentity(),until=Date.now()+8000;if(!path)return;
+  const timer=setInterval(()=>{
+   if(currentStudioView!=='myLessons'||who!==qaIdentity()||Date.now()>until)return clearInterval(timer);
+   if(!path.childElementCount||!path.getClientRects().length)return;
+   clearInterval(timer);path.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})
+  },100)
+ };
+ const cares=[
+  ['sun','햇빛받기','Journal','M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7',()=>view('studentJournalPage',false,{journalPane:'new'})],
+  ['water','물주기','Review','M12 3.5c3.5 4.2 5.5 7.2 5.5 10.2a5.5 5.5 0 0 1-11 0c0-3 2-6 5.5-10.2z',review],
+  ['food','흙갈아주기','Reading','M12 3v10M9 3h6M8.5 13h7v3.5L12 20l-3.5-3.5zM3 21h18',()=>view('teacherReaderPage')]
+ ];
+ const looks=[['pot','화분','M6 9h12l-1.5 11.5h-9zM5 6h14v3H5z'],['room','공간','M4 20V10l8-6 8 6v10zM4 13h16M12 4v16'],['sky','배경','M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z']];
+ let growth;
+ // The choices go back to My Learning when my garden leaves the screen.
+ function releaseLooks(){if(typeof gardenDecorate!=='undefined')gardenDecorate.release()}
  function ownGarden(d,home,alive,done){
-  home.code=d.code;home.state='self';
-  const said=make('p','tiny'),scope=make('div','friend-line garden-feed-own garden-feed-scope'),identity=qaIdentity(),decorate=button('꾸미기','garden-decorate-open',()=>{view('myLessons',false,{learningTab:'journey'});gardenDecorate.open(true);document.getElementById('gardenDecorate').scrollIntoView({block:'center'})});
-  said.setAttribute('role','status');
-  scope.append(decorate,audienceSelect(d,said,()=>identity===qaIdentity()&&alive()));
-  return [feed.card(home,alive,done),scope,said,shelf(home)]
+  releaseLooks();home.code=d.code;home.state='self';
+  const said=make('p','tiny'),identity=qaIdentity(),live=()=>identity===qaIdentity()&&alive(),choices=make('div','garden-tool-choices'),tools=make('div','garden-tools'),items={};
+  let card=feed.card(home,alive,done);
+  said.setAttribute('role','status');feed.scopeMenu(card.querySelector('.garden-post-head'),d,said,live);
+  tools.setAttribute('role','group');tools.setAttribute('aria-label','내 정원 돌보기와 꾸미기');
+  const tool=(name,path,run)=>{
+   const item=button('','garden-tool',run),words=make('span','garden-tool-name',name);
+   item.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';item.append(words);tools.append(item);return item
+  };
+  for(const [key,name,study,path,run] of cares){
+   const item=tool(name,path,run),small=make('small','',study);small.lang='en';item.lastChild.append(small);item.dataset.gardenCare=key;item.setAttribute('aria-label',name+' · '+study)
+  }
+  const show=part=>{
+   for(const [key,item] of Object.entries(items))item.setAttribute('aria-expanded',String(key===part));
+   if(!part){releaseLooks();return}
+   gardenDecorate.place(choices,part,look=>{
+    // The chosen background or pot shows on this card at once.
+    home.look=look;const fresh=feed.scene(home),scene=card.querySelector('.garden-scene');
+    scene.dataset.room=fresh.dataset.room;scene.dataset.sky=fresh.dataset.sky;scene.style.setProperty('--sky',fresh.style.getPropertyValue('--sky'));
+    scene.replaceChildren(...fresh.childNodes)
+   })
+  };
+  for(const [part,name,path] of looks){
+   items[part]=tool(name,path,()=>show(items[part].getAttribute('aria-expanded')==='true'?'':part));items[part].dataset.gardenLook=part;items[part].setAttribute('aria-expanded','false')
+  }
+  growth=make('div','garden-growth');growth.hidden=true;const mine=growth;
+  // The member's own data: today's care and the way to the flower.
+  void refreshGarden().then(()=>{if(live()&&mine===growth&&mounted&&strip?.dataset.owner===identity)paintGrowth()});
+  return [growth,card,said,tools,choices,shelf(home)]
+ }
+ // Five stages to the flower. A learning day grows a plant by two and a half of its hundred steps.
+ function paintGrowth(){
+  if(!growth?.isConnected||!mounted||!Number.isFinite(mounted.growth_points))return;
+  const d=mounted,g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,qaIdentity(),d.variety_order);
+  const marks=[['씨앗',0],['새싹',5],['잎',15],['꽃봉오리',35],['꽃',43]],at=marks.findLastIndex(([,from])=>g.n>=from),next=marks[at+1];
+  const part=(at+(next?(g.n-marks[at][1])/(next[1]-marks[at][1]):0))/(marks.length-1),days=Math.ceil((43-g.n)/2.5);
+  const head=make('div','garden-growth-head'),bar=make('div','garden-growth-bar'),fill=make('i'),row=make('ol','garden-growth-marks');
+  head.append(make('strong','',g.bloomed?(g.target==='blossom'?'꽃이 피었어요':'꽃이 지고 '+(g.target==='fruit'?'열매를 맺고 있어요':g.target==='seed'?'씨앗을 맺고 있어요':'새 씨앗을 심을 때예요')):'꽃 필 때까지'),make('span','',g.bloomed?'':'돌보는 날 약 '+days+'일'));
+  fill.style.width=Math.round(part*100)+'%';bar.append(fill);bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','꽃 필 때까지');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');bar.setAttribute('aria-valuenow',Math.round(part*100));
+  for(const [i,[name]] of marks.entries()){const mark=make('li','',name);if(i<=at)mark.dataset.reached='';if(i===at)mark.setAttribute('aria-current','step');row.append(mark)}
+  // How often it was watered, and whether today's water is still to come.
+  const drops=make('div','garden-growth-water');
+  drops.append(received({...d,mine:true},'garden-growth-drops')||make('span','','받은 물 0'),make('span','',d.watered?'오늘 물을 줬어요':'오늘은 아직 물을 안 줬어요'));
+  const count=drops.querySelector('button');if(count)count.append('번 받았어요');
+  growth.replaceChildren(head,bar,row,drops);growth.hidden=false;
+  for(const item of document.querySelectorAll('[data-garden-care]')){
+   const done=!!d.gifts?.[item.dataset.gardenCare],name=item.getAttribute('aria-label').replace(' · 오늘 했어요','');
+   item.toggleAttribute('data-done',done);item.setAttribute('aria-label',name+(done?' · 오늘 했어요':''))
+  }
  }
  function paintMine(d,home){
-  myCard=home;const parts=ownGarden(d,home,onPane,()=>paintPane());paintMe();
+  myCard=home;const parts=ownGarden(d,home,onPane,()=>paintPane());
   lists.garden?.replaceChildren(...parts)
  }
  // Treedays: every garden, my own, and who watered mine. Journals and messages are Favbread's.
@@ -515,7 +569,7 @@ window.studioFriends=(()=>{
   if(!gardenTabs)return;
   ownRun++;ownBoard.hidden=!mine;pageHost.querySelector('#neighborsBoard').hidden=mine;
   for(const tab of gardenTabs.children)if(tab.dataset.gardens)(tab.dataset.gardens==='mine')===mine?tab.setAttribute('aria-current','page'):tab.removeAttribute('aria-current');
-  if(!mine){ownBoard.replaceChildren();return}
+  if(!mine){releaseLooks();ownBoard.replaceChildren();return}
   const id=ownRun,identity=qaIdentity(),alive=()=>id===ownRun&&identity===qaIdentity()&&onPage();
   const said=make('p','tiny','불러오는 중…');said.setAttribute('role','status');ownBoard.replaceChildren(said);
   void (async()=>{
@@ -529,13 +583,13 @@ window.studioFriends=(()=>{
   gardenTabs=make('nav','treedays-tabs');gardenTabs.setAttribute('aria-label','Treedays 메뉴');
   ownBoard=make('div','card neighbor-surface treedays-own');ownBoard.hidden=true;
   const tab=(label,key,run)=>{const b=button(label,'',run);if(key)b.dataset.gardens=key;gardenTabs.append(b)};
-  tab('둘러보기','all',()=>showGardens(false));tab('내 Greenhouse','mine',()=>showGardens(true));tab('받은 물','',()=>void waterers());
+  tab('둘러보기','all',()=>showGardens(false));tab('내 정원','mine',()=>showGardens(true));tab('받은 물','',()=>void waterers());
   pageHost.querySelector('.hero').after(gardenTabs,ownBoard);showGardens(false)
  }
  // Never leave one member's lists for the next person on this browser.
  function clearPane(){
-  people=[];paneReady=false;if(!tabs)return;
-  myCard=null;findQuery.clear();document.getElementById('favbreadCounts').replaceChildren();document.getElementById('favbreadName').textContent='';
+  people=[];paneReady=false;if(!tabs)return;releaseLooks();
+  myCard=null;findQuery.clear();
   for(const [key,box] of Object.entries(lists)){box.replaceChildren();tabNews(key,0)}
  }
  // The garden feed: strangers' gardens in a new order each time the menu opens it.
@@ -564,12 +618,16 @@ window.studioFriends=(()=>{
    if(!shown.size&&!ended)return load()
   }
   // Who sees my garden is chosen in the menu of my own card, as the menu of another garden holds 차단.
-  let scope=null,mineHead=null;
+  let scope=null,mineHead=null,scopeTitles=0;
   function audience(d){scope=d;placeScope()}
   function placeScope(){
-   if(!scope||!mineHead?.isConnected||mineHead.querySelector('.garden-menu'))return;
-   const d=scope,identity=qaIdentity(),here=()=>identity===qaIdentity()&&onPage(),menu=make('details','garden-menu'),items=make('div','garden-menu-items garden-scope-items'),title=make('b','','공개 범위');
-   const dots=studioMoreControl(make('summary'),'내 정원 메뉴');dots.setAttribute('role','button');title.id='gardenScopeTitle';
+   if(!scope||!mineHead?.isConnected)return;
+   const identity=qaIdentity();scopeMenu(mineHead,scope,notice,()=>identity===qaIdentity()&&onPage())
+  }
+  function scopeMenu(head,d,notice,here){
+   if(head.querySelector('.garden-menu'))return;
+   const menu=make('details','garden-menu'),items=make('div','garden-menu-items garden-scope-items'),title=make('b','','공개 범위');
+   const dots=studioMoreControl(make('summary'),'내 정원 메뉴');dots.setAttribute('role','button');title.id='gardenScopeTitle'+(++scopeTitles);
    items.setAttribute('role','group');items.setAttribute('aria-labelledby',title.id);
    const paint=()=>{for(const row of items.querySelectorAll('button'))row.setAttribute('aria-pressed',String(row.value===d.audience))};
    items.append(title,...Object.entries(audiences).map(([value,label])=>{
@@ -581,7 +639,7 @@ window.studioFriends=(()=>{
     row.value=value;return row
    }));
    menu.append(dots,items);paint();
-   const close=bindStudioDropdown(menu,items);mineHead.append(menu)
+   const close=bindStudioDropdown(menu,items);head.append(menu)
   }
   async function load(){
    if(busy||ended||!onPage())return;
@@ -655,7 +713,7 @@ window.studioFriends=(()=>{
    }
    paint();box.append(head,frame,actions,writing?.panel||'',said);return box
   }
-  return {build,clear,fill,audience,scene,card}
+  return {build,clear,fill,audience,scopeMenu,scene,card}
  })();
  async function loadPage(){
   if(!onPage())return;
@@ -674,9 +732,7 @@ window.studioFriends=(()=>{
  async function loadPane(){
   if(!onPane())return;
   buildPane();
-  document.querySelector('#favbreadPage h1>span').textContent='팔로우 · 메시지';
   if(paneOwner!==qaIdentity()){paneOwner=qaIdentity();clearPane();selectTab(Object.keys(tabs)[0])}
-  paintMe();
   const id=++paneEpoch;if(!paneReady)setStudioNotice(pane.status,'불러오는 중…');
   try{
    const d=await rpc('list');if(!pane.valid(id))return;
@@ -715,18 +771,6 @@ window.studioFriends=(()=>{
   const identity=qaIdentity(),d=await rpc('list');if(identity!==qaIdentity())return;
   const other=d.people.find(p=>p.code===code&&p.message)||(name?{code,name}:null);
   if(other)chat(other);else openTab('messages')
- }
- // The numbers on the member's own page of the photo feed. Each opens its list.
- function followLine(){
-  const line=make('div','follow-line'),identity=qaIdentity();line.hidden=true;
-  if(member())rpc('list').then(d=>{
-   if(identity!==qaIdentity()||!line.isConnected)return;
-   for(const [label,key,number] of [['팔로워','followers',d.people.filter(p=>p.follower==='following').length],['팔로잉','following',d.people.filter(p=>p.state==='following').length]]){
-    const open=button('','',()=>openTab(key));open.append(label+' ',make('b','',number.toLocaleString()));line.append(open)
-   }
-   line.hidden=false
-  }).catch(()=>{});
-  return line
  }
  // The name opens the member. A small Follow says so until this reader follows them.
  function author(row,post,name,follow=''){
@@ -977,5 +1021,5 @@ window.studioFriends=(()=>{
   if(dialog.open&&owner!==qaIdentity())dialog.close();
   if(strip&&strip.dataset.owner!==qaIdentity()){strip.remove();stripSaid.remove();butterflies(false);strip=mounted=stripTalk=stripSend=stripSaid=null;gardenMenu.parentElement?.querySelector('span:first-child')?.replaceChildren();gardenMenu.remove();gardenMenu=null}
  }
- return {open,explore,openPage:loadPage,openPane:loadPane,openTab,openProfile,openChat,openAccount,suggest,likers,visit,waterers,author,reportForm,scene:item=>feed.scene(item),followLine,showNews:()=>queueMicrotask(()=>setCount(news)),mount,link,sync,presentWaterMessage}
+ return {open,explore,openPage:loadPage,openPane:loadPane,openTab,openProfile,openChat,openAccount,suggest,likers,visit,waterers,author,reportForm,scene:item=>feed.scene(item),showNews:()=>queueMicrotask(()=>setCount(news)),mount,link,sync,presentWaterMessage}
 })();

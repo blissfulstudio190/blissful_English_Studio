@@ -203,7 +203,6 @@
   // The member's own page of a photo feed: photo, name and counts, then every entry as a post.
   const profile=node('div','','journal-profile'),about=node('div','','journal-profile-about'),myName=journalMemberName();
   about.append(node('strong',myName),summary);profile.append(journalMemberPhoto(node),about);
-  const follows=window.studioFriends?.followLine?.();if(follows)about.append(follows);
   dialog.append(favbreadBar('journal'));
   if(items.length){tools.append(profile,search,modes);dialog.append(tools)}else if(!isTeacher())dialog.append(profile);
   dialog.append(list,pager);

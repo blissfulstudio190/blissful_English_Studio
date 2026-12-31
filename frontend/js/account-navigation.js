@@ -148,6 +148,8 @@ function selectProfilePane(pane,refreshHistory=true){
   const selected=button.dataset.profileGroup?button.dataset.profileGroup===group:button.dataset.profilePane===pane;
   button.setAttribute('aria-pressed',String(selected));
  }
+ const open=profile.querySelector('#profileMainMenu>[aria-pressed=true]');
+ if(open)profile.querySelector('.profile-page-title')?.setAttribute('data-pane-name',open.textContent.trim());
  for(const submenu of profile.querySelectorAll('[data-profile-submenu]'))submenu.hidden=submenu.dataset.profileSubmenu!==group;
  if(group==='reservations'&&student&&!admin){
   loadHistory().catch(e=>{$('#bookingEventList').textContent=e.message;$('#upcomingRecords').textContent=e.message;});

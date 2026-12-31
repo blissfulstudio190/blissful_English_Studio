@@ -340,14 +340,21 @@ const paintSky=()=>{
 // The choices open under the garden, so each one shows on the real thing at once.
 const gardenDecorate=(()=>{
  const panel=$('#gardenDecorate'),usual={room:'stone',pot:greenhousePot,sky:'writing'},names={room:'공간',pot:'화분',sky:'배경'};
- let looks;
+ let looks,changed=null;
+ // 내 정원 borrows the panel and shows one group at a time. My Learning takes it back when it opens its own.
+ const seat=document.createComment('gardenDecorate'),tell=()=>changed?.({...gardenLook,sky:(gardenLook.sky||'writing')==='writing'?writingSky:gardenLook.sky});
+ panel.before(seat);
+ function goHome(){
+  if(!changed)return;
+  changed=null;seat.after(panel);delete panel.dataset.only;panel.hidden=true;$('#gardenDecorateClose').hidden=false
+ }
  const chosen=part=>gardenLook[part]||usual[part];
  function say(){
   for(const b of panel.querySelectorAll('.garden-choice'))b.setAttribute('aria-pressed',String(b.dataset.key===chosen(b.dataset.part)));
  }
  function paint(part){
-  if(part!=='pot')return paintSky();
-  StudioGardenArt.repot($('#gardenArt'),gardenLook.pot||greenhousePot);
+  if(part==='pot')StudioGardenArt.repot($('#gardenArt'),gardenLook.pot||greenhousePot);else paintSky();
+  tell();
  }
  function choose(part,key){
   if(key===chosen(part))return;
@@ -371,8 +378,8 @@ const gardenDecorate=(()=>{
   b.append(picture,make('span','garden-choice-name',label));
   return b
  }
- function open(on){
-  if(on&&!looks){
+ function fill(){
+  if(!looks){
    looks=JSON.parse($('#greenhouseLook').textContent);
    const skies=looks.sky.map((sky,i,all)=>choice('sky',sky,i,all)),changing=b=>['auto','weather','writing'].includes(b.dataset.key);
    $('#gardenRoomChoices').append(...looks.room.map((room,i,all)=>choice('room',room,i,all)));
@@ -380,6 +387,14 @@ const gardenDecorate=(()=>{
    $('#gardenAutoChoices').append(...skies.filter(changing));
    $('#gardenSkyChoices').append(...skies.filter(b=>!changing(b)))
   }
+ }
+ function place(host,part,told){
+  fill();$('#learningGarden').classList.remove('garden-decorating');
+  host.append(panel);changed=told;panel.dataset.only=part;panel.hidden=false;$('#gardenDecorateClose').hidden=true;say()
+ }
+ function open(on){
+  goHome();
+  if(on)fill();
   panel.hidden=!on;
   if(on)$('#gardenSettings').hidden=true;
   const card=$('#learningGarden');
@@ -396,14 +411,14 @@ const gardenDecorate=(()=>{
   if(!panel.hidden||away<0)scrollBy({top:away,behavior:'instant'})
  }
  function toggle(){
-  open(panel.hidden);
+  goHome();open(panel.hidden);
   if(panel.hidden)return;
   // Where the card stays in view, the choices begin right under it. Elsewhere they only need to be on screen.
   const card=$('#learningGarden');
   if(getComputedStyle(card).position==='sticky')toCard();
   else panel.scrollIntoView({block:'nearest'});
  }
- return {open,toggle,shown:()=>!panel.hidden};
+ return {open,toggle,place,release:goHome,shown:()=>!panel.hidden};
 })();
 setInterval(()=>{if(!document.hidden)paintSky()},300000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)paintSky()});
