@@ -8589,7 +8589,8 @@ class BrowserDiary(unittest.TestCase):
             toggle=admin.locator('.student-pro-switch input')
             expect(toggle).to_be_checked()
             admin.once('dialog',lambda d:d.accept())
-            toggle.click()
+            # The switch moves at once. The member's page asks after the server has answered.
+            with admin.expect_response(lambda r:r.request.method=='POST'):toggle.click()
             expect(toggle).not_to_be_checked()
             member.evaluate("view('profile')")
             member.evaluate("selectProfilePane('history')")
@@ -9935,9 +9936,14 @@ class BrowserDiary(unittest.TestCase):
     def test_watering_a_neighbour_offers_their_line_and_a_ready_hello(self):
         with self.linked_learning('2026-12-20') as (studio,open_,shot,back):
             owner=open_('writer');owner.evaluate("studioJsonRequest('friends',{action:'scope',audience:'members'})")
-            page=open_('reader');page.evaluate("studioFriends.explore()")
-            page.locator('.garden-post').filter(has_text='Mina').locator('.garden-post-water').click()
-            hello=page.locator('.flow-hello');expect(hello.locator('.flow-hello-choice')).to_have_count(3);expect(hello).to_contain_text('A stranger held')
+            # The page finishes opening first: a change of view closes the message.
+            page=open_('reader');page.wait_for_load_state('networkidle');page.evaluate("studioFriends.explore()")
+            page.evaluate("()=>{const seen=window.dialogsSeen=[];for(const name of ['showModal','close']){const own=HTMLDialogElement.prototype[name];HTMLDialogElement.prototype[name]=function(...a){seen.push(name+' '+this.className+' '+new Error().stack.split('\\n').slice(2,5).join(' '));return own.apply(this,a)}}}")
+            with page.expect_response(lambda r:'"water"' in (r.request.post_data or '')) as watered:
+                page.locator('.garden-post').filter(has_text='Mina').locator('.garden-post-water').click()
+            page.wait_for_timeout(600);hello=page.locator('.flow-hello')
+            self.assertEqual(hello.locator('.flow-hello-choice').count(),3,(watered.value.text(),page.evaluate("[currentStudioView,qaIdentity(),dialogsSeen,[...document.querySelectorAll('.garden-post')].map(e=>e.innerText)]"),page.errors))
+            expect(hello.locator('.flow-hello-choice')).to_have_count(3);expect(hello).to_contain_text('A stranger held')
             shot(page,'flow-hello');hello.locator('.flow-hello-choice').first.click();expect(hello).to_contain_text('댓글을 남겼어요');shot(page,'flow-hello-sent')
             with studio.db() as c:self.assertEqual(c.execute("SELECT COUNT(*) FROM diary_comments WHERE author='reader'").fetchone()[0],1)
             hello.get_by_role('button',name='취소').click();expect(hello.locator('.flow-hello-choice')).to_have_count(3)
