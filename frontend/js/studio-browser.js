@@ -73,15 +73,16 @@ const StudioPhoto=(()=>{
   }catch{throw Error('사진을 열 수 없어요. 다른 파일을 선택해 주세요.')}
   finally{URL.revokeObjectURL(url)}
  }
- async function journalImage(file){
+ // crop is the part to keep, as fractions of the photo: {x,y,w,h}.
+ async function journalImage(file,crop={x:0,y:0,w:1,h:1}){
   // Decode originals locally and sequentially at the call site; retain the
   // existing saved inline-photo dimensions and data-URL budget.
   return withImage(file,'journal',img=>{
-   const canvas=document.createElement('canvas');
+   const canvas=document.createElement('canvas'),left=crop.x*img.naturalWidth,top=crop.y*img.naturalHeight,wide=crop.w*img.naturalWidth,high=crop.h*img.naturalHeight;
    for(const bound of [1000,800,640,512]){
-    const scale=Math.min(1,bound/Math.max(img.naturalWidth,img.naturalHeight));
-    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
-    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    const scale=Math.min(1,bound/Math.max(wide,high));
+    canvas.width=Math.max(1,Math.round(wide*scale));canvas.height=Math.max(1,Math.round(high*scale));
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,left,top,wide,high,0,0,canvas.width,canvas.height);
     for(let quality=.8;quality>=.24;quality-=.08){const result=canvas.toDataURL('image/jpeg',quality);if(result.length<=145000)return result}
    }
    throw Error('사진 용량');

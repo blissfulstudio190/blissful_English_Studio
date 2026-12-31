@@ -293,6 +293,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertIsNone(chooser.value.element.get_attribute('capture'))
                 self.assertTrue(chooser.value.is_multiple())
                 chooser.value.set_files({'name':'garden.png','mimeType':'image/png','buffer':picture_png})
+                page.locator('.journal-crop').get_by_role('button',name='완료').click()
                 image=editor_box.locator('[data-journal-photo]')
                 expect(image).to_have_count(1)
                 image.click()
@@ -394,6 +395,7 @@ class BrowserDiary(unittest.TestCase):
                 chooser.value.set_files([
                     {'name':'phone.png','mimeType':'image/png','buffer':original.getvalue()},
                     {'name':'garden.png','mimeType':'image/png','buffer':picture_png}])
+                page.locator('.journal-crop').get_by_role('button',name='완료').click()
                 expect(image).to_have_count(2,timeout=15000)
                 self.assertTrue(image.evaluate_all("imgs=>imgs.every(i=>i.src.startsWith('data:image/jpeg;')&&i.src.length<=145000)"))
                 self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
@@ -405,6 +407,7 @@ class BrowserDiary(unittest.TestCase):
                     page.get_by_role('button',name='사진',exact=True).click()
                 chooser.value.set_files([{'name':'a.png','mimeType':'image/png','buffer':picture_png},
                                          {'name':'b.png','mimeType':'image/png','buffer':picture_png}])
+                page.locator('.journal-crop').get_by_role('button',name='완료').click()
                 expect(image).to_have_count(3)
                 expect(page.get_by_text('본문 최대 3장',exact=False)).to_be_visible()
                 self.assertEqual(page.evaluate('pic.text'),'A lovely morning in the garden.')
@@ -11683,6 +11686,63 @@ class BrowserDiary(unittest.TestCase):
                 for a,b in zip([written['words'],*written['marks']],[shown['words'],*shown['marks']]):
                     for p,q in zip(a,b):self.assertAlmostEqual(p,q,delta=4,msg=(width,written,shown))
                 other.close()
+
+    def test_chosen_photos_are_framed_and_ordered_before_they_go_in(self):
+        """Like a photo-sharing app: a shape, a place, an order, then into the entry. Cancelling leaves the entry alone."""
+        from io import BytesIO
+        from PIL import Image
+        def halves(left,right,name):
+            picture=Image.new('RGB',(1600,800),left);picture.paste(right,(800,0,1600,800));data=BytesIO();picture.save(data,'PNG')
+            return dict(name=name,mimeType='image/png',buffer=data.getvalue())
+        photos=[halves('red','blue','a.png'),halves('lime','black','b.png'),halves('white','yellow','c.png')]
+        colors="""imgs=>Promise.all(imgs.map(async i=>{await i.decode();const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const x=c.getContext('2d');x.drawImage(i,0,0);
+            const at=f=>[...x.getImageData(c.width*f,c.height/2,1,1).data.slice(0,3)].map(v=>v>127?1:0).join('');return [Math.round(c.width/c.height*100)/100,at(.1),at(.9)]}))"""
+        with self.shared_journal_people() as (studio,visit):
+            page=visit('reader');errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.evaluate("view('studentJournalPage')")
+            crop=page.locator('.journal-crop');frame=crop.locator('.journal-crop-frame');title=crop.locator('h3');put=page.locator('#studentJournalPage .diary-rich-editor [data-journal-photo]')
+            def choose(files):
+                with page.expect_file_chooser() as chooser:page.locator('#studentJournalPage').get_by_role('button',name='사진',exact=True).first.click()
+                chooser.value.set_files(files);expect(crop.get_by_role('button',name='완료')).to_be_enabled()
+            def drag(dx):
+                box=frame.bounding_box();x,y=box['x']+box['width']/2,box['y']+box['height']/2
+                page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+dx/2,y,steps=4);page.mouse.move(x+dx,y,steps=4);page.mouse.up()
+            choose(photos);expect(title).to_have_text('사진 1 / 3')
+            crop.get_by_role('button',name='취소').click();expect(crop).to_be_hidden();expect(put).to_have_count(0)
+            choose(photos)
+            for width,height in ((320,568),(390,844),(844,390),(1366,850)):
+                page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(100)
+                self.assertTrue(crop.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&[...e.querySelectorAll('button,input')].every(x=>x.offsetHeight>=44)"),width)
+                self.capture(page,'photo-crop-'+str(width))
+            page.set_viewport_size(dict(width=390,height=844))
+            # The left half of the first, as a square.
+            crop.get_by_role('button',name='1:1').click();self.assertAlmostEqual(frame.bounding_box()['width'],frame.bounding_box()['height'],delta=1)
+            drag(190);self.capture(page,'photo-crop-square');expect(title).to_have_text('사진 1 / 3')
+            # With no more room to the side, the next push turns to the next photo.
+            drag(-300);drag(-120);expect(title).to_have_text('사진 2 / 3');drag(120);expect(title).to_have_text('사진 1 / 3');drag(180);drag(180)
+            self.assertEqual([round(v) for v in frame.locator('img').evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect();return [a.width/a.height*10,(a.height-b.height),a.left-b.left]}')],[20,0,0])
+            crop.get_by_role('button',name='이 사진을 뒤로').click();expect(title).to_have_text('사진 2 / 3')
+            crop.get_by_role('button',name='사진 3 보기').click()
+            # The small photos can be dragged into order too.
+            thumbs=crop.locator('.journal-crop-thumb');a,b=thumbs.nth(2).bounding_box(),thumbs.nth(0).bounding_box()
+            page.mouse.move(a['x']+30,a['y']+30);page.mouse.down();page.mouse.move(b['x']+30,b['y']+30,steps=8);page.mouse.up();expect(title).to_have_text('사진 1 / 3')
+            crop.get_by_role('button',name='이 사진 빼기').click();expect(title).to_have_text('사진 1 / 2')
+            # Enlarged twice around the middle of the green and black one, then moved with the keyboard to its right.
+            crop.get_by_label('확대').fill('2')
+            for _ in range(30):frame.press('ArrowRight')
+            crop.get_by_role('button',name='완료').click();expect(put).to_have_count(2)
+            self.assertEqual(put.evaluate_all(colors),[[2,'000','000'],[1,'100','100']])
+            self.assertTrue(put.evaluate_all("imgs=>imgs.every(i=>i.src.startsWith('data:image/jpeg;')&&i.src.length<=145000)"))
+            # Only one more fits.
+            choose(photos);expect(crop.locator('.journal-crop-strip')).to_be_hidden();expect(title).to_have_text('사진')
+            # Two fingers moving apart enlarge the photo.
+            touch=page.context.new_cdp_session(page);touch.send('Emulation.setTouchEmulationEnabled',dict(enabled=True,maxTouchPoints=2))
+            box=frame.bounding_box();x,y=box['x']+box['width']/2,box['y']+box['height']/2
+            fingers=lambda gap:[dict(x=x-gap,y=y,id=1),dict(x=x+gap,y=y,id=2)]
+            touch.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=fingers(30)))
+            for gap in (45,60,75,90):touch.send('Input.dispatchTouchEvent',dict(type='touchMove',touchPoints=fingers(gap)))
+            touch.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+            zoomed=float(crop.get_by_label('확대').input_value());self.assertTrue(2.5<zoomed<3.5,zoomed)
+            crop.get_by_role('button',name='완료').click();expect(put).to_have_count(3);self.assertEqual(errors,[])
 
     def test_an_android_phone_asks_where_to_look_for_a_photo(self):
         """With only image/* Android opens one photo app; a wider list shows the gallery, camera and files too."""
