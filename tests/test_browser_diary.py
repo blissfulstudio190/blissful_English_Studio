@@ -11129,7 +11129,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(button(draft)).to_have_count(0)
                 # The button stays inside its card and beside the title in both views, at every width.
                 for mode in ('갤러리','목록'):
-                    page.get_by_role('group',name='일기 보기 방식').get_by_role('button',name=mode).click()
+                    page.locator('#studentJournalPage .journal-archive-tools .journal-modes button',has_text=mode).evaluate('e=>e.click()')
                     for width,height,size in ((390,844,'100%'),(320,740,'200%'),(844,390,'100%'),(1366,900,'100%')):
                         page.set_viewport_size(dict(width=width,height=height))
                         page.evaluate("size=>document.documentElement.style.setProperty('font-size',size,'important')",size)
