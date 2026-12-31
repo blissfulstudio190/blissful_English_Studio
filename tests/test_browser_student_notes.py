@@ -393,7 +393,7 @@ class NotesBrowser(unittest.TestCase):
                 self.shot(page, f'menu-{width}')
                 page.keyboard.press('Escape')
                 page.get_by_role('button', name='노트 목록').click()
-                expect(page.locator('#myLessonTabs')).to_be_visible()
+                expect(page.locator('#myLessonTabs' if width > 600 else '#studioTaskMenu')).to_be_visible()
                 self.assertEqual(self.errors, [])
 
 

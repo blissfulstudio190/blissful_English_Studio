@@ -127,6 +127,7 @@ window.StudioBottomMenu=(()=>{
   const form=make('form','menu-search'),input=make('input'),found=make('div','menu-found');
   form.setAttribute('role','search');input.type='search';input.maxLength=100;input.autocomplete='off';input.placeholder='메뉴 · 일기 · 단어 검색';input.setAttribute('aria-label','메뉴와 내 학습 검색');
   form.append(input,found);
+  menu.classList.remove('menu-searching');
   const learning=q=>leave(()=>window.StudioLearningInsights?.search(q));
   input.oninput=()=>{
    const q=plainText(input.value);menu.classList.toggle('menu-searching',!!q);found.replaceChildren();if(!q)return;

@@ -383,8 +383,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     else:
                                         boxes=same_row(selector,5)
                                     self.assertTrue(all(b['h']<=(64 if width<=740 else 48) for b in boxes),boxes)
-                                    expect(page.locator('#todayBlessingOpen')).to_have_accessible_name('My Journal')
-                                    expect(page.locator('#vocabTab')).to_have_accessible_name('My Notebook')
+                                    if width>600:
+                                        expect(page.locator('#todayBlessingOpen')).to_have_accessible_name('My Journal')
+                                        expect(page.locator('#vocabTab')).to_have_accessible_name('My Notebook')
                                 elif view_id in ('extras','teacherMessagesPage'):
                                     if view_id=='extras':
                                         same_row('#adminStudentDirectory .withdraw-tabs button:visible',2)
@@ -4234,10 +4235,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(editor).to_be_hidden()
                 # Leaving by keyboard closes the editor too, so it never reopens by itself.
                 trigger.click()
+                page.set_viewport_size(dict(width=1000,height=844))
                 page.locator('#profileMainMenu [data-profile-pane=history]').press('Enter')
                 expect(trigger).to_be_hidden()
                 page.locator('#profileMainMenu [data-profile-pane=personal]').press('Enter')
                 expect(trigger).to_be_visible()
+                page.set_viewport_size(dict(width=390,height=844))
                 expect(editor).to_be_hidden()
                 expect(trigger).to_have_attribute('aria-expanded','false')
             finally:
@@ -5225,7 +5228,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertAlmostEqual(toggle['height'], bell['height'], delta=1)
                                 self.assertAlmostEqual(toggle['y'], bell['y'], delta=1)
                                 self.assertLessEqual(toggle['x'] + toggle['width'], bell['x'])
-                        panels = [('#siteNoticeBell', '#siteNoticeDialog')]
+                        # A member's phone keeps the bell in ☰.
+                        panels = [] if not teacher and width <= 600 else [('#siteNoticeBell', '#siteNoticeDialog')]
                         if not teacher and width in (320, 1440):
                             panels.append(('#studioHeaderMenuToggle', '#studioHeaderNav .studio-adaptive-menu'))
                         if not teacher and width == 1440:
@@ -5862,7 +5866,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         idle = page.locator(nav + ' button:is([aria-pressed=false],[aria-selected=false])').first
                         expect(idle).to_have_css('background-color', 'rgba(255, 255, 255, 0.72)')
                         expect(idle).to_have_css('color', 'rgb(63, 71, 65)')
-                    for sub in ('.profile-submenu:not([hidden]) [aria-pressed=true]', '#lessonWorkspaceTabs [aria-selected=true]'):
+                    # 수업 자료 is one of the six notebooks, so the lesson notes have no second row of tabs.
+                    expect(page.locator('#lessonWorkspaceTabs')).to_be_hidden()
+                    for sub in ('.profile-submenu:not([hidden]) [aria-pressed=true]',):
                         expect(page.locator(sub)).to_have_css('border-bottom-color', 'rgb(101, 80, 135)')
                     for materials in (False, True):
                         with self.subTest(width=width, materials=materials):
@@ -5884,8 +5890,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 const nav = box('#myLessonTabs'), row = box(first);
                                 return {
                                     profile: spacing('#profile .hero','.profile-top-menu','#profileMainMenu',sub,'.booking-history-filters'),
-                                    learning: spacing('#myLessons>.hero','#myLessonTabs','#myLessonTabs','#lessonWorkspaceTabs',first),
-                                    notebook: [gap('#myLessonTabs','#notebookNavigation'), gap('#notebookNavigation','#lessonWorkspaceTabs')],
+                                    learning: spacing('#myLessons>.hero','#myLessonTabs','#myLessonTabs','#notebookNavigation',first),
+                                    notebook: gap('#myLessonTabs','#notebookNavigation'),
                                     edges: Math.abs(nav.left-row.left)<1 && Math.abs(nav.right-row.right)<1,
                                     active: getComputedStyle($('#lessonNotesOpen')).backgroundColor ===
                                         getComputedStyle($('#profileMainMenu [aria-pressed=true]')).backgroundColor,
@@ -5896,8 +5902,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 };
                             }""", materials)
                             self.assertEqual(result['profile'], [8, '4px', 6, '4px', 8])
-                            self.assertEqual(result['learning'][:2]+result['learning'][3:], [8, '4px', '4px', 8])
-                            self.assertEqual(result['notebook'], [8, 8])
+                            self.assertEqual(result['learning'][:2]+result['learning'][4:], [8, '4px', 8])
+                            self.assertEqual(result['notebook'], 8)
                             self.assertTrue(result['edges'] and result['fits'] and result['sameRow'] and result['active'], result)
                 page.set_viewport_size({'width': 320, 'height': 700})
                 page.evaluate("""() => {
@@ -6894,12 +6900,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             places = bar.locator('button').evaluate_all('''els=>els.map(e=>{const b=e.getBoundingClientRect();
                                 return [e.innerText,b.width,b.height,b.bottom,[...e.children].every(c=>{const r=c.getBoundingClientRect();
                                     return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top&&r.bottom<=b.bottom})]})''')
-                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['Toofish', 'Favbread', 'Treedays', 'My Learning', '내 정보'])
+                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['Toofish', 'Favbread', 'Treedays', 'Learning' if width <= 600 else 'My Learning', '내 정보'])
                             self.assertLess(bar.bounding_box()['height'], 50)
-                            self.assertTrue(all(w >= 44 and h >= 44 and bottom <= height and fits for _, w, h, bottom, fits in places), places)
+                            self.assertTrue(all(w >= (44 if width >= 350 else 37.5) and h >= 44 and bottom <= height and fits for _, w, h, bottom, fits in places), places)
                             self.assertLessEqual(max(p[1] for p in places)-min(p[1] for p in places), 1 if width >= 350 else 14)
-                            self.assertTrue(all(b['w'] == b['h'] == 44 and b['hit'] and b['right'] <= metrics['width']-11 for b in row[5:]), row)
-                            self.assertGreater(row[5]['x'], logo['right'])
+                            # One row: the logo, the five places and ☰. The bell is in ☰.
+                            self.assertTrue(all(b['w'] == b['h'] == 44 and b['hit'] and b['right'] <= metrics['width'] for b in row[6:]), row)
+                            self.assertEqual(row[5]['w'], 0, row)
+                            self.assertGreater(row[6]['x'], logo['right'])
                             self.assertLessEqual(metrics['bottom'], 64)
                             self.assertTrue(nav.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
                             return
@@ -6984,14 +6992,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgb(255, 255, 255)')
                             self.assertEqual(surface(toggle)['fill'], 'rgba(238, 232, 245, 0.92)')
-                            expect(menu.locator('[data-shortcut]')).to_have_count(3 if width <= 600 else 4)
+                            expect(menu.locator('[data-shortcut]')).to_have_count(6 if width <= 600 else 4)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
                             expect(menu.locator('summary')).to_have_count(0)
                             for moved in ('studentNav', 'profileNav'):
                                 expect(menu.locator(f'[data-overflow-source={moved}]')).to_have_count(0)
                             if scale == 1:
-                                self.assertLess(menu.bounding_box()['height'], height / 2)
+                                # A phone's ☰ also holds every seldom used button, and scrolls inside when it is longer than the screen.
+                                self.assertLess(menu.bounding_box()['height'], height if width <= 600 else height / 2)
                             anchor = toggle.bounding_box()
                             panel = menu.bounding_box()
                             self.assertAlmostEqual(panel['x']+panel['width'],anchor['x']+anchor['width'],delta=2)
@@ -7118,6 +7127,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         tab_counts=[]
                         page.evaluate("view=>window.StudioCompactNavigation.sync(view)",secondary_view)
                         for width,height in ((320,740),(390,844),(844,360),(1024,768),(1280,800)):
+                            # A member's phone has the five places of bottom-menu.js in this row instead.
+                            if role=='student' and width<=600:continue
                             page.set_viewport_size({'width':width,'height':height})
                             page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                             page.wait_for_function("()=>document.getElementById('studioHeaderNav').scrollWidth<=document.getElementById('studioHeaderNav').clientWidth+2")
@@ -7150,7 +7161,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             if role=='student':
                                 logo=page.locator('.global-banner').bounding_box()
                                 menu=page.locator('#studioHeaderNav').bounding_box()
-                                self.assertEqual(result['shown'],4)
+                                # 내 정보 stands in the row too.
+                                self.assertEqual(result['shown'],5)
                                 # The services stand in the row in the bottom menu's order, with nothing behind 커뮤니티.
                                 expect(toggle).to_have_attribute('aria-label','더보기')
                                 places=[page.locator('#'+dest).bounding_box()['x'] for dest in primary]

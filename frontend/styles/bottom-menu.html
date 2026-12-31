@@ -13,6 +13,8 @@
  #studioBottomMenu>button.link:focus-visible{outline:3px solid #624886;outline-offset:-3px}
  /* One row on every page. Page groups style the header with many ids, so the :not() lifts these above them all. */
  body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x){display:flex!important;flex-flow:row nowrap!important;align-items:center!important;gap:4px!important;min-height:0!important;height:auto!important;padding:4px 6px!important;box-sizing:border-box}
+ /* Writing or reading in focus mode has the whole screen. */
+ body.studio-bottom-menu:has(:is(#studentJournalPage.writing-focus,#teacherReaderPage.reader-focus-mode):not(.hidden))>header:not(#x#x#x#x#x#x#x#x){display:none!important}
  body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x)>#homeNav{position:static!important;flex:0 0 auto!important;order:0;width:clamp(48px,16vw,76px)!important;min-width:0!important;height:44px!important;margin:0!important;padding:0!important;display:flex!important;align-items:center}
  body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x)>#homeNav>:not(.studio-compact-wordmark){display:none!important}
  body.studio-bottom-menu>header:not(#x#x#x#x#x#x#x#x)>#homeNav>.studio-compact-wordmark{display:block!important;position:static!important;transform:none!important;inset:auto!important;width:100%!important;max-width:100%!important;height:auto!important;max-height:44px!important;margin:0!important;object-fit:contain}
@@ -58,6 +60,7 @@
  /* 내 정보's six buttons are in ☰ on a phone, so its title says which page is open. */
  body.studio-bottom-menu #profile#profile #profileMainMenu#profileMainMenu{display:none!important}
  body.studio-bottom-menu #profile .profile-page-title[data-pane-name]::after{content:' · ' attr(data-pane-name);white-space:pre}
+ @media(max-width:349px){#myLessons #notebookNavigation.notebook-navigation>button{padding-inline:0!important;gap:3px!important}}
  @media(max-width:349px){#studioTaskMenu{padding-inline:0}#studioTaskMenu>button.link{font-size:11px;letter-spacing:-.3px}}
  /* What a member needs only now and then is in ☰ on every screen. */
  body.mobile-member main.wrap #sevenBeatitudes#sevenBeatitudes .journal-feed-tools :is(.journal-feed-find,.journal-modes),

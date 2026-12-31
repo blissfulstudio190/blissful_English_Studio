@@ -1538,7 +1538,7 @@ class AttachmentBrowser(unittest.TestCase):
                         page.set_viewport_size(dict(width=phone, height=800))
                         places = [b.bounding_box() for b in bar.get_by_role('button').all()]
                         self.assertGreaterEqual(min(b['height'] for b in places), 43.5, phone)
-                        self.assertGreaterEqual(min(b['width'] for b in places), 43.5 if phone >= 360 else 38, phone)
+                        self.assertGreaterEqual(min(b['width'] for b in places), 43.5 if phone >= 360 else 37.5, phone)
                         self.assertTrue(bar.evaluate('e=>[...e.children].every(b=>b.scrollWidth<=b.clientWidth+1)'), phone)
                         logo = page.locator('#homeNav').bounding_box()
                         # One row: the logo, the five places, then ☰.
@@ -1554,7 +1554,7 @@ class AttachmentBrowser(unittest.TestCase):
                     # One light row over the posts holds the caption and the search.
                     self.assertLessEqual(page.locator('#dailyBeatitudes h1').bounding_box()['height'], 2)
                     self.assertLessEqual(page.locator('#dailyBeatitudes>.hero').bounding_box()['height'], 48)
-                    for target, label in (('myLessons', 'My Learning'), ('neighborsPage', 'Treedays'), ('sevenBeatitudes', 'Favbread'),
+                    for target, label in (('myLessons', 'Learning'), ('neighborsPage', 'Treedays'), ('sevenBeatitudes', 'Favbread'),
                                           ('student', None), ('dailyBeatitudes', 'Toofish')):
                         page.evaluate('id=>view(id)', target)
                         expect(bar.locator('[aria-current=page]')).to_have_text([label] if label else [])

@@ -185,7 +185,8 @@ class LayoutConsistency(unittest.TestCase):
         expect(page.locator('#sevenBeatitudes')).to_be_visible()
         expect(page.locator('#favbreadNav')).to_have_attribute('aria-current', 'page')
         # After one day was chosen, the menu brings the whole list back.
-        page.get_by_role('button', name='날짜 검색', exact=True).click()
+        # The day stands behind 날짜 검색 in the menu.
+        page.locator('.journal-feed-find').evaluate('e=>e.click()')
         day = page.get_by_label('일기 날짜 검색')
         day.fill('2026-12-01')
         page.locator('#favbreadNav').click()
