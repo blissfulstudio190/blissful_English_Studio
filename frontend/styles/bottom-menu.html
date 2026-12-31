@@ -12,6 +12,16 @@
  #studioBottomMenu>button.link[aria-current=page]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink)}
  #studioBottomMenu>button.link[aria-current=page]>svg{stroke-width:2.2}
  #studioBottomMenu>button.link:focus-visible{outline:3px solid #624886;outline-offset:-3px}
+ /* Until the scripts know the member, a phone shows only the short header with the studio's name. The rows of menu
+    buttons and the page's own title used to stand there for a moment and then disappear. */
+ @media(max-width:600px){
+  body[data-studio-starting]>header{box-sizing:border-box;height:58px!important;min-height:0!important;overflow:hidden}
+  body[data-studio-starting]>header>#homeNav#homeNav#homeNav#homeNav img.studio-compact-wordmark{position:absolute!important;top:6px!important;left:12px!important;width:min(22vw,116px)!important;height:44px!important}
+  body[data-studio-starting]>header>nav,body[data-studio-starting] main.wrap :is(#dailyBeatitudes,#sevenBeatitudes,#neighborsPage)>.hero{opacity:0;animation:studio-start-late 0s 10s forwards}
+  body[data-studio-starting]>header>#homeNav#homeNav#homeNav#homeNav#homeNav{position:static!important;overflow:visible!important}
+  body[data-studio-starting] #dailyBeatitudes #dailyFilters#dailyFilters#dailyFilters{display:none!important}
+ }
+ @keyframes studio-start-late{to{opacity:1}}
  /* The bottom menu already leads to content and learning, and ☰ to booking. */
  body.studio-bottom-menu #homeSections[data-for],#homeSections[data-for="student"]{display:none!important}
  body.studio-bottom-menu{padding-bottom:calc(55px + env(safe-area-inset-bottom,0px))}
@@ -26,9 +36,9 @@
  body.studio-bottom-menu main.wrap .journal-feed-rail .journal-feed-menu>.journal-member-photo{width:22px!important;height:22px!important;font-size:12px}
  body.studio-bottom-menu main.wrap .journal-feed-menu>span:not([class]){position:static;width:auto;height:auto;overflow:visible;clip-path:none}
  body.studio-bottom-menu:has(main.wrap>section:not(.hidden) .journal-feed-rail:not([hidden])) footer{padding-bottom:0!important}
- body.studio-bottom-menu[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){grid-template-rows:44px;grid-template-columns:repeat(4,minmax(0,1fr)) 44px 44px!important;gap:0 4px!important}
- body.studio-bottom-menu[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle)>#siteNoticeBar:not([hidden]){grid-area:1/5/2/6}
- body.studio-bottom-menu[data-studio-session-role="student"]:not(:has(#teacherReaderPage:not(.hidden,[hidden])))>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([hidden]){grid-area:1/6/2/7}
+ body.studio-bottom-menu[data-studio-session-role="student"]:not([data-view~=teacherReaderPage]>*,#_._)>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle){grid-template-rows:44px;grid-template-columns:repeat(4,minmax(0,1fr)) 44px 44px!important;gap:0 4px!important}
+ body.studio-bottom-menu[data-studio-session-role="student"]:not([data-view~=teacherReaderPage]>*,#_._)>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle)>#siteNoticeBar:not([hidden]){grid-area:1/5/2/6}
+ body.studio-bottom-menu[data-studio-session-role="student"]:not([data-view~=teacherReaderPage]>*,#_._)>header:has(#studioHeaderNav[data-adaptive-nav]):has(#homeNav)>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) #studioHeaderMenuToggle:not([hidden]){grid-area:1/6/2/7}
  /* Two columns keep the list low, so the page behind it stays in view. */
  body[data-studio-session-role="student"] #studioHeaderNav#studioHeaderNav .studio-adaptive-menu:not([hidden]){width:min(312px,calc(100vw - 24px));grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
  body.studio-bottom-menu #studioHeaderNav .studio-adaptive-menu>details[open]{grid-column:1/-1}

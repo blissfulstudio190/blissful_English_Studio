@@ -23,6 +23,8 @@ window.StudioBottomMenu=(()=>{
  // The content home opens on Toofish, so both belong to the first place.
  const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'learning',studentMaterialsPage:'learning',teacherReaderPage:'learning',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'treedays',profile:'profile'};
  let bar=null,brand=null;
+ // Each service says what it is beside its name, in two short lines. Toofish's words come from its own page.
+ const captions={toofish:document.querySelector('#dailyBeatitudes .community-intro')?.textContent.replace(/^(\S+ \S+) /,'$1\n')||'',treedays:'배움이\n자라는 정원',favbread:'오늘의\n일용할 일기'};
  const active=()=>phone.matches&&document.body.classList.contains('mobile-member')&&!document.body.classList.contains('mock-exam-page');
  function paint(page){
   for(const item of bar.children)item.dataset.place===owner[page]?item.setAttribute('aria-current','page'):item.removeAttribute('aria-current');
@@ -55,16 +57,19 @@ window.StudioBottomMenu=(()=>{
    brand=make('div');brand.id='serviceHeaderBrand';
    const mark=make('img');mark.alt='';
    const label=make('span');label.lang='en';label.setAttribute('aria-hidden','true');
-   brand.append(mark,label);document.querySelector('body>header').append(brand);
+   const caption=make('small');caption.setAttribute('aria-hidden','true');
+   brand.append(mark,label,caption);document.querySelector('body>header').append(brand);
   }
   document.body.classList.toggle('service-in-header',!!key||(roomy.matches||phone.matches)&&named(page));
   if(brand)brand.hidden=!key;
   if(key&&brand.dataset.service!==key){
-   brand.dataset.service=key;brand.firstChild.hidden=!logo[key];if(logo[key])brand.firstChild.src=logo[key];brand.children[1].textContent=places.find(place=>place[0]===key)[1];
+   brand.dataset.service=key;brand.firstChild.hidden=!logo[key];if(logo[key])brand.firstChild.src=logo[key];brand.children[1].textContent=places.find(place=>place[0]===key)[1];brand.children[2].textContent=captions[key]||'';
   }
  }
  function sync(page){
   const on=active();
+  // Two frames later the header's buttons have found their places.
+  if(sessionReady&&(on||!phone.matches||!member()))requestAnimationFrame(()=>requestAnimationFrame(()=>{delete document.body.dataset.studioStarting}));
   name(service(on,page),page);
   document.body.classList.toggle('studio-bottom-menu',on);
   if(on&&!bar)build();

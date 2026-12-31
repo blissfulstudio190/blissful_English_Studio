@@ -9,7 +9,7 @@ body>header>.header-nav button.link:disabled{cursor:default}
 @media(max-width:700px){}
 </style><style id="new-banner-nav">
 /* Preserve the entire 10:1 artwork; put the navigation in its own row. */
-body>header,body:has(#account:not(.hidden))>header,body:has(#authPage:not(.hidden))>header{display:block;width:100%;max-width:none;min-height:0;max-height:none;height:auto;aspect-ratio:auto;margin:0;padding:0;overflow:visible;background:#f8f4fb}
+body>header,body:is([data-view~=account]>*,#_._)>header,body:is([data-view~=authPage]>*,#_._)>header{display:block;width:100%;max-width:none;min-height:0;max-height:none;height:auto;aspect-ratio:auto;margin:0;padding:0;overflow:visible;background:#f8f4fb}
 body>header>.global-banner{inset:auto;margin:0;padding:0;border:0;border-radius:0}
 
 body>header>.header-nav{display:flex;justify-content:space-between;background:#f8f4fb;border-bottom:1px solid var(--line);pointer-events:auto}

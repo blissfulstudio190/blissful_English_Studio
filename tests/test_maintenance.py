@@ -213,7 +213,11 @@ class PageCompositionTests(unittest.TestCase):
         from studio_assets import external_styles, public_styles, startup_template
         from studio_page import load_studio_page
         blocks = re.findall(r'<style\b[^>]*>(.*?)</style>', load_studio_page(), re.S)
-        self.assertEqual(public_styles()[1].decode(), '\n'.join(blocks))
+        # Only the notes are left out; a quoted value that looks like one stays.
+        kept = re.sub(r'/\*.*?\*/', ' ', '\n'.join(blocks), flags=re.S)
+        self.assertEqual(public_styles()[1].decode(), kept)
+        page, asset = external_styles('<head><style>a::before{content:"/* x */"}/* note */b{color:red}</style></head>')
+        self.assertEqual(asset[1].decode(), 'a::before{content:"/* x */"} b{color:red}')
         head = startup_template().split('</head>', 1)[0]
         self.assertNotIn('<style', head)
         self.assertEqual(head.count('id="studioStyles"'), 1)

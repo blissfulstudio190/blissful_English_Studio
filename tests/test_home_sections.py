@@ -522,6 +522,132 @@ class HomeSectionTests(unittest.TestCase):
             return first.getBoundingClientRect().top-Math.max(...above.map(e=>e.getBoundingClientRect().bottom))}''', section)
         self.assertLessEqual(gap, 32, section)
 
+    def test_a_member_keeps_words_and_pictures_on_the_content_home(self):
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect, sync_playwright
+        words = [[dict(expression='scream', meaning='비명을 지르다')], [dict(expression='truck', meaning='트럭')], []]
+        self.post('truck', created=5, title='Nine Judges', slides=[
+            dict(self.slide(f'{n}e' * 16, picture(color)), text=f'Line {n}', meaning='뜻', words=words[n])
+            for n, color in enumerate(('red', 'green', 'blue'))])
+        self.post('plain', created=4, title='A plain post')
+        self.post('draft', created=6, title='아직 비밀', published=False)
+        self.assertEqual(self.app.test_client().get('/api/home-post-tools').status_code, 401)
+        client = self.member()
+        self.assertEqual([post['id'] for post in client.get('/api/home-post-tools').get_json()['posts']], ['truck', 'plain'])
+
+        def serve(route):
+            request, url = route.request, urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            reply = client.open(url.path + ('?' + url.query if url.query else ''), method=request.method,
+                                data=request.post_data_buffer, headers={
+                                    k: v for k, v in request.headers.items() if k in ('content-type', 'x-booking-request')})
+            route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type)
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block', reduced_motion='reduce')
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', serve)
+            page.goto('https://studio.test/')
+            item = page.locator('#homePosts li', has_text='Nine Judges')
+            tools = item.locator('.home-post-tools')
+            expect(tools.get_by_role('button')).to_have_text(['+ 모든단어', '단어추가', '스크랩'])
+            title, box = item.locator('.home-post-category').bounding_box(), tools.bounding_box()
+            self.assertGreaterEqual(box['y'], title['y'] + title['height'] - 1)
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+            if os.environ.get('HOME_SHOTS'):
+                item.scroll_into_view_if_needed()
+                page.screenshot(path=os.environ['HOME_SHOTS'] + '/home-tools.png')
+            # The buttons follow the picture: the second one has its own word and is kept by itself.
+            item.locator('.home-post-track').evaluate('e=>e.scrollTo({left:e.clientWidth,behavior:"instant"})')
+            expect(tools.get_by_role('button')).to_have_text(['단어추가', '스크랩'])
+            tools.get_by_role('button', name='단어추가').click()
+            expect(tools.get_by_role('button')).to_have_text(['스크랩'])
+            tools.get_by_role('button', name='스크랩').click()
+            expect(tools.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            self.assertIn('/', page.url)
+            expect(page.locator('#account')).to_be_visible()
+            saved = client.get('/api/home-post-tools').get_json()['posts'][0]
+            self.assertEqual(saved['scrapped_slides'], ['1e' * 16])
+            with self.context.db() as c:
+                kept = [json.loads(row[0])['expression'] for row in c.execute("SELECT payload FROM studio_items WHERE kind='vocab'")]
+            self.assertEqual(kept, ['truck'])
+            # A post without slides offers the whole post.
+            expect(page.locator('#homePosts li', has_text='A plain post').locator('.home-post-tools button')).to_have_count(1)
+            page.set_viewport_size(dict(width=1366, height=900))
+            expect(page.locator('#homePosts .home-post-tools').filter(visible=True)).to_have_count(0)
+            self.assertEqual(errors, [])
+
+    def test_a_member_page_opens_with_the_member_header(self):
+        """The visitors' banner, menu rows and page title no longer flash before the scripts know the member."""
+        from urllib.parse import urlsplit
+        from playwright.sync_api import expect, sync_playwright
+        self.post('one', created=1)
+        guest = self.app.test_client().get('/?page=daily-beatitudes').get_data(as_text=True)
+        self.assertNotIn('<body data-studio-session-role="student"', guest)
+        client, held = self.member(), []
+
+        def serve(route):
+            request, url = route.request, urlsplit(route.request.url)
+            if url.hostname != 'studio.test':
+                return route.abort()
+            reply = client.open(url.path + ('?' + url.query if url.query else ''), method=request.method,
+                                data=request.post_data_buffer, headers={
+                                    k: v for k, v in request.headers.items() if k in ('content-type', 'x-booking-request')})
+            done = lambda: route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type)
+            if '/core-' in url.path and not held:
+                return held.append(done)
+            done()
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            page = browser.new_page(viewport=dict(width=384, height=844), service_workers='block', is_mobile=True, has_touch=True)
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', serve)
+            page.goto('https://studio.test/?page=daily-beatitudes', wait_until='commit')
+            page.wait_for_selector('#dailyFeed')
+            # The scripts are still on their way.
+            mark = page.locator('#homeNav .studio-compact-wordmark')
+            expect(mark).to_be_visible()
+            before = mark.bounding_box()
+            for hidden in ('header>nav', '#dailyBeatitudes>.hero'):
+                self.assertEqual(page.locator(hidden).first.evaluate('e=>getComputedStyle(e).opacity'), '0')
+            expect(page.locator('#dailyFilters')).to_be_hidden()
+            expect(page.locator('#homeNav .studio-banner-art')).to_be_hidden()
+            while not held:
+                page.wait_for_timeout(50)
+            held[0]()
+            expect(page.locator('body[data-studio-starting]')).to_have_count(0)
+            expect(page.locator('#studioHeaderMenuToggle')).to_be_visible()
+            for key in before:
+                self.assertAlmostEqual(before[key], mark.bounding_box()[key], delta=1.5)
+            # What each service is, right of its name and clear of the bell.
+            for view, words in (('dailyBeatitudes', '영어로 만나는 더 넓은 바다'), ('neighborsPage', '배움이 자라는 정원'),
+                                ('sevenBeatitudes', '오늘의 일용할 일기')):
+                page.evaluate(f"view('{view}')")
+                caption = page.locator('#serviceHeaderBrand>small')
+                expect(caption).to_have_text(words)
+                right, lines, bell = caption.evaluate("""e=>{const r=document.createRange();r.selectNodeContents(e);const b=[...r.getClientRects()];
+                    return [Math.max(...b.map(x=>x.right)),new Set(b.map(x=>Math.round(x.top))).size,document.querySelector('#siteNoticeBell').getBoundingClientRect().left]}""")
+                self.assertEqual(lines, 2)
+                self.assertLess(right, bell)
+            # The stories keep their row while the journals are on their way, so the menu under them stays put.
+            waiting = []
+            page.route('**/api/diary/community?*', lambda route: waiting.append(route))
+            page.goto('https://studio.test/?page=seven-days-beatitudes', wait_until='commit')
+            rail = page.locator('#sevenBeatitudes .journal-feed-rail')
+            expect(rail).to_be_visible(timeout=15000)
+            expect(page.locator('#sevenBeatitudes .story-own')).to_be_visible()
+            while not waiting:
+                page.wait_for_timeout(50)
+            placed = rail.bounding_box()['y']
+            for route in waiting:
+                serve(route)
+            expect(page.locator('#sevenBeatitudes')).not_to_contain_text('불러오는 중')
+            self.assertAlmostEqual(rail.bounding_box()['y'], placed, delta=1)
+            self.assertEqual(errors, [])
+
     def test_members_get_the_same_three_sections_without_a_plant_strip(self):
         from urllib.parse import urlsplit
         from playwright.sync_api import expect, sync_playwright
@@ -626,7 +752,10 @@ class HomeSectionTests(unittest.TestCase):
                         page.screenshot(path=f'{shots}/m{width}-3.png')
                     # The plant itself stays on My Learning.
                     places[1].click()
-                    expect(page.locator('#gardenArt svg').first).to_be_visible()
+                    # The plant as it was stands in until its garden is in view; only then does it grow.
+                    expect(page.locator('#gardenArt svg:visible').first).to_be_attached()
+                    page.locator('#gardenProgress').scroll_into_view_if_needed()
+                    expect(page.locator('#gardenArt .garden-illustration>svg')).to_be_visible(timeout=10000)
                     self.assertEqual(errors, [])
                     page.close()
             browser.close()

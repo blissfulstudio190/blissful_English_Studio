@@ -416,7 +416,7 @@ function journalReactionIcon(path){
 // Followers live on the member's own page, so they need no button here.
 function favbreadBar(active,open={}){
  const bar=make('nav','journal-feed-rail');bar.setAttribute('aria-label','Favbread 메뉴');
- const board=async search=>{if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);window.studioSevenBeatitudes.openBoard(search)};
+ const board=async()=>{if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);window.studioSevenBeatitudes.openBoard()};
  const add=(key,label,path,run)=>{
   const item=button('','journal-feed-menu',open[key]||run),name=make('span','',label);item.dataset.feedMenu=key;
   item.setAttribute('aria-label',label);item.title=label;
@@ -425,12 +425,12 @@ function favbreadBar(active,open={}){
   item.append(name);bar.append(item);return item
  };
  add('home','전체 일기','M3.5 11 12 3.8l8.5 7.2v8.2a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1Z',()=>board());
- // Not in the mood to read? Walk through the gardens. Each one says a line of its writer's journal.
- if(config.gardenBrowsing)add('gardens','정원 구경','M12 21v-9M12 12c0-4 3-6 7-6 0 4-3 6-7 6zM12 15c0-3-3-5-7-5 0 3 3 5 7 5z',()=>view('neighborsPage'));
- add('search','날짜 검색','M10.8 17.6a6.8 6.8 0 1 0 0-13.6 6.8 6.8 0 0 0 0 13.6ZM16 16l4.6 4.6',()=>board(true));
+ // The gardens have their own place in the site's menu, so the bar holds journals and people only.
+ add('journal','내 일기장','M12 6c-3-3-6-3-10-2v15c4-1 7-1 10 2 3-3 6-3 10-2V4c-4-1-7-1-10 2v15',()=>view('studentJournalPage',false,{journalPane:'archive'}));
  add('new','새 일기','M12 4v16M4 12h16',()=>view('studentJournalPage',false,{journalPane:'new'}));
  const messages=add('messages','메시지','M21 3 10 14M21 3l-7 18-4-7-7-4Z',()=>window.studioFriends?.openTab('messages'));messages.dataset.favbreadNews='';
- add('me','내 프로필','',()=>view('studentJournalPage',false,{journalPane:'archive'}));
+ // My own page: my garden, followers and following. My journals have their own place above.
+ add('me','내 프로필','',()=>window.studioFriends?.openProfile());
  bar.style.setProperty('--rail-items',bar.childElementCount);
  window.studioFriends?.showNews?.();
  return bar

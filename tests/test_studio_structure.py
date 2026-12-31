@@ -729,6 +729,19 @@ class StudioStructure(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertNotRegex(path.read_text(encoding='utf-8'), r'(?m)^(<{7}|={7}|>{7})')
 
+    def test_notices_call_the_board_by_its_present_name(self):
+        from studio_garden_routes import GARDEN_MILESTONE_TEXT, garden_notice_text
+        from studio_notice_feed import member_content_row
+        reply = dict(kind='comment_reply_notice', object_id='r', event_key='k', created=1)
+        self.assertEqual(member_content_row(reply, set(), None, 'daily:p')['detail'], 'Toofish에서 답글을 확인해 주세요.')
+        self.assertEqual(member_content_row(reply, set(), None, 'p')['detail'], '게시판에서 답글을 확인해 주세요.')
+        self.assertEqual(garden_notice_text(f'0-{next(iter(GARDEN_MILESTONE_TEXT))}')[1], 'My Learning에서 확인해 보세요.')
+        from studio_notice_visibility import CONTENT_NOTIFICATION_TEXT
+        self.assertEqual(CONTENT_NOTIFICATION_TEXT['beatitudes_notice'],
+                         ('Toofish에 새 글이 등록되었어요', 'Toofish에서 확인해 주세요.'))
+        for title, detail in CONTENT_NOTIFICATION_TEXT.values():
+            self.assertNotRegex(title + detail, 'Beatitudes|Greenhouse')
+
     def test_student_message_composer_and_preview_label(self):
         page=load_studio_page()
         composer = page.split('id="profileDirectForm"',1)[1].split('</form>',1)[0]
@@ -1347,7 +1360,7 @@ class StudioStructure(unittest.TestCase):
     def test_home_compact_footer_keeps_links_in_document_flow(self):
         page=load_studio_page()
         css=page.split('<style id="home-compact-footer-visibility">',1)[1].split('</style>',1)[0]
-        self.assertIn('body:has(#account:not(.hidden)) main.wrap{padding-top:clamp(12px,1.4vh,18px)!important;padding-bottom:2px!important}',css)
+        self.assertIn('body:is([data-view~=account]>*,#_._) main.wrap{padding-top:clamp(12px,1.4vh,18px)!important;padding-bottom:2px!important}',css)
         self.assertIn('#account>.hero.home-availability-hero{margin-bottom:7px}',css)
         self.assertIn('#account>.hero.home-availability-hero #homeCalendarTitle{margin:1px 0 3px!important}',css)
         refined=page.split('<style id="homepage-refined-trial-typography">',1)[1].split('</style>',1)[0]
