@@ -822,8 +822,9 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('myLessons')")
             page.evaluate("activateMyLessonTab('vocab')")
             page.evaluate("selectNotebookPane('scrap')")
-            # Opening the notebook reads it again and redraws the list.
-            page.wait_for_load_state('networkidle')
+            # Opening the notebook reads it again and redraws the list. 'networkidle' is already reached on this page and
+            # does not wait, so read it once more to the end: only the newest read draws.
+            page.evaluate('loadVocabulary()')
             # The kept cut practises itself; the kept post practises every cut that has words.
             whole = page.get_by_role('button', name='Seven dollars 공부하기', exact=True)
             single = page.get_by_role('button', name='Seven dollars · 2 / 3 공부하기', exact=True)
