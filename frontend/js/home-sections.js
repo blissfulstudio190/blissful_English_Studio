@@ -30,11 +30,21 @@
  if(kind){
   // A page opened with Back starts at Toofish again, like the list below it.
   kind.value=kind.dataset.shown='toofish';
+  const more=document.getElementById('homeFeedMore');
   kind.onchange=()=>{
-   const more=document.getElementById('homeFeedMore'),href=kind.selectedOptions[0].dataset.more;
+   const href=kind.selectedOptions[0].dataset.more;
    document.getElementById('homeFeedMark').src='/static/'+kind.value+'-logo.svg';
    more.hidden=!href;if(href)more.href=href;
    gardens();
+  };
+  // The next ten posts open in place. Only posts older than those on this page are on the board.
+  more.onclick=event=>{
+   const rest=document.querySelectorAll('#homePosts>li[hidden]');
+   if(kind.value!=='toofish'||!rest.length)return;
+   event.preventDefault();
+   for(const item of [...rest].slice(0,10))item.hidden=false;
+   if(rest.length<11&&!('board' in more.dataset)){more.hidden=true;kind.options[0].dataset.more=''}
+   rest[0].querySelector('a').focus({preventScroll:true});
   };
  }
  function show(name){
