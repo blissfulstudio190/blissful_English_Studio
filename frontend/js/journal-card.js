@@ -693,7 +693,7 @@ function journalFinishedShare(node,b,item,name,active){
  const offer=node('span','','journal-finished-share'),card=node('span','','journal-card'),page=journalOriginal(node,item);
  card.hidden=true;card.append(page);
  const share=journalShareButton(b,item,page,name,()=>active()&&offer.isConnected);
- share.className='secondary';share.append('Instagram에 공유');share.removeAttribute('title');
+ share.className='secondary';share.append('공유');share.removeAttribute('title');
  offer.append(share,card);
  return offer;
 }

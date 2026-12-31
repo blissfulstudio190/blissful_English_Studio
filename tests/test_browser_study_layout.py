@@ -7214,7 +7214,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
           <div class="journal-heading journal-archive-heading">
             <div class="community-page-heading"><h2>7 Days of Beatitudes</h2><span class="community-intro">일기 모음</span></div>
             <div class="journal-heading-actions">
-              <select class="journal-month-filter"><option>전체 기간</option></select><button class="primary">새 일기</button>
+              <button class="primary">새 일기</button>
             </div></div></section>"""
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
