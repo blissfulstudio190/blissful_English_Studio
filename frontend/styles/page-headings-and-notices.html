@@ -8,15 +8,12 @@
  :where(main.wrap,dialog) :where(p.tiny,p.sub){word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
  /* Neighbouring choices start their text at the same height, however many lines each has. */
  .speaking-simulation :is(.speaking-choice,.speaking-mode)>button{align-content:start}
- #dailyAdminCard>.month{flex-wrap:wrap;gap:8px}
 
  @media(max-width:960px){
   #accountingPage .acct-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
  }
  @media(max-width:500px){
   #accountingPage .acct-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
- }
- @media(max-width:479px){
  }
  :is(main.wrap,dialog) :is(button.secondary,button.compact-action):not(:is(.active,.selected,.danger,.acct-delete-entry,.reader-library-star,.speech-control-icon,.practice-record,.speech-feedback-action,[aria-pressed=true],[aria-selected=true],[aria-current=true],.calendar *,.receipt-preview-body *,.study-certificate *,.pass-card *,.pass-tile *)){
   color:var(--studio-ui-secondary);border-color:var(--studio-ui-control-border)

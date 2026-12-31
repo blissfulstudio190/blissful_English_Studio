@@ -83,7 +83,6 @@ body>header #siteNoticeCount{position:absolute;top:-4px;right:-5px;min-width:17p
 </style><style id="board-side-by-side-layout">
 /* Align the title and link preview at the same top edge. */
 .board-post .post-text-column>h3,.daily-post .post-text-column>h3,.daily-post .post-text-column>h4{overflow-wrap:anywhere}
-.daily-post .post-text-column>h3+h4{margin-top:0}
 .post-content-layout .post-link-column>.media-thumb{margin:0}
 .board-post .post-content-layout,.daily-post .post-content-layout{display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
 .post-content-layout .post-text-column,.post-content-layout .post-link-column{min-width:0;max-width:100%;overflow-wrap:anywhere}
@@ -95,18 +94,11 @@ body>header #siteNoticeCount{position:absolute;top:-4px;right:-5px;min-width:17p
 .post-content-layout .post-link-column .media-thumb{width:100%;max-width:100%;padding:10px;box-sizing:border-box;gap:8px;align-items:start;justify-items:start}
 .post-content-layout .post-link-column .media-cover{width:100%;max-width:none}
 .post-content-layout .post-link-column iframe:not(.daily-vertical){min-height:0;height:auto;aspect-ratio:16/9}
-.post-content-layout .post-link-column iframe.daily-vertical{justify-self:center}
 .post-content-layout .post-link-column a{margin:0;line-height:1.75;font-size:13px}
 @media(max-width:700px){.board-post .post-content-layout.has-link-preview,.daily-post .post-content-layout.has-link-preview{gap:12px}}
 </style>
 <style id="daily-category-colors">
-.daily-category-chip{display:inline-block;border:1px solid transparent;font-weight:400;max-width:100%;overflow-wrap:anywhere;}
-.daily-category-chip.daily-cat-quotes,#dailyCategory.daily-cat-quotes,#dailyAdminForm select[name="category"].daily-cat-quotes,#dailyCategory option.daily-cat-quotes,#dailyAdminForm select[name="category"] option.daily-cat-quotes{background-color:#eee5f8;color:#645078;}
-.daily-category-chip.daily-cat-conversation,#dailyCategory.daily-cat-conversation,#dailyAdminForm select[name="category"].daily-cat-conversation,#dailyCategory option.daily-cat-conversation,#dailyAdminForm select[name="category"] option.daily-cat-conversation{background-color:#e4f0df;color:#476346;}
-.daily-category-chip.daily-cat-business,#dailyCategory.daily-cat-business,#dailyAdminForm select[name="category"].daily-cat-business,#dailyCategory option.daily-cat-business,#dailyAdminForm select[name="category"] option.daily-cat-business{background-color:#e0edf8;color:#3f607d;}
-.daily-category-chip.daily-cat-movie,#dailyCategory.daily-cat-movie,#dailyAdminForm select[name="category"].daily-cat-movie,#dailyCategory option.daily-cat-movie,#dailyAdminForm select[name="category"] option.daily-cat-movie{background-color:#f9e4e5;color:#87535b;}
-.daily-category-chip.daily-cat-books,#dailyCategory.daily-cat-books,#dailyAdminForm select[name="category"].daily-cat-books,#dailyCategory option.daily-cat-books,#dailyAdminForm select[name="category"] option.daily-cat-books{background-color:#f8ead7;color:#795d3c;}
-.daily-category-chip.daily-cat-news,#dailyCategory.daily-cat-news,#dailyAdminForm select[name="category"].daily-cat-news,#dailyCategory option.daily-cat-news,#dailyAdminForm select[name="category"] option.daily-cat-news{background-color:#fbf1cf;color:#79632c;}
+.daily-category-chip{display:inline-block;border:1px solid transparent;max-width:100%;overflow-wrap:anywhere;}
 </style>
 <style>
 /* Compact, equally sized review cards; keep the coffee illustration. */
@@ -143,14 +135,12 @@ body>header #siteNoticeCount{position:absolute;top:-4px;right:-5px;min-width:17p
 :is(.board-post,.daily-post) .post-content-layout{gap:8px;margin:6px 0;align-items:start}
 :is(.board-post,.daily-post) .post-content-layout.has-link-preview{grid-template-columns:minmax(0,1fr) minmax(0,clamp(204px,32%,240px));column-gap:12px}
 :is(.board-post,.daily-post) .post-text-column>h3,:is(.board-post,.daily-post)>h3{font-size:17px;line-height:1.4;margin:0 0 4px}
-.daily-post .post-text-column>h4{font-size:14px;line-height:1.4;margin:0 0 4px}
 :is(.board-post,.daily-post) :is(.board-content,.daily-text){font-size:14px;line-height:1.55;margin:0}
 .board-post .post-content-layout .board-preview{line-height:1.55;max-height:4.65em}
 :is(.board-post,.daily-post) .post-link-column .media-thumb{padding:5px;gap:3px;border-radius:7px;justify-items:center}
 :is(.board-post,.daily-post) .post-link-column .media-cover{width:100%;max-width:230px;border-radius:5px}
 :is(.board-post,.daily-post) .post-link-column iframe:not(.daily-vertical){width:100%;max-width:230px;min-height:0;height:auto;aspect-ratio:16/9;border-radius:5px}
 :is(.board-post,.daily-post) .post-link-column .media-frame-compact{position:relative;width:192px;height:312px;max-width:100%;overflow:hidden;border-radius:5px;flex:none;--preview-scale:.6}
-:is(.board-post,.daily-post) .post-link-column .media-frame-compact>iframe.daily-vertical{position:absolute;top:0;left:0;width:320px;max-width:none;height:520px;min-height:0;transform:scale(var(--preview-scale));transform-origin:top left;border-radius:0}
 :is(.board-post,.daily-post) .post-link-column a{font-size:11px;line-height:1.35;text-align:center}
 :is(.board-post,.daily-post) .media-play-icon{width:38px;height:28px;font-size:15px;border-radius:7px}
 :is(.board-post,.daily-post) .post-inline-previews{gap:5px;margin:5px 0 0;flex-wrap:nowrap;overflow-x:auto}
