@@ -15,6 +15,12 @@ JOURNAL_STICKERS = frozenset((
     'book', 'pencil', 'camera', 'headphones', 'gift', 'letter',
     'leaf', 'tulip', 'daisy', 'sun', 'cloud', 'umbrella',
     'coffee', 'cake', 'toast', 'strawberry', 'icecream', 'cookie',
+    'dumbbell', 'sneaker', 'yogamat', 'sportbottle', 'stopwatch', 'medal',
+    'soccer', 'basketball', 'tennis', 'baseball', 'shuttlecock', 'bowling',
+    'goggles', 'swimcap', 'swimring', 'kickboard', 'swimmer', 'towel',
+    'shell', 'starfish', 'fish', 'whale', 'palm', 'surf',
+    'suitcase', 'plane', 'mappin', 'bicycle', 'tent', 'train',
+    'balloon', 'partyhat', 'trophy', 'crown', 'firework', 'candle',
     'bear', 'rabbit', 'cat', 'flower', 'tea', 'heart',
     'bounce', 'wave', 'love', 'sparkle', 'dance', 'sleep'))
 # Tapes stretch along one axis. Memos hold a short text of their own.

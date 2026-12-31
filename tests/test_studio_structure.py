@@ -120,6 +120,7 @@ class StudioStructure(unittest.TestCase):
         privacy=(ROOT/'policies/privacy.txt').read_text(encoding='utf-8')
         self.assertIn('탈퇴 시 별도로 동의한 경우에만',privacy)
         self.assertIn('Greenhouse의 기본 설정은 ‘전체 공개’이며',privacy)
+        self.assertIn('새 일기의 공개 범위는 ‘전체 공개’가 기본으로 선택되어 있으며',privacy)
         management=(pages/'student-management.html').read_text(encoding='utf-8')
         self.assertIn('보관에 동의한 이름만 최대 1년간 보관합니다.',management)
 
