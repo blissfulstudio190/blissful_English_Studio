@@ -7,7 +7,7 @@
  .grow-sun{inset:-30% -30% auto auto;width:90%;aspect-ratio:1;border-radius:50%;background:radial-gradient(#ffe9a3,#ffe9a300 68%)}
  .grow-water{top:8px;left:50%;width:7px;height:10px;border-radius:60% 60% 50% 50%/80% 80% 40% 40%;background:#4b9bd0;box-shadow:-14px 7px 0 -1px #6db2de,13px 11px 0 -1px #6db2de}
  .grow-food{inset:auto 0 0;height:7px;background:linear-gradient(#8a6243,#6f4d33)}
- .grow-moment-words{display:grid;gap:5px;min-width:0}
+ .grow-moment-words{display:grid;gap:5px;min-width:0;word-break:keep-all}
  .grow-moment-words>[role=status]{display:grid;gap:1px;min-height:66px;align-content:center}
  .grow-moment strong{font-size:17px;line-height:1.3}.grow-moment :is(span,small){font-size:14px;line-height:1.4;color:#40574a}
  .grow-moment .garden-growth-bar{height:6px}
@@ -28,7 +28,6 @@
  @media(min-width:901px){.grow-moment{bottom:28px}}
 
  button.flow-write{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:44px}
- .garden-read{display:flex;flex-wrap:wrap;gap:8px}
  #readerSelectionJournal>[data-action-icon]::before{width:24px;height:24px;margin:0}
  /* Saved words to try, one quiet line over the paper. */
  .flow-words{margin:2px 0 8px}.flow-words-head{display:flex;align-items:center;min-height:44px;margin-bottom:-6px}
@@ -46,14 +45,14 @@
  .flow-head>h2{margin:0;font-size:19px;line-height:1.35}
  .neighbor-surface button.flow-close{flex:none;display:grid;place-items:center;width:44px;min-height:44px;padding:0;border:0;background:none}
  .flow-lines{display:grid;margin:4px 0 12px;border-top:1px solid #e2eae0}
- .neighbor-surface button.flow-line{width:100%;min-height:48px;padding:10px 4px;border:0;border-bottom:1px solid #e2eae0;border-radius:0;background:none;font-size:16px;line-height:1.5;text-align:left;font-weight:400;overflow-wrap:anywhere}
+ .neighbor-surface button.flow-pick{width:100%;min-height:48px;padding:10px 4px;border:0;border-bottom:1px solid #e2eae0;border-radius:0;background:none;font-size:16px;line-height:1.5;text-align:left;font-weight:400;overflow-wrap:anywhere}
  .flow-entry>small{display:block;font-size:13px;color:#5b6a61}
  .flow-when{margin:0;font-size:15px;color:#51655b}
- .week-card{display:grid;justify-items:center;gap:8px;padding:14px;border-radius:16px;background:linear-gradient(#e2eff6,#f3f7ee);text-align:center}
- .week-card>p{margin:0;overflow-wrap:anywhere}.week-words{font-size:15px;color:#40574a}.week-said{font-size:16px}
- .week-plant{width:132px;height:120px}.week-plant>svg{width:100%;height:100%}
- .week-figures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;color:#24453a}
- .week-figures>div{display:grid;gap:2px;min-width:0;text-align:center}.week-figures strong{font-size:22px;line-height:1.2}.week-figures span{font-size:14px}
+ .flow-week-card{display:grid;justify-items:center;gap:8px;padding:14px;border-radius:16px;background:linear-gradient(#e2eff6,#f3f7ee);text-align:center}
+ .flow-week-card>p{margin:0;overflow-wrap:anywhere}.flow-week-words{font-size:15px;color:#40574a}.flow-week-said{font-size:16px}
+ .flow-week-plant{width:132px;height:120px}.flow-week-plant>svg{width:100%;height:100%}
+ .flow-week-figures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;color:#24453a}
+ .flow-week-figures>div{display:grid;gap:2px;min-width:0;text-align:center}.flow-week-figures strong{font-size:22px;line-height:1.2}.flow-week-figures span{font-size:14px}
  .flow-dialog .board-actions{margin-top:12px}
  .neighbor-surface button.flow-week,#studentProgress button.flow-week{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;margin:0 0 10px}
  .story-card[data-kind=week] .garden-scene{width:100%;flex:1 1 auto;min-height:0}

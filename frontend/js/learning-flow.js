@@ -61,7 +61,7 @@ window.StudioFlow=(()=>{
   const dialog=make('dialog','studio-compact-dialog flow-dialog neighbor-surface'),head=make('div','flow-head'),name=make('h2','','어떤 문장으로 시작할까요?'),list=make('div','flow-lines');
   name.id='flowTitle';dialog.setAttribute('aria-labelledby',name.id);dialog.dataset.ownerView=currentStudioView;
   head.append(name,closer(dialog));
-  list.append(...lines.map(line=>{const b=button(line,'flow-line',()=>{dialog.close();begin(title,line)});b.lang='en';return b}));
+  list.append(...lines.map(line=>{const b=button(line,'flow-pick',()=>{dialog.close();begin(title,line)});b.lang='en';return b}));
   dialog.append(head,list,button('문장 없이 쓰기','secondary',()=>{dialog.close();begin(title,'')}));showTemporaryDialog(dialog)
  }
  const writes=()=>member()&&canUseVocabulary()&&!window.studioIndependentToofish;
@@ -118,7 +118,7 @@ window.StudioFlow=(()=>{
    if(!d.journals.length)body.append(make('p','tiny','이 기간에 쓴 일기는 없어요. 읽기와 복습으로 키운 꽃이에요.'));
    const list=make('div','flow-lines');
    list.append(...d.journals.map(j=>{
-    const row=button('','flow-line flow-entry',()=>{dialog.close();view('studentJournalPage',false,{journalPane:'entry:'+j.entry_id})}),line=make('span','',j.title||j.line);
+    const row=button('','flow-pick flow-entry',()=>{dialog.close();view('studentJournalPage',false,{journalPane:'entry:'+j.entry_id})}),line=make('span','',j.title||j.line);
     line.lang=hangul.test(line.textContent)?'ko':'en';row.append(make('small','',dayName(j.day)),line);return row
    }));body.append(list)
   }catch(error){if(alive())setStudioNotice(wait,error.message,'error')}
@@ -127,7 +127,7 @@ window.StudioFlow=(()=>{
  const weekOpen=()=>{const day=new Date(seoulDayKey()+'T00:00:00Z').getUTCDay();return member()&&(day===0||day===1)};
  const weekDates=d=>dayName(d.start)+' – '+dayName(d.end),weekPreview=()=>ask('week');
  function weekFigures(d){
-  const row=make('div','week-figures');
+  const row=make('div','flow-week-figures');
   for(const [count,unit,label] of [[d.days,'일','배운 날'],[d.journals,'편','일기'],[d.words,'개','새 표현']]){const box=make('div');box.append(make('strong','',count+unit),make('span','',label));row.append(box)}
   return row
  }
@@ -135,12 +135,12 @@ window.StudioFlow=(()=>{
   const {dialog,body,wait,alive}=sheet('이번 주 돌아보기');
   try{
    const [d,garden]=await Promise.all([ask('week'),refreshGarden()]);if(!alive())return;
-   const card=make('div','week-card'),picture=make('div','week-plant');
+   const card=make('div','flow-week-card'),picture=make('div','flow-week-plant');
    if(garden){const g=StudioGardenArt.growth(garden.level,garden.growth_points,garden.master_count,garden.locked_level,qaIdentity(),garden.variety_order);
     picture.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,qaIdentity(),'week',garden.wilt,garden.variety_order,true,garden.look?.pot||greenhousePot);picture.setAttribute('aria-hidden','true')}
    card.append(make('p','flow-when',weekDates(d)),picture,weekFigures(d));
-   if(d.expressions?.length){const line=make('p','week-words',d.expressions.join(' · '));line.lang='en';card.append(line)}
-   card.append(make('p','week-said',!d.days?'쉬어 간 한 주였어요. 이번 주는 한 줄부터 시작해 볼까요?':d.grown?'한 주 동안 화분이 자랐어요.':'한 주 동안 화분을 잘 돌봤어요.'));
+   if(d.expressions?.length){const line=make('p','flow-week-words',d.expressions.join(' · '));line.lang='en';card.append(line)}
+   card.append(make('p','flow-week-said',!d.days?'쉬어 간 한 주였어요. 이번 주는 한 줄부터 시작해 볼까요?':d.grown?'한 주 동안 화분이 자랐어요.':'한 주 동안 화분을 잘 돌봤어요.'));
    const actions=make('div','board-actions');
    if(!d.days)actions.append(button('새 일기 쓰기','primary',()=>{dialog.close();view('studentJournalPage',false,{journalPane:'new'})}));
    else if(window.studioStories&&config.gardenBrowsing){

@@ -9897,7 +9897,7 @@ class BrowserDiary(unittest.TestCase):
             page.get_by_role('button',name='읽기 완료 ✓').click()
             expect(page.locator('.grow-moment')).to_contain_text('흙이 부드러워졌어요');shot(page,'flow-reading')
             page.locator('.grow-moment').get_by_role('button',name='이 글로 일기 쓰기').click()
-            dialog=page.get_by_role('dialog',name='어떤 문장으로 시작할까요?');expect(dialog.locator('.flow-line')).to_have_count(2);shot(page,'flow-choose')
+            dialog=page.get_by_role('dialog',name='어떤 문장으로 시작할까요?');expect(dialog.locator('.flow-pick')).to_have_count(2);shot(page,'flow-choose')
             dialog.get_by_role('button',name='A small bird sat on the fence.').click()
             paper=page.locator('#studentJournalPage [contenteditable=true]').first
             expect(page.get_by_label('Title (Topic)')).to_have_value('A Quiet Morning');expect(paper).to_contain_text('“A small bird sat on the fence.”')
@@ -9941,13 +9941,13 @@ class BrowserDiary(unittest.TestCase):
         with self.linked_learning('2026-12-20') as (studio,open_,shot,back):
             page=open_('writer');page.evaluate('studioFriends.openProfile()')
             page.locator('#favbreadBoard .flow-week').click()
-            dialog=page.get_by_role('dialog',name='이번 주 돌아보기');expect(dialog.locator('.week-figures')).to_contain_text('4개');shot(page,'flow-week')
+            dialog=page.get_by_role('dialog',name='이번 주 돌아보기');expect(dialog.locator('.flow-week-figures')).to_contain_text('4개');shot(page,'flow-week')
             dialog.get_by_role('button',name='스토리에 올리기').click()
-            composer=page.locator('.story-composer');expect(composer.locator('.week-figures')).to_be_visible();expect(composer.get_by_label('누가 볼까요')).to_have_value('friends');shot(page,'flow-week-story')
+            composer=page.locator('.story-composer');expect(composer.locator('.flow-week-figures')).to_be_visible();expect(composer.get_by_label('누가 볼까요')).to_have_value('friends');shot(page,'flow-week-story')
             composer.get_by_role('button',name='스토리에 올리기').click();expect(composer).to_have_count(0)
             with studio.db() as c:payload=c.execute("SELECT payload FROM stories WHERE owner='writer' AND kind='week'").fetchone()[0]
             for hidden in ('look forward','river','pot_cycles'):self.assertNotIn(hidden,payload)
-            page.evaluate('studioStories.openMine()');expect(page.locator('.story-card[data-kind=week] .week-figures')).to_be_visible();shot(page,'flow-week-seen')
+            page.evaluate('studioStories.openMine()');expect(page.locator('.story-card[data-kind=week] .flow-week-figures')).to_be_visible();shot(page,'flow-week-seen')
             self.assertEqual(page.errors,[])
             import datetime
             page=open_('writer',moment=datetime.datetime(2026,12,22,3,tzinfo=datetime.timezone.utc));page.evaluate('studioFriends.openProfile()');expect(page.locator('#favbreadBoard .garden-tools')).to_be_visible()
