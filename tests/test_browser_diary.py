@@ -7570,7 +7570,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("view('studentJournalPage')")
                 editor=page.get_by_role('textbox',name='영어 일기',exact=True)
                 expect(editor).to_be_visible()
-                editor.fill('Today, I took a moment to appreciate the small things in life. '*8)
+                editor.fill('Today, I took a moment to appreciate the small things in life. '*30)
                 page.get_by_label('공개 범위',exact=True).select_option('private')
                 page.get_by_role('button',name='저장',exact=True).click()
                 # Navigation is guarded while the manual save is still in flight.
