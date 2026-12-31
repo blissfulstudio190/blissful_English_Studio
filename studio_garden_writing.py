@@ -1,4 +1,4 @@
-"""A Greenhouse and the journal behind it: a sky that suits the writing, and one line that stops at its verb.
+"""A Greenhouse and the journal behind it: a sky that suits the writing, and its first two or three lines.
 
 Only the journal this viewer may already read is used, so a private entry never colours a garden others see.
 The rules read the scene in the words (night, rain, a dinner together). They never name or judge the writer.
@@ -35,6 +35,7 @@ VERBS = frozenset("""said told went came knew thought felt found left lost made 
     struck stuck swept tore wept""".split())
 WEAK_END = frozenset('a an the my your his her our their at in on to for about with of and but so or from by'.split())
 HOOK_LIMIT = 90
+PREVIEW_ROOM = 72
 
 
 def sentences(text):
@@ -67,6 +68,23 @@ def hook(sentence):
     if len(shown) > HOOK_LIMIT:
         shown = shown[:HOOK_LIMIT].rsplit(' ', 1)[0]
     return shown.rstrip('.,!?;:。') + '…'
+
+
+def preview(text, line):
+    """The bubble above a garden: the chosen sentence and what follows it, as much as two or three phone lines hold."""
+    if not hook(line):
+        return ''
+    lines = sentences(text)
+    words, shown, room = ' '.join(lines[lines.index(line):]).split(), '', PREVIEW_ROOM
+    for i, word in enumerate(words):
+        # A Korean letter is about twice as wide as an English one.
+        room -= sum(2 if ord(letter) > 0x1100 else 1 for letter in word) + 1
+        if room < 0:
+            if not i:
+                return word[:PREVIEW_ROOM // 2] + '…'
+            return shown.rstrip('.,!?;:。') + '…'
+        shown = (shown + ' ' + word).strip()
+    return shown
 
 
 def chosen_line(text, saved=''):
@@ -106,7 +124,7 @@ def dressed(c, owner, look, journal):
     if not journal:
         return dict(look=look)
     line = chosen_line(journal['text'], saved_line(c, owner, journal['post']))
-    return dict(look=look, journal=dict(post=journal['post'], day=journal['day'], hook=hook(line)))
+    return dict(look=look, journal=dict(post=journal['post'], day=journal['day'], hook=preview(journal['text'], line)))
 
 
 def own_sky(c, owner, today):
@@ -127,4 +145,4 @@ def open_writing(c, me, owner, today, action, data):
         c.execute('INSERT OR REPLACE INTO garden_lines VALUES(?,?,?)', (owner, journal['post'], data['line']))
     line = chosen_line(journal['text'], saved_line(c, owner, journal['post']))
     mine = dict(lines=[dict(text=x, hook=hook(x)) for x in lines[:40] if hook(x)], line=line) if me == owner else {}
-    return private_json(**journal, hook=hook(line), **mine)
+    return private_json(**journal, hook=preview(journal['text'], line), **mine)

@@ -222,7 +222,7 @@ window.studioFriends=(()=>{
   link.title=Number(d.journal.day.slice(5,7))+'월 '+Number(d.journal.day.slice(8,10))+'일 일기';
   return link
  }
- // The garden is seen first. One line of the journal behind it stops at its verb, and a tap opens the rest.
+ // The garden is seen first. Two or three lines of the journal behind it stand in a bubble, and a tap opens the rest.
  function journalLine(d,active){
   if(!d.journal?.hook)return null;
   const english=text=>/[가-힣]/.test(text)?'ko':'en',line=button('','garden-line',()=>void toggle()),panel=make('section','garden-writing');
@@ -242,7 +242,7 @@ window.studioFriends=(()=>{
    }catch{return null}
   }
   panel.hidden=true;panel.setAttribute('aria-label',(d.name?d.name+'의 ':'')+'일기');line.setAttribute('aria-expanded','false');
-  const say=hook=>{line.textContent=hook;line.lang=english(hook);line.setAttribute('aria-label',hook+' '+(d.name?d.name+'의 ':'')+'일기 읽기')};
+  const say=hook=>{line.replaceChildren(make('span','',hook));line.lang=english(hook);line.setAttribute('aria-label',hook+' '+(d.name?d.name+'의 ':'')+'일기 읽기')};
   async function choose(text){
    if(busy)return;busy=true;
    try{const r=await rpc('line',{code:d.code,line:text});if(active()){d.journal.hook=r.hook;say(r.hook);read=r;render()}}
