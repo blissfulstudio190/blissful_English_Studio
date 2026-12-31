@@ -1,19 +1,33 @@
 """Paint the modern places of the Greenhouse: the Han River, a desk, an office, a living room, a kitchen and a fireplace.
 
-No museum painting shows these, so each is our own drawing, painted over in the manner of Renoir (owner request,
-December 31, 2026): soft strokes that run together like silk, melting edges, patches of sunlight, rose and gold light and blue violet shade.
-The colours wander as much as those of his Bay of Naples, the place called 항구.
+No museum painting shows these, so each is our own drawing (SCENES). The owner chose the look on December 31, 2026:
+Renoir's colour with marks as soft as a Renaissance painting. Four steps:
 
-    python scripts/paint-greenhouse-modern-places.py     # needs playwright, numpy, opencv-python-headless and pillow
-    python scripts/paint-greenhouse-pots.py              # then the small pictures in the picker
+1. pieces(): the drawing again with one flat colour for each solid object.
+2. lit(): each object is rounded by its own light, casts a soft shadow, and the room falls off into shade.
+3. painted(): every small patch takes the look of the closest patch in six Renoir paintings of The Met (Open Access,
+   CC0), seen through the first layers of VGG19. Only curtains, flowers, furniture and the sea are used, never a person.
+4. softened(): separate marks vanish and one warm glaze joins the colours.
+
+    python scripts/paint-greenhouse-modern-places.py FOLDER [name ...]     # about three minutes for each place
+    python scripts/paint-greenhouse-pots.py                                # then the small pictures in the picker
+
+FOLDER holds the photographs named in RENOIR, each from
+https://storage.googleapis.com/gcs-public-data--met/NUMBER/0.jpg, and vgg.h5, from https://storage.googleapis.com/
+tensorflow/keras-applications/vgg19/vgg19_weights_tf_dim_ordering_tf_kernels_notop.h5
+Needs playwright, lxml, numpy, opencv-python-headless, pillow, h5py and torch.
 """
 import math
 import random
-from concurrent.futures import ProcessPoolExecutor
+import sys
 from pathlib import Path
 
 import cv2
+import h5py
 import numpy as np
+import torch
+import torch.nn.functional as F
+from lxml import etree
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
@@ -220,77 +234,147 @@ def fireplace():
 SCENES=dict(hanriver=hanriver,desk=desk,office=office,living=living,kitchen=kitchen,fireplace=fireplace)
 
 
-PALE=dict(fireplace=.1)
-def lab(a):return cv2.cvtColor(a.astype(np.float32)/255,cv2.COLOR_BGR2LAB)
-def brush(n,rng,l=128,w=40):
-    out=[]
-    for _ in range(n):
-        h=cv2.GaussianBlur(rng.random((w,l)).astype(np.float32),(0,0),sigmaX=30,sigmaY=3.2);h=(h-h.min())/(np.ptp(h)+1e-6)
-        y,x=np.mgrid[0:w,0:l];v=np.abs((y-w/2+.5)/(w/2));u=np.abs((x-l/2+.5)/(l/2))
-        m=np.clip((1-v**1.8-u**2+(h-.5)*.4)*1.25,0,1);out.append((m.astype(np.float32),h))
-    return out
-def paint(name,src,seed=3):
-    rng=np.random.default_rng(seed);H,W=src.shape[:2]
-    drift=lambda s,k:(lambda v:v/v.std()*k)(cv2.GaussianBlur(rng.normal(size=(H,W)).astype(np.float32),(0,0),s))
-    # Edges melt, but windows, shelves and lamps stay straight.
-    S=lab(cv2.GaussianBlur(src,(0,0),1.6))
-    # Renoir's light: rose and gold where it is bright, blue violet in the shade, and fuller colour throughout.
-    y,x=np.mgrid[0:H,0:W].astype(np.float32)
-    # Deeper than the drawing, most of all toward the corners; the middle of the wall stays light behind the plant's name.
-    far=np.clip(np.hypot((x-W/2)/(W*.52),(y-H*.3)/(H*.72)),0,1.3)**2
-    S[...,0]=100*(S[...,0]/100)**(1.42+.42*far)
-    light=np.clip((S[...,0]-34)/50,0,1)[...,None];S[...,1:]=S[...,1:]*1.5+light*np.float32([5,7.5])+(1-light)*np.float32([8,-10])
-    # Sunlight falls in patches, warm where it lands and violet between them.
-    sun=np.tanh(drift(30,1.5));S+=sun[...,None]*np.float32([4.6,.2,5.5])
-    touch=np.float32([[4,17,7],[5,4,22],[-5,3,-19],[-3,-13,11]])
-    ref=lab(cv2.imread(str(ART/'greenhouse-sky-place-harbor.webp')));rab=ref[...,1:].reshape(-1,2);rab=(rab-rab.mean(0))*1.25
-    g=cv2.GaussianBlur(S[...,0],(0,0),3);gx,gy=cv2.Sobel(g,5,1,0),cv2.Sobel(g,5,0,1)
-    a,b,c=[cv2.GaussianBlur(v,(0,0),12) for v in (gx*gx,gx*gy,gy*gy)]
-    n=cv2.GaussianBlur(rng.normal(size=(H,W)).astype(np.float32),(0,0),70);n/=n.std()
-    ang=.5*np.arctan2(2*b,a-c)+np.pi/2;k=np.clip((a+c)/(np.percentile(a+c,70)+1e-6),0,1)
-    vx=k*np.cos(2*ang)+(1-k)*np.cos(n*.9);vy=k*np.sin(2*ang)+(1-k)*np.sin(n*.9);ang=.5*np.arctan2(vy,vx)
-    # Fine strokes go where the colour changes, whatever the lightness
-    det=sum(np.abs(cv2.Sobel(cv2.GaussianBlur(S[...,q],(0,0),1.2),5,dx,1-dx)) for q in range(3) for dx in (0,1))
-    det=cv2.dilate(det,np.ones((5,5)));det=np.clip(cv2.GaussianBlur(det,(0,0),3)/np.percentile(det,88),0,1)
-    C=cv2.GaussianBlur(S,(0,0),9).copy();T=np.zeros((H,W),np.float32);B=brush(14,rng)
-    for ln,wd,gap,thr,jl,jc in ((130,40,13,0,3.4,1.2),(92,19,8,0,3.2,1.2),(58,10,5.5,.03,2.8,1),(30,5,3,.2,1.1,.3)):
-        ref_s=cv2.GaussianBlur(S,(0,0),max(.8,wd/7));ys,xs=np.mgrid[0:H:gap,0:W:gap];q=np.stack([ys.ravel(),xs.ravel()],1)+rng.uniform(-gap/2,gap/2,(ys.size,2))
-        q=q[rng.permutation(len(q))]
-        for y,x in q:
-            iy,ix=int(np.clip(y,0,H-1)),int(np.clip(x,0,W-1))
-            if det[iy,ix]<thr*rng.uniform(.5,1.2):continue
-            m,h=B[rng.integers(14)];f=rng.uniform(.75,1.2);L,D=ln*f*(1-.45*det[iy,ix]),wd*f
-            t=ang[iy,ix]+rng.normal(0,.2*(1-.85*det[iy,ix]));co,si=np.cos(t),np.sin(t)
-            r=int(L/2+D/2+2);x0,x1,y0,y1=max(0,ix-r),min(W,ix+r),max(0,iy-r),min(H,iy+r)
-            if x1-x0<2 or y1-y0<2:continue
-            sx,sy=L/m.shape[1],D/m.shape[0]
-            M=np.float32([[co*sx,-si*sy,x-x0-co*L/2+si*D/2],[si*sx,co*sy,y-y0-si*L/2-co*D/2]])
-            al=cv2.warpAffine(m,M,(x1-x0,y1-y0),flags=cv2.INTER_AREA)*.62;hh=cv2.warpAffine(h,M,(x1-x0,y1-y0))
-            col=ref_s[iy,ix].copy();col[0]+=rng.normal(0,jl);col[1:]+=rab[rng.integers(len(rab))]*jc*(.6 if thr else 1)
-            if rng.random()<.1:col+=touch[rng.integers(4)]*rng.uniform(.4,.9)
-            p=C[y0:y1,x0:x1];p+=al[...,None]*(col+np.float32([1,0,0])*((hh-.5)*2)[...,None]-p)
-            q2=T[y0:y1,x0:x1];q2+=al*(hh-q2)
-    # Wet paint runs together: a last soft brush, which keeps the shapes and loses the separate marks.
-    C=cv2.bilateralFilter(C,0,3,2.5)*.75+cv2.GaussianBlur(C,(0,0),2)*.25
-    # The shapes come back once more under the paint, so no edge is ragged.
-    edge=(det**1.5*.5)[...,None];C=C*(1-edge)+cv2.GaussianBlur(S,(0,0),1)*edge
-    # The light catches the ridges the bristles leave
-    e=cv2.GaussianBlur(T,(0,0),.7);C[...,0]+=np.clip((cv2.Sobel(e,5,0,1)+cv2.Sobel(e,5,1,0))*.35,-.5,.5)
-    o=np.clip(cv2.cvtColor(C,cv2.COLOR_LAB2RGB),0,1)
-    # A little softer and paler, so the plants stay the clearest thing.
-    o=cv2.GaussianBlur(o,(0,0),1.1)*(1-PALE.get(name,.05))+np.float32([1,.99,.97])*PALE.get(name,.05)
-    return Image.fromarray((o.clip(0,1)*255).round().astype(np.uint8))
+SV='{http://www.w3.org/2000/svg}';TILE={'#f4f4ee','#eaeee8','#f1efe6','#e3ebe6','#dccfc1','#cdbcab','#e4d8ca','#d3c0ac','#fbf8f2'}
+def pieces(scene):
+    t=etree.fromstring(scene());kind={};c=0
+    for el in list(t.iter(SV+'rect',SV+'path',SV+'ellipse')):
+        glass=any(a.tag==SV+'svg' for a in list(el.iterancestors())[:-1]);fill,st=el.get('fill') or '',el.get('stroke') or 'none'
+        soft=float(el.get('opacity') or 1)<.6 or 'url' in fill or el.get('filter') or any(a.get('filter') for a in el.iterancestors())
+        if soft and 'url' not in fill:el.getparent().remove(el);continue
+        c+=1;leaf=el.tag==SV+'ellipse' and 'rotate' in (el.get('transform') or '')
+        how='flat' if soft or (glass and not leaf) or fill in TILE else 'leaf' if leaf else 'box' if el.tag==SV+'rect' and float(el.get('rx') or 0)<6 else 'round'
+        col='#%06x'%(c*37%16777213+1) if how!='flat' else '#000000';kind[col]=how
+        if fill!='none':el.set('fill',col)
+        if st!='none':el.set('stroke',col)
+        el.set('opacity','1');el.set('shape-rendering','crispEdges')
+    return etree.tostring(t).decode(),kind
 
 
-def save(job):
-    name,shot=job;cv2.setNumThreads(1)
-    paint(name,cv2.imdecode(np.frombuffer(shot,np.uint8),cv2.IMREAD_COLOR)).save(ART/f'greenhouse-sky-place-{name}.webp',quality=80,method=6)
+LIGHT=dict(hanriver=(-.5,-.75),desk=(.35,-.7),office=(0,-.8),living=(.7,-.5),kitchen=(0,-.75),fireplace=(-.5,-.6))
+def lit(n,k,a,ID,kind):
+    rng=np.random.default_rng(k);H,W=a.shape[:2];S=cv2.cvtColor(a.astype(np.float32)/255,cv2.COLOR_BGR2LAB)
+    ID=ID.astype(np.int64);ID=ID[...,2]*65536+ID[...,1]*256+ID[...,0]
+    z=np.zeros((H,W),np.float32);fg=np.zeros((H,W),np.float32)
+    for v in np.unique(ID):
+        how=kind.get('#%06x'%v,'flat')
+        if how=='flat':continue
+        c,lab,st,_=cv2.connectedComponentsWithStats((ID==v).astype(np.uint8),connectivity=8)
+        for i in range(1,c):
+            x,y,w,h,A=st[i]
+            if A<25 or A>.13*H*W:continue
+            s=cv2.copyMakeBorder((lab[y:y+h,x:x+w]==i).astype(np.uint8),1,1,1,1,cv2.BORDER_CONSTANT);d=cv2.distanceTransform(s,cv2.DIST_L2,5)[1:-1,1:-1];R=min(d.max(),6 if how=='box' else 60)
+            t=np.clip(d/R,0,1);z[y:y+h,x:x+w]+=np.sqrt(np.clip(1-(1-t)**2,0,1))*R*(.5 if how=='box' else .8)*(d>0)
+            if how!='leaf':fg[y:y+h,x:x+w]=np.maximum(fg[y:y+h,x:x+w],s[1:-1,1:-1])
+    z=cv2.GaussianBlur(z,(0,0),3.2);gx,gy=cv2.Sobel(z,5,1,0)/8,cv2.Sobel(z,5,0,1)/8;lx,ly=LIGHT[n];nn=np.sqrt(gx*gx+gy*gy+1);sh=(-gx*lx-gy*ly+.75)/nn-.75
+    sh=cv2.GaussianBlur(sh,(0,0),1.6)
+    M=np.float32([[1,0,-lx*20],[0,1,14]]);cast=cv2.GaussianBlur(cv2.warpAffine(fg,M,(W,H)),(0,0),13)*(1-cv2.GaussianBlur(fg,(0,0),2))
+    d=lambda s:(lambda v:v/v.std())(cv2.GaussianBlur(rng.normal(size=(H,W)).astype(np.float32),(0,0),s))
+    y,x=np.mgrid[0:H,0:W].astype(np.float32);far=np.clip(np.hypot((x-W/2)/(W*.52),(y-H*.3)/(H*.72)),0,1.3)**2
+    k2=.35 if n=='hanriver' else 1
+    S[...,0]=100*(np.clip(S[...,0],0,100)/100)**(1.35+.55*far)+sh*34*k2-cast*17*k2+np.tanh(d(60))*3
+    S[...,1:]=S[...,1:]*1.15+(sh*k2)[...,None]*np.float32([4,12])-(cast*k2)[...,None]*np.float32([-2,3])
+    S=cv2.GaussianBlur(S,(0,0),1.5);return (np.clip(cv2.cvtColor(S,cv2.COLOR_LAB2BGR),0,1)*255).astype(np.uint8)
+
+
+CFG=[('block1_conv1',),('block1_conv2',),'M',('block2_conv1',),('block2_conv2',),'M',('block3_conv1',),('block3_conv2',),('block3_conv3',),('block3_conv4',),'M',('block4_conv1',)]
+W19={}
+MEAN=torch.tensor([103.939,116.779,123.68]).view(1,3,1,1)
+def feats(x):
+    x=x[:,[2,1,0]]*255-MEAN;out=[]
+    for c in CFG:
+        if c=='M':x=F.max_pool2d(x,2);continue
+        w=W19[c[0]];x=F.relu(F.conv2d(F.pad(x,(1,1,1,1),mode='replicate'),w['w'].permute(3,2,0,1).contiguous(),w['b']))
+        if c[0] in('block2_conv1','block2_conv2','block3_conv1','block3_conv2','block3_conv3','block4_conv1'):out.append(x)
+    s=out[2].shape[-2:]
+    out=[F.interpolate(o,size=s,mode='bilinear',align_corners=False) if o.shape[-1]<s[1] else F.adaptive_avg_pool2d(o,s) for o in out]
+    return torch.cat([o/(o.pow(2).sum(1).mean().sqrt()+1e-6) for o in out],1)
+def load(p,box=None):
+    i=Image.open(FOLDER/p).convert('RGB')
+    if box:i=i.crop([int(v*(i.width if k%2==0 else i.height)) for k,v in enumerate(box)])
+    return i
+def T(i,long):
+    k=long/max(i.size);i=i.resize((max(16,round(i.width*k)),max(16,round(i.height*k))),Image.LANCZOS);return torch.tensor(np.asarray(i,np.float32)/255).permute(2,0,1)[None]
+# Faces and hands are left out: curtains, flowers, chairs, floors and the sea only
+# Number in the museum, and the parts used, as shares of the photograph: left, top, right, bottom
+RENOIR=dict(piano=('459112.jpg',[(.1,.05,.42,.14),(.38,.05,.94,.34),(.06,.36,.26,.56),(.56,.55,.93,.93),(.06,.74,.5,.93)]),salon=('438815.jpg',[(.04,.05,.4,.24),(.64,.05,.95,.55),(.47,.75,.95,.95)]),
+ mums=('437430.jpg',[(.07,.1,.93,.93)]),sea=('437424.jpg',[(.55,.05,.95,.4),(.05,.05,.27,.5),(.05,.52,.28,.94)]),daughters=('438014.jpg',[(.4,.04,.94,.18),(.06,.72,.94,.95)]),harbor=('437427.jpg',[(.05,.06,.95,.94)]))
+def recolour(c,px,amount):
+    # The palette of the paintings, laid over the drawing's own (Monge-Kantorovich map of the two colour clouds)
+    q=c[0].flatten(1).T;mq,mp=q.mean(0),px.mean(0);a=torch.cov(q.T)+1e-4*torch.eye(3);b=torch.cov(px.T)+1e-4*torch.eye(3)
+    def rt(m,p):
+        l,v=torch.linalg.eigh(m);return v@torch.diag(l.clamp_min(1e-7)**p)@v.T
+    A=rt(a,-.5)@rt(rt(a,.5)@b@rt(a,.5),.5)@rt(a,-.5)
+    return (c*(1-amount)+((q-mq)@A.T+mp*.5+mq*.5).T.view_as(c)*amount).clamp(.02,.98)
+def match(c,s):
+    mu_c,mu_s=c.mean(0),s.mean(0);a=F.normalize(c-mu_c,dim=1);b=F.normalize(s-mu_s,dim=1)
+    return torch.cat([(q@b.T).argmax(1) for q in a.split(4096)])
+def painted(C,styles,longs=(160,320,640),amount=.55,alpha=.15,iters=(70,60,45,26),scale=.62,cap=26000):
+    crops=[(load(RENOIR[n][0],b),max(b[2]-b[0],0)*Image.open(FOLDER/RENOIR[n][0]).width) for n in styles for b in RENOIR[n][1]]
+    x=None;t=time.time();px=torch.cat([T(i,90)[0].flatten(1).T for i,_ in crops])
+    for L,n in zip(longs,iters):
+        c=recolour(T(C,L),px,amount);sizes=c.shape[-2:]
+        with torch.no_grad():
+            fs=[]
+            for i,_ in crops:
+                fs.append(feats(T(i,max(48,L*scale*max(i.size)/3000*1.0)))[0].flatten(1).T)
+            S=torch.cat(fs)
+            if len(S)>cap:S=S[torch.randperm(len(S),generator=torch.Generator().manual_seed(1))[:cap]]
+        base=c if x is None else F.interpolate(x,size=sizes,mode='bicubic',align_corners=False)*(1-alpha)+c*alpha
+        with torch.no_grad():
+            f=feats(base)[0];hh,ww=f.shape[-2:];tgt=S[match(f.flatten(1).T,S)].T.view(1,-1,hh,ww)
+        pyr=[];q=base
+        for _ in range(4):
+            d=F.avg_pool2d(q,2,ceil_mode=True);u=F.interpolate(d,size=q.shape[-2:],mode='bilinear',align_corners=False);pyr.append((q-u).detach().clone().requires_grad_());q=d
+        pyr.append(q.detach().clone().requires_grad_())
+        def build():
+            q=pyr[-1]
+            for p in pyr[-2::-1]:q=F.interpolate(q,size=p.shape[-2:],mode='bilinear',align_corners=False)+p
+            return q
+        opt=torch.optim.Adam(pyr,lr=4e-3)
+        for k in range(n):
+            opt.zero_grad();im=build();g=feats(im.clamp(-.1,1.1))
+            p=max(3,L//110);loss=(1-F.cosine_similarity(g,tgt,dim=1)).mean()+.12*(g-tgt).pow(2).sum(1).mean()/6+14*(F.avg_pool2d(im,p)-F.avg_pool2d(c,p)).pow(2).mean()+2*(im-im.clamp(0,1)).pow(2).mean()
+            loss.backward();opt.step()
+        x=build().detach().clamp(0,1);print(L,len(S),round(loss.item(),3),round(time.time()-t),flush=True)
+    return x[0].permute(1,2,0).numpy()[...,::-1].copy()
+
+
+lab=lambda a:cv2.cvtColor(cv2.resize(a.astype(np.float32),(1200,750),interpolation=cv2.INTER_CUBIC).clip(0,1),cv2.COLOR_BGR2LAB)
+def guided(g,p,r,e):
+    b=lambda v:cv2.blur(v,(r,r));mg,mp=b(g),b(p);a=(b(g*p)-mg*mp)/(b(g*g)-mg*mg+e);return b(a)*g+b(mp-a*mg)
+def softened(paint,drawing):
+    P,C=lab(paint),lab(drawing/255);out=P.copy()
+    # Stray specks of colour go; the colour then follows the drawn shapes
+    for i in(1,2):
+        m=cv2.medianBlur(((P[...,i]+128)).round().clip(0,255).astype(np.uint8),17).astype(np.float32)-128
+        out[...,i]=.62*guided(C[...,i],guided(C[...,0],m,13,6),13,4)+.38*(C[...,i]*1.05+(cv2.GaussianBlur(m,(0,0),40)-cv2.GaussianBlur(C[...,i],(0,0),40)))
+    l=P[...,0].copy()
+    for _ in range(3):l=cv2.bilateralFilter(l,0,8,5)
+    tone=C[...,0]+cv2.GaussianBlur(P[...,0]-C[...,0],(0,0),18)
+    l=.5*l+.5*tone;out[...,0]=l*.75+cv2.GaussianBlur(l,(0,0),2.5)*.25
+    glow=cv2.GaussianBlur(out[...,0],(0,0),26);out[...,0]=out[...,0]*.88+glow*.12
+    k=np.clip((72-out[...,0])/60,0,1);out[...,1]+=1.5+2*k;out[...,2]+=4+5*k
+    return np.clip(cv2.cvtColor(out,cv2.COLOR_LAB2BGR),0,1)
+
+
+FOLDER=Path(sys.argv[1] if len(sys.argv)>1 else '.')
+STYLE=dict(hanriver='sea harbor piano',desk='piano daughters salon',office='sea piano harbor',living='piano salon daughters',kitchen='piano mums sea',fireplace='salon daughters mums')
 
 
 if __name__=='__main__':
+    def grab(name,o):
+        if isinstance(o,h5py.Dataset):W19.setdefault(name.split('/')[0],{})['b' if o.ndim==1 else 'w']=torch.tensor(o[()])
+    with h5py.File(FOLDER/'vgg.h5') as h:h.visititems(grab)
+    shots={}
     with sync_playwright() as pw:
-        browser=pw.chromium.launch();page=browser.new_page(viewport=dict(width=W,height=H));shots=[]
+        page=pw.chromium.launch().new_page(viewport=dict(width=W,height=H))
+        def shot(svg):
+            page.set_content('<style>body{margin:0}</style>'+svg);return cv2.imdecode(np.frombuffer(page.screenshot(),np.uint8),cv2.IMREAD_COLOR)
         for name,scene in SCENES.items():
-            page.set_content('<style>body{margin:0}</style>'+scene());shots.append((name,page.screenshot()))
-    with ProcessPoolExecutor(3) as pool:
-        list(pool.map(save,shots))
+            flat,kind=pieces(scene);shots[name]=(shot(scene()),shot(flat),kind)
+    for k,name in enumerate(SCENES):
+        if sys.argv[2:] and name not in sys.argv[2:]:continue
+        drawing=lit(name,k,*shots[name]);paint=painted(Image.fromarray(drawing[...,::-1]),STYLE[name].split())
+        # A little paler than the painting, so the plants stay the clearest thing.
+        art=softened(paint,drawing)[...,::-1]*.92+np.float32([1,.98,.94])*.08
+        Image.fromarray((art*255).round().astype(np.uint8)).save(ART/f'greenhouse-sky-place-{name}.webp',quality=84,method=6)
