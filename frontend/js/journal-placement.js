@@ -13,10 +13,16 @@ const journalStickerPacks={
  daily:[['book','책'],['pencil','연필'],['camera','카메라'],['headphones','음악 시간'],['gift','선물'],['letter','편지']],
  nature:[['leaf','잎사귀'],['tulip','튤립'],['daisy','데이지'],['sun','햇살'],['cloud','구름'],['umbrella','우산']],
  food:[['coffee','아이스커피'],['cake','딸기 케이크'],['toast','식빵'],['strawberry','딸기'],['icecream','아이스크림'],['cookie','쿠키']],
+ sport:[['dumbbell','덤벨'],['sneaker','운동화'],['yogamat','요가 매트'],['sportbottle','물병'],['stopwatch','스톱워치'],['medal','메달']],
+ ball:[['soccer','축구공'],['basketball','농구공'],['tennis','테니스'],['baseball','야구공'],['shuttlecock','셔틀콕'],['bowling','볼링']],
+ swim:[['goggles','물안경'],['swimcap','수영모'],['swimring','튜브'],['kickboard','킥보드'],['swimmer','수영하는 사람'],['towel','수건']],
+ beach:[['shell','조개'],['starfish','불가사리'],['fish','물고기'],['whale','고래'],['palm','야자수'],['surf','파도']],
+ travel:[['suitcase','여행 가방'],['plane','비행기'],['mappin','지도 핀'],['bicycle','자전거'],['tent','텐트'],['train','기차']],
+ party:[['balloon','풍선'],['partyhat','고깔모자'],['trophy','트로피'],['crown','왕관'],['firework','불꽃놀이'],['candle','촛불']],
  static:[['bear','곰'],['rabbit','토끼'],['cat','고양이'],['flower','꽃'],['tea','티타임'],['heart','하트']],
  motion:[['bounce','폴짝 토끼'],['wave','손 흔드는 곰'],['love','두근두근'],['sparkle','반짝 꽃'],['dance','춤추는 고양이'],['sleep','따뜻한 차']]
 };
-const journalStickerCategories=[['watercolor','수채화'],['vintage','빈티지'],['tape','테이프'],['memo','메모지'],['words','글자'],['stamp','스탬프'],['goods','소품'],['daily','일상'],['nature','자연'],['food','카페'],['static','캐릭터'],['motion','움직임']];
+const journalStickerCategories=[['watercolor','수채화'],['vintage','빈티지'],['tape','테이프'],['memo','메모지'],['words','글자'],['stamp','스탬프'],['goods','소품'],['daily','일상'],['nature','자연'],['food','카페'],['sport','운동'],['ball','구기'],['swim','수영장'],['beach','바다'],['travel','여행'],['party','축하'],['static','캐릭터'],['motion','움직임']];
 // Painted and paper artwork made by scripts/paint-journal-*.py. Fetched only when shown.
 const journalArtUrl=name=>'/static/journal/art/'+name+'.webp?v=1';
 const journalPaintedStickers=['wc-poppy','wc-lavender','wc-eucalyptus','wc-fern','wc-moon','wc-wash','ticket','receipt','newsprint','doily','tag','postage',
@@ -40,6 +46,42 @@ const journalStickerArt={
  "check":"<rect x='16' y='16' width='72' height='72' rx='14' fill='#fff'/><path fill='none' stroke='#6f9562' stroke-width='9' d='M30 54L46 70L78 32'/>",
  "bookmark":"<path fill='#cdbce8' d='M32 8H72V94L52 78L32 94Z'/><path fill='#f9d67c' d='M52 26L57 37L69 38L60 46L63 58L52 52L41 58L44 46L35 38L47 37Z'/>",
  "doodle":"<g fill='none' stroke='#8d78b4'><path d='M50 12L62 44L94 44L68 62L78 92L51 73L24 92L34 62L10 44L40 43Z'/><path d='M84 12V26M77 19H91M14 14V24M9 19H19'/></g>",
+ "dumbbell":"<path fill='none' stroke-width='9' stroke='#8d8478' d='M30 52H74'/><rect x='18' y='26' width='16' height='52' rx='6' fill='#c9b6e4'/><rect x='70' y='26' width='16' height='52' rx='6' fill='#c9b6e4'/><rect x='7' y='36' width='11' height='32' rx='5' fill='#a992cf'/><rect x='86' y='36' width='11' height='32' rx='5' fill='#a992cf'/><path fill='none' stroke='#efe8f8' stroke-width='3.500' d='M24 34V50M76 34V50'/>",
+ "sneaker":"<path fill='#a9cfe0' d='M10 38Q20 46 32 40L40 32Q52 52 74 56Q94 60 94 74H10Z'/><path fill='#fffdf6' d='M8 72H96Q97 84 86 84H18Q8 84 8 72Z'/><path fill='#f4b6b0' d='M72 56Q94 60 94 73H76Q70 64 72 56Z'/><path fill='none' stroke='#fffdf6' stroke-width='4' d='M42 46L52 40M51 53L61 46'/><path fill='none' d='M42 46L52 40M51 53L61 46' stroke-width='1.5'/><path fill='none' stroke='#fffdf6' stroke-width='5' d='M20 66Q34 66 46 58'/>",
+ "yogamat":"<path fill='#b9cfae' d='M30 36H92L78 88H18Z'/><path fill='none' stroke='#e3eddc' stroke-width='3' d='M40 46H78M36 60H75M33 74H71'/><path fill='#9dbb8d' d='M30 36Q18 36 14 26Q12 14 24 14H86Q98 16 92 36Z'/><circle cx='24' cy='26' r='11' fill='#d7e5cf'/><path fill='none' d='M24 26m-5 0a5 5 0 1 1 5 5'/><path fill='none' stroke='#f9d67c' stroke-width='5' d='M58 15V35'/>",
+ "sportbottle":"<path fill='#bfe3ec' d='M32 36H72V84Q72 96 60 96H44Q32 96 32 84Z'/><path fill='#7fc1d3' stroke='none' d='M34 58Q44 52 52 58T70 58V84Q70 94 60 94H44Q34 94 34 84Z'/><path fill='none' d='M32 36H72V84Q72 96 60 96H44Q32 96 32 84Z'/><path fill='#f4a99b' d='M36 22H68L72 36H32Z'/><path fill='#fffdf6' d='M45 8H59V22H45Z'/><path fill='none' d='M62 66H72M62 76H72'/><path fill='none' stroke='#fff' stroke-width='4' d='M41 44V74'/>",
+ "stopwatch":"<path fill='#f9d67c' d='M45 8H59V20H45ZM78 20L87 29L80 36L71 27Z'/><circle cx='52' cy='58' r='37' fill='#f4b6b0'/><circle cx='52' cy='58' r='27' fill='#fffdf6'/><path fill='none' d='M52 35V40M52 76V81M29 58H34M70 58H75'/><path fill='none' stroke='#e4717c' stroke-width='4' d='M52 58L63 45'/><circle cx='52' cy='58' r='3.500' fill='#59483f'/>",
+ "medal":"<path fill='#a9cfe0' d='M26 8H46L56 46L42 52Z'/><path fill='#f4b6b0' d='M78 8H58L48 46L62 52Z'/><circle cx='52' cy='68' r='27' fill='#f9d67c'/><circle cx='52' cy='68' r='19' fill='#fce7ad'/><path fill='#eab54f' d='M52 54L56 63L66 64L58.500 70.500L61 80L52 75L43 80L45.500 70.500L38 64L48 63Z'/>",
+ "soccer":"<circle cx='52' cy='52' r='42' fill='#fffdf6'/><path fill='#6d6470' d='M52 36L67 47L61 64H43L37 47Z'/><path fill='#6d6470' d='M40 12L52 20L64 12Q52 8 40 12ZM12 42L20 52L15 66Q8 54 12 42ZM92 42L84 52L89 66Q96 54 92 42ZM28 86L33 75L45 78L48 94Q36 93 28 86ZM76 86L71 75L59 78L56 94Q68 93 76 86Z'/><path fill='none' d='M52 20V36M67 47L84 52M61 64L71 75M43 64L33 75M37 47L20 52'/>",
+ "basketball":"<circle cx='52' cy='52' r='42' fill='#f0a874'/><path fill='none' d='M52 10V94M10 52H94M22 23Q46 52 22 81M82 23Q58 52 82 81'/><path fill='none' stroke='#fbd3b2' stroke-width='5' d='M30 25Q36 19 43 17'/>",
+ "tennis":"<path fill='none' stroke='#a5714f' stroke-width='8' d='M50 66L26 96'/><g transform='rotate(38 62 38)'><ellipse cx='62' cy='38' rx='25' ry='32' fill='#fffdf6'/><path fill='none' stroke='#b8c9b0' stroke-width='2' d='M50 11V65M62 7V69M74 11V65M39 26H85M37 38H87M39 50H85'/><ellipse cx='62' cy='38' rx='25' ry='32' fill='none' stroke='#8fb08a' stroke-width='6'/></g><circle cx='80' cy='82' r='13' fill='#e3ea8b'/><path fill='none' stroke='#fffdf6' stroke-width='3' d='M70 76Q80 82 76 94'/>",
+ "baseball":"<circle cx='52' cy='52' r='42' fill='#fffdf6'/><path fill='none' stroke='#d9737a' stroke-width='3' d='M24 21Q46 52 24 83M80 21Q58 52 80 83M29 34L38 31M33 46L42 45M33 58L42 59M29 70L38 73M75 34L66 31M71 46L62 45M71 58L62 59M75 70L66 73'/>",
+ "shuttlecock":"<path fill='#fffdf6' d='M38 70L12 26L26 14L37 22L47 9L58 20L72 10L80 24L94 26L66 70Z'/><path fill='none' d='M43 68L26 14M49 68L47 9M55 68L72 10M61 68L94 26M22 43Q52 28 82 43M30 57Q52 46 74 57'/><path fill='#f4b6b0' d='M36 70H68V78H36Z'/><path fill='#fce7ad' d='M36 78H68Q68 96 52 96T36 78Z'/>",
+ "bowling":"<path fill='#fffdf6' d='M58 10C70 10 72 22 68 32C65 42 82 54 80 72Q79 88 72 94H46Q39 88 38 72C36 54 52 42 49 32C45 22 47 10 58 10Z'/><path fill='none' stroke='#e4717c' stroke-width='5' d='M51 33H67M49 41H69'/><circle cx='32' cy='72' r='23' fill='#a992cf'/><g fill='#59483f' stroke='none'><circle cx='27' cy='62' r='3'/><circle cx='36' cy='61' r='3'/><circle cx='33' cy='70' r='3'/></g>",
+ "goggles":"<path fill='none' stroke='#f4a99b' stroke-width='8' d='M12 50Q4 34 18 26M92 50Q100 34 86 26'/><path fill='#7fc1d3' d='M12 46Q12 34 26 34H38Q48 34 48 46Q48 66 30 68Q12 68 12 46ZM92 46Q92 34 78 34H66Q56 34 56 46Q56 66 74 68Q92 68 92 46Z'/><path fill='none' stroke-width='5' d='M47 47Q52 42 57 47'/><path fill='none' stroke='#e4f5f8' stroke-width='5' d='M21 50Q21 43 28 42M65 50Q65 43 72 42'/><path fill='#bfe3ec' d='M30 80q-7 9 0 11q7-2 0-11ZM74 78q-6 8 0 10q6-2 0-10Z'/>",
+ "swimcap":"<path fill='#f4a99b' d='M14 70C12 34 30 16 52 16S92 34 90 70Q52 56 14 70Z'/><path fill='none' stroke='#fffdf6' stroke-width='5' d='M34 24Q28 40 30 61M52 17V58M70 24Q76 40 74 61'/><path fill='#fffdf6' d='M14 70Q52 56 90 70L88 80Q52 66 16 80Z'/><path fill='#7fc1d3' d='M26 84q-6 8 0 10q6-2 0-10ZM78 84q-6 8 0 10q6-2 0-10Z'/>",
+ "swimring":"<circle cx='52' cy='52' r='41' fill='#fffdf6'/><path fill='#f4a0a0' stroke='none' d='M52 11A41 41 0 0 1 81 23L65 39A18 18 0 0 0 52 34ZM93 52A41 41 0 0 1 81 81L65 65A18 18 0 0 0 70 52ZM52 93A41 41 0 0 1 23 81L39 65A18 18 0 0 0 52 70ZM11 52A41 41 0 0 1 23 23L39 39A18 18 0 0 0 34 52Z'/><circle cx='52' cy='52' r='41' fill='none'/><circle cx='52' cy='52' r='18' fill='#bfe8ee'/><path fill='none' stroke='#fff' stroke-width='3' d='M42 52q5-5 10 0t10 0'/>",
+ "kickboard":"<path fill='#8fcfdb' d='M26 92V42C26 20 38 10 52 10S78 20 78 42V92Q65 84 52 92Q39 84 26 92Z'/><path fill='#fce7ad' d='M26 56H78V70H26Z'/><path fill='none' stroke='#e4f5f8' stroke-width='5' d='M36 46Q35 28 46 22'/><circle cx='52' cy='38' r='6' fill='#fffdf6'/>",
+ "swimmer":"<path fill='none' stroke='#eec3a2' stroke-width='11' d='M40 60L52 36L74 34'/><path fill='none' d='M34 58L48 31L74 28M47 62L56 42L74 40' stroke-width='2'/><circle cx='76' cy='56' r='13' fill='#f3cfb1'/><path fill='#f4a99b' d='M63 54Q64 42 77 42Q89 43 90 53Q76 47 63 54Z'/><path fill='#8fcfdb' d='M6 68Q16 58 28 66T52 66T76 68T98 66V94H6Z'/><path fill='none' stroke='#e4f5f8' stroke-width='4' d='M14 80q8-6 16 0t16 0t16 0t16 0t12-2'/>",
+ "towel":"<path fill='#fffdf6' d='M22 14H72Q84 14 84 26V88H34V28Q34 14 22 14Z'/><path fill='#8fcfdb' d='M34 36H84V48H34ZM34 60H84V72H34Z'/><path fill='#d5edf2' d='M22 14Q10 14 10 27V38H34V28Q34 14 22 14Z'/><path fill='none' d='M40 88V95M50 88V95M60 88V95M70 88V95M79 88V95'/>",
+ "shell":"<path fill='#f8cdbf' d='M52 88L18 62C4 34 30 12 52 14C74 12 100 34 86 62Z'/><path fill='none' stroke='#d99a88' d='M52 86V16M50 86L30 22M54 86L74 22M47 84L14 44M57 84L90 44'/><path fill='#f4b6a4' d='M38 80H66L62 94H42Z'/>",
+ "starfish":"<path fill='#f5b98a' d='M52 8Q58 10 63 36Q92 34 97 41Q97 48 73 60Q86 88 80 94Q73 97 52 78Q31 97 24 94Q18 88 31 60Q7 48 7 41Q12 34 41 36Q46 10 52 8Z'/><g fill='#fbe0c6' stroke='none'><circle cx='52' cy='26' r='3'/><circle cx='52' cy='38' r='3'/><circle cx='78' cy='45' r='3'/><circle cx='26' cy='45' r='3'/><circle cx='70' cy='80' r='3'/><circle cx='34' cy='80' r='3'/></g><path fill='none' d='M43 54v3M61 54v3M47 63q5 5 10 0'/>",
+ "fish":"<path fill='#f4a99b' d='M70 52L96 28Q90 52 96 76Z'/><path fill='#f9c98a' d='M8 54Q26 24 52 26Q72 30 80 52Q72 76 52 80Q26 82 8 54Z'/><path fill='#f4a99b' d='M44 27Q52 10 66 16L62 30Z'/><path fill='none' stroke='#fffdf6' stroke-width='6' d='M40 30Q50 52 40 77M58 31Q68 52 58 77'/><circle cx='25' cy='48' r='4' fill='#59483f'/><path fill='none' d='M14 60q6 3 10 0'/>",
+ "whale":"<path fill='none' stroke='#7fc1d3' stroke-width='4' d='M42 26V16M42 16Q32 4 26 14M42 16Q52 4 58 14'/><path fill='#9fb9dc' d='M8 60C8 36 28 28 46 30C66 32 70 52 80 52Q86 48 82 36Q92 34 94 44Q100 34 102 40Q102 56 90 62C84 84 64 90 42 88C20 86 8 78 8 60Z'/><path fill='#eef3fa' d='M10 66Q34 76 62 70Q58 88 40 88Q16 86 10 66Z'/><circle cx='26' cy='54' r='3.500' fill='#59483f'/><path fill='none' d='M22 72V80M34 74V84M46 74V84'/>",
+ "palm":"<path fill='#fbe3b4' d='M8 94Q30 78 54 80T98 94Z'/><path fill='#c79a6c' d='M46 84Q56 60 50 36L59 34Q66 60 58 84Z'/><path fill='none' d='M52 50L62 48M54 62L63 61M52 73L61 73'/><path fill='#8fb984' d='M54 36Q32 14 10 32Q34 28 50 42ZM54 36Q34 34 20 58Q38 42 56 42ZM54 36Q60 8 94 20Q70 22 60 40ZM54 36Q80 26 94 52Q74 40 56 42ZM54 36Q42 12 54 6Q62 20 58 38Z'/><circle cx='50' cy='42' r='5' fill='#a5714f'/><circle cx='60' cy='43' r='5' fill='#a5714f'/>",
+ "surf":"<path fill='#8fcfdb' d='M6 88C6 40 34 12 66 16C88 20 96 40 84 52C82 40 70 36 62 44C52 56 66 74 98 74V88Z'/><path fill='none' stroke='#e4f5f8' stroke-width='5' d='M20 78C22 50 38 30 58 28M36 80C36 62 42 50 50 42'/><path fill='#fffdf6' d='M66 16C88 20 96 40 84 52Q82 44 76 44Q76 36 68 36Q66 28 58 30Q56 22 66 16Z'/><path fill='#8fcfdb' d='M94 14q-5 7 0 9q5-2 0-9ZM84 6q-4 6 0 7q4-1 0-7Z'/>",
+ "suitcase":"<path fill='none' stroke-width='6' d='M38 26V12H66V26'/><rect x='14' y='26' width='76' height='62' rx='10' fill='#f4b6a4'/><path fill='#fbe0c6' d='M28 26H38V88H28ZM66 26H76V88H66Z'/><circle cx='30' cy='93' r='5' fill='#8d8478'/><circle cx='74' cy='93' r='5' fill='#8d8478'/><path fill='#f9d67c' d='M52 44L55.500 52L64 53L57.500 58.500L59.500 67L52 62.500L44.500 67L46.500 58.500L40 53L48.500 52Z'/>",
+ "plane":"<g transform='rotate(40 52 52)'><path fill='#a9cfe0' d='M45 40L6 62V70L45 60ZM59 40L98 62V70L59 60ZM46 76L30 88V94L52 88L74 94V88L58 76Z'/><path fill='#fffdf6' d='M52 4Q60 12 60 26V78Q58 90 52 94Q46 90 44 78V26Q44 12 52 4Z'/><path fill='#7fc1d3' d='M46 22Q52 16 58 22V28H46Z'/><path fill='none' d='M52 40v4M52 50v4M52 60v4'/></g>",
+ "mappin":"<path fill='#dce8d4' d='M8 66L34 58L68 70L96 60V86L68 96L34 84L8 92Z'/><path fill='none' d='M34 58V84M68 70V96'/><path fill='#ef8f93' d='M52 80C34 58 26 46 26 32A26 26 0 0 1 78 32C78 46 70 58 52 80Z'/><circle cx='52' cy='32' r='11' fill='#fffdf6'/>",
+ "bicycle":"<circle cx='24' cy='68' r='19' fill='#fffdf6'/><circle cx='80' cy='68' r='19' fill='#fffdf6'/><path fill='none' stroke='#d5cfc4' stroke-width='1.8' d='M24 50V86M6 68H42M80 50V86M62 68H98'/><path fill='none' stroke='#7fb0a2' stroke-width='6' d='M24 68L38 38H68L50 68ZM38 38L50 68M68 38L80 68'/><path fill='none' stroke-width='5' d='M68 38L64 24H78M31 30H45'/><path fill='none' stroke-width='4' d='M38 38L36 30'/><circle cx='50' cy='68' r='6' fill='#f9d67c'/>",
+ "tent":"<path fill='#b9cfae' d='M4 90Q52 78 100 90V96H4Z'/><path fill='#f9c98a' d='M52 20L94 88H10Z'/><path fill='#fbe3b4' d='M52 20L38 88H10Z'/><path fill='#8d7466' d='M52 42L66 88H38Z'/><path fill='#fbe3b4' d='M52 42L62 88H74Z'/><path fill='none' d='M47 12L52 20L57 12'/><path fill='#f9d67c' d='M84 10L87 17L94 18L89 23L90 30L84 26L78 30L79 23L74 18L81 17Z'/>",
+ "train":"<path fill='none' stroke='#a99c8c' stroke-width='4' d='M28 84L16 98M76 84L88 98M24 92H80'/><rect x='20' y='8' width='64' height='78' rx='16' fill='#9fc7b8'/><path fill='#fffdf6' d='M20 52H84V62H20Z'/><rect x='29' y='22' width='20' height='22' rx='4' fill='#d5edf2'/><rect x='55' y='22' width='20' height='22' rx='4' fill='#d5edf2'/><circle cx='34' cy='74' r='5' fill='#f9d67c'/><circle cx='70' cy='74' r='5' fill='#f9d67c'/><path fill='none' d='M42 15H62'/>",
+ "balloon":"<path fill='none' d='M34 60Q36 78 52 96M70 56Q68 78 52 96M52 48V96'/><ellipse cx='32' cy='36' rx='19' ry='24' fill='#a9cfe0'/><ellipse cx='72' cy='34' rx='19' ry='24' fill='#f9d67c'/><ellipse cx='52' cy='28' rx='19' ry='23' fill='#f2a0b0'/><path fill='none' stroke='#fbdbe1' stroke-width='4' d='M42 27Q42 17 49 14'/><path fill='#fffdf6' d='M42 78L52 84L62 78V90L52 84L42 90Z'/>",
+ "partyhat":"<path fill='#c9b6e4' d='M52 18L82 86Q52 98 22 86Z'/><path fill='none' stroke='#fce7ad' stroke-width='7' d='M43 40L64 47M34 60L73 68'/><g fill='#f4a0a0' stroke='none'><circle cx='52' cy='34' r='3.500'/><circle cx='48' cy='54' r='3.500'/><circle cx='36' cy='78' r='3.500'/><circle cx='56' cy='80' r='3.500'/><circle cx='71' cy='80' r='3.500'/></g><path fill='none' d='M52 18L82 86Q52 98 22 86Z'/><circle cx='52' cy='15' r='9' fill='#f9d67c'/><path fill='none' stroke='#e4717c' stroke-width='3.500' d='M14 30l5 6M88 34l5-6M12 54h7M86 56h7'/>",
+ "trophy":"<path fill='none' stroke='#eab54f' stroke-width='7' d='M28 22H12Q12 48 32 48M76 22H92Q92 48 72 48'/><path fill='#f9d67c' d='M26 10H78V34Q78 62 52 64Q26 62 26 34Z'/><path fill='#eab54f' d='M46 63H58V78H46Z'/><path fill='#a5714f' d='M30 78H74V94H30Z'/><path fill='#fffdf6' d='M52 20L56 29L66 30L58.500 36.500L61 46L52 41L43 46L45.500 36.500L38 30L48 29Z'/>",
+ "crown":"<path fill='#f9d67c' d='M14 78L8 30L32 50L52 16L72 50L96 30L90 78Z'/><path fill='#eab54f' d='M14 78H90V90H14Z'/><circle cx='8' cy='28' r='6' fill='#f2a0b0'/><circle cx='52' cy='14' r='7' fill='#a9cfe0'/><circle cx='96' cy='28' r='6' fill='#f2a0b0'/><path fill='#f2a0b0' d='M52 54L60 64L52 74L44 64Z'/><circle cx='28' cy='66' r='4' fill='#fffdf6'/><circle cx='76' cy='66' r='4' fill='#fffdf6'/>",
+ "firework":"<g fill='none' stroke-width='5'><g stroke='#ef8f93'><path d='M44 28V12' transform='rotate(0 44 44)'/><path d='M44 28V12' transform='rotate(45 44 44)'/><path d='M44 28V12' transform='rotate(90 44 44)'/><path d='M44 28V12' transform='rotate(135 44 44)'/><path d='M44 28V12' transform='rotate(180 44 44)'/><path d='M44 28V12' transform='rotate(225 44 44)'/><path d='M44 28V12' transform='rotate(270 44 44)'/><path d='M44 28V12' transform='rotate(315 44 44)'/></g><g stroke='#f0c052'><path d='M44 33V24' transform='rotate(22.5 44 44)'/><path d='M44 33V24' transform='rotate(67.5 44 44)'/><path d='M44 33V24' transform='rotate(112.5 44 44)'/><path d='M44 33V24' transform='rotate(157.5 44 44)'/><path d='M44 33V24' transform='rotate(202.5 44 44)'/><path d='M44 33V24' transform='rotate(247.5 44 44)'/><path d='M44 33V24' transform='rotate(292.5 44 44)'/><path d='M44 33V24' transform='rotate(337.5 44 44)'/></g><g stroke='#8fb7dc' stroke-width='4'><path d='M78 68V58' transform='rotate(0 78 78)'/><path d='M78 68V58' transform='rotate(60 78 78)'/><path d='M78 68V58' transform='rotate(120 78 78)'/><path d='M78 68V58' transform='rotate(180 78 78)'/><path d='M78 68V58' transform='rotate(240 78 78)'/><path d='M78 68V58' transform='rotate(300 78 78)'/></g></g><g fill='#c9b6e4' stroke='none'><circle cx='20' cy='86' r='4'/><circle cx='86' cy='20' r='5'/><circle cx='36' cy='94' r='3'/></g>",
+ "candle":"<path fill='#fdeedd' d='M36 44H68V88H36Z'/><path fill='#fffdf6' d='M36 44H68V54Q62 66 58 54Q52 62 48 54Q42 72 36 56Z'/><path fill='none' d='M52 44V36'/><path fill='#f9c98a' d='M52 6C66 22 64 36 52 36S38 22 52 6Z'/><path fill='#fdf0b8' stroke='none' d='M52 20C58 28 57 34 52 34S46 28 52 20Z'/><path fill='#c9b6e4' d='M22 84H82Q80 96 68 96H36Q24 96 22 84Z'/>",
  "leaf":"<path fill='#a9c39a' d='M22 84C18 40 44 16 86 18C90 62 66 88 22 84Z'/><path fill='none' d='M22 84L66 38M42 64V46M54 52V34M42 64H60'/>",
  "tulip":"<path fill='none' d='M52 52V94'/><path fill='#9dbb8d' d='M52 90C34 88 26 76 26 64C42 66 50 76 52 90C54 76 64 68 78 68C76 80 68 90 52 90Z'/><path fill='#f2a7b5' d='M30 18L42 28L52 14L62 28L74 18C80 44 70 56 52 56S24 44 30 18Z'/>",
  "daisy":"<g fill='#fffdf6'><ellipse cx='52' cy='25' rx='10' ry='17' transform='rotate(0 52 52)'/><ellipse cx='52' cy='25' rx='10' ry='17' transform='rotate(45 52 52)'/><ellipse cx='52' cy='25' rx='10' ry='17' transform='rotate(90 52 52)'/><ellipse cx='52' cy='25' rx='10' ry='17' transform='rotate(135 52 52)'/><ellipse cx='52' cy='25' rx='10' ry='17' transform='rotate(180 52 52)'/><ellipse cx='52' cy='25' rx='10' ry='17' transform='rotate(225 52 52)'/><ellipse cx='52' cy='25' rx='10' ry='17' transform='rotate(270 52 52)'/><ellipse cx='52' cy='25' rx='10' ry='17' transform='rotate(315 52 52)'/></g><circle cx='52' cy='52' r='15' fill='#f6cf72'/>",
@@ -66,13 +108,15 @@ const journalStickerArt={
  "word-hope":"<path fill='#4a4038' stroke='none' d='M12.3 56Q12.1 56 11.9 55.7Q11.8 55.4 11.8 55.2Q11.8 54.9 11.9 54.7Q12.1 54.6 12.4 54.5Q13.2 54.5 14 54.3Q14.7 54 14.8 53.5L17.5 35.3Q17.5 34.7 17.2 34.4Q16.8 34.1 16.3 34Q15.8 33.9 15.3 33.9Q15 33.9 14.9 33.8Q14.8 33.7 14.8 33.5Q14.8 33.1 15 32.8Q15.2 32.4 15.5 32.4H23.7Q24 32.4 24.1 32.8Q24.2 33.1 24.2 33.3Q24.1 33.8 23.5 33.9Q22.7 34 21.9 34.2Q21.1 34.4 21 35L19.8 43.2H31.7L32.9 35.3Q32.9 34.7 32.5 34.4Q32.1 34.1 31.5 34Q31 33.9 30.5 33.9Q30.2 33.9 30.1 33.8Q30 33.7 30 33.5Q30 33.1 30.2 32.8Q30.4 32.4 30.7 32.4H39Q39.3 32.4 39.4 32.8Q39.5 33.1 39.5 33.3Q39.4 33.8 38.9 33.9Q38.1 34 37.2 34.2Q36.4 34.4 36.3 35L33.6 53.2Q33.6 53.8 34 54Q34.4 54.3 35 54.4Q35.5 54.5 36 54.5Q36.3 54.6 36.4 54.7Q36.6 54.8 36.5 55.2Q36.5 55.3 36.4 55.7Q36.2 56 35.9 56H27.5Q27.3 56 27.1 55.7Q27 55.4 27 55.2Q27 54.9 27.1 54.7Q27.3 54.6 27.6 54.5Q28.4 54.5 29.3 54.3Q30.1 54 30.2 53.5L31.5 44.6H19.6L18.3 53.2Q18.3 53.8 18.7 54Q19.1 54.3 19.6 54.4Q20.2 54.5 20.6 54.5Q21 54.6 21.1 54.7Q21.2 54.8 21.2 55.2Q21.1 55.3 21 55.7Q20.8 56 20.6 56ZM40.4 49Q40.4 47.2 41 45.4Q41.6 43.7 42.8 42.3Q43.9 40.8 45.5 40Q47.1 39.2 49.1 39.2Q51.4 39.2 52.8 40.1Q54.2 41.1 54.9 42.8Q55.6 44.5 55.6 46.6Q55.6 49.2 54.5 51.5Q53.5 53.8 51.6 55.1Q49.7 56.5 47 56.5Q44.8 56.5 43.3 55.5Q41.8 54.5 41.1 52.8Q40.4 51.1 40.4 49ZM46.9 55Q48.3 55 49.3 54.2Q50.3 53.4 50.9 52.1Q51.5 50.7 51.7 49.1Q52 47.4 52 45.8Q52 43.5 51.4 42.1Q50.9 40.6 49 40.6Q47.6 40.6 46.7 41.4Q45.7 42.2 45.1 43.5Q44.5 44.9 44.2 46.5Q44 48.1 44 49.8Q44 52.1 44.5 53.5Q45.1 55 46.9 55ZM56.2 63.1Q55.9 63.1 55.9 62.8Q55.8 62.6 55.8 62.4Q55.8 62.1 55.9 61.9Q56.1 61.8 56.4 61.8Q56.8 61.7 57.3 61.6Q57.8 61.5 58.2 61.3Q58.6 61 58.7 60.5L61.2 43.1Q61.2 43 61.2 42.9Q61.2 42.8 61.2 42.7Q61.2 41.9 60.8 41.6Q60.4 41.3 59.9 41.2Q59.4 41.1 59 41Q58.8 40.9 58.8 40.8Q58.7 40.7 58.7 40.3Q58.7 40.1 58.9 39.9Q59 39.6 59.2 39.6Q60.8 39.5 62.2 39.5Q63.5 39.4 64.2 39.4Q64.4 39.4 64.5 39.5Q64.6 39.6 64.6 39.9L64.3 42.6Q65 41.3 66 40.6Q66.9 39.9 67.9 39.5Q68.9 39.2 69.7 39.2Q71.7 39.2 72.9 40.1Q74 41 74.5 42.5Q74.9 43.9 74.9 45.7Q74.9 47.8 74.3 49.8Q73.7 51.7 72.6 53.2Q71.4 54.7 69.9 55.6Q68.3 56.5 66.4 56.5Q65.1 56.5 64.2 56.3Q63.2 56.1 62.5 55.8L62.3 57.8L61.7 60.7Q61.6 61.1 62.1 61.3Q62.5 61.5 63.2 61.6Q63.9 61.7 64.5 61.8Q65 61.8 65 62.2Q65 62.7 64.8 62.9Q64.6 63.1 64.3 63.1ZM66.4 54.9Q67.9 54.9 68.9 54Q69.9 53 70.5 51.5Q71.1 50.1 71.3 48.5Q71.5 46.8 71.5 45.5Q71.5 44.4 71.3 43.4Q71.1 42.4 70.5 41.8Q69.9 41.1 68.8 41.1Q68.1 41.1 67.2 41.6Q66.3 42.1 65.5 42.8Q64.7 43.5 64.2 44.3L62.9 53.4Q63.4 54.1 64.4 54.5Q65.3 54.9 66.4 54.9ZM91.7 42.7Q91.7 44 90.8 45.1Q90 46.1 88.6 46.9Q87.2 47.7 85.4 48.3Q83.6 48.9 81.7 49.2Q81.7 49.4 81.7 49.6Q81.7 49.8 81.7 50Q81.7 51.8 82.1 52.8Q82.6 53.8 83.3 54.3Q84 54.8 84.8 54.8Q86.3 54.8 87.4 54.2Q88.5 53.6 89.7 52.4Q89.8 52.3 89.9 52.3Q89.9 52.2 90.1 52.3Q90.2 52.4 90.4 52.5Q90.6 52.6 90.7 52.8Q90.7 52.9 90.7 52.9Q90.8 52.9 90.8 53Q90.8 53 90.7 53.1Q90.6 53.2 90.6 53.3Q89.5 54.7 88 55.6Q86.4 56.5 84.3 56.5Q81.3 56.5 79.7 54.6Q78.1 52.6 78.1 49.5Q78.1 47.3 78.8 45.4Q79.6 43.5 80.9 42.1Q82.1 40.7 83.7 39.9Q85.3 39.2 87 39.2Q88.8 39.2 89.8 39.7Q90.8 40.3 91.3 41.1Q91.7 41.9 91.7 42.7ZM86.9 40.5Q85.1 40.5 83.6 42.5Q82.1 44.4 81.8 48Q85.1 47.3 86.8 45.9Q88.6 44.5 88.6 42.1Q88.5 41.3 88 40.9Q87.5 40.5 86.9 40.5Z'/><path d='M22 68q30-5 60 0' fill='none' stroke='#b9a58a' stroke-width='1.500'/>",
  "word-rest":"<path fill='#4a4038' stroke='none' d='M20.6 56Q20.3 56 20.2 55.8Q20.1 55.5 20.1 55.3Q20.1 54.6 20.7 54.5Q21.5 54.5 22.2 54.2Q23 54 23.1 53.5L25.3 35.2Q25.4 34.6 25 34.4Q24.5 34.1 23.9 34.1Q23.4 34 22.9 33.9Q22.4 33.8 22.4 33.6Q22.4 33.2 22.6 32.8Q22.7 32.4 23.1 32.4H31.8Q35.2 32.4 37.1 33.2Q39 33.9 39.7 35.2Q40.5 36.5 40.5 38.3Q40.5 39.6 39.9 40.8Q39.3 42 38.3 43Q37.3 44 36.1 44.7Q34.9 45.3 33.7 45.4Q34.6 45.7 35.2 46.5Q35.8 47.2 36.3 48.2Q36.7 49.2 37.1 50.4Q37.5 51.5 38 52.5Q38.5 53.6 39.3 54Q40.1 54.5 41.1 54.5Q41.4 54.5 41.5 54.6Q41.6 54.7 41.6 55Q41.6 55 41.6 55.2Q41.5 55.5 41.4 55.7Q41.3 56 41 56H36.4Q36 56 35.6 55.7Q35.2 55.3 35 54.9Q34.6 54 34.3 52.8Q33.9 51.6 33.6 50.3Q33.2 49.1 32.8 48Q32.3 46.9 31.6 46.3Q30.9 45.6 29.9 45.6H27.4L26.5 53.1Q26.5 53.8 26.9 54Q27.4 54.3 28 54.4Q28.6 54.5 29 54.5Q29.6 54.6 29.6 54.9Q29.6 55 29.5 55.2Q29.5 55.5 29.4 55.7Q29.3 56 28.9 56ZM27.6 44.2H30.7Q32.7 44.2 34.1 43.5Q35.5 42.7 36.2 41.4Q36.9 40.2 36.9 38.5Q36.9 36.7 36.4 35.7Q35.9 34.7 34.6 34.3Q33.4 33.9 31.2 33.9H28.9ZM57.6 42.7Q57.6 44 56.7 45.1Q55.9 46.1 54.5 46.9Q53.1 47.7 51.3 48.3Q49.5 48.9 47.6 49.2Q47.6 49.4 47.6 49.6Q47.6 49.8 47.6 50Q47.6 51.8 48 52.8Q48.4 53.8 49.2 54.3Q49.9 54.8 50.7 54.8Q52.2 54.8 53.3 54.2Q54.4 53.6 55.6 52.4Q55.7 52.3 55.7 52.3Q55.8 52.2 55.9 52.3Q56.1 52.4 56.3 52.5Q56.4 52.6 56.6 52.8Q56.6 52.9 56.6 52.9Q56.6 52.9 56.6 53Q56.6 53 56.6 53.1Q56.5 53.2 56.5 53.3Q55.4 54.7 53.8 55.6Q52.3 56.5 50.2 56.5Q47.2 56.5 45.6 54.6Q44 52.6 44 49.5Q44 47.3 44.7 45.4Q45.5 43.5 46.7 42.1Q48 40.7 49.6 39.9Q51.2 39.2 52.9 39.2Q54.7 39.2 55.7 39.7Q56.7 40.3 57.1 41.1Q57.6 41.9 57.6 42.7ZM52.8 40.5Q50.9 40.5 49.5 42.5Q48 44.4 47.6 48Q50.9 47.3 52.7 45.9Q54.5 44.5 54.4 42.1Q54.4 41.3 53.9 40.9Q53.4 40.5 52.8 40.5ZM65.3 56.3Q63.6 56.3 62.3 56Q61 55.6 60.3 54.9Q59.6 54.1 59.6 53Q59.6 52.3 60.1 51.8Q60.5 51.3 61.3 51.3L63.8 54.5Q64.1 54.8 64.5 54.9Q64.9 55 65.6 55Q66.1 55 66.7 54.7Q67.3 54.4 67.8 53.9Q68.2 53.3 68.1 52.3Q68.1 51.5 67.6 50.9Q67.2 50.3 66.4 49.8Q65.7 49.2 64.8 48.7Q64 48.1 63.2 47.4Q62.3 46.6 61.8 45.6Q61.3 44.7 61.3 43.5Q61.3 42.2 61.9 41.3Q62.5 40.5 63.4 40Q64.4 39.5 65.3 39.4Q66.3 39.2 67 39.2Q69.6 39.2 70.8 40Q72 40.8 72.1 42Q72.1 42.5 71.8 42.9Q71.5 43.3 71.1 43.5Q70.7 43.7 70.4 43.7L68.1 40.9Q67.9 40.7 67.6 40.6Q67.3 40.5 66.9 40.5Q66.2 40.5 65.6 40.7Q64.9 40.9 64.5 41.4Q64 42 64.1 42.8Q64.1 43.8 64.9 44.6Q65.7 45.4 67 46.2Q68.1 46.8 69 47.6Q70 48.3 70.6 49.3Q71.2 50.2 71.2 51.4Q71.2 53.1 70.3 54.2Q69.4 55.3 68.1 55.8Q66.7 56.3 65.3 56.3ZM78.3 56.3Q77.6 56.3 76.9 56.1Q76.2 55.9 75.7 55.3Q75.3 54.6 75.3 53.4Q75.3 53.2 75.3 52.9Q75.3 52.6 75.4 52.3L77.3 41.2H75.5Q75.3 41.2 75.3 41Q75.2 40.7 75.2 40.5Q75.2 40.1 75.3 39.9Q75.5 39.7 75.7 39.7Q76.6 39.6 77.4 39.1Q78.1 38.7 78.8 37.7Q79.4 36.7 80.1 34.9Q80.2 34.7 80.4 34.6Q80.5 34.6 80.8 34.6H81.3Q81.5 34.6 81.6 34.6Q81.7 34.7 81.7 34.8L80.8 39.5H84.8Q85 39.5 85.1 39.6Q85.2 39.8 85.2 39.9Q85.2 40.2 85 40.7Q84.8 41.1 84.6 41.2H80.6L78.8 51.2Q78.8 51.5 78.7 51.8Q78.7 52.1 78.7 52.4Q78.7 53.7 79.2 54Q79.6 54.3 80.1 54.3Q80.8 54.3 81.4 54.1Q81.9 53.8 82.3 53.6Q82.8 53.4 82.9 53.4Q83 53.4 83.2 53.6Q83.3 53.9 83.3 54.1Q83.3 54.3 83.2 54.5Q82.6 55 81.8 55.4Q80.9 55.9 80 56.1Q79.1 56.3 78.3 56.3Z'/><path d='M22 68q30-5 60 0' fill='none' stroke='#b9a58a' stroke-width='1.500'/>",
 };
+// The width and height let a canvas draw the art too.
+function journalStickerUrl(id){
+ if(!Object.hasOwn(journalStickerArt,id))return journalArtUrl(id);
+ return 'data:image/svg+xml,'+encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='104' height='104' viewBox='0 0 104 104' stroke='#59483f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'>"+journalStickerArt[id]+"</svg>");
+}
 {
  const style=document.createElement('style');
  style.id='journalStickerArt';
- style.textContent=Object.entries(journalStickerArt).map(([id,art])=>{
-  const svg="<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 104' stroke='#59483f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'>"+art+"</svg>";
-  return '[data-journal-sticker="'+id+'"]{--journal-sticker-image:url("data:image/svg+xml,'+encodeURIComponent(svg)+'")}';
- }).concat(journalPaintedStickers.map(id=>'[data-journal-sticker="'+id+'"]{--journal-sticker-image:url("'+journalArtUrl(id)+'")}')).join('\n');
+ style.textContent=[...Object.keys(journalStickerArt),...journalPaintedStickers].map(id=>'[data-journal-sticker="'+id+'"]{--journal-sticker-image:url("'+journalStickerUrl(id)+'")}').join('\n');
  document.head.append(style);
 }
 const journalStickerLabels=new Map(Object.values(journalStickerPacks).flat());
@@ -182,6 +226,11 @@ function journalGeometry(value){
  if(size<50||size>900||ratio<200||ratio>journalTapeRatio||layer<1||layer>33)return null;
  return {x,y,size,angle,ratio,layer,legacy:false};
 }
+// The smallest and largest length on screen, in pixels.
+function journalLengthLimits(el){
+ const note=el.hasAttribute('data-journal-note');
+ return [note?144:0,el.hasAttribute('data-journal-photo')?220:el.hasAttribute('data-journal-stretch')?1200:el.hasAttribute('data-journal-set')?84:el.hasAttribute('data-journal-big')||note?journalStickerMax:journalStickerSmall];
+}
 function journalPlacement(el,value){
  const g=journalGeometry(value);const photo=el.hasAttribute('data-journal-photo'),tape=!photo&&journalIsTape(el);
  if(!g||(photo?g.legacy||g.ratio>5000:tape?g.ratio<1000:g.ratio!==1000))return false;
@@ -189,8 +238,7 @@ function journalPlacement(el,value){
  el.dataset.journalPlacement=value;
  const aspect=g.ratio/1000,w=Math.min(1,aspect),h=Math.min(1,1/aspect);
  const rad=g.angle*Math.PI/180,c=Math.abs(Math.cos(rad)),s=Math.abs(Math.sin(rad));
- const limit=photo?220:stretch?1200:el.hasAttribute('data-journal-set')?84:el.hasAttribute('data-journal-big')||el.hasAttribute('data-journal-note')?journalStickerMax:journalStickerSmall;
- const least=el.hasAttribute('data-journal-note')?144:0;
+ const [least,limit]=journalLengthLimits(el);
  const length=g.legacy?g.size+'px':'clamp('+least+'px, '+g.size/10+'cqw, '+limit+'px)';
  const product=n=>'calc('+length+' * '+Number(n.toFixed(6))+')';
  const axis=(n,edge)=>'clamp('+edge+', '+n/10+'%, calc(100% - '+edge+'))';
@@ -199,6 +247,27 @@ function journalPlacement(el,value){
  if(stretch)el.style.height='clamp(18px, '+product(h)+', 44px)';
  el.style.setProperty('--journal-size',length);
  return true;
+}
+// Stickers keep the place they have in the editor. On a narrower page the writing can grow into the room they
+// stand in: the page then gets longer below, and one placed on the writing itself goes behind the words.
+function journalKeepClear(part){
+ const marks=[...part.querySelectorAll('[data-journal-sticker][data-journal-placement]')];
+ if(!marks.length)return;
+ part.style.removeProperty('min-height');for(const mark of marks)mark.classList.remove('journal-behind');
+ const words=[],walk=document.createTreeWalker(part,NodeFilter.SHOW_TEXT),range=document.createRange();
+ for(let text;text=walk.nextNode();)if(text.data.trim()&&!text.parentElement.closest('[data-journal-sticker]')){range.selectNodeContents(text);words.push(...range.getClientRects())}
+ const over=mark=>{const box=mark.getBoundingClientRect();return words.filter(word=>word.left<box.right-2&&word.right>box.left+2&&word.top<box.bottom-2&&word.bottom>box.top+2)};
+ const height=part.offsetHeight;let more=0;
+ for(const mark of marks){
+  const y=journalGeometry(mark.dataset.journalPlacement).y/1000;
+  if(y<.5||!over(mark).length)continue;
+  const box=mark.getBoundingClientRect(),foot=Math.max(...words.filter(word=>word.left<box.right&&word.right>box.left).map(word=>word.bottom));
+  const room=(foot+4-box.top)/y;if(room<=Math.max(120,height*.3))more=Math.max(more,room);
+ }
+ if(more){
+  part.style.minHeight=Math.ceil(height+more)+'px';
+ }
+ for(const mark of marks)mark.classList.toggle('journal-behind',over(mark).length>0);
 }
 function clearJournalPlacement(el){
  delete el.dataset.journalPlacement;
@@ -238,8 +307,8 @@ function reorderJournalDecoration(mark,ed,toFront){
 }
 // Pointer capture lets touch/mouse drag outside a mark without stealing text selections.
 // The host chooses when to persist (only after a committed gesture).
-// A mouse drags at once. A finger must rest on the mark first, so an ordinary swipe
-// that happens to start on a sticker still scrolls the page.
+// A mouse drags at once, and so does a finger on a sticker or the selected photo (owner request, December 31, 2026).
+// On any other photo, which can fill the page, a finger must rest first, so an ordinary swipe still scrolls.
 const journalLongPress=280;
 function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=()=>{}}){
  let drag=null;
@@ -251,12 +320,12 @@ function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=
  ed.addEventListener('pointerdown',e=>{
   const mark=e.target.closest(journalDecorSelector);
   if(!mark||!enabled()||!e.isPrimary||e.button!==0||drag)return;
-  const corner=e.target.closest('.journal-sticker-resize')?.dataset.turn,wait=e.pointerType==='touch'&&corner===undefined;
+  const corner=e.target.closest('.journal-sticker-resize')?.dataset.turn,touch=e.pointerType==='touch',wait=touch&&corner===undefined&&!mark.hasAttribute('data-journal-selected')&&!mark.hasAttribute('data-journal-sticker');
   if(!wait)e.preventDefault();
   const rect=mark.getBoundingClientRect();
   drag={id:e.pointerId,mark,x:e.clientX,y:e.clientY,dx:rect.left+rect.width/2-e.clientX,
    dy:rect.top+rect.height/2-e.clientY,original:mark.dataset.journalPlacement,wrap:mark.dataset.journalWrap,g:journalDecorationGeometry(mark,ed),
-   startWidth:mark.offsetWidth,corner,ready:!wait};
+   startWidth:mark.offsetWidth,corner,slack:touch?8:4,ready:!wait};
   if(wait)drag.timer=setTimeout(lift,journalLongPress);
   mark.setPointerCapture(e.pointerId);
  });
@@ -264,8 +333,8 @@ function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=
   if(drag?.id!==e.pointerId||!enabled())return;
   const travel=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);
   if(!drag.ready){if(travel>8){clearTimeout(drag.timer);drag=null}return}
-  if(!drag.moved&&travel<4)return;
-  if(!drag.moved)before();
+  if(!drag.moved&&travel<drag.slack)return;
+  if(!drag.moved){before();if(drag.corner===undefined)drag.mark.setAttribute('data-journal-dragging','')}
   drag.moved=true;
   if(drag.corner!==undefined){
    // Project movement onto the selected corner, including after rotation.

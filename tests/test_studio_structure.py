@@ -129,6 +129,7 @@ class StudioStructure(unittest.TestCase):
         privacy=(ROOT/'policies/privacy.txt').read_text(encoding='utf-8')
         self.assertIn('탈퇴 시 별도로 동의한 경우에만',privacy)
         self.assertIn('Greenhouse의 기본 설정은 ‘전체 공개’이며',privacy)
+        self.assertIn('새 일기의 공개 범위는 ‘전체 공개’가 기본으로 선택되어 있으며',privacy)
         management=(pages/'student-management.html').read_text(encoding='utf-8')
         self.assertIn('보관에 동의한 이름만 최대 1년간 보관합니다.',management)
 
@@ -614,7 +615,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('flex:1 1 var(--studio-nav-item-basis)!important',css)
         self.assertIn('gap:6px!important;padding:5px 8px!important',css)
         self.assertIn('body:is(.studio-member-nav,.studio-visitor-nav)>header>nav.header-nav',css)
-        # Toofish, Treedays and Favbread are tabs of their own, without a 커뮤니티 button around them.
+        # Toofish, Favbread and Treedays are tabs of their own, without a 커뮤니티 button around them.
         self.assertNotIn('headerCommunity',page)
 
     def test_learning_card_alignment(self):
@@ -756,7 +757,7 @@ class StudioStructure(unittest.TestCase):
         composer = page.split('id="profileDirectForm"',1)[1].split('</form>',1)[0]
         self.assertIn('placeholder="메시지 입력"',composer)
         self.assertIn('aria-label="개인 메시지 내역"',page)
-        self.assertIn("renderDirectConversation(list,rows,'student')",page)
+        self.assertIn("directConversation('student')",page)
         self.assertIn('direct-date-separator',page)
         self.assertIn("member_only:'회원만 공개'",page)
         self.assertNotIn("Karen만",student_diary_source())

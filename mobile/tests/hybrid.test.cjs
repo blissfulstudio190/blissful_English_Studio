@@ -80,6 +80,10 @@ test('post images are bounded and require the active Favbread session', async()=
  e.context.currentStudioView='sevenBeatitudes';
  e.receive({type:'init',postShare:true});
  assert.equal(e.bridge.canSharePost(),true);
+ // Only an app that says so takes the taller story pictures.
+ assert.equal(e.bridge.canShareStory(),false);
+ e.receive({type:'init',postShare:true,storyShare:true});
+ assert.equal(e.bridge.canShareStory(),true);
  const shared=e.bridge.sharePost(['/9j/AA==','/9j/AA==']);
  const post=e.outgoing.at(-1);
  assert.equal(post.type,'share-post');
@@ -93,6 +97,14 @@ test('post images are bounded and require the active Favbread session', async()=
  }
  e.receive({type:'post-share-result',id:post.id,result:'opened'});
  assert.equal(await shared,'opened');
+ // 내 일기장 belongs to the Favbread tab, so installed apps accept its pictures too.
+ e.context.currentStudioView='studentJournalPage';
+ e.bridge.sync();
+ assert.equal(e.outgoing.filter(x=>x.type==='state').at(-1).tab,'favbread');
+ const own=e.bridge.sharePost(['/9j/AA==']);
+ assert.equal(e.outgoing.at(-1).type,'share-post');
+ e.receive({type:'post-share-result',id:e.outgoing.at(-1).id,result:'opened'});
+ assert.equal(await own,'opened');
  e.context.currentStudioView='teacherReaderPage';
  assert.equal(await e.bridge.sharePost(['/9j/AA==']),'failed');
 });

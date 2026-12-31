@@ -275,8 +275,6 @@ window.studioFriends=(()=>{
  }
  // Other members' gardens are visited in the app. Here a member opens only their own.
  const browsing=()=>!!config.gardenBrowsing||qaIdentity()==='teacher';
- // A visitor's one entry stays the shared journals.
- const visitor=()=>!student&&qaIdentity()!=='teacher';
  const visit=(key,back=null)=>load('Greenhouse','visit',{code:key},d=>{if(d.mine||browsing())garden(d,key,back);else body.replaceChildren(make('p','','다른 회원의 Greenhouse는 TREEDAYS 앱으로 옮기고 있어요.'))},back);
  // What a member shares, folded under their Greenhouse. Empty parts stay out.
  function shelf(d){
@@ -500,12 +498,39 @@ window.studioFriends=(()=>{
   document.getElementById('favbreadName').textContent=myCard?.name||shown;renderAvatar()
  }
  // My own Greenhouse, drawn and watered by the same card as everyone else's, then what I share.
- function paintMine(d,home){
-  myCard=home;home.code=d.code;home.state='self';paintMe();
+ function ownGarden(d,home,alive,done){
+  home.code=d.code;home.state='self';
   const said=make('p','tiny'),scope=make('div','friend-line garden-feed-own garden-feed-scope'),identity=qaIdentity(),decorate=button('꾸미기','garden-decorate-open',()=>{view('myLessons',false,{learningTab:'journey'});gardenDecorate.open(true);document.getElementById('gardenDecorate').scrollIntoView({block:'center'})});
   said.setAttribute('role','status');
-  scope.append(decorate,audienceSelect(d,said,()=>identity===qaIdentity()&&onPane()));
-  lists.garden?.replaceChildren(feed.card(home,onPane,()=>paintPane()),scope,said,shelf(home))
+  scope.append(decorate,audienceSelect(d,said,()=>identity===qaIdentity()&&alive()));
+  return [feed.card(home,alive,done),scope,said,shelf(home)]
+ }
+ function paintMine(d,home){
+  myCard=home;const parts=ownGarden(d,home,onPane,()=>paintPane());paintMe();
+  lists.garden?.replaceChildren(...parts)
+ }
+ // Treedays: every garden, my own, and who watered mine. Journals and messages are Favbread's.
+ let gardenTabs,ownBoard,ownRun=0;
+ function showGardens(mine){
+  if(!gardenTabs)return;
+  ownRun++;ownBoard.hidden=!mine;pageHost.querySelector('#neighborsBoard').hidden=mine;
+  for(const tab of gardenTabs.children)if(tab.dataset.gardens)(tab.dataset.gardens==='mine')===mine?tab.setAttribute('aria-current','page'):tab.removeAttribute('aria-current');
+  if(!mine){ownBoard.replaceChildren();return}
+  const id=ownRun,identity=qaIdentity(),alive=()=>id===ownRun&&identity===qaIdentity()&&onPage();
+  const said=make('p','tiny','불러오는 중…');said.setAttribute('role','status');ownBoard.replaceChildren(said);
+  void (async()=>{
+   try{const d=await rpc('list'),home=await rpc('visit',{code:d.code});if(alive())ownBoard.replaceChildren(...ownGarden(d,home,alive,()=>{if(alive())showGardens(true)}))}
+   catch(e){if(alive())setStudioNotice(said,e.message,'error')}
+  })()
+ }
+ function placeGardenTabs(){
+  if(!member()){gardenTabs?.remove();ownBoard?.remove();gardenTabs=ownBoard=null;ownRun++;pageHost.querySelector('#neighborsBoard').hidden=false;return}
+  if(gardenTabs)return;
+  gardenTabs=make('nav','treedays-tabs');gardenTabs.setAttribute('aria-label','Treedays 메뉴');
+  ownBoard=make('div','card neighbor-surface treedays-own');ownBoard.hidden=true;
+  const tab=(label,key,run)=>{const b=button(label,'',run);if(key)b.dataset.gardens=key;gardenTabs.append(b)};
+  tab('둘러보기','all',()=>showGardens(false));tab('내 Greenhouse','mine',()=>showGardens(true));tab('받은 물','',()=>void waterers());
+  pageHost.querySelector('.hero').after(gardenTabs,ownBoard);showGardens(false)
  }
  // Never leave one member's lists for the next person on this browser.
  function clearPane(){
@@ -635,15 +660,12 @@ window.studioFriends=(()=>{
  async function loadPage(){
   if(!onPage())return;
   if(feedOwner===null)feed.build(pageHost.querySelector('#neighborsBoard'));
-  // On a phone the gardens and the journals are one place, with one menu.
-  // The menu lives in a script that members load after the page.
-  void (typeof favbreadBar==='function'?Promise.resolve():ensureStudioScripts({student,teacher:admin},true)).then(()=>{
-   if(member()&&!pageHost.querySelector('.journal-feed-rail'))pageHost.querySelector('.hero').after(favbreadBar(''))
-  }).catch(()=>{});
+  if(feedOwner!==null&&feedOwner!==qaIdentity())showGardens(false);
+  placeGardenTabs();
   if(feedOwner!==qaIdentity()){feedOwner=qaIdentity();feed.clear()}
   void feed.fill();
   void window.studioStories?.mount(pageHost.querySelector('#neighborsBoard'));
-  if(!member()){pageHost.querySelector('.journal-feed-rail')?.remove();void loadReports();return}
+  if(!member()){void loadReports();return}
   reportBox?.remove();
   const identity=qaIdentity();
   // Only for the audience in the menu of my own card.
@@ -671,13 +693,9 @@ window.studioFriends=(()=>{
  function syncPage(){
   if(!navButton)return;
   const identity=member()?qaIdentity():'',visible=browsable();
-  const listed=visible&&(browsing()||!identity&&!student);navButton.hidden=!listed;navButton.classList.toggle('hidden',!listed);
-  const label=navButton.querySelector('.header-menu-label')||navButton;const gardens=browsing()&&!visitor();
-  label.textContent=gardens?'Treedays':'Favbread';
-  label.dataset.short=label.textContent;
-  const mark=navButton.querySelector('img.header-menu-icon');if(mark)mark.src='/static/'+(gardens?'treedays':'favbread')+'-logo.svg';
-  // The teacher reads the shared journals under the same name, from the same menu.
-  if(paneNav){const reads=!!identity||browsable()&&qaIdentity()==='teacher';paneNav.hidden=!reads;paneNav.classList.toggle('hidden',!reads)}
+  const listed=visible&&browsing();navButton.hidden=!listed;navButton.classList.toggle('hidden',!listed);
+  // Members, visitors and the teacher read the shared journals under the same name, from the same menu.
+  if(paneNav){const reads=!!identity||visible&&(!student||qaIdentity()==='teacher');paneNav.hidden=!reads;paneNav.classList.toggle('hidden',!reads)}
   if(identity===navOwner)return;
   navOwner=identity;setCount(0);
   // Another member must never see the previous lists.
@@ -685,7 +703,7 @@ window.studioFriends=(()=>{
   if(feedOwner!==null&&feedOwner!==qaIdentity()&&onPage())void loadPage();
   if(identity)void refreshCount()
  }
- const explore=()=>{if(feedOwner!==null)feed.clear();if(browsing()&&!visitor())view('neighborsPage');else allJournals()};
+ const explore=()=>{if(feedOwner!==null){feed.clear();showGardens(false)}if(browsing())view('neighborsPage');else allJournals()};
  // The menu always opens the whole list, also after one entry or one day was open.
  const allJournals=()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes');
  if(navButton)navButton.onclick=explore;
@@ -759,14 +777,22 @@ window.studioFriends=(()=>{
   const id=screen(p.name,back),list=make('div','thread'),input=make('input'),items=new Map();
   list.setAttribute('role','log');input.placeholder='메시지 보내기';input.maxLength=2000;input.setAttribute('aria-label',input.placeholder);
   let busy=false,queued=false;
-  const report=button('신고','link garden-comment-report',()=>reportForm(report,reason=>rpc('report_messages',{code:p.code,reason})));
-  report.setAttribute('aria-label',p.name+'님의 메시지 신고');report.title='최근 받은 메시지 5개가 스튜디오에 전달돼요';
   const older=asyncButton('이전 메시지',()=>update('chat',true));older.hidden=true;
+  const report=button('신고','garden-comment-report',()=>reportForm(older,reason=>rpc('report_messages',{code:p.code,reason})));
+  report.setAttribute('aria-label',p.name+'님의 메시지 신고');report.title='최근 받은 메시지 5개가 스튜디오에 전달돼요';
+  const more=studioMoreControl(button('','',()=>{more.replaceWith(report);report.focus()}),p.name+' 대화 더보기');
+  header.lastChild.before(more);
+  // One date above each day's messages, also after older ones arrive.
+  function days(){
+   let last='';
+   for(const mark of list.querySelectorAll('.direct-date-separator'))mark.remove();
+   for(const row of list.querySelectorAll('.direct-message-row'))if(row.dataset.day!==last){last=row.dataset.day;row.before(make('div','direct-date-separator',last))}
+  }
   async function update(action='chat',past=false){
    if(!valid(id))return;
    if(busy){if(action==='send')queued=true;return}
    busy=true;
-   const text=input.value.trim();
+   const text=input.value.trim(),asked=performance.now();
    if(action==='send'&&!text){busy=false;return}
    try{
     const r=await rpc(action,{code:p.code,...(past?{before:Math.min(...items.keys())}:{}),...(action==='send'?{text}:{})});
@@ -774,21 +800,27 @@ window.studioFriends=(()=>{
     setStudioNotice(status);
     if(past||!items.size)older.hidden=!r.more;
     const height=list.scrollHeight,near=height-list.scrollTop-list.clientHeight<60;
-    if(action==='send'&&input.value.trim()===text)input.value='';
+    if(action==='send'&&input.value.trim()===text){input.value='';composer.classList.remove('typing')}
     const fragment=document.createDocumentFragment();
     for(const m of r.items){
-     if(items.has(m.id))continue;items.set(m.id,m);
+     if(items.has(m.id)){items.get(m.id)(m.reaction,asked);continue}
+     const row=make('div','direct-message-row'+(m.mine?' own':''));row.dataset.day=seoulConversationDay(m.created);
      const bubble=make('div','bubble'+(m.mine?' mine':'')+(onlyEmoji(m.text)?' emoji':''),m.text);
-     bubble.append(make('time','',seoulConversationTime(m.created,true)));fragment.append(bubble)
+     bubble.append(make('time','',seoulConversationTime(m.created)));row.append(bubble);fragment.append(row);
+     items.set(m.id,messageReaction(m,row,bubble,m.mine,reaction=>rpc('react',{code:p.code,id:m.id,reaction})))
     }
-    if(past){list.prepend(fragment);list.scrollTop+=list.scrollHeight-height}
-    else{list.append(fragment);if(near||action==='send')list.scrollTop=list.scrollHeight}
+    const fresh=fragment.childElementCount,place=()=>{if(fresh)days()};
+    if(past){list.prepend(fragment);place();list.scrollTop+=list.scrollHeight-height}
+    else{list.append(fragment);place();if(near||action==='send')list.scrollTop=list.scrollHeight}
    }catch(e){if(valid(id)){setStudioNotice(status,e.message,'error');if([401,403,404].includes(e.httpStatus)){clearInterval(timer);body.replaceChildren()}}}
    finally{busy=false;if(queued){queued=false;update('send')}}
   }
   const send=asyncButton('보내기',()=>update('send'),'primary');
   input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)send.click()};
-  body.append(report,older,list,emojiRow(input),line(input,send));update();
+  // The emoji go into a new message, so they wait until one is being written.
+  const composer=make('div','friend-composer');composer.append(emojiRow(input),line(input,send));
+  input.addEventListener('input',()=>composer.classList.toggle('typing',!!input.value));
+  body.append(older,list,composer);update();
   timer=setInterval(()=>{if(!document.hidden)update()},5000)
  }
  // The member's own address and search choice, asked for once per account.

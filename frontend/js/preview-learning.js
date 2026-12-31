@@ -129,7 +129,7 @@ function studioSampleLearning(state){
    if(action==='slide_scrap_add'){
      const p=required(postFor(true,data.post_id)),slide=required((p.slides||[]).find(s=>s.id===data.slide_id));
      if(byKind('scrap').some(r=>r.slide?.id===slide.id))return {already_saved:true};
-     const item=addItem('scrap',{source_type:'slide',source_kind:'community',post_created:p.created,title:p.title,text:[slide.text,slide.meaning].filter(Boolean).join('\n')||p.title,slide});
+     const item=addItem('scrap',{source_type:'slide',source_kind:'community',post_created:p.created,title:p.title,text:[slide.text,slide.meaning].filter(Boolean).join('\n')||p.title,slide,...(p.slides.some(s=>s.words?.length)?{whole_post:p.id}:{})});
      return {ok:true,id:item.id};
    }
    if(action==='scrap_add'||action==='daily_scrap_add'){

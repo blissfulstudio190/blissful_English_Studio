@@ -435,10 +435,12 @@ function favbreadBar(active,open={}){
  window.studioFriends?.showNews?.();
  return bar
 }
-// Short writing is centered on its page and longer writing keeps its left edge.
+// Short writing on a plain page is centered. On a paper or with stickers the card looks exactly like the editor.
 function journalCardPage(page){
  page.classList.add('journal-card-page');
  const length=page.textContent.trim().length;
+ const layout=page.dataset.journalLayout;
+ page.classList.toggle('journal-as-written',!!layout&&layout!=='plain'||!!page.querySelector('[data-journal-placement]'));
  page.classList.toggle('journal-page-long',length>420);
  page.classList.toggle('journal-page-brief',length<=130);
 }

@@ -23,13 +23,14 @@ TEACHER_VIEWS = [
     ('sevenBeatitudes', None), ('studentJournalPage', None), ('reviews', None), ('about', None)]
 
 # Titles and buttons with a face or weight other than Georgia / Gowun Dodum at 400, controls outside the
-# window, and a page title that leaves the column of its own section.
+# window, and a page title that leaves the column of its own section. The small names and dates of the
+# teacher's week use the plain, bolder interface face so that they can be read on a phone.
 AUDIT = r'''()=>{
  const shown=e=>e.checkVisibility({contentVisibilityAuto:true,visibilityProperty:true})&&e.getBoundingClientRect().width>1;
  const name=e=>(e.id?'#'+e.id:e.tagName.toLowerCase()+'.'+e.className)+' '+(e.textContent||'').trim().slice(0,24);
  const type=[],outside=[],width=document.documentElement.clientWidth;
  for(const e of document.querySelectorAll('button,[role=tab],summary,h1,h2,h3,h4')){
-  if(!shown(e)||e.closest('.rich-editor,.rich-render,.diary-rich-editor,.rich-toolbar,.reader-paper'))continue;
+  if(!shown(e)||e.closest('.rich-editor,.rich-render,.diary-rich-editor,.rich-toolbar,.reader-paper,#weekGrid'))continue;
   const walk=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);
   for(let n;n=walk.nextNode();){
    const host=n.parentElement;
@@ -175,8 +176,8 @@ class LayoutConsistency(unittest.TestCase):
                     page.close()
         page = self.open(browser, self.client(**accounts['member']), 1366, 850)
         # The three services stand in the menu themselves, in the phone's order. Nothing is behind 커뮤니티.
-        places = [page.locator(s) for s in ('#dailyNav', '#neighborsNav', '#favbreadNav', '#studentNav', '#bookNav')]
-        for place, label in zip(places, ('Toofish', 'Treedays', 'Favbread', 'My Learning', '수업 예약')):
+        places = [page.locator(s) for s in ('#dailyNav', '#favbreadNav', '#neighborsNav', '#studentNav', '#bookNav')]
+        for place, label in zip(places, ('Toofish', 'Favbread', 'Treedays', 'My Learning', '수업 예약')):
             expect(place).to_be_visible()
             expect(place).to_have_text(label)
         lefts = [place.bounding_box()['x'] for place in places]
@@ -206,9 +207,10 @@ class LayoutConsistency(unittest.TestCase):
         expect(page.locator('#myLessons')).to_be_visible()
         # A visitor's entry keeps leading to the shared journals.
         page = self.open(browser, self.client(), 1366, 850, '?page=about')
-        expect(page.locator('#neighborsNav')).to_have_text('Favbread')
-        page.locator('#neighborsNav').click()
-        expect(page.locator('#sevenBeatitudes')).to_be_visible()
+        for place, name, target in (('#neighborsNav', 'Treedays', '#neighborsPage'), ('#favbreadNav', 'Favbread', '#sevenBeatitudes')):
+            expect(page.locator(place)).to_have_text(name)
+            page.locator(place).click()
+            expect(page.locator(target)).to_be_visible()
         # A visitor's ☰ ends the row, after 로그인, and holds the class reviews.
         toggle = page.locator('#studioHeaderMenuToggle')
         self.assertGreater(toggle.bounding_box()['x'], page.locator('#headerStudentSignIn').bounding_box()['x'])
@@ -553,6 +555,7 @@ class LayoutConsistency(unittest.TestCase):
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
                     page.close()
             page = self.open(browser, self.client(teacher=True), width, 800)
+            page.get_by_role('button', name='Day', exact=True).click()
             days = page.locator('#weekStrip button')
             expect(days).to_have_count(7)
             self.assertEqual({round(day.bounding_box()['height']) for day in days.all()}, {44})
@@ -572,15 +575,13 @@ class LayoutConsistency(unittest.TestCase):
             short, phone = height < 540, width <= 700
             with self.subTest(width=width):
                 page = self.open(browser, client, width, height)
-                for name in ('sevenBeatitudes', 'neighborsPage'):
+                for name, menu, places in (('sevenBeatitudes', '.journal-feed-rail', 5), ('neighborsPage', '.treedays-tabs', 3)):
                     page.evaluate('v=>view(v)', name)
-                    rail = page.locator(f'#{name} .journal-feed-rail')
-                    if width == 1366 and name == 'neighborsPage':
-                        continue
+                    rail = page.locator(f'#{name} {menu}')
                     expect(rail).to_be_visible()
                     boxes = rail.locator('button:visible').evaluate_all(
                         'els=>els.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.top),Math.round(r.height)]})')
-                    self.assertEqual(len(boxes), 5)
+                    self.assertEqual(len(boxes), places)
                     self.assertTrue(all(tall >= 44 for _, tall in boxes), boxes)
                     if width < 1040:
                         self.assertEqual(len({top for top, _ in boxes}), 1, 'the menu keeps one row')

@@ -258,7 +258,7 @@ class HomeSectionTests(unittest.TestCase):
         self.post('blue', created=9, expression="Let's touch base.", title='다시 연락해요', category='Business English',
                   slides=[self.slide('b' * 32, picture('#7da0c4')), self.slide('c' * 32, picture('pink'))])
         self.post('broken', created=8, title='사진이 깨진 글', attachment=dict(name='x.png', data='AAAA'))
-        for i in range(7):
+        for i in range(9):
             self.post(f'w{i}', created=i, expression='Get it off your chest.', title='속마음을 털어놓다, 영어로 어떻게 말할까요?')
         server = make_server('127.0.0.1', 0, self.app, threaded=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -288,7 +288,7 @@ class HomeSectionTests(unittest.TestCase):
                             self.assertLessEqual(box['width'], 140 if width > 760 else width / 3)
                         # The first post is on the first screen.
                         self.assertLess(page.locator('#homePosts li').first.bounding_box()['y'], 600)
-                        self.assertEqual(page.locator('#homePosts li:visible').count(), 9)
+                        self.assertEqual(page.locator('#homePosts li:visible').count(), 10)
                         faces = page.locator('.home-post-face:visible').evaluate_all(
                             'es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height]})')
                         if width <= 600:
@@ -360,19 +360,34 @@ class HomeSectionTests(unittest.TestCase):
             page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
             page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
             page.goto(origin + '/')
+            # The three services stand in a visitor's row (owner report, December 31, 2026).
+            for width in (360, 390, 412):
+                page.set_viewport_size(dict(width=width, height=844))
+                for place, name in (('#dailyNav', 'Toofish'), ('#favbreadNav', 'Favbread'), ('#neighborsNav', 'Treedays'), ('#headerStudentSignIn', '로그인')):
+                    expect(page.locator(place)).to_be_visible()
+                    expect(page.locator(place)).to_have_accessible_name(name)
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+            page.set_viewport_size(dict(width=390, height=844))
+            # A visitor sees 댓글 and 스크랩 under every post; they lead to sign-in.
+            tools = page.locator('#homePosts li').first.locator('.home-post-tools button')
+            expect(tools).to_have_text(['댓글', '스크랩'])
+            page.locator('#favbreadNav').click()
+            page.wait_for_url('**page=board**')
+            page.go_back()
+            tools.first.click()
+            page.wait_for_url('**page=login**')
+            page.goto(origin + '/')
             page.locator('#homePosts li a').first.click()
             expect(page.locator('#dailyPostPopup')).to_be_visible()
             expect(page.locator('#dailyPostPopup')).to_contain_text("Let's touch base.")
             # From another page the header leads to the real section.
             page.locator('#dailyPostPopupClose').click()
-            # A visitor's phone names Toofish, 나의 학습 and 로그인 under their icons. What does not fit is in ☰.
-            for place in ('#dailyNav', '#studentNav', '#headerStudentSignIn'):
+            # A visitor's phone names the three services and 로그인 under their icons. What does not fit is in ☰.
+            for place in ('#dailyNav', '#favbreadNav', '#neighborsNav', '#headerStudentSignIn'):
                 expect(page.locator(place)).to_be_visible()
                 self.assertGreater(page.locator(place + '>.header-menu-label').evaluate("e=>parseFloat(getComputedStyle(e,'::after').fontSize)"), 11)
             page.locator('#studioHeaderMenuToggle').click()
-            expect(page.locator('.studio-adaptive-menu').get_by_role('button', name='Favbread', exact=True)).to_be_visible()
-            page.keyboard.press('Escape')
-            page.locator('#studentNav').click()
+            page.locator('.studio-adaptive-menu').get_by_role('button', name='나의 학습', exact=True).click()
             expect(page.locator('#homeGardenList .garden-scene')).to_have_count(1)
             # 글 더보기 below Treedays opens the gardens for a visitor too.
             page.goto(origin + '/')
@@ -530,10 +545,13 @@ class HomeSectionTests(unittest.TestCase):
             dict(self.slide(f'{n}e' * 16, picture(color)), text=f'Line {n}', meaning='뜻', words=words[n])
             for n, color in enumerate(('red', 'green', 'blue'))])
         self.post('plain', created=4, title='A plain post')
+        self.post('scandal', created=3, title='A scandal', pdf_study=dict(file='f', cuts=[
+            dict(id='c' * 32, page=1, text='He disappeared at once.', meaning='그는 곧 사라졌다.', words=[
+                dict(expression='at once', meaning='곧'), dict(expression='disappeared', meaning='사라졌다')])]))
         self.post('draft', created=6, title='아직 비밀', published=False)
         self.assertEqual(self.app.test_client().get('/api/home-post-tools').status_code, 401)
         client = self.member()
-        self.assertEqual([post['id'] for post in client.get('/api/home-post-tools').get_json()['posts']], ['truck', 'plain'])
+        self.assertEqual([post['id'] for post in client.get('/api/home-post-tools').get_json()['posts']], ['truck', 'plain', 'scandal'])
 
         def serve(route):
             request, url = route.request, urlsplit(route.request.url)
@@ -552,7 +570,7 @@ class HomeSectionTests(unittest.TestCase):
             page.goto('https://studio.test/')
             item = page.locator('#homePosts li', has_text='Nine Judges')
             tools = item.locator('.home-post-tools')
-            expect(tools.get_by_role('button')).to_have_text(['+ 모든단어', '단어추가', '스크랩'])
+            expect(tools.get_by_role('button')).to_have_text(['댓글', '+ 모든단어', '단어추가', '스크랩'])
             title, box = item.locator('.home-post-category').bounding_box(), tools.bounding_box()
             self.assertGreaterEqual(box['y'], title['y'] + title['height'] - 1)
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
@@ -561,11 +579,15 @@ class HomeSectionTests(unittest.TestCase):
                 page.screenshot(path=os.environ['HOME_SHOTS'] + '/home-tools.png')
             # The buttons follow the picture: the second one has its own word and is kept by itself.
             item.locator('.home-post-track').evaluate('e=>e.scrollTo({left:e.clientWidth,behavior:"instant"})')
-            expect(tools.get_by_role('button')).to_have_text(['단어추가', '스크랩'])
+            expect(tools.get_by_role('button')).to_have_text(['댓글', '단어추가', '스크랩'])
             tools.get_by_role('button', name='단어추가').click()
-            expect(tools.get_by_role('button')).to_have_text(['스크랩'])
+            # Nothing vanishes or goes dead: what was added is one press away (owner report, December 31, 2026).
+            expect(page.locator('#studioToast.show')).to_have_text('단어장에 추가되었습니다단어장 보기')
+            # One line, like the notice of a scrap.
+            self.assertLess(page.locator('#studioToast').bounding_box()['height'], 60)
+            expect(tools.get_by_role('button')).to_have_text(['댓글', '단어장', '스크랩'])
             tools.get_by_role('button', name='스크랩').click()
-            expect(tools.get_by_role('button', name='스크랩 완료')).to_be_disabled()
+            expect(tools.get_by_role('button')).to_have_text(['댓글', '단어장', '공부하기'])
             self.assertIn('/', page.url)
             expect(page.locator('#account')).to_be_visible()
             saved = client.get('/api/home-post-tools').get_json()['posts'][0]
@@ -573,11 +595,108 @@ class HomeSectionTests(unittest.TestCase):
             with self.context.db() as c:
                 kept = [json.loads(row[0])['expression'] for row in c.execute("SELECT payload FROM studio_items WHERE kind='vocab'")]
             self.assertEqual(kept, ['truck'])
-            # A post without slides offers the whole post.
-            expect(page.locator('#homePosts li', has_text='A plain post').locator('.home-post-tools button')).to_have_count(1)
+            tools.get_by_role('button', name='공부하기').click()
+            expect(page.locator('#learningToolsDialog .scrap-lesson-count')).to_have_text(re.compile('읽기 1 / '))
+            page.locator('#learningToolsClose').click()
+            # A post without slides offers the whole post, and then its place in the notebook.
+            plain = page.locator('#homePosts li', has_text='A plain post').locator('.post-cut-quick button')
+            expect(plain).to_have_text(['스크랩'])
+            plain.click()
+            expect(plain).to_have_text(['스크랩 보기'])
+            # In line, close together, and never a button on a row of its own (owner request, December 31, 2026).
+            for width in (320, 390):
+                page.set_viewport_size(dict(width=width, height=844))
+                title, first, second = (item.locator(s).bounding_box() for s in (
+                    '.home-post-title', '.home-post-talk svg', '.post-cut-quick>button:last-child'))
+                self.assertAlmostEqual(first['x'], title['x'], delta=1.5)
+                self.assertLess(second['x'] - first['x'], 200)
+                self.assertLessEqual(second['x'] + second['width'], title['x'] + title['width'] + 7)
+                kind, only = (page.locator('#homePosts li', has_text='A plain post').locator(s).bounding_box() for s in (
+                    '.home-post-category', '.post-cut-quick button'))
+                self.assertAlmostEqual(kind['y'] + kind['height'] / 2, only['y'] + only['height'] / 2, delta=3)
+                self.assertAlmostEqual(only['x'] + only['width'] - 6, title['x'] + title['width'], delta=1.5)
+                page.evaluate('wordsKeptNotice(1)')
+                notice = page.evaluate('''()=>{const t=document.querySelector('#studioToast'),b=t.querySelector('button').getBoundingClientRect(),
+                    r=document.createRange();r.selectNodeContents(t.firstChild);const w=r.getBoundingClientRect();
+                    return [b.left-w.right,Math.abs(b.top+b.height/2-w.top-w.height/2)]}''')
+                self.assertGreaterEqual(notice[0], 0)
+                self.assertLess(notice[1], 3)
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+            # A PDF post has its words and its practice here too.
+            pdf = page.locator('#homePosts li', has_text='A scandal').locator('.post-cut-quick button')
+            expect(pdf).to_have_text(['+ 모든단어', '스크랩'])
+            pdf.first.click()
+            expect(pdf).to_have_text(['단어장', '스크랩'])
+            pdf.last.click()
+            expect(pdf).to_have_text(['단어장', '공부하기'])
+            pdf.last.click()
+            expect(page.locator('#learningToolsDialog .scrap-lesson-count')).to_have_text(re.compile('읽기 1 / '))
+            page.locator('#learningToolsClose').click()
+            if os.environ.get('HOME_SHOTS'):
+                pdf.first.scroll_into_view_if_needed()
+                page.screenshot(path=os.environ['HOME_SHOTS'] + '/home-pdf.png')
+            pdf.first.click()
+            expect(page.locator('#vocabList')).to_be_visible()
+            for word in ('truck', 'at once', 'disappeared'):
+                expect(page.locator('#vocabList')).to_contain_text(word)
+            # A new visit knows what is kept.
+            page.goto('https://studio.test/')
+            expect(pdf.last).to_have_text('공부하기')
+            expect(plain).to_have_text(['스크랩 보기'])
+            plain.click()
+            expect(page.locator('#scrapList')).to_contain_text('A plain post')
+            page.goto('https://studio.test/')
+            expect(pdf).to_have_count(2)
+            # 댓글 opens the post at its comments.
+            item.locator('.home-post-talk').click()
+            expect(page.locator('#dailyPostPopup .daily-popup-comments')).to_be_in_viewport()
+            page.goto('https://studio.test/')
             page.set_viewport_size(dict(width=1366, height=900))
             expect(page.locator('#homePosts .home-post-tools').filter(visible=True)).to_have_count(0)
             self.assertEqual(errors, [])
+
+    def test_more_posts_open_in_place(self):
+        """글 더보기 reopened the same posts (owner report, December 31, 2026)."""
+        import studio_home_feed as feed
+        from werkzeug.serving import make_server
+        from playwright.sync_api import expect, sync_playwright
+        for number in range(10):
+            self.post(f'p{number}', created=100 - number, title=f'Post {number}')
+        read = lambda: self.app.test_client().get('/').get_data(as_text=True)
+        self.assertRegex(read(), r'id="homeFeedMore"[^>]* hidden>')
+        for number in range(10, 23):
+            self.post(f'p{number}', created=100 - number, title=f'Post {number}')
+        self.assertNotRegex(read(), r'id="homeFeedMore"[^>]* hidden>')
+        with patch.object(feed, 'POSTS', 20):
+            self.assertRegex(read(), r'id="homeFeedMore"[^>]* data-board>')
+        for client in (self.app.test_client(), self.member()):
+            html = client.get('/').get_data(as_text=True)
+            self.assertEqual(html.count('<li hidden><a href="/?page=daily-beatitudes'), 13)
+        server = make_server('127.0.0.1', 0, self.app, threaded=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        origin = f'http://127.0.0.1:{server.server_port}'
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+            page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
+            page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
+            page.goto(origin + '/')
+            shown, more = page.locator('#homePosts>li').filter(visible=True), page.locator('#homeFeedMore')
+            expect(shown).to_have_count(10)
+            page.evaluate('window.same=true')
+            for count in (20, 23):
+                more.click()
+                expect(shown).to_have_count(count)
+            expect(more).to_be_hidden()
+            self.assertTrue(page.evaluate('window.same'))
+            # Another service keeps its own link, and coming back does not bring the finished button.
+            kind = page.locator('#homeFeedKind')
+            kind.select_option('favbread', force=True)
+            expect(more).to_have_attribute('href', '/?page=board')
+            expect(more).to_be_visible()
+            kind.select_option('toofish', force=True)
+            expect(more).to_be_hidden()
+            browser.close()
 
     def test_a_member_page_opens_with_the_member_header(self):
         """The visitors' banner, menu rows and page title no longer flash before the scripts know the member."""
@@ -643,16 +762,11 @@ class HomeSectionTests(unittest.TestCase):
                 self.assertEqual(page.evaluate('[...seen]'), [view])
             page.goto('https://studio.test/?page=daily-beatitudes')
             page.wait_for_function("currentStudioView==='dailyBeatitudes'")
-            # What each service is, right of its name and clear of the bell.
-            for view, words in (('dailyBeatitudes', '영어로 만나는 더 넓은 바다'), ('neighborsPage', '배움이 자라는 정원'),
-                                ('sevenBeatitudes', '오늘의 일용할 일기')):
+            # The header holds the logo, the open service, the bell and the menu. What each place is for stands at the foot.
+            for view in ('neighborsPage', 'sevenBeatitudes'):
                 page.evaluate(f"view('{view}')")
-                caption = page.locator('#serviceHeaderBrand>small')
-                expect(caption).to_have_text(words)
-                right, lines, bell = caption.evaluate("""e=>{const r=document.createRange();r.selectNodeContents(e);const b=[...r.getClientRects()];
-                    return [Math.max(...b.map(x=>x.right)),new Set(b.map(x=>Math.round(x.top))).size,document.querySelector('#siteNoticeBell').getBoundingClientRect().left]}""")
-                self.assertEqual(lines, 2)
-                self.assertLess(right, bell)
+                self.assertEqual(brand.evaluate('e=>[...e.children].map(c=>c.tagName)'), ['IMG', 'SPAN'])
+            self.assertEqual(bar.locator('.bottom-menu-hint').all_text_contents(), ['콘텐츠', '일기', '정원', '공부', '프로필'])
             # The stories keep their row while the journals are on their way, so the menu under them stays put.
             waiting = []
             page.route('**/api/diary/community?*', lambda route: waiting.append(route))

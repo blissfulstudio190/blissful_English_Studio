@@ -1363,7 +1363,7 @@ class DiaryTests(unittest.TestCase):
         self.assertIn('data-journal-frame="tape"',clean_diary_rich([img%'tape',''])[0])
         self.assertNotIn('data-journal-frame',clean_diary_rich([img%'evil',''])[0])
         base=dict(font='serif',ratio='square',photo='fit')
-        for layout in ('lined','grid','dotted','ringnote','wildflower','eucalyptus','sunset','night','airmail','news','craft'):
+        for layout in ('lined','grid','dotted','ringnote','wildflower','eucalyptus','sunset','night','airmail','news','craft','pool','sea','aurora','snow','cherry','track'):
             self.assertTrue(valid_design(dict(base,layout=layout)))
         self.assertFalse(valid_design(dict(base,layout='unknown')))
 

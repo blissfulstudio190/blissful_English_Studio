@@ -81,7 +81,6 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    closeActions();
    for(const button of feedModes.children)button.setAttribute('aria-pressed',String(button.dataset.mode===feedMode));
    feed.classList.toggle('journal-gallery',inGallery());
-   for(const {card,writing} of readings)if(card.isConnected)writing?.setGallery(inGallery());
   }
   const editTopic=b('',()=>window.openDiaryTopics(dateFilter.value||seoulDayKey()));
   editTopic.dataset.studyIcon='edit';editTopic.hidden=true;
@@ -224,8 +223,6 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    panel.append(...buttons);root.append(trigger,panel);
    function open(last=false){
     closeActions();
-    const photo=root.closest('article')?.querySelector('.journal-shared-text img');
-    if(photo&&panel.querySelector('.diary-feed-share'))photo.loading='eager';
     openedActions={root,trigger,panel};
     panel.hidden=false;trigger.setAttribute('aria-expanded','true');
     const r=trigger.getBoundingClientRect();
@@ -248,16 +245,15 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    return root;
   }
   // Everything except likes and comments lives in the ⋮ menu.
+  function editPost(item){
+   if(currentStudioView==='sevenBeatitudes'&&eligible())view('studentJournalPage',false,{journalPane:'community-entry:'+item.edit_entry_id});
+  }
   function publicPostActions(card,item,feedback,study){
    const identity=qaIdentity(),active=()=>card.isConnected&&identity===qaIdentity()&&currentStudioView==='sevenBeatitudes';
    const buttons=[...study];
    if(item.visibility==='public'){
-    const share=b('SNS 공유',async()=>{
-     if(share.disabled||!active())return;
-     share.disabled=true;
-     try{await shareFavbreadPost(item,card,active,feedback)}
-     finally{share.disabled=false}
-    },'diary-feed-share');
+    const share=b('Instagram에 공유',()=>void shareFavbreadPost(b,item,card,active),'diary-feed-share');
+    share.append(journalLineIcon(journalInstagramMark));
     buttons.push(share);
    }
    if(!item.can_delete){
@@ -268,9 +264,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
     return buttons.length?postOptions(buttons):null;
    }
    if(item.edit_entry_id){
-    const edit=b('수정',()=>{
-     if(active()&&eligible())view('studentJournalPage',false,{journalPane:'community-entry:'+item.edit_entry_id});
-    },'diary-feed-edit');
+    const edit=b('수정',()=>{if(active())editPost(item)},'diary-feed-edit');
     edit.setAttribute('aria-label','게시글 수정');buttons.unshift(edit);
    }
    const remove=b('삭제',async()=>{
@@ -368,7 +362,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      const reading=body.querySelector('.journal-shared-text'),study=[];
      let postStudy;
      if(reading)journalCardPage(reading);
-     const writing=reading?journalReading(node,b,reading,{gallery:inGallery(),onFold:()=>postStudy?.closePractice()}):null;
+     const writing=reading?journalReading(node,b,reading,{onFold:()=>postStudy?.closePractice()}):null;
      readings.push({card,writing});
      if(item.visibility!=='member_only'&&reading&&typeof notebookSelectionTools==='function'&&typeof canUseVocabulary==='function'&&canUseVocabulary()){
       const host=node('div');
@@ -386,7 +380,6 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      const feedback=node('p','','community-delete-error');feedback.setAttribute('role','alert');
      const options=publicPostActions(card,item,feedback,study);
      if(options){heading.append(options);body.append(feedback)}
-     heading.append(journalFullView(node,b,{title:headingTitle.textContent,meta:name+' · '+item.day,render:host=>{renderSharedEntry(host,item);host.querySelector(':scope>.journal-decoration-toggle')?.remove()}}));
      soundtrack.add(card,item.music,tools);
      addReactions(main,item);
      // Hearts, comments, the entry's song and the fold arrow share one row below the page.

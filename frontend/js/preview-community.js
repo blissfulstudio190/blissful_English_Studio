@@ -224,9 +224,14 @@ function studioSampleCommunity(state){
    return {comments:remarks(code),can_comment:true};
   }
   if(!p)return unavailable();
-  if(action==='chat'||action==='send'){
+  if(['chat','send','react'].includes(action)){
    if(p.state==='blocked')return unavailable();
    const items=threads.get(code)||[];
+   if(action==='react'){
+    const item=items.find(row=>row.id===d.id&&!row.mine);
+    if(!item)return unavailable();
+    item.reaction=d.reaction;return {ok:true};
+   }
    if(action==='send'){
     if(!d.text?.trim()||d.text.length>2000)return unavailable();
     items.push({id:sequence++,mine:true,text:d.text.trim(),created:stamp()});threads.set(code,items);

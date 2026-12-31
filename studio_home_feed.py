@@ -27,7 +27,8 @@ from studio_home_labels import MORE, SECTIONS, SERVICES
 from studio_markup import IMAGE_DATA
 from studio_media_budget import WorkBudget
 
-POSTS = 10
+# The page opens with ten posts. 글 더보기 shows the next ten in place, up to POSTS; older ones are on the board.
+SHOWN, POSTS = 10, 60
 SHORT_CATEGORIES = {'Daily English': 'Daily Conversation', 'Movie English': 'Movie Clips',
                     'Book Recommendations (책과 함께 커피한잔)': 'Book Recommendations', 'Studio news': 'Studio News'}
 
@@ -44,6 +45,8 @@ def public_posts():
                    json_extract(payload,'$.category') AS category, substr(json_extract(payload,'$.content'),1,600) AS content, json_extract(payload,'$.url') AS url,
                    COALESCE(json_array_length(payload,'$.slides'),0) AS slides,
                    COALESCE(json_array_length(payload,'$.cards'),0) AS cards,
+                   (EXISTS(SELECT 1 FROM json_each(payload,'$.slides') WHERE json_array_length(value,'$.words')>0)
+                    OR EXISTS(SELECT 1 FROM json_each(payload,'$.pdf_study.cuts') WHERE json_array_length(value,'$.words')>0)) AS words,
                    (instr(COALESCE(json_extract(payload,'$.rich'),''),'data:image/')>0
                     OR lower(COALESCE(json_extract(payload,'$.attachment.name'),'')) GLOB '*.png'
                     OR lower(COALESCE(json_extract(payload,'$.attachment.name'),'')) GLOB '*.jp*g'
@@ -51,11 +54,11 @@ def public_posts():
                     OR EXISTS(SELECT 1 FROM json_each(payload,'$.attachment.more') WHERE json_extract(value,'$.name') LIKE '%.pdf')) AS picture
             FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
               AND json_valid(payload) AND json_extract(payload,'$.published')=1
-            ORDER BY created DESC, id LIMIT ?""", (POSTS,))]
+            ORDER BY created DESC, id LIMIT ?""", (POSTS + 1,))]
 
 
 def series_order():
-    """Every public episode, not only the ten on the page: the next one can be older than all of them."""
+    """Every public episode, not only the ones on the page: the next one can be older than all of them."""
     with context.db() as c:
         return next_episodes([dict(row) for row in c.execute("""
             SELECT id, created, json_extract(payload,'$.title') AS title, json_extract(payload,'$.series') AS series,
@@ -74,7 +77,7 @@ def practice(post):
     return ' data-say="' + escape(expression) + '" data-meaning="' + escape((meaning or str(post['title'] or '')).strip()[:120]) + '"'
 
 
-def tile(post, following=None):
+def tile(post, following=None, hidden=False):
     title, expression = (str(post[key] or '').strip() for key in ('title', 'expression'))
     category = SHORT_CATEGORIES.get(post['category'], post['category'] or '')
     video = re.fullmatch(r'https://www\.youtube\.com/(?:shorts/|watch\?v=)([A-Za-z0-9_-]{11})', post['url'] or '')
@@ -97,7 +100,9 @@ def tile(post, following=None):
         turns = ' data-slides="' + str(post['slides']) + '"'
         if following:
             turns += ' data-next="' + escape(following['id']) + '" data-next-title="' + escape(str(following['title'] or '')) + '"'
-    return ('<li><a href="/?page=daily-beatitudes&amp;post=' + quote(post['id'], safe='') + '"' + turns + practice(post) + '><span class="home-post-face">'
+    # A visitor's buttons under the post lead to sign-in (home-swipe.js).
+    turns += ' data-words' if post['words'] else ''
+    return ('<li' + (' hidden' if hidden else '') + '><a href="/?page=daily-beatitudes&amp;post=' + quote(post['id'], safe='') + '"' + turns + practice(post) + '><span class="home-post-face">'
             + face + '</span><span class="home-post-title">' + escape(title or expression)
             + '</span><span class="home-post-category">' + escape(category) + '</span></a></li>')
 
@@ -115,16 +120,19 @@ def home_feed(role):
         '<button type="button" data-home-open="' + name + '"' + (' aria-current="true"' if name == 'content' else '')
         + '><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + icon + '</svg><span><b lang="en">' + label + '</b><small>' + korean + '</small></span></button>'
         for name, label, korean, icon in SECTIONS)
-    # Where visiting gardens is off, Treedays has no page of its own to open.
-    services = ''.join('<option value="' + key + '" data-more="' + ('' if key == 'treedays' and not settings.GARDEN_BROWSING else escape(href))
+    # Where visiting gardens is off, Treedays has no page of its own to open. With every Toofish post
+    # on the page there is nothing more to show (owner report, December 31, 2026).
+    closed = {'treedays': not settings.GARDEN_BROWSING, 'toofish': len(posts) <= SHOWN}
+    services = ''.join('<option value="' + key + '" data-more="' + ('' if closed.get(key) else escape(href))
                        + '">' + label + '</option>' for key, label, href in SERVICES)
     return ('<nav id="homeSections" aria-label="콘텐츠, 학습, 예약" data-section="content" data-for="'
             + ('student' if role == 'member' else 'guest') + '">' + tabs + '</nav>',
             '<section class="card" id="homeFeed" data-home-panel="content" aria-label="콘텐츠">'
             '<div class="home-feed-heading"><img id="homeFeedMark" src="/static/toofish-logo.svg" alt="" width="28" height="28"><select id="homeFeedKind" aria-label="콘텐츠 선택">' + services + '</select>'
             '</div>'
-            '<ul id="homePosts">' + ''.join(tile(post, following.get(post['id'])) for post in posts) + '</ul><ul id="homeOther" hidden></ul><p class="tiny" id="homeOtherStatus" role="status" hidden></p>'
-            '<a class="link" id="homeFeedMore" href="/?page=daily-beatitudes">' + MORE + '</a></section>')
+            '<ul id="homePosts">' + ''.join(tile(post, following.get(post['id']), at >= SHOWN) for at, post in enumerate(posts[:POSTS])) + '</ul><ul id="homeOther" hidden></ul><p class="tiny" id="homeOtherStatus" role="status" hidden></p>'
+            '<a class="link" id="homeFeedMore" href="/?page=daily-beatitudes"'
+            + (' data-board' if len(posts) > POSTS else '') + (' hidden' if closed['toofish'] else '') + '>' + MORE + '</a></section>')
 
 
 def first_picture(c, saved, number=1):
@@ -177,16 +185,18 @@ def thumbnail(raw, large=False, page=1):
 
 def member_tools(c, owner):
     """The words of each picture on the home, and what this member already kept of them."""
-    saved, cuts = saved_post_ids(c, owner), saved_slide_ids(c, owner)
+    saved, kept = saved_post_ids(c, owner), saved_slide_ids(c, owner)
     posts = []
     for row in c.execute("""
-            SELECT id, created, json_extract(payload,'$.title') AS title, json_extract(payload,'$.slides') AS slides
+            SELECT id, created, json_extract(payload,'$.title') AS title, json_extract(payload,'$.slides') AS slides,
+                   json_extract(payload,'$.pdf_study.cuts') AS cuts,
+                   (SELECT COUNT(*) FROM board_comments WHERE post_id='daily:' || studio_items.id) AS comments
             FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
               AND json_valid(payload) AND json_extract(payload,'$.published')=1
             ORDER BY created DESC, id LIMIT ?""", (POSTS,)):
         slides = json.loads(row['slides'] or '[]')
-        posts.append(dict(id=row['id'], created=row['created'], title=row['title'], published=True, slides=slides,
-                          scrapped='daily:' + row['id'] in saved, scrapped_slides=[s['id'] for s in slides if s['id'] in cuts]))
+        posts.append(dict(id=row['id'], created=row['created'], title=row['title'], comments=row['comments'], published=True, slides=slides, pdf_cuts=json.loads(row['cuts'] or '[]'),
+                          scrapped='daily:' + row['id'] in saved, scrapped_slides=[s['id'] for s in slides if s['id'] in kept]))
     return posts
 
 
