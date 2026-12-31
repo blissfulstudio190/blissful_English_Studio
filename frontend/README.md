@@ -194,6 +194,8 @@ Journal publishing supports posts with text, photos, stickers, templates and an 
 
 The vertical More menu offers SNS 공유 on fully public posts. It follows Edit when available and precedes Delete. Members-only posts keep their existing visibility. Edit and delete depend on the original ownership rules. The share action uses the posted title, date, display name, text, design and optional photo to create 1080 × 1350 JPEGs on the device. It excludes comments, recordings, music and private drafts. The export is all-or-nothing for up to ten pages within the bridge size limit. Web Share passes only files to the system chooser. No automatic download, publication or clipboard access occurs. See the mobile README for the native Instagram handoff.
 
+In 내 일기장 every finished entry has an Instagram button beside its title (`journalShareButton`), whatever its visibility: the writer is sharing their own words, and the entry's visibility in the studio does not change. It uses the same exporter with the text and photos the card shows. The first photo goes with the writing and each further photo on a page of its own. Stickers, text placement and formatting are not drawn. Drafts have no button.
+
 ### Shared journal music
 
 The editor and feed use `mountJournalMusic` in `frontend/js/journal-music.js` to render a single Studio control or an Apple player and the applicable recording credits. The editor owns the pending selection and the feed owns visibility and audio focus. The picker uses the same Apple frame and credit helpers. Keep the responsive player, attribution, picker and clip styles in `frontend/styles/journal-music.html`. The general page stylesheet owns the surrounding rows shared with other controls.

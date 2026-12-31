@@ -154,15 +154,18 @@
  }
 
  /* 전체보기: the icon in the title row, and the entry over the whole screen. */
- main.wrap .journal-card button:is(.journal-full-open,.journal-full-close){
+ main.wrap .journal-card button:is(.journal-full-open,.journal-full-close,.journal-card-share){
   display:grid;place-items:center;width:44px!important;min-width:44px;height:44px;min-height:44px!important;margin:0!important;padding:0!important;border:0!important;border-radius:8px;background:none!important;box-shadow:none!important;color:#59635a!important
  }
- main.wrap .journal-card button:is(.journal-full-open,.journal-full-close)::before{display:none}
+ main.wrap .journal-card button:is(.journal-full-open,.journal-full-close,.journal-card-share)::before{display:none}
  main.wrap .journal-card button.journal-full-open{position:absolute;z-index:1;inset-block-start:0;inset-inline-end:4px}
  #sevenBeatitudesFeed .diary-feed-heading:has(>.diary-feed-actions)>button.journal-full-open{inset-inline-end:38px}
- @media(hover:hover){main.wrap .journal-card button:is(.journal-full-open,.journal-full-close):hover{color:var(--studio-fold-hover)!important}}
- main.wrap .journal-card button:is(.journal-full-open,.journal-full-close):focus-visible{outline:2px solid var(--studio-fold-hover);outline-offset:-2px}
+ @media(hover:hover){main.wrap .journal-card button:is(.journal-full-open,.journal-full-close,.journal-card-share):hover{color:var(--studio-fold-hover)!important}}
+ main.wrap .journal-card button:is(.journal-full-open,.journal-full-close,.journal-card-share):focus-visible{outline:2px solid var(--studio-fold-hover);outline-offset:-2px}
  .journal-row{position:relative}
+ main.wrap #studentJournalPage .journal-row>button.journal-card-share{position:absolute;z-index:1;inset-block-end:2px;inset-inline-end:4px}
+ #studentJournalPage .journal-card-share .journal-edit-mark{width:22px;height:22px}
+ main.wrap #studentJournalPage .journal-row:has(>.journal-card-share)>button.journal-card-caption{padding-inline-end:52px!important}
  #sevenBeatitudes #sevenBeatitudesFeed .diary-feed-heading:has(>.journal-full-open)>.diary-feed-identity{padding-inline-end:70px}
  main.wrap #studentJournalPage .journal-row .journal-card-meta{padding-inline-end:28px;box-sizing:border-box}
  .journal-card>dialog.journal-full,.journal-card dialog.journal-full{
