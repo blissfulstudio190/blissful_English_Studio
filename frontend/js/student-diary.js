@@ -191,20 +191,32 @@
  function journal(){
   stop();const e=++epoch;dirty=false;dialog.replaceChildren();
   const {actions:headingActions}=journalHeading('archive',next=>next());
-  const month=node('select');month.setAttribute('aria-label','일기 작성 연월');const all=node('option','전체 기간');all.value='';month.append(all);
-  for(const m of [...new Set(items.map(x=>x.day.slice(0,7)))].sort().reverse()){const o=node('option',studioMonthLabel(m));o.value=m;month.append(o)}
-  month.className='journal-month-filter';month.hidden=!items.length;
-  headingActions.append(month,newDiaryButton(()=>newJournal()));
+  headingActions.append(newDiaryButton(()=>newJournal()));
   const list=node('div','','journal-list'),pager=node('div','','board-actions'),search=node('input');
   search.type='search';search.className='journal-search';search.placeholder='일기 검색';search.title='내용, 주제, 기분, 날짜 검색';
   search.setAttribute('aria-label','일기 검색');search.autocomplete='off';search.maxLength=200;
+  // The period sits in a menu beside the search (owner request, December 31, 2026). Its button names the month shown.
+  let month='';
+  const months=node('div'),period=journalDropdown(node,'',months),find=node('div','','journal-find');
+  period.menu.classList.add('journal-period');find.append(search,period.menu);
+  months.setAttribute('role','group');months.setAttribute('aria-label','기간');
+  for(const m of ['',...[...new Set(items.map(x=>x.day.slice(0,7)))].sort().reverse()]){
+   const choice=b('',()=>{month=m;period.close(true);reset()});choice.dataset.month=m;
+   choice.append(node('span',m?studioMonthLabel(m):'전체 기간'),node('small',items.filter(x=>x.day.startsWith(m)).length+'편'));months.append(choice);
+  }
+  function paintPeriod(){
+   const name=month?studioMonthLabel(month):'기간';
+   period.trigger.replaceChildren(journalLineIcon('M4 6h16M7 12h10M10 18h4'),node('span',name));
+   period.trigger.setAttribute('aria-label','기간 '+(month?name:'전체'));period.menu.classList.toggle('chosen',!!month);
+   for(const choice of months.children)choice.setAttribute('aria-pressed',String(choice.dataset.month===month));
+  }
   const tools=node('div','','journal-archive-tools'),modes=node('div','','journal-modes'),summary=node('div','','journal-summary');
   modes.setAttribute('role','group');modes.setAttribute('aria-label','일기 보기 방식');
   // The member's own page of a photo feed: photo, name and counts, then every entry as a post.
   const profile=node('div','','journal-profile'),about=node('div','','journal-profile-about'),myName=journalMemberName();
   about.append(node('strong',myName),summary);profile.append(journalMemberPhoto(node),about);
   dialog.append(favbreadBar('journal'));
-  if(items.length){tools.append(profile,search,modes);dialog.append(tools)}else if(!isTeacher())dialog.append(profile);
+  if(items.length){tools.append(profile,find,modes);dialog.append(tools)}else if(!isTeacher())dialog.append(profile);
   dialog.append(list,pager);
   let page=1,mode='gallery';
   // The comments themselves open with the shared entry.
@@ -217,8 +229,9 @@
    button.dataset.mode=id;modes.append(button);
   }
   function paint(){
+   paintPeriod();
    for(const el of modes.children)el.setAttribute('aria-pressed',String(el.dataset.mode===mode));
-   const selected=month.value||today.slice(0,7);
+   const selected=month||today.slice(0,7);
    summary.replaceChildren(journalSummary(node,items,selected));
    const memories=items.filter(x=>x.day<today&&x.day.slice(5)===today.slice(5)).sort(journalOrder);
    if(memories.length){
@@ -230,12 +243,12 @@
    list.replaceChildren();pager.replaceChildren();
    const terms=search.value.normalize('NFKC').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
    const filtered=items.filter(x=>{
-    if(month.value&&!x.day.startsWith(month.value))return false;
+    if(month&&!x.day.startsWith(month))return false;
     const content=[x.day,x.topic_title,x.custom_title,x.original,x.corrected,x.design?.mood,journalMoods[x.design?.mood],journalMoodAliases[x.design?.mood]]
      .filter(Boolean).join(' ').normalize('NFKC').toLocaleLowerCase();
     return terms.every(term=>content.includes(term));
    }).sort(journalOrder);
-   if(!filtered.length){list.append(node('p',terms.length?'검색 결과가 없어요.':month.value?'선택한 월에 저장된 일기가 없어요.':'아직 저장된 일기가 없어요.','tiny'));return}
+   if(!filtered.length){list.append(node('p',terms.length?'검색 결과가 없어요.':month?'선택한 월에 저장된 일기가 없어요.':'아직 저장된 일기가 없어요.','tiny'));return}
    const batch=studioListPage(filtered,page,6);
    page=batch.page;
    for(const item of batch.items){
@@ -269,7 +282,7 @@
    studioPager(pager,batch,n=>{page=n;paint()},'journal');
   }
   function reset(){page=1;paint()}
-  month.onchange=reset;search.oninput=reset;paint();
+  search.oninput=reset;paint();
  }
  function savedRecordings(day,entryId,e,parent,initialCount=0){
   const section=node('section','','diary-saved-recordings'),header=node('div','','diary-recordings-header'),label=node('span','지난 녹음 ('+initialCount+')'),list=node('div','','diary-recordings-list'),status=node('p','','tiny');
@@ -978,7 +991,6 @@
    const result=node('div','','journal-published'),notice=node('p',!shared?'저장되었습니다.':music?'음악과 함께 게시했어요.':visibilityLabel(scope)+'로 게시했어요.');
    const finished=row,actions=node('span','','journal-published-actions');
    actions.append(journalFinishedShare(node,b,finished,journalMemberName(),()=>result.isConnected));
-   if(shared)actions.append(b('Favbread에서 보기',openFavbread));
    notice.setAttribute('role','status');result.append(notice,actions);
    dialog.querySelector('.journal-heading').after(result);
    window.scrollTo(0,0);

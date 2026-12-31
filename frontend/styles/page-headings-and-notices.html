@@ -360,9 +360,6 @@
   min-width:0!important;max-width:100%;width:auto!important;margin:0!important;padding:6px 10px!important;
   font:400 var(--journal-ui)/1.35 var(--journal-font)!important;white-space:normal!important;overflow-wrap:anywhere
  }
- main.wrap #studentJournalPage .journal-heading-actions select.journal-month-filter:not([hidden]){
-  padding-block:0!important;height:var(--journal-control)!important
- }
  main.wrap #studentJournalPage .journal-heading>[data-study-icon]:not([hidden]){
   min-block-size:var(--journal-control)!important;min-inline-size:var(--journal-control)!important;margin:0!important
  }
@@ -370,7 +367,18 @@
   background:var(--studio-ui-accent,#624886)!important;border-color:transparent!important;color:white!important
  }
  main.wrap #studentJournalPage .journal-heading-actions>button.primary:hover{background:var(--studio-tint-lavender,#f0e7f8)!important}
- main.wrap #studentJournalPage .journal-search{flex:1 1 16em}
+ main.wrap #studentJournalPage .journal-find{display:flex;flex:1 1 16em;align-items:center;gap:8px;min-width:0}
+ main.wrap #studentJournalPage .journal-search{flex:1 1 0}
+ .journal-period{flex:none;margin:0;padding:0;border:0}
+ #studentJournalPage .journal-period>summary{
+  display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;min-height:var(--journal-control);padding:6px 12px;border:1px solid #cfd2da;border-radius:10px;
+  background:#fff;color:#4a4458;font:400 var(--journal-ui)/1.35 var(--journal-font);white-space:nowrap;cursor:pointer
+ }
+ #studentJournalPage .journal-period.chosen>summary{background:#eee9f6;border-color:#a894c4;color:#493766}
+ .journal-period>summary svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+ .journal-period.journal-period>.studio-dropdown-panel{width:min(15rem,calc(100vw - 28px));overflow-y:auto}
+ main.wrap #studentJournalPage .journal-archive-tools .journal-period.journal-period button:not([hidden]){width:100%!important;justify-content:space-between;gap:16px;text-align:start}
+ #studentJournalPage .journal-period button small{font:inherit;color:#5f5b6b}
  main.wrap #studentJournalPage .journal-archive-tools{column-gap:16px!important}
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) .journal-modes{
   display:flex;min-width:0;max-width:100%;border-radius:9px;background:#fff
@@ -414,7 +422,7 @@
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.diary-date-row{flex:1 1 8.5rem}
  main.wrap #studentJournalPage.diary-compact-dialog .journal-heading .journal-date-picker{flex:1 1 7.875rem}
  main.wrap #studentJournalPage .journal-heading-actions>:is(.journal-date-picker,select){flex:1 1 9rem}
- main.wrap #studentJournalPage .journal-search{flex-basis:100%}
+ main.wrap #studentJournalPage .journal-find{flex-basis:100%}
  /* Give an enlarged date its own line without leaving a row for just the focus icon. */
  @container journal-heading (width < 12rem){
   main.wrap #studentJournalPage.diary-compact-dialog:not(.writing-focus) .diary-editor-heading>.diary-date-row{display:contents!important}

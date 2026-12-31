@@ -1,4 +1,4 @@
-// Red lines under English typos in the topic and note editors, on every device.
+// Red lines under English typos in the journal, topic and note editors, on every device.
 // The browser's own spelling check stays on for its right-click suggestions, but many devices
 // have no English dictionary, and none marks text that was already there. The word list is a
 // file of this site. Nothing that is written leaves the browser, and the text itself is never changed.
@@ -6,7 +6,7 @@ window.StudioTypoMarks=(()=>{
  'use strict';
  const list='/static/spelling/en-01edea2cc126.txt';
  const noteForms=':is(#noteForm,#inlineNoteForm,#materialNoteForm,#studentNoteForm)';
- const editors=noteForms+' .rich-editor,'+noteForms+' textarea,'+noteForms+' input[name="title"],#diaryTopicManager textarea';
+ const editors=noteForms+' .rich-editor,'+noteForms+' textarea,'+noteForms+' input[name="title"],#diaryTopicManager textarea,#studentJournalPage .diary-rich-editor';
  const blocks=/^(?:P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE|TABLE|TBODY|TR|TD|TH|BR|IMG)$/;
  const name='studio-typo',watched=new Map(),supported=()=>!!window.CSS?.highlights&&typeof Highlight==='function';
  let words=null,loading=null,painting=0;

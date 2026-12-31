@@ -473,6 +473,7 @@ const studioJournalStyles=`
  .journal-media-group[hidden],.journal-media-menu button[hidden],.journal-photo-resize[hidden]{display:none!important}
  #studentJournalPage .journal-media-menu button{justify-content:center;text-align:center;padding-inline:4px;font-size:15px}
  .journal-media-menu>button,.journal-media-group>button:only-child{grid-column:1/-1;width:100%}
+ #studentJournalPage .journal-media-menu button:disabled{opacity:.4;cursor:default}
  #studentJournalPage .journal-media-menu button[aria-pressed=true]{background:#e9e2f4;color:#403451}
  .journal-sticker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
  #studentJournalPage .journal-picker .journal-sticker-categories button{padding-inline:1px;font-size:14px}
