@@ -70,14 +70,16 @@ FAQ = json.loads((Path(__file__).parent / 'frontend/shared/support-faq.json').re
 
 def quick_answer(text, english=False):
     # Only exact informational requests. Never intercept requests to modify an account.
-    question = re.sub(r'\s+', '', text.lower().rstrip(' ?!.？'))
+    def normalize(value):
+        return re.sub(r'\s+', '', value.lower().rstrip(' ?!.？'))
+    question = normalize(text)
     for key, translations in FAQ.items():
-        for language, (label, *lines) in translations.items():
-            if question == label.lower().replace(' ', '') or (key == 'change' and (
+        for language, (label, prompt, *lines) in translations.items():
+            if question in (normalize(label), normalize(prompt)) or (key == 'change' and (
                     (language == 'ko' and re.fullmatch(r'(?:수업)?예약(?:을)?변경(?:은|을)?(?:어떻게(?:해요|하나요|하죠)|방법)', question))
                     or (language == 'en' and question in ('howdoichangemybooking','howdoireschedulemylesson')))):
                 if english:
-                    lines = translations['en'][1:]
+                    lines = translations['en'][2:]
                 return key, '\n\n'.join(lines).format(**POLICY)
     return None, None
 

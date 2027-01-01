@@ -111,16 +111,27 @@ async function contactDesk(host,live,topic='',question='',target=''){
   const text=make('textarea'),email=make('input'),status=make('p','message'),actions=make('div','learning-actions'),privacy=make('details','support-privacy');
   const send=button('','secondary',()=>submit(false)),bot=button('','primary',()=>submit(true));
   const language=button('','link',()=>{english=!english;remember('support.language',tr('ko','en'));labels();paint(entries,list.querySelector('details[open]')?.dataset.id)});
+  const questions=make('details','support-faq'),title=make('summary'),rows=make('div');
+  questions.append(title,rows);
   let selected='',busy=false;
+  questions.ontoggle=()=>{
+   if(questions.open!==rows.contains(answer)&&selected)guide('');
+  };
   text.name='text';text.rows=2;text.maxLength=6000;text.required=true;
   email.name='email';email.type='email';email.autocomplete='email';email.maxLength=200;email.required=true;
   status.setAttribute('role','status');answer.setAttribute('aria-live','polite');
   function guide(key){
    selected=key;answer.replaceChildren();
    for(const chip of chips.children)chip.setAttribute('aria-pressed',String(chip.dataset.key===key));
+   for(const row of rows.querySelectorAll('button[data-key]')){
+    const active=questions.open&&row.dataset.key===key;
+    row.setAttribute('aria-expanded',String(active));
+    if(active)row.after(answer);
+   }
+   if(!key||!questions.open)chips.after(answer);
    if(!key)return;
-   const [label,...lines]=faq[key][tr('ko','en')];
-   answer.append(make('strong','',label));
+   const [label,prompt,...lines]=faq[key][chat.lang];
+   if(!questions.open)answer.append(make('strong','',prompt));
    for(const line of lines)answer.append(make('p','',line.replace(/\{(\w+)\}/g,(_,name)=>policy[name])));
    if(key==='change'||key==='cancel')answer.append(jump());
    answer.append(button(tr('상담원 연결','Ask an agent'),'link',()=>{
@@ -131,9 +142,13 @@ async function contactDesk(host,live,topic='',question='',target=''){
   function labels(){
    language.textContent=tr('English','한국어');chat.lang=tr('ko','en');
    heading.replaceChildren(make('strong','',tr('무엇을 도와드릴까요?','How can we help?')),language);
-   chips.replaceChildren();
+   title.textContent=tr('자주 묻는 질문 (FAQ)','Frequently asked questions');
+   chips.replaceChildren();rows.replaceChildren();
    for(const [key,translations] of Object.entries(faq)){
-    const chip=button(translations[chat.lang][0],'secondary',()=>guide(key===selected?'':key));
+    const row=button(translations[chat.lang][1],'link',()=>guide(key===selected?'':key));
+    row.dataset.key=key;rows.append(row);
+    if(!['change','cancel','passes','refund','access'].includes(key))continue;
+    const chip=button(translations[chat.lang][0],'secondary',()=>{questions.open=false;guide(key===selected?'':key)});
     chip.dataset.key=key;chips.append(chip);
    }
    guide(selected);
@@ -164,7 +179,7 @@ async function contactDesk(host,live,topic='',question='',target=''){
    finally{busy=bot.disabled=send.disabled=text.disabled=email.disabled=language.disabled=false}
   }
   labels();text.value=question;
-  chat.append(heading,chips,answer,text);
+  chat.append(heading,chips,answer,questions,text);
   if(!member)chat.append(email);
   actions.append(send);
   if(ai){chat.append(privacy);actions.append(bot)}

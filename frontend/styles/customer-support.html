@@ -29,4 +29,10 @@
 .support-chat+.support-log [open] .support-title{display:none}
 .support-title::after{content:" · "}
 .support-state{color:#276355}
+.support-faq{border-block:1px solid #ded8e8;color:#523978}
+.support-faq summary{padding:11px 0;font-weight:600;cursor:pointer}
+.support-faq button[data-key]{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:10px 0;text-align:left;white-space:normal;word-break:keep-all;border-top:1px solid #eeeaf3;border-radius:0;color:#30273e}
+.support-faq button[data-key]::after{content:"+";color:#624d83}
+.support-faq button[aria-expanded=true]::after{content:"−"}
+.support-faq .support-guide{margin-bottom:10px}
 </style>
