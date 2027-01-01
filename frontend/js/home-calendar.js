@@ -61,7 +61,7 @@ function setStudioCalendarDay(button,date,selected,min,max){
  function label(d){try{return callbacks.dateLabel?callbacks.dateLabel(d):''}catch{return ''}}
  function paintSlots(times,slotDate){
   const slots=byId('homeSlots'),hint=byId('homeSlotHint');
-  slots.replaceChildren();hint.textContent=times.length?'':'예약 가능한 시간이 없습니다. 다른 날짜를 선택해 주세요.';
+  slots.replaceChildren();hint.setAttribute('data-notice-state','info');hint.textContent=times.length?'':'예약 가능한 시간이 없습니다. 다른 날짜를 선택해 주세요.';
   const canClick=guest()||!!callbacks.onMemberSlot;
   for(const t of times){
    if(!canClick){slots.append(make('span','preview-time',timeLabel(t)));continue}
@@ -75,7 +75,7 @@ function setStudioCalendarDay(button,date,selected,min,max){
  async function loadSlots(findFirst=false){
   const request=++seq,d=chosen,slots=byId('homeSlots'),hint=byId('homeSlotHint'),title=byId('homeSlotTitle');
   if(!slots||!hint||!title)return;
-  paintedSlots=null;title.textContent=dayLabel(d);slots.replaceChildren();hint.classList.remove('login-required');hint.textContent='예약 가능 시간 확인 중…';
+  paintedSlots=null;title.textContent=dayLabel(d);slots.replaceChildren();hint.classList.remove('login-required');hint.setAttribute('data-notice-state','info');hint.textContent='예약 가능 시간 확인 중…';
   try{
    let result;
    const path='slots?date='+encodeURIComponent(d)+'&duration=50'+(findFirst?'&first_available=1':'');
@@ -93,7 +93,7 @@ function setStudioCalendarDay(button,date,selected,min,max){
    paintSlots(times,chosen);
   }catch(e){
    if(request!==seq)return;
-   hint.textContent='예약 가능 시간을 불러오지 못했습니다. ';
+   hint.setAttribute('data-notice-state','error');hint.textContent='예약 가능 시간을 불러오지 못했습니다. ';
    hint.append(button('다시 시도','link',()=>loadSlots(findFirst)));
   }
  }
