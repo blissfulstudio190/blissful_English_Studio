@@ -925,7 +925,7 @@ window.studioFriends=(()=>{
   const composer=make('div','friend-composer');composer.append(emojiRow(input),line(input,send));
   input.addEventListener('input',()=>composer.classList.toggle('typing',!!input.value));
   body.append(older,list,composer);update();
-  timer=setInterval(()=>{if(!document.hidden)update()},5000)
+  timer=setInterval(()=>{if(!document.hidden)update()},10000)
  }
  // The member's own address and search choice, asked for once per account.
  let profile=null;

@@ -1507,7 +1507,7 @@ async function pollStudentPaymentHistory(){
  finally{studentPaymentWatchBusy=false;}
 }
 setInterval(pollBankOrderPayment,2000);
-setInterval(pollStudentPaymentHistory,5000);
+setInterval(pollStudentPaymentHistory,10000);
 function refreshVisiblePaymentStatus(){if(document.hidden)return;void pollBankOrderPayment();void pollStudentPaymentHistory();}
 document.addEventListener('visibilitychange',refreshVisiblePaymentStatus);
 window.addEventListener('focus',refreshVisiblePaymentStatus);

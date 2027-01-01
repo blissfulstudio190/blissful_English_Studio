@@ -366,7 +366,7 @@ async function checkTeacherNotices(){
   if(generation===siteNoticeGeneration&&qaIdentity()==='teacher'&&!document.hidden&&!siteNoticeWrites&&
      revision!=null&&revision!==teacherNoticeRevision)await refreshSiteNotices();
  }catch{
-  // Keep the existing full refresh on focus and every 30 seconds as a fallback.
+  // Keep the existing full refresh on focus and every minute as a fallback.
  }finally{teacherNoticeChecking=false}
 }
 async function refreshSiteNotices(){if(!qaIdentity()||siteNoticeBusy)return;siteNoticeBusy=true;const identity=qaIdentity(),gen=siteNoticeGeneration;const current=()=>identity===qaIdentity()&&gen===siteNoticeGeneration;try{const writesAtStart=siteNoticeWriteVersion;const d=await siteNoticeApi();if(!current()||siteNoticeWriteVersion!==writesAtStart||siteNoticeWrites>0)return;applySiteNotices(d);setStudioNotice($('#siteNoticeStatus'));if(siteNoticeOpenPending){siteNoticeOpenPending=false;const ids=(d.items||[]).filter(r=>!r.read).map(r=>r.id);if(ids.length){await markSiteNotices(ids);if(current())refreshQuestionBadge()}else if($('#siteNoticeDialog').open)paintSiteNotices()}}catch(e){if(current()){siteNoticeOpenPending=false;if($('#siteNoticeDialog').open){setStudioNotice($('#siteNoticeStatus'),e.message,'error');paintSiteNotices()}}}finally{siteNoticeBusy=false;if(qaIdentity()&&(!current()||siteNoticeOpenPending))refreshSiteNotices()}}
@@ -472,8 +472,8 @@ $('#giftChoiceClose').onclick=()=>$('#giftChoiceDialog').close();$('#giftChoiceD
 $('#giftChoiceForm').onsubmit=async e=>{e.preventDefault();const r=giftChoiceTarget,f=e.target,b=f.querySelector('button[type=submit]');if(!r||r.identity!==qaIdentity()||!f.elements.drink.value)return;if(!confirm('선택한 음료로 확정할까요? 이후 변경할 수 없습니다.'))return;b.disabled=true;try{await api('studio/gift-selection',{gift_id:r.gift_id,notification_id:r.id,drink:f.elements.drink.value});if(r.identity===qaIdentity()){ $('#giftChoiceDialog').close();await refreshSiteNotices();if(!$('#siteNoticeDialog').open)$('#siteNoticeDialog').showModal();paintSiteNotices();setStudioNotice($('#siteNoticeStatus'),'음료 선택이 완료되었습니다. 발송을 기다려 주세요.','success')}}catch(err){if(r.identity===qaIdentity())$('#giftChoiceStatus').textContent=err.message}finally{b.disabled=false}};
 $('#siteNoticeBell').onclick=()=>{if(!qaIdentity())return;siteNoticePage=1;siteNoticeFilter='all';siteNoticeOpenPending=true;setStudioNotice($('#siteNoticeStatus'));$('#siteNoticeDialog').showModal();paintSiteNotices();refreshSiteNotices()};$('#siteNoticeFilter').onchange=()=>{siteNoticeFilter=$('#siteNoticeFilter').value;siteNoticePage=1;paintSiteNotices()};$('#siteNoticeClose').onclick=()=>$('#siteNoticeDialog').close();$('#siteNoticeReadAll').onclick=async()=>{try{await markSiteNotices(siteNoticeRows.filter(r=>!r.read).map(r=>r.id));refreshQuestionBadge()}catch(e){setStudioNotice($('#siteNoticeStatus'),e.message,'error')}};
 $('#qaForm').elements.text.addEventListener('input',()=>{$('#qaCounter').textContent=$('#qaForm').elements.text.value.length+' / 3000'});
-setInterval(checkTeacherNotices,5000);
-setInterval(()=>{if(!document.hidden)refreshSiteNotices()},30000);window.addEventListener('focus',refreshSiteNotices);
+setInterval(checkTeacherNotices,15000);
+setInterval(()=>{if(!document.hidden)refreshSiteNotices()},60000);window.addEventListener('focus',refreshSiteNotices);
 
 function regularVideoUrl(p,page){return '/api/studio/'+(page==='board'?'board-video':'content-video')+'/'+encodeURIComponent(p.id)}
 function regularPostPlayer(p,page){const v=make('video');v.controls=true;v.preload='none';v.playsInline=true;v.src=regularVideoUrl(p,page);v.style.cssText='width:100%;max-width:420px;display:block;margin:10px auto;border-radius:10px';return v}

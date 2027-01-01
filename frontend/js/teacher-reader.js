@@ -1058,7 +1058,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   });
   return verify?positionQueue.then(()=>lastPosition===value):positionQueue;
  }
- function checkpointPosition(){if(documentId&&Date.now()-positionSaveAt>=5000){positionSaveAt=Date.now();void savePosition()}}
+ function checkpointPosition(){if(documentId&&Date.now()-positionSaveAt>=15000){positionSaveAt=Date.now();void savePosition()}}
  document.addEventListener('visibilitychange',()=>{if(document.hidden)void savePosition()});
  window.addEventListener('pagehide',()=>void savePosition());
  let libraryPro=false;
@@ -2650,7 +2650,7 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  let readerUsageTimer=null,readerSaveTimer=null;
  function startReaderTimers(){
   if(readerUsageTimer===null)readerUsageTimer=setInterval(()=>{if(visible())refreshUsage()},60000);
-  if(readerSaveTimer===null)readerSaveTimer=setInterval(()=>{if(visible())void savePosition()},5000);
+  if(readerSaveTimer===null)readerSaveTimer=setInterval(()=>{if(visible())void savePosition()},15000);
  }
  function stopReaderTimers(){
   clearInterval(readerUsageTimer);clearInterval(readerSaveTimer);readerUsageTimer=readerSaveTimer=null;
