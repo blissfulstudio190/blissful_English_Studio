@@ -2458,13 +2458,12 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(page_toggle.bounding_box()['x']+page_toggle.bounding_box()['width'],width+2)
                     overflow=page.evaluate("""()=>({viewport:innerWidth,scroll:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('#teacherReaderPage *')].filter(e=>{const b=e.getBoundingClientRect();return b.width>0&&b.right>innerWidth+2&&getComputedStyle(e).visibility!=='hidden'}).slice(0,12).map(e=>[e.id,String(e.className),Math.round(e.getBoundingClientRect().right)])})""")
                     self.assertLessEqual(overflow['scroll'],overflow['viewport']+2,overflow)
-                    if width<=760 and not document_tools.get_attribute('open'):
+                    if width<=760 and document_tools.evaluate('tools=>tools.open'):
                         document_tools.locator('summary').first.click()
                     # One undo restores the exact pre-jump position without playing.
                     restore=page.locator('#readerPreviousPosition')
                     expect(restore).to_be_disabled()
                     count=page.evaluate('heard.length')
-                    page.locator('#readerPaper span[data-offset="11"]').evaluate("word=>word.scrollIntoView({block:'center',behavior:'instant'})")
                     page.locator('#readerPaper span[data-offset="11"]').click()
                     expect(restore).to_be_enabled()
                     self.assertEqual(page.evaluate('heard.length'),count)
