@@ -400,18 +400,20 @@ class AttachmentBrowser(unittest.TestCase):
         cuts = self.pictures(19)
         # Numbered files follow their numbers whatever order the picker returns.
         form.locator('[name=slides]').set_input_files(cuts[::-1])
-        names = form.locator('.attachment-file-name')
-        expect(names).to_have_count(19)
-        self.assertEqual(names.all_text_contents(), [cut['name'] for cut in cuts])
+        photos = form.locator('.post-photo')
+        expect(photos).to_have_count(19)
+        self.assertEqual(teacher.evaluate("postSlidesField($('#dailyAdminForm')).snapshot().match(/cut-\\d+/g)"),
+                         [cut['name'][:-4] for cut in cuts])
         form.locator('[name=slides]').set_input_files([dict(cuts[0], name=f'extra-{n}.jpg') for n in range(2)])
-        expect(names).to_have_count(20)
-        expect(form.get_by_text('extra-1.jpg · 파일은 20장까지 첨부할 수 있어요.')).to_be_visible()
-        form.get_by_role('button', name='extra-0.jpg 삭제').click()
+        expect(photos).to_have_count(20)
+        expect(form.get_by_text('사진은 20장까지 첨부할 수 있어요. (1장 제외)')).to_be_visible()
+        expect(form.get_by_role('button', name='사진 추가')).to_be_hidden()
+        form.get_by_role('button', name='20번째 사진 삭제').click()
         self.shot(teacher, 'slides-form')
         form.locator('button[type=submit]').first.click()
         expect(teacher.locator('#dailyPosts .daily-post', has_text='Episode 1').locator('.post-slides img')).to_have_count(19)
         self.edit(teacher.locator('#dailyPosts .daily-post', has_text='Episode 1'))
-        expect(names).to_have_count(19)
+        expect(photos).to_have_count(19)
         self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
         self.assertEqual(self.errors, [])
 
@@ -517,6 +519,186 @@ class AttachmentBrowser(unittest.TestCase):
         expect(sheet.locator('.post-slides-status')).to_have_text('이미지 19장을 저장했어요.', timeout=15000)
         self.assertEqual(sorted(downloads), [f'Toofish-{n:02d}.jpg' for n in range(1, 20)])
 
+    def test_toofish_pictures_are_arranged_in_place_and_saved_at_once(self):
+        """Order, removal and new pictures wait for the save; words, comments and scraps stay with their own picture."""
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('Arrange me')
+        form.locator('.rich-editor').fill('The story text.')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(5))
+        form.locator('.post-cut-notes summary').click()
+        notes = form.locator('[name=slide_notes]')
+        lines = [f'Line {n}. | 줄 {n} | word{n}=단어{n}' for n in range(1, 6)]
+        notes.fill('\n'.join(lines))
+        question = lambda n: dict(cut=n - 1, kind='type', sentence=f'Line {n}.', answer=f'Line {n}', hint='뜻', wrong=[])
+        teacher.evaluate("q=>{$('#dailyAdminForm').elements.quiz.value=JSON.stringify({easy:[],normal:q,hard:[]})}", [question(1), question(3)])
+        form.locator('button[type=submit]').first.click()
+        card = teacher.locator('#dailyPosts .daily-post', has_text='Arrange me')
+        expect(card).to_be_visible()
+
+        def stored():
+            with self.studio.db() as c:
+                row = c.execute("SELECT id,payload FROM studio_items WHERE kind='daily_marketing' AND json_extract(payload,'$.title')='Arrange me'").fetchone()
+            return row['id'], json.loads(row['payload'])
+        post, saved = stored()
+        first = [s['id'] for s in saved['slides']]
+        self.assertEqual([s['text'] for s in saved['slides']], [f'Line {n}.' for n in range(1, 6)])
+
+        # A member keeps the second picture and its word, and comments on the post.
+        with self.studio.db() as c:
+            c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap')")
+        member = self.open(390, student_id='file_student')
+        for path, data in (('studio/action', dict(action='slide_scrap_add', post_id=post, slide_id=first[1])),
+                           ('studio/action', dict(action='vocab_add', expression='word2', meaning='단어2', source_sentence='Line 2.', source_kind='community'))):
+            member.evaluate('([path,data])=>api(path,data)', [path, data])
+        with self.studio.db() as c:
+            c.execute('INSERT INTO board_comments(id,post_id,student_id,name,content,created) VALUES(?,?,?,?,?,?)',
+                      ('arranged-comment', 'daily:' + post, 'file_student', 'File Example', 'A kept comment', time.time()))
+
+        def kept():
+            with self.studio.db() as c:
+                return ([tuple(r) for r in c.execute("SELECT id,payload FROM studio_items WHERE owner='file_student' ORDER BY id")],
+                        [tuple(r) for r in c.execute('SELECT id,post_id,content FROM board_comments WHERE post_id=?', ('daily:' + post,))])
+        before = kept()
+        self.assertEqual((len(before[0]), len(before[1])), (2, 1))
+
+        photos = form.locator('.post-photo')
+        order = lambda: teacher.evaluate("postSlidesField($('#dailyAdminForm')).ids()")
+        shown = form.locator('.post-photo-stage .post-slides-count')
+        def drag(source, target):
+            a, b = photos.nth(source).bounding_box(), photos.nth(target).bounding_box()
+            teacher.mouse.move(a['x'] + 20, a['y'] + 40)
+            teacher.mouse.down()
+            teacher.mouse.move(a['x'] + 40, a['y'] + 40, steps=3)
+            teacher.mouse.move(b['x'] + 20, b['y'] + 40, steps=6)
+
+        # Real pictures, no names; a tap and a swipe show the same one.
+        self.edit(card)
+        expect(photos).to_have_count(5)
+        expect(form.locator('.post-photo-count')).to_have_text('5/20')
+        self.assertNotIn('cut-', form.inner_text())
+        teacher.wait_for_function("[...document.querySelectorAll('.post-photo img')].every(i=>i.naturalWidth)")
+        form.get_by_role('button', name='4번째 사진', exact=True).click()
+        expect(shown).to_have_text('4 / 5')
+        form.locator('.post-photo-stage .post-slides-track').press('ArrowLeft')
+        expect(shown).to_have_text('3 / 5')
+        expect(form.get_by_role('button', name='3번째 사진', exact=True)).to_have_attribute('aria-pressed', 'true')
+
+        # Dragging and × change nothing until the save; cancelling brings everything back.
+        photos.first.scroll_into_view_if_needed()
+        drag(4, 0)
+        self.shot(teacher, 'photos-drag')
+        teacher.mouse.up()
+        self.assertEqual(order(), [first[n] for n in (4, 0, 1, 2, 3)])
+        expect(shown).to_have_text('1 / 5')
+        expect(photos.locator('.post-photo-number')).to_have_text(['1', '2', '3', '4', '5'])
+        self.assertEqual(notes.input_value().split('\n'), [lines[n] for n in (4, 0, 1, 2, 3)])
+        form.get_by_role('button', name='2번째 사진 삭제').click()
+        expect(photos).to_have_count(4)
+        self.assertEqual(notes.input_value().split('\n'), [lines[n] for n in (4, 1, 2, 3)])
+        self.assertTrue(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+        self.assertEqual(stored()[1], saved)
+        teacher.locator('#dailyAdminCancel').click()
+        self.edit(card)
+        self.assertEqual(order(), first)
+        self.assertEqual(notes.input_value().split('\n'), lines)
+        self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+
+        # An upload that breaks off, and then a save that does, leave the post as it was and keep the draft.
+        drag(4, 0)
+        teacher.mouse.up()
+        form.get_by_role('button', name='2번째 사진 삭제').click()
+        fresh = [dict(p, name=f'new-{n}.jpg') for n, p in enumerate(self.pictures(3))]
+        form.locator('[name=slides]').set_input_files(fresh)
+        expect(photos).to_have_count(7)
+        sent = []
+        def upload(route):
+            sent.append(1)
+            return route.fulfill(status=503, json=dict(error='연결이 끊겼어요.')) if len(sent) == 2 else route.continue_()
+        teacher.route('**/api/admin/attachment-file', upload)
+        save, status = form.locator('button[type=submit]').first, teacher.locator('#dailyAdminStatus')
+        save.click()
+        expect(status).to_have_text('6번째 사진 · 연결이 끊겼어요.')
+        self.assertEqual(stored()[1], saved)
+        teacher.route('**/api/admin/daily-beatitudes/save', lambda route: route.fulfill(status=503, json=dict(error='저장하지 못했어요.')))
+        save.click()
+        expect(status).to_have_text('저장하지 못했어요.')
+        self.assertEqual(stored()[1], saved)
+        expect(photos).to_have_count(7)
+        # The server failing inside its own transaction changes nothing either.
+        teacher.unroute('**/api/admin/daily-beatitudes/save')
+        import studio_daily_posts
+        with patch.object(studio_daily_posts, 'studio_save', side_effect=ValueError('저장 중 오류')):
+            save.click()
+            expect(status).to_have_text('저장 중 오류')
+        self.assertEqual(stored()[1], saved)
+
+        # Trying again saves order, removal and additions together. Untouched words are left to the server.
+        with teacher.expect_request('**/api/admin/daily-beatitudes/save') as request:
+            save.click()
+        self.assertNotIn('slide_notes', request.value.post_data_json)
+        expect(card).to_be_visible()
+        teacher.wait_for_function("!postEditors.inlineDailyEditor.saving")
+        now = stored()[1]
+        self.assertEqual([s['id'] for s in now['slides'][:4]], [first[n] for n in (4, 1, 2, 3)])
+        self.assertEqual(len(now['slides']), 7)
+        by_id = {s['id']: s for s in saved['slides']}
+        self.assertEqual(now['slides'][:4], [by_id[s['id']] for s in now['slides'][:4]])
+        # A question stays on its own picture; the removed picture takes its question along.
+        self.assertEqual([(q['slide'], q['answer']) for q in saved['quiz']['normal']], [(first[0], 'Line 1'), (first[2], 'Line 3')])
+        self.assertEqual(now['quiz'], dict(saved['quiz'], normal=saved['quiz']['normal'][1:]))
+        self.assertEqual({k: v for k, v in now.items() if k not in ('slides', 'quiz')}, {k: v for k, v in saved.items() if k not in ('slides', 'quiz')})
+        self.assertEqual(kept(), before)
+        member.reload()
+        member.wait_for_function('sessionReady&&!!student')
+        member.evaluate("view('dailyBeatitudes')")
+        member.wait_for_load_state('networkidle')
+        row = member.evaluate("(({slides,scrapped_slides,comments})=>({at:slides.findIndex(s=>s.id===scrapped_slides[0]),text:slides[1].text,comments:comments.length}))(dailyRows.find(p=>p.title==='Arrange me'))")
+        self.assertEqual(row, dict(at=1, text='Line 2.', comments=1))
+        self.assertEqual(self.errors, [])
+
+        # A finger holds and drags; without the hold the same movement only scrolls.
+        context = self.browser.new_context(viewport=dict(width=390, height=844), has_touch=True, is_mobile=True, service_workers='block',
+                                           reduced_motion='reduce', storage_state=teacher.context.storage_state())
+        self.addCleanup(context.close)
+        teacher = context.new_page()
+        teacher.set_default_timeout(8000)
+        teacher.goto(self.url)
+        teacher.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady&&admin")
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.wait_for_load_state('networkidle')
+        self.edit(teacher.locator('#dailyPosts .daily-post', has_text='Arrange me'))
+        form = teacher.locator('#dailyAdminForm')
+        photos = form.locator('.post-photo')
+        expect(photos).to_have_count(7)
+        photos.last.scroll_into_view_if_needed()
+        ids, touch = order(), context.new_cdp_session(teacher)
+        def finger(kind, x=0, y=0):
+            touch.send('Input.dispatchTouchEvent', dict(type=kind, touchPoints=[] if kind == 'touchEnd' else [dict(x=x, y=y)]))
+        for hold in (0, 500):
+            a, b = photos.nth(1).bounding_box(), photos.nth(3).bounding_box()
+            scrolled = teacher.evaluate('scrollY')
+            finger('touchStart', a['x'] + 20, a['y'] + 40)
+            teacher.wait_for_timeout(hold)
+            for step in range(1, 9):
+                finger('touchMove', a['x'] + 20 + (b['x'] - a['x']) * step / 8, a['y'] + 40)
+            expect(form.locator('.post-photo-held')).to_have_count(1 if hold else 0)
+            if hold:
+                self.assertEqual(teacher.evaluate('scrollY'), scrolled)
+                self.shot(teacher, 'photos-drag-phone')
+            finger('touchEnd')
+        expect(form.locator('.post-photo-held')).to_have_count(0)
+        self.assertEqual(order(), [ids[n] for n in (0, 2, 3, 1, 4, 5, 6)])
+        for width in (320, 390, 844, 1280):
+            teacher.set_viewport_size(dict(width=width, height=390 if width == 844 else 844))
+            self.fits(teacher)
+            cross, tile = photos.first.locator('.post-photo-remove').bounding_box(), photos.first.bounding_box()
+            self.assertGreaterEqual(cross['width'], 32)
+            self.assertLess(cross['width'], tile['width'] * .6)
+
     def test_picture_posts_are_read_one_at_a_time(self):
         teacher = self.open(teacher=True)
         for title in ('Column one', 'Column two'):
@@ -527,7 +709,7 @@ class AttachmentBrowser(unittest.TestCase):
             form.locator('.rich-editor').fill('Read one at a time.')
             form.locator('[name=published]').check()
             form.locator('[name=slides]').set_input_files(self.pictures(4))
-            expect(form.locator('.attachment-file-name')).to_have_count(4)
+            expect(form.locator('.post-photo')).to_have_count(4)
             form.locator('button[type=submit]').first.click()
             expect(teacher.locator('#dailyPosts .daily-post', has_text=title)).to_be_visible()
         for width, height in ((360, 740), (768, 1024), (844, 390), (1280, 720), (1920, 1080)):
@@ -628,7 +810,7 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('.rich-editor').fill('Listen and swipe.')
         form.locator('[name=published]').check()
         form.locator('[name=slides]').set_input_files(self.pictures(3))
-        expect(form.locator('.attachment-file-name')).to_have_count(3)
+        expect(form.locator('.post-photo')).to_have_count(3)
         expect(form.locator('.post-music-editor button').first).to_be_visible()
         track = teacher.evaluate("Object.entries(journalTracks).find(([,s])=>s.title==='Sneaky Snitch')[0]")
         teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'%s',start:5,length:30})" % track)
@@ -760,7 +942,7 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('.rich-editor').fill('Learn from each cut.')
         form.locator('[name=published]').check()
         form.locator('[name=slides]').set_input_files(self.pictures(3))
-        expect(form.locator('.attachment-file-name')).to_have_count(3)
+        expect(form.locator('.post-photo')).to_have_count(3)
         form.locator('.post-cut-notes summary').click()
         notes = form.locator('[name=slide_notes]')
         lines = "\nHe can't afford lunch. / Sadly. | 점심 사 먹을 돈이 없어요. | can't afford=~을 살 형편이 안 되다; decent=괜찮은\n | | hesitate"
@@ -1040,7 +1222,7 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('.rich-editor').fill('A guard and his lunch.')
         form.locator('[name=published]').check()
         form.locator('[name=slides]').set_input_files(self.pictures(3))
-        expect(form.locator('.attachment-file-name')).to_have_count(3)
+        expect(form.locator('.post-photo')).to_have_count(3)
         form.locator('.post-cut-notes summary').click()
         form.locator('[name=slide_notes]').fill(
             "\nThis man is surrounded by cash. / He can’t afford a decent lunch. | 현금에 둘러싸인 남자. / 점심 한 끼 제대로 사 먹을 돈이 없어요."
@@ -1278,7 +1460,7 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('.rich-editor').fill('Practice me.')
         form.locator('[name=published]').check()
         form.locator('[name=slides]').set_input_files(self.pictures(2))
-        expect(form.locator('.attachment-file-name')).to_have_count(2)
+        expect(form.locator('.post-photo')).to_have_count(2)
         form.locator('.post-cut-notes summary').click()
         form.locator('[name=slide_notes]').fill("He can’t afford a decent lunch. | 점심 사 먹을 돈이 없어요. | can't afford=~을 살 형편이 안 되다; decent=괜찮은"
                                                 "\nHe isn't a bank robber. | 은행 강도는 아니에요. | bank robber=은행 강도")
@@ -1753,7 +1935,7 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('.rich-editor').fill('A long caption for the picture. ' * 12)
         form.locator('[name=published]').check()
         form.locator('[name=slides]').set_input_files(self.pictures(4))
-        expect(form.locator('.attachment-file-name')).to_have_count(4)
+        expect(form.locator('.post-photo')).to_have_count(4)
         form.locator('.post-cut-notes summary').click()
         many = '; '.join(f'word {n}=뜻 {n}' for n in range(1, 7))
         form.locator('[name=slide_notes]').fill('\nI will wait. | 기다릴게. | wait for=~를 기다리다; loud=시끄러운\n\nMany | | ' + many)
@@ -1984,7 +2166,7 @@ class AttachmentBrowser(unittest.TestCase):
             form.locator('.rich-editor').fill('Read on.')
             form.locator('[name=published]').check()
             form.locator('[name=slides]').set_input_files(self.pictures(2))
-            expect(form.locator('.attachment-file-name')).to_have_count(2)
+            expect(form.locator('.post-photo')).to_have_count(2)
             form.locator('[name=series]').fill(series)
             if series and title == 'Holmes one':
                 form.locator('button[type=submit]').first.click()

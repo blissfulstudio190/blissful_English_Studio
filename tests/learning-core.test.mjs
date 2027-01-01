@@ -2468,6 +2468,19 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
  assert.deepEqual([paid,row,later].sort(lesson.latestLessonFirst),[later,paid,row]);
 });
 
+test('a stopped scrap lesson follows its picture into a new order',()=>{
+ const script=readFileSync(new URL('../frontend/js/scrap-lesson.js',import.meta.url),'utf8');
+ const place=vm.runInNewContext(script+'\nscrapLessonPlace',{});
+ const cut=(id,word)=>({id,text:id,words:[{expression:word,meaning:word}]}),a=cut('a','one'),b=cut('b','two'),c=cut('c','three');
+ const at=(slides,lesson)=>place({slides,lesson:{total:6,done:false,missed:[],...lesson}}).step;
+ assert.equal(at([a,b,c],{step:1,at:'b'}),1);
+ assert.equal(at([c,a,b],{step:1,at:'b'}),2);
+ assert.equal(at([c,a,b],{step:4,at:'two'}),5);
+ assert.equal(at([a,b,c],{step:1,at:'gone'}),0);
+ // A place saved before this keeps its number.
+ assert.equal(at([c,a,b],{step:1}),1);
+});
+
 test('board and daily editors recheck publishing rights after reading media',async()=>{
  const script=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
  const source=script.slice(script.indexOf('async function collectPostMedia('),script.indexOf('async function collectRegularVideo('));

@@ -2202,7 +2202,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member,path,dict(action='scrap_update',id=scrap['id'],memo='my memo')).status_code,200)
             place=dict(step=2,total=6,done=False,missed=['decent'])
             self.assertEqual(self.post(other,path,dict(action='scrap_progress',id=scrap['id'],lesson=place)).status_code,404)
-            for wrong in (None,dict(place,step=7),dict(place,step=True),dict(place,done=1),dict(place,missed=['a']*6),dict(place,missed=[1]),dict(place,level='expert'),dict(place,level=None)):
+            for wrong in (None,dict(place,step=7),dict(place,step=True),dict(place,done=1),dict(place,missed=['a']*6),dict(place,missed=[1]),dict(place,level='expert'),dict(place,level=None),dict(place,at=1),dict(place,at='a'*201)):
                 self.assertEqual(self.post(member,path,dict(action='scrap_progress',id=scrap['id'],lesson=wrong)).status_code,400)
             self.assertEqual(self.post(member,path,dict(action='scrap_progress',id=scrap['id'],lesson=dict(place,extra='x'))).status_code,200)
             with studio.db() as db:

@@ -14,10 +14,13 @@ function scrapLessonWords(cuts){
  for(const cut of cuts)for(const word of cut.words||[])if(!words.some(w=>scrapSameText(w.expression,word.expression)))words.push({...word,cut});
  return words;
 }
-// Where the member stopped. A post whose cuts changed since then starts again.
+// Each step by what it shows, a picture or a word, not by its number.
+const scrapLessonSteps=(cuts,questions)=>[...cuts.map(cut=>cut.id||''),...questions.map(q=>q.word.expression)];
+// Where the member stopped, also after the pictures changed order. A post whose cuts changed otherwise starts again.
 function scrapLessonPlace(r,cuts=scrapLessonCuts(r)){
- const saved=r.lesson||{},total=cuts.length+scrapQuestions(cuts,[],saved.level,r.quiz).length;
- const step=!saved.done&&saved.total===total&&saved.step>0&&saved.step<total?saved.step:0;
+ const saved=r.lesson||{},steps=scrapLessonSteps(cuts,scrapQuestions(cuts,[],saved.level,r.quiz)),total=steps.length;
+ const open=!saved.done&&saved.total===total&&saved.step>0&&saved.step<total;
+ const step=!open?0:saved.at?Math.max(0,steps.indexOf(saved.at,saved.step<cuts.length?0:cuts.length)):saved.step;
  return {step,total,done:!!saved.done,text:saved.done?'완료':!step?'공부 전':step<cuts.length?(step+1)+'번째까지':'퀴즈 푸는 중'};
 }
 function scrapSlideSource(r,slide){
@@ -283,7 +286,7 @@ function openScrapLesson(r){
  // Kept with the scrap, so another device goes on from the same place. A finished lesson stays finished.
  function remember(){
   if(steps!==whole||r.lesson?.done||!at||r.lesson?.total===whole.length&&r.lesson.step===at&&scrapLevel(r.lesson.level)===level)return;
-  const done=at===whole.length,lesson={step:at,total:whole.length,done,level,missed:done?[]:missedWords().map(q=>q.word.expression)};
+  const done=at===whole.length,lesson={step:at,total:whole.length,done,level,missed:done?[]:missedWords().map(q=>q.word.expression),...(done?{}:{at:scrapLessonSteps(cuts,questions)[at]})};
   r.lesson=lesson;moved=true;
   // Practice goes on without a connection; the next step sends the place again.
   saving=saving.then(()=>updateNotebookItem(owner,r,'scrap_progress',{lesson})).catch(()=>{});

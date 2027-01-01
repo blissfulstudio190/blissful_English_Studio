@@ -12,6 +12,7 @@ from io import BytesIO
 import json
 import re
 import sqlite3
+import zlib
 from urllib.parse import quote
 
 from flask import Response, jsonify, request
@@ -40,8 +41,8 @@ _thumbnails = OrderedDict()
 def public_posts():
     """Only the few fields a tile needs, so stored pictures are not loaded for the page."""
     with context.db() as c:
-        return [dict(row) for row in c.execute("""
-            SELECT id, length(payload) AS version,
+        posts = [dict(row) for row in c.execute("""
+            SELECT id, length(payload) AS version, json_extract(payload,'$.slides') AS pictures,
                    json_extract(payload,'$.title') AS title, json_extract(payload,'$.expression') AS expression,
                    json_extract(payload,'$.category') AS category, substr(json_extract(payload,'$.content'),1,600) AS content, json_extract(payload,'$.url') AS url,
                    COALESCE(json_array_length(payload,'$.slides'),0) AS slides,
@@ -56,6 +57,11 @@ def public_posts():
             FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
               AND json_valid(payload) AND json_extract(payload,'$.published')=1
             ORDER BY created DESC, id LIMIT ?""", (POSTS + 1,))]
+    for post in posts:
+        # A new picture order keeps the length, so the order itself is part of the version.
+        order = ' '.join(slide['id'] for slide in json.loads(post.pop('pictures') or '[]'))
+        post['version'] = f"{post['version']}-{zlib.crc32(order.encode()):x}" if order else post['version']
+    return posts
 
 
 def series_order():
