@@ -16,6 +16,7 @@ import studio_checkout_policy as checkout_policy
 import studio_invoice_queue as queue
 import studio_invoice_device_http as device_http
 import studio_invoice_voids as voids
+import studio_invoice_cancel_notices as cancel_notices
 import studio_invoice_payments as payments
 import studio_member_phone as member_phone
 import studio_order_policy as order_policy
@@ -218,6 +219,8 @@ def _tick():
             if not pause and payssam_browser.payment_requested():
                 if payments.dispatch(settings.DB, time.time, _sent_details, alerts):
                     return pause
+            if not pause and cancel_notices.dispatch(settings.DB, time.time, _cancel_notice_destination, alerts):
+                return pause
             if not pause and payssam_browser.configured():
                 payssam_session.dispatch(settings.DB, time.time, alerts, fallback_enabled=bool(fallback))
             return pause
@@ -297,6 +300,14 @@ def _sent_details(c, order_id):
         if contact:
             return (*contact, _row_item(row),
                     row['amount'])
+
+
+def _cancel_notice_destination(row):
+    if _matches_binding(row, row):
+        try:
+            return _local_phone(row['recipient_phone'])
+        except (ValueError, TypeError):
+            pass
 
 
 def _matches_binding(row, job):
