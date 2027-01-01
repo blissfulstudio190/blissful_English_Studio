@@ -177,22 +177,23 @@ test('a late mic grant and a late stop cannot replace or release a newer recordi
   const code = learningToolsSource();
   const pending=[],recorders=[],released=[],finished=[];
   const mediaDevices = {getUserMedia:()=>new Promise(resolve=>pending.push(resolve))};
-  function grant(id){pending.shift()({getTracks:()=>[{stop(){released.push(id)}}]})}
+  function grant(id,index=0){pending.splice(index,1)[0]({getTracks:()=>[{stop(){released.push(id)}}]})}
   class MediaRecorder {
     constructor(){recorders.push(this)}
     start(){this.state='recording'}
     stop(){this.state='inactive'}
   }
+  const status={dataset:{}};
   const capture = vm.runInNewContext(code.slice(code.indexOf('function createStudyRecorder('),
-    code.indexOf('function paintRecordButton('))+';createStudyRecorder({})',
-    {navigator:{mediaDevices},MediaRecorder,Blob,startRecordingClock:()=>0,clearInterval,clearTimeout,setTimeout});
+    code.indexOf('function paintRecordButton('))+';createStudyRecorder(status)',
+    {status,navigator:{mediaDevices},MediaRecorder,Blob,startRecordingClock:()=>0,clearInterval,clearTimeout,setTimeout});
   const start = () => capture.start(()=>true,()=>{},blob=>finished.push(blob.size));
   const stale=start();
   capture.dispose();
   const first=start();
-  grant('stale');grant('first');
-  assert.equal(await stale,false);
-  assert.equal(await first,true);
+  grant('first',1);assert.equal(await first,true);
+  grant('stale');assert.equal(await stale,false);
+  assert.equal(status.dataset.recording,'true');
   capture.dispose();
   const last=start();
   grant('last');
@@ -2578,7 +2579,7 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
  const js=readFileSync(new URL('../frontend/js/passage-practice.js',import.meta.url),'utf8');
  const controller=js.slice(js.indexOf('function openReaderShadowing('));
  class Element {
-  constructor(tag,cls='',text=''){this.tag=tag;this.className=cls;this.textContent=text;this.children=[];this.attrs={};this.dataset={};this.events={};this.hidden=false;this.paused=true;this.isConnected=true;this.value='';}
+  constructor(tag,cls='',text=''){this.tag=tag;this.className=cls;this.textContent=text;this.children=[];this.attrs={};this.dataset={};this.events={};this.hidden=false;this.paused=true;this.isConnected=true;this.value='';this.ended=false;this.reveals=0;}
   append(...children){for(const c of children){this.children.push(c);if(this.tag==='select'&&!this.value)this.value=c.value}}
   prepend(...children){this.children.unshift(...children)}
   replaceChildren(...children){this.children=[];this.append(...children)}
@@ -2590,21 +2591,24 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
   querySelectorAll(tag){return this.children.flatMap(c=>c instanceof Element?[...(c.tag===tag?[c]:[]),...c.querySelectorAll(tag)]:[])}
   pause(){if(!this.paused){this.paused=true;this.emit('pause')}}
   async play(){this.paused=false;this.emit('play')}
-  load(){}
+  load(){this.ended=false}
+  scrollIntoView(){this.reveals++}
  }
  const make=(tag,cls,text)=>new Element(tag,cls,text),button=(text,cls,fn)=>Object.assign(make('button',cls,text),{onclick:fn});
  let owner='student:a',control,recorder,player,voiceReleases=0,markClears=0,requestCount=0,rejectAnalysis=true,permission=true,lastProgress,closed=0;
  const heard=[],feedbackCalls=[],credits=[],pendingResolvers=[],offeredDocks=[],docked=[],undocked=[];
+ const winEvents=new Map(),docEvents=new Map(),eventTarget=events=>({addEventListener:(k,f)=>events.set(k,f),removeEventListener:(k,f)=>{if(events.get(k)===f)events.delete(k)}});
+ const document={hidden:false,...eventTarget(docEvents)};let nextGrant=null;
  const context={
   qaIdentity:()=>owner,make,button,Blob,URL,matchMedia:()=>({matches:false,addEventListener(){},removeEventListener(){}}),
-  window:{studioSampleSession:true},navigator:{},confirm:()=>true,
+  window:{studioSampleSession:true,...eventTarget(winEvents)},document,navigator:{},confirm:()=>true,
   activateInlineStudy:()=>true,registerInlineStudy:(_,c)=>{control=c},
   offerStudyDock:d=>offeredDocks.push(d),dockReader:d=>docked.push(d),undockReader:d=>undocked.push(d),
   shadowSegmentNavigation:()=>Object.assign(make('div','shadow-segment-navigation'),{value:'0',disabled:false}),
   createStudyAudioSettings:()=>({speed:Object.assign(make('select'),{value:'1'}),volume:Object.assign(make('input'),{value:'80'}),voice:make('select')}),
   bindStudyVoiceOptions:()=>()=>voiceReleases++,speechControlIcon:(_,label,fn)=>button(label,'speech-control-icon',fn),
   paintSpeechPlaybackButton(){},toggleSpeechPlayback(){},paintRecordButton:(b,recording,again)=>{b.textContent=recording?'녹음 종료':again?'다시 녹음':'녹음';b.setAttribute('aria-label',b.textContent)},
-  createStudyRecorder:(_,options)=>recorder={state:'inactive',async start(valid,prepare,finish){if(!valid())return false;prepare();this.state='recording';this.finish=finish;return true},stop(){this.state='inactive';this.finish(new Blob(['synthetic'.repeat(30)],{type:'audio/webm'}),2300)},dispose(){this.state='inactive'},options},
+  createStudyRecorder:(_,options)=>recorder={state:'inactive',async start(valid,prepare,finish){if(nextGrant){const grant=nextGrant;nextGrant=null;await grant}if(!valid())return false;prepare();this.state='recording';this.finish=finish;return true},stop(){this.state='inactive';this.finish(new Blob(['synthetic'.repeat(30)],{type:'audio/webm'}),2300)},dispose(){this.state='inactive'},options},
   createSelectableSpeech:opts=>player={state:'idle',start(text){heard.push(text);this.state='playing';opts.onState(this.state)},stop(){this.state='idle';opts.onState(this.state)},prepare(){},dispose(){this.stop()},complete(){this.stop();opts.onComplete()}},
   diarySeekControl:()=>({bind(){},update(){}}),visibleSpeechHighlighter:()=>({show(){},clear(){}}),markShadowSource:()=>({}),clearMarkedShadow(){},
   gardenCredit:(...args)=>credits.push(args),inlineAssessment:async()=>({enabled:true}),confirmPronunciationTransfer:async()=>permission,
@@ -2619,7 +2623,7 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
  const nav=by(panel,'shadow-segment-navigation'),record=()=>find(panel,'녹음')||find(panel,'다시 녹음'),assessment=()=>by(panel,'speech-feedback-action');
  assert.equal(offeredDocks[0],by(panel,'reader-shadow-dock'));
  nav.value='1';nav.onchange();assert.equal(lastProgress,1);assert.equal(docked.at(-1),offeredDocks[0]);
- await record().onclick();assert.equal(recorder.state,'recording');recorder.stop();assert.equal(session.attempts.length,1);
+ await record().onclick();assert.equal(recorder.state,'recording');assert.ok(winEvents.has('beforeunload'));recorder.stop();assert.equal(winEvents.has('beforeunload'),false);assert.equal(session.attempts.length,1);
  assert.equal(session.attempts[0].key,'0:11:Read this.');
  permission=false;await assessment().onclick();assert.equal(requestCount,0);
  permission=true;await assessment().onclick();assert.equal(requestCount,1);assert.equal(assessment().disabled,false);assert.equal(session.attempts.length,1);
@@ -2631,7 +2635,7 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
  const panel2=open(make('div'),'Example','Read this. Read this.',units,[],session,{...opts,resume:1});
  assert.equal(by(panel2,'speech-feedback-action').disabled,true);
  pendingResolvers[0]({metrics:{accuracy:90},tips:['this — 연습']});await pending;await new Promise(r=>setImmediate(r));
- assert.equal(by(panel2,'speech-feedback-action').textContent,'분석 완료');assert.equal(feedbackCalls.length,1);assert.equal(requestCount,2);
+ assert.equal(by(panel2,'reader-pronunciation-body').reveals,0);assert.equal(by(panel2,'speech-feedback-action').textContent,'분석 완료');assert.equal(feedbackCalls.length,1);assert.equal(requestCount,2);
  const nav2=by(panel2,'shadow-segment-navigation');nav2.value='0';nav2.onchange();assert.equal(by(panel2,'reader-shadow-recording-results').hidden,true);
  nav2.value='1';nav2.onchange();assert.equal(by(panel2,'reader-shadow-recording-results').hidden,false);
  assert.equal(by(panel2,'speech-feedback-action').disabled,true);
@@ -2645,6 +2649,30 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
  assert.equal(heard.length,3);assert.equal(credits.filter(x=>x[0]==='listen').length,1);
  find(panel2,'모범 음성 → 내 녹음').onclick();player.complete();await new Promise(r=>setImmediate(r));
  assert.equal(panel2.querySelectorAll('audio')[0].paused,false);assert.equal(requestCount,2);
- owner='student:b';await find(panel2,'다시 녹음').onclick();assert.equal(session.attempts.length,2);
- panel2.requestClose();assert.equal(voiceReleases,2);assert.ok(markClears>0);
+ // Permission cancellation and late permission completion preserve the prior take.
+ let grant;nextGrant=new Promise(r=>grant=r);
+ const delayed=find(panel2,'다시 녹음').onclick();await new Promise(r=>setImmediate(r));
+ await panel2.querySelectorAll('button').find(x=>x.getAttribute('aria-label')==='마이크 요청 취소').onclick();
+ await find(panel2,'다시 녹음').onclick();grant();await delayed;
+ assert.equal(recorder.state,'recording');assert.ok(winEvents.has('beforeunload'));
+ document.hidden=true;docEvents.get('visibilitychange')();document.hidden=false;
+ assert.equal(recorder.state,'inactive');assert.equal(session.attempts.length,3);assert.equal(winEvents.has('beforeunload'),false);
+ // Permission denial is actionable and never discards a prior take.
+ nextGrant=Promise.reject(Object.assign(Error('denied'),{name:'NotAllowedError'}));
+ await find(panel2,'다시 녹음').onclick();
+ assert.match(by(panel2,'message').textContent,/마이크 권한/);assert.equal(session.attempts.length,3);
+ // A new successful assessment reveals only its feedback, never a cached/reopened result.
+ const analysis=by(panel2,'speech-feedback-action').onclick();await new Promise(r=>setImmediate(r));
+ pendingResolvers[1]({metrics:{accuracy:95,fluency:80,completeness:95},tips:[]});await analysis;
+ assert.equal(by(panel2,'reader-pronunciation-body').reveals,1);assert.equal(requestCount,3);
+ // Auto-next is opt-in, stays within the available page and never calls the provider.
+ const auto=panel2.querySelectorAll('input').find(x=>x.getAttribute('aria-label')==='녹음 재생 후 다음 구간');
+ const audio=panel2.querySelectorAll('audio')[0];assert.equal(auto.checked,false);
+ nav2.value='0';nav2.onchange();await find(panel2,'녹음').onclick();recorder.stop();
+ audio.ended=true;audio.emit('ended');assert.equal(Number(nav2.value),0);
+ auto.checked=true;auto.onchange();assert.equal(session.autoNext,true);
+ audio.ended=true;audio.emit('ended');assert.equal(Number(nav2.value),1);
+ assert.equal(requestCount,3);
+ owner='student:b';await find(panel2,'다시 녹음').onclick();assert.equal(session.attempts.length,4);
+ panel2.requestClose();assert.equal(voiceReleases,2);assert.ok(markClears>0);assert.equal(docEvents.size,0);assert.equal(winEvents.size,0);
 });
