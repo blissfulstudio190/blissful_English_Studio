@@ -12,9 +12,9 @@ from io import BytesIO
 import json
 import secrets
 
-from studio_attachment_files import stored_file
+from studio_attachment_files import CURRENT, stored_file
 from studio_documents import PDF_RENDER_LOCK, pdf_page_text
-from studio_items import studio_save
+from studio_items import studio_save, studio_text
 from studio_post_slides import slide_note
 
 MAX_CUTS = 6
@@ -77,6 +77,39 @@ def page_picture(raw, number=1, edge=PAGE_EDGE):
     return _open(raw, lambda doc: _render(doc, number, edge))
 
 
+def trimmed_page(image):
+    """The page without its empty margins, so its words are as large as the screen allows.
+
+    A page number alone at the top or bottom goes with them. A page with a colour or picture
+    to its edges has no margin and stays whole.
+    """
+    width, height = image.size
+    ink = image.convert('L').point(lambda value: 255 if value < 235 else 0)
+    bands = []
+    for y in range(height):
+        row = ink.crop((0, y, width, y + 1)).getbbox()
+        if not row:
+            continue
+        # Lines closer than a wide gap belong together.
+        if bands and y - bands[-1][3] < height * .025:
+            left, top, right, _ = bands[-1]
+            bands[-1] = (min(left, row[0]), top, max(right, row[2]), y + 1)
+        else:
+            bands.append((row[0], y, row[2], y + 1))
+    number = lambda band: band[2] - band[0] < width * .08 and band[3] - band[1] < height * .03
+    for end in (-1, 0):
+        if len(bands) > 1 and number(bands[end]):
+            bands.pop(end)
+    if not bands:
+        return image
+    left, right = min(b[0] for b in bands), max(b[2] for b in bands)
+    # A few words in the middle of a page are not blown up to its full width.
+    spare = max(0, width * .4 - (right - left)) / 2
+    pad = width * .015
+    return image.crop((max(0, round(left - spare - pad)), max(0, round(bands[0][1] - pad)),
+                       min(width, round(right + spare + pad)), min(height, round(bands[-1][3] + pad))))
+
+
 def page_jpeg(image):
     out = BytesIO()
     image.save(out, 'JPEG', quality=88)
@@ -124,8 +157,82 @@ def saved_study(x, post, old):
     if not isinstance(notes, list) or len(notes) > MAX_EDITED:
         raise ValueError(f'PDF의 공부 카드는 {MAX_EDITED}개까지 넣을 수 있어요.')
     before = kept.get('cuts') or []
+    if notes and all(isinstance(note, dict) and 'page' in note for note in notes):
+        return dict(file=key, cuts=built_cuts(notes, {cut['id'] for cut in before}))
     places = [(cut['id'], cut['page']) for cut in before] + [(secrets.token_hex(16), 1) for _ in notes[len(before):]]
     return dict(file=key, cuts=[dict(id=ident, page=page, **slide_note(note)) for (ident, page), note in zip(places, notes)])
+
+
+def built_cuts(notes, known):
+    """The passages of the lesson builder, in the teacher's order. A passage kept from before keeps its id, so its questions stay."""
+    cuts, known = [], set(known)
+    for note in notes:
+        saved = slide_note(note)
+        page, activity, tip = note.get('page', 1), note.get('activity', 'blanks'), studio_text(note, 'tip', 600, False)
+        if type(page) is not int or not 1 <= page <= 5000 or activity not in ('blanks', 'read'):
+            raise ValueError('공부 문단을 확인해 주세요.')
+        if not saved.get('text') and not saved.get('words'):
+            raise ValueError('빈 문단이 있어요. 영어 문장을 적거나 문단을 지워 주세요.')
+        ident = note.get('id')
+        if isinstance(ident, str) and ident in known:
+            known.discard(ident)
+        else:
+            ident = secrets.token_hex(16)
+        cuts.append(dict(id=ident, page=page, **saved, **({'tip': tip} if tip else {}),
+                         **({'activity': activity} if activity == 'read' else {})))
+    return cuts
+
+
+def lesson_page(c, data):
+    """One page for the lesson builder: its picture and the words that can be taken from it."""
+    number, ident = data.get('page'), studio_text(data, 'file', 32)
+    if type(number) is not int:
+        raise ValueError('Page not found.')
+    if ident == CURRENT:
+        row = c.execute("""SELECT payload FROM studio_items WHERE id=? AND kind='daily_marketing'
+            AND owner='public_marketing'""", (studio_text(data, 'post', 100),)).fetchone()
+        attachment = (json.loads(row['payload']) if row else {}).get('attachment') or {}
+        raw = base64.b64decode(attachment.get('data') or '')
+    else:
+        raw = stored_file(c, ident)['data']
+
+    def read(doc):
+        picture = trimmed_page(_render(doc, number, 2200))
+        with closing(doc[number - 1]) as page:
+            return len(doc), pdf_page_text(page, False)[0].replace('\x00', '')[:20000], picture
+    pages, text, picture = _open(raw, read)
+    source = 'text'
+    if not text.strip():
+        # A scan is read on this server, at no cost and without sending it anywhere.
+        from pdf_local_ocr import recognize_words
+        words, source = recognize_words(picture)
+        text = scanned_text(words)
+    picture.thumbnail((PAGE_EDGE, PAGE_EDGE))
+    return dict(page=number, pages=pages, text=text, source=source,
+                image='data:image/jpeg;base64,' + base64.b64encode(page_jpeg(picture)).decode())
+
+
+def scanned_text(words):
+    """The words of a scan as lines, with an empty line where the page leaves a wider gap."""
+    lines = []
+    for word in words:
+        middle = word['y'] + word['h'] / 2
+        if lines and lines[-1]['top'] <= middle <= lines[-1]['bottom'] and word['x'] >= lines[-1]['right'] - .01:
+            line = lines[-1]
+            line['words'].append(word['text'])
+            line.update(top=min(line['top'], word['y']), bottom=max(line['bottom'], word['y'] + word['h']), right=word['x'] + word['w'])
+        else:
+            lines.append(dict(words=[word['text']], top=word['y'], bottom=word['y'] + word['h'], right=word['x'] + word['w']))
+    # Compared by where lines start, since the height of a line changes with its letters.
+    steps = sorted(b['bottom'] - a['bottom'] for a, b in zip(lines, lines[1:]) if b['bottom'] > a['bottom'])
+    usual = steps[len(steps) // 4] if steps else 0
+    out = ''
+    for before, line in zip([None, *lines], lines):
+        if before:
+            step = line['bottom'] - before['bottom']
+            out += '\n\n' if step < 0 or step > usual * 1.5 else '\n'
+        out += ' '.join(line['words'])
+    return out[:20000]
 
 
 def waiting(post):

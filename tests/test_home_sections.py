@@ -97,6 +97,16 @@ class HomeSectionTests(unittest.TestCase):
         self.assertNotIn('id="homeFeed"', page)
         self.assertNotIn('HOME_FEED', page)
 
+    def test_a_new_picture_order_gets_a_new_cover_address(self):
+        # The stored text keeps its length, so a browser would go on showing the old cover for an hour.
+        slides = [self.slide(letter * 32, picture(color)) for letter, color in (('a', 'red'), ('b', 'blue'))]
+        client, seen = self.app.test_client(), []
+        for order in (slides, slides[::-1], slides):
+            self.post('turned', slides=order)
+            seen.append(client.get('/').get_data(as_text=True).split('/api/post-thumbnail/turned?v=')[1].split('"')[0])
+        self.assertNotEqual(seen[0], seen[1])
+        self.assertEqual(seen[0], seen[2])
+
     def test_small_pictures_follow_the_post_visibility(self):
         client = self.app.test_client()
         jpeg = base64.b64encode(picture('green', 'JPEG')).decode()
@@ -936,7 +946,8 @@ class HomeSectionTests(unittest.TestCase):
                     # The plant as it was stands in until its garden is in view; only then does it grow.
                     expect(page.locator('#gardenArt svg:visible').first).to_be_attached()
                     page.locator('#gardenProgress').scroll_into_view_if_needed()
-                    expect(page.locator('#gardenArt .garden-illustration>svg')).to_be_visible(timeout=10000)
+                    # A picture that is late may hold the garden back for ten seconds, most likely on the first page opened.
+                    expect(page.locator('#learningGarden:not(.greenhouse-loading) #gardenArt .garden-illustration>svg')).to_be_visible(timeout=20000)
                     self.assertEqual(errors, [])
                     page.close()
             browser.close()

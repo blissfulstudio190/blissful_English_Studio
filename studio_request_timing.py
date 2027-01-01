@@ -45,9 +45,15 @@ class RequestTimer:
     def finish(self, response):
         started = g.pop('studio_started', None)
         # An AI call has its own line. Its provider time would hide the studio's own speed.
-        if started is None or g.pop('studio_ai_call', False) or not request.path.startswith('/api/'):
+        ai = g.pop('studio_ai_call', False)
+        if started is None or not request.path.startswith('/api/'):
             return response
         seconds, endpoint = time.perf_counter() - started, request.endpoint or 'unknown'
+        # Log assessment outcomes, including pre-provider failures, without user content.
+        if endpoint == 'assess_pronunciation' and request.method == 'POST':
+            log.info('Pronunciation assessment: HTTP %s %.0f ms', response.status_code, seconds * 1000)
+        if ai:
+            return response
         if seconds >= SLOW_SECONDS:
             log.info('Slow API request: %s %s %s %.0f ms', request.method, endpoint,
                      response.status_code, seconds * 1000)

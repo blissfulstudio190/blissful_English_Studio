@@ -300,7 +300,7 @@ const StudioDictionary=(()=>{
  async function lookup(state,query){
   const text=flat(query),token=++state.request;
   // A different typed word no longer belongs to the selected sentence.
-  if(state.query&&text!==state.query){state.sentence=state.paragraph='';state.origin={source_kind:state.origin.source_kind||'manual',...(state.origin.source_kind==='speaking'?state.origin:{})}}
+  if(state.query&&text!==state.query){state.sentence=state.paragraph='';state.origin={source_kind:state.origin.source_kind==='toofish'?'manual':state.origin.source_kind||'manual',...(state.origin.source_kind==='speaking'?state.origin:{})}}
   state.query=text;state.body.replaceChildren();setStudioNotice(state.status);
   if(!text)return place(state,true);
   const current=()=>open===state&&token===state.request&&state.identity===qaIdentity();

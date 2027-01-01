@@ -67,7 +67,8 @@ function journalReading(node,b,root,{onFold=()=>{}}={}){
  new ResizeObserver(()=>measure()).observe(view);
  return {fold,
   // An open practice reads the entry from its full text.
-  setPractising(on){if(on)setOpen(true)}
+  setPractising(on){if(on)setOpen(true)},
+  openForDetail(){const wasOpen=open;setOpen(true);return ()=>setOpen(wasOpen)}
  };
 }
 

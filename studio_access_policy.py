@@ -53,7 +53,7 @@ def protect_posts():
 
 def restrict_trial_guest():
     if not str(session.get('student_id','')).startswith('trialguest_') or not request.path.startswith('/api/'): return None
-    allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews','/api/studio/lesson-reviews','/api/daily-beatitudes','/api/board','/api/studio/contact','/api/social-share/config'}
+    allowed={'/api/config','/api/policies','/api/slots','/api/student/me','/api/student/logout','/api/student/accept-policies','/api/student/passes','/api/student/history','/api/passes/purchase','/api/book','/api/student/change','/api/studio/reviews','/api/studio/lesson-reviews','/api/daily-beatitudes','/api/daily-beatitudes/view','/api/board','/api/studio/contact','/api/social-share/config'}
     if request.path=='/api/admin/login' and request.method=='POST': return None
     if request.path not in allowed or (request.path=='/api/studio/reviews' and request.method!='GET'): return error('비회원 체험 이용에는 제공되지 않는 기능입니다.',403)
 

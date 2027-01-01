@@ -68,28 +68,48 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
   const resetDate=b('전체 보기',()=>{onlyPost='';dateFilter.value='';dateFilter.focus();loadCommunity()});
   resetDate.hidden=true;
   dateFilter.addEventListener('change',()=>{onlyPost='';loadCommunity()});
-  const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'),journalSoundPreferences(qaIdentity));
+  const soundtrack=journalFeedMusic(feed,b,()=>currentStudioView==='sevenBeatitudes'&&!community.classList.contains('hidden'),journalSoundPreferences(qaIdentity),{autoplay:false});
   const sound=node('div','','journal-sound');sound.hidden=true;sound.append(soundtrack.toggle,soundtrack.volume);
-  let feedMode='gallery';
+  let feedMode='list',detail=null;
   // One entry opened by itself reads in the single column.
-  const inGallery=()=>feedMode==='gallery'&&!onlyPost;
+  const inGallery=()=>feedMode==='gallery'&&!onlyPost&&!detail;
   const feedModes=node('div','','journal-modes');feedModes.setAttribute('role','group');feedModes.setAttribute('aria-label','일기 보기 방식');
   for(const [id,name] of journalViewModes){
-   const button=b(name,()=>{feedMode=id;paintFeedMode()});button.dataset.mode=id;feedModes.append(button);
+   const button=b(name,()=>{feedMode=id;journalPreferences().set('favbread-view',id);paintFeedMode()});button.dataset.mode=id;feedModes.append(button);
   }
   function paintFeedMode(){
    closeActions();
    for(const button of feedModes.children)button.setAttribute('aria-pressed',String(button.dataset.mode===feedMode));
    feed.classList.toggle('journal-gallery',inGallery());
+   for(const control of feed.querySelectorAll('.diary-feed-detail'))control.hidden=!inGallery()&&control!==detail?.control;
   }
+  // Keep the live card (including comments and music) rather than refetching the entry.
+  function openDetail(card,writing,control){
+   if(!inGallery())return;
+   detail={card,control,offset:card.getBoundingClientRect().top};
+   for(const sibling of feed.children)if(sibling!==card)sibling.hidden=true;
+   stories.hidden=aside.hidden=feedModes.hidden=true;
+   more.hidden=true;paintFeedMode();control.textContent='갤러리로 돌아가기';
+   detail.restore=writing?.openForDetail();control.focus({preventScroll:true});card.scrollIntoView({block:'start'});
+  }
+  function closeDetail(){
+   if(!detail)return;
+   const {card,control,restore,offset}=detail;detail=null;
+   for(const sibling of feed.children)sibling.hidden=false;
+   stories.hidden=feedModes.hidden=!!onlyPost;aside.hidden=false;
+   more.hidden=!hasMore;control.textContent='원본 보기';restore?.();
+   paintFeedMode();control.focus({preventScroll:true});
+   window.scrollBy(0,card.getBoundingClientRect().top-offset);
+  }
+  let hasMore=false;
   const editTopic=b('',()=>window.openDiaryTopics(dateFilter.value||seoulDayKey()));
   editTopic.dataset.studyIcon='edit';editTopic.hidden=true;
   editTopic.title='일기 주제 관리';editTopic.setAttribute('aria-label',editTopic.title);
   filters.replaceChildren(dateField.wrapper,resetDate,editTopic);
   // How the feed is shown stands beside its name.
   const viewTools=node('div','','journal-feed-tools');viewTools.append(sound,find,feedModes);community.querySelector('.journal-heading').append(viewTools);
-  const clearFeed=()=>{closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();readings.length=0;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;reports.replaceChildren();reports.hidden=true;more.hidden=true;status.textContent=''};
-  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id}paintMember();dateField.wrapper.hidden=!!onlyPost;feedModes.hidden=!!onlyPost;}
+  const clearFeed=()=>{if(detail)closeDetail();hasMore=false;closeActions();if(typeof disposeInlineStudy==='function')disposeInlineStudy(feed);soundtrack.clear();sound.hidden=true;communityEpoch++;loading=false;pageNumber=1;seenPosts.clear();readings.length=0;feed.replaceChildren();topic.replaceChildren();topic.hidden=true;reports.replaceChildren();reports.hidden=true;more.hidden=true;status.textContent=''};
+  function syncCommunity(){const id=qaIdentity();editTopic.hidden=!topicManager?.sync();if(id!==communityIdentity){clearFeed();communityIdentity=id;feedMode=journalPreferences().get('favbread-view','list')==='gallery'?'gallery':'list';paintFeedMode()}paintMember();dateField.wrapper.hidden=!!onlyPost;feedModes.hidden=stories.hidden=!!onlyPost||!!detail;}
   // Likes and comments are the only actions below an entry. The heart likes it; the number beside it
   // lists who did, as in a photo app. Names and comments load when opened.
   function addReactions(card,item){
@@ -319,7 +339,7 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
    }catch(err){if(token===communityEpoch&&isTeacher())status.textContent=err.message}
   });
   async function loadCommunity(append=false){
-   syncCommunity();if(!append){clearFeed();feed.classList.toggle('journal-gallery',inGallery())}if(loading||currentStudioView!=='sevenBeatitudes')return;
+   syncCommunity();if(!append){clearFeed();paintFeedMode()}if(loading||currentStudioView!=='sevenBeatitudes')return;
    if(!append){dateField.sync();resetDate.hidden=!dateFilter.value||!!onlyPost;soundtrack.restore()}
    const token=++communityEpoch,identity=qaIdentity();loading=true;more.disabled=true;status.textContent='불러오는 중…';
    // The stories take their row at once, so the menu under them does not move when the journals arrive.
@@ -364,6 +384,11 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      if(reading)journalCardPage(reading);
      const writing=reading?journalReading(node,b,reading,{onFold:()=>postStudy?.closePractice()}):null;
      readings.push({card,writing});
+     const detailControl=b('원본 보기',()=>detail?closeDetail():openDetail(card,writing,detailControl),'secondary diary-feed-detail');
+     detailControl.hidden=!inGallery();main.prepend(detailControl);
+     body.addEventListener('click',event=>{
+      if(inGallery()&&!event.target.closest('a,button,input,select,textarea,iframe,video,audio')&&!getSelection()?.toString())openDetail(card,writing,detailControl);
+     });
      if(item.visibility!=='member_only'&&reading&&typeof notebookSelectionTools==='function'&&typeof canUseVocabulary==='function'&&canUseVocabulary()){
       const host=node('div');
       main.append(notebookSelectionTools([reading],{source_kind:'community'},{bookmarkHost:host,wholePost:String(item.corrected||'').trim()}));
@@ -387,13 +412,13 @@ function mountSharedJournal({eligible,canParticipate,isTeacher,visibilityLabel,j
      if(tools.childElementCount)reactions.append(tools);
      if(writing)reactions.append(writing.fold);
      reactions.after(caption);
-     feed.append(card);
+     feed.append(card);if(detail)card.hidden=true;
      if(showComments&&onlyPost===item.post_key)reactions.querySelector('[data-open-comments]')?.click();
     }
     soundtrack.resolve(data.items);
     sound.hidden=!feed.querySelector('.feed-music');
     if(!feed.children.length)feed.append(node('p',dateFilter.value?'선택한 날짜에 공유된 일기가 없어요.':'아직 공유된 일기가 없어요.','sub'));
-    more.hidden=!data.has_more;pageNumber++;status.textContent='';
+    hasMore=!!data.has_more;more.hidden=!hasMore||!!detail;pageNumber++;status.textContent='';
    }catch(err){if(token===communityEpoch&&identity===qaIdentity())status.textContent=err.message}
    finally{if(token===communityEpoch){loading=false;more.disabled=false}}
   }

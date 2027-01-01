@@ -2202,7 +2202,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member,path,dict(action='scrap_update',id=scrap['id'],memo='my memo')).status_code,200)
             place=dict(step=2,total=6,done=False,missed=['decent'])
             self.assertEqual(self.post(other,path,dict(action='scrap_progress',id=scrap['id'],lesson=place)).status_code,404)
-            for wrong in (None,dict(place,step=7),dict(place,step=True),dict(place,done=1),dict(place,missed=['a']*6),dict(place,missed=[1]),dict(place,level='expert'),dict(place,level=None)):
+            for wrong in (None,dict(place,step=7),dict(place,step=True),dict(place,done=1),dict(place,missed=['a']*6),dict(place,missed=[1]),dict(place,level='expert'),dict(place,level=None),dict(place,at=1),dict(place,at='a'*201)):
                 self.assertEqual(self.post(member,path,dict(action='scrap_progress',id=scrap['id'],lesson=wrong)).status_code,400)
             self.assertEqual(self.post(member,path,dict(action='scrap_progress',id=scrap['id'],lesson=dict(place,extra='x'))).status_code,200)
             with studio.db() as db:
@@ -2225,6 +2225,63 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with studio.db() as db:
                 db.execute("DELETE FROM studio_items WHERE id=? OR json_extract(payload,'$.expression')=? OR json_extract(payload,'$.text')=?",(material,expression,excerpt))
+
+    def test_toofish_aggregate_engagement_is_admin_only_and_transactional(self):
+        from studio_items import studio_save
+        guest, member, other, admin = self.studio.app.test_client(), self.member(), self.member('student_b'), self.teacher()
+        endpoint, admin_endpoint, action = '/api/daily-beatitudes/view', '/api/admin/daily-beatitudes', '/api/studio/action'
+        post, draft, another = 'engagement-post', 'engagement-draft', 'engagement-other'
+        slide = dict(id='e'*32, name='test.jpg')
+        base = dict(title='Engagement fixture', content='Test', category='Daily English', source='직접 작성', published=True)
+        with self.studio.db() as c:
+            for ident, payload in ((post, dict(base, slides=[slide])), (draft, dict(base, published=False)), (another, base)):
+                studio_save(c, 'daily_marketing', 'public_marketing', payload, ident)
+            studio_save(c, 'scrap', 'student_b', dict(source_type='slide', slide=slide), 'engagement-legacy-slide')
+        def cleanup():
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id LIKE 'engagement-%' OR (kind='scrap' AND (json_extract(payload,'$.post_id')=? OR json_extract(payload,'$.source_id')=?)) OR (kind='vocab' AND json_extract(payload,'$.expression') LIKE 'fixture-engagement-%')", ('daily:'+post, post))
+        self.addCleanup(cleanup)
+        def stats(ident=post):
+            return next(p['engagement'] for p in admin.get(admin_endpoint).json['posts'] if p['id']==ident)
+        self.assertEqual(stats(), dict(views=0, scrappers=1, vocabulary_adds=0))
+        for client in (guest, member, other):
+            self.assertEqual(client.get(admin_endpoint).status_code, 403)
+            self.assertTrue(all('engagement' not in p for p in client.get('/api/daily-beatitudes').json['posts']))
+        self.assertEqual(guest.post(endpoint, json={'post_id':post}).status_code,403)
+        for client in (guest, member, admin):
+            self.assertEqual(self.post(client,endpoint,dict(post_id=post)).json,dict(ok=True))
+        guest.set_cookie('blissful_analytics_excluded','1')
+        self.assertEqual(self.post(guest,endpoint,dict(post_id=post)).status_code,200)
+        guest.delete_cookie('blissful_analytics_excluded')
+        for ident in (draft,'does-not-exist'):
+            self.assertEqual(self.post(guest,endpoint,dict(post_id=ident)).status_code,404)
+        self.assertEqual(stats()['views'],2)
+        for data in (dict(action='daily_scrap_add',post_id=post), dict(action='slide_scrap_add',post_id=post,slide_id=slide['id'])):
+            self.assertEqual(self.post(member,action,data).json,dict(ok=True))
+            self.assertTrue(self.post(member,action,data).json['already_saved'])
+        self.assertEqual(stats()['scrappers'],2)
+        def word(client, expression, kind='toofish', ident=post):
+            return self.post(client, action, dict(action='vocab_add',expression='fixture-engagement-'+expression,source_kind=kind,source_id=ident))
+        self.assertEqual(word(member,'one').json,dict(ok=True))
+        self.assertTrue(word(member,'one').json['already_saved'])
+        self.assertEqual(word(other,'one').status_code,200)
+        self.assertEqual(word(member,'unknown',ident='does-not-exist').status_code,404)
+        self.assertEqual(word(member,'draft',ident=draft).status_code,404)
+        self.assertEqual(word(member,'stolen','toofish_scrap','engagement-legacy-slide').status_code,404)
+        self.assertEqual(word(other,'copy','toofish_scrap','engagement-legacy-slide').status_code,200)
+        self.assertEqual(stats(),dict(views=2,scrappers=2,vocabulary_adds=3))
+        self.assertEqual(stats(another),dict(views=0,scrappers=0,vocabulary_adds=0))
+        with self.studio.db() as c:
+            c.execute("DELETE FROM studio_items WHERE kind='vocab' AND json_extract(payload,'$.expression')='fixture-engagement-one'")
+            c.execute("DELETE FROM studio_items WHERE owner='student_a' AND kind='scrap' AND (json_extract(payload,'$.post_id')=? OR json_extract(payload,'$.source_id')=?)", ('daily:'+post,post))
+            c.execute("UPDATE studio_items SET payload=json_set(payload,'$.published',json('false')) WHERE id=?",(post,))
+        self.assertEqual(stats(),dict(views=2,scrappers=1,vocabulary_adds=3))
+        self.assertEqual(self.post(member,endpoint,dict(post_id=post)).status_code,404)
+        self.assertEqual(word(other,'withdrawn-copy','toofish_scrap','engagement-legacy-slide').status_code,200)
+        self.assertEqual(stats()['vocabulary_adds'],4)
+        self.assertEqual(self.post(admin,'/api/admin/daily-beatitudes/delete',dict(id=post)).status_code,200)
+        with self.studio.db() as c:
+            self.assertIsNone(c.execute("SELECT 1 FROM toofish_post_stats WHERE post_id=?",(post,)).fetchone())
 
     def test_notebook_reads_once_and_retains_section_order(self):
         studio = self.studio

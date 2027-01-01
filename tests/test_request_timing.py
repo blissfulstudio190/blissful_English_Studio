@@ -23,6 +23,12 @@ class RequestTimingTests(unittest.TestCase):
                 call['result'] = {'usage': {'output_tokens': 12}, 'output': 'private words'}
             return jsonify(ok=True)
 
+        @self.app.post('/api/studio/pronunciation')
+        def assess_pronunciation():
+            with timing.ai_call('pronunciation'):
+                pass
+            return jsonify(error='private words'), 422
+
         @self.app.get('/page')
         def page(): return 'page'
 
@@ -55,6 +61,15 @@ class RequestTimingTests(unittest.TestCase):
             self.app.test_client().get('/api/ai')
         self.assertRegex(logs.output[0], r'AI call: example model-a \d+\.\d s, output tokens 12, ok')
         self.assertNotIn('private', logs.output[0])
+        self.assertFalse(self.timer.samples)
+
+    def test_pronunciation_logs_status_without_content_or_slow_sample(self):
+        with self.assertLogs('studio.timing', 'INFO') as logs:
+            response = self.app.test_client().post('/api/studio/pronunciation?name=private', json={'audio': 'secret'})
+        self.assertEqual(response.status_code, 422)
+        self.assertRegex(logs.output[-1], r'Pronunciation assessment: HTTP 422 \d+ ms')
+        self.assertNotIn('private', ''.join(logs.output))
+        self.assertNotIn('secret', ''.join(logs.output))
         self.assertFalse(self.timer.samples)
 
     def test_ai_failure_keeps_its_exception_and_logs_the_kind(self):

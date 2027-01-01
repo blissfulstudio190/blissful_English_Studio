@@ -31,12 +31,16 @@
  .journal-card .journal-card-meta .journal-mood-icon{width:18px;height:18px}
  .journal-card .journal-card-body{display:flow-root;box-sizing:border-box;width:100%;min-width:0;max-width:none;margin:0;padding:0}
  #studentJournalPage .journal-list{gap:12px}
- #sevenBeatitudes #sevenBeatitudesFeed{display:flex;flex-direction:column;gap:12px}
- #studentJournalPage .journal-gallery.journal-gallery,#sevenBeatitudes #sevenBeatitudesFeed.journal-gallery{
+ #sevenBeatitudes #sevenBeatitudesFeed{display:flex;flex-direction:column;gap:16px}
+ #studentJournalPage .journal-gallery.journal-gallery{
   display:grid;grid-template-columns:repeat(auto-fill,minmax(min(20rem,100%),1fr));gap:12px;align-items:stretch
  }
- /* Gallery cards in one row share their heading height, writing start and bottom edge. */
- #sevenBeatitudes #sevenBeatitudesFeed.journal-gallery>.journal-card.journal-card,
+ @media(min-width:601px){
+  #sevenBeatitudes #sevenBeatitudesFeed.journal-gallery{display:block;columns:20rem;column-gap:12px}
+  #sevenBeatitudesFeed.journal-gallery>.journal-card.journal-card{break-inside:avoid;margin-bottom:12px!important}
+ }
+ #sevenBeatitudesFeed>.journal-card[hidden],#sevenBeatitudes .journal-feed-aside[hidden]{display:none!important}
+ /* Private archive keeps its aligned rows. */
  #studentJournalPage .journal-gallery>.journal-card.journal-card{display:grid!important;grid-row:span 2;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr)!important;justify-items:stretch!important;align-content:stretch;row-gap:0}
  /* In 내 일기장 the heading is the button that opens the entry. */
  main.wrap #studentJournalPage button.journal-card-heading{
@@ -56,9 +60,6 @@
  main.wrap .journal-card-body>button.journal-unfold.studio-fold:not([hidden]){display:flex!important;margin:0 4px 0 auto!important}
  .journal-card-body>.journal-unfold:not([hidden])+.journal-row-reactions{margin-top:-44px!important}
  #sevenBeatitudesFeed .diary-feed-reactions>button.journal-unfold.studio-fold{margin-inline-start:auto!important}
- #sevenBeatitudesFeed.journal-gallery .diary-feed-main>.diary-feed-body{flex:1 0 auto}
- /* A report form opened under a card takes a row of its own. */
- #sevenBeatitudes #sevenBeatitudesFeed.journal-gallery>.journal-card.journal-card:has(>.diary-report-form){grid-row:span 3}
  /* An open player takes the row below the hearts. */
  #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-tools{margin:0}
  #sevenBeatitudesFeed .diary-feed-reactions>.diary-feed-tools:has(iframe){order:9;flex:1 0 100%}
@@ -210,10 +211,13 @@
  }
  @media(min-width:1040px){#studentJournalPage .journal-feed-rail,#favbreadBoard .journal-feed-rail{display:none}}
  #sevenBeatitudes .journal-feed-stories:empty{display:none}
+ #sevenBeatitudes .journal-feed-center{width:min(100%,640px);margin-inline:auto;min-width:0}
+ #sevenBeatitudesBoard:has(#sevenBeatitudesFeed.journal-gallery)>.journal-feed-center{width:100%}
+ #sevenBeatitudes #sevenBeatitudesFeed .journal-card .journal-card-page.journal-card-page:not(.journal-as-written){min-height:0!important}
  #sevenBeatitudes .journal-feed-aside{display:grid;gap:12px;margin-bottom:12px;min-width:0}
  #sevenBeatitudes .journal-feed-aside>*{margin:0!important;min-width:0}
  #sevenBeatitudes :is(.journal-feed-me,.journal-feed-suggested){display:none}
- :is(#studentJournalPage .journal-list,#sevenBeatitudes #sevenBeatitudesFeed,.garden-writing):not(.journal-gallery){gap:8px}
+ :is(#studentJournalPage .journal-list,.garden-writing):not(.journal-gallery){gap:8px}
  :is(#studentJournalPage .journal-list,#sevenBeatitudes #sevenBeatitudesFeed,.garden-writing):not(.journal-gallery)>.journal-card.journal-card{border:0!important;border-bottom:1px solid #e6e4e0!important;border-radius:0!important;background:none!important;--card-inset:4px}
  :is(#studentJournalPage .journal-list,#sevenBeatitudes #sevenBeatitudesFeed,.garden-writing):not(.journal-gallery) .diary-feed-heading{background:none}
  #sevenBeatitudes #sevenBeatitudesFeed .diary-feed-heading .diary-feed-written>time::before{content:'•';margin-inline-end:8px}
@@ -233,8 +237,7 @@
  @media(min-width:1040px){
   main.wrap #sevenBeatitudes #sevenBeatitudesBoard{display:grid;grid-template-columns:80px minmax(0,1fr) 300px;grid-template-rows:auto 1fr;column-gap:32px;align-items:start}
   #sevenBeatitudes #sevenBeatitudesBoard>.journal-feed-stories{grid-area:1/2;justify-self:center;width:min(100%,640px)}
-  #sevenBeatitudes #sevenBeatitudesBoard>.journal-feed-center{grid-area:2/2;justify-self:center;width:min(100%,520px);min-width:0}
-  #sevenBeatitudes #sevenBeatitudesBoard:has(#sevenBeatitudesFeed.journal-gallery)>.journal-feed-center{width:100%}
+  #sevenBeatitudes #sevenBeatitudesBoard>.journal-feed-center{grid-area:2/2;justify-self:center}
   main.wrap #sevenBeatitudes #sevenBeatitudesBoard>.journal-feed-rail{grid-area:1/1/span 2;display:grid;grid-template-columns:1fr;gap:8px;position:sticky;top:calc(var(--studio-header-height,64px) + 16px)}
   main.wrap #sevenBeatitudes .journal-feed-rail .journal-feed-menu.journal-feed-menu{min-height:66px!important;border-radius:14px!important}
   #sevenBeatitudes #sevenBeatitudesBoard>.journal-feed-aside{grid-area:1/3/span 2;gap:20px;position:sticky;top:calc(var(--studio-header-height,64px) + 16px)}
@@ -284,7 +287,6 @@
 
  /* On a phone the feed starts right under the stories and runs from edge to edge. */
  @media(max-width:600px){
-  #sevenBeatitudes .story-bar{margin-bottom:0}
   #sevenBeatitudes .journal-feed-aside:not(:has(>:is(.beatitudes-filter-toolbar:not(.journal-search-closed),#sevenBeatitudesTopic:not([hidden])))){display:none}
   main.wrap #sevenBeatitudes #sevenBeatitudesFeed>.journal-card.journal-card{box-sizing:border-box;width:calc(100% + 24px)!important;max-width:none!important;margin-inline:-12px!important;border-width:1px 0 0!important;border-radius:0!important}
   /* These cards run to the screen's edges, but a page with a paper or stickers keeps the editor's width: a line must turn where it turned there. */

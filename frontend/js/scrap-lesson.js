@@ -1,7 +1,9 @@
-// Practice for picture slides kept in 스크랩: read each cut, then fill in its words.
+// Practice for picture slides kept in 스크랩: read each cut, fill in its words there, then answer a few questions about all of them.
 // The pictures' words come from the saved scrap (studio_post_slides.py), so no lettering is read from an image.
 const SCRAP_LESSON_QUESTIONS=5;
-// 쉬움 shows the Korean sentence and two choices, 보통 three choices, and 어려움 asks the member to write the word.
+// In a passage 쉬움 gives its own words and the Korean, 보통 mixes in other words, and 어려움 asks the member to write them.
+// A question at the end shows the Korean sentence and two choices, three choices, or a field to write in.
+const scrapLevelTasks={easy:'골라 넣기',normal:'섞인 보기',hard:'직접 쓰기'},scrapBlankWrong={easy:0,normal:2,hard:0};
 const scrapLevels=[['easy','쉬움'],['normal','보통'],['hard','어려움']],scrapWrongChoices={easy:1,normal:2,hard:0};
 const scrapLevel=value=>scrapLevels.some(([key])=>key===value)?value:'normal';
 // A post with a PDF and no pictures is studied from the passages chosen from it (studio_pdf_study.py).
@@ -12,21 +14,24 @@ function scrapLessonWords(cuts){
  for(const cut of cuts)for(const word of cut.words||[])if(!words.some(w=>scrapSameText(w.expression,word.expression)))words.push({...word,cut});
  return words;
 }
-// Where the member stopped. A post whose cuts changed since then starts again.
+// Each step by what it shows, a picture or a word, not by its number.
+const scrapLessonSteps=(cuts,questions)=>[...cuts.map(cut=>cut.id||''),...questions.map(q=>q.word.expression)];
+// Where the member stopped, also after the pictures changed order. A post whose cuts changed otherwise starts again.
 function scrapLessonPlace(r,cuts=scrapLessonCuts(r)){
- const saved=r.lesson||{},total=cuts.length+scrapQuestions(cuts,[],saved.level,r.quiz).length;
- const step=!saved.done&&saved.total===total&&saved.step>0&&saved.step<total?saved.step:0;
+ const saved=r.lesson||{},steps=scrapLessonSteps(cuts,scrapQuestions(cuts,[],saved.level,r.quiz)),total=steps.length;
+ const open=!saved.done&&saved.total===total&&saved.step>0&&saved.step<total;
+ const step=!open?0:saved.at?Math.max(0,steps.indexOf(saved.at,saved.step<cuts.length?0:cuts.length)):saved.step;
  return {step,total,done:!!saved.done,text:saved.done?'완료':!step?'공부 전':step<cuts.length?(step+1)+'번째까지':'퀴즈 푸는 중'};
 }
 function scrapSlideSource(r,slide){
- if(slide.page)return pdfPageUrl(String(r.post_id).replace(/^daily:/,''),slide.page);
+ if(slide.page)return pdfPageUrl(String(r.post_id).replace(/^daily:/,''),slide.page)+'&trim=1';
  if(slide.data)return postSlideUrl({id:''},slide);
  // An older scrap of a whole post shows the pictures of the post itself while it is public.
  if(r.slides_live)return postSlideUrl({id:String(r.post_id).replace(/^daily:/,'')},slide);
  return '/api/studio/scrap-slide/'+encodeURIComponent(r.id)+(r.slides?.length?'?file='+encodeURIComponent(slide.id):'');
 }
 function scrapSlidePicture(r,slide=r.slide,alt=r.title){
- const img=make('img','scrap-slide');img.alt=alt;img.loading='lazy';img.onerror=()=>img.remove();
+ const img=make('img','scrap-slide'+(slide.page?' is-page':''));img.alt=alt;img.loading='lazy';img.onerror=()=>img.remove();
  img.src=scrapSlideSource(r,slide);return img;
 }
 // Same length as the source, so a match can be cut from the original text.
@@ -106,7 +111,8 @@ function scrapQuestions(cuts,saved=[],level='normal',quiz=null){
    if(wrong.length===scrapWrongChoices[level])break;
    if(/[A-Za-z]/.test(other.expression||'')&&!same(other.expression,word.expression)&&!same(other.meaning,word.meaning)&&!wrong.some(w=>same(w,other.expression)))wrong.push(other.expression);
   }
-  return scrapWrittenQuestion({kind:level==='hard'?'type':'choice',sentence,answer,hint:word.meaning,wrong,base:word.expression},word.cut,level);
+  // One word alone leaves nothing to choose between, so it is written.
+  return scrapWrittenQuestion({kind:level==='hard'||!wrong.length?'type':'choice',sentence,answer,hint:word.meaning,wrong,base:word.expression},word.cut,level);
  });
 }
 // A cover often has a title and no words. Its level buttons would change nothing.
@@ -170,6 +176,72 @@ function scrapQuizView(question,{solved=()=>{},missed=()=>{}}={}){
  nodes.push(list,status);if(question.solved)solve();
  return nodes;
 }
+// What the teacher wrote about a passage (lesson-builder.js).
+function scrapTipView(text){
+ const box=make('div','scrap-lesson-word scrap-lesson-tip'),copy=make('div'),said=make('span','scrap-lesson-korean',text);copy.append(make('small','','설명'),said);box.append(copy);return box;
+}
+// The words a passage can ask for: those that stand in its text. A passage may be for reading only.
+const scrapBlanks=cut=>cut.text&&cut.activity!=='read'?scrapTextParts(cut.text,cut.words||[]).filter(p=>p.word):[];
+// The passage itself with its words taken out. Each blank tells its meaning; the words wait below, or are written.
+function scrapBlanksView(cut,others,level,solved){
+ const parts=scrapTextParts(cut.text,cut.words||[]),line=make('p','scrap-lesson-english'),ask=make('p','scrap-lesson-ask'),status=make('p','scrap-lesson-status'),work=make('div','scrap-lesson-words scrap-lesson-bank');
+ const plain=text=>scrapPlainText(text).replace(/\s+/g,' ').trim(),nodes=[line];
+ line.lang='en';ask.setAttribute('aria-live','polite');status.setAttribute('role','status');
+ const blanks=parts.filter(p=>p.word).map((part,n)=>{
+  const slot=button(String(n+1),'scrap-lesson-slot',()=>{if(!slot.disabled)choose(blank)}),blank={part,slot,tries:0,done:false};
+  slot.lang='en';slot.setAttribute('aria-label','빈칸 '+(n+1)+': '+part.word.meaning);part.slot=slot;return blank;
+ });
+ let active=null;
+ line.append(...parts.map(p=>p.slot||document.createTextNode(p.text)));
+ function choose(blank){
+  active=blank;ask.textContent=blank.part.word.meaning;
+  for(const b of blanks){b.slot.classList.toggle('is-active',b===blank);b.slot.setAttribute('aria-pressed',String(b===blank))}
+  if(level==='hard')write();
+ }
+ function fill(blank,said='맞았어요!'){
+  blank.done=blank.slot.disabled=true;blank.slot.textContent=blank.part.text;blank.slot.classList.add('is-solved');blank.slot.removeAttribute('aria-label');
+  status.textContent=said;
+  const left=blanks.slice(blanks.indexOf(blank)).concat(blanks).find(b=>!b.done);
+  if(left)return choose(left);
+  blank.slot.classList.remove('is-active');ask.textContent='';work.replaceChildren();
+  status.textContent='다 채웠어요! 소리 내어 읽어 보세요.';solved(line);
+ }
+ // The first letters are enough to recall the word without giving it away.
+ function write(){
+  const blank=active,row=make('form','scrap-lesson-write'),field=make('input'),show=button('정답 보기','secondary',()=>fill(blank,'정답을 읽어 보세요.'));
+  field.lang='en';field.autocomplete='off';field.autocapitalize='off';field.spellcheck=false;field.maxLength=200;field.setAttribute('aria-label','빈칸에 들어갈 말');
+  field.placeholder=blank.part.text.trim().split(/\s+/).map(w=>w[0]+'…').join(' ');show.hidden=blank.tries<2;
+  row.onsubmit=e=>{
+   e.preventDefault();if(!field.value.trim())return;
+   if([blank.part.text,blank.part.word.expression].some(form=>plain(form)===plain(field.value))){
+    fill(blank);work.querySelector('input')?.focus({preventScroll:true});return;
+   }
+   status.textContent='다시 써 보세요.';field.select();show.hidden=++blank.tries<2;
+  };
+  row.append(field,submitButton('확인','secondary'));work.replaceChildren(row,show);
+ }
+ if(level!=='hard'){
+  const inside=blanks.map(b=>b.part.text),extra=[];
+  // One word alone would be no choice.
+  const wanted=Math.max(scrapBlankWrong[level],2-inside.length);
+  for(const word of scrapShuffle(others)){
+   if(extra.length>=wanted)break;
+   if(/[A-Za-z]/.test(word.expression||'')&&![...inside,...extra].some(t=>scrapSameText(t,word.expression))&&!blanks.some(b=>scrapSameText(b.part.word.expression,word.expression)||scrapSameText(b.part.word.meaning,word.meaning)))extra.push(word.expression);
+  }
+  work.append(...scrapShuffle([...inside,...extra]).map(text=>{
+   const b=button(text,'secondary',()=>{
+    if(!active||active.done)return;
+    if(scrapSameText(text,active.part.text)){b.disabled=true;b.classList.add('is-used');fill(active);return}
+    // It may be the word of another blank, so it stays.
+    b.classList.add('is-wrong');setTimeout(()=>b.classList.remove('is-wrong'),900);status.textContent='다시 골라 보세요.';
+   });
+   b.lang='en';return b;
+  }));
+ }
+ if(level==='easy'&&cut.meaning)nodes.push(make('p','scrap-lesson-korean',cut.meaning));
+ nodes.push(ask,work,status);choose(blanks[0]);
+ return nodes;
+}
 function openScrapLesson(r){
  const cuts=scrapLessonCuts(r);
  if(!cuts.length||!canUseVocabulary()||!studioLearningInteractive())return;
@@ -189,21 +261,23 @@ function openScrapLesson(r){
  const root=make('div','scrap-lesson'),picture=make('div','scrap-lesson-picture'),panel=make('div','scrap-lesson-panel');
  const progress=make('div','scrap-lesson-progress'),bar=make('div','scrap-lesson-bar'),count=make('span','scrap-lesson-count'),content=make('div','scrap-lesson-content');
  bar.setAttribute('aria-hidden','true');bar.append(make('span'));progress.append(bar,count);
- const back=button('이전','secondary',()=>at<steps.length?show(at-1):begin(whole)),next=button('','primary',()=>{if(at<steps.length)return show(at+1);const missed=missedWords();missed.length?begin(quizSteps(missed)):begin(whole)}),nav=make('div','scrap-lesson-nav');
+ const back=button('이전','secondary',()=>filling?show(at):at<steps.length?show(at-1):begin(whole)),next=button('','primary',()=>{if(at<steps.length)return canFill()?show(at,true):show(at+1);const missed=missedWords();missed.length?begin(quizSteps(missed)):begin(whole)}),nav=make('div','scrap-lesson-nav');
  const levels=make('div','scrap-lesson-levels');levels.setAttribute('role','group');levels.setAttribute('aria-label','난이도');
- for(const [key,name] of scrapLevels){const b=button(name,'secondary',()=>setLevel(key));b.dataset.level=key;levels.append(b)}
+ for(const [key,name] of scrapLevels){const b=button(name,'secondary',()=>setLevel(key)),task=make('small','',scrapLevelTasks[key]);task.setAttribute('aria-hidden','true');b.append(make('br'),task);b.dataset.level=key;levels.append(b)}
  const hasQuiz=scrapHasQuiz(cuts,r.quiz);levels.hidden=!hasQuiz;
  nav.append(back,next);
  if(!hasQuiz&&r.whole_post){next.className='secondary';nav.append(scrapWholeButton(r.whole_post,r.title))}
  panel.append(progress,levels,content,nav);root.append(picture,panel);learningBody.append(root);
- let at=0,shownCut=null;
+ let at=0,shownCut=null,filling=false;
+ const canFill=()=>!filling&&!!steps[at]&&!steps[at].question&&scrapBlanks(steps[at].cut).length>0;
  const missedWords=()=>questions.filter(q=>q.missed);
- // Reading stays where it is. A question, or the end, starts that level's questions.
+ // On a passage the level shows at once, in its blanks. A question, or the end, starts that level's questions.
  function setLevel(key){
-  if(key===level)return;
-  const reading=steps===whole&&at<cuts.length;level=key;prepare();steps=whole;
+  const reading=steps===whole&&at<cuts.length;
+  if(key===level){if(reading&&canFill())show(at,true);return}
+  level=key;prepare();steps=whole;
   try{localStorage.setItem(chosen,key)}catch{}
-  show(reading?at:cuts.length);
+  if(reading)show(at,scrapBlanks(cuts[at]).length>0);else show(cuts.length);
  }
  function begin(list){
   for(const {question} of list)if(question){question.solved=question.missed=false;question.options=scrapShuffle(question.options)}
@@ -212,13 +286,13 @@ function openScrapLesson(r){
  // Kept with the scrap, so another device goes on from the same place. A finished lesson stays finished.
  function remember(){
   if(steps!==whole||r.lesson?.done||!at||r.lesson?.total===whole.length&&r.lesson.step===at&&scrapLevel(r.lesson.level)===level)return;
-  const done=at===whole.length,lesson={step:at,total:whole.length,done,level,missed:done?[]:missedWords().map(q=>q.word.expression)};
+  const done=at===whole.length,lesson={step:at,total:whole.length,done,level,missed:done?[]:missedWords().map(q=>q.word.expression),...(done?{}:{at:scrapLessonSteps(cuts,questions)[at]})};
   r.lesson=lesson;moved=true;
   // Practice goes on without a connection; the next step sends the place again.
   saving=saving.then(()=>updateNotebookItem(owner,r,'scrap_progress',{lesson})).catch(()=>{});
  }
  async function keepWord(word){
-  const sentence=word.sentence?.replace(/\n/g,' '),item={expression:word.expression,meaning:word.meaning,...(sentence?{source_sentence:sentence}:{}),source_kind:'community'};
+  const sentence=word.sentence?.replace(/\n/g,' '),item={expression:word.expression,meaning:word.meaning,...(sentence?{source_sentence:sentence}:{}),...notebookOrigin('toofish_scrap',r.id)};
   const result=local?saveLocalExcerpt('vocab',item):await api('studio/action',{...item,action:'vocab_add',account:owner});
   kept.add(wordKey(word));return !!result?.already_saved;
  }
@@ -260,7 +334,17 @@ function openScrapLesson(r){
    content.append(study);
   }else if(toggle)content.append(toggle);
   if(words.length){content.append(holder);choose(parts.find(p=>p.word)?.word||words[0])}
+  if(cut.tip)content.append(scrapTipView(cut.tip));
  }
+ function fillIn({cut}){
+  next.className='secondary';next.textContent='건너뛰기';
+  content.append(...scrapBlanksView(cut,[...scrapLessonWords(cuts),...vocabItems],level,line=>{
+   root.classList.remove('is-asking');next.className='primary';next.textContent=nextLabel();
+   // The finished passage is ready to hear and shadow.
+   if(/[A-Za-z]/.test(cut.text))content.append(passagePractice(r.title,[line],{text:()=>cut.text,isCurrent:current}));
+  }));
+ }
+ const nextLabel=()=>at===steps.length-1?(steps===whole?'공부 마치기':'다시 풀기 마치기'):steps[at+1].question&&!steps[at].question?'퀴즈 풀기':'다음';
  function quiz({question}){
   next.disabled=!question.solved;
   content.append(...scrapQuizView(question,{solved:()=>{root.classList.remove('is-asking');next.disabled=false}}));
@@ -288,21 +372,21 @@ function openScrapLesson(r){
   }
   content.append(list);
  }
- function show(step){
+ function show(step,fill=false){
   if(!current()||step<0||step>steps.length)return;
   const focused=root.contains(document.activeElement);
-  stopPractice();disposeInlineStudy(content);content.replaceChildren();at=step;next.disabled=false;
+  stopPractice();disposeInlineStudy(content);content.replaceChildren();at=step;filling=fill;next.disabled=false;next.className=!hasQuiz&&r.whole_post?'secondary':'primary';
   const item=steps[at],cut=item?.cut||cuts.at(-1);
   if(cut!==shownCut){shownCut=cut;const img=scrapSlidePicture(r,cut,r.title);img.loading='eager';picture.replaceChildren(img)}
   bar.firstChild.style.width=Math.min(at+1,steps.length)/steps.length*100+'%';
-  count.textContent=item?(steps!==whole?'다시 풀기 ':item.question?'퀴즈 ':'읽기 ')+(at+1)+' / '+steps.length:'완료';
-  back.textContent=item?'이전':'처음부터 다시';back.hidden=item?!at:!missedWords().length;
+  count.textContent=item?(steps!==whole?'다시 풀기 ':item.question?'퀴즈 ':filling?'빈칸 ':'읽기 ')+(at+1)+' / '+steps.length:'완료';
+  back.textContent=item?'이전':'처음부터 다시';back.hidden=item?!at&&!filling:!missedWords().length;
   // The picture is lettered with its own answer, so it stays covered until the question is solved.
-  root.classList.toggle('is-quiz',!!item?.question);
+  root.classList.toggle('is-quiz',!!item?.question||filling);
   for(const b of levels.children)b.setAttribute('aria-pressed',String(b.dataset.level===level));
-  root.classList.toggle('is-asking',!!item?.question&&!item.question.solved);
-  next.textContent=!item?(missedWords().length?'틀린 단어 다시 풀기':'처음부터 다시'):at===steps.length-1?(steps===whole?'공부 마치기':'다시 풀기 마치기'):steps[at+1].question&&!item.question?'퀴즈 풀기':'다음';
-  if(!item)finish();else if(item.question)quiz(item);else reading(item);
+  root.classList.toggle('is-asking',filling||!!item?.question&&!item.question.solved);
+  next.textContent=!item?(missedWords().length?'틀린 단어 다시 풀기':'처음부터 다시'):canFill()?'빈칸 채우기':nextLabel();
+  if(!item)finish();else if(item.question)quiz(item);else if(filling)fillIn(item);else reading(item);
   if(resumed){
    resumed=false;const line=make('div','scrap-lesson-resume');
    line.append(make('span','','지난번에 이어서 시작해요.'),button('처음부터','secondary',()=>begin(whole)));content.prepend(line);
