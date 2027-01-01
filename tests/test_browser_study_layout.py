@@ -1496,6 +1496,48 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 (Math.abs(r.top - pane.top) <= 4 || Math.abs(r.bottom - pane.top) <= 4);
         }"""), bar.bounding_box())
 
+    def test_reader_pdf_fills_available_viewport(self):
+        """Long originals fill the remaining viewport, independent of toolbar height."""
+        item = dict(id='viewport-pdf', name='Viewport.pdf', filename='Viewport.pdf',
+                    size=200, accessed=int(time.time()))
+        text = 'Read this example. ' * 100
+        layout = dict(words=[], width=600, height=800)
+
+        def on_api(path, request):
+            if path == '/api/reader/library/viewport-pdf/layout':
+                return layout
+            if request.method == 'POST' and path == '/api/reader/library' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=n, source='embedded', text=text) for n in range(1, 88)])
+
+        with sync_playwright() as p, p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None) as browser:
+            for width, height in ((1366, 850), (820, 1180), (390, 844), (844, 390)):
+                with self.subTest(width=width, height=height):
+                    page = self.open_reader_page(browser, [item], on_api, viewport=dict(width=width, height=height))
+                    layout['image'] = page.evaluate("""() => {
+                        const c = document.createElement('canvas'); c.width=600; c.height=800;
+                        return c.toDataURL('image/jpeg').split(',')[1];
+                    }""")
+                    page.locator('.reader-library-document').click()
+                    pane = page.locator('#readerPdfPane')
+                    expect(pane).to_be_visible()
+                    page.evaluate('scrollTo(0, 0)')
+                    fits = """() => {
+                        const e = document.querySelector('#readerPdfPane'), r = e.getBoundingClientRect();
+                        return r.height >= Math.min(190, innerHeight-r.top) &&
+                               innerHeight-r.bottom <= 24 && r.bottom <= Math.max(innerHeight+2,r.top+205);
+                    }"""
+                    page.wait_for_function(fits)
+                    expect(pane).to_have_css('overflow-y', 'auto')
+                    page.set_viewport_size(dict(width=width, height=height+100))
+                    page.wait_for_function(fits)
+                    page.locator('#readerFocusToggle').click()
+                    page.wait_for_function("document.querySelector('#teacherReaderPage').classList.contains('reader-focus-mode')")
+                    page.wait_for_function("innerHeight - document.querySelector('#readerPdfPane').getBoundingClientRect().bottom <= 24")
+                    page.locator('#readerFocusToggle').click()
+                    page.evaluate('scrollTo(0, 0)')
+                    page.wait_for_function(fits)
+                    page.close()
+
     def test_reader_contextual_vocabulary(self):
         """Restoring a marker does not activate the toolbar until a real selection."""
         item = dict(id='sample', name='Sample.pdf', filename='Sample.pdf', size=200, accessed=int(time.time()))
