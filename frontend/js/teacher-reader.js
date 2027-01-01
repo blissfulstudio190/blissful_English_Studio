@@ -515,7 +515,21 @@
   syncStudyDisclosureMode(documentTools,mode);
   syncReaderLandscapeBar();syncReaderHeader(mode);syncMobileControls();
  }
- if(typeof ResizeObserver==='function')new ResizeObserver(()=>syncReaderHeader()).observe(root);
+ // Size the reading pane from its real position, not a fixed header estimate.
+ function fitReaderViewport(){
+  if(root.classList.contains('hidden')||!root.getClientRects().length)return;
+  const pane=pdfPane.hidden?paper:pdfPane,zoom=root.currentCSSZoom||1;
+  if(!pane.getClientRects().length)return;
+  const available=el=>Math.max(200,Math.floor((innerHeight-el.getBoundingClientRect().top-window.scrollY-10)/zoom))+'px';
+  for(const [name,value] of [['--reader-fit-height',available(pane)],['--reader-sidebar-height',available(body)]]){
+   if(root.style.getPropertyValue(name)!==value)root.style.setProperty(name,value);
+  }
+ }
+ if(typeof ResizeObserver==='function'){
+  const layoutObserver=new ResizeObserver(()=>{syncReaderHeader();fitReaderViewport()});
+  for(const element of [root,hero,docBar,controls])layoutObserver.observe(element);
+ }
+ window.addEventListener('resize',fitReaderViewport);
  compactStudyMedia.addEventListener('change',syncCompactReader);shallowStudyMedia.addEventListener('change',syncCompactReader);
  document.addEventListener('fullscreenchange',syncCompactReader);
  syncCompactReader();
