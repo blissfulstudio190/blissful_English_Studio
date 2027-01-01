@@ -1897,9 +1897,10 @@ class AttachmentBrowser(unittest.TestCase):
         teacher.on('request', lambda request: asked.append(request) if request.url.endswith('/lesson-page') else None)
         teacher.locator('#dailyLessonOpen').click()
         dialog = teacher.locator('#lessonBuilderDialog')
+        # Finish the first page before intercepting the first attempt at page two.
+        expect(dialog.locator('.lesson-builder-turn')).to_contain_text('/ 3쪽', timeout=20000)
         # The free reader may be busy; the teacher can ask again.
         teacher.route('**/api/admin/lesson-page', lambda route: route.fulfill(json=dict(page=2, pages=3, text='', source='ocr_unavailable', image='')), times=1)
-        expect(dialog.locator('.lesson-builder-turn')).to_contain_text('/ 3쪽', timeout=20000)
         dialog.get_by_role('button', name='다음 쪽').click()
         dialog.get_by_role('button', name='다시 읽기').click()
         sentence = dialog.locator('.lesson-builder-sentences button', has_text='He fell down on the floor at once.')
@@ -1909,6 +1910,7 @@ class AttachmentBrowser(unittest.TestCase):
         expect(dialog.get_by_label('영어 문단')).to_have_value('He fell down on the floor at once.')
         self.shot(teacher, 'builder-scan-1280')
         # A page already read is not read again.
+        self.assertEqual([req.post_data_json['page'] for req in asked], [1, 2, 2])
         count = len(asked)
         dialog.get_by_role('button', name='이전 쪽').click()
         dialog.get_by_role('button', name='다음 쪽').click()
