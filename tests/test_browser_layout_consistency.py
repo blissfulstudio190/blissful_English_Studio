@@ -178,8 +178,11 @@ class LayoutConsistency(unittest.TestCase):
                 expect(page.locator('#learningInsights, [data-resume], #myLessons > #myLessonTabs')).to_have_count(0)
                 expect(daily).not_to_contain_text('A Winter Walk')
                 expect(daily).not_to_contain_text('I went for a winter walk.')
-                boxes = [control.bounding_box() for control in shortcuts.all()]
-                self.assertEqual(len({box['y'] for box in boxes}), 1)
+                # Read a single layout frame so loading fonts or the next lesson cannot move the row between samples.
+                page.evaluate('document.fonts.ready')
+                boxes = shortcuts.evaluate_all("buttons => buttons.map(b => b.getBoundingClientRect().toJSON())")
+                self.assertEqual(len(boxes), 3)
+                self.assertEqual(len({box['y'] for box in boxes}), 1, boxes)
                 for box in boxes:
                     self.assertGreaterEqual(box['height'], 43.5)
                     self.assertTrue(0 <= box['x'] <= width - box['width'] + 1)
