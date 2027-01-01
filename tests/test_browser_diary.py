@@ -9300,7 +9300,9 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(1)
             a.wait_for_load_state('networkidle')
             expect(field).to_be_editable()
+            expect(field).to_have_value('May')
             field.fill('')
+            expect(field).to_have_value('')
             expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(0)
             follows(a);tab(a,'Following')
             # Reading the unread message clears it from the list and the menu.

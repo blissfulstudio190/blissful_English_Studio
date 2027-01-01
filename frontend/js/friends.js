@@ -489,17 +489,17 @@ window.studioFriends=(()=>{
   // Someone found by name stands in the results only, not a second time in the list below.
   const show=rows=>{found=new Set(rows.map(p=>p.code));paintPane()};
   findQuery=async(quiet=false)=>{
-   const query=input.value.trim(),current=++request,id=paneEpoch;if(query.length<2){results.replaceChildren();if(found.size)show([]);return}
-   find.disabled=true;input.readOnly=true;if(!quiet){results.replaceChildren();setStudioNotice(pane.status,'찾는 중…')}
+   const query=input.value.trim(),current=++request,id=paneEpoch;if(query.length<2){find.disabled=false;results.replaceChildren();if(found.size)show([]);return}
+   find.disabled=true;if(!quiet){results.replaceChildren();setStudioNotice(pane.status,'찾는 중…')}
    try{
     const r=await rpc('search',{query});
-    if(!pane.valid(id)||current!==request)return;
+    if(!pane.valid(id)||current!==request||input.value.trim()!==query)return;
     setStudioNotice(pane.status);show(r.people);
     results.replaceChildren(...(r.people.length?r.people.map(p=>person(p,pane)):[make('small','','검색 결과가 없어요. 닉네임을 정확히 입력해 주세요.')]))
    }catch(e){if(pane.valid(id)&&current===request)setStudioNotice(pane.status,e.message,'error')}
-   finally{if(current===request){find.disabled=false;input.readOnly=false}}
+   finally{if(current===request)find.disabled=false}
   };
-  findQuery.clear=()=>{request++;found=new Set();input.value='';input.readOnly=find.disabled=false;results.replaceChildren()};
+  findQuery.clear=()=>{request++;found=new Set();input.value='';find.disabled=false;results.replaceChildren()};
   form.onsubmit=e=>{e.preventDefault();if(form.reportValidity())void findQuery()}
   // An emptied box ends the search, so its last answer never hides someone in the list.
   input.addEventListener('input',()=>{if(!input.value.trim())void findQuery(true)});
