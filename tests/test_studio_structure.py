@@ -133,6 +133,38 @@ class StudioStructure(unittest.TestCase):
         management=(pages/'student-management.html').read_text(encoding='utf-8')
         self.assertIn('보관에 동의한 이름만 최대 1년간 보관합니다.',management)
 
+    def test_garden_paintings_leave_clear_edges_and_cover_their_joints(self):
+        """Detect atlas bleed and detached flower heads before a repaint ships."""
+        from PIL import Image
+        folder = ROOT / 'static/garden'
+
+        def check(name, columns, rows, joints):
+            with Image.open(folder / (name + '.webp')) as sheet:
+                size = sheet.width // columns
+                self.assertEqual(sheet.size, (columns * size, rows * size), name)
+                alpha = sheet.getchannel('A')
+                for i, joint in enumerate(joints):
+                    with self.subTest(sheet=name, cell=i):
+                        x, y = i % columns * size, i // columns * size
+                        box = alpha.crop((x, y, x + size, y + size)).getbbox()
+                        self.assertIsNotNone(box)
+                        left, top, right, bottom = box
+                        self.assertGreaterEqual(min(left, top, size - right, size - bottom), 2)
+                        if joint:
+                            u, v = x + round(size * joint[0]), y + round(size * joint[1])
+                            self.assertGreater(alpha.crop((u - 2, v - 2, u + 3, v + 3)).getextrema()[1], 100)
+
+        leaf, bud, cup = (.122, .908), (.5, .89), (.5, .865)
+        check('leaves', 6, 6, [leaf] * 36)
+        check('buds', 6, 5, [bud] * 30)
+        check('kernels', 6, 6, [None] * 31)
+        check('fruit', 4, 3, [(.5, .07)] * 12)
+        check('seeds', 6, 3, [(.5, .9)] * 18)
+        faces = [(.5, .35 if i in (0, 10) else .71 if i == 9 else .76) for i in range(30)]
+        check('flowers', 6, 5, faces)
+        for i, face in enumerate(faces):
+            check(f'species-{i}', 12, 1, [leaf] * 5 + [cup, face, cup, cup, cup, bud, None])
+
     def test_every_greenhouse_background_is_painted(self):
         import json
         art=ROOT/'static/garden'
