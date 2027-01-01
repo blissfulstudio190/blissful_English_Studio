@@ -2536,3 +2536,25 @@ test('a study word is found in its sentence in whatever form the story uses',()=
  assert.deepEqual([first.before,first.word.expression,first.after,first.word.base],['Kevin ','follows the rule','.','follow the rule']);
  assert.deepEqual([last.word.expression,last.sentence],['sneeze','']);
 });
+
+test('Toofish counts only detail opens, suppresses repeat views and renders only admin numbers',()=>{
+ const source=readFileSync(new URL('../frontend/js/beatitudes.js',import.meta.url),'utf8').split('const toofishStatsHint=')[1].split('function dailyPostCard')[0];
+ const values=new Map(),session=new Map(),requests=[];
+ const store=map=>({getItem:key=>map.get(key)||null,setItem:(key,value)=>map.set(key,value)});
+ let now=2e9;
+ const env={admin:false,local:false,publicPage:null,config:{review:false,public:false},document:{hidden:false},window:{},navigator:{webdriver:false},
+  Date:{now:()=>now},sessionStorage:store(session),localStorage:store(values),
+  studioJsonRequest:async(path,body)=>requests.push([path,body.post_id]),
+  canManagePosts:()=>env.admin,make:(tag,style,text)=>({tag,style,text})};
+ const load=()=>vm.runInNewContext('const toofishStatsHint='+source+'\n;({recordDailyView,dailyPostStats})',{...env,get admin(){return env.admin}});
+ let {recordDailyView,dailyPostStats}=load(),post={id:'fixture',published:true,engagement:{views:10,scrappers:3,vocabulary_adds:12}};
+ assert.equal(dailyPostStats(post),null);
+ recordDailyView(post);recordDailyView(post);
+ assert.deepEqual(requests,[['daily-beatitudes/view','fixture']]);
+ ({recordDailyView,dailyPostStats}=load());recordDailyView(post);assert.equal(requests.length,1);
+ now+=30*60*1000+1;recordDailyView(post);assert.equal(requests.length,2);
+ env.admin=true;recordDailyView({...post,id:'admin'});assert.equal(requests.length,2);
+ assert.match(dailyPostStats(post).text,/10회 · 스크랩 3명 · 단어 추가 12회/);
+ env.admin=false;recordDailyView({...post,id:'draft',published:false});assert.equal(requests.length,2);
+ values.set('blissful.analytics.consent.v1','no');recordDailyView({...post,id:'opt-out'});assert.equal(requests.length,2);
+});

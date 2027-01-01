@@ -218,7 +218,7 @@ function openScrapLesson(r){
   saving=saving.then(()=>updateNotebookItem(owner,r,'scrap_progress',{lesson})).catch(()=>{});
  }
  async function keepWord(word){
-  const sentence=word.sentence?.replace(/\n/g,' '),item={expression:word.expression,meaning:word.meaning,...(sentence?{source_sentence:sentence}:{}),source_kind:'community'};
+  const sentence=word.sentence?.replace(/\n/g,' '),item={expression:word.expression,meaning:word.meaning,...(sentence?{source_sentence:sentence}:{}),...notebookOrigin('toofish_scrap',r.id)};
   const result=local?saveLocalExcerpt('vocab',item):await api('studio/action',{...item,action:'vocab_add',account:owner});
   kept.add(wordKey(word));return !!result?.already_saved;
  }

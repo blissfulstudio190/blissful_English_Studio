@@ -203,7 +203,7 @@ def add_slide_scrap(db, owner, data):
     slide = slides[number - 1]
     title = f"{saved['title']} · {number} / {len(slides)}"
     text = '\n'.join(filter(None, (slide.get('text'), slide.get('meaning')))) or title
-    studio_save(db, 'scrap', owner, dict(title=title, text=text, source_type='slide', source_kind='community',
+    studio_save(db, 'scrap', owner, dict(title=title, text=text, source_type='slide', source_kind='toofish', source_id=post,
                                          post_created=row['created'], slide=slide))
     return False
 

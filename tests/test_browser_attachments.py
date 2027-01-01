@@ -1797,6 +1797,42 @@ class AttachmentBrowser(unittest.TestCase):
         self.fits(page)
         self.assertEqual(self.errors, [])
 
+    def test_toofish_post_engagement_only_in_admin_and_no_repeat_on_reopen(self):
+        from studio_items import studio_save
+        with self.studio.db() as c:
+            post = studio_save(c, 'daily_marketing', 'public_marketing', dict(
+                source='직접 작성', category='Daily English', title='Engagement browser fixture',
+                content='A short reading.', published=True))
+            c.execute("INSERT INTO toofish_post_stats(post_id,views,vocabulary_adds) VALUES(?,12,7)",(post,))
+        def cleanup():
+            with self.studio.db() as c:
+                c.execute('DELETE FROM studio_items WHERE id=?',(post,))
+        self.addCleanup(cleanup)
+        for width in (320, 390, 844, 1280):
+            page = self.open(width, '?page=daily-beatitudes', teacher=True)
+            card = page.locator('#dailyPosts .daily-post', has_text='Engagement browser fixture')
+            stats = card.locator('.daily-engagement')
+            expect(stats).to_have_text('상세 조회 12회 · 스크랩 0명 · 단어 추가 7회')
+            self.fits(page)
+            card.get_by_role('button',name='Engagement browser fixture').click()
+            expect(page.locator('#dailyPostPopupBody .daily-engagement')).to_be_visible()
+            self.fits(page)
+            page.locator('#dailyPostPopupClose').click()
+            self.shot(page, f'toofish-engagement-admin-{width}')
+        page = self.open(390, '?page=daily-beatitudes', student_id='file_student')
+        card = page.locator('#dailyPosts .daily-post', has_text='Engagement browser fixture')
+        expect(card).to_be_visible()
+        expect(card.locator('.daily-engagement')).to_have_count(0)
+        with page.expect_response(lambda response: response.url.endswith('/api/daily-beatitudes/view') and response.status==200):
+            card.get_by_role('button',name='Engagement browser fixture').click()
+        expect(page.locator('#dailyPostPopupBody .daily-engagement')).to_have_count(0)
+        page.locator('#dailyPostPopupClose').click()
+        card.get_by_role('button',name='Engagement browser fixture').click()
+        expect(page.locator('#dailyPostPopupBody .daily-engagement')).to_have_count(0)
+        page.locator('#dailyPostPopupClose').click()
+        with self.studio.db() as c:
+            self.assertEqual(c.execute('SELECT views FROM toofish_post_stats WHERE post_id=?',(post,)).fetchone()[0],13)
+
     def test_post_names_its_writer_and_search_opens_from_the_title(self):
         # Imported here: the test database must be set before studio modules load.
         import studio_attachment_files as attachment_files
