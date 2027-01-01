@@ -553,6 +553,7 @@ class LayoutConsistency(unittest.TestCase):
             expect(desk.locator('.support-state').first).to_contain_text('상담원 확인 중')
             call.assert_called_once()
         page.reload()
+        expect(page.locator('body')).to_have_attribute('data-studio-session-role','student')
         page.locator('#supportFloat').click()
         desk.locator('.support-log summary').first.click()
         expect(desk.locator('.support-answer').first).to_contain_text('구매 내역')
