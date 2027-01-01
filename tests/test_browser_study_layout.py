@@ -8099,6 +8099,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(completed).to_have_count(0)
                 expect(done).to_be_visible()
                 expect(row).to_have_attribute('data-task-tone','urgent')
+                urgent.click()
+                expect(row).to_have_css('background-color','rgb(255, 247, 227)')
+                important.click()
+                expect(row).to_have_attribute('data-task-tone','normal')
+                expect(row.locator('[data-task-priority][aria-pressed=true]')).to_have_count(0)
                 for name in ('Urgent','Important'):
                     checkbox=page.locator('#learningTask'+name)
                     checkbox.check()
@@ -8106,6 +8111,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     checkbox.uncheck()
                 for width, height in ((320, 740), (390, 844), (844, 360), (1280, 800)):
                     page.set_viewport_size({'width': width, 'height': height})
+                    expect(row).to_have_css('background-color','rgb(233, 243, 236)')
+                    expect(row).to_have_css('box-shadow',re.compile(r'rgb\(88, 131, 106\).*3px'))
                     self.assertTrue(page.locator('#learningTasks').evaluate(
                         'el=>el.scrollWidth<=el.clientWidth+2'))
                     if width != 1280:
