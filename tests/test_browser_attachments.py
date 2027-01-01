@@ -59,12 +59,12 @@ class AttachmentBrowser(unittest.TestCase):
         cls.env.stop()
         cls.temp.cleanup()
 
-    def open(self, width=1280, path='', **identity):
+    def open(self, width=1280, path='', *, touch=False, **identity):
         client = self.studio.app.test_client()
         with client.session_transaction() as session:
             session.update(identity or dict(visitor=True))
         cookie = client.get_cookie('session') or next(iter(client._cookies.values()))
-        context = self.browser.new_context(viewport=dict(width=width, height=900), service_workers='block', reduced_motion='reduce')
+        context = self.browser.new_context(viewport=dict(width=width, height=900), service_workers='block', reduced_motion='reduce', has_touch=touch)
         self.addCleanup(context.close)
         context.add_cookies([dict(name=cookie.key, value=cookie.value, url=self.url)])
         page = context.new_page()
@@ -281,6 +281,113 @@ class AttachmentBrowser(unittest.TestCase):
         card.locator('.daily-title-toggle').click()
         expect(page.locator('#dailyPostPopup .post-slides-count')).to_have_text('20 / 20')
         self.assertEqual(self.errors, [])
+
+    def test_toofish_adaptive_detail(self):
+        # The reported Android screenshot had a portrait viewport wide enough to
+        # enter the old desktop grid. A narrow desktop/zoomed window also needs one column.
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes'); $('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=title]').fill('Adaptive detail sample')
+        form.locator('.rich-editor').fill('Read the picture and then its caption.')
+        form.locator('[name=published]').check()
+        form.locator('[name=slides]').set_input_files(self.pictures(3))
+        form.locator('.post-cut-notes summary').click()
+        form.locator('[name=slide_notes]').fill('A picture | 그림 | read=읽다\nA caption | 설명 | caption=설명\n')
+        teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'signstonowhere',start:20,length:30})")
+        form.locator('button[type=submit]').first.click()
+        expect(teacher.locator('#dailyPosts .daily-post', has_text='Adaptive detail sample')).to_be_visible()
+        for touch, widths in ((True, ((360, 740), (390, 844), (412, 915), (768, 1024), (844, 1600),
+                                       (1080, 1700), (844, 390))),
+                              (False, ((900, 1400), (1024, 900), (1280, 900), (1920, 1080)))):
+            page = self.open(widths[0][0], student_id='file_student', touch=touch)
+            page.evaluate("HTMLMediaElement.prototype.play=function(){return Promise.resolve()}")
+            page.evaluate("view('dailyBeatitudes')")
+            card = page.locator('#dailyPosts .daily-post', has_text='Adaptive detail sample')
+            for width, height in widths:
+                with self.subTest(width=width, height=height, touch=touch):
+                    page.set_viewport_size(dict(width=width, height=height))
+                    card.locator('.daily-title-toggle').click()
+                    popup = page.locator('#dailyPostPopup')
+                    track = popup.locator('.post-slides-track')
+                    expect(popup).to_be_visible()
+                    expect(popup.locator('.post-music .journal-song')).to_be_visible()
+                    page.wait_for_function("document.querySelector('#dailyPostPopup .post-slides img').naturalWidth>0")
+                    measure = popup.evaluate('''d=>{
+                        const $=s=>d.querySelector(s), rect=s=>{const r=$(s).getBoundingClientRect();
+                          return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}},
+                          body=$('#dailyPostPopupBody'),img=$('.post-slides-track img'),
+                          panes=['.daily-popup-media-pane','.daily-popup-text-pane','.daily-popup-comments'],
+                          buttons=[...d.querySelectorAll('.post-slides-actions button')].filter(e=>e.getClientRects().length);
+                        return {body:rect('#dailyPostPopupBody'),media:rect(panes[0]),text:rect(panes[1]),comments:rect(panes[2]),
+                          image:rect('.post-slides-track'),tile:rect('.popup-slides-tile'),
+                          flow:getComputedStyle(body.firstElementChild).display,
+                          scrolls:panes.map(s=>getComputedStyle($(s)).overflowY),
+                          bodyScroll:getComputedStyle(body).overflowY,sideways:body.scrollWidth-body.clientWidth,
+                          fit:getComputedStyle(img).objectFit,buttons:buttons.map(b=>({x:b.getBoundingClientRect().x,
+                            right:b.getBoundingClientRect().right,top:b.getBoundingClientRect().top,
+                            nowrap:getComputedStyle(b).whiteSpace==='nowrap'}))};
+                    }''')
+                    self.assertEqual(measure['fit'], 'contain')
+                    self.assertAlmostEqual(measure['image']['width']/measure['image']['height'], .8, delta=.02)
+                    self.assertLessEqual(measure['sideways'], 1)
+                    stacked = width < 1024 or height <= 560 or touch and height > width
+                    if stacked:
+                        self.assertEqual(measure['flow'], 'flex')
+                        self.assertEqual(measure['bodyScroll'], 'auto')
+                        self.assertEqual(measure['scrolls'], ['visible']*3)
+                        self.assertLessEqual(measure['media']['bottom'], measure['text']['y'] + 1)
+                        self.assertLessEqual(measure['text']['bottom'], measure['comments']['y'] + 1)
+                        self.assertLessEqual(abs(measure['image']['y']-measure['tile']['y']), 2)
+                        if height > width:
+                            self.assertGreaterEqual(measure['image']['width'], measure['body']['width'] - 16)
+                        # The empty comments and input are adjacent, not stretched to the bottom of the screen.
+                        comment = popup.locator('.cmt-field textarea')
+                        empty = popup.locator('.cmt-none')
+                        self.assertGreaterEqual(comment.bounding_box()['y'], empty.bounding_box()['y'])
+                        self.assertLess(comment.bounding_box()['y']-empty.bounding_box()['bottom'], 140)
+                        comment.scroll_into_view_if_needed()
+                        expect(comment).to_be_in_viewport()
+                    else:
+                        self.assertEqual(measure['flow'], 'grid')
+                        self.assertLessEqual(measure['media']['right'], measure['text']['x'] + 1)
+                        self.assertLessEqual(measure['text']['bottom'], measure['comments']['y'] + 1)
+                    for b in measure['buttons']:
+                        self.assertTrue(b['nowrap'])
+                        self.assertGreaterEqual(b['x'], measure['image']['x'] - 8)
+                        self.assertLessEqual(b['right'], measure['image']['right'] + 8)
+                    if measure['buttons']:
+                        self.assertLessEqual(max(b['top'] for b in measure['buttons'])-min(b['top'] for b in measure['buttons']), 4)
+                    # The CI artifact contains the changed, populated UI rather than an empty mockup.
+                    if os.environ.get('STUDY_SCREENSHOTS') and width in (844, 1280) and height > width/2:
+                        path = Path(os.environ['STUDY_SCREENSHOTS'])
+                        path.mkdir(parents=True, exist_ok=True)
+                        popup.locator('#dailyPostPopupBody').evaluate('e=>e.scrollTop=0')
+                        page.screenshot(path=str(path/f'adaptive-detail-{width}-{height}.png'))
+                    # Slide navigation, close, and the original post stay functional.
+                    track.press('ArrowRight')
+                    expect(popup.locator('.post-slides-count')).to_have_text('2 / 3')
+                    popup.locator('#dailyPostPopupClose').click()
+                    expect(popup).to_be_hidden()
+                    expect(card.locator('.post-slides-count')).to_have_text('2 / 3')
+                    card.locator('.post-slides-track').press('ArrowLeft')
+                    expect(card.locator('.post-slides-count')).to_have_text('1 / 3')
+                    # The same viewport policy applies to the reusable comment sheet on all feeds.
+                    toggle = card.locator('.board-comment-toggle')
+                    toggle.click()
+                    sheet = page.locator('.comment-window')
+                    expect(sheet).to_be_visible()
+                    side = sheet.evaluate("e=>getComputedStyle(e).getPropertyValue('--comment-side').trim()")
+                    self.assertEqual(side == '1', not stacked)
+                    bounds = sheet.bounding_box()
+                    if stacked:
+                        self.assertAlmostEqual(bounds['y'] + bounds['height'], height, delta=2)
+                    else:
+                        self.assertAlmostEqual(bounds['x'] + bounds['width'], width - 16, delta=2)
+                    sheet.get_by_role('button', name='댓글 닫기').click()
+                    expect(sheet).to_be_hidden()
+                    expect(toggle).to_be_focused()
+                    self.assertEqual(self.errors, [])
 
     def test_toofish_slides_are_swiped_and_shared_as_pictures(self):
         teacher = self.open(teacher=True)

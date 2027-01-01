@@ -71,8 +71,8 @@
  .friend-sheet .cmt-panel{border:1px solid #e3e1e8;border-radius:16px;overflow:hidden;background:#fff}
  .friend-sheet .cmt-list{max-height:min(380px,48dvh)}
  /* The post stays in view on a computer, with its comments beside it. */
- @media(min-width:900px){
-  dialog.comment-window{width:420px;height:calc(100dvh - 32px);inset:0;margin:16px 16px 16px auto;border-radius:20px}
+ @media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine){
+  dialog.comment-window{--comment-side:1;--comment-entry:60px 0;--comment-opacity:0;width:420px;height:calc(100dvh - 32px);inset:0;margin:16px 16px 16px auto;border-radius:20px}
   dialog.comment-window::backdrop{background:rgb(24 22 30/.18)}
   .comment-window-top{min-height:56px;padding-top:0;border-bottom:1px solid #eae8ee}
   .comment-window-top::before{display:none}
@@ -80,8 +80,7 @@
  }
  @media(prefers-reduced-motion:no-preference){
   dialog.comment-window[open]{animation:comment-window-in .24s ease-out}
-  @keyframes comment-window-in{from{translate:0 100%}}
-  @media(min-width:900px){@keyframes comment-window-in{from{translate:60px 0;opacity:0}}}
+  @keyframes comment-window-in{from{translate:var(--comment-entry,0 100%);opacity:var(--comment-opacity,1)}}
  }
  /* The bubble under a post, in every list. */
  button.board-comment-toggle>span[data-action-icon]::before{width:22px;height:22px;margin:0}

@@ -36,7 +36,8 @@ const studioComments=(()=>{
   }else paintAvatar(box,avatar,name);
   return box
  }
- const small=()=>matchMedia('(max-width:899.98px)').matches;
+ // Use the CSS layout itself so the drag gesture and keyboard path never disagree with the sheet.
+ const small=()=>getComputedStyle(sheet).getPropertyValue('--comment-side').trim()!=='1';
  function build(){
   sheet=make('dialog','comment-window');sheet.setAttribute('aria-labelledby','commentWindowTitle');
   const top=make('div','comment-window-top'),title=make('h2','','댓글'),close=button('','comment-window-close',()=>sheet.close());
