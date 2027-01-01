@@ -219,3 +219,5 @@ Local Chromium tests with synthetic accounts verified starting the whole post le
 In the picture detail preview, the remaining count and plus share a single button for each batch. Local Chromium screenshots at 360 and 1236 pixels show both buttons alongside their respective labels.
 
 Local Chromium adaptive detail testing verified an 8px gap between scrap and shadowing. At 360px and 1236px both controls have separate rounded borders and backgrounds.
+
+Local Chromium verified the four picture actions in one row from 360px to 1920px. 글쓰기 opened the My Notebook notes list and returned to an open note with its title intact. Both the adaptive detail and picture vocabulary browser tests passed.

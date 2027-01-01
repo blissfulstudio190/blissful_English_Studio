@@ -442,12 +442,12 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
  #dailyPostPopup .daily-meta>.post-music .journal-song.feed-music[aria-pressed] span:last-child:empty { width:28px;height:28px }
  #dailyPostPopup .daily-meta>.post-music .journal-song.feed-music { gap:3px;padding-right:0 }
 }
-#dailyPostPopupBody .picture-actions { display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:5px 0 0 }
+#dailyPostPopupBody .picture-actions { display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:5px 0 0;container:picture-actions / inline-size }
 #dailyPostPopupBody .picture-actions :is(.post-cut-quick,.picture-sample):not([hidden]) { display:contents }
 #dailyPostPopupBody .picture-actions button:not([hidden]) {
  display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 0;
- min-width:max-content;width:auto;min-height:44px;margin:0;padding:0 7px;border:1px solid #d9cfe8;
- border-radius:10px;background:#f5f3f9;color:#443557;font-size:14px;line-height:1.3;box-shadow:none
+ min-width:0;width:auto;min-height:44px;margin:0;padding:0 3px;white-space:nowrap;border:1px solid #d9cfe8;
+ border-radius:10px;background:white;color:#443557;font-size:14px;line-height:1.3;box-shadow:none
 }
 @layer studioIconSizing {
  #dailyPostPopupBody .picture-actions>button.study-shadow-toggle:not([hidden]) { flex:1 0 0!important }
@@ -489,9 +489,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 #dailyPostPopupBody .picture-actions :is(.picture-login,small) { flex-basis:100%;font-size:14px }
 #dailyPostPopupBody .picture-actions .picture-login button { margin-left:6px }
 #dailyPostPopupBody .picture-actions [hidden],#dailyPostPopupBody .flow-write[hidden] { display:none!important }
-#dailyPostPopupBody .has-slides :is(.post-slides-study,.flow-write):not([hidden]) {
- width:100%;min-height:44px;justify-content:center;margin:6px 0 0;border-radius:10px
-}
+
 #dailyPostPopupBody .picture-vocabulary button:not([hidden]):enabled:hover { background:#eae3f5 }
 #dailyPostPopup .post-music .journal-song.feed-music { min-height:44px;gap:7px }
 #dailyPostPopup .post-music .journal-song.feed-music[aria-pressed] span:last-child:empty {
@@ -499,8 +497,13 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
  background:#eee9f7;border:1px solid #ddd4ee;border-radius:18px;color:#50376f;
  --music-stop:13px;--music-triangle:7px;--music-play-width:11px
 }
-#dailyPostPopupBody .picture-finish { display:flex;flex-wrap:wrap;gap:8px }
-#dailyPostPopupBody .has-slides .picture-finish>button:not([hidden]) { flex:1 0 135px;width:auto;padding-inline:8px;font-size:14px }
+@container picture-actions (max-width: 410px) {
+ #dailyPostPopupBody .picture-actions button :is(svg,[data-action-icon]) { display:none!important }
+ @layer studioIconSizing {
+  #dailyPostPopupBody .picture-actions>button.study-shadow-toggle::before { display:none!important }
+  #dailyPostPopupBody .picture-actions>button.study-shadow-toggle:not([hidden]) { padding-inline:2px!important }
+ }
+}
 #dailyPostPopupBody .has-slides .post-text-column>h3:not(.daily-expression-toggle) {
  font:700 clamp(22px,2vw,26px)/1.22 Georgia,serif!important;letter-spacing:-.4px;color:#23232e;margin:3px 0 7px!important
 }
@@ -539,9 +542,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
  color:#70518f!important;margin:0
 }
 #dailyPostPopupBody .post-words .post-word-text strong { font-weight:600!important }
-#dailyPostPopupBody .has-slides .post-words :is(.post-slides-study,.flow-write):not([hidden]) {
- background:white;color:#4d3c66;border:1px solid #d6cfe2;font-size:14px
-}
+
 @media(max-width:380px){
  #dailyPostPopupBody .picture-vocabulary .post-words-fold:not([hidden]) { font-size:14px!important }
  #dailyPostPopupBody .picture-actions button:not([hidden]) { padding-inline:3px;gap:2px }

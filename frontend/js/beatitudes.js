@@ -181,13 +181,22 @@ function openDailyPostPopup(p,fromAdmin=false){
  if(comments){comments.classList.add('daily-popup-comments');if(!comments.querySelector('.daily-popup-comments-title'))comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}
  body.replaceChildren(card);
  const readingEnd=make('span','daily-reading-end');readingEnd.setAttribute('aria-hidden','true');textPane.append(readingEnd);rewardPostReading(p,readingEnd);
- if(p.published&&!fromAdmin&&StudioFlow.writes()&&p.content?.trim()){
-  const write=StudioFlow.writeButton(p.title,()=>textColumn.querySelector('.daily-text')?.innerText||p.content);
-  const study=slides?.words?.querySelector('.post-slides-study');
-  if(study){
-   const finish=make('div','picture-finish');
-   study.before(finish);finish.append(study,write);
-  }else (slides?.words||textPane.querySelector('.daily-actions')||textPane.lastChild).after(write);
+ if(p.published&&!fromAdmin&&StudioFlow.writes()){
+  if(slides){
+   const actions=textPane.querySelector('.picture-actions');
+   const study=slides.words?.querySelector('.post-slides-study');
+   const write=button('글쓰기','secondary flow-write',()=>{
+    dialog.close();
+    view('myLessons',false,{learningTab:'vocab'});
+    selectNotebookPane('notes');
+   });
+   write.prepend(teacherActionIcon('edit'));
+   if(study)actions.append(study);
+   actions.append(write);
+  }else if(p.content?.trim()){
+   const write=StudioFlow.writeButton(p.title,()=>textColumn.querySelector('.daily-text')?.innerText||p.content);
+   (textPane.querySelector('.daily-actions')||textPane.lastChild).after(write);
+  }
  }
  if(song)meta.querySelector('.post-slides-more').before(song);
  if(!dialog.open){dialog.showModal();dialog.scrollTop=0;$('#dailyPostPopupClose').focus({preventScroll:true})}

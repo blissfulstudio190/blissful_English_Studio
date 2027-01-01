@@ -388,7 +388,8 @@ function postCutTools(post,open,home=false){
   if(!rest.length&&!actions.length&&!extras?.childElementCount&&(slide.words?.length||ends&&episode.length)){
    const book=button('','secondary',()=>openSavedNotebook('vocab'));
    if(open){book.classList.add('is-kept');book.title='저장됨 · 단어장 보기'}
-   book.append(notebookGlyph('vocab'),make('span','','단어장'));book.setAttribute('aria-label','단어장 보기');actions.push(book);
+   book.append(notebookGlyph('vocab'),make('span','','단어장'));book.setAttribute('aria-label','단어장 보기');
+   if(extras&&words)extras.append(book);else actions.push(book);
   }
   const same=r=>r.slide?.id===slide.id,has=kept.has(slide.id),
    // A kept picture without words, such as a cover, has nothing to practise: its button starts the whole post.

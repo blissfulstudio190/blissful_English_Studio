@@ -388,9 +388,9 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertTrue(b['nowrap'])
                         self.assertGreaterEqual(b['x'], measure['text']['x'] - 1)
                         self.assertLessEqual(b['right'], measure['text']['right'] + 1)
-                    self.assertEqual(len(measure['buttons']), 2)
+                    self.assertEqual(len(measure['buttons']), 4)
                     group = popup.locator('.picture-actions button:not(.post-cut-all):visible')
-                    expect(group).to_have_text(['스크랩', 'Shadowing'])
+                    expect(group).to_have_text(['스크랩', 'Shadowing', '공부하기', '글쓰기'])
                     for left, right in zip(measure['buttons'], measure['buttons'][1:]):
                         self.assertAlmostEqual(right['x'] - left['right'], 8, delta=1)
                     self.assertLessEqual(max(b['center'] for b in measure['buttons'])-min(b['center'] for b in measure['buttons']), 3)
@@ -468,6 +468,22 @@ class AttachmentBrowser(unittest.TestCase):
                     expect(sheet).to_be_hidden()
                     expect(toggle).to_be_focused()
                     self.assertEqual(self.errors, [])
+
+            card.locator('.daily-title-toggle').click()
+            popup.get_by_role('button', name='글쓰기', exact=True).click()
+            expect(popup).to_be_hidden()
+            expect(page.locator('#studentNotesCard')).to_be_visible()
+            expect(page.locator('#studentNotesList')).to_be_visible()
+
+            page.locator('#studentNotesCard').get_by_role('button', name='새 노트', exact=True).click()
+            title = page.locator('#studentNoteForm [name=title]')
+            title.fill('Keep this note')
+            page.evaluate("view('dailyBeatitudes')")
+            card.locator('.daily-title-toggle').click()
+            popup.get_by_role('button', name='글쓰기', exact=True).click()
+            expect(title).to_be_visible()
+            expect(title).to_have_value('Keep this note')
+            self.assertEqual(self.errors, [])
 
     def test_toofish_slides_are_swiped_and_shared_as_pictures(self):
         teacher = self.open(teacher=True)
