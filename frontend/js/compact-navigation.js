@@ -167,9 +167,11 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link')];
  let role='';
+ // STUDIO_MEMBER_ONLY: the guest shell has no profile picture.
  const portrait=document.createElement('img');
  portrait.alt='';portrait.hidden=true;document.getElementById('profileNav')?.prepend(portrait);
  portrait.onerror=()=>{portrait.hidden=true};
+ // STUDIO_MEMBER_ONLY_END
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
  const brands=['dailyNav','favbreadNav','neighborsNav'];
  const other=['aboutNav','sharedNotesNav','reviewNav'];
@@ -290,9 +292,11 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  window.addEventListener('resize',alignOpenMenus);
  if(typeof ResizeObserver==='function')new ResizeObserver(alignOpenMenus).observe(nav);
  function setAvatar(value){
+  // STUDIO_MEMBER_ONLY: the guest shell has no profile picture.
   const photo=role==='student'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value||'')?value:'';
   if(!photo){portrait.hidden=true;portrait.removeAttribute('src')}
   else if(portrait.getAttribute('src')!==photo){portrait.hidden=false;portrait.src=photo}
+  // STUDIO_MEMBER_ONLY_END
  }
  function sync(view){
   lastView=view;
