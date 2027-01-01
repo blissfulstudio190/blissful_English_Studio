@@ -162,7 +162,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   guest:{...shared,sevenBeatitudes:'favbreadNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const floating=matchMedia('(max-width:960px),(max-width:1100px) and (max-height:540px)');
- floating.addEventListener('change',()=>sync(typeof currentStudioView==='string'?currentStudioView:'account'));
+ let lastView;
+ floating.addEventListener('change',()=>sync(lastView));
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link')];
  let role='';
@@ -294,6 +295,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   else if(portrait.getAttribute('src')!==photo){portrait.hidden=false;portrait.src=photo}
  }
  function sync(view){
+  lastView=view;
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   // The bottom menu takes over on a member's phone. The header then keeps the bell and ☰.
   window.StudioBottomMenu?.sync(view);
