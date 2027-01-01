@@ -1779,6 +1779,14 @@ class BrowserDiary(unittest.TestCase):
                     row=lambda text: page.locator('.learning-task-row').filter(has_text=text)
                     up=lambda text: row(text).get_by_role('button',name='위로 이동',exact=True)
                     down=lambda text: row(text).get_by_role('button',name='아래로 이동',exact=True)
+                    visible=page.locator('#learningTaskList > .learning-task-row')
+                    boxes=[item.bounding_box() for item in visible.all()]
+                    for previous,current in zip(boxes,boxes[1:]):
+                        self.assertAlmostEqual(current['y']-previous['y']-previous['height'],8,delta=.5)
+                    if width==1366:
+                        self.assertAlmostEqual(boxes[0]['height'],48,delta=1)
+                    expect(visible.last).to_have_css('border-bottom-width','2px')
+                    expect(page.locator('.learning-task-overflow .learning-task-row').last).to_have_css('border-bottom-width','2px')
                     expect(up('Urgent')).to_be_disabled()
                     expect(row('Done').locator('[data-task-move]')).to_have_count(0)
                     down('Urgent').click()
