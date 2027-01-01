@@ -58,7 +58,7 @@ dialog[open]:has(.reader-dock-active){scroll-padding-bottom:120px;padding-bottom
 @media screen{
  #adminMaterialsPage .teacher-split>.card{padding:10px 12px!important;margin:0!important;min-width:0;border-radius:10px;box-shadow:none}
  #adminMaterialsPage .teacher-list-pane{align-self:start}
- #adminMaterialsPage #adminMaterialsList{display:grid;gap:5px;max-height:min(54dvh,480px);overflow-y:auto;overscroll-behavior:contain}
+ #adminMaterialsPage #adminMaterialsList{gap:5px}
  #adminMaterialsPage #adminMaterialsList .board-actions>button{min-width:var(--studio-ui-control)}
  #adminMaterialsPage #adminMaterialsList .teacher-list-row{display:grid;gap:2px;padding:6px 8px!important;margin:0;min-height:0!important;line-height:1.35;font-size:14px!important;overflow-wrap:anywhere}
  #adminMaterialsPage #adminMaterialsList .teacher-list-row small{font-size:var(--studio-ui-caption,13px)!important;line-height:1.45;margin:0!important}
@@ -73,9 +73,14 @@ dialog[open]:has(.reader-dock-active){scroll-padding-bottom:120px;padding-bottom
  #adminMaterialsPage .teacher-material-body{margin:0!important}
  #adminMaterialsPage .material-student-notes{margin:0;padding-top:7px;border-top:1px solid #e5e7eb}
 }
+/* One scroll owner for populated teacher lists. Controls stay above the
+   scrolling rows, with no arbitrary 480px ceiling on a tall desktop. */
+@media screen and (min-width:781px) and (min-height:541px){
+ :is(#adminMaterialsPage,#adminAllNotesPage) .teacher-list-pane{display:flex;flex-direction:column;box-sizing:border-box;max-height:calc(100dvh - 20px)}
+ :is(#adminMaterialsList,#adminAllNotesList){min-height:0;overflow:auto;overscroll-behavior:contain}
+}
 @media screen and (max-width:780px){
  #adminMaterialsPage .teacher-split{grid-template-columns:minmax(0,1fr)!important;gap:8px!important}
- #adminMaterialsPage #adminMaterialsList{max-height:none;overflow:visible}
  #adminMaterialsPage .teacher-split>.card{padding:9px 10px!important}
 }
 </style>
