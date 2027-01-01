@@ -8522,6 +8522,28 @@ class BrowserDiary(unittest.TestCase):
             visit()
             yield page,earn,visit
 
+    def test_learning_garden_reuses_only_the_current_members_workspace(self):
+        with self.garden_member(43, reduced_motion='reduce') as (page,_,_visit):
+            page.wait_for_function("()=>studioReadsRunning===0")
+            result=page.evaluate("""async()=>{
+                const original=workspace,owner=student.id;
+                let reads=0;
+                workspace=async()=>({items:[{owner,kind:'vocab',id:'our-word',expression:'Bloom '+(++reads)},
+                                            {owner:'someone-else',kind:'vocab',id:'other',expression:'Private'}]});
+                try{
+                    const pending=loadHistory();
+                    const started=reads;
+                    const records=await pending;
+                    await loadVocabulary(records);
+                    const initial=vocabItems.map(item=>item.expression);
+                    await loadVocabulary({...records,owner:'someone-else'});
+                    const other=vocabItems.map(item=>item.expression);
+                    await loadVocabulary();
+                    return [started,records.items.length,initial,other,vocabItems.map(item=>item.expression),reads];
+                }finally{workspace=original}
+            }""")
+            self.assertEqual(result,[1,1,['Bloom 1'],['Bloom 2'],['Bloom 3'],3])
+
     def test_garden_gain_plays_once_from_the_previous_amount(self):
         with self.garden_member(3,viewport={'width':390,'height':844}) as (page,earn,visit):
             errors=[]
