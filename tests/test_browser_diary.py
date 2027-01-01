@@ -1056,7 +1056,9 @@ class BrowserDiary(unittest.TestCase):
                                        (390,'weather','greenhouse-sky-rainbow'),(390,'soft',None),(390,'soft','offline')):
                     with self.subTest(width=width,sky=sky,late=late):
                         page=browser.new_page(viewport={'width':width,'height':900})
-                        page.clock.install(time='2026-12-26T12:00:00+09:00')
+                        page.clock.install(time='2026-12-26T11:59:55+09:00')
+                        # Keep the one-second loading deadline independent of slow CI requests.
+                        page.clock.pause_at('2026-12-26T12:00:00+09:00')
                         held,asked=[],[]
                         def paint(route):
                             asked.append(route.request.url)
@@ -1078,19 +1080,25 @@ class BrowserDiary(unittest.TestCase):
                         # The shared paintings do not wait for the member's data.
                         self.assertEqual({name for name in ('leaves','growth') if any('/'+name+'.webp' in url for url in asked)},{'leaves','growth'})
                         page.evaluate('answer()')
+                        page.clock.run_for(100)  # Let the painting-collection frame run.
                         if late and late!='offline':
                             for _ in range(50):
                                 if held:break
                                 page.wait_for_timeout(50)
                             self.assertTrue(held,late)
-                            page.wait_for_timeout(500)
-                            self.assertEqual(card.evaluate('e=>getComputedStyle(e).opacity'),'0','Nothing may appear while one painting is missing.')
-                            card.scroll_into_view_if_needed()
+                            page.clock.run_for(500)
+                            self.assertEqual(card.evaluate('e=>getComputedStyle(e).opacity'),'0','Nothing may appear before the one-second deadline.')
+                            card.evaluate('e=>e.scrollIntoView()')
                             self.assertFalse(card.evaluate("e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,Math.min(innerHeight-5,r.y+r.height*.7)))}"),'An unseen pot takes no taps.')
                             self.assertGreater(card.bounding_box()['height'],200,'The space is kept while loading.')
+                            # After the deadline only the loading words can appear, never a partial painting.
+                            page.clock.run_for(600)
+                            expect(page.locator('#gardenLoadStatus')).to_have_text('정원을 불러오는 중…')
+                            expect(page.locator('#gardenLoadStatus')).to_be_visible()
+                            expect(page.locator('#gardenArt svg').first).to_be_hidden()
                             for route in held:serve(route)
-                        # A missing image never hides the Greenhouse for good.
-                        page.wait_for_function("!document.querySelector('#learningGarden').classList.contains('greenhouse-loading')")
+                        # Check the image-ready transition while the virtual clock stays deterministic.
+                        expect(card).not_to_have_class(re.compile('greenhouse-loading|greenhouse-slow'))
                         self.assertEqual(page.locator('#learningGarden .garden-waiting').count(),0)
                         page.clock.run_for(400)
                         expect(card).to_have_css('opacity','1')
@@ -1099,8 +1107,10 @@ class BrowserDiary(unittest.TestCase):
                         page.close()
                 # An image that never answers gives way after ten seconds, and a failed load shows its message at once.
                 page=browser.new_page(viewport={'width':390,'height':900})
-                page.clock.install()
-                page.route('https://garden.test/static/garden/*',lambda route:None)
+                page.clock.install(time='2026-12-26T11:59:55+09:00')
+                page.clock.pause_at('2026-12-26T12:00:00+09:00')
+                never=[]
+                page.route('https://garden.test/static/garden/*',lambda route:never.append(route))
                 page.set_content('<base href="https://garden.test/">'+styles+'<main class="wrap"><section id="studentProgress"><section id="myLessons">'+body+'</section></section></main>')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s),local=false;
@@ -1109,7 +1119,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenRetry')).to_be_visible()
                 expect(page.locator('#learningGarden')).to_have_css('opacity','1')
                 page.evaluate("learningApi=async()=>({points:800,growth_points:55,master_count:4,level:'',counts:{}})")
-                page.locator('#gardenRetry').click()
+                retry=page.locator('#gardenRetry').bounding_box()
+                page.mouse.click(retry['x']+retry['width']/2,retry['y']+retry['height']/2)
                 expect(page.locator('.greenhouse-plant')).to_have_count(4)
                 card,status=page.locator('#learningGarden'),page.locator('#gardenLoadStatus')
                 expect(card).to_have_class(re.compile('greenhouse-loading'));expect(status).to_be_hidden()
@@ -1121,6 +1132,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(card).not_to_have_class(re.compile('greenhouse-loading|greenhouse-slow'));expect(status).to_be_hidden()
                 # The plant is not left out because its pot or a leaf never came.
                 self.assertEqual(card.locator('.garden-waiting').count(),0);expect(page.locator('#gardenArt svg.garden-watercolor')).to_be_visible()
+                for route in never:route.abort()
+                page.close()
             finally:
                 browser.close()
 
