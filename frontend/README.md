@@ -3,6 +3,7 @@
 - `static/index.html`: shared HTML shell and ordered include markers.
 - `frontend/shared/*.html`: reusable identical markup (icons and option lists), expanded by the same composer with path and cycle validation.
 - `frontend/pages/*.html`: page-level markup fragments. Existing section IDs, nesting and order are preserved by the composer. Keep shared dialogs, footer, CSS and script entry points in the shell.
+- `frontend/styles/toofish.html`: Toofish's list, opened post, pictures and words. A new Toofish rule goes at its end.
 - `frontend/styles/layers-*.html`: CSS blocks in the original cascade order, including style IDs.
 - `frontend/styles/*.html`: one file per screen or feature. `static/index.html` lists them, and that list is the cascade order: a later file wins over an earlier one of equal weight. Add a rule to the file of its feature, never by moving a file in the list. A style file stays under 80 KB (`test_style_files_stay_small_and_are_all_loaded_once`).
 - `frontend/js/ui-controls.js` supplies the native DOM helpers shared by the ordered scripts. Use `button(text, cls, fn)` for actions and `submitButton(text, cls)` for native form submission. Use `showTemporaryDialog(dialog)` only when its element is discarded on close. Use `studioFormDialog(id, headingId)` to create or reuse a compact form. Each caller handles its own prefill, validation and cleanup on close.
