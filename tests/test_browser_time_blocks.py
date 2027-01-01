@@ -481,7 +481,8 @@ class BrowserTimeBlocks(unittest.TestCase):
                     'els=>els.map(e=>{const r=e.getBoundingClientRect(),b=e.closest(".week-bar").getBoundingClientRect();'
                     'return [r.height,r.left>=b.left&&r.right<=b.right+1]})')
                 self.assertEqual(len(boxes), 5)
-                self.assertTrue(all(h >= 44 and inside for h, inside in boxes), (name, boxes))
+                # Fractional layout coordinates can report a 44px control as 43.99997px.
+                self.assertTrue(all(round(h, 3) >= 44 and inside for h, inside in boxes), (name, boxes))
                 self.assertLessEqual(page.locator('#weekCard').evaluate('e=>e.scrollWidth-e.clientWidth'), 0)
                 if preview:
                     cell(day, '14:00').evaluate("e=>e.scrollIntoView({block:'center'})")
