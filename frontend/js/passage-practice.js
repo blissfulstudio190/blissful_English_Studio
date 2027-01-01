@@ -1,3 +1,21 @@
+// Route shortcuts to a single visible Reader, including lesson dialogs with
+// multiple passages. Keep browser Find available outside the reading context.
+const passageSearches=new WeakMap();
+let passageFindSequence=0,passageSearchOwner=null;
+document.addEventListener('keydown',event=>{
+ if(event.defaultPrevented||event.isComposing)return;
+ const escape=event.key==='Escape';
+ if(!escape&&!((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='f'))return;
+ if(escape&&!passageSearchOwner)return;
+ const docks=visibleStudyDocks().filter(d=>passageSearches.has(d));
+ const focused=docks.find(d=>d.contains(event.target));
+ const owner=docks.find(d=>passageSearches.get(d)===passageSearchOwner);
+ const dock=escape?owner:focused||owner||docks.find(d=>d===floatingReader)||docks.find(d=>{
+  const rect=d.getBoundingClientRect();return rect.bottom>0&&rect.top<innerHeight;
+ })||(docks.length===1?docks[0]:null);
+ passageSearches.get(dock)?.shortcut(event);
+});
+
 function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  text=String(text||'');if(!text.trim())return;
  const inline=!!inlineParent,epoch=inline?learningEpoch:learningOpen(title,'readaloud'),identity=qaIdentity();let dead=false,player=null,readingState='idle',activeTarget=null,lastTarget=null,followEvents=null;
@@ -7,7 +25,8 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  for(const [label,el] of [['속도',speed],['음성',voice],['음량',volume]]){const l=make('label','',label);l.append(el);controls.append(l)}
  const releaseVoiceOptions=bindStudyVoiceOptions(voice,false);if(inline&&!options.externalReadingSize&&!wordSource&&!options.hideHeading)panel.append(make('h3','',diaryReader?'Reader':'읽어주기'));panel.append(controls);panel.append(actions,status);if(!richSource&&!liveSource&&!wordSource)panel.append(source);(inlineParent||learningBody).append(panel);
  const current=()=>!dead&&(!options.isCurrent||options.isCurrent())&&(inline?panel.isConnected&&(canUseVocabulary()||qaIdentity()==='teacher'):epoch===learningEpoch)&&identity===qaIdentity();
- const follow=createStudyReadingFollow({target:()=>activeTarget,enabled:()=>current()&&isStudyPlaybackActive(readingState),onChange:()=>paintFollow()});
+ let finder;
+ const follow=createStudyReadingFollow({canAutoResume:()=>!finder?.current,target:()=>activeTarget,enabled:()=>current()&&isStudyPlaybackActive(readingState),onChange:()=>paintFollow()});
  const back=button('이어 읽기','secondary reader-follow-position',()=>{
   if(!current())return;
   if(isStudyPlaybackActive(readingState)){if(activeTarget)follow.returnToTarget();return}
@@ -75,6 +94,50 @@ function openReadAloud(title,text,inlineParent=null,richSource=null,options={}){
  }):null;
  sizer?.observe(dock);
 panel.classList.add('reader-panel');if(source.parentNode===panel)source.before(dock);else panel.append(dock);offerStudyDock(dock);
+
+ const settings=row.querySelector('.reader-dock-settings');
+ const roots=wordSource||liveSource||[source];
+ const field=roots.length===1&&roots[0].matches('input,textarea')?roots[0]:null;
+ let marked=null;
+ finder=createReaderSearch({
+  id:'passageFind'+(++passageFindSequence),sections:()=>[{label:title,text}],
+  visible:()=>current()&&dock.getClientRects().length,returnFocus:settings.querySelector('summary'),
+  onOpen(){
+   if(passageSearchOwner&&passageSearchOwner!==finder)passageSearchOwner.showFind(false);
+   passageSearchOwner=finder;settings.open=false;position.ignoreRestore();
+  },
+  onClose(){if(passageSearchOwner===finder)passageSearchOwner=null;follow.check()},
+  clear(){
+   if(marked&&window.CSS?.highlights?.get('studio-reader-match')===marked)CSS.highlights.delete('studio-reader-match');
+   marked=null;
+  },
+  visit({start,end},play){
+   const {actual,positions}=field?{actual:field.value.replace(/\s/gu,'')}:visibleSpeechPositions(roots);
+   const compact=value=>value.replace(/\s/gu,'');
+   if(actual!==compact(text)){status.textContent='본문이 변경되었습니다. Reader를 다시 열어 주세요.';return}
+   follow.detach();
+   if(field){
+    const base=field.value.indexOf(text);
+    if(base<0)return;
+    field.setSelectionRange(base+start,base+end);studyScrollTarget(field,null,{force:true});
+   }else{
+    const from=compact(text.slice(0,start)).length;
+    const range=visibleSpeechRange(positions,from,from+compact(text.slice(start,end)).length);
+    if(!range)return;
+    if(window.CSS?.highlights&&typeof Highlight!=='undefined'){
+     marked=new Highlight(range);marked.priority=-1;CSS.highlights.set('studio-reader-match',marked);
+    }
+    studyScrollTarget(range,null,{force:true});
+   }
+   if(!play||!player||(inline&&!activateInlineStudy(panel)))return;
+   player.stop();position.update(start);follow.resume();status.textContent='';
+   player.start(text,null,{offset:start});
+  }
+ });
+ passageSearches.set(dock,finder);
+ finder.findToggle.append(make('span','','문서 내 검색'));
+ studySettingsHost(settings).append(finder.findToggle);
+ dock.append(finder.searchTools);
  function paint(state){
   readingState=state;options.onPlaybackState?.(state);
   if(state==='playing'&&activeTarget)studyFollowPlayback(activeTarget,state,follow);
@@ -86,7 +149,7 @@ panel.classList.add('reader-panel');if(source.parentNode===panel)source.before(d
  if(supported)player=createSelectableSpeech({allowDeviceFallback:false,prefetchAzure:true,onProgress:seekControl?.update,synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const lang=(u.text.match(/[가-힣]/g)||[]).length>(u.text.match(/[A-Za-z]/g)||[]).length?'ko-KR':'en-US';const all=speechSynthesis.getVoices();u.voice=all.find(v=>v.voiceURI===voice.value)||all.find(v=>v.lang===lang&&v.localService)||all.find(v=>v.lang===lang)||null;u.lang=u.voice?.lang||lang;u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paint,onWord:pos=>{if(!current())return;if(pos!==null&&pos!==undefined)position.update(pos);if(!highlight.show(pos)){activeTarget=null;paintFollow()}},onNoBoundary:()=>{if(current())status.textContent='이 음성은 단어 위치를 제공하지 않습니다.'},onError:()=>{if(current())status.textContent='음성 재생에 실패했습니다. 다른 음성을 선택해 주세요.'}},voice,speed,volume,status);else status.textContent='이 브라우저에서는 읽어주기를 지원하지 않습니다.';seekControl?.bind(player);
  // A saved position decides where reading starts, so only a reader without one fetches ahead.
  if(!resumeSource)setTimeout(()=>{if(current()&&player?.state==='idle')void player.prepare(text)});
- const control={suspend(){void position.flush();player?.stop();resetFollowing();highlight.clear();status.textContent='';undockReader(dock)},dispose(){readingSize?.clear();manual?.dispose();anchors?.dispose();returnTarget.dispose();sizer?.disconnect();void position.flush();dead=true;undockReader(dock);player?.dispose?player.dispose():player?.stop();resetFollowing();highlight.clear();releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;
+ const control={suspend(){finder.showFind(false);void position.flush();player?.stop();resetFollowing();highlight.clear();status.textContent='';undockReader(dock)},dispose(){finder.showFind(false);passageSearches.delete(dock);readingSize?.clear();manual?.dispose();anchors?.dispose();returnTarget.dispose();sizer?.disconnect();void position.flush();dead=true;undockReader(dock);player?.dispose?player.dispose():player?.stop();resetFollowing();highlight.clear();releaseVoiceOptions()}};if(inline)registerInlineStudy(panel,control);else activePractice=control;
 }
 // Read-only sources mount a single player on demand and release it on close.
 let passagePlayerId=0;

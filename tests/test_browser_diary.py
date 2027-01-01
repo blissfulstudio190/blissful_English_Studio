@@ -2845,21 +2845,21 @@ class BrowserDiary(unittest.TestCase):
                     more.click()
                     expect(more).to_have_attribute('aria-expanded','true')
                     expect(settings).to_be_visible()
-                    search=document_tools.locator('.reader-search-tools')
-                    expect(search.get_by_role('searchbox',name='문서 내 검색')).to_be_visible()
-                    search_box,settings_box=search.bounding_box(),settings.bounding_box()
-                    self.assertAlmostEqual(search_box['x'],settings_box['x'],delta=1)
-                    self.assertAlmostEqual(search_box['width'],settings_box['width'],delta=1)
-                    self.assertLess(search_box['y'],settings_box['y'])
+                    expect(page.locator('#readerFind')).to_be_visible()
+                    expect(document_tools.locator('.reader-search-tools')).to_have_count(0)
+                    settings_box=settings.bounding_box()
+                    grid_box=document_tools.locator('.reader-view-actions').bounding_box()
+                    self.assertAlmostEqual(grid_box['x'],settings_box['x'],delta=1)
+                    self.assertAlmostEqual(grid_box['width'],settings_box['width'],delta=1)
                     def assert_compact_tools(row_count):
                         tools=document_tools.locator('.reader-view-actions :is(button,summary):visible')
                         boxes=tools.evaluate_all('els=>els.map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)})')
-                        search_box=search.bounding_box()
-                        x,y=round(search_box['x']),round(search_box['y']+search_box['height'])+2
+                        grid_box=document_tools.locator('.reader-view-actions').bounding_box()
+                        x,y=round(grid_box['x']),round(grid_box['y'])
                         # Four 44px controls with the same 2px gap on both axes.
                         expected=[[x+46*c,y+46*r,44,44] for r in range(row_count) for c in range(4)][:-1]
                         self.assertCountEqual(boxes,expected)
-                        self.assertAlmostEqual(search_box['width'],4*44+3*2,delta=1)
+                        self.assertAlmostEqual(grid_box['width'],4*44+3*2,delta=1)
                         expect(document_tools.locator('#readerShadowToggle')).to_have_count(0)
                         expect(page.locator('.reader-file-actions > #readerShadowToggle + #readerBookmark')).to_be_visible()
                         self.assertLess(y+46*(row_count-1),settings.bounding_box()['y'])
@@ -2891,7 +2891,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertAlmostEqual(left['y']+left['height']/2,right['y']+right['height']/2,delta=2)
                     if width<=760:
                         # The menu button holds the last slot of the first row, so this pair starts one slot later.
-                        self.assertAlmostEqual(right['x'],search_box['x']+92,delta=1)
+                        self.assertAlmostEqual(right['x'],grid_box['x']+92,delta=1)
                         self.assertAlmostEqual(right['x']-left['x'],46,delta=1)
                     else:
                         self.assertAlmostEqual(right['x']-left['x']-left['width'],6,delta=1)
@@ -2930,7 +2930,11 @@ class BrowserDiary(unittest.TestCase):
                     expect(area_settings.locator('summary')).to_have_count(0)
                     expect(document_tools.locator('details.study-advanced-tools')).to_have_count(0)
                     expect(document_tools.locator('.reader-text-layout-fields')).to_be_hidden()
-                    expect(area_settings.locator('select')).to_be_visible()
+                    scope=area_settings.get_by_role('group',name='읽기 영역 적용 범위')
+                    expect(scope.get_by_text('현재 페이지')).to_have_attribute('aria-pressed','true')
+                    scope.get_by_text('전체 페이지').click()
+                    expect(scope.get_by_text('전체 페이지')).to_have_attribute('aria-pressed','true')
+                    scope.get_by_text('현재 페이지').click()
                     self.assertTrue(area_settings.evaluate('el=>el.scrollWidth<=el.clientWidth+1'))
                     preview_button=page.get_by_role('button',name='제외 영역 보기',exact=True)
                     preview_button.click()
