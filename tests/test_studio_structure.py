@@ -729,8 +729,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('syncStudioJournalLabels();',page)
         daily=page.split('function dailyPostCard(',1)[1].split('function openDailyPostPopup(',1)[0]
         self.assertNotIn('readAloudButton(',page)
-        self.assertIn("if(open&&p.content?.trim()&&(canUseVocabulary()||qaIdentity()==='teacher'))",daily)
-        self.assertIn('card.append(passagePractice(p.title,[body]))',daily)
+        self.assertIn("if(open&&(p.content?.trim()||p.slides?.some(s=>s.text||s.words?.length))&&(canUseVocabulary()||qaIdentity()==='teacher'))",daily)
+        self.assertIn('const study=passagePractice(p.title,[body],practice);card.append(study)',daily)
+        self.assertIn("slides?.addEventListener('picturechange',()=>study.closePractice())",daily)
         board=page.split('function renderBoardPage(',1)[1].split("$('#boardNav').onclick",1)[0]
         self.assertIn('passagePractice(p.title,[content]',board)
         self.assertIn('reader?.closePractice()',board)
