@@ -442,15 +442,15 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
  #dailyPostPopup .daily-meta>.post-music .journal-song.feed-music[aria-pressed] span:last-child:empty { width:28px;height:28px }
  #dailyPostPopup .daily-meta>.post-music .journal-song.feed-music { gap:3px;padding-right:0 }
 }
-#dailyPostPopupBody .picture-actions { display:flex;align-items:center;flex-wrap:wrap;gap:0;margin:5px 0 0;background:#f5f3f9;border-radius:10px }
+#dailyPostPopupBody .picture-actions { display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:5px 0 0 }
 #dailyPostPopupBody .picture-actions :is(.post-cut-quick,.picture-sample):not([hidden]) { display:contents }
 #dailyPostPopupBody .picture-actions button:not([hidden]) {
- display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 auto;
- min-width:0;width:auto;min-height:44px;margin:0;padding:0 7px;border:0;
- border-radius:10px;background:transparent;color:#443557;font-size:14px;line-height:1.3;box-shadow:none
+ display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 0;
+ min-width:max-content;width:auto;min-height:44px;margin:0;padding:0 7px;border:1px solid #d9cfe8;
+ border-radius:10px;background:#f5f3f9;color:#443557;font-size:14px;line-height:1.3;box-shadow:none
 }
 @layer studioIconSizing {
- #dailyPostPopupBody .picture-actions>button.study-shadow-toggle:not([hidden]) { flex:1 0 auto!important }
+ #dailyPostPopupBody .picture-actions>button.study-shadow-toggle:not([hidden]) { flex:1 0 0!important }
 }
 #dailyPostPopupBody .picture-vocabulary:has(.post-words-fold:not([hidden])) {
  display:flex;align-items:center;gap:2px;flex-wrap:wrap;margin-top:2px

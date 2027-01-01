@@ -392,7 +392,7 @@ class AttachmentBrowser(unittest.TestCase):
                     group = popup.locator('.picture-actions button:not(.post-cut-all):visible')
                     expect(group).to_have_text(['스크랩', 'Shadowing'])
                     for left, right in zip(measure['buttons'], measure['buttons'][1:]):
-                        self.assertLessEqual(left['right'], right['x'])
+                        self.assertAlmostEqual(right['x'] - left['right'], 8, delta=1)
                     self.assertLessEqual(max(b['center'] for b in measure['buttons'])-min(b['center'] for b in measure['buttons']), 3)
                     # The CI artifact contains the changed, populated UI rather than an empty mockup.
                     if os.environ.get('STUDY_SCREENSHOTS') and width in (844, 1280) and height > width/2:

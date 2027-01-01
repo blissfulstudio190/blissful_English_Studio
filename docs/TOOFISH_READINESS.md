@@ -217,3 +217,5 @@ Separated series titles and subtitles, grouped picture tools and kept both vocab
 Local Chromium tests with synthetic accounts verified starting the whole post lesson from the first picture, navigating covers and later pictures, individual and batch word saves, responsive detail layout, and music playback controls with simulated audio. Desktop and mobile previews show the music player on the date row. The learning core suite passed 24 Python and 160 JavaScript tests. No production changes were made for this preview.
 
 In the picture detail preview, the remaining count and plus share a single button for each batch. Local Chromium screenshots at 360 and 1236 pixels show both buttons alongside their respective labels.
+
+Local Chromium adaptive detail testing verified an 8px gap between scrap and shadowing. At 360px and 1236px both controls have separate rounded borders and backgrounds.
