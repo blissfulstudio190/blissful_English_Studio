@@ -11526,12 +11526,18 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.locator('.notebook-navigation>button').evaluate_all("b=>new Set(b.map(x=>x.offsetTop)).size"),1,width)
                     entry.locator('.vocab-pronunciation .study-shadow-toggle').click()
                     steps=entry.locator('.practice-steps .learning-actions>button')
-                    self.assertEqual([t.replace('\n',' ') for t in steps.all_inner_texts()],['모범 예시 듣기','녹음','발음 피드백'])
+                    expect(steps).to_have_count(4)
+                    expect(steps.nth(0)).to_have_accessible_name('모범 예시 듣기')
+                    expect(steps.nth(1)).to_have_accessible_name('정지')
+                    expect(steps.nth(2)).to_have_accessible_name('녹음')
+                    expect(steps.nth(3)).to_have_accessible_name('발음 피드백')
+                    self.assertTrue(steps.evaluate_all("b=>{const a=b[0].getBoundingClientRect(),s=b[1].getBoundingClientRect();return s.left>=a.right-1&&s.left-a.right<=8&&Math.abs(s.top-a.top)<=1&&s.width>=44&&s.height>=44}"),width)
                     self.assertTrue(steps.evaluate_all("b=>new Set(b.map(x=>x.offsetTop)).size===1&&b.every(x=>x.scrollWidth<=x.clientWidth+1)"),width)
                     # The meaning stays between the word and its player.
                     self.assertTrue(entry.evaluate("""e=>{const y=s=>e.querySelector(s).getBoundingClientRect();
                         return y('.vocab-entry-heading').bottom<=y('.extra-text').bottom&&y('.extra-text').bottom<=y('.practice-steps').top+1}"""),width)
-                    expect(entry.locator('.practice-step-stop')).to_be_hidden()
+                    expect(entry.locator('.practice-step-stop')).to_be_visible()
+                    expect(entry.locator('.practice-step-stop')).to_be_disabled()
                     # The manage menu is one centred 44px icon, without the browser's own disclosure arrow.
                     self.assertEqual(entry.locator('.vocab-management>summary').evaluate("e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return [/flex|grid/.test(s.display),r.width,r.height,e.scrollHeight<=e.clientHeight+1]}"),[True,44,44,True],width)
                     entry.locator('.vocab-pronunciation .study-shadow-toggle').click()

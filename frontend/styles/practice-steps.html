@@ -1,6 +1,5 @@
 <style id="practice-steps">
-/* Shared inline practice: listen, record, then feedback. The journal and the document
-   Reader keep their own one-row players. */
+/* Shared inline transport; Reader and journal keep their own players. */
 @layer studioIconSizing{
  :is(.source-study-actions,.post-slides-actions)>button.study-shadow-toggle{
   &:not([hidden]){
@@ -51,16 +50,15 @@
    --step-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v12H11l-5 4v-4H4ZM8.5 10l2.3 2.3 4.7-4.6'/%3E%3C/svg%3E");
    -webkit-mask:var(--step-icon) center/contain no-repeat;mask:var(--step-icon) center/contain no-repeat
   }
-  /* 이전, the count, 다음, stop and settings share the next line. */
+  /* Segment navigation and settings. */
   .shadow-segment-navigation:not([hidden]){flex-wrap:nowrap;gap:6px;min-width:0;margin:0}
   .shadow-segment-navigation>button{min-width:44px;min-height:44px;margin:0}
   .shadow-segment-navigation>.tiny{white-space:nowrap}
   .reader-dock-row>.message{order:1;flex:1 0 100%;min-width:0;margin:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
   .reader-dock-row>.message:empty{display:none}
-  .practice-step-stop{flex:none;width:44px;min-width:44px!important;min-height:44px!important;margin:0 0 0 auto}
-  .practice-step-stop[hidden]{display:none!important}
+  .learning-actions>button.practice-step-stop:not([hidden]){flex:0 0 44px!important;width:44px!important;min-width:44px!important;max-width:44px!important;padding:0!important}
+  .learning-actions>button.practice-step-stop>.speech-control-label{display:none!important}
   .reader-dock-settings:not([open]),.reader-dock-settings.study-settings-dropdown{flex:none;margin-inline-start:auto}
-  .practice-step-stop:not([hidden])~.reader-dock-settings{margin-inline-start:0}
   .practice-take-label{margin:6px 0 2px;font-size:16px;line-height:1.35;color:var(--studio-ui-ink)}
   .practice-take-label:has(+audio[hidden]){display:none}
   .practice-take-label+audio{width:100%;margin:0}
@@ -73,7 +71,7 @@
   .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:not([hidden]){padding-inline:4px!important}
  }
  @container (max-width:339.98px){
-  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button>svg{display:none}
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:not(.practice-step-stop)>svg{display:none}
   .reader-control-dock.practice-steps:not(.study-mini-dock) .speech-feedback-action::before{display:none}
  }
  @container (min-width:640px){
