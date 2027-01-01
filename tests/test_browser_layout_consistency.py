@@ -443,6 +443,77 @@ class LayoutConsistency(unittest.TestCase):
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),1)
                 page.close()
 
+    def test_support_chat_from_home_and_booking(self):
+        browser=self.browse()
+        shots=os.environ.get('SAME_DAY_PREVIEW')
+        for width,height,member in [(390,844,False),(1366,850,False),(320,700,True),(844,390,True),(1366,850,True)]:
+            with self.subTest(width=width,member=member):
+                client=self.client(student_id='ha',student_version=0) if member else self.client()
+                page=self.open(browser,client,width,height,'?page=booking' if member else '?page=login')
+                if not member:
+                    page.goto('https://studio.test/')
+                page.set_default_timeout(5000)
+                if width==320:
+                    page.add_style_tag(content='html{font-size:125%!important}')
+                page.wait_for_function("!document.documentElement.matches('[data-loading],[data-switching]')")
+                page.wait_for_timeout(400)
+                if shots:
+                    page.screenshot(path=f'{shots}/support-home-{width}-{int(member)}.png')
+                entry=page.locator('#supportNav' if width>1100 else '#supportFloat')
+                expect(entry).to_be_visible()
+                entry.click()
+                desk=page.locator('#learningToolsDialog')
+                expect(desk).to_be_visible()
+                expect(desk.locator('[name=title]')).to_have_count(0)
+                desk.get_by_role('button',name='예약 변경',exact=True).click()
+                expect(desk.locator('.support-guide')).to_contain_text('48시간')
+                if shots:
+                    desk.screenshot(path=f'{shots}/support-guide-{width}-{int(member)}.png')
+                self.assertTrue(desk.evaluate('d=>d.scrollWidth<=d.clientWidth+1'))
+                desk.get_by_role('button',name='English',exact=True).click()
+                expect(desk.locator('.support-guide')).to_contain_text('48 hours')
+                if member:
+                    desk.get_by_role('button',name='My bookings').click()
+                    expect(page.locator('#upcomingCard')).to_be_visible()
+                elif width==390:
+                    desk.get_by_role('button',name='한국어').click()
+                    desk.locator('textarea').fill('예약 확인 요청')
+                    desk.locator('[name=email]').fill('example@example.com')
+                    desk.get_by_role('button',name='상담원에게 문의').click()
+                    expect(desk.locator('.support-state').first).to_contain_text('상담원 확인 중')
+                    page.reload()
+                    page.locator('#supportFloat').click()
+                    expect(desk.locator('.support-log')).to_contain_text('예약 확인 요청')
+                page.close()
+
+    def test_support_consent_history_and_agent_handoff(self):
+        import studio_contact_agent as agent
+        from test_contact_agent import provider
+        client=self.client(student_id='ha',student_version=0)
+        page=self.open(self.browse(),client,390,844,'?page=home&entry=contactCenterOpen')
+        desk=page.locator('#learningToolsDialog')
+        expect(desk).to_be_visible()
+        page.locator('#learningToolsClose').click()
+        page.evaluate('config.contactAI=true')
+        page.locator('#supportFloat').click()
+        expect(desk.locator('[name=email]')).to_have_count(0)
+        with patch.dict(os.environ,ANTHROPIC_API_KEY='mock',CONTACT_AI_APPROVED='1'),patch.object(agent,'urlopen',return_value=provider('answer','구매 내역에서 확인할 수 있어요.')) as call:
+            desk.locator('textarea').fill('결제한 주문은 어디서 볼 수 있나요?')
+            desk.locator('.support-privacy summary').click()
+            call.assert_not_called()
+            desk.get_by_role('button',name='동의하고 AI 상담 시작').click()
+            expect(desk.locator('.support-state').first).to_contain_text('AI 답변 완료')
+            expect(desk.locator('.support-answer').first).to_contain_text('구매 내역')
+            expect(desk.get_by_role('button',name='AI 상담',exact=True)).to_be_visible()
+            desk.get_by_role('button',name='상담원 연결',exact=True).first.click()
+            expect(desk.locator('.support-state').first).to_contain_text('상담원 확인 중')
+            call.assert_called_once()
+        page.reload()
+        page.locator('#supportFloat').click()
+        desk.locator('.support-log summary').first.click()
+        expect(desk.locator('.support-answer').first).to_contain_text('구매 내역')
+        page.close()
+
     def test_customer_support_from_guest_and_member_notices(self):
         browser=self.browse()
         for member in (False,True):
@@ -471,7 +542,7 @@ class LayoutConsistency(unittest.TestCase):
         box.locator('summary').click()
         expect(box.get_by_label('제목')).to_have_count(0)
         box.get_by_label('문의 내용').fill('청구서가 아직 안 왔어요.')
-        box.get_by_role('button', name='문의 보내기').click()
+        box.get_by_role('button', name='상담원에게 문의').click()
         expect(box.locator('[role=status], .message').filter(has_text='접수')).to_be_visible()
         expect(page.locator('dialog[open]')).to_have_count(0)
         with self.studio.db() as c:
@@ -508,7 +579,10 @@ class LayoutConsistency(unittest.TestCase):
                     return [...d.querySelectorAll('.admin-cal-event')].every(e=>e.getBoundingClientRect().bottom<=box.bottom+1)}''')
                 self.assertTrue(inside)
                 # Narrow cells leave out the place in view; the tooltip keeps the full details.
-                expect(day.locator('.admin-cal-event').first).to_have_attribute('title', re.compile('Casey Sample · '))
+                from studio_request_context import board_public_id
+                tooltip = day.locator('.admin-cal-event').first
+                expect(tooltip).to_have_attribute('title', re.compile(re.escape(board_public_id('ha')) + ' · '))
+                self.assertNotIn('Casey Sample', tooltip.get_attribute('title'))
                 self.assertEqual(day.locator('.admin-cal-place').first.is_visible(), width > 760)
                 # Coming lessons are listed once, and the list never scrolls inside the page.
                 self.assertEqual(page.locator('#records').evaluate('e=>e.scrollHeight-e.clientHeight'), 0)

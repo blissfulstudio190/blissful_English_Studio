@@ -445,7 +445,7 @@ async function openSiteNotice(row) {
     if(identity===qaIdentity())window.studioSevenBeatitudes.openPost(row.note_id,target==='journal_comment');
     return;
    case 'materials': await openMaterials('', row.note_id); return;
-   case 'contact': await studioSupport.open(); return;
+   case 'contact': await studioSupport.open('','',row.note_id); return;
    case 'garden':
     view('myLessons');
     selectMyLessonTab('journey');
@@ -592,6 +592,10 @@ async function startStudioWithEntry(){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{delete document.body.dataset.studioStarting}));
  }
  window.studioFriends?.link();
+ if(sessionReady&&student&&!admin&&!publicPage&&!config.review&&guestHomeEntry==='contactCenterOpen'){
+  const url=new URL(location.href);url.searchParams.delete('entry');history.replaceState(history.state,'',url);
+  return studioSupport.open();
+ }
  if(!sessionReady||student||admin||publicPage||config.review||currentStudioView!=='account')return;
  if(['reviewNav','guestTrialOpen','guestTrialNav','guestRecover','homePrices','homeFaq','contactCenterOpen'].includes(guestHomeEntry)){
   const url=new URL(location.href);url.searchParams.delete('entry');history.replaceState(history.state,'',url);

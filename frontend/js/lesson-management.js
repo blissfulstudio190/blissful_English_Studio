@@ -311,7 +311,7 @@ async function refreshInlineLessonOverview(owner){
  const current=()=>isManagedStudent(owner,epoch)&&el?.isConnected&&el.dataset.owner===owner;
  if(!current())return;
  try{
-  const [data,bookings]=await loadTeacherLessonData();
+  const [data,bookings]=await loadTeacherLessonData(owner);
   if(!current()||!rosterStudent(data,owner))return;
   extraData=data;
   paintLessonOverview(el,data,bookings,owner,true);
@@ -361,7 +361,7 @@ function teacherRecords(data,owner,{kind,title,add,edit,remove,max,question,open
   control.disabled=true;setStudioNotice(message);
   try{
    await extraAction({owner,...change});
-   const next=await workspace();
+   const next=await workspace('profile',owner);
    if(!valid())return true;
    extraData=next;studioToast(text);
    if(changed)changed(next);else paint(next);

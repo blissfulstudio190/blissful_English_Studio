@@ -99,7 +99,11 @@ def append_studio_messages(c, rows, teacher, owner, names, reads):
             key='review_pending:'+r['id']
             rows.append(dict(id=key,title='새 수강 후기 · 확인 필요',detail=names.get(r['owner'],'수강생')+' · '+'★'*int(r.get('rating',0)),created=r['created'],read=key in reads,target='reviews',note_id=''))
         for r in studio_read(c,'customer_enquiry',limit=100):
-            key='contact:'+r['id']; rows.append(dict(id=key,title='고객센터 문의',detail=r['title'],created=r['created'],read=key in reads,target='contact',note_id=''))
+            # A requested handoff needs its own unread notice even if the original was seen.
+            key='contact:'+r['id']+(':person' if r.get('handoff_at') else '')
+            rows.append(dict(id=key,title='상담원 연결 요청' if r.get('handoff_at') else '고객센터 문의',
+                             detail=r['title'],created=r.get('handoff_at',r['created']),
+                             read=key in reads,target='contact',note_id=r['id']))
     else:
         # Titles only: this runs on every notice poll and materials carry attachments.
         for r in c.execute("""SELECT id,created,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.title') END AS title FROM studio_items
@@ -107,7 +111,8 @@ def append_studio_messages(c, rows, teacher, owner, names, reads):
             key='material:'+r['id']; rows.append(dict(id=key,title='새로운 수업 자료',detail=r['title'],created=r['created'],read=key in reads,target='materials',note_id=r['id']))
         for r in studio_read(c,'customer_enquiry',owner,limit=100):
             for reply in r.get('replies',[]):
-                key='contact_reply:'+reply['id']; rows.append(dict(id=key,title='고객센터 답변',detail=r['title'],created=reply['created'],read=key in reads,target='contact',note_id=''))
+                if reply.get('author') in ('ai','faq'): continue
+                key='contact_reply:'+reply['id']; rows.append(dict(id=key,title='고객센터 답변',detail=r['title'],created=reply['created'],read=key in reads,target='contact',note_id=r['id']))
 
 
 def append_direct_messages(c, rows, teacher, owner, names, reads):

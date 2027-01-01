@@ -7300,7 +7300,7 @@ class LaunchReadiness(unittest.TestCase):
             sent=self.post(teacher,'/api/admin/account-invitation',invite)
             self.assertEqual(sent.status_code,200,sent.get_data(as_text=True))
             owner=sent.json['student_id']
-            roster=teacher.get('/api/studio/workspace').json['students']
+            roster=teacher.get('/api/studio/workspace',headers={'X-Studio-Scope':'profile','X-Studio-Owner':owner}).json['students']
             row=next(r for r in roster if r['id']==owner)
             self.assertTrue(row['invited_pending'])
             self.assertEqual(row['email'],email)
@@ -7343,7 +7343,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertTrue(any(r['kind']=='note' and r['text']=='Lesson prepared for learner' for r in items['items']))
             self.assertFalse(any(r['kind']=='teacher_profile_note' for r in items['items']))
             self.assertTrue(any(r['id']==booking['id'] for r in client.get('/api/student/history').json['records']))
-            row=next(r for r in teacher.get('/api/studio/workspace').json['students'] if r['id']==owner)
+            row=next(r for r in teacher.get('/api/studio/workspace',headers={'X-Studio-Scope':'profile','X-Studio-Owner':owner}).json['students'] if r['id']==owner)
             self.assertFalse(row['invited_pending'])
             self.assertTrue(row['invitation_activated_at'])
             self.assertEqual(self.post(teacher,'/api/admin/account-invitation',invite).status_code,409)
@@ -7377,7 +7377,8 @@ class LaunchReadiness(unittest.TestCase):
             rows=teacher.get('/api/studio/workspace').json['students']
             self.assertEqual({r['id'] for r in rows if r['duplicate']},{'trialguest_old','copy','mailcopy'})
             roster=teacher.get(route).json
-            self.assertEqual(roster['students'],rows)
+            self.assertEqual({r['id'] for r in roster['students']}, {r['id'] for r in rows})
+            self.assertFalse(any({'name','phone','email','birth_date'} & row.keys() for row in roster['students']))
             self.assertNotIn('students',teacher.get(route+'?revision='+roster['revision']).json)
             from studio_student_roster import listed_ids
             with s.db() as c:

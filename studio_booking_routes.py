@@ -1,7 +1,6 @@
 import json
 import secrets
 import time
-from datetime import timedelta
 
 from flask import jsonify
 
@@ -10,6 +9,7 @@ import studio_checkout_policy as checkout_policy
 from studio_order_policy import TRIAL_PASS
 import studio_request_context as context
 import studio_settings as settings
+from studio_lesson_series import weekly_dates
 from studio_passes import debit_pass, lesson_end
 from studio_request_context import body, error, parse_date, review_request, teacher_required
 from studio_schedule import hm, lesson_location, mins
@@ -21,12 +21,10 @@ def book():
         mode=booking_slots.checked_lesson_mode(x.get('lesson_mode','in_person'))
         requested_location=x.get('lesson_location')
         count=x.get('repeat_count',1)
-        if type(count) is not int or not 1<=count<=13: return error('예약 횟수를 확인해 주세요.')
+        dates=weekly_dates(d,count)
         chosen=x.get('pass_order') or None
         if chosen and (not isinstance(chosen,str) or count!=1): return error('사용할 수강권을 확인해 주세요.')
         if n not in settings.VALID_DURATIONS or len(focus)>80: return error('Invalid lesson.')
-        dates=[d+timedelta(weeks=i) for i in range(count)]
-        if dates[-1]>context.now().date()+timedelta(days=90): return error('90일 이내의 날짜만 예약할 수 있습니다.')
         with context.db() as c:
             account=context.student(c)
             if not account: return error('Please sign in.',401)
