@@ -173,3 +173,7 @@ The compact header uses the page gutter and outer rail inset independently of se
 A persistent note precedes the song title in both feeds. Verified with verify-learning-core.sh and BrowserDiary.test_beatitudes_filter_controls_align in Chromium. A separate populated post control check covered play and stop styling at 1200, 844, 362 and 320 CSS pixels, including 200% text at 320. Audio delivery and physical devices were outside this visual check. Confirm on mobile Safari before release.
 
 The note now follows the shared player across diary and post editors, feeds, opened posts and stories, including Apple disclosures. The editor keeps its separate play and title buttons. Offline learning checks and five Chromium cases passed (long diary titles at 100% and 200%, shared feed alignment, diary story, public Apple diary and Toofish background music). Device Safari remains unverified.
+
+### Opened picture size
+
+Opening a Toofish slide keeps at least the board picture width across the 13 tested viewport sizes. Music shares space with the actions when possible. The public Nine Judges sixth slide in local Chromium at 1236 × 838 measured 544px on the board and 565px in detail (previously 464px). The adaptive detail, swipe/share, picture reading and background music browser cases and verify-learning-core.sh passed. Check touch behavior on physical Safari before release.

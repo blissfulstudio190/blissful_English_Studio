@@ -299,7 +299,7 @@ class AttachmentBrowser(unittest.TestCase):
         expect(teacher.locator('#dailyPosts .daily-post', has_text='Adaptive detail sample')).to_be_visible()
         for touch, widths in ((True, ((360, 740), (390, 844), (412, 915), (768, 1024), (844, 1600),
                                        (1080, 1700), (844, 390))),
-                              (False, ((900, 1400), (1024, 900), (1280, 900), (1920, 1080)))):
+                              (False, ((900, 1400), (1024, 900), (1100, 695), (1236, 838), (1280, 900), (1920, 1080)))):
             page = self.open(widths[0][0], student_id='file_student', touch=touch)
             page.evaluate("HTMLMediaElement.prototype.play=function(){return Promise.resolve()}")
             page.evaluate("view('dailyBeatitudes')")
@@ -307,6 +307,7 @@ class AttachmentBrowser(unittest.TestCase):
             for width, height in widths:
                 with self.subTest(width=width, height=height, touch=touch):
                     page.set_viewport_size(dict(width=width, height=height))
+                    listed = card.locator('.post-slides-track').bounding_box()
                     card.locator('.daily-title-toggle').click()
                     popup = page.locator('#dailyPostPopup')
                     track = popup.locator('.post-slides-track')
@@ -332,6 +333,7 @@ class AttachmentBrowser(unittest.TestCase):
                     self.assertAlmostEqual(measure['image']['width']/measure['image']['height'], .8, delta=.02)
                     self.assertLessEqual(measure['sideways'], 1)
                     stacked = width < 1024 or height <= 560 or touch and height > width
+                    self.assertGreaterEqual(measure['image']['width'], listed['width'] - 1)
                     if stacked:
                         self.assertEqual(measure['flow'], 'flex')
                         self.assertEqual(measure['bodyScroll'], 'auto')
@@ -350,6 +352,7 @@ class AttachmentBrowser(unittest.TestCase):
                         expect(comment).to_be_in_viewport()
                     else:
                         self.assertEqual(measure['flow'], 'grid')
+                        self.assertLessEqual(measure['image']['bottom'], measure['media']['bottom'] + 1)
                         self.assertLessEqual(measure['media']['right'], measure['text']['x'] + 1)
                         self.assertLessEqual(measure['text']['bottom'], measure['comments']['y'] + 1)
                     for b in measure['buttons']:

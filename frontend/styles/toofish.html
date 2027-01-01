@@ -145,14 +145,21 @@
 /* On a computer the window is as wide as the text column and the picture need, so no empty band is left beside the picture.
    The text takes its own height and the comments have the rest. */
 @media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine) {
-  #dailyPostPopup[open]:has(.popup-slides-tile) { --slide-width:calc((100dvh - 196px)*.8);width:min(100vw - 20px,440px + var(--slide-width) + 104px)!important;padding:0 24px 24px }
-  #dailyPostPopup[open]:has(.popup-slides-tile .post-music:not(:empty)) { --slide-width:calc((100dvh - 258px)*.8) }
-  #dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile) { grid-template-columns:minmax(0,1fr) minmax(0,min(440px,44%))!important;column-gap:24px }
-  #dailyPostPopup[open]:has(.popup-slides-tile) .daily-popup-header { margin-inline:-24px!important;padding-inline:24px }
+  /* Reserve the same height as the feed. Music shares the action row when it fits. */
+  #dailyPostPopup[open]:has(.popup-slides-tile) {
+    --slide-width:min(58vw,calc((100dvh - 132px)*.8));
+    width:min(100vw - 16px,var(--slide-width) + 504px)!important;
+    height:calc(100dvh - 8px)!important;max-height:calc(100dvh - 8px)!important;padding:0 16px 4px
+  }
+  #dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile) { grid-template-columns:calc(var(--slide-width) + 12px) minmax(0,1fr)!important;column-gap:18px }
+  #dailyPostPopup[open]:has(.popup-slides-tile) .daily-popup-header { margin:0 -16px 4px!important;padding:2px 16px }
+  #dailyPostPopupBody>.daily-post.popup-has-media.has-slides>.daily-popup-media-pane { padding:0 6px;background:none }
   #dailyPostPopupBody>.has-slides>.daily-popup-text-pane { padding:4px 4px 16px!important;margin:-4px }
   #dailyPostPopupBody>.has-slides .source-study-tools { margin-top:16px }
-  #dailyPostPopupBody .popup-slides-tile>.post-slides.post-slides { width:min(100%,var(--slide-width)) }
-  #dailyPostPopupBody>.has-slides .post-slides-foot { margin-top:8px }
+  #dailyPostPopupBody .popup-slides-tile>.post-slides { display:flex;flex-wrap:wrap;align-items:center;column-gap:12px }
+  #dailyPostPopupBody .popup-slides-tile :is(.post-slides-track,.post-slides-foot) { flex:0 0 100%;min-width:0;box-sizing:border-box }
+  #dailyPostPopupBody .popup-slides-tile .post-slides-actions { flex:1 0 auto }
+  #dailyPostPopupBody .popup-slides-tile .post-music { flex:0 1 auto;min-width:min(140px,100%);max-width:100% }
   /* The words, scrap and song line up with the picture's edges; their tap areas reach past them. */
   #dailyPostPopupBody>.has-slides .post-cut-quick { margin-inline:-6px }
 }
@@ -302,6 +309,10 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 }
 /* A picture post on a phone reads like Instagram: the picture edge to edge, then its caption and one tidy block of actions. */
 @media (max-width:600px) {
+  #dailyPostPopup[open]:has(.popup-slides-tile) { padding-inline:0 }
+  #dailyPostPopup[open]:has(.popup-slides-tile) .daily-popup-header { margin-inline:0!important }
+  #dailyPostPopupBody .popup-slides-tile .post-slides-track { border-radius:0 }
+  #dailyPostPopupBody .popup-slides-tile :is(.post-slides-actions,.post-music,.post-slides-foot) { margin-inline:8px }
   main.wrap #dailyFeed:has(.has-slides) { padding-inline:0;border-inline:0;border-radius:0;margin-inline:-12px }
   main.wrap #dailyFeed:has(.has-slides)>:not(#dailyPosts) { margin-inline:12px!important }
   #dailyFeed:has(.has-slides)>#dailyPosts { padding-inline:0;border-radius:0;background:none }
@@ -346,7 +357,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
   #dailyPostPopupBody .cmt-none { margin:12px 0 }
 }
 @media (orientation:landscape) and (height <= 560px) {
-  #dailyPostPopupBody .popup-slides-tile>.post-slides { max-width:480px }
+  #dailyPostPopupBody .popup-slides-tile>.post-slides { max-width:560px }
 }
 @media screen {
   main.wrap #dailyFeed>.month #dailyTopActions { margin:0!important;gap:0 }
