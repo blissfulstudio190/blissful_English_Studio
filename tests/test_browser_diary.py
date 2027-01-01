@@ -10192,9 +10192,9 @@ class BrowserDiary(unittest.TestCase):
             def everything(page,count,named=True):
                 for _ in range(8):
                     page.mouse.wheel(0,3000);page.wait_for_timeout(150)
-                expect(page.locator('.garden-post')).to_have_count(count)
-                expect(page.locator('.garden-feed-more')).to_be_hidden()
-                self.assertEqual(len(set(page.locator('.garden-post-name').all_inner_texts())),count if named else 0)
+                expect(page.locator('#neighborsBoard .garden-post')).to_have_count(count)
+                expect(page.locator('#neighborsBoard .garden-feed-more')).to_be_hidden()
+                self.assertEqual(len(set(page.locator('#neighborsBoard .garden-post-name').all_inner_texts())),count if named else 0)
             # A visitor without an account browses every public garden and nothing else.
             guest=visit()
             expect(guest.locator('#neighborsPage')).to_be_visible()
