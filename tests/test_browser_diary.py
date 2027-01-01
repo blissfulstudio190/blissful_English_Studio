@@ -125,11 +125,23 @@ class BrowserDiary(unittest.TestCase):
             if(!row||!button.matches('button.study-shadow-toggle'))return null;
             const box=button.getBoundingClientRect(),bounds=row.getBoundingClientRect(),style=getComputedStyle(row);
             const right=bounds.left+row.clientLeft+row.clientWidth-parseFloat(style.paddingRight);
-            return {viewport:innerWidth,row:row.className,offset:right-box.right,
+            const following=button.closest('.source-study-material')?
+                [...row.children].slice(2).map(b=>({label:b.textContent,box:b.getBoundingClientRect().toJSON()})):[];
+            return {viewport:innerWidth,row:row.className,offset:right-box.right,following,top:box.top,
                 width:box.width,height:box.height,left:box.left,right:box.right,
                 overflow:row.scrollWidth-row.clientWidth};
         }""")
         self.assertIsNotNone(layout,str(toggle))
+        if layout['following']:
+            self.assertEqual([b['label'] for b in layout['following']], ['공부하기','글쓰기'])
+            right=layout['right']
+            for item in layout['following']:
+                box=item['box']
+                self.assertAlmostEqual(box['left']-right,8,delta=1)
+                self.assertAlmostEqual(box['top'],layout['top'],delta=1)
+                self.assertGreaterEqual(min(box['width'],box['height']),44)
+                beside+=8+box['width']
+                right=box['right']
         self.assertAlmostEqual(layout['offset'],beside,delta=2,msg=layout)
         self.assertGreaterEqual(min(layout['width'],layout['height']),44,layout)
         self.assertGreaterEqual(layout['left'],-1,layout)
@@ -4855,7 +4867,7 @@ class BrowserDiary(unittest.TestCase):
                 clip_button=page.locator('button').first
                 expect(clip_button).to_have_accessible_name('Window Rain · 재생')
                 clip_button.click()
-                expect(clip_button).to_have_accessible_name('Window Rain · 소리 끄기')
+                expect(clip_button).to_have_accessible_name('Window Rain · 일시정지')
                 self.assertEqual(page.evaluate('state()'),[['rain',3,False]])
                 page.evaluate('player.clear()')
                 # Changing the date discards the post before the browser sends its final timeupdate.
@@ -10225,9 +10237,9 @@ class BrowserDiary(unittest.TestCase):
             with studio.db() as c:studio.studio_save(c,'daily_marketing','public_marketing',dict(title='A Quiet Morning',expression='',content='The house was still when I woke up. A small bird sat on the fence.\n새 한 마리가 있었어요.',category='영어 표현',source='직접 작성',url='',published=True),'quiet')
             page.evaluate("view('dailyBeatitudes')");page.locator('[data-post-id=quiet] .daily-title-toggle').click()
             # Reading to the end feeds the plant, and the card says so without a button to press.
-            page.locator('#dailyPostPopup .flow-write').scroll_into_view_if_needed();page.clock.run_for(6000)
+            page.locator('#dailyPostPopup .flow-diary').scroll_into_view_if_needed();page.clock.run_for(6000)
             expect(page.locator('.grow-moment')).to_contain_text('흙이 부드러워졌어요');page.clock.run_for(500);shot(page,'flow-reading')
-            page.locator('#dailyPostPopup .flow-write').click()
+            page.locator('#dailyPostPopup .flow-diary').click()
             dialog=page.get_by_role('dialog',name='어떤 문장으로 시작할까요?');expect(dialog.locator('.flow-pick')).to_have_count(2);shot(page,'flow-choose')
             dialog.get_by_role('button',name='A small bird sat on the fence.').click()
             paper=page.locator('#studentJournalPage [contenteditable=true]').first
@@ -10589,6 +10601,7 @@ class BrowserDiary(unittest.TestCase):
             box.get_by_role('button',name='댓글 1개').click()
             field=talk.get_by_label('댓글 남기기')
             field.press_sequentially('Look, ')
+            talk.get_by_role('button',name='이모지 열기').click()
             talk.get_by_role('button',name='회원 태그').click()
             field.press_sequentially('Dal')
             talk.get_by_role('button',name='@Dalbit').click()
@@ -11525,12 +11538,18 @@ class BrowserDiary(unittest.TestCase):
                     self.assertEqual(page.locator('.notebook-navigation>button').evaluate_all("b=>new Set(b.map(x=>x.offsetTop)).size"),1,width)
                     entry.locator('.vocab-pronunciation .study-shadow-toggle').click()
                     steps=entry.locator('.practice-steps .learning-actions>button')
-                    self.assertEqual([t.replace('\n',' ') for t in steps.all_inner_texts()],['모범 예시 듣기','녹음','발음 피드백'])
+                    expect(steps).to_have_count(4)
+                    expect(steps.nth(0)).to_have_accessible_name('모범 예시 듣기')
+                    expect(steps.nth(1)).to_have_accessible_name('정지')
+                    expect(steps.nth(2)).to_have_accessible_name('녹음')
+                    expect(steps.nth(3)).to_have_accessible_name('발음 피드백')
+                    self.assertTrue(steps.evaluate_all("b=>{const a=b[0].getBoundingClientRect(),s=b[1].getBoundingClientRect();return s.left>=a.right-1&&s.left-a.right<=8&&Math.abs(s.top-a.top)<=1&&s.width>=44&&s.height>=44}"),width)
                     self.assertTrue(steps.evaluate_all("b=>new Set(b.map(x=>x.offsetTop)).size===1&&b.every(x=>x.scrollWidth<=x.clientWidth+1)"),width)
                     # The meaning stays between the word and its player.
                     self.assertTrue(entry.evaluate("""e=>{const y=s=>e.querySelector(s).getBoundingClientRect();
                         return y('.vocab-entry-heading').bottom<=y('.extra-text').bottom&&y('.extra-text').bottom<=y('.practice-steps').top+1}"""),width)
-                    expect(entry.locator('.practice-step-stop')).to_be_hidden()
+                    expect(entry.locator('.practice-step-stop')).to_be_visible()
+                    expect(entry.locator('.practice-step-stop')).to_be_disabled()
                     # The manage menu is one centred 44px icon, without the browser's own disclosure arrow.
                     self.assertEqual(entry.locator('.vocab-management>summary').evaluate("e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return [/flex|grid/.test(s.display),r.width,r.height,e.scrollHeight<=e.clientHeight+1]}"),[True,44,44,True],width)
                     entry.locator('.vocab-pronunciation .study-shadow-toggle').click()

@@ -451,7 +451,7 @@ function journalClipSources(track,song){
  const name=encodeURIComponent(song.title.replaceAll(' ','_'))+'_%28ISRC_'+track.toUpperCase()+'%29.mp3';
  return ['https://upload.wikimedia.org/wikipedia/commons/'+song.commons[0]+'/'+song.commons+'/'+name,original];
 }
-async function playJournalClip(audio,clip,isCurrent){
+async function playJournalClip(audio,clip,isCurrent,position=clip.start||0){
  const song=journalSong(clip.track);
  if(!song||isAppleSong(clip.track))throw Error('음원을 사용할 수 없어요.');
  const sources=journalClipSources(clip.track,song);
@@ -463,7 +463,7 @@ async function playJournalClip(audio,clip,isCurrent){
    if(audio.error||audio.dataset.source!==src){
     audio.dataset.track=clip.track;audio.dataset.source=src;audio.src=src;
    }
-   audio.currentTime=clip.start||0;
+   audio.currentTime=position;
    // Start inside the tap. Bound stalled hosts even when no error event arrives.
    await Promise.race([audio.play(),new Promise((_,reject)=>{
     timer=setTimeout(()=>reject(Error('음원 응답 지연')),15000);
@@ -1088,7 +1088,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   if(!post?.button)return;
   const song=journalSong(post.clip.track);
   post.button.setAttribute('aria-pressed',String(on));
-  post.button.title=song.title+' · '+(failed?'재생 실패':on?'소리 끄기':'재생');
+  post.button.title=song.title+' · '+(failed?'재생 실패':on?'일시정지':'재생');
   post.action.textContent=failed?'재생 실패':'';
   post.button.setAttribute('aria-label',post.button.title);
  }
@@ -1138,7 +1138,8 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
    label(post,true);
    document.dispatchEvent(new Event('studio:journal-playback'));
    audio.volume=0;
-   playJournalClip(audio,post.clip,()=>version===selectionVersion).then(()=>{if(version===selectionVersion)fade.to(targetVolume())}).catch(err=>{
+   const position=post.pausedAt;delete post.pausedAt;
+   playJournalClip(audio,post.clip,()=>version===selectionVersion,position).then(()=>{if(version===selectionVersion)fade.to(targetVolume())}).catch(err=>{
     if(version!==selectionVersion)return;
     // A browser's autoplay decision is temporary. Leave the track's Play action usable.
     muteClips();
@@ -1175,7 +1176,10 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
  function listen(post){
   if(!active())return;
   cancelAnimationFrame(frame);frame=0;
-  if(current===post){muteClips(true);return}
+  if(current===post){
+   if(playingClip()&&!audio.ended&&audio.currentTime>=(post.clip.start||0))post.pausedAt=audio.currentTime;
+   muteClips(true);return;
+  }
   enableClips();select(post,true);
  }
  function schedule(){

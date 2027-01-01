@@ -74,12 +74,18 @@ function mountMaterialPractice(r,title,content,part){
  const text=(content.innerText||content.textContent).trim();
  if(!text)return;
  const controls=passagePractice(title,[content],{reader:{
-  resumeSource:{kind:'material',id:r.id,part},
-  settings:part==='text'?()=>[studyTextReaderButton(title,text,notebookOrigin('material',r.id))]:null
+  resumeSource:{kind:'material',id:r.id,part}
  }});
  controls.classList.add('source-study-material');
- if(canUseVocabulary())content.after(notebookSelectionTools([content],notebookOrigin('material',r.id)),controls);
- else content.after(controls);
+ if(!canUseVocabulary()){content.after(controls);return}
+ const origin=notebookOrigin('material',r.id),bar=controls.querySelector('.source-study-actions');
+ const host=make('div');
+ const selection=notebookSelectionTools([content],origin,{bookmarkHost:host,wholePost:text});
+ const scrap=host.firstElementChild;
+ scrap.append(make('span','','스크랩'));
+ bar.prepend(scrap);
+ learningActions(bar,{study:readingStudyButton(title,text,origin)});
+ content.after(selection,controls);
 }
 // All lesson-document entry points share the same authenticated Reader.
 function isReaderAttachment(attachment){

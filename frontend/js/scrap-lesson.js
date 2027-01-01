@@ -1,13 +1,27 @@
 // Practice for picture slides kept in 스크랩: read each cut, fill in its words there, then answer a few questions about all of them.
 // The pictures' words come from the saved scrap (studio_post_slides.py), so no lettering is read from an image.
 const SCRAP_LESSON_QUESTIONS=5;
-// In a passage 쉬움 gives its own words and the Korean, 보통 mixes in other words, and 어려움 asks the member to write them.
-// A question at the end shows the Korean sentence and two choices, three choices, or a field to write in.
-const scrapLevelTasks={easy:'골라 넣기',normal:'섞인 보기',hard:'직접 쓰기'},scrapBlankWrong={easy:0,normal:2,hard:0};
-const scrapLevels=[['easy','쉬움'],['normal','보통'],['hard','어려움']],scrapWrongChoices={easy:1,normal:2,hard:0};
+// Automatic exercises use recall, not unrelated words guessed as distractors.
+// Teacher-authored choices are retained; default practice gradually removes support.
+const scrapLevelTasks={easy:'뜻 힌트',normal:'문맥 인출',hard:'독립 인출'};
+const scrapLevels=[['easy','쉬움'],['normal','보통'],['hard','어려움']];
 const scrapLevel=value=>scrapLevels.some(([key])=>key===value)?value:'normal';
 // A post with a PDF and no pictures is studied from the passages chosen from it (studio_pdf_study.py).
-const scrapLessonCuts=r=>(r.slides?.length?r.slides:r.slide?[r.slide]:r.pdf_cuts||[]).filter(s=>s.text||s.words?.length);
+function scrapLessonCuts(r){
+ const structured=r.slides?.length?r.slides:r.slide?[r.slide]:r.pdf_cuts||[];
+ if(structured.length)return structured.filter(s=>s.text||s.words?.length);
+ // A text/video post or saved excerpt without a prepared vocabulary list still supports comprehension.
+ // Use only the supplied English text, not invented captions or guessed translations.
+ const source=[r.text||r.content,...(r.cards||[]).map(c=>c.text)].filter(Boolean).join('\n');
+ const english=[...new Set(source.replace(/https?:\/\/[^\s]+/g,'').split(/\n+|(?<=[.!?])\s+/)
+  .map(s=>s.trim()).filter(s=>/[A-Za-z]{2}/.test(s)&&!/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(s)))];
+ const passages=[];
+ for(const sentence of english){
+  if(passages.length&&passages.at(-1).length+sentence.length<600)passages[passages.length-1]+=' '+sentence;
+  else passages.push(sentence);
+ }
+ return passages.slice(0,20).map((text,i)=>({id:'text:'+i,text,words:[],textOnly:true,activity:'read'}));
+}
 // Each word once, in reading order.
 function scrapLessonWords(cuts){
  const words=[];
@@ -19,7 +33,7 @@ const scrapLessonSteps=(cuts,questions)=>[...cuts.map(cut=>cut.id||''),...questi
 // Where the member stopped, also after the pictures changed order. A post whose cuts changed otherwise starts again.
 function scrapLessonPlace(r,cuts=scrapLessonCuts(r)){
  const saved=r.lesson||{},steps=scrapLessonSteps(cuts,scrapQuestions(cuts,[],saved.level,r.quiz)),total=steps.length;
- const open=!saved.done&&saved.total===total&&saved.step>0&&saved.step<total;
+ const open=!saved.done&&saved.step>0&&(saved.at?steps.includes(saved.at):saved.total===total&&saved.step<total);
  const step=!open?0:saved.at?Math.max(0,steps.indexOf(saved.at,saved.step<cuts.length?0:cuts.length)):saved.step;
  return {step,total,done:!!saved.done,text:saved.done?'완료':!step?'공부 전':step<cuts.length?(step+1)+'번째까지':'퀴즈 푸는 중'};
 }
@@ -91,29 +105,44 @@ function scrapShuffle(list){
  for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]]}
  return out;
 }
-// A question as the lesson shows it, from what the teacher wrote or from the generator below.
-function scrapWrittenQuestion({kind,sentence,answer,hint,wrong,base=answer},cut,level){
- const at=scrapWordAt(sentence,answer);
- return {word:{expression:answer,meaning:hint,base},cut,kind,sentence,wrong,before:sentence.slice(0,Math.max(0,at)),after:at<0?'':sentence.slice(at+answer.trim().length),
-  korean:level==='easy'?cut.meaning||'':'',options:kind==='choice'&&wrong.length?scrapShuffle([answer,...wrong]):[]};
+// Mask every occurrence, including inflected repeats. Never show a second copy of the target,
+// or accept a question whose answer is absent from the supplied source.
+function scrapQuestionMask(sentence,answer,base=answer){
+ const spans=[];let from=0;
+ while(from<sentence.length){
+  const tail=sentence.slice(from),spot=scrapWordSpot(tail,answer),other=scrapWordSpot(tail,base);
+  const match=[spot,other].filter(Boolean).sort((a,b)=>a.start-b.start||b.end-a.end)[0];
+  if(!match)break;
+  spans.push({start:from+match.start,end:from+match.end});from+=match.end;
+ }
+ return spans;
 }
-// The teacher's own questions of a level, or one per word, answered from the other words of the scrap and then the member's notebook.
+function scrapWrittenQuestion({kind,sentence='',answer,hint='',wrong=[],base=answer},cut,level){
+ const spans=scrapQuestionMask(sentence,answer,base);
+ // An invalid old/manual question becomes a glossary recall rather than leaking the answer.
+ const source=spans.length?sentence:'',first=spans[0],last=spans.at(-1);
+ const safeHint=scrapQuestionMask(hint,answer,base).length?'':hint;
+ const options=[...new Map(wrong.filter(w=>w.trim()&&!scrapSameText(w,answer)&&!scrapSameText(w,base))
+  .map(w=>[scrapPlainText(w).trim(),w])).values()];
+ const choice=kind==='choice'&&options.length>0&&!!(source||safeHint);
+ return {word:{expression:answer,meaning:safeHint,definition:hint,base},cut,kind:choice?'choice':'type',sentence:source,wrong:options,
+  spans,before:first?source.slice(0,first.start):'',after:last?source.slice(last.end):'',
+  korean:'',level,options:choice?scrapShuffle([answer,...options]):[]};
+}
+// A teacher's explicitly written questions retain their order and choices. Automatic
+// practice covers every unique expression, not just the first five in a long story.
 function scrapQuestions(cuts,saved=[],level='normal',quiz=null){
  level=scrapLevel(level);
- if(quiz)return (quiz[level]||[]).flatMap(q=>{const cut=cuts.find(c=>c.id===q.slide);return cut?[scrapWrittenQuestion(q,cut,level)]:[]});
- const same=scrapSameText,words=scrapLessonWords(cuts);
- const sentenceOf=word=>String(word.cut.text||'').split(/\n+|(?<=[.!?])\s+/).find(s=>scrapWordSpot(s,word.expression))||'';
- // A word that its picture only lists has no sentence to complete, so it waits behind the others.
+ if(quiz)return (quiz[level]||[]).flatMap(q=>{const cut=cuts.find(c=>c.id===q.slide);return cut?[scrapWrittenQuestion(q,cut,level)]:[]}).filter(q=>q.sentence||q.word.meaning);
+ const words=scrapLessonWords(cuts);
+ const sentences=cut=>String(cut.text||'').split(/\n+|(?<=[.!?])\s+/);
+ const sentenceOf=word=>sentences(word.cut).find(s=>scrapWordSpot(s,word.expression))||'';
  const asked=[...words.filter(sentenceOf),...words.filter(word=>!sentenceOf(word))];
- return asked.slice(0,SCRAP_LESSON_QUESTIONS).map(word=>{
-  const sentence=sentenceOf(word),spot=scrapWordSpot(sentence,word.expression),shown=spot?sentence.slice(spot.start,spot.end):word.expression,answer=same(shown,word.expression)?word.expression:shown,wrong=[];
-  for(const other of [...scrapShuffle(words),...scrapShuffle(saved)]){
-   if(wrong.length===scrapWrongChoices[level])break;
-   if(/[A-Za-z]/.test(other.expression||'')&&!same(other.expression,word.expression)&&!same(other.meaning,word.meaning)&&!wrong.some(w=>same(w,other.expression)))wrong.push(other.expression);
-  }
-  // One word alone leaves nothing to choose between, so it is written.
-  return scrapWrittenQuestion({kind:level==='hard'||!wrong.length?'type':'choice',sentence,answer,hint:word.meaning,wrong,base:word.expression},word.cut,level);
- });
+ return asked.map(word=>{
+  const original=sentenceOf(word),alternate=cuts.filter(c=>c===word.cut||(c.words||[]).some(w=>scrapSameText(w.expression,word.expression)&&scrapSameText(w.meaning,word.meaning))).flatMap(sentences).find(s=>s!==original&&scrapWordSpot(s,word.expression));
+  const sentence=alternate||original,spot=scrapWordSpot(sentence,word.expression),shown=spot?sentence.slice(spot.start,spot.end):word.expression;
+  return scrapWrittenQuestion({kind:'type',sentence,answer:scrapSameText(shown,word.expression)?word.expression:shown,hint:word.meaning,wrong:[],base:word.expression},word.cut,level);
+ }).filter(q=>q.sentence||q.word.meaning);
 }
 // A cover often has a title and no words. Its level buttons would change nothing.
 const scrapHasQuiz=(cuts,quiz)=>scrapLevels.some(([level])=>scrapQuestions(cuts,[],level,quiz).length);
@@ -137,131 +166,119 @@ function scrapWholeButton(postId,title,look='primary scrap-lesson-start'){
 }
 // One question on screen. The lesson and the teacher's preview share it.
 function scrapQuizView(question,{solved=()=>{},missed=()=>{}}={}){
- const {word,before,after,sentence,options,kind,korean}=question,blank=make('span','scrap-lesson-blank','빈칸'),line=make('p','scrap-lesson-english'),status=make('p','scrap-lesson-status');
- line.lang='en';status.setAttribute('role','status');line.append(document.createTextNode(before),blank,document.createTextNode(after));
- const nodes=[];
- if(word.meaning)nodes.push(make('p','scrap-lesson-ask',word.meaning));
- nodes.push(line);if(korean)nodes.push(make('p','scrap-lesson-korean',korean));
- const list=make('div','scrap-lesson-options');
- const solve=()=>{
-  question.solved=true;blank.textContent=sentence?sentence.slice(before.length,sentence.length-after.length):word.expression;blank.classList.add('is-solved');solved();
+ const {word,sentence,spans,options,kind,level}=question,line=make('p','scrap-lesson-english'),status=make('p','scrap-lesson-status');
+ line.lang='en';status.setAttribute('role','status');
+ const blanks=[];let from=0;
+ for(const spot of spans){
+  line.append(document.createTextNode(sentence.slice(from,spot.start)));
+  const blank=make('span','scrap-lesson-blank','빈칸');blanks.push([blank,sentence.slice(spot.start,spot.end)]);line.append(blank);from=spot.end;
+ }
+ if(sentence)line.append(document.createTextNode(sentence.slice(from)));
+ else{const blank=make('span','scrap-lesson-blank','빈칸');blanks.push([blank,word.expression]);line.append(blank)}
+ const ask=make('p','scrap-lesson-ask',sentence?(level==='hard'?'힌트 없이 문장에 맞는 형태를 써 보세요.':'문맥에 맞는 표현을 떠올려 보세요.'):'이 뜻에 맞는 영어 표현을 떠올려 보세요.');
+ const meaning=make('p','scrap-lesson-korean',word.meaning);
+ meaning.hidden=!!sentence&&level!=='easy'||!word.meaning;
+ // An initial meaning for a standalone glossary question is the question, not assistance.
+ const nodes=[ask,line,meaning],list=make('div','scrap-lesson-options'),tools=make('div','scrap-lesson-words');
+ let hintLevel=0;
+ const markMiss=()=>{question.missed=true;missed()};
+ const solve=(revealed=false)=>{
+  if(question.solved&&!revealed)return;
+  question.solved=true;
+  if(kind==='choice'||level==='easy'&&sentence&&word.meaning)markMiss();
+  for(const [blank,text] of blanks){blank.textContent=text;blank.classList.add('is-solved')}
+  meaning.textContent=word.definition||word.meaning;meaning.hidden=!meaning.textContent;
+  if(sentence&&!scrapSameText(word.expression,word.base)){
+   status.textContent+=(status.textContent?' ':'')+'문장 속 형태: '+word.expression+' · 기본형: '+word.base;
+  }
+  for(const control of list.querySelectorAll('input,button'))control.disabled=true;
+  tools.hidden=true;solved();
  };
- const reveal=()=>button('정답 보기','secondary',e=>{question.missed=true;missed();for(const other of list.querySelectorAll('input,button'))other.disabled=true;e.currentTarget.remove();solve()});
+ const fieldHint=word.expression.trim().split(/\s+/).map(w=>w[0]+'…').join(' ');
+ const hint=button('힌트','secondary',()=>{
+  if(question.solved)return;
+  markMiss();
+  if(hintLevel++===0&&meaning.hidden&&word.meaning){meaning.hidden=false;status.textContent='뜻을 참고해 다시 떠올려 보세요.';return}
+  status.textContent='첫 글자: '+fieldHint;hint.disabled=true;
+ });
+ const reveal=button('정답 보기','secondary',()=>{
+  if(question.solved)return;
+  markMiss();status.textContent='정답을 확인했어요. 나중에 다시 떠올려 보세요.';solve(true);
+ });
+ tools.append(hint,reveal);
  if(kind==='type'){
-  // The first letters are enough to recall the word without giving it away.
-  const row=make('form','scrap-lesson-write'),field=make('input'),check=submitButton('확인','secondary');let tries=0;
+  const row=make('form','scrap-lesson-write'),field=make('input'),check=submitButton('확인','secondary');
   field.lang='en';field.autocomplete='off';field.autocapitalize='off';field.spellcheck=false;field.maxLength=200;field.setAttribute('aria-label','빈칸에 들어갈 말');
-  field.placeholder=word.expression.trim().split(/\s+/).map(w=>w[0]+'…').join(' ');
-  const plain=text=>scrapPlainText(text).replace(/\s+/g,' ').trim().replace(/[.!?,]+$/,'');
+  field.placeholder='영어 표현 입력';
   row.onsubmit=e=>{
    e.preventDefault();if(question.solved||!field.value.trim())return;
-   // The dictionary form is right too.
-   if([word.expression,word.base].some(form=>plain(field.value)===plain(form))){field.disabled=check.disabled=true;list.querySelector('.scrap-lesson-reveal')?.remove();status.textContent='맞았어요!';solve();return}
-   question.missed=true;missed();status.textContent='다시 써 보세요.';field.select();
-   if(++tries===2){const show=reveal();show.classList.add('scrap-lesson-reveal');list.append(show)}
+   // A gap in a sentence requires its grammatical form; a gloss accepts the base form.
+   if(scrapAnswerMatches(field.value,word.expression)||!sentence&&scrapAnswerMatches(field.value,word.base)){status.textContent='맞았어요!';solve();return}
+   markMiss();status.textContent='다시 써 보세요. 문장의 형태도 확인해 보세요.';field.select();
   };
   row.append(field,check);list.append(row);
-  if(question.solved){field.value=word.expression;field.disabled=check.disabled=true}
- }else if(options.length)list.append(...options.map(text=>{
+  if(question.solved)field.value=word.expression;
+ }else list.append(...options.map(text=>{
   const b=button(text,'secondary',()=>{
    if(question.solved)return;
-   const right=text===word.expression;b.classList.add(right?'is-right':'is-wrong');
-   if(right){for(const other of list.children)other.disabled=true;status.textContent='맞았어요!';solve()}
-   else{question.missed=true;missed();b.disabled=true;status.textContent='다시 골라 보세요.'}
+   const right=scrapSameText(text,word.expression);b.classList.add(right?'is-right':'is-wrong');
+   if(right){status.textContent='맞았어요!';solve()}
+   else{markMiss();b.disabled=true;status.textContent='다시 골라 보세요.'}
   });
-  b.lang='en';if(question.solved){b.disabled=true;if(text===word.expression)b.classList.add('is-right')}return b;
+  b.lang='en';if(question.solved&&scrapSameText(text,word.expression))b.classList.add('is-right');return b;
  }));
- // Without another word to choose from, the member recalls it and checks.
- else if(!question.solved)list.append(button('정답 보기','secondary',e=>{solve();e.currentTarget.remove()}));
- nodes.push(list,status);if(question.solved)solve();
+ nodes.push(list,tools,status);if(question.solved){question.solved=false;solve()}
  return nodes;
 }
+const scrapAnswerMatches=(a,b)=>{
+ const plain=text=>scrapPlainText(text).replace(/\s+/g,' ').trim().replace(/[.!?,]+$/,'');
+ return plain(a)===plain(b);
+};
 // What the teacher wrote about a passage (lesson-builder.js).
 function scrapTipView(text){
  const box=make('div','scrap-lesson-word scrap-lesson-tip'),copy=make('div'),said=make('span','scrap-lesson-korean',text);copy.append(make('small','','설명'),said);box.append(copy);return box;
 }
 // The words a passage can ask for: those that stand in its text. A passage may be for reading only.
 const scrapBlanks=cut=>cut.text&&cut.activity!=='read'?scrapTextParts(cut.text,cut.words||[]).filter(p=>p.word):[];
-// The passage itself with its words taken out. Each blank tells its meaning; the words wait below, or are written.
-function scrapBlanksView(cut,others,level,solved){
- const parts=scrapTextParts(cut.text,cut.words||[]),line=make('p','scrap-lesson-english'),ask=make('p','scrap-lesson-ask'),status=make('p','scrap-lesson-status'),work=make('div','scrap-lesson-words scrap-lesson-bank');
- const plain=text=>scrapPlainText(text).replace(/\s+/g,' ').trim(),nodes=[line];
- line.lang='en';ask.setAttribute('aria-live','polite');status.setAttribute('role','status');
- const blanks=parts.filter(p=>p.word).map((part,n)=>{
-  const slot=button(String(n+1),'scrap-lesson-slot',()=>{if(!slot.disabled)choose(blank)}),blank={part,slot,tries:0,done:false};
-  slot.lang='en';slot.setAttribute('aria-label','빈칸 '+(n+1)+': '+part.word.meaning);part.slot=slot;return blank;
- });
- let active=null;
- line.append(...parts.map(p=>p.slot||document.createTextNode(p.text)));
- function choose(blank){
-  active=blank;ask.textContent=blank.part.word.meaning;
-  for(const b of blanks){b.slot.classList.toggle('is-active',b===blank);b.slot.setAttribute('aria-pressed',String(b===blank))}
-  if(level==='hard')write();
- }
- function fill(blank,said='맞았어요!'){
-  blank.done=blank.slot.disabled=true;blank.slot.textContent=blank.part.text;blank.slot.dataset.passageWord='';blank.slot.classList.add('is-solved');blank.slot.removeAttribute('aria-label');
-  status.textContent=said;
-  const left=blanks.slice(blanks.indexOf(blank)).concat(blanks).find(b=>!b.done);
-  if(left)return choose(left);
-  blank.slot.classList.remove('is-active');ask.textContent='';work.replaceChildren();
-  status.textContent='다 채웠어요! 소리 내어 읽어 보세요.';solved(line);
- }
- // The first letters are enough to recall the word without giving it away.
- function write(){
-  const blank=active,row=make('form','scrap-lesson-write'),field=make('input'),show=button('정답 보기','secondary',()=>fill(blank,'정답을 읽어 보세요.'));
-  field.lang='en';field.autocomplete='off';field.autocapitalize='off';field.spellcheck=false;field.maxLength=200;field.setAttribute('aria-label','빈칸에 들어갈 말');
-  field.placeholder=blank.part.text.trim().split(/\s+/).map(w=>w[0]+'…').join(' ');show.hidden=blank.tries<2;
-  row.onsubmit=e=>{
-   e.preventDefault();if(!field.value.trim())return;
-   if([blank.part.text,blank.part.word.expression].some(form=>plain(form)===plain(field.value))){
-    fill(blank);work.querySelector('input')?.focus({preventScroll:true});return;
-   }
-   status.textContent='다시 써 보세요.';field.select();show.hidden=++blank.tries<2;
-  };
-  row.append(field,submitButton('확인','secondary'));work.replaceChildren(row,show);
- }
- if(level!=='hard'){
-  const inside=blanks.map(b=>b.part.text),extra=[];
-  // One word alone would be no choice.
-  const wanted=Math.max(scrapBlankWrong[level],2-inside.length);
-  for(const word of scrapShuffle(others)){
-   if(extra.length>=wanted)break;
-   if(/[A-Za-z]/.test(word.expression||'')&&![...inside,...extra].some(t=>scrapSameText(t,word.expression))&&!blanks.some(b=>scrapSameText(b.part.word.expression,word.expression)||scrapSameText(b.part.word.meaning,word.meaning)))extra.push(word.expression);
-  }
-  work.append(...scrapShuffle([...inside,...extra]).map(text=>{
-   const b=button(text,'secondary',()=>{
-    if(!active||active.done)return;
-    if(scrapSameText(text,active.part.text)){b.disabled=true;b.classList.add('is-used');fill(active);return}
-    // It may be the word of another blank, so it stays.
-    b.classList.add('is-wrong');setTimeout(()=>b.classList.remove('is-wrong'),900);status.textContent='다시 골라 보세요.';
-   });
-   b.lang='en';return b;
-  }));
- }
- if(level==='easy'&&cut.meaning)nodes.push(make('p','scrap-lesson-korean',cut.meaning));
- nodes.push(ask,work,status);choose(blanks[0]);
- return nodes;
+// Guided retrieval uses one target at a time and the same safe question renderer.
+function scrapBlanksView(cut,level,solved,missed=()=>{}){
+ const holder=make('div','scrap-lesson-guided'),blanks=scrapBlanks(cut),count=make('p','scrap-lesson-hint');
+ let index=0;
+ const show=()=>{
+  const part=blanks[index],question=scrapWrittenQuestion({kind:'type',sentence:cut.text,answer:part.text,base:part.word.expression,hint:part.word.meaning},cut,level);
+  count.textContent='표현 연습 '+(index+1)+' / '+blanks.length;
+  const advance=button(index===blanks.length-1?'표현 연습 마치기':'다음 표현','secondary',()=>{
+   if(++index<blanks.length)return show();
+   const line=make('p','scrap-lesson-english',cut.text);line.lang='en';
+   holder.replaceChildren(line,make('p','scrap-lesson-status','다 채웠어요! 소리 내어 읽어 보세요.'));solved(line);
+  });
+  advance.disabled=true;
+  holder.replaceChildren(count,...scrapQuizView(question,{missed:()=>missed(part.word.expression),solved:()=>{advance.disabled=false}}),advance);
+ };
+ show();return [holder];
 }
 function openScrapLesson(r){
  const cuts=scrapLessonCuts(r);
  if(!cuts.length||!canUseVocabulary()||!studioLearningInteractive())return;
  const owner=student.id,epoch=learningOpen(r.title,'scrap-lesson'),current=()=>epoch===learningEpoch&&student?.id===owner&&canUseVocabulary();
  // A lesson goes on at its own level; a new one starts at the level chosen last on this device.
- const chosen='studio-scrap-level';let level=r.lesson?.level;
+ const chosen='studio-scrap-level:'+owner;let level=r.lesson?.level;
  if(!r.lesson)try{level=localStorage.getItem(chosen)}catch{}
+ if(r.lesson?.done&&r.lesson.missed?.length)level=r.lesson.missed.length/Math.max(1,r.lesson.total-cuts.length)>.5?'easy':'normal';
+ else if(r.lesson?.done&&r.lesson.level==='normal'&&r.lesson.total>cuts.length)level='hard';
  level=scrapLevel(level);
  const quizSteps=list=>list.map(question=>({question,cut:question.cut}));let questions,whole;
  const prepare=()=>{questions=scrapQuestions(cuts,vocabItems,level,r.quiz);whole=[...cuts.map(cut=>({cut})),...quizSteps(questions)]};
  prepare();const place=scrapLessonPlace(r,cuts);
  // `steps` is the whole lesson, or only the missed words when they are tried again.
- let steps=whole,saving=Promise.resolve(),resumed=place.step>0,moved=false;
+ let steps=whole,saving=Promise.resolve(),resumed=place.step>0,moved=false,quickReturn=null;
  for(const {question} of whole.slice(0,place.step))if(question){question.solved=true;question.missed=(r.lesson.missed||[]).includes(question.word.expression)}
  const kept=new Set(),wordKey=w=>scrapPlainText(w.expression).trim()+'='+w.meaning;
  const isKept=w=>kept.has(wordKey(w))||vocabItems.some(v=>wordKey({expression:v.expression||'',meaning:v.meaning})===wordKey(w));
  const root=make('div','scrap-lesson'),picture=make('div','scrap-lesson-picture'),panel=make('div','scrap-lesson-panel');
  const progress=make('div','scrap-lesson-progress'),bar=make('div','scrap-lesson-bar'),count=make('span','scrap-lesson-count'),content=make('div','scrap-lesson-content');
  bar.setAttribute('aria-hidden','true');bar.append(make('span'));progress.append(bar,count);
- const back=button('이전','secondary',()=>filling?show(at):at<steps.length?show(at-1):begin(whole)),next=button('','primary',()=>{if(at<steps.length)return canFill()?show(at,true):show(at+1);const missed=missedWords();missed.length?begin(quizSteps(missed)):begin(whole)}),nav=make('div','scrap-lesson-nav');
+ const back=button('이전','secondary',()=>{if(quickReturn!==null&&at===0){const resume=quickReturn;quickReturn=null;steps=whole;show(resume);return}return filling?show(at):at<steps.length?show(at-1):begin(whole)}),next=button('','primary',()=>{if(at<steps.length)return canFill()?show(at,true):show(at+1);if(quickReturn!==null){const resume=quickReturn;quickReturn=null;steps=whole;show(resume);return}const missed=questions.filter(needsReview);missed.length?begin(quizSteps(missed)):begin(whole)}),nav=make('div','scrap-lesson-nav');
  const levels=make('div','scrap-lesson-levels');levels.setAttribute('role','group');levels.setAttribute('aria-label','난이도');
  for(const [key,name] of scrapLevels){const b=button(name,'secondary',()=>setLevel(key)),task=make('small','',scrapLevelTasks[key]);task.setAttribute('aria-hidden','true');b.append(make('br'),task);b.dataset.level=key;levels.append(b)}
  const hasQuiz=scrapHasQuiz(cuts,r.quiz);levels.hidden=!hasQuiz;
@@ -271,28 +288,49 @@ function openScrapLesson(r){
  let at=0,shownCut=null,filling=false;
  const canFill=()=>!filling&&!!steps[at]&&!steps[at].question&&scrapBlanks(steps[at].cut).length>0;
  const missedWords=()=>questions.filter(q=>q.missed);
+ const guidedMissed=new Set(r.lesson?.missed||[]);
+ // Read/support does not count as independent long-term memory. Only 5R's delayed
+ // review schedule can advance that evidence after the student saves an expression.
+ const markGuided=expression=>{if(!guidedMissed.has(expression)){guidedMissed.add(expression);remember()}};
+ const needsReview=q=>q.missed||guidedMissed.has(q.word.base);
+
  // On a passage the level shows at once, in its blanks. A question, or the end, starts that level's questions.
  function setLevel(key){
+  if(quickReturn!==null){const resume=quickReturn;quickReturn=null;steps=whole;at=resume;}
   const reading=steps===whole&&at<cuts.length;
   if(key===level){if(reading&&canFill())show(at,true);return}
   level=key;prepare();steps=whole;
   try{localStorage.setItem(chosen,key)}catch{}
   if(reading)show(at,scrapBlanks(cuts[at]).length>0);else show(cuts.length);
  }
+ function quickReview(){
+  if(!questions.length)return;
+  quickReturn=at;
+  const weak=questions.filter(needsReview),selected=[...weak,...questions.filter(q=>!weak.includes(q))].slice(0,5);
+  steps=quizSteps(selected.map(q=>({...q,kind:'type',level:'hard',solved:false,missed:false})));
+  show(0);
+ }
  function begin(list){
-  for(const {question} of list)if(question){question.solved=question.missed=false;question.options=scrapShuffle(question.options)}
+  if(list===whole){prepare();list=whole;}
+  for(const {question} of list)if(question){guidedMissed.delete(question.word.base);guidedMissed.delete(question.word.expression);question.solved=question.missed=false;question.options=scrapShuffle(question.options);if(list!==whole){question.kind='type';question.level='hard'}}
   steps=list;show(0);
  }
  // Kept with the scrap, so another device goes on from the same place. A finished lesson stays finished.
  function remember(){
-  if(steps!==whole||r.lesson?.done||!at||r.lesson?.total===whole.length&&r.lesson.step===at&&scrapLevel(r.lesson.level)===level)return;
-  const done=at===whole.length,lesson={step:at,total:whole.length,done,level,missed:done?[]:missedWords().map(q=>q.word.expression),...(done?{}:{at:scrapLessonSteps(cuts,questions)[at]})};
+  if(quickReturn!==null)return;
+  const done=at===steps.length;
+  if(steps!==whole&&!done||r.lesson?.done&&!done||!at)return;
+  const lesson={step:done?whole.length:at,total:whole.length,done,level,missed:[...new Set([...missedWords().map(q=>q.word.expression),...guidedMissed])].slice(0,120),...(done?{}:{at:scrapLessonSteps(cuts,questions)[at]})};
+  if(JSON.stringify(r.lesson)===JSON.stringify(lesson))return;
   r.lesson=lesson;moved=true;
   // Practice goes on without a connection; the next step sends the place again.
-  saving=saving.then(()=>updateNotebookItem(owner,r,'scrap_progress',{lesson})).catch(()=>{});
+  saving=saving.then(()=>updateNotebookItem(owner,r,'scrap_progress',{lesson})).catch(()=>{
+   if(current())studioProblem('학습 기록을 저장하지 못했어요. 연결을 확인하고 다시 진행해 주세요.');
+   if(r.lesson===lesson)r.lesson=null;
+  });
  }
  async function keepWord(word){
-  const sentence=word.sentence?.replace(/\n/g,' '),item={expression:word.expression,meaning:word.meaning,...(sentence?{source_sentence:sentence}:{}),...notebookOrigin('toofish_scrap',r.id)};
+  const sentence=word.sentence?.replace(/\n/g,' ').slice(0,1000),item={expression:word.expression,meaning:word.meaning,...(sentence?{source_sentence:sentence}:{}),...notebookOrigin('toofish_scrap',r.id)};
   const result=local?saveLocalExcerpt('vocab',item):await api('studio/action',{...item,action:'vocab_add',account:owner});
   kept.add(wordKey(word));return !!result?.already_saved;
  }
@@ -335,57 +373,83 @@ function openScrapLesson(r){
   }else if(toggle)content.append(toggle);
   if(words.length){content.append(holder);choose(parts.find(p=>p.word)?.word||words[0])}
   if(cut.tip)content.append(scrapTipView(cut.tip));
+  if(at===0&&questions.length)content.append(button('빠른 복습 · 최대 5개','secondary',quickReview));
+  if(cut.text){
+   const readNodes=[...content.children].filter(node=>!node.hidden),practice=make('div','scrap-lesson-reflect'),prompt=make('p','scrap-lesson-ask','What is the main idea? Explain it in your own words.');
+   const field=make('textarea');field.rows=3;field.maxLength=1500;field.lang='en';field.setAttribute('aria-label','나의 영어 요약');field.placeholder='Try saying it aloud or write a short summary.';
+   const check=button('원문과 비교','secondary',()=>{
+    readNodes.forEach(node=>node.hidden=false);picture.hidden=!!cut.textOnly;root.classList.toggle('is-quiz',!!cut.textOnly);root.classList.remove('is-asking');
+    prompt.textContent='원문과 비교해 보세요. 핵심 내용이 맞나요? 빠진 정보나 다른 표현을 찾아 보세요.';
+    check.hidden=true;start.hidden=false;
+   });
+   practice.append(prompt,field,check);practice.hidden=true;
+   const start=button('읽고 기억하기','secondary',()=>{
+    stopPractice();
+    readNodes.forEach(node=>node.hidden=true);picture.hidden=true;root.classList.add('is-quiz','is-asking');
+    practice.hidden=false;check.hidden=false;start.hidden=true;prompt.textContent='What is the main idea? Explain it in your own words.';field.focus();
+   });
+   content.append(start,practice);
+  }
+
  }
  function fillIn({cut}){
   next.className='secondary';next.textContent='건너뛰기';
-  content.append(...scrapBlanksView(cut,[...scrapLessonWords(cuts),...vocabItems],level,line=>{
+  content.append(...scrapBlanksView(cut,level,line=>{
    root.classList.remove('is-asking');next.className='primary';next.textContent=nextLabel();
    // The finished passage is ready to hear and shadow.
    if(/[A-Za-z]/.test(cut.text))content.append(passagePractice(r.title,[line],{text:()=>cut.text,isCurrent:current}));
-  }));
+  },markGuided));
  }
- const nextLabel=()=>at===steps.length-1?(steps===whole?'공부 마치기':'다시 풀기 마치기'):steps[at+1].question&&!steps[at].question?'퀴즈 풀기':'다음';
+ const nextLabel=()=>at===steps.length-1?(quickReturn!==null?'빠른 복습 마치기':steps===whole?'공부 마치기':'다시 풀기 마치기'):steps[at+1].question&&!steps[at].question?'퀴즈 풀기':'다음';
  function quiz({question}){
   next.disabled=!question.solved;
-  content.append(...scrapQuizView(question,{solved:()=>{root.classList.remove('is-asking');next.disabled=false}}));
+  content.append(...scrapQuizView(question,{missed:()=>{if(quickReturn===null)markGuided(question.word.base)},solved:()=>{
+   root.classList.remove('is-asking');next.disabled=false;bar.firstChild.style.width=(at+1)/steps.length*100+'%';
+  }}));
  }
  function finish(){
-  const missed=missedWords(),entry=q=>({...q.word,expression:q.word.base,sentence:q.cut.text}),card=q=>wordCard(entry(q));
-  content.append(make('h3','',missed.length?'틀린 단어 '+missed.length+'개':'공부를 마쳤어요'));
-  if(!missed.length){content.append(...questions.map(card));return}
-  const list=make('div','scrap-lesson-missed'),left=()=>missed.map(entry).filter(w=>!isKept(w));
-  list.append(...missed.map(card));
-  if(left().length){
-   const hint=make('p','scrap-lesson-hint','단어장에 저장하면 복습할 때 다시 나와요.');content.append(hint);
-   if(left().length>1){
-    const all=button('틀린 단어 모두 저장','secondary',async()=>{
-     all.disabled=true;let added=0;
-     try{for(const word of left())if(!await keepWord(word))added++}
-     catch(e){if(current())studioProblem(e.message)}
-     if(!current())return;
-     list.replaceChildren(...missed.map(card));all.disabled=false;settle();
-     if(added)savedNotice('단어 '+added+'개를 단어장에 추가했습니다');
-    });
-    const settle=()=>{all.hidden=left().length<2};
-    list.addEventListener('wordkept',settle);content.append(all);
-   }
-  }
-  content.append(list);
+  const sessionQuestions=quickReturn!==null?steps.map(s=>s.question):questions;
+  const entries=quickReturn!==null?[]:scrapLessonWords(cuts).map(w=>({...w,sentence:w.cut.text})),entry=q=>({...q.word,meaning:q.word.definition||q.word.meaning,expression:q.word.base,sentence:q.sentence||q.cut.text});
+  for(const q of sessionQuestions)if(!entries.some(w=>scrapSameText(w.expression,q.word.base)))entries.push(entry(q));
+  const missed=sessionQuestions.filter(needsReview),weak=entries.filter(w=>missed.some(q=>scrapSameText(q.word.base,w.expression))||guidedMissed.has(w.expression));
+  const ordered=[...weak,...entries.filter(w=>!weak.includes(w))];
+  content.append(make('h3','','오늘의 학습 정리'));
+  if(sessionQuestions.length)content.append(make('p','scrap-lesson-hint',missed.length+'개 표현은 다시 인출해 보세요. 이번 학습 완료는 장기 기억을 뜻하지 않아요.'));
+  const reflect=make('div','scrap-lesson-reflect'),prompt=make('p','scrap-lesson-ask',entries.length?'Use one expression from this lesson to describe your own experience.':'Explain the main idea in your own words. How does it relate to your life?');
+  const field=make('textarea');field.rows=3;field.lang='en';field.maxLength=1500;field.setAttribute('aria-label','나의 영어 표현');field.placeholder='Write or say your own sentence.';
+  const feedback=make('p','scrap-lesson-hint','의미가 맞는지, 문법과 어울리는 단어를 사용했는지 스스로 확인해 보세요. 자동 채점되지 않습니다.');
+  reflect.append(prompt,field,feedback);content.append(reflect);
+  if(!entries.length)return;
+  const list=make('div','scrap-lesson-missed'),left=()=>ordered.filter(w=>!isKept(w)),paint=()=>list.replaceChildren(...ordered.map(wordCard));
+  paint();
+  content.append(make('p','scrap-lesson-hint','단어장에 저장하면 기존 Review Path에서 간격을 두고 복습하고 영작 피드백을 받을 수 있어요.'));
+  const all=button('표현 모두 단어장에 저장','secondary',async()=>{
+   all.disabled=true;let added=0;
+   try{for(const word of left()){if(!current())break;if(!await keepWord(word))added++}}
+   catch(e){if(current())studioProblem(e.message)}
+   if(!current())return;
+   paint();settle();if(added)savedNotice('단어 '+added+'개를 단어장에 추가했습니다');
+  });
+  const settle=()=>{all.hidden=!left().length;all.disabled=!left().length};
+  list.addEventListener('wordkept',settle);settle();content.append(all,list);
  }
  function show(step,fill=false){
   if(!current()||step<0||step>steps.length)return;
   const focused=root.contains(document.activeElement);
   stopPractice();disposeInlineStudy(content);content.replaceChildren();at=step;filling=fill;next.disabled=false;next.className=!hasQuiz&&r.whole_post?'secondary':'primary';
   const item=steps[at],cut=item?.cut||cuts.at(-1);
-  if(cut!==shownCut){shownCut=cut;const img=scrapSlidePicture(r,cut,r.title);img.loading='eager';picture.replaceChildren(img)}
-  bar.firstChild.style.width=Math.min(at+1,steps.length)/steps.length*100+'%';
-  count.textContent=item?(steps!==whole?'다시 풀기 ':item.question?'퀴즈 ':filling?'빈칸 ':'읽기 ')+(at+1)+' / '+steps.length:'완료';
-  back.textContent=item?'이전':'처음부터 다시';back.hidden=item?!at&&!filling:!missedWords().length;
-  // The picture is lettered with its own answer, so it stays covered until the question is solved.
-  root.classList.toggle('is-quiz',!!item?.question||filling);
-  for(const b of levels.children)b.setAttribute('aria-pressed',String(b.dataset.level===level));
+  const asking=!!item?.question||filling||!item;
+  picture.hidden=asking||!!cut.textOnly;
+  if(!picture.hidden&&cut!==shownCut){shownCut=cut;const img=scrapSlidePicture(r,cut,r.title);img.loading='eager';picture.replaceChildren(img)}
+  bar.firstChild.style.width=Math.min(at+(item?.question?.solved?1:0),steps.length)/steps.length*100+'%';
+  count.textContent=item?(quickReturn!==null?'빠른 복습 ':steps!==whole?'다시 풀기 ':item.question?'퀴즈 ':filling?'빈칸 ':'읽기 ')+(at+1)+' / '+steps.length:'완료';
+  back.textContent=item?(quickReturn!==null&&at===0?'전체 공부':'이전'):'처음부터 다시';back.hidden=item?!at&&!filling&&quickReturn===null:quickReturn!==null||!questions.some(needsReview);
+  // The picture can give away the target. It remains hidden for retrieval and feedback.
+  root.classList.toggle('is-quiz',asking||!!cut.textOnly);
+  levels.hidden=!hasQuiz||quickReturn!==null;
+  for(const b of levels.children){b.setAttribute('aria-pressed',String(b.dataset.level===level));b.disabled=quickReturn!==null}
   root.classList.toggle('is-asking',filling||!!item?.question&&!item.question.solved);
-  next.textContent=!item?(missedWords().length?'틀린 단어 다시 풀기':'처음부터 다시'):canFill()?'빈칸 채우기':nextLabel();
+  next.textContent=!item?(quickReturn!==null?'전체 공부 계속':questions.some(needsReview)?'복습할 표현 다시 풀기':'처음부터 다시'):canFill()?'빈칸 채우기':nextLabel();
   if(!item)finish();else if(item.question)quiz(item);else if(filling)fillIn(item);else reading(item);
   if(resumed){
    resumed=false;const line=make('div','scrap-lesson-resume');
