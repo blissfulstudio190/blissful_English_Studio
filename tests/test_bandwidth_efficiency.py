@@ -23,6 +23,13 @@ class DisplayPictureTests(unittest.TestCase):
         self.assertEqual(sha256(original).hexdigest(), digest)
         self.assertEqual(display_picture(original, 'image/png'), (body, mime))
 
+    def test_animated_png_is_unchanged(self):
+        out = BytesIO()
+        Image.new('RGB', (1700, 16), 'red').save(out, 'PNG', save_all=True,
+            append_images=[Image.new('RGB', (1700, 16), 'blue')], duration=100)
+        original = out.getvalue()
+        self.assertEqual(display_picture(original, 'image/png'), (original, 'image/png'))
+
     def test_small_transparent_image_is_unchanged(self):
         out = BytesIO()
         Image.new('RGBA', (30, 30), (0, 0, 0, 0)).save(out, 'PNG')

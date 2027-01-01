@@ -25,6 +25,8 @@ def display_picture(raw, mime, digest=None):
             return _cache[key]
     try:
         with Image.open(BytesIO(raw)) as source:
+            if getattr(source, "is_animated", False):
+                return raw, mime
             image = ImageOps.exif_transpose(source)
             if max(image.size) <= MAX_DISPLAY_SIDE and len(raw) <= 200_000:
                 return raw, mime
