@@ -1,4 +1,9 @@
 <style id="scrap-lesson">
+@media(max-width:480px){
+ #notesPanel #scrapList .saved-post>.board-actions:not(:has(.scrap-memo[open])){align-items:center;gap:4px}
+ #notesPanel #scrapList .saved-post>.board-actions>button{padding-inline:5px;min-width:44px}
+ #scrapList .saved-post .board-actions .study-shadow-toggle::after{content:none}
+}
 /* Practice for picture slides kept in 스크랩: the picture beside its words, or above them on a phone. */
 /* A kept picture is one short row; its text, memo field and rights notice open below it. */
 #scrapList .scrap-card{display:grid;grid-template-columns:84px minmax(0,1fr);gap:4px 12px;align-items:start}
