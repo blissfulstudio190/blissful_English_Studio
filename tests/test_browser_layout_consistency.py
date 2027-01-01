@@ -443,6 +443,27 @@ class LayoutConsistency(unittest.TestCase):
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),1)
                 page.close()
 
+    def test_customer_support_from_guest_and_member_notices(self):
+        browser=self.browse()
+        for member in (False,True):
+            with self.subTest(member=member):
+                client=self.client(student_id='ha',student_version=0) if member else self.client()
+                page=self.open(browser,client,390,844,'?page=passes' if member else '?page=login')
+                page.evaluate("""()=>{
+                    const notice=document.createElement('p');
+                    notice.setAttribute('role','status');
+                    notice.textContent='인증된 번호 변경은 고객센터로 문의해 주세요.';
+                    document.body.prepend(notice);
+                }""")
+                link=page.locator('.studio-visible-error').get_by_role('button',name='고객센터 문의하기')
+                expect(link).to_be_visible()
+                link.click()
+                desk=page.locator('#learningToolsDialog')
+                expect(desk).to_be_visible()
+                expect(desk.locator('textarea')).to_have_value('')
+                expect(desk.locator('[name=email]')).to_have_count(0 if member else 1)
+                page.close()
+
     def test_a_payment_question_is_asked_in_place(self):
         """The order stays on screen, and the studio learns it was about paying."""
         page = self.open(self.browse(), self.client(student_id='ha', student_version=0), 390, 844, '?page=passes')

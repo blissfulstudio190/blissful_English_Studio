@@ -34,13 +34,14 @@ function paintUpcomingBookings(rows){
  if(!upcoming.length)$('#records').textContent='예정된 예약이 없습니다.';
 }
 async function removeUpcomingBooking(r){
- if(!confirm('Remove this entry?'))return;
  try{
+  const quote=r.student_id&&isConfirmedLesson(r)?await cancellationQuote(r,true):null;
+  if(!confirm(quote?cancellationMessage(quote):'Remove this entry?'))return;
   if(local){
    const rows=load(),x=rows.find(x=>x.id===r.id);
-   if(x?.pass_order&&isConfirmedLesson(x)){const orders=allOrders();localRefund(orders,x,1);x.status='cancelled';saveOrders(orders);save(rows)}
+   if(x?.pass_order&&isConfirmedLesson(x)){const orders=allOrders();x.pass_returned=localRefund(orders,x,1);x.status='cancelled';saveOrders(orders);save(rows)}
    else save(rows.filter(x=>x.id!==r.id));
-  }else await api('admin/remove',{id:r.id});
+  }else await api('admin/remove',{id:r.id,quote});
   await refresh();
  }catch(e){$('#adminError').textContent=e.message}
 }
@@ -471,7 +472,7 @@ function paintWeekLesson(bar,row){
  if(canMessageStudent(row)){
   actions.append(weekContactButton(row));
   // Asking the student and moving the lesson here are two different things, so the names say who acts.
-  if(adminCanChange(row))actions.append(weekContactButton(row,true));
+  if(adminCanChange(row)&&row.date>seoulDayKey())actions.append(weekContactButton(row,true));
  }
  if(adminCanChange(row))actions.append(button('직접 변경','secondary',()=>openAdminChange(row)));
  if(row.student_id&&isConfirmedLesson(row))actions.append(button('Lesson notes','secondary',()=>openCalendarNote(row)));
@@ -480,8 +481,10 @@ function paintWeekLesson(bar,row){
  if(!adminCanChange(row))return;
  // Cancelling stands apart, so it is never pressed in place of a change.
  const cancel=make('div','week-cancel');cancel.append(button('예약 취소','danger',async()=>{
-  if(!confirm(weekLessonName(row)+' · '+row.date+' '+row.start+(row.pass_order?'\n예약을 취소하고 수강권 1회를 돌려줄까요?':'\n예약을 취소할까요? 자동 환불은 되지 않습니다.')))return;
-  try{await applyAdminChange(row,'cancel');weekView.lesson=null;weekView.note={text:'예약을 취소했어요'};await refreshAdminChange();openChangedLessonContact(row,true)}
+  try{
+   const quote=await cancellationQuote(row,true);
+   if(!confirm(weekLessonName(row)+' · '+cancellationMessage(quote)+(row.pass_order?'':' 자동 환불은 되지 않습니다.')))return;
+   await applyAdminChange(row,'cancel',undefined,undefined,quote);weekView.lesson=null;weekView.note={text:'예약을 취소했어요'};await refreshAdminChange();openChangedLessonContact(row,true)}
   catch(e){weekView.lesson=null;weekView.note={text:e.message,error:true};paintWeek()}
  }));
  bar.append(cancel);

@@ -1,3 +1,4 @@
+from studio_support import CUSTOMER_SUPPORT, contact_support
 from studio_profile_photo import normalize_profile_photo
 from studio_contact_fields import valid_email_syntax, member_contact
 import secrets
@@ -43,7 +44,7 @@ def register_routes(app):
                 if r['phone_verified']:
                     try: phone=member_phone.trial_phone(phone)
                     except ValueError as e: return error(str(e))
-                    if phone!=r['phone']: return error('인증된 번호 변경은 관리자에게 문의해 주세요.',403)
+                    if phone!=r['phone']: return error(contact_support('인증된 번호 변경은'),403)
                 if email!=r['email']:
                     if context.throttled('profile-email'): c.rollback();return error('Too many attempts. Try again in five minutes.',429)
                     if not password_matches(x.get('password'),r['password_hash']): c.rollback();return error('Enter your current password to change your email.',403)
@@ -106,15 +107,15 @@ def register_routes(app):
                 c.execute("UPDATE bookings SET status='cancelled' WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')='' AND (date || 'T' || end)>? AND (pass_order IS NULL OR pass_order IN (SELECT id FROM pass_orders WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')=''))",(ident,context.now().strftime('%Y-%m-%dT%H:%M'),ident))
                 c.execute("UPDATE pass_orders SET remaining=0 WHERE student_id=? AND status='demo' AND COALESCE(paymentKey,'')=''",(ident,))
             if order_policy.has_pending_payment(c, ident):
-                return error('A payment is pending or under review. Contact the studio before closing your account.',409)
+                return error(f'A payment is pending or under review. Contact {CUSTOMER_SUPPORT} before closing your account.',409)
             if order_policy.has_pending_booking(c, ident):
-                return error('A reservation is awaiting payment review. Contact the studio first.',409)
+                return error(f'A reservation is awaiting payment review. Contact {CUSTOMER_SUPPORT} first.',409)
             if c.execute("SELECT 1 FROM bookings WHERE student_id=? AND status IN ('paid','demo') AND (date || 'T' || end)>?",(ident,context.now().strftime('%Y-%m-%dT%H:%M'))).fetchone():
-                return error('You have upcoming or ongoing lessons. Please contact the studio to settle your reservations first.',409)
+                return error(f'You have upcoming or ongoing lessons. Please contact {CUSTOMER_SUPPORT} to settle your reservations first.',409)
             if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND remaining>0 AND status IN ('paid','demo') AND (expires_at IS NULL OR expires_at>=?)",(ident,time.time())).fetchone():
-                return error('You have unused passes. Please contact the studio to settle them before closing your account.',409)
+                return error(f'You have unused passes. Please contact {CUSTOMER_SUPPORT} to settle them before closing your account.',409)
             if c.execute("SELECT 1 FROM bank_cash_receipts b JOIN pass_orders p ON p.id=b.order_id WHERE p.student_id=? AND b.status IN ('queued','submitting','uncertain')",(ident,)).fetchone():
-                return error('현금영수증 발급을 확인한 후 탈퇴할 수 있습니다. 고객센터로 문의해 주세요.',409)
+                return error(contact_support('현금영수증 발급을 확인한 후 탈퇴할 수 있습니다.'),409)
             # Log only the disclosed minimal exit feedback, after all withdrawal guards succeed.
             # The entry and account deletion are committed atomically.
             prune_withdrawn(c)

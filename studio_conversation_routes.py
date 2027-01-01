@@ -27,6 +27,7 @@ def lesson_reference(c, owner, booking, requested=False):
     lesson={key:row[key] for key in ('id','date','start','end')}
     if requested:
         if not booking_slots.admin_changeable(row): raise StudioActionError('예정된 수업만 변경을 요청할 수 있습니다.',409)
+        if row['date']<=context.now().date().isoformat(): raise StudioActionError('수업 당일에는 강사가 직접 변경해 주세요.',409)
         return dict(lesson,requested=True)
     if row['status']=='cancelled': return dict(lesson,cancelled=True)
     moved=c.execute("""SELECT old_date,old_start,old_end FROM booking_events WHERE booking_id=? AND action='rescheduled'

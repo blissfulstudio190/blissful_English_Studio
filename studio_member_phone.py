@@ -1,4 +1,5 @@
 """Verify phone possession and bind the challenge to the intended signup or member session."""
+from studio_support import contact_support
 import hashlib
 import hmac
 import math
@@ -53,12 +54,12 @@ def verify_link_code(c, x, phone, purpose, binding):
 def claim_verified_phone(c, ident, phone, name, email):
     # Never merge two member accounts automatically; only a verified guest owner may be transferred.
     current=c.execute('SELECT phone,phone_verified FROM students WHERE id=?',(ident,)).fetchone()
-    if current and current['phone_verified'] and current['phone']!=phone: raise ValueError('인증된 번호 변경은 관리자에게 문의해 주세요.')
+    if current and current['phone_verified'] and current['phone']!=phone: raise ValueError(contact_support('인증된 번호 변경은'))
     link=c.execute('SELECT student_id FROM trial_guest_phones WHERE phone=?',(phone,)).fetchone()
     if link and link['student_id']!=ident:
         old=link['student_id']
-        if not old.startswith('trialguest_') or not c.execute('SELECT 1 FROM students WHERE id=?',(old,)).fetchone(): raise ValueError('이미 다른 회원 계정에 연결된 번호입니다. 관리자에게 문의해 주세요.')
-        if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('processing','review')",(old,)).fetchone(): raise ValueError('체험 결제가 처리 중입니다. 관리자에게 문의해 주세요.')
+        if not old.startswith('trialguest_') or not c.execute('SELECT 1 FROM students WHERE id=?',(old,)).fetchone(): raise ValueError(contact_support('이미 다른 회원 계정에 연결된 번호입니다.'))
+        if c.execute("SELECT 1 FROM pass_orders WHERE student_id=? AND status IN ('processing','review')",(old,)).fetchone(): raise ValueError(contact_support('체험 결제가 처리 중입니다.'))
         c.execute('UPDATE pass_orders SET student_id=? WHERE student_id=?',(ident,old))
         c.execute('UPDATE manual_payment_receipts SET student_id=? WHERE student_id=?',(ident,old))
         c.execute('UPDATE accounting_entries SET student_id=? WHERE student_id=?',(ident,old))
@@ -136,4 +137,4 @@ def register_routes(app):
                 claim_verified_phone(c,account['id'],phone,account['name'],account['email']); c.commit()
             session.pop('trial_challenge',None)
             with context.db() as c: return jsonify(student=dict(context.student(c)))
-        except (ValueError,sqlite3.IntegrityError) as e: return error(str(e) if isinstance(e,ValueError) else '번호 연결을 완료하지 못했습니다. 관리자에게 문의해 주세요.',409)
+        except (ValueError,sqlite3.IntegrityError) as e: return error(str(e) if isinstance(e,ValueError) else contact_support('번호 연결을 완료하지 못했습니다.'),409)

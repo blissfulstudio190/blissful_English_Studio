@@ -6638,24 +6638,23 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual((about['start'],about['moved_from']),('21:00',dict(date='2030-01-07',start='20:00',end='20:50')))
                 # A teacher's request lets the student move a lesson inside the usual limits, once.
                 from datetime import timedelta
-                soon=s.now()+timedelta(hours=3)
-                if soon.date()==s.now().date():
-                    with s.db() as c:
-                        c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES('contact-pass',?,50,4,3,0,'paid',?)",(owner,time.time()))
-                        c.execute("UPDATE bookings SET date=?,start=?,end='23:59',pass_order='contact-pass',pass_allocations='[[\"contact-pass\",1]]' WHERE id='contact-lesson'",(str(soon.date()),soon.strftime('%H:%M')))
-                        import studio_booking_slots as rules
-                        row=lambda: c.execute("SELECT * FROM bookings WHERE id='contact-lesson'").fetchone()
-                        later=str(soon.date()+timedelta(days=5))
-                        self.assertFalse(rules.changeable_to(c,row(),later))
-                    self.assertEqual(self.post(teacher,path,dict(action='send',owner=owner,text='제가 급한 일이 생겼어요.',booking='contact-lesson',request=True)).status_code,200)
-                    asked=member.get(path).json['messages'][-1]
-                    self.assertEqual((asked['lesson']['requested'],asked['change_open']),(True,True))
-                    self.assertTrue(member.get('/api/student/history').json['records'][0]['change_requested'])
-                    with s.db() as c:
-                        self.assertTrue(rules.changeable_to(c,row(),later))
-                        c.execute("UPDATE bookings SET start='00:00' WHERE id='contact-lesson'")
-                        self.assertFalse(rules.reschedule_requested(c,row()))
-                    self.assertFalse(member.get(path).json['messages'][-1]['change_open'])
+                soon=s.now()+timedelta(days=1)
+                with s.db() as c:
+                    c.execute("INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created) VALUES('contact-pass',?,50,4,3,0,'paid',?)",(owner,time.time()))
+                    c.execute("UPDATE bookings SET date=?,start=?,end='23:59',pass_order='contact-pass',pass_allocations='[[\"contact-pass\",1]]' WHERE id='contact-lesson'",(str(soon.date()),soon.strftime('%H:%M')))
+                    import studio_booking_slots as rules
+                    row=lambda: c.execute("SELECT * FROM bookings WHERE id='contact-lesson'").fetchone()
+                    later=str(soon.date()+timedelta(days=5))
+                    self.assertFalse(rules.changeable_to(c,row(),later))
+                self.assertEqual(self.post(teacher,path,dict(action='send',owner=owner,text='제가 급한 일이 생겼어요.',booking='contact-lesson',request=True)).status_code,200)
+                asked=member.get(path).json['messages'][-1]
+                self.assertEqual((asked['lesson']['requested'],asked['change_open']),(True,True))
+                self.assertTrue(member.get('/api/student/history').json['records'][0]['change_requested'])
+                with s.db() as c:
+                    self.assertTrue(rules.changeable_to(c,row(),later))
+                    c.execute("UPDATE bookings SET start='00:00' WHERE id='contact-lesson'")
+                    self.assertFalse(rules.reschedule_requested(c,row()))
+                self.assertFalse(member.get(path).json['messages'][-1]['change_open'])
                 with s.db() as c: c.execute("UPDATE bookings SET status='cancelled' WHERE id='contact-lesson'")
                 self.assertEqual(self.post(teacher,path,dict(action='send',owner=owner,text='x',booking='contact-lesson',request=True)).status_code,409)
                 self.assertTrue(teacher.get(path+'?owner='+owner+'&booking=contact-lesson').json['lesson']['cancelled'])
@@ -8001,7 +8000,7 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(visitor.get('/api/slots?date=2026-12-14&duration=50').json['slots'],[])
             self.assertEqual(set(response.json),{'date','slots'})
 
-    def test_same_day_time_change_until_five_hours_before(self):
+    def test_same_day_cancel_only_until_start(self):
         from datetime import datetime
         s=self.studio
         isolated=str(Path(self.temp.name)/'same-day-change.sqlite3')
@@ -8023,21 +8022,54 @@ class LaunchReadiness(unittest.TestCase):
             def move(date,start): return self.post(client,'/api/student/change',dict(id='mine',action='reschedule',date=date,start=start,lesson_mode='online'))
             def stored():
                 with s.db() as c: return tuple(c.execute("SELECT date,start,end FROM bookings WHERE id='mine'").fetchone())
-            # Exactly five hours before: open times on the same date only.
+            def quote(ident):
+                return self.post(client,'/api/student/change',dict(id=ident,action='quote'))
+            clock.return_value=datetime(2026,12,13,13,0,tzinfo=s.KST)
+            early=quote('mine').json['quote']
+            self.assertEqual(early['pass_returned'],1)
+            clock.return_value=datetime(2026,12,14,23,59,tzinfo=s.KST)
             self.assertIn('15:00',times(day).json['slots'])
-            self.assertFalse({'12:30','13:30','14:00','14:30'}&set(times(day).json['slots']))
-            self.assertEqual(times(other).status_code,403)
-            self.assertEqual(move(other,'13:00').status_code,409)
-            self.assertEqual(move(day,'14:00').status_code,409)
+            self.assertFalse({'13:30','14:00','14:30'}&set(times(day).json['slots']))
+            clock.return_value=datetime(2026,12,15,0,0,tzinfo=s.KST)
+            for target in (day,other):
+                self.assertEqual(times(target).status_code,403)
+                self.assertEqual(move(target,'15:00').status_code,409)
             self.assertEqual(stored(),(day,'13:00','13:50'))
-            self.assertEqual(move(day,'15:00').status_code,200)
-            self.assertEqual(stored(),(day,'15:00','15:50'))
-            with s.db() as c: self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass'").fetchone()[0],3)
-            # One minute past the cutoff nothing can move, and a late cancellation still returns half.
-            clock.return_value=datetime(2026,12,15,10,1,tzinfo=s.KST)
-            self.assertEqual(times(day).status_code,403)
-            self.assertEqual(move(day,'16:00').status_code,409)
-            self.assertEqual(self.post(client,'/api/student/change',dict(id='mine',action='cancel')).json['pass_returned'],0.5)
+            def cancel(ident):
+                return self.post(client,'/api/student/change',dict(id=ident,action='cancel'))
+            clock.return_value=datetime(2026,12,15,12,59,59,tzinfo=s.KST)
+            for stale in (early,dict(early,pass_returned=0.5,start='14:00')):
+                self.assertEqual(self.post(client,'/api/student/change',dict(id='mine',action='cancel',quote=stale)).status_code,409)
+            current=quote('mine').json['quote']
+            self.assertEqual(current['pass_returned'],0.5)
+            self.assertEqual(self.post(client,'/api/student/change',dict(id='mine',action='cancel',quote=current)).json['pass_returned'],0.5)
+            self.assertEqual(cancel('mine').status_code,409)
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass'").fetchone()[0],3.5)
+                c.execute("UPDATE pass_orders SET remaining=1 WHERE id='pass'")
+                for ident,start,end,units in [('half','15:00','15:25',0.5),('short','16:00','16:25',1),('started','17:00','17:25',1)]:
+                    c.execute("""INSERT INTO bookings(id,date,start,end,duration,status,student_id,pass_order,pass_allocations)
+                                 VALUES(?,?,?,?,25,'paid','student_a','pass',?)""",(ident,day,start,end,json.dumps([['pass',units]])))
+            for ident in ('half','short'):
+                self.assertEqual(quote(ident).json['quote']['pass_returned'],0)
+                self.assertEqual(cancel(ident).json['pass_returned'],0)
+            with s.db() as c:
+                c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at)
+                             VALUES('long','student_a',100,4,2.5,380000,'paid',?,?)""",
+                          (clock.return_value.timestamp(),clock.return_value.timestamp()+30*86400))
+                for ident,start,end,n,units in [('long-class','18:00','19:40',100,1),('half-long','20:00','20:50',50,0.5)]:
+                    c.execute("""INSERT INTO bookings(id,date,start,end,duration,status,student_id,pass_order,pass_allocations)
+                                 VALUES(?,?,?,?,?,'paid','student_a','long',?)""",(ident,day,start,end,n,json.dumps([['long',units]])))
+            for ident in ('long-class','half-long'):
+                self.assertEqual(cancel(ident).json['pass_returned'],0.5)
+            clock.return_value=datetime(2026,12,15,17,0,tzinfo=s.KST)
+            self.assertEqual(quote('started').status_code,409)
+            self.assertEqual(cancel('started').status_code,409)
+            audited=[(e['booking_id'],e['pass_returned']) for e in client.get('/api/student/history').json['events'] if e['action']=='cancelled']
+            self.assertCountEqual(audited,[('mine',0.5),('half',0),('short',0),('long-class',0.5),('half-long',0.5)])
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='long'").fetchone()[0],3.5)
+                self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass'").fetchone()[0],1)
 
     def test_late_same_day_move_keeps_the_original_cancellation_terms(self):
         from datetime import datetime
@@ -8090,6 +8122,15 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(teacher,'/api/admin/booking-change',dict(id='taught',action='reschedule',date=other,start='15:00')).status_code,200)
             self.assertFalse(late('taught'))
             self.assertEqual(cancel('taught'),1)
+
+            lesson('teacher-cancel','12:00','12:50')
+            path='/api/admin/booking-change'
+            proposed=self.post(teacher,path,dict(id='teacher-cancel',action='quote')).json['quote']
+            self.assertEqual(proposed['pass_returned'],1)
+            self.assertEqual(self.post(teacher,path,dict(id='teacher-cancel',action='cancel',quote=proposed)).json['returned_units'],1)
+            events=teacher.get('/api/admin/booking-history?student_id=student_a').json['events']
+            self.assertEqual([(e['actor'],e['pass_returned']) for e in events
+                              if e['booking_id']=='teacher-cancel' and e['action']=='cancelled'],[('admin',1)])
 
     def block_studio(self, name):
         """A disposable database at 2026-12-25 12:00, with the teacher signed in."""

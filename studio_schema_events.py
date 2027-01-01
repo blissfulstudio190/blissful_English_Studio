@@ -36,6 +36,9 @@ def community(c):
 def booking_events(c):
     """Create the booking audit table and lookup indexes."""
     c.execute("CREATE TABLE IF NOT EXISTS booking_events(id INTEGER PRIMARY KEY AUTOINCREMENT,booking_id TEXT NOT NULL,student_id TEXT NOT NULL,action TEXT NOT NULL,actor TEXT NOT NULL,created REAL NOT NULL,old_date TEXT,old_start TEXT,old_end TEXT,new_date TEXT,new_start TEXT,new_end TEXT,duration INTEGER)")
+    # NULL distinguishes historical events without evidence from a zero refund.
+    if 'pass_returned' not in {r['name'] for r in c.execute('PRAGMA table_info(booking_events)')}:
+        c.execute('ALTER TABLE booking_events ADD COLUMN pass_returned REAL')
     c.execute('CREATE INDEX IF NOT EXISTS booking_events_booking ON booking_events(booking_id,id)')
     c.execute('CREATE INDEX IF NOT EXISTS booking_events_owner ON booking_events(student_id,created DESC)')
 
