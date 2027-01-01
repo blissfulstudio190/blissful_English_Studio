@@ -199,3 +199,7 @@ In local picture detail, each slide offers the full vocabulary disclosure. Chrom
 ### Visible picture-post controls
 
 Detail shows 단어 전체 추가 beside the collapsed word list, a labeled pause/play control, touch navigation arrows and 이 글로 일기 쓰기 on every picture. The final picture adds 이 글로 공부하기. Local Chromium tests covered saving from a collapsed list, pause/resume, touch navigation, starting a diary from a sentence and opening the whole lesson (passed on rerun after a network-idle timeout). Also checked the 6→7 touch transition and title/quotation in a synthetic student's new journal. Core tests passed (24 Python, 160 JS). No deployment. Verify on physical Safari next.
+
+### Picture detail button clarity
+
+The per-word + follows its meaning with a small ring and retains the 44px touch target. Study controls have visible outlines. Play and pause use icons with accessible labels. Local Chromium passed four tests covering layout, individual and bulk saving, and audio state. The bulk assertion now checks the six expected expressions independently of unrelated test vocabulary. Core passed 24 Python and 160 JS tests. Physical Safari remains unverified. No deployment.

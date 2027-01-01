@@ -942,12 +942,16 @@ class AttachmentBrowser(unittest.TestCase):
             expect(sheet).to_have_count(0)
             action = song.locator('span:last-child')
             expect(action).to_be_visible()
-            self.assertIn('일시정지', action.evaluate("e=>getComputedStyle(e,'::after').content"))
+            self.assertEqual(action.evaluate("e=>getComputedStyle(e,'::after').content"), 'none')
+            self.assertNotIn(action.evaluate("e=>getComputedStyle(e,'::before').backgroundImage"), ('none', '0px'))
+            self.assertIn('일시정지', song.get_attribute('aria-label'))
             self.shot(page, f'music-open-{name}')
             song.click()
             expect(song).to_have_attribute('aria-pressed', 'false')
             page.wait_for_function('window.live.size===0')
-            self.assertIn('재생', action.evaluate("e=>getComputedStyle(e,'::after').content"))
+            self.assertEqual(action.evaluate("e=>getComputedStyle(e,'::after').content"), 'none')
+            self.assertNotIn(action.evaluate("e=>getComputedStyle(e,'::before').borderLeftWidth"), ('none', '0px'))
+            self.assertIn('재생', song.get_attribute('aria-label'))
             song.click()
             page.wait_for_function('window.live.size===1')
             page.locator('#dailyPostPopupClose').click()
@@ -2064,6 +2068,9 @@ class AttachmentBrowser(unittest.TestCase):
             expect(rows.first).to_contain_text('wait for~를 기다리다')
             size = words.bounding_box()['height']
             add = rows.first.get_by_role('button')
+            if width == 360:
+                meaning_right = rows.first.locator('.post-word-text>span').evaluate('e=>e.getBoundingClientRect().right')
+                self.assertAlmostEqual(add.bounding_box()['x'], meaning_right, delta=6)
             # Rows are close-set for a mouse (owner request, December 30, 2026).
             self.assertGreaterEqual(min(add.bounding_box()['width'], add.bounding_box()['height']), 32 if width == 1280 else 44)
             add.click()
@@ -2247,7 +2254,9 @@ class AttachmentBrowser(unittest.TestCase):
                         card.get_by_role('button', name='단어 전체 추가 · 5개').click()
                         expect(card.locator('.post-words-all .post-word-add[aria-label$="추가됨"]')).to_have_count(6)
                         with self.studio.db() as c:
-                            self.assertEqual(c.execute("SELECT COUNT(*) FROM studio_items WHERE owner='file_student' AND kind='vocab'").fetchone()[0], 6)
+                            saved = c.execute("""SELECT json_extract(payload,'$.expression') FROM studio_items
+                                WHERE owner='file_student' AND kind='vocab' AND json_extract(payload,'$.expression') LIKE 'word __'""")
+                            self.assertCountEqual([r[0] for r in saved], [f'word {i}{j}' for i in range(3) for j in range(2)])
                 if at < 4:
                     track.press('ArrowRight')
             self.assertEqual(self.errors, [])
