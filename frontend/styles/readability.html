@@ -3,11 +3,11 @@
    document canvases, annotations, user-authored formatting, or print. */
 @media screen{
  body,main.wrap,dialog{font-size:var(--studio-ui-body);line-height:1.6}
- :is(main.wrap,dialog) :is(.tiny,.sub,small,.muted,.form-hint,.field-hint,.board-meta,.message,.notice,.success,[role=alert]):not(:is(
+ :is(main.wrap,dialog) :is(.tiny,.sub,small,.muted,.board-meta,.message,.notice,.success,[role=alert]):not(:is(
   .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-page-sheet *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
   font-size:var(--studio-ui-caption);line-height:1.5;overflow-wrap:anywhere
  }
- :is(main.wrap,dialog) :is(.tiny,.sub,.muted,.form-hint,.field-hint,.board-meta):not(:is(
+ :is(main.wrap,dialog) :is(.tiny,.sub,.muted,.board-meta):not(:is(
   .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-page-sheet *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-control-dock *,.reader-toolbar *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
   color:var(--studio-ui-muted)
  }
@@ -24,8 +24,8 @@
   [data-study-icon],[data-header-icon-only],[aria-label],.studio-adaptive-trigger,.calendar *,.receipt-preview-body *,.study-certificate *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.reader-settings-panel *,.reader-paper-tools *,.reader-tool-group *,.rich-toolbar *,.diary-rich-toolbar *,.rich-editor *,.rich-render *,.diary-rich-editor *)){
   font-size:var(--studio-ui-control-font);line-height:1.35;white-space:normal;overflow-wrap:anywhere
  }
- :is(main.wrap,dialog) :is(.card,.fields,.list-filters,.board-actions,.admin-row,.table-scroll,.teacher-list-row,.daily-filters,.booking-history-filters){min-width:0}
- :is(main.wrap,dialog) :is(.card,.month,.section-heading,.card-heading)>:is(h2,h3):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.receipt-preview-body *,.study-certificate *,.calendar *)){
+ :is(main.wrap,dialog) :is(.card,.fields,.list-filters,.board-actions,.admin-row,.teacher-list-row,.daily-filters,.booking-history-filters){min-width:0}
+ :is(main.wrap,dialog) :is(.card,.month)>:is(h2,h3):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.receipt-preview-body *,.study-certificate *,.calendar *)){
   font-size:20px;line-height:1.35;overflow-wrap:anywhere
  }
  /* Full-size learner and teacher navigation; at the smallest widths the
@@ -47,7 +47,7 @@
   font-size:var(--study-reading-size,var(--studio-reading-size));line-height:1.75;color:var(--studio-ui-ink)
  }
  #profile :is(.profile-details label,#publicIdHint),#studentProgress :is(.journey-next-meta,.journey-next-when,.today-learning-label,.progress-summary-head>h3),
- :is(#adminAllNotesPage,#adminMaterialsPage,#extras,#accountingPage,#teacherMessagesPage,#teacherProfile) :is(.tiny,.sub,.teacher-list-meta,.teacher-library-meta),
+ :is(#adminAllNotesPage,#adminMaterialsPage,#extras,#accountingPage,#teacherMessagesPage,#teacherProfile) :is(.tiny,.sub),
  :is(#myLessons,#studentMaterialsPage,#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes) :is(.tiny,.sub,.reader-library-tags):not(:is(.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.diary-rich-toolbar *,.rich-toolbar *,.studio-readable-source *,.diary-rich-editor *,.rich-editor *,.rich-render *)){
   font-size:16px!important;line-height:1.5
  }
@@ -240,7 +240,7 @@
  .study-mini-dock .mini-settings:not([hidden]),.study-advanced-tools[open]{gap:2px}
 
  .study-edit-disclosure[open]>summary{margin-bottom:0!important}
- :is(#teacherReaderPage,#studentJournalPage,#studentMaterialPreview,body) :is(.reader-settings-panel,.reader-mobile-tool-fields,.study-edit-fields,.mini-settings) :is(button,summary)[data-study-icon]:not([hidden]){
+ :is(#teacherReaderPage,#studentJournalPage,#studentMaterialPreview,body) :is(.reader-settings-panel,.reader-mobile-tool-fields,.mini-settings) :is(button,summary)[data-study-icon]:not([hidden]){
   min-inline-size:var(--studio-ui-control)!important;min-block-size:var(--studio-ui-control)!important
  }
  #teacherReaderPage :is(.reader-settings-panel,.reader-mobile-tool-fields) :is(select,input[type=range],label.check,.reader-auto),

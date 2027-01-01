@@ -16,6 +16,7 @@ import studio_accounting_entries as ledger
 import studio_card_invoices as invoices
 import studio_cash_receipts as cash
 import studio_invoice_payments as monitor
+import studio_invoice_cancel_notices as cancel_notices
 import studio_invoice_queue as queue
 import studio_notification_state as notices
 import studio_order_requests as requests
@@ -37,7 +38,9 @@ class InvoicePayments(unittest.TestCase):
         self.addCleanup(stack.close)
         directory = stack.enter_context(tempfile.TemporaryDirectory())
         stack.enter_context(patch.multiple(settings, DB=directory+'/fixture.db', PUBLIC=True, STAGING=False,
-                                           REVIEW_MODE=False, REVIEW_ENABLED=False, SESSION_KEY='synthetic-only'))
+                                           REVIEW_MODE=False, REVIEW_ENABLED=False, SESSION_KEY='synthetic-only',
+                                           SOLAPI_READY=False))
+        self.message = stack.enter_context(patch.object(cancel_notices, '_send', return_value=True))
         stack.enter_context(patch.dict(os.environ, PAYSSAM_PLAYWRIGHT_ENABLED='1'))
         os.environ.pop('PAYSSAM_PAYMENT_ENABLED', None)
         self.now = time.time()
@@ -150,6 +153,7 @@ class InvoicePayments(unittest.TestCase):
         self.assertEqual(self.state(), ('card_pending', 0, 'watching'))
         self.assertEqual(self.expiry_request()['automatic'], 1)
         self.assertEqual(self.expiry_request()['state'], 'queued')
+        self.assertEqual(cancel_notices.rows(self.c, 'owner', set()), [])
         self.assertTrue(history.order_rows(self.c, 'owner')[0]['watch_payment'])
         def verified(*args, authorize):
             self.assertEqual(args, self.send.call_args.args)
@@ -162,6 +166,13 @@ class InvoicePayments(unittest.TestCase):
         self.assertEqual(self.state(), ('card_cancelled', 0, 'stopped'))
         self.assertEqual(self.expiry_request()['request_state'], 'completed')
         self.assertEqual(self.expiry_request()['state'], 'completed')
+        notice, = cancel_notices.rows(self.c, 'owner', set())
+        self.assertIn('자동 취소', notice['detail'])
+        self.assertEqual(notice['target'], 'profile')
+        self.assertFalse(notice['read'])
+        self.assertTrue(cancel_notices.rows(self.c, 'owner', {notice['id']})[0]['read'])
+        self.assertEqual(cancel_notices.rows(self.c, 'another-owner', set()), [])
+        self.message.assert_not_called()
         row, = history.order_rows(self.c, 'owner', include_receipts=True)
         self.assertEqual(row['status'], 'card_cancelled')
         self.assertEqual(row['remaining'], 0)
@@ -177,6 +188,7 @@ class InvoicePayments(unittest.TestCase):
         self.now = self.expiration()
         invoices._tick()
         self.assertEqual(self.state(), ('paid', 4, 'matched'))
+        self.assertEqual(cancel_notices.rows(self.c, 'owner', set()), [])
         self.assertIsNone(self.expiry_request())
         self.void.assert_not_called()
 
@@ -212,6 +224,8 @@ class InvoicePayments(unittest.TestCase):
         self.void.side_effect = lost
         invoices._tick()
         self.assertEqual(self.expiry_request()['state'], 'uncertain')
+        self.assertEqual(cancel_notices.rows(self.c, 'owner', set()), [])
+        self.message.assert_not_called()
         self.assertEqual(self.state()[:2], ('card_pending', 0))
         self.now += 3600
         invoices._tick()
@@ -234,6 +248,7 @@ class InvoicePayments(unittest.TestCase):
         self.read.return_value = None
         self.void.side_effect = lambda *args, authorize: authorize()
         for duration, quantity, items, expected, amount in [
+                (25, 1, [], '25분 × 1회', 30000),
                 (50, 1, [], '50분 × 1회', 50000),
                 (25, 2, mixed, '25분 × 2회 + 50분 × 1회', 110000)]:
             self.now += 60
@@ -253,6 +268,69 @@ class InvoicePayments(unittest.TestCase):
             self.assertEqual(row['status'], 'card_cancelled')
             self.assertEqual(sum(i['amount'] for i in row.get('items', [])), sum(i['amount'] for i in items))
         self.assertFalse(self.c.execute('SELECT 1 FROM accounting_payments').fetchone())
+
+    def _cancel_for_message(self):
+        self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id=?", (self.ident,))
+        self.now += 60
+        self.ident = self.create(25, 1, single=True)
+        self.now += 1
+        invoices._tick()
+        self.assertEqual(self.send.call_args.args[-1], 30000)
+        self.now = self.expiration()
+        self.read.return_value = None
+        self.void.side_effect = lambda *args, authorize: authorize()
+        invoices._tick()
+        invoices._tick()
+        self.assertEqual(self.state(), ('card_cancelled', 0, 'stopped'))
+
+    def test_cancellation_message_registered_once_with_kakao_sms_fallback(self):
+        self._cancel_for_message()
+        with patch.object(settings, 'SOLAPI_READY', True), patch.dict(os.environ,
+                SOLAPI_KAKAO_PF_ID='synthetic-channel', SOLAPI_CANCEL_TEMPLATE_ID='synthetic-template'):
+            for _ in range(3):
+                cancel_notices.dispatch(settings.DB, self.clock.time, invoices._cancel_notice_destination, [])
+        self.message.assert_called_once_with('01000001234', dict(
+            pfId='synthetic-channel', templateId='synthetic-template', disableSms=False))
+        self.assertEqual(self.c.execute('SELECT state FROM card_invoice_cancel_notices').fetchone()[0], 'accepted')
+        self.assertEqual(len(cancel_notices.rows(self.c, 'owner', set())), 1)
+
+    def test_unconfigured_kakao_uses_sms_and_uncertain_registration_never_retries(self):
+        self._cancel_for_message()
+        self.message.side_effect = TimeoutError()
+        with patch.object(settings, 'SOLAPI_READY', True), patch.dict(os.environ,
+                SOLAPI_KAKAO_PF_ID='', SOLAPI_CANCEL_TEMPLATE_ID=''):
+            for _ in range(3):
+                cancel_notices.dispatch(settings.DB, self.clock.time, invoices._cancel_notice_destination, [])
+        self.message.assert_called_once_with('01000001234', None)
+        self.assertEqual(self.c.execute('SELECT state FROM card_invoice_cancel_notices').fetchone()[0], 'review')
+        self.assertEqual(len(cancel_notices.rows(self.c, 'owner', set())), 1)
+
+    def test_stale_attempt_is_not_retried(self):
+        self._cancel_for_message()
+        self.c.execute("UPDATE card_invoice_cancel_notices SET state='sending',attempted=?", (self.now-61,))
+        with patch.object(settings, 'SOLAPI_READY', True):
+            cancel_notices.dispatch(settings.DB, self.clock.time, invoices._cancel_notice_destination, [])
+        self.message.assert_not_called()
+        self.assertEqual(self.c.execute('SELECT state FROM card_invoice_cancel_notices').fetchone()[0], 'review')
+
+    def test_changed_recipient_is_not_sent(self):
+        self._cancel_for_message()
+        self.c.execute("UPDATE card_invoice_jobs SET recipient_phone='01000001235' WHERE order_id=?", (self.ident,))
+        with patch.object(settings, 'SOLAPI_READY', True):
+            cancel_notices.dispatch(settings.DB, self.clock.time, invoices._cancel_notice_destination, [])
+        self.message.assert_not_called()
+        self.assertEqual(self.c.execute('SELECT state FROM card_invoice_cancel_notices').fetchone()[0], 'review')
+
+    def test_sms_payload_is_short_and_kakao_fallback_is_provider_owned(self):
+        self.assertLessEqual(len(cancel_notices.MESSAGE.encode()), 90)
+        sms = cancel_notices._payload('01000001234', None)['messages'][0]
+        self.assertEqual(sms['type'], 'SMS')
+        self.assertNotIn('kakaoOptions', sms)
+        opts = {'pfId': 'test-channel', 'templateId': 'test-template', 'disableSms': False}
+        kakao = cancel_notices._payload('01000001234', opts)['messages'][0]
+        self.assertEqual(kakao['type'], 'ATA')
+        self.assertEqual(kakao['kakaoOptions'], opts)
+        self.assertEqual(kakao['text'], sms['text'])
 
     def test_recovery_and_unpaid_backoff(self):
         self.read.side_effect = [None, browser.DeliveryRetryable('offline'), self.paid]

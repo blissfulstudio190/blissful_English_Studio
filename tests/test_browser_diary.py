@@ -945,6 +945,11 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(result['fits'],(width,result))
                     self.assertTrue(result['grouped'],(width,result))
                     self.assertTrue(result['addCompact'],(width,result))
+                    self.assertTrue(page.locator('#learningTaskText').evaluate('''input=>{
+                        const style=getComputedStyle(input),ctx=document.createElement('canvas').getContext('2d');
+                        ctx.font=style.fontSize+' '+style.fontFamily;
+                        return ctx.measureText(input.placeholder).width<=input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+                    }'''),width)
                     self.assertGreaterEqual(result['checkbox'],16)
                     expect(page.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
                     expect(page.locator('#learningTaskForm').get_by_label('Urgent',exact=True)).to_be_visible()
@@ -958,20 +963,20 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLess(page.locator('#learningTasks').bounding_box()['height'],height)
                     heading.click()
                     expect(page.locator('#learningTaskForm')).to_be_visible()
-                    # Finished tasks can go out of sight altogether, and come back, without folding the list.
-                    toggle=page.locator('#learningTaskDoneToggle')
-                    toggle.click()
-                    expect(page.locator('.learning-task-row.done')).to_have_count(0)
-                    expect(page.locator('.learning-task-recent,.learning-task-completed')).to_have_count(0)
+                    # Even one completion starts folded, independently of the task form.
+                    expect(page.locator('#learningTaskDoneToggle,.learning-task-recent')).to_have_count(0)
+                    toggle=page.locator('details.learning-task-completed>summary')
+                    expect(toggle).to_have_text('Completed (1)')
+                    expect(page.locator('.learning-task-row.done')).to_be_hidden()
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(1)
+                    toggle.press('Enter')
+                    expect(page.locator('.learning-task-row.done')).to_be_visible()
+                    toggle.press('Space')
+                    expect(page.locator('.learning-task-row.done')).to_be_hidden()
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 2 Completed')
                     expect(page.locator('#learningTaskForm')).to_be_visible()
-                    expect(toggle).to_have_attribute('aria-pressed','true')
                     toggle.click()
-                    expect(toggle).to_have_attribute('aria-pressed','false')
-                    # Recent completed rows remain visible without opening the archive.
                     expect(page.locator('.learning-task-row:visible')).to_have_count(2)
-                    expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(1)
-                    expect(page.locator('.learning-task-completed')).to_have_count(0)
                     self.assertLessEqual(page.locator('.learning-task-row').last.bounding_box()['height'],120 if width<420 else 100)
                     self.assertGreaterEqual(page.locator('.learning-task-label span').first.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"),17)
                     self.assertGreaterEqual(page.locator('.learning-task-icon').first.bounding_box()['height'],44)
@@ -1051,7 +1056,9 @@ class BrowserDiary(unittest.TestCase):
                                        (390,'weather','greenhouse-sky-rainbow'),(390,'soft',None),(390,'soft','offline')):
                     with self.subTest(width=width,sky=sky,late=late):
                         page=browser.new_page(viewport={'width':width,'height':900})
-                        page.clock.install(time='2026-12-26T12:00:00+09:00')
+                        page.clock.install(time='2026-12-26T11:59:55+09:00')
+                        # Keep the one-second loading deadline independent of slow CI requests.
+                        page.clock.pause_at('2026-12-26T12:00:00+09:00')
                         held,asked=[],[]
                         def paint(route):
                             asked.append(route.request.url)
@@ -1073,19 +1080,25 @@ class BrowserDiary(unittest.TestCase):
                         # The shared paintings do not wait for the member's data.
                         self.assertEqual({name for name in ('leaves','growth') if any('/'+name+'.webp' in url for url in asked)},{'leaves','growth'})
                         page.evaluate('answer()')
+                        page.clock.run_for(100)  # Let the painting-collection frame run.
                         if late and late!='offline':
                             for _ in range(50):
                                 if held:break
                                 page.wait_for_timeout(50)
                             self.assertTrue(held,late)
-                            page.wait_for_timeout(500)
-                            self.assertEqual(card.evaluate('e=>getComputedStyle(e).opacity'),'0','Nothing may appear while one painting is missing.')
-                            card.scroll_into_view_if_needed()
+                            page.clock.run_for(500)
+                            self.assertEqual(card.evaluate('e=>getComputedStyle(e).opacity'),'0','Nothing may appear before the one-second deadline.')
+                            card.evaluate('e=>e.scrollIntoView()')
                             self.assertFalse(card.evaluate("e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,Math.min(innerHeight-5,r.y+r.height*.7)))}"),'An unseen pot takes no taps.')
                             self.assertGreater(card.bounding_box()['height'],200,'The space is kept while loading.')
+                            # After the deadline only the loading words can appear, never a partial painting.
+                            page.clock.run_for(600)
+                            expect(page.locator('#gardenLoadStatus')).to_have_text('정원을 불러오는 중…')
+                            expect(page.locator('#gardenLoadStatus')).to_be_visible()
+                            expect(page.locator('#gardenArt svg').first).to_be_hidden()
                             for route in held:serve(route)
-                        # A missing image never hides the Greenhouse for good.
-                        page.wait_for_function("!document.querySelector('#learningGarden').classList.contains('greenhouse-loading')")
+                        # Check the image-ready transition while the virtual clock stays deterministic.
+                        expect(card).not_to_have_class(re.compile('greenhouse-loading|greenhouse-slow'))
                         self.assertEqual(page.locator('#learningGarden .garden-waiting').count(),0)
                         page.clock.run_for(400)
                         expect(card).to_have_css('opacity','1')
@@ -1094,8 +1107,10 @@ class BrowserDiary(unittest.TestCase):
                         page.close()
                 # An image that never answers gives way after ten seconds, and a failed load shows its message at once.
                 page=browser.new_page(viewport={'width':390,'height':900})
-                page.clock.install()
-                page.route('https://garden.test/static/garden/*',lambda route:None)
+                page.clock.install(time='2026-12-26T11:59:55+09:00')
+                page.clock.pause_at('2026-12-26T12:00:00+09:00')
+                never=[]
+                page.route('https://garden.test/static/garden/*',lambda route:never.append(route))
                 page.set_content('<base href="https://garden.test/">'+styles+'<main class="wrap"><section id="studentProgress"><section id="myLessons">'+body+'</section></section></main>')
                 page.add_script_tag(content="""
                     const $=s=>document.querySelector(s),local=false;
@@ -1104,11 +1119,21 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenRetry')).to_be_visible()
                 expect(page.locator('#learningGarden')).to_have_css('opacity','1')
                 page.evaluate("learningApi=async()=>({points:800,growth_points:55,master_count:4,level:'',counts:{}})")
-                page.locator('#gardenRetry').click()
+                retry=page.locator('#gardenRetry').bounding_box()
+                page.mouse.click(retry['x']+retry['width']/2,retry['y']+retry['height']/2)
                 expect(page.locator('.greenhouse-plant')).to_have_count(4)
-                expect(page.locator('#learningGarden')).to_have_class(re.compile('greenhouse-loading'))
-                page.clock.run_for(10500)
-                expect(page.locator('#learningGarden')).not_to_have_class(re.compile('greenhouse-loading'))
+                card,status=page.locator('#learningGarden'),page.locator('#gardenLoadStatus')
+                expect(card).to_have_class(re.compile('greenhouse-loading'));expect(status).to_be_hidden()
+                # After a second the empty place says what is coming, and nothing in it takes a tap.
+                page.clock.run_for(1100)
+                expect(status).to_have_text('정원을 불러오는 중…');expect(status).to_be_visible();expect(card).to_have_css('opacity','1')
+                expect(page.locator('#gardenArt svg').first).to_be_hidden()
+                page.clock.run_for(9500)
+                expect(card).not_to_have_class(re.compile('greenhouse-loading|greenhouse-slow'));expect(status).to_be_hidden()
+                # The plant is not left out because its pot or a leaf never came.
+                self.assertEqual(card.locator('.garden-waiting').count(),0);expect(page.locator('#gardenArt svg.garden-watercolor')).to_be_visible()
+                for route in never:route.abort()
+                page.close()
             finally:
                 browser.close()
 
@@ -1569,30 +1594,45 @@ class BrowserDiary(unittest.TestCase):
                         async function changeLearningTask(data){const item=items.find(t=>t.id===data.id);Object.assign(item,data);if(data.action==='reopen'){item.done=false;item.expired=false}paintLearningTasks(items);return true}
                     """+painter+"paintLearningTasks(items);")
                     expect(page.locator('#learningTaskList>.learning-task-row')).to_have_count(5)
-                    expect(page.locator('.learning-task-row:visible')).to_have_count(6)
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(5)
                     expect(page.locator('.learning-task-row:visible').first).to_contain_text('Urgent task')
                     expect(page.locator('.learning-task-row:visible').nth(1)).to_contain_text('Important task')
                     expect(page.locator('#learningTaskCount')).to_have_text('1 / 8 Completed')
                     more=page.locator('.learning-task-overflow>summary')
                     expect(more).to_have_text('나머지 2개')
                     more.click()
-                    expect(page.locator('.learning-task-row:visible')).to_have_count(8)
-                    expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(1)
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(7)
+                    completed=page.locator('details.learning-task-completed')
+                    expect(completed.locator('summary')).to_have_text('Completed (1)')
+                    expect(completed.locator('.learning-task-row')).to_be_hidden()
                     page.locator('.learning-task-overflow .learning-task-label input').first.click()
                     expect(page.locator('.learning-task-overflow')).to_have_attribute('open','')
                     expect(page.locator('#learningTaskCount')).to_have_text('2 / 8 Completed')
-                    expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(2)
+                    expect(completed.locator('summary')).to_have_text('Completed (2)')
+                    expect(completed.locator('.learning-task-row')).to_have_count(2)
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(6)
                     more.click()
-                    expect(page.locator('.learning-task-row:visible')).to_have_count(7)
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(5)
                     page.evaluate('paintLearningTasks(items.filter(t=>!t.done).slice(0,5))')
                     expect(page.locator('.learning-task-overflow')).to_have_count(0)
+                    expect(completed).to_have_count(0)
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
                     page.evaluate("paintLearningTasks([1,4,2,5,3].map(i=>({id:String(i),text:'Completed '+i,done:true,completed_at:'2026-12-19T09:0'+i+':00+09:00'})))")
-                    expect(page.locator('.learning-task-recent .learning-task-label span')).to_have_text(['Completed 5','Completed 4'])
-                    expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(3)
-                    expect(page.locator('.learning-task-completed .learning-task-row').first).to_be_hidden()
-                    page.locator('.learning-task-completed>summary').click()
+                    expect(completed.locator('summary')).to_have_text('Completed (5)')
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(0)
+                    expect(page.locator('#learningTasks')).to_contain_text("You're all caught up! 🌿")
+                    completed.locator('summary').click()
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
+                    expect(completed.locator('.learning-task-label span')).to_have_text(
+                        ['Completed 5','Completed 4','Completed 3','Completed 2','Completed 1'])
+                    page.evaluate("paintLearningTasks([{id:'9',text:'Missed task',expired:true}])")
+                    expect(page.locator('.learning-task-expired>summary')).to_have_text('Expired (1)')
+                    expect(page.locator('.learning-task-row:visible')).to_have_count(0)
+                    expect(completed).to_have_count(0)
+                    expect(page.locator('#learningTasks')).not_to_contain_text("You're all caught up!")
+                    page.evaluate("paintLearningTasks([])")
+                    expect(page.locator('.learning-task-expired,.learning-task-completed')).to_have_count(0)
+                    expect(page.locator('#learningTasks')).not_to_contain_text("You're all caught up!")
                     # A long task shows two lines until 더 보기. Reading on does not tick it off.
                     page.evaluate("paintLearningTasks([{id:'1',text:'Prepare every document for the meeting. '.repeat(7)},{id:'2',text:'Short task'}])")
                     long=page.locator('.learning-task-row').first;words=long.locator('.learning-task-label>span')
@@ -1604,8 +1644,8 @@ class BrowserDiary(unittest.TestCase):
                     long.get_by_role('button',name='접기').click()
                     self.assertLessEqual(words.bounding_box()['height'],56)
                     expect(page.locator('.learning-task-more:visible')).to_have_count(1)
-                    # Nothing is finished here, so there is nothing to hide.
-                    expect(page.locator('#learningTaskDoneToggle')).to_be_hidden()
+                    expect(page.locator('.learning-task-completed,.learning-task-expired')).to_have_count(0)
+                    expect(page.locator('#learningTasks')).not_to_contain_text("You're all caught up!")
                     page.close()
             finally:
                 browser.close()
@@ -1687,9 +1727,19 @@ class BrowserDiary(unittest.TestCase):
                         {id:'3',text:'Manual task',done:true},{id:'4',text:'Expired task',done:false,expired:true,deadline:'2026-12-16'}];
                     async function changeLearningTask(data){const item=items.find(t=>t.id===data.id);Object.assign(item,data);if(data.action==='reopen'){item.done=false;item.expired=false}paintLearningTasks(items);return true}
                 """+painter+"paintLearningTasks(items);")
-                expect(page.locator('.learning-task-row:visible')).to_have_count(3)
-                expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed · 1 Expired')
-                page.locator('.learning-task-completed>summary').click()
+                expect(page.locator('.learning-task-row:visible')).to_have_count(2)
+                expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
+                complete=page.locator('details.learning-task-completed')
+                expired=page.locator('details.learning-task-expired')
+                expect(complete.locator('summary')).to_have_text('Completed (1)')
+                expect(expired.locator('summary')).to_have_text('Expired (1)')
+                expect(complete.locator('.learning-task-row')).to_be_hidden()
+                expect(expired.locator('.learning-task-row')).to_be_hidden()
+                complete.locator('summary').click()
+                expect(complete.locator('[data-task-tone="complete"]')).to_be_visible()
+                expect(expired.locator('.learning-task-row')).to_be_hidden()
+                expired.locator('summary').click()
+                expect(page.locator('.learning-task-row:visible')).to_have_count(4)
                 for tone,color in [('urgent','rgb(255, 243, 242)'),('important','rgb(255, 247, 227)'),('complete','rgb(237, 244, 255)'),('expired','rgb(240, 241, 243)')]:
                     expect(page.locator('[data-task-tone="'+tone+'"]')).to_have_css('background-color',color)
                 expect(page.locator('[data-task-tone="urgent"] .learning-task-deadline')).to_contain_text('Overdue')
@@ -1700,6 +1750,8 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('[data-task-tone="complete"] input[type=checkbox]')).to_be_checked()
                 archived.get_by_role('button',name='Reopen').click()
                 expect(page.locator('[data-task-tone="expired"]')).to_have_count(0)
+                expect(expired).to_have_count(0)
+                expect(complete.locator('.learning-task-row')).to_be_visible()
                 expect(page.locator('#learningTaskCount')).to_have_text('1 / 4 Completed')
 
                 trigger=page.locator('#learningTaskDeadlineControl>summary')
@@ -2314,7 +2366,12 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel.get_by_label('영어 음성')).to_be_visible()
                     expect(panel.get_by_label('재생 속도')).to_be_visible()
                     expect(panel.get_by_label('반복 듣기')).to_be_visible()
+                    auto_next=panel.get_by_label('녹음 재생 후 다음 구간')
+                    expect(auto_next).to_be_visible()
+                    expect(auto_next).not_to_be_checked()
+                    self.assertGreaterEqual(auto_next.locator('..').bounding_box()['height'],44)
                     shadow_settings.locator('summary').click()
+                    expect(auto_next).to_be_hidden()
                     self.assertTrue(panel.locator('.reader-shadow-dock').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                     expect(panel.locator('.diary-seek>span')).to_be_visible()
                     expect(panel.locator('.learning-passage')).to_have_count(0)
@@ -2401,7 +2458,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(page_toggle.bounding_box()['x']+page_toggle.bounding_box()['width'],width+2)
                     overflow=page.evaluate("""()=>({viewport:innerWidth,scroll:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('#teacherReaderPage *')].filter(e=>{const b=e.getBoundingClientRect();return b.width>0&&b.right>innerWidth+2&&getComputedStyle(e).visibility!=='hidden'}).slice(0,12).map(e=>[e.id,String(e.className),Math.round(e.getBoundingClientRect().right)])})""")
                     self.assertLessEqual(overflow['scroll'],overflow['viewport']+2,overflow)
-                    if width<=760 and not document_tools.get_attribute('open'):
+                    if width<=760 and document_tools.evaluate('tools=>tools.open'):
                         document_tools.locator('summary').first.click()
                     # One undo restores the exact pre-jump position without playing.
                     restore=page.locator('#readerPreviousPosition')
@@ -6472,6 +6529,48 @@ class BrowserDiary(unittest.TestCase):
             self.assertEqual(set(saved), {'notebook'})
             self.assertTrue(3 <= saved['notebook'] <= 9, saved)
 
+            # The real API must restore this task and its deadline on Undo.
+            check = page.locator('.learning-task-label input')
+            undo = page.locator('#learningTaskUndo')
+            completed = page.locator('details.learning-task-completed>summary')
+            # A rejected write must leave the checkbox usable and never offer Undo.
+            page.route('**/api/learning/tasks', lambda r: r.fulfill(
+                status=400, json={'error': '저장할 수 없습니다.'}), times=1)
+            check.click()
+            expect(page.locator('#learningTaskStatus')).to_have_text('저장할 수 없습니다.')
+            expect(check).not_to_be_checked()
+            expect(check).to_be_enabled()
+            expect(undo).to_have_count(0)
+            check.press('Space')
+            expect(completed).to_have_text('Completed (1)')
+            expect(check).to_be_hidden()
+            expect(undo).to_have_text('실행 취소')
+            undo.press('Enter')
+            expect(completed).to_have_count(0)
+            expect(undo).to_be_hidden()
+            expect(check).to_be_visible()
+            expect(check).not_to_be_checked()
+            expect(page.locator('#learningTaskList')).to_contain_text(due)
+            expect(page.locator('#learningTaskCount')).to_have_text('0 / 1 Completed')
+            check.click()
+            expect(undo).to_be_visible()
+            reads = []
+            page.on('request', lambda r: reads.append(r.url) if '/api/learning/' in r.url else None)
+            completed.click()
+            expect(check).to_be_checked()
+            expect(undo).to_have_count(0, timeout=8000)
+            self.assertFalse(any('/tasks' in u or '/overview' in u for u in reads), reads)
+            page.locator('#learningTaskText').fill('Keep my draft')
+            page.evaluate("activateMyLessonTab('vocab');activateMyLessonTab('journey')")
+            expect(check).to_be_hidden()
+            expect(page.locator('#learningTaskText')).to_have_value('Keep my draft')
+            completed.click()
+            expect(check).to_be_visible()
+            page.reload(wait_until='domcontentloaded')
+            expect(completed).to_have_text('Completed (1)', timeout=30000)
+            expect(check).to_be_hidden()
+            expect(undo).to_be_hidden()
+
     def test_clicking_an_empty_deadline_fills_today_in_the_real_dashboard(self):
         import time
         from datetime import timedelta
@@ -7468,8 +7567,9 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(len(writes),1)
                 page.remove_listener('request',observe_mistakes)
                 page.locator('#learningToolsClose').click()
-                expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(2)
-                expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(3)
+                expect(page.locator('.learning-task-completed>summary')).to_have_text('Completed (5)')
+                expect(page.locator('.learning-task-completed .learning-task-row')).to_have_count(5)
+                expect(page.locator('.learning-task-completed .learning-task-row:visible')).to_have_count(0)
                 geometry('#learningTasks')
                 page.locator('#learningTasks').scroll_into_view_if_needed()
                 if screenshots:page.locator('#learningTasks').screenshot(path=str(Path(screenshots)/'todo-desktop.png'),animations='disabled')
@@ -9306,7 +9406,9 @@ class BrowserDiary(unittest.TestCase):
             expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(1)
             a.wait_for_load_state('networkidle')
             expect(field).to_be_editable()
+            expect(field).to_have_value('May')
             field.fill('')
+            expect(field).to_have_value('')
             expect(a.locator('#favbreadBoard .friend-results .person')).to_have_count(0)
             follows(a);tab(a,'Following')
             # Reading the unread message clears it from the list and the menu.
@@ -9410,6 +9512,7 @@ class BrowserDiary(unittest.TestCase):
             for page in (me,rose):expect(page.locator('#todayLearning')).to_be_visible(timeout=15000)
             # Stories: Greenhouses opens with the row. The studio has no circle of its own.
             me.evaluate("view('neighborsPage')")
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             bar=me.locator('.story-bar')
             expect(bar.locator('.story-circle')).to_have_count(1)
             expect(bar).not_to_contain_text('스튜디오')
@@ -9462,6 +9565,7 @@ class BrowserDiary(unittest.TestCase):
             expect(composer).to_be_hidden()
             # The neighbor pauses the cards, votes, and sends one emoji.
             rose.evaluate("view('neighborsPage')")
+            rose.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기').click()
             seen=rose.locator('.story-viewer')
             seen.get_by_role('button',name='잠시 멈추기').click()
@@ -9502,6 +9606,7 @@ class BrowserDiary(unittest.TestCase):
                 c.execute("INSERT INTO stories VALUES('blankone','me','blank',?,'friends',?,?)",('{"text":"I’m looking forward to spring"}',time.time()-9,time.time()+600))
             rose.reload(wait_until='domcontentloaded');rose.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
             rose.evaluate("view('neighborsPage')")
+            rose.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기').click()
             seen.get_by_role('button',name='나도 채우기').click()
             expect(seen).to_have_count(0)
@@ -9515,6 +9620,7 @@ class BrowserDiary(unittest.TestCase):
             # Left alone, the cards move on by themselves and the last one closes the viewer.
             rose.reload(wait_until='domcontentloaded');rose.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
             rose.evaluate("view('neighborsPage')")
+            rose.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             finish="()=>document.querySelector('.story-dots b').getAnimations()[0].finish()"
             state="()=>document.querySelector('.story-dots b').getAnimations()[0].playState"
             rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기').click()
@@ -9537,7 +9643,11 @@ class BrowserDiary(unittest.TestCase):
             with studio.db() as c:c.execute("UPDATE stories SET expires=?",(time.time()+6,))
             rose.reload(wait_until='domcontentloaded');rose.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
             rose.evaluate("view('neighborsPage')")
-            expect(rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기')).to_have_count(0,timeout=12000)
+            rose.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
+            # An empty bar during initial loading is not evidence of expiration.
+            active_story=rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기')
+            expect(active_story).to_be_visible()
+            expect(active_story).to_have_count(0,timeout=12000)
             expect(rose.locator('.story-circle')).to_have_count(1)
             # A name opens that member's page: the Greenhouse and what they share.
             me.get_by_role('article',name='Rose의').get_by_role('button',name='Rose',exact=True).click()
@@ -9932,7 +10042,9 @@ class BrowserDiary(unittest.TestCase):
             # On a computer the garden stands beside its care, in 내 프로필 and in Treedays alike.
             beside="b=>{const [g,t]=['.garden-mine','.garden-tools'].map(s=>b.querySelector(s).getBoundingClientRect());return t.left>=g.right&&t.top<g.bottom}"
             page.set_viewport_size(dict(width=1366,height=800));self.assertTrue(page.locator('#favbreadBoard').evaluate(beside))
-            page.evaluate('studioFriends.explore()');page.locator('#neighborsPage').get_by_role('button',name='내 정원',exact=True).click()
+            page.evaluate('studioFriends.explore()')
+            expect(page.locator('#neighborsPage').get_by_role('button',name='내 정원',exact=True)).to_have_attribute('aria-current','page')
+            expect(page.locator('#neighborsBoard')).to_be_hidden()
             own=page.locator('.treedays-own');expect(own.locator('.garden-tools')).to_be_visible();self.assertTrue(own.evaluate(beside))
             page.set_viewport_size(dict(width=390,height=844));page.evaluate('studioFriends.openProfile()');expect(tools).to_be_visible()
             page.locator('#favbreadBoard .garden-scene-pot[role=button]').first.click()
@@ -9949,6 +10061,7 @@ class BrowserDiary(unittest.TestCase):
         with self.linked_learning('2026-12-20') as (studio,open_,shot,back):
             owner=open_('writer');owner.evaluate("studioJsonRequest('friends',{action:'scope',audience:'members'})")
             page=open_('reader');page.evaluate("studioFriends.explore()")
+            page.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             page.locator('.garden-post').filter(has_text='Mina').locator('.garden-post-water').click()
             hello=page.locator('.flow-hello');expect(hello.locator('.flow-hello-choice')).to_have_count(3);expect(hello).to_contain_text('A stranger held')
             shot(page,'flow-hello');hello.locator('.flow-hello-choice').first.click();expect(hello).to_contain_text('댓글을 남겼어요');shot(page,'flow-hello-sent')
@@ -9963,6 +10076,7 @@ class BrowserDiary(unittest.TestCase):
             page.locator('#favbreadBoard .flow-week').click()
             dialog=page.get_by_role('dialog',name='이번 주 돌아보기');expect(dialog.locator('.flow-week-figures')).to_contain_text('4개');shot(page,'flow-week')
             dialog.get_by_role('button',name='스토리에 올리기').click()
+            expect(page.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True)).to_have_attribute('aria-current','page')
             composer=page.locator('.story-composer');expect(composer.locator('.flow-week-figures')).to_be_visible();expect(composer.get_by_label('누가 볼까요')).to_have_value('friends');shot(page,'flow-week-story')
             composer.get_by_role('button',name='스토리에 올리기').click();expect(composer).to_have_count(0)
             with studio.db() as c:payload=c.execute("SELECT payload FROM stories WHERE owner='writer' AND kind='week'").fetchone()[0]
@@ -10061,15 +10175,29 @@ class BrowserDiary(unittest.TestCase):
                     cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
                     page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
                 page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                feed_requests=[]
+                def watch_feed(request):
+                    if request.url.split('?')[0].endswith('/friends') and request.method=='POST':
+                        if (request.post_data_json or {}).get('action')=='feed':feed_requests.append(request.url)
+                page.on('request',watch_feed)
                 page.goto(origin+'/?page=neighbors',wait_until='domcontentloaded')
+                if key and not teacher:
+                    own=page.locator('.treedays-own')
+                    expect(own.locator('.garden-post')).to_be_visible(timeout=15000)
+                    expect(page.locator('#neighborsBoard')).to_be_hidden()
+                    expect(page.locator('#neighborsBoard .garden-post')).to_have_count(0)
+                    expect(page.locator('#neighborsPage').get_by_role('button',name='내 정원',exact=True)).to_have_attribute('aria-current','page')
+                    self.assertEqual(feed_requests,[])
+                    page.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
+                    expect(own).to_be_hidden()
                 expect(page.locator('.garden-post').first).to_be_visible(timeout=15000)
                 return page
             def everything(page,count,named=True):
                 for _ in range(8):
                     page.mouse.wheel(0,3000);page.wait_for_timeout(150)
-                expect(page.locator('.garden-post')).to_have_count(count)
-                expect(page.locator('.garden-feed-more')).to_be_hidden()
-                self.assertEqual(len(set(page.locator('.garden-post-name').all_inner_texts())),count if named else 0)
+                expect(page.locator('#neighborsBoard .garden-post')).to_have_count(count)
+                expect(page.locator('#neighborsBoard .garden-feed-more')).to_be_hidden()
+                self.assertEqual(len(set(page.locator('#neighborsBoard .garden-post-name').all_inner_texts())),count if named else 0)
             # A visitor without an account browses every public garden and nothing else.
             guest=visit()
             expect(guest.locator('#neighborsPage')).to_be_visible()
@@ -10084,6 +10212,13 @@ class BrowserDiary(unittest.TestCase):
             self.assertIn('returnPage=neighbors',guest.url)
             # A member also sees gardens open to members, waters them and follows in place.
             me=visit('me')
+            # Re-entering through Treedays always resets to the member's own garden, even from an open feed.
+            me.locator('#neighborsNav').evaluate('e=>e.click()')
+            expect(me.locator('.treedays-own .garden-post')).to_be_visible()
+            expect(me.locator('#neighborsBoard')).to_be_hidden()
+            expect(me.locator('#neighborsBoard .garden-post')).to_have_count(0)
+            expect(me.locator('#neighborsPage').get_by_role('button',name='내 정원',exact=True)).to_have_attribute('aria-current','page')
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             # Who sees the garden is in the menu of the member's own card, not on a line of its own.
             scope=me.locator('.garden-post').first.get_by_role('button',name='내 정원 메뉴')
             scope.click();expect(me.get_by_role('button',name='팔로워만',exact=True)).to_have_attribute('aria-pressed','true')
@@ -10177,6 +10312,10 @@ class BrowserDiary(unittest.TestCase):
             me.get_by_role('button',name='전체 일기',exact=True).click()
             me.get_by_role('button',name='날짜 검색',exact=True).click();expect(me.get_by_label('일기 날짜 검색')).to_be_visible()
             me.evaluate("view('neighborsPage')")
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
+            # Reopening the feed starts a fresh paginated list. Load all its
+            # members before checking a previously visited member card.
+            everything(me,17)
             expect(box).to_be_visible()
             # A follow request, message and comment arrive in the bell panel and lead to their place.
             with studio.db() as c:
@@ -10222,6 +10361,9 @@ class BrowserDiary(unittest.TestCase):
             if preview:me.screenshot(path=preview+'/inbox.png')
             # @ offers names, and the picked one becomes a link.
             me.evaluate("view('neighborsPage')")
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
+            # Reopening after Messages shuffles the 17 gardens across two pages.
+            everything(me,17)
             box.get_by_role('button',name='댓글 1개').click()
             field=talk.get_by_label('댓글 남기기')
             field.press_sequentially('Look, ')
@@ -10310,9 +10452,19 @@ class BrowserDiary(unittest.TestCase):
             if preview:
                 for width in (390,1366):
                     me.set_viewport_size(dict(width=width,height=900));me.wait_for_timeout(400);garden.screenshot(path=f'{preview}/default-{width}.png')
-            by_day=panel.get_by_role('button',name='배경 낮 1',exact=True);by_day.click()
+            # The look is painted immediately, but saves are queued. Match the request body,
+            # not just the URL, or a previous save (or a refresh) can satisfy the next wait.
+            def look_response(part,key):
+                return me.expect_response(lambda r:r.url.endswith('/api/studio/garden')
+                    and r.request.method=='POST' and r.request.post_data_json.get('look')=={part:key})
+            def save_look(button,part,key):
+                with look_response(part,key) as saved:button.click()
+                self.assertEqual((saved.value.status,saved.value.json()['look'][part]),(200,key))
+            by_day=panel.get_by_role('button',name='배경 낮 1',exact=True)
+            save_look(by_day,'sky','day-1')
             expect(by_day).to_have_attribute('aria-pressed','true');self.assertIn('sky-day-1',art())
-            choice=panel.get_by_role('button',name='배경 노을 5',exact=True);choice.click()
+            choice=panel.get_by_role('button',name='배경 노을 5',exact=True)
+            save_look(choice,'sky','sunset-5')
             expect(choice).to_have_attribute('aria-pressed','true')
             # One room, one background and one pot are chosen. Skies that change by themselves stand apart from single paintings.
             expect(panel.locator('[aria-pressed=true]')).to_have_count(3)
@@ -10322,13 +10474,8 @@ class BrowserDiary(unittest.TestCase):
             places=panel.get_by_role('group',name='배경 · 장소')
             self.assertEqual(places.get_by_role('button').all_inner_texts(),['한강','책상 위','오피스','거실','부엌','난로 앞','바닷가','항구','베네치아','파리 거리','강가 마을','수련 연못','꽃 들판','밀밭','과수원','야자수','설산','눈밭'])
             for name,file in (('한강','hanriver'),('베네치아','venice'),('설산','mountain')):
-                # Earlier sky selections update optimistically and may still be saving. Match this write,
-                # not a response from the preceding day/sunset selection.
-                with me.expect_response(lambda response: response.url.endswith('/api/studio/garden')
-                    and response.request.method=='POST'
-                    and (response.request.post_data_json or {}).get('look',{}).get('sky')=='place-'+file) as saved:
-                    places.get_by_role('button',name='배경 '+name,exact=True).click()
-                self.assertEqual((saved.value.status,saved.value.json()['look']['sky']),(200,'place-'+file));self.assertIn('sky-place-'+file,art())
+                save_look(places.get_by_role('button',name='배경 '+name,exact=True),'sky','place-'+file)
+                self.assertIn('sky-place-'+file,art())
             expect(panel.locator('[aria-pressed=true]')).to_have_count(3)
             self.assertIn('sky-place-snow',me.evaluate("greenhouseScene({pots:[],growing_place:0,phase:1,seed:'a',look:{sky:'place-snow'}},()=>{}).style.getPropertyValue('--sky')"))
             if preview:
@@ -10337,20 +10484,20 @@ class BrowserDiary(unittest.TestCase):
                     for b in places.get_by_role('button').all():
                         b.evaluate('e=>e.click()');me.wait_for_timeout(350);garden.screenshot(path=f'{preview}/{b.get_attribute("data-key")}-{width}.png')
                     places.screenshot(path=f'{preview}/places-{width}.png')
-            choice.click();self.assertNotIn('place-',art());self.assertIn('sky-sunset-5',art())
+            save_look(choice,'sky','sunset-5');self.assertNotIn('place-',art());self.assertIn('sky-sunset-5',art())
             expect(panel.get_by_role('link',name='MET Norway')).to_be_visible()
             # The stone room is the usual one; light oak is the other, saved like the rest and shown at once.
             rooms=panel.get_by_role('group',name='공간');self.assertEqual(rooms.get_by_role('button').all_inner_texts(),['밝은 돌','밝은 오크','짙은 오크'])
             self.assertIn('greenhouse-room-stone',garden.evaluate('e=>getComputedStyle(e).backgroundImage'))
-            with me.expect_response('**/api/studio/garden'):rooms.get_by_role('button',name='공간 밝은 오크').click()
+            save_look(rooms.get_by_role('button',name='공간 밝은 오크'),'room','oak')
             self.assertIn('greenhouse-room-oak',garden.evaluate('e=>getComputedStyle(e).backgroundImage'))
-            with me.expect_response('**/api/studio/garden'):rooms.get_by_role('button',name='공간 밝은 돌').click()
+            save_look(rooms.get_by_role('button',name='공간 밝은 돌'),'room','stone')
             # Another pot changes the growing plant alone, at once and without redrawing it.
             pots=panel.get_by_role('group',name='화분');self.assertEqual(pots.get_by_role('button').count(),12)
             expect(pots.get_by_role('button',name='화분 화이트')).to_have_attribute('aria-pressed','true')
             finished=me.locator('#greenhousePlants').inner_html()
             me.evaluate("()=>{window.crown=document.querySelector('#gardenArt .garden-crown,#gardenArt .garden-watering-pot')}")
-            with me.expect_response('**/api/studio/garden'):pots.get_by_role('button',name='화분 도트').click()
+            save_look(pots.get_by_role('button',name='화분 도트'),'pot','dots')
             pot=lambda:me.locator('#gardenArt .garden-pot').first.inner_html()
             self.assertIn('greenhouse-pot-designs',pot());self.assertTrue(me.evaluate('window.crown.isConnected'))
             self.assertEqual(me.locator('#greenhousePlants').inner_html(),finished)
@@ -10410,6 +10557,7 @@ class BrowserDiary(unittest.TestCase):
             expect(garden.get_by_role('button',name='둘러보기')).to_have_count(0)
             select=garden.get_by_label('내 Greenhouse 공개 범위').bounding_box();self.assertLessEqual(select['y']+select['height'],garden.bounding_box()['y']+3)
             me.evaluate("view('neighborsPage')")
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             expect(me.locator('.garden-post').first).to_be_visible()
             again=visit()
             # Fifteen again: Mina's garden joined as Tina's closed, and neither name reaches a visitor.
@@ -10450,6 +10598,7 @@ class BrowserDiary(unittest.TestCase):
             # A failed page keeps the gardens on screen and offers a retry.
             me.evaluate("rpc=>{window.realFetch=fetch;window.fetch=(...a)=>String(a[0]?.url||a[0]).includes('friends')?Promise.reject(new TypeError('offline')):realFetch(...a)}")
             me.locator('#neighborsNav').evaluate('e=>e.click()')
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             retry=me.locator('.garden-feed-more')
             expect(retry).to_be_visible()
             me.evaluate('()=>{window.fetch=realFetch}')
@@ -12043,6 +12192,7 @@ class BrowserDiary(unittest.TestCase):
             page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
             page.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
             page.evaluate("view('neighborsPage')")
+            page.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             circle=page.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기')
             playing="()=>heard.filter(a=>!a.paused).map(a=>a.dataset.track)"
             seen=page.locator('.story-viewer');song=seen.locator('.story-music .journal-song')
@@ -12248,6 +12398,7 @@ class BrowserDiary(unittest.TestCase):
             chooser.value.set_files(dict(name='a.jpg',mimeType='image/jpeg',buffer=data.getvalue()))
             page.locator('.journal-crop').get_by_role('button',name='완료').click()
             image=page.locator('#studentJournalPage .diary-rich-editor [data-journal-photo]');expect(image).to_have_count(1)
+            image.evaluate('i=>i.decode()')
             self.assertEqual(image.evaluate('i=>[i.naturalWidth,i.naturalHeight]'),[1440,1080])
             expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
             with studio.db() as c:

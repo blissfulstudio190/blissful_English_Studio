@@ -78,6 +78,14 @@ class PostSlides(unittest.TestCase):
             with self.assertRaises(ValueError):
                 slides.chosen_slides(self.c, dict(slides=bad))
 
+    def test_a_new_order_moves_each_note_with_its_picture(self):
+        ids = self.store(3)
+        saved = slides.noted_slides(slides.chosen_slides(self.c, dict(slides=ids)),
+                                    [dict(text=f'Line {n}.', words=[dict(expression=f'w{n}', meaning='뜻')]) for n in range(3)])
+        saved[1]['read'] = True
+        turned = slides.noted_slides(slides.chosen_slides(self.c, dict(slides=[ids[2], ids[0], ids[1]]), saved), None)
+        self.assertEqual(turned, [saved[2], saved[0], saved[1]])
+
     def test_saved_slides_outlive_the_daily_clean_up(self):
         kept, scrapped, whole, unused = self.store(4)
         studio_save(self.c, 'scrap', 'student', dict(source_type='daily', slides=[dict(id=whole)]))

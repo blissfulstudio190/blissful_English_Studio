@@ -1,5 +1,6 @@
 """Install workspace tables and teacher event triggers on the explicitly selected database."""
 import studio_request_context as context
+import studio_toofish_stats as toofish_stats
 from studio_learning_insights import init_learning_insights
 from studio_daily_question import schema as daily_question_schema
 from studio_shared_notes import schema as shared_notes_schema
@@ -16,6 +17,7 @@ def init_workspace(database):
     c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner_created ON studio_items(owner,created DESC)')
+    toofish_stats.init(c)
     shared_notes_schema(c)
     daily_question_schema(c)
     stories_schema(c)

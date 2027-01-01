@@ -9,10 +9,12 @@ import studio_request_context as context
 import studio_slide_captions as slide_captions
 import studio_social_media as social_media
 import studio_teacher_profile as teacher_profile
+import studio_toofish_stats as toofish_stats
 from studio_board import attach_discussion, saved_post_ids
 from studio_attachment_files import chosen_attachment
 from studio_journal_tracks import valid_music
 from studio_post_slides import chosen_slides, next_episodes, noted_slides, post_series, quiz_levels, saved_slide_ids
+from studio_http import private_json
 from studio_items import studio_read, studio_save, studio_text
 from studio_markup import clean_rich
 from studio_request_context import auth, body, error, teacher_required
@@ -70,6 +72,20 @@ def register_routes(app):
             attach_discussion(c, posts, account, teacher_profile.teacher_identity(c) if member and posts else None, prefix='daily:', real_names=auth())
             return jsonify(posts=posts, author=daily_author(c, bool(member)))
 
+    @app.post('/api/daily-beatitudes/view')
+    def daily_view():
+        try: ident=studio_text(body(),'post_id',100)
+        except ValueError as e: return error(str(e))
+        # Keep administration, review and opted-out browsers out of the aggregates.
+        if auth() or context.in_review_scope() or request.cookies.get('blissful_analytics_excluded') == '1':
+            return jsonify(ok=True)
+        if context.throttled('toofish-post-view', limit=120):
+            return error('Too many views.',429)
+        with context.db() as c:
+            if not toofish_stats.record_view(c, ident):
+                return error('Post not found.',404)
+        return jsonify(ok=True)
+
     @app.get('/api/admin/daily-beatitudes')
     @teacher_required('Admin access required.')
     def daily_admin():
@@ -79,7 +95,17 @@ def register_routes(app):
             following = next_episodes([post for post in posts if post['published'] is True])
             for post in posts: post['next_episode'] = following[post['id']]['id'] if post['id'] in following else None
             attach_discussion(c, posts, None, teacher_profile.teacher_identity(c) if posts else None, prefix='daily:', real_names=True)
+            toofish_stats.attach(c, posts)
             return jsonify(posts=posts, author=daily_author(c, True))
+
+    @app.post('/api/admin/lesson-page')
+    @teacher_required('Admin access required.')
+    def lesson_page():
+        if context.in_review_scope(): return error('Unavailable in review mode.',403)
+        try:
+            with context.db() as c: return private_json(**pdf_study.lesson_page(c,body()))
+        except TimeoutError: return error('잠시 후 다시 시도해 주세요.',503)
+        except (ValueError,TypeError,OSError): return error('PDF를 열 수 없어요. 파일을 확인해 주세요.')
 
     @app.post('/api/admin/daily-beatitudes/save')
     @teacher_required('Admin access required.')

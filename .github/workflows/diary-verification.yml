@@ -108,6 +108,7 @@ on:
       - 'frontend/js/student-reservations.js'
       - 'tests/test_studio_diary.py'
       - 'tests/test_browser_diary.py'
+      - 'tests/test_browser_favbread.py'
       - 'tests/test_browser_study_layout.py'
       - 'tests/test_browser_action_icons.py'
       - 'scripts/run-tests-parallel.py'
@@ -221,6 +222,7 @@ on:
       - 'frontend/js/student-reservations.js'
       - 'tests/test_studio_diary.py'
       - 'tests/test_browser_diary.py'
+      - 'tests/test_browser_favbread.py'
       - 'tests/test_browser_study_layout.py'
       - 'tests/test_browser_action_icons.py'
       - 'scripts/run-tests-parallel.py'
@@ -242,7 +244,8 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Allow the full workspace and WebKit suites to finish even on a cold runner.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - id: same
@@ -262,12 +265,12 @@ jobs:
             python -m unittest discover -s tests -p "test_${suite}.py" -v
           done
       - if: ${{ steps.same.outputs.skip != 'true' }}
-        run: python -m playwright install --with-deps webkit
+        uses: ./.github/actions/webkit
       - if: ${{ steps.same.outputs.skip != 'true' }}
         # Safari's engine: reading, studying and the first appearance of every page.
         run: |
           failed=0
-          python -m unittest discover -s tests -p test_browser_attachments.py -k pdf_post -k three_levels -k scrapped_cuts -k first_and_last -v || failed=1
+          python -m unittest discover -s tests -p test_browser_attachments.py -k pdf_post -k three_levels -k scrapped_cuts -k first_and_last -k adaptive_detail -v || failed=1
           python -m unittest discover -s tests -p test_browser_first_load.py -k every_page -k another_page -v || failed=1
           exit $failed
         env:
@@ -290,7 +293,7 @@ jobs:
         with:
           python-version: '3.12'
       - if: ${{ steps.same.outputs.skip != 'true' }}
-        run: pip install Flask playwright 'Pillow>=13.0,<14' 'pypdfium2>=4.30,<6'
+        run: pip install -c requirements.txt Flask playwright Pillow pypdfium2 tesserocr tessdata.fast-eng
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m py_compile studio_diary.py app.py
       - if: ${{ steps.same.outputs.skip != 'true' }}
@@ -310,7 +313,7 @@ jobs:
           python scripts/run-tests-parallel.py --workers 2
           --alone test_comparison_edits_the_original_and_applies_corrections
           --alone test_document_reader_shadowing_reuses_source_and_releases_microphone
-          test_browser_diary.py test_browser_study_layout.py
+          test_browser_diary.py test_browser_study_layout.py test_browser_favbread.py
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_browser_attachments.py -v
         env:
