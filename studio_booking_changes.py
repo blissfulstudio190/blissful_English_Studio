@@ -2,6 +2,7 @@ from flask import jsonify, request
 
 import studio_booking_slots as booking_slots
 import studio_request_context as context
+from studio_booking_policy import SHORT_MINUTES, LATE_RETURN
 from studio_passes import allocations_valid, pass_booking_allocations, refresh_pass_windows, refund_pass, refund_units
 from studio_request_context import body, error, parse_date, teacher_required
 from studio_schedule import hm, lesson_location, mins, restricted_location
@@ -11,10 +12,10 @@ def cancellation_fraction(c,r,teacher):
     if not r['pass_order']: return 0
     if teacher: return 1
     if r['date']==context.now().date().isoformat():
-        if r['duration']==25: return 0
-        return 1 if refund_units(r,1)==0.5 else 0.5
+        if r['duration']==SHORT_MINUTES: return 0
+        return 1 if refund_units(r,1)==LATE_RETURN else LATE_RETURN
     if booking_slots.changeable(c,r) or booking_slots.request_open(c,r): return 1
-    return 0 if r['duration']==25 else 0.5
+    return 0 if r['duration']==SHORT_MINUTES else LATE_RETURN
 
 
 def cancel_booking(c,r,x,*,teacher=False):

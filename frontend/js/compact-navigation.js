@@ -161,12 +161,17 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',sevenBeatitudes:'favbreadNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
   guest:{...shared,sevenBeatitudes:'favbreadNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
+ const floating=matchMedia('(max-width:960px),(max-width:1100px) and (max-height:540px)');
+ let lastView;
+ floating.addEventListener('change',()=>sync(lastView));
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link')];
  let role='';
+ // STUDIO_MEMBER_ONLY: the guest shell has no profile picture.
  const portrait=document.createElement('img');
  portrait.alt='';portrait.hidden=true;document.getElementById('profileNav')?.prepend(portrait);
  portrait.onerror=()=>{portrait.hidden=true};
+ // STUDIO_MEMBER_ONLY_END
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
  const brands=['dailyNav','favbreadNav','neighborsNav'];
  const other=['aboutNav','sharedNotesNav','reviewNav'];
@@ -174,7 +179,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const memberServices=window.StudioBottomMenu?.serviceIds||['studentNav',...brands];
  services.student=[...memberServices,...other];
- primary.student=[...memberServices,'bookNav'];
+ primary.student=[...memberServices,'bookNav','supportNav'];
  const lesson=document.getElementById('studentNav'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
  // STUDIO_MEMBER_ONLY_END
  function placeServices(){
@@ -287,11 +292,14 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  window.addEventListener('resize',alignOpenMenus);
  if(typeof ResizeObserver==='function')new ResizeObserver(alignOpenMenus).observe(nav);
  function setAvatar(value){
+  // STUDIO_MEMBER_ONLY: the guest shell has no profile picture.
   const photo=role==='student'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value||'')?value:'';
   if(!photo){portrait.hidden=true;portrait.removeAttribute('src')}
   else if(portrait.getAttribute('src')!==photo){portrait.hidden=false;portrait.src=photo}
+  // STUDIO_MEMBER_ONLY_END
  }
  function sync(view){
+  lastView=view;
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   // The bottom menu takes over on a member's phone. The header then keeps the bell and ☰.
   window.StudioBottomMenu?.sync(view);
@@ -300,6 +308,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   if(!bottom&&nextRole==='student'&&!memberNav())destinations.splice(destinations.indexOf('neighborsNav'),1,'passNav');
   // STUDIO_MEMBER_ONLY_END
   for(const link of links){
+   if(link.id==='supportNav')link.classList.toggle('hidden',floating.matches||nextRole==='teacher');
    link.toggleAttribute('data-compact-primary',destinations.includes(link.id));
    const selected=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');
    if(selected&&link.getAttribute('aria-current')!=='page')link.setAttribute('aria-current','page');else if(!selected&&link.hasAttribute('aria-current'))link.removeAttribute('aria-current');

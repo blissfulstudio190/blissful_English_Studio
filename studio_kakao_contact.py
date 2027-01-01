@@ -99,7 +99,7 @@ def worker(ident, url, started, logger):
         row = agent.answer(ident, logger)
         # Guest enquiries cannot read/act on a member account. No resend, account ID, or booking mutation.
         answers = row.get('replies', []) if row else []
-        text = next((r['text'] for r in answers if r.get('author') == 'ai'), None)
+        text = next((r['text'] for r in answers if r.get('author') in ('ai','faq')), None)
         if time.monotonic() - started < MAX_CALLBACK_AGE:
             if send_callback(url, reply(text or FALLBACK)):
                 state = 'sent'

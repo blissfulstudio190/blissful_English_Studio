@@ -389,6 +389,7 @@ class NotesBrowser(unittest.TestCase):
                 else:
                     expect(everything).to_be_visible()
                 page.get_by_role('button', name='노트 메뉴').click()
+                expect(page.locator('#supportFloat')).to_be_hidden()
                 expect(page.get_by_role('button', name='노트 삭제')).to_be_visible()
                 self.shot(page, f'menu-{width}')
                 page.keyboard.press('Escape')

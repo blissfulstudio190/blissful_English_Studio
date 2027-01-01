@@ -610,15 +610,15 @@ class BrowserSignup(unittest.TestCase):
                         page.locator('#upcomingCard').screenshot(path=f'{preview}/same-day-{width}.png')
                     support=page.locator('#learningToolsDialog')
                     before=len(enquiries)
-                    page.locator('.reservation-actions').nth(1).get_by_role('button',name='고객센터').click()
+                    page.locator('.reservation-actions').nth(1).get_by_role('button',name='도움이 필요하세요?').click()
                     expect(support).to_be_visible()
                     expect(support.locator('textarea')).to_have_value('50분 수업의 예약 변경과 취소 기준을 알고 싶어요.')
                     self.assertEqual(len(enquiries),before)
                     if preview:
                         support.screenshot(path=f'{preview}/booking-support-{width}.png')
-                    support.get_by_role('button',name='AI 답변',exact=True).click()
+                    support.get_by_role('button',name='동의하고 AI 상담 시작',exact=True).click()
                     expect(support).to_contain_text('수업 당일에는 시작 전까지 취소만 가능합니다.')
-                    self.assertEqual(enquiries[-1],dict(action='new',ai=True,title='예약 문의',text='50분 수업의 예약 변경과 취소 기준을 알고 싶어요.'))
+                    self.assertEqual(enquiries[-1],dict(action='new',chat=True,ai=True,title='예약 문의',text='50분 수업의 예약 변경과 취소 기준을 알고 싶어요.'))
                     page.locator('#learningToolsClose').click()
                     prompts = []
                     def confirm(dialog):
@@ -645,8 +645,8 @@ class BrowserSignup(unittest.TestCase):
                         history.screenshot(path=f'{preview}/booking-history-{width}.png')
                     page.evaluate('config.contactAI=false')
                     history.get_by_text('고객센터 문의하기').click()
-                    expect(support.get_by_role('button',name='문의 보내기')).to_be_visible()
-                    expect(support.get_by_role('button',name='AI 답변')).to_have_count(0)
+                    expect(support.get_by_role('button',name='상담원에게 문의')).to_be_visible()
+                    expect(support.get_by_role('button',name='AI 상담')).to_have_count(0)
                     page.close()
 
     def test_month_grid_preserves_booking_and_teacher_actions(self):
