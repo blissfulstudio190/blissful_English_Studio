@@ -157,12 +157,14 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const primary={teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','favbreadNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
+  // STUDIO_MEMBER_ONLY: signed-in routes stay in the full app.
   student:{...shared,account:'dailyNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentNotePage:'studentNav',studentHomeworkPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',sevenBeatitudes:'favbreadNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
+  // STUDIO_MEMBER_ONLY_END
   guest:{...shared,sevenBeatitudes:'favbreadNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const floating=matchMedia('(max-width:960px),(max-width:1100px) and (max-height:540px)');
- let lastView;
+ let lastView='account';
  floating.addEventListener('change',()=>sync(lastView));
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link')];
@@ -175,7 +177,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
  const brands=['dailyNav','favbreadNav','neighborsNav'];
  const other=['aboutNav','sharedNotesNav','reviewNav'];
- const services={guest:[...brands,'aboutNav','reviewNav'],teacher:[...brands,...other]};
+ const services={guest:[...brands,'aboutNav','reviewNav'],teacher:['adminCalendarNav',...brands,...other]};
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const memberServices=window.StudioBottomMenu?.serviceIds||['studentNav',...brands];
  services.student=[...memberServices,...other];
