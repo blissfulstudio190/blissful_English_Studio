@@ -210,4 +210,7 @@ The note now follows the shared player across diary and post editors, feeds, ope
 
 ### Mobile menus in the combined Treedays release
 - In WebKit, opening a scrap menu briefly added its buttons to the card before the menu moved into the top layer. The extra height caused a second resize during layout. Keep the buttons out of the card layout until the menu opens. The existing scrap practice test reproduced the resize error in three consecutive runs. Two local WebKit runs then passed at 360×740, 844×390 and 1280×800 with the error check intact.
-- An enabled return-to-reading button can remain in a hidden Reader page. Ignore hidden buttons and pages when deciding whether to hide mobile support. Check the booking page and reopening support after closing the dialog with a synthetic member.
+- An enabled return-to-reading button can remain in a hidden Reader page. Only the inline reading dock should suppress mobile support when its return button is enabled. Check the booking page and reopening support after closing the dialog with a synthetic member.
+
+### My Learning task dates
+Pending deadlines show Today and Tomorrow on the Seoul calendar. Midnight and tab return refresh the labels in place. Equal-width badges align 6px after the date at 320, 390, 667 and 1366px, with arrows and all five actions sharing a row on phones, with a separate single-task check. No API or storage changes. Offline learning checks passed (24 Python, 160 Node), as did six Chromium task tests including year rollover, priority, editing, and phone layouts. Verify on WebKit in CI before merging. Production was not changed.
