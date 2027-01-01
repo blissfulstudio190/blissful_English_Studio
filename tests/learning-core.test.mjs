@@ -411,6 +411,14 @@ test('return to a clipped PDF highlight and resume only when the current word is
  }
  assert.equal(api.studyFollowPlayback(word,'playing',follow,pane),true);
  assert.equal(api.studyReadingTargetVisible(word,pane),true);
+ // A visible spoken word must not pull focus away from a search result.
+ let searching=true;
+ const browsing=api.createStudyReadingFollow({target:()=>word,pane:()=>pane,enabled:()=>true,canAutoResume:()=>!searching});
+ browsing.detach();now+=200;onTimer();
+ assert.equal(browsing.following,false);
+ assert.equal(browsing.returnToTarget(),true);
+ browsing.detach();now+=200;searching=false;onTimer();
+ assert.equal(browsing.following,true);
 });
 
 test('landscape PDF follows and returns via the page when the inner pane has no vertical scroll range',()=>{
