@@ -87,4 +87,16 @@
  button.board-comment-toggle.board-comment-toggle{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:44px;border-color:transparent;background:none;box-shadow:none}
  .diary-feed-reaction>span[data-action-icon="comment"]{display:inline-flex}
  #sevenBeatitudesFeed .diary-feed-reactions .diary-feed-reaction>span[data-action-icon="comment"]::before{width:24px;height:24px;margin:0}
+.cmt-panel.cmt-panel .cmt-line>.cmt-face,
+.cmt-panel.cmt-panel .emoji-row[hidden] { display:none!important }
+.cmt-panel.cmt-panel .emoji-row {
+ display:grid;grid-template-columns:repeat(5,1fr);max-height:90px;overflow:auto;margin-bottom:6px;background:#f8f7fa;border-radius:12px
+}
+.cmt-panel.cmt-panel .emoji-row button { width:100%;height:44px;min-height:44px;font-size:22px }
+.cmt-panel.cmt-panel .cmt-line .picture-emoji-more {
+ display:grid;place-items:center;flex:none;min-width:44px;width:44px;height:44px;margin:0 0 1px;padding:0;border:0;background:transparent;
+ border-radius:50%;color:#584664;box-shadow:none
+}
+.cmt-panel.cmt-panel .picture-emoji-more svg { width:25px;height:25px;fill:currentColor }
+.cmt-panel.cmt-panel .cmt-line .picture-emoji-more:is(:hover,[aria-expanded=true]) { background:#f1ecf8;color:#724198 }
 </style>

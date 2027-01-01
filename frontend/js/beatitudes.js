@@ -116,37 +116,6 @@ function rewardPostReading(post,end){
  });
  watch.observe(end);
 }
-// boardTalk reuses one comment panel in detail and the standalone sheet.
-// Only picture detail collapses its emoji row. Install its trigger once.
-function pictureCommentPicker(panel){
- const row=panel.querySelector('.emoji-row'),line=panel.querySelector('.cmt-line');
- if(!row||!line)return;
- const existing=line.querySelector('.picture-emoji-more');
- if(existing){existing.setAttribute('aria-expanded','false');existing.setAttribute('aria-label','이모지 열기');return}
- const toggle=button('','picture-emoji-more',e=>{
-  const open=toggle.getAttribute('aria-expanded')!=='true';
-  expand(open);
-  if(open){
-   row.scrollIntoView({block:'nearest'});
-   if(e.detail===0)row.querySelector('button')?.focus();
-  }
- });
- function expand(open){
-  toggle.setAttribute('aria-expanded',String(open));
-  toggle.setAttribute('aria-label',open?'이모지 닫기':'이모지 열기');
- }
- const smile=document.createElementNS('http://www.w3.org/2000/svg','svg');
- smile.setAttribute('viewBox','0 0 24 24');smile.setAttribute('aria-hidden','true');
- smile.innerHTML='<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="9" cy="10" r="1.2"/><circle cx="15" cy="10" r="1.2"/><path d="M8 14q4 5 8 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>';
- toggle.append(smile);
- line.prepend(toggle);expand(false);
- row.addEventListener('click',e=>{if(e.target.closest('button'))expand(false)});
- panel.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true'&&toggle.offsetWidth){
-   e.preventDefault();expand(false);toggle.focus();
-  }
- });
-}
 function openDailyPostPopup(p,fromAdmin=false){
  const dialog=$('#dailyPostPopup'),body=$('#dailyPostPopupBody');if(!dialog||!p)return;
  const newlyOpened=!dialog.open||dailyPopupId!==p.id;
@@ -172,30 +141,34 @@ function openDailyPostPopup(p,fromAdmin=false){
   if(title&&split>0&&title.textContent===p.title){
    title.replaceChildren(p.title.slice(0,split),make('span','picture-subtitle',p.title.slice(split+3)));
   }
-  if(comments)pictureCommentPicker(comments);
+
  }
  const song=slides?.querySelector('.post-music');
  textPane.append(textColumn);
  for(const child of [...card.children])if(child!==layout&&child!==comments&&!child.matches('.studio-card-gallery'))textPane.append(child);
  card.replaceChildren(textPane);const count=mediaPane.childElementCount;if(count){const columns=count===1?1:Math.ceil(Math.sqrt(count));mediaPane.style.setProperty('--media-columns',columns);mediaPane.style.setProperty('--media-rows',Math.ceil(count/columns));card.classList.add('popup-has-media');card.append(mediaPane)}
- if(comments){comments.classList.add('daily-popup-comments');if(!comments.querySelector('.daily-popup-comments-title'))comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}
+ if(comments){comments.dispatchEvent(new Event('studio:comments-open'));comments.classList.add('daily-popup-comments');if(!comments.querySelector('.daily-popup-comments-title'))comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}
  body.replaceChildren(card);
  const readingEnd=make('span','daily-reading-end');readingEnd.setAttribute('aria-hidden','true');textPane.append(readingEnd);rewardPostReading(p,readingEnd);
  if(p.published&&!fromAdmin&&StudioFlow.writes()){
   if(slides){
    const actions=textPane.querySelector('.picture-actions');
    const study=slides.words?.querySelector('.post-slides-study');
-   const write=button('글쓰기','secondary flow-write',()=>{
-    dialog.close();
-    view('myLessons',false,{learningTab:'vocab'});
-    selectNotebookPane('notes');
-   });
-   write.prepend(teacherActionIcon('edit'));
-   if(study)actions.append(study);
-   actions.append(write);
+   learningActions(actions,{study,dialog});
   }else if(p.content?.trim()){
    const write=StudioFlow.writeButton(p.title,()=>textColumn.querySelector('.daily-text')?.innerText||p.content);
-   (textPane.querySelector('.daily-actions')||textPane.lastChild).after(write);
+   const tools=textPane.querySelector('.daily-actions'),bar=make('div');
+   const lesson=p.pdf_cuts?.some(c=>c.words?.length);
+   const study=lesson&&!local?postStudyButton(p):readingStudyButton(p.title,p.content,notebookOrigin('toofish',p.id));
+   if(!p.attachment){
+    const bookmark=meta.querySelector('.notebook-bookmark'),shadow=tools.querySelector('.study-shadow-toggle');
+    if(bookmark){bookmark.classList.add('reading-bookmark');bar.append(bookmark)}
+    if(shadow){bar.classList.add('source-study-actions');bar.append(shadow)}
+    tools.prepend(write);
+   }
+   learningActions(bar,{study,dialog});
+   if(p.attachment){bar.append(write);tools.after(bar)}
+   else tools.before(bar);
   }
  }
  if(song)meta.querySelector('.post-slides-more').before(song);

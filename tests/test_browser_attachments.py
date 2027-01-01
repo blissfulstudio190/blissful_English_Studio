@@ -88,6 +88,26 @@ class AttachmentBrowser(unittest.TestCase):
     def fits(self, page):
         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
 
+    def test_material_reading_actions(self):
+        page = self.open(360, student_id='file_student')
+        item = dict(id='reading', title='Bookshop', text='I walk to the bookshop every Saturday.')
+        page.route('**/api/studio/materials?*', lambda r: r.fulfill(json=dict(items=[item], item=item, page=1, pages=1)))
+        page.evaluate("openMaterials()")
+        bar = page.locator('#studentMaterialPreview .reading-actions')
+        buttons = bar.locator('button:visible')
+        expect(buttons).to_have_text(['스크랩', 'Shadowing', '공부하기', '글쓰기'])
+        for width in (360, 768, 1280):
+            page.set_viewport_size(dict(width=width, height=840))
+            boxes = [b.bounding_box() for b in buttons.all()]
+            self.assertLessEqual(max(b['y'] for b in boxes)-min(b['y'] for b in boxes), 1)
+            for box in boxes:
+                self.assertGreaterEqual(box['height'], 44)
+                self.assertLessEqual(box['x'] + box['width'], width)
+            self.fits(page)
+        bar.get_by_role('button', name='글쓰기', exact=True).click()
+        expect(page.locator('#studentNotesCard')).to_be_visible()
+        self.assertEqual(self.errors, [])
+
     def test_material_with_several_files_from_teacher_to_student(self):
         teacher = self.open(teacher=True)
         teacher.evaluate("loadExtras().then(()=>openTeacherMaterials('file_student'))")
@@ -454,7 +474,10 @@ class AttachmentBrowser(unittest.TestCase):
                     toggle = card.locator('.board-comment-toggle')
                     toggle.click()
                     sheet = page.locator('.comment-window')
-                    expect(sheet.locator('.picture-emoji-more')).to_be_hidden()
+                    expect(sheet.locator('.picture-emoji-more')).to_be_visible()
+                    expect(sheet.locator('.emoji-row')).to_be_hidden()
+                    sheet.get_by_role('button', name='이모지 열기').click()
+                    expect(sheet.locator('.emoji-row button').first).to_have_text('❤️')
                     expect(sheet.locator('.emoji-row')).to_be_visible()
                     expect(sheet).to_be_visible()
                     side = sheet.evaluate("e=>getComputedStyle(e).getPropertyValue('--comment-side').trim()")

@@ -442,16 +442,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
  #dailyPostPopup .daily-meta>.post-music .journal-song.feed-music[aria-pressed] span:last-child:empty { width:28px;height:28px }
  #dailyPostPopup .daily-meta>.post-music .journal-song.feed-music { gap:3px;padding-right:0 }
 }
-#dailyPostPopupBody .picture-actions { display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:5px 0 0;container:picture-actions / inline-size }
 #dailyPostPopupBody .picture-actions :is(.post-cut-quick,.picture-sample):not([hidden]) { display:contents }
-#dailyPostPopupBody .picture-actions button:not([hidden]) {
- display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 0;
- min-width:0;width:auto;min-height:44px;margin:0;padding:0 3px;white-space:nowrap;border:1px solid #d9cfe8;
- border-radius:10px;background:white;color:#443557;font-size:14px;line-height:1.3;box-shadow:none
-}
-@layer studioIconSizing {
- #dailyPostPopupBody .picture-actions>button.study-shadow-toggle:not([hidden]) { flex:1 0 0!important }
-}
 #dailyPostPopupBody .picture-vocabulary:has(.post-words-fold:not([hidden])) {
  display:flex;align-items:center;gap:2px;flex-wrap:wrap;margin-top:2px
 }
@@ -481,7 +472,6 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 #dailyPostPopupBody .post-word>button.picture-word:enabled:hover { background:#efe8f7!important;border-color:#ac96cc!important }
 #dailyPostPopupBody .post-word>button.picture-word.is-kept { color:#286247;background:#f2faf5!important;border-color:#bfdbca!important;opacity:1 }
 #dailyPostPopupBody .picture-vocabulary svg { width:16px;height:16px }
-#dailyPostPopupBody .picture-actions button:is(:enabled:hover,[aria-pressed=true]) { background:#ece5f6;border-color:#b9a3d6 }
 #dailyPostPopupBody .picture-actions .post-cut-add::before { content:'+';font-size:18px }
 #dailyPostPopupBody .picture-actions button.is-kept::before { content:'✓';color:#286247 }
 #dailyPostPopupBody .picture-actions .is-kept svg { display:none }
@@ -497,35 +487,14 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
  background:#eee9f7;border:1px solid #ddd4ee;border-radius:18px;color:#50376f;
  --music-stop:13px;--music-triangle:7px;--music-play-width:11px
 }
-@container picture-actions (max-width: 410px) {
- #dailyPostPopupBody .picture-actions button :is(svg,[data-action-icon]) { display:none!important }
- @layer studioIconSizing {
-  #dailyPostPopupBody .picture-actions>button.study-shadow-toggle::before { display:none!important }
-  #dailyPostPopupBody .picture-actions>button.study-shadow-toggle:not([hidden]) { padding-inline:2px!important }
- }
-}
 #dailyPostPopupBody .has-slides .post-text-column>h3:not(.daily-expression-toggle) {
  font:700 clamp(22px,2vw,26px)/1.22 Georgia,serif!important;letter-spacing:-.4px;color:#23232e;margin:3px 0 7px!important
 }
 #dailyPostPopupBody .picture-subtitle { display:block;font:normal 15px/1.45 Arial,sans-serif!important;letter-spacing:0;color:#646274;margin-top:3px }
 #dailyPostPopupBody .has-slides .daily-text-korean { color:#545365 }
-#dailyPostPopupBody .has-slides .picture-actions button:enabled:hover { background:#eae4f4 }
 #dailyPostPopupBody .has-slides .picture-actions .study-shadow-toggle { font-size:14px!important }
 #dailyPostPopupBody .has-slides .cmt-dock { padding:8px 0 calc(10px + env(safe-area-inset-bottom)) }
 #dailyPostPopupBody .has-slides .cmt-line { gap:6px }
-.cmt-panel .cmt-line .picture-emoji-more { display:none }
-#dailyPostPopupBody .has-slides .cmt-line>.cmt-face,
-#dailyPostPopupBody .has-slides .cmt-dock:has(.picture-emoji-more[aria-expanded=false]) .emoji-row { display:none!important }
-#dailyPostPopupBody .has-slides .emoji-row {
- display:grid;grid-template-columns:repeat(5,1fr);max-height:90px;overflow:auto;margin-bottom:6px;background:#f8f7fa;border-radius:12px
-}
-#dailyPostPopupBody .has-slides .emoji-row button { width:100%;height:44px;min-height:44px;font-size:22px }
-#dailyPostPopupBody .has-slides .cmt-line .picture-emoji-more {
- display:grid;place-items:center;flex:none;min-width:44px;width:44px;height:44px;margin:0 0 1px;padding:0;border:0;background:transparent;
- border-radius:50%;color:#584664;box-shadow:none
-}
-#dailyPostPopupBody .has-slides .picture-emoji-more svg { width:25px;height:25px;fill:currentColor }
-#dailyPostPopupBody .has-slides .cmt-line .picture-emoji-more:is(:hover,[aria-expanded=true]) { background:#f1ecf8;color:#724198 }
 #dailyPostPopupBody .has-slides .daily-popup-comments-title { padding-left:0 }
 #dailyPostPopupBody .has-slides .cmt-list { padding-inline:0 }
 @media (min-width:1024px) and (max-height:780px) {

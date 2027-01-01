@@ -10226,9 +10226,9 @@ class BrowserDiary(unittest.TestCase):
             with studio.db() as c:studio.studio_save(c,'daily_marketing','public_marketing',dict(title='A Quiet Morning',expression='',content='The house was still when I woke up. A small bird sat on the fence.\n새 한 마리가 있었어요.',category='영어 표현',source='직접 작성',url='',published=True),'quiet')
             page.evaluate("view('dailyBeatitudes')");page.locator('[data-post-id=quiet] .daily-title-toggle').click()
             # Reading to the end feeds the plant, and the card says so without a button to press.
-            page.locator('#dailyPostPopup .flow-write').scroll_into_view_if_needed();page.clock.run_for(6000)
+            page.locator('#dailyPostPopup .flow-diary').scroll_into_view_if_needed();page.clock.run_for(6000)
             expect(page.locator('.grow-moment')).to_contain_text('흙이 부드러워졌어요');page.clock.run_for(500);shot(page,'flow-reading')
-            page.locator('#dailyPostPopup .flow-write').click()
+            page.locator('#dailyPostPopup .flow-diary').click()
             dialog=page.get_by_role('dialog',name='어떤 문장으로 시작할까요?');expect(dialog.locator('.flow-pick')).to_have_count(2);shot(page,'flow-choose')
             dialog.get_by_role('button',name='A small bird sat on the fence.').click()
             paper=page.locator('#studentJournalPage [contenteditable=true]').first
@@ -10590,6 +10590,7 @@ class BrowserDiary(unittest.TestCase):
             box.get_by_role('button',name='댓글 1개').click()
             field=talk.get_by_label('댓글 남기기')
             field.press_sequentially('Look, ')
+            talk.get_by_role('button',name='이모지 열기').click()
             talk.get_by_role('button',name='회원 태그').click()
             field.press_sequentially('Dal')
             talk.get_by_role('button',name='@Dalbit').click()
