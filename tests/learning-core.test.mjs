@@ -598,41 +598,26 @@ test('mistake review names keep one shared five-R sequence for the progress filt
 const homeworkLabels=(source=>source.slice(source.indexOf('const homeworkActionLabels='),source.indexOf('function homeworkAvailable(')))(
   readFileSync(new URL('../frontend/js/student-homework.js',import.meta.url),'utf8'));
 
-test('오늘의 10분 is three owner-scoped buttons in a fixed order, with references separate', () => {
+test('오늘의 10분 keeps shortcuts separate from owner-scoped references', () => {
   const source=learningToolsSource();
   const script=source.slice(source.indexOf('function paintTodayLearning('),source.indexOf('async function refreshLearningOverview()'));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},attrs:{},children:[],append(...items){this.children.push(...items)},setAttribute(k,v){this.attrs[k]=v},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}});
-  const ids=Object.fromEntries(['todayLearningList','learningReferenceList','learningReferences','todayLearning'].map(id=>['#'+id,make('div')]));
-  const calls=[];let owner='student:one',interactive=true;
+  const ids=Object.fromEntries(['learningReferenceList','learningReferences','todayLearning'].map(id=>['#'+id,make('div')]));
+  const calls=[];let owner='student:one';
   const paint=vm.runInNewContext(script+';paintTodayLearning',{
-    $:key=>ids[key],make,studioLearningInteractive:()=>interactive,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
-    window:{StudioLearningInsights:{review:()=>calls.push('review')}},
-    openLearningTaskForm:date=>calls.push(['task',date]),
-    view:(page,_flag,options)=>calls.push([page,JSON.stringify(options?.journalPane)]),
-    showLessonNote:(booking,date,options)=>calls.push([booking,date,options?.noteId,options?.homework])
+    $:key=>ids[key],make,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
+    showLessonNote:(booking,date)=>calls.push([booking,date])
   });
-  const buttons=()=>ids['#todayLearningList'].children,words=()=>buttons().map(b=>b.children[0].textContent),names=()=>buttons().map(b=>b.attrs['aria-label']);
-  paint({journal_done:true,insights:{vocab_due:2},homework:{text:'Write a sentence',booking:'booking',date:'2026-12-21',note_id:'note',status:'in_progress'},recent_note:{booking:'class',date:'2026-12-20',title:'Prior lesson'}});
-  assert.deepEqual(words(),['일기','복습','Homework']);
-  assert.deepEqual(names(),['일기 · 완료','복습 · 복습할 표현 2개','Homework · 작성 중']);
-  buttons().forEach(b=>b.click());ids['#learningReferenceList'].children[0].children[1].click();
-  assert.deepEqual(calls,[['studentJournalPage','"new"'],'review',['booking','2026-12-21','note',true],['class','2026-12-20',undefined,undefined]]);
-  owner='student:two';buttons()[1].click();assert.equal(calls.length,4);
-  paint({insights:{vocab_due:0},homework:{text:'Write a sentence',booking:'booking',note_id:'note'}});
-  assert.deepEqual(names(),[undefined,undefined,'Homework · 시작 전']);
+  paint({journal_done:true,insights:{vocab_due:2},homework:{text:'Write a sentence'},recent_note:{booking:'class',date:'2026-12-20',title:'Prior lesson'}});
+  assert.equal(ids['#todayLearning'].children.length,0);
+  const open=ids['#learningReferenceList'].children[0].children[1];
+  open.click();
+  assert.deepEqual(calls,[['class','2026-12-20']]);
+  owner='student:two';open.click();assert.equal(calls.length,1);
   paint({journal_status:'in_progress',journal_draft_id:'today~draft',insights:{vocab_due:0}});
-  buttons()[0].click();assert.deepEqual(calls.at(-1),['studentJournalPage','"entry:today~draft"']);
-  // A topic assigned for today opens in the editor; one for another day does not.
-  paint({day:'2026-12-21',journal_prompt:{day:'2026-12-21',topic:'Joy'},insights:{vocab_due:0}});
-  buttons()[0].click();assert.deepEqual(calls.at(-1),['studentJournalPage','{"mode":"topic","day":"2026-12-21"}']);
-  paint({day:'2026-12-21',journal_prompt:{day:'2026-12-20',topic:'Joy'},insights:{vocab_due:0}});
-  buttons()[0].click();assert.deepEqual(calls.at(-1),['studentJournalPage','"new"']);
-  assert.equal(ids['#learningReferences'].hidden,true);assert.equal(ids['#todayLearning'].hidden,false);
-  paint({insights:{vocab_due:0,next_lesson:{date:'2026-12-25'}},homework:{text:'  '}});
-  buttons()[2].click();assert.deepEqual(calls.at(-1),['task','2026-12-25']);
-  // The read-only preview shows the buttons without actions.
-  interactive=false;paint({insights:{vocab_due:1}});
-  assert.deepEqual(words(),['일기','Homework']);assert.ok(buttons().every(b=>b.disabled));
+  assert.equal(ids['#learningReferences'].hidden,true);
+  assert.equal(ids['#todayLearning'].hidden,false);
+  assert.equal(ids['#learningReferenceList'].children.length,0);
 });
 
 test('a topic fills an empty new title only when the writer chose the topic',()=>{

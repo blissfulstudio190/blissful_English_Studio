@@ -6165,7 +6165,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     async function openMaterials(){materialOpens++;currentStudioView='studentMaterialsPage';selectMyLessonTab('materials')}
                     function view(id,replace,options){currentStudioView=id;selectMyLessonTab(options.learningTab,options.focusTab)}
                 """+core+"\n$('#lessonNotesOpen').onclick=()=>activateMyLessonTab('lessons');$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');")
-                page.evaluate("$('#myLessons').classList.remove('hidden');selectMyLessonTab('journey')")
+                page.evaluate("$('#myLessons').classList.remove('hidden');$('#todayLearning').hidden=false;selectMyLessonTab('journey')")
                 expect(page.locator('#lessonWorkspace')).to_be_hidden()
                 expect(page.locator('#notebookNavigation')).to_be_hidden()
                 page.locator('#vocabTab').click()
