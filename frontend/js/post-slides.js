@@ -307,9 +307,9 @@ function dropSwipeLine(body){
   node.remove();node=parent;
  }
 }
-function postSlideUrl(post,slide){
+function postSlideUrl(post,slide,display=false){
  if(slide.data)return 'data:image/'+(/\.png$/i.test(slide.name)?'png':'jpeg')+';base64,'+slide.data;
- return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id);
+ return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id)+(display?'?view=display':'');
 }
 // A touchpad rarely moves straight down. Over the pictures the browser gives the whole gesture to the sideways track, so
 // the page stood still and the picture shook. A mostly vertical move scrolls the page, or the opened post, instead.
@@ -332,7 +332,7 @@ function postSlides(post,start=0,open=false){
  track.append(...post.slides.map((slide,i)=>{
   const img=make('img');img.alt=post.title+' '+(i+1)+' / '+total;img.decoding='async';img.draggable=false;
   // The browser fetches the first picture once its post is near the screen. The others wait for load().
-  if(i===first){img.loading='lazy';img.src=postSlideUrl(post,slide)}
+  if(i===first){img.loading='lazy';img.src=postSlideUrl(post,slide,!open)}
   return img;
  }));
  wrap.append(track);passVerticalWheel(track);
@@ -352,9 +352,9 @@ function postSlides(post,start=0,open=false){
  const ends=[study,on].filter(Boolean);
  bar.setAttribute('aria-hidden','true');bar.append(make('span'));
  let at=first,width=0,seen=false;
- // Only the pictures around this one: the next two are ready before the finger moves.
+ // Keep the next picture ready, not the next two plus the previous one.
  function load(){
-  for(const i of [at,at+1,at+2,at-1]){const img=track.children[i];if(img&&!img.hasAttribute('src'))img.src=postSlideUrl(post,post.slides[i])}
+  for(const i of [at,at+1]){const img=track.children[i];if(img&&!img.hasAttribute('src'))img.src=postSlideUrl(post,post.slides[i],!open)}
  }
  const go=i=>track.scrollTo({left:i*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
  const arrow=(label,text,step)=>{const b=button(text,'post-slides-arrow',()=>go(at+step));b.setAttribute('aria-label',label);b.title=label;return b};

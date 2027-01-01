@@ -408,7 +408,12 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
         raise DeliveryBlocked("청구서 주문 상태가 변경되었습니다.")
     if count < 1:
         raise DeliveryBlocked(NO_POINTS)
-    button = _unique_visible(page.get_by_role("button", name="발송하기", exact=True), "발송하기 버튼")
+    # The live manager has an image with alt="icon" inside this button:
+    # its accessible name is "icon 발송하기", while its exact rendered text is
+    # "발송하기". Match the button's visible text, not a partial accessible
+    # name (which might also match "예약 발송하기" or another action).
+    send_button = page.get_by_role("button").filter(has_text=re.compile(r"^\s*발송하기\s*$"))
+    button = _unique_visible(send_button, "발송하기 버튼")
     if not button.is_enabled():
         raise DeliveryBlocked("청구서 발송 버튼이 비활성 상태입니다.")
     button.click()

@@ -167,6 +167,29 @@ class BrowserTest(unittest.TestCase):
         self.assertFalse(self.grants)
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
 
+    def test_live_send_button_icon_does_not_change_exact_text_selection(self):
+        # Actual manager markup observed on 2027-01-01: image alt="icon"
+        # prepends the accessible name, but the button text is still exact.
+        self.page.get_by_role("button", name="발송하기", exact=True, include_hidden=True).evaluate(
+            """el => {
+                el.innerHTML = '<span><img alt="icon"></span> 발송하기 ';
+                el.insertAdjacentHTML('afterend',
+                    '<button onclick="window.decoy = true">예약 발송하기</button>');
+            }""")
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+        self.assertFalse(self.page.evaluate("!!window.decoy"))
+        self.assertEqual(self.grants, [True])
+
+    def test_duplicate_exact_send_text_never_grants(self):
+        self.page.get_by_role("button", name="발송하기", exact=True, include_hidden=True).evaluate(
+            """el => el.insertAdjacentHTML('afterend',
+                '<button><img alt="icon"> 발송하기 </button>')""")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "발송하기 버튼.*일치 2개"):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
     def test_denied_grant_no_send(self):
         with self.assertRaises(provider.DeliveryBlocked):
             self.run_invoice(grant=False)

@@ -243,20 +243,15 @@
  }
  #student #bookingGreeting .booking-page-title-icon{width:.78em;height:.78em;flex:none;color:inherit}
  #student .booking-hero #bookingGreeting>span{font-family:inherit!important;font-weight:inherit!important}
- #student .booking-tab-menu{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:6px;margin:8px 0 12px}
+ #student .booking-tab-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-control-gap);width:min(100%,22rem);margin:8px 0}
  #student .booking-tab-menu .profile-menu-button{
-  display:flex!important;flex-direction:row;align-items:center;justify-content:center;
-  flex:0 1 auto;width:auto!important;min-width:0;height:46px!important;min-height:46px!important;max-height:none;
-  padding:8px 16px!important;gap:var(--studio-control-gap);font-size:14px!important;font-weight:400!important;line-height:1.35;
-  border-radius:9px
+  display:flex!important;align-items:center;justify-content:center;box-sizing:border-box;min-width:0;width:100%;margin:0;
+  height:auto!important;min-height:var(--studio-ui-control)!important;max-height:none;
+  padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)!important;gap:4px;
+  font-size:max(16px,1rem)!important;line-height:1.35;border-radius:var(--studio-control-radius)
  }
  #student .booking-tab-menu svg{width:19px;height:19px;flex:none}
 }
-@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
- #student .booking-tab-menu{margin:8px 0 12px}
- #student .booking-tab-menu .profile-menu-button{min-width:0;min-height:var(--studio-ui-control)!important;height:auto!important;padding:6px 10px!important}
-}
-
 </style>
 
 <style id="profile-page-title-icon">
@@ -304,7 +299,7 @@
 <style id="blessing-shared-navigation-spacing">
 @media screen{
  main.wrap :is(#studentJournalPage,#sevenBeatitudes){
-  --journal-gap:8px;--journal-section-space:16px;--journal-control:max(44px,2.75rem);
+  --journal-gap:var(--studio-control-gap);--journal-section-space:16px;--journal-control:max(44px,2.75rem);
   --journal-ui:max(16px,1rem);--journal-font:"Gowun Dodum",var(--studio-ui-font,sans-serif)
  }
  /* These three destinations are peers. Keep their widths stable on every tab. */
@@ -379,12 +374,12 @@
  .journal-period.journal-period>.studio-dropdown-panel{width:min(15rem,calc(100vw - 28px));overflow-y:auto}
  main.wrap #studentJournalPage .journal-archive-tools .journal-period.journal-period button:not([hidden]){width:100%!important;justify-content:space-between;gap:16px;text-align:start}
  #studentJournalPage .journal-period button small{font:inherit;color:#5f5b6b}
- main.wrap #studentJournalPage .journal-archive-tools{column-gap:16px!important}
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) .journal-modes{
-  display:flex;min-width:0;max-width:100%;border-radius:9px;background:#fff
+  display:inline-grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:max-content;
+  min-width:0;max-width:100%;border-radius:9px;background:#fff
  }
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) .journal-modes>button{
-  border-radius:0;flex:1 1 auto
+  border-radius:0;min-width:0
  }
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) .journal-modes>button:first-child{border-radius:9px 0 0 9px}
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) .journal-modes>button:last-child{border-radius:0 9px 9px 0}
@@ -434,7 +429,7 @@
 @media screen and (max-width:540px){
  main.wrap #studentJournalPage .journal-summary{margin-inline-start:0}
  main.wrap :is(#studentJournalPage,#sevenBeatitudes) .journal-modes{width:100%}
- main.wrap :is(#studentJournalPage .journal-archive-tools,#sevenBeatitudes .beatitudes-filter-toolbar) .journal-modes>button:not([hidden]){flex:1 1 0;padding-inline:0!important}
+ main.wrap :is(#studentJournalPage .journal-archive-tools,#sevenBeatitudes .beatitudes-filter-toolbar) .journal-modes>button:not([hidden]){padding-inline:0!important}
  main.wrap #sevenBeatitudes .journal-date-picker{flex:1 1 9rem}
  main.wrap #sevenBeatitudes .journal-date-picker:has(+button[hidden]):not(:focus-within){flex-basis:5.75rem}
  main.wrap #sevenBeatitudes .journal-date-picker:has(+button[hidden])>span{padding-inline:var(--studio-action-padding-compact);white-space:nowrap}

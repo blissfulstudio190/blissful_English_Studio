@@ -280,6 +280,40 @@ class LayoutConsistency(unittest.TestCase):
                 self.assertLessEqual(max(wide, default=0), 320)
                 page.close()
 
+    def test_booking_tabs_are_equal_and_keep_labels_on_one_row(self):
+        """Both booking destinations stay adjacent and usable on the actual page."""
+        browser = self.browse()
+        for width, height in ((320, 700), (390, 844), (844, 390), (1366, 850)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=booking')
+                page.evaluate("view('student')")
+                tabs = page.locator('#student .booking-tab-menu>button')
+                expect(tabs).to_have_count(2)
+                expect(tabs.last).to_be_visible()
+                page.evaluate('document.fonts.ready')
+                measurements = tabs.evaluate_all("""els=>els.map(e=>{
+                    const r=e.getBoundingClientRect(),label=e.querySelector('span'),range=document.createRange();
+                    range.selectNodeContents(label);
+                    return {x:r.left,y:r.top,w:r.width,h:r.height,right:r.right,
+                            font:parseFloat(getComputedStyle(e).fontSize),
+                            lines:range.getClientRects().length,overflow:e.scrollWidth-e.clientWidth}
+                })""")
+                a, b = measurements
+                self.assertAlmostEqual(a['y'], b['y'], delta=1)
+                self.assertAlmostEqual(a['w'], b['w'], delta=1)
+                self.assertAlmostEqual(a['h'], b['h'], delta=1)
+                self.assertAlmostEqual(b['x']-a['right'], 8, delta=1)
+                self.assertTrue(all(m['h'] >= 44 and m['font'] >= 16 and m['lines'] == 1 and m['overflow'] <= 1
+                                    for m in measurements), measurements)
+                tabs.last.click()
+                expect(tabs.last).to_have_attribute('aria-pressed', 'true')
+                expect(page.locator('#upcomingCard')).to_be_visible()
+                tabs.first.click()
+                expect(tabs.first).to_have_attribute('aria-pressed', 'true')
+                expect(page.locator('#bookingForm')).to_be_visible()
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                page.close()
+
     def test_a_payment_question_is_asked_in_place(self):
         """The order stays on screen, and the studio learns it was about paying."""
         page = self.open(self.browse(), self.client(student_id='ha', student_version=0), 390, 844, '?page=passes')
@@ -412,6 +446,47 @@ class LayoutConsistency(unittest.TestCase):
                     self.assertEqual(label.evaluate(size)[0], 16)
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
                 page.close()
+
+    def test_audit_notebook_and_checkout_direct_navigation(self):
+        browser = self.browse()
+        for width, height in ((320, 700), (390, 844), (844, 390), (1366, 850)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha', student_version=0),
+                                 width, height, '?page=homework')
+                notes = page.locator('#notebookNavigation')
+                expect(notes.locator('#lessonNotesOpen')).to_have_attribute('aria-pressed', 'true')
+                page.wait_for_function("vocabOwner === student.id")
+                expect(notes.locator('[aria-pressed=true]')).to_have_count(1)
+                notes.locator('[data-notebook-pane=notes]').click()
+                expect(notes.locator('[aria-pressed=true]')).to_have_count(1)
+                expect(notes.locator('[data-notebook-pane=notes]')).to_have_attribute('aria-pressed', 'true')
+                page.evaluate("()=>{cartItem={n:50,q:4};view('checkout')}")
+                expect(page.locator('#checkoutPay')).to_be_visible()
+                for font in ('100%', '200%'):
+                    page.evaluate("font=>document.documentElement.style.fontSize=font", font)
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 0)
+                    self.assertLessEqual(page.locator('#checkout h1').evaluate(
+                        'e=>e.getBoundingClientRect().right-innerWidth'), 0)
+                if os.environ.get('STUDIO_SHOTS'):
+                    page.screenshot(path=os.environ['STUDIO_SHOTS'] + f'/audit-checkout-{width}.png')
+                page.close()
+
+    def test_teacher_home_empty_calendar_is_information_not_error(self):
+        browser = self.browse()
+        page = self.open(browser, self.client(teacher=True), 390, 844)
+        page.evaluate("()=>{view('account');studioHomeCalendar.connect({getSlots:async()=>({slots:[]})});studioHomeCalendar.reset()}")
+        hint = page.locator('#homeSlotHint')
+        expect(hint).to_contain_text('다른 날짜를 선택해 주세요')
+        expect(hint).to_have_attribute('data-notice-state', 'info')
+        page.wait_for_timeout(100)
+        expect(page.locator('.studio-visible-error:visible')).to_have_count(0)
+        page.evaluate("()=>{studioHomeCalendar.connect({getSlots:async()=>{throw Error('offline')}});studioHomeCalendar.reset()}")
+        expect(hint).to_have_attribute('data-notice-state', 'error')
+        expect(page.locator('.studio-visible-error:visible')).to_contain_text('불러오지 못했습니다')
+        page.evaluate("()=>{studioHomeCalendar.connect({getSlots:async()=>({slots:[]})});studioHomeCalendar.reset()}")
+        expect(hint).to_have_attribute('data-notice-state', 'info')
+        expect(page.locator('.studio-visible-error:visible')).to_have_count(0)
+        page.close()
 
     def test_returned_half_pass_books_and_cancels_a_25_minute_lesson(self):
         import studio_checkout_policy
