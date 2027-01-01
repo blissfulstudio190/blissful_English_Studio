@@ -366,7 +366,7 @@ async function checkTeacherNotices(){
   if(generation===siteNoticeGeneration&&qaIdentity()==='teacher'&&!document.hidden&&!siteNoticeWrites&&
      revision!=null&&revision!==teacherNoticeRevision)await refreshSiteNotices();
  }catch{
-  // Keep the existing full refresh on focus and every 30 seconds as a fallback.
+  // Keep the existing full refresh on focus and every minute as a fallback.
  }finally{teacherNoticeChecking=false}
 }
 async function refreshSiteNotices(){if(!qaIdentity()||siteNoticeBusy)return;siteNoticeBusy=true;const identity=qaIdentity(),gen=siteNoticeGeneration;const current=()=>identity===qaIdentity()&&gen===siteNoticeGeneration;try{const writesAtStart=siteNoticeWriteVersion;const d=await siteNoticeApi();if(!current()||siteNoticeWriteVersion!==writesAtStart||siteNoticeWrites>0)return;applySiteNotices(d);setStudioNotice($('#siteNoticeStatus'));if(siteNoticeOpenPending){siteNoticeOpenPending=false;const ids=(d.items||[]).filter(r=>!r.read).map(r=>r.id);if(ids.length){await markSiteNotices(ids);if(current())refreshQuestionBadge()}else if($('#siteNoticeDialog').open)paintSiteNotices()}}catch(e){if(current()){siteNoticeOpenPending=false;if($('#siteNoticeDialog').open){setStudioNotice($('#siteNoticeStatus'),e.message,'error');paintSiteNotices()}}}finally{siteNoticeBusy=false;if(qaIdentity()&&(!current()||siteNoticeOpenPending))refreshSiteNotices()}}
@@ -473,7 +473,7 @@ $('#giftChoiceForm').onsubmit=async e=>{e.preventDefault();const r=giftChoiceTar
 $('#siteNoticeBell').onclick=()=>{if(!qaIdentity())return;siteNoticePage=1;siteNoticeFilter='all';siteNoticeOpenPending=true;setStudioNotice($('#siteNoticeStatus'));$('#siteNoticeDialog').showModal();paintSiteNotices();refreshSiteNotices()};$('#siteNoticeFilter').onchange=()=>{siteNoticeFilter=$('#siteNoticeFilter').value;siteNoticePage=1;paintSiteNotices()};$('#siteNoticeClose').onclick=()=>$('#siteNoticeDialog').close();$('#siteNoticeReadAll').onclick=async()=>{try{await markSiteNotices(siteNoticeRows.filter(r=>!r.read).map(r=>r.id));refreshQuestionBadge()}catch(e){setStudioNotice($('#siteNoticeStatus'),e.message,'error')}};
 $('#qaForm').elements.text.addEventListener('input',()=>{$('#qaCounter').textContent=$('#qaForm').elements.text.value.length+' / 3000'});
 setInterval(checkTeacherNotices,5000);
-setInterval(()=>{if(!document.hidden)refreshSiteNotices()},30000);window.addEventListener('focus',refreshSiteNotices);
+setInterval(()=>{if(!document.hidden)refreshSiteNotices()},60000);window.addEventListener('focus',refreshSiteNotices);
 
 function regularVideoUrl(p,page){return '/api/studio/'+(page==='board'?'board-video':'content-video')+'/'+encodeURIComponent(p.id)}
 function regularPostPlayer(p,page){const v=make('video');v.controls=true;v.preload='none';v.playsInline=true;v.src=regularVideoUrl(p,page);v.style.cssText='width:100%;max-width:420px;display:block;margin:10px auto;border-radius:10px';return v}
