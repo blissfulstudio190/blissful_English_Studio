@@ -189,7 +189,7 @@ function openDailyPostPopup(p,fromAdmin=false){
    study.before(finish);finish.append(study,write);
   }else (slides?.words||textPane.querySelector('.daily-actions')||textPane.lastChild).after(write);
  }
- if(song)textPane.append(song);
+ if(song)meta.querySelector('.post-slides-more').before(song);
  if(!dialog.open){dialog.showModal();dialog.scrollTop=0;$('#dailyPostPopupClose').focus({preventScroll:true})}
  if(newlyOpened&&!fromAdmin)recordDailyView(p);
  // The list falls silent before the opened post starts its own music.

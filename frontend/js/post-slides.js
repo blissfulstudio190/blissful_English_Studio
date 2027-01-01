@@ -254,11 +254,17 @@ function postWholeTools(post){
  }
  paint();return quick;
 }
-function postWordRow(word,save,kept,busy){
+function postWordRow(word,save,kept,busy,wholeButton=false){
  const row=make('li','post-word'),text=make('span','post-word-text');
  const name=make('strong','',word.expression);name.lang='en';text.append(name,make('span','',word.meaning));row.append(text);
  if(save){
   const add=button(kept?'✓':'+','secondary post-word-add',()=>save(word));
+  if(wholeButton){
+   add.prepend(text);
+   add.classList.add('picture-word');
+   if(kept)add.classList.add('is-kept');
+   add.setAttribute('aria-description',word.meaning||'');
+  }
   add.setAttribute('aria-label',word.expression+(kept?' 단어장에 추가됨':' 단어장에 추가'));add.disabled=kept||busy;row.append(add);
  }
  return row;
@@ -309,18 +315,21 @@ function postSlideWords(post,open,save=null){
  const title=make('h4','post-words-title','Vocabulary'),list=make('ul','post-words-list'),all=make('ul','post-words-all');
  const subject='단어 전체보기 ('+every.length+'개)',fold=button('','post-words-fold',()=>show(all.hidden));
  const show=open=>{all.hidden=!open;studioFoldControl(fold,open,subject)};
- let shown=null;panel.append(title,list,fold,all);
+ const heading=open?make('div','picture-word-heading'):title;
+ if(open)heading.append(title);
+ let shown=null;panel.append(heading,list,fold,all);
  function paint(slide,done=new Set(),busy=false){
   const words=slide.words||[],ends=slide===post.slides[0]||slide===post.slides.at(-1);
   // Another picture starts folded again; keeping a word does not fold the list.
   if(slide!==shown)show(false);shown=slide;
-  const line=word=>postWordRow(word,save,done.has(slideWordKey(word)),busy);
-  title.hidden=list.hidden=ends&&!words.length;fold.hidden=!open;panel.hidden=!open&&list.hidden;
+  const line=word=>postWordRow(word,save,done.has(slideWordKey(word)),busy,open);
+  if(open)title.textContent='Vocabulary ('+words.length+'개)';
+  heading.hidden=list.hidden=ends&&!words.length;fold.hidden=!open;panel.hidden=!open&&list.hidden;
   list.replaceChildren(...words.map(line));
   if(!words.length)list.append(make('li','post-word-none','이 그림에는 새 단어가 없어요.'));
   if(open)all.replaceChildren(...every.map(line));
  }
- return {panel,paint};
+ return {panel,paint,heading};
 }
 // The buttons that keep the words of the picture on screen, or the picture, for members. The picture itself shows the words.
 // On the content home (`home`) a picture without words offers the post's words, so the scrap button is never alone.
@@ -337,7 +346,7 @@ function postCutTools(post,open,home=false){
  }
  async function run(task){
   if(!allowed()||busy)return;
-  busy=true;for(const b of [...quick.children,...extras?.children||[],...words?.panel.querySelectorAll('.post-word-add')||[]])b.disabled=true;
+  busy=true;for(const b of [...quick.children,...extras?.children||[],...words?.panel.querySelectorAll('.post-word-add,.post-cut-add')||[]])b.disabled=true;
   try{await task()}catch(e){if(allowed())studioProblem(e.message)}
   finally{busy=false;if(allowed())paint(shown)}
  }
@@ -356,7 +365,8 @@ function postCutTools(post,open,home=false){
   if(open?left.length:ends&&left.length>rest.length){
    const whole=button('','secondary post-cut-all',()=>void run(()=>addAll(left)));
    if(extras){
-    whole.textContent='게시글 '+left.length+'개 추가';
+    whole.textContent='+';
+    whole.setAttribute('aria-label','게시글 단어 '+left.length+'개 추가');
     whole.title='이 게시글에서 아직 저장하지 않은 단어 '+left.length+'개 추가';
     extras.append(whole);
    }else{
@@ -364,10 +374,15 @@ function postCutTools(post,open,home=false){
     actions.push(whole);
    }
   }
-  if(rest.length>(open?1:0)){
-   const every=button(open?'이 그림 '+rest.length+'개 추가':'단어추가','secondary',()=>void run(()=>addAll(rest)));
-   if(open)every.classList.add('post-cut-add');
-   actions.push(every);
+  if(open)words?.heading.querySelector('.post-cut-add')?.remove();
+  if(rest.length){
+   const every=button(open?'+':'단어추가','secondary',()=>void run(()=>addAll(rest)));
+   if(open){
+    every.classList.add('post-cut-add');
+    every.title='이 그림의 단어 '+rest.length+'개 추가';
+    every.setAttribute('aria-label',every.title);
+    every.disabled=busy;words.heading.append(every);
+   }else actions.push(every);
   }
   if(!rest.length&&!actions.length&&!extras?.childElementCount&&(slide.words?.length||ends&&episode.length)){
    const book=button('','secondary',()=>openSavedNotebook('vocab'));
@@ -452,7 +467,7 @@ function postSlideMenu(post,items){
   for(const item of list)item.classList.add('post-sheet-item');
   sheet.append(...list);
   // Credits the licences ask for, out of the way of the story.
-  const credit=(open.closest('.daily-post')||$('#dailyPostPopupBody'))?.querySelector('.post-music .music-credit');
+  const credit=(open.closest('.daily-post')||$('#dailyPostPopup'))?.querySelector('.post-music .music-credit');
   if(credit){const song=make('p','tiny post-sheet-note',credit.textContent.startsWith('Music:')?'':'음악 · ');song.append(...credit.cloneNode(true).childNodes);sheet.append(song)}
   const rights=studioCopyrightLine();rights.classList.add('post-sheet-note');sheet.append(rights);
   sheet.addEventListener('click',event=>{
@@ -529,17 +544,21 @@ function postSlides(post,start=0,open=false){
  // Visitors and the teacher read the words without the buttons.
  const reading=tools?null:postSlideWords(post,open);reading?.paint(post.slides[first]);
  wrap.tools=tools;wrap.words=(tools?.words||reading)?.panel;
- if(total<2)return wrap;
+ const study=tools&&!local&&wrap.words?button('공부하기',open?'post-slides-study':'post-slides-next post-slides-study',()=>void studyWholePost(post.id,study)):null;
+ if(study){
+  study.setAttribute('aria-label',post.title+' 공부하기');
+  if(open)wrap.words.append(study);
+ }
+ if(total<2){
+  if(study&&!open){const foot=make('div','post-slides-foot');foot.append(study);wrap.append(foot)}
+  return wrap;
+ }
  const count=make('span','post-slides-count'),bar=make('div','post-slides-bar'),following=dailyRows.find(p=>p.id===post.next_episode);
  // Only after the last picture, and only within the same series.
  const on=following?button('다음 화 ›','post-slides-next',()=>openNextEpisode(following.id)):null;
  if(on){on.setAttribute('aria-label','다음 화: '+following.title);on.title=following.title}
- // Members can study the entire episode from its last picture.
- const study=tools&&!local&&post.slides.some(slide=>slide.words?.length)?button(open?'이 글로 공부하기':'글 전체 공부하기',open?'post-slides-study':'post-slides-next post-slides-study',()=>void studyWholePost(post.id,study)):null;
- if(study)study.setAttribute('aria-label',post.title+(open?' 이 글로 공부하기':' 글 전체 공부하기'));
  // Keep the progress bar visible in detail, including beside the next episode.
  if(open){
-  if(study)wrap.words.append(study);
   count.hidden=true;
   bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','그림 진행 상황');
   bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(total));
@@ -564,7 +583,6 @@ function postSlides(post,start=0,open=false){
    bar.title=total+'장 중 '+(at+1)+'번째';
    bar.setAttribute('aria-valuetext',bar.title);
   }else bar.hidden=!!ends.length&&at===total-1;
-  if(study)study.hidden=at!==total-1;
   if(on)on.hidden=at!==total-1;
   if(seen)load();
  }

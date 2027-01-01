@@ -211,3 +211,7 @@ The vocabulary disclosure and whole-post save follow the current words before th
 ### Picture reading layout and emoji picker
 
 Separated series titles and subtitles, grouped picture tools and kept both vocabulary actions directly below the words. In picture detail the smile icon opens the complete emoji row with heart first. Choosing an emoji inserts it in the draft and closes the picker. The cached comment panel keeps one trigger and the separate comment sheet retains its own row. Local Chromium passed adaptive detail (including repeated opening, first emoji, selecting and closing), vocabulary, picture reading and swipe/share checks. Core passed 24 Python and 160 JavaScript tests. No deployment. Verify on physical iOS Safari next.
+
+### Study from any picture
+
+Local Chromium tests with synthetic accounts verified starting the whole post lesson from the first picture, navigating covers and later pictures, individual and batch word saves, responsive detail layout, and music playback controls with simulated audio. Desktop and mobile previews show the music player on the date row. The learning core suite passed 24 Python and 160 JavaScript tests. No production changes were made for this preview.
