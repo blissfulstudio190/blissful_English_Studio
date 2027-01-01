@@ -23,8 +23,8 @@ const studioJournalStyles=`
  .diary-compact-dialog .card,.diary-compact-dialog .learning-passage,.diary-compact-dialog .learning-feedback{padding:10px;margin:6px 0}
  .diary-compact-dialog textarea{min-height:0;line-height:1.55;padding:8px}
  .diary-compact-dialog [hidden]{display:none!important}
- .diary-compact-dialog .diary-rich-wrap{min-width:0;width:100%;box-sizing:border-box}
- .diary-compact-dialog .diary-rich-editor{width:100%!important;box-sizing:border-box;min-height:108px;max-width:100%;overflow-wrap:anywhere}
+ .diary-compact-dialog .diary-rich-wrap{width:100%;box-sizing:border-box}
+ .diary-compact-dialog .diary-rich-editor{width:100%!important;min-height:108px;max-width:100%;}
  .diary-study-flow .diary-speech-compact{background:transparent!important;border:0!important;box-shadow:none!important;padding:4px!important;margin:0!important}
  .diary-study-flow .diary-speech-compact .message{font-size:12px;line-height:1.4;margin:3px 0}
  .diary-study-flow .diary-speech-compact input[type=range]{accent-color:#829479}
@@ -89,13 +89,13 @@ const studioJournalStyles=`
  .diary-speech-compact .read-aloud-passage,.diary-speech-compact .learning-passage{padding:10px!important;margin:0!important;line-height:1.55}
  .diary-speech-compact .learning-actions{display:flex!important;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px!important;margin:0!important;padding:0!important}
  .diary-speech-compact .learning-actions button{min-height:32px!important;height:auto!important;width:auto!important;padding:3px 7px!important;margin:0!important;font-size:12px!important;line-height:1.3!important}
- .diary-study-flow:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:12px;width:100%;max-width:460px;margin:3px auto 2px;border-top:0;padding-top:0;box-sizing:border-box}
+ .diary-study-flow:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;width:100%;max-width:460px;margin:3px auto 2px;border-top:0;padding-top:0;box-sizing:border-box}
  .diary-study-flow[hidden]{display:none!important}
  .diary-study-flow section{min-width:0;padding:0;margin:0;overflow-wrap:anywhere}
  .diary-study-flow .diary-shadowing-section{position:relative;border-left:0;padding-left:12px}
  .diary-study-flow .diary-shadowing-section::before{content:'';position:absolute;left:0;top:2px;width:1px;height:56px;background:#bcc8b5;pointer-events:none}
  .diary-study-flow .diary-speech-compact{min-width:0;width:100%;box-sizing:border-box}
- .diary-study-flow .diary-speech-compact .learning-controls,.diary-study-flow .diary-speech-compact .read-aloud-settings{flex-wrap:wrap;gap:3px!important}
+ .diary-study-flow .diary-speech-compact .learning-controls,.diary-study-flow .diary-speech-compact .read-aloud-settings{gap:3px!important}
  .diary-study-flow .diary-speech-compact select{max-width:100%;min-width:0}
  .diary-study-flow .diary-speech-compact .learning-actions{justify-content:flex-start}
  .diary-study-flow .diary-speech-compact .learning-feedback{min-width:0;overflow-wrap:anywhere}
@@ -228,7 +228,6 @@ const studioJournalStyles=`
   #studentJournalPage.diary-compact-dialog .journal-editor-meta::after{content:"";order:1;flex:1 1 0}
  }
  #studentJournalPage.diary-compact-dialog .journal-editor-meta button[data-study-icon=refresh]{min-width:44px!important;padding:0!important}
- #studentJournalPage.diary-compact-dialog .journal-save-controls{display:flex;align-items:center;gap:var(--studio-control-gap,8px);flex-wrap:wrap;max-width:100%;justify-content:flex-end}
  #studentJournalPage.diary-compact-dialog .journal-save-controls .journal-delete-action{margin-right:0!important}
  main.wrap #studentJournalPage.diary-compact-dialog .diary-editor-heading>.journal-writing-focus{margin-left:auto!important}
  #studentJournalPage.diary-compact-dialog .journal-mood-options button{font-weight:400!important}
@@ -429,9 +428,7 @@ const studioJournalStyles=`
  #studentJournalPage .journal-picker button{
   display:flex;align-items:center;justify-content:flex-start;gap:var(--studio-menu-icon-gap,4px);min-height:44px;height:auto;width:100%;min-width:0;
   margin:0;padding:2px var(--studio-menu-item-x,5px);font-size:15px;font-weight:400;line-height:1.3;text-align:start;white-space:normal;overflow-wrap:anywhere;
-  border-radius:5px;box-shadow:none
- }
- #studentJournalPage .journal-picker button{
+  border-radius:5px;box-shadow:none;
   color:#2c2936;background:transparent;border:0
  }
  #studentJournalPage .journal-picker button:focus-visible{outline-offset:-2px}
