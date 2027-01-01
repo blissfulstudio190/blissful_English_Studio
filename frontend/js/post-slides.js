@@ -358,10 +358,12 @@ function postCutTools(post,open,home=false){
   }
   if(rest.length){
    const every=button('단어추가','secondary',()=>void run(()=>addAll(rest)));
+   if(open)every.classList.add('post-cut-add');
    actions.push(every);
   }
   if(!actions.length&&(slide.words?.length||ends&&episode.length)){
    const book=button('','secondary',()=>openSavedNotebook('vocab'));
+   if(open){book.classList.add('is-kept');book.title='저장됨 · 단어장 보기'}
    book.append(notebookGlyph('vocab'),make('span','','단어장'));book.setAttribute('aria-label','단어장 보기');actions.push(book);
   }
   const same=r=>r.slide?.id===slide.id,has=kept.has(slide.id),
@@ -380,11 +382,48 @@ function postCutTools(post,open,home=false){
   scrap.append(notebookGlyph('scrap'),make('span','',name));if(whole)scrap.setAttribute('aria-label','글 전체 공부하기');actions.push(scrap);
   // A swipe during a save must not offer a second one.
   if(busy)for(const b of actions)b.disabled=true;
+  if(open&&has){scrap.classList.add('is-kept');scrap.title='저장됨 · '+name}
+  // Keep the three current-picture actions together before any episode-wide action.
+  if(open&&rest.length&&actions[0].classList.contains('post-cut-all'))actions.push(actions.shift());
   quick.replaceChildren(...actions);words?.paint(slide,done,busy);
  }
  return {quick,paint,words};
 }
-// As on Instagram: comment and the study buttons under the picture, everything else in a small list behind ⋯.
+// In detail, learning actions follow the current vocabulary, even when there are no words.
+function placePictureActions(post,slides,actions,layout,menu){
+ const words=slides.words;
+ actions.classList.add('picture-actions');
+ actions.setAttribute('role','group');actions.setAttribute('aria-label','이 그림 학습');
+ (words||layout).after(actions);
+ if(slides.tools||!post.published)return;
+ const teacher=canManagePosts();
+ if(!teacher&&(student||admin||config.review||window.studioMockExam))return;
+ const sample=make('div','picture-sample');
+ const login=()=>{
+  if(sample.querySelector('.picture-login'))return;
+  const prompt=make('div','picture-login','로그인하면 내 노트에 저장할 수 있어요.');
+  const signIn=button('로그인','secondary',()=>{$('#dailyPostPopup').close();openStudentAuth(false)});
+  prompt.append(signIn);sample.append(prompt);signIn.focus();
+ };
+ const add=button('단어추가','secondary post-cut-add',login),keep=button('스크랩','secondary',login);
+ keep.prepend(notebookGlyph('scrap'));sample.append(add,keep);
+ const update=()=>{
+  const slide=post.slides[slides.slideAt?.()||0];
+  add.hidden=!slide.words?.length;
+  sample.querySelector('.picture-login')?.remove();
+ };
+ update();slides.addEventListener('picturechange',update);
+ if(teacher){
+  add.disabled=keep.disabled=true;sample.hidden=true;
+  const preview=button('수강생 버튼 미리보기','secondary',()=>{
+   sample.hidden=!sample.hidden;
+   preview.textContent=sample.hidden?'수강생 버튼 미리보기':'미리보기 닫기';
+  });
+  sample.append(make('small','','수강생 미리보기 · 저장되지 않아요'));menu.append(preview);
+ }
+ actions.append(sample);
+}
+// The list and detail use the same live controls in different positions.
 function postSlideActions(actions,tools){
  actions.classList.add('post-slides-actions');
  if(tools)actions.append(tools.quick);
@@ -494,6 +533,7 @@ function postSlides(post,start=0,open=false){
  const back=arrow('이전 이미지','‹',-1),next=arrow('다음 이미지','›',1);
  function paint(){
   tools?.paint(post.slides[at]);reading?.paint(post.slides[at]);
+  if(open)wrap.dispatchEvent(new Event('picturechange'));
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
   bar.firstChild.style.width=(at+1)/total*100+'%';
   if(ends.length){bar.hidden=at===total-1;for(const b of ends)b.hidden=!bar.hidden}

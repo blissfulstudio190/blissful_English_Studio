@@ -145,7 +145,7 @@
 /* On a computer the window is as wide as the text column and the picture need, so no empty band is left beside the picture.
    The text takes its own height and the comments have the rest. */
 @media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine) {
-  /* Reserve the same height as the feed. Music shares the action row when it fits. */
+  /* Keep the picture at least as large as in the feed. Only music follows its progress bar. */
   #dailyPostPopup[open]:has(.popup-slides-tile) {
     --slide-width:min(58vw,calc((100dvh - 132px)*.8));
     width:min(100vw - 16px,var(--slide-width) + 504px)!important;
@@ -156,14 +156,8 @@
   #dailyPostPopupBody>.daily-post.popup-has-media.has-slides>.daily-popup-media-pane { padding:0 6px;background:none }
   #dailyPostPopupBody>.has-slides>.daily-popup-text-pane { padding:4px 4px 16px!important;margin:-4px }
   #dailyPostPopupBody>.has-slides .source-study-tools { margin-top:16px }
-  #dailyPostPopupBody .popup-slides-tile>.post-slides { display:flex;flex-wrap:wrap;align-items:center;column-gap:12px }
-  #dailyPostPopupBody .popup-slides-tile :is(.post-slides-track,.post-slides-foot) { flex:0 0 100%;min-width:0;box-sizing:border-box }
-  #dailyPostPopupBody .popup-slides-tile .post-slides-actions { flex:1 0 auto }
-  #dailyPostPopupBody .popup-slides-tile .post-music { flex:0 1 auto;min-width:min(140px,100%);max-width:100% }
-  /* The words, scrap and song line up with the picture's edges; their tap areas reach past them. */
-  #dailyPostPopupBody>.has-slides .post-cut-quick { margin-inline:-6px }
 }
-/* The action row under a Toofish post: the board, the opened post and the content home share these rules, and only these set
+/* The action row under a Toofish post: the board and the content home share these rules, and only these set
    its size, gaps and alignment. A button is slim to the eye (--post-action) and 44px to the finger; its inset lets the icon
    line up with the text above. A screen changes the tokens, not the buttons. */
 .post-slides,.post-slides-side { --post-action:34px;--post-action-row:44px;--post-action-inset:6px }
@@ -174,7 +168,6 @@
 :is(.post-slides,.post-slides-side) :is(.post-cut-quick>button,.home-post-talk) { position:relative;display:inline-flex;align-items:center;gap:5px;flex:none;width:auto;min-width:0;max-width:100%;min-height:var(--post-action)!important;margin:0;padding:3px var(--post-action-inset);border:0;border-radius:999px;background:none;box-shadow:none;font-size:14px!important;line-height:1.3;text-align:left;white-space:nowrap }
 :is(.post-slides,.post-slides-side) :is(.post-cut-quick>button,.home-post-talk)::after { content:'';position:absolute;inset:-5px 0 }
 .post-cut-quick svg { width:18px;height:18px;flex:none }
-#dailyPostPopup .post-cut-scrap { margin-left:auto!important }
 :is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side) .post-slides-actions>button { flex:none;width:auto;min-width:44px;margin:0;padding-inline:var(--post-action-inset);border:0;background:none;box-shadow:none }
 :is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side) .post-slides-actions>button.board-comment-toggle { margin-right:-10px }
 /* Every label keeps one line on a narrow phone: a little less room first, then the words without their icons. */
@@ -424,4 +417,29 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 .post-photos-sorting .post-photo-held .post-photo-pick{cursor:grabbing;box-shadow:0 6px 18px rgba(40,28,60,.35)}
 .post-photos-sorting .post-photo-remove{visibility:hidden}
 @media(prefers-reduced-motion:reduce){.post-photos-sorting .post-photo{transition:none}}
+/* Group picture actions directly under the vocabulary in the reading pane. */
+#dailyPostPopupBody .has-slides .post-words-list:has(+[hidden]) { min-height:0 }
+#dailyPostPopupBody .picture-actions { display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0 0 }
+#dailyPostPopupBody .picture-actions :is(.post-cut-quick,.picture-sample):not([hidden]) { display:contents }
+#dailyPostPopupBody .picture-actions button:not([hidden]) {
+ display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 auto;
+ min-width:0;width:auto;min-height:44px;margin:0;padding:0 9px;border:1px solid #e3dbee;
+ border-radius:10px;background:#f7f4fb;color:#513a70;font-size:14px;line-height:1.3;box-shadow:none
+}
+@layer studioIconSizing {
+ #dailyPostPopupBody .picture-actions>button.study-shadow-toggle:not([hidden]) { flex:1 0 auto!important }
+}
+#dailyPostPopupBody .picture-actions .post-cut-add~button.post-cut-all:not([hidden]) { flex-basis:100%;background:white }
+#dailyPostPopupBody .picture-actions button:is(:enabled:hover,[aria-pressed=true]) { background:#ece5f6;border-color:#b9a3d6 }
+#dailyPostPopupBody .picture-actions .post-cut-add::before { content:'+';font-size:18px }
+#dailyPostPopupBody .picture-actions button.is-kept::before { content:'✓';color:#286247 }
+#dailyPostPopupBody .picture-actions .is-kept svg { display:none }
+#dailyPostPopupBody .picture-actions svg { width:18px;height:18px }
+#dailyPostPopupBody .picture-actions :is(.picture-login,small) { flex-basis:100%;font-size:14px }
+#dailyPostPopupBody .picture-actions .picture-login button { margin-left:6px }
+#dailyPostPopupBody .picture-actions [hidden],#dailyPostPopupBody .flow-write[hidden] { display:none!important }
+#dailyPostPopupBody .picture-actions+.flow-write { margin:8px 0 0 }
+@media(max-width:380px){
+ #dailyPostPopupBody .picture-actions button:not([hidden]) { padding-inline:5px }
+}
 </style>

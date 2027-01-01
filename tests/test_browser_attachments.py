@@ -296,7 +296,15 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('[name=slide_notes]').fill('A picture | 그림 | read=읽다\nA caption | 설명 | caption=설명\n')
         teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'signstonowhere',start:20,length:30})")
         form.locator('button[type=submit]').first.click()
-        expect(teacher.locator('#dailyPosts .daily-post', has_text='Adaptive detail sample')).to_be_visible()
+        sample=teacher.locator('#dailyPosts .daily-post', has_text='Adaptive detail sample')
+        sample.locator('.daily-title-toggle').click()
+        detail=teacher.locator('#dailyPostPopup')
+        expect(detail.locator('.picture-sample')).to_be_hidden()
+        detail.locator('.post-slides-more').click()
+        teacher.get_by_role('button', name='수강생 버튼 미리보기').click()
+        expect(detail.locator('.picture-sample')).to_be_visible()
+        expect(detail.locator('.picture-sample .post-cut-add')).to_be_disabled()
+        detail.locator('#dailyPostPopupClose').click()
         for touch, widths in ((True, ((360, 740), (390, 844), (412, 915), (768, 1024), (844, 1600),
                                        (1080, 1700), (844, 390))),
                               (False, ((900, 1400), (1024, 900), (1100, 695), (1236, 838), (1280, 900), (1920, 1080)))):
@@ -319,8 +327,9 @@ class AttachmentBrowser(unittest.TestCase):
                           return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}},
                           body=$('#dailyPostPopupBody'),img=$('.post-slides-track img'),
                           panes=['.daily-popup-media-pane','.daily-popup-text-pane','.daily-popup-comments'],
-                          buttons=[...d.querySelectorAll('.post-slides-actions button')].filter(e=>e.getClientRects().length);
+                          buttons=[...d.querySelectorAll('.picture-actions button:not(.post-cut-all)')].filter(e=>e.getClientRects().length);
                         return {body:rect('#dailyPostPopupBody'),media:rect(panes[0]),text:rect(panes[1]),comments:rect(panes[2]),
+                          actions:rect('.picture-actions'),words:rect('.post-words'),
                           image:rect('.post-slides-track'),tile:rect('.popup-slides-tile'),
                           flow:getComputedStyle(body.firstElementChild).display,
                           scrolls:panes.map(s=>getComputedStyle($(s)).overflowY),
@@ -355,12 +364,18 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertLessEqual(measure['image']['bottom'], measure['media']['bottom'] + 1)
                         self.assertLessEqual(measure['media']['right'], measure['text']['x'] + 1)
                         self.assertLessEqual(measure['text']['bottom'], measure['comments']['y'] + 1)
+                    self.assertGreaterEqual(measure['actions']['y'], measure['words']['bottom'] - 1)
+                    self.assertLessEqual(measure['actions']['y'] - measure['words']['bottom'], 12)
+                    expect(popup.locator('.picture-actions .study-shadow-toggle')).to_be_visible()
+                    expect(popup.locator('.picture-actions .post-cut-scrap')).to_be_visible()
+                    expect(popup.locator('.picture-actions .post-cut-add')).to_be_visible()
+                    expect(popup.locator('.flow-write')).to_be_hidden()
                     for b in measure['buttons']:
                         self.assertTrue(b['nowrap'])
-                        self.assertGreaterEqual(b['x'], measure['image']['x'] - 8)
-                        self.assertLessEqual(b['right'], measure['image']['right'] + 8)
-                    if measure['buttons']:
-                        self.assertLessEqual(max(b['center'] for b in measure['buttons'])-min(b['center'] for b in measure['buttons']), 3)
+                        self.assertGreaterEqual(b['x'], measure['text']['x'] - 1)
+                        self.assertLessEqual(b['right'], measure['text']['right'] + 1)
+                    self.assertEqual(len(measure['buttons']), 3)
+                    self.assertLessEqual(max(b['center'] for b in measure['buttons'])-min(b['center'] for b in measure['buttons']), 3)
                     # The CI artifact contains the changed, populated UI rather than an empty mockup.
                     if os.environ.get('STUDY_SCREENSHOTS') and width in (844, 1280) and height > width/2:
                         path = Path(os.environ['STUDY_SCREENSHOTS'])
@@ -370,6 +385,16 @@ class AttachmentBrowser(unittest.TestCase):
                     # Slide navigation, close, and the original post stay functional.
                     track.press('ArrowRight')
                     expect(popup.locator('.post-slides-count')).to_have_text('2 / 3')
+                    if width == 1236:
+                        popup.locator('.study-shadow-toggle').click()
+                        passage=popup.locator('.source-study-player .learning-passage')
+                        expect(passage).to_contain_text('A caption')
+                        expect(passage).to_contain_text('Read the picture and then its caption.')
+                        track.press('ArrowRight')
+                        expect(passage).to_have_count(0)
+                        expect(popup.locator('.flow-write')).to_be_visible()
+                        track.press('ArrowLeft')
+                        expect(popup.locator('.flow-write')).to_be_hidden()
                     popup.locator('#dailyPostPopupClose').click()
                     expect(popup).to_be_hidden()
                     expect(card.locator('.post-slides-count')).to_have_text('2 / 3')
@@ -453,13 +478,13 @@ class AttachmentBrowser(unittest.TestCase):
                     const box=s=>document.querySelector('#dailyPostPopup '+s).getBoundingClientRect(),pane=document.querySelector('#dailyPostPopup .daily-popup-media-pane');
                     const text=box('.daily-popup-text-pane'),talk=box('.daily-popup-comments'),track=box('.post-slides-track'),media=box('.daily-popup-media-pane'),scrap=box('.post-cut-scrap');
                     return {empty:talk.top-text.bottom,talk:talk.height,text:text.height,beside:media.width-track.width,scroll:pane.scrollHeight-pane.clientHeight,
-                        edge:scrap.right-track.right,close:document.querySelector('#dailyPostPopupClose').textContent};}''')
+                        edge:scrap.right-text.right,close:document.querySelector('#dailyPostPopupClose').textContent};}''')
                 # No empty band: the comments have the height the text leaves, and the window fits the picture.
                 self.assertLessEqual(spacing['empty'], 24)
                 self.assertGreater(spacing['talk'], spacing['text'])
                 self.assertLessEqual(spacing['beside'], 72)
                 self.assertLessEqual(spacing['scroll'], 1)
-                self.assertAlmostEqual(spacing['edge'], 6, delta=1.5)
+                self.assertAlmostEqual(spacing['edge'], -4, delta=1.5)
                 self.assertNotIn('✕', spacing['close'])
             # One whole picture fills the frame, and turning the phone keeps it.
             page.set_viewport_size(dict(width=height, height=width))
@@ -972,6 +997,8 @@ class AttachmentBrowser(unittest.TestCase):
         visitor = self.open(360, f'public/beatitudes/{post}')
         expect(visitor.locator('#dailyPostPopup .post-slides-count')).to_have_text('1 / 3')
         expect(visitor.locator('.post-cut-quick')).to_have_count(0)
+        visitor.locator('#dailyPostPopup .picture-sample').get_by_role('button', name='스크랩').click()
+        expect(visitor.locator('.picture-login')).to_contain_text('로그인')
         # A visitor reads the words. Only a member can keep them.
         expect(visitor.locator('#dailyPostPopup .post-word')).to_have_count(3)
         expect(visitor.locator('.post-word-add')).to_have_count(0)
@@ -2013,7 +2040,12 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_timeout(300)
             track.press('ArrowRight')
             expect(words).to_contain_text('이 그림에는 새 단어가 없어요.')
-            self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
+            if width == 1280:
+                self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
+            else:
+                # In detail the buttons follow the visible words without a blank row.
+                self.assertLessEqual(card.locator('.picture-actions').bounding_box()['y'] -
+                                     words.locator('.post-word-none').evaluate('e=>e.getBoundingClientRect().bottom'), 12)
             self.assertEqual(self.errors, [])
 
     def test_buttons_stand_below_the_words_and_no_empty_band_is_left(self):
