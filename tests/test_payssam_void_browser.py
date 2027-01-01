@@ -88,7 +88,7 @@ class VoidTest(unittest.TestCase):
     def test_exact_reorder_one_click_and_fresh_confirmation(self):
         self.assertIs(self.run_void(), True)
         self.assertEqual((self.grants, self.clicks(), self.loads), (1, 1, 2))
-        self.assertEqual(self.page.evaluate('sessionStorage.reason'), '수강생의 주문 취소 요청')
+        self.assertEqual(self.page.evaluate('sessionStorage.reason'), '미결제 수강권 주문 취소')
 
     def test_sheet_title_precedes_detail(self):
         self.history = HISTORY.replace('drawer.hidden=false', '''drawer.hidden=false;

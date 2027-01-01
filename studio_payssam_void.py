@@ -4,7 +4,8 @@ import studio_payssam_browser as browser
 from studio_payssam_bills import DASHBOARD, _BILLS, _bill_row, _details, _exact, _open_details, _open_history, _status
 from studio_payssam_browser import DeliveryBlocked
 
-_REASON = '수강생의 주문 취소 요청'
+_REASON = '미결제 수강권 주문 취소'
+PAID_BEFORE_VOID = '청구서가 수납 상태입니다. 파기를 중단합니다.'
 _UNCERTAIN = '청구서 파기 결과를 확인할 수 없습니다. 결제선생 발송내역을 확인해 주세요.'
 
 
@@ -25,6 +26,9 @@ def _void(page, name, phone, item, amount, authorize):
         _open_history(page, name, phone, item, amount)
         row, target = _bill_row(page, item)
         status = _status(row)
+        if status == '수납':
+            _open_details(page, row, target, status, name, phone, item, amount)
+            raise DeliveryBlocked(PAID_BEFORE_VOID)
         if status not in ('미납', '파기'):
             raise DeliveryBlocked('미납 청구서가 아닙니다. 결제선생 수납 상태를 확인해 주세요.')
         drawer = _open_details(page, row, target, status, name, phone, item, amount)
