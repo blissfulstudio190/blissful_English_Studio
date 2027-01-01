@@ -269,7 +269,7 @@ jobs:
         # Safari's engine: reading, studying and the first appearance of every page.
         run: |
           failed=0
-          python -m unittest discover -s tests -p test_browser_attachments.py -k pdf_post -k three_levels -k scrapped_cuts -k first_and_last -v || failed=1
+          python -m unittest discover -s tests -p test_browser_attachments.py -k pdf_post -k three_levels -k scrapped_cuts -k first_and_last -k adaptive_detail -v || failed=1
           python -m unittest discover -s tests -p test_browser_first_load.py -k every_page -k another_page -v || failed=1
           exit $failed
         env:

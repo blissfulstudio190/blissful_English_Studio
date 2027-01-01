@@ -91,17 +91,13 @@
 #dailyPostPopupBody .daily-popup-media-tile .media-cover img { width:100%!important;height:100%!important;object-fit:contain }
 #dailyPostPopupBody .daily-popup-media-tile .media-frame-compact { position:relative!important;min-height:0!important;max-width:100%!important;aspect-ratio:auto!important }
 #dailyPostPopupBody .daily-popup-media-tile .media-frame-compact>iframe.daily-vertical { max-width:none!important;min-height:0 }
-@media (max-width:800px) {
-  #dailyPostPopup[open] { width:100%!important;height:100dvh!important;max-height:100dvh!important;margin:0;border-radius:0!important;padding:0 8px 8px }
-  #dailyPostPopup .daily-popup-header { margin-inline:-8px!important }
-}
 /* Desktop side-by-side preview: the post on the left, its words and comments on the right (owner request, December 30, 2026), and mobile one-column reading share media presentation,
    but not layout or scroll ownership. */
 #dailyPostPopupBody { overflow:hidden!important }
 /* The opened post reads at the size of the list behind it, not at 14px. */
 #dailyPostPopupBody .daily-post .daily-text { font-size:18px;line-height:1.65 }
 #dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-media-pane { display:flex!important;flex-direction:column;gap:12px;overscroll-behavior:contain;padding:8px }
-@media (width > 800px) {
+@media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine) {
   #dailyPostPopupBody>.daily-post.popup-has-media { grid-template-columns:minmax(0,3fr) minmax(0,2fr)!important;grid-template-rows:minmax(0,1fr) }
   #dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments { grid-template-rows:minmax(0,max-content) minmax(38%,1fr) }
   #dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-text-pane { grid-column:2;grid-row:1;max-height:none }
@@ -145,11 +141,10 @@
 }
 .daily-actions>.post-slides-status { flex:1 0 100%;margin:0 }
 .daily-actions>.post-slides-status:empty { display:none }
-#dailyPostPopupBody .popup-slides-tile>.post-slides { margin:0;width:min(100%,calc((100dvh - 178px)*.8));max-width:none }
-#dailyPostPopupBody .popup-slides-tile>.post-slides:has(>.post-music:not(:empty)) { width:min(100%,calc((100dvh - 226px)*.8)) }
+#dailyPostPopupBody .popup-slides-tile>.post-slides { margin:0;width:100%;max-width:none }
 /* On a computer the window is as wide as the text column and the picture need, so no empty band is left beside the picture.
    The text takes its own height and the comments have the rest. */
-@media (width > 800px) and (height > 560px) {
+@media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine) {
   #dailyPostPopup[open]:has(.popup-slides-tile) { --slide-width:calc((100dvh - 196px)*.8);width:min(100vw - 20px,440px + var(--slide-width) + 104px)!important;padding:0 24px 24px }
   #dailyPostPopup[open]:has(.popup-slides-tile .post-music:not(:empty)) { --slide-width:calc((100dvh - 258px)*.8) }
   #dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile) { grid-template-columns:minmax(0,1fr) minmax(0,min(440px,44%))!important;column-gap:24px }
@@ -160,11 +155,6 @@
   #dailyPostPopupBody>.has-slides .post-slides-foot { margin-top:8px }
   /* The words, scrap and song line up with the picture's edges; their tap areas reach past them. */
   #dailyPostPopupBody>.has-slides .post-cut-quick { margin-inline:-6px }
-}
-/* On a phone the pictures come first, as in an Instagram post. */
-@media (max-width:800px) {
-  #dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile) { display:flex!important;flex-direction:column }
-  #dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-media-pane:has(.popup-slides-tile) { order:-1;padding:0 0 8px }
 }
 /* The action row under a Toofish post: the board, the opened post and the content home share these rules, and only these set
    its size, gaps and alignment. A button is slim to the eye (--post-action) and 44px to the finger; its inset lets the icon
@@ -209,9 +199,6 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 .post-slides-sheet>.post-sheet-item { display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:44px;margin:0;padding:4px 14px;border:0;border-radius:8px;background:none;box-shadow:none;font-size:15px;text-align:left }
 .post-slides-sheet>p { max-width:240px;margin:0;padding:4px 14px }
 .post-slides-sheet>p:empty { display:none }
-@media (max-width:600px) {
-  #dailyPostPopupBody>.has-slides>.daily-popup-text-pane { display:contents }
-}
 .post-cut-notes { margin:0 0 12px }
 #dailyAdminForm .post-cut-actions { display:flex;gap:8px;margin:0 0 12px }
 #dailyAdminForm .post-cut-actions>button:not([hidden]) { flex:0 1 160px;width:auto;min-width:0;margin:0;white-space:nowrap }
@@ -328,42 +315,37 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
   #dailyPosts>.has-slides .post-slides-actions { padding-inline:6px 4px }
   main.wrap #dailyPosts>.has-slides .daily-text:not(.studio-readable-source),#dailyPostPopupBody>.has-slides .daily-text:not(.studio-readable-source) { font-size:16px!important;line-height:1.55!important }
 }
-@media (max-width:800px) {
-  /* One scroll surface for text, media and comments, including text-only posts. */
-  #dailyPostPopupBody { overflow:auto!important;overscroll-behavior:contain }
-  #dailyPostPopupBody>.daily-post { height:auto;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto;align-content:start;overflow:visible }
-  #dailyPostPopupBody>.daily-post:is(.popup-has-media,.popup-has-comments) { grid-template-rows:auto auto }
-  #dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments { grid-template-rows:auto auto auto }
-  #dailyPostPopupBody>.daily-post>.daily-popup-text-pane { grid-column:1;grid-row:1;overflow:visible;max-height:none }
-  #dailyPostPopupBody>.daily-post>.daily-popup-media-pane { grid-column:1;grid-row:2;overflow:visible;max-height:none }
-  #dailyPostPopupBody>.daily-post>.daily-popup-comments { grid-column:1;grid-row:2;overflow:visible;max-height:none!important;border-left:0;border-top:1px solid #e4dce9 }
-  #dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments>.daily-popup-comments { grid-row:3 }
-  #dailyPostPopupBody .daily-popup-media-pane>.daily-popup-media-tile:only-child { min-height:0 }
-  #dailyPostPopupBody .daily-popup-media-tile .media-frame-compact { height:clamp(320px,75dvh,680px)!important }
-}
 #dailyBeatitudes #dailyFeed { min-width:0 }
 #dailyBeatitudes #dailyFeed #dailyCount[hidden] { display:none }
 #dailyBeatitudes #dailyFeed #dailyPager:empty { display:none }
 #dailyBeatitudes #dailyFeed .daily-grid>p.sub:only-child { margin:0 }
 :is(#dailyPosts,#dailyPostPopup) .post-music .journal-song { max-width:100%;--music-icon:14px;--music-triangle:6px;--music-play-width:9px;font-size:max(14px,.875rem) }
 :is(#dailyPosts,#dailyPostPopup) .post-music .journal-apple-attachment { align-items:flex-start }
-@media (min-width:900px) {
-  #dailyPostPopupBody .daily-popup-comments.cmt-panel { padding:0!important;overflow:hidden;background:#fff }
-}
-@media (max-width:899.98px) {
-  #dailyPostPopupBody .daily-popup-comments.cmt-panel { padding:0!important }
-  #dailyPostPopupBody .cmt-list { overflow:visible }
+#dailyPostPopupBody .daily-popup-comments.cmt-panel { padding:0!important;background:#fff }
+@media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine) {
+  #dailyPostPopupBody .daily-popup-comments.cmt-panel { overflow:hidden }
 }
 #dailyPostPopupBody .daily-popup-comments>.daily-popup-comments-title { margin:0;padding:12px 14px 4px;font-size:16px }
 @media screen {
   #dailyAdminCard>.month { flex-wrap:wrap;gap:8px }
 }
-@media screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px) {
-  #dailyPostPopup[open] #dailyPostPopupBody { overflow:auto!important;min-height:0 }
-  #dailyPostPopupBody>.daily-post:is(.popup-has-media,.popup-has-comments) { display:flex!important;flex-direction:column;align-items:stretch;max-height:none;height:auto!important;overflow:visible!important }
-  #dailyPostPopupBody>.daily-post :is(.daily-popup-text-pane,.daily-popup-comments,.daily-popup-media-pane) { width:100%;min-width:0;max-height:none!important;overflow:visible!important;flex:none;box-sizing:border-box }
-  #dailyPostPopupBody .daily-popup-media-tile .media-frame-compact { height:75dvh!important;width:auto!important }
+/* Compact and touch-portrait viewports use one natural reading column, even in desktop-site mode.
+   Keep the header in reach and let the post body (not its panes) scroll. */
+@media (width < 1024px), (height <= 560px), (orientation:portrait) and (hover:none), (orientation:portrait) and (pointer:coarse) {
+  #dailyPostPopup[open] { width:100%!important;height:100dvh!important;max-height:100dvh!important;margin:0;border-radius:0!important;padding:0 8px 8px }
+  #dailyPostPopup .daily-popup-header { margin-inline:-8px!important }
+  #dailyPostPopupBody { overflow:auto!important;overscroll-behavior:contain }
+  #dailyPostPopupBody>.daily-post { display:flex!important;flex-direction:column;height:auto!important;max-height:none;overflow:visible }
+  #dailyPostPopupBody>.daily-post> :is(.daily-popup-text-pane,.daily-popup-media-pane,.daily-popup-comments) { width:100%;box-sizing:border-box;flex:none;max-height:none!important;overflow:visible!important }
+  #dailyPostPopupBody>.daily-post.has-slides>.daily-popup-media-pane { order:-1;padding:0;background:none }
   #dailyPostPopupBody .daily-popup-media-pane>.daily-popup-media-tile:only-child { min-height:0 }
+  #dailyPostPopupBody .daily-popup-media-tile .media-frame-compact { height:clamp(320px,75dvh,680px)!important }
+  #dailyPostPopupBody .daily-popup-comments { border-left:0;border-top:1px solid #e4dce9 }
+  #dailyPostPopupBody .cmt-list { flex:none;overflow:visible }
+  #dailyPostPopupBody .cmt-none { margin:12px 0 }
+}
+@media (orientation:landscape) and (height <= 560px) {
+  #dailyPostPopupBody .popup-slides-tile>.post-slides { max-width:480px }
 }
 @media screen {
   main.wrap #dailyFeed>.month #dailyTopActions { margin:0!important;gap:0 }
