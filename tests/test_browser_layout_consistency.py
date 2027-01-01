@@ -98,7 +98,7 @@ class LayoutConsistency(unittest.TestCase):
             sess.update(session)
         return client
 
-    def open(self, browser, client, width, height, query=''):
+    def open(self, browser, client, width, height, query='', *, touch=False):
         def serve(route):
             request, url = route.request, urlsplit(route.request.url)
             if url.hostname != 'studio.test':
@@ -107,7 +107,8 @@ class LayoutConsistency(unittest.TestCase):
                                 data=request.post_data_buffer, headers={
                                     k: v for k, v in request.headers.items() if k in ('content-type', 'x-booking-request')})
             route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type)
-        page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block')
+        page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block',
+                                **(dict(is_mobile=True, has_touch=True, device_scale_factor=2) if touch else {}))
         page.clock.set_fixed_time(self.now)
         page.on('pageerror', lambda error: self.errors.append(str(error)))
         page.route('**/*', serve)
@@ -312,6 +313,84 @@ class LayoutConsistency(unittest.TestCase):
                 expect(tabs.first).to_have_attribute('aria-pressed', 'true')
                 expect(page.locator('#bookingForm')).to_be_visible()
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                page.close()
+
+    def test_compact_peer_tabs_and_pager_on_touch_viewports(self):
+        """Measure actual role-gated controls, including the narrow touch layout."""
+        browser = self.browse()
+        for width,height,touch in ((320,700,True),(390,844,True),(844,390,True),(1366,850,False)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha',student_version=0),
+                                 width,height,'?page=homework',touch=touch)
+                page.evaluate('document.fonts.ready')
+                tabs=page.locator('#myLessonTabs button:visible')
+                expect(tabs.first).to_be_visible()
+                # The bilingual secondary line is intentional. Each main label
+                # must remain on one line at normal text size.
+                labels=tabs.evaluate_all("""es=>es.map(e=>{
+                    const s=e.querySelector('span[data-ko]'),r=e.getBoundingClientRect(),range=document.createRange();
+                    range.selectNode(s.firstChild);
+                    return {y:Math.round(r.top),h:r.height,lines:range.getClientRects().length,
+                        overflow:e.scrollWidth-e.clientWidth}
+                })""")
+                self.assertTrue(all(m['lines']==1 and m['h']>=44 and m['overflow']<=1 for m in labels),labels)
+                rows={m['y'] for m in labels}
+                if len(labels)>1:
+                    self.assertTrue(all(sum(m['y']==y for m in labels)>1 for y in rows),labels)
+
+                def equal_pair(selector):
+                    items=page.locator(selector+' >button:visible')
+                    expect(items).to_have_count(2)
+                    expect(items.last).to_be_visible()
+                    boxes=items.evaluate_all("""es=>es.map(e=>{const r=e.getBoundingClientRect();
+                        return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,overflow:e.scrollWidth-e.clientWidth}})""")
+                    a,b=boxes
+                    for key in ('y','w','h'):
+                        self.assertAlmostEqual(a[key],b[key],delta=1,msg=boxes)
+                    self.assertTrue(all(m['h']>=44 and m['overflow']<=1 for m in boxes),boxes)
+                    self.assertAlmostEqual(b['x']-a['right'],4,delta=1)
+                expect(page.locator('#lessonWorkspaceTabs')).to_be_visible()
+                equal_pair('#lessonWorkspaceTabs')
+                page.evaluate("view('profile');selectProfilePane('reservations')")
+                equal_pair('#profile .profile-submenu[data-profile-submenu=reservations]')
+                history=page.locator('#profile .profile-submenu[data-profile-submenu=reservations] >button').last
+                history.click()
+                expect(history).to_have_attribute('aria-pressed','true')
+                page.evaluate("view('studentJournalPage',false,{journalPane:'new'})")
+                expect(page.locator('#studentJournalPage')).to_be_visible()
+                # The section appears before its async journal fetch replaces
+                # the loading content. Wait for the actual editor's pager to
+                # mount before appending our synthetic pagination fixture.
+                expect(page.locator('#journalFixPager')).to_be_attached()
+                # Use the shared production pager with a synthetic multi-page
+                # correction result; the full diary suite tests real correction navigation.
+                page.evaluate("""()=>{const nav=document.createElement('nav');nav.className='journal-fix-pager';
+                    nav.id='auditFixPager';document.querySelector('#studentJournalPage').append(nav);
+                    studioPager(nav,{page:5,total:23},n=>nav.dataset.chosen=n,'arrows')}""")
+                pager=page.locator('#auditFixPager')
+                expect(pager).to_be_visible()
+                self.assertTrue(pager.locator('button').evaluate_all("""es=>{const r=es[0].getBoundingClientRect();
+                    return es.every(e=>{const b=e.getBoundingClientRect();return Math.abs(b.top-r.top)<1&&b.width>=44&&b.height>=44})}"""))
+                pager.get_by_role('button',name='다음 페이지').click()
+                expect(pager).to_have_attribute('data-chosen','6')
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),1)
+                if os.environ.get('STUDIO_SHOTS'):
+                    page.screenshot(path=os.environ['STUDIO_SHOTS']+f'/compact-peer-tabs-{width}.png')
+                page.close()
+
+    def test_teacher_material_form_matches_shared_control_size(self):
+        browser=self.browse()
+        for width,height in ((390,844),(1366,850)):
+            with self.subTest(width=width):
+                page=self.open(browser,self.client(teacher=True),width,height,touch=width<600)
+                page.evaluate("openTeacherMaterials('ha')")
+                expect(page.locator('#adminMaterialsPage')).to_be_visible()
+                page.locator('#adminNewMaterial').click()
+                form=page.locator('#materialNoteForm')
+                expect(form).to_be_visible()
+                for field in form.locator('label > :is(input[type=text],input:not([type]),select):visible').all():
+                    self.assertGreaterEqual(field.bounding_box()['height'],44)
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),1)
                 page.close()
 
     def test_a_payment_question_is_asked_in_place(self):

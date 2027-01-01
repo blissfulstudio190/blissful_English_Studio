@@ -108,13 +108,13 @@
   #adminMaterialsPage .teacher-page-heading{margin:4px 0 8px;justify-content:flex-start}
   #adminMaterialsPage .teacher-page-heading h2{margin:0;min-width:0}
 
-  #adminMaterialsPage #adminMaterialsSearch{box-sizing:border-box;height:38px!important;min-height:38px!important;margin:0 0 6px!important;padding:7px 10px!important;font-size:14px}
+  #adminMaterialsPage #adminMaterialsSearch,#adminMaterialsPage #materialNoteForm>label>:is(select,input:not([type=checkbox])){box-sizing:border-box;min-height:var(--studio-ui-control)!important;padding:var(--studio-action-padding-block) var(--studio-action-padding-inline)!important;font-size:var(--studio-ui-control-font)}
+  #adminMaterialsPage #adminMaterialsSearch{margin:0 0 6px!important}
   #adminMaterialsPage #adminMaterialsList>p{margin:0;line-height:1.5}
   #adminMaterialsPage #materialNoteForm:not(.hidden){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:7px 10px;align-items:start}
   #adminMaterialsPage #materialNoteForm>:not(:nth-child(-n+2)){grid-column:1/-1;min-width:0}
   #adminMaterialsPage #materialNoteForm>label{margin:0;min-width:0;line-height:1.4}
-  #adminMaterialsPage #materialNoteForm>label>:is(select,input:not([type=checkbox])){box-sizing:border-box;margin:3px 0 0!important;padding:6px 9px!important;font-size:14px}
-  #adminMaterialsPage #materialNoteForm>label>:is(select,input[name=title]){height:38px!important;min-height:38px!important}
+  #adminMaterialsPage #materialNoteForm>label>:is(select,input:not([type=checkbox])){margin:3px 0 0!important}
   #adminMaterialsPage #materialNoteForm .rich-editor{box-sizing:border-box;min-height:clamp(160px,24dvh,300px);max-height:none;padding:9px 11px;resize:vertical}
   #adminMaterialsPage #materialNoteForm :is(.board-actions,.message,.tiny){margin:0}
   #adminMaterialsPage #materialNoteForm #materialSaveStatus:empty{display:none}
