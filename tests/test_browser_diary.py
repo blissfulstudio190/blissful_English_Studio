@@ -4693,7 +4693,7 @@ class BrowserDiary(unittest.TestCase):
                 clip_button=page.locator('button').first
                 expect(clip_button).to_have_accessible_name('Window Rain · 재생')
                 clip_button.click()
-                expect(clip_button).to_have_accessible_name('Window Rain · 소리 끄기')
+                expect(clip_button).to_have_accessible_name('Window Rain · 일시정지')
                 self.assertEqual(page.evaluate('state()'),[['rain',3,False]])
                 page.evaluate('player.clear()')
                 # Changing the date discards the post before the browser sends its final timeupdate.

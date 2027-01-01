@@ -191,3 +191,7 @@ The desktop date and music now sit in the right column. At 1236 × 838 the pictu
 ### Picture detail readability
 
 Local Chromium verification with synthetic student data covered six browser tests for adaptive detail, one-picture reading, music, episode navigation, whole-post study and swipe/share. The adaptive test initially caught stacked finish buttons and passed on rerun after correcting their width. At 1236 × 838 the image measures about 626 × 782 CSS pixels. Detail uses a progress bar, a single learning row, save-all inside the expanded vocabulary and paired final actions above music. Checked the reading pane at 360px as well. Learning core passed 24 Python and 160 JavaScript tests. No production deployment. Physical iOS Safari remains unverified.
+
+### Whole-post vocabulary and lesson access
+
+In local picture detail, each slide offers the full vocabulary disclosure. Chromium confirmed that saving one of six words and then adding the remaining five from a middle slide leaves six stored entries. The test waits for saved labels because disabled controls also indicate pending requests. The final detail action 교재로 공부하기 opens the existing whole-post lesson and saves one scrap. Teacher questions are used when present. Verified individual saves, responsive detail, whole-post study, post music pause/resume and diary feed behavior in Chromium with test accounts. Core checks passed (24 Python, 160 JS). No live deployment or verification of teacher-authored questions for the specific production episode. Check on physical iOS Safari before release.

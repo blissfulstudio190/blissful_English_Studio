@@ -427,7 +427,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 @media(prefers-reduced-motion:reduce){.post-photos-sorting .post-photo{transition:none}}
 /* Group picture actions directly under the vocabulary in the reading pane. */
 #dailyPostPopupBody .has-slides .daily-popup-text-pane>.post-music { margin-top:10px }
-#dailyPostPopupBody .picture-actions { display:flex;align-items:center;flex-wrap:wrap;gap:0;margin:8px 0 0;background:#f6f4fa;border-radius:10px }
+#dailyPostPopupBody .picture-actions { display:flex;align-items:center;flex-wrap:wrap;gap:0;margin:8px 0 0 }
 #dailyPostPopupBody .picture-actions :is(.post-cut-quick,.picture-sample):not([hidden]) { display:contents }
 #dailyPostPopupBody .picture-actions button:not([hidden]) {
  display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 auto;
@@ -462,7 +462,11 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 #dailyPostPopupBody .has-slides .post-text-column>h3 { font-weight:600;line-height:1.4;margin-bottom:6px }
 #dailyPostPopupBody>.has-slides .daily-text.daily-text:not(.studio-readable-source) { line-height:1.65!important;word-break:keep-all }
 #dailyPostPopupBody .has-slides .post-words { margin-top:14px;padding-top:12px }
-#dailyPostPopupBody .post-words .post-slides-study { background:#674995;color:white;border:0;font-size:15px }
+#dailyPostPopupBody .post-words .post-words-title { font:600 16px Arial,sans-serif;margin-bottom:6px }
+#dailyPostPopupBody .post-words .post-word-text strong { min-width:90px;font-weight:600 }
+#dailyPostPopupBody .has-slides .post-words :is(.post-slides-study,.flow-write):not([hidden]) {
+ background:#faf9fc;color:#483d59;border:1px solid #e3dfea;font-size:14px
+}
 @media(max-width:380px){
  #dailyPostPopupBody .picture-actions button:not([hidden]) { padding-inline:5px }
 }

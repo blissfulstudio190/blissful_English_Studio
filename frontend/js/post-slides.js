@@ -300,13 +300,13 @@ function postPdfWords(post,icon=false){
  }
  panel.addAll=all;paint();return panel;
 }
-// The words of the picture on screen, with their meanings, beside the caption: always open. In the opened post the first
-// and last pictures also hold every word, folded until asked for; the list leaves that out (owner decision, December 31, 2026).
+// The words of the picture on screen, with their meanings, beside the caption: always open. In the opened post every picture
+// offers the folded vocabulary for the entire post.
 function postSlideWords(post,open,save=null){
  const panel=make('section','post-words'),every=[...new Map(post.slides.flatMap(s=>s.words||[]).map(w=>[slideWordKey(w),w])).values()];
  if(!every.length)return null;
  panel.style.setProperty('--word-rows',Math.max(...post.slides.map(s=>s.words?.length||0)));
- const title=make('h4','post-words-title','이 그림의 단어'),list=make('ul','post-words-list'),all=make('ul','post-words-all');
+ const title=make('h4','post-words-title','Vocabulary'),list=make('ul','post-words-list'),all=make('ul','post-words-all');
  const subject='단어 전체보기 ('+every.length+'개)',fold=button('','post-words-fold',()=>show(all.hidden));
  const show=open=>{all.hidden=!open;studioFoldControl(fold,open,subject)};
  let shown=null;panel.append(title,list,fold,all);
@@ -315,10 +315,10 @@ function postSlideWords(post,open,save=null){
   // Another picture starts folded again; keeping a word does not fold the list.
   if(slide!==shown)show(false);shown=slide;
   const line=word=>postWordRow(word,save,done.has(slideWordKey(word)),busy);
-  title.hidden=list.hidden=ends&&!words.length;fold.hidden=!open||!ends;panel.hidden=!open&&list.hidden;
+  title.hidden=list.hidden=ends&&!words.length;fold.hidden=!open;panel.hidden=!open&&list.hidden;
   list.replaceChildren(...words.map(line));
   if(!words.length)list.append(make('li','post-word-none','이 그림에는 새 단어가 없어요.'));
-  all.replaceChildren(...ends?every.map(line):[]);
+  if(open)all.replaceChildren(...every.map(line));
  }
  return {panel,paint};
 }
@@ -349,21 +349,25 @@ function postCutTools(post,open,home=false){
  function paint(slide){
   shown=slide;const actions=[];
   const rest=(slide.words||[]).map(word=>[slideWordKey(word),{...word,sentence:slide.text}]).filter(([key])=>!done.has(key));
-  // The first and last pictures also keep every word of the post, unless this picture has them all.
+  // Detail separates the entire post from this picture. Keep the feed compact.
   const left=episode.filter(([key])=>!done.has(key));
   const ends=slide===post.slides[0]||slide===post.slides.at(-1)||home&&!slide.words?.length;
   extras?.replaceChildren();
-  if(ends&&left.length>rest.length){
+  if(open?left.length:ends&&left.length>rest.length){
    const whole=button('','secondary post-cut-all',()=>void run(()=>addAll(left)));
-   whole.append(notebookGlyph('vocab'),make('span','','+ 모든단어'));whole.setAttribute('aria-label','모든단어 단어장에 추가');
-   if(extras)extras.append(whole);else actions.push(whole);
+   if(extras){
+    whole.textContent='게시글 단어 '+left.length+'개 추가';extras.append(whole);
+   }else{
+    whole.append(notebookGlyph('vocab'),make('span','','+ 모든단어'));whole.setAttribute('aria-label','모든단어 단어장에 추가');
+    actions.push(whole);
+   }
   }
-  if(rest.length){
-   const every=button('단어추가','secondary',()=>void run(()=>addAll(rest)));
+  if(rest.length>(open?1:0)){
+   const every=button(open?'이 그림 모두 추가':'단어추가','secondary',()=>void run(()=>addAll(rest)));
    if(open)every.classList.add('post-cut-add');
    actions.push(every);
   }
-  if(!actions.length&&!extras?.childElementCount&&(slide.words?.length||ends&&episode.length)){
+  if(!rest.length&&!actions.length&&!extras?.childElementCount&&(slide.words?.length||ends&&episode.length)){
    const book=button('','secondary',()=>openSavedNotebook('vocab'));
    if(open){book.classList.add('is-kept');book.title='저장됨 · 단어장 보기'}
    book.append(notebookGlyph('vocab'),make('span','','단어장'));book.setAttribute('aria-label','단어장 보기');actions.push(book);
@@ -528,8 +532,8 @@ function postSlides(post,start=0,open=false){
  const on=following?button('다음 화 ›','post-slides-next',()=>openNextEpisode(following.id)):null;
  if(on){on.setAttribute('aria-label','다음 화: '+following.title);on.title=following.title}
  // Members can study the entire episode from its last picture.
- const study=tools&&!local&&post.slides.some(slide=>slide.words?.length)?button('글 전체 공부하기',open?'post-slides-study':'post-slides-next post-slides-study',()=>void studyWholePost(post.id,study)):null;
- if(study)study.setAttribute('aria-label',post.title+' 글 전체 공부하기');
+ const study=tools&&!local&&post.slides.some(slide=>slide.words?.length)?button(open?'교재로 공부하기':'글 전체 공부하기',open?'post-slides-study':'post-slides-next post-slides-study',()=>void studyWholePost(post.id,study)):null;
+ if(study)study.setAttribute('aria-label',post.title+(open?' 교재로 공부하기':' 글 전체 공부하기'));
  // Keep the progress bar visible in detail, including beside the next episode.
  if(open){
   if(study)wrap.words.append(study);

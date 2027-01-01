@@ -293,7 +293,7 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('[name=published]').check()
         form.locator('[name=slides]').set_input_files(self.pictures(3))
         form.locator('.post-cut-notes summary').click()
-        form.locator('[name=slide_notes]').fill('A picture | 그림 | read=읽다\nA caption | 설명 | caption=설명\n')
+        form.locator('[name=slide_notes]').fill('A picture | 그림 | read=읽다; picture=그림\nA caption | 설명 | caption=설명\n')
         teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'signstonowhere',start:20,length:30})")
         form.locator('button[type=submit]').first.click()
         sample=teacher.locator('#dailyPosts .daily-post', has_text='Adaptive detail sample')
@@ -383,7 +383,7 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertLessEqual(b['right'], measure['text']['right'] + 1)
                     self.assertEqual(len(measure['buttons']), 3)
                     group = popup.locator('.picture-actions button:not(.post-cut-all):visible')
-                    expect(group).to_have_text(['단어추가', '스크랩', 'Shadowing'])
+                    expect(group).to_have_text(['이 그림 모두 추가', '스크랩', 'Shadowing'])
                     for left, right in zip(measure['buttons'], measure['buttons'][1:]):
                         self.assertLessEqual(left['right'], right['x'])
                     self.assertLessEqual(max(b['center'] for b in measure['buttons'])-min(b['center'] for b in measure['buttons']), 3)
@@ -967,6 +967,12 @@ class AttachmentBrowser(unittest.TestCase):
             song.click()
         page.wait_for_function("()=>[...window.started].some(a=>!a.paused&&a.currentTime>20.1&&a.currentSrc.endsWith('/signstonowhere.mp3'))")
         expect(popup.locator('.post-music .music-credit')).to_be_hidden()
+        expect(song).to_have_accessible_name('Signs To Nowhere · 일시정지')
+        page.evaluate("()=>{window.clip=[...window.started].find(a=>!a.paused);window.clip.currentTime=25}")
+        song.click()
+        self.assertTrue(page.evaluate("window.clip.paused"))
+        song.click()
+        page.wait_for_function("()=>!window.clip.paused && window.clip.currentTime>=25",timeout=2000)
         self.shot(page, 'music-signs')
         popup.locator('.post-slides-more').click()
         sheet = page.locator('.post-slides-sheet')
@@ -1271,7 +1277,7 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(popup.locator('.post-slides-count')).to_have_text('2 / 2')
                 self.fits(page)
                 self.shot(page, f'study-popup-{width}')
-                study(popup).click()
+                popup.get_by_role('button', name='교재로 공부하기').click()
                 expect(lesson).to_contain_text('읽기 1 / ')
                 with self.studio.db() as c:
                     self.assertEqual(c.execute("SELECT COUNT(*) FROM studio_items WHERE owner='file_student' AND kind='scrap'").fetchone()[0], 1)
@@ -2043,7 +2049,10 @@ class AttachmentBrowser(unittest.TestCase):
             expect(rows).to_have_count(2)
             if width == 1280:
                 self.assertGreaterEqual(words.bounding_box()['x'], track.bounding_box()['x'] + track.bounding_box()['width'])
-            expect(fold).to_be_hidden()
+            if width == 1280:
+                expect(fold).to_be_hidden()
+            else:
+                expect(fold).to_be_visible()
             expect(rows.first).to_contain_text('wait for~를 기다리다')
             size = words.bounding_box()['height']
             add = rows.first.get_by_role('button')
@@ -2178,7 +2187,7 @@ class AttachmentBrowser(unittest.TestCase):
         self.assertEqual(page.evaluate('scrollY'), 0)
         self.assertEqual(self.errors, [])
 
-    def test_only_the_first_and_last_pictures_offer_every_word(self):
+    def test_every_picture_offers_post_vocabulary(self):
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")
         teacher.evaluate("$('#inlineDailyEditor').open=true")
@@ -2221,7 +2230,16 @@ class AttachmentBrowser(unittest.TestCase):
                     self.fits(page)
                     self.shot(page, f'words-all-{width}-{at}')
                 else:
-                    expect(fold).to_be_hidden()
+                    expect(fold).to_be_visible()
+                    if at == 2 and width == 390:
+                        rows.first.locator('button').click()
+                        expect(rows.first.locator('button')).to_be_disabled()
+                        expect(card.locator('.post-cut-add')).to_be_hidden()
+                        fold.click()
+                        card.get_by_role('button', name='게시글 단어 5개 추가').click()
+                        expect(card.locator('.post-words-all .post-word-add[aria-label$="추가됨"]')).to_have_count(6)
+                        with self.studio.db() as c:
+                            self.assertEqual(c.execute("SELECT COUNT(*) FROM studio_items WHERE owner='file_student' AND kind='vocab'").fetchone()[0], 6)
                 if at < 4:
                     track.press('ArrowRight')
             self.assertEqual(self.errors, [])
