@@ -416,10 +416,16 @@ function postCutTools(post,open,home=false){
    kept.add(slide.id);post.scrapped_slides=[...kept];scrapKeptNotice([slide],same,post);
   })));
   // The shared notebook button is icon-only at a fixed width; this one names the picture it keeps.
-  scrap.append(notebookGlyph('scrap'),make('span','',name));if(whole)scrap.setAttribute('aria-label','글 전체 공부하기');actions.push(scrap);
+  scrap.append(notebookGlyph('scrap'),make('span','',open&&has?'저장됨':name));
+  if(whole)scrap.setAttribute('aria-label','글 전체 공부하기');
+  actions.push(scrap);
   // A swipe during a save must not offer a second one.
   if(busy)for(const b of actions)b.disabled=true;
-  if(open&&has){scrap.classList.add('is-kept');scrap.title='저장됨 · '+name}
+  if(open&&has){
+   scrap.classList.add('is-kept');
+   scrap.title='저장됨 · '+(whole?'글 전체 ':name==='공부하기'?'이 그림 ':'')+name;
+   scrap.setAttribute('aria-label',scrap.title);
+  }
   if(busy&&extras?.firstChild)extras.firstChild.disabled=true;
   quick.replaceChildren(...actions);words?.paint(slide,done,busy);
  }
