@@ -2,13 +2,15 @@
 /* Shared inline practice: listen, record, then feedback. The journal and the document
    Reader keep their own one-row players. */
 @layer studioIconSizing{
- :is(.source-study-actions,.post-slides-actions)>button.study-shadow-toggle:not([hidden]){
+ :is(.source-study-actions,.post-slides-actions)>button.study-shadow-toggle{
+  &:not([hidden]){
   display:inline-flex!important;align-items:center;justify-content:center;gap:5px!important;flex:none!important;
   width:auto!important;inline-size:auto!important;max-width:none!important;max-inline-size:none!important;
   padding:6px 9px!important;white-space:nowrap
  }
- :is(.source-study-actions,.post-slides-actions)>button.study-shadow-toggle::before{flex:none;width:26px!important;height:26px!important;margin:0!important}
- :is(.source-study-actions,.post-slides-actions)>button.study-shadow-toggle::after{content:'쉐도잉';font:400 16px/1.35 var(--studio-ui-font);color:currentColor}
+  &::before{flex:none;width:26px!important;height:26px!important;margin:0!important}
+  &::after{content:'쉐도잉';font:400 16px/1.35 var(--studio-ui-font);color:currentColor}
+ }
  /* The icon stands beside its word, so a step is one line high in every column. */
  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon{
   container-type:normal!important;display:flex!important;flex:1 1 auto!important;width:auto!important;inline-size:auto!important;min-width:0!important;min-inline-size:0!important;
@@ -99,8 +101,10 @@
 @container reading-actions (max-width: 410px) {
  :is(#dailyPostPopupBody .picture-actions,.reading-actions) button :is(svg,[data-action-icon]) { display:none!important }
  @layer studioIconSizing {
-  :is(#dailyPostPopupBody .picture-actions,.reading-actions)>button.study-shadow-toggle::before { display:none!important }
-  :is(#dailyPostPopupBody .picture-actions,.reading-actions)>button.study-shadow-toggle:not([hidden]) { padding-inline:2px!important }
+  :is(#dailyPostPopupBody .picture-actions,.reading-actions){
+   &>button.study-shadow-toggle::before{ display:none!important }
+   &>button.study-shadow-toggle:not([hidden]){ padding-inline:2px!important }
+  }
  }
 }
 :is(#dailyPostPopupBody .picture-actions,.reading-actions) button:is(:enabled:hover,[aria-pressed=true]) { background:#ece5f6;border-color:#b9a3d6 }

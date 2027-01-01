@@ -1,409 +1,433 @@
 <style data-studio-style="toofish">
-/* Toofish: the post list, the opened post and its pictures.
-   Rules are in their old order: a later rule wins over an earlier one of the same weight. */
-#dailyBeatitudes,#dailyAdminCard { font-family:var(--studio-font) }
-.daily-post iframe.daily-vertical { max-width:360px;height:560px;aspect-ratio:auto;justify-self:center }
-.daily-post a { color:var(--purple);text-decoration:underline;overflow-wrap:anywhere }
-.daily-post .daily-text[hidden] { display:none!important }
-#dailyPager { display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:18px }
-#dailyAdminCard { margin-top:20px }
-#dailyAdminCard input[type=checkbox] { width:auto }
-#dailyAdminList { display:grid;gap:8px;margin-top:14px }
-#dailyAdminList .daily-admin-row>div { min-width:0;overflow-wrap:anywhere }
-.daily-footer-cta[hidden] { display:none!important }
-@media (max-width:680px) {
-  .daily-filters label:last-child { grid-column:1/-1 }
-  .daily-post iframe.daily-vertical { height:480px }
+/* Feed and editor. Keep the feed card separate from the opened reading pane. */
+#dailyBeatitudes,#dailyAdminCard{font-family:var(--studio-font)}
+.daily-post{
+ & iframe.daily-vertical{max-width:360px;height:560px;aspect-ratio:auto;justify-self:center}
+ & a{color:var(--purple);text-decoration:underline;overflow-wrap:anywhere}
+ & .daily-text[hidden]{display:none!important}
 }
-.post-media-preview iframe.daily-vertical { aspect-ratio:auto }
-.post-media-preview iframe.daily-vertical { width:100%;max-width:360px;height:520px;min-height:0 }
-@media (max-width:600px) {
-  .post-media-preview iframe.daily-vertical { height:460px }
+#dailyPager{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:18px}
+#dailyAdminCard{margin-top:20px}
+#dailyAdminCard input[type=checkbox]{width:auto}
+#dailyAdminList{display:grid;gap:8px;margin-top:14px}
+#dailyAdminList .daily-admin-row>div{min-width:0;overflow-wrap:anywhere}
+.daily-footer-cta[hidden]{display:none!important}
+@media (max-width:680px){
+  .daily-filters label:last-child{grid-column:1/-1}
+  .daily-post iframe.daily-vertical{height:480px}
 }
-@media (max-width:480px) {
-  .daily-post>.daily-actions>button.studio-fold { margin-inline:-6px -2px!important }
+.post-media-preview iframe.daily-vertical{aspect-ratio:auto;width:100%;max-width:360px;height:520px;min-height:0}
+@media (max-width:600px){
+  .post-media-preview iframe.daily-vertical{height:460px}
 }
-.daily-post .post-text-column>h3+h4 { margin-top:0 }
-.post-content-layout .post-link-column iframe.daily-vertical { justify-self:center }
-.daily-category-chip.daily-cat-quotes,#dailyCategory.daily-cat-quotes,#dailyAdminForm select[name="category"].daily-cat-quotes,#dailyCategory option.daily-cat-quotes,#dailyAdminForm select[name="category"] option.daily-cat-quotes { background-color:#eee5f8;color:#645078 }
-.daily-category-chip.daily-cat-conversation,#dailyCategory.daily-cat-conversation,#dailyAdminForm select[name="category"].daily-cat-conversation,#dailyCategory option.daily-cat-conversation,#dailyAdminForm select[name="category"] option.daily-cat-conversation { background-color:#e4f0df;color:#476346 }
-.daily-category-chip.daily-cat-business,#dailyCategory.daily-cat-business,#dailyAdminForm select[name="category"].daily-cat-business,#dailyCategory option.daily-cat-business,#dailyAdminForm select[name="category"] option.daily-cat-business { background-color:#e0edf8;color:#3f607d }
-.daily-category-chip.daily-cat-movie,#dailyCategory.daily-cat-movie,#dailyAdminForm select[name="category"].daily-cat-movie,#dailyCategory option.daily-cat-movie,#dailyAdminForm select[name="category"] option.daily-cat-movie { background-color:#f9e4e5;color:#87535b }
-.daily-category-chip.daily-cat-books,#dailyCategory.daily-cat-books,#dailyAdminForm select[name="category"].daily-cat-books,#dailyCategory option.daily-cat-books,#dailyAdminForm select[name="category"] option.daily-cat-books { background-color:#f8ead7;color:#795d3c }
-.daily-category-chip.daily-cat-news,#dailyCategory.daily-cat-news,#dailyAdminForm select[name="category"].daily-cat-news,#dailyCategory option.daily-cat-news,#dailyAdminForm select[name="category"] option.daily-cat-news { background-color:#fbf1cf;color:#79632c }
-.daily-post .post-text-column>h4 { font-size:14px;margin:0 0 4px }
-:is(.board-post,.daily-post) .post-link-column .media-frame-compact>iframe.daily-vertical { position:absolute;top:0;left:0;width:320px;max-width:none;height:520px;min-height:0;transform:scale(var(--preview-scale));transform-origin:top left;border-radius:0 }
-:is(#boardPosts,#dailyPosts,#adminBoardPosts) .post-link-column .media-frame-compact>iframe.daily-vertical { width:142.857143%;height:142.857143%;max-width:none!important;transform:scale(.7) }
-.daily-studio-shortcut[hidden] { display:none!important }
-.daily-studio-shortcut>button:hover { background:#e3d5ef }
-.daily-title-toggle:hover,.daily-title-toggle:focus-visible { color:var(--purple);text-decoration:underline }
-.daily-title-toggle::after { font-size:.8em;color:var(--purple) }
-.daily-title-toggle[aria-expanded=true]::after { content:' ▴' }
-.daily-folded-content .daily-text,.daily-folded-content .daily-expression-toggle { cursor:pointer }
-.daily-expanded .daily-text { max-height:none!important }
-.daily-expanded .post-content-layout { align-items:start }
-#dailyPostPopup { box-sizing:border-box;max-width:none;height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);padding:0 20px 20px;border:1px solid var(--line);border-radius:16px;background:#fff;overflow:auto;overscroll-behavior:contain;color:var(--ink) }
-#dailyPostPopup::backdrop { background:rgba(44,34,58,.55) }
-.daily-popup-header h2 { font-size:16px }
-#dailyPostPopupBody .daily-post { border:0;box-shadow:none;margin:0;max-width:100% }
-#dailyPostPopupBody .studio-card-gallery { max-width:100% }
-#dailyPostPopupBody img { max-width:100% }
-.daily-title-toggle::after { content:' ↗'!important }
-.daily-popup-preview { cursor:pointer }
-.daily-popup-preview:focus-visible { outline:2px solid var(--purple);outline-offset:3px }
-@media (max-width:600px) {
-  #dailyPostPopup { height:100dvh;max-height:100dvh;max-width:100vw;margin:0;padding:0 12px 16px;border:0;border-radius:0 }
-  #dailyPostPopupBody .post-content-layout { grid-template-columns:minmax(0,1fr)!important }
+@media (max-width:480px){
+  .daily-post>.daily-actions>button.studio-fold{margin-inline:-6px -2px!important}
 }
-/* Large media is exclusive to the open Beatitudes reading popup. */
-#dailyPostPopup { width:min(1440px,calc(100vw - 24px)) }
-#dailyPostPopupBody .post-content-layout.has-link-preview { grid-template-columns:minmax(0,1fr)!important;gap:16px!important }
-#dailyPostPopupBody .post-link-column { width:100%;min-width:0;max-width:100% }
-#dailyPostPopupBody .post-link-column .media-thumb { width:100%!important;max-width:1100px!important;margin:0 auto!important;padding:8px!important;gap:8px!important;justify-items:center!important;background:#f8f5fb;border-radius:12px }
-#dailyPostPopupBody .post-link-column .media-cover,#dailyPostPopupBody .post-link-column iframe:not(.daily-vertical) { width:100%!important;max-width:100%!important;height:auto!important;aspect-ratio:16/9;border-radius:8px!important }
-#dailyPostPopupBody .post-link-column .media-frame-compact { position:relative!important;width:min(100%,480px)!important;max-width:100%!important;height:clamp(520px,82dvh,820px)!important;aspect-ratio:auto!important;overflow:hidden;border-radius:10px!important }
-#dailyPostPopupBody .post-link-column .media-frame-compact>iframe.daily-vertical { position:absolute!important;inset:0;width:100%!important;height:100%!important;max-width:100%!important;min-height:0;transform:none!important;border-radius:0!important }
-#dailyPostPopupBody .post-inline-previews>img[hidden] { display:none!important }
-#dailyPostPopupBody .studio-card-gallery .studio-card-figure { width:min(100%,680px);max-width:100%;margin:0 }
-@media (max-width:600px) {
-  #dailyPostPopup { width:100vw }
-  #dailyPostPopupBody .post-link-column .media-thumb { padding:3px!important }
-  #dailyPostPopupBody .post-link-column .media-frame-compact { width:100%!important;height:clamp(450px,82dvh,720px)!important }
-  #dailyPostPopupBody .studio-card-figure { width:100%!important }
+.daily-post .post-text-column>h3+h4{margin-top:0}
+.post-content-layout .post-link-column iframe.daily-vertical{justify-self:center}
+.daily-category-chip,#dailyCategory,#dailyAdminForm select[name="category"],#dailyCategory option,#dailyAdminForm select[name="category"] option{
+ &.daily-cat-quotes{background-color:#eee5f8;color:#645078}
+ &.daily-cat-conversation{background-color:#e4f0df;color:#476346}
+ &.daily-cat-business{background-color:#e0edf8;color:#3f607d}
+ &.daily-cat-movie{background-color:#f9e4e5;color:#87535b}
+ &.daily-cat-books{background-color:#f8ead7;color:#795d3c}
+ &.daily-cat-news{background-color:#fbf1cf;color:#79632c}
 }
-/* Full view: media fits within the viewport; lengthy text and comments scroll separately. */
-#dailyPostPopup[open] { display:flex!important;flex-direction:column;width:min(1600px,calc(100vw - 20px))!important;height:calc(100dvh - 20px)!important;max-height:calc(100dvh - 20px)!important;overflow:hidden;padding:0 12px 12px }
-#dailyPostPopup .daily-popup-header { position:relative;flex:0 0 auto;margin:0 -12px 8px!important;padding:8px 12px;border-bottom:0;background:#faf5ee }
-#dailyPostPopupTitle { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%) }
-#dailyPostPopup .daily-popup-header>.daily-meta { display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:4px 7px;min-width:0;margin:0 }
-#dailyPostPopupBody { flex:1 1 0;min-height:0;min-width:0 }
-#dailyPostPopupBody>.daily-post { height:100%;min-height:0;display:grid!important;grid-template-columns:minmax(0,1fr);gap:10px;padding:0;align-items:stretch;overflow:hidden }
-#dailyPostPopupBody>.daily-post.popup-has-comments { grid-template-columns:minmax(0,2fr) minmax(210px,1fr) }
-#dailyPostPopupBody :is(.daily-popup-text-pane,.daily-popup-comments) { min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px!important;overflow-wrap:anywhere }
-#dailyPostPopupBody .daily-popup-comments { margin:0!important;border:0;border-left:1px solid #e4dce9;background:#faf7fc;border-radius:8px }
-#dailyPostPopupBody .daily-popup-media-pane { grid-template-columns:repeat(var(--media-columns,1),minmax(0,1fr));grid-template-rows:repeat(var(--media-rows,1),minmax(0,1fr));min-height:0;min-width:0;background:#f9f6fb;border-radius:10px }
-#dailyPostPopupBody .daily-popup-media-tile { place-items:center;min-width:0 }
-#dailyPostPopupBody .daily-popup-media-tile>img,#dailyPostPopupBody .daily-popup-media-tile>video,#dailyPostPopupBody .daily-popup-media-tile figure img { display:block!important;margin:0 auto!important }
-#dailyPostPopupBody .daily-popup-media-tile figure { display:grid;place-items:center;max-width:100%;margin:0 }
-#dailyPostPopupBody .daily-popup-media-tile .media-thumb { display:flex;flex-direction:column;align-items:center;width:100%!important;box-sizing:border-box;background:transparent }
-#dailyPostPopupBody .daily-popup-media-tile .media-thumb>a { flex:0 0 auto;max-width:100%;line-height:1.3!important }
-#dailyPostPopupBody .daily-popup-media-tile .media-cover,#dailyPostPopupBody .daily-popup-media-tile iframe:not(.daily-vertical) { flex:0 1 auto;min-height:0!important }
-#dailyPostPopupBody .daily-popup-media-tile .media-cover img { width:100%!important;height:100%!important;object-fit:contain }
-#dailyPostPopupBody .daily-popup-media-tile .media-frame-compact { position:relative!important;min-height:0!important;max-width:100%!important;aspect-ratio:auto!important }
-#dailyPostPopupBody .daily-popup-media-tile .media-frame-compact>iframe.daily-vertical { max-width:none!important;min-height:0 }
-/* Desktop side-by-side preview: the post on the left, its words and comments on the right (owner request, December 30, 2026), and mobile one-column reading share media presentation,
-   but not layout or scroll ownership. */
-#dailyPostPopupBody { overflow:hidden!important }
-/* The opened post reads at the size of the list behind it, not at 14px. */
-#dailyPostPopupBody .daily-post .daily-text { font-size:18px;line-height:1.65 }
-#dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-media-pane { display:flex!important;flex-direction:column;gap:12px;overscroll-behavior:contain;padding:8px }
-@media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine) {
-  #dailyPostPopupBody>.daily-post.popup-has-media { grid-template-columns:minmax(0,3fr) minmax(0,2fr)!important;grid-template-rows:minmax(0,1fr) }
-  #dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments { grid-template-rows:minmax(0,max-content) minmax(38%,1fr) }
-  #dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-text-pane { grid-column:2;grid-row:1;max-height:none }
-  #dailyPostPopupBody>.daily-post.popup-has-media>.daily-popup-media-pane { grid-column:1;grid-row:1;overflow:auto!important }
-  #dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments>.daily-popup-media-pane { grid-row:1/3 }
-  #dailyPostPopupBody>.daily-post.popup-has-media.popup-has-comments>.daily-popup-comments { grid-column:2;grid-row:2;max-height:none;border-left:0!important;border-top:1px solid #e4dce9!important }
+.daily-post .post-text-column>h4{font-size:14px;margin:0 0 4px}
+:is(.board-post,.daily-post) .post-link-column .media-frame-compact>iframe.daily-vertical{position:absolute;top:0;left:0;width:320px;max-width:none;height:520px;min-height:0;transform:scale(var(--preview-scale));transform-origin:top left;border-radius:0}
+:is(#boardPosts,#dailyPosts,#adminBoardPosts) .post-link-column .media-frame-compact>iframe.daily-vertical{width:142.857143%;height:142.857143%;max-width:none!important;transform:scale(.7)}
+.daily-studio-shortcut[hidden]{display:none!important}
+.daily-studio-shortcut>button:hover{background:#e3d5ef}
+.daily-title-toggle:hover,.daily-title-toggle:focus-visible{color:var(--purple);text-decoration:underline}
+.daily-title-toggle::after{font-size:.8em;color:var(--purple)}
+.daily-title-toggle[aria-expanded=true]::after{content:' ▴'}
+.daily-folded-content .daily-text,.daily-folded-content .daily-expression-toggle{cursor:pointer}
+.daily-expanded .daily-text{max-height:none!important}
+.daily-expanded .post-content-layout{align-items:start}
+#dailyPostPopup{box-sizing:border-box;max-width:none;height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);padding:0 20px 20px;border:1px solid var(--line);border-radius:16px;background:#fff;overflow:auto;overscroll-behavior:contain;color:var(--ink)}
+#dailyPostPopup::backdrop{background:rgba(44,34,58,.55)}
+.daily-popup-header h2{font-size:16px}
+#dailyPostPopupBody{
+ & .daily-post{border:0;box-shadow:none;margin:0;max-width:100%}
+ & .studio-card-gallery{max-width:100%}
+ & img{max-width:100%}
 }
-#dailyPostPopupBody .daily-popup-media-tile { container-type:normal;flex:0 0 auto;overflow:visible!important;display:flex;align-items:center;justify-content:center }
-#dailyPostPopupBody .daily-popup-media-pane>.daily-popup-media-tile:only-child { min-height:100% }
-#dailyPostPopupBody .daily-popup-media-tile .media-thumb { height:auto!important;max-height:none!important;min-height:0;justify-content:center;padding:0!important;gap:8px!important }
-#dailyPostPopupBody .daily-popup-media-tile .media-frame-compact { flex:none!important;width:min(100%,540px)!important;height:clamp(680px,calc(100dvh - 115px),1000px)!important;max-height:none!important;overflow:hidden }
-#dailyPostPopupBody .daily-popup-media-tile .media-frame-compact>iframe.daily-vertical { position:absolute!important;inset:0;width:100%!important;height:100%!important;transform:none!important;border:0 }
-#dailyPostPopupBody .daily-popup-media-tile .media-cover,#dailyPostPopupBody .daily-popup-media-tile iframe:not(.daily-vertical) { width:100%!important;max-width:1100px!important;height:auto!important;max-height:none!important;aspect-ratio:16/9 }
-#dailyPostPopupBody .daily-popup-media-tile>img,#dailyPostPopupBody .daily-popup-media-tile>video,#dailyPostPopupBody .daily-popup-media-tile figure img { width:auto!important;height:auto!important;max-width:100%!important;max-height:calc(100dvh - 110px)!important;object-fit:contain!important }
-#dailyPostPopupBody .daily-popup-media-tile figure { max-height:none }
-#dailyPostPopupBody .daily-popup-media-tile .media-thumb>a { font-size:13px!important }
-/* Toofish slides: one picture at a time, swiped sideways. */
-.post-slides { position:relative;width:100%;margin:10px auto;min-width:0 }
-.post-slides-track { display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;aspect-ratio:4/5;border-radius:10px;background:#f4f1f7 }
-.post-slides-track::-webkit-scrollbar { display:none }
-.post-slides-track>img { flex:0 0 100%;width:100%;height:100%;min-width:0;object-fit:contain;scroll-snap-align:start;scroll-snap-stop:always;border-radius:0;margin:0 }
-.post-slides-foot { position:relative;min-height:24px;display:flex;align-items:center;justify-content:center;padding:0 64px }
-.post-slides-count { position:absolute;right:2px;color:#3f364b;font-size:15px;line-height:24px;white-space:nowrap }
-.post-slides button.post-slides-arrow { position:absolute;top:calc(38% - 22px);width:44px;height:44px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.65);color:#2b2230;font-size:26px;line-height:1;display:grid;place-items:center }
-.post-slides button.post-slides-arrow[hidden] { display:none }
-.post-slides-arrow[aria-label="이전 이미지"] { left:8px }
-.post-slides-arrow[aria-label="다음 이미지"] { right:8px }
-.post-slides-bar { flex:1;max-width:220px;height:3px;border-radius:999px;background:#e3dcea;overflow:hidden }
-.post-slides-bar>span { display:block;height:100%;border-radius:inherit;background:#6b4a97 }
-.post-slides-bar[hidden],.post-slides button.post-slides-next[hidden] { display:none }
-.post-slides button.post-slides-next { position:relative;width:auto;min-width:0;min-height:0!important;height:24px;margin:0;border:0;border-radius:999px;background:#6b4a97;color:#fff;font-size:14px!important;line-height:24px;white-space:nowrap }
-.post-slides button.post-slides-next::after { content:'';position:absolute;inset:-14px -8px -6px }
-/* Beside 공부하기 the next episode is the quiet one of the two. */
-.post-slides-foot:has(>.post-slides-study) { gap:8px }
-.post-slides-foot:has(>.post-slides-study),#dailyPosts>.has-slides .post-slides-foot:has(>.post-slides-study) { padding-left:0 }
-.post-slides-foot:has(>.post-slides-study) button.post-slides-next { flex:none;padding:0 10px }
-.post-slides-foot:has(>.post-slides-study) button.post-slides-next::after { inset-inline:-4px }
-.post-slides button.post-slides-study~.post-slides-next { background:#f3edf9;color:#5b4674 }
-@media (prefers-reduced-motion:reduce) {
-  .post-slides-bar>span { transition:none }
+.daily-title-toggle::after{content:' ↗'!important}
+.daily-popup-preview{cursor:pointer}
+.daily-popup-preview:focus-visible{outline:2px solid var(--purple);outline-offset:3px}
+@media (max-width:600px){
+  #dailyPostPopup{height:100dvh;max-height:100dvh;max-width:100vw;margin:0;padding:0 12px 16px;border:0;border-radius:0}
+  #dailyPostPopupBody .post-content-layout{grid-template-columns:minmax(0,1fr)!important}
 }
-.daily-actions>.post-slides-status { flex:1 0 100%;margin:0 }
-.daily-actions>.post-slides-status:empty { display:none }
-#dailyPostPopupBody .popup-slides-tile>.post-slides { margin:0;width:100%;max-width:none }
-/* On a computer the window is as wide as the text column and the picture need, so no empty band is left beside the picture.
-   The text takes its own height and the comments have the rest. */
-@media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine) {
-  /* The picture uses the full left column. The header stays above the reading pane. */
-  #dailyPostPopup[open]:has(.popup-slides-tile) {
+#dailyPostPopup{width:min(1440px,calc(100vw - 24px))}
+#dailyPostPopupBody{
+ & .post-content-layout.has-link-preview{grid-template-columns:minmax(0,1fr)!important;gap:16px!important}
+ & .post-link-column{width:100%;min-width:0;max-width:100%}
+ & .post-link-column .media-thumb{width:100%!important;max-width:1100px!important;margin:0 auto!important;padding:8px!important;gap:8px!important;justify-items:center!important;background:#f8f5fb;border-radius:12px}
+ & .post-link-column .media-cover,& .post-link-column iframe:not(.daily-vertical){width:100%!important;max-width:100%!important;height:auto!important;aspect-ratio:16/9;border-radius:8px!important}
+ & .post-link-column .media-frame-compact{position:relative!important;width:min(100%,480px)!important;max-width:100%!important;height:clamp(520px,82dvh,820px)!important;aspect-ratio:auto!important;overflow:hidden;border-radius:10px!important}
+ & .post-link-column .media-frame-compact>iframe.daily-vertical{position:absolute!important;inset:0;width:100%!important;height:100%!important;max-width:100%!important;min-height:0;transform:none!important;border-radius:0!important}
+ & .post-inline-previews>img[hidden]{display:none!important}
+ & .studio-card-gallery .studio-card-figure{width:min(100%,680px);max-width:100%;margin:0}
+}
+@media (max-width:600px){
+  #dailyPostPopup{width:100vw}
+  #dailyPostPopupBody{
+   & .post-link-column .media-thumb{padding:3px!important}
+   & .post-link-column .media-frame-compact{width:100%!important;height:clamp(450px,82dvh,720px)!important}
+   & .studio-card-figure{width:100%!important}
+  }
+}
+#dailyPostPopup{
+ &[open]{display:flex!important;flex-direction:column;width:min(1600px,calc(100vw - 20px))!important;height:calc(100dvh - 20px)!important;max-height:calc(100dvh - 20px)!important;overflow:hidden;padding:0 12px 12px}
+ & .daily-popup-header{position:relative;flex:0 0 auto;margin:0 -12px 8px!important;padding:8px 12px;border-bottom:0;background:#faf5ee}
+}
+#dailyPostPopupTitle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#dailyPostPopup .daily-popup-header>.daily-meta{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:4px 7px;min-width:0;margin:0}
+#dailyPostPopupBody{flex:1 1 0;min-height:0;min-width:0}
+#dailyPostPopupBody{
+ &>.daily-post{height:100%;min-height:0;display:grid!important;grid-template-columns:minmax(0,1fr);gap:10px;padding:0;align-items:stretch;overflow:hidden}
+ &>.daily-post.popup-has-comments{grid-template-columns:minmax(0,2fr) minmax(210px,1fr)}
+ & :is(.daily-popup-text-pane,.daily-popup-comments){min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px!important;overflow-wrap:anywhere}
+ & .daily-popup-comments{margin:0!important;border:0;border-left:1px solid #e4dce9;background:#faf7fc;border-radius:8px}
+ & .daily-popup-media-pane{grid-template-columns:repeat(var(--media-columns,1),minmax(0,1fr));grid-template-rows:repeat(var(--media-rows,1),minmax(0,1fr));min-height:0;min-width:0;background:#f9f6fb;border-radius:10px}
+ & .daily-popup-media-tile{place-items:center;min-width:0}
+ & .daily-popup-media-tile>img,& .daily-popup-media-tile>video,& .daily-popup-media-tile figure img{display:block!important;margin:0 auto!important}
+ & .daily-popup-media-tile figure{display:grid;place-items:center;max-width:100%;margin:0}
+ & .daily-popup-media-tile .media-thumb{display:flex;flex-direction:column;align-items:center;width:100%!important;box-sizing:border-box;background:transparent}
+ & .daily-popup-media-tile .media-thumb>a{flex:0 0 auto;max-width:100%;line-height:1.3!important}
+ & .daily-popup-media-tile .media-cover,& .daily-popup-media-tile iframe:not(.daily-vertical){flex:0 1 auto;min-height:0!important}
+ & .daily-popup-media-tile .media-cover img{width:100%!important;height:100%!important;object-fit:contain}
+ & .daily-popup-media-tile .media-frame-compact{position:relative!important;min-height:0!important;max-width:100%!important;aspect-ratio:auto!important}
+ & .daily-popup-media-tile .media-frame-compact>iframe.daily-vertical{max-width:none!important;min-height:0}
+}
+#dailyPostPopupBody{overflow:hidden!important}
+#dailyPostPopupBody{
+ & .daily-post .daily-text{font-size:18px;line-height:1.65}
+ &>.daily-post.popup-has-media>.daily-popup-media-pane{display:flex!important;flex-direction:column;gap:12px;overscroll-behavior:contain;padding:8px}
+}
+@media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine){
+  #dailyPostPopupBody{
+   &>.daily-post.popup-has-media{grid-template-columns:minmax(0,3fr) minmax(0,2fr)!important;grid-template-rows:minmax(0,1fr)}
+   &>.daily-post.popup-has-media.popup-has-comments{grid-template-rows:minmax(0,max-content) minmax(38%,1fr)}
+   &>.daily-post.popup-has-media>.daily-popup-text-pane{grid-column:2;grid-row:1;max-height:none}
+   &>.daily-post.popup-has-media>.daily-popup-media-pane{grid-column:1;grid-row:1;overflow:auto!important}
+   &>.daily-post.popup-has-media.popup-has-comments>.daily-popup-media-pane{grid-row:1/3}
+   &>.daily-post.popup-has-media.popup-has-comments>.daily-popup-comments{grid-column:2;grid-row:2;max-height:none;border-left:0!important;border-top:1px solid #e4dce9!important}
+  }
+}
+#dailyPostPopupBody{
+ & .daily-popup-media-tile{container-type:normal;flex:0 0 auto;overflow:visible!important;display:flex;align-items:center;justify-content:center}
+ & .daily-popup-media-pane>.daily-popup-media-tile:only-child{min-height:100%}
+ & .daily-popup-media-tile .media-thumb{height:auto!important;max-height:none!important;min-height:0;justify-content:center;padding:0!important;gap:8px!important}
+ & .daily-popup-media-tile .media-frame-compact{flex:none!important;width:min(100%,540px)!important;height:clamp(680px,calc(100dvh - 115px),1000px)!important;max-height:none!important;overflow:hidden}
+ & .daily-popup-media-tile .media-frame-compact>iframe.daily-vertical{position:absolute!important;inset:0;width:100%!important;height:100%!important;transform:none!important;border:0}
+ & .daily-popup-media-tile .media-cover,& .daily-popup-media-tile iframe:not(.daily-vertical){width:100%!important;max-width:1100px!important;height:auto!important;max-height:none!important;aspect-ratio:16/9}
+ & .daily-popup-media-tile>img,& .daily-popup-media-tile>video,& .daily-popup-media-tile figure img{width:auto!important;height:auto!important;max-width:100%!important;max-height:calc(100dvh - 110px)!important;object-fit:contain!important}
+ & .daily-popup-media-tile figure{max-height:none}
+ & .daily-popup-media-tile .media-thumb>a{font-size:13px!important}
+}
+.post-slides{position:relative;width:100%;margin:10px auto;min-width:0}
+.post-slides-track{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;aspect-ratio:4/5;border-radius:10px;background:#f4f1f7}
+.post-slides-track::-webkit-scrollbar{display:none}
+.post-slides-track>img{flex:0 0 100%;width:100%;height:100%;min-width:0;object-fit:contain;scroll-snap-align:start;scroll-snap-stop:always;border-radius:0;margin:0}
+.post-slides-foot{position:relative;min-height:24px;display:flex;align-items:center;justify-content:center;padding:0 64px}
+.post-slides-count{position:absolute;right:2px;color:#3f364b;font-size:15px;line-height:24px;white-space:nowrap}
+.post-slides{
+ & button.post-slides-arrow{position:absolute;top:calc(38% - 22px);width:44px;height:44px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.65);color:#2b2230;font-size:26px;line-height:1;display:grid;place-items:center}
+ & button.post-slides-arrow[hidden]{display:none}
+}
+.post-slides-arrow[aria-label="이전 이미지"]{left:8px}
+.post-slides-arrow[aria-label="다음 이미지"]{right:8px}
+.post-slides-bar{flex:1;max-width:220px;height:3px;border-radius:999px;background:#e3dcea;overflow:hidden}
+.post-slides-bar>span{display:block;height:100%;border-radius:inherit;background:#6b4a97}
+.post-slides-bar[hidden],.post-slides button.post-slides-next[hidden]{display:none}
+.post-slides{
+ & button.post-slides-next{position:relative;width:auto;min-width:0;min-height:0!important;height:24px;margin:0;border:0;border-radius:999px;background:#6b4a97;color:#fff;font-size:14px!important;line-height:24px;white-space:nowrap}
+ & button.post-slides-next::after{content:'';position:absolute;inset:-14px -8px -6px}
+}
+.post-slides-foot:has(>.post-slides-study){gap:8px}
+.post-slides-foot:has(>.post-slides-study),#dailyPosts>.has-slides .post-slides-foot:has(>.post-slides-study){padding-left:0}
+.post-slides-foot:has(>.post-slides-study) button.post-slides-next{flex:none;padding:0 10px}
+.post-slides-foot:has(>.post-slides-study) button.post-slides-next::after{inset-inline:-4px}
+.post-slides button.post-slides-study~.post-slides-next{background:#f3edf9;color:#5b4674}
+@media (prefers-reduced-motion:reduce){
+  .post-slides-bar>span{transition:none}
+}
+.daily-actions>.post-slides-status{flex:1 0 100%;margin:0}
+.daily-actions>.post-slides-status:empty{display:none}
+/* In landscape the artwork spans the left side, including the header height. */
+#dailyPostPopupBody .popup-slides-tile>.post-slides{margin:0;width:100%;max-width:none}
+@media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine){
+    #dailyPostPopup[open]:has(.popup-slides-tile){
     --slide-width:min(58vw,calc((100dvh - 56px)*.8));
     --post-header:54px;
     width:min(100vw - 24px,var(--slide-width) + 504px)!important;
     height:calc(var(--slide-width)*1.25 + 24px)!important;max-height:calc(100dvh - 32px)!important;padding:0 18px 0 0;border:0
-  }
-  #dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile) { grid-template-columns:var(--slide-width) minmax(0,1fr)!important;column-gap:18px }
-  #dailyPostPopup[open]:has(.popup-slides-tile) .daily-popup-header {
+}
+  #dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile){grid-template-columns:var(--slide-width) minmax(0,1fr)!important;column-gap:18px}
+  #dailyPostPopup[open]:has(.popup-slides-tile) .daily-popup-header{
     position:absolute;inset:0 0 auto var(--slide-width);height:var(--post-header);background:white;border-bottom:1px solid #ebe8ef;
     box-sizing:border-box;margin:0!important;padding:4px 12px 4px 16px
+}
+  #dailyPostPopupBody>.daily-post.popup-has-media.has-slides>.daily-popup-media-pane{padding:0;background:none;border-radius:0}
+  #dailyPostPopupBody>.has-slides{
+   &>.daily-popup-text-pane{padding:10px 4px 4px!important;margin:var(--post-header) -4px 0}
+   & .source-study-tools:not(:has(.source-study-player:empty)){margin-top:16px}
+   &.popup-has-media.popup-has-comments{grid-template-rows:minmax(0,max-content) minmax(31%,1fr)}
   }
-  #dailyPostPopupBody>.daily-post.popup-has-media.has-slides>.daily-popup-media-pane { padding:0;background:none;border-radius:0 }
-  #dailyPostPopupBody>.has-slides>.daily-popup-text-pane { padding:10px 4px 4px!important;margin:var(--post-header) -4px 0 }
-  #dailyPostPopupBody>.has-slides .source-study-tools:not(:has(.source-study-player:empty)) { margin-top:16px }
-  #dailyPostPopupBody>.has-slides.popup-has-media.popup-has-comments { grid-template-rows:minmax(0,max-content) minmax(31%,1fr) }
-  #dailyPostPopupBody .popup-slides-tile .post-slides-track { border-radius:0 }
-  #dailyPostPopupBody>.has-slides>.daily-popup-comments { border-radius:0 }
-  #dailyPostPopup[open]:has(.popup-slides-tile)::backdrop { background:rgba(23,26,30,.7) }
+  #dailyPostPopupBody{
+   & .popup-slides-tile .post-slides-track{border-radius:0}
+   &>.has-slides>.daily-popup-comments{border-radius:0}
+  }
+  #dailyPostPopup[open]:has(.popup-slides-tile)::backdrop{background:rgba(23,26,30,.7)}
 }
-/* The action row under a Toofish post: the board and the content home share these rules, and only these set
-   its size, gaps and alignment. A button is slim to the eye (--post-action) and 44px to the finger; its inset lets the icon
-   line up with the text above. A screen changes the tokens, not the buttons. */
-.post-slides,.post-slides-side { --post-action:34px;--post-action-row:44px;--post-action-inset:6px }
-#dailyPostPopup .post-slides-actions button { white-space:nowrap!important }
-:is(.post-slides,.post-slides-side) .post-slides-actions { display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0;min-height:var(--post-action-row) }
-:is(.post-slides,.post-slides-side) .post-slides-actions:not(:has(>:not([hidden]))),.post-slides-side:not(:has(.post-slides-actions>:not([hidden]),.post-music:not(:empty))) { display:none!important }
-.post-cut-quick { display:flex;flex:1;align-items:center }
-:is(.post-slides,.post-slides-side) :is(.post-cut-quick>button,.home-post-talk) { position:relative;display:inline-flex;align-items:center;gap:5px;flex:none;width:auto;min-width:0;max-width:100%;min-height:var(--post-action)!important;margin:0;padding:3px var(--post-action-inset);border:0;border-radius:999px;background:none;box-shadow:none;font-size:14px!important;line-height:1.3;text-align:left;white-space:nowrap }
-:is(.post-slides,.post-slides-side) :is(.post-cut-quick>button,.home-post-talk)::after { content:'';position:absolute;inset:-5px 0 }
-.post-cut-quick svg { width:18px;height:18px;flex:none }
-:is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side) .post-slides-actions>button { flex:none;width:auto;min-width:44px;margin:0;padding-inline:var(--post-action-inset);border:0;background:none;box-shadow:none }
-:is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side) .post-slides-actions>button.board-comment-toggle { margin-right:-10px }
-/* Every label keeps one line on a narrow phone: a little less room first, then the words without their icons. */
-@media (max-width:380px) {
-  .post-slides,.post-slides-side { --post-action-inset:4px }
+.post-slides,.post-slides-side{--post-action:34px;--post-action-row:44px;--post-action-inset:6px}
+#dailyPostPopup .post-slides-actions button{white-space:nowrap!important}
+:is(.post-slides,.post-slides-side) .post-slides-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0;min-height:var(--post-action-row)}
+:is(.post-slides,.post-slides-side) .post-slides-actions:not(:has(>:not([hidden]))),.post-slides-side:not(:has(.post-slides-actions>:not([hidden]),.post-music:not(:empty))){display:none!important}
+.post-cut-quick{display:flex;flex:1;align-items:center}
+:is(.post-slides,.post-slides-side) :is(.post-cut-quick>button,.home-post-talk){position:relative;display:inline-flex;align-items:center;gap:5px;flex:none;width:auto;min-width:0;max-width:100%;min-height:var(--post-action)!important;margin:0;padding:3px var(--post-action-inset);border:0;border-radius:999px;background:none;box-shadow:none;font-size:14px!important;line-height:1.3;text-align:left;white-space:nowrap}
+:is(.post-slides,.post-slides-side) :is(.post-cut-quick>button,.home-post-talk)::after{content:'';position:absolute;inset:-5px 0}
+.post-cut-quick svg{width:18px;height:18px;flex:none}
+:is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side){
+ & .post-slides-actions>button{flex:none;width:auto;min-width:44px;margin:0;padding-inline:var(--post-action-inset);border:0;background:none;box-shadow:none}
+ & .post-slides-actions>button.board-comment-toggle{margin-right:-10px}
 }
-@media (max-width:370px) {
-  .post-cut-quick>button>svg { display:none }
+@media (max-width:380px){
+  .post-slides,.post-slides-side{--post-action-inset:4px}
 }
-/* A finger leaves no colored pill behind the button it pressed. */
-@media (hover:none) {
-  :is(.post-slides,.post-slides-side) .post-cut-quick>button:hover { background:none!important;border-color:transparent!important;box-shadow:none!important }
+@media (max-width:370px){
+  .post-cut-quick>button>svg{display:none}
 }
-.daily-meta:has(>.post-slides-more) { display:flex;flex-wrap:nowrap;align-items:center }
-.post-slides-face { display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;overflow:hidden;font-size:16px;line-height:1 }
-.post-slides-face>img { display:block;width:100%;height:100%;object-fit:cover }
-/* The page title already names the board, and its search opens from one icon. */
-main.wrap #dailyFeed#dailyFeed .daily-filters.daily-search-closed { display:none!important }
-main.wrap #dailyFeed#dailyFeed>.month>h2 { position:absolute;width:1px;height:1px;margin:0!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap }
-main.wrap #dailyFeed#dailyFeed>.month:not(:has(>:not(h2,[hidden]))) { margin:0!important;padding:0!important;min-height:0!important }
-main.wrap #dailyBeatitudes .community-page-heading>.studio-heading-caption { flex:1 1 0;min-width:0 }
-main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:center;flex:none;width:44px!important;min-width:44px;height:44px;min-height:44px!important;margin:0;padding:0!important;border:0;border-radius:50%;background:none;box-shadow:none }
-.post-slides-name { flex:1;min-width:0;line-height:1.35 }
-.post-slides-info { display:flex;align-items:center }
-:is(.daily-post,.daily-popup-header).has-slides .daily-meta>.post-slides-more { flex:none;width:44px;min-width:44px;height:44px;margin:0;padding:0;border:0!important;background:none!important;box-shadow:none!important;display:grid;place-items:center }
-.post-slides-side { width:100%;max-width:480px;margin:0 auto 10px;min-width:0 }
-#dailyPosts>.has-slides>.post-slides { margin-bottom:0 }
-.post-slides-sheet { box-sizing:border-box;position:fixed;inset:auto;width:max-content;min-width:190px;max-width:calc(100% - 16px);margin:0;padding:4px;border:1px solid #ddd3e8;border-radius:12px;background:#fff;color:#252130;box-shadow:0 6px 24px rgba(40,28,60,.18);overflow:auto }
-.post-slides-sheet::backdrop { background:none }
-.post-slides-sheet>.post-sheet-item { display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:44px;margin:0;padding:4px 14px;border:0;border-radius:8px;background:none;box-shadow:none;font-size:15px;text-align:left }
-.post-slides-sheet>p { max-width:240px;margin:0;padding:4px 14px }
-.post-slides-sheet>p:empty { display:none }
-.post-cut-notes { margin:0 0 12px }
-#dailyAdminForm .post-cut-actions { display:flex;gap:8px;margin:0 0 12px }
-#dailyAdminForm .post-cut-actions>button:not([hidden]) { flex:0 1 160px;width:auto;min-width:0;margin:0;white-space:nowrap }
-.post-cut-notes textarea { width:100%;scrollbar-gutter:stable }
-/* Until it is being written in, the long list of notes lets the wheel move the page. */
-.post-cut-notes textarea:not(:focus) { overflow:hidden!important }
-@media (hover:none) {
-  .post-slides button.post-slides-arrow { display:none }
-  #dailyPostPopup .post-slides button.post-slides-arrow:not([hidden]) { display:grid }
+@media (hover:none){
+  :is(.post-slides,.post-slides-side) .post-cut-quick>button:hover{background:none!important;border-color:transparent!important;box-shadow:none!important}
 }
-/* One line each for the name, the actions and the song. */
-#dailyBeatitudes .has-slides .daily-meta,#dailyPostPopup .has-slides .daily-meta { gap:8px;margin:0 0 6px }
-#dailyPostPopup .has-slides.daily-popup-header>.daily-meta { flex-wrap:nowrap;margin:0 }
-#dailyBeatitudes .has-slides .post-slides-name>span,#dailyPostPopup .has-slides .post-slides-name>span { font-size:15px;line-height:1.25 }
-#dailyBeatitudes .has-slides .post-slides-info,#dailyPostPopup .has-slides .post-slides-info { flex-wrap:nowrap;gap:6px;overflow:hidden }
-#dailyBeatitudes #dailyPosts .has-slides .post-slides-info>*,#dailyPostPopup .has-slides .post-slides-info>* { flex:none;margin:0;font-size:12px!important;line-height:1.4!important;white-space:nowrap }
-.has-slides .post-music { flex-wrap:nowrap;min-height:36px;overflow:hidden }
-:is(#dailyPosts,#dailyPostPopup) .has-slides .post-music>.journal-song { flex:0 1 auto;min-height:36px;font-size:14px }
-/* The song's credit is in ⋯. A list shows one line of the caption; the open post shows it all. */
-#dailyPosts .has-slides .post-music>.music-credit,#dailyPostPopup .has-slides .post-music>.music-credit { display:none }
-#dailyPosts>.has-slides .daily-text { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden }
-#dailyPosts>.has-slides .daily-title-toggle::after { content:none!important }
-.post-slides-sheet>.post-sheet-note { border-top:1px solid #ece5f1;padding-block:8px;font-size:12px!important;line-height:1.45!important }
-/* Picture posts are read one at a time: a list that holds one is a single centred column, and the whole picture fits the screen. */
-#dailyPosts:has(>.has-slides) { grid-template-columns:minmax(0,1fr)!important }
-@media (min-width:601px) {
-  #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)) { box-sizing:border-box;width:100%;max-width:600px;justify-self:center }
-  #dailyPosts>.has-slides>:is(.post-slides,.post-slides-side) { max-width:min(560px,max(320px,60dvh)) }
+.daily-meta:has(>.post-slides-more){display:flex;flex-wrap:nowrap;align-items:center}
+.post-slides-face{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;overflow:hidden;font-size:16px;line-height:1}
+.post-slides-face>img{display:block;width:100%;height:100%;object-fit:cover}
+main.wrap #dailyFeed#dailyFeed .daily-filters.daily-search-closed{display:none!important}
+main.wrap #dailyFeed#dailyFeed>.month>h2{position:absolute;width:1px;height:1px;margin:0!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+main.wrap #dailyFeed#dailyFeed>.month:not(:has(>:not(h2,[hidden]))){margin:0!important;padding:0!important;min-height:0!important}
+main.wrap #dailyBeatitudes .community-page-heading>.studio-heading-caption{flex:1 1 0;min-width:0}
+main.wrap #dailyBeatitudes .daily-search-toggle{display:grid;place-items:center;flex:none;width:44px!important;min-width:44px;height:44px;min-height:44px!important;margin:0;padding:0!important;border:0;border-radius:50%;background:none;box-shadow:none}
+.post-slides-name{flex:1;min-width:0;line-height:1.35}
+.post-slides-info{display:flex;align-items:center}
+:is(.daily-post,.daily-popup-header).has-slides .daily-meta>.post-slides-more{flex:none;width:44px;min-width:44px;height:44px;margin:0;padding:0;border:0!important;background:none!important;box-shadow:none!important;display:grid;place-items:center}
+.post-slides-side{width:100%;max-width:480px;margin:0 auto 10px;min-width:0}
+#dailyPosts>.has-slides>.post-slides{margin-bottom:0}
+.post-slides-sheet{box-sizing:border-box;position:fixed;inset:auto;width:max-content;min-width:190px;max-width:calc(100% - 16px);margin:0;padding:4px;border:1px solid #ddd3e8;border-radius:12px;background:#fff;color:#252130;box-shadow:0 6px 24px rgba(40,28,60,.18);overflow:auto}
+.post-slides-sheet::backdrop{background:none}
+.post-slides-sheet>.post-sheet-item{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:44px;margin:0;padding:4px 14px;border:0;border-radius:8px;background:none;box-shadow:none;font-size:15px;text-align:left}
+.post-slides-sheet>p{max-width:240px;margin:0;padding:4px 14px}
+.post-slides-sheet>p:empty{display:none}
+.post-cut-notes{margin:0 0 12px}
+#dailyAdminForm .post-cut-actions{display:flex;gap:8px;margin:0 0 12px}
+#dailyAdminForm .post-cut-actions>button:not([hidden]){flex:0 1 160px;width:auto;min-width:0;margin:0;white-space:nowrap}
+.post-cut-notes textarea{width:100%;scrollbar-gutter:stable}
+.post-cut-notes textarea:not(:focus){overflow:hidden!important}
+@media (hover:none){
+  .post-slides button.post-slides-arrow{display:none}
+  #dailyPostPopup .post-slides button.post-slides-arrow:not([hidden]){display:grid}
 }
-/* What the picture teaches: each word, its meaning and one button. A phone's list leaves it to the opened post. */
-.post-words { min-width:0;margin:12px 0 0;padding:10px 0 0;border-top:1px solid #ece5f1 }
-.post-words>.post-words-title { margin:0 0 2px;font-size:14px }
-.post-words>ul { margin:0;padding:0;list-style:none }
-.post-words>.post-words-list:has(+[hidden]) { min-height:calc(var(--word-rows)*var(--word-row,48px)) }
-.post-words[hidden],.post-words [hidden] { display:none!important }
-.post-words { display:flex;flex-direction:column }
-.post-words>.post-words-fold { align-self:start;margin-left:-2px!important }
-.post-words .post-word { display:flex;align-items:center;gap:8px;min-height:var(--word-row,48px) }
-.post-word-text { flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;overflow-wrap:anywhere;color:#51475d;font-size:15px;line-height:1.4 }
-.post-word-text>strong { color:#2b2230;font-size:17px }
-.post-word-none { color:#665d70;font-size:14px;line-height:44px }
-.post-words .post-word>button.post-word-add { flex:none;width:44px;min-width:44px;height:44px;min-height:44px;margin:0;padding:0;border-radius:50%;font-size:20px;line-height:1 }
-/* One row of short, equal buttons under a post without pictures (owner request, December 31, 2026). */
-:is(#dailyBeatitudes,#dailyPostPopup) .daily-actions.post-tools { display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:6px;margin:8px 0 }
-:is(#dailyBeatitudes,#dailyPostPopup) .daily-post .daily-actions.post-tools>button:not([hidden]) { flex:0 1 108px;min-width:max-content;width:auto!important;height:44px!important;margin:0!important;padding:0 4px!important;font-size:15px!important;line-height:1.2!important;white-space:nowrap!important }
-:is(#dailyBeatitudes,#dailyPostPopup) .daily-post .daily-actions.post-tools>button:is(.board-comment-toggle,.post-thanks-button):not([hidden]) { flex:0 0 44px;min-width:44px }
-@media (max-width:380px) {
-  :is(#dailyBeatitudes,#dailyPostPopup) .daily-post .daily-actions.post-tools { gap:4px }
-  :is(#dailyBeatitudes,#dailyPostPopup) .daily-post .daily-actions.post-tools>button:not([hidden]) { padding:0 1px!important;font-size:14px!important }
+#dailyBeatitudes .has-slides .daily-meta,#dailyPostPopup .has-slides .daily-meta{gap:8px;margin:0 0 6px}
+#dailyPostPopup .has-slides.daily-popup-header>.daily-meta{flex-wrap:nowrap;margin:0}
+#dailyBeatitudes .has-slides .post-slides-name>span,#dailyPostPopup .has-slides .post-slides-name>span{font-size:15px;line-height:1.25}
+#dailyBeatitudes .has-slides .post-slides-info,#dailyPostPopup .has-slides .post-slides-info{flex-wrap:nowrap;gap:6px;overflow:hidden}
+#dailyBeatitudes #dailyPosts .has-slides .post-slides-info>*,#dailyPostPopup .has-slides .post-slides-info>*{flex:none;margin:0;font-size:12px!important;line-height:1.4!important;white-space:nowrap}
+.has-slides .post-music{flex-wrap:nowrap;min-height:36px;overflow:hidden}
+:is(#dailyPosts,#dailyPostPopup) .has-slides .post-music>.journal-song{flex:0 1 auto;min-height:36px;font-size:14px}
+#dailyPosts .has-slides .post-music>.music-credit,#dailyPostPopup .has-slides .post-music>.music-credit{display:none}
+#dailyPosts>.has-slides{
+ & .daily-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
+ & .daily-title-toggle::after{content:none!important}
 }
-/* The teacher's row has more buttons. */
-@media (max-width:480px) {
-  :is(#dailyBeatitudes,#dailyPostPopup) .daily-post .daily-actions.post-tools:has(>button:nth-of-type(5)) { gap:3px }
-  :is(#dailyBeatitudes,#dailyPostPopup) .daily-post .daily-actions.post-tools:has(>button:nth-of-type(5))>button:not([hidden]) { padding:0 1px!important;font-size:14px!important }
+.post-slides-sheet>.post-sheet-note{border-top:1px solid #ece5f1;padding-block:8px;font-size:12px!important;line-height:1.45!important}
+#dailyPosts:has(>.has-slides){grid-template-columns:minmax(0,1fr)!important}
+@media (min-width:601px){
+  #dailyPosts{
+   &:has(>.has-slides)>article:not(:has(.post-editing)){box-sizing:border-box;width:100%;max-width:600px;justify-self:center}
+   &>.has-slides>:is(.post-slides,.post-slides-side){max-width:min(560px,max(320px,60dvh))}
+  }
 }
-/* The bookmark stands beside the two lines of the header instead of alone below them. */
-@media (max-width:600px) {
-  #dailyPostPopup .daily-popup-header:not(.has-slides)>.daily-meta:has(>.notebook-bookmark) { display:grid;white-space:nowrap;grid-template-columns:auto minmax(0,1fr) 44px;align-items:center;gap:2px 8px }
-  #dailyPostPopup .daily-popup-header:not(.has-slides)>.daily-meta:has(>.notebook-bookmark)>:first-child { grid-column:1/3;justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis }
-  #dailyPostPopup .daily-popup-header:not(.has-slides)>.daily-meta>.notebook-bookmark { grid-column:3;grid-row:1/3 }
+.post-words{min-width:0;margin:12px 0 0;padding:10px 0 0;border-top:1px solid #ece5f1}
+.post-words{
+ &>.post-words-title{margin:0 0 2px;font-size:14px}
+ &>ul{margin:0;padding:0;list-style:none}
+ &>.post-words-list:has(+[hidden]){min-height:calc(var(--word-rows)*var(--word-row,48px))}
+ &[hidden],& [hidden]{display:none!important}
 }
-#dailyPostPopupBody .post-inline-previews>img.post-pdf-cover { width:min(100%,420px)!important }
-@media (max-width:900px),(max-height:559px) {
-  #dailyPosts .post-words { display:none }
+.post-words{display:flex;flex-direction:column}
+.post-words{
+ &>.post-words-fold{align-self:start;margin-left:-2px!important}
+ & .post-word{display:flex;align-items:center;gap:8px;min-height:var(--word-row,48px)}
 }
-/* On a computer the words stand beside the picture, with the buttons and the song at the foot of that column, so the
-   picture has the height of the screen under the header. The card is as wide as the picture and its text need, with no
-   empty band beside them (owner decision, December 31, 2026). */
-@media (min-width:901px) and (min-height:560px) {
-  main.wrap #dailyFeed#dailyFeed:has(.has-slides) { --slide-width:min(560px,44vw,calc((100dvh - 132px)*.8));--post-width:calc(var(--slide-width) + 446px);padding-inline:0!important;border:0!important;background:none!important;box-shadow:none!important }
-  main.wrap #dailyFeed:has(.has-slides)>.month { max-width:var(--post-width);margin-inline:auto!important }
-  #dailyPosts:has(>.has-slides) { justify-items:center;padding:0;background:none }
-  #dailyPosts:has(>.has-slides)>article:not(:has(.post-editing)) { width:var(--post-width);max-width:100% }
-  #dailyPosts>.has-slides:not(:has(.post-editing)) { display:grid;grid-template-columns:var(--slide-width) minmax(0,1fr);grid-template-rows:auto auto auto auto 1fr auto;column-gap:20px;align-items:start }
-  #dailyPosts>.has-slides:not(:has(.post-editing))>* { grid-column:2;min-width:0 }
-  #dailyPosts>.has-slides:not(:has(.post-editing))>.post-slides { grid-column:1;grid-row:1/-1;width:100%;max-width:none;margin:0 }
-  #dailyPosts>.has-slides:not(:has(.post-editing))>.post-slides-side { grid-row:6;max-width:none;margin:6px 0 0;padding-top:4px;border-top:1px solid #ece5f1 }
-  /* The icons line up with the text; their tap areas reach past it. */
-  #dailyPosts>.has-slides:not(:has(.post-editing))>.post-slides-side>.post-slides-actions { margin-inline:-6px }
-  #dailyPosts>.has-slides .post-slides-track { cursor:zoom-in }
-  #dailyPosts>.has-slides .daily-text { -webkit-line-clamp:10 }
-  #dailyPosts>.has-slides:has(>.post-words) .daily-text { -webkit-line-clamp:5 }
+.post-word-text{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;overflow-wrap:anywhere;color:#51475d;font-size:15px;line-height:1.4}
+.post-word-text>strong{color:#2b2230;font-size:17px}
+.post-word-none{color:#665d70;font-size:14px;line-height:44px}
+.post-words .post-word>button.post-word-add{flex:none;width:44px;min-width:44px;height:44px;min-height:44px;margin:0;padding:0;border-radius:50%;font-size:20px;line-height:1}
+:is(#dailyBeatitudes,#dailyPostPopup){
+ & .daily-actions.post-tools{display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:6px;margin:8px 0}
+ & .daily-post .daily-actions.post-tools>button:not([hidden]){flex:0 1 108px;min-width:max-content;width:auto!important;height:44px!important;margin:0!important;padding:0 4px!important;font-size:15px!important;line-height:1.2!important;white-space:nowrap!important}
+ & .daily-post .daily-actions.post-tools>button:is(.board-comment-toggle,.post-thanks-button):not([hidden]){flex:0 0 44px;min-width:44px}
 }
-.daily-text-korean { display:block;margin-top:6px }
-/* On a computer the text beside a picture is close-set: body no larger than the title, and one short step between blocks
-   (owner request, December 30, 2026). Touch screens keep their 44px rows. */
-@media (min-width:801px) {
-  main.wrap #dailyPosts>.daily-post .daily-text.daily-text:not(.studio-readable-source),#dailyPostPopupBody>.daily-post .daily-text.daily-text:not(.studio-readable-source) { font-size:16px!important;line-height:1.5!important }
-  #dailyPostPopupBody>.has-slides .daily-text { margin-top:0 }
-  .has-slides .post-words { margin-top:6px;padding-top:6px }
-  #dailyPosts>.has-slides .post-content-layout { margin:0 }
+@media (max-width:380px){
+  :is(#dailyBeatitudes,#dailyPostPopup){
+   & .daily-post .daily-actions.post-tools{gap:4px}
+   & .daily-post .daily-actions.post-tools>button:not([hidden]){padding:0 1px!important;font-size:14px!important}
+  }
 }
-@media (min-width:801px) and (hover:hover) {
-  .post-words { --word-row:32px }
-  .post-words .post-word>button.post-word-add { width:32px;min-width:32px;height:32px;min-height:32px;border:0!important;background:none!important;box-shadow:none!important }
-  .post-words .post-word>button.post-word-add:hover:enabled { background:#efe8f7!important }
-  .post-words .post-word-none { line-height:32px }
-  :is(.post-slides,.post-slides-side) { --post-action-row:34px }
-  :is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side) .post-slides-actions.post-slides-actions>button:not([hidden]) { min-height:var(--post-action)!important }
-  .has-slides .post-music,:is(#dailyPosts,#dailyPostPopup) .has-slides .post-music>.journal-song { min-height:24px }
+@media (max-width:480px){
+  :is(#dailyBeatitudes,#dailyPostPopup){
+   & .daily-post .daily-actions.post-tools:has(>button:nth-of-type(5)){gap:3px}
+   & .daily-post .daily-actions.post-tools:has(>button:nth-of-type(5))>button:not([hidden]){padding:0 1px!important;font-size:14px!important}
+  }
 }
-/* A picture post on a phone reads like Instagram: the picture edge to edge, then its caption and one tidy block of actions. */
-@media (max-width:600px) {
-  #dailyPostPopup[open]:has(.popup-slides-tile) { padding-inline:0 }
-  #dailyPostPopup[open]:has(.popup-slides-tile) .daily-popup-header { margin-inline:0!important }
-  #dailyPostPopupBody .popup-slides-tile .post-slides-track { border-radius:0 }
-  #dailyPostPopupBody .popup-slides-tile :is(.post-slides-actions,.post-music,.post-slides-foot) { margin-inline:8px }
-  main.wrap #dailyFeed:has(.has-slides) { padding-inline:0;border-inline:0;border-radius:0;margin-inline:-12px }
-  main.wrap #dailyFeed:has(.has-slides)>:not(#dailyPosts) { margin-inline:12px!important }
-  #dailyFeed:has(.has-slides)>#dailyPosts { padding-inline:0;border-radius:0;background:none }
-  main.wrap #dailyPosts>.has-slides { border-inline:0;border-radius:0;padding:8px 0 10px }
-  #dailyPosts>.has-slides>:not(.post-slides,.post-slides-side) { margin-inline:14px }
-  #dailyPosts>.has-slides>.post-slides { max-width:none;margin:8px 0 0 }
-  #dailyPosts>.has-slides>.post-slides-side { max-width:none;margin:0 0 4px }
-  #dailyPosts>.has-slides .post-slides-track { border-radius:0 }
-  #dailyPosts>.has-slides .post-slides-foot { padding-inline:58px }
-  #dailyPosts>.has-slides .post-slides-count { right:14px }
-  #dailyPosts>.has-slides .post-music { padding-inline:14px }
-  #dailyPosts>.has-slides .post-slides-actions { padding-inline:6px 4px }
-  main.wrap #dailyPosts>.has-slides .daily-text:not(.studio-readable-source),#dailyPostPopupBody>.has-slides .daily-text:not(.studio-readable-source) { font-size:16px!important;line-height:1.55!important }
+@media (max-width:600px){
+  #dailyPostPopup{
+   & .daily-popup-header:not(.has-slides)>.daily-meta:has(>.notebook-bookmark){display:grid;white-space:nowrap;grid-template-columns:auto minmax(0,1fr) 44px;align-items:center;gap:2px 8px}
+   & .daily-popup-header:not(.has-slides)>.daily-meta:has(>.notebook-bookmark)>:first-child{grid-column:1/3;justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+   & .daily-popup-header:not(.has-slides)>.daily-meta>.notebook-bookmark{grid-column:3;grid-row:1/3}
+  }
 }
-#dailyBeatitudes #dailyFeed { min-width:0 }
-#dailyBeatitudes #dailyFeed #dailyCount[hidden] { display:none }
-#dailyBeatitudes #dailyFeed #dailyPager:empty { display:none }
-#dailyBeatitudes #dailyFeed .daily-grid>p.sub:only-child { margin:0 }
-:is(#dailyPosts,#dailyPostPopup) .post-music .journal-song { max-width:100%;--music-icon:14px;--music-triangle:6px;--music-play-width:9px;font-size:max(14px,.875rem) }
-:is(#dailyPosts,#dailyPostPopup) .post-music .journal-apple-attachment { align-items:flex-start }
-#dailyPostPopupBody .daily-popup-comments.cmt-panel { padding:0!important;background:#fff }
-@media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine) {
-  #dailyPostPopupBody .daily-popup-comments.cmt-panel { overflow:hidden }
+#dailyPostPopupBody .post-inline-previews>img.post-pdf-cover{width:min(100%,420px)!important}
+@media (max-width:900px),(max-height:559px){
+  #dailyPosts .post-words{display:none}
 }
-#dailyPostPopupBody .daily-popup-comments>.daily-popup-comments-title { margin:0;padding:12px 14px 4px;font-size:16px }
-@media screen {
-  #dailyAdminCard>.month { flex-wrap:wrap;gap:8px }
+@media (min-width:901px) and (min-height:560px){
+  main.wrap #dailyFeed#dailyFeed:has(.has-slides){--slide-width:min(560px,44vw,calc((100dvh - 132px)*.8));--post-width:calc(var(--slide-width) + 446px);padding-inline:0!important;border:0!important;background:none!important;box-shadow:none!important}
+  main.wrap #dailyFeed:has(.has-slides)>.month{max-width:var(--post-width);margin-inline:auto!important}
+  #dailyPosts{
+   &:has(>.has-slides){justify-items:center;padding:0;background:none}
+   &:has(>.has-slides)>article:not(:has(.post-editing)){width:var(--post-width);max-width:100%}
+  }
+  #dailyPosts>.has-slides{
+   &:not(:has(.post-editing)){display:grid;grid-template-columns:var(--slide-width) minmax(0,1fr);grid-template-rows:auto auto auto auto 1fr auto;column-gap:20px;align-items:start}
+   &:not(:has(.post-editing))>*{grid-column:2;min-width:0}
+   &:not(:has(.post-editing))>.post-slides{grid-column:1;grid-row:1/-1;width:100%;max-width:none;margin:0}
+   &:not(:has(.post-editing))>.post-slides-side{grid-row:6;max-width:none;margin:6px 0 0;padding-top:4px;border-top:1px solid #ece5f1}
+   &:not(:has(.post-editing))>.post-slides-side>.post-slides-actions{margin-inline:-6px}
+   & .post-slides-track{cursor:zoom-in}
+   & .daily-text{-webkit-line-clamp:10}
+   &:has(>.post-words) .daily-text{-webkit-line-clamp:5}
+  }
 }
-/* Compact and touch-portrait viewports use one natural reading column, even in desktop-site mode.
-   Keep the header in reach and let the post body (not its panes) scroll. */
-@media (width < 1024px), (height <= 560px), (orientation:portrait) and (hover:none), (orientation:portrait) and (pointer:coarse) {
-  #dailyPostPopup[open] { width:100%!important;height:100dvh!important;max-height:100dvh!important;margin:0;border-radius:0!important;padding:0 8px 8px }
-  #dailyPostPopup .daily-popup-header { margin-inline:-8px!important }
-  #dailyPostPopupBody { overflow:auto!important;overscroll-behavior:contain }
-  #dailyPostPopupBody>.daily-post { display:flex!important;flex-direction:column;height:auto!important;max-height:none;overflow:visible }
-  #dailyPostPopupBody>.daily-post> :is(.daily-popup-text-pane,.daily-popup-media-pane,.daily-popup-comments) { width:100%;box-sizing:border-box;flex:none;max-height:none!important;overflow:visible!important }
-  #dailyPostPopupBody>.daily-post.has-slides>.daily-popup-media-pane { order:-1;padding:0;background:none }
-  #dailyPostPopupBody .daily-popup-media-pane>.daily-popup-media-tile:only-child { min-height:0 }
-  #dailyPostPopupBody .daily-popup-media-tile .media-frame-compact { height:clamp(320px,75dvh,680px)!important }
-  #dailyPostPopupBody .daily-popup-comments { border-left:0;border-top:1px solid #e4dce9 }
-  #dailyPostPopupBody .cmt-list { flex:none;overflow:visible }
-  #dailyPostPopupBody .cmt-none { margin:12px 0 }
+.daily-text-korean{display:block;margin-top:6px}
+@media (min-width:801px){
+  main.wrap #dailyPosts>.daily-post .daily-text.daily-text:not(.studio-readable-source),#dailyPostPopupBody>.daily-post .daily-text.daily-text:not(.studio-readable-source){font-size:16px!important;line-height:1.5!important}
+  #dailyPostPopupBody>.has-slides .daily-text{margin-top:0}
+  .has-slides .post-words{margin-top:6px;padding-top:6px}
+  #dailyPosts>.has-slides .post-content-layout{margin:0}
 }
-@media (orientation:landscape) and (height <= 560px) {
-  #dailyPostPopupBody .popup-slides-tile>.post-slides { max-width:560px }
+@media (min-width:801px) and (hover:hover){
+  .post-words{--word-row:32px}
+  .post-words{
+   & .post-word>button.post-word-add{width:32px;min-width:32px;height:32px;min-height:32px;border:0!important;background:none!important;box-shadow:none!important}
+   & .post-word>button.post-word-add:hover:enabled{background:#efe8f7!important}
+   & .post-word-none{line-height:32px}
+  }
+  :is(.post-slides,.post-slides-side){--post-action-row:34px}
+  :is(#dailyBeatitudes,#dailyPostPopup) :is(.post-slides,.post-slides-side) .post-slides-actions.post-slides-actions>button:not([hidden]){min-height:var(--post-action)!important}
+  .has-slides .post-music,:is(#dailyPosts,#dailyPostPopup) .has-slides .post-music>.journal-song{min-height:24px}
 }
-@media screen {
-  main.wrap #dailyFeed>.month #dailyTopActions { margin:0!important;gap:0 }
-  main.wrap #dailyFeed>.month #dailyTopActions>button { margin:0!important;min-height:var(--studio-ui-control)!important;width:auto!important;padding:4px 8px!important;font-size:12px!important }
-  /* The top action opens the same editor; no second collapsed create button. */
-  main.wrap #dailyFeed #inlineDailyEditor:not([open]) { display:none!important }
-  main.wrap #dailyFeed #inlineDailyEditor[open] { margin:8px 0!important }
-  main.wrap #dailyBeatitudes>.hero { min-height:0 }
+@media (max-width:600px){
+  #dailyPostPopup{
+   &[open]:has(.popup-slides-tile){padding-inline:0}
+   &[open]:has(.popup-slides-tile) .daily-popup-header{margin-inline:0!important}
+  }
+  #dailyPostPopupBody{
+   & .popup-slides-tile .post-slides-track{border-radius:0}
+   & .popup-slides-tile :is(.post-slides-actions,.post-music,.post-slides-foot){margin-inline:8px}
+  }
+  main.wrap #dailyFeed:has(.has-slides){padding-inline:0;border-inline:0;border-radius:0;margin-inline:-12px}
+  main.wrap #dailyFeed:has(.has-slides)>:not(#dailyPosts){margin-inline:12px!important}
+  #dailyFeed:has(.has-slides)>#dailyPosts{padding-inline:0;border-radius:0;background:none}
+  main.wrap #dailyPosts>.has-slides{border-inline:0;border-radius:0;padding:8px 0 10px}
+  #dailyPosts>.has-slides{
+   &>:not(.post-slides,.post-slides-side){margin-inline:14px}
+   &>.post-slides{max-width:none;margin:8px 0 0}
+   &>.post-slides-side{max-width:none;margin:0 0 4px}
+   & .post-slides-track{border-radius:0}
+   & .post-slides-foot{padding-inline:58px}
+   & .post-slides-count{right:14px}
+   & .post-music{padding-inline:14px}
+   & .post-slides-actions{padding-inline:6px 4px}
+  }
+  main.wrap #dailyPosts>.has-slides .daily-text:not(.studio-readable-source),#dailyPostPopupBody>.has-slides .daily-text:not(.studio-readable-source){font-size:16px!important;line-height:1.55!important}
 }
-@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px) {
-  main.wrap #dailyFeed .daily-filters>label[hidden] { display:none!important }
-  main.wrap #dailyFeed .daily-filters>label:has(input[type=search]) { grid-column:1/-1 }
-  main.wrap #dailyFeed .daily-filters :is(select,input[type=search]) { display:block;min-width:0;min-height:var(--studio-ui-control)!important;margin:0;box-sizing:border-box }
+#dailyBeatitudes #dailyFeed{min-width:0}
+#dailyBeatitudes #dailyFeed #dailyCount[hidden]{display:none}
+#dailyBeatitudes #dailyFeed #dailyPager:empty{display:none}
+#dailyBeatitudes #dailyFeed .daily-grid>p.sub:only-child{margin:0}
+:is(#dailyPosts,#dailyPostPopup) .post-music .journal-song{max-width:100%;--music-icon:14px;--music-triangle:6px;--music-play-width:9px;font-size:max(14px,.875rem)}
+:is(#dailyPosts,#dailyPostPopup) .post-music .journal-apple-attachment{align-items:flex-start}
+#dailyPostPopupBody .daily-popup-comments.cmt-panel{padding:0!important;background:#fff}
+@media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine){
+  #dailyPostPopupBody .daily-popup-comments.cmt-panel{overflow:hidden}
 }
-@media screen {
-  #dailyAdminForm label:has(>input[type=checkbox]) { display:flex;align-items:center;gap:var(--studio-control-gap);min-height:var(--studio-ui-control);width:fit-content;max-width:100%;margin:0 }
+#dailyPostPopupBody .daily-popup-comments>.daily-popup-comments-title{margin:0;padding:12px 14px 4px;font-size:16px}
+@media screen{
+  #dailyAdminCard>.month{flex-wrap:wrap;gap:8px}
 }
-@media screen and (max-width:760px),screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px) {
-  main.wrap #dailyFeed .daily-filters>label:not([hidden]) { position:relative;display:block!important;flex:1 1 90px;width:auto!important }
-  main.wrap #dailyFeed .daily-filters>label:has(input[type=search]) { flex-basis:100%;order:1 }
-  main.wrap #dailyFeed .daily-filters select { padding-inline:6px!important;text-overflow:ellipsis }
+@media (width < 1024px), (height <= 560px), (orientation:portrait) and (hover:none), (orientation:portrait) and (pointer:coarse){
+  #dailyPostPopup{
+   &[open]{width:100%!important;height:100dvh!important;max-height:100dvh!important;margin:0;border-radius:0!important;padding:0 8px 8px}
+   & .daily-popup-header{margin-inline:-8px!important}
+  }
+  #dailyPostPopupBody{overflow:auto!important;overscroll-behavior:contain}
+  #dailyPostPopupBody{
+   &>.daily-post{display:flex!important;flex-direction:column;height:auto!important;max-height:none;overflow:visible}
+   &>.daily-post> :is(.daily-popup-text-pane,.daily-popup-media-pane,.daily-popup-comments){width:100%;box-sizing:border-box;flex:none;max-height:none!important;overflow:visible!important}
+   &>.daily-post.has-slides>.daily-popup-media-pane{order:-1;padding:0;background:none}
+   & .daily-popup-media-pane>.daily-popup-media-tile:only-child{min-height:0}
+   & .daily-popup-media-tile .media-frame-compact{height:clamp(320px,75dvh,680px)!important}
+   & .daily-popup-comments{border-left:0;border-top:1px solid #e4dce9}
+   & .cmt-list{flex:none;overflow:visible}
+   & .cmt-none{margin:12px 0}
+  }
 }
-@media (max-width:600px) {
-  body[data-studio-starting] #dailyBeatitudes #dailyFilters#dailyFilters#dailyFilters { display:none!important }
+@media (orientation:landscape) and (height <= 560px){
+  #dailyPostPopupBody .popup-slides-tile>.post-slides{max-width:560px}
 }
-@media screen {
-  /* The name never breaks; a narrow phone wraps the caption instead. */
-  main.wrap #dailyBeatitudes>.hero>.community-page-heading { width:100%;max-width:none;box-sizing:border-box }
-  main.wrap #dailyBeatitudes>.hero .studio-heading-caption>h1 { flex:none;max-width:none;white-space:nowrap }
-  main.wrap #dailyBeatitudes>.hero .studio-heading-caption>h1>span { overflow-wrap:normal }
-  main.wrap #dailyBeatitudes>.hero .daily-search-toggle { margin-left:auto }
-  main.wrap #dailyBeatitudes>.hero .daily-search-toggle>span::before { margin:0 }
-  main.wrap #dailyBeatitudes .daily-search-toggle { color:var(--brand-ink)!important }
-  main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true] { background:var(--brand-tint) }
-  main.wrap #dailyBeatitudes #dailyFilters { border-color:var(--brand-tint)!important;background:var(--brand-soft)!important }
+@media screen{
+  main.wrap #dailyFeed>.month #dailyTopActions{margin:0!important;gap:0}
+  main.wrap #dailyFeed>.month #dailyTopActions>button{margin:0!important;min-height:var(--studio-ui-control)!important;width:auto!important;padding:4px 8px!important;font-size:12px!important}
+    main.wrap #dailyFeed #inlineDailyEditor:not([open]){display:none!important}
+  main.wrap #dailyFeed #inlineDailyEditor[open]{margin:8px 0!important}
+  main.wrap #dailyBeatitudes>.hero{min-height:0}
 }
-@media screen and (max-width:600px) {
-  main.wrap #dailyBeatitudes>.hero .community-intro { font-size:13px!important;line-height:1.35!important }
+@media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  main.wrap #dailyFeed .daily-filters>label[hidden]{display:none!important}
+  main.wrap #dailyFeed .daily-filters>label:has(input[type=search]){grid-column:1/-1}
+  main.wrap #dailyFeed .daily-filters :is(select,input[type=search]){display:block;min-width:0;min-height:var(--studio-ui-control)!important;margin:0;box-sizing:border-box}
 }
-@media screen {
-  /* Toofish keeps one light row over its posts: what it is, and the search at the end. */
-  body.service-in-header main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero { margin-bottom:0!important;padding:0 4px!important;background:none!important }
+@media screen{
+  #dailyAdminForm label:has(>input[type=checkbox]){display:flex;align-items:center;gap:var(--studio-control-gap);min-height:var(--studio-ui-control);width:fit-content;max-width:100%;margin:0}
 }
-/* The picture editor of a Toofish post: the picture on screen above, every picture in order below. */
+@media screen and (max-width:760px),screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  main.wrap #dailyFeed .daily-filters>label:not([hidden]){position:relative;display:block!important;flex:1 1 90px;width:auto!important}
+  main.wrap #dailyFeed .daily-filters>label:has(input[type=search]){flex-basis:100%;order:1}
+  main.wrap #dailyFeed .daily-filters select{padding-inline:6px!important;text-overflow:ellipsis}
+}
+@media (max-width:600px){
+  body[data-studio-starting] #dailyBeatitudes #dailyFilters#dailyFilters#dailyFilters{display:none!important}
+}
+@media screen{
+    main.wrap #dailyBeatitudes>.hero>.community-page-heading{width:100%;max-width:none;box-sizing:border-box}
+  main.wrap #dailyBeatitudes>.hero .studio-heading-caption>h1{flex:none;max-width:none;white-space:nowrap}
+  main.wrap #dailyBeatitudes>.hero .studio-heading-caption>h1>span{overflow-wrap:normal}
+  main.wrap #dailyBeatitudes>.hero .daily-search-toggle{margin-left:auto}
+  main.wrap #dailyBeatitudes>.hero .daily-search-toggle>span::before{margin:0}
+  main.wrap #dailyBeatitudes .daily-search-toggle{color:var(--brand-ink)!important}
+  main.wrap #dailyBeatitudes .daily-search-toggle[aria-expanded=true]{background:var(--brand-tint)}
+  main.wrap #dailyBeatitudes #dailyFilters{border-color:var(--brand-tint)!important;background:var(--brand-soft)!important}
+}
+@media screen and (max-width:600px){
+  main.wrap #dailyBeatitudes>.hero .community-intro{font-size:13px!important;line-height:1.35!important}
+}
+@media screen{
+    body.service-in-header main.wrap #dailyBeatitudes#dailyBeatitudes>.hero.hero{margin-bottom:0!important;padding:0 4px!important;background:none!important}
+}
 #dailyAdminForm .post-photo-label{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 6px}
 .post-photo-count{color:#665e70;font-size:13px;font-weight:400}
 .post-photo-stage[hidden],.post-photo-adding[hidden]{display:none}
@@ -417,7 +441,6 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 #dailyAdminForm .post-photo-pick:focus-visible,#dailyAdminForm .post-photo-add:focus-visible{outline:3px solid #6b4a97;outline-offset:2px}
 .post-photo-number{position:absolute;left:4px;bottom:4px;min-width:18px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:rgba(37,33,48,.72);color:#fff;font-size:11px;font-weight:600;line-height:18px;text-align:center}
 #dailyAdminForm .post-photo-add{border:1px dashed #b9a8cf;color:#6b4a97;font-size:24px;line-height:1}
-/* A small × with a larger area to tap; it reaches past the corner instead of over the picture. */
 #dailyAdminForm .post-photo-remove{position:absolute;top:-7px;right:-7px;display:grid;place-items:center;width:34px;height:34px;min-width:0;min-height:0!important;margin:0;padding:0;border:0;background:none;box-shadow:none;color:#fff;font-size:14px;line-height:1}
 #dailyAdminForm .post-photo-remove::before{content:'';position:absolute;inset:8px;z-index:-1;border-radius:50%;background:rgba(37,33,48,.78)}
 #dailyAdminForm .post-photo-remove{isolation:isolate}
@@ -426,97 +449,114 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 .post-photos-sorting .post-photo-held .post-photo-pick{cursor:grabbing;box-shadow:0 6px 18px rgba(40,28,60,.35)}
 .post-photos-sorting .post-photo-remove{visibility:hidden}
 @media(prefers-reduced-motion:reduce){.post-photos-sorting .post-photo{transition:none}}
-/* Right-align the player in the header and leave room for the date. */
-#dailyPostPopup .daily-meta:has(>.post-music) .post-slides-name { flex:0 1 auto;min-width:0 }
-#dailyPostPopup .daily-meta>.post-music { margin-left:auto;justify-content:flex-end;flex:0 1 auto;min-width:0;overflow:visible }
-#dailyPostPopup .daily-meta .journal-apple-toggle>span { min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
-#dailyPostPopup .daily-popup-header:has(.journal-apple-player) { z-index:2;overflow:visible }
-#dailyPostPopup .daily-meta .journal-apple-player:not([hidden]):not(.journal-apple-mini) {
+#dailyPostPopup{
+ & .daily-meta:has(>.post-music) .post-slides-name{flex:0 1 auto;min-width:0}
+ & .daily-meta>.post-music{margin-left:auto;justify-content:flex-end;flex:0 1 auto;min-width:0;overflow:visible}
+ & .daily-meta .journal-apple-toggle>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .daily-popup-header:has(.journal-apple-player){z-index:2;overflow:visible}
+ & .daily-meta .journal-apple-player:not([hidden]):not(.journal-apple-mini){
  position:absolute;top:100%;right:12px;box-shadow:0 3px 16px #24153629
 }
-@media(max-width:480px){
- #dailyPostPopup .daily-popup-header:has(.post-music) { gap:0;padding-inline:5px }
- #dailyPostPopup .daily-popup-header>.daily-meta:has(>.post-music) { gap:3px }
- #dailyPostPopup .daily-meta:has(>.post-music) .post-slides-name { flex:none }
- #dailyPostPopup .daily-meta:has(>.post-music) .post-slides-face { width:27px;height:27px }
- #dailyPostPopup .daily-meta>.post-music .journal-song.feed-music[aria-pressed] span:last-child:empty { width:28px;height:28px }
- #dailyPostPopup .daily-meta>.post-music .journal-song.feed-music { gap:3px;padding-right:0 }
 }
-#dailyPostPopupBody .picture-actions :is(.post-cut-quick,.picture-sample):not([hidden]) { display:contents }
-#dailyPostPopupBody .picture-vocabulary:has(.post-words-fold:not([hidden])) {
+@media(max-width:480px){
+ #dailyPostPopup{
+  & .daily-popup-header:has(.post-music){gap:0;padding-inline:5px}
+  & .daily-popup-header>.daily-meta:has(>.post-music){gap:3px}
+  & .daily-meta:has(>.post-music) .post-slides-name{flex:none}
+  & .daily-meta:has(>.post-music) .post-slides-face{width:27px;height:27px}
+  & .daily-meta>.post-music .journal-song.feed-music[aria-pressed] span:last-child:empty{width:28px;height:28px}
+  & .daily-meta>.post-music .journal-song.feed-music{gap:3px;padding-right:0}
+ }
+}
+#dailyPostPopupBody{
+ & .picture-actions :is(.post-cut-quick,.picture-sample):not([hidden]){display:contents}
+ & .picture-vocabulary:has(.post-words-fold:not([hidden])){
  display:flex;align-items:center;gap:2px;flex-wrap:wrap;margin-top:2px
 }
-#dailyPostPopupBody .picture-extras { display:contents }
-#dailyPostPopupBody .picture-vocabulary :is(.post-words-fold,.post-cut-all):not([hidden]) {
+ & .picture-extras{display:contents}
+ & .picture-vocabulary :is(.post-words-fold,.post-cut-all):not([hidden]){
  display:inline-flex;justify-content:center;align-items:center;gap:4px;margin:0!important;padding:0 2px;min-height:44px;
  width:auto;background:none;border:0!important;border-radius:6px;box-shadow:none;color:#624785!important;font-size:14px!important;white-space:nowrap
 }
-#dailyPostPopupBody :is(.picture-vocabulary button.post-cut-all,.picture-word-heading button.post-cut-add):not([hidden]) {
+ & :is(.picture-vocabulary button.post-cut-all,.picture-word-heading button.post-cut-add):not([hidden]){
  display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;min-height:44px;margin:0;border:0!important;box-shadow:none;color:#624785;
  width:auto;height:44px;padding:0 4px;font-size:14px!important;font-weight:600;white-space:nowrap;
  background:none;border-radius:22px
 }
-#dailyPostPopupBody :is(.picture-vocabulary button.post-cut-all,.picture-word-heading button.post-cut-add)::before { content:none!important }
-#dailyPostPopupBody :is(.picture-vocabulary button.post-cut-all,.picture-word-heading button.post-cut-add) span {
+ & :is(.picture-vocabulary button.post-cut-all,.picture-word-heading button.post-cut-add)::before{content:none!important}
+ & :is(.picture-vocabulary button.post-cut-all,.picture-word-heading button.post-cut-add) span{
  padding:5px 11px;border-radius:20px;background:#f3eff9;border:1px solid #d9cfe8;line-height:20px
 }
-#dailyPostPopupBody .post-words>ul:has(.picture-word) { display:flex;flex-wrap:wrap;gap:8px;margin-block:4px }
-#dailyPostPopupBody .post-word:has(.picture-word) { min-width:0;max-width:100%;min-height:0 }
-#dailyPostPopupBody .post-word>button.picture-word {
+ & .post-words>ul:has(.picture-word){display:flex;flex-wrap:wrap;gap:8px;margin-block:4px}
+ & .post-word:has(.picture-word){min-width:0;max-width:100%;min-height:0}
+ & .post-word>button.picture-word{
  display:inline-flex;align-items:center;gap:10px;width:auto;max-width:100%;height:auto;min-height:44px;
  padding:7px 12px;border-radius:12px;border:1px solid #d9cfe8!important;background:#fbf9ff!important;
  color:#684d8d;font-size:18px;line-height:1.4;text-align:left;white-space:normal!important;box-shadow:none
 }
-#dailyPostPopupBody .picture-word .post-word-text { flex:0 1 auto;gap:2px 8px;color:#60596d }
-#dailyPostPopupBody .picture-word .post-word-text>* { min-width:0;overflow-wrap:anywhere }
-#dailyPostPopupBody .post-word>button.picture-word:enabled:hover { background:#efe8f7!important;border-color:#ac96cc!important }
-#dailyPostPopupBody .post-word>button.picture-word.is-kept { color:#286247;background:#f2faf5!important;border-color:#bfdbca!important;opacity:1 }
-#dailyPostPopupBody .picture-vocabulary svg { width:16px;height:16px }
-#dailyPostPopupBody .picture-actions .post-cut-add::before { content:'+';font-size:18px }
-#dailyPostPopupBody .picture-actions button.is-kept::before { content:'✓';color:#286247 }
-#dailyPostPopupBody .picture-actions .is-kept svg { display:none }
-#dailyPostPopupBody .picture-actions svg { width:18px;height:18px }
-#dailyPostPopupBody .picture-actions :is(.picture-login,small) { flex-basis:100%;font-size:14px }
-#dailyPostPopupBody .picture-actions .picture-login button { margin-left:6px }
-#dailyPostPopupBody .picture-actions [hidden],#dailyPostPopupBody .flow-write[hidden] { display:none!important }
+ & .picture-word .post-word-text{flex:0 1 auto;gap:2px 8px;color:#60596d}
+ & .picture-word .post-word-text>*{min-width:0;overflow-wrap:anywhere}
+ & .post-word>button.picture-word:enabled:hover{background:#efe8f7!important;border-color:#ac96cc!important}
+ & .post-word>button.picture-word.is-kept{color:#286247;background:#f2faf5!important;border-color:#bfdbca!important;opacity:1}
+ & .picture-vocabulary svg{width:16px;height:16px}
+ & .picture-actions .post-cut-add::before{content:'+';font-size:18px}
+ & .picture-actions button.is-kept::before{content:'✓';color:#286247}
+ & .picture-actions .is-kept svg{display:none}
+ & .picture-actions svg{width:18px;height:18px}
+ & .picture-actions :is(.picture-login,small){flex-basis:100%;font-size:14px}
+ & .picture-actions .picture-login button{margin-left:6px}
+ & .picture-actions [hidden],& .flow-write[hidden]{display:none!important}
+}
 
-#dailyPostPopupBody .picture-vocabulary button:not([hidden]):enabled:hover { background:#eae3f5 }
-#dailyPostPopup .post-music .journal-song.feed-music { min-height:44px;gap:7px }
-#dailyPostPopup .post-music .journal-song.feed-music[aria-pressed] span:last-child:empty {
+#dailyPostPopupBody .picture-vocabulary button:not([hidden]):enabled:hover{background:#eae3f5}
+#dailyPostPopup{
+ & .post-music .journal-song.feed-music{min-height:44px;gap:7px}
+ & .post-music .journal-song.feed-music[aria-pressed] span:last-child:empty{
  width:34px;height:34px;
  background:#eee9f7;border:1px solid #ddd4ee;border-radius:18px;color:#50376f;
  --music-stop:13px;--music-triangle:7px;--music-play-width:11px
 }
-#dailyPostPopupBody .has-slides .post-text-column>h3:not(.daily-expression-toggle) {
+}
+#dailyPostPopupBody{
+ & .has-slides .post-text-column>h3:not(.daily-expression-toggle){
  font:700 clamp(22px,2vw,26px)/1.22 Georgia,serif!important;letter-spacing:-.4px;color:#23232e;margin:3px 0 7px!important
 }
-#dailyPostPopupBody .picture-subtitle { display:block;font:normal 15px/1.45 Arial,sans-serif!important;letter-spacing:0;color:#646274;margin-top:3px }
-#dailyPostPopupBody .has-slides .daily-text-korean { color:#545365 }
-#dailyPostPopupBody .has-slides .picture-actions .study-shadow-toggle { font-size:14px!important }
-#dailyPostPopupBody .has-slides .cmt-dock { padding:8px 0 calc(10px + env(safe-area-inset-bottom)) }
-#dailyPostPopupBody .has-slides .cmt-line { gap:6px }
-#dailyPostPopupBody .has-slides .daily-popup-comments-title { padding-left:0 }
-#dailyPostPopupBody .has-slides .cmt-list { padding-inline:0 }
-@media (min-width:1024px) and (max-height:780px) {
- #dailyPostPopupBody .has-slides .daily-popup-comments:has(.picture-emoji-more[aria-expanded=true]) { overflow:auto }
- #dailyPostPopupBody .has-slides .cmt-dock:has(.picture-emoji-more[aria-expanded=true]) { padding-block:2px }
+ & .picture-subtitle{display:block;font:normal 15px/1.45 Arial,sans-serif!important;letter-spacing:0;color:#646274;margin-top:3px}
+ & .has-slides .daily-text-korean{color:#545365}
+ & .has-slides .picture-actions .study-shadow-toggle{font-size:14px!important}
+ & .has-slides .cmt-dock{padding:8px 0 calc(10px + env(safe-area-inset-bottom))}
+ & .has-slides .cmt-line{gap:6px}
+ & .has-slides .daily-popup-comments-title{padding-left:0}
+ & .has-slides .cmt-list{padding-inline:0}
 }
-#dailyPostPopupBody .has-slides .cmt-none { margin:12px 0;text-align:left }
+@media (min-width:1024px) and (max-height:780px){
+ #dailyPostPopupBody{
+  & .has-slides .daily-popup-comments:has(.picture-emoji-more[aria-expanded=true]){overflow:auto}
+  & .has-slides .cmt-dock:has(.picture-emoji-more[aria-expanded=true]){padding-block:2px}
+ }
+}
+#dailyPostPopupBody .has-slides .cmt-none{margin:12px 0;text-align:left}
 
-#dailyPostPopupBody>.has-slides .daily-text.daily-text:not(.studio-readable-source) { line-height:1.55!important;word-break:keep-all }
-#dailyPostPopupBody .has-slides .post-words { margin-top:12px;padding-top:10px }
-#dailyPostPopupBody .picture-word-heading { display:flex;align-items:center;gap:2px;min-height:44px;margin-top:-7px }
-#dailyPostPopupBody .post-words .post-words-title {
+#dailyPostPopupBody{
+ &>.has-slides .daily-text.daily-text:not(.studio-readable-source){line-height:1.55!important;word-break:keep-all}
+ & .has-slides .post-words{margin-top:12px;padding-top:10px}
+ & .picture-word-heading{display:flex;align-items:center;gap:2px;min-height:44px;margin-top:-7px}
+ & .post-words .post-words-title{
  font:600 14px/1.4 Arial,sans-serif!important;letter-spacing:.08em;text-transform:uppercase;
  color:#70518f!important;margin:0
 }
-#dailyPostPopupBody .post-words .post-word-text strong { font-weight:600!important }
+ & .post-words .post-word-text strong{font-weight:600!important}
+}
 
 @media(max-width:380px){
- #dailyPostPopupBody .picture-vocabulary .post-words-fold:not([hidden]) { font-size:14px!important }
- #dailyPostPopupBody .picture-actions button:not([hidden]) { padding-inline:3px;gap:2px }
+ #dailyPostPopupBody{
+  & .picture-vocabulary .post-words-fold:not([hidden]){font-size:14px!important}
+  & .picture-actions button:not([hidden]){padding-inline:3px;gap:2px}
+ }
 }
-#dailyPostPopupBody .post-slides-foot { padding:0 8px;gap:14px }
-#dailyPostPopupBody .post-slides-bar { max-width:min(70%,360px);height:4px }
-#dailyPostPopupBody .post-slides-foot button.post-slides-next { flex:none;padding-inline:12px }
+#dailyPostPopupBody{
+ & .post-slides-foot{padding:0 8px;gap:14px}
+ & .post-slides-bar{max-width:min(70%,360px);height:4px}
+ & .post-slides-foot button.post-slides-next{flex:none;padding-inline:12px}
+}
 </style>
