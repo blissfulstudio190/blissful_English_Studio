@@ -5164,7 +5164,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         student = {'id': 'demo', 'name': 'Sample', 'enrollment_status': 'active'}
         teacher = False
         notices = [dict(id=str(i), title='수업 시작 알림', detail='20:00–20:50, 50분\n예약 내역은 홈페이지에서 확인해 주세요.', read=True,
-                        created=1797731000) for i in range(13)]
+                        created=1797731000) for i in range(100)]
 
         dismissed = []
 
@@ -5291,8 +5291,34 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                         expect(menu.locator('#siteNoticeStatus')).to_have_text('알림을 삭제했습니다.')
                                         self.assertEqual(dismissed, ['0'])
                                         expect(row.locator('.site-notice-row')).to_be_focused()
+                                    self.assertTrue(menu.evaluate("""panel=>{
+                                        const list=panel.querySelector('#siteNoticeList'),pager=panel.querySelector('#siteNoticePager');
+                                        const top=pager.getBoundingClientRect().top;
+                                        list.scrollTop=list.scrollHeight;
+                                        const ok=list.scrollTop>0 && pager.getBoundingClientRect().top===top;
+                                        list.scrollTop=0;return ok;
+                                    }"""))
                                     menu.get_by_role('button', name='다음 페이지').click()
-                                    expect(menu.locator('[aria-current="page"]')).to_have_text('2')
+                                    pager = menu.locator('#siteNoticePager')
+                                    current = pager.locator('[aria-current=page]')
+                                    expect(current).to_have_text('2')
+                                    pager.get_by_role('button', name='목록 17 페이지').click()
+                                    expect(current).to_have_text('17')
+                                    expect(pager.get_by_role('button', name='다음 페이지')).to_be_disabled()
+                                    pager.get_by_role('button', name='이전 페이지').click()
+                                    expect(current).to_have_text('16')
+                                    page.evaluate('siteNoticePage=8;paintSiteNotices()')
+                                    expect(current).to_have_text('8')
+                                    for scale in ('100%', '200%'):
+                                        page.evaluate("(scale)=>document.documentElement.style.fontSize=scale", scale)
+                                        self.assertTrue(pager.evaluate("""nav=>{
+                                            const r=nav.getBoundingClientRect(), controls=[...nav.children].map(e=>e.getBoundingClientRect());
+                                            return controls.length>=3 && nav.scrollWidth<=nav.clientWidth+1 &&
+                                                [...nav.querySelectorAll('button')].every(b=>b.offsetHeight>=44&&b.offsetWidth>=44) &&
+                                                controls.every(b=>b.left>=r.left-1 && b.right<=r.right+1 &&
+                                                    Math.abs((b.top+b.bottom)-(controls[0].top+controls[0].bottom))<2);
+                                        }"""))
+                                    page.evaluate("document.documentElement.style.removeProperty('font-size')")
                                 page.keyboard.press('Escape')
                                 expect(menu).to_be_hidden()
             finally:

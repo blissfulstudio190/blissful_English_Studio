@@ -87,6 +87,109 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.grants, [True])
         self.assertEqual(self.capacity, [False])
 
+    def test_compose_heading_and_one_action_are_not_ambiguous(self):
+        self.page.get_by_role("button", name="청구서 발송", exact=True).evaluate(
+            "(el) => el.insertAdjacentHTML('beforebegin', '<h2>청구서 발송</h2>')")
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(self.grants, [True])
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_heading_can_render_before_compose_action(self):
+        self.page.get_by_role("button", name="청구서 발송", exact=True).evaluate(
+            """(el) => {el.insertAdjacentHTML('beforebegin', '<h2><span>청구서 발송</span></h2>');
+                el.hidden = true; setTimeout(() => el.hidden = false, 700)}""")
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(self.grants, [True])
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_two_compose_actions_still_block_with_stage_and_count(self):
+        self.page.get_by_role("button", name="청구서 발송", exact=True).evaluate(
+            "(el) => el.insertAdjacentHTML('beforebegin', '<button>청구서 발송</button>')")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "청구서 발송 진입.*일치 2개"):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_hidden_duplicate_field_and_delayed_input(self):
+        self.page.locator("#name").evaluate(
+            "(el) => {el.insertAdjacentHTML('beforebegin', '<input id=name hidden>'); "
+            "el.style.display='none'; setTimeout(() => el.style.display='', 700)}")
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(self.grants, [True])
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+
+    def test_missing_or_duplicate_field_names_step_without_customer_data(self):
+        self.page.locator("#phone").evaluate(
+            "(el) => el.insertAdjacentHTML('beforebegin', '<input id=phone value=SECRET_TEXT>')")
+        with self.assertRaises(provider.DeliveryBlocked) as failure:
+            self.run_invoice()
+        self.assertIn("연락처 입력", str(failure.exception))
+        self.assertIn("일치 2개", str(failure.exception))
+        self.assertNotIn("SECRET_TEXT", str(failure.exception))
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_expired_dialog_before_form_is_login_failure(self):
+        self.page.get_by_role("button", name="청구서 발송", exact=True).evaluate(
+            """(el) => el.onclick = () => document.body.insertAdjacentHTML(
+                'beforeend', '<div role=dialog>로그인 유효기간이 만료되었습니다. 다시 로그인 해주세요.</div>')""")
+        with self.assertRaises(provider.DeliveryBlocked) as failure:
+            self.run_invoice()
+        self.assertEqual(str(failure.exception), provider.LOGIN_REQUIRED)
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_expired_dialog_on_dashboard_with_merchant_is_not_valid_session(self):
+        self.page.locator("body").evaluate(
+            """(el) => el.insertAdjacentHTML(
+                'beforeend', '<div role=dialog>로그인 유효기간이 만료되었습니다. 다시 로그인 해주세요.</div>')""")
+        self.assertFalse(verify_merchant(self.page))
+        with self.assertRaisesRegex(provider.DeliveryBlocked, provider.LOGIN_REQUIRED):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+
+    def test_expired_dialog_after_business_list_starts_loading(self):
+        expiry = '<div role=dialog>로그인 유효기간이 만료되었습니다. 다시 로그인 해주세요.</div>'
+        self._management_routes('<script>setTimeout(() => document.body.insertAdjacentHTML("beforeend", '
+                                + json.dumps(expiry) + '), 200)</script>')
+        self.page.goto(MERCHANTS)
+        with self.assertRaises(provider.DeliveryBlocked) as failure:
+            self.run_invoice()
+        self.assertEqual(str(failure.exception), provider.LOGIN_REQUIRED)
+        self.assertFalse(self.grants)
+
+    def test_expired_dialog_on_final_confirmation_never_grants(self):
+        self.page.get_by_role("button", name="발송하기", exact=True, include_hidden=True).evaluate(
+            """(el) => el.addEventListener('click', () => document.body.insertAdjacentHTML(
+                'beforeend', '<div role=dialog>로그인 유효기간이 만료되었습니다. 다시 로그인 해주세요.</div>'))""")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, provider.LOGIN_REQUIRED):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
+    def test_live_send_button_icon_does_not_change_exact_text_selection(self):
+        # Actual manager markup observed on 2027-01-01: image alt="icon"
+        # prepends the accessible name, but the button text is still exact.
+        self.page.get_by_role("button", name="발송하기", exact=True, include_hidden=True).evaluate(
+            """el => {
+                el.innerHTML = '<span><img alt="icon"></span> 발송하기 ';
+                el.insertAdjacentHTML('afterend',
+                    '<button onclick="window.decoy = true">예약 발송하기</button>');
+            }""")
+        self.assertTrue(self.run_invoice())
+        self.assertEqual(self.page.evaluate("window.clicks"), 1)
+        self.assertFalse(self.page.evaluate("!!window.decoy"))
+        self.assertEqual(self.grants, [True])
+
+    def test_duplicate_exact_send_text_never_grants(self):
+        self.page.get_by_role("button", name="발송하기", exact=True, include_hidden=True).evaluate(
+            """el => el.insertAdjacentHTML('afterend',
+                '<button><img alt="icon"> 발송하기 </button>')""")
+        with self.assertRaisesRegex(provider.DeliveryBlocked, "발송하기 버튼.*일치 2개"):
+            self.run_invoice()
+        self.assertFalse(self.grants)
+        self.assertEqual(self.page.evaluate("window.clicks"), 0)
+
     def test_denied_grant_no_send(self):
         with self.assertRaises(provider.DeliveryBlocked):
             self.run_invoice(grant=False)
