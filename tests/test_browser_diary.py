@@ -1501,7 +1501,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(opened['y'],garden['y']+garden['height']+16)
                     collection.evaluate("e=>{e.hidden=true;e.style.minHeight=''}")
 
-                    expect(page.locator('.learning-daily button')).to_have_count(3)
+                    expect(page.locator('#todayLearningList > button')).to_have_count(3)
                     task_box=page.locator('#learningTasks').bounding_box()
                     daily_box=page.locator('.learning-daily').bounding_box()
                     self.assertGreaterEqual(task_box['y'],daily_box['y']+daily_box['height']-1)
@@ -8961,8 +8961,8 @@ class BrowserDiary(unittest.TestCase):
             expect(page.locator('#dailyQuestion,#tenMinutes')).to_have_count(0)
             expect(page.locator('#studentProgress')).not_to_contain_text('오늘의 질문')
             expect(page.locator('#todayLearningList>button')).to_have_text(['일기','복습','Homework'])
-            expect(page.locator('.learning-daily button')).to_have_count(3)
-            # Reader keeps its own place in the tabs.
+            expect(page.locator('#todayLearningList > button')).to_have_count(3)
+            expect(page.locator('.learning-daily #myLessonTabs button:visible')).to_have_text(['My Journal','Reader','My Notebook'])
             expect(page.locator('#studentReaderOpen')).to_be_visible()
             measure="""()=>{const b=s=>{const r=document.querySelector('#studentProgress '+s).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};
                 return {next:b('.progress-next'),daily:b('.learning-daily'),garden:b('#learningGarden'),progress:b('.learning-study-grid'),tasks:b('#learningTasks'),
@@ -9999,7 +9999,7 @@ class BrowserDiary(unittest.TestCase):
             choose('날짜 검색');expect(page.get_by_label('일기 날짜 검색')).to_be_hidden()
             # 내 정보's six are in ☰, and its title says which one is open.
             page.locator('#studioBottomMenu [data-place=profile]').click();expect(page.locator('#profileMainMenu')).to_be_hidden()
-            toggle.click();expect(menu.locator('[data-shortcut]')).to_have_text(['프로필','구매내역','수강내역','예약','메시지','설정','고객센터','홈 화면에 추가'])
+            toggle.click();expect(menu.locator('[data-shortcut]')).to_have_text(['OPIc / TOSS','프로필','구매내역','수강내역','예약','메시지','설정','고객센터','홈 화면에 추가'])
             menu.locator('[data-shortcut=certificates]').click()
             expect(page.locator('#profile .profile-page-title')).to_have_attribute('data-pane-name','수강내역')
             expect(page.locator('footer #contactCenterOpen')).to_be_hidden()
