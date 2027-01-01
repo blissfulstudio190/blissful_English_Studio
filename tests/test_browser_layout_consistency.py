@@ -538,6 +538,8 @@ class LayoutConsistency(unittest.TestCase):
         import studio_contact_agent as agent
         from test_contact_agent import provider
         client=self.client(student_id='ha',student_version=0)
+        # Keep this session's history quota independent of the guest/booking matrix.
+        client.environ_base['REMOTE_ADDR']='192.0.2.18'
         page=self.open(self.browse(),client,390,844,'?page=home&entry=contactCenterOpen')
         desk=page.locator('#learningToolsDialog')
         expect(desk).to_be_visible()
@@ -557,6 +559,7 @@ class LayoutConsistency(unittest.TestCase):
             expect(desk.locator('.support-state').first).to_contain_text('상담원 확인 중')
             call.assert_called_once()
         page.reload()
+        expect(page.locator('body')).to_have_attribute('data-studio-session-role','student')
         page.locator('#supportFloat').click()
         desk.locator('.support-log summary').first.click()
         expect(desk.locator('.support-answer').first).to_contain_text('구매 내역')
