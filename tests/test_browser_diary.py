@@ -2746,8 +2746,16 @@ class BrowserDiary(unittest.TestCase):
                         expect(panel.locator('input[type=checkbox]:visible')).to_have_count(0)
                         expect(original_pane).to_be_hidden()
                         assert_original_mode(False)
-                        set_tools(True)
-                        toggle.click()
+                        # The responsive Shadowing surface is modal at these widths:
+                        # its own close action restores the underlying original/text view.
+                        if width<=1100:
+                            expect(panel.locator('.reader-shadow-compact')).to_have_attribute('aria-modal','true')
+                            close_shadow=panel.get_by_role('button',name='쉐도잉 닫기')
+                            expect(close_shadow).to_be_focused()
+                            close_shadow.click()
+                        else:
+                            set_tools(True)
+                            toggle.click()
                         expect(panel).to_be_hidden()
                         expect(toggle).to_have_attribute('aria-pressed','false')
                         expect(toggle).to_have_attribute('aria-expanded','false')
