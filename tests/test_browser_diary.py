@@ -6856,12 +6856,16 @@ class BrowserDiary(unittest.TestCase):
             expect(daily.locator('button:visible')).to_have_text(['My Journal','Reader','My Notebook'],timeout=25000)
             reports=preview.locator('#myProgressReports')
             expect(reports.locator('summary')).to_have_text(['최근 자료','모의고사 결과'])
-            reader=daily.locator('#studentReaderOpen')
-            notebook=daily.locator('#vocabTab')
             for width in (320,390,844,1366):
                 page.set_viewport_size({'width':width,'height':900})
-                boxes=[button.bounding_box() for button in (guided,reader,notebook)]
-                for part in ('y','width','height'):self.assertLessEqual(max(b[part] for b in boxes)-min(b[part] for b in boxes),1,(width,boxes))
+                boxes=daily.locator('button:visible').evaluate_all('es=>es.map(e=>e.getBoundingClientRect().toJSON())')
+                self.assertEqual(len(boxes),3)
+                # The preview frame can be narrower than a phone. Below 15rem the cards stack.
+                stacked=daily.evaluate("e=>e.clientWidth < 15*parseFloat(getComputedStyle(document.documentElement).fontSize)")
+                for part in ('x' if stacked else 'y','width','height'):
+                    self.assertLessEqual(max(b[part] for b in boxes)-min(b[part] for b in boxes),1,(width,boxes))
+                end,start=('bottom','top') if stacked else ('right','left')
+                self.assertTrue(all(a[end]<b[start] for a,b in zip(boxes,boxes[1:])),boxes)
                 self.assertGreaterEqual(boxes[0]['height'],44)
                 # The recent seven-day record belongs to the weekly overview.
                 preview.locator('#myProgressMenu>summary').click()
