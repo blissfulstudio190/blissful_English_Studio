@@ -199,7 +199,7 @@ function scrapBlanksView(cut,others,level,solved){
   if(level==='hard')write();
  }
  function fill(blank,said='맞았어요!'){
-  blank.done=blank.slot.disabled=true;blank.slot.textContent=blank.part.text;blank.slot.classList.add('is-solved');blank.slot.removeAttribute('aria-label');
+  blank.done=blank.slot.disabled=true;blank.slot.textContent=blank.part.text;blank.slot.dataset.passageWord='';blank.slot.classList.add('is-solved');blank.slot.removeAttribute('aria-label');
   status.textContent=said;
   const left=blanks.slice(blanks.indexOf(blank)).concat(blanks).find(b=>!b.done);
   if(left)return choose(left);
@@ -315,7 +315,7 @@ function openScrapLesson(r){
   const words=(cut.words||[]).map(w=>({...w,sentence:cut.text})),english=make('p','scrap-lesson-english'),holder=make('div'),controls=[];
   english.lang='en';holder.setAttribute('aria-live','polite');
   const choose=word=>{for(const [b,w] of controls)b.setAttribute('aria-pressed',String(w===word));holder.replaceChildren(wordCard(word))};
-  const pick=(text,word)=>{const b=button(text,'scrap-lesson-pick',()=>choose(word));b.lang='en';controls.push([b,word]);return b};
+  const pick=(text,word)=>{const b=button(text,'scrap-lesson-pick',()=>choose(word));b.lang='en';b.dataset.passageWord='';controls.push([b,word]);return b};
   const parts=scrapTextParts(cut.text||'',words);
   english.append(...parts.map(p=>p.word?pick(p.text,p.word):document.createTextNode(p.text)));
   if(cut.text)content.append(english);

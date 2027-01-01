@@ -1357,6 +1357,17 @@ class AttachmentBrowser(unittest.TestCase):
             expect(lesson.locator('.source-study-player')).not_to_be_empty()
             self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1, width)
             self.shot(page, f'lesson-shadow-{width}')
+            def find_lesson_word():
+                lesson.locator('.reader-dock-settings>summary').click()
+                lesson.get_by_role('button', name='Reader', exact=True).click()
+                lesson.locator('.reader-dock-settings>summary').press('Control+f')
+                search = lesson.locator('.reader-search-tools')
+                search.get_by_role('searchbox').fill('decent')
+                expect(search.locator('output')).to_have_text('1 / 1')
+                self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), 'decent')
+                search.get_by_role('searchbox').press('Escape')
+
+            find_lesson_word()
             forward = lesson.locator('.scrap-lesson-nav .primary')
             # The way on fills the lesson's column, unlike a form's button.
             self.assertLess(lesson.locator('.scrap-lesson-nav').evaluate(
@@ -1386,6 +1397,8 @@ class AttachmentBrowser(unittest.TestCase):
             expect(lesson.locator('.study-shadow-toggle')).to_be_visible()
             self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1, width)
             self.shot(page, f'lesson-filled-{width}')
+            lesson.locator('.study-shadow-toggle').click()
+            find_lesson_word()
             forward.click()
             expect(count).to_have_text('읽기 2 / 6')
             expect(lesson.locator('.source-study-player')).to_be_empty()

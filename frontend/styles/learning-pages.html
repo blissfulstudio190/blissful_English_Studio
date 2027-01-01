@@ -343,7 +343,7 @@
   @media (max-width:760px) and (orientation:portrait){--reader-button:clamp(30px,calc((100vw - 62px)/8),48px)}
  }
  #teacherReaderPage:not(.reader-empty) .document-reader-dock.study-single-row :is(#readerTransport>button,.reader-document-actions>button[data-study-icon],.reader-page-stepper>button,.reader-mobile-expand,.reader-dock-settings>summary,.reader-file-actions>button,.reader-mobile-tools>summary,#readerFocusToggle,#readerBackToReading):not([hidden]),
- #teacherReaderPage:not(.reader-empty) :is(.reader-hero>#readerShadowToggle,.reader-hero .reader-document-actions>button[data-study-icon],.reader-document-actions .reader-page-stepper>button,.reader-paper-tools .reader-file-actions>button,.reader-paper-tools .reader-mobile-tools>summary,.reader-page-toggle):not([hidden]){
+ #teacherReaderPage:not(.reader-empty) :is(.reader-hero>#readerShadowToggle,.reader-hero .reader-document-actions>button[data-study-icon],.reader-document-actions .reader-page-stepper>button,.reader-paper-tools>#readerFind,.reader-paper-tools .reader-file-actions>button,.reader-paper-tools .reader-mobile-tools>summary,.reader-page-toggle):not([hidden]){
   box-sizing:border-box;flex:0 0 var(--reader-button)!important;margin:0!important;
   width:var(--reader-button)!important;min-width:0!important;min-inline-size:0!important;max-width:none!important;height:44px!important;min-height:44px!important
  }
@@ -401,8 +401,8 @@
   }
  }
  @media (orientation:landscape) and (max-height:540px) and (max-width:1100px){
-  /* One row: ten buttons, the page stepper and a slider that takes the rest. */
-  #teacherReaderPage.reader-one-row{--reader-button:clamp(30px,calc((100vw - 170px)/12),44px)}
+  /* One row: eleven buttons, the page stepper and a slider that takes the rest. */
+  #teacherReaderPage.reader-one-row{--reader-button:clamp(30px,calc((100vw - 174px)/13),44px)}
   #teacherReaderPage.reader-one-row:not(.reader-focus-mode) .reader-hero{
    margin:0!important;min-height:0;
    >.reader-page-title{position:absolute;width:1px;height:1px;min-height:0;margin:0!important;overflow:hidden;clip-path:inset(50%)}
