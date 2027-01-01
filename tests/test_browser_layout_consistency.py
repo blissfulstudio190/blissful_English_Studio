@@ -534,6 +534,8 @@ class LayoutConsistency(unittest.TestCase):
         import studio_contact_agent as agent
         from test_contact_agent import provider
         client=self.client(student_id='ha',student_version=0)
+        # Keep this session's history quota independent of the guest/booking matrix.
+        client.environ_base['REMOTE_ADDR']='192.0.2.18'
         page=self.open(self.browse(),client,390,844,'?page=home&entry=contactCenterOpen')
         desk=page.locator('#learningToolsDialog')
         expect(desk).to_be_visible()
