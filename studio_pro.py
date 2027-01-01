@@ -1,4 +1,4 @@
-"""Pro accounts: Reader voice and documents without a personal limit, by an active lesson pass or an owner-issued code.
+"""Pro accounts via teacher grants, codes, and previously eligible lesson passes.
 
 The studio's monthly Azure cost limit still covers Pro voices.
 """
@@ -35,14 +35,29 @@ def init(c):
 def _ready(c):
     """Isolated Reader and speech databases may have neither table."""
     return c.execute("""SELECT COUNT(*) FROM sqlite_master WHERE type='table'
-                        AND name IN ('pro_codes','pro_voice_usage','pass_orders','students')""").fetchone()[0] == 4
+                        AND name IN ('pro_codes','pro_voice_usage','pass_orders','students','pro_legacy_passes')""").fetchone()[0] == 5
 
 
 # Regular passes count until they expire, also after the last lesson is booked.
 # Trial passes and the 1-won test pass do not. Refunded passes are no longer 'paid'.
 _CODE = "owner IS NOT NULL AND revoked IS NULL AND (days IS NULL OR until>:now)"
-_PASS = """status='paid' AND amount<>1 AND NOT (quantity=1 AND amount>0)
-           AND (expires_at>:now OR (expires_at IS NULL AND remaining>0))"""
+_ACTIVE_PASS = """status='paid' AND amount<>1 AND NOT (quantity=1 AND amount>0)
+                  AND (expires_at>:now OR (expires_at IS NULL AND remaining>0))"""
+_PASS = f"""{_ACTIVE_PASS} AND EXISTS (
+            SELECT 1 FROM pro_legacy_passes old
+            WHERE old.order_id=pass_orders.id AND old.owner=pass_orders.student_id)"""
+
+
+def preserve_existing_passes(c, stamp):
+    """Snapshot eligible orders once. An empty snapshot also survives restarts.
+
+    A pending order paid later never qualifies. Access still depends on the
+    original owner and the live status and expiry of the original pass.
+    """
+    c.execute(f"""CREATE TABLE IF NOT EXISTS pro_legacy_passes AS
+                  SELECT id AS order_id, student_id AS owner FROM pass_orders
+                  WHERE {_ACTIVE_PASS}""", dict(now=stamp))
+    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS pro_legacy_order ON pro_legacy_passes(order_id)')
 
 
 def pro_status(c, owner, now=None):

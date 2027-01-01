@@ -1,8 +1,6 @@
 """Member, booking base tables and legacy preference migrations."""
-import time
-
 from studio_app_devices import device_schema
-from studio_documents import reader_library_init, reader_library_prune
+from studio_documents import reader_library_init
 from studio_nicknames import nickname_column
 from studio_notification_state import NOTIFICATION_KINDS
 from studio_speech_config import DEFAULT_READING_VOICE
@@ -14,7 +12,6 @@ def core_tables(c):
     c.execute('CREATE INDEX IF NOT EXISTS by_date ON bookings(date,status)')
     c.execute('CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,phone TEXT,password_hash TEXT NOT NULL,created REAL NOT NULL)')
     reader_library_init(c)
-    reader_library_prune(c,time.time())
     if 'enrollment_status' not in {r['name'] for r in c.execute('PRAGMA table_info(students)')}:
         c.execute("ALTER TABLE students ADD COLUMN enrollment_status TEXT NOT NULL DEFAULT 'active' CHECK(enrollment_status IN ('active','inactive','withdrawn'))")
     c.execute("CREATE TABLE IF NOT EXISTS student_invitations(student_id TEXT PRIMARY KEY,email TEXT NOT NULL COLLATE NOCASE UNIQUE,created REAL NOT NULL,sent_at REAL,activated_at REAL,delivery_state TEXT NOT NULL DEFAULT 'sending')")
