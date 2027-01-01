@@ -232,7 +232,11 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('새 자료가 등록되면 이곳에서 확인할 수 있어요.',tools)
         self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
         self.assertIn("if(!r){p.replaceChildren();return}",tools)
-        tabs=page[page.index('id="myLessonTabs"'):page.index('id="journeyPanel"')]
+        tabs=page[page.index('id="myLessonTabs"'):page.index('id="learningGarden"')]
+        self.assertIn('id="todayLearningList"></div></details><div id="myLessonTabs"',page)
+        self.assertNotIn('id="learningInsights"',page)
+        for control in ('journeyTab','speakingSimulationTab'):
+            self.assertIn(f'id="{control}" hidden',tabs)
         # My Journal is inserted right after Overview, so Reader stands directly to its right.
         order=['journeyTab','studentReaderOpen','vocabTab','speakingSimulationTab']
         self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)

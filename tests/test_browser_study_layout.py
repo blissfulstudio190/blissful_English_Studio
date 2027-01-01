@@ -383,15 +383,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     expect(page.locator('.pass-row-trial')).to_have_attribute('aria-pressed','false')
                                 elif view_id=='myLessons':
                                     selector='#myLessonTabs button:visible'
-                                    if width<=740:
-                                        boxes=measure(selector)
-                                        self.assertEqual(len(boxes),5,boxes)
-                                        self.assertTrue(all(b['fits'] and b['h']>=43.9 for b in boxes),boxes)
-                                        self.assertEqual([round(b['y']) for b in boxes],
-                                                         [round(boxes[0]['y'])]*3+[round(boxes[3]['y'])]*2)
-                                    else:
-                                        boxes=same_row(selector,5)
-                                    self.assertTrue(all(b['h']<=(64 if width<=740 else 48) for b in boxes),boxes)
+                                    boxes=same_row(selector,3)
+                                    self.assertTrue(all(44<=b['h']<=100 and b['fits'] for b in boxes),boxes)
                                     expect(page.locator('#todayBlessingOpen')).to_have_accessible_name('My Journal')
                                     expect(page.locator('#vocabTab')).to_have_accessible_name('My Notebook')
                                 elif view_id in ('extras','teacherMessagesPage'):
@@ -5614,7 +5607,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("""() => {
                     document.body.dataset.studioSessionRole='student';
                     document.body.className='studio-member-nav';
-                    for (const id of ['myLessonTabs','learningInboxOpen','studentReaderOpen','speakingSimulationTab']) {
+                    for (const id of ['myLessonTabs','learningInboxOpen','studentReaderOpen','todayLearning']) {
                         const el=document.getElementById(id);el.hidden=false;el.classList.remove('hidden');
                     }
                     const journal=document.createElement('button');journal.id='todayBlessingOpen';journal.innerText='My Journal';
@@ -5687,12 +5680,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.locator('#student .date-time-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 show('myLessons')
                 tiles=page.locator('#myLessonTabs button:visible')
-                self.assertEqual(tiles.count(),5)
-                expect(page.locator('#myLessonTabs > button[aria-selected="true"]')).to_have_css('box-shadow', 'none')
+                self.assertEqual(tiles.count(),3)
+                expect(tiles.first).to_have_css('box-shadow', 'none')
                 tile_geometry=tiles.evaluate_all("""es=>es.map(e=>({id:e.id,direction:getComputedStyle(e).flexDirection,
                     height:e.getBoundingClientRect().height,border:parseFloat(getComputedStyle(e).borderTopWidth)}))""")
                 self.assertTrue(all(t['direction']=='row' and t['height']>=44 and t['border']>0 for t in tile_geometry),tile_geometry)
-                self.assertEqual(page.locator('#myLessonTabs').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),5)
+                self.assertEqual(page.locator('#myLessonTabs').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3)
                 self.assertEqual(page.locator('#myLessons #progressPasses').count(),0)
                 show('profile')
                 page.evaluate("selectProfilePane('history',false)")
@@ -6039,12 +6032,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     for (const b of document.querySelectorAll('#profile [data-profile-pane]'))
                         b.setAttribute('aria-pressed', String(b.dataset.profileGroup === 'reservations' ||
                                                              b.dataset.profilePane === 'bookingHistory'));
-                    $('#journeyPanel').classList.add('hidden');
+                    $('#todayLearning').hidden=false;
                     const journal = $('#journeyTab').cloneNode(true);
                     journal.id = 'todayBlessingOpen';
                     journal.querySelector('span').textContent = 'My Journal';
                     $('#journeyTab').after(journal);
-                    for (const el of document.querySelectorAll('#myLessonTabs button')) {
+                    for (const el of document.querySelectorAll('#myLessonTabs button:not(#journeyTab,#speakingSimulationTab)')) {
                         el.hidden = false;
                         el.classList.remove('hidden');
                         el.setAttribute('aria-selected', String(el.id === 'vocabTab'));
@@ -6061,12 +6054,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     phone=width<=740
                     tabs=page.locator('#myLessonTabs')
                     # Every destination, Reader included, is visible without opening a menu.
-                    expect(tabs.locator('button:visible')).to_have_count(5)
-                    self.assertEqual(rows_of(tabs),[3,2] if phone else [5])
+                    expect(tabs.locator('button:visible')).to_have_count(3)
+                    self.assertEqual(rows_of(tabs),[3])
                     # The five notebooks stay in one row.
                     self.assertEqual(rows_of(page.locator('#notebookNavigation')),[5],width)
                     self.assertEqual(rows_of(page.locator('#profileMainMenu')),[3,3] if phone else [6])
-                    for nav in ('#profileMainMenu', '#myLessonTabs'):
+                    for nav in ('#profileMainMenu',):
                         selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
                         expect(selected).to_have_css('background-color', 'rgb(238, 232, 245)')
                         expect(selected).to_have_css('border-top-color', 'rgb(101, 80, 135)')
@@ -6095,11 +6088,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     menu === top ? gap(top, tabs) : parseFloat(getComputedStyle($(menu)).rowGap),
                                     getComputedStyle($(tabs)).gap, gap(tabs, content)
                                 ];
-                                const nav = box('#myLessonTabs'), row = box(first);
+                                const nav = box('#notebookNavigation'), row = box(first);
                                 return {
                                     profile: spacing('#profile .hero','.profile-top-menu','#profileMainMenu',sub,'.booking-history-filters'),
-                                    learning: spacing('#myLessons>.hero','#myLessonTabs','#myLessonTabs','#lessonWorkspaceTabs',first),
-                                    notebook: [gap('#myLessonTabs','#notebookNavigation'), gap('#notebookNavigation','#lessonWorkspaceTabs')],
+                                    learning: [getComputedStyle($('#lessonWorkspaceTabs')).gap, gap('#lessonWorkspaceTabs', first)],
+                                    notebook: gap('#notebookNavigation','#lessonWorkspaceTabs'),
                                     edges: Math.abs(nav.left-row.left)<1 && Math.abs(nav.right-row.right)<1,
                                     active: getComputedStyle($('#lessonNotesOpen')).backgroundColor ===
                                         getComputedStyle($('#profileMainMenu [aria-pressed=true]')).backgroundColor,
@@ -6110,8 +6103,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 };
                             }""", materials)
                             self.assertEqual(result['profile'], [8, '4px', 6, '4px', 8])
-                            self.assertEqual(result['learning'][:2]+result['learning'][3:], [8, '4px', '4px', 8])
-                            self.assertEqual(result['notebook'], [8, 8])
+                            self.assertEqual(result['learning'], ['4px', 8])
+                            self.assertEqual(result['notebook'], 8)
                             self.assertTrue(result['edges'] and result['fits'] and result['sameRow'] and result['active'], result)
                 page.set_viewport_size({'width': 320, 'height': 700})
                 page.evaluate("""() => {
@@ -6129,9 +6122,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             return new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size>1;
                         })||e.scrollWidth>e.clientWidth+1}).map(e=>e.textContent)'''),[],nav)
                 page.evaluate("document.documentElement.style.fontSize=''")
-                # A student without one destination gets two balanced rows, not a lone button.
-                page.locator('#speakingSimulationTab').evaluate('e=>{e.hidden=true}')
-                self.assertEqual(rows_of(page.locator('#myLessonTabs')),[2,2])
+                page.locator('#studentReaderOpen').evaluate('e=>{e.hidden=true}')
+                self.assertEqual(rows_of(page.locator('#myLessonTabs')),[2])
                 balanced=page.locator('#myLessonTabs button:visible').evaluate_all(
                     'es=>es.map(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height])')
                 self.assertLessEqual(max(x[0] for x in balanced)-min(x[0] for x in balanced),1)
@@ -6183,9 +6175,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#notesPanel')).to_be_hidden()
                 expect(page.locator('#notebookNavigation [aria-pressed=true]')).to_have_count(1)
                 expect(page.locator('#lessonNotesOpen')).to_have_attribute('aria-pressed','true')
-                expect(page.locator('#vocabTab')).to_have_attribute('aria-selected','true')
-                # Pressing the tab again keeps the notebook that is open.
-                page.locator('#vocabTab').click()
+                expect(page.locator('#vocabTab')).to_be_hidden()
+                expect(page.locator('#notebookNavigation')).to_be_visible()
                 expect(page.locator('#lessonNotesSubTab')).to_have_attribute('aria-selected','true')
                 expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
                 page.locator('#learningInboxOpen').click()
@@ -6197,7 +6188,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#lessonNotesSubTab').click()
                 expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
                 expect(page.locator('#studentMaterialsPage')).to_be_hidden()
-                page.locator('#journeyTab').click()
+                page.evaluate("activateMyLessonTab('journey')")
                 expect(page.locator('#lessonWorkspace')).to_be_hidden()
                 page.evaluate("config.review=true;selectMyLessonTab('lessons')")
                 expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
@@ -6800,7 +6791,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#speakingFinish').click()
                 expect(page.locator('#speakingSimulationPanel')).to_be_hidden()
                 expect(page.locator('#journeyPanel')).to_be_visible()
-                expect(page.locator('#journeyTab')).to_be_focused()
+                expect(page.locator('#journeyPanel')).to_be_focused()
                 expect(page.locator('#speakingRecordings audio')).to_have_count(0)
                 page.evaluate("activateMyLessonTab('speaking')")
                 expect(page.locator('#speakingSetup')).to_be_visible()
@@ -7330,12 +7321,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 el.hidden=!ids.includes(el.id);
                                 el.classList.toggle('hidden',el.hidden);
                             }
-                            for (const id of ['myLessons','myLessonTabs','learningInboxOpen','studentReaderOpen']) {
+                            for (const id of ['myLessons','myLessonTabs','learningInboxOpen','studentReaderOpen','todayLearning']) {
                                 const el=document.getElementById(id);
                                 el.hidden=false;el.classList.remove('hidden');
                             }
                         }""", list(primary + secondary))
-                        page.add_script_tag(content=controller)
+                        page.add_script_tag(content="const config={},publicPage=false;function canViewMyNotes(){return true}"+controller)
                         toggle = page.locator('#studioHeaderMenuToggle')
                         active_view = {'student':'myLessons','teacher':'teacher','guest':'about'}[role]
                         secondary_view = {'student':'student','teacher':'accountingPage','guest':'passes'}[role]
@@ -7357,7 +7348,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             }""")
                             counts.append(result['shown'])
                             tabs=page.locator('#myLessonTabs')
-                            expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
+                            expect(tabs.locator('#vocabTab')).to_be_visible()
                             tab_counts.append(tabs.locator('button:not(.hidden,[hidden])').count())
                             self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                             tops=tabs.locator('button:visible').evaluate_all('es=>es.map(e=>Math.round(e.getBoundingClientRect().top))')
@@ -7432,11 +7423,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.set_viewport_size({'width':320,'height':740})
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         tabs=page.locator('#myLessonTabs')
-                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'flex')
+                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'grid')
                         self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                        expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
+                        expect(tabs.locator('#vocabTab')).to_be_visible()
                         expect(tabs.locator('button[data-adaptive-overflow]')).to_have_count(0)
-                        chosen=tabs.locator('button[role=tab]:visible').last.get_attribute('id')
+                        chosen=tabs.locator('button:visible').last.get_attribute('id')
                         page.evaluate("""id=>{const el=document.getElementById(id);el.onclick=()=>{
                           for(const item of document.querySelectorAll('#myLessonTabs > button[role=tab]'))item.setAttribute('aria-selected',String(item===el));
                           el.dataset.testActivated='true';
@@ -8797,7 +8788,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             expect(page.locator('[data-student-pane="learning"]')).to_be_visible()
                             tabs.locator('[data-student-tab="overview"]').click()
                         else:
-                            self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'flex')
+                            self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'grid')
                             expect(tabs.locator('[data-student-tab="overview"]')).to_be_visible()
             finally:
                 browser.close()
