@@ -375,6 +375,10 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertGreaterEqual(b['x'], measure['text']['x'] - 1)
                         self.assertLessEqual(b['right'], measure['text']['right'] + 1)
                     self.assertEqual(len(measure['buttons']), 3)
+                    group = popup.locator('.picture-actions button:not(.post-cut-all):visible')
+                    expect(group).to_have_text(['단어추가', '스크랩', 'Shadowing'])
+                    for left, right in zip(measure['buttons'], measure['buttons'][1:]):
+                        self.assertLessEqual(left['right'], right['x'])
                     self.assertLessEqual(max(b['center'] for b in measure['buttons'])-min(b['center'] for b in measure['buttons']), 3)
                     # The CI artifact contains the changed, populated UI rather than an empty mockup.
                     if os.environ.get('STUDY_SCREENSHOTS') and width in (844, 1280) and height > width/2:
@@ -476,9 +480,9 @@ class AttachmentBrowser(unittest.TestCase):
             if width == 1280:
                 spacing = page.evaluate('''()=>{
                     const box=s=>document.querySelector('#dailyPostPopup '+s).getBoundingClientRect(),pane=document.querySelector('#dailyPostPopup .daily-popup-media-pane');
-                    const text=box('.daily-popup-text-pane'),talk=box('.daily-popup-comments'),track=box('.post-slides-track'),media=box('.daily-popup-media-pane'),scrap=box('.post-cut-scrap');
+                    const text=box('.daily-popup-text-pane'),talk=box('.daily-popup-comments'),track=box('.post-slides-track'),media=box('.daily-popup-media-pane'),shadow=box('.study-shadow-toggle');
                     return {empty:talk.top-text.bottom,talk:talk.height,text:text.height,beside:media.width-track.width,scroll:pane.scrollHeight-pane.clientHeight,
-                        edge:scrap.right-text.right,close:document.querySelector('#dailyPostPopupClose').textContent};}''')
+                        edge:shadow.right-text.right,close:document.querySelector('#dailyPostPopupClose').textContent};}''')
                 # No empty band: the comments have the height the text leaves, and the window fits the picture.
                 self.assertLessEqual(spacing['empty'], 24)
                 self.assertGreater(spacing['talk'], spacing['text'])

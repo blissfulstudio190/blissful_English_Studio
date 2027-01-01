@@ -329,6 +329,7 @@ function postCutTools(post,open,home=false){
  const quick=make('div','post-cut-quick'),owner=student?.id,done=postWordsKept(),kept=new Set(post.scrapped_slides||[]);
  const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[slideWordKey(w),{...w,sentence:s.text}])))];
  const allowed=()=>student?.id===owner&&canUseVocabulary();
+ const extras=open?make('div','picture-extras'):null;
  const words=postSlideWords(post,open,word=>{const item=episode.find(([key])=>key===slideWordKey(word));void run(()=>addAll([item]))});
  let shown=null,busy=false;
  async function save(key,word){
@@ -336,7 +337,7 @@ function postCutTools(post,open,home=false){
  }
  async function run(task){
   if(!allowed()||busy)return;
-  busy=true;for(const b of [...quick.children,...words?.panel.querySelectorAll('button')||[]])b.disabled=true;
+  busy=true;for(const b of [...quick.children,...extras?.children||[],...words?.panel.querySelectorAll('button')||[]])b.disabled=true;
   try{await task()}catch(e){if(allowed())studioProblem(e.message)}
   finally{busy=false;if(allowed())paint(shown)}
  }
@@ -384,10 +385,10 @@ function postCutTools(post,open,home=false){
   if(busy)for(const b of actions)b.disabled=true;
   if(open&&has){scrap.classList.add('is-kept');scrap.title='저장됨 · '+name}
   // Keep the three current-picture actions together before any episode-wide action.
-  if(open&&rest.length&&actions[0].classList.contains('post-cut-all'))actions.push(actions.shift());
+  if(extras)extras.replaceChildren(...(rest.length&&actions[0].classList.contains('post-cut-all')?[actions.shift()]:[]));
   quick.replaceChildren(...actions);words?.paint(slide,done,busy);
  }
- return {quick,paint,words};
+ return {quick,paint,words,extras};
 }
 // In detail, learning actions follow the current vocabulary, even when there are no words.
 function placePictureActions(post,slides,actions,layout,menu){
@@ -395,7 +396,10 @@ function placePictureActions(post,slides,actions,layout,menu){
  actions.classList.add('picture-actions');
  actions.setAttribute('role','group');actions.setAttribute('aria-label','이 그림 학습');
  (words||layout).after(actions);
- if(slides.tools||!post.published)return;
+ const shadow=actions.querySelector('.study-shadow-toggle');
+ if(shadow)actions.append(shadow);
+ if(slides.tools){actions.append(slides.tools.extras);return}
+ if(!post.published)return;
  const teacher=canManagePosts();
  if(!teacher&&(student||admin||config.review||window.studioMockExam))return;
  const sample=make('div','picture-sample');
@@ -421,7 +425,7 @@ function placePictureActions(post,slides,actions,layout,menu){
   });
   sample.append(make('small','','수강생 미리보기 · 저장되지 않아요'));menu.append(preview);
  }
- actions.append(sample);
+ if(shadow)shadow.before(sample);else actions.append(sample);
 }
 // The list and detail use the same live controls in different positions.
 function postSlideActions(actions,tools){

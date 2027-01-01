@@ -420,7 +420,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 /* Group picture actions directly under the vocabulary in the reading pane. */
 #dailyPostPopupBody .has-slides .post-words-list:has(+[hidden]) { min-height:0 }
 #dailyPostPopupBody .picture-actions { display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0 0 }
-#dailyPostPopupBody .picture-actions :is(.post-cut-quick,.picture-sample):not([hidden]) { display:contents }
+#dailyPostPopupBody .picture-actions :is(.post-cut-quick,.picture-sample,.picture-extras):not([hidden]) { display:contents }
 #dailyPostPopupBody .picture-actions button:not([hidden]) {
  display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 auto;
  min-width:0;width:auto;min-height:44px;margin:0;padding:0 9px;border:1px solid #e3dbee;
@@ -429,7 +429,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 @layer studioIconSizing {
  #dailyPostPopupBody .picture-actions>button.study-shadow-toggle:not([hidden]) { flex:1 0 auto!important }
 }
-#dailyPostPopupBody .picture-actions .post-cut-add~button.post-cut-all:not([hidden]) { flex-basis:100%;background:white }
+#dailyPostPopupBody .picture-actions .picture-extras>button.post-cut-all:not([hidden]) { flex-basis:100%;background:white }
 #dailyPostPopupBody .picture-actions button:is(:enabled:hover,[aria-pressed=true]) { background:#ece5f6;border-color:#b9a3d6 }
 #dailyPostPopupBody .picture-actions .post-cut-add::before { content:'+';font-size:18px }
 #dailyPostPopupBody .picture-actions button.is-kept::before { content:'✓';color:#286247 }

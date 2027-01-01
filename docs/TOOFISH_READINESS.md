@@ -181,3 +181,5 @@ Opening a Toofish slide keeps at least the board picture width across the 13 tes
 ### Picture learning controls
 
 The opened post places shadowing and the current word and scrap controls together below the vocabulary. The song stays with the picture. The journal entry point follows the last slide and hides again on return. Guest prompts and the teacher's read-only button preview do not write student data. Verified the offline contracts, Chromium adaptive detail, slide sharing, word and scrap storage, and per-picture word display. Local previews used a synthetic member and public slides 6 and 19. Physical Safari and live voice services remain unverified.
+
+The detail toolbar follows 단어추가 → 스크랩 → 쉐도잉 in DOM and visual order. The episode-wide action follows the group. Chromium adaptive-detail and swipe/share tests and offline contracts passed. Check real touch devices before release.
