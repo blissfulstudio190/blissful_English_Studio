@@ -39,6 +39,10 @@
   grid-column:1/-1;display:flex;gap:var(--student-tab-gap);flex-wrap:wrap;border-bottom:1px solid var(--studio-nav-line)
  }
  #profile .profile-submenu[hidden]{display:none}
+ /* Two peer destinations share equal tracks; a hidden tab leaves no empty track. */
+ #profile .profile-submenu[data-profile-submenu=reservations]:not([hidden]),#myLessons #lessonWorkspaceTabs:not(.hidden,[hidden]){
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)
+ }
  #profile .profile-submenu>button,#myLessons #lessonWorkspaceTabs>button{
   padding-inline:8px;border-radius:6px 6px 0 0
  }
@@ -78,6 +82,7 @@
  }
  /* Two languages in the height of one: a smaller icon and tighter lines. */
  #myLessons #myLessonTabs>button{gap:1px;padding:3px 0;line-height:1.2}
+ #myLessons #myLessonTabs>button>span[data-ko]{white-space:nowrap}
  #myLessons #myLessonTabs>button>span[data-ko]::after{line-height:1.2}
  #myLessons #myLessonTabs>button>svg{width:21px;height:21px;padding:2px;border-radius:6px}
 }
