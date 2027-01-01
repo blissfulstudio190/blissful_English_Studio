@@ -216,6 +216,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 .post-cut-notes textarea:not(:focus) { overflow:hidden!important }
 @media (hover:none) {
   .post-slides button.post-slides-arrow { display:none }
+  #dailyPostPopup .post-slides button.post-slides-arrow:not([hidden]) { display:grid }
 }
 /* One line each for the name, the actions and the song. */
 #dailyBeatitudes .has-slides .daily-meta,#dailyPostPopup .has-slides .daily-meta { gap:8px;margin:0 0 6px }
@@ -456,7 +457,16 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 #dailyPostPopupBody .has-slides :is(.post-slides-study,.flow-write):not([hidden]) {
  width:100%;min-height:44px;justify-content:center;margin:6px 0 0;border-radius:10px
 }
-#dailyPostPopupBody .picture-vocabulary:has(+.post-words-all[hidden]) .picture-extras { display:none }
+#dailyPostPopupBody .picture-vocabulary .post-cut-all { padding-inline:10px;background:#f5f2fa;border-radius:9px }
+#dailyPostPopupBody .picture-vocabulary .post-cut-all:enabled:hover { background:#eae3f5 }
+#dailyPostPopup .post-music .journal-song.feed-music { min-height:44px;gap:7px }
+#dailyPostPopup .post-music .journal-song.feed-music[aria-pressed] span:last-child:empty {
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;width:auto;min-width:96px;height:34px;
+ background:#eee9f7;border:1px solid #ddd4ee;border-radius:18px;color:#50376f;
+ font:600 14px/1.2 sans-serif;--music-stop:13px;--music-triangle:7px;--music-play-width:11px
+}
+#dailyPostPopup .post-music .feed-music[aria-pressed=true] span:last-child:empty::after { content:'일시정지' }
+#dailyPostPopup .post-music .feed-music[aria-pressed=false] span:last-child:empty::after { content:'재생' }
 #dailyPostPopupBody .picture-finish { display:flex;flex-wrap:wrap;gap:8px }
 #dailyPostPopupBody .has-slides .picture-finish>button:not([hidden]) { flex:1 0 135px;width:auto;padding-inline:8px;font-size:14px }
 #dailyPostPopupBody .has-slides .post-text-column>h3 { font-weight:600;line-height:1.4;margin-bottom:6px }

@@ -376,7 +376,7 @@ class AttachmentBrowser(unittest.TestCase):
                     expect(popup.locator('.picture-actions .study-shadow-toggle')).to_be_visible()
                     expect(popup.locator('.picture-actions .post-cut-scrap')).to_be_visible()
                     expect(popup.locator('.picture-actions .post-cut-add')).to_be_visible()
-                    expect(popup.locator('.flow-write')).to_be_hidden()
+                    expect(popup.locator('.flow-write')).to_be_visible()
                     for b in measure['buttons']:
                         self.assertTrue(b['nowrap'])
                         self.assertGreaterEqual(b['x'], measure['text']['x'] - 1)
@@ -393,8 +393,11 @@ class AttachmentBrowser(unittest.TestCase):
                         path.mkdir(parents=True, exist_ok=True)
                         popup.locator('#dailyPostPopupBody').evaluate('e=>e.scrollTop=0')
                         page.screenshot(path=str(path/f'adaptive-detail-{width}-{height}.png'))
-                    # Slide navigation, close, and the original post stay functional.
-                    track.press('ArrowRight')
+                    # Check the next arrow on touch as well as keyboard navigation.
+                    if touch:
+                        popup.get_by_role('button', name='다음 이미지').tap()
+                    else:
+                        track.press('ArrowRight')
                     expect(popup.locator('.post-slides-count')).to_have_text('2 / 3')
                     if width == 1236:
                         popup.locator('.study-shadow-toggle').click()
@@ -412,12 +415,13 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertAlmostEqual(box['y'], write['y'], delta=1)
                         self.assertLessEqual(box['x']+box['width'], write['x'])
                         extra=popup.locator('.picture-extras .post-cut-all')
-                        expect(extra).to_be_hidden()
+                        expect(extra).to_be_visible()
+                        expect(extra).to_have_text('단어 전체 추가')
                         popup.locator('.post-words-fold').click()
                         expect(extra).to_be_visible()
                         track.press('ArrowLeft')
                         expect(study).to_be_hidden()
-                        expect(popup.locator('.flow-write')).to_be_hidden()
+                        expect(popup.locator('.flow-write')).to_be_visible()
                     popup.locator('#dailyPostPopupClose').click()
                     expect(popup).to_be_hidden()
                     expect(card.locator('.post-slides-count')).to_have_text('2 / 3')
@@ -936,10 +940,14 @@ class AttachmentBrowser(unittest.TestCase):
             expect(sheet).to_contain_text('© ')
             page.keyboard.press('Escape')
             expect(sheet).to_have_count(0)
+            action = song.locator('span:last-child')
+            expect(action).to_be_visible()
+            self.assertIn('일시정지', action.evaluate("e=>getComputedStyle(e,'::after').content"))
             self.shot(page, f'music-open-{name}')
             song.click()
             expect(song).to_have_attribute('aria-pressed', 'false')
             page.wait_for_function('window.live.size===0')
+            self.assertIn('재생', action.evaluate("e=>getComputedStyle(e,'::after').content"))
             song.click()
             page.wait_for_function('window.live.size===1')
             page.locator('#dailyPostPopupClose').click()
@@ -1277,7 +1285,7 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(popup.locator('.post-slides-count')).to_have_text('2 / 2')
                 self.fits(page)
                 self.shot(page, f'study-popup-{width}')
-                popup.get_by_role('button', name='교재로 공부하기').click()
+                popup.get_by_role('button', name='이 글로 공부하기').click()
                 expect(lesson).to_contain_text('읽기 1 / ')
                 with self.studio.db() as c:
                     self.assertEqual(c.execute("SELECT COUNT(*) FROM studio_items WHERE owner='file_student' AND kind='scrap'").fetchone()[0], 1)
@@ -2235,8 +2243,8 @@ class AttachmentBrowser(unittest.TestCase):
                         rows.first.locator('button').click()
                         expect(rows.first.locator('button')).to_be_disabled()
                         expect(card.locator('.post-cut-add')).to_be_hidden()
-                        fold.click()
-                        card.get_by_role('button', name='게시글 단어 5개 추가').click()
+                        expect(fold).to_have_attribute('aria-expanded', 'false')
+                        card.get_by_role('button', name='단어 전체 추가 · 5개').click()
                         expect(card.locator('.post-words-all .post-word-add[aria-label$="추가됨"]')).to_have_count(6)
                         with self.studio.db() as c:
                             self.assertEqual(c.execute("SELECT COUNT(*) FROM studio_items WHERE owner='file_student' AND kind='vocab'").fetchone()[0], 6)

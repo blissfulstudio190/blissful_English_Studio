@@ -149,10 +149,6 @@ function openDailyPostPopup(p,fromAdmin=false){
    const finish=make('div','picture-finish');
    study.before(finish);finish.append(study,write);
   }else (slides?.words||textPane.querySelector('.daily-actions')||textPane.lastChild).after(write);
-  if(slides){
-   const update=()=>{write.hidden=(slides.slideAt?.()||0)!==p.slides.length-1};
-   slides.addEventListener('picturechange',update);update();
-  }
  }
  if(song)textPane.append(song);
  if(!dialog.open){dialog.showModal();dialog.scrollTop=0;$('#dailyPostPopupClose').focus({preventScroll:true})}

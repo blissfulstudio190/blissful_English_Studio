@@ -195,3 +195,7 @@ Local Chromium verification with synthetic student data covered six browser test
 ### Whole-post vocabulary and lesson access
 
 In local picture detail, each slide offers the full vocabulary disclosure. Chromium confirmed that saving one of six words and then adding the remaining five from a middle slide leaves six stored entries. The test waits for saved labels because disabled controls also indicate pending requests. The final detail action 교재로 공부하기 opens the existing whole-post lesson and saves one scrap. Teacher questions are used when present. Verified individual saves, responsive detail, whole-post study, post music pause/resume and diary feed behavior in Chromium with test accounts. Core checks passed (24 Python, 160 JS). No live deployment or verification of teacher-authored questions for the specific production episode. Check on physical iOS Safari before release.
+
+### Visible picture-post controls
+
+Detail shows 단어 전체 추가 beside the collapsed word list, a labeled pause/play control, touch navigation arrows and 이 글로 일기 쓰기 on every picture. The final picture adds 이 글로 공부하기. Local Chromium tests covered saving from a collapsed list, pause/resume, touch navigation, starting a diary from a sentence and opening the whole lesson (passed on rerun after a network-idle timeout). Also checked the 6→7 touch transition and title/quotation in a synthetic student's new journal. Core tests passed (24 Python, 160 JS). No deployment. Verify on physical Safari next.

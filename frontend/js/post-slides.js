@@ -356,7 +356,9 @@ function postCutTools(post,open,home=false){
   if(open?left.length:ends&&left.length>rest.length){
    const whole=button('','secondary post-cut-all',()=>void run(()=>addAll(left)));
    if(extras){
-    whole.textContent='게시글 단어 '+left.length+'개 추가';extras.append(whole);
+    whole.textContent='단어 전체 추가';
+    whole.title='이 게시글에서 아직 저장하지 않은 단어 '+left.length+'개 추가';
+    whole.setAttribute('aria-label',whole.textContent+' · '+left.length+'개');extras.append(whole);
    }else{
     whole.append(notebookGlyph('vocab'),make('span','','+ 모든단어'));whole.setAttribute('aria-label','모든단어 단어장에 추가');
     actions.push(whole);
@@ -532,8 +534,8 @@ function postSlides(post,start=0,open=false){
  const on=following?button('다음 화 ›','post-slides-next',()=>openNextEpisode(following.id)):null;
  if(on){on.setAttribute('aria-label','다음 화: '+following.title);on.title=following.title}
  // Members can study the entire episode from its last picture.
- const study=tools&&!local&&post.slides.some(slide=>slide.words?.length)?button(open?'교재로 공부하기':'글 전체 공부하기',open?'post-slides-study':'post-slides-next post-slides-study',()=>void studyWholePost(post.id,study)):null;
- if(study)study.setAttribute('aria-label',post.title+(open?' 교재로 공부하기':' 글 전체 공부하기'));
+ const study=tools&&!local&&post.slides.some(slide=>slide.words?.length)?button(open?'이 글로 공부하기':'글 전체 공부하기',open?'post-slides-study':'post-slides-next post-slides-study',()=>void studyWholePost(post.id,study)):null;
+ if(study)study.setAttribute('aria-label',post.title+(open?' 이 글로 공부하기':' 글 전체 공부하기'));
  // Keep the progress bar visible in detail, including beside the next episode.
  if(open){
   if(study)wrap.words.append(study);
