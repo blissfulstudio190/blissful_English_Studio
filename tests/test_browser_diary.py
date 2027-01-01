@@ -5165,6 +5165,11 @@ class BrowserDiary(unittest.TestCase):
                         communityRows[0].search_path='/public/journal/'+'a'.repeat(64);
                         await studioSevenBeatitudes.load();
                     }""")
+                    self.assertTrue(row.evaluate("""button=>{
+                        const note=getComputedStyle(button,'::before');
+                        return note.maskImage.includes('image/svg+xml') && parseFloat(note.width)>=14
+                            && parseFloat(note.height)>=14 && note.flexShrink==='0';
+                    }"""))
                     expect(row).to_have_accessible_name('Last Tram · 재생')
                     title=cards.get_by_role('heading',name='Morning',exact=True)
                     expect(title.get_by_role('link')).to_have_count(1)

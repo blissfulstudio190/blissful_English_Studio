@@ -167,3 +167,7 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 
 ### Teacher header alignment
 The compact header uses the page gutter and outer rail inset independently of section widths. Removed the unused per-view header width map. Local Chromium checks passed for nine teacher views with the rail open and folded, compact role navigation and notification targets. Offline learning checks passed (24 Python, 158 Node). Next check WebKit and enlarged text before release.
+
+### Music identification in posts and shared diaries
+
+A persistent note precedes the song title in both feeds. Verified with verify-learning-core.sh and BrowserDiary.test_beatitudes_filter_controls_align in Chromium. A separate populated post control check covered play and stop styling at 1200, 844, 362 and 320 CSS pixels, including 200% text at 320. Audio delivery and physical devices were outside this visual check. Confirm on mobile Safari before release.
