@@ -295,7 +295,9 @@
   }
   & :is(#studentNav,#extraNav){--menu-tint:var(--studio-tint-green);--menu-tint-ink:var(--studio-tint-green-ink)}
   & #aboutNav{--menu-tint:var(--studio-tint-mint);--menu-tint-ink:var(--studio-tint-mint-ink)}
-  & :is(#bookNav,#adminCalendarNav){--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
+  & #supportNav{order:12;--menu-tint:var(--studio-tint-teal);--menu-tint-ink:var(--studio-tint-teal-ink)}
+  & #bookNav{--menu-tint:var(--studio-tint-peach);--menu-tint-ink:var(--studio-tint-peach-ink)}
+  & #adminCalendarNav{--menu-tint:var(--studio-tint-sky);--menu-tint-ink:var(--studio-tint-sky-ink)}
   & #favbreadNav{--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
   & #teacherJournalNav{--menu-tint:var(--studio-tint-pink);--menu-tint-ink:var(--studio-tint-pink-ink)}
   & #teacherMessagesNav{--menu-tint:var(--studio-tint-orchid);--menu-tint-ink:var(--studio-tint-orchid-ink)}
@@ -308,8 +310,9 @@
    --header-border:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;
    &:not(:hover,:focus-visible,[aria-expanded="true"]){--header-fill:transparent}
    &:is([aria-current="page"],button#dailyNav[aria-current="page"]){
-    --header-fill:var(--studio-nav-selected);--header-border:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)!important;
-    &:not(:focus-visible){outline:2px solid var(--studio-nav-selected-edge);outline-offset:-2px}
+    --header-fill:transparent!important;--header-border:transparent!important;color:var(--studio-nav-ink)!important;
+    &:not(:focus-visible){outline:0}
+    &>.header-menu-label{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
    }
    &>img.header-menu-icon:not([hidden]){width:1.625rem!important;height:auto!important;aspect-ratio:1;flex:0 0 auto!important;margin:0;object-fit:contain}
    &>img.header-menu-icon:not([hidden])~svg.header-menu-icon{display:none!important}

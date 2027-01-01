@@ -162,6 +162,25 @@ function setStudioSummaryCaption(summary,text){
  detail.hidden=!text;
  if(!text)detail.open=false;
 }
+function reviewStudyNotices(items){
+ const dialog=make('dialog','azure-reading-consent studio-compact-dialog');
+ const title='학습 안내 전체 선택';
+ dialog.setAttribute('aria-label',title);
+ const list=make('div','study-notice-review');
+ for(const {name,policy} of items){
+  const detail=make('details');
+  detail.append(make('summary','',name),make('strong','',policy.title),
+   make('p','',policy.message(config.speechProcessingLocation||'개인정보처리방침의 리전')));
+  list.append(detail);
+ }
+ const actions=make('div','board-actions');
+ actions.append(button('취소','secondary',()=>dialog.close()),button('모두 동의하고 저장','primary',()=>dialog.close('agree')));
+ dialog.append(make('h3','',title),make('p','','아래 항목을 펼쳐 외부 전송과 보관 내용을 확인하세요. 동의하면 이 브라우저에서 해당 안내를 다시 표시하지 않습니다.'),list,actions);
+ return new Promise(resolve=>{
+  dialog.addEventListener('close',()=>resolve(dialog.returnValue==='agree'),{once:true});
+  showTemporaryDialog(dialog);
+ });
+}
 function renderStudyNoticeSettings(section){
  if(!section)return;
  const teacher=section.id==='teacherProfileSpeechSettings';
@@ -178,15 +197,47 @@ function renderStudyNoticeSettings(section){
   row.append(make('h4','','다음부터 표시하지 않을 안내'),studioFeatureDescription(caption));root.append(row);
  }
  const status=make('p','tiny');status.setAttribute('role','status');
+ const items=[],all=make('input'),toggle=make('label','check study-notice-option');
+ all.type='checkbox';toggle.append(all,make('span','','전체 선택'));root.append(toggle);
+ const current=()=>studyNoticeOwner()===owner&&root.isConnected&&root.contains(all);
+ function sync(){
+  for(const {kind,check} of items)check.checked=StudioStudyNotices.remembered(kind,owner);
+  const count=items.filter(item=>item.check.checked).length;
+  all.checked=count===items.length;all.indeterminate=count>0&&!all.checked;
+ }
+ all.onchange=async()=>{
+  if(!current())return;
+  const enable=all.checked;
+  sync();
+  const changed=items.filter(item=>item.check.checked!==enable);
+  if(enable&&!(await reviewStudyNotices(changed)))return;
+  if(!current())return;
+  for(const {kind} of changed){
+   if(enable)StudioStudyNotices.remember(kind,owner);
+   else StudioStudyNotices.clear(kind,owner);
+  }
+  sync();
+  status.textContent=items.some(item=>item.check.checked!==enable)?'일부 설정을 저장하지 못했습니다.':enable?'이 브라우저에 저장했습니다.':'안내를 다시 표시합니다.';
+ };
  for(const [kind,policy] of Object.entries(StudioStudyNotices.policies)){
   if(['speaking','speakingExam','noteAI'].includes(kind)&&!owner.startsWith('student:'))continue;
-  const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';check.checked=StudioStudyNotices.remembered(kind,owner);
+  const label=make('label','check study-notice-option'),check=make('input');check.type='checkbox';
   const name=kind==='correction'?(teacher?'일기 AI 다듬기 동의 기억하기':'일기 · AI 다듬기')
    :teacher?policy.label+' · 앞으로 표시하지 않기':policy.label;
   label.append(check,make('span','',name));
-  check.onchange=async()=>{if(studyNoticeOwner()!==owner)return;if(!check.checked){StudioStudyNotices.clear(kind,owner);status.textContent='안내를 다시 표시합니다.';return}check.disabled=true;try{await requestStudyNotice(kind,{preferRemember:true,settings:true,current:()=>studyNoticeOwner()===owner&&root.isConnected});if(studyNoticeOwner()===owner){check.checked=StudioStudyNotices.remembered(kind,owner);status.textContent=check.checked?'이 브라우저에 저장했습니다.':'변경하지 않았습니다.'}}finally{check.disabled=false}};
+  items.push({kind,policy,name,check});
+  check.onchange=async()=>{
+   if(!current())return;
+   const enable=check.checked;
+   if(enable)await requestStudyNotice(kind,{preferRemember:true,settings:true,current});
+   else StudioStudyNotices.clear(kind,owner);
+   if(!current())return;
+   sync();
+   status.textContent=check.checked!==enable?'변경하지 않았습니다.':enable?'이 브라우저에 저장했습니다.':'안내를 다시 표시합니다.';
+  };
   root.append(label);
  }
+ sync();
  root.append(status);
 }
 // Account-scoped playback speed. Reuse the same preference for a fresh

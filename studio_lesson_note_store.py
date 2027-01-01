@@ -29,10 +29,12 @@ def unwritten_note_count(db, now):
     return _calendar_query(db, now, "SELECT COUNT(*) FROM calendar WHERE lesson_note_status='unwritten'").fetchone()[0]
 
 
-def teacher_booking_rows(db, *, include_notes_at=None):
+def teacher_booking_rows(db, *, include_notes_at=None, owner=None):
     """Only the active calendar needs note flags. Never return note contents."""
     fields = ("id,date,start,end,duration,amount,name,email,phone,focus,reason,status,"
               "attendance,pass_order,student_id,lesson_mode,lesson_location,meeting_url,block_source,block_series")
+    if owner is not None:
+        return db.execute(f'SELECT {fields} FROM bookings WHERE student_id=? ORDER BY date,start', (owner,))
     if include_notes_at is None:
         return db.execute(f'SELECT {fields} FROM bookings ORDER BY date,start')
     return _calendar_query(db, include_notes_at,

@@ -51,6 +51,8 @@ def new_contact(c, account, data):
     text=studio_text(data,'text',6000)
     name=account['name'] if account else studio_text(data,'name',100)
     payload=dict(title=title,text=text,name=name,replies=[])
+    if data.get('language')=='en':
+        payload['language']='en'
     if not account:
         try:
             payload['contact_email']=contact_email_address(data.get('email'))

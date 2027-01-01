@@ -11,8 +11,12 @@ async function extraAction(x){if(['wait','withdraw'].includes(x.action))throw Er
 }
 let owner=admin?x.owner:student?.id,rows=extraRows(),act=x.action;let target=localStudents().find(s=>s.id===owner);if(!target&&!(admin&&act==='moderate'&&String(owner||'').startsWith('guest_')))throw Error('Choose a student.');let mine=rows.filter(r=>r.owner===owner),old=mine.find(r=>r.id===x.id);if(act==='message')throw Error('Messaging is disabled.');else if(act==='historical_note'&&admin){const prior=x.booking?mine.find(r=>r.kind==='note'&&r.historical===true&&r.booking===x.booking):null;if(x.booking&&!prior)throw Error('Historical lesson not found.');if(!validHistoricalDate(x.lesson_date,x.lesson_start))throw Error('Choose a valid lesson date/time.');if(x.private_only&&prior&&!prior.private_only)throw Error('This lesson note is already shared with the student.');if(!x.private_only&&!StudioLessonNoteFields.hasContent(x)&&!prior?.attachment)throw Error('Enter lesson content or homework.');const key=prior?.booking||'historical_'+crypto.randomUUID();extraPut(rows,'note',owner,{booking:key,historical:true,private_only:!!x.private_only,student_name:target.name,lesson_date:x.lesson_date,lesson_start:x.lesson_start||'',title:x.title?.trim()||defaultNoteTitle(target.name,x.lesson_date),text:x.text,rich:x.rich,attachment:x.attachment||prior?.attachment,hw_previous:x.hw_previous||'',hw_today:x.hw_today||'',teaching_materials:x.teaching_materials??prior?.teaching_materials??''},prior?.id);const p=extraRows().find(r=>r.kind==='teacher_lesson_note'&&r.owner===owner&&r.booking===key);if(x.teacher_private?.trim())extraPut(extraRows(),'teacher_lesson_note',owner,{booking:key,text:x.teacher_private.trim(),updated:Date.now()/1000},p?.id);else if(p&&'teacher_private' in x)extraSave(extraRows().filter(r=>r.id!==p.id));return {ok:true,booking:key}}else if(act==='teacher_lesson_note'&&admin){if(!mine.some(r=>r.kind==='note'&&r.historical===true&&r.booking===x.booking)&&!load().some(r=>r.id===x.booking&&r.student_id===owner&&['paid','demo','no_show','cancelled'].includes(r.status)))throw Error('Choose a valid lesson.');let prior=mine.find(r=>r.kind==='teacher_lesson_note'&&r.booking===x.booking);if(x.text.trim())extraPut(rows,'teacher_lesson_note',owner,{booking:x.booking,text:x.text.trim(),updated:Date.now()/1000},prior?.id);else extraSave(rows.filter(r=>r.id!==prior?.id&&!(r.private_only&&r.owner===owner&&r.booking===x.booking)))}else if(act==='student_level_set'&&admin){if(!LEVELS.some(l=>l[0]===x.level)||typeof x.text!=='string'||x.text.length>4000)throw Error('Invalid level or note.');const old=currentStudentLevel({items:rows},owner);if(old===x.level&&!x.text.trim())throw Error('Choose a different level or enter an assessment note.');extraPut(rows,'teacher_level_history',owner,{level:x.level,previous_level:old,text:x.text.trim()})}else if(act==='profile_note_add'&&admin){if(typeof x.text!=='string'||!x.text.trim()||x.text.length>8000)throw Error('Enter a private note.');extraPut(rows,'teacher_profile_note',owner,{text:x.text.trim()})}else if(act==='profile_note_delete'&&admin){extraSave(rows.filter(r=>!(r.kind==='teacher_profile_note'&&r.owner===owner&&r.id===x.id)))}else if(act==='learning_goal_add'&&admin){if(!x.text.trim()||x.text.length>4000)throw Error('Enter a learning goal.');extraPut(rows,'learning_goal',owner,{text:x.text.trim()})}else if(act==='learning_goal_edit'&&admin){if(typeof x.text!=='string'||!x.text.trim()||x.text.length>4000||old?.kind!=='learning_goal')throw Error('Enter a valid learning goal.');extraSave(rows.map(r=>r.id===old.id?{...r,text:x.text.trim(),updated:Date.now()/1000}:r))}else if(act==='learning_goal_delete'&&admin){extraSave(rows.filter(r=>!(r.kind==='learning_goal'&&r.owner===owner&&r.id===x.id)))}else if(act==='note'&&admin){let prior=mine.find(r=>r.kind==='note'&&r.booking===x.booking);if(!load().some(r=>r.id===x.booking&&r.student_id===owner&&(isConfirmedLesson(r)||!!prior)))throw Error('Choose a lesson.');extraPut(rows,'note',owner,{booking:x.booking,title:x.title?.trim()||prior?.title||defaultNoteTitle(load().find(r=>r.id===x.booking)?.name,load().find(r=>r.id===x.booking)?.date),text:x.text,rich:x.rich,attachment:x.attachment||prior?.attachment,student_name:target.name,lesson_date:load().find(r=>r.id===x.booking)?.date,hw_previous:x.hw_previous??prior?.hw_previous??'',hw_today:x.hw_today??prior?.hw_today??'',teaching_materials:x.teaching_materials??prior?.teaching_materials??''},prior?.id);if('teacher_private' in x)await extraAction({action:'teacher_lesson_note',owner,booking:x.booking,text:x.teacher_private})}else if(act==='manual'&&admin||act==='wait'&&!admin){let a=hours(x.date),t=mins(x.start),n=+x.duration;if(![25,50,100].includes(n)||t<a[0]||t+n>a[1]||(t-a[0])%30||seoulLessonMillis(x.date,x.start)<=Date.now()||x.date>dateKey(homeLimit()))throw Error('Choose a valid future slot.');let free=available(x.date,n,load(),0).includes(x.start);if(act==='wait'){if(free)throw Error('This slot is available. Book it directly.');if(mine.some(r=>r.kind==='wait'&&r.date===x.date&&r.start===x.start&&r.duration===n))throw Error('Already waiting.');extraPut(rows,'wait',owner,{date:x.date,start:x.start,duration:n,state:'waiting'})}else{if(!free)throw Error('Slot unavailable.');let orders=allOrders(),alloc=x.without_pass?[]:localDebit(orders,owner,n,seoulLessonMillis(x.date,x.start)+n*60000);saveOrders(orders);save([...load(),{id:'lesson_'+crypto.randomUUID(),student_id:owner,pass_order:alloc[0]?.[0]||null,pass_allocations:alloc,date:x.date,start:x.start,end:hm(t+n),duration:n,amount:0,name:target.name,email:target.email,phone:target.phone,focus:'Studio booking',status:'demo',lesson_mode:x.lesson_mode||'in_person',lesson_location:x.lesson_mode==='online'?'online':locationForDate(x.date,x.lesson_location),created:Date.now()}])}}else if(act==='adjust'&&admin){let n=+x.duration,q=+x.delta;if(!Number.isInteger(q*2)||!q||Math.abs(q)>100 )throw Error('Enter a valid adjustment.');if(q>0)localGrant(owner,n,q,String(x.reason||'').trim()||'Manual pass adjustment');else{let orders=allOrders(),os=orders.filter(o=>o.student_id===owner&&o.duration===n&&activePass(o));if(os.reduce((a,o)=>a+o.remaining,0)<-q)throw Error('Not enough passes.');let left=-q;for(let o of os){let take=Math.min(left,o.remaining);o.remaining-=take;left-=take}saveOrders(orders)}extraPut(rows,'adjust',owner,{duration:n,delta:q,reason:x.reason})}else if(act==='referral'&&!admin){let raw=String(x.code||'').trim(),ref=localStudents().find(s=>s.id===raw||previewReferralCode(s.id)===raw.toUpperCase());if(!ref||ref.id===owner||mine.some(r=>r.kind==='referral'))throw Error('Invalid code or already submitted.');extraPut(rows,'referral',owner,{referrer:ref.id,state:'pending'})}else if(act==='reward'&&admin){if(old?.kind!=='referral'||old.state!=='pending'||!lessonEnded(owner,true))throw Error('Referred member must finish a regular bundle lesson.');localGrant(old.referrer,50,1,'Referral reward');extraPut(rows,'referral',owner,{referrer:old.referrer,state:'approved'},old.id)}else if(act==='review'&&!admin){if(!lessonEnded(owner))throw Error('Complete a lesson first.');let prior=mine.find(r=>r.kind==='review');extraPut(rows,'review',owner,{rating:+x.rating,text:x.text,state:'pending'},prior?.id)}else if(act==='moderate'&&admin&&old?.kind==='review'){extraPut(rows,'review',owner,{rating:old.rating,text:old.text,state:x.state,anonymous:!!old.anonymous},old.id)}else if(act==='withdraw'&&!admin&&old?.kind==='wait'){extraSave(rows.filter(r=>r.id!==old.id))}else throw Error('Not permitted.');return {ok:true}}
 function previewReferralCode(id){if(!id)return null;let clean=String(id).replace(/[^a-zA-Z0-9]/g,'').toUpperCase();for(let n=8;n<=clean.length;n++){let code=clean.slice(0,n);if(!localStudents().some(s=>s.id!==id&&String(s.id).replace(/[^a-zA-Z0-9]/g,'').toUpperCase().startsWith(code)))return code;}return id;}
-async function loadTeacherBookings(withLessonNotes=false){
+function profileRequest(owner){
+ return {noStore:true,headers:{'X-Studio-Scope':'profile','X-Studio-Owner':encodeURIComponent(owner)}};
+}
+async function loadTeacherBookings(withLessonNotes=false,owner=''){
  if(!local){
+  if(owner)return (await api('admin/records',undefined,'GET',profileRequest(owner))).records;
   const data=withLessonNotes?await api('admin/records?lesson_notes=1',undefined,'GET',{noStore:true}):await api('admin/records');
   return data.records;
  }
@@ -23,10 +27,17 @@ async function loadTeacherBookings(withLessonNotes=false){
  const notes=new Set(extraRows().filter(r=>r.kind==='note').map(r=>key(r.owner,r.booking)));
  return rows.map(r=>({...r,lesson_note_status:notes.has(key(r.student_id,r.id))?'written':isCompletedLesson(r)?'unwritten':null}));
 }
-function loadTeacherLessonData(){
- return Promise.all([workspace(),loadTeacherBookings()]);
+function loadTeacherLessonData(owner=''){
+ return Promise.all([workspace(owner?'profile':'classroom',owner),loadTeacherBookings(true,owner)]);
 }
-async function workspace(){if(!local)return api('studio/workspace',null,'GET',{headers:{'X-Studio-Attachments':'deferred'}});let items=extraRows().filter(r=>!['message','wait','note_question'].includes(r.kind)&&(admin?!['vocab','scrap','lesson_annotation'].includes(r.kind):r.owner===student?.id&&!r.private_only&&!['teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'].includes(r.kind)));return {items,students:admin?localStudents().map(s=>({id:s.id,name:s.name,email:s.email,phone:s.phone,created:s.created,birth_date:s.birth_date,username:s.username,nickname:s.nickname,english_first_name:s.english_first_name,english_last_name:s.english_last_name,english_middle_initial:s.english_middle_initial,public_id:localPublicId(s.id),avatar:s.avatar,enrollment_status:s.enrollment_status||'active'})):[],adjustments:items.filter(r=>r.kind==='adjust'),code:previewReferralCode(student?.id)}}
+async function workspace(scope='',owner=''){
+ if(!local){
+  const headers={'X-Studio-Attachments':'deferred'};
+  if(scope)headers['X-Studio-Scope']=scope;
+  if(owner)headers['X-Studio-Owner']=encodeURIComponent(owner);
+  return api('studio/workspace',null,'GET',{headers});
+ }
+ let items=extraRows().filter(r=>!['message','wait','note_question'].includes(r.kind)&&(admin?!['vocab','scrap','lesson_annotation'].includes(r.kind):r.owner===student?.id&&!r.private_only&&!['teacher_lesson_note','learning_goal','teacher_profile_note','teacher_level_history'].includes(r.kind)));return {items,students:admin?localStudents().map(s=>({id:s.id,name:s.name,email:s.email,phone:s.phone,created:s.created,birth_date:s.birth_date,username:s.username,nickname:s.nickname,english_first_name:s.english_first_name,english_last_name:s.english_last_name,english_middle_initial:s.english_middle_initial,public_id:localPublicId(s.id),avatar:s.avatar,enrollment_status:s.enrollment_status||'active'})):[],adjustments:items.filter(r=>r.kind==='adjust'),code:previewReferralCode(student?.id)}}
 // One download button per file.
 function attachButton(attachment,area='other',reference=null){
  const buttons=attachmentList(attachment,reference).map(file=>downloadAttachmentButton(file,area));
@@ -221,7 +232,7 @@ async function loadExtras(){
  resetManualSelection();
  const el=$('#extraContent');
  try{
-  const data=await workspace();
+  const data=await workspace(requested?'profile':'directory',requested);
   if(!current())return;
   extraData=data;
   const target=currentManagedStudent();
@@ -243,8 +254,8 @@ async function loadExtras(){
   }
   setStudentDirectoryMode();
   const [bookings,orders]=await Promise.all([
-   loadTeacherBookings(),
-   local?allOrders():api('admin/passes').then(r=>r.orders)
+   loadTeacherBookings(false,target.id),
+   local?allOrders():api('admin/passes',undefined,'GET',profileRequest(target.id)).then(r=>r.orders)
   ]);
   if(!isManagedStudent(target.id,epoch))return;
   renderAdminStudentDetails(data,target,bookings,orders.filter(o=>o.student_id===target.id),epoch);
@@ -745,7 +756,7 @@ function inlineLevelSelect(data,owner){const current=currentStudentLevel(data,ow
  select.onchange=async()=>{if(!active()||select.disabled)return;const next=select.value;if(next===current)return;select.dataset.level=next;select.disabled=true;status.textContent='Saving…';try{await extraAction({action:'student_level_set',owner,level:next,text:''});if(!active())return;status.textContent='Saved';await loadExtras()}catch(err){if(active()){select.value=current;select.dataset.level=current;status.textContent=err.message||'Could not save.';select.disabled=false}}};return box}
 function inlineLevelHistory(data,owner){const rows=studentLevelHistory(data,owner),d=make('details','inline-level-history');d.append(make('summary','tiny','Level history ('+rows.length+')'));for(const r of rows){const line=make('div','level-history-transition');line.append(levelChip(r.previous_level||'unassessed'),make('span','','→'),levelChip(r.level),make('span','tiny',lessonTimestamp(r.created)));d.append(line);if(r.text)d.append(make('p','tiny',r.text))}if(!rows.length)d.append(make('p','tiny','No assessments recorded.'));return d}
 
-function studentDirectoryComparator(data,sort){const levels=new Map(data.students.map(s=>[s.id,LEVELS.findIndex(r=>r[0]===currentStudentLevel(data,s.id))]));const joined=s=>{const n=Number(s.created);return Number.isFinite(n)&&n>0?studioTimestampMillis(n):null;};return (a,b)=>{let result=0;if(sort==='new'||sort==='old'){const x=joined(a),y=joined(b);result=x===null?(y===null?0:1):y===null?-1:sort==='new'?y-x:x-y;}else if(sort==='low'||sort==='high'){const x=levels.get(a.id),y=levels.get(b.id);result=x<=0?(y<=0?0:1):y<=0?-1:sort==='low'?x-y:y-x;}return result||compareStudentNames(a,b);};}
+function studentDirectoryComparator(data,sort){const levels=new Map(data.students.map(s=>[s.id,LEVELS.findIndex(r=>r[0]===currentStudentLevel(data,s.id))]));const joined=s=>{const n=Number(s.created);return Number.isFinite(n)&&n>0?studioTimestampMillis(n):null;};return (a,b)=>{let result=0;if(sort==='new'||sort==='old'){const x=joined(a),y=joined(b);result=x===null?(y===null?0:1):y===null?-1:sort==='new'?y-x:x-y;}else if(sort==='low'||sort==='high'){const x=levels.get(a.id),y=levels.get(b.id);result=x<=0?(y<=0?0:1):y<=0?-1:sort==='low'?x-y:y-x;}return result||byClassroomAlias(a,b);};}
 function studentJoinedDate(created){const n=Number(created);if(!Number.isFinite(n)||n<=0)return '—';const d=new Date(studioTimestampMillis(n));if(!Number.isFinite(d.getTime()))return '—';return seoulDayKey(d);}
 let studentManagementOwner='',studentManagementTab='overview';
 function selectStudentManagementTab(tab){const root=$('#extras');if(!['overview','booking','manual','lessons','payments','learning','other'].includes(tab))return;studentManagementTab=tab;root.dataset.studentManagement=tab;for(const b of root.querySelectorAll('[data-student-tab]'))b.setAttribute('aria-pressed',String(b.dataset.studentTab===(tab==='manual'?'booking':tab)));}
@@ -820,8 +831,20 @@ function directoryNameCounts(students){
  return counts;
 }
 function directoryBirthSuffix(s,counts){return (counts.get(directoryNameKey(s.name))||0)>1?'('+(/^\d{4}-\d{2}-\d{2}$/.test(s.birth_date||'')?s.birth_date:'DOB not provided')+')':'';}
-function teacherStudentName(s,students=[]){if(!s)return 'Student';const suffix=directoryBirthSuffix(s,directoryNameCounts(students));return (s.name||'Student')+(suffix?' '+suffix:'');}
-function teacherBookingName(r){if(!r)return 'Lesson';if(r.student_display_name)return r.student_display_name;const roster=local?localStudents():extraData?.students||[];const person=rosterStudent({students:roster},r.student_id);return person?teacherStudentName(person,roster):r.name||'Lesson';}
+function teacherStudentName(s,students=[]){if(!s)return 'Student';if(!s.name)return classroomAlias(s);const suffix=directoryBirthSuffix(s,directoryNameCounts(students));return (s.name||'Student')+(suffix?' '+suffix:'');}
+// Scheduling and classroom lists never fall back to registered names or birth dates.
+function classroomAlias(person){
+ return person?.nickname?.trim()||person?.student_alias||'학생';
+}
+function byClassroomAlias(a,b){
+ return studentNameCollator.compare(classroomAlias(a),classroomAlias(b))||String(a.id).localeCompare(String(b.id));
+}
+function teacherBookingName(r){
+ if(!r?.student_id)return '비회원';
+ if(r.student_alias)return r.student_alias;
+ const roster=local?localStudents():extraData?.students||[];
+ return classroomAlias(rosterStudent({students:roster},r.student_id));
+}
 function studentBirthAge(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||'')))return '—';const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==value)return '—';
  const [year,month,day]=seoulDayKey().split('-').map(Number);
  const [y,m,dob]=value.split('-').map(Number);
@@ -874,7 +897,36 @@ function enrollmentStatusControl(owner){
 }
 // Pending email invitations belong only to the Invited Students view.
 function isDirectoryAccount(s){return !s.invited_pending||s.invitation_delivery==='private'}
-function renderAdminStudentList(data){const invited=invitedStudentDirectory,filter=$('#adminEnrollmentFilter').value,roster=data.students.filter(s=>(invited?!!s.invited_at&&s.invitation_delivery!=='private':isDirectoryAccount(s))&&(filter==='all'||enrollmentStatus(s)===filter&&(invited||!s.duplicate)));$('#invitedStudentsView').setAttribute('aria-pressed',String(invited));$('#invitedStudentsView').textContent=invited?'Account':'Invited Students ('+data.students.filter(s=>s.invited_at&&s.invitation_delivery!=='private').length+')';$('#studentDirectoryDateLabel').textContent=invited?'Invitation sent':'Joined';const list=$('#adminStudentList'),pager=$('#adminStudentPager'),query=$('#adminStudentSearch').value.trim().toLowerCase();list.replaceChildren();pager.replaceChildren();const nameCounts=directoryNameCounts(data.students),rows=roster.filter(s=>matchesTeacherStudent(query,s,s.birth_date,studentJoinedDate(s.created),currentStudentLevel(data,s.id),studentBirthAge(s.birth_date))).sort(studentDirectoryComparator(data,$('#adminStudentSort').value)),batch=studioListPage(rows,studentDirectoryPage,10);studentDirectoryPage=batch.page;$('#adminStudentCount').textContent=(rows.length===roster.length?rows.length:rows.length+' of '+roster.length)+' students';if(!rows.length){list.append(make('p','tiny','No matching students.'));return;}for(const s of batch.items){const b=make('div','student-directory-row');const openStudent=()=>openManagedStudent(s.id);const name=button(s.name,'student-directory-name directory-name-link',openStudent),suffix=directoryBirthSuffix(s,nameCounts);if(suffix)name.append(make('span','student-directory-phone',suffix));const identity=make('div','directory-identity'),avatar=make('span','directory-avatar');paintAvatar(avatar,s.avatar,studentAvatarName(s));const text=make('div','directory-name-text');text.append(name,make('span','tiny directory-public-id',(invited||s.invited_pending)?invitationLabel(s):[s.english_first_name,s.english_last_name].filter(Boolean).join(' ')||s.public_id||s.username||'—'));if(s.nickname){const nickname=make('span','tiny directory-public-id directory-nickname','@'+s.nickname);nickname.title='Nickname';text.append(nickname)}if(filter==='all'||enrollmentStatus(s)!=='active')text.append(make('span','tiny',enrollmentStatusLabel(s)+(s.duplicate?' · 중복':'')));identity.append(avatar,text);b.append(identity,inlineLevelSelect(data,s.id),make('span','directory-contact directory-phone',s.phone||'—'),make('span','directory-contact directory-email',s.email||'—'),make('span','student-directory-birth',studentBirthAge(s.birth_date)),make('span','student-joined',invited?(s.invitation_sent_at?studentJoinedDate(s.invitation_sent_at):'—'):studentJoinedDate(s.created)),make('span','student-directory-arrow','›'));name.setAttribute('aria-label',s.name+(suffix?' '+suffix:'')+' · '+levelName(currentStudentLevel(data,s.id))+' · Joined '+studentJoinedDate(s.created)+' · View student');b.addEventListener('click',e=>{if(!e.target.closest('button,select,.inline-level-control'))openStudent()});list.append(b)}studioPager(pager,batch,n=>{studentDirectoryPage=n;renderAdminStudentList(data)},'english')}
+function renderAdminStudentList(data){
+ const invited=invitedStudentDirectory,filter=$('#adminEnrollmentFilter').value;
+ const roster=data.students.filter(s=>(invited?!!s.invited_at&&s.invitation_delivery!=='private':isDirectoryAccount(s))&&(filter==='all'||enrollmentStatus(s)===filter&&(invited||!s.duplicate)));
+ $('#invitedStudentsView').setAttribute('aria-pressed',String(invited));
+ $('#invitedStudentsView').textContent=invited?'Account':'Invited Students ('+data.students.filter(s=>s.invited_at&&s.invitation_delivery!=='private').length+')';
+ $('#studentDirectoryDateLabel').textContent=invited?'Invitation sent':'Joined';
+ const list=$('#adminStudentList'),pager=$('#adminStudentPager'),query=$('#adminStudentSearch').value.trim().toLowerCase();
+ list.replaceChildren();pager.replaceChildren();
+ const rows=roster.filter(s=>matchesSearch(query,classroomAlias(s),studentJoinedDate(s.created),currentStudentLevel(data,s.id)))
+  .sort(studentDirectoryComparator(data,$('#adminStudentSort').value));
+ const batch=studioListPage(rows,studentDirectoryPage,10);
+ studentDirectoryPage=batch.page;
+ $('#adminStudentCount').textContent=(rows.length===roster.length?rows.length:rows.length+' of '+roster.length)+' students';
+ if(!rows.length){list.append(make('p','tiny','No matching students.'));return}
+ for(const s of batch.items){
+  const b=make('div','student-directory-row'),openStudent=()=>openManagedStudent(s.id);
+  const label=classroomAlias(s),name=button(label,'student-directory-name directory-name-link',openStudent);
+  const identity=make('div','directory-identity'),avatar=make('span','directory-avatar');
+  paintAvatar(avatar,s.avatar,label);
+  const text=make('div','directory-name-text');text.append(name);
+  if(invited||s.invited_pending)text.append(make('span','tiny directory-public-id',invitationLabel(s)));
+  if(filter==='all'||enrollmentStatus(s)!=='active')text.append(make('span','tiny',enrollmentStatusLabel(s)+(s.duplicate?' · 중복':'')));
+  identity.append(avatar,text);
+  b.append(identity,inlineLevelSelect(data,s.id),make('span','student-joined',invited?(s.invitation_sent_at?studentJoinedDate(s.invitation_sent_at):'—'):studentJoinedDate(s.created)),make('span','student-directory-arrow','›'));
+  name.setAttribute('aria-label',label+' · '+levelName(currentStudentLevel(data,s.id))+' · Joined '+studentJoinedDate(s.created)+' · View student');
+  b.addEventListener('click',e=>{if(!e.target.closest('button,select,.inline-level-control'))openStudent()});
+  list.append(b);
+ }
+ studioPager(pager,batch,n=>{studentDirectoryPage=n;renderAdminStudentList(data)},'english');
+}
 
 async function renderManagedBookingEvents(list,pager,owner,epoch){
  const current=()=>isManagedStudent(owner,epoch)&&list.isConnected;
@@ -927,7 +979,7 @@ function renderTeacherUnwrittenNotes(){
  const host=$('#teacherUnwrittenList'),panel=$('#teacherUnwrittenNotes'),query=$('#teacherUnwrittenSearch').value;
  host.replaceChildren();if(!admin||student||unwrittenOwner!==qaIdentity()||currentStudioView!=='teacher'){showUnwrittenNotes(false);return;}
  if(panel.hidden)return;
- const rows=unwrittenNotes.filter(r=>matchesSearch(query,teacherBookingName(r),r.date,r.start,r.name));
+ const rows=unwrittenNotes.filter(r=>matchesSearch(query,teacherBookingName(r),r.date,r.start));
  for(const r of rows){const row=make('div','admin-row'),info=make('div');info.append(make('b','',teacherBookingName(r)),make('p','tiny',r.date+' · '+r.start+'–'+r.end+' · '+r.duration+' min'));row.append(info,button('노트 작성','secondary',()=>openCalendarNote(r)));host.append(row)}
  if(!rows.length)host.append(make('p','tiny',unwrittenNotes.length?'검색 결과가 없습니다.':'미작성 수업 노트가 없습니다.'));
  pageStudentCards(host,5);
@@ -1133,9 +1185,13 @@ function paintLearningTabs(tabs,active,focus=false){
  for(const [key,tabId,panelId] of tabs){
   const selected=active===key,tab=$('#'+tabId);
   setStudioPanelVisible($('#'+panelId),selected);
+  if(selected&&focus&&tabs===myLessonTabsConfig){
+   const panel=$('#'+panelId);panel.tabIndex=-1;panel.focus();
+  }
+  if(tabId==='vocabTab')continue;
   tab.setAttribute('aria-selected',String(selected));
   tab.tabIndex=selected?0:-1;
-  if(selected&&focus)tab.focus();
+  if(selected&&focus&&tabs!==myLessonTabsConfig)tab.focus();
  }
 }
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();
@@ -1180,7 +1236,7 @@ function bindLearningTabKeys(root,config,activate){
   const tabs=config.filter(([,id])=>$('#'+id).getClientRects().length);const current=tabs.findIndex(([,id])=>id===e.target.id);if(current<0)return;e.preventDefault();
   const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(current+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)+tabs.length)%tabs.length;activate(tabs[next]);});
 }
-bindLearningTabKeys($('#myLessonTabs'),myLessonTabsConfig,([tab])=>activateMyLessonTab(tab,true));
+
 bindLearningTabKeys($('#lessonWorkspaceTabs'),lessonWorkspaceTabsConfig,([tab,id])=>{activateMyLessonTab(tab);$('#'+id).focus();});
 $('#lessonNotesSubTab').onclick=()=>activateMyLessonTab('lessons');
 

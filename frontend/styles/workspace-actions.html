@@ -1,7 +1,7 @@
 <style id="teacher-workspace-actions">
 @media screen{
  #teacherWorkspaceSideNav .teacher-workspace-nav-items button{
-  display:flex;align-items:center;justify-content:flex-start;gap:6px;min-height:44px;
+  display:flex;align-items:center;justify-content:flex-start;gap:6px;min-height:var(--studio-ui-control);
   box-sizing:border-box;position:relative;min-width:0;line-height:1.25;
  }
  #teacherWorkspaceSideNav .teacher-workspace-nav-items button>[data-action-icon]{flex:none}
@@ -29,15 +29,15 @@
   max-height:calc(100dvh - 32px);box-sizing:border-box;padding:14px;border-radius:16px;
   border:1px solid var(--studio-nav-line);overscroll-behavior:contain
  }
- .teacher-tool-dialog .month{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
+ .teacher-tool-dialog .month{display:flex;align-items:center;justify-content:space-between;gap:var(--studio-control-gap);margin:0 0 8px}
  :is(#teacherLearningContent,#teacherGlobalSearch) :is(h2,h3,button,a){font-family:var(--studio-display-font)!important;font-weight:400!important;font-synthesis:none}
  .teacher-tool-dialog h2{font-size:22px;margin:0}
  .teacher-tool-dialog h3{font-size:17px;margin:4px 0}
- .teacher-tool-dialog :is(button,a,input){box-sizing:border-box;min-height:44px;margin:0;font-size:16px}
+ .teacher-tool-dialog :is(button,a,input){box-sizing:border-box;min-height:var(--studio-ui-control);margin:0;font-size:16px}
  .teacher-tool-dialog input{width:100%;margin-bottom:8px}
  .teacher-tool-items{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
  .teacher-tool-items :is(a,button){
-  display:flex;width:100%;align-items:center;justify-content:flex-start;gap:8px;
+  display:flex;width:100%;align-items:center;justify-content:flex-start;gap:var(--studio-control-gap);
   padding:7px 10px;background:var(--studio-nav-surface,#fff);color:var(--studio-nav-ink);
   text-decoration:none;border:1px solid var(--studio-nav-line);border-radius:10px;
   text-align:start;overflow-wrap:anywhere;white-space:normal
@@ -50,11 +50,11 @@
 /* Today in one line above the calendar. What a chip opens lies directly below it. */
 @media screen{
  #teacherTodaySummary{padding:8px 12px;margin:0 0 10px;min-width:0}
- .teacher-today-line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 12px}
+ .teacher-today-line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--studio-control-gap) 12px}
  .teacher-today-line h2{margin:0;font-size:18px;white-space:nowrap}
  #teacherUnwrittenCount{font-weight:400}
  #teacherTodayDate{font-size:15px;color:#59525f}
- .teacher-today-line button{width:auto;min-height:44px;margin:0;font-size:16px;white-space:nowrap}
+ .teacher-today-line button{width:auto;min-height:var(--studio-ui-control);margin:0;font-size:16px;white-space:nowrap}
  /* Always one line, starting at the next lesson. A busy day scrolls sideways. */
  .teacher-today-chips{display:flex;gap:6px;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
  .teacher-today-chips p{margin:0}
@@ -65,22 +65,22 @@
  #teacherTodaySummary .teacher-today-line button[aria-expanded=true]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)}
  .teacher-today-open:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;margin-top:8px;padding-top:8px;border-top:1px solid var(--studio-nav-line)}
  .teacher-today-info{display:grid;min-width:0;line-height:1.4;overflow-wrap:anywhere}
- .teacher-today-open>button{width:auto;min-width:118px;min-height:44px;margin:0}
+ .teacher-today-open>button{width:auto;min-width:118px;min-height:var(--studio-ui-control);margin:0}
  .teacher-today-open>.lesson-prep{grid-column:1/-1;margin:0;padding:0;border:0;background:none}
  #teacherUnwrittenNotes:not([hidden]){margin-top:8px;padding-top:8px;border-top:1px solid var(--studio-nav-line)}
  #teacherTodayStatus:empty{display:none}
  /* On the calendar page the line above says how many notes are unwritten, so the menu does not repeat it. */
- #teacherWorkspaceSideNav:has([data-nav-view=teacher][aria-current=page]) [data-nav-view=teacherNotesPage] .teacher-task-count{display:none}
+ body:has(#adminCalendarNav[aria-current=page]) #teacherWorkspaceSideNav [data-nav-view=teacherNotesPage] .teacher-task-count{display:none}
  #bookingsHeading{margin:0 0 4px;font-size:18px}
- #records .admin-row{flex-wrap:wrap;gap:8px 12px}
+ #records .admin-row{flex-wrap:wrap;gap:var(--studio-control-gap) 12px}
  #records .admin-row>div:first-child{flex:1 1 240px;min-width:0;overflow-wrap:anywhere;word-break:keep-all}
  #records .online-meeting a{display:inline-flex;align-items:center;font-size:16px}
- .booking-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
- .booking-actions>button{width:auto;min-height:44px;margin:0}
+ .booking-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap)}
+ .booking-actions>button{width:auto;min-height:var(--studio-ui-control);margin:0}
 }
 @media screen and (pointer:coarse){.teacher-today-chips{scrollbar-width:none}}
 @media screen and (max-width:760px){
- .teacher-today-line{gap:8px}
+ .teacher-today-line{gap:var(--studio-control-gap)}
  :is(#teacherTodayDate,.teacher-today-word){display:none}
  #teacherTodaySummary .teacher-today-line button{padding-inline:8px}
 }
@@ -99,31 +99,31 @@
 /* One calendar for Day, Week and Month. Open time is blank, closed time is shaded and a lesson is a solid block. */
 @media screen{
  #weekCard{padding:12px;margin:0 0 10px;min-width:0;scroll-margin-top:84px}
- .week-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+ .week-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap);margin-bottom:8px}
  .week-toolbar h2{margin:0;font-size:18px}
- .week-toolbar button{margin:0;min-width:44px;min-height:44px}
+ .week-toolbar button{margin:0;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control)}
  .week-move{display:flex;align-items:center;gap:4px}
  .week-move b{min-width:9.5em;text-align:center;font-weight:400;font-size:16px}
- .week-tools{display:flex;gap:8px;margin-left:auto}
+ .week-tools{display:flex;gap:var(--studio-control-gap);margin-left:auto}
  .week-toolbar .week-tools button{width:auto;font-size:16px}
  #weekCard .week-tools button[aria-expanded=true]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)}
  #timeOffPanel[hidden]{display:none}
- .time-off{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;padding:8px;border:1px solid var(--studio-nav-line);border-radius:10px}
+ .time-off{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-control-gap);margin:0;padding:8px;border:1px solid var(--studio-nav-line);border-radius:10px}
  .time-off :is(.studio-segments,.time-off-pair,.check)[hidden],#weekCard .time-off input[hidden]{display:none}
  .time-off-pair{display:flex;align-items:center;gap:6px;min-width:0}
- #weekCard .time-off :is(select,input:not([type=checkbox])){width:auto;min-width:0;min-height:44px;margin:0;font-size:16px}
+ #weekCard .time-off :is(select,input:not([type=checkbox])){width:auto;min-width:0;min-height:var(--studio-ui-control);margin:0;font-size:16px}
  #weekCard .time-off input[name=reason]{flex:1 1 140px}
- #weekCard .time-off .check{display:flex;align-items:center;gap:6px;min-height:44px;margin:0;font-size:16px;font-weight:400}
+ #weekCard .time-off .check{display:flex;align-items:center;gap:6px;min-height:var(--studio-ui-control);margin:0;font-size:16px;font-weight:400}
  #weekCard .time-off .check span{font-weight:400}
- #timeOffDays>button{min-width:44px}
- #timeOffSave{width:auto;min-height:44px;margin:0 0 0 auto;font-size:16px}
+ #timeOffDays>button{min-width:var(--studio-ui-control)}
+ #timeOffSave{width:auto;min-height:var(--studio-ui-control);margin:0 0 0 auto;font-size:16px}
  .time-off-rules{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:6px 0 8px;font-size:14px}
  .time-off-rules b{font-weight:400;color:var(--studio-nav-selected-ink)}
  #weekCard .time-off-rules button{width:auto;min-height:36px;margin:0;padding:4px 10px;font-size:14px}
  /* All days of the week stay one tap away in Day. */
  .week-strip{position:sticky;top:64px;z-index:2;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:4px 0;background:#fff}
  :is(.week-strip,.week-grid,#monthView)[hidden]{display:none}
- #weekCard .week-strip button{width:auto;min-width:0;min-height:44px;margin:0;padding:4px 0;font-size:16px;line-height:1.2;white-space:nowrap}
+ #weekCard .week-strip button{width:auto;min-width:0;min-height:var(--studio-ui-control);margin:0;padding:4px 0;font-size:16px;line-height:1.2;white-space:nowrap}
  @media(max-width:379px){#weekCard .week-strip button{font-size:14px}}
  #weekCard .week-strip button.today{border-color:#6b4f94}
  #weekCard .week-strip button[aria-pressed=true]{background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)}
@@ -194,22 +194,22 @@
  .week-bar{position:sticky;top:72px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;box-sizing:border-box;min-width:0;max-height:calc(100dvh - 84px);padding:12px;overflow-y:auto;overscroll-behavior:contain;border:1px solid #cfc2df;border-radius:10px;background:#fff;box-shadow:0 4px 16px #2a1a4022;font-size:16px;overflow-wrap:anywhere}
  .week-bar:empty{display:none}
  .week-bar strong{font-weight:400}
- .week-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;line-height:1.4}
+ .week-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--studio-control-gap);line-height:1.4}
  .week-panel-head>div{display:grid;min-width:0;padding-top:4px}
  .week-panel-head strong{font-size:18px}
  .week-panel-head span{font-size:15px;color:#59525f}
  #weekCard .week-bar .week-panel-close{flex:none;width:44px;padding:0}
- .week-bar input{width:100%;min-width:0;min-height:44px;margin:0}
- .week-book{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;margin:0}
- #weekCard .week-book select{width:100%;min-width:0;min-height:44px;margin:0;font-size:16px}
+ .week-bar input{width:100%;min-width:0;min-height:var(--studio-ui-control);margin:0}
+ .week-book{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-control-gap);min-width:0;margin:0}
+ #weekCard .week-book select{width:100%;min-width:0;min-height:var(--studio-ui-control);margin:0;font-size:16px}
  .week-book>:not([name=date],[name=start]){grid-column:1/-1}
  #weekCard .week-book select[hidden]{display:none}
  .week-book-note{color:var(--studio-ui-error)}
- .week-book+.week-time-form,.week-cancel{padding-top:10px;border-top:1px solid #e3dbec}
- .week-time-form{display:grid;gap:8px}
- .week-close-end{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px;margin:0}
- #weekCard .week-close-end select{width:100%;min-width:0;min-height:44px;margin:0;font-size:16px}
- .week-contact{display:grid;gap:8px;min-width:0;padding-top:10px;border-top:1px solid #e3dbec}
+ .week-book+.week-time-form,.week-cancel{padding-top:10px;border-top:1px solid var(--studio-panel-line)}
+ .week-time-form{display:grid;gap:var(--studio-control-gap)}
+ .week-close-end{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:var(--studio-control-gap);margin:0}
+ #weekCard .week-close-end select{width:100%;min-width:0;min-height:var(--studio-ui-control);margin:0;font-size:16px}
+ .week-contact{display:grid;gap:var(--studio-control-gap);min-width:0;padding-top:10px;border-top:1px solid var(--studio-panel-line)}
  .week-contact-log{max-height:min(220px,30vh);overflow-y:auto;overscroll-behavior:contain;font-size:15px;line-height:1.5}
  .week-contact-log:empty{display:none}
  .week-contact-log .direct-message-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:3px 0}
@@ -224,13 +224,13 @@
  .week-contact-form textarea{width:100%;min-height:52px;max-height:30vh;margin:0;font-size:16px;resize:vertical}
  .week-contact-status{color:var(--studio-ui-error)}
  .week-contact-status:empty{display:none}
- .week-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .week-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-control-gap)}
  .week-actions>button:only-child{grid-column:1/-1}
- .week-marks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
- .week-kept{display:grid;gap:8px}
+ .week-marks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--studio-control-gap)}
+ .week-kept{display:grid;gap:var(--studio-control-gap)}
  .week-kept b{font-weight:400}
  #weekCard .week-bar button:is([aria-pressed=true],[aria-expanded=true]){background:var(--studio-nav-selected);border-color:var(--studio-nav-selected-edge);color:var(--studio-nav-selected-ink)}
- #weekCard .week-bar button{min-width:0;margin:0;padding-inline:6px;min-height:44px;font-size:16px}
+ #weekCard .week-bar button{min-width:0;margin:0;padding-inline:6px;min-height:var(--studio-ui-control);font-size:16px}
  #weekCard .week-bar .week-cancel button{width:auto;padding-inline:14px}
 }
 /* The lesson a message is about, in the calendar, the inbox and 내 정보. */
@@ -247,8 +247,8 @@
 .direct-react-pill.below{top:calc(100% - 4px);bottom:auto}
 @keyframes direct-react-in{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){.direct-react-pill{animation:none}}
-.direct-react-pill .direct-react-copy{width:auto;min-width:44px;min-height:44px;margin:0;padding:0 12px;border:0;border-radius:22px;background:none;color:#4c485b;font-size:14px}
-.direct-react-pill .direct-react-choice{display:grid;place-items:center;box-sizing:border-box;width:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:1px solid transparent;border-radius:22px;background:none;font-size:21px;line-height:1}
+.direct-react-pill .direct-react-copy{width:auto;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control);margin:0;padding:0 12px;border:0;border-radius:22px;background:none;color:#4c485b;font-size:14px}
+.direct-react-pill .direct-react-choice{display:grid;place-items:center;box-sizing:border-box;width:44px;min-width:var(--studio-ui-control);min-height:var(--studio-ui-control);margin:0;padding:0;border:1px solid transparent;border-radius:22px;background:none;font-size:21px;line-height:1}
 .direct-react-pill .direct-react-choice:is(:hover,[aria-pressed=true]){border-color:#6b4f94;background:#ece2f8}
 :is(.direct-bubble,.bubble)>.direct-react-add{position:absolute;bottom:50%;left:100%;display:grid;place-items:center;box-sizing:border-box;width:44px;min-width:0;height:44px;min-height:0;margin:0 0 -22px;padding:0;border:0;border-radius:22px;background:none;color:#6d6478}
 :is(.direct-bubble,.bubble)>.direct-react-add[hidden]{display:none}
@@ -259,15 +259,15 @@
  .direct-message-row:not(.mine,.own)>:is(.direct-bubble,.bubble){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 }
 @media(hover:hover){:is(.direct-bubble,.bubble)>.direct-react-add{opacity:0}.direct-message-row:hover .direct-react-add,.direct-react-add:is(:focus-visible,[aria-expanded=true]){opacity:1}}
-.direct-bubble>button:not(.direct-react-add){width:auto;min-height:44px;margin:8px 0 2px;font-size:15px}
+.direct-bubble>button:not(.direct-react-add){width:auto;min-height:var(--studio-ui-control);margin:8px 0 2px;font-size:15px}
 /* The site menu scrolls away in short landscape. */
 @media screen and (orientation:landscape) and (max-height:540px){.week-head,.week-strip{top:0}.week-bar{top:4px;max-height:calc(100dvh - 12px)}}
-@media screen and (pointer:coarse){.week-grid{--slot:44px}#weekCard :is(.week-head select,.week-more){min-height:44px}}
+@media screen and (pointer:coarse){.week-grid{--slot:44px}#weekCard :is(.week-head select,.week-more){min-height:var(--studio-ui-control)}}
 @media screen and (max-width:760px){
  /* The menu above already says Calendar. */
  .week-toolbar h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  /* Two rows: the views, Today and the arrows, then the dates and what can be added. */
- .week-toolbar{gap:8px 6px}
+ .week-toolbar{gap:var(--studio-control-gap) 6px}
  .week-move{display:contents}
  #weekPrev{margin-left:auto}
  .week-move b{order:1;flex:1 1 0;min-width:5em;font-size:15px;line-height:1.25;text-align:left;word-break:keep-all}
@@ -280,13 +280,13 @@
  #timeOffDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
  #timeOffDays>button{min-width:0}
  #timeOffSave{margin-left:0}
- #weekCard .time-off-rules button{min-height:44px}
+ #weekCard .time-off-rules button{min-height:var(--studio-ui-control)}
  /* Week on a phone: seven narrow columns. The panel shows the full name and time. */
  .week-grid{--slot:44px}
  [data-view=week] .week-head{top:60px;padding:0}
  [data-view=week] :is(.week-head select,.week-hours i){display:none}
  .week-hours span{padding-right:4px;font-size:14px}
- #weekCard .week-date,#weekCard .week-more{min-height:44px}
+ #weekCard .week-date,#weekCard .week-more{min-height:var(--studio-ui-control)}
  [data-view=week] .week-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  [data-view=week] .week-main>*{grid-column:1/-1}
  [data-view=week] .week-main>.week-more{order:1;grid-column:auto}

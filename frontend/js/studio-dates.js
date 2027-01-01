@@ -106,3 +106,19 @@ function compareLessonStart(a,b){
 function latestLessonFirst(a,b){
  return compareLessonStart(b,a);
 }
+
+// Preserve the studio date and time as the booking key. Format both endpoints
+// independently so a local midnight or a daylight-saving change is visible.
+const localLessonFormats=new Map();
+function lessonZoneHint(day,start,end,zone=Intl.DateTimeFormat().resolvedOptions().timeZone){
+ if(!zone||zone==='Asia/Seoul'||!day||!start||!end)return '';
+ const from=seoulLessonMillis(day,start),to=seoulLessonMillis(day,end);
+ if(!Number.isFinite(from)||!Number.isFinite(to)||to<=from)return '';
+ try{
+  if(!localLessonFormats.has(zone))localLessonFormats.set(zone,new Intl.DateTimeFormat('ko-KR',{
+   timeZone:zone,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'shortOffset'
+  }));
+  const fmt=localLessonFormats.get(zone);
+  return ' (한국) · 현지 '+(fmt.formatRange?fmt.formatRange(from,to):fmt.format(from)+' – '+fmt.format(to));
+ }catch{return ''}
+}

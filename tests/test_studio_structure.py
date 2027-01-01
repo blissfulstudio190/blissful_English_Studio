@@ -128,7 +128,7 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('name="withdraw_detail"',profile)
         privacy=(ROOT/'policies/privacy.txt').read_text(encoding='utf-8')
         self.assertIn('탈퇴 시 별도로 동의한 경우에만',privacy)
-        self.assertIn('Greenhouse의 기본 설정은 ‘전체 공개’이며',privacy)
+        self.assertIn('정원의 기본 설정은 ‘전체 공개’이며',privacy)
         self.assertIn('새 일기의 공개 범위는 ‘전체 공개’가 기본으로 선택되어 있으며',privacy)
         management=(pages/'student-management.html').read_text(encoding='utf-8')
         self.assertIn('보관에 동의한 이름만 최대 1년간 보관합니다.',management)
@@ -232,7 +232,11 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('새 자료가 등록되면 이곳에서 확인할 수 있어요.',tools)
         self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
         self.assertIn("if(!r){p.replaceChildren();return}",tools)
-        tabs=page[page.index('id="myLessonTabs"'):page.index('id="journeyPanel"')]
+        tabs=page[page.index('id="myLessonTabs"'):page.index('id="learningGarden"')]
+        self.assertIn('id="todayLearningList"></div></details><div id="myLessonTabs"',page)
+        self.assertNotIn('id="learningInsights"',page)
+        for control in ('journeyTab','speakingSimulationTab'):
+            self.assertIn(f'id="{control}" hidden',tabs)
         # My Journal is inserted right after Overview, so Reader stands directly to its right.
         order=['journeyTab','studentReaderOpen','vocabTab','speakingSimulationTab']
         self.assertEqual(sorted(order,key=lambda name:tabs.index('id="'+name+'"')),order)
@@ -764,6 +768,13 @@ class StudioStructure(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertNotRegex(path.read_text(encoding='utf-8'), r'(?m)^(<{7}|={7}|>{7})')
 
+    def test_public_growth_stages_match_garden_milestones(self):
+        from studio_garden_care import PUBLIC_GROWTH_STAGES
+        from studio_garden_routes import GARDEN_MILESTONE_TEXT
+        from studio_learning_rules import GARDEN_PLANT_STEPS
+        self.assertEqual(PUBLIC_GROWTH_STAGES[0], 0)
+        self.assertEqual(tuple(GARDEN_MILESTONE_TEXT), PUBLIC_GROWTH_STAGES[1:] + (GARDEN_PLANT_STEPS,))
+
     def test_notices_call_the_board_by_its_present_name(self):
         from studio_garden_routes import GARDEN_MILESTONE_TEXT, garden_notice_text
         from studio_notice_feed import member_content_row
@@ -1111,7 +1122,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="profilePhotoEdit"',page)
         self.assertIn("String(person?.english_first_name||person?.nickname||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)
-        self.assertIn("paintAvatar(avatar,s.avatar,studentAvatarName(s))",page)
+        self.assertIn("paintAvatar(avatar,s.avatar,label)",page)
         self.assertIn("selectProfilePane(explicit?tab:navigationPreferences().profile,false)",page)
         self.assertIn("navigationChoices={learning:'journey',profile:'history'}",page)
         self.assertIn("rememberNavigationChoice('profile',pane)",page)

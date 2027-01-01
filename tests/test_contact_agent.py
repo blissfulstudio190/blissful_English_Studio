@@ -99,6 +99,73 @@ class ContactAgent(unittest.TestCase):
         self.assertEqual(client.get(PATH).json['items'][0]['replies'][0]['author'], 'ai')
         self.assertEqual(self.client('bob').get(PATH).json['items'], [])
 
+    def test_all_faq_prompts_answer_locally_in_both_languages(self):
+        with patch.object(self.agent,'urlopen') as provider_call:
+            for key,translations in self.agent.FAQ.items():
+                for lang,(_,prompt,*lines) in translations.items():
+                    with self.subTest(topic=key,language=lang):
+                        actual,answer=self.agent.quick_answer(prompt)
+                        self.assertEqual(actual,key)
+                        self.assertEqual(answer,'\n\n'.join(lines).format(**self.agent.POLICY))
+                        self.assertNotIn('{',answer)
+            item=self.post(self.client('alice'),action='new',title='취소',ai=True,text='당일에 취소하면 수강권이 돌아오나요?').json['item']
+            self.assertEqual(item['replies'][0]['author'],'faq')
+            provider_call.assert_not_called()
+
+    def test_faq_and_session_chat_handoff(self):
+        guest = self.client()
+        item, call = self.ask(guest, 'answer', name='Guest', email='guest@example.com', chat=True,
+                              text='예약변경 어떻게해요?')
+        call.assert_not_called()
+        reply = item['replies'][0]
+        self.assertEqual(reply['author'], 'faq')
+        self.assertIn('예약된 수업', reply['text'])
+        self.assertIn('48시간', reply['text'])
+        self.assertNotIn('고객센터', reply['text'])
+        self.assertEqual(self.client().get(PATH).json['items'], [])
+        self.assertEqual(guest.get(PATH).json['items'], [item])
+        self.assertEqual(self.post(self.client(), action='person', id=item['id']).status_code, 404)
+        self.assertTrue(self.post(guest, action='person', id=item['id']).json['item']['needs_person'])
+        teacher = self.client(teacher=True)
+        self.assertEqual(teacher.get(PATH).json['items'][0]['replies'][0]['text'],reply['text'])
+        with patch('studio_contact_routes.send_contact_reply_email',return_value='sent') as send:
+            self.post(teacher, action='reply', id=item['id'], text='답변')
+            send.assert_called_once_with('guest@example.com','답변',False)
+        saved=guest.get(PATH).json['items'][0]
+        self.assertFalse(saved.get('needs_person'))
+        self.assertEqual(saved['replies'][-1]['text'],'답변')
+        self.assertNotIn('contact_email',saved)
+        self.assertEqual(self.client('alice').get(PATH).json['items'],[])
+
+    def test_english_faq_and_nonmatching_personal_request(self):
+        client=self.client('alice')
+        item,call=self.ask(client,'answer',text='How do I change my booking?')
+        call.assert_not_called()
+        self.assertIn('48 hours',item['replies'][0]['text'])
+        item,call=self.ask(client,'person',text='예약 변경해 주세요')
+        call.assert_called_once()
+        self.assertTrue(item['needs_person'])
+
+    def test_member_handoff_and_reply_notice_open_the_right_chat(self):
+        from studio_notice_feed import append_studio_messages
+        client=self.client('alice')
+        self.order('active',status='paid',remaining=3)
+        item,call=self.ask(client,'passes',language='en',text='잔여 횟수가 궁금해요')
+        self.assertIn('3 left',item['replies'][0]['text'])
+        self.assertIn('selected English',json.loads(call.call_args[0][0].data)['system'])
+        self.post(client,action='person',id=item['id'])
+        with self.studio.db() as c:
+            rows=[]
+            append_studio_messages(c,rows,True,None,{}, {'contact:'+item['id']})
+            self.assertEqual((rows[0]['note_id'],rows[0]['read']),(item['id'],False))
+        with patch('studio_contact_routes.send_contact_reply_email',return_value='sent') as send:
+            self.post(self.client(teacher=True),action='reply',id=item['id'],text='Here is your reply.')
+            send.assert_called_once_with('alice@example.invalid','Here is your reply.',True)
+        with self.studio.db() as c:
+            rows=[]
+            append_studio_messages(c,rows,False,'alice',{},set())
+            self.assertEqual([row['note_id'] for row in rows],[item['id']])
+
     def test_published_prices_and_rules_reach_the_provider(self):
         facts = self.agent.knowledge()
         for value in ('190,000원', '24,000원', '48시간', '영등포구청역', '환불'):
@@ -125,7 +192,7 @@ class ContactAgent(unittest.TestCase):
 
     def test_direct_referrals_stay_with_customer_support(self):
         client = self.client('alice')
-        for text in ('관리자에게 문의해 주세요.', '강사님께 직접 연락해 주세요.', 'Contact your teacher.'):
+        for text in ('관리자에게 문의해 주세요.', '강사님께 직접 연락해 주세요.', 'Contact your teacher.', '고객센터에 문의해 주세요.', 'Please contact support.'):
             item, _ = self.ask(client, 'answer', text)
             self.assertTrue(item['needs_person'])
             self.assertEqual(item['replies'], [])

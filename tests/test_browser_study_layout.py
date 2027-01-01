@@ -383,15 +383,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     expect(page.locator('.pass-row-trial')).to_have_attribute('aria-pressed','false')
                                 elif view_id=='myLessons':
                                     selector='#myLessonTabs button:visible'
-                                    if width<=740:
-                                        boxes=measure(selector)
-                                        self.assertEqual(len(boxes),5,boxes)
-                                        self.assertTrue(all(b['fits'] and b['h']>=43.9 for b in boxes),boxes)
-                                        self.assertEqual([round(b['y']) for b in boxes],
-                                                         [round(boxes[0]['y'])]*3+[round(boxes[3]['y'])]*2)
-                                    else:
-                                        boxes=same_row(selector,5)
-                                    self.assertTrue(all(b['h']<=(64 if width<=740 else 48) for b in boxes),boxes)
+                                    boxes=same_row(selector,3)
+                                    self.assertTrue(all(44<=b['h']<=100 and b['fits'] for b in boxes),boxes)
                                     expect(page.locator('#todayBlessingOpen')).to_have_accessible_name('My Journal')
                                     expect(page.locator('#vocabTab')).to_have_accessible_name('My Notebook')
                                 elif view_id in ('extras','teacherMessagesPage'):
@@ -1358,6 +1351,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(menu).to_be_visible()
                                 trigger.click()
                                 expect(menu).to_be_hidden()
+                                if mode == 'Reader' and width in (320, 844):
+                                    trigger.press('Control+f')
+                                    bar = dock.locator('.reader-search-tools')
+                                    field = bar.get_by_role('searchbox')
+                                    field.fill('morning')
+                                    expect(bar.locator('output')).to_have_text('1 / 16')
+                                    field.press('Shift+Enter')
+                                    expect(bar.locator('output')).to_have_text('16 / 16')
+                                    self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), 'morning')
+                                    self.assertTrue(bar.evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+                                    field.press('Escape')
+                                    expect(bar).to_be_hidden()
                                 if height < 500:
                                     expect(focus).to_have_attribute('aria-pressed','true')
                                     focus.click()
@@ -1622,10 +1627,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     return [new Set(shown.map(b => Math.round(b.getBoundingClientRect().y))).size, shown.length];
                                 }''')
                                 self.assertEqual(rows, -(-count // columns), (size, count))
-                                find = tools.locator('.reader-search-tools button').bounding_box()
+                                expect(page.locator('#readerFind')).to_be_visible()
+                                grid = tools.locator('.reader-view-actions').bounding_box()
                                 menu = more.bounding_box()
-                                self.assertAlmostEqual(menu['x'], find['x'], delta=1, msg=size)
-                                self.assertAlmostEqual(menu['y'], find['y'] + 46, delta=1, msg=size)
+                                self.assertAlmostEqual(menu['x'] + menu['width'], grid['x'] + grid['width'], delta=1, msg=size)
+                                self.assertAlmostEqual(menu['y'], grid['y'], delta=1, msg=size)
                                 more.click()
                                 options = page.locator('#readerReadingOptions').bounding_box()
                                 self.assertAlmostEqual(options['y'], group[2]['y'] + 46, delta=2)
@@ -3183,6 +3189,51 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(uploads, [('Fits.pdf', limit * 4 // 3), ('Open.pdf', limit * 4 // 3)])
                 page.close()
 
+    def test_reader_search_shortcuts_options_and_cleanup(self):
+        item = dict(id='example', name='Accounts', filename='Accounts.txt', size=128, accessed=int(time.time()))
+
+        def api(path, request):
+            if path == '/api/reader/library' and request.method == 'POST' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=i, text='Business business businesses.', source='text') for i in (1, 2)])
+
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page = self.open_reader_page(browser, [item], api, viewport=dict(width=1200, height=810))
+            page.locator('.reader-library-document').click()
+            toggle = page.locator('#readerFind')
+            toggle.click()
+            bar = page.locator('#readerFindBar')
+            box = bar.get_by_role('searchbox')
+            expect(box).to_be_focused()
+            box.fill('business')
+            count = bar.locator('output')
+            expect(count).to_have_text('1 / 6')
+            expect(page.locator('#readerPaper .reader-hit-current')).to_have_count(1)
+            box.press('Shift+Enter')
+            expect(count).to_have_text('6 / 6')
+            box.press('Enter')
+            expect(count).to_have_text('1 / 6')
+            bar.get_by_role('button', name='단어 단위로 검색').click()
+            expect(count).to_have_text('1 / 4')
+            bar.get_by_role('button', name='대소문자 구분').click()
+            expect(count).to_have_text('1 / 2')
+            bar.get_by_text('목록', exact=True).click()
+            expect(bar.locator('.reader-find-results button')).to_have_count(2)
+            box.fill('absent')
+            expect(count).to_have_text('결과 없음')
+            expect(bar.get_by_text('여기부터 읽기')).to_be_disabled()
+            box.press('Escape')
+            expect(bar).to_be_hidden()
+            expect(toggle).to_be_focused()
+            page.keyboard.press('Control+f')
+            expect(box).to_be_focused()
+            expect(box).to_have_value('')
+            page.evaluate("document.documentElement.style.fontSize='125%'")
+            for width, height in ((390, 820), (844, 390), (320, 680)):
+                page.set_viewport_size(dict(width=width, height=height))
+                expect(bar).to_be_visible()
+                self.assertTrue(bar.evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+            page.close()
+
     def test_long_reader_uploads_show_one_section_and_search_the_entire_file(self):
         text = 'A walk home. ' * 9000 + 'Finaltoken'
 
@@ -3545,10 +3596,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
         """ + UI_CONTROLS + """
         function matchesSearch(q,...values){return values.join(' ').toLowerCase().includes(q.toLowerCase())}
         function teacherStudentName(s){return s.name}
+        const classroomAlias=s=>s.nickname,byClassroomAlias=(a,b)=>a.nickname.localeCompare(b.nickname);
         function isDirectoryAccount(){return true}
         function enrollmentStatus(){return 'active'}
         function compareStudentNames(a,b){return a.name.localeCompare(b.name)}
-        const data={students:[{id:'a',name:'Student A'},{id:'b',name:'Student B'},{id:'trialguest_1',name:'Guest'}],items:[
+        const data={students:[{id:'a',name:'Registered A',nickname:'Student A'},{id:'b',name:'Registered B',nickname:'Student B'},{id:'trialguest_1',name:'Guest'}],items:[
          {kind:'note',owner:'a',booking:'first',lesson_date:'2026-12-19',lesson_start:'10:00'},
          {kind:'note',owner:'b',booking:'historic',historical:true,lesson_date:'2026-12-18',lesson_start:'09:00'}]};
         const records=[
@@ -4249,7 +4301,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     details=page.locator('#profile .public-id-box')
                     before=details.bounding_box()
                     face=photo.bounding_box();nickname=page.locator('#profileNickname').bounding_box()
-                    heading=details.locator(':scope > h3').bounding_box()
+                    heading=details.get_by_role('heading',name='공개 프로필',exact=True).bounding_box()
                     # The heading leads, then the photo stands beside the nickname on one row.
                     self.assertLessEqual(heading['y']+heading['height'],face['y'])
                     self.assertLess(face['x']+face['width'],nickname['x'])
@@ -4408,7 +4460,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         html = load_studio_page()
         people = [dict(id='one', name='Example One', enrollment_status='active'), dict(id='two', name='Example Two', enrollment_status='active')]
         def lesson(ident, owner, day, start, end, **extra):
-            return dict(id=ident, student_id=owner, name=owner, date=day, start=start, end=end, duration=50, amount=1,
+            return dict(id=ident, student_id=owner, name='Registered '+owner, student_alias='nick_'+owner, date=day, start=start, end=end, duration=50, amount=1,
                         status='paid', focus='Daily conversation', **extra)
         lessons = [lesson('past', 'one', '2025-05-09', '14:00', '14:50'),
                    lesson('done', 'two', '2025-05-16', '09:00', '09:50', lesson_note_status='unwritten'),
@@ -4443,7 +4495,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.route('**/*', serve)
                 page.goto('https://studio.test/?page=teacher')
                 chips, opened = page.locator('.teacher-today-chip'), page.locator('#teacherTodayOpen')
-                expect(chips).to_have_text(['09:00two', '18:00one'])
+                expect(chips).to_have_text(['09:00nick_two', '18:00nick_one'])
                 # The finished lesson asks only for its note. Nothing loads until the teacher opens a lesson.
                 expect(opened).to_be_hidden()
                 chips.nth(0).click()
@@ -5021,7 +5073,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 trigger = page.locator('.teacher-workspace-nav-details > summary')
                 panel = page.locator('.teacher-workspace-nav-items')
                 expect(panel).to_be_visible()
-                expect(panel.locator('button > [data-action-icon]')).to_have_count(11)
+                expect(panel.locator('button > [data-action-icon]')).to_have_count(9)
                 expect(panel.locator('[data-nav-view=content]')).to_have_text('Content')
                 expect(panel.locator('[data-nav-view=search]')).to_have_text('Search')
                 expect(panel.locator('[data-nav-view=teacherNotesPage] .teacher-task-count')).to_have_text('99+')
@@ -5081,8 +5133,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             }).map(e => e.id || e.className);
             return {rail: box(rail), section: box(section), covered, width: root.clientWidth, scroll: root.scrollWidth,
                     edge: document.body.getBoundingClientRect().right,
-                    logo: box(document.querySelector('#homeNav')), menu: box(document.querySelector('#studioHeaderMenuToggle')),
-                    gutter: parseFloat(getComputedStyle(document.querySelector('#studioMain')).paddingLeft)};
+                    logo: box(document.querySelector('#homeNav')), menu: box(document.querySelector('#studioHeaderMenuToggle'))};
         }"""
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -5115,7 +5166,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertEqual(box['covered'], [])
                                 self.assertLessEqual(box['scroll'], box['width'])
                                 self.assertAlmostEqual(box['rail']['right'], box['edge'] - 16, delta=1)
-                                self.assertAlmostEqual(box['logo']['left'], box['gutter'], delta=1)
+                                self.assertAlmostEqual(box['logo']['left'], 12, delta=1)
                                 self.assertAlmostEqual(box['menu']['right'], box['rail']['right'], delta=1)
                                 # Equal margins on both sides of the space left of the rail.
                                 self.assertAlmostEqual(box['section']['left'],
@@ -5203,7 +5254,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             """ + UI_CONTROLS + """
 
                             const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
-                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name;
+                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),classroomAlias=s=>s.name;
                             const isDirectoryAccount=()=>true,enrollmentStatus=()=>'active',compareStudentNames=()=>0;
                             let attempts=0;
                             async function api(path,data){if(data?.action==='assign'){attempts++;if(attempts===1)throw Error('Request failed');return {assigned:1}}return {page:1,pages:1,items:[{id:'material',title:'Sample material with a long title',filename:'sample.pdf'}]}}
@@ -5556,7 +5607,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.evaluate("""() => {
                     document.body.dataset.studioSessionRole='student';
                     document.body.className='studio-member-nav';
-                    for (const id of ['myLessonTabs','learningInboxOpen','studentReaderOpen','speakingSimulationTab']) {
+                    for (const id of ['myLessonTabs','learningInboxOpen','studentReaderOpen','todayLearning']) {
                         const el=document.getElementById(id);el.hidden=false;el.classList.remove('hidden');
                     }
                     const journal=document.createElement('button');journal.id='todayBlessingOpen';journal.innerText='My Journal';
@@ -5629,12 +5680,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(page.locator('#student .date-time-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),2)
                 show('myLessons')
                 tiles=page.locator('#myLessonTabs button:visible')
-                self.assertEqual(tiles.count(),5)
-                expect(page.locator('#myLessonTabs > button[aria-selected="true"]')).to_have_css('box-shadow', 'none')
+                self.assertEqual(tiles.count(),3)
+                expect(tiles.first).to_have_css('box-shadow', 'none')
                 tile_geometry=tiles.evaluate_all("""es=>es.map(e=>({id:e.id,direction:getComputedStyle(e).flexDirection,
                     height:e.getBoundingClientRect().height,border:parseFloat(getComputedStyle(e).borderTopWidth)}))""")
                 self.assertTrue(all(t['direction']=='row' and t['height']>=44 and t['border']>0 for t in tile_geometry),tile_geometry)
-                self.assertEqual(page.locator('#myLessonTabs').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),5)
+                self.assertEqual(page.locator('#myLessonTabs').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length'),3)
                 self.assertEqual(page.locator('#myLessons #progressPasses').count(),0)
                 show('profile')
                 page.evaluate("selectProfilePane('history',false)")
@@ -5981,12 +6032,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     for (const b of document.querySelectorAll('#profile [data-profile-pane]'))
                         b.setAttribute('aria-pressed', String(b.dataset.profileGroup === 'reservations' ||
                                                              b.dataset.profilePane === 'bookingHistory'));
-                    $('#journeyPanel').classList.add('hidden');
+                    $('#todayLearning').hidden=false;
                     const journal = $('#journeyTab').cloneNode(true);
                     journal.id = 'todayBlessingOpen';
                     journal.querySelector('span').textContent = 'My Journal';
                     $('#journeyTab').after(journal);
-                    for (const el of document.querySelectorAll('#myLessonTabs button')) {
+                    for (const el of document.querySelectorAll('#myLessonTabs button:not(#journeyTab,#speakingSimulationTab)')) {
                         el.hidden = false;
                         el.classList.remove('hidden');
                         el.setAttribute('aria-selected', String(el.id === 'vocabTab'));
@@ -6003,12 +6054,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     phone=width<=740
                     tabs=page.locator('#myLessonTabs')
                     # Every destination, Reader included, is visible without opening a menu.
-                    expect(tabs.locator('button:visible')).to_have_count(5)
-                    self.assertEqual(rows_of(tabs),[3,2] if phone else [5])
+                    expect(tabs.locator('button:visible')).to_have_count(3)
+                    self.assertEqual(rows_of(tabs),[3])
                     # The five notebooks stay in one row.
                     self.assertEqual(rows_of(page.locator('#notebookNavigation')),[5],width)
                     self.assertEqual(rows_of(page.locator('#profileMainMenu')),[3,3] if phone else [6])
-                    for nav in ('#profileMainMenu', '#myLessonTabs'):
+                    for nav in ('#profileMainMenu',):
                         selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
                         expect(selected).to_have_css('background-color', 'rgb(238, 232, 245)')
                         expect(selected).to_have_css('border-top-color', 'rgb(101, 80, 135)')
@@ -6037,11 +6088,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     menu === top ? gap(top, tabs) : parseFloat(getComputedStyle($(menu)).rowGap),
                                     getComputedStyle($(tabs)).gap, gap(tabs, content)
                                 ];
-                                const nav = box('#myLessonTabs'), row = box(first);
+                                const nav = box('#notebookNavigation'), row = box(first);
                                 return {
                                     profile: spacing('#profile .hero','.profile-top-menu','#profileMainMenu',sub,'.booking-history-filters'),
-                                    learning: spacing('#myLessons>.hero','#myLessonTabs','#myLessonTabs','#lessonWorkspaceTabs',first),
-                                    notebook: [gap('#myLessonTabs','#notebookNavigation'), gap('#notebookNavigation','#lessonWorkspaceTabs')],
+                                    learning: [getComputedStyle($('#lessonWorkspaceTabs')).gap, gap('#lessonWorkspaceTabs', first)],
+                                    notebook: gap('#notebookNavigation','#lessonWorkspaceTabs'),
                                     edges: Math.abs(nav.left-row.left)<1 && Math.abs(nav.right-row.right)<1,
                                     active: getComputedStyle($('#lessonNotesOpen')).backgroundColor ===
                                         getComputedStyle($('#profileMainMenu [aria-pressed=true]')).backgroundColor,
@@ -6052,8 +6103,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 };
                             }""", materials)
                             self.assertEqual(result['profile'], [8, '4px', 6, '4px', 8])
-                            self.assertEqual(result['learning'][:2]+result['learning'][3:], [8, '4px', '4px', 8])
-                            self.assertEqual(result['notebook'], [8, 8])
+                            self.assertEqual(result['learning'], ['4px', 8])
+                            self.assertEqual(result['notebook'], 8)
                             self.assertTrue(result['edges'] and result['fits'] and result['sameRow'] and result['active'], result)
                 page.set_viewport_size({'width': 320, 'height': 700})
                 page.evaluate("""() => {
@@ -6071,9 +6122,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             return new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size>1;
                         })||e.scrollWidth>e.clientWidth+1}).map(e=>e.textContent)'''),[],nav)
                 page.evaluate("document.documentElement.style.fontSize=''")
-                # A student without one destination gets two balanced rows, not a lone button.
-                page.locator('#speakingSimulationTab').evaluate('e=>{e.hidden=true}')
-                self.assertEqual(rows_of(page.locator('#myLessonTabs')),[2,2])
+                page.locator('#studentReaderOpen').evaluate('e=>{e.hidden=true}')
+                self.assertEqual(rows_of(page.locator('#myLessonTabs')),[2])
                 balanced=page.locator('#myLessonTabs button:visible').evaluate_all(
                     'es=>es.map(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height])')
                 self.assertLessEqual(max(x[0] for x in balanced)-min(x[0] for x in balanced),1)
@@ -6125,9 +6175,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#notesPanel')).to_be_hidden()
                 expect(page.locator('#notebookNavigation [aria-pressed=true]')).to_have_count(1)
                 expect(page.locator('#lessonNotesOpen')).to_have_attribute('aria-pressed','true')
-                expect(page.locator('#vocabTab')).to_have_attribute('aria-selected','true')
-                # Pressing the tab again keeps the notebook that is open.
-                page.locator('#vocabTab').click()
+                expect(page.locator('#vocabTab')).to_be_hidden()
+                expect(page.locator('#notebookNavigation')).to_be_visible()
                 expect(page.locator('#lessonNotesSubTab')).to_have_attribute('aria-selected','true')
                 expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
                 page.locator('#learningInboxOpen').click()
@@ -6139,7 +6188,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#lessonNotesSubTab').click()
                 expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
                 expect(page.locator('#studentMaterialsPage')).to_be_hidden()
-                page.locator('#journeyTab').click()
+                page.evaluate("selectMyLessonTab('journey')")
                 expect(page.locator('#lessonWorkspace')).to_be_hidden()
                 page.evaluate("config.review=true;selectMyLessonTab('lessons')")
                 expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
@@ -6220,7 +6269,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
             document.getElementById('journeyPanel').classList.toggle('hidden',speaking);
             for(const [id,selected] of [['speakingSimulationTab',speaking],['journeyTab',!speaking]]){
               const el=document.getElementById(id);el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;
-              if(selected&&focus)el.focus();
+              if(selected&&focus){
+                const panel=document.getElementById(el.getAttribute('aria-controls'));
+                panel.tabIndex=-1;panel.focus();
+              }
             }
             window.studioSpeakingSimulation.sync();
           }
@@ -6742,7 +6794,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#speakingFinish').click()
                 expect(page.locator('#speakingSimulationPanel')).to_be_hidden()
                 expect(page.locator('#journeyPanel')).to_be_visible()
-                expect(page.locator('#journeyTab')).to_be_focused()
+                expect(page.locator('#journeyPanel')).to_be_focused()
                 expect(page.locator('#speakingRecordings audio')).to_have_count(0)
                 page.evaluate("activateMyLessonTab('speaking')")
                 expect(page.locator('#speakingSetup')).to_be_visible()
@@ -6972,7 +7024,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         }""")
 
                     def check_colors(current):
-                        # Each service has its own mark and 수업 예약 a readable tint. Only the current page is filled.
+                        # Each service has its own mark and 수업 예약 a readable tint. Underline the current page without filling the button.
                         page.mouse.move(2, page.viewport_size['height']-2)
                         selectors = ['#dailyNav','#favbreadNav','#studentNav','#bookNav']
                         fills = {}
@@ -6980,18 +7032,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             control = nav.locator(selector)
                             control.evaluate("e=>e.blur()")
                             fills[selector] = surface(control)['fill']
-                        filled = {'bookNav':'rgb(238, 232, 245)', 'studentNav':'rgb(233, 225, 243)'}.get(current)
-                        self.assertEqual(fills, {s: filled if s=='#'+str(current) else 'rgba(0, 0, 0, 0)'
-                                                 for s in selectors})
-                        if current == 'bookNav':
-                            expect(nav.locator('#bookNav .header-menu-label')).to_have_css('color','rgb(89, 69, 120)')
-                        elif current:
-                            expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(86, 53, 121)')
+                        self.assertEqual(fills, {s: 'rgba(0, 0, 0, 0)' for s in selectors})
+                        if current:
+                            label = nav.locator('#'+current+' .header-menu-label')
+                            expect(label).to_have_css('text-decoration-line','underline')
+                            expect(label).to_have_css('color','rgb(63, 71, 65)')
                         marks = nav.evaluate('''(nav,selectors)=>selectors.map(s=>[...nav.querySelectorAll(s+'>:is(img,svg)')]
                             .filter(e=>getComputedStyle(e).display!=='none').map(e=>e.getAttribute('src')||'svg'))''', selectors)
                         own = [['/static/toofish-logo.svg'],['/static/favbread-logo.svg'],['svg'],['svg']]
-                        named = nav.locator('#dailyNav>.header-menu-label').evaluate("e=>getComputedStyle(e).clipPath!=='inset(50%)'")
-                        self.assertEqual(marks, [mark if not named or s not in ('#studentNav','#bookNav') or s=='#'+str(current) else [] for s,mark in zip(selectors,own)])
+                        self.assertEqual(marks, own)
+                        self.assertEqual(nav.locator('#studentNav .header-menu-label').evaluate(
+                            "e=>getComputedStyle(e,'::after').content"), 'none')
                         contrast = nav.evaluate('''nav=>{
                             const light=c=>{const v=c.match(/\\d+/g).slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
                                 return .2126*v[0]+.7152*v[1]+.0722*v[2]};
@@ -7061,7 +7112,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             places = bar.locator('button').evaluate_all('''els=>els.map(e=>{const b=e.getBoundingClientRect();
                                 return [e.innerText,b.width,b.height,b.bottom,[...e.children].every(c=>{const r=c.getBoundingClientRect();
                                     return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top&&r.bottom<=b.bottom})]})''')
-                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['My Learning 공부', 'Toofish 콘텐츠', 'Favbread 일기', 'Treedays 정원', '내 정보 프로필'])
+                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['My Learning', 'Toofish 콘텐츠', 'Favbread 일기', 'Treedays 정원', 'My Profile'])
                             self.assertLessEqual(bar.bounding_box()['height'], 60)
                             self.assertTrue(all(w >= 44 and h >= 44 and bottom <= height and fits for _, w, h, bottom, fits in places), places)
                             self.assertLessEqual(max(p[1] for p in places)-min(p[1] for p in places), 1)
@@ -7119,7 +7170,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         else:
                             self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
                             # Plain names; only the open place carries its mark.
-                            self.assertEqual([b['icon'] for b in labels], [0 if b['selector'] in ('#studentNav','#bookNav') and not b['current'] else 26*scale for b in labels], row)
+                            self.assertEqual([b['icon'] for b in labels], [26*scale for b in labels], row)
                             self.assertTrue(all(44 <= b['w'] < 140 for b in labels),row)
                             for selector in ('#studentNav','#favbreadNav','#bookNav'):
                                 control = nav.locator(selector)
@@ -7151,7 +7202,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgb(255, 255, 255)')
                             self.assertEqual(surface(toggle)['fill'], 'rgba(238, 232, 245, 0.92)')
-                            expect(menu.locator('[data-shortcut]')).to_have_count(8 if width <= 600 else 4)
+                            expect(menu.locator('[data-shortcut]')).to_have_count(9 if width <= 600 else 5)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
                             expect(menu.locator('summary')).to_have_count(0)
@@ -7272,12 +7323,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 el.hidden=!ids.includes(el.id);
                                 el.classList.toggle('hidden',el.hidden);
                             }
-                            for (const id of ['myLessons','myLessonTabs','learningInboxOpen','studentReaderOpen']) {
+                            for (const id of ['myLessons','myLessonTabs','learningInboxOpen','studentReaderOpen','todayLearning']) {
                                 const el=document.getElementById(id);
                                 el.hidden=false;el.classList.remove('hidden');
                             }
                         }""", list(primary + secondary))
-                        page.add_script_tag(content=controller)
+                        page.add_script_tag(content="const config={},publicPage=false;function canViewMyNotes(){return true}"+controller)
                         toggle = page.locator('#studioHeaderMenuToggle')
                         active_view = {'student':'myLessons','teacher':'teacher','guest':'about'}[role]
                         secondary_view = {'student':'student','teacher':'accountingPage','guest':'passes'}[role]
@@ -7299,7 +7350,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             }""")
                             counts.append(result['shown'])
                             tabs=page.locator('#myLessonTabs')
-                            expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
+                            expect(tabs.locator('#vocabTab')).to_be_visible()
                             tab_counts.append(tabs.locator('button:not(.hidden,[hidden])').count())
                             self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                             tops=tabs.locator('button:visible').evaluate_all('es=>es.map(e=>Math.round(e.getBoundingClientRect().top))')
@@ -7311,7 +7362,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertLessEqual(result['shown'],1,(role,width,result))
                             if role=='teacher':
                                 logo = page.locator('#homeNav').bounding_box()
-                                self.assertEqual(logo['height'], 50 if width > 960 else 48)
+                                self.assertEqual(logo['height'], 50 if width > 960 else 44)
+                                self.assertAlmostEqual(logo['x'],12,delta=1)
                                 if width > 960:
                                     self.assertGreaterEqual(logo['width'], 130)
                             if role=='student':
@@ -7374,11 +7426,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         page.set_viewport_size({'width':320,'height':740})
                         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
                         tabs=page.locator('#myLessonTabs')
-                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'flex')
+                        self.assertEqual(tabs.evaluate('e=>getComputedStyle(e).display'),'grid')
                         self.assertTrue(tabs.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                        expect(tabs.locator('button[aria-selected=true]')).to_be_visible()
+                        expect(tabs.locator('#vocabTab')).to_be_visible()
                         expect(tabs.locator('button[data-adaptive-overflow]')).to_have_count(0)
-                        chosen=tabs.locator('button[role=tab]:visible').last.get_attribute('id')
+                        chosen=tabs.locator('button:visible').last.get_attribute('id')
                         page.evaluate("""id=>{const el=document.getElementById(id);el.onclick=()=>{
                           for(const item of document.querySelectorAll('#myLessonTabs > button[role=tab]'))item.setAttribute('aria-selected',String(item===el));
                           el.dataset.testActivated='true';
@@ -7713,6 +7765,62 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     finally:
                         browser.close()
 
+    def test_reader_scrap_sources_and_material_notes(self):
+        """Search the actual visible text even if the saved scrap only has a heading."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        material = dict(id='mat', title='Winter', text='A snowy winter.', created=1790000000)
+        note = dict(id='mn', material_id='mat', expression='A season', meaning='Winter snow.', created=1790000000)
+        scraps = [dict(owner='learner', id='heading', kind='scrap', expression='First snow', title='Winter', created=1790000000),
+                  dict(owner='learner', id='body', kind='scrap', title='Autumn', text='Falling leaves.', created=1780000000)]
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=None if teacher else dict(id='learner', name='Test'), teacher=teacher))
+            if path.endswith('/materials'):
+                return route.fulfill(json=dict(items=[material], item=material, page=1, pages=1, student_notes=[note], lessons=[]))
+            if path == '/api/studio/workspace':
+                return route.fulfill(json=dict(items=scraps, students=[]))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], records=[], events=[], voices=[], slots=[], orders=[], students=[]))
+            return route.abort()
+
+        def find(root, word):
+            toggle = root.locator('.study-shadow-toggle')
+            toggle.click()
+            root.locator('.reader-dock-settings>summary').click()
+            root.get_by_role('button', name='Reader', exact=True).click()
+            root.locator('.reader-dock-settings>summary').press('Control+f')
+            search = root.locator('.reader-search-tools')
+            search.get_by_role('searchbox').fill(word)
+            expect(search.locator('output')).to_have_text('1 / 1')
+            self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), word)
+            toggle.click()
+            self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            for teacher in (False, True):
+                page = browser.new_page(service_workers='block')
+                page.set_default_timeout(8000)
+                page.route('**/*', serve)
+                page.goto('https://studio.test/')
+                page.wait_for_function('sessionReady')
+                if teacher:
+                    page.evaluate("openTeacherMaterials('learner','mat')")
+                    find(page.locator('#adminMaterialPreview > .source-study-tools'), 'snowy')
+                    find(page.locator('#adminMaterialPreview .material-student-note'), 'snow')
+                else:
+                    page.evaluate("openMaterials('','mat')")
+                    find(page.locator('#studentMaterialPreview .material-student-note'), 'snow')
+                    page.evaluate("view('myLessons',false,{learningTab:'vocab'});selectNotebookPane('scrap')")
+                    for word in ('snow', 'leaves'):
+                        find(page.locator('#scrapList .saved-post').filter(has_text=word), word)
+                page.close()
+
     def test_speaking_history_reuses_passage_controls(self):
         """Use the real speaking modules and the same Practice controls as a journal entry."""
         from urllib.parse import urlsplit
@@ -7791,6 +7899,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(guidance.get_by_text('네 번째 팁')).to_be_visible()
                 preview.locator('.studio-feedback-toggle').click()
                 expect(feedback.last.locator('.studio-feedback-scores')).to_have_text('정확도 88 · 유창성 78 · 완성도 90')
+            # Each saved exam has separate transcript, correction and model Readers.
+            for exam, card in zip(('OPIc', 'TOSS'), (cards.first, cards.nth(1))):
+                for index, query in enumerate(('visit', 'visited', 'walk')):
+                    with self.subTest(exam=exam, query=query):
+                        tools = card.locator('.speaking-passage').nth(index)
+                        toggle = tools.locator('.study-shadow-toggle')
+                        toggle.click()
+                        tools.locator('.reader-dock-settings>summary').click()
+                        tools.get_by_role('button', name='Reader', exact=True).click()
+                        tools.locator('.reader-dock-settings>summary').press('Control+f')
+                        search = tools.locator('.reader-search-tools')
+                        search.get_by_role('searchbox').fill(query)
+                        expect(search.locator('output')).to_have_text('1 / 1')
+                        self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), query)
+                        toggle.click()
+                        expect(tools.locator('.source-study-player')).to_be_empty()
+                        self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
             first = cards.first.locator('.source-study-tools').first
             second = cards.nth(1).locator('.source-study-tools').last
             opic = first.get_by_role('button',name='Shadowing',exact=True)
@@ -7908,7 +8033,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 pause = page.locator(selector + ' .learning-actions button').first
                 expect(pause).to_have_css('background-color', 'rgb(36, 59, 83)')
                 expect(pause.locator('svg')).to_have_css('color', 'rgb(255, 255, 255)')
-                page.evaluate("fake.onState('idle')")
+                dock = page.locator(selector)
+                dock.locator('.reader-dock-settings > summary').click()
+                dock.get_by_role('button', name='문서 내 검색').click()
+                bar = dock.locator('.reader-search-tools')
+                field = bar.get_by_role('searchbox')
+                expect(field).to_be_focused()
+                field.fill('snow')
+                expect(bar.locator('output')).to_have_text('1 / 1')
+                self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), 'snow')
+                self.assertTrue(bar.evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+                expect(pause).to_have_css('background-color', 'rgb(36, 59, 83)')
+                bar.get_by_role('button', name='여기부터 읽기').click()
+                self.assertEqual(page.evaluate('window.readOffset'), text.index('snow'))
+                field.press('Escape')
+                expect(bar).to_be_hidden()
+                self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
+                page.keyboard.press('Control+f')
+                expect(field).to_be_focused()
+                field.press('Escape')
+                page.evaluate("fake.onWord(4); fake.onState('idle')")
                 # Stopping keeps the last word as the reading position.
                 filler = "document.body.append(Object.assign(document.createElement('div'), {id: 'filler', style: 'height:3000px'}))"
                 page.evaluate(filler)
@@ -7923,7 +8067,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.evaluate("""() => { window.createSelectableSpeech = options => {
                 window.fake = options; let state = 'idle';
                 const set = next => { state = next; options.onState(next) };
-                return {get state() { return state }, start: () => set('playing'), pause: () => set('paused'), resume: () => set('playing'),
+                return {get state() { return state }, start: (text, _, opts) => { window.readOffset = opts.offset; set('playing') }, pause: () => set('paused'), resume: () => set('playing'),
                         stop: () => set('idle'), seek() {}, skip() {}, dispose() {}};
             } }""")
             page.locator('.lesson-note-link').click()
@@ -8750,8 +8894,13 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 player.locator('.reader-dock-settings>summary').click()
                 player.get_by_role('button',name='Reader',exact=True).click()
                 expect(player.locator('.study-read-dock')).to_be_visible()
+                player.locator('.reader-dock-settings>summary').press('Control+f')
+                player.get_by_role('searchbox').fill('happy')
+                expect(player.locator('.reader-search-tools output')).to_have_text('1 / 1')
+                self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), 'happy')
                 player.locator('.reader-dock-settings>summary').click()
                 player.get_by_role('button',name='Shadowing',exact=True).click()
+                self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
                 expect(player.locator('.shadow-control-dock')).to_be_visible()
                 entry.get_by_role('button',name='다시 가리기').click()
                 expect(player).to_be_hidden()

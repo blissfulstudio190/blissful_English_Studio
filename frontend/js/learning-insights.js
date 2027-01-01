@@ -1,8 +1,8 @@
 // Existing learning routes and study dialogs remain authoritative.
 // No private search results are stored in browser persistence.
 (function(){
- const host=document.getElementById('learningInsights'),actions=document.getElementById('myProgressDetails');
- if(!host||!actions)return;
+ const actions=document.getElementById('myProgressDetails');
+ if(!actions)return;
  const notebookLabels={vocab:'단어장',mistake:'오답노트',scrap:'스크랩',my_note:'내 노트'};
  const metric=(label,value)=>{const item=make('div','insight-metric');item.append(make('span','tiny',label),make('strong','',String(value)));return item};
  const addMetrics=(parent,values)=>{const grid=make('div','insight-metrics');for(const [key,value] of values)grid.append(metric(key,value));parent.append(grid)};
@@ -11,7 +11,7 @@
  const searchOpen=document.getElementById('learningSearchOpen');
  function clear(){
   assignments?.remove();assignments=null;savedExams?.remove();savedExams=null;
-  host.replaceChildren();actions.replaceChildren();actions.hidden=true;host.hidden=true;
+  actions.replaceChildren();actions.hidden=true;
   searchOpen.hidden=true;searchOpen.onclick=null;
  }
  // Bound to the member whose overview it is.
@@ -25,7 +25,7 @@
   summary.dataset.actionIcon='report';details.append(summary);
   addMetrics(details,[...(!studentMode?[['학습한 날',week.total.active_days+'일']]:[]),['수업 시간',week.total.minutes+'분'],['읽기',week.total.read+'회'],['듣기',week.total.listen+'회'],['따라 읽기',week.total.shadow+'회'],...(week.total.homework?[['숙제',week.total.homework+'회']]:[])]);
   const table=make('div','insight-days');for(const d of week.days){const row=make('div','insight-day');row.append(make('span','',d.date.slice(5)),make('span','',d.lessons?d.minutes+'분 수업':'—'),make('span','',d.read+' 읽기 · '+d.listen+' 듣기 · '+d.shadow+' 쉐도잉'+(d.homework?' · '+d.homework+' 숙제':'')+(studentMode?' · '+d.write+' 일기':'')));table.append(row)}details.append(table);
-  details.append(make('p','tiny','수업 시간과 Greenhouse에 기록된 활동 횟수입니다.'));return details;
+  details.append(make('p','tiny','수업 시간과 정원에 기록된 활동 횟수입니다.'));return details;
  }
  function nextCard(data){
   const box=make('section','insight-next');const next=data.next_lesson;
@@ -34,33 +34,16 @@
   }else box.append(make('p','tiny','예정된 수업이 없습니다.'));
   return box;
  }
- // Use the same owner-checked destinations as search. The dashboard never loads the documents.
- function continueLearning({document:doc,journal}={}){
-  if(!studioLearningInteractive()||!doc&&!journal)return;
-  const owner=qaIdentity(),buttons=make('div');
-  const add=(kind,id,label,detail)=>{
-   const control=button('','secondary',()=>{
-    if(owner===qaIdentity()&&canUseVocabulary()&&studioLearningInteractive())openResult({kind,id});
-   });
-   control.dataset.resume=kind;control.title=detail;
-   control.append(make('span','',label),make('span','tiny',detail));buttons.append(control);
-  };
-  if(doc)add('document',doc.id,'이어서 읽기',doc.name);
-  if(journal)add('journal',journal,'일기 이어 쓰기',journal.slice(0,10));
-  host.setAttribute('aria-label','이어서 학습하기');
-  heading(host,'Continue Learning','book');host.append(buttons);
-  document.getElementById('todayLearning').after(host);host.hidden=false;
- }
  function paint(data){
   clear();if(!data||!canUseVocabulary())return;
-  bindSearch();continueLearning(data.continue_learning);
+  bindSearch();
   const d=data.insights;if(!d)return;
   // The separate daily-goals editor is retired; tasks are the single planning surface.
   if(d.week)actions.append(weekPanel(d.week,true));
   exams(data);
   if(typeof speakingProgress==='function'&&!local&&student?.id&&studioLearningInteractive()){
    const pending=assignments=make('div'),owner=student.id;
-   document.getElementById('todayLearning').after(pending);
+   document.getElementById('myLessonTabs').after(pending);
    const valid=()=>pending.isConnected&&student?.id===owner&&studioLearningInteractive();
    studioSpeakingKit().then(view=>{
     if(valid())return view.inbox(pending,speakingStudentPorts(view,owner,valid));

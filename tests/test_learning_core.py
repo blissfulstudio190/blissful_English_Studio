@@ -131,6 +131,21 @@ class LearningCoreTests(unittest.TestCase):
         self.assertEqual(tts_word_positions('one two', [(0.1, 999, 'two'), (0.2, 0, 'missing')], False),
                          [{'time': 0.1, 'offset': 4}])
 
+    def test_garden_feed_preserves_owner_growth_and_public_milestones(self):
+        from studio_garden_care import appearance, VARIETIES
+        milestones = (0, 5, 15, 35, 43, 51, 60, 70, 80, 90)
+        order = list(reversed(range(VARIETIES)))
+        for cycle in range(VARIETIES):
+            for n in range(100):
+                growth = garden_growth_state('A1', cycle * 100 + n)
+                own = appearance(growth, order, own=True)
+                self.assertEqual(own['phase'], n)
+                self.assertEqual(own['variety_offset'], order[cycle])
+                self.assertEqual(appearance(growth, order), {
+                    'phase': max(step for step in milestones if step <= n),
+                    'variety_offset': order[cycle], 'new_seed': cycle > 0 and n < 5,
+                })
+
     def test_studio_garden_policy_is_preserved(self):
         # Growth is the same at every level; the level only picks the kind of plant.
         for level in ('unassessed', 'A1', 'B2', 'C2'):

@@ -1,0 +1,42 @@
+{
+ "change": {
+  "ko":["예약 변경","예약 날짜나 시간을 어떻게 바꾸나요?","수업 예약 → 예약된 수업에서 바꿀 수업을 선택하세요.","‘예약 변경’을 누르고 새 날짜와 시간을 고른 뒤 ‘예약 변경하기’를 누르세요.","날짜 변경은 수업 시작 {dateHours}시간 전까지 가능해요. 같은 날짜에서 시간만 바꾸려면 전날까지, 기존 수업 시작 최소 {timeHours}시간 전에 신청해 주세요.","수업 당일에는 시작 전까지 취소만 가능해요."],
+  "en":["Change a booking","How do I change my booking?","Sign in and open 수업 예약 → 예약된 수업. Select your lesson and tap 예약 변경.","Choose a new slot and confirm with 예약 변경하기.","Change the date at least {dateHours} hours in advance. For a time change on the same date, apply by the previous day and at least {timeHours} hours before the original start.","On the lesson day, you can only cancel before the start."]
+ },
+ "cancel": {
+  "ko":["수업 취소","당일에 취소하면 수강권이 돌아오나요?","수업 예약 → 예약된 수업에서 ‘예약 취소’를 눌러 주세요. 돌아오는 수강권 수량을 확인한 뒤 취소를 확정하세요.","당일에는 수업 시작 전까지만 취소할 수 있어요. {shortMinutes}분 수업은 수강권이 돌아오지 않고, 50분·100분 수업은 {lateReturn}회가 돌아와요."],
+  "en":["Cancel a lesson","Do I get credit back if I cancel on the lesson day?","Go to 수업 예약 → 예약된 수업 and tap 예약 취소. Check the pass credit before confirming.","On the lesson day, cancel before the start. A {shortMinutes}-minute lesson returns no credit. A 50- or 100-minute lesson returns {lateReturn} pass."]
+ },
+ "passes": {
+  "ko":["수업권","수강권은 어디서 구매하나요?","수업권은 사이트에서 ‘수강권’으로 표시돼요. ‘수강권 충전’에서 수업 시간과 횟수를 고르세요.","이미 구매하셨다면 내 정보 → 구매 내역에서 주문을 확인할 수 있어요."],
+  "en":["Class passes","Where can I buy class passes?","Open 수강권 충전 to choose a lesson length and number of lessons. Find past orders under 내 정보 → 구매 내역."]
+ },
+ "refund": {
+  "ko":["결제 및 환불","결제한 수강권은 어떻게 환불받나요?","내 정보 → 구매 내역에서 주문을 선택하세요. 미결제 주문은 취소할 수 있고, 결제한 수강권은 환불을 요청할 수 있어요."],
+  "en":["Payments & refunds","How do I request a refund?","Open 내 정보 → 구매 내역 and select an order. Cancel an unpaid order or request a refund for a paid pass."]
+ },
+ "access": {
+  "ko":["수업 접속 문제","수업 링크가 열리지 않으면 어떻게 하나요?","예약한 계정으로 로그인했는지, 수업 날짜와 시간이 맞는지 확인해 주세요. 접속 링크가 열리지 않으면 브라우저에서 다시 열어 보세요.","여전히 안 되면 수업 시간과 화면에 나온 오류를 적어 상담원에게 보내 주세요."],
+  "en":["Joining a lesson","What if the lesson link won’t open?","Check your account, lesson date and time. Try reopening the link in your browser. If it still fails, send an agent the lesson time and error message."]
+ },
+ "trial": {
+  "ko":["체험 수업","회원가입 없이 체험 수업을 받을 수 있나요?","네. 체험 수업 신청 화면에서 이름, 이메일, 휴대폰 번호와 원하는 수업 내용을 입력하세요. 휴대폰 인증 후 50분 체험 수강권을 구매할 수 있어요."],
+  "en":["Trial lesson","Can I take a trial lesson without an account?","Yes. Enter your name, email, mobile number and lesson goals on the trial form. Verify your phone to buy a 50-minute trial pass."]
+ },
+ "beginner": {
+  "ko":["초보자 수업","영어를 처음 배워도 괜찮나요?","네. 지금 영어로 할 수 있는 것과 배우고 싶은 내용을 알려 주세요. 수준과 목표에 맞춰 수업을 진행해요."],
+  "en":["Beginners","Can I join as a complete beginner?","Yes. Tell us what you can do in English and what you want to learn. Lessons are tailored to your level and goals."]
+ },
+ "expiry": {
+  "ko":["수강권 유효기간","수강권 유효기간은 언제부터 시작되나요?","일반 수강권은 첫 수업일과 결제 7일 후 중 더 이른 날부터 시작해요. 체험권은 결제일부터 시작해요.","예약하려는 수업이 끝날 때까지 수강권이 유효해야 해요."],
+  "en":["Pass validity","When does my pass start?","Regular passes start on your first lesson day or seven days after payment, whichever comes first. Trial passes start on the payment date. Your pass must be valid through the end of the lesson."]
+ },
+ "notes": {
+  "ko":["수업 일지","수업 일지는 어디에서 볼 수 있나요?","로그인 후 My Learning에서 끝난 수업을 선택하세요. 등록된 수업 일지를 확인할 수 있어요."],
+  "en":["Lesson notes","Where can I find my lesson notes?","Sign in and select a completed lesson in My Learning to see any notes posted for it."]
+ },
+ "password": {
+  "ko":["비밀번호 재설정","비밀번호를 잊어버렸어요. 어떻게 하나요?","로그인 화면에서 비밀번호 재설정을 선택하고 가입할 때 사용한 이메일 주소를 입력해 주세요."],
+  "en":["Password reset","How do I reset my password?","Choose the password reset option on the sign-in screen and enter the email address you used to register."]
+ }
+}

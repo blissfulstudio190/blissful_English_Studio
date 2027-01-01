@@ -370,7 +370,7 @@ class NotesBrowser(unittest.TestCase):
                 labels = page.locator('.student-note-player .source-study-actions>button').evaluate_all('b=>b.map(e=>[e.offsetWidth>60,e.scrollWidth<=e.clientWidth+1])')
                 self.assertEqual(labels, [[True, True]] * 2)
                 small = width <= 600 or height <= 520
-                expect(page.locator('#myLessonTabs')).to_be_visible(visible=not small)
+                expect(page.locator('#myLessonTabs')).to_be_hidden()
                 tools = page.locator('#studentNoteForm .rich-tools')
                 everything = page.locator('#studentNoteForm [aria-label="표 넣기"]')
                 self.shot(page, f'editor-{width}')
@@ -389,11 +389,12 @@ class NotesBrowser(unittest.TestCase):
                 else:
                     expect(everything).to_be_visible()
                 page.get_by_role('button', name='노트 메뉴').click()
+                expect(page.locator('#supportFloat')).to_be_hidden()
                 expect(page.get_by_role('button', name='노트 삭제')).to_be_visible()
                 self.shot(page, f'menu-{width}')
                 page.keyboard.press('Escape')
                 page.get_by_role('button', name='노트 목록').click()
-                expect(page.locator('#myLessonTabs')).to_be_visible()
+                expect(page.locator('#myLessonTabs')).to_be_hidden()
                 self.assertEqual(self.errors, [])
 
 

@@ -152,8 +152,8 @@ class LayoutConsistency(unittest.TestCase):
                     self.assertTrue(all(-1 <= gap <= 2 for gap in result['heading']), result)
             page.close()
 
-    def test_continue_learning_returns_to_the_saved_page_and_a_private_draft(self):
-        """A member can resume without putting the document ID or draft in the address."""
+    def test_daily_shortcuts_and_speaking_menu_with_saved_work(self):
+        """Saved work must not reveal recent document or diary details on the dashboard."""
         from studio_diary_schema import ensure_diary_schema
         from studio_reader_library import reader_library_store
         owner, entry = 'resume', '2026-12-25~' + '3' * 32
@@ -172,29 +172,35 @@ class LayoutConsistency(unittest.TestCase):
         for width, height in ((1366, 850), (320, 740)):
             with self.subTest(width=width):
                 page = self.open(browser, client, width, height, touch=width < 600)
-                panel = page.locator('#learningInsights')
-                read = panel.locator('[data-resume=document]')
-                write = panel.locator('[data-resume=journal]')
-                expect(read).to_contain_text('A Winter Walk')
-                expect(write).to_contain_text('2026-12-25')
-                self.assertNotIn('I went for a winter walk.', panel.inner_text())
-                for control in (read, write):
-                    box = control.bounding_box()
+                daily = page.locator('.learning-daily')
+                shortcuts = daily.locator('#todayLearning + #myLessonTabs button:visible')
+                expect(shortcuts).to_have_text(['My Journal', 'Reader', 'My Notebook'])
+                expect(page.locator('#learningInsights, [data-resume], #myLessons > #myLessonTabs')).to_have_count(0)
+                expect(daily).not_to_contain_text('A Winter Walk')
+                expect(daily).not_to_contain_text('I went for a winter walk.')
+                # Read a single layout frame so loading fonts or the next lesson cannot move the row between samples.
+                page.evaluate('document.fonts.ready')
+                boxes = shortcuts.evaluate_all("buttons => buttons.map(b => b.getBoundingClientRect().toJSON())")
+                self.assertEqual(len(boxes), 3)
+                self.assertEqual(len({box['y'] for box in boxes}), 1, boxes)
+                for box in boxes:
                     self.assertGreaterEqual(box['height'], 43.5)
                     self.assertTrue(0 <= box['x'] <= width - box['width'] + 1)
-                read.click()
-                expect(page.locator('#readerPageText')).to_have_text('2 / 2')
-                self.assertNotIn(doc, page.url)
-                page.reload()
-                expect(page.locator('#readerPageText')).to_have_text('2 / 2')
-                page.locator('#studentNav, #studioBottomMenu [data-place=learning]').filter(visible=True).first.click()
-                write.click()
-                expect(page.get_by_role('textbox', name='영어 일기', exact=True)).to_contain_text('I went for a winter walk.')
-                self.assertNotIn(entry, page.url)
+                for index, target in enumerate(('#studentJournalPage', '#teacherReaderPage', '#notesPanel')):
+                    shortcuts.nth(index).click()
+                    expect(page.locator(target)).to_be_visible()
+                    self.assertNotIn(doc, page.url)
+                    self.assertNotIn(entry, page.url)
+                    page.locator('#studentNav, #studioBottomMenu [data-place=learning]').filter(visible=True).first.click()
+                    expect(daily).to_be_visible()
+                page.locator('#studioHeaderMenuToggle').click()
+                page.locator('[data-shortcut=speaking]').click()
+                expect(page.locator('#speakingSimulationPanel')).to_be_visible()
+                expect(page.locator('#myLessonTabs')).to_be_hidden()
                 page.close()
         other = self.open(browser, self.client(student_id='no', student_version=0), 390, 844)
         expect(other.locator('#todayLearning')).to_be_visible()
-        expect(other.locator('#learningInsights')).to_be_hidden()
+        expect(other.locator('#myLessonTabs button:visible')).to_have_count(3)
         other.close()
 
     def test_student_pages_share_type_and_edges(self):
@@ -371,19 +377,19 @@ class LayoutConsistency(unittest.TestCase):
         for width,height,touch in ((320,700,True),(390,844,True),(844,390,True),(1366,850,False)):
             with self.subTest(width=width):
                 page = self.open(browser, self.client(student_id='ha',student_version=0),
-                                 width,height,'?page=homework',touch=touch)
+                                 width,height,'?page=my-lessons&tab=journey',touch=touch)
                 page.evaluate('document.fonts.ready')
                 tabs=page.locator('#myLessonTabs button:visible')
                 expect(tabs.first).to_be_visible()
                 # The bilingual secondary line is intentional. Each main label
-                # must remain on one line at normal text size.
+                # may wrap at the space after My on narrow screens.
                 labels=tabs.evaluate_all("""es=>es.map(e=>{
                     const s=e.querySelector('span[data-ko]'),r=e.getBoundingClientRect(),range=document.createRange();
                     range.selectNode(s.firstChild);
                     return {y:Math.round(r.top),h:r.height,lines:range.getClientRects().length,
                         overflow:e.scrollWidth-e.clientWidth}
                 })""")
-                self.assertTrue(all(m['lines']==1 and m['h']>=44 and m['overflow']<=1 for m in labels),labels)
+                self.assertTrue(all(1<=m['lines']<=2 and m['h']>=44 and m['overflow']<=1 for m in labels),labels)
                 rows={m['y'] for m in labels}
                 if len(labels)>1:
                     self.assertTrue(all(sum(m['y']==y for m in labels)>1 for y in rows),labels)
@@ -399,6 +405,7 @@ class LayoutConsistency(unittest.TestCase):
                         self.assertAlmostEqual(a[key],b[key],delta=1,msg=boxes)
                     self.assertTrue(all(m['h']>=44 and m['overflow']<=1 for m in boxes),boxes)
                     self.assertAlmostEqual(b['x']-a['right'],4,delta=1)
+                page.evaluate("view('myLessons',false,{learningTab:'lessons'})")
                 expect(page.locator('#lessonWorkspaceTabs')).to_be_visible()
                 equal_pair('#lessonWorkspaceTabs')
                 page.evaluate("view('profile');selectProfilePane('reservations')")
@@ -443,6 +450,101 @@ class LayoutConsistency(unittest.TestCase):
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'),1)
                 page.close()
 
+    def test_support_chat_from_home_and_booking(self):
+        browser=self.browse()
+        shots=os.environ.get('SAME_DAY_PREVIEW')
+        for width,height,member in [(390,844,False),(1366,850,False),(320,700,True),(844,390,True),(1366,850,True)]:
+            with self.subTest(width=width,member=member):
+                client=self.client(student_id='ha',student_version=0) if member else self.client()
+                page=self.open(browser,client,width,height,'?page=booking' if member else '?page=login')
+                if not member:
+                    page.goto('https://studio.test/')
+                page.set_default_timeout(5000)
+                if width==320:
+                    page.add_style_tag(content='html{font-size:125%!important}')
+                page.wait_for_function("!document.documentElement.matches('[data-loading],[data-switching]')")
+                page.wait_for_timeout(400)
+                if shots:
+                    page.screenshot(path=f'{shots}/support-home-{width}-{int(member)}.png')
+                entry=page.locator('#supportNav' if width>1100 else '#supportFloat')
+                expect(entry).to_be_visible()
+                entry.click()
+                desk=page.locator('#learningToolsDialog')
+                expect(desk).to_be_visible()
+                expect(desk.locator('[name=title]')).to_have_count(0)
+                faq=desk.locator('.support-faq')
+                requests=[]
+                page.on('request',lambda r: requests.append(r.url) if r.method=='POST' and '/studio/contact' in r.url else None)
+                desk.locator('textarea').fill('작성 중인 문의')
+                faq.get_by_text('자주 묻는 질문 (FAQ)',exact=True).click()
+                expect(faq.locator('button[data-key]')).to_have_count(10)
+                cancel=faq.locator('button[data-key=cancel]')
+                cancel.click()
+                expect(cancel).to_have_attribute('aria-expanded','true')
+                expect(faq.locator('.support-guide')).to_contain_text('25분 수업은 수강권이 돌아오지 않고')
+                expect(faq.locator('.support-guide')).to_contain_text('0.5회')
+                self.assertTrue(desk.evaluate('d=>d.scrollWidth<=d.clientWidth+1'))
+                if shots:
+                    desk.screenshot(path=f'{shots}/faq-{width}-{int(member)}.png')
+                desk.get_by_role('button',name='English',exact=True).click()
+                expect(faq.locator('summary')).to_have_text('Frequently asked questions')
+                expect(faq.locator('.support-guide')).to_contain_text('25-minute lesson returns no credit')
+                faq.locator('button[data-key=trial]').click()
+                expect(cancel).to_have_attribute('aria-expanded','false')
+                expect(faq.locator('.support-guide')).to_contain_text('50-minute trial pass')
+                faq.locator('summary').click()
+                expect(desk.locator('textarea')).to_have_value('작성 중인 문의')
+                self.assertEqual(requests,[])
+                desk.get_by_role('button',name='한국어').click()
+                desk.get_by_role('button',name='예약 변경',exact=True).click()
+                expect(desk.locator('.support-guide')).to_contain_text('48시간')
+                if shots:
+                    desk.screenshot(path=f'{shots}/support-guide-{width}-{int(member)}.png')
+                self.assertTrue(desk.evaluate('d=>d.scrollWidth<=d.clientWidth+1'))
+                desk.get_by_role('button',name='English',exact=True).click()
+                expect(desk.locator('.support-guide')).to_contain_text('48 hours')
+                if member:
+                    desk.get_by_role('button',name='My bookings').click()
+                    expect(page.locator('#upcomingCard')).to_be_visible()
+                elif width==390:
+                    desk.get_by_role('button',name='한국어').click()
+                    desk.locator('textarea').fill('예약 확인 요청')
+                    desk.locator('[name=email]').fill('example@example.com')
+                    desk.get_by_role('button',name='상담원에게 문의').click()
+                    expect(desk.locator('.support-state').first).to_contain_text('상담원 확인 중')
+                    page.reload()
+                    page.locator('#supportFloat').click()
+                    expect(desk.locator('.support-log')).to_contain_text('예약 확인 요청')
+                page.close()
+
+    def test_support_consent_history_and_agent_handoff(self):
+        import studio_contact_agent as agent
+        from test_contact_agent import provider
+        client=self.client(student_id='ha',student_version=0)
+        page=self.open(self.browse(),client,390,844,'?page=home&entry=contactCenterOpen')
+        desk=page.locator('#learningToolsDialog')
+        expect(desk).to_be_visible()
+        page.locator('#learningToolsClose').click()
+        page.evaluate('config.contactAI=true')
+        page.locator('#supportFloat').click()
+        expect(desk.locator('[name=email]')).to_have_count(0)
+        with patch.dict(os.environ,ANTHROPIC_API_KEY='mock',CONTACT_AI_APPROVED='1'),patch.object(agent,'urlopen',return_value=provider('answer','구매 내역에서 확인할 수 있어요.')) as call:
+            desk.locator('textarea').fill('결제한 주문은 어디서 볼 수 있나요?')
+            desk.locator('.support-privacy summary').click()
+            call.assert_not_called()
+            desk.get_by_role('button',name='동의하고 AI 상담 시작').click()
+            expect(desk.locator('.support-state').first).to_contain_text('AI 답변 완료')
+            expect(desk.locator('.support-answer').first).to_contain_text('구매 내역')
+            expect(desk.get_by_role('button',name='AI 상담',exact=True)).to_be_visible()
+            desk.get_by_role('button',name='상담원 연결',exact=True).first.click()
+            expect(desk.locator('.support-state').first).to_contain_text('상담원 확인 중')
+            call.assert_called_once()
+        page.reload()
+        page.locator('#supportFloat').click()
+        desk.locator('.support-log summary').first.click()
+        expect(desk.locator('.support-answer').first).to_contain_text('구매 내역')
+        page.close()
+
     def test_customer_support_from_guest_and_member_notices(self):
         browser=self.browse()
         for member in (False,True):
@@ -471,7 +573,7 @@ class LayoutConsistency(unittest.TestCase):
         box.locator('summary').click()
         expect(box.get_by_label('제목')).to_have_count(0)
         box.get_by_label('문의 내용').fill('청구서가 아직 안 왔어요.')
-        box.get_by_role('button', name='문의 보내기').click()
+        box.get_by_role('button', name='상담원에게 문의').click()
         expect(box.locator('[role=status], .message').filter(has_text='접수')).to_be_visible()
         expect(page.locator('dialog[open]')).to_have_count(0)
         with self.studio.db() as c:
@@ -508,7 +610,10 @@ class LayoutConsistency(unittest.TestCase):
                     return [...d.querySelectorAll('.admin-cal-event')].every(e=>e.getBoundingClientRect().bottom<=box.bottom+1)}''')
                 self.assertTrue(inside)
                 # Narrow cells leave out the place in view; the tooltip keeps the full details.
-                expect(day.locator('.admin-cal-event').first).to_have_attribute('title', re.compile('Casey Sample · '))
+                from studio_request_context import board_public_id
+                tooltip = day.locator('.admin-cal-event').first
+                expect(tooltip).to_have_attribute('title', re.compile(re.escape(board_public_id('ha')) + ' · '))
+                self.assertNotIn('Casey Sample', tooltip.get_attribute('title'))
                 self.assertEqual(day.locator('.admin-cal-place').first.is_visible(), width > 760)
                 # Coming lessons are listed once, and the list never scrolls inside the page.
                 self.assertEqual(page.locator('#records').evaluate('e=>e.scrollHeight-e.clientHeight'), 0)
