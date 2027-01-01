@@ -11353,6 +11353,9 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(all(a['r']<b['x'] and abs(a['y']-b['y'])<=1 for a,b in zip(order,order[1:])),(width,order))
                     page.locator('.journal-correction-actions').scroll_into_view_if_needed()
                 page.set_viewport_size(dict(width=360,height=780))
+                # Resizing back from desktop also refits the phone header and editor.
+                page.evaluate("""async()=>{await document.fonts.ready;
+                    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}""")
                 beside.locator('button:visible').click()
                 dock=page.locator('#studentJournalPage .shadow-control-dock')
                 record('journal',dock,beside.locator('.speech-feedback-action'))
