@@ -155,3 +155,6 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 - API timing logs now include endpoint-only aggregate known response lengths (not exact billed egress, no account identities or URLs). No private payload, credentials or live provider requests in tests.
 - Local focused image, backup and timing tests, learning contracts, populated mobile and desktop feed/shared-post/learning/messaging/Reader regressions passed; full production CI and deployment remain separate.
 - Follow-up: measure actual response bytes and image quality after release, then consider account-private diary gallery derivatives and binary Reader transport if measured savings justify their broader export/compatibility changes. Preserve high-resolution journal photos and private access. Batch production changes and assess external object storage separately before any external cost or configuration change.
+
+### Teacher header alignment
+The compact header uses the page gutter and outer rail inset independently of section widths. Removed the unused per-view header width map. Local Chromium checks passed for nine teacher views with the rail open and folded, compact role navigation and notification targets. Offline learning checks passed (24 Python, 158 Node). Next check WebKit and enlarged text before release.

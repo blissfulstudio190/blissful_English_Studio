@@ -4937,7 +4937,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 return r.width && r.height && e.offsetParent && r.right > railBox.left + 1 && r.bottom > railBox.top;
             }).map(e => e.id || e.className);
             return {rail: box(rail), section: box(section), covered, width: root.clientWidth, scroll: root.scrollWidth,
-                    edge: document.body.getBoundingClientRect().right};
+                    edge: document.body.getBoundingClientRect().right,
+                    logo: box(document.querySelector('#homeNav')), menu: box(document.querySelector('#studioHeaderMenuToggle')),
+                    gutter: parseFloat(getComputedStyle(document.querySelector('#studioMain')).paddingLeft)};
         }"""
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -4970,6 +4972,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertEqual(box['covered'], [])
                                 self.assertLessEqual(box['scroll'], box['width'])
                                 self.assertAlmostEqual(box['rail']['right'], box['edge'] - 16, delta=1)
+                                self.assertAlmostEqual(box['logo']['left'], box['gutter'], delta=1)
+                                self.assertAlmostEqual(box['menu']['right'], box['rail']['right'], delta=1)
                                 # Equal margins on both sides of the space left of the rail.
                                 self.assertAlmostEqual(box['section']['left'],
                                                        box['rail']['left'] - box['section']['right'], delta=1)
