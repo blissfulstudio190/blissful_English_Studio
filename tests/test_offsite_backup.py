@@ -97,6 +97,24 @@ class OffsiteBackupTests(unittest.TestCase):
         self.assertNotIn(PASSPHRASE, sent)
         self.assertNotIn("'secret'", sent)
 
+    def test_compressed_upload_restores_and_retains_v1_compatibility(self):
+        data = b'SQLite synthetic page ' * 300000
+        self.path.write_bytes(data)
+        storage = Storage()
+        offsite.upload(self.path, date(2026, 12, 25), connect=storage)
+        sealed = storage.files['/bucket/daily-5.sqlite3.enc']
+        self.assertTrue(sealed.startswith(offsite.COMPRESSED_MAGIC))
+        self.assertLess(len(sealed), len(data) // 10)
+        self.assertEqual(b''.join(offsite.decrypt(io.BytesIO(sealed), PASSPHRASE)), data)
+        self.assertEqual(b''.join(offsite.decrypt(io.BytesIO(self.sealed(data)), PASSPHRASE)), data)
+        self.assertEqual(self.path.read_bytes(), data)
+        copy, target = self.path.with_suffix('.enc'), self.path.with_suffix('.out')
+        copy.write_bytes(sealed[:-1])
+        from cryptography.exceptions import InvalidTag
+        with self.assertRaises(InvalidTag):
+            offsite.restore(copy, target)
+        self.assertFalse(target.exists())
+
     def test_refused_or_incomplete_upload_is_an_error(self):
         self.path.write_bytes(b'x')
         for storage in (Storage(refuse=True), Storage(short=True)):

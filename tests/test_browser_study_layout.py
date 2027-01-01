@@ -5924,9 +5924,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             return new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size>1;
                         })||e.scrollWidth>e.clientWidth+1}).map(e=>e.textContent)'''),[],nav)
                 page.evaluate("document.documentElement.style.fontSize=''")
-                # A student without one destination gets a filled last row, not a hole.
+                # A student without one destination gets two balanced rows, not a lone button.
                 page.locator('#speakingSimulationTab').evaluate('e=>{e.hidden=true}')
-                self.assertEqual(rows_of(page.locator('#myLessonTabs')),[3,1])
+                self.assertEqual(rows_of(page.locator('#myLessonTabs')),[2,2])
+                balanced=page.locator('#myLessonTabs button:visible').evaluate_all(
+                    'es=>es.map(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height])')
+                self.assertLessEqual(max(x[0] for x in balanced)-min(x[0] for x in balanced),1)
+                self.assertLessEqual(max(x[1] for x in balanced)-min(x[1] for x in balanced),1)
                 self.assertTrue(page.locator('#myLessonTabs').evaluate('''e=>{
                     const last=[...e.querySelectorAll('button')].filter(b=>b.getClientRects().length).at(-1);
                     return Math.abs(last.getBoundingClientRect().right-e.getBoundingClientRect().right)<1}'''))
@@ -6741,7 +6745,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
         booking=(ROOT/'frontend/pages/student-booking.html').read_text()
         source=learning_tools_source()
         controller=source[source.index('function selectNotebookPane('):source.index('function openReadAloud(')]
-        fixture="const $=s=>document.querySelector(s);let activeInlineStudy=null;function suspendInlineStudy(){};function activateMyLessonTab(){};"
+        workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
+        navigation=workspace[workspace.index('const inNotebook='):workspace.index('function paintLearningTabs(')]
+        fixture=("const $=s=>document.querySelector(s);let activeInlineStudy=null;function suspendInlineStudy(){};"
+                 "function activateMyLessonTab(){activeLearningTab='vocab'};function canViewMyNotes(){return true};"
+                 +navigation+";activeLearningTab='vocab';")
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True)
             try:
