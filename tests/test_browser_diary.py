@@ -2847,15 +2847,19 @@ class BrowserDiary(unittest.TestCase):
                     expect(settings).to_be_visible()
                     expect(page.locator('#readerFind')).to_be_visible()
                     expect(document_tools.locator('.reader-search-tools')).to_have_count(0)
+                    settings_box=settings.bounding_box()
+                    grid_box=document_tools.locator('.reader-view-actions').bounding_box()
+                    self.assertAlmostEqual(grid_box['x'],settings_box['x'],delta=1)
+                    self.assertAlmostEqual(grid_box['width'],settings_box['width'],delta=1)
                     def assert_compact_tools(row_count):
                         tools=document_tools.locator('.reader-view-actions :is(button,summary):visible')
                         boxes=tools.evaluate_all('els=>els.map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)})')
-                        search_box=document_tools.locator('.reader-view-actions').bounding_box()
-                        x,y=round(search_box['x']),round(search_box['y'])
+                        grid_box=document_tools.locator('.reader-view-actions').bounding_box()
+                        x,y=round(grid_box['x']),round(grid_box['y'])
                         # Four 44px controls with the same 2px gap on both axes.
                         expected=[[x+46*c,y+46*r,44,44] for r in range(row_count) for c in range(4)][:-1]
                         self.assertCountEqual(boxes,expected)
-                        self.assertAlmostEqual(search_box['width'],4*44+3*2,delta=1)
+                        self.assertAlmostEqual(grid_box['width'],4*44+3*2,delta=1)
                         expect(document_tools.locator('#readerShadowToggle')).to_have_count(0)
                         expect(page.locator('.reader-file-actions > #readerShadowToggle + #readerBookmark')).to_be_visible()
                         self.assertLess(y+46*(row_count-1),settings.bounding_box()['y'])
@@ -2887,7 +2891,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertAlmostEqual(left['y']+left['height']/2,right['y']+right['height']/2,delta=2)
                     if width<=760:
                         # The menu button holds the last slot of the first row, so this pair starts one slot later.
-                        self.assertAlmostEqual(right['x'],search_box['x']+92,delta=1)
+                        self.assertAlmostEqual(right['x'],grid_box['x']+92,delta=1)
                         self.assertAlmostEqual(right['x']-left['x'],46,delta=1)
                     else:
                         self.assertAlmostEqual(right['x']-left['x']-left['width'],6,delta=1)

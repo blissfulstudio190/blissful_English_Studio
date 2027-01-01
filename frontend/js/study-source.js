@@ -228,13 +228,13 @@ function studyFollowPlayback(target,state,follow=null,pane=null){
 }
 // A gesture temporarily suspends following. Once scrolling settles, resume only
 // when the actual current word is visible, not merely a saved page or offset.
-function createStudyReadingFollow({target,pane=()=>null,enabled,onChange=()=>{}}){
+function createStudyReadingFollow({target,pane=()=>null,enabled,onChange=()=>{},canAutoResume=()=>true}){
  const settle=150;let following=true,lastScroll=0,timer=null;
  function set(next){if(following===next)return;following=next;onChange(next)}
  function clearTimer(){if(timer!==null){clearTimeout(timer);timer=null}}
  function resume(){clearTimer();lastScroll=0;set(true)}
  function check(){
-  if(!following&&enabled()&&Date.now()-lastScroll>=settle&&studyReadingTargetVisible(target(),pane()))resume();
+  if(!following&&enabled()&&canAutoResume()&&Date.now()-lastScroll>=settle&&studyReadingTargetVisible(target(),pane()))resume();
   return following;
  }
  function scrolled(){if(following||!enabled())return;lastScroll=Date.now();clearTimer();timer=setTimeout(()=>{timer=null;check()},settle+16)}

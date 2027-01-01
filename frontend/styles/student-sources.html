@@ -351,6 +351,14 @@
  #teacherReaderPage .reader-mobile-tool-fields .reader-reading-settings .reader-auto{min-height:30px;font-size:14px;margin:0;gap:5px}
  #teacherReaderPage .reader-reading-settings .reader-area-tools:not([hidden]){margin-top:1px;gap:2px}
  #teacherReaderPage .reader-reading-settings .reader-area-tools :is(select,button){min-height:32px;padding-block:1px;margin:0}
+ #teacherReaderPage .reader-reading-settings .reader-auto{display:flex;align-items:center;gap:6px;cursor:pointer}
+ #teacherReaderPage .reader-reading-settings #readerAuto{
+  appearance:none;box-sizing:border-box;width:32px;height:18px;min-height:0;padding:2px;margin:0;
+  display:flex;align-items:center;flex:none;border:0;border-radius:12px;background:#666f80;cursor:pointer
+ }
+ #teacherReaderPage .reader-reading-settings #readerAuto:checked{background:#69528e;justify-content:flex-end}
+ #teacherReaderPage #readerAuto::before{content:"";width:14px;height:14px;border-radius:50%;background:white}
+ @media(forced-colors:active){#teacherReaderPage .reader-reading-settings #readerAuto{appearance:auto}#teacherReaderPage #readerAuto::before{content:none}}
  #teacherReaderPage .reader-area-scope{display:flex;gap:2px;grid-column:span 2;min-width:0}
  #teacherReaderPage .reader-reading-settings .reader-area-scope button{min-width:0;flex:1;padding-inline:2px;white-space:nowrap}
  #teacherReaderPage .reader-area-scope button[aria-pressed=true]{background:var(--studio-lavender-surface);border-color:var(--studio-ui-accent);font-weight:600}
