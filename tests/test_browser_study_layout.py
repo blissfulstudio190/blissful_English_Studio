@@ -8167,8 +8167,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     checkbox.uncheck()
                 for width, height in ((320, 740), (390, 844), (844, 360), (1280, 800)):
                     page.set_viewport_size({'width': width, 'height': height})
-                    expect(row).to_have_css('background-color','rgb(233, 243, 236)')
-                    expect(row).to_have_css('box-shadow',re.compile(r'rgb\(88, 131, 106\).*3px'))
+                    expect(row).to_have_css('background-color','rgb(242, 236, 250)')
+                    expect(row).to_have_css('box-shadow',re.compile(r'rgb\(139, 107, 174\).*3px'))
                     self.assertTrue(page.locator('#learningTasks').evaluate(
                         'el=>el.scrollWidth<=el.clientWidth+2'))
                     if width != 1280:
