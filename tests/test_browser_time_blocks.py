@@ -453,6 +453,73 @@ class BrowserTimeBlocks(unittest.TestCase):
             expect(bar.get_by_role('button', name='선택한 날만 닫기')).to_be_visible()
             self.assertEqual(errors, [])
 
+    def test_toolbar_can_close_time_without_choosing_a_student(self):
+        s, day = self.studio, '2027-01-08'
+        fixed = datetime(2026, 12, 25, 12, 0, tzinfo=s.KST)
+        with s.db() as c:
+            c.execute("""INSERT INTO bookings(id,date,start,end,duration,name,status,student_id)
+                         VALUES('keep-quick-close',?,'17:00','17:50',50,'Keep Sample','paid','sample')""", (day,))
+        client, visitor = s.app.test_client(), s.app.test_client()
+        with client.session_transaction() as sess:
+            sess['teacher'] = True
+
+        def slots(date):
+            return visitor.get(f'/api/slots?date={date}&duration=25').json['slots']
+
+        with patch('studio_request_context.now', return_value=fixed), \
+                sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(viewport={'width': 390, 'height': 844}, service_workers='block')
+            page.clock.set_fixed_time(fixed)
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', self.serve(client))
+            page.goto('https://studio.test/?page=teacher', wait_until='domcontentloaded')
+            bar = page.locator('#weekBar')
+
+            def prepare():
+                page.locator('#weekAdd').click()
+                bar.get_by_label('날짜', exact=True).select_option(day)
+                bar.get_by_label('시작 시간', exact=True).select_option('16:00')
+                bar.get_by_label('닫는 시간 종료').select_option('1080')
+                expect(bar.get_by_label('학생', exact=True)).to_have_value('')
+                expect(bar.get_by_role('button', name='수업 추가', exact=True)).to_be_disabled()
+                expect(bar.get_by_role('button', name='이 날만 닫기')).to_be_enabled()
+                expect(bar.get_by_role('button', name='매주 닫기')).to_be_enabled()
+
+            prepare()
+            bar.get_by_label('사유').fill('Quick closure')
+            for width, height in ((320, 800), (390, 844), (844, 390), (1460, 1000)):
+                page.set_viewport_size(dict(width=width, height=height))
+                controls = bar.locator('.week-time-form :is(select,input,button)').evaluate_all(
+                    'els=>els.map(e=>{const r=e.getBoundingClientRect(),b=e.closest(".week-bar").getBoundingClientRect();'
+                    'return [r.height,r.left>=b.left&&r.right<=b.right+1]})')
+                self.assertEqual(len(controls), 4)
+                self.assertTrue(all(h >= 44 and inside for h, inside in controls), (width, controls))
+            page.set_viewport_size(dict(width=390, height=844))
+            if os.environ.get('TIME_BLOCK_PREVIEW'):
+                page.screenshot(path=os.path.join(os.environ['TIME_BLOCK_PREVIEW'], 'quick-close-phone.png'))
+            self.assertIn('16:00', slots(day))
+            bar.get_by_role('button', name='이 날만 닫기').click()
+            expect(bar).to_contain_text('닫았어요')
+            expect(bar).to_contain_text('그대로 둔 수업 1건')
+            self.assertNotIn('16:00', slots(day))
+            self.assertIn('16:00', slots('2027-01-15'))
+            with s.db() as c:
+                self.assertEqual(c.execute("SELECT status FROM bookings WHERE id='keep-quick-close'").fetchone()[0], 'paid')
+                self.assertTrue(c.execute("SELECT 1 FROM bookings WHERE date=? AND status='blocked' AND reason='Quick closure'", (day,)).fetchone())
+            bar.get_by_role('button', name='되돌리기').click()
+            expect(bar).to_contain_text('되돌렸어요')
+            self.assertIn('16:00', slots(day))
+
+            prepare()
+            bar.get_by_role('button', name='매주 닫기').click()
+            expect(bar).to_contain_text('매주 닫았어요')
+            self.assertNotIn('16:00', slots('2027-01-15'))
+            bar.get_by_role('button', name='되돌리기').click()
+            expect(bar).to_contain_text('되돌렸어요')
+            self.assertIn('16:00', slots('2027-01-15'))
+            self.assertEqual(errors, [])
+
     def test_student_is_messaged_about_a_lesson_from_the_calendar(self):
         s = self.studio
         with s.db() as c:
