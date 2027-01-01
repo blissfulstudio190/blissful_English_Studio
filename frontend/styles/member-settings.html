@@ -44,7 +44,7 @@
 .pro-code-row .studio-action-group{display:flex;flex:none;gap:8px;margin:0}
 #teacherProfile .pro-code-row button{width:auto!important;white-space:nowrap!important;flex:none!important;margin:0;min-height:44px}
 /* The student's garden is a greenhouse: growth steps under the name, the pot on the bench. */
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse-room-stone.webp?v=2);--sky:linear-gradient(#bcd9ed,#e6f1f4 68%);--shade:transparent;
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden{--scene:url(/static/garden/greenhouse-room-stone.webp?v=2);--sky:linear-gradient(#bcd9ed,#e6f1f4 68%);--shade:var(--garden-shade,transparent);
  background:var(--veil),linear-gradient(var(--shade),var(--shade)),var(--scene) center bottom/cover no-repeat,var(--sky);border-color:#dcdfd9;--ink:#26352f;--ink-soft:#4b5a53;--veil:linear-gradient(rgb(255 255 253/.5),transparent 52%)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-room="oak"]{--scene:url(/static/garden/greenhouse-room-oak.webp?v=1)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-room="walnut"]{--scene:url(/static/garden/greenhouse-room-walnut.webp?v=1)}
@@ -58,30 +58,28 @@
 @media(prefers-reduced-motion:reduce){:is(#learningGarden,.garden-scene){transition:none}}
 /* A narrow, tall card shows a part of the sky farther right, which keeps the sun and moon beside the name. */
 @media(min-width:561px) and (max-width:1039.98px){#learningGarden{--sky-x:65%}}
-/* The usual sky is a plain soft gradient; the others are the member's choice. Bench and light are painted like the
-   site banner; the skies are brush paintings, several after Monet (public domain), with no computed ramps. */
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="day"]{--sky:url(/static/garden/greenhouse-sky-day-1.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #ebefe6}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="dawn"]{--sky:url(/static/garden/greenhouse-sky-dawn.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #f1e6e2;--shade:rgb(120 120 170/.07)}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"]{--sky:url(/static/garden/greenhouse-sky-sunset-1.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #c79a6c;--shade:rgb(214 120 70/.06)}
-/* Skies with several paintings show a different one each day. */
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"][data-painting="2"]{--sky:url(/static/garden/greenhouse-sky-sunset-2.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #c0a67c}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"][data-painting="3"]{--sky:url(/static/garden/greenhouse-sky-sunset-3.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #b9a8a8}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"][data-painting="4"]{--sky:url(/static/garden/greenhouse-sky-sunset-4.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #a9a6b2}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"][data-painting="5"]{--sky:url(/static/garden/greenhouse-sky-sunset-5.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #a89a86}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="sunset"][data-painting="6"]{--sky:url(/static/garden/greenhouse-sky-sunset-6.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #c9a066}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"]{--sky:url(/static/garden/greenhouse-sky-night-1.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #1f3868;--shade:rgb(26 30 48/.42)}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="rain"]{--sky:url(/static/garden/greenhouse-sky-rain.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #adb5b7;--shade:rgb(80 96 110/.15)}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="cloudy"]{--sky:url(/static/garden/greenhouse-sky-cloudy-1.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #cccecb;--shade:rgb(110 120 130/.09)}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="dawn"][data-painting="2"]{--sky:url(/static/garden/greenhouse-sky-dawn-2.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #b9cdc9}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="day"][data-painting="3"]{--sky:url(/static/garden/greenhouse-sky-day-3.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #9db3bd}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="day"][data-painting="4"]{--sky:url(/static/garden/greenhouse-sky-day-4.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #bcbfb9}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="rainbow"]{--sky:url(/static/garden/greenhouse-sky-rainbow.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #b9b4b8;--shade:rgb(120 110 140/.05)}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="day"][data-painting="2"]{--sky:url(/static/garden/greenhouse-sky-day-2.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #b3b9b6}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="cloudy"][data-painting="2"]{--sky:url(/static/garden/greenhouse-sky-cloudy-2.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #a39a8b}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="cloudy"][data-painting="3"]{--sky:url(/static/garden/greenhouse-sky-cloudy-3.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #93939d}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"]{--sky:url(/static/garden/greenhouse-sky-night-2.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #2a3a72;--shade:rgb(40 34 60/.16)}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"]{--sky:url(/static/garden/greenhouse-sky-night-3.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #28386f;--shade:rgb(40 34 60/.16)}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"]:not([data-weather="clear"]){--sky:url(/static/garden/greenhouse-sky-overcast.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #575e71}
+/* Dashboard and feed use greenhouseSkyArt. Keep each fallback colour while it loads. */
+#learningGarden[data-sky="day"]{--sky-color:#ebefe6}
+#learningGarden[data-sky="dawn"]{--sky-color:#f1e6e2;--garden-shade:rgb(120 120 170/.07)}
+#learningGarden[data-sky="sunset"]{--sky-color:#c79a6c;--garden-shade:rgb(214 120 70/.06)}
+#learningGarden[data-sky="sunset"][data-painting="2"]{--sky-color:#c0a67c}
+#learningGarden[data-sky="sunset"][data-painting="3"]{--sky-color:#b9a8a8}
+#learningGarden[data-sky="sunset"][data-painting="4"]{--sky-color:#a9a6b2}
+#learningGarden[data-sky="sunset"][data-painting="5"]{--sky-color:#a89a86}
+#learningGarden[data-sky="sunset"][data-painting="6"]{--sky-color:#c9a066}
+#learningGarden[data-sky="night"]{--sky-color:#1f3868;--garden-shade:rgb(26 30 48/.42)}
+#learningGarden[data-sky="rain"]{--sky-color:#adb5b7;--garden-shade:rgb(80 96 110/.15)}
+#learningGarden[data-sky="cloudy"]{--sky-color:#cccecb;--garden-shade:rgb(110 120 130/.09)}
+#learningGarden[data-sky="dawn"][data-painting="2"]{--sky-color:#b9cdc9}
+#learningGarden[data-sky="day"][data-painting="3"]{--sky-color:#9db3bd}
+#learningGarden[data-sky="day"][data-painting="4"]{--sky-color:#bcbfb9}
+#learningGarden[data-sky="rainbow"]{--sky-color:#b9b4b8;--garden-shade:rgb(120 110 140/.05)}
+#learningGarden[data-sky="day"][data-painting="2"]{--sky-color:#b3b9b6}
+#learningGarden[data-sky="cloudy"][data-painting="2"]{--sky-color:#a39a8b}
+#learningGarden[data-sky="cloudy"][data-painting="3"]{--sky-color:#93939d}
+#learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"]{--sky-color:#2a3a72;--garden-shade:rgb(40 34 60/.16)}
+#learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"]{--sky-color:#28386f;--garden-shade:rgb(40 34 60/.16)}
+#learningGarden[data-sky="night"]:not([data-weather="clear"]){--sky-color:#575e71}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"] .greenhouse-shelves{filter:brightness(.92) sepia(.14)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px}
 /* The pot stands on the bench under every card height: only the bottom row of buttons comes below it. */
@@ -131,7 +129,7 @@
 :is(#learningGarden,.garden-scene)[data-sky="night"]{--garden-light:brightness(1.03) sepia(.08);--light-x:-.8px}
 :is(#learningGarden,.garden-scene):is([data-sky="cloudy"],[data-sky="rain"]){--garden-light:saturate(.87) brightness(.97)}
 :is(#learningGarden,.garden-scene)[data-sky] :is(#gardenArt,.greenhouse-plant,.garden-scene-pot) svg.garden-watercolor{filter:var(--garden-light,saturate(.94) brightness(1.04))}
-:is(#gardenArt,.garden-scene-pot.growing) .garden-foliage{filter:drop-shadow(var(--light-x,.8px) 1.3px 1.4px rgb(29 49 29/.21))}
+:is(#gardenArt,.garden-scene-pot.growing) .garden-foliage{filter:var(--dry-wash,saturate(1)) drop-shadow(var(--light-x,.8px) 1.3px 1.4px rgb(29 49 29/.21))}
 :is(#gardenArt,.garden-scene-pot.growing) .garden-sprays{filter:drop-shadow(var(--light-x,.8px) 1.8px 1.6px rgb(49 32 30/.25))}
 /* The painted night sky holds hundreds of still stars; three groups of brighter ones take turns twinkling. */
 .greenhouse-shelves::before,.greenhouse-shelves::after{content:"";display:none;position:absolute;inset:0}

@@ -25,7 +25,7 @@ window.StudioFlow=(()=>{
   const title=!grown?given.map(key=>gifts[key]).join(' '):past<0?'다 자랐어요. 새 씨앗을 심었어요':stage(past).at<now.at?grew[now.at]:'오늘 자랐어요';
   const card=shown=make('div','grow-moment'),words=make('div','grow-moment-words'),picture=make('div','grow-moment-plant'),bar=make('div','garden-growth-bar'),fill=make('i');
   const g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,identity,d.variety_order);
-  picture.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,identity,'moment',d.wilt,d.variety_order,true,d.look?.pot||greenhousePot);
+  picture.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,identity,'moment',d.wilt,d.variety_order,true,d.look?.pot||greenhousePot,d.watered);
   picture.setAttribute('aria-hidden','true');for(const key of given)picture.append(make('i','grow-'+key));
   const said=make('div');said.setAttribute('role','status');
   words.append(said,bar);bar.append(fill);bar.setAttribute('aria-hidden','true');
@@ -137,7 +137,7 @@ window.StudioFlow=(()=>{
    const [d,garden]=await Promise.all([ask('week'),refreshGarden()]);if(!alive())return;
    const card=make('div','flow-week-card'),picture=make('div','flow-week-plant');
    if(garden){const g=StudioGardenArt.growth(garden.level,garden.growth_points,garden.master_count,garden.locked_level,qaIdentity(),garden.variety_order);
-    picture.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,qaIdentity(),'week',garden.wilt,garden.variety_order,true,garden.look?.pot||greenhousePot);picture.setAttribute('aria-hidden','true')}
+    picture.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,qaIdentity(),'week',garden.wilt,garden.variety_order,true,garden.look?.pot||greenhousePot,garden.watered);picture.setAttribute('aria-hidden','true')}
    card.append(make('p','flow-when',weekDates(d)),picture,weekFigures(d));
    if(d.expressions?.length){const line=make('p','flow-week-words',d.expressions.join(' · '));line.lang='en';card.append(line)}
    card.append(make('p','flow-week-said',!d.days?'쉬어 간 한 주였어요. 이번 주는 한 줄부터 시작해 볼까요?':d.grown?'한 주 동안 화분이 자랐어요.':'한 주 동안 화분을 잘 돌봤어요.'));

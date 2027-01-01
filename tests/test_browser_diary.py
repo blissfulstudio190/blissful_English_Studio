@@ -983,6 +983,52 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_watering_reaches_soil_and_revives_only_the_confirmed_wilt(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page=browser.new_page(reduced_motion='no-preference')
+            page.route('https://garden.test/static/garden/*',lambda r:r.fulfill(
+                path=ROOT/'static/garden'/r.request.url.split('/')[-1].split('?')[0],content_type='image/webp'))
+            page.set_content('<base href="https://garden.test/">'+styles+'<div class="garden-water-scene"></div>')
+            page.add_script_tag(content=art+"""
+                async function pour([n,previous,current]){
+                    const scene=document.querySelector('.garden-water-scene'),art=StudioGardenArt;
+                    const draw=()=>art.plant(art.growth('',n).stage,n,0,'garden-catalog','',current,undefined,true,'pink',true)
+                        +(n<90?art.wateringCan():'');
+                    await art.ready(draw());
+                    scene.innerHTML=draw();
+                    const plant=scene.firstElementChild,body=plant.querySelector('.garden-crown>g');
+                    const end=body?.getScreenCTM();
+                    art.recover(plant,previous);
+                    const initial=body?.getScreenCTM();
+                    const wet=plant.querySelector('.garden-damp'),toSoil=wet.parentNode.getScreenCTM().inverse();
+                    const landings=[...scene.querySelectorAll('.water-drop')].map(drop=>{
+                        const length=name=>parseFloat(drop.style.getPropertyValue(name));
+                        const pt=new DOMPoint(length('--reach'),length('--drop-fall'))
+                            .matrixTransform(drop.parentNode.getScreenCTM()).matrixTransform(toSoil);
+                        return Math.hypot(pt.x/wet.rx.baseVal.value,pt.y/wet.ry.baseVal.value);
+                    });
+                    const animations=body?.getAnimations()||[];
+                    animations.forEach(a=>a.finish());
+                    const can=scene.querySelector('image[href*="watering-pot"]');
+                    return {drops:landings.length,edge:Math.max(...landings),tilted:!!body&&initial.b>end.b,
+                        returned:!body||Math.abs(end.b-body.getScreenCTM().b)<.001,
+                        single:scene.querySelectorAll('.garden-pot').length===1&&getComputedStyle(can).clipPath!=='none'
+                            &&can.parentNode.getAttribute('overflow')==='hidden'};
+                }""")
+            for n in (0,1,4,5,14,15,34,35,43,51,59,60,89,90,99):
+                result=page.evaluate('pour',[n,2,1])
+                self.assertEqual(result['drops'],22)
+                self.assertLessEqual(result['edge'],1,n)
+                self.assertTrue(result['single'] and result['returned'],n)
+                self.assertEqual(result['tilted'],5<=n<90,n)
+            self.assertFalse(page.evaluate('pour',[51,1,1])['tilted'])
+            page.emulate_media(reduced_motion='reduce')
+            self.assertFalse(page.evaluate('pour',[51,1,0])['tilted'])
+
     def test_garden_breeze_turns_each_leaf_on_its_stalk_even_in_a_cropped_view(self):
         import re
         from studio_page import load_studio_page

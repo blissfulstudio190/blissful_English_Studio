@@ -31,7 +31,7 @@ const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp?v=3)';
 // A matt white pot in a stone room, until the member chooses.
 const greenhousePot='white',greenhouseRoom=look=>['oak','walnut'].includes(look?.room)?look.room:'stone';
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
-const greenhouseSkyArt=({sky,painting})=>sky==='soft'?'linear-gradient(#bcd9ed,#e6f1f4 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
+const greenhouseSkyArt=({sky,painting,weather='clear'})=>sky==='night'&&weather!=='clear'?greenhouseArt('sky-overcast'):sky==='soft'?'linear-gradient(#bcd9ed,#e6f1f4 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
 function glazedPlant(svg,glaze){
  return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=5"/>');
 }
@@ -47,25 +47,41 @@ function greenhousePaintings(card){
  return found;
 }
 // One greenhouse per card, under the background its owner chose.
-function greenhouseScene(item,reveal){
+function greenhouseScene(item,reveal,defer=false){
  const box=make('div','garden-scene greenhouse-loading'),view=greenhouseBackground(item.look?.sky);
  box.dataset.room=greenhouseRoom(item.look);box.dataset.sky=view.sky;box.style.setProperty('--sky',greenhouseSkyArt(view));
  if(view.sky==='night')box.append(make('div','garden-scene-lamp'));
- const pot=(place,svg,growing)=>{
-  const plant=make('div','garden-scene-pot'+(growing?' growing':''));plant.dataset.place=place;plant.innerHTML=svg;box.append(plant);return plant
- };
- for(const [index,p] of item.pots.entries()){
-  const plant=pot(p.place,glazedPlant(StudioGardenArt.plant(3,57,p.slot,item.seed,'feed'+p.place),p.glaze)),cycle=item.pot_cycles?.[index];
-  // Only the owner's own scene knows which plants these are, and opens the entries written meanwhile.
-  if(!Number.isInteger(cycle)||typeof StudioFlow==='undefined')continue;
-  plant.tabIndex=0;plant.setAttribute('role','button');plant.setAttribute('aria-label','다 키운 화분 '+(cycle+1)+' · 키우며 쓴 일기');
-  plant.onclick=()=>void StudioFlow.plant(cycle);plant.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();plant.onclick()}}
- }
  const g=StudioGardenArt.growth('',item.phase,item.variety_offset||(item.new_seed?30:0),null,item.seed);
- pot(item.growing_place,StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true,item.look?.pot||greenhousePot),true);
  box.setAttribute('role',item.pot_cycles?.length?'group':'img');
  box.setAttribute('aria-label',g.phase+(item.wilt?', 시들었어요':'')+(item.pots.length?', 다 키운 화분 '+item.pots.length+'개':''));
- // The styles are known once the card is on the page.
- queueMicrotask(()=>reveal(box));
+ const paint=()=>{
+  const pot=(place,svg,growing)=>{
+   const plant=make('div','garden-scene-pot'+(growing?' growing':''));plant.dataset.place=place;plant.innerHTML=svg;box.append(plant);return plant
+  };
+  for(const [index,p] of item.pots.entries()){
+   const plant=pot(p.place,glazedPlant(StudioGardenArt.plant(3,57,p.slot,item.seed,'feed'+p.place),p.glaze)),cycle=item.pot_cycles?.[index];
+   // Only the owner's own scene knows which plants these are, and opens the entries written meanwhile.
+   if(!Number.isInteger(cycle)||typeof StudioFlow==='undefined')continue;
+   plant.tabIndex=0;plant.setAttribute('role','button');plant.setAttribute('aria-label','다 키운 화분 '+(cycle+1)+' · 키우며 쓴 일기');
+   plant.onclick=()=>void StudioFlow.plant(cycle);plant.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();plant.onclick()}}
+  }
+  pot(item.growing_place,StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true,item.look?.pot||greenhousePot,item.watered),true);
+  queueMicrotask(()=>reveal(box));
+ };
+ if(defer&&typeof IntersectionObserver==='function'){
+  // Draw nearby cards first. Also finish the rest of this small batch
+  // for fast jumps, keyboard navigation and full-page captures.
+  let painted=false;
+  const finish=()=>{
+   if(painted)return;
+   painted=true;clearTimeout(fallback);watch.disconnect();
+   if(box.isConnected)paint();
+  };
+  const watch=new IntersectionObserver(entries=>{
+   if(entries.some(entry=>entry.isIntersecting))finish();
+  },{rootMargin:'420px 0px'});
+  const fallback=setTimeout(finish,650);
+  watch.observe(box);
+ }else paint();
  return box;
 }

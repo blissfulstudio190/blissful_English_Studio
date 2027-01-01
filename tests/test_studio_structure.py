@@ -764,6 +764,13 @@ class StudioStructure(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertNotRegex(path.read_text(encoding='utf-8'), r'(?m)^(<{7}|={7}|>{7})')
 
+    def test_public_growth_stages_match_garden_milestones(self):
+        from studio_garden_care import PUBLIC_GROWTH_STAGES
+        from studio_garden_routes import GARDEN_MILESTONE_TEXT
+        from studio_learning_rules import GARDEN_PLANT_STEPS
+        self.assertEqual(PUBLIC_GROWTH_STAGES[0], 0)
+        self.assertEqual(tuple(GARDEN_MILESTONE_TEXT), PUBLIC_GROWTH_STAGES[1:] + (GARDEN_PLANT_STEPS,))
+
     def test_notices_call_the_board_by_its_present_name(self):
         from studio_garden_routes import GARDEN_MILESTONE_TEXT, garden_notice_text
         from studio_notice_feed import member_content_row
