@@ -1284,3 +1284,112 @@ function pdfAnnotationDownload(result){
  const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));
  downloadStudioBlob(new Blob([bytes],{type:'application/pdf'}),result.filename);
 }
+
+// One search session per Reader. Surfaces own navigation and rendering.
+function createReaderSearch({id,sections,visible,visit,clear,onOpen,onClose,initial=()=>0,returnFocus=null}){
+ const search=make('input');search.type='search';search.placeholder='문서 내 검색';search.setAttribute('aria-label','문서 내 검색');
+ // Search only the authenticated Reader's in-memory text. Never persist a second
+ // copy of private documents on a shared student's or teacher's device.
+ function matchSections(texts,query,exact,whole){
+  const literal=query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+');
+  const edge='[\\p{L}\\p{M}\\p{N}_]';
+  const pattern=new RegExp(whole?'(?<!'+edge+')'+literal+'(?!'+edge+')':literal,exact?'gu':'giu');
+  const matches=[];
+  for(const [i,text] of texts.entries()){
+   for(const m of text.matchAll(pattern))matches.push({i,start:m.index,end:m.index+m[0].length});
+  }
+  return matches;
+ }
+ const searchTools=make('div','reader-search-tools'),searchCount=make('output'),searchList=make('div','reader-find-results');
+ searchTools.id=id+'Bar';searchTools.hidden=searchList.hidden=true;
+ searchTools.setAttribute('role','search');
+ const findToggle=studyIcon(button('','secondary',()=>showFind(searchTools.hidden)),'search','문서 내 검색');
+ findToggle.id=id;findToggle.setAttribute('aria-controls',searchTools.id);findToggle.setAttribute('aria-expanded','false');
+ const earlier=button('↑','secondary',()=>stepFind(-1));earlier.setAttribute('aria-label','이전 찾기');
+ const later=button('↓','secondary',()=>stepFind(1));later.setAttribute('aria-label','다음 찾기');
+ const closeFind=button('닫기','secondary',()=>{showFind(false);(returnFocus||findToggle).focus()});
+ const readHit=button('여기부터 읽기','secondary',()=>void visitHit(true));
+ const listHits=button('목록','secondary',()=>{searchList.hidden=!searchList.hidden;paintHitList()});
+ function findOption(text,label){
+  const control=button(text,'secondary',()=>{control.setAttribute('aria-pressed',String(control.getAttribute('aria-pressed')!=='true'));runFind()});
+  control.setAttribute('aria-pressed','false');control.setAttribute('aria-label',label);control.title=label;return control;
+ }
+ const matchCase=findOption('Aa','대소문자 구분'),wholeWord=findOption('단어','단어 단위로 검색');
+ searchTools.append(search,searchCount,earlier,later,matchCase,wholeWord,listHits,readHit,closeFind,searchList);
+ let resultsSource=[],hits=[],hitIndex=-1,findTimer,findWorker=null,findVersion=0,hitGroups=new Map();
+ function clearHits(){
+  clearTimeout(findTimer);findVersion++;findWorker?.terminate();findWorker=null;
+  resultsSource=[];hits=[];hitIndex=-1;hitGroups.clear();searchCount.textContent='';searchList.replaceChildren();
+  for(const b of [earlier,later,listHits,readHit])b.disabled=true;
+  clear();
+ }
+ function showFind(open){
+  clearHits();searchTools.hidden=!open;searchList.hidden=true;listHits.setAttribute('aria-expanded','false');
+  findToggle.setAttribute('aria-expanded',String(open));
+  if(!open){search.value='';onClose();return}
+  onOpen();search.focus();search.select();runFind();
+ }
+ function paintHitList(){
+  listHits.setAttribute('aria-expanded',String(!searchList.hidden));
+  if(searchList.hidden)return;
+  searchList.replaceChildren();
+  const begin=Math.floor(hitIndex/25)*25;
+  if(begin)searchList.append(button('이전 25개','secondary',()=>{hitIndex=begin-1;void visitHit()}));
+  hits.slice(begin,begin+25).forEach(({i,start,end},j)=>{
+   const p=resultsSource[i],row=button(p.label+' · '+p.text.slice(Math.max(0,start-18),end+24),'secondary',()=>{hitIndex=begin+j;searchList.hidden=true;void visitHit()});
+   row.setAttribute('aria-current',String(begin+j===hitIndex));searchList.append(row);
+  });
+  if(begin+25<hits.length)searchList.append(button('다음 25개','secondary',()=>{hitIndex=begin+25;void visitHit()}));
+  searchList.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
+ }
+ async function visitHit(play=false){
+
+  const hit=hits[hitIndex];if(!hit||!visible())return;
+  searchCount.textContent=(hitIndex+1)+' / '+hits.length;
+  paintHitList();
+  await visit(hit,play);
+ }
+ function stepFind(direction){
+  if(!hits.length){runFind();return}
+  hitIndex=(hitIndex+direction+hits.length)%hits.length;void visitHit();
+ }
+ function runFind(){
+  clearHits();
+  const query=search.value.trim();if(!query)return;
+  resultsSource=sections();if(!resultsSource.length)return;
+  const token=findVersion,args=[resultsSource.map(p=>p.text),query,matchCase.getAttribute('aria-pressed')==='true',wholeWord.getAttribute('aria-pressed')==='true'];
+  searchCount.textContent='검색 중';
+  function done(result){
+   if(token!==findVersion)return;
+   findWorker?.terminate();findWorker=null;
+   if(!visible())return;
+   hits=result;
+   if(!hits.length){searchCount.textContent='결과 없음';return}
+   for(const hit of hits){if(!hitGroups.has(hit.i))hitGroups.set(hit.i,[]);hitGroups.get(hit.i).push(hit)}
+   hitIndex=Math.max(0,hits.findIndex(h=>h.i>=initial()));
+   earlier.disabled=later.disabled=hits.length<2;listHits.disabled=readHit.disabled=false;
+   void visitHit();
+  }
+  const fallback=()=>{if(token===findVersion)done(matchSections(...args))};
+  try{
+   const url=URL.createObjectURL(new Blob(['self.onmessage=e=>self.postMessage(('+matchSections.toString()+')(...e.data))'],{type:'text/javascript'}));
+   try{findWorker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+   findWorker.onmessage=e=>done(e.data);findWorker.onerror=fallback;findWorker.postMessage(args);
+  }catch{fallback()}
+ }
+ search.addEventListener('input',()=>{clearHits();findTimer=setTimeout(runFind,200)});
+ search.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();stepFind(e.shiftKey?-1:1)}
+ });
+
+ function shortcut(e){
+  if(!visible()||e.isComposing||e.defaultPrevented)return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){
+   e.preventDefault();if(searchTools.hidden)showFind(true);else{search.focus();search.select()}
+  }else if(e.key==='Escape'&&!searchTools.hidden){e.preventDefault();closeFind.click()}
+
+ }
+ return {findToggle,searchTools,showFind,shortcut,
+  get current(){return hits[hitIndex]},hitGroups,
+  showList(){searchList.hidden=false;paintHitList()}};
+}

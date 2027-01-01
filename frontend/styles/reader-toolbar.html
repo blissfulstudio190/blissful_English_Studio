@@ -65,17 +65,19 @@
  #teacherReaderPage #readerLibraryPolicy:not([hidden]){margin:4px 0}
  #teacherReaderPage .reader-mobile-tools>summary[data-study-icon]{border:1px solid var(--studio-ui-control-border);border-radius:8px;background:#fff;color:var(--studio-ui-secondary);cursor:pointer}
  #teacherReaderPage #readerFind{flex:none;inline-size:var(--reader-button);min-height:var(--studio-ui-control);margin:0}
- #teacherReaderPage #readerFindBar:not([hidden]){
+ ::highlight(studio-reader-match){background-color:#65dc93;color:#142d1f;text-decoration:underline #15803d}
+ .study-read-dock .reader-search-tools{width:100%;box-sizing:border-box}
+ :is(#teacherReaderPage #readerFindBar,.study-read-dock .reader-search-tools):not([hidden]){
   display:flex;flex-wrap:wrap;align-items:center;gap:4px;flex:none;grid-column:1/-1;
   padding:4px;background:white;border-bottom:1px solid var(--studio-ui-border,#ccc);min-width:0;
   max-height:40dvh;overflow:auto
  }
- #teacherReaderPage #readerFindBar :is(input,button){margin:0;min-width:0;min-height:var(--studio-ui-control);width:auto;flex:none;padding-inline:8px}
- #teacherReaderPage #readerFindBar input{flex:1 1 130px;max-width:320px}
- #teacherReaderPage #readerFindBar output{white-space:nowrap;font-variant-numeric:tabular-nums}
- #teacherReaderPage #readerFindBar .reader-find-results{flex:1 0 100%;min-width:0}
- #teacherReaderPage #readerFindBar .reader-find-results button{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;text-align:left;white-space:nowrap}
- #teacherReaderPage #readerFindBar :is([aria-pressed=true],[aria-current=true]){background:var(--studio-lavender-surface)}
+ :is(#teacherReaderPage #readerFindBar,.study-read-dock .reader-search-tools) :is(input,button){margin:0;min-width:0;min-height:var(--studio-ui-control);width:auto;flex:none;padding-inline:8px}
+ :is(#teacherReaderPage #readerFindBar,.study-read-dock .reader-search-tools) input{flex:1 1 130px;max-width:320px}
+ :is(#teacherReaderPage #readerFindBar,.study-read-dock .reader-search-tools) output{white-space:nowrap;font-variant-numeric:tabular-nums}
+ :is(#teacherReaderPage #readerFindBar,.study-read-dock .reader-search-tools) .reader-find-results{flex:1 0 100%;min-width:0}
+ :is(#teacherReaderPage #readerFindBar,.study-read-dock .reader-search-tools) .reader-find-results button{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;text-align:left;white-space:nowrap}
+ :is(#teacherReaderPage #readerFindBar,.study-read-dock .reader-search-tools) :is([aria-pressed=true],[aria-current=true]){background:var(--studio-lavender-surface)}
  #teacherReaderPage :is(#readerPaper,#readerPdfImages) .reader-hit{background-color:#86efac85}
  #teacherReaderPage #readerPdfImages .reader-pdf-word.reader-hit{mix-blend-mode:multiply}
  #teacherReaderPage :is(#readerPaper,#readerPdfImages) .reader-hit-current{background-color:#40d77d99;outline:1px solid #137540}

@@ -1358,6 +1358,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(menu).to_be_visible()
                                 trigger.click()
                                 expect(menu).to_be_hidden()
+                                if mode == 'Reader' and width in (320, 844):
+                                    trigger.press('Control+f')
+                                    bar = dock.locator('.reader-search-tools')
+                                    field = bar.get_by_role('searchbox')
+                                    field.fill('morning')
+                                    expect(bar.locator('output')).to_have_text('1 / 16')
+                                    field.press('Shift+Enter')
+                                    expect(bar.locator('output')).to_have_text('16 / 16')
+                                    self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), 'morning')
+                                    self.assertTrue(bar.evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+                                    field.press('Escape')
+                                    expect(bar).to_be_hidden()
                                 if height < 500:
                                     expect(focus).to_have_attribute('aria-pressed','true')
                                     focus.click()
@@ -7954,7 +7966,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 pause = page.locator(selector + ' .learning-actions button').first
                 expect(pause).to_have_css('background-color', 'rgb(36, 59, 83)')
                 expect(pause.locator('svg')).to_have_css('color', 'rgb(255, 255, 255)')
-                page.evaluate("fake.onState('idle')")
+                dock = page.locator(selector)
+                dock.locator('.reader-dock-settings > summary').click()
+                dock.get_by_role('button', name='문서 내 검색').click()
+                bar = dock.locator('.reader-search-tools')
+                field = bar.get_by_role('searchbox')
+                expect(field).to_be_focused()
+                field.fill('snow')
+                expect(bar.locator('output')).to_have_text('1 / 1')
+                self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), 'snow')
+                self.assertTrue(bar.evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+                expect(pause).to_have_css('background-color', 'rgb(36, 59, 83)')
+                bar.get_by_role('button', name='여기부터 읽기').click()
+                self.assertEqual(page.evaluate('window.readOffset'), text.index('snow'))
+                field.press('Escape')
+                expect(bar).to_be_hidden()
+                self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
+                page.keyboard.press('Control+f')
+                expect(field).to_be_focused()
+                field.press('Escape')
+                page.evaluate("fake.onWord(4); fake.onState('idle')")
                 # Stopping keeps the last word as the reading position.
                 filler = "document.body.append(Object.assign(document.createElement('div'), {id: 'filler', style: 'height:3000px'}))"
                 page.evaluate(filler)
@@ -7969,7 +8000,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.evaluate("""() => { window.createSelectableSpeech = options => {
                 window.fake = options; let state = 'idle';
                 const set = next => { state = next; options.onState(next) };
-                return {get state() { return state }, start: () => set('playing'), pause: () => set('paused'), resume: () => set('playing'),
+                return {get state() { return state }, start: (text, _, opts) => { window.readOffset = opts.offset; set('playing') }, pause: () => set('paused'), resume: () => set('playing'),
                         stop: () => set('idle'), seek() {}, skip() {}, dispose() {}};
             } }""")
             page.locator('.lesson-note-link').click()
@@ -8796,8 +8827,13 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 player.locator('.reader-dock-settings>summary').click()
                 player.get_by_role('button',name='Reader',exact=True).click()
                 expect(player.locator('.study-read-dock')).to_be_visible()
+                player.locator('.reader-dock-settings>summary').press('Control+f')
+                player.get_by_role('searchbox').fill('happy')
+                expect(player.locator('.reader-search-tools output')).to_have_text('1 / 1')
+                self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), 'happy')
                 player.locator('.reader-dock-settings>summary').click()
                 player.get_by_role('button',name='Shadowing',exact=True).click()
+                self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
                 expect(player.locator('.shadow-control-dock')).to_be_visible()
                 entry.get_by_role('button',name='다시 가리기').click()
                 expect(player).to_be_hidden()
