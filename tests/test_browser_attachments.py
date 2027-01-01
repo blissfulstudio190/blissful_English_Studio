@@ -2311,8 +2311,10 @@ class AttachmentBrowser(unittest.TestCase):
         favbread = page.locator('#favbreadNav')
         expect(favbread).to_be_visible()
         expect(favbread).to_have_attribute('aria-current', 'page')
-        # The open place has its mark's own color, so the mark shows no second shade.
-        expect(favbread).to_have_css('background-color', 'rgb(247, 233, 203)')
+        # The mark keeps its color. The current name is underlined on a clear surface.
+        expect(favbread.locator(':scope > img')).to_be_visible()
+        expect(favbread).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+        expect(favbread.locator('.header-menu-label')).to_have_css('text-decoration-line', 'underline')
         for view in ('sevenBeatitudes', 'dailyBeatitudes', 'reviews'):
             page.evaluate('view=>window.view(view)', view)
             expect(page.locator(f'#{view} [aria-label="Community sections"]')).to_have_count(0)
@@ -2442,15 +2444,17 @@ class AttachmentBrowser(unittest.TestCase):
                     brand = page.locator('#serviceHeaderBrand')
                     for phone in (320, 360, 375, 390, 412, 430, 480, 600):
                         page.set_viewport_size(dict(width=phone, height=800))
-                        for target in ('myLessons', 'sevenBeatitudes', 'dailyBeatitudes'):
+                        for target, service in (('myLessons', 'learning'), ('sevenBeatitudes', 'favbread'),
+                                                ('neighborsPage', 'treedays'), ('dailyBeatitudes', 'toofish')):
                             page.evaluate('id=>view(id)', target)
+                            expect(brand).to_have_attribute('data-service', service)
                             row = [page.locator(s).bounding_box() for s in ('#homeNav', '#serviceHeaderBrand', '#siteNoticeBell')]
                             self.assertGreaterEqual(row[1]['x'], row[0]['x'] + row[0]['width'], (phone, target))
                             self.assertLessEqual(row[1]['x'] + row[1]['width'], row[2]['x'] + 1, (phone, target))
-                            # The mark and the name sit together inside one tinted button shape. The caption stands after it.
+                            # The mark and name fit together on a clear surface.
                             inside = brand.evaluate("e=>{const b=e.getBoundingClientRect();return [...e.children].filter(c=>c.tagName!=='SMALL'&&c.getClientRects().length).every(c=>{const r=c.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right-4&&r.top>=b.top&&r.bottom<=b.bottom})}")
                             self.assertTrue(inside, (phone, target))
-                            self.assertNotEqual(brand.evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgba(0, 0, 0, 0)')
+                            expect(brand).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
                             if SHOTS:
                                 page.screenshot(path=f'{SHOTS}/size-{phone}-{target}.png', clip=dict(x=0, y=0, width=phone, height=60))
                     page.set_viewport_size(dict(width=width, height=900))
@@ -2491,11 +2495,13 @@ class AttachmentBrowser(unittest.TestCase):
                             for tab in names.values():
                                 expect(page.locator(tab)).to_have_attribute('aria-current', 'page') if tab == current else \
                                     expect(page.locator(tab)).not_to_have_attribute('aria-current', 'page')
-                                # Every name is in the site's own letters. Every service has its mark, and only the open one its color.
+                                # Each service keeps its mark. Only the current name is underlined.
                                 self.assertIn('Georgia', page.locator(tab + '>.header-menu-label').evaluate('e=>getComputedStyle(e).fontFamily'))
                                 if tab != '#studentNav':
                                     expect(page.locator(tab + '>img')).to_be_visible()
-                                self.assertEqual(page.locator(tab).evaluate('e=>getComputedStyle(e).backgroundColor') != 'rgba(0, 0, 0, 0)', tab == current)
+                                expect(page.locator(tab)).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+                                expect(page.locator(tab + '>.header-menu-label')).to_have_css(
+                                    'text-decoration-line', 'underline' if tab == current else 'none')
                             if target == 'myLessons':
                                 self.assertLessEqual(page.locator('#historyGreeting').bounding_box()['height'], 2)
                             expect(page.locator('#serviceHeaderBrand')).to_be_hidden()
