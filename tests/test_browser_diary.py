@@ -1798,14 +1798,15 @@ class BrowserDiary(unittest.TestCase):
                 for width,height in [(320,740),(667,375),(1366,820)]:
                     page.set_viewport_size(dict(width=width,height=height))
                     self.assertTrue(badges.evaluate_all('els=>els.every(e=>e.getBoundingClientRect().right<=innerWidth && e.scrollWidth<=e.clientWidth+1)'))
-                    edges=[]
+                    boxes=[]
                     for tag in badges.all():
                         box=tag.bounding_box()
-                        arrow=tag.locator('..').locator('[data-task-move=up]').bounding_box()
-                        edges.append(box['x']+box['width'])
-                        self.assertAlmostEqual(arrow['x']-edges[-1],12,delta=1)
-                        self.assertAlmostEqual(box['y']+box['height']/2,arrow['y']+arrow['height']/2,delta=1)
-                    self.assertAlmostEqual(*edges,delta=1)
+                        date=tag.locator('..').locator('time').bounding_box()
+                        boxes.append(box)
+                        self.assertAlmostEqual(box['x']-date['x']-date['width'],6,delta=1)
+                        self.assertAlmostEqual(box['y']+box['height']/2,date['y']+date['height']/2,delta=1)
+                    for key in ('x','width'):
+                        self.assertAlmostEqual(boxes[0][key],boxes[1][key],delta=1)
                     if SCREENSHOTS:
                         page.locator('#learningTasks').screenshot(path=f'{SCREENSHOTS}/tasks-{width}.png',animations='disabled')
                 page.set_viewport_size(dict(width=320,height=740))
