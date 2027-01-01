@@ -280,6 +280,40 @@ class LayoutConsistency(unittest.TestCase):
                 self.assertLessEqual(max(wide, default=0), 320)
                 page.close()
 
+    def test_booking_tabs_are_equal_and_keep_labels_on_one_row(self):
+        """Both booking destinations stay adjacent and usable on the actual page."""
+        browser = self.browse()
+        for width, height in ((320, 700), (390, 844), (844, 390), (1366, 850)):
+            with self.subTest(width=width):
+                page = self.open(browser, self.client(student_id='ha', student_version=0), width, height, '?page=booking')
+                page.evaluate("view('student')")
+                tabs = page.locator('#student .booking-tab-menu>button')
+                expect(tabs).to_have_count(2)
+                expect(tabs.last).to_be_visible()
+                page.evaluate('document.fonts.ready')
+                measurements = tabs.evaluate_all("""els=>els.map(e=>{
+                    const r=e.getBoundingClientRect(),label=e.querySelector('span'),range=document.createRange();
+                    range.selectNodeContents(label);
+                    return {x:r.left,y:r.top,w:r.width,h:r.height,right:r.right,
+                            font:parseFloat(getComputedStyle(e).fontSize),
+                            lines:range.getClientRects().length,overflow:e.scrollWidth-e.clientWidth}
+                })""")
+                a, b = measurements
+                self.assertAlmostEqual(a['y'], b['y'], delta=1)
+                self.assertAlmostEqual(a['w'], b['w'], delta=1)
+                self.assertAlmostEqual(a['h'], b['h'], delta=1)
+                self.assertAlmostEqual(b['x']-a['right'], 8, delta=1)
+                self.assertTrue(all(m['h'] >= 44 and m['font'] >= 16 and m['lines'] == 1 and m['overflow'] <= 1
+                                    for m in measurements), measurements)
+                tabs.last.click()
+                expect(tabs.last).to_have_attribute('aria-pressed', 'true')
+                expect(page.locator('#upcomingCard')).to_be_visible()
+                tabs.first.click()
+                expect(tabs.first).to_have_attribute('aria-pressed', 'true')
+                expect(page.locator('#bookingForm')).to_be_visible()
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
+                page.close()
+
     def test_a_payment_question_is_asked_in_place(self):
         """The order stays on screen, and the studio learns it was about paying."""
         page = self.open(self.browse(), self.client(student_id='ha', student_version=0), 390, 844, '?page=passes')

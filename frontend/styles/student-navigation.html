@@ -13,7 +13,7 @@
  #myLessons #myLessonTabs:not(.hidden,[hidden]){
   --student-tab-padding:2px;
   --studio-menu-button-gap:3px;
-  display:grid;position:relative;z-index:3;grid-template-columns:repeat(5,minmax(0,1fr));
+  display:grid;position:relative;z-index:3;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
   gap:var(--student-tab-gap);margin:0 0 var(--student-menu-after,var(--studio-control-gap));min-width:0
  }
  #myLessons #lessonWorkspaceTabs{margin:0 0 var(--studio-control-gap)}
@@ -65,14 +65,15 @@
  }
 }
 @media screen and (min-width:741px) and (max-width:960px){
- #myLessons #myLessonTabs:not(.hidden,[hidden]){grid-template-columns:repeat(5,auto)}
+ #myLessons #myLessonTabs:not(.hidden,[hidden]){grid-auto-columns:auto}
 }
-/* Phones: every destination stays visible, three to a row. A shorter last row
-   fills the width, and enlarged text moves whole buttons to the next row. */
+/* Balance visible destinations; enlarged labels may need more room. */
 @media screen and (max-width:740px){
- #profile #profileMainMenu,#myLessons #myLessonTabs:not(.hidden,[hidden]){display:flex;flex-wrap:wrap}
+ #profile #profileMainMenu,#myLessons #myLessonTabs:not(.hidden,[hidden]){display:flex;flex-wrap:wrap;--tab-columns:3}
+ /* A role with four destinations gets 2+2, never 3+1. */
+ :is(#profile #profileMainMenu,#myLessons #myLessonTabs):has(>button:nth-child(4 of :not(.hidden,[hidden]))):not(:has(>button:nth-child(5 of :not(.hidden,[hidden])))){--tab-columns:2}
  :is(#profile #profileMainMenu,#myLessons #myLessonTabs)>button{
-  flex:1 1 calc((100% - 2*var(--student-tab-gap))/3 - .1px);flex-direction:column;gap:2px;
+  flex:1 1 calc((100% - (var(--tab-columns) - 1)*var(--student-tab-gap))/var(--tab-columns) - .1px);flex-direction:column;gap:2px;
   min-width:min-content;max-width:100%;overflow-wrap:normal;padding:4px 0
  }
  /* Two languages in the height of one: a smaller icon and tighter lines. */
