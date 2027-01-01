@@ -9,15 +9,14 @@ import time
 from flask import jsonify, request, session
 from studio_http import private_json, private_response
 from studio_documents import (
-    READER_FILE_MAX, reader_library_policy, reader_library_prune,
-    reader_library_list, reader_library_limit, reader_library_expiring,
+    reader_library_policy, reader_library_prune, reader_library_list, reader_library_expiring,
 )
 from studio_reader_edits import EDIT_ACTIONS, apply_reader_edit
 from studio_reader_thumbnails import ReaderThumbnailCache
 from studio_reader_bookmarks import update_bookmarks
 from studio_reader_library import (
     change_reader_folder, create_reader_folder, move_reader_documents, organize_reader_document,
-    reader_document_title, reader_library_folders,
+    reader_document_title, reader_library_folders, reader_library_limits,
 )
 from studio_reader_reading_area import change_reading_area
 from studio_reader_edit import save_study_copy
@@ -111,7 +110,6 @@ def update_library_metadata(c, key, action, x, stamp):
 
 
 from studio_media_budget import reader_payload
-from studio_pro import pro_status
 
 
 def register_reader_library_routes(app, *, db, auth, review_request, body, error, reader_library_owner):
@@ -141,10 +139,10 @@ def register_reader_library_routes(app, *, db, auth, review_request, body, error
                 stamp=time.time(); reader_library_prune(c,stamp)
                 if request.method=='GET':
                     rows=reader_library_list(c,owner)
-                    limit=reader_library_limit(owner,c)
+                    limit, file_limit, pro = reader_library_limits(owner, c)
                     response=jsonify(items=rows,folders=reader_library_folders(c,owner),limit=limit,
-                                     max_bytes=limit*READER_FILE_MAX,expiring=reader_library_expiring(c,owner,stamp),
-                                     pro=bool(pro_status(c,owner)))
+                                     max_bytes=limit*file_limit,expiring=reader_library_expiring(c,owner,stamp),
+                                     pro=pro)
                 else:
                     x=body(); ident=x.get('id')
                     if x.get('action') in ('create_folder','rename_folder','delete_folder'):

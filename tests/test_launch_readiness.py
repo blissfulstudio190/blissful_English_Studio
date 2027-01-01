@@ -4403,8 +4403,10 @@ class LaunchReadiness(unittest.TestCase):
             z.writestr('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>First</w:t></w:r></w:p><w:p><w:r><w:t>Second</w:t><w:tab/><w:t>word</w:t></w:r></w:p></w:body></w:document>')
         pages=self.studio.teacher_reader_document(output.getvalue(),'.docx')
         self.assertEqual(pages[0]['text'],'First\n\nSecond\tword')
-        with self.assertRaises(ValueError):
-            self.studio.teacher_reader_document(b'x'*(3*1024*1024+1),'.txt')
+        with self.assertRaisesRegex(ValueError, '6 MB'):
+            self.studio.teacher_reader_document(b'x'*(6*1024*1024+1),'.txt')
+        with self.assertRaisesRegex(ValueError, '10만 자'):
+            self.studio.teacher_reader_document(b'x'*100001,'.txt')
 
     def test_word_preview_and_reader_share_paragraph_semantics(self):
         import base64
