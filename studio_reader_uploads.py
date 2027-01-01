@@ -191,6 +191,10 @@ def register_routes(app):
             x=body()
             name, raw, extension, scan_page, save, title, folder = reader_upload_payload(with_stored_file(x,owner), limit)
             def opened(result):
+                # Multi-file imports save to the shelf without opening a document.
+                # Keep the full text in storage and return just the saved location.
+                if save and scan_page is None and x.get('save_only') is True:
+                    return private_json(id=result['id'], folder=result['folder'])
                 if save and scan_page is None and 'layout_page' in x:
                     result['layout']=opening_layout(context.db,library_owner,result,x['layout_page'],time.time())
                 return private_json(**result)
