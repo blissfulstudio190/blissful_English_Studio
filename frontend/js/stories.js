@@ -57,7 +57,7 @@ window.studioStories=(()=>{
   bar.hidden=false;if(bar.parentElement!==host)host.prepend(bar);
   paint();void load()
  }
- const titles={garden:'내 Greenhouse',weather:'기분 날씨',word:'단어 하나',sentence:'좋았던 문장',choice:'둘 중 하나',photo:'사진과 단어',week:'이번 주 돌아보기',blank:'오늘의 빈칸',note:'한 문장'};
+ const titles={garden:'내 정원',weather:'기분 날씨',word:'단어 하나',sentence:'좋았던 문장',choice:'둘 중 하나',photo:'사진과 단어',week:'이번 주 돌아보기',blank:'오늘의 빈칸',note:'한 문장'};
  // What each card looks like, shown instead of a list of names.
  const samples={garden:'My green\ncorner',weather:'A calm\nday.',word:'bloom',sentence:'“A line\nto keep”',choice:'Coffee\nor Tea',photo:'peaceful',week:'My week\nin green',note:'One line\nfor today'};
  const skies={word:'day-4',sentence:'dawn-1',choice:'sunset-5',blank:'day-2',answer:'dawn-2',note:'day-1'};
@@ -131,7 +131,7 @@ window.studioStories=(()=>{
    foot.append(...(teacher()?[]:[scope]),send);
    if(kind==='garden'){
     ready=()=>({kind});const art=make('div','story-garden-art');art.innerHTML=leaves;
-    show(card('day-1',art,words('story-small','지금 내 Greenhouse 모습이 그대로 올라가요.','ko')))
+    show(card('day-1',art,words('story-small','지금 내 정원 모습이 그대로 올라가요.','ko')))
    }else if(kind==='week'){
     ask='불러오는 중…';show(card('day-1',words('story-small','불러오는 중…','ko')));
     StudioFlow.weekPreview().then(d=>{

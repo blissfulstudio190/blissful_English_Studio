@@ -564,7 +564,7 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(call(a,'visit',one)['comments'],1)
         self.assertEqual(notices(a)['greenhouse']['note_id'],one)
         call(a,'comment',one,text='Thank you')
-        self.assertEqual(notices(b)['greenhouse']['title'],'Greenhouse 댓글에 답글')
+        self.assertEqual(notices(b)['greenhouse']['title'],'정원 댓글에 답글')
         thanks=call(b,'comments',one)['comments'][1]
         self.assertFalse(thanks['can_delete'])
         call(b,'uncomment',one,404,id=thanks['id'])

@@ -25,16 +25,21 @@ class MemberSettings(unittest.TestCase):
                 id='sample', name='Sample', email='sample@example.invalid', verified=True)),
             '/api/student/passes': dict(orders=[]),
         }
-        garden = dict(audience='friends', fail=False, calls=[])
+        garden = dict(audience='friends', fail=False, calls=[], state='none')
         def friends(route):
             data = route.request.post_data_json
             garden['calls'].append(data)
+            if data['action'] == 'search' and data['query']=='Mina':
+                return route.fulfill(json=dict(people=[dict(name='Mina',code='1'*16,state=garden['state'])]))
+            if data['action'] == 'request':
+                garden['state']='requested'
+                return route.fulfill(json=dict(state='requested'))
             if data['action'] == 'scope':
                 if garden['fail']:
                     return route.fulfill(status=503,json=dict(error='잠시 후 다시 시도해 주세요.'))
                 garden['audience'] = data['audience']
             return route.fulfill(json=dict(code='0'*16,audience=garden['audience'],
-                                           discoverable=False,people=[],count=0))
+                                           discoverable=False,people=[],count=0,pots=[],phase=0,seed="sample",growing_place=0))
         def serve(route):
             url = urlsplit(route.request.url)
             if url.hostname != 'studio.test':
@@ -67,13 +72,31 @@ class MemberSettings(unittest.TestCase):
             expect(page.locator('#profileStudyNoticeSettings')).to_be_visible()
             expect(page.locator('#profileSpeechSettings')).to_be_hidden()
             expect(page.locator('#profileSpeechSettings input[type=checkbox]')).to_have_count(0)
-            expect(page.locator('#profileStudyNoticeSettings .study-notice-option')).to_have_count(9)
+            options = page.locator('#profileStudyNoticeSettings .study-notice-option input')
+            expect(options).to_have_count(10)
+            master = options.first
+            expect(master).to_have_accessible_name('전체 선택')
             expect(page.locator('#profileStudyNoticeSettings')).to_contain_text('OPIc / TOSS')
-            check = page.locator('#profileStudyNoticeSettings input').first
+            check = options.nth(1)
             check.click()
             expect(page.locator('dialog.azure-reading-consent')).to_be_visible()
             page.get_by_role('button',name='취소',exact=True).click()
             expect(check).not_to_be_checked()
+            master.click()
+            expect(page.locator('.study-notice-review details')).to_have_count(9)
+            page.keyboard.press('Escape')
+            expect(master).not_to_be_checked()
+            master.click()
+            page.get_by_role('button',name='모두 동의하고 저장').click()
+            expect(master).to_be_checked()
+            check.click()
+            expect(master).to_have_js_property('indeterminate',True)
+            master.click()
+            expect(page.locator('.study-notice-review details')).to_have_count(1)
+            page.get_by_role('button',name='모두 동의하고 저장').click()
+            expect(master).to_be_checked()
+            master.click()
+            expect(page.locator('#profileStudyNoticeSettings input:checked')).to_have_count(0)
             page.locator('#profileMainMenu').get_by_text('프로필').click()
             # Personal details stand alone, keep a direct address and hide the Settings choices.
             self.assertTrue(page.url.endswith('&tab=personal'))
@@ -170,6 +193,27 @@ class MemberSettings(unittest.TestCase):
                 self.assertTrue(tabs.evaluate_all("es=>es.every(e=>e.offsetHeight>=44&&e.scrollWidth<=e.clientWidth+1)"))
                 if os.environ.get('STUDIO_MEMBER_PREVIEW'):
                     page.screenshot(path=str(Path(os.environ['STUDIO_MEMBER_PREVIEW'])/f'Neighbors_{width}.png'))
+            for width in (1277,390):
+                page.set_viewport_size(dict(width=width,height=644))
+                page.evaluate("view('passes')")
+                ref=page.locator('#passes').bounding_box()
+                page.evaluate("view('profile');selectProfilePane('personal')")
+                box=page.locator('#profile .profile-grid').bounding_box()
+                for axis in ('x','width'):
+                    self.assertAlmostEqual(box[axis],ref[axis],delta=1)
+                if os.environ.get('STUDIO_MEMBER_PREVIEW'):
+                    page.screenshot(path=str(Path(os.environ['STUDIO_MEMBER_PREVIEW'])/f'Profile_{width}.png'))
+                garden['state']='none'
+                page.get_by_role('button',name='친구 추가').click()
+                search=page.locator('.friend-search input:visible')
+                expect(search).to_be_focused()
+                search.fill('Sample')
+                search.press('Enter')
+                expect(page.locator('.friend-results:visible')).to_contain_text('검색 결과가 없어요')
+                search.fill('Mina')
+                search.press('Enter')
+                page.get_by_role('button',name='Mina 팔로우',exact=True).click()
+                expect(page.get_by_role('button',name='Mina 팔로우 요청 취소')).to_be_visible()
             page.evaluate("student.id='another';navigationPreferences();window.studioFriends.sync()")
             expect(page.locator('#profileGarden select')).to_have_count(0)
             self.assertEqual(page.evaluate('navigationPreferences().profile'),'history')

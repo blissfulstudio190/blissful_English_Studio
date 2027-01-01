@@ -162,7 +162,7 @@ def respond(c, me, teacher, action, data):
         if row['owner'] == STUDIO or teacher:
             return context.error('신고할 수 없는 스토리예요.')
         payload = json.loads(row['payload'])
-        words = ' · '.join(str(payload[k]) for k in ('expression', 'meaning', 'word', 'text', 'weather') if payload.get(k)) or ('일기' if row['kind'] == 'journal' else 'Greenhouse')
+        words = ' · '.join(str(payload[k]) for k in ('expression', 'meaning', 'word', 'text', 'weather') if payload.get(k)) or ('일기' if row['kind'] == 'journal' else '정원')
         return save_report(c, 'story', ident, me, row['owner'], ('사진 · ' if row['kind'] == 'photo' else '') + words, data.get('reason'))
     elif row['owner'] == viewer:
         return context.error('내 스토리예요.')

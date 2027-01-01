@@ -146,14 +146,14 @@ def handle(c, me, data, today):
         return context.error('찾을 수 없어요.',404)
     if action in ('visit','water','read','line','comments','comment','uncomment','like','pin','tag','report'):
         if not permitted(target['audience'],me,other,state):
-            return context.error('이 Greenhouse는 볼 수 없어요.',403)
+            return context.error('이 정원은 볼 수 없어요.',403)
         if action in ('read','line'):
             return open_writing(c, me, other, today, action, data)
         if action not in ('visit','water'):
             return comment_action(c, me, target, action, data, teacher)
         return garden_visit(c, me, target, today, water=action == 'water')
     if me == other:
-        return context.error('내 Greenhouse예요.')
+        return context.error('내 정원이에요.')
     if action == 'author':
         return private_json(**person_view(target, me, state, member_names(c), follow_state(c, other, me)))
     if action == 'report_messages':

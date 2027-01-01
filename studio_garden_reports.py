@@ -12,7 +12,7 @@ REASONS = {'abuse': '욕설·비방', 'sexual': '음란·불쾌한 내용', 'pri
            'spam': '광고·도배', 'other': '기타'}
 DAILY_REPORTS = 20
 MESSAGES = 5
-KIND_NAMES = {'comment': 'Greenhouse 댓글', 'message': '회원 메시지', 'note': '오답노트 · 단어장',
+KIND_NAMES = {'comment': '정원 댓글', 'message': '회원 메시지', 'note': '오답노트 · 단어장',
               'story': '스토리', 'answer': '오늘의 질문 답'}
 
 

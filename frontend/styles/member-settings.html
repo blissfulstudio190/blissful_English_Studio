@@ -1,4 +1,9 @@
 <style id="member-settings">
+#profile .profile-public-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#profile .profile-public-heading h3{margin:0}
+#profile #profileAddFriend{width:auto;min-height:var(--studio-ui-control)}
+.study-notice-review{max-height:45dvh;overflow:auto;overscroll-behavior:contain}
+.study-notice-review summary{min-height:var(--studio-ui-control);display:list-item;cursor:pointer}
 /* Use the full profile width across four peer settings. Hide only decorative
    icons on phones, and let the group reflow when the user enlarges text. */
 #profile .profile-submenu[data-profile-submenu=settings]:not([hidden]){

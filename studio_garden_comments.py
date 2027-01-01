@@ -98,7 +98,7 @@ def change_comment(c, garden, me, data, teacher=False, tagged=()):
                  (me, now - 86400)).fetchone()[0] >= DAILY_LIMIT:
         return context.error('오늘은 댓글을 더 쓸 수 없어요. 내일 다시 남겨 주세요.', 429)
     if c.execute('SELECT COUNT(*) FROM garden_comments WHERE garden=?', (garden,)).fetchone()[0] >= GARDEN_LIMIT:
-        return context.error('이 Greenhouse에는 댓글을 더 쓸 수 없어요.', 409)
+        return context.error('이 정원에는 댓글을 더 쓸 수 없어요.', 409)
     parent = data.get('parent')
     if parent is not None and (not isinstance(parent, str) or not c.execute(
             'SELECT 1 FROM garden_comments gc WHERE gc.id=:id AND gc.garden=:garden AND ' + _NOT_BLOCKED
@@ -130,7 +130,7 @@ def mark_comment(c, garden, me, data):
         return context.error('이미 삭제된 댓글이에요.', 404)
     if data['action'] == 'pin':
         if me != garden:
-            return context.error('내 Greenhouse의 댓글만 고정할 수 있어요.', 403)
+            return context.error('내 정원의 댓글만 고정할 수 있어요.', 403)
         c.execute('DELETE FROM garden_comment_pins WHERE garden=?', (garden,))
         if on:
             c.execute('INSERT INTO garden_comment_pins VALUES(?,?)', (garden, ident))

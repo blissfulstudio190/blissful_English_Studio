@@ -83,7 +83,7 @@ window.StudioBottomMenu=(()=>{
  const journal=mode=>()=>view('studentJournalPage',false,{journalPane:mode}),notes=()=>view('myLessons',false,{learningTab:'vocab'});
  const destinations=[
   ...places.map(([key,name])=>[name,{toofish:'투피쉬 홈 영어 표현 콘텐츠',favbread:'페이브레드 공유 일기 전체 일기',treedays:'트리데이스 정원 구경 둘러보기',learning:'마이러닝 학습 수업 공부',profile:'프로필 계정'}[key],go[key]]),
-  ['내 정원','greenhouse 꾸미기 화분 배경 물 my profile',()=>window.studioFriends?.openProfile()],
+  ['내 정원','정원 꾸미기 화분 배경 물 my profile',()=>window.studioFriends?.openProfile()],
   ['새 일기','journal 햇빛받기 쓰기',journal('new')],['내 일기장','my journal 일기 모음',journal('archive')],
   ['Reader','읽기 리더 문서 흙갈아주기',()=>view('teacherReaderPage')],['My Notebook','노트장 노트 단어장 오답 스크랩',notes],
   ['메시지','대화 쪽지 message',()=>window.studioFriends?.openTab('messages')],
