@@ -14,7 +14,7 @@ from unittest.mock import patch
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
-from pdf_fixture import STORY, text_pdf
+from pdf_fixture import STORY, scanned_pdf, text_pdf
 from touch_swipe import swipe
 
 SHOTS = os.environ.get('ATTACHMENT_SHOTS')
@@ -1173,6 +1173,31 @@ class AttachmentBrowser(unittest.TestCase):
             # The way on fills the lesson's column, unlike a form's button.
             self.assertLess(lesson.locator('.scrap-lesson-nav').evaluate(
                 'n=>n.getBoundingClientRect().right-n.lastElementChild.getBoundingClientRect().right'), 2)
+            # The same passage then asks for its words, with the lettered picture out of sight.
+            expect(forward).to_have_text('빈칸 채우기')
+            forward.click()
+            expect(count).to_have_text('빈칸 1 / 6')
+            expect(lesson).to_have_class('scrap-lesson is-quiz is-asking')
+            slots, bank = lesson.locator('.scrap-lesson-slot'), lesson.locator('.scrap-lesson-bank>button')
+            expect(slots).to_have_count(2)
+            expect(bank).to_have_count(4)
+            expect(lesson.locator('.scrap-lesson-ask')).to_have_text('~을 살 형편이 안 되다')
+            for control in (*slots.all(), *bank.all()):
+                self.assertGreaterEqual(control.bounding_box()['height'], 44)
+            # A word of the other blank is wrong here and stays for its own place.
+            bank.filter(has_text='decent').click()
+            expect(lesson.locator('.scrap-lesson-status')).to_have_text('다시 골라 보세요.')
+            self.shot(page, f'lesson-blanks-{width}')
+            bank.filter(has_text='afford').click()
+            expect(slots.nth(0)).to_have_text('can’t afford')
+            expect(lesson.locator('.scrap-lesson-ask')).to_have_text('괜찮은, 제대로 된')
+            bank.filter(has_text='decent').click()
+            expect(lesson.locator('.scrap-lesson-status')).to_contain_text('다 채웠어요!')
+            expect(lesson).to_have_class('scrap-lesson is-quiz')
+            expect(lesson.locator('.scrap-lesson-english')).to_contain_text('He can’t afford a decent lunch.')
+            expect(lesson.locator('.study-shadow-toggle')).to_be_visible()
+            self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1, width)
+            self.shot(page, f'lesson-filled-{width}')
             forward.click()
             expect(count).to_have_text('읽기 2 / 6')
             expect(lesson.locator('.source-study-player')).to_be_empty()
@@ -1188,6 +1213,12 @@ class AttachmentBrowser(unittest.TestCase):
             expect(lesson.locator('.scrap-lesson-resume')).to_be_visible()
             self.shot(page, f'lesson-resume-{width}')
             forward.click()
+            # "rob" is not in the passage, so only one blank is asked. Nobody is held up by it.
+            expect(slots).to_have_count(1)
+            lesson.get_by_role('button', name='이전', exact=True).click()
+            expect(count).to_have_text('읽기 2 / 6')
+            forward.click()
+            lesson.get_by_role('button', name='건너뛰기').click()
             for step, (word, sentence) in enumerate((("can't afford", 'He can’t afford a decent lunch.'), ('decent', 'He can’t afford a decent lunch.'),
                                                      ('bank robber', "And no, he isn't a bank robber."), ('rob', 'rob')), 3):
                 expect(count).to_have_text(f'퀴즈 {step} / 6')
@@ -1316,10 +1347,37 @@ class AttachmentBrowser(unittest.TestCase):
             lesson = page.locator('#learningToolsDialog .scrap-lesson')
             count, choose = lesson.locator('.scrap-lesson-count'), lesson.locator('.scrap-lesson-levels button')
             forward, answers = lesson.locator('.scrap-lesson-nav .primary'), lesson.locator('.scrap-lesson-options button')
-            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('보통')
+            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('보통섞인 보기')
             # The first picture keeps two of the teacher's 보통 questions.
             expect(count).to_have_text('읽기 1 / 3')
-            forward.click()
+            # What a level asks for stands under its name.
+            self.assertTrue(choose.nth(0).evaluate('b=>{const r=document.createRange();r.selectNodeContents(b.firstChild);return b.querySelector("small").getBoundingClientRect().top>=r.getBoundingClientRect().bottom-4}'))
+            # On a passage each level looks different at once.
+            bank, field = lesson.locator('.scrap-lesson-bank>button'), lesson.get_by_label('빈칸에 들어갈 말')
+            inside = lesson.locator('.scrap-lesson-pick').count()
+            choose.nth(0).click()
+            expect(count).to_have_text(re.compile('빈칸 1 / '))
+            expect(bank).to_have_count(max(2, inside))
+            expect(lesson.locator('.scrap-lesson-korean')).to_be_visible()
+            choose.nth(1).click()
+            expect(lesson.locator('.scrap-lesson-korean')).to_have_count(0)
+            expect(field).to_have_count(0)
+            choose.nth(2).click()
+            expect(field).to_be_visible()
+            for _ in range(2):
+                field.fill('wrong')
+                field.press('Enter')
+                expect(lesson.locator('.scrap-lesson-status')).to_have_text('다시 써 보세요.')
+            self.shot(page, f'blanks-hard-{width}')
+            for _ in range(inside):
+                if not lesson.get_by_role('button', name='정답 보기').is_visible():
+                    for _ in range(2):
+                        field.fill('wrong')
+                        field.press('Enter')
+                lesson.get_by_role('button', name='정답 보기').click()
+            expect(lesson.locator('.scrap-lesson-status')).to_contain_text('다 채웠어요!')
+            choose.nth(1).click()
+            lesson.get_by_role('button', name='건너뛰기').click()
             expect(answers).to_have_count(2)
             answers.filter(has_text='hard to find').click()
             expect(lesson.locator('.scrap-lesson-status')).to_have_text('맞았어요!')
@@ -1329,7 +1387,6 @@ class AttachmentBrowser(unittest.TestCase):
             expect(lesson.locator('.scrap-lesson-korean')).to_have_text('점심 사 먹을 돈이 없어요.')
             self.shot(page, f'quiz-easy-{width}')
             choose.nth(2).click()
-            field = lesson.get_by_label('빈칸에 들어갈 말')
             expect(field).to_have_attribute('placeholder', 'c… a…')
             expect(forward).to_be_disabled()
             for attempt in range(2):
@@ -1349,7 +1406,7 @@ class AttachmentBrowser(unittest.TestCase):
             page.locator('#learningToolsClose').click()
             page.wait_for_load_state('networkidle')
             page.evaluate("loadVocabulary().then(()=>openScrapLesson(scrapItems[0]))")
-            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('어려움')
+            expect(lesson.locator('.scrap-lesson-levels [aria-pressed=true]')).to_have_text('어려움직접 쓰기')
             expect(count).to_have_text('퀴즈 3 / 3')
             self.assertEqual(self.errors, [])
 
@@ -1424,9 +1481,16 @@ class AttachmentBrowser(unittest.TestCase):
                 page.wait_for_function(loaded, arg=scan.element_handle())
                 self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
                 self.shot(page, f'pdf-lesson-{width}')
+                # The margins are gone and the page is as wide as its column.
+                self.assertIn('trim=1', scan.get_attribute('src'))
+                self.assertLess(scan.evaluate('i=>i.naturalHeight/i.naturalWidth'), 1)
+                self.assertGreaterEqual(scan.evaluate("i=>i.offsetWidth/i.parentElement.clientWidth"), .98)
+                forward, skip = lesson.locator('.scrap-lesson-nav .primary'), lesson.get_by_role('button', name='건너뛰기')
                 lesson.get_by_role('button', name='쉬움', exact=True).click()
-                for _ in range(2):
-                    lesson.locator('.scrap-lesson-nav .primary').click()
+                self.shot(page, f'pdf-blanks-{width}')
+                skip.click()
+                forward.click()
+                skip.click()
                 expect(lesson.locator('.scrap-lesson-options button')).to_have_count(2)
                 expect(lesson.locator('.scrap-lesson-english')).to_contain_text('빈칸')
                 self.shot(page, f'pdf-quiz-{width}')
@@ -1469,6 +1533,201 @@ class AttachmentBrowser(unittest.TestCase):
             saved = json.loads(c.execute('SELECT payload FROM studio_items WHERE id=?', (post,)).fetchone()[0])
         self.assertEqual((saved['pdf_study']['cuts'], saved['quiz']['normal'][0]['slide']), (cuts, '1' * 32))
         self.assertIn('stood up', saved['quiz']['normal'][0]['wrong'])
+        self.assertEqual(self.errors, [])
+
+    def test_the_teacher_builds_a_lesson_from_the_pages_of_a_pdf(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form, start = teacher.locator('#dailyAdminForm'), teacher.locator('#dailyLessonOpen')
+        form.locator('[name=title]').fill('My own lesson')
+        form.locator('.rich-editor').fill('Read with me.')
+        form.locator('[name=published]').check()
+        expect(start).to_be_hidden()
+        form.locator('[name=attachment]').set_input_files(dict(name='Story.pdf', mimeType='application/pdf', buffer=text_pdf(*STORY)))
+        expect(start).to_be_visible()
+        start.click()
+        dialog = teacher.locator('#lessonBuilderDialog')
+        numbers = dialog.locator('.lesson-builder-steps button:not(:last-child)')
+        sentence = lambda text: dialog.locator('.lesson-builder-sentences button', has_text=text)
+        word = lambda text: dialog.locator('.lesson-builder-words').get_by_role('button', name=text, exact=True)
+        expect(dialog.locator('.lesson-builder-turn')).to_contain_text('/ 3쪽')
+        dialog.get_by_role('button', name='다음 쪽').click()
+        # Pressed out of order, the sentences keep the order of the page. The first press starts a passage.
+        sentence('Holmes put a cushion').click()
+        sentence('He fell down').click()
+        text = dialog.get_by_label('영어 문단')
+        expect(text).to_have_value('He fell down on the floor at once. Holmes put a cushion under his head.')
+        sentence('Holmes put a cushion').click()
+        expect(text).to_have_value('He fell down on the floor at once.')
+        # A study word is not an action of the site, even when it is spelled like one.
+        text.fill('He fell down on the floor at once. Close back')
+        for name in ('Close', 'back'):
+            self.assertEqual(word(name).evaluate('b=>[b.dataset.actionIcon,b.dataset.closeMark]'), [None, None])
+        text.fill('He fell down on the floor at once.')
+        # Two words in a row become one expression.
+        word('fell').click()
+        word('down').click()
+        dialog.get_by_label('fell down 뜻').fill('쓰러졌다')
+        word('floor').click()
+        dialog.get_by_role('button', name='완료').click()
+        expect(dialog.get_by_role('status').last).to_contain_text('1번 문단: 고른 단어의 뜻을 모두 적어 주세요.')
+        word('floor').click()
+        expect(dialog.locator('.lesson-builder-word')).to_have_count(1)
+        dialog.get_by_label('한국어 해석').fill('그는 바로 바닥에 쓰러졌어요.')
+        dialog.get_by_label('설명 (선택)').fill('fall의 과거형은 fell이에요.')
+        # The preview is the member's own exercise.
+        sample = dialog.locator('.lesson-builder-preview')
+        sample.get_by_role('button', name='어려움').click()
+        expect(sample.get_by_label('빈칸에 들어갈 말')).to_have_attribute('placeholder', 'f… d…')
+        dialog.get_by_role('button', name='다음 쪽').click()
+        expect(sentence('only son has')).to_be_visible()
+        dialog.get_by_role('button', name='문단 추가').click()
+        sentence('only son has').click()
+        dialog.get_by_label('활동').select_option('read')
+        for width, height in ((1280, 900), (390, 844)):
+            teacher.set_viewport_size(dict(width=width, height=height))
+            self.assertLessEqual(dialog.evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+            sizes = dialog.locator('button:visible').evaluate_all('all=>all.map(b=>b.getBoundingClientRect()).map(r=>Math.min(r.width,r.height))')
+            self.assertGreaterEqual(min(sizes), 44)
+            self.shot(teacher, f'builder-{width}')
+        teacher.set_viewport_size(dict(width=1280, height=900))
+        dialog.get_by_role('button', name='앞 순서로').click()
+        expect(numbers.nth(0)).to_have_attribute('aria-pressed', 'true')
+        dialog.get_by_role('button', name='완료').click()
+        expect(form.locator('.post-cut-ready')).to_have_text('PDF 공부 카드 2개')
+        form.locator('button[type=submit]').first.click()
+        card = teacher.locator('#dailyPosts .daily-post', has_text='My own lesson')
+        expect(card).to_be_visible()
+
+        def stored():
+            with self.studio.db() as c:
+                row = c.execute("SELECT id,payload FROM studio_items WHERE json_extract(payload,'$.title')='My own lesson'").fetchone()
+            return row[0], json.loads(row[1])
+        post, saved = stored()
+        self.addCleanup(self.forget_pdf_post, post)
+        first, second = saved['pdf_study']['cuts']
+        self.assertEqual((first['page'], first['activity'], first['text']), (3, 'read', 'The Duke’s only son has disappeared.'))
+        self.assertEqual((second['page'], second['words'], second['tip'], 'activity' in second),
+                         (2, [dict(expression='fell down', meaning='쓰러졌다')], 'fall의 과거형은 fell이에요.', False))
+        # The member gets the teacher's order: a passage to read, then one to fill in with its explanation.
+        page = self.open(390, student_id='file_student')
+        page.evaluate("view('dailyBeatitudes')")
+        page.wait_for_load_state('networkidle')
+        page.evaluate("id=>studyWholePost(id,document.createElement('button'))", post)
+        lesson = page.locator('#learningToolsDialog .scrap-lesson')
+        forward = lesson.locator('.scrap-lesson-nav .primary')
+        expect(lesson.locator('.scrap-lesson-count')).to_have_text('읽기 1 / 3')
+        expect(forward).to_have_text('다음')
+        forward.click()
+        expect(lesson.locator('.scrap-lesson-tip')).to_contain_text('fall의 과거형은 fell이에요.')
+        expect(forward).to_have_text('빈칸 채우기')
+        self.shot(page, 'builder-lesson-390')
+        # Opened again, the lesson is as the teacher left it. A new order keeps each passage and its own question together.
+        card.get_by_role('button', name='Edit', exact=True).click()
+        self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+        form.get_by_role('button', name='공부하기 문제 미리보기').click()
+        teacher.locator('#quizEditorDialog').get_by_label('뜻', exact=True).fill('넘어졌다')
+        teacher.locator('#quizEditorDialog').get_by_role('button', name='완료').click()
+        start.click()
+        expect(numbers).to_have_count(2)
+        expect(dialog.get_by_label('활동')).to_have_value('read')
+        dialog.get_by_role('button', name='뒤 순서로').click()
+        dialog.get_by_role('button', name='완료').click()
+        self.assertTrue(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
+        form.locator('button[type=submit]').first.click()
+        expect(form.locator('[name=id]')).to_have_value('')
+        _, saved = stored()
+        self.assertEqual(saved['pdf_study']['cuts'], [second, first])
+        self.assertEqual((saved['quiz']['normal'][0]['slide'], saved['quiz']['normal'][0]['hint']), (second['id'], '넘어졌다'))
+        self.assertEqual(self.errors, [])
+
+    def test_lesson_ai_suggests_without_overwriting_teacher_content(self):
+        teacher = self.open(390, teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true;config.slideNotesAI=true")
+        form, start = teacher.locator('#dailyAdminForm'), teacher.locator('#dailyLessonOpen')
+        form.locator('[name=title]').fill('AI recommendation example')
+        form.locator('.rich-editor').fill('Read with me.')
+        form.locator('[name=attachment]').set_input_files(dict(name='Story.pdf', mimeType='application/pdf', buffer=text_pdf(*STORY)))
+        start.click()
+        dialog = teacher.locator('#lessonBuilderDialog')
+        dialog.get_by_role('button', name='다음 쪽').click()
+        dialog.locator('.lesson-builder-sentences button', has_text='He fell down').click()
+        text = dialog.get_by_label('영어 문단')
+        dialog.locator('.lesson-builder-words').get_by_role('button', name='fell', exact=True).click()
+        dialog.locator('.lesson-builder-words').get_by_role('button', name='down', exact=True).click()
+        dialog.get_by_label('fell down 뜻').fill('선생님 뜻')
+        dialog.get_by_label('한국어 해석').fill('선생님 해석')
+        dialog.get_by_label('설명 (선택)').fill('선생님 설명')
+        sent = []
+
+        def answer(route):
+            sent.append(route.request.post_data_json)
+            if len(sent) == 1:
+                return route.fulfill(status=502, json=dict(error='AI 일시 오류'))
+            return route.fulfill(json=dict(suggestions=dict(meaning='AI 해석', tip='AI 설명', words=[
+                dict(expression='fell down', meaning='AI 뜻'), dict(expression='at once', meaning='즉시'),
+                dict(expression='down', meaning='겹침')])))
+
+        teacher.route('**/api/admin/lesson-suggestions', answer)
+        self.assertEqual(sent, [])
+        dialog.get_by_role('button', name='AI 추천 받기', exact=True).click()
+        expect(dialog.get_by_text('AI 일시 오류')).to_be_visible()
+        dialog.get_by_role('button', name='AI 추천 받기', exact=True).click()
+        expect(dialog.get_by_role('button', name='at once 빈칸 추가')).to_be_visible()
+        self.assertEqual(sent[-1], dict(text='He fell down on the floor at once.', words=['fell down']))
+        expect(dialog.get_by_label('fell down 뜻')).to_have_value('선생님 뜻')
+        expect(dialog.get_by_label('한국어 해석')).to_have_value('선생님 해석')
+        expect(dialog.get_by_label('설명 (선택)')).to_have_value('선생님 설명')
+        expect(dialog.get_by_role('button', name='down 추가할 수 없음')).to_be_disabled()
+        for width, height in ((390,844), (320,640), (1280,900), (844,390)):
+            teacher.set_viewport_size(dict(width=width, height=height))
+            self.assertLessEqual(dialog.evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+            self.shot(teacher, f'builder-ai-{width}')
+        dialog.get_by_role('button', name='at once 빈칸 추가').click()
+        expect(dialog.get_by_label('at once 뜻')).to_have_value('즉시')
+        dialog.get_by_role('button', name='설명 교체').click()
+        expect(dialog.get_by_label('설명 (선택)')).to_have_value('AI 설명')
+        expect(dialog.get_by_label('한국어 해석')).to_have_value('선생님 해석')
+        text.fill('He fell down at once.')
+        expect(dialog.get_by_role('button', name='설명 교체')).to_have_count(0)
+        expect(dialog.get_by_text('문단이 바뀌었어요.', exact=False)).to_be_visible()
+        dialog.get_by_role('button', name='완료').click()
+        rendered = json.loads(form.locator('[name=lesson]').input_value())
+        self.assertEqual(rendered[0]['meaning'], '선생님 해석')
+        self.assertEqual(rendered[0]['tip'], 'AI 설명')
+        self.assertEqual(rendered[0]['words'], [dict(expression='fell down', meaning='선생님 뜻'),
+                                                dict(expression='at once', meaning='즉시')])
+        self.assertEqual(self.errors, [])
+
+    def test_the_teacher_presses_the_sentences_of_a_scan(self):
+        teacher = self.open(teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true")
+        form = teacher.locator('#dailyAdminForm')
+        form.locator('[name=attachment]').set_input_files(dict(name='Scan.pdf', mimeType='application/pdf', buffer=scanned_pdf(*STORY)))
+        asked = []
+        teacher.on('request', lambda request: asked.append(request) if request.url.endswith('/lesson-page') else None)
+        teacher.locator('#dailyLessonOpen').click()
+        dialog = teacher.locator('#lessonBuilderDialog')
+        # The free reader may be busy; the teacher can ask again.
+        teacher.route('**/api/admin/lesson-page', lambda route: route.fulfill(json=dict(page=2, pages=3, text='', source='ocr_unavailable', image='')), times=1)
+        expect(dialog.locator('.lesson-builder-turn')).to_contain_text('/ 3쪽', timeout=20000)
+        dialog.get_by_role('button', name='다음 쪽').click()
+        dialog.get_by_role('button', name='다시 읽기').click()
+        sentence = dialog.locator('.lesson-builder-sentences button', has_text='He fell down on the floor at once.')
+        expect(sentence).to_be_visible(timeout=20000)
+        expect(dialog).to_contain_text('스캔한 쪽이라 글자를 읽어 왔어요.')
+        sentence.click()
+        expect(dialog.get_by_label('영어 문단')).to_have_value('He fell down on the floor at once.')
+        self.shot(teacher, 'builder-scan-1280')
+        # A page already read is not read again.
+        count = len(asked)
+        dialog.get_by_role('button', name='이전 쪽').click()
+        dialog.get_by_role('button', name='다음 쪽').click()
+        expect(sentence).to_be_visible()
+        self.assertEqual(len(asked), count)
         self.assertEqual(self.errors, [])
 
     def one_row(self, buttons, names):

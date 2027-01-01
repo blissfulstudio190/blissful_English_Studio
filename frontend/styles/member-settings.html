@@ -49,7 +49,7 @@
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-room="oak"]{--scene:url(/static/garden/greenhouse-room-oak.webp?v=1)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-room="walnut"]{--scene:url(/static/garden/greenhouse-room-walnut.webp?v=1)}
 /* Words lie straight on the picture: dark on pale skies, light on dark ones. */
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden:is([data-sky="night"],[data-sky="rain"],[data-sky="cloudy"][data-painting="3"]){--ink:#fff;--ink-soft:#e6ebf0;--veil:linear-gradient(rgb(22 28 46/.5),rgb(22 28 46/.18) 60%,rgb(22 28 46/.12))}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden:is([data-sky="night"],[data-sky="rain"],[data-sky="cloudy"][data-painting="3"]){--ink:#fff;--veil:linear-gradient(rgb(22 28 46/.5),rgb(22 28 46/.18) 60%,rgb(22 28 46/.12))}
 /* student-garden.js clears this once every painting is ready, so nothing appears piece by piece. */
 :is(#learningGarden,.garden-scene){transition:opacity .15s ease-out}
 /* The clip also stops taps. Nothing here is inherited, so revealing costs no new styles for every leaf. */

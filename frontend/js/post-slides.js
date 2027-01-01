@@ -15,23 +15,37 @@ async function collectPostSlides(form,post){
 const slideNoteLine=s=>[s.text||'',s.meaning||'',(s.words||[]).map(w=>w.expression+'='+w.meaning).join('; ')].map(t=>t.replace(/\s*\n\s*/g,' / ')).join(' | ').replace(/ {2}/g,' ').replace(/^[ |]+$/,'');
 function showSlideNotes(form,slides=[]){
  const lines=slides.map(slideNoteLine);
- form.elements.slide_notes.value=form.elements.slide_notes.dataset.shown=lines.join('\n').trimEnd();paintSlideNotesReady(form);
+ const kept=slides.some(s=>s.page)?slides:null;
+ form.elements.slide_notes.value=form.elements.slide_notes.dataset.shown=lines.join('\n').trimEnd();
+ form.elements.lesson.value=form.elements.lesson.dataset.shown=kept?JSON.stringify(kept):'';paintSlideNotesReady(form);
+}
+// What the lesson builder made (lesson-builder.js), with the same passages as lines, and the teacher's own questions at their new places.
+function keepLesson(form,steps){
+ const notes=steps.map(({from,words,tip,activity,...s})=>({...s,words:words.map(({expression,meaning})=>({expression:expression.trim(),meaning:meaning.trim()})),...(tip.trim()?{tip:tip.trim()}:{}),...(activity==='read'?{activity}:{})}));
+ form.elements.lesson.value=notes.length?JSON.stringify(notes):'';form.elements.slide_notes.value=notes.map(slideNoteLine).join('\n').trimEnd();
+ const quiz=form.elements.quiz;
+ if(quiz.value)quiz.value=JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(quiz.value)).map(([level,list])=>[level,list.map(q=>({...q,cut:steps.findIndex(s=>s.from===q.cut)})).filter(q=>q.cut>=0)])));
+ form.elements.slide_notes.dispatchEvent(new Event('input',{bubbles:true}));
 }
 // Members can practise only the pictures that have English or words, so the teacher sees which ones still lack them.
 function paintSlideNotesReady(form){
  const status=form.querySelector('.post-cut-ready'),total=postSlidesField(form).count();
  const lines=form.elements.slide_notes.value.trimEnd().split('\n'),missing=[];
  for(let i=0;i<total;i++){const [text='',,words='']=(lines[i]||'').split('|').map(t=>t.trim());if(!text&&!words)missing.push(i+1)}
+ form.querySelector('#dailyLessonOpen').hidden=!!total||local||!attachmentField(form.elements.attachment).names().some(name=>/\.pdf$/i.test(name));
  const passages=total?0:lines.filter(line=>line.trim()).length;
  status.hidden=!total&&!passages;form.querySelector('.post-cut-ai').hidden=!missing.length||local||!config.slideNotesAI;
  status.dataset.noticeState='info';
  status.textContent=!total?(passages?'PDF 공부 카드 '+passages+'개':''):lines.length>total?'컷 설명이 이미지보다 많아요. 한 줄에 한 컷씩 적어 주세요.':total+'컷 중 '+(total-missing.length)+'컷 공부 가능'+(missing.length?' · 설명 없는 컷 '+missing.join(', ')+'번':'');
 }
 function readSlideNotes(form){
- const lines=form.elements.slide_notes.value.trimEnd();
+ const lines=form.elements.slide_notes.value.trimEnd(),lesson=postSlidesField(form).count()?[]:JSON.parse(form.elements.lesson.value||'[]');
+ // Unchanged lines are the builder's passages themselves. A line changed by hand keeps its page, activity and explanation.
+ if(lesson.length&&lines===lesson.map(slideNoteLine).join('\n').trimEnd())return lesson;
  return lines?lines.split('\n').map((line,i)=>{
   const [text='',meaning='',words='']=line.split('|').map(t=>t.trim());
-  return {text:text.replace(/ \/ /g,'\n'),meaning:meaning.replace(/ \/ /g,'\n'),words:words.split(';').map(w=>w.trim()).filter(Boolean).map(w=>{
+  const {id,page,tip,activity}=lesson[i]||{};
+  return {...(page?{page,...(id?{id}:{}),...(tip?{tip}:{}),...(activity?{activity}:{})}:{}),text:text.replace(/ \/ /g,'\n'),meaning:meaning.replace(/ \/ /g,'\n'),words:words.split(';').map(w=>w.trim()).filter(Boolean).map(w=>{
    const at=w.indexOf('=');
    if(at<1||!w.slice(at+1).trim())throw Error((i+1)+'번째 줄의 단어를 단어=뜻 형식으로 적어 주세요.');
    return {expression:w.slice(0,at).trim(),meaning:w.slice(at+1).trim()};
@@ -41,7 +55,7 @@ function readSlideNotes(form){
 function collectSlideNotes(form,post){
  const lines=form.elements.slide_notes.value.trimEnd();
  // Untouched notes stay out of the request, so an open editor never erases what AI wrote meanwhile.
- if(form.elements.id.value&&!post.slides&&lines===(form.elements.slide_notes.dataset.shown||'')){delete post.slide_notes;return}
+ if(form.elements.id.value&&!post.slides&&lines===(form.elements.slide_notes.dataset.shown||'')&&form.elements.lesson.value===(form.elements.lesson.dataset.shown||'')){delete post.slide_notes;return}
  post.slide_notes=readSlideNotes(form);
 }
 // The teacher's own 공부하기 questions. The form counts pictures by their place; the server keeps them by picture.
@@ -453,7 +467,11 @@ if(document.getElementById('dailyAdminForm')?.elements.slides){
  form.querySelector('.post-cut-ai').onclick=e=>void draftSlideNotes(form,e.currentTarget);
  form.addEventListener('input',()=>paintSlideNotesReady(form));
  // The fields are cleared after the event.
- form.addEventListener('reset',()=>setTimeout(()=>paintSlideNotesReady(form)));
+ form.addEventListener('reset',()=>{form.elements.lesson.value=form.elements.lesson.dataset.shown='';setTimeout(()=>paintSlideNotesReady(form))});
+ $('#dailyLessonOpen').onclick=e=>{
+  const control=e.currentTarget;control.disabled=true;
+  ensureStudioScripts({teacher:true},true).then(()=>{if(canManagePosts())return openLessonBuilder(form)}).catch(e=>setStudioNotice($('#dailyAdminStatus'),e.message,'error')).finally(()=>{control.disabled=false});
+ };
 }
 // The preview uses the lesson itself, which loads with the study code.
 $('#dailyQuizOpen')?.addEventListener('click',()=>{const form=$('#dailyAdminForm');ensureStudioScripts({teacher:true},true).then(()=>{if(canManagePosts())openQuizEditor(form)}).catch(e=>setStudioNotice($('#dailyAdminStatus'),e.message,'error'))});
