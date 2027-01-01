@@ -123,8 +123,16 @@
 #learningGarden .garden-ground{transform-origin:140px 0}
 #learningGarden[data-sky="dawn"] .garden-ground{transform:translateX(12px) scaleX(1.35)}
 #learningGarden[data-sky="sunset"] .garden-ground{transform:translateX(-26px) scaleX(-1.75)}
-#learningGarden[data-sky="dawn"] :is(.greenhouse-plant,#gardenArt) :is(.garden-crown,.garden-pot){filter:saturate(var(--tone,1)) drop-shadow(-1.6px 0 0 rgb(255 226 214/.8))}
-#learningGarden[data-sky="sunset"] :is(.greenhouse-plant,#gardenArt) :is(.garden-crown,.garden-pot){filter:saturate(var(--tone,1)) sepia(.1) drop-shadow(2.4px 0 0 rgb(255 190 104/.85))}
+/* One light for the whole pot, with two soft contact shadows for the
+   growing plant. Avoid separate filters on every sprite in a gallery. */
+:is(#learningGarden,.garden-scene)[data-sky="dawn"]{--garden-light:brightness(1.04) sepia(.12) saturate(.92);--light-x:1px}
+:is(#learningGarden,.garden-scene)[data-sky="day"]{--garden-light:brightness(1.04) saturate(1.03)}
+:is(#learningGarden,.garden-scene)[data-sky="sunset"]{--garden-light:sepia(.22) saturate(1.16) brightness(1.02);--light-x:-1.4px}
+:is(#learningGarden,.garden-scene)[data-sky="night"]{--garden-light:brightness(1.03) sepia(.08);--light-x:-.8px}
+:is(#learningGarden,.garden-scene):is([data-sky="cloudy"],[data-sky="rain"]){--garden-light:saturate(.87) brightness(.97)}
+:is(#learningGarden,.garden-scene)[data-sky] :is(#gardenArt,.greenhouse-plant,.garden-scene-pot) svg.garden-watercolor{filter:var(--garden-light,saturate(.94) brightness(1.04))}
+:is(#gardenArt,.garden-scene-pot.growing) .garden-foliage{filter:drop-shadow(var(--light-x,.8px) 1.3px 1.4px rgb(29 49 29/.21))}
+:is(#gardenArt,.garden-scene-pot.growing) .garden-sprays{filter:drop-shadow(var(--light-x,.8px) 1.8px 1.6px rgb(49 32 30/.25))}
 /* The painted night sky holds hundreds of still stars; three groups of brighter ones take turns twinkling. */
 .greenhouse-shelves::before,.greenhouse-shelves::after{content:"";display:none;position:absolute;inset:0}
 .greenhouse-shelves::before{background:url(/static/garden/greenhouse-stars-1a.webp?v=1) var(--sky-x,50%) 0/cover no-repeat}
@@ -150,7 +158,6 @@
  background:url(/static/garden/greenhouse-lamp.webp?v=1) 98% -44px/auto 186px no-repeat}
 .greenhouse-lamp::before{content:"";position:absolute;left:94%;top:134px;width:760px;height:560px;transform:translate(-50%,-48%);
  background:radial-gradient(closest-side,rgb(255 228 156/.78),rgb(255 206 124/.40) 26%,rgb(240 176 104/.16) 60%,transparent);-webkit-mask:url(/static/garden/greenhouse-glow.webp?v=1) center/100% 100% no-repeat;mask:url(/static/garden/greenhouse-glow.webp?v=1) center/100% 100% no-repeat}
-#learningGarden[data-sky="night"] :is(#gardenArt,.greenhouse-plant) svg.garden-watercolor{filter:brightness(1.03) sepia(.08)}
 .greenhouse-lamp::after{content:"";display:none;position:absolute;inset:0;background:url(/static/garden/greenhouse-stars-1c.webp?v=1) var(--sky-x,50%) 0/cover no-repeat}
 #learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-lamp::after{display:block}
 /* Stars stay in the sky, above the bench. */

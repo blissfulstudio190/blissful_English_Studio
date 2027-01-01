@@ -89,18 +89,18 @@ svg.garden-waiting{opacity:0}
 @media(prefers-reduced-motion:reduce){svg:is(.garden-watercolor,[data-garden-marker],[data-garden-target]){transition:none}}
 @keyframes garden-breeze{
  0%,100%{transform:rotate(0deg)}
- 27%{transform:rotate(calc(-1*var(--reach-angle,4deg)))}
- 57%{transform:rotate(calc(.62*var(--reach-angle,4deg)))}
- 81%{transform:rotate(calc(-.25*var(--reach-angle,4deg)))}
+ 31%{transform:rotate(calc(-1*var(--reach-angle,4deg)))}
+ 62%{transform:rotate(calc(.48*var(--reach-angle,4deg)))}
+ 83%{transform:rotate(calc(-.17*var(--reach-angle,4deg)))}
 }
 /* Stems and pot stay still; each leaf, flower and fruit turns on the point where it is attached.
-   The view box may start below zero, so the joint is measured back from its top. */
-:is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){transform-box:view-box;transform-origin:0 calc(-1*var(--garden-top,0px))}
+   Each parent already translates the joint to local (0, 0), even in a cropped seedling view. */
+:is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){transform-box:view-box;transform-origin:0 0}
 @media (prefers-reduced-motion:no-preference){
- :is(.garden-illustration,.greenhouse-plant):is(.garden-sway,:focus-visible) :is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){animation:garden-breeze 1.5s var(--beat,0s) ease-in-out}
+ :is(.garden-illustration,.greenhouse-plant):is(.garden-sway,:focus-visible) :is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){animation:garden-breeze var(--sway-time,1.5s) var(--beat,0s) ease-in-out}
 }
 @media (prefers-reduced-motion:no-preference) and (hover:hover){
- :is(.garden-illustration,.greenhouse-plant):hover :is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){animation:garden-breeze 1.5s var(--beat,0s) ease-in-out}
+ :is(.garden-illustration,.greenhouse-plant):hover :is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){animation:garden-breeze var(--sway-time,1.5s) var(--beat,0s) ease-in-out}
 }
 /* Soft white watercolor paper behind every plant. Raise v with artVersion in garden-art.js. */
 :is(.garden-card,.teacher-garden-card,#gardenCollection,.garden-specimen,.garden-water-popup.garden-water-popup,.neighbor-surface .garden-visit,#gardenAdmin .garden-admin-tile,#gardenAdmin .garden-admin-stage){

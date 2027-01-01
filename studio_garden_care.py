@@ -228,9 +228,9 @@ def art_seed(owner):
 
 def appearance(growth, order, *, own=False):
     n = growth['growth_points']
-    # Only the owner sees the individual sprouting steps. Other visitors
-    # still get the broad visual phase without the score or assessment.
-    phase = n if own and n < 5 else max(i for i in (0,5,15,35,43,51,60,70,80,90) if n >= i)
+    # Draw the same plant in the owner’s feed and dashboard. Other viewers
+    # only receive the public milestone, never the exact progress between them.
+    phase = n if own else max(i for i in (0,5,15,35,43,51,60,70,80,90) if n >= i)
     return dict(phase=phase,
                 new_seed=bool(growth['master_count'] and n < 5),
                 variety_offset=order[growth['master_count'] % len(order)])

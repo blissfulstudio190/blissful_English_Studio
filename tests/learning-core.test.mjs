@@ -864,16 +864,16 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
-    [0,0,"student:fixture",0,"2e2d913cb6f121f06257565aea48031c735051611acf4835613e74ca8b89fc4e"],
-    [0,1,"student:fixture",0,"6973f2a97e8270de96bf9fb9619af4bf700b83b7db301cdd4023da839ecfe55a"],
-    [7,0,"student:fixture",1,"71aea2cbae36e7d7549d6d2019fe150e645e30650898915352cae417f48c5839"],
-    [20,0,"student:fixture",2,"8617ab4f42650c42ce029abbfffb43b94ceeef3d7260479eb413982451ab1dc1"],
-    [35,0,"student:fixture",3,"d33d1bff1ab026780424823190ebd5d626d245cbee60e5ad1cd07e2ec6ccf873"],
-    [50,0,"student:fixture",3,"897f42dee798407274949ec961b17a62bac9a22854fbf80f798b509fa56eabe8"],
-    [59,0,"student:fixture",3,"55c327b35c7ba0c82492f613d594e78805cb255c0a05b90d891c61b2d3deb8ae"],
-    [65,0,"student:fixture",4,"fca539bc34db7e652b1d529cbbb5dccaa9f36a5b6ff96e43098b75b7343774d2"],
-    [85,0,"teacher",4,"2e7119c3e9a9d5260e32523052f8809ff7a2c6d22b9c4adb3b4221cba08741d2"],
-    [99,0,"한글",4,"77d0fb5e73687d295d0f9b916e975b399ca8747106bdc01f676102c760d620b2"],
+    [0,0,"student:fixture",0,"e56e7fdd99940cadb303477e45a936d880dde5976d27009419f355219dfc72ba"],
+    [0,1,"student:fixture",0,"e03a5178bb8675cf73a15e913b3e58eea439dda6144aa3469c31ef07c1619a90"],
+    [7,0,"student:fixture",1,"5a794ba34a9b18a03a79502ac2c3ed9e5d397da98359ed47a0b648d85221e319"],
+    [20,0,"student:fixture",2,"d6be094ab016ceb36994833f325d89ea3e86147b162121d1e147fb95f34026af"],
+    [35,0,"student:fixture",3,"904bda392795f648aa760763d6f4bee045bb5e7119ea039e42e515f9464fc4b0"],
+    [50,0,"student:fixture",3,"65586726259d2679832338e68435f875fdabc8c6c07be90a194be244b89c734c"],
+    [59,0,"student:fixture",3,"3b09eec7df50e7dce17b04e1c5a06a88cb2bc3fe4e7665579fd5c9284bd7be08"],
+    [65,0,"student:fixture",4,"b40a681583f1dba92fbc3c22bae2b2885fdfd01aa6e4838da324c804886d2e19"],
+    [85,0,"teacher",4,"78289a1818ae9bf68f2488d0755262ecc564148856c02bea72f5b7656fa1abe6"],
+    [99,0,"한글",4,"9aab864dea4fcadc2f33e48d88cc6b5de2d0775388d626036aa731677f0a430a"],
   ];
   for(const [points,master,seed,stage,expected] of samples){
     const state = art.growth('A1',points,master,null,seed);
@@ -1012,7 +1012,9 @@ test('Every stalk carries one opaque bud or blossom as the garden opens', () => 
     let previous=0,joints;
     for(let n=35;n<60;n++){
       const svg=art.plant(3,n,cycle,owner);
-      const heads=svg.split('<g class="garden-head"').slice(1);
+      const [crown,fallen='']=svg.split('<g class="garden-fallen"');
+      assert.equal((fallen.match(/<image /g)||[]).length,Math.max(0,n-56));
+      const heads=crown.split('<g class="garden-head"').slice(1);
       const context=key+' at '+n;
       assert.ok(heads.length>=3,context);
       assert.doesNotMatch(svg,/stroke-dasharray/,context);
@@ -1033,6 +1035,31 @@ test('Every stalk carries one opaque bud or blossom as the garden opens', () => 
       previous=open;
     }
   }
+});
+
+test('Each garden species has its own stems and sets fruit or seeds at existing flowers', () => {
+  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog',forms=new Set();
+  for(let cycle=0;cycle<art.speciesCount;cycle++){
+    const {key,fruit}=art.variety(owner,cycle);
+    const draw=n=>art.plant(art.growth('',n,cycle,null,owner).stage,n,cycle,owner);
+    const stems=[...draw(34).matchAll(/class="garden-stem"><path d="([^"]+)"/g)].map(m=>m[1]);
+    assert.ok(stems.length>=3,key);
+    forms.add(stems.join('/'));
+    const bloom=draw(51);
+    const tips=[...bloom.matchAll(/class="garden-head"[^>]*transform="translate\(([^)]+)\)/g)].map(m=>m[1]).reverse();
+    assert.ok(new Set(bloom.match(/--sway-time:[.\d]+s/g)).size>1,key);
+    for(const n of [60,66,67,70,80,89,99]){
+      const svg=draw(n);
+      assert.equal(svg.includes('garden-fallen'),n<67,key);
+      assert.ok(svg.includes('garden-blade'),key);
+      const sites=[...svg.matchAll(/transform="translate\(([^)]+)\)[^"]*"><g class="garden-(fruit|seeds)"/g)];
+      assert.ok(sites.length>=3,key);
+      assert.ok(sites.every(m=>m[2]===(fruit?'fruit':'seeds')),key);
+      assert.deepEqual(sites.map(m=>m[1]),tips.slice(0,sites.length),key);
+    }
+  }
+  assert.equal(forms.size,art.speciesCount);
 });
 
 test('Young plants are never mirror images and never lose all their leaves', () => {

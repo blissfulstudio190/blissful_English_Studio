@@ -983,6 +983,48 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_garden_breeze_turns_each_leaf_on_its_stalk_even_in_a_cropped_view(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page=browser.new_page(reduced_motion='no-preference')
+            page.route('https://garden.test/static/garden/*',lambda r:r.fulfill(
+                path=ROOT/'static/garden'/r.request.url.split('/')[-1].split('?')[0],content_type='image/webp'))
+            page.set_content('<base href="https://garden.test/">'+styles+'<div id="plants" class="garden-illustration"></div>')
+            page.add_script_tag(content=art)
+            for n in (4,10,21,51,85):
+                with self.subTest(points=n):
+                    # Pause at the two extremes. The joint stays still while the blade turns.
+                    result=page.evaluate("""async n=>{
+                        const art=StudioGardenArt,host=document.getElementById('plants');
+                        host.classList.remove('garden-sway');
+                        host.innerHTML=[0,2].map(w=>art.plant(art.growth('',n).stage,n,0,'garden-catalog','',w)).join('');
+                        await art.ready(host.innerHTML);
+                        const parts=[...host.querySelectorAll('.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds')];
+                        const start=parts.map(p=>p.getScreenCTM());
+                        host.classList.add('garden-sway');
+                        const wind=host.getAnimations({subtree:true}).filter(a=>a.animationName==='garden-breeze');
+                        let drift=0,turned=0;
+                        for(const fraction of [.31,.62]){
+                            for(const a of wind){
+                                a.pause();
+                                const {delay,duration}=a.effect.getTiming();
+                                a.currentTime=delay+duration*fraction;
+                            }
+                            parts.forEach((p,i)=>{
+                                const before=start[i],after=p.getScreenCTM();
+                                drift=Math.max(drift,Math.hypot(before.e-after.e,before.f-after.f));
+                                if(Math.hypot(before.a-after.a,before.b-after.b)>.001)turned++;
+                            });
+                        }
+                        return {drift,turned,parts:parts.length};
+                    }""",n)
+                    self.assertGreater(result['parts'],0)
+                    self.assertEqual(result['turned'],2*result['parts'])
+                    self.assertLess(result['drift'],.05)
+
     def test_garden_plant_waits_for_its_images_instead_of_showing_a_bare_stem(self):
         import re
         from studio_page import load_studio_page
@@ -10166,7 +10208,22 @@ class BrowserDiary(unittest.TestCase):
                 me.set_viewport_size(dict(width=width,height=height))
                 # The bubble rests just above the flower, not under the ceiling.
                 expect(line).not_to_have_class(re.compile('unplaced'));me.wait_for_timeout(100)
-                gaps=line.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect(),blooms=[...e.parentNode.querySelectorAll(".growing .garden-crown svg")].map(x=>x.getBoundingClientRect()),highest=blooms.sort((p,q)=>p.top-q.top)[0];return {inside:a.left>=b.left&&a.right<=b.right&&a.top>=b.top,sky:(a.top-b.top)/b.height,over:(highest.top+highest.height/2-a.bottom)/b.height}}')
+                # Chromium reports the entire image sheet for a nested SVG's bounding
+                # box, even outside its clip. Project the four corners of the actual
+                # one-cell viewport, including the leaf/flower's rotation and tilt.
+                gaps=line.evaluate("""e=>{
+                    const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect();
+                    const cells=[...e.parentNode.querySelectorAll('.growing .garden-crown svg')].map(svg=>{
+                        const m=svg.getScreenCTM();
+                        const top=m.f+Math.min(0,m.b)+Math.min(0,m.d);
+                        return {top,height:Math.abs(m.b)+Math.abs(m.d)};
+                    });
+                    const highest=cells.sort((p,q)=>p.top-q.top)[0];
+                    return {inside:a.left>=b.left&&a.right<=b.right&&a.top>=b.top,
+                        sky:(a.top-b.top)/b.height,over:(highest.top+highest.height/2-a.bottom)/b.height,
+                        clear:highest.top>a.bottom};
+                }""")
+                self.assertTrue(gaps['clear'],gaps)
                 self.assertTrue(gaps['inside'],width);self.assertGreater(gaps['sky'],.07,width);self.assertTrue(-.06<gaps['over']<.2,gaps)
                 self.assertIn(line.locator('span').evaluate('e=>Math.round(e.getBoundingClientRect().height/parseFloat(getComputedStyle(e).lineHeight))'),(2,3),width)
                 if preview:me.wait_for_timeout(300);box.screenshot(path=f'{preview}/line-{width}.png')
