@@ -4467,7 +4467,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         html = load_studio_page()
         people = [dict(id='one', name='Example One', enrollment_status='active'), dict(id='two', name='Example Two', enrollment_status='active')]
         def lesson(ident, owner, day, start, end, **extra):
-            return dict(id=ident, student_id=owner, name=owner, date=day, start=start, end=end, duration=50, amount=1,
+            return dict(id=ident, student_id=owner, name='Registered '+owner, student_alias='nick_'+owner, date=day, start=start, end=end, duration=50, amount=1,
                         status='paid', focus='Daily conversation', **extra)
         lessons = [lesson('past', 'one', '2025-05-09', '14:00', '14:50'),
                    lesson('done', 'two', '2025-05-16', '09:00', '09:50', lesson_note_status='unwritten'),
@@ -4502,7 +4502,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.route('**/*', serve)
                 page.goto('https://studio.test/?page=teacher')
                 chips, opened = page.locator('.teacher-today-chip'), page.locator('#teacherTodayOpen')
-                expect(chips).to_have_text(['09:00two', '18:00one'])
+                expect(chips).to_have_text(['09:00nick_two', '18:00nick_one'])
                 # The finished lesson asks only for its note. Nothing loads until the teacher opens a lesson.
                 expect(opened).to_be_hidden()
                 chips.nth(0).click()
