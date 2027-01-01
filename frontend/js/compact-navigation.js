@@ -262,7 +262,20 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   menu.prepend(...items,title('Blissful'));
  }
  // STUDIO_MEMBER_ONLY_END
+ function addSupport(menu){
+  const source=document.getElementById('supportNav');
+  if(!source||menu.querySelector('[data-overflow-source=supportNav],[data-shortcut=contact]'))return;
+  const item=source.cloneNode(true);
+  item.removeAttribute('id');
+  item.className='link studio-adaptive-item';
+  item.removeAttribute('data-compact-primary');
+  item.removeAttribute('data-header-icon-only');
+  item.dataset.shortcut='contact';
+  item.onclick=()=>{strip.close();toggle.focus({preventScroll:true});source.click()};
+  menu.prepend(item);
+ }
  function arrangeMenu(menu){
+  if(role==='guest'){addSupport(menu);return}
   // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
   if(role==='teacher'){addWorkspace(menu);alignPanel(menu,toggle);return}
   if(role!=='student')return;
@@ -282,6 +295,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   menu.querySelector('[data-overflow-source=profileNav]')?.remove();
   const pass=menu.querySelector('[data-overflow-source=passNav]');if(pass)menu.prepend(pass);
   window.StudioBottomMenu?.tidy(menu);
+  addSupport(menu);
   if(canViewMyNotes()&&!config.review&&!publicPage&&!window.studioSelectedStudentPreview){
    const exam=button('','link studio-adaptive-item',()=>{strip.close();view('myLessons',false,{learningTab:'speaking'})});
    exam.dataset.shortcut='speaking';
