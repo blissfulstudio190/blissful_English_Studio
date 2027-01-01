@@ -4307,7 +4307,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     details=page.locator('#profile .public-id-box')
                     before=details.bounding_box()
                     face=photo.bounding_box();nickname=page.locator('#profileNickname').bounding_box()
-                    heading=details.locator(':scope > h3').bounding_box()
+                    heading=details.get_by_role('heading',name='공개 프로필',exact=True).bounding_box()
                     # The heading leads, then the photo stands beside the nickname on one row.
                     self.assertLessEqual(heading['y']+heading['height'],face['y'])
                     self.assertLess(face['x']+face['width'],nickname['x'])
