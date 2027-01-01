@@ -3,6 +3,7 @@ import time
 from datetime import datetime
 
 import studio_order_requests as order_requests
+import studio_invoice_cancel_notices as cancel_notices
 import studio_diary_notices as diary_notices
 import studio_friend_notices as friend_notices
 import studio_garden_reports as garden_reports
@@ -41,6 +42,7 @@ def append_member_reminders(c, rows, owner, reads):
     for doc in reader_library_expiring(c,owner,time.time()):
         key='reader_expiry:'+doc['id']
         rows.append(dict(id=key,title='Reader 문서 보관 기간 만료 예정',detail=doc['name']+' · '+datetime.fromtimestamp(doc['expires'],settings.KST).date().isoformat()+' 만료 · 필요한 경우 미리 다운로드해 주세요.',created=doc['expires']-READER_WARNING_SECONDS,read=key in reads,target='reader',note_id=''))
+    rows.extend(cancel_notices.rows(c, owner, reads))
     # In-site reminders are available even if external email/push is disabled.
     # Reviewed, cancelled and no-show lessons disappear from the actionable inbox.
     for b,ended in lesson_reviews.available_review_bookings(c,owner,context.now()):
