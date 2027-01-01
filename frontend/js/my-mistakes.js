@@ -155,9 +155,9 @@ function selectNotebookPane(pane){
  if(activeInlineStudy&&root.contains(activeInlineStudy))suspendInlineStudy();
  for(const control of panes){
   const selected=control.dataset.notebookPane===pane;
-  control.setAttribute('aria-pressed',String(selected));
   document.getElementById(control.getAttribute('aria-controls')).hidden=!selected;
  }
+ paintNotebookNavigation(activeLearningTab);
  window.studioNotes?.paneChanged(pane);
  if(pane==='mistake')showMistakePane();else clearMistakePane();
 }
