@@ -1,13 +1,39 @@
 """Pro accounts on a disposable database. No provider calls: python -m unittest discover -s tests -p test_pro_accounts.py."""
+import base64
 import os
 import tempfile
 import time
 import unittest
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
 DAY = 86400
+
+
+def reader_book_pdf():
+    """A small file with more than 100,000 characters of real embedded text."""
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    writer = PdfWriter()
+    font = DictionaryObject({NameObject('/Type'): NameObject('/Font'),
+                             NameObject('/Subtype'): NameObject('/Type1'),
+                             NameObject('/BaseFont'): NameObject('/Helvetica')})
+    resources = DictionaryObject({NameObject('/Font'): DictionaryObject({NameObject('/F1'): font})})
+    line = 'The morning sun filled the classroom and we opened our books together.'
+    pages = ['\n'.join([line] * 50 + [f'End of page {i}.']) for i in range(1, 31)]
+    for text in pages:
+        page = writer.add_blank_page(width=600, height=800)
+        page[NameObject('/Resources')] = resources
+        stream = DecodedStreamObject()
+        lines = text.replace('\n', ') Tj T* (')
+        stream.set_data(f'BT /F1 10 Tf 14 TL 25 770 Td ({lines}) Tj ET'.encode())
+        page[NameObject('/Contents')] = writer._add_object(stream)
+    output = BytesIO()
+    writer.write(output)
+    return output.getvalue(), pages
 
 
 class ProAccounts(unittest.TestCase):
@@ -151,8 +177,6 @@ class ProAccounts(unittest.TestCase):
             self.assertEqual(self.pro(), expected, values)
 
     def test_reader_file_sizes_follow_the_current_account(self):
-        import base64
-        from io import BytesIO
         from pypdf import PdfWriter
 
         # Pad the PDF before startxref so object offsets and the trailer remain valid.
@@ -202,6 +226,95 @@ class ProAccounts(unittest.TestCase):
         self.assertEqual(self.post(free, library, dict(action='open', id=pro_id)).status_code, 404)
         original = self.post(pro, library, dict(action='download', id=pro_id))
         self.assertEqual(len(base64.b64decode(original.json['data'])), 6 * mb)
+
+    def test_reader_long_uploads_preserve_all_text_for_pro_and_teacher(self):
+        from zipfile import ZipFile, ZIP_DEFLATED
+
+        pdf, pages = reader_book_pdf()
+        text = 'a' * 100000 + '끝'
+        docx = BytesIO()
+        with ZipFile(docx, 'w', ZIP_DEFLATED) as archive:
+            archive.writestr('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                             f'<w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>')
+        free, pro, admin = self.member(), self.member('other'), self.client(teacher=True)
+        self.add_pass('other')
+        student, teacher = '/api/student/reader/document', '/api/admin/reader/document'
+        library = '/api/reader/library'
+        for name, raw, expected in (('book.pdf', pdf, pages), ('book.docx', docx.getvalue(), [text]),
+                                    ('book.txt', text.encode(), [text])):
+            with self.subTest(name=name):
+                self.assertLess(len(raw), 3 * 1024 * 1024)
+                self.assertGreater(sum(map(len, expected)), 100000)
+                payload = dict(name=name, data=base64.b64encode(raw).decode(), save=True)
+                rejected = self.post(free, student, dict(payload, pro=True, teacher=True))
+                self.assertEqual(rejected.status_code, 400)
+                self.assertIn('10만', rejected.json['error'])
+                for client, path in ((pro, student), (admin, teacher)):
+                    with self.subTest(path=path):
+                        saved = self.post(client, path, payload)
+                        self.assertEqual(saved.status_code, 200, saved.json.get('error'))
+                        self.assertEqual([p['text'] for p in saved.json['pages']], expected)
+                        opened = self.post(client, library, dict(action='open', id=saved.json['id'], metadata_only=True))
+                        self.assertEqual(opened.status_code, 200)
+                        self.assertEqual([p['text'] for p in opened.json['pages']], expected)
+        self.assertEqual(free.get(library).json['items'], [])
+
+    def test_reader_long_pdf_page_and_scans_are_not_cut_off(self):
+        from unittest.mock import MagicMock
+        from studio_documents import pdf_page_text
+        from studio_reader_uploads import update_reader_scan
+        from studio_reader_library import reader_library_store
+        import hashlib
+        import json
+
+        page = MagicMock()
+        embedded = 'a' * 100001 + 'Last line.'
+        source = page.get_textpage.return_value
+        source.count_chars.return_value = len(embedded)
+        source.get_text_range.side_effect = lambda start, count: embedded[start:start+count]
+        self.assertEqual(pdf_page_text(page, False), (embedded, 'embedded'))
+
+        self.add_pass('other')
+        pdf = b'%PDF-scan'
+        digest = hashlib.sha256(pdf).hexdigest()
+        before = [dict(page=1, text='a'*100000), dict(page=2, text='', source='scan')]
+        scan = [dict(page=2, text='End of book.', source='ocr')]
+        with self.studio.db() as c:
+            for owner in ('free', 'other', 'teacher'):
+                ident = reader_library_store(c, owner, 'book.pdf', pdf, before, time.time())
+                if owner == 'free':
+                    with self.assertRaisesRegex(ValueError, '10만'):
+                        update_reader_scan(c, owner, digest, 2, scan)
+                else:
+                    self.assertEqual(update_reader_scan(c, owner, digest, 2, scan), ident)
+                stored = c.execute('SELECT pages FROM reader_library WHERE id=?', (ident,)).fetchone()
+                self.assertEqual(json.loads(stored[0])[-1], before[-1] if owner=='free' else scan[0])
+
+    def test_reader_free_boundary_and_pro_expiry_keep_the_saved_original(self):
+        client = self.member()
+        upload, library = '/api/student/reader/document', '/api/reader/library'
+
+        def payload(size):
+            return dict(name='book.txt', data=base64.b64encode(b'x' * size).decode(), save=True)
+
+        self.assertEqual(self.post(client, upload, payload(100000)).status_code, 200)
+        long_file = payload(100001)
+        self.assertEqual(self.post(client, upload, dict(long_file, save=False)).status_code, 400)
+        joined = self.post(client, '/api/student/pro', dict(code=self.code()['code']))
+        self.assertTrue(joined.json['pro'])
+        saved = self.post(client, upload, long_file)
+        self.assertEqual(saved.status_code, 200)
+        ident = saved.json['id']
+        with self.studio.db() as c:
+            c.execute("UPDATE pro_codes SET until=1 WHERE owner='free'")
+            c.commit()
+        # A matching digest must not grant Pro upload rights after expiry.
+        rejected = self.post(client, upload, long_file)
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIn('10만', rejected.json['error'])
+        original = self.post(client, library, dict(action='open', id=ident))
+        self.assertEqual(original.json['data'], long_file['data'])
+        self.assertEqual(len(original.json['pages'][0]['text']), 100001)
 
     def test_documents_do_not_expire_as_pro_and_free_documents_keep_90_days(self):
         from studio_documents import reader_library_expiring, reader_library_prune, reader_library_store
