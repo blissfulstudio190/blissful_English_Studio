@@ -1718,8 +1718,10 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content(styles+'<main id="studioMain" class="wrap">'+tasks+'</main>')
                 navigation=UI_CONTROLS+(ROOT/'frontend/js/compact-navigation.js').read_text()
                 page.add_script_tag(content=navigation.split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0])
+                page.clock.install(time='2026-12-18T03:00:00Z')
+                page.add_script_tag(content=STUDIO_DATES)
                 page.add_script_tag(content="""
-                    const $=s=>document.querySelector(s),today=()=> '2026-12-18';
+                    const $=s=>document.querySelector(s),today=()=>seoulDayKey();
                     function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
                     function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
                     let items=[{id:'1',text:'Urgent task',urgent:true,deadline:'2026-12-17'},
@@ -1780,6 +1782,30 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='마감일 없음').click()
                 expect(row.locator('.learning-task-deadline')).to_have_count(0)
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+
+                page.clock.pause_at('2026-12-31T14:59:59Z')
+                page.evaluate('''()=>paintLearningTasks([
+                    {id:'a',text:'Morning swim',deadline:'2026-12-31',urgent:true},
+                    {id:'b',text:'Read one chapter',deadline:'2027-01-01'},
+                    {id:'c',text:'Review notes',deadline:'2027-01-02'},
+                    {id:'d',text:'Finished',deadline:'2026-12-31',done:true},
+                    {id:'e',text:'Expired',deadline:'2027-01-01',expired:true}
+                ])''')
+                badges=page.locator('.task-day-badge')
+                expect(badges).to_have_text(['Today','Tomorrow'])
+                expect(page.locator('.task-today')).to_have_css('background-color','rgb(232, 245, 233)')
+                for width,height in [(320,740),(667,375),(1366,820)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    self.assertTrue(badges.evaluate_all('els=>els.every(e=>e.getBoundingClientRect().right<=innerWidth && e.scrollWidth<=e.clientWidth+1)'))
+                    if SCREENSHOTS:
+                        page.locator('#learningTasks').screenshot(path=f'{SCREENSHOTS}/tasks-{width}.png',animations='disabled')
+                page.set_viewport_size(dict(width=320,height=740))
+                page.add_style_tag(content="#learningTasks .learning-task-deadline{font-size:24px!important}")
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+                page.clock.fast_forward(1500)
+                expect(page.locator('[data-task-id=a] .overdue')).to_contain_text('Overdue')
+                expect(page.locator('[data-task-id=b] .task-day-badge')).to_have_text('Today')
+                expect(page.locator('[data-task-id=c] .task-day-badge')).to_have_text('Tomorrow')
             finally:
                 browser.close()
 
