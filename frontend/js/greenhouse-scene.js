@@ -52,12 +52,18 @@ function greenhouseScene(item,reveal){
  box.dataset.room=greenhouseRoom(item.look);box.dataset.sky=view.sky;box.style.setProperty('--sky',greenhouseSkyArt(view));
  if(view.sky==='night')box.append(make('div','garden-scene-lamp'));
  const pot=(place,svg,growing)=>{
-  const plant=make('div','garden-scene-pot'+(growing?' growing':''));plant.dataset.place=place;plant.innerHTML=svg;box.append(plant)
+  const plant=make('div','garden-scene-pot'+(growing?' growing':''));plant.dataset.place=place;plant.innerHTML=svg;box.append(plant);return plant
  };
- for(const p of item.pots)pot(p.place,glazedPlant(StudioGardenArt.plant(3,57,p.slot,item.seed,'feed'+p.place),p.glaze));
+ for(const [index,p] of item.pots.entries()){
+  const plant=pot(p.place,glazedPlant(StudioGardenArt.plant(3,57,p.slot,item.seed,'feed'+p.place),p.glaze)),cycle=item.pot_cycles?.[index];
+  // Only the owner's own scene knows which plants these are, and opens the entries written meanwhile.
+  if(!Number.isInteger(cycle)||typeof StudioFlow==='undefined')continue;
+  plant.tabIndex=0;plant.setAttribute('role','button');plant.setAttribute('aria-label','다 키운 화분 '+(cycle+1)+' · 키우며 쓴 일기');
+  plant.onclick=()=>void StudioFlow.plant(cycle);plant.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();plant.onclick()}}
+ }
  const g=StudioGardenArt.growth('',item.phase,item.variety_offset||(item.new_seed?30:0),null,item.seed);
  pot(item.growing_place,StudioGardenArt.plant(g.stage,g.n,g.cycle,item.seed,'feed',item.wilt,undefined,true,item.look?.pot||greenhousePot),true);
- box.setAttribute('role','img');
+ box.setAttribute('role',item.pot_cycles?.length?'group':'img');
  box.setAttribute('aria-label',g.phase+(item.wilt?', 시들었어요':'')+(item.pots.length?', 다 키운 화분 '+item.pots.length+'개':''));
  // The styles are known once the card is on the page.
  queueMicrotask(()=>reveal(box));

@@ -133,7 +133,6 @@ const StudioJournalEditor=(function(){
   choose.onmousedown=saveSelection;
   const decor=node('div','','journal-sticker-panel');
   const picker=journalDecorationPicker(node,saveSelection),stickers=journalStickerPicker(node,decor,saveSelection);
-  rows.format.append(stickers.menu);
   const categories=node('div','','journal-sticker-categories'),stickerGrid=node('div','','journal-sticker-grid');
   function insertAtom(element,arrange){
    if(disabled||!active()||!selection.restore())return false;
@@ -475,7 +474,9 @@ const StudioJournalEditor=(function(){
     gallery.hidden=false;paint();if(images.length!==files.length)message.textContent='첨부 가능한 사진만 표시합니다 (최대 8장 미리보기).';
    }catch{if(active()&&token===generation)message.textContent='사진을 읽지 못했어요.'}
   }
-  const formatting=node('details','','journal-format');formatting.open=true;
+  const formatting=node('details','','journal-format');
+  // The letters' tools wait behind Aa, so the paper has the room. They open above the row that holds it.
+  formatting.addEventListener('toggle',()=>{if(formatting.open)formatting.parentElement?.scrollIntoView({block:'nearest'})});
   formatting.append(node('summary','Aa  글자 서식'),bar);
   const heading=node('div','','diary-writing-heading');
   heading.append(formatting);
@@ -503,7 +504,7 @@ const StudioJournalEditor=(function(){
    selectMedia(null);rememberMedia();const mark=mediaPast.at(-1);
    applyJournalText(textRoots(),after);sync();return mark;
   }
-  return {root,heading,formatting,media,choose,picker,message,applySet,replaceText,textMap:()=>journalTextMap(textRoots()),canRevert:mark=>!!mark&&mediaPast.at(-1)===mark,revert:mark=>!!mark&&mediaPast.at(-1)===mark&&travelMedia('undo'),get legacyImage(){return preview.querySelector('img')},setReadingMode(on){root.classList.toggle('journal-reading-mode',on);if(on)selectMedia(null)},get readingRoots(){return [front,tail]},bookmark:()=>selection.bookmark?.(),restoreBookmark:mark=>{if(!selection.restoreBookmark?.(mark))return false;return selection.restore()},get value(){return value},get position(){return source?(legacy?row.image_position:0):-1},get text(){return text()},get rich(){return format()},get formatDirty(){return JSON.stringify(format())!==acknowledged},get hasImage(){return !!source},acknowledge(sent,rich){if(value===sent)value=undefined;if(rich)acknowledged=JSON.stringify(rich)},disable(flag){disabled=flag;for(const ed of [front,tail])ed.contentEditable=String(!flag);for(const el of [...bar.querySelectorAll('button,input,select'),...gallery.querySelectorAll('button')])el.disabled=flag;choose.disabled=remove.disabled=replaceLegacy.disabled=file.disabled=flag;for(const menu of bar.querySelectorAll('details'))menu.inert=flag;picker.menu.inert=mediaActions.inert=flag;if(flag){picker.close();stickers.close();generation++}}};
+  return {root,heading,formatting,media,choose,picker,stickers:stickers.menu,message,applySet,replaceText,textMap:()=>journalTextMap(textRoots()),canRevert:mark=>!!mark&&mediaPast.at(-1)===mark,revert:mark=>!!mark&&mediaPast.at(-1)===mark&&travelMedia('undo'),get legacyImage(){return preview.querySelector('img')},setReadingMode(on){root.classList.toggle('journal-reading-mode',on);if(on)selectMedia(null)},get readingRoots(){return [front,tail]},bookmark:()=>selection.bookmark?.(),restoreBookmark:mark=>{if(!selection.restoreBookmark?.(mark))return false;return selection.restore()},get value(){return value},get position(){return source?(legacy?row.image_position:0):-1},get text(){return text()},get rich(){return format()},get formatDirty(){return JSON.stringify(format())!==acknowledged},get hasImage(){return !!source},acknowledge(sent,rich){if(value===sent)value=undefined;if(rich)acknowledged=JSON.stringify(rich)},disable(flag){disabled=flag;for(const ed of [front,tail])ed.contentEditable=String(!flag);for(const el of [...bar.querySelectorAll('button,input,select'),...gallery.querySelectorAll('button')])el.disabled=flag;choose.disabled=remove.disabled=replaceLegacy.disabled=file.disabled=flag;for(const menu of bar.querySelectorAll('details'))menu.inert=flag;picker.menu.inert=mediaActions.inert=flag;if(flag){picker.close();stickers.close();generation++}}};
  }
  return Object.freeze({appendPicture,renderIllustrated,renderSharedEntry,pictureField,diaryRichPicture});
 })();

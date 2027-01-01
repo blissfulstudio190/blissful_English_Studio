@@ -7,7 +7,7 @@ from flask import current_app, request
 
 import studio_request_context as context
 import studio_settings as settings
-from studio_garden_progress import GARDEN_GIFTS, GARDEN_LIMIT, garden_progress, garden_level_progress
+from studio_garden_progress import GARDEN_GIFTS, GARDEN_LIMIT, garden_progress, garden_level_progress, growth_steps
 from studio_garden_care import care, garden_layouts, garden_look, garden_seeds, plant_seed, save_garden_layout, save_garden_look, settle_plant
 from studio_garden_writing import own_sky
 from studio_garden_messages import manage_water_messages, message_order, water_messages
@@ -64,6 +64,12 @@ def award_garden_activity(c, owner, day, activity, item_hash, *, once=False):
         settle_plant(c, owner, before, after)
         queue_garden_growth(c, owner, before, after)
     return awarded
+
+
+def garden_gain(c, owner, before, **gifts):
+    """What the member just gave the plant and how far it grew, for the moment shown right after. None when nothing counted."""
+    given = [gift for gift, awarded in gifts.items() if awarded]
+    return dict(gifts=given, grown=growth_steps(c, owner) - before) if given else None
 
 
 def award_review(c, owner, day, activity):
@@ -128,7 +134,7 @@ def register_routes(app):
             c.execute('BEGIN IMMEDIATE')
             owner=context.learning_member_id(c)
             if not owner: return error('Member sign-in required.',403)
-            day=context.now().date().isoformat(); awarded=False
+            day=context.now().date().isoformat(); awarded=False; before=growth_steps(c,owner)
             if request.method=='POST':
                 x=body(); activity=x.get('activity'); item=x.get('item_hash')
                 if 'seed' in x:
@@ -154,4 +160,4 @@ def register_routes(app):
             mine=profile(c,owner)
             progress.update(audience=mine['audience'],code=mine['code'],comments=comment_count(c,owner,owner),party=party(c,owner,day))
             c.commit()
-            return private_json(awarded=awarded,**progress)
+            return private_json(awarded=awarded,gain=garden_gain(c,owner,before,food=awarded),**progress)

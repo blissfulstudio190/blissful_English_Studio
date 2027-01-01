@@ -301,6 +301,11 @@ class StudioStructure(unittest.TestCase):
         self.assertLessEqual(len(css.encode('utf-8')),1_365_000)
         self.assertLessEqual(css.count('!important'),3_700)
 
+    def test_no_style_asks_every_element_what_it_holds(self):
+        """A bare :has() is checked on each of a long document's 20,000 words: one made Reader open a third slower."""
+        for path in (ROOT/'frontend/styles').iterdir():
+            self.assertIsNone(re.search(r'(?:^|[{}\s>+~])\*?:has\(',path.read_text(encoding='utf-8')),path.name)
+
     def test_post_action_rows_have_one_owner(self):
         """Size, gaps and alignment of the buttons under a post are set in one block, by tokens."""
         owners=[path.name for path in (ROOT/'frontend/styles').iterdir()
