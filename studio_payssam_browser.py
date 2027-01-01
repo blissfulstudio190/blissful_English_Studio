@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from scripts.payssam_browser_login import (
-    DASHBOARD, MERCHANT, MERCHANTS, ORIGIN, _at, _screen, provider_host, similar_labels, verify_merchant)
+    DASHBOARD, MERCHANT, MERCHANTS, ORIGIN, _at, _same_origin, _screen, expired_dialog, provider_host, similar_labels, verify_merchant)
 
 STATE_FILE = Path("/etc/secrets/payssam-browser.json")
 _CONFIRM = re.compile(r"^1건의 청구서를\s*발송하시겠습니까\?$")
@@ -33,6 +33,7 @@ LOGIN_REQUIRED = "결제선생 로그인이 만료되었습니다. 결제선생 
 MERCHANT_UNCONFIRMED = "결제선생 사업장 확인 화면이 예상과 다릅니다."
 # The phone sends from the same prepaid balance, so it cannot recover this one.
 NO_POINTS = "결제선생 발송 가능 건수가 부족합니다."
+_LAYOUT_CHANGED = "결제선생 화면 구성이 달라 발송을 중단했습니다."
 
 # Covers the largest purchase: twelve passes of every length in one order.
 MAX_AMOUNT = 2_000_000
@@ -198,22 +199,71 @@ def _digits(value):
     return re.sub(r"[^0-9]", "", value)
 
 
-def _unique_visible(locator):
+def _layout_reason(page, step, count=None):
+    # The notification identifies a fixed stage, never rendered customer data.
+    suffix = f" · 일치 {count}개" if count is not None else ""
+    return f"{_LAYOUT_CHANGED} (단계: {step} · 화면 {_screen(page.url)}{suffix})"
+
+
+def _require_active(page):
+    if _signed_out(page):
+        raise DeliveryBlocked(LOGIN_REQUIRED)
+    if not _same_origin(page.url):
+        raise DeliveryBlocked("결제선생 외부 화면으로 이동해 발송을 중단했습니다.")
+
+
+def _unique_visible(locator, step, *, timeout=4000):
+    """Wait for a rendered control, then reject ambiguity instead of guessing."""
+    page = locator.page
     visible = locator.filter(visible=True)
-    if visible.count() != 1:
-        raise DeliveryBlocked("결제선생 화면 구성이 달라 발송을 중단했습니다.")
+    try:
+        _require_active(page)
+        visible.or_(expired_dialog(page)).first.wait_for(state="visible", timeout=timeout)
+        _require_active(page)
+        count = visible.count()
+    except DeliveryBlocked:
+        raise
+    except Exception as exc:
+        if _signed_out(page):
+            raise DeliveryBlocked(LOGIN_REQUIRED) from None
+        from playwright.sync_api import TimeoutError
+        _blocked_or_disconnected(exc, _layout_reason(page, step, 0 if isinstance(exc, TimeoutError) else None))
+    if count != 1:
+        raise DeliveryBlocked(_layout_reason(page, step, count))
     return visible
 
 
 def _signed_out(page):
-    # An expired session first serves the requested page, then the manager site
-    # redirects in the browser to ORIGIN/?returnUrl=... where login is shown.
+    # An expired session may stay on a manager screen until the operator
+    # acknowledges its modal. Do not classify that as a layout mismatch.
     from playwright.sync_api import Error
     try:
         url = page.evaluate("window.location.href")
+        return _at(url, ORIGIN) or (_same_origin(url) and bool(expired_dialog(page).count()))
     except Error:
-        url = page.url  # Still navigating; never lose the step that stopped.
-    return _at(url, ORIGIN)
+        return _at(page.url, ORIGIN)
+
+
+def _compose_control(page):
+    """Prefer the one exact actionable navigation control to decorative text."""
+    # A dashboard heading and the navigation button can share the same label.
+    # The observed original UI also used plain text, so retain unique legacy
+    # markup. Multiple actual controls are ambiguous and never clicked.
+    text = page.get_by_text("청구서 발송", exact=True).filter(visible=True)
+    # A heading can appear before the actionable control. Never rely on a
+    # heading or its child span as the unique legacy text match.
+    headings = "h1,h2,h3,h4,h5,h6,[role=heading]"
+    legacy = text.and_(page.locator(":not(" + headings + ",:is(" + headings + ") *)"))
+    actions = page.get_by_role("button", name="청구서 발송", exact=True).or_(
+        page.get_by_role("link", name="청구서 발송", exact=True)).filter(visible=True)
+    try:
+        legacy.or_(actions).or_(expired_dialog(page)).first.wait_for(state="visible", timeout=12_000)
+    except Exception as exc:
+        if _signed_out(page):
+            raise DeliveryBlocked(LOGIN_REQUIRED) from None
+        _blocked_or_disconnected(exc, _layout_reason(page, "청구서 발송 진입"))
+    _require_active(page)
+    return _unique_visible(actions if actions.count() else legacy, "청구서 발송 진입")
 
 
 class _DataProblems:
@@ -269,7 +319,7 @@ def _stalled_step(page, stages, exc, problems):
 
 
 def _merchant(page):
-    if not (_at(page.url, DASHBOARD) or _at(page.url, MERCHANTS)):
+    if _signed_out(page) or not (_at(page.url, DASHBOARD) or _at(page.url, MERCHANTS)):
         raise DeliveryBlocked(LOGIN_REQUIRED)
     stages, problems = [], _DataProblems(page)
     try:
@@ -286,9 +336,9 @@ def _merchant(page):
         stalled = MerchantStalled(_stalled_step(page, stages, exc, problems))
         stalled.missing = bool(stages) and stages[-1] == "전체 사업장명 일치: 0개"
         raise stalled from None
+    if _signed_out(page):
+        raise DeliveryBlocked(LOGIN_REQUIRED)
     if not verified:
-        if _signed_out(page):
-            raise DeliveryBlocked(LOGIN_REQUIRED)
         # Stages are fixed text and match counts, never page content.
         raise DeliveryBlocked(f"{MERCHANT_UNCONFIRMED} (마지막 단계: {stages[-1]})" if stages
                               else MERCHANT_UNCONFIRMED)
@@ -297,9 +347,10 @@ def _merchant(page):
 
 
 def _check_form(page, name, phone, item, amount):
-    fields = {"#name": name, "#phone": phone, "#reason": item, "#amount": str(amount)}
-    for selector, expected in fields.items():
-        value = _unique_visible(page.locator(selector)).input_value()
+    fields = {"#name": (name, "이름"), "#phone": (phone, "연락처"),
+              "#reason": (item, "품목"), "#amount": (str(amount), "금액")}
+    for selector, (expected, label) in fields.items():
+        value = _unique_visible(page.locator(selector), f"{label} 재확인").input_value()
         if selector in ("#phone", "#amount"):
             value = _digits(value)
         if value != expected:
@@ -314,9 +365,9 @@ def _check_form(page, name, phone, item, amount):
     def labelled(text):
         return rows.filter(has=page.locator("th, td").filter(has_text=re.compile(rf"^\s*{text}\s*$")))
     item_row, amount_row = labelled("품목"), labelled("금액")
-    if not _unique_visible(item_row).get_by_role("cell", name=item, exact=True).is_visible():
+    if not _unique_visible(item_row, "미리보기 품목 행").get_by_role("cell", name=item, exact=True).is_visible():
         raise DeliveryBlocked("청구서 미리보기 품목이 일치하지 않습니다.")
-    if _digits(_unique_visible(amount_row).inner_text()) != str(amount):
+    if _digits(_unique_visible(amount_row, "미리보기 금액 행").inner_text()) != str(amount):
         raise DeliveryBlocked("청구서 미리보기 금액이 일치하지 않습니다.")
 
 
@@ -339,22 +390,16 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
             and isinstance(amount, int) and 0 < amount <= MAX_AMOUNT):
         raise DeliveryBlocked("청구서 정보가 올바르지 않습니다.")
 
-    # The business label can render before the rest of a just-opened dashboard.
-    compose = page.get_by_text("청구서 발송", exact=True)
-    try:
-        compose.filter(visible=True).first.wait_for(state="visible", timeout=12_000)
-    except Exception as exc:
-        _blocked_or_disconnected(exc, "결제선생 화면 구성이 달라 발송을 중단했습니다.")
-    _unique_visible(compose).click()
-    page.locator("#name").wait_for(state="visible")
-    for selector, value in (("#name", name), ("#phone", phone),
-                            ("#reason", item), ("#amount", str(amount))):
-        _unique_visible(page.locator(selector)).fill(value)
+    # Fill only the verified provider's known fields, allowing delayed rendering.
+    _compose_control(page).click()
+    for selector, value, label in (("#name", name, "이름"), ("#phone", phone, "연락처"),
+                                  ("#reason", item, "품목"), ("#amount", str(amount), "금액")):
+        _unique_visible(page.locator(selector), f"{label} 입력").fill(value)
     # Trigger blur and re-read the actual rendered fields and preview.
-    _unique_visible(page.locator("#reason")).focus()
+    _unique_visible(page.locator("#reason"), "품목 입력").focus()
     _check_form(page, name, phone, item, amount)
     # The provider exposes the number of invoices supported by its balance.
-    available = _unique_visible(page.get_by_text("발송 가능 건수", exact=True)).locator("..")
+    available = _unique_visible(page.get_by_text("발송 가능 건수", exact=True), "발송 가능 건수").locator("..")
     match = re.search(r"([0-9,]+)\s*건", available.inner_text())
     if not match:
         raise DeliveryBlocked("결제선생 발송 가능 건수를 확인할 수 없습니다.")
@@ -363,19 +408,24 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
         raise DeliveryBlocked("청구서 주문 상태가 변경되었습니다.")
     if count < 1:
         raise DeliveryBlocked(NO_POINTS)
-    button = _unique_visible(page.get_by_role("button", name="발송하기"))
+    button = _unique_visible(page.get_by_role("button", name="발송하기", exact=True), "발송하기 버튼")
     if not button.is_enabled():
         raise DeliveryBlocked("청구서 발송 버튼이 비활성 상태입니다.")
     button.click()
     try:
-        page.get_by_role("heading", name=_CONFIRM).wait_for(state="visible")
-    except Exception as exc:
-        _blocked_or_disconnected(exc, "청구서 1건 최종 확인 화면을 확인할 수 없습니다.")
-    final = _unique_visible(page.get_by_role("button", name="발송", exact=True))
+        _unique_visible(page.get_by_role("heading", name=_CONFIRM), "청구서 최종 확인 제목")
+    except DeliveryRetryable:
+        raise
+    except DeliveryBlocked as exc:
+        if str(exc) == LOGIN_REQUIRED:
+            raise
+        raise DeliveryBlocked("청구서 1건 최종 확인 화면을 확인할 수 없습니다. " + str(exc)) from None
+    final = _unique_visible(page.get_by_role("button", name="발송", exact=True), "최종 발송 버튼")
     if not final.is_enabled():
         raise DeliveryBlocked("청구서 최종 확인 화면을 확인할 수 없습니다.")
     # The source-of-truth database transaction revalidates the order, owner,
     # amount, phone and cancellation, then records 'sending' before this click.
+    _require_active(page)
     if not authorize():
         raise DeliveryBlocked("청구서 주문 상태가 변경되었습니다.")
     final.click()
@@ -384,8 +434,8 @@ def _fill_and_confirm(page, name, phone, item, amount, capacity, authorize):
     except Exception:
         raise DeliveryBlocked("청구서 발송 결과를 확인할 수 없습니다.") from None
     # A closed modal, an HTTP success or an unknown message is NOT a receipt.
-    receipt = _unique_visible(page.get_by_text("발송한 청구서", exact=True)).locator("..")
-    spent = _unique_visible(page.get_by_text("소진된 쌤포인트", exact=True)).locator("..")
+    receipt = _unique_visible(page.get_by_text("발송한 청구서", exact=True), "발송 완료 건수").locator("..")
+    spent = _unique_visible(page.get_by_text("소진된 쌤포인트", exact=True), "소진된 쌤포인트").locator("..")
     if not re.fullmatch(r"발송한 청구서\s*1\s*건", receipt.inner_text().strip()) or not re.search(
             r"소진된 쌤포인트\s*[0-9,]+\s*P", spent.inner_text()):
         raise DeliveryBlocked("청구서 발송 결과를 확인할 수 없습니다.")
