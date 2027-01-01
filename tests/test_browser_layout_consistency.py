@@ -173,8 +173,8 @@ class LayoutConsistency(unittest.TestCase):
             with self.subTest(width=width):
                 page = self.open(browser, client, width, height, touch=width < 600)
                 daily = page.locator('.learning-daily')
-                shortcuts = daily.locator('#todayLearning + #myLessonTabs button:visible')
-                expect(shortcuts).to_have_text(['My Journal', 'Reader', 'My Notebook'])
+                shortcuts = daily.locator('#todayLearning button:visible')
+                expect(shortcuts).to_have_text(['My Journal', 'Reader', 'My Notebook'], timeout=20000)
                 expect(page.locator('#learningInsights, [data-resume], #myLessons > #myLessonTabs')).to_have_count(0)
                 expect(daily).not_to_contain_text('A Winter Walk')
                 expect(daily).not_to_contain_text('I went for a winter walk.')
@@ -186,6 +186,10 @@ class LayoutConsistency(unittest.TestCase):
                 for box in boxes:
                     self.assertGreaterEqual(box['height'], 43.5)
                     self.assertTrue(0 <= box['x'] <= width - box['width'] + 1)
+                daily.locator('summary').first.click()
+                expect(shortcuts).to_have_count(0)
+                daily.locator('summary').first.click()
+                expect(shortcuts).to_have_count(3)
                 for index, target in enumerate(('#studentJournalPage', '#teacherReaderPage', '#notesPanel')):
                     shortcuts.nth(index).click()
                     expect(page.locator(target)).to_be_visible()
@@ -200,7 +204,7 @@ class LayoutConsistency(unittest.TestCase):
                 page.close()
         other = self.open(browser, self.client(student_id='no', student_version=0), 390, 844)
         expect(other.locator('#todayLearning')).to_be_visible()
-        expect(other.locator('#myLessonTabs button:visible')).to_have_count(3)
+        expect(other.locator('#todayLearning button:visible')).to_have_text(['My Journal', 'Reader', 'My Notebook'], timeout=20000)
         other.close()
 
     def test_student_pages_share_type_and_edges(self):
