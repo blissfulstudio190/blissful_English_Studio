@@ -4,6 +4,7 @@ from flask import jsonify, request, session
 
 import studio_account_mail as account_mail
 import studio_contact_agent as contact_agent
+import studio_kakao_contact as kakao_contact
 import studio_notice_visibility as notice_visibility
 import studio_pass_orders as pass_orders
 import studio_request_context as context
@@ -48,6 +49,7 @@ def follow_up(c,x,owner,teacher):
 
 
 def register_routes(app):
+    kakao_contact.register_routes(app)
     @app.route('/api/studio/contact',methods=['GET','POST'])
     def customer_contact():
         if review_request(): return error('Unavailable in review mode.',403)
