@@ -99,6 +99,19 @@ class ContactAgent(unittest.TestCase):
         self.assertEqual(client.get(PATH).json['items'][0]['replies'][0]['author'], 'ai')
         self.assertEqual(self.client('bob').get(PATH).json['items'], [])
 
+    def test_all_faq_prompts_answer_locally_in_both_languages(self):
+        with patch.object(self.agent,'urlopen') as provider_call:
+            for key,translations in self.agent.FAQ.items():
+                for lang,(_,prompt,*lines) in translations.items():
+                    with self.subTest(topic=key,language=lang):
+                        actual,answer=self.agent.quick_answer(prompt)
+                        self.assertEqual(actual,key)
+                        self.assertEqual(answer,'\n\n'.join(lines).format(**self.agent.POLICY))
+                        self.assertNotIn('{',answer)
+            item=self.post(self.client('alice'),action='new',title='취소',ai=True,text='당일에 취소하면 수강권이 돌아오나요?').json['item']
+            self.assertEqual(item['replies'][0]['author'],'faq')
+            provider_call.assert_not_called()
+
     def test_faq_and_session_chat_handoff(self):
         guest = self.client()
         item, call = self.ask(guest, 'answer', name='Guest', email='guest@example.com', chat=True,
