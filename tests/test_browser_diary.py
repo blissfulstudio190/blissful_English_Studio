@@ -1106,9 +1106,16 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("learningApi=async()=>({points:800,growth_points:55,master_count:4,level:'',counts:{}})")
                 page.locator('#gardenRetry').click()
                 expect(page.locator('.greenhouse-plant')).to_have_count(4)
-                expect(page.locator('#learningGarden')).to_have_class(re.compile('greenhouse-loading'))
-                page.clock.run_for(10500)
-                expect(page.locator('#learningGarden')).not_to_have_class(re.compile('greenhouse-loading'))
+                card,status=page.locator('#learningGarden'),page.locator('#gardenLoadStatus')
+                expect(card).to_have_class(re.compile('greenhouse-loading'));expect(status).to_be_hidden()
+                # After a second the empty place says what is coming, and nothing in it takes a tap.
+                page.clock.run_for(1100)
+                expect(status).to_have_text('정원을 불러오는 중…');expect(status).to_be_visible();expect(card).to_have_css('opacity','1')
+                expect(page.locator('#gardenArt svg').first).to_be_hidden()
+                page.clock.run_for(9500)
+                expect(card).not_to_have_class(re.compile('greenhouse-loading|greenhouse-slow'));expect(status).to_be_hidden()
+                # The plant is not left out because its pot or a leaf never came.
+                self.assertEqual(card.locator('.garden-waiting').count(),0);expect(page.locator('#gardenArt svg.garden-watercolor')).to_be_visible()
             finally:
                 browser.close()
 
@@ -10310,9 +10317,19 @@ class BrowserDiary(unittest.TestCase):
             if preview:
                 for width in (390,1366):
                     me.set_viewport_size(dict(width=width,height=900));me.wait_for_timeout(400);garden.screenshot(path=f'{preview}/default-{width}.png')
-            by_day=panel.get_by_role('button',name='배경 낮 1',exact=True);by_day.click()
+            # The look is painted immediately, but saves are queued. Match the request body,
+            # not just the URL, or a previous save (or a refresh) can satisfy the next wait.
+            def look_response(part,key):
+                return me.expect_response(lambda r:r.url.endswith('/api/studio/garden')
+                    and r.request.method=='POST' and r.request.post_data_json.get('look')=={part:key})
+            def save_look(button,part,key):
+                with look_response(part,key) as saved:button.click()
+                self.assertEqual((saved.value.status,saved.value.json()['look'][part]),(200,key))
+            by_day=panel.get_by_role('button',name='배경 낮 1',exact=True)
+            save_look(by_day,'sky','day-1')
             expect(by_day).to_have_attribute('aria-pressed','true');self.assertIn('sky-day-1',art())
-            choice=panel.get_by_role('button',name='배경 노을 5',exact=True);choice.click()
+            choice=panel.get_by_role('button',name='배경 노을 5',exact=True)
+            save_look(choice,'sky','sunset-5')
             expect(choice).to_have_attribute('aria-pressed','true')
             # One room, one background and one pot are chosen. Skies that change by themselves stand apart from single paintings.
             expect(panel.locator('[aria-pressed=true]')).to_have_count(3)
@@ -10322,13 +10339,8 @@ class BrowserDiary(unittest.TestCase):
             places=panel.get_by_role('group',name='배경 · 장소')
             self.assertEqual(places.get_by_role('button').all_inner_texts(),['한강','책상 위','오피스','거실','부엌','난로 앞','바닷가','항구','베네치아','파리 거리','강가 마을','수련 연못','꽃 들판','밀밭','과수원','야자수','설산','눈밭'])
             for name,file in (('한강','hanriver'),('베네치아','venice'),('설산','mountain')):
-                # Earlier sky selections update optimistically and may still be saving. Match this write,
-                # not a response from the preceding day/sunset selection.
-                with me.expect_response(lambda response: response.url.endswith('/api/studio/garden')
-                    and response.request.method=='POST'
-                    and (response.request.post_data_json or {}).get('look',{}).get('sky')=='place-'+file) as saved:
-                    places.get_by_role('button',name='배경 '+name,exact=True).click()
-                self.assertEqual((saved.value.status,saved.value.json()['look']['sky']),(200,'place-'+file));self.assertIn('sky-place-'+file,art())
+                save_look(places.get_by_role('button',name='배경 '+name,exact=True),'sky','place-'+file)
+                self.assertIn('sky-place-'+file,art())
             expect(panel.locator('[aria-pressed=true]')).to_have_count(3)
             self.assertIn('sky-place-snow',me.evaluate("greenhouseScene({pots:[],growing_place:0,phase:1,seed:'a',look:{sky:'place-snow'}},()=>{}).style.getPropertyValue('--sky')"))
             if preview:
@@ -10337,20 +10349,20 @@ class BrowserDiary(unittest.TestCase):
                     for b in places.get_by_role('button').all():
                         b.evaluate('e=>e.click()');me.wait_for_timeout(350);garden.screenshot(path=f'{preview}/{b.get_attribute("data-key")}-{width}.png')
                     places.screenshot(path=f'{preview}/places-{width}.png')
-            choice.click();self.assertNotIn('place-',art());self.assertIn('sky-sunset-5',art())
+            save_look(choice,'sky','sunset-5');self.assertNotIn('place-',art());self.assertIn('sky-sunset-5',art())
             expect(panel.get_by_role('link',name='MET Norway')).to_be_visible()
             # The stone room is the usual one; light oak is the other, saved like the rest and shown at once.
             rooms=panel.get_by_role('group',name='공간');self.assertEqual(rooms.get_by_role('button').all_inner_texts(),['밝은 돌','밝은 오크','짙은 오크'])
             self.assertIn('greenhouse-room-stone',garden.evaluate('e=>getComputedStyle(e).backgroundImage'))
-            with me.expect_response('**/api/studio/garden'):rooms.get_by_role('button',name='공간 밝은 오크').click()
+            save_look(rooms.get_by_role('button',name='공간 밝은 오크'),'room','oak')
             self.assertIn('greenhouse-room-oak',garden.evaluate('e=>getComputedStyle(e).backgroundImage'))
-            with me.expect_response('**/api/studio/garden'):rooms.get_by_role('button',name='공간 밝은 돌').click()
+            save_look(rooms.get_by_role('button',name='공간 밝은 돌'),'room','stone')
             # Another pot changes the growing plant alone, at once and without redrawing it.
             pots=panel.get_by_role('group',name='화분');self.assertEqual(pots.get_by_role('button').count(),12)
             expect(pots.get_by_role('button',name='화분 화이트')).to_have_attribute('aria-pressed','true')
             finished=me.locator('#greenhousePlants').inner_html()
             me.evaluate("()=>{window.crown=document.querySelector('#gardenArt .garden-crown,#gardenArt .garden-watering-pot')}")
-            with me.expect_response('**/api/studio/garden'):pots.get_by_role('button',name='화분 도트').click()
+            save_look(pots.get_by_role('button',name='화분 도트'),'pot','dots')
             pot=lambda:me.locator('#gardenArt .garden-pot').first.inner_html()
             self.assertIn('greenhouse-pot-designs',pot());self.assertTrue(me.evaluate('window.crown.isConnected'))
             self.assertEqual(me.locator('#greenhousePlants').inner_html(),finished)
