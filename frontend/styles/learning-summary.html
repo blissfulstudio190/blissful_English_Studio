@@ -15,8 +15,7 @@
 /* One shared compact study summary; all additional information is disclosed on demand. */
 .learning-study-grid{display:grid;gap:6px;align-content:start;margin:0;padding:10px;background:var(--studio-surface);border:1px solid var(--studio-surface-border);border-radius:10px;min-width:0}
 .learning-study-grid:not(:has(#myProgressOverview:not([hidden]))){display:none}
-#studentProgress .learning-study-grid :is(#learningInsights,#myProgressOverview){margin:0;padding:0;border:0;min-width:0}
-#studentProgress #learningInsights{flex:0 1 auto;width:auto;max-width:100%}
+#studentProgress .learning-study-grid #myProgressOverview{margin:0;padding:0;border:0;min-width:0}
 
 #studentProgress .insight-goal-actions{display:block;min-width:0}
 #studentProgress .progress-summary-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px;min-width:0;margin:0 0 8px}

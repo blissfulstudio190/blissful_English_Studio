@@ -86,4 +86,17 @@
  #myLessons #myLessonTabs>button>span[data-ko]::after{line-height:1.2}
  #myLessons #myLessonTabs>button>svg{width:21px;height:21px;padding:2px;border-radius:6px}
 }
+@media screen {
+ #myLessons .learning-daily #myLessonTabs:not(.hidden,[hidden]){
+  display:grid;grid-auto-columns:minmax(0,1fr);gap:var(--studio-control-gap);margin:var(--studio-control-gap) 0 0
+ }
+ #myLessons .learning-daily #myLessonTabs>button{width:100%;min-height:52px}
+ @container today-learning (width < 30rem){
+  #myLessons .learning-daily #myLessonTabs>button{flex-direction:column;padding:4px 1px}
+  #myLessons .learning-daily #myLessonTabs>button>span[data-ko]{white-space:normal;text-wrap:balance}
+ }
+ @container today-learning (width < 15rem){
+  #myLessons .learning-daily #myLessonTabs:not(.hidden,[hidden]){grid-auto-flow:row}
+ }
+}
 </style>

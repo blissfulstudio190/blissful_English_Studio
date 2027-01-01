@@ -282,6 +282,16 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   menu.querySelector('[data-overflow-source=profileNav]')?.remove();
   const pass=menu.querySelector('[data-overflow-source=passNav]');if(pass)menu.prepend(pass);
   window.StudioBottomMenu?.tidy(menu);
+  if(canViewMyNotes()&&!config.review&&!publicPage&&!window.studioSelectedStudentPreview){
+   const exam=button('','link studio-adaptive-item',()=>{strip.close();view('myLessons',false,{learningTab:'speaking'})});
+   exam.dataset.shortcut='speaking';
+   const mic=document.querySelector('#speakingSimulationTab svg').cloneNode(true);
+   mic.setAttribute('class','header-menu-icon');
+   exam.append(mic,make('span','header-menu-label','OPIc / TOSS'));
+   const booking=menu.querySelector('[data-overflow-source=bookNav]')||pass;
+   const anchor=booking||menu.querySelector('.menu-search');
+   if(anchor)anchor.after(exam);else menu.prepend(exam);
+  }
   alignPanel(menu,toggle);
   // STUDIO_MEMBER_ONLY_END
  }

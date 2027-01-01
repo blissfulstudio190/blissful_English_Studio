@@ -152,8 +152,8 @@ class LayoutConsistency(unittest.TestCase):
                     self.assertTrue(all(-1 <= gap <= 2 for gap in result['heading']), result)
             page.close()
 
-    def test_continue_learning_returns_to_the_saved_page_and_a_private_draft(self):
-        """A member can resume without putting the document ID or draft in the address."""
+    def test_daily_shortcuts_and_speaking_menu_with_saved_work(self):
+        """Saved work must not reveal recent document or diary details on the dashboard."""
         from studio_diary_schema import ensure_diary_schema
         from studio_reader_library import reader_library_store
         owner, entry = 'resume', '2026-12-25~' + '3' * 32
@@ -172,29 +172,35 @@ class LayoutConsistency(unittest.TestCase):
         for width, height in ((1366, 850), (320, 740)):
             with self.subTest(width=width):
                 page = self.open(browser, client, width, height, touch=width < 600)
-                panel = page.locator('#learningInsights')
-                read = panel.locator('[data-resume=document]')
-                write = panel.locator('[data-resume=journal]')
-                expect(read).to_contain_text('A Winter Walk')
-                expect(write).to_contain_text('2026-12-25')
-                self.assertNotIn('I went for a winter walk.', panel.inner_text())
-                for control in (read, write):
-                    box = control.bounding_box()
+                daily = page.locator('.learning-daily')
+                shortcuts = daily.locator('#todayLearning + #myLessonTabs button:visible')
+                expect(shortcuts).to_have_text(['My Journal', 'Reader', 'My Notebook'])
+                expect(page.locator('#learningInsights, [data-resume], #myLessons > #myLessonTabs')).to_have_count(0)
+                expect(daily).not_to_contain_text('A Winter Walk')
+                expect(daily).not_to_contain_text('I went for a winter walk.')
+                # Read a single layout frame so loading fonts or the next lesson cannot move the row between samples.
+                page.evaluate('document.fonts.ready')
+                boxes = shortcuts.evaluate_all("buttons => buttons.map(b => b.getBoundingClientRect().toJSON())")
+                self.assertEqual(len(boxes), 3)
+                self.assertEqual(len({box['y'] for box in boxes}), 1, boxes)
+                for box in boxes:
                     self.assertGreaterEqual(box['height'], 43.5)
                     self.assertTrue(0 <= box['x'] <= width - box['width'] + 1)
-                read.click()
-                expect(page.locator('#readerPageText')).to_have_text('2 / 2')
-                self.assertNotIn(doc, page.url)
-                page.reload()
-                expect(page.locator('#readerPageText')).to_have_text('2 / 2')
-                page.locator('#studentNav, #studioBottomMenu [data-place=learning]').filter(visible=True).first.click()
-                write.click()
-                expect(page.get_by_role('textbox', name='영어 일기', exact=True)).to_contain_text('I went for a winter walk.')
-                self.assertNotIn(entry, page.url)
+                for index, target in enumerate(('#studentJournalPage', '#teacherReaderPage', '#notesPanel')):
+                    shortcuts.nth(index).click()
+                    expect(page.locator(target)).to_be_visible()
+                    self.assertNotIn(doc, page.url)
+                    self.assertNotIn(entry, page.url)
+                    page.locator('#studentNav, #studioBottomMenu [data-place=learning]').filter(visible=True).first.click()
+                    expect(daily).to_be_visible()
+                page.locator('#studioHeaderMenuToggle').click()
+                page.locator('[data-shortcut=speaking]').click()
+                expect(page.locator('#speakingSimulationPanel')).to_be_visible()
+                expect(page.locator('#myLessonTabs')).to_be_hidden()
                 page.close()
         other = self.open(browser, self.client(student_id='no', student_version=0), 390, 844)
         expect(other.locator('#todayLearning')).to_be_visible()
-        expect(other.locator('#learningInsights')).to_be_hidden()
+        expect(other.locator('#myLessonTabs button:visible')).to_have_count(3)
         other.close()
 
     def test_student_pages_share_type_and_edges(self):
@@ -371,19 +377,19 @@ class LayoutConsistency(unittest.TestCase):
         for width,height,touch in ((320,700,True),(390,844,True),(844,390,True),(1366,850,False)):
             with self.subTest(width=width):
                 page = self.open(browser, self.client(student_id='ha',student_version=0),
-                                 width,height,'?page=homework',touch=touch)
+                                 width,height,'?page=my-lessons&tab=journey',touch=touch)
                 page.evaluate('document.fonts.ready')
                 tabs=page.locator('#myLessonTabs button:visible')
                 expect(tabs.first).to_be_visible()
                 # The bilingual secondary line is intentional. Each main label
-                # must remain on one line at normal text size.
+                # may wrap at the space after My on narrow screens.
                 labels=tabs.evaluate_all("""es=>es.map(e=>{
                     const s=e.querySelector('span[data-ko]'),r=e.getBoundingClientRect(),range=document.createRange();
                     range.selectNode(s.firstChild);
                     return {y:Math.round(r.top),h:r.height,lines:range.getClientRects().length,
                         overflow:e.scrollWidth-e.clientWidth}
                 })""")
-                self.assertTrue(all(m['lines']==1 and m['h']>=44 and m['overflow']<=1 for m in labels),labels)
+                self.assertTrue(all(1<=m['lines']<=2 and m['h']>=44 and m['overflow']<=1 for m in labels),labels)
                 rows={m['y'] for m in labels}
                 if len(labels)>1:
                     self.assertTrue(all(sum(m['y']==y for m in labels)>1 for y in rows),labels)
@@ -399,6 +405,7 @@ class LayoutConsistency(unittest.TestCase):
                         self.assertAlmostEqual(a[key],b[key],delta=1,msg=boxes)
                     self.assertTrue(all(m['h']>=44 and m['overflow']<=1 for m in boxes),boxes)
                     self.assertAlmostEqual(b['x']-a['right'],4,delta=1)
+                page.evaluate("view('myLessons',false,{learningTab:'lessons'})")
                 expect(page.locator('#lessonWorkspaceTabs')).to_be_visible()
                 equal_pair('#lessonWorkspaceTabs')
                 page.evaluate("view('profile');selectProfilePane('reservations')")
