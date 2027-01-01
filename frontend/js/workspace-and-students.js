@@ -1185,9 +1185,13 @@ function paintLearningTabs(tabs,active,focus=false){
  for(const [key,tabId,panelId] of tabs){
   const selected=active===key,tab=$('#'+tabId);
   setStudioPanelVisible($('#'+panelId),selected);
+  if(selected&&focus&&tabs===myLessonTabsConfig){
+   const panel=$('#'+panelId);panel.tabIndex=-1;panel.focus();
+  }
+  if(tabId==='vocabTab')continue;
   tab.setAttribute('aria-selected',String(selected));
   tab.tabIndex=selected?0:-1;
-  if(selected&&focus)tab.focus();
+  if(selected&&focus&&tabs!==myLessonTabsConfig)tab.focus();
  }
 }
 function selectMyLessonTab(tab,focus=false){if(tab!=='vocab')suspendInlineStudy();
@@ -1232,7 +1236,7 @@ function bindLearningTabKeys(root,config,activate){
   const tabs=config.filter(([,id])=>$('#'+id).getClientRects().length);const current=tabs.findIndex(([,id])=>id===e.target.id);if(current<0)return;e.preventDefault();
   const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(current+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)+tabs.length)%tabs.length;activate(tabs[next]);});
 }
-bindLearningTabKeys($('#myLessonTabs'),myLessonTabsConfig,([tab])=>activateMyLessonTab(tab,true));
+
 bindLearningTabKeys($('#lessonWorkspaceTabs'),lessonWorkspaceTabsConfig,([tab,id])=>{activateMyLessonTab(tab);$('#'+id).focus();});
 $('#lessonNotesSubTab').onclick=()=>activateMyLessonTab('lessons');
 

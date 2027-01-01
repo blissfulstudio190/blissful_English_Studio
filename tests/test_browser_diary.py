@@ -1602,7 +1602,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertLessEqual(opened['y'],garden['y']+garden['height']+16)
                     collection.evaluate("e=>{e.hidden=true;e.style.minHeight=''}")
 
-                    expect(page.locator('.learning-daily button')).to_have_count(3)
+                    expect(page.locator('#todayLearningList > button')).to_have_count(3)
                     task_box=page.locator('#learningTasks').bounding_box()
                     daily_box=page.locator('.learning-daily').bounding_box()
                     self.assertGreaterEqual(task_box['y'],daily_box['y']+daily_box['height']-1)
@@ -1779,6 +1779,14 @@ class BrowserDiary(unittest.TestCase):
                     row=lambda text: page.locator('.learning-task-row').filter(has_text=text)
                     up=lambda text: row(text).get_by_role('button',name='위로 이동',exact=True)
                     down=lambda text: row(text).get_by_role('button',name='아래로 이동',exact=True)
+                    visible=page.locator('#learningTaskList > .learning-task-row')
+                    boxes=[item.bounding_box() for item in visible.all()]
+                    for previous,current in zip(boxes,boxes[1:]):
+                        self.assertAlmostEqual(current['y']-previous['y']-previous['height'],8,delta=.5)
+                    if width==1366:
+                        self.assertAlmostEqual(boxes[0]['height'],48,delta=1)
+                    expect(visible.last).to_have_css('border-bottom-width','2px')
+                    expect(page.locator('.learning-task-overflow .learning-task-row').last).to_have_css('border-bottom-width','2px')
                     expect(up('Urgent')).to_be_disabled()
                     expect(row('Done').locator('[data-task-move]')).to_have_count(0)
                     down('Urgent').click()
@@ -9097,8 +9105,8 @@ class BrowserDiary(unittest.TestCase):
             expect(page.locator('#dailyQuestion,#tenMinutes')).to_have_count(0)
             expect(page.locator('#studentProgress')).not_to_contain_text('오늘의 질문')
             expect(page.locator('#todayLearningList>button')).to_have_text(['일기','복습','Homework'])
-            expect(page.locator('.learning-daily button')).to_have_count(3)
-            # Reader keeps its own place in the tabs.
+            expect(page.locator('#todayLearningList > button')).to_have_count(3)
+            expect(page.locator('.learning-daily #myLessonTabs button:visible')).to_have_text(['My Journal','Reader','My Notebook'])
             expect(page.locator('#studentReaderOpen')).to_be_visible()
             measure="""()=>{const b=s=>{const r=document.querySelector('#studentProgress '+s).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]};
                 return {next:b('.progress-next'),daily:b('.learning-daily'),garden:b('#learningGarden'),progress:b('.learning-study-grid'),tasks:b('#learningTasks'),
@@ -10138,7 +10146,7 @@ class BrowserDiary(unittest.TestCase):
             choose('날짜 검색');expect(page.get_by_label('일기 날짜 검색')).to_be_hidden()
             # 내 정보's six are in ☰, and its title says which one is open.
             page.locator('#studioBottomMenu [data-place=profile]').click();expect(page.locator('#profileMainMenu')).to_be_hidden()
-            toggle.click();expect(menu.locator('[data-shortcut]')).to_have_text(['프로필','구매내역','수강내역','예약','메시지','설정','고객센터','홈 화면에 추가'])
+            toggle.click();expect(menu.locator('[data-shortcut]')).to_have_text(['OPIc / TOSS','프로필','구매내역','수강내역','예약','메시지','설정','고객센터','홈 화면에 추가'])
             menu.locator('[data-shortcut=certificates]').click()
             expect(page.locator('#profile .profile-page-title')).to_have_attribute('data-pane-name','수강내역')
             expect(page.locator('footer #contactCenterOpen')).to_be_hidden()
@@ -11353,6 +11361,9 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(all(a['r']<b['x'] and abs(a['y']-b['y'])<=1 for a,b in zip(order,order[1:])),(width,order))
                     page.locator('.journal-correction-actions').scroll_into_view_if_needed()
                 page.set_viewport_size(dict(width=360,height=780))
+                # Resizing back from desktop also refits the phone header and editor.
+                page.evaluate("""async()=>{await document.fonts.ready;
+                    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}""")
                 beside.locator('button:visible').click()
                 dock=page.locator('#studentJournalPage .shadow-control-dock')
                 record('journal',dock,beside.locator('.speech-feedback-action'))

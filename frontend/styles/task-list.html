@@ -51,8 +51,9 @@
 #learningTasks .learning-task-flag:has(input:checked),#learningTasks .learning-task-priority-option[aria-pressed=true]:not(:disabled){
  background:transparent!important;color:var(--priority-ink);
 }
-.learning-task-row{flex-wrap:wrap;padding:1px 5px;border-bottom:1px solid var(--studio-surface-border);min-height:32px;border-radius:4px;box-sizing:border-box}
-.learning-task-row+.learning-task-row{margin-top:1px}
+.learning-task-row{flex-wrap:wrap;padding:1px 5px;border-bottom:2px solid #d2cdda;min-height:48px;border-radius:4px;box-sizing:border-box}
+.learning-task-row+.learning-task-row{margin-top:8px}
+.learning-task-row:has(.learning-task-deadline){padding-block:2px 3px}
 .learning-task-row[data-task-tone=normal]{background:#f2ecfa;box-shadow:inset 3px 0 #8b6bae}
 .learning-task-row[data-task-tone=urgent]{background:#fff3f2;box-shadow:inset 3px 0 #ad4450}
 .learning-task-row[data-task-tone=important]{background:#fff7e3;box-shadow:inset 3px 0 #b18432}
@@ -70,14 +71,13 @@
 }
 @media(max-width:850px){
  #studentProgress #learningTasks .learning-task-row:has(.learning-task-moves){
-  display:flex;justify-content:flex-end;gap:0;padding:2px 5px;
+  display:flex;justify-content:flex-end;gap:0;
   & .learning-task-label{flex:0 0 100%;row-gap:0}
   & .learning-task-moves,& .learning-task-actions{flex:2 1 2px;max-width:88px;min-width:0;gap:0;flex-wrap:nowrap;margin:0}
   & .learning-task-actions{flex:5 1 5px;max-width:220px}
   & .learning-task-icon{min-width:0;flex-shrink:1}
  }
 }
-.learning-task-row:last-child{border-bottom:0}
 .learning-task-label{display:grid;grid-template-columns:18px minmax(0,1fr);flex:1 1 85px;align-items:center;gap:1px 6px;min-width:0;margin:0;overflow-wrap:anywhere;line-height:1.35}
 .learning-task-label.task-long-text{flex-basis:136px}
 .learning-task-label:has(.learning-task-deadline){grid-template-columns:18px minmax(0,1fr) auto}
@@ -113,7 +113,7 @@
  #learningTasks .learning-task-heading,#learningTasks .learning-task-overflow-heading{min-height:var(--studio-ui-control)}
   #learningTasks .learning-task-label{min-height:var(--task-control-size);min-width:var(--task-control-size)}
  #learningTasks .learning-task-actions{gap:0}
- #learningTasks .learning-task-row{padding:1px 5px;gap:4px}
+ #learningTasks .learning-task-row{padding-inline:5px;gap:4px}
 }
 @media(max-width:600px){#teacherReaderPage #readerSavedPosition{white-space:normal}}
 
