@@ -117,11 +117,6 @@
   --studio-calendar-max:1440px;
   --studio-page-booking:min(1280px,88vw);
  }
- body{--studio-active-page-max:var(--studio-page-standard)}
- body:is([data-view~=extras]>*,[data-view~=accountingPage]>*,main._>#_._){--studio-active-page-max:var(--studio-page-wide)}
- body:is([data-view~=teacher]>*,main._>#_._){--studio-active-page-max:var(--studio-calendar-max)}
- body:is([data-view~=student]>*,[data-view~=account]>*,[data-view~=myLessons]>*,[data-view~=studentNotePage]>*,[data-view~=studentHomeworkPage]>*,[data-view~=studentMaterialsPage]>*,[data-view~=adminMaterialsPage]>*,[data-view~=adminAllNotesPage]>*,[data-view~=teacherNotesPage]>*,[data-view~=teacherLibraryPage]>*,[data-view~=studentJournalPage]>*,[data-view~=sevenBeatitudes]>*,[data-view~=dailyBeatitudes]>*,main._>#_._){--studio-active-page-max:var(--studio-page-booking)}
- body:is([data-view~=teacherReaderPage]>*,main._>#_._){--studio-active-page-max:100vw}
  main.wrap{box-sizing:border-box;width:100%;max-width:none;min-width:0;padding-inline:var(--studio-page-gutter)}
  main.wrap>section[id],main.wrap#studioMain>section[id]{
   min-width:0;box-sizing:border-box;width:100%;max-width:var(--studio-page-max,var(--studio-page-standard));margin-inline:auto;

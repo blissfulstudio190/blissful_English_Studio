@@ -182,7 +182,8 @@
  body>header>.global-banner{transition:none}
  body>header>.global-banner img.studio-compact-wordmark{display:none!important}
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not([data-view~=account]:not([data-home=student])>*,[data-view~=about]>*,[data-view~=authPage]>*,[data-view~=teacherReaderPage][data-view-mode~=reader-focus-mode]>*,#_._._)>header{
-  display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto minmax(48px,auto);align-items:center;gap:0 8px;min-height:64px;height:auto;max-height:none;aspect-ratio:auto;padding:4px max(var(--studio-page-gutter,12px),calc((100% - var(--studio-active-page-max,790px))/2));overflow:visible
+  display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(48px,auto);align-items:center;gap:0 8px;min-height:64px;height:auto;max-height:none;aspect-ratio:auto;overflow:visible;
+  padding:4px var(--studio-page-gutter,12px);padding-inline-end:var(--studio-rail-edge,var(--studio-page-gutter,12px))
  }
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not([data-view~=account]:not([data-home=student])>*,[data-view~=about]>*,[data-view~=authPage]>*,[data-view~=teacherReaderPage][data-view-mode~=reader-focus-mode]>*,#_._._)>header>#siteNoticeBar{position:static;grid-column:3;grid-row:2;align-self:center}
  body:is([data-studio-session-role="student"],[data-studio-session-role="teacher"]):not([data-view~=account]:not([data-home=student])>*,[data-view~=about]>*,[data-view~=authPage]>*,[data-view~=teacherReaderPage][data-view-mode~=reader-focus-mode]>*,#_._._)>header>.global-banner{
