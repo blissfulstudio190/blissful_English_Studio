@@ -389,7 +389,7 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
  const identity=qaIdentity(),panel=make('section','learning-practice inline-study reader-shadow-compact');
  host.append(panel);let dead=false,requesting=false,capturing=false,assessing=false,activeTake=null,url=null,marked=null,remaining=0,compare=false,listeningText='',closeAfterTake=false,suspended=false,credited=false;
  const current=()=>!dead&&panel.isConnected&&identity===qaIdentity()&&options.isCurrent();
- const active=()=>{if(!current()||!activateInlineStudy(panel))return false;if(suspended){suspended=false;paintFeedback();paint()}return true};
+ const active=()=>{if(!current()||!activateInlineStudy(panel))return false;if(suspended){suspended=false;paintFeedback();paint()}dockReader(dock);return true};
  const unit=()=>units[Number(nav.value)],key=()=>options.pageKey+':'+unit().start+':'+unit().text;
  const takes=()=>session.attempts.filter(t=>t.key===key()),limit=20;
  const mobile=matchMedia('(max-width:1100px)');
@@ -565,7 +565,8 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
  resultActions.append(compareButton,assess,download,remove);results.append(resultTitle,audio,resultActions);
  const recording=make('div','shadow-studio-record');recording.append(record,status);
  panel.append(head,modeField,progress,modeHint,dock,recording,results,feedback,history,notice);
- registerInlineStudy(panel,{suspend(){suspended=true;closeAfterTake=false;stopPlayback();highlight.clear();clearMarkedShadow(marked);options.feedback.clearMarks();if(capturing)stopCapture();else if(requesting){recorder.dispose();requesting=false;paint()}},dispose(){dead=true;mobile.removeEventListener('change',modalState);recorder.dispose();if(player.dispose)player.dispose();else player.stop();highlight.clear();clearMarkedShadow(marked);options.feedback.clearMarks();clearAudio();releaseVoice()}});
+ offerStudyDock(dock);
+ registerInlineStudy(panel,{suspend(){undockReader(dock);suspended=true;closeAfterTake=false;stopPlayback();highlight.clear();clearMarkedShadow(marked);options.feedback.clearMarks();if(capturing)stopCapture();else if(requesting){recorder.dispose();requesting=false;paint()}},dispose(){dead=true;undockReader(dock);mobile.removeEventListener('change',modalState);recorder.dispose();if(player.dispose)player.dispose();else player.stop();highlight.clear();clearMarkedShadow(marked);options.feedback.clearMarks();clearAudio();releaseVoice()}});
  panel.requestClose=requestClose;
  // The availability check is advisory: a failed check does not prevent retry.
  inlineAssessment().then(d=>{if(current()&&!d.enabled)assess.title='발음 평가 서비스 상태를 확인해 주세요.'}).catch(()=>{});

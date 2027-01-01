@@ -2559,11 +2559,12 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
  }
  const make=(tag,cls,text)=>new Element(tag,cls,text),button=(text,cls,fn)=>Object.assign(make('button',cls,text),{onclick:fn});
  let owner='student:a',control,recorder,player,voiceReleases=0,markClears=0,requestCount=0,rejectAnalysis=true,permission=true,lastProgress,closed=0;
- const heard=[],feedbackCalls=[],credits=[],pendingResolvers=[];
+ const heard=[],feedbackCalls=[],credits=[],pendingResolvers=[],offeredDocks=[],docked=[],undocked=[];
  const context={
   qaIdentity:()=>owner,make,button,Blob,URL,matchMedia:()=>({matches:false,addEventListener(){},removeEventListener(){}}),
   window:{studioSampleSession:true},navigator:{},confirm:()=>true,
   activateInlineStudy:()=>true,registerInlineStudy:(_,c)=>{control=c},
+  offerStudyDock:d=>offeredDocks.push(d),dockReader:d=>docked.push(d),undockReader:d=>undocked.push(d),
   shadowSegmentNavigation:()=>Object.assign(make('div','shadow-segment-navigation'),{value:'0',disabled:false}),
   createStudyAudioSettings:()=>({speed:Object.assign(make('select'),{value:'1'}),volume:Object.assign(make('input'),{value:'80'}),voice:make('select')}),
   bindStudyVoiceOptions:()=>()=>voiceReleases++,speechControlIcon:(_,label,fn)=>button(label,'speech-control-icon',fn),
@@ -2581,7 +2582,8 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
  const by=(p,cls)=>{if(p.className?.split(' ').includes(cls))return p;for(const c of p.children){if(c instanceof Element){const result=by(c,cls);if(result)return result}}};
  const find=(p,label)=>p.querySelectorAll('button').find(x=>x.textContent===label);
  const nav=by(panel,'shadow-segment-navigation'),record=()=>find(panel,'녹음')||find(panel,'다시 녹음'),assessment=()=>by(panel,'speech-feedback-action');
- nav.value='1';nav.onchange();assert.equal(lastProgress,1);
+ assert.equal(offeredDocks[0],by(panel,'reader-shadow-dock'));
+ nav.value='1';nav.onchange();assert.equal(lastProgress,1);assert.equal(docked.at(-1),offeredDocks[0]);
  await record().onclick();assert.equal(recorder.state,'recording');recorder.stop();assert.equal(session.attempts.length,1);
  assert.equal(session.attempts[0].key,'0:11:Read this.');
  permission=false;await assessment().onclick();assert.equal(requestCount,0);
@@ -2590,7 +2592,7 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
  await assessment().onclick();assert.equal(requestCount,2);
  // Closing while the request is outstanding must release the player/mic and
  // keep the same pending take available to the reopened panel.
- panel.requestClose();assert.equal(closed,1);assert.equal(voiceReleases,1);assert.equal(recorder.state,'inactive');
+ panel.requestClose();assert.equal(undocked.at(-1),offeredDocks[0]);assert.equal(closed,1);assert.equal(voiceReleases,1);assert.equal(recorder.state,'inactive');
  const panel2=open(make('div'),'Example','Read this. Read this.',units,[],session,{...opts,resume:1});
  assert.equal(by(panel2,'speech-feedback-action').disabled,true);
  pendingResolvers[0]({metrics:{accuracy:90},tips:['this — 연습']});await pending;await new Promise(r=>setImmediate(r));
