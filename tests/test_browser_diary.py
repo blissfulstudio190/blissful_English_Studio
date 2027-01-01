@@ -1906,10 +1906,18 @@ class BrowserDiary(unittest.TestCase):
                         boxes.append(box)
                         self.assertAlmostEqual(box['x']-date['x']-date['width'],6,delta=1)
                         self.assertAlmostEqual(box['y']+box['height']/2,date['y']+date['height']/2,delta=1)
-                        if width<=600:
-                            arrow=tag.locator('../..').locator('..').locator('[data-task-move=up]').bounding_box()
-                            self.assertLessEqual(box['x']+box['width'],arrow['x'])
-                            self.assertAlmostEqual(box['y']+box['height']/2,arrow['y']+arrow['height']/2,delta=1)
+                        if width<=850:
+                            row=tag.locator('xpath=ancestor::div[@data-task-id]')
+                            controls=row.locator('.learning-task-moves>button,.learning-task-actions>button')
+                            expect(controls).to_have_count(7)
+                            rects=[button.bounding_box() for button in controls.all()]
+                            self.assertGreaterEqual(rects[0]['y'],box['y']+box['height']-1)
+                            for j,rect in enumerate(rects):
+                                self.assertAlmostEqual(rect['y'],rects[0]['y'],delta=1)
+                                self.assertAlmostEqual(rect['width'],rects[0]['width'],delta=1)
+                                self.assertGreaterEqual(rect['height'],44)
+                                self.assertGreaterEqual(rect['width'],36 if width==320 else 44)
+                                if j:self.assertGreaterEqual(rect['x'],rects[j-1]['x']+rects[j-1]['width']-1)
                     for key in ('x','width'):
                         self.assertAlmostEqual(boxes[0][key],boxes[1][key],delta=1)
                     if SCREENSHOTS:
