@@ -304,6 +304,26 @@ function siteNoticeIcon(icon,label,action){
  control.append(glyph);
  return control;
 }
+// Keep the normal numbered pager, reducing its middle window only when necessary.
+function paintSiteNoticePager(batch){
+ const host=$('#siteNoticePager'),list=$('#siteNoticeList');
+ const change=p=>{siteNoticePage=p;list.scrollTop=0;paintSiteNotices()};
+ for(let count=5;count>=1;count--){
+  studioPager(host,batch,change,'numbers',count);
+  const left=host.getBoundingClientRect().left;
+  if(!host.clientWidth||host.scrollWidth<=host.clientWidth+1&&
+   [...host.children].every(e=>e.getBoundingClientRect().left>=left-1))break;
+ }
+ host.dataset.width=String(host.clientWidth);
+}
+const siteNoticePagerObserver=new ResizeObserver(entries=>{
+ const host=entries[0].target,width=host.clientWidth;
+ if(width&&host.dataset.width!==String(width)&&$('#siteNoticeDialog').open){
+  const rows=qaIdentity()==='teacher'&&siteNoticeFilter==='unread'?siteNoticeRows.filter(r=>!r.read):siteNoticeRows;
+  paintSiteNoticePager(studioListPage(rows,siteNoticePage,6));
+ }
+});
+siteNoticePagerObserver.observe($('#siteNoticePager'));
 function siteNoticeTime(created){
  const date=new Date(Number(created)*1000),time=make('time','notice-time');
  if(!Number.isFinite(date.getTime()))return time;
@@ -342,7 +362,7 @@ function paintSiteNotices(){
   }
   row.append(b,actions);el.append(row);
  }
- studioPager($('#siteNoticePager'),batch,p=>{siteNoticePage=p;el.scrollTop=0;paintSiteNotices()},'select');
+ paintSiteNoticePager(batch);
 }
 function applySiteNotices(d){
  // Use the existing notice revision to invalidate counts without another polling timer.

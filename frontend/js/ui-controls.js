@@ -287,11 +287,11 @@ function studioListPage(rows,requested,size){
  return {page,total,start,end,items:rows.slice(start,end)};
 }
 
-function studioPageNumbers(page,total,short=false){
+function studioPageNumbers(page,total,short=false,innerCount=5){
  // The purchase history keeps just the immediate neighbours. Other lists show
  // five inner pages, shifted at the ends, plus the first and last page.
- const start=short?Math.max(2,page-1):Math.max(2,Math.min(page-2,total-5));
- const end=Math.min(total-1,short?page+1:start+4);
+ const start=short?Math.max(2,page-1):Math.max(2,Math.min(page-Math.floor(innerCount/2),total-innerCount));
+ const end=Math.min(total-1,short?page+1:start+innerCount-1);
  const numbers=[1];
  for(let n=start;n<=end;n++)numbers.push(n);
  if(total>1)numbers.push(total);
@@ -299,11 +299,11 @@ function studioPageNumbers(page,total,short=false){
 }
 
 // Also accepts a server-supplied page and total page count without slicing again.
-function studioPager(host,{page,total},onChange,mode='numbers'){
+function studioPager(host,{page,total},onChange,mode='numbers',innerCount=5){
  host.replaceChildren();
  if(total<=1)return;
  const history=mode==='history';
- const [back,forward]=({compact:['‹','›'],select:['‹','›'],arrows:['‹','›'],journal:['이전','다음'],english:['‹ Previous','Next ›']})[mode]||['‹ 이전','다음 ›'];
+ const [back,forward]=({compact:['‹','›'],arrows:['‹','›'],journal:['이전','다음'],english:['‹ Previous','Next ›']})[mode]||['‹ 이전','다음 ›'];
  const prev=button(back,'secondary',()=>onChange(page-1));
  const next=button(forward,'secondary',()=>onChange(page+1));
  if(!history&&mode!=='journal'&&mode!=='english'){
@@ -316,7 +316,7 @@ function studioPager(host,{page,total},onChange,mode='numbers'){
  if(history||mode==='numbers'||mode==='arrows'){
   const list=({progressCalendar:'다음 수업',lessonNotesPager:'수업 일지',vocabPager:'표현 노트',reviewPager:'수강 후기',journalFixPager:'고칠 부분'})[host.id]||'목록';
   let last=0;
-  for(const n of studioPageNumbers(page,total,history||mode==='arrows')){
+  for(const n of studioPageNumbers(page,total,history||mode==='arrows',innerCount)){
    if(last&&n>last+1)host.append(make('span','tiny','…'));
    const active=n===page;
    const action=button(String(n),'secondary'+(active?(history?' active':' page-current'):''),()=>onChange(n));
@@ -326,13 +326,6 @@ function studioPager(host,{page,total},onChange,mode='numbers'){
    host.append(action);
    last=n;
   }
- }else if(mode==='select'){
-  const select=make('select');
-  select.setAttribute('aria-label','페이지 선택');
-  for(let n=1;n<=total;n++)select.append(new Option(n+' / '+total,n));
-  select.value=String(page);
-  select.onchange=()=>onChange(Number(select.value));
-  host.append(select);
  }else host.append(make('span','tiny',page+' / '+total));
  host.append(next);
 }
