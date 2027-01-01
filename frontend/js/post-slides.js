@@ -594,6 +594,9 @@ function postSlides(post,start=0,open=false){
   tools?.paint(post.slides[at]);reading?.paint(post.slides[at]);
   if(open)wrap.dispatchEvent(new Event('picturechange'));
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
+  // At either end a swipe past the picture can trigger browser history.
+  // Keep vertical scrolling and pinch zoom available at both edges.
+  track.style.touchAction=!at?'pan-right pan-y pinch-zoom':next.hidden?'pan-left pan-y pinch-zoom':'';
   bar.firstChild.style.width=(at+1)/total*100+'%';
   if(open){
    bar.setAttribute('aria-valuenow',String(at+1));

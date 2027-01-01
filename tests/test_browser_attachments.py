@@ -64,7 +64,7 @@ class AttachmentBrowser(unittest.TestCase):
         with client.session_transaction() as session:
             session.update(identity or dict(visitor=True))
         cookie = client.get_cookie('session') or next(iter(client._cookies.values()))
-        context = self.browser.new_context(viewport=dict(width=width, height=900), service_workers='block', reduced_motion='reduce', has_touch=touch)
+        context = self.browser.new_context(viewport=dict(width=width, height=900), service_workers='block', reduced_motion='reduce', has_touch=touch, is_mobile=touch)
         self.addCleanup(context.close)
         context.add_cookies([dict(name=cookie.key, value=cookie.value, url=self.url)])
         page = context.new_page()
@@ -272,7 +272,9 @@ class AttachmentBrowser(unittest.TestCase):
             with self.studio.db() as c:
                 c.execute("DELETE FROM studio_items WHERE id LIKE 'feed%'")
         self.addCleanup(clean)
-        page = self.open(390, student_id='file_student')
+        page = self.open(390, touch=True, student_id='file_student')
+        # Let the initial student route finish before opening the feed.
+        page.wait_for_function("!document.body.hasAttribute('data-studio-starting') && !document.documentElement.hasAttribute('data-loading')")
         page.evaluate("view('dailyBeatitudes')")
         card, last = (page.locator('#dailyPosts .daily-post', has_text=f'Feed {n}') for n in (3, 0))
         track, count = card.locator('.post-slides-track'), card.locator('.post-slides-count')
@@ -281,6 +283,7 @@ class AttachmentBrowser(unittest.TestCase):
         # The picture on screen and the next one. A post further down has only its first, which the browser fetches when near.
         page.wait_for_function("document.querySelectorAll('#dailyPosts .daily-post .post-slides')[0].querySelectorAll('img[src]').length===2")
         self.assertEqual(loaded(last), 1)
+        track.click(trial=True)
         address = page.url
         swipe(page, track.bounding_box(), dx=200)
         expect(count).to_have_text('1 / 20')
@@ -294,6 +297,10 @@ class AttachmentBrowser(unittest.TestCase):
         expect(count).to_have_text('2 / 20')
         track.evaluate("t=>{t.scrollTo({left:99999,behavior:'instant'});t.scrollIntoView({block:'center'})}")
         expect(count).to_have_text('20 / 20')
+        swipe(page, track.bounding_box(), dx=-220)
+        expect(count).to_have_text('20 / 20')
+        swipe(page, track.bounding_box(), dx=200)
+        expect(count).to_have_text('19 / 20')
         swipe(page, track.bounding_box(), dx=-220)
         expect(count).to_have_text('20 / 20')
         self.assertEqual(page.url, address)
