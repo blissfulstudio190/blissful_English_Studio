@@ -11,18 +11,17 @@ window.StudioBottomMenu=(()=>{
   learning:'<path d="M12 6c-3-3-6-3-10-2v15c4-1 7-1 10 2 3-3 6-3 10-2V4c-4-1-7-1-10 2v15"/>',
   profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'
  };
- const learn=()=>view('myLessons',false,{learningTab:'journey'});
- // Each place says what it is for under its name (owner decision, December 31, 2026).
- const places=[
-  ['toofish','Toofish','콘텐츠',()=>view(document.getElementById('homeFeed')?'account':'dailyBeatitudes')],
-  ['favbread','Favbread','일기',()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes')],
-  // The gardens are Treedays. Where they are off, a member's own Greenhouse stands in for them.
-  ['treedays','Treedays','정원',()=>config.gardenBrowsing?window.studioFriends.explore():learn()],
-  ['learning','My Learning','공부',learn],
-  ['profile','내 정보','프로필',()=>view('profile')]
- ];
- // The content home opens on Toofish, so both belong to the first place.
- const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'learning',studentMaterialsPage:'learning',teacherReaderPage:'learning',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'treedays',profile:'profile'};
+ // Server first paint, phone and desktop share the order, labels and header buttons.
+ const places=JSON.parse(`<!-- STUDIO_INCLUDE:frontend/shared/member-navigation.json -->`);
+ const serviceIds=places.filter(([key])=>key!=='profile').map(place=>place[3]);
+ const go={
+  learning:openLearningOverview,
+  toofish:()=>view(document.getElementById('homeFeed')?'account':'dailyBeatitudes'),
+  favbread:()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes'),
+  treedays:()=>config.gardenBrowsing?window.studioFriends.explore():openLearningOverview(),
+  profile:()=>view('profile')
+ };
+ const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'learning',studentMaterialsPage:'learning',studentNotePage:'learning',studentHomeworkPage:'learning',teacherReaderPage:'learning',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'treedays',profile:'profile'};
  let bar=null,brand=null;
  const active=()=>phone.matches&&document.body.classList.contains('mobile-member')&&!document.body.classList.contains('mock-exam-page');
  function paint(page){
@@ -31,8 +30,8 @@ window.StudioBottomMenu=(()=>{
  function build(){
   const drawn=document.getElementById('studioBottomMenu');
   bar=make('nav');bar.id='studioBottomMenu';bar.setAttribute('aria-label','주요 메뉴');
-  for(const [key,name,hint,go] of places){
-   const item=button('','link',()=>go());
+  for(const [key,name,hint] of places){
+   const item=button('','link',go[key]);
    item.dataset.place=key;
    if(logo[key]){const mark=make('img');mark.src=plain(key);mark.alt='';item.append(mark)}
    else item.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+icon[key]+'</svg>';
@@ -83,7 +82,7 @@ window.StudioBottomMenu=(()=>{
  const pane=name=>()=>{view('profile');selectProfilePane(name)},press=(id,first)=>()=>{first?.();document.getElementById(id)?.click()};
  const journal=mode=>()=>view('studentJournalPage',false,{journalPane:mode}),notes=()=>view('myLessons',false,{learningTab:'vocab'});
  const destinations=[
-  ...places.map(([key,name,,go])=>[name,{toofish:'투피쉬 홈 영어 표현 콘텐츠',favbread:'페이브레드 공유 일기 전체 일기',treedays:'트리데이스 정원 구경 둘러보기',learning:'마이러닝 학습 수업 공부',profile:'프로필 계정'}[key],go]),
+  ...places.map(([key,name])=>[name,{toofish:'투피쉬 홈 영어 표현 콘텐츠',favbread:'페이브레드 공유 일기 전체 일기',treedays:'트리데이스 정원 구경 둘러보기',learning:'마이러닝 학습 수업 공부',profile:'프로필 계정'}[key],go[key]]),
   ['내 정원','greenhouse 꾸미기 화분 배경 물 my profile',()=>window.studioFriends?.openProfile()],
   ['새 일기','journal 햇빛받기 쓰기',journal('new')],['내 일기장','my journal 일기 모음',journal('archive')],
   ['Reader','읽기 리더 문서 흙갈아주기',()=>view('teacherReaderPage')],['My Notebook','노트장 노트 단어장 오답 스크랩',notes],
@@ -146,5 +145,5 @@ window.StudioBottomMenu=(()=>{
   menu.prepend(finder(menu,leave))
  }
  for(const size of [phone,roomy])size.addEventListener('change',()=>window.StudioCompactNavigation?.sync(currentStudioView));
- return Object.freeze({active,sync,tidy});
+ return Object.freeze({active,sync,tidy,serviceIds});
 })();

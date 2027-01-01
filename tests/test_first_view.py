@@ -25,12 +25,20 @@ class FirstView(unittest.TestCase):
             with self.subTest(route=route, role=role):
                 self.assertIn(first_view(route, role, gardens=True), (moved.get(view, view), WAIT))
 
+    def test_member_default_and_explicit_destinations(self):
+        for route in (None, '', 'login', 'signup'):
+            with self.subTest(route=route):
+                self.assertEqual(first_view(route, 'member', gardens=True), 'myLessons')
+                self.assertEqual(first_view(route, 'member', gardens=True, trial=True), 'student')
+        self.assertEqual(first_view('', 'guest', gardens=True), HOME)
+        self.assertEqual(first_view('home', 'member', gardens=True), HOME)
+        self.assertEqual(first_view('home', 'member', gardens=True, trial=True), 'student')
+        self.assertEqual(first_view('booking', 'member', gardens=True), 'student')
+
     def test_visitors_trial_students_and_unknown_addresses(self):
         self.assertEqual(first_view('booking', 'guest', gardens=True), 'loginPage')
         self.assertEqual(first_view('trial', 'guest', gardens=True), 'guestTrialPage')
         self.assertEqual(first_view('accounting', 'guest', gardens=True), HOME)
-        self.assertEqual(first_view('', 'member', gardens=True, trial=True), 'student')
-        self.assertEqual(first_view('', 'member', gardens=True, feed=False), 'myLessons')
         self.assertEqual(first_view('', 'teacher', gardens=True), 'teacher')
         self.assertEqual(first_view('neighbors', 'member', gardens=False), 'sevenBeatitudes')
         self.assertEqual(first_view('no-such-page', 'member', gardens=True), HOME)
@@ -52,8 +60,15 @@ class FirstView(unittest.TestCase):
         self.assertIn('<main class="wrap" data-waiting', waiting)
 
     def test_the_first_menu_matches_the_one_the_script_builds(self):
-        for key, name, hint in SERVICES:
-            self.assertIn(f"['{key}','{name}','{hint}',", MENU)
+        self.assertIn('<!-- STUDIO_INCLUDE:frontend/shared/member-navigation.json -->', MENU)
+        overview = member_frame('<body><header></header></body>', 'myLessons', '')
+        self.assertEqual(re.findall(r'data-place="(\w+)"', overview), ['learning', 'toofish', 'favbread', 'treedays', 'profile'])
+        self.assertIn('data-place="learning" aria-current="page"', overview)
+        self.assertEqual(overview.count('aria-current'), 1)
+        for key, name, hint, nav_id in SERVICES:
+            self.assertIn(f'id="{nav_id}"', load_studio_page())
+            self.assertIn(f'class="bottom-menu-name">{name}</span>', overview)
+            self.assertIn(f'class="bottom-menu-hint" aria-hidden="true">{hint}</span>', overview)
         for view, key in OWNERS.items():
             self.assertIn(f"{view}:'{key}'", MENU)
         page = member_frame('<body><header></header></body>', WAIT, 'my-journal')

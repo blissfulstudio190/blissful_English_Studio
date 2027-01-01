@@ -4,7 +4,9 @@ The scripts choose the section again when they start (`view` in account-navigati
 in charge. This is the same choice for the first paint. When only the browser knows the answer,
 WAIT hides the content home and leaves the space empty.
 """
+import json
 from html import escape
+from pathlib import Path
 
 WAIT = ''
 HOME = 'account'
@@ -27,7 +29,7 @@ TEACHER = {
 }
 
 
-def first_view(route, role, *, gardens, trial=False, feed=True):
+def first_view(route, role, *, gardens, trial=False):
     """The view for ?page=route. An address the site does not know opens the home page, as in the scripts."""
     neighbors = 'neighborsPage' if gardens else 'sevenBeatitudes'
     if role == 'teacher':
@@ -38,10 +40,8 @@ def first_view(route, role, *, gardens, trial=False, feed=True):
         if trial and route in (None, '', 'home', 'login', 'signup'):
             return 'student'
         pages = {**PUBLIC, **MEMBER, 'neighbors': neighbors}
-        # Without a published post there is no content home, and a member starts at My Learning.
-        if not feed and route in (None, '', 'login', 'signup'):
+        if route in (None, '', 'login', 'signup'):
             return 'myLessons'
-        pages.update(login=HOME, signup=HOME)
         if trial:
             pages.update({'materials': 'myLessons', 'my-journal': 'myLessons', 'following': neighbors, 'profile': WAIT})
     else:
@@ -52,11 +52,8 @@ def first_view(route, role, *, gardens, trial=False, feed=True):
     return pages.get(route, HOME)
 
 
-# The five places of a member's phone, as bottom-menu.js builds them. It replaces both parts when it starts.
-SERVICES = (
-    ('toofish', 'Toofish', '콘텐츠'), ('favbread', 'Favbread', '일기'), ('treedays', 'Treedays', '정원'),
-    ('learning', 'My Learning', '공부'), ('profile', '내 정보', '프로필'),
-)
+# Also embedded in bottom-menu.js to place the same services in the desktop header.
+SERVICES = json.loads((Path(__file__).resolve().parent / 'frontend/shared/member-navigation.json').read_text(encoding='utf-8'))
 OWNERS = {
     'account': 'toofish', 'dailyBeatitudes': 'toofish', 'myLessons': 'learning', 'studentMaterialsPage': 'learning',
     'sevenBeatitudes': 'favbread', 'favbreadPage': 'favbread', 'neighborsPage': 'treedays', 'profile': 'profile',
@@ -71,7 +68,7 @@ def member_frame(page, view, route):
     """Draw a member's header name and bottom menu into the page, for a phone's first paint."""
     here = 'favbread' if route == 'my-journal' and view == WAIT else 'learning' if route in ('lesson-note', 'homework', 'reader') else OWNERS.get(view, '')
     brand, items = '', []
-    for key, name, hint in SERVICES:
+    for key, name, hint, _ in SERVICES:
         marked = key not in LINES
         mark = f'<img src="/static/{key}-mark.svg" alt="">' if marked else (
             '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" '

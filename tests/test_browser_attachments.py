@@ -1688,9 +1688,9 @@ class AttachmentBrowser(unittest.TestCase):
             self.assertEqual(bar.locator('img').evaluate_all("els=>els.map(e=>[e.getAttribute('src'),e.naturalWidth>0])"),
                              [[f'/static/{name}-mark.svg', True] for name in ('toofish', 'favbread', 'treedays')])
             self.fits(page)
-        # Every service keeps its own color: blue, beige, green and purple.
+        # Every service keeps its own color in the new order.
         inks = bar.locator('[data-place]:not([data-place=profile])').evaluate_all("els=>els.map(e=>getComputedStyle(e).getPropertyValue('--brand-ink'))")
-        self.assertEqual(inks, ['#35518a', '#7a4a26', '#35694a', '#563579'])
+        self.assertEqual(inks, ['#563579', '#35518a', '#7a4a26', '#35694a'])
         # Booking is in ☰, right after the passes, and no place at the foot is marked while it is open.
         page.locator('#studioHeaderMenuToggle').click()
         menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
@@ -1872,7 +1872,7 @@ class AttachmentBrowser(unittest.TestCase):
                             expect(brand).to_be_hidden()
                 elif name == 'student':
                     # On a computer the menu itself names the open service, so no title band repeats it.
-                    names = {'dailyBeatitudes': '#dailyNav', 'sevenBeatitudes': '#favbreadNav', 'neighborsPage': '#neighborsNav', 'myLessons': '#studentNav'}
+                    names = {'myLessons': '#studentNav', 'dailyBeatitudes': '#dailyNav', 'sevenBeatitudes': '#favbreadNav', 'neighborsPage': '#neighborsNav'}
                     for wide in (800, 900, 1280):
                         page.set_viewport_size(dict(width=wide, height=900))
                         for target, current in names.items():

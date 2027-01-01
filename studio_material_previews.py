@@ -5,7 +5,7 @@ from flask import jsonify, request
 
 from studio_http import private_json
 import studio_request_context as context
-from studio_documents import READER_FILE_MAX
+from studio_upload_limits import UPLOAD_MAX_BYTES
 from studio_docx import preview_blocks
 from studio_items import studio_save
 from studio_material_pdf import (
@@ -65,7 +65,7 @@ def register_routes(app):
         if not str(attachment.get('name','')).lower().endswith('.docx'): return error('Word document not found.',404)
         try:
             raw = base64.b64decode(attachment['data'], validate=True)
-            if len(raw) > READER_FILE_MAX:
+            if len(raw) > UPLOAD_MAX_BYTES:
                 raise ValueError('Too large')
             return private_json(blocks=preview_blocks(raw))
         except Exception:

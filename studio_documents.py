@@ -2,6 +2,7 @@
 import re, threading
 from contextlib import closing
 from studio_docx import document_text
+from studio_upload_limits import STANDARD_READER_CHARS, check_reader_payload, check_reader_text
 
 from studio_reader_library import (
     READER_FILE_MAX, READER_STUDENT_LIMIT, READER_TEACHER_LIMIT,
@@ -16,7 +17,8 @@ PDF_RENDER_LOCK=threading.Lock()
 def pdf_page_text(page, scan_requested):
     with closing(page.get_textpage()) as text_page:
         count = text_page.count_chars()
-        embedded = text_page.get_text_range(0, min(count,100001)).replace('\r\n','\n').strip() if count else ''
+        check_reader_payload(count)
+        embedded = text_page.get_text_range(0, count).replace('\r\n','\n').strip() if count else ''
     if embedded or not scan_requested:
         return embedded, 'embedded' if embedded else 'scan'
 
@@ -31,9 +33,9 @@ def pdf_page_text(page, scan_requested):
     return text, source if text else 'scan'
 
 
-def teacher_reader_document(raw, extension, scan_page=None):
+def teacher_reader_document(raw, extension, scan_page=None, char_limit=STANDARD_READER_CHARS):
     """Extract bounded private document text; no document is persisted."""
-    if not raw or len(raw)>READER_FILE_MAX: raise ValueError('Choose a file of at most 3 MB.')
+    if not raw or len(raw)>READER_FILE_MAX: raise ValueError(f'Choose a file of at most {READER_FILE_MAX // 1048576} MB.')
     if extension=='.txt':
         text=raw.decode('utf-8-sig')
         if '\x00' in text: raise ValueError('Choose a UTF-8 text file.')
@@ -45,7 +47,7 @@ def teacher_reader_document(raw, extension, scan_page=None):
         if not PDF_RENDER_LOCK.acquire(timeout=2): raise RuntimeError('PDF reader is busy. Try again.')
         try:
             import pypdfium2 as pdfium
-            pages=[]; used=0
+            pages=[]; used=expanded=0
             with closing(pdfium.PdfDocument(raw)) as doc:
                 count=len(doc)
                 if not count: raise ValueError('Choose a PDF with at least one page.')
@@ -54,11 +56,15 @@ def teacher_reader_document(raw, extension, scan_page=None):
                     with closing(doc[index]) as page:
                         text, source = pdf_page_text(page, scan_page is not None)
                         used+=len(text)
-                        if used>100000: raise ValueError('글자 수가 10만 자를 넘는 문서예요. 파일을 나눠 주세요.')
+                        check_reader_text(used, char_limit)
+                        expanded += len(text.encode('utf-8'))
+                        check_reader_payload(expanded)
                         pages.append({'page':index+1,'text':text,'source':source})
         finally: PDF_RENDER_LOCK.release()
     else: raise ValueError('Supported files: PDF, DOCX and TXT.')
-    if sum(len(p['text']) for p in pages)>100000: raise ValueError('글자 수가 10만 자를 넘는 문서예요. 파일을 나눠 주세요.')
+    if extension != '.pdf':
+        check_reader_text(len(pages[0]['text']), char_limit)
+        check_reader_payload(len(pages[0]['text'].encode('utf-8')))
     for p in pages:
         p['text']=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]','',p['text'])
     return pages
