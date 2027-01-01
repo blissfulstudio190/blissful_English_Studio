@@ -1795,7 +1795,7 @@ class BrowserDiary(unittest.TestCase):
                 badges=page.locator('.task-day-badge')
                 expect(badges).to_have_text(['Today','Tomorrow'])
                 expect(page.locator('.task-today')).to_have_css('background-color','rgb(232, 245, 233)')
-                for width,height in [(320,740),(667,375),(1366,820)]:
+                for width,height in [(320,740),(390,844),(667,375),(1366,820)]:
                     page.set_viewport_size(dict(width=width,height=height))
                     self.assertTrue(badges.evaluate_all('els=>els.every(e=>e.getBoundingClientRect().right<=innerWidth && e.scrollWidth<=e.clientWidth+1)'))
                     boxes=[]
@@ -1805,6 +1805,10 @@ class BrowserDiary(unittest.TestCase):
                         boxes.append(box)
                         self.assertAlmostEqual(box['x']-date['x']-date['width'],6,delta=1)
                         self.assertAlmostEqual(box['y']+box['height']/2,date['y']+date['height']/2,delta=1)
+                        if width<=600:
+                            arrow=tag.locator('../..').locator('..').locator('[data-task-move=up]').bounding_box()
+                            self.assertLessEqual(box['x']+box['width'],arrow['x'])
+                            self.assertAlmostEqual(box['y']+box['height']/2,arrow['y']+arrow['height']/2,delta=1)
                     for key in ('x','width'):
                         self.assertAlmostEqual(boxes[0][key],boxes[1][key],delta=1)
                     if SCREENSHOTS:

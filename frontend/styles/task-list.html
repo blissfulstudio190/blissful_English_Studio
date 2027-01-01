@@ -66,9 +66,13 @@
 #learningTasks [data-task-deadline]>time{flex:0 0 10ch;font-variant-numeric:tabular-nums;white-space:nowrap}
 #learningTasks .task-day-badge{display:inline-block;box-sizing:border-box;min-width:6.5em;text-align:center;white-space:nowrap;border-radius:1em;padding:1px 8px;font-size:0.85em;line-height:1.35;font-weight:600;background:#70469b;color:white}
 #learningTasks .task-today .task-day-badge{background:#2e7d32}
-@media(max-width:390px){
- #studentProgress #learningTasks .learning-task-row:has(.task-day-badge) .learning-task-label{grid-column:1/-1}
- #studentProgress #learningTasks .learning-task-row:has(.task-day-badge) .learning-task-moves{grid-column:1/-1;justify-self:end}
+@media(max-width:600px){
+ #studentProgress #learningTasks .learning-task-row:has(.task-day-badge){padding:2px 5px;row-gap:0}
+ #studentProgress #learningTasks .learning-task-row:has(.task-day-badge) .learning-task-label{grid-area:1/1/2/-1;row-gap:0}
+ #studentProgress #learningTasks .learning-task-label:has(.task-day-badge)>input{grid-row:1}
+ #studentProgress #learningTasks .learning-task-label [data-task-deadline]:has(.task-day-badge){grid-column:1/-1}
+ #studentProgress #learningTasks .learning-task-label:has(+.learning-task-moves) [data-task-deadline]:has(.task-day-badge){margin-inline-end:calc(2 * var(--task-control-size) + 2px);min-height:var(--task-control-size)}
+ #studentProgress #learningTasks .learning-task-row:has(.task-day-badge) .learning-task-moves{grid-area:1/2;place-self:end;z-index:1}
 }
 .learning-task-row:last-child{border-bottom:0}
 .learning-task-label{display:grid;grid-template-columns:18px minmax(0,1fr);flex:1 1 85px;align-items:center;gap:1px 6px;min-width:0;margin:0;overflow-wrap:anywhere;line-height:1.35}
