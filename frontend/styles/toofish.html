@@ -121,7 +121,7 @@
 .post-slides-track>img { flex:0 0 100%;width:100%;height:100%;min-width:0;object-fit:contain;scroll-snap-align:start;scroll-snap-stop:always;border-radius:0;margin:0 }
 .post-slides-foot { position:relative;min-height:24px;display:flex;align-items:center;justify-content:center;padding:0 64px }
 .post-slides-count { position:absolute;right:2px;color:#3f364b;font-size:15px;line-height:24px;white-space:nowrap }
-.post-slides button.post-slides-arrow { position:absolute;top:calc(38% - 22px);width:44px;height:44px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.88);color:#2b2230;font-size:26px;line-height:1;display:grid;place-items:center }
+.post-slides button.post-slides-arrow { position:absolute;top:calc(38% - 22px);width:44px;height:44px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.65);color:#2b2230;font-size:26px;line-height:1;display:grid;place-items:center }
 .post-slides button.post-slides-arrow[hidden] { display:none }
 .post-slides-arrow[aria-label="이전 이미지"] { left:8px }
 .post-slides-arrow[aria-label="다음 이미지"] { right:8px }
@@ -478,7 +478,10 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 #dailyPostPopupBody .has-slides .post-text-column>h3 { font-weight:600;line-height:1.4;margin-bottom:6px }
 #dailyPostPopupBody>.has-slides .daily-text.daily-text:not(.studio-readable-source) { line-height:1.65!important;word-break:keep-all }
 #dailyPostPopupBody .has-slides .post-words { margin-top:14px;padding-top:12px }
-#dailyPostPopupBody .post-words .post-words-title { font:600 16px Arial,sans-serif!important;margin-bottom:6px }
+#dailyPostPopupBody .post-words .post-words-title {
+ font:600 14px/1.4 Arial,sans-serif!important;letter-spacing:.08em;text-transform:uppercase;
+ color:#70518f!important;margin-bottom:10px
+}
 #dailyPostPopupBody .post-words .post-word-text strong { min-width:90px;font-weight:600!important }
 #dailyPostPopupBody .has-slides .post-words :is(.post-slides-study,.flow-write):not([hidden]) {
  background:#f6f3fb;color:#513a70;border:1px solid #cfc3df;font-size:14px

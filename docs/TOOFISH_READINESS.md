@@ -203,3 +203,7 @@ Detail shows 단어 전체 추가 beside the collapsed word list, a labeled paus
 ### Picture detail button clarity
 
 The per-word + follows its meaning with a small ring and retains the 44px touch target. Study controls have visible outlines. Play and pause use icons with accessible labels. Local Chromium passed four tests covering layout, individual and bulk saving, and audio state. The bulk assertion now checks the six expected expressions independently of unrelated test vocabulary. Core passed 24 Python and 160 JS tests. Physical Safari remains unverified. No deployment.
+
+### Vocabulary order and picture arrows
+
+The vocabulary disclosure and whole-post save follow the current words before the picture actions. Both save buttons name their scope and remaining count. Arrow backgrounds use 65% opacity, preserving the glyph and touch target. Three Chromium tests passed for responsive layout and word saving, plus 24 Python and 160 JS core checks. Verified touch navigation 6 to 7 and back in local Chromium. No deployment. Physical Safari remains unverified.

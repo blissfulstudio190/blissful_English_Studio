@@ -329,7 +329,7 @@ class AttachmentBrowser(unittest.TestCase):
                           panes=['.daily-popup-media-pane','.daily-popup-text-pane','.daily-popup-comments'],
                           buttons=[...d.querySelectorAll('.picture-actions button:not(.post-cut-all)')].filter(e=>e.getClientRects().length);
                         return {body:rect('#dailyPostPopupBody'),media:rect(panes[0]),text:rect(panes[1]),comments:rect(panes[2]),
-                          actions:rect('.picture-actions'),words:rect('.post-words-list'),
+                          actions:rect('.picture-actions'),vocab:rect('.picture-vocabulary'),words:rect('.post-words-list'),
                           header:rect('.daily-popup-header'),song:rect('.post-music'),
                           image:rect('.post-slides-track'),tile:rect('.popup-slides-tile'),
                           flow:getComputedStyle(body.firstElementChild).display,
@@ -371,8 +371,10 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertLessEqual(measure['image']['bottom'], measure['media']['bottom'] + 1)
                         self.assertLessEqual(measure['media']['right'], measure['text']['x'] + 1)
                         self.assertLessEqual(measure['text']['bottom'], measure['comments']['y'] + 1)
-                    self.assertGreaterEqual(measure['actions']['y'], measure['words']['bottom'] - 1)
-                    self.assertLessEqual(measure['actions']['y'] - measure['words']['bottom'], 12)
+                    for above, below in [('words', 'vocab'), ('vocab', 'actions')]:
+                        gap = measure[below]['y'] - measure[above]['bottom']
+                        self.assertGreaterEqual(gap, -1)
+                        self.assertLessEqual(gap, 12)
                     expect(popup.locator('.picture-actions .study-shadow-toggle')).to_be_visible()
                     expect(popup.locator('.picture-actions .post-cut-scrap')).to_be_visible()
                     expect(popup.locator('.picture-actions .post-cut-add')).to_be_visible()
@@ -383,7 +385,7 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertLessEqual(b['right'], measure['text']['right'] + 1)
                     self.assertEqual(len(measure['buttons']), 3)
                     group = popup.locator('.picture-actions button:not(.post-cut-all):visible')
-                    expect(group).to_have_text(['이 그림 모두 추가', '스크랩', 'Shadowing'])
+                    expect(group).to_have_text(['이 그림 2개 추가', '스크랩', 'Shadowing'])
                     for left, right in zip(measure['buttons'], measure['buttons'][1:]):
                         self.assertLessEqual(left['right'], right['x'])
                     self.assertLessEqual(max(b['center'] for b in measure['buttons'])-min(b['center'] for b in measure['buttons']), 3)
@@ -416,7 +418,7 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertLessEqual(box['x']+box['width'], write['x'])
                         extra=popup.locator('.picture-extras .post-cut-all')
                         expect(extra).to_be_visible()
-                        expect(extra).to_have_text('단어 전체 추가')
+                        expect(extra).to_have_text('게시글 3개 추가')
                         popup.locator('.post-words-fold').click()
                         expect(extra).to_be_visible()
                         track.press('ArrowLeft')
@@ -2098,7 +2100,7 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertAlmostEqual(words.bounding_box()['height'], size, delta=1)
             else:
                 # In detail the buttons follow the visible words without a blank row.
-                self.assertLessEqual(card.locator('.picture-actions').bounding_box()['y'] -
+                self.assertLessEqual(card.locator('.picture-vocabulary').bounding_box()['y'] -
                                      words.locator('.post-word-none').evaluate('e=>e.getBoundingClientRect().bottom'), 12)
             self.assertEqual(self.errors, [])
 
@@ -2251,7 +2253,7 @@ class AttachmentBrowser(unittest.TestCase):
                         expect(rows.first.locator('button')).to_be_disabled()
                         expect(card.locator('.post-cut-add')).to_be_hidden()
                         expect(fold).to_have_attribute('aria-expanded', 'false')
-                        card.get_by_role('button', name='단어 전체 추가 · 5개').click()
+                        card.get_by_role('button', name='게시글 5개 추가').click()
                         expect(card.locator('.post-words-all .post-word-add[aria-label$="추가됨"]')).to_have_count(6)
                         with self.studio.db() as c:
                             saved = c.execute("""SELECT json_extract(payload,'$.expression') FROM studio_items

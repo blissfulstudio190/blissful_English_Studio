@@ -356,16 +356,16 @@ function postCutTools(post,open,home=false){
   if(open?left.length:ends&&left.length>rest.length){
    const whole=button('','secondary post-cut-all',()=>void run(()=>addAll(left)));
    if(extras){
-    whole.textContent='단어 전체 추가';
+    whole.textContent='게시글 '+left.length+'개 추가';
     whole.title='이 게시글에서 아직 저장하지 않은 단어 '+left.length+'개 추가';
-    whole.setAttribute('aria-label',whole.textContent+' · '+left.length+'개');extras.append(whole);
+    extras.append(whole);
    }else{
     whole.append(notebookGlyph('vocab'),make('span','','+ 모든단어'));whole.setAttribute('aria-label','모든단어 단어장에 추가');
     actions.push(whole);
    }
   }
   if(rest.length>(open?1:0)){
-   const every=button(open?'이 그림 모두 추가':'단어추가','secondary',()=>void run(()=>addAll(rest)));
+   const every=button(open?'이 그림 '+rest.length+'개 추가':'단어추가','secondary',()=>void run(()=>addAll(rest)));
    if(open)every.classList.add('post-cut-add');
    actions.push(every);
   }
@@ -404,7 +404,8 @@ function placePictureActions(post,slides,actions,layout,menu){
  if(words){
   const row=make('div','picture-vocabulary');
   const fold=words.querySelector('.post-words-fold');
-  fold.before(actions,row);row.append(fold);
+  fold.before(row);row.append(fold);
+  words.querySelector('.post-words-all').after(actions);
   if(slides.tools)row.append(slides.tools.extras);
  }else layout.after(actions);
  const shadow=actions.querySelector('.study-shadow-toggle');
