@@ -395,6 +395,18 @@ class AttachmentBrowser(unittest.TestCase):
                         path.mkdir(parents=True, exist_ok=True)
                         popup.locator('#dailyPostPopupBody').evaluate('e=>e.scrollTop=0')
                         page.screenshot(path=str(path/f'adaptive-detail-{width}-{height}.png'))
+                    if width in (360, 1236):
+                        picker = popup.locator('.emoji-row')
+                        field = popup.locator('.cmt-field textarea')
+                        expect(picker).to_be_hidden()
+                        popup.get_by_role('button', name='이모지 열기').click()
+                        expect(field).to_have_value('')
+                        expect(picker.locator('button:visible')).to_have_count(10)
+                        expect(picker.locator('button').first).to_have_text('❤️')
+                        picker.get_by_role('button', name='불꽃').click()
+                        expect(field).to_have_value('🔥')
+                        expect(picker).to_be_hidden()
+                        field.fill('')
                     # Check the next arrow on touch as well as keyboard navigation.
                     if touch:
                         popup.get_by_role('button', name='다음 이미지').tap()
@@ -433,6 +445,8 @@ class AttachmentBrowser(unittest.TestCase):
                     toggle = card.locator('.board-comment-toggle')
                     toggle.click()
                     sheet = page.locator('.comment-window')
+                    expect(sheet.locator('.picture-emoji-more')).to_be_hidden()
+                    expect(sheet.locator('.emoji-row')).to_be_visible()
                     expect(sheet).to_be_visible()
                     side = sheet.evaluate("e=>getComputedStyle(e).getPropertyValue('--comment-side').trim()")
                     self.assertEqual(side == '1', not stacked)

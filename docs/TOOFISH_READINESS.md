@@ -207,3 +207,7 @@ The per-word + follows its meaning with a small ring and retains the 44px touch 
 ### Vocabulary order and picture arrows
 
 The vocabulary disclosure and whole-post save follow the current words before the picture actions. Both save buttons name their scope and remaining count. Arrow backgrounds use 65% opacity, preserving the glyph and touch target. Three Chromium tests passed for responsive layout and word saving, plus 24 Python and 160 JS core checks. Verified touch navigation 6 to 7 and back in local Chromium. No deployment. Physical Safari remains unverified.
+
+### Picture reading layout and emoji picker
+
+Separated series titles and subtitles, grouped picture tools and kept both vocabulary actions directly below the words. In picture detail the smile icon opens the complete emoji row with heart first. Choosing an emoji inserts it in the draft and closes the picker. The cached comment panel keeps one trigger and the separate comment sheet retains its own row. Local Chromium passed adaptive detail (including repeated opening, first emoji, selecting and closing), vocabulary, picture reading and swipe/share checks. Core passed 24 Python and 160 JavaScript tests. No deployment. Verify on physical iOS Safari next.
