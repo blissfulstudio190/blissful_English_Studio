@@ -1912,11 +1912,11 @@ class BrowserSignup(unittest.TestCase):
                     page.set_content(styles+'''<main><div id="extraTeacher"><div class="card" id="adminStudentDirectory" style="width:100%;max-width:1100px;box-sizing:border-box">
                     <div class="withdraw-tabs"><button aria-pressed="true">Account</button><button>Withdrawals</button></div>
                     <div class="student-directory-heading"><h2>Students</h2><button>+ Add student</button><button>+ Invite student</button><button id="invitedStudentsView">Invited Students (0)</button><span id="adminStudentCount">1 student</span></div>
-                    <div class="student-directory-labels"><span>Student name</span><span>Level</span><span>Phone</span><span>Email</span><span>Date of Birth (Age)</span><span>Joined</span><span></span></div>
+                    <div class="student-directory-labels"><span>Nickname</span><span>Level</span><span>Joined</span><span></span></div>
                     <div id="adminStudentList" class="admin-student-list"><div class="student-directory-row">
                     <div class="directory-identity"><span class="directory-avatar">S</span><div class="directory-name-text"><button class="student-directory-name directory-name-link">Sample Student</button><span class="tiny directory-public-id">Teacher only</span></div></div>
                     <div class="inline-level-control"><select class="inline-level-select"><option>Not assessed</option><option>C2 · Proficiency</option></select></div>
-                    <span class="directory-contact directory-phone">+821012345678</span><span class="directory-contact directory-email">sample.student@example.com</span><span class="student-directory-birth">1990-01-01 (36세)</span><span class="student-joined">2026-12-15</span><span class="student-directory-arrow">›</span>
+                    <span class="student-joined">2026-12-15</span><span class="student-directory-arrow">›</span>
                     </div></div></div></div></main>''')
                     row=page.locator('.student-directory-row')
                     self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
@@ -1929,7 +1929,7 @@ class BrowserSignup(unittest.TestCase):
                         self.assertGreaterEqual(select.bounding_box()['width'],150)
                     if width<=390:
                         self.assertFalse(page.locator('.student-directory-labels').is_visible())
-                        self.assertEqual(page.locator('.directory-email').evaluate("e=>getComputedStyle(e,'::before').content"),'"Email"')
+                        self.assertEqual(page.locator('.student-joined').evaluate("e=>getComputedStyle(e,'::before').content"),'"Date"')
                     page.close()
             finally:
                 browser.close()

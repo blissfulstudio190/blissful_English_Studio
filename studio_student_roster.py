@@ -71,7 +71,8 @@ def ledger_rows(c):
 # Identity fields stay on the server for duplicate detection. New profile
 # columns are private unless explicitly approved for use in classroom lists.
 DIRECTORY_FIELDS = ('id', 'nickname', 'student_alias', 'enrollment_status', 'created',
-                    'invited_pending', 'invitation_delivery', 'invited_at', 'duplicate', 'pro', 'preview_eligible')
+                    'invited_pending', 'invitation_delivery', 'invited_at', 'invitation_sent_at',
+                    'invitation_activated_at', 'duplicate', 'pro', 'preview_eligible')
 
 
 def classroom_rows(c, profile=None):
@@ -79,7 +80,9 @@ def classroom_rows(c, profile=None):
     pro = pro_members(c)
     rows = mark_duplicates([dict(r, pro=pro.get(r['id'])) for r in c.execute(f"""
         SELECT {IDENTITY},{ALIAS},nickname,created,({PREVIEW_ELIGIBLE}) AS preview_eligible,
-               (SELECT created FROM student_invitations WHERE student_id=students.id) AS invited_at
+               (SELECT created FROM student_invitations WHERE student_id=students.id) AS invited_at,
+               (SELECT sent_at FROM student_invitations WHERE student_id=students.id) AS invitation_sent_at,
+               (SELECT activated_at FROM student_invitations WHERE student_id=students.id) AS invitation_activated_at
         FROM students""")])
     result = []
     for row in rows:

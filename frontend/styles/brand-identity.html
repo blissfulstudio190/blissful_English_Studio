@@ -57,13 +57,7 @@ body[data-studio-session-role=teacher]>header #studioHeaderNav #adminCalendarNav
 @media screen and (max-width:409px){#serviceHeaderBrand:not([hidden]){left:max(97px,calc(13px + 22vw))}}
 @media screen and (max-width:349px){#serviceHeaderBrand:not([hidden]){left:86px;padding:0 6px 0 2px;--name-size:16px}#serviceHeaderBrand>img{width:26px;height:26px;margin-right:3px}}
 @media screen{
- /* Every service has its own mark and the open one its own color; the other places are plain text (owner request, December 30, 2026). */
  #studioHeaderNav img.header-menu-icon[hidden]{display:none!important}
- body[data-studio-session-role="teacher"]>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) :is(.nav-left,.nav-right)>:is(button#dailyNav,button#neighborsNav,button#favbreadNav).link[aria-current=page]{
-  --header-fill:transparent!important;--header-border:transparent!important;
-  &:not(:focus-visible){outline:0}
-  &>.header-menu-label{color:var(--studio-nav-ink)}
- }
  #studioHeaderNav .menu-portrait{border-radius:50%;object-fit:cover}
  body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) {
   /* The bottom menu's order. A visitor's ☰ stands at the end of the row, after 로그인. */
@@ -85,10 +79,6 @@ body[data-studio-session-role=teacher]>header #studioHeaderNav #adminCalendarNav
   }
   & #studioHeaderMenuToggle:not([data-adaptive-unused]){order:102!important}
   &:not(:has(#headerStudentSignIn:not([hidden],.hidden,[data-adaptive-overflow]),#siteNoticeBar:not([hidden]))) #studioHeaderMenuToggle:not([data-adaptive-unused]){margin-left:auto!important}
-  & :is(#dailyNav,#favbreadNav,#neighborsNav,#studentNav[data-service]).link[aria-current=page][data-compact-primary]{
-   --header-fill:transparent!important;--header-border:transparent!important;
-   &>.header-menu-label{color:var(--studio-nav-ink)}
-  }
  }
 }
 </style>

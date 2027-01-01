@@ -121,7 +121,8 @@ class WorkspaceNavigation(unittest.TestCase):
             shades = [header.locator('#adminCalendarNav').evaluate(tint),header.locator('#teacherProfileNav').evaluate(tint)] + [nav(key).evaluate(tint) for key in ('search', 'extras', 'teacherNotesPage', 'teacherLibraryPage',
                       'content', 'teacherReaderPage', 'teacherMessagesPage', 'sevenBeatitudes', 'accountingPage')]
             self.assertEqual(len(set(shades)), len(shades), shades)
-            expect(header.locator('#teacherReaderNav')).to_have_css('background-color', 'rgb(238, 232, 245)')
+            expect(header.locator('#teacherReaderNav')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+            expect(header.locator('#teacherReaderNav .header-menu-label')).to_have_css('text-decoration-line','underline')
             expect(header.locator('#extraNav')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
             # Opening Students from the menu always starts at Nickname (A–Z).
             page.evaluate("document.querySelector('#adminStudentSort').value='new'")
