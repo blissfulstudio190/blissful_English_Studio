@@ -111,11 +111,12 @@
 @media screen{
  /* Preserve the artwork at its native height. The compact navigation occupies
     a separate ivory row, not the artwork or an extra white band. */
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:is([data-view~=account]:not([data-home=student])>*,[data-view~=about]>*,[data-view~=authPage]>*,main._>#_._))>header{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;position:relative;gap:0;background:#faf5ee!important;padding:0!important;border:0;box-shadow:none;overflow:visible}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:is([data-view~=account]:not([data-home=student])>*,[data-view~=about]>*,[data-view~=authPage]>*,main._>#_._))>header>#siteNoticeBar{grid-column:1;grid-row:1}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:is([data-view~=account]:not([data-home=student])>*,[data-view~=about]>*,[data-view~=authPage]>*,main._>#_._))>header>.global-banner{grid-column:1;grid-row:2;z-index:0;box-sizing:border-box;height:clamp(85px,10vw,240px)!important;padding:0!important;background:#faf5ee!important;pointer-events:auto}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:is([data-view~=account]:not([data-home=student])>*,[data-view~=about]>*,[data-view~=authPage]>*,main._>#_._))>header>.global-banner>img.studio-compact-wordmark{display:none!important}
- body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:is([data-view~=account]:not([data-home=student])>*,[data-view~=about]>*,[data-view~=authPage]>*,main._>#_._))>header>.global-banner>img.studio-banner-art{display:block!important}
+ body:is(:not([data-studio-session-role="student"],[data-studio-session-role="teacher"]),:is([data-view~=account]:not([data-home=student])>*,[data-view~=about]>*,[data-view~=authPage]>*,main._>#_._))>header{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;position:relative;gap:0;background:#faf5ee!important;padding:0!important;border:0;box-shadow:none;overflow:visible
+  &>#siteNoticeBar{grid-column:1;grid-row:1}
+  &>.global-banner{grid-column:1;grid-row:2;z-index:0;box-sizing:border-box;height:clamp(85px,10vw,240px)!important;padding:0!important;background:#faf5ee!important;pointer-events:auto}
+  &>.global-banner>img.studio-compact-wordmark{display:none!important}
+  &>.global-banner>img.studio-banner-art{display:block!important}
+ }
  /* On the homepage use the original 1900 x 140 artwork in three regions.
     The contact block (last 500px) stays at native size, including room for
     the notification bell. Only the empty painted strips expand horizontally. */

@@ -586,7 +586,10 @@ class LayoutConsistency(unittest.TestCase):
                     return [...d.querySelectorAll('.admin-cal-event')].every(e=>e.getBoundingClientRect().bottom<=box.bottom+1)}''')
                 self.assertTrue(inside)
                 # Narrow cells leave out the place in view; the tooltip keeps the full details.
-                expect(day.locator('.admin-cal-event').first).to_have_attribute('title', re.compile('Casey Sample · '))
+                from studio_request_context import board_public_id
+                tooltip = day.locator('.admin-cal-event').first
+                expect(tooltip).to_have_attribute('title', re.compile(re.escape(board_public_id('ha')) + ' · '))
+                self.assertNotIn('Casey Sample', tooltip.get_attribute('title'))
                 self.assertEqual(day.locator('.admin-cal-place').first.is_visible(), width > 760)
                 # Coming lessons are listed once, and the list never scrolls inside the page.
                 self.assertEqual(page.locator('#records').evaluate('e=>e.scrollHeight-e.clientHeight'), 0)

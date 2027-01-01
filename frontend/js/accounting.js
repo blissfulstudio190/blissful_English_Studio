@@ -216,7 +216,7 @@ async function acctOpen(k='expense',entry=null,owner=''){
  if(!context||acctDialog.open||acctForm.querySelector('[type=submit]').disabled)return;
  const request=++acctOpenSequence;
  let roster;
- try{roster=context.owner?extraData:await workspace()}catch(err){
+ try{roster=context.owner?extraData:await workspace('ledger')}catch(err){
   if(request===acctOpenSequence&&context.active())setStudioNotice(context.status,err.message,'error');
   return;
  }
