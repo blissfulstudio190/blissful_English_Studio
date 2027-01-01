@@ -2,6 +2,7 @@
 import secrets
 
 import studio_invoice_queue as queue
+import studio_invoice_voids as voids
 import studio_order_policy as policy
 import studio_paid_orders as paid_orders
 import studio_payssam_attempt as attempts
@@ -13,6 +14,7 @@ from studio_notification_state import record_order_notice
 
 # The default manager history includes today and the preceding 27 calendar days.
 _WINDOW = 27 * 86400
+UNPAID_EXPIRY_SECONDS = 7 * 86400
 _DUE = f"""SELECT m.*,j.invoice_code,j.sent_at FROM card_invoice_payments m
     JOIN card_invoice_jobs j ON j.order_id=m.order_id
     JOIN pass_orders p ON p.id=m.order_id
@@ -134,7 +136,18 @@ def dispatch(database, clock, details, alerts):
               or details(c, ident) != args):
             _review(c, ident, now, alerts)
         elif result is None:
-            _finish(c, ident, 'watching', due=now+_interval(now-job['sent_at']))
+            age = now - job['sent_at']
+            # The clock starts at the confirmed send, never the checkout.
+            # We re-read the provider at the deadline, not just trust local
+            # pending state; the void worker independently verifies it again.
+            due = now + _interval(age)
+            expires = job['sent_at'] + UNPAID_EXPIRY_SECONDS
+            if browser.void_requested():
+                if now >= expires:
+                    voids.enqueue_expired(c, ident, now, alerts)
+                else:
+                    due = min(due, expires)
+            _finish(c, ident, 'watching', due=due)
         else:
             c.execute('SAVEPOINT payment')
             try:

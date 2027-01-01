@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 import studio_payssam_bills as bills
 from studio_payssam_browser import DeliveryBlocked, DeliveryRetryable
-from studio_payssam_void import _void
+from studio_payssam_void import _void, PAID_BEFORE_VOID
 
 ITEM = '영어 수강권 50분 × 4회 [BES-1234ABCD5678]'
 OTHER = ITEM.replace('5678', '5679')
@@ -115,6 +115,16 @@ class PaymentBrowser(unittest.TestCase):
         self.assertEqual(self.loads, 1)
         with self.assertRaises(DeliveryBlocked):
             self.read(UNPAID.replace('sub_amount_text">0원', 'sub_amount_text">10원'))
+
+    def test_paid_before_expiry_void_cannot_request_grant(self):
+        self.first, self.second = HISTORY, HISTORY
+        self.loads = 0
+        self.page.goto(bills.DASHBOARD)
+        with self.assertRaises(DeliveryBlocked) as failure:
+            _void(self.page, '테스트', '01000001234', ITEM, 190000,
+                  lambda: self.fail('paid invoice must never get a void grant'))
+        self.assertEqual(str(failure.exception), PAID_BEFORE_VOID)
+        self.assertIsNone(self.page.evaluate('sessionStorage.wrong'))
 
     def test_partial_payment_blocks_both_credit_and_void(self):
         for html in (UNPAID.replace('sub_amount_text">0원', 'sub_amount_text">1원'),

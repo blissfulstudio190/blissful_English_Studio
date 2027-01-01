@@ -297,6 +297,40 @@ class BrowserFirstLoad(unittest.TestCase):
                             self.assertEqual(self.errors, [])
                             page.close()
 
+    def test_feed_previews_load_one_slide_ahead_and_open_originals(self):
+        slides = [dict(id=c * 32, name=c, text='', meaning='') for c in 'abcde']
+        with self.studio.db() as c:
+            c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES('bandwidth-fixture','daily_marketing','public_marketing',?,?)",
+                      (json.dumps(dict(source='직접 작성', category='Daily English', url='', title='Bandwidth fixture',
+                                       content='Read me.', expression='', published=True, rich=None, slides=slides, attachment=None)), 1))
+        def cleanup():
+            with self.studio.db() as c:
+                c.execute("DELETE FROM studio_items WHERE id='bandwidth-fixture'")
+        self.addCleanup(cleanup)
+        for engine in ENGINES:
+            with sync_playwright() as pw, getattr(pw, engine).launch() as browser:
+                for width in (390, 1280):
+                    with self.subTest(engine=engine, width=width):
+                        page = self.open(browser, '/?page=daily-beatitudes', None, width=width, role='guest')
+                        card = page.locator('.daily-post[data-post-id="bandwidth-fixture"]')
+                        track = card.locator('.post-slides-track')
+                        track.scroll_into_view_if_needed()
+                        images = track.locator('img')
+                        expect(images).to_have_count(5)
+                        expect(images.nth(1)).to_have_attribute('src', '/api/post-slide/bandwidth-fixture/' + 'b' * 32 + '?view=display')
+                        self.assertEqual(track.locator('img[src]').count(), 2)
+                        card.get_by_role('button', name='다음 이미지').click()
+                        expect(images.nth(2)).to_have_attribute('src', '/api/post-slide/bandwidth-fixture/' + 'c' * 32 + '?view=display')
+                        self.assertEqual(track.locator('img[src]').count(), 3)
+                        card.locator('.daily-title-toggle').click()
+                        popup = page.locator('#dailyPostPopup')
+                        expect(popup).to_be_visible()
+                        expect(popup.locator('.post-slides-track img').nth(1)).to_have_attribute('src', '/api/post-slide/bandwidth-fixture/' + 'b' * 32)
+                        sources = page.evaluate("photoSources(dailyRows.find(p=>p.id==='bandwidth-fixture'))")
+                        self.assertEqual(sources, ['/api/post-slide/bandwidth-fixture/' + c * 32 for c in 'abcde'])
+                        self.assertEqual(self.errors, [])
+                        page.close()
+
     def drop_shared_posts(self):
         with self.studio.db() as c:
             c.execute("DELETE FROM studio_items WHERE id IN ('shared-post','hidden-post')")

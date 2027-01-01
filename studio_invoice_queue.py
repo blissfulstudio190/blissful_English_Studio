@@ -110,6 +110,8 @@ def install(c):
                  request_id INTEGER PRIMARY KEY, order_id TEXT NOT NULL,
                  state TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
                  deadline REAL NOT NULL DEFAULT 0, claim TEXT)""")
+    if 'automatic' not in {row[1] for row in c.execute('PRAGMA table_info(card_invoice_voids)')}:
+        c.execute("ALTER TABLE card_invoice_voids ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0")
     c.execute("CREATE INDEX IF NOT EXISTS invoice_void_order ON card_invoice_voids(order_id)")
     c.execute("CREATE INDEX IF NOT EXISTS invoice_void_due ON card_invoice_voids(state,deadline)")
     c.execute("""CREATE TRIGGER IF NOT EXISTS clear_deleted_invoice_void AFTER DELETE ON card_invoice_jobs
