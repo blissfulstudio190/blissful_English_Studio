@@ -192,7 +192,7 @@ window.studioStories=(()=>{
  function again(s){
   if(!fillable(s.kind))return null;
   const p=s.payload,at=s.kind==='blank'?data.blank.findIndex(text=>p.text.startsWith(text)):s.kind==='choice'?data.choice.findIndex(pair=>pair.join()===p.options.join()):-1;
-  return button(s.kind==='blank'?'나도 채우기':'나도 올리기','primary story-again',()=>{viewer.close();void compose(s.kind,at)})
+  return button(s.kind==='blank'?'나도 채우기':'나도 올리기','primary story-again',()=>{closeViewer();void compose(s.kind,at)})
  }
  // Photos are redrawn small before they leave the device; the server encodes them once more.
  async function shrink(file){
@@ -211,7 +211,7 @@ window.studioStories=(()=>{
    // The entry on its own paper, and the way to the whole of it.
    const page=make('div','journal-shared-text story-journal',p.text);page.dataset.journalLayout=p.layout;page.lang='en';
    text('story-small',p.title);card.append(page,button('일기 읽기','primary',async()=>{
-    viewer?.close();if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);window.studioSevenBeatitudes.openPost(p.post)
+    closeViewer();if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);window.studioSevenBeatitudes.openPost(p.post)
    }))
   }
   else if(story.kind==='weather'){const [,emoji,en,ko,art]=weather(p.weather);sky(art);card.append(make('span','story-emoji',emoji));text('story-big',en);text('story-small',ko,'ko')}
@@ -237,6 +237,13 @@ window.studioStories=(()=>{
  // Longer words stay longer. Anything the reader is doing holds the card, and so does the pause button.
  let viewer,group,index=0,clock=null,shown='';
  const holds=new Set(),sent=new Set(),story=()=>group?.stories[index];
+ // A native dialog's close event is queued; silence its story before closing,
+ // so a new page or a quick reopen never inherits the previous song/clock.
+ function closeViewer(dialog=viewer){
+  if(!dialog?.open)return;
+  if(dialog===viewer){storyMusic.stop();clock?.cancel();clock=null}
+  dialog.close()
+ }
  const quiet=()=>storyMusic.pause(['press','button','hidden'].some(why=>holds.has(why)));
  function hold(why,on=true){if(on)holds.add(why);else holds.delete(why);quiet();if(clock){if(holds.size)clock.pause();else clock.play()}}
  function reading(s){
@@ -263,6 +270,7 @@ window.studioStories=(()=>{
   for(const type of ['pointerup','pointercancel','blur'])window.addEventListener(type,()=>hold('press',false),{signal});
   viewer.addEventListener('click',()=>{if(viewer===mine)hold('report',!!mine.querySelector('.garden-report select'))});
   viewer.onkeydown=e=>{if(e.target.matches('select,input'))return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)};
+  viewer.addEventListener('cancel',event=>{event.preventDefault();closeViewer(mine)},{signal});
   showTemporaryDialog(viewer);
   viewer.addEventListener('close',()=>{off.abort();if(viewer===mine){storyMusic.stop();clock?.cancel();clock=viewer=null}if(identity===qaIdentity())paint()},{once:true});
   render()
@@ -270,7 +278,7 @@ window.studioStories=(()=>{
  function step(by){
   if(index+by>=0&&index+by<group.stories.length){index+=by;render();return}
   const at=groups.findIndex(g=>g===group)+by,next=groups[at];
-  if(next){group=next;index=by>0?0:next.stories.length-1;render()}else if(by>0)viewer?.close()
+  if(next){group=next;index=by>0?0:next.stories.length-1;render()}else if(by>0)closeViewer()
  }
  function render(notice=''){
   const s=story();if(!viewer||!s)return;
@@ -284,17 +292,17 @@ window.studioStories=(()=>{
   let list=null;
   said.setAttribute('role','status');
   dots.append(...group.stories.map((_,n)=>make('i',n<index?'on':n===index?'now':'')));const fill=make('b');dots.children[index].append(fill);dots.setAttribute('role','img');dots.setAttribute('aria-label',(index+1)+' / '+group.stories.length);
-  const name=make('div','story-who'),who=group.code&&group.visit?button(group.name,'link',()=>{viewer.close();void studioFriends.visit(group.code)}):make('strong','',group.name);
+  const name=make('div','story-who'),who=group.code&&group.visit?button(group.name,'link',()=>{closeViewer();void studioFriends.visit(group.code)}):make('strong','',group.name);
   name.append(avatar(group),who,make('time','',seoulConversationTime(s.created,true)));
   const pause=button('','story-pause',()=>{hold('button',!holds.has('button'));mark()}),mark=()=>{const still=holds.has('button');pause.replaceChildren(teacherActionIcon(still?'play':'pause'));pause.setAttribute('aria-label',still?'계속 넘기기':'잠시 멈추기')};
   mark();name.append(pause);
-  const close=button('','story-close',()=>viewer.close());close.setAttribute('aria-label','닫기');close.append(teacherActionIcon('close'));name.append(close);top.append(dots,name);
+  const close=button('','story-close',()=>closeViewer());close.setAttribute('aria-label','닫기');close.append(teacherActionIcon('close'));name.append(close);top.append(dots,name);
   const back=button('','story-step back',()=>step(-1)),next=button('','story-step next',()=>step(1));back.append('‹');next.append('›');back.setAttribute('aria-label','이전 스토리');next.setAttribute('aria-label','다음 스토리');
   back.disabled=!index&&groups[0]===group;stage.append(face(s),back,next);
   if(s.mine){
    const seenBy=s.viewers||[],people=make('div','story-people'),names=make('ul','story-viewers');names.hidden=true;names.id='storyViewers';names.setAttribute('aria-label','본 사람');
    names.append(...seenBy.map(p=>{
-    const row=make('li');row.append(p.code&&!teacher()?button(p.name,'link',()=>{viewer.close();void studioFriends.openChat(p.code)}):make('span','',p.name));
+    const row=make('li');row.append(p.code&&!teacher()?button(p.name,'link',()=>{closeViewer();void studioFriends.openChat(p.code)}):make('span','',p.name));
     if(p.emoji)row.append(make('span','story-sent',p.emoji));return row
    }));
    if(!seenBy.length)names.append(make('li','','아직 본 사람이 없어요.'));
@@ -306,7 +314,7 @@ window.studioStories=(()=>{
    const row=make('div','story-reactions');row.setAttribute('role','group');row.setAttribute('aria-label','반응');
    for(const emoji of data.reactions){const b=button(emoji,'',()=>void act('react',{emoji:s.reaction===emoji?'':emoji}));b.setAttribute('aria-pressed',String(s.reaction===emoji));row.append(b)}
    foot.append(row);const more=again(s);if(more)foot.append(more);
-   if(group.message){const write=button('메시지','',()=>{viewer.close();void studioFriends.openChat(group.code,group.name)});foot.append(write)}
+   if(group.message){const write=button('메시지','',()=>{closeViewer();void studioFriends.openChat(group.code,group.name)});foot.append(write)}
    if(teacher())foot.append(button('내리기','',()=>{if(ask('스토리를 내릴까요?'))void act('delete')}));
    else if(!group.studio)foot.append(button('신고','link garden-comment-report',()=>studioFriends.reportForm(foot,reason=>rpc('report',{id:s.id,reason}))))
   }
@@ -327,7 +335,7 @@ window.studioStories=(()=>{
    const key=group.studio?'studio':group.name+'|'+(group.seed||'');take(d);
    if(!dialog?.open)return;
    const same=groups.find(g=>(g.studio?'studio':g.name+'|'+(g.seed||''))===key);
-   if(!same){dialog.close();return}
+   if(!same){closeViewer(dialog);return}
    group=same;const at=same.stories.findIndex(x=>x.id===s.id);index=at>=0?at:Math.min(index,same.stories.length-1);
    render(action==='react'&&extra.emoji?'마음을 전했어요.':'')
   }catch(e){if(dialog?.open){const said=dialog.querySelector(':scope>[role=status]');setStudioNotice(said,e.message,'error');hold('ask',false);hold('busy',false)}}
@@ -340,6 +348,6 @@ window.studioStories=(()=>{
  // Who looked may have changed since the row was drawn.
  async function openOwn(){await load();const mine=groups.find(g=>g.mine);if(mine&&!viewer)open(mine)}
  function openMine(){home();return openOwn()}
- function sync(){if(owner!==qaIdentity()){viewer?.close();composer?.close()}}
+ function sync(){if(owner!==qaIdentity()){closeViewer();composer?.close()}}
  return {mount,share,openMine,sync}
 })();
