@@ -93,6 +93,17 @@
  #teacherReaderPage.reader-empty:has(#readerLibrary[open]:not([hidden])) .reader-hero{display:flex;flex-wrap:wrap;justify-content:space-between}
  #teacherReaderPage.reader-empty:has(#readerLibrary[open]:not([hidden])) :is(.reader-body,.document-reader-dock .reader-toolbar,.document-reader-dock .reader-progress){display:none}
  #teacherReaderPage.reader-empty:has(#readerLibrary[open]:not([hidden])) :is(.reader-workspace,.document-reader-dock):not(:has(.reader-visible-status:not(:empty))){display:none}
+ /* A long document list can put its inline status off screen. Keep the file name in view. */
+ #teacherReaderPage #readerFileActivity{
+  position:fixed;z-index:990;inset-inline:0;bottom:calc(84px + env(safe-area-inset-bottom,0px));
+  margin-inline:auto;width:max-content;max-width:min(420px,calc(100% - 32px));box-sizing:border-box;
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:12px;
+  padding:12px 18px;border-radius:16px;background:#332b3e;color:#fff;font-size:16px;line-height:1.45;
+  box-shadow:0 4px 18px #24173726;pointer-events:none;overflow-wrap:anywhere
+ }
+ #readerFileActivity::before{content:"";grid-row:1/3;width:20px;height:20px;border:3px solid #756981;border-top-color:#f4eaff;border-radius:50%}
+ @media(prefers-reduced-motion:no-preference){#readerFileActivity::before{animation:studio-turning 1s linear infinite}}
+ #readerFileActivity bdi{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#e5dbee;font-size:14px}
  #teacherReaderPage.reader-file-drop-active.reader-empty #readerLibrary{outline:2px dashed var(--studio-ui-accent,#9781c1);outline-offset:-3px}
  #teacherReaderPage .document-reader-dock.study-single-row{
   display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:4px

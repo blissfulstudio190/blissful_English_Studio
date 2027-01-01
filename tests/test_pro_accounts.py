@@ -302,6 +302,22 @@ class ProAccounts(unittest.TestCase):
                         self.assertEqual([p['text'] for p in opened.json['pages']], expected)
         self.assertEqual(free.get(library).json['items'], [])
 
+    def test_reader_batch_returns_only_location_and_keeps_all_pages(self):
+        raw, pages = reader_book_pdf()
+        payload = dict(name='Long.pdf', data=base64.b64encode(raw).decode(), save=True, save_only=True)
+        url = '/api/student/reader/document'
+        self.assertEqual(self.post(self.member(), url, payload).status_code, 400)
+        self.grant_code('other')
+        pro = self.member('other')
+        saved = self.post(pro, url, payload)
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json, dict(id=saved.json['id'], folder=''))
+        self.assertTrue(saved.json['id'])
+        self.assertEqual(self.post(pro, url, payload).json, saved.json)
+        opened = self.post(pro, '/api/reader/library', dict(action='open', id=saved.json['id'], metadata_only=True))
+        self.assertEqual([page['text'] for page in opened.json['pages']], pages)
+        self.assertEqual(self.member().get('/api/reader/library').json['items'], [])
+
     def test_reader_long_pdf_page_and_scans_are_not_cut_off(self):
         from unittest.mock import MagicMock
         from studio_documents import pdf_page_text

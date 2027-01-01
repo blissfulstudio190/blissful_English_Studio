@@ -3212,6 +3212,72 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#readerProgressText')).to_have_text('100%')
                 page.locator('#readerLibraryOpen').click()
 
+    def test_reader_file_activity_until_upload_finishes(self):
+        from contextlib import nullcontext
+
+        endpoint = '**/api/student/reader/document'
+        first = 'An introduction to English reading and writing 2027.pdf'
+        second = 'Handbook.pdf'
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            for width in (320, 1100):
+                items, _, library = self.library_fixture(2)
+                page = self.open_reader_page(browser, items, library, viewport=dict(width=width, height=740))
+                expect(page.locator('.reader-library-row')).to_have_count(2)
+                held = []
+                page.route(endpoint, lambda route: held.append(route))
+                button, activity = page.locator('#readerUploadOpen'), page.locator('#readerFileActivity')
+
+                def choose(*names):
+                    page.locator('#readerAddToggle').click()
+                    with page.expect_file_chooser() as picker:
+                        button.click()
+                    with page.expect_request(endpoint):
+                        picker.value.set_files([dict(name=n, mimeType='application/pdf', buffer=b'%PDF-') for n in names])
+
+                def pending(name, message):
+                    expect(activity).to_have_attribute('role', 'status')
+                    expect(activity).to_have_css('color', 'rgb(255, 255, 255)')
+                    expect(activity).to_contain_text(message)
+                    expect(activity).to_contain_text(name)
+                    expect(activity).to_be_in_viewport(ratio=0.99)
+                    expect(button).to_be_disabled()
+                    self.assertEqual([r.request.post_data_json['name'] for r in held], [name])
+                    return held.pop()
+
+                choose(first, second)
+                for index, name in enumerate((first, second), 1):
+                    upload = pending(name, f'문서를 저장하는 중… {index}/2')
+                    self.assertTrue(upload.request.post_data_json['save_only'])
+                    items.append(dict(items[0], id=name, name=name, filename=name))
+                    with page.expect_request(endpoint) if index == 1 else nullcontext():
+                        upload.fulfill(json=dict(id=name, folder=''))
+                expect(page.locator('.reader-library-row')).to_have_count(4)
+                expect(activity).to_be_hidden()
+                expect(button).to_be_enabled()
+
+                # A failed open must release the picker, including for the very same file.
+                choose('Lesson.pdf')
+                pending('Lesson.pdf', '문서를 여는 중…').fulfill(status=400, json=dict(error='파일을 확인해 주세요.'))
+                expect(page.locator('#readerLibraryStatus')).to_contain_text('파일을 확인해 주세요.')
+                expect(activity).to_be_hidden()
+                expect(button).to_be_enabled()
+                choose('Lesson.pdf')
+                layout = '**/api/reader/library/lesson/layout*'
+                page.route(layout, lambda route: held.append(route))
+                with page.expect_request(layout):
+                    pending('Lesson.pdf', '문서를 여는 중…').fulfill(
+                        json=dict(id='lesson', pages=[dict(page=1, source='embedded', text='A quiet morning.')]))
+                expect(page.locator('#readerTitle')).to_have_text('Lesson.pdf')
+                expect(activity).to_contain_text('원본 페이지를 준비하는 중')
+                page.emulate_media(reduced_motion='reduce')
+                self.assertEqual(activity.evaluate("el=>getComputedStyle(el,'::before').animationName"), 'none')
+                image = page.evaluate("()=>document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]")
+                held.pop().fulfill(json=dict(width=300, height=150, image=image, words=[]))
+                expect(page.locator('#readerPdfPane img')).to_be_visible()
+                expect(activity).to_be_hidden()
+                self.assertEqual(held, [])
+                page.close()
+
     def test_reader_dropped_files_are_saved_together_without_opening(self):
         items, moves, library = self.library_fixture(2)
         uploads, opened = [], []
