@@ -3,6 +3,7 @@ import hmac
 import secrets
 
 import studio_request_context as context
+import studio_invoice_cancel_notices as cancel_notices
 import studio_payssam_browser as browser
 from studio_invoice_timing import BROWSER_FORM_LEASE_SECONDS, BROWSER_RETRY_SECONDS
 from studio_notification_state import invoice_notice_key, record_order_notice
@@ -114,6 +115,7 @@ def install(c):
         c.execute("ALTER TABLE card_invoice_voids ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0")
     c.execute("CREATE INDEX IF NOT EXISTS invoice_void_order ON card_invoice_voids(order_id)")
     c.execute("CREATE INDEX IF NOT EXISTS invoice_void_due ON card_invoice_voids(state,deadline)")
+    cancel_notices.install(c)
     c.execute("""CREATE TRIGGER IF NOT EXISTS clear_deleted_invoice_void AFTER DELETE ON card_invoice_jobs
                  BEGIN DELETE FROM card_invoice_voids WHERE order_id=OLD.order_id; END""")
     c.execute(f"""CREATE UNIQUE INDEX IF NOT EXISTS card_invoice_one_phone
