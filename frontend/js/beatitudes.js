@@ -80,11 +80,20 @@ function dailyPostCard(p,open=false,slide=0){const card=make('article','daily-po
  if(!open)pictures.after(make('div','post-slides-side'));if(pictures.words)layout.after(pictures.words);
  // On a computer the opened post shows the picture larger. A phone already has it edge to edge.
  if(!open)pictures.querySelector('.post-slides-track').addEventListener('click',()=>{if(matchMedia('(min-width:901px)').matches)toggle()})}if(p.studio_video&&!local){const video=regularPostPlayer(p,'daily');video.addEventListener('play',()=>document.dispatchEvent(new Event('studio:study-playback')));card.append(video)}addPostMusic(card,p,open);const actions=make('div','daily-actions');if(p.published&&(!open||!canCommentOnPosts()))actions.append(boardTalk(p,false,true).toggle);const slides=card.querySelector(':scope > .post-slides');if(!slides&&canUseVocabulary()&&p.published)meta.append(keptPostBookmark(p,scrapBookmark(control=>saveDailyScrap(p,control),!!p.scrapped)));
-if(open&&p.content?.trim()&&(canUseVocabulary()||qaIdentity()==='teacher')){
+if(open&&(p.content?.trim()||p.slides?.some(s=>s.text||s.words?.length))&&(canUseVocabulary()||qaIdentity()==='teacher')){
  if(canUseVocabulary()&&p.published)card.append(notebookSelectionTools([body],notebookOrigin('toofish',p.id),{vocabularyOnly:true}));
- card.append(passagePractice(p.title,[body]));const study=card.lastChild;tools.splice(tools[0]===files?0:tools.length?1:0,0,study.querySelector('.study-shadow-toggle'));study.querySelector('.source-study-actions').remove();
+ const practice=slides?{
+  selectionRoots:()=>[body,...slides.words?.querySelectorAll('.post-word-text strong')||[]],
+  text:()=>{
+   const picture=p.slides[slides.slideAt?.()||0];
+   return [picture.text,...(picture.words||[]).map(w=>w.expression),body.innerText].filter(Boolean).join('\n\n');
+  }
+ }:{};
+ const study=passagePractice(p.title,[body],practice);card.append(study);
+ slides?.addEventListener('picturechange',()=>study.closePractice());
+ tools.splice(tools[0]===files?0:tools.length?1:0,0,study.querySelector('.study-shadow-toggle'));study.querySelector('.source-study-actions').remove();
 }
-if(p.published){const thanks=postThanksControl(p,true);if(thanks)actions.append(thanks)}const menu=slides?document.createDocumentFragment():actions;if(p.published&&p.shareable!==false)menu.append(...postSlideShareControls(p),...shareControls(p,'daily-beatitudes',{copy:!!slides}));if(slides&&open)actions.append(...tools);else actions.prepend(...tools);if(!slides){actions.classList.add('source-study-actions','post-tools');const thanks=actions.querySelector('.post-thanks-button');if(thanks)actions.append(thanks)}if(slides){postSlideActions(actions,slides.tools);const side=card.querySelector(':scope > .post-slides-side');if(side)side.prepend(actions);else (slides.querySelector('.post-slides-foot')||slides.querySelector('.post-slides-track')).after(actions)}else{const player=card.querySelector(':scope > .source-study-tools');player?player.before(actions):card.append(actions)}if(canManagePosts()&&!open){const tools=menu;if(socialShareable(p,'daily-beatitudes'))tools.append(button('SNS 발행','secondary',()=>openRegularSocial(p,'daily')));tools.append(button('Edit','secondary',()=>dailyAdminEdit(p,card)),dailyDeleteButton(p));}if(canManagePosts()&&open)menu.append(dailyDeleteButton(p,dailyPopupFromAdmin));if(slides){const keep=canUseVocabulary()&&p.published?button(p.scrapped?keptPostAction(p)[0]:'글 전체 스크랩','secondary',p.scrapped?keptPostAction(p)[1]:()=>saveDailyScrap(p,keep)):null;postSlideHeader(p,meta,postSlideMenu(p,[keep,...menu.childNodes]))}if(!slides&&(p.source==='직접 작성'||p.cards?.length||p.studio_video))card.append(studioCopyrightLine());if(p.published&&open&&canCommentOnPosts())card.append(boardTalk(p,false,true).panel);appendEditFeedback(card,dailyEditFeedback,p.id);return card}
+if(p.published){const thanks=postThanksControl(p,true);if(thanks)actions.append(thanks)}const menu=slides?document.createDocumentFragment():actions;if(p.published&&p.shareable!==false)menu.append(...postSlideShareControls(p),...shareControls(p,'daily-beatitudes',{copy:!!slides}));if(slides&&open)actions.append(...tools);else actions.prepend(...tools);if(!slides){actions.classList.add('source-study-actions','post-tools');const thanks=actions.querySelector('.post-thanks-button');if(thanks)actions.append(thanks)}if(slides){postSlideActions(actions,slides.tools);const side=card.querySelector(':scope > .post-slides-side');if(side)side.prepend(actions);else placePictureActions(p,slides,actions,layout,menu)}else{const player=card.querySelector(':scope > .source-study-tools');player?player.before(actions):card.append(actions)}if(canManagePosts()&&!open){const tools=menu;if(socialShareable(p,'daily-beatitudes'))tools.append(button('SNS 발행','secondary',()=>openRegularSocial(p,'daily')));tools.append(button('Edit','secondary',()=>dailyAdminEdit(p,card)),dailyDeleteButton(p));}if(canManagePosts()&&open)menu.append(dailyDeleteButton(p,dailyPopupFromAdmin));if(slides){const keep=canUseVocabulary()&&p.published?button(p.scrapped?keptPostAction(p)[0]:'글 전체 스크랩','secondary',p.scrapped?keptPostAction(p)[1]:()=>saveDailyScrap(p,keep)):null;postSlideHeader(p,meta,postSlideMenu(p,[keep,...menu.childNodes]))}if(!slides&&(p.source==='직접 작성'||p.cards?.length||p.studio_video))card.append(studioCopyrightLine());if(p.published&&open&&canCommentOnPosts())card.append(boardTalk(p,false,true).panel);appendEditFeedback(card,dailyEditFeedback,p.id);return card}
 $('#boardSearchActivity').onchange=()=>{boardViewState(false).page=1;renderBoardPage(false)};$('#dailySearchActivity').onchange=()=>{dailyPage=1;renderDaily()};
 // The next episode of the same series opens in the same window, from its first picture.
 function openNextEpisode(id){
@@ -126,13 +135,43 @@ function openDailyPostPopup(p,fromAdmin=false){
  const meta=card.querySelector(':scope > .daily-meta');const header=dialog.querySelector('.daily-popup-header');
  // Who and when share one row with the close button.
  header.querySelector('.daily-meta')?.remove();header.classList.toggle('has-slides',!!slides);if(meta)$('#dailyPostPopupClose').before(meta);
+ if(slides){
+  const title=textColumn.querySelector(':scope > h4')||textColumn.querySelector(':scope > h3');
+  const split=p.title?.indexOf(' · ');
+  if(title&&split>0&&title.textContent===p.title){
+   title.replaceChildren(p.title.slice(0,split),make('span','picture-subtitle',p.title.slice(split+3)));
+  }
+
+ }
+ const song=slides?.querySelector('.post-music');
  textPane.append(textColumn);
  for(const child of [...card.children])if(child!==layout&&child!==comments&&!child.matches('.studio-card-gallery'))textPane.append(child);
  card.replaceChildren(textPane);const count=mediaPane.childElementCount;if(count){const columns=count===1?1:Math.ceil(Math.sqrt(count));mediaPane.style.setProperty('--media-columns',columns);mediaPane.style.setProperty('--media-rows',Math.ceil(count/columns));card.classList.add('popup-has-media');card.append(mediaPane)}
- if(comments){comments.classList.add('daily-popup-comments');if(!comments.querySelector('.daily-popup-comments-title'))comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}
+ if(comments){comments.dispatchEvent(new Event('studio:comments-open'));comments.classList.add('daily-popup-comments');if(!comments.querySelector('.daily-popup-comments-title'))comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}
  body.replaceChildren(card);
  const readingEnd=make('span','daily-reading-end');readingEnd.setAttribute('aria-hidden','true');textPane.append(readingEnd);rewardPostReading(p,readingEnd);
- if(p.published&&!fromAdmin&&StudioFlow.writes()&&p.content?.trim())(textPane.querySelector('.daily-actions')||textPane.lastChild).after(StudioFlow.writeButton(p.title,()=>textColumn.querySelector('.daily-text')?.innerText||p.content));
+ if(p.published&&!fromAdmin&&StudioFlow.writes()){
+  if(slides){
+   const actions=textPane.querySelector('.picture-actions');
+   const study=slides.words?.querySelector('.post-slides-study');
+   learningActions(actions,{study,dialog});
+  }else if(p.content?.trim()){
+   const write=StudioFlow.writeButton(p.title,()=>textColumn.querySelector('.daily-text')?.innerText||p.content);
+   const tools=textPane.querySelector('.daily-actions'),bar=make('div');
+   const lesson=p.pdf_cuts?.some(c=>c.words?.length);
+   const study=lesson&&!local?postStudyButton(p):readingStudyButton(p.title,p.content,notebookOrigin('toofish',p.id));
+   if(!p.attachment){
+    const bookmark=meta.querySelector('.notebook-bookmark'),shadow=tools.querySelector('.study-shadow-toggle');
+    if(bookmark){bookmark.classList.add('reading-bookmark');bar.append(bookmark)}
+    if(shadow){bar.classList.add('source-study-actions');bar.append(shadow)}
+    tools.prepend(write);
+   }
+   learningActions(bar,{study,dialog});
+   if(p.attachment){bar.append(write);tools.after(bar)}
+   else tools.before(bar);
+  }
+ }
+ if(song)meta.querySelector('.post-slides-more').before(song);
  if(!dialog.open){dialog.showModal();dialog.scrollTop=0;$('#dailyPostPopupClose').focus({preventScroll:true})}
  if(newlyOpened&&!fromAdmin)recordDailyView(p);
  // The list falls silent before the opened post starts its own music.

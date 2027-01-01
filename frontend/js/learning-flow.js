@@ -66,7 +66,7 @@ window.StudioFlow=(()=>{
  }
  const writes=()=>member()&&canUseVocabulary()&&!window.studioIndependentToofish;
  function writeButton(title,text){
-  const b=button('이 글로 일기 쓰기','secondary flow-write',()=>writeFrom(title,typeof text==='function'?text():text));b.prepend(teacherActionIcon('edit'));return b
+  const b=button('일기 쓰기','secondary flow-diary',()=>writeFrom(title,typeof text==='function'?text():text));b.prepend(teacherActionIcon('edit'));return b
  }
  function closer(dialog){const b=button('','flow-close',()=>dialog.close());b.setAttribute('aria-label','닫기');b.append(teacherActionIcon('close'));return b}
  // Saved words to try in this entry. The server sends the forms each word may take and checks them again when it is saved.

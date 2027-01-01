@@ -191,6 +191,53 @@ A persistent note precedes the song title in both feeds. Verified with verify-le
 
 The note now follows the shared player across diary and post editors, feeds, opened posts and stories, including Apple disclosures. The editor keeps its separate play and title buttons. Offline learning checks and five Chromium cases passed (long diary titles at 100% and 200%, shared feed alignment, diary story, public Apple diary and Toofish background music). Device Safari remains unverified.
 
+### Opened picture size
+
+Opening a Toofish slide keeps at least the board picture width across the 13 tested viewport sizes. Music shares space with the actions when possible. The public Nine Judges sixth slide in local Chromium at 1236 × 838 measured 544px on the board and 565px in detail (previously 464px). The adaptive detail, swipe/share, picture reading and background music browser cases and verify-learning-core.sh passed. Check touch behavior on physical Safari before release.
+
+### Picture learning controls
+
+The opened post places shadowing and the current word and scrap controls together below the vocabulary. The song stays with the picture. The journal entry point follows the last slide and hides again on return. Guest prompts and the teacher's read-only button preview do not write student data. Verified the offline contracts, Chromium adaptive detail, slide sharing, word and scrap storage, and per-picture word display. Local previews used a synthetic member and public slides 6 and 19. Physical Safari and live voice services remain unverified.
+
+The detail toolbar follows 단어추가 → 스크랩 → 쉐도잉 in DOM and visual order. The episode-wide action follows the group. Chromium adaptive-detail and swipe/share tests and offline contracts passed. Check real touch devices before release.
+
+### Reading pane and larger picture
+
+The desktop date and music now sit in the right column. At 1236 × 838 the picture measures 622 × 778 CSS pixels. The episode vocabulary row groups disclosure and save-all, followed by the full-width journal entry point on the last slide. Offline contracts and seven Chromium tests passed across adaptive detail, post reading, swipe/share, music, individual and full vocabulary, and home controls. The home test emitted page-close warnings after passing. Physical mobile Safari remains to be checked.
+
+### Picture detail readability
+
+Local Chromium verification with synthetic student data covered six browser tests for adaptive detail, one-picture reading, music, episode navigation, whole-post study and swipe/share. The adaptive test initially caught stacked finish buttons and passed on rerun after correcting their width. At 1236 × 838 the image measures about 626 × 782 CSS pixels. Detail uses a progress bar, a single learning row, save-all inside the expanded vocabulary and paired final actions above music. Checked the reading pane at 360px as well. Learning core passed 24 Python and 160 JavaScript tests. No production deployment. Physical iOS Safari remains unverified.
+
+### Whole-post vocabulary and lesson access
+
+In local picture detail, each slide offers the full vocabulary disclosure. Chromium confirmed that saving one of six words and then adding the remaining five from a middle slide leaves six stored entries. The test waits for saved labels because disabled controls also indicate pending requests. The final detail action 교재로 공부하기 opens the existing whole-post lesson and saves one scrap. Teacher questions are used when present. Verified individual saves, responsive detail, whole-post study, post music pause/resume and diary feed behavior in Chromium with test accounts. Core checks passed (24 Python, 160 JS). No live deployment or verification of teacher-authored questions for the specific production episode. Check on physical iOS Safari before release.
+
+### Visible picture-post controls
+
+Detail shows 단어 전체 추가 beside the collapsed word list, a labeled pause/play control, touch navigation arrows and 이 글로 일기 쓰기 on every picture. The final picture adds 이 글로 공부하기. Local Chromium tests covered saving from a collapsed list, pause/resume, touch navigation, starting a diary from a sentence and opening the whole lesson (passed on rerun after a network-idle timeout). Also checked the 6→7 touch transition and title/quotation in a synthetic student's new journal. Core tests passed (24 Python, 160 JS). No deployment. Verify on physical Safari next.
+
+### Picture detail button clarity
+
+The per-word + follows its meaning with a small ring and retains the 44px touch target. Study controls have visible outlines. Play and pause use icons with accessible labels. Local Chromium passed four tests covering layout, individual and bulk saving, and audio state. The bulk assertion now checks the six expected expressions independently of unrelated test vocabulary. Core passed 24 Python and 160 JS tests. Physical Safari remains unverified. No deployment.
+
+### Vocabulary order and picture arrows
+
+The vocabulary disclosure and whole-post save follow the current words before the picture actions. Both save buttons name their scope and remaining count. Arrow backgrounds use 65% opacity, preserving the glyph and touch target. Three Chromium tests passed for responsive layout and word saving, plus 24 Python and 160 JS core checks. Verified touch navigation 6 to 7 and back in local Chromium. No deployment. Physical Safari remains unverified.
+
+### Picture reading layout and emoji picker
+
+Separated series titles and subtitles, grouped picture tools and kept both vocabulary actions directly below the words. In picture detail the smile icon opens the complete emoji row with heart first. Choosing an emoji inserts it in the draft and closes the picker. The cached comment panel keeps one trigger and the separate comment sheet retains its own row. Local Chromium passed adaptive detail (including repeated opening, first emoji, selecting and closing), vocabulary, picture reading and swipe/share checks. Core passed 24 Python and 160 JavaScript tests. No deployment. Verify on physical iOS Safari next.
+
+### Study from any picture
+
+Local Chromium tests with synthetic accounts verified starting the whole post lesson from the first picture, navigating covers and later pictures, individual and batch word saves, responsive detail layout, and music playback controls with simulated audio. Desktop and mobile previews show the music player on the date row. The learning core suite passed 24 Python and 160 JavaScript tests. No production changes were made for this preview.
+
+In the picture detail preview, the remaining count and plus share a single button for each batch. Local Chromium screenshots at 360 and 1236 pixels show both buttons alongside their respective labels.
+
+Local Chromium adaptive detail testing verified an 8px gap between scrap and shadowing. At 360px and 1236px both controls have separate rounded borders and backgrounds.
+
+Local Chromium verified the four picture actions in one row from 360px to 1920px. 글쓰기 opened the My Notebook notes list and returned to an open note with its title intact. Both the adaptive detail and picture vocabulary browser tests passed.
 ### My Learning task dates
 Pending deadlines show Today and Tomorrow on the Seoul calendar. Midnight and tab return refresh the labels in place. Equal-width badges align 6px after the date at 320, 390, 667 and 1366px, with arrows and all five actions sharing a row on phones, with a separate single-task check. No API or storage changes. Offline learning checks passed (24 Python, 160 Node), as did six Chromium task tests including year rollover, priority, editing, and phone layouts. Verify on WebKit in CI before merging. Production was not changed.
 
@@ -214,3 +261,7 @@ Pending deadlines show Today and Tomorrow on the Seoul calendar. Midnight and ta
 ### Mobile menus in the combined Treedays release
 - In WebKit, opening a scrap menu briefly added its buttons to the card before the menu moved into the top layer. The extra height caused a second resize during layout. Keep the buttons out of the card layout until the menu opens. The existing scrap practice test reproduced the resize error in three consecutive runs. Two local WebKit runs then passed at 360×740, 844×390 and 1280×800 with the error check intact.
 - An enabled return-to-reading button can remain in a hidden Reader page. Ignore hidden buttons and pages when deciding whether to hide mobile support. Check the booking page and reopening support after closing the dialog with a synthetic member.
+
+### Shared reading and comment controls
+Applied shared responsive controls to picture posts, plain posts and lesson text. Kept PDF attachment tools and existing journal privacy boundaries. The shared vocabulary saver skips saved pairs, checks the current owner and retains source sentences. Reopening the shared comment panel collapses its picker without clearing a comment in progress.
+Local synthetic Chromium checks covered student, visitor and teacher picture posts, phone and desktop controls, notebook draft return, PDF vocabulary, lesson materials, shadowing, music controls, diary selection, mobile comments and garden tagging. The mobile keyboard test passed in isolation after an empty journal fixture in a combined run. The learning core passed 25 Python and 164 JS tests. No real accounts, billing, paid providers or production writes were used. Remaining verification is the full CI run, followed by the normal Render release and public page checks.

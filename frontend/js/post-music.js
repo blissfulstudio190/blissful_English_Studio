@@ -48,7 +48,7 @@ function playPostMusic(open){
  if(!cards.some(([,post])=>post.music))return;
  postMusicReady().then(()=>{
   if(state.cards!==cards||typeof journalFeedMusic!=='function')return;
-  state.player||=journalFeedMusic($(open?'#dailyPostPopupBody':'#dailyPosts'),postMusicButton,
+  state.player||=journalFeedMusic($(open?'#dailyPostPopup':'#dailyPosts'),postMusicButton,
    ()=>currentStudioView==='dailyBeatitudes'&&!!$('#dailyPostPopup')?.open===open,journalSoundPreferences(qaIdentity));
   if(state.playing!==cards){
    state.playing=cards;

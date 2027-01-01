@@ -209,7 +209,26 @@ async function draftSlideNotes(form,control){
   else if(done)setStudioNotice(status,status.textContent+' · AI가 쓴 내용을 확인해 주세요.');
  }
 }
-const slideWordKey=word=>word.expression+'='+word.meaning;
+function postStudyButton(post,cls='post-slides-study'){
+ const study=button('공부하기',cls,()=>void studyWholePost(post.id,study));
+ study.setAttribute('aria-label',post.title+' 공부하기');
+ return study;
+}
+function postVocabulary(cuts){
+ return new Map(cuts.flatMap(cut=>(cut.words||[]).map(w=>[slideWordKey(w),{...w,sentence:cut.text}])));
+}
+async function savePostVocabulary(words,done,allowed,owner,post){
+ let added=0;
+ for(const word of words){
+  if(!allowed())return;
+  const key=slideWordKey(word);
+  if(done.has(key))continue;
+  if(!await keepPostWord(word,owner,post))added++;
+  done.add(key);
+ }
+ if(allowed())wordsKeptNotice(added);
+}
+const slideWordKey=word=>JSON.stringify([word.expression,word.meaning]);
 // What is kept stays one press away: the button that added it opens it (owner report, December 31, 2026).
 function openSavedNotebook(kind){
  if(!canUseVocabulary())return;
@@ -254,11 +273,17 @@ function postWholeTools(post){
  }
  paint();return quick;
 }
-function postWordRow(word,save,kept,busy){
+function postWordRow(word,save,kept,busy,wholeButton=false){
  const row=make('li','post-word'),text=make('span','post-word-text');
  const name=make('strong','',word.expression);name.lang='en';text.append(name,make('span','',word.meaning));row.append(text);
  if(save){
   const add=button(kept?'✓':'+','secondary post-word-add',()=>save(word));
+  if(wholeButton){
+   add.prepend(text);
+   add.classList.add('picture-word');
+   if(kept)add.classList.add('is-kept');
+   add.setAttribute('aria-description',word.meaning||'');
+  }
   add.setAttribute('aria-label',word.expression+(kept?' 단어장에 추가됨':' 단어장에 추가'));add.disabled=kept||busy;row.append(add);
  }
  return row;
@@ -278,91 +303,105 @@ function pdfCover(post){
 }
 // Every word chosen from a post's PDF, under the opened post. Members keep one, or all of them.
 function postPdfWords(post,icon=false){
- const words=post.slides?.length?[]:[...new Map((post.pdf_cuts||[]).flatMap(cut=>(cut.words||[]).map(w=>[slideWordKey(w),{...w,sentence:cut.text}]))).values()];
+ const words=post.slides?.length?[]:[...postVocabulary(post.pdf_cuts||[]).values()];
  if(!words.length)return null;
  const owner=student?.id,done=postWordsKept(),allowed=()=>student?.id===owner&&canUseVocabulary()&&post.published;
  const panel=make('section','post-words post-pdf-words'),list=make('ul','post-words-list'),all=button('','secondary',()=>words.every(word=>done.has(slideWordKey(word)))?openSavedNotebook('vocab'):void keep(words));
- panel.append(make('h4','post-words-title','이 글의 단어'),list);let busy=false;
+ panel.append(make('h4','post-words-title','Vocabulary'),list);let busy=false;
  function paint(){
-  list.replaceChildren(...words.map(word=>postWordRow(word,allowed()?word=>void keep([word]):null,done.has(slideWordKey(word)),busy)));
+  list.replaceChildren(...words.map(word=>postWordRow(word,allowed()?word=>void keep([word]):null,done.has(slideWordKey(word)),busy,!icon)));
   const every=words.every(word=>done.has(slideWordKey(word)));
   all.replaceChildren(...icon?[notebookGlyph('vocab'),make('span','',every?'단어장':'+ 모든단어')]:[every?'단어장':'모든단어']);all.setAttribute('aria-label',every?'단어장 보기':'모든단어 단어장에 추가');
   all.hidden=!allowed();all.disabled=busy;
  }
  async function keep(chosen){
   if(!allowed()||busy)return;
-  busy=true;paint();let added=0;
+  busy=true;paint();
   try{
-   for(const word of chosen)if(allowed()&&!done.has(slideWordKey(word))){if(!await keepPostWord(word,owner,post))added++;done.add(slideWordKey(word))}
-   if(allowed())wordsKeptNotice(added);
+   await savePostVocabulary(chosen,done,allowed,owner,post);
   }catch(e){if(allowed())studioProblem(e.message)}
   finally{busy=false;paint()}
  }
  panel.addAll=all;paint();return panel;
 }
-// The words of the picture on screen, with their meanings, beside the caption: always open. In the opened post the first
-// and last pictures also hold every word, folded until asked for; the list leaves that out (owner decision, December 31, 2026).
-function postSlideWords(post,open,save=null){
- const panel=make('section','post-words'),every=[...new Map(post.slides.flatMap(s=>s.words||[]).map(w=>[slideWordKey(w),w])).values()];
+// The words of the picture on screen, with their meanings, beside the caption: always open. In the opened post every picture
+// offers the folded vocabulary for the entire post.
+function postSlideWords(post,open,save=null,vocabulary=postVocabulary(post.slides)){
+ const panel=make('section','post-words'),every=[...vocabulary.values()];
  if(!every.length)return null;
  panel.style.setProperty('--word-rows',Math.max(...post.slides.map(s=>s.words?.length||0)));
- const title=make('h4','post-words-title','이 그림의 단어'),list=make('ul','post-words-list'),all=make('ul','post-words-all');
- const subject='단어 전체보기 ('+every.length+'개)',fold=button('','post-words-fold',()=>show(all.hidden));
+ const title=make('h4','post-words-title','Vocabulary'),list=make('ul','post-words-list'),all=make('ul','post-words-all');
+ const subject=save?'단어 전체보기':'단어 전체보기 ('+every.length+'개)',fold=button('','post-words-fold',()=>show(all.hidden));
  const show=open=>{all.hidden=!open;studioFoldControl(fold,open,subject)};
- let shown=null;panel.append(title,list,fold,all);
+ const heading=open?make('div','picture-word-heading'):title;
+ if(open)heading.append(title);
+ let shown=null;panel.append(heading,list,fold,all);
  function paint(slide,done=new Set(),busy=false){
   const words=slide.words||[],ends=slide===post.slides[0]||slide===post.slides.at(-1);
   // Another picture starts folded again; keeping a word does not fold the list.
   if(slide!==shown)show(false);shown=slide;
-  const line=word=>postWordRow(word,save,done.has(slideWordKey(word)),busy);
-  title.hidden=list.hidden=ends&&!words.length;fold.hidden=!open||!ends;panel.hidden=!open&&list.hidden;
-  list.replaceChildren(...words.map(line));
+  const line=word=>postWordRow(word,save,done.has(slideWordKey(word)),busy,open);
+  if(open&&!save)title.textContent='Vocabulary ('+words.length+'개)';
+  heading.hidden=list.hidden=ends&&!words.length;fold.hidden=!open;panel.hidden=!open&&list.hidden;
+  list.replaceChildren(...words.map(w=>line({...w,sentence:slide.text})));
   if(!words.length)list.append(make('li','post-word-none','이 그림에는 새 단어가 없어요.'));
-  all.replaceChildren(...ends?every.map(line):[]);
+  if(open)all.replaceChildren(...every.map(line));
  }
- return {panel,paint};
+ return {panel,paint,heading};
 }
 // The buttons that keep the words of the picture on screen, or the picture, for members. The picture itself shows the words.
 // On the content home (`home`) a picture without words offers the post's words, so the scrap button is never alone.
 function postCutTools(post,open,home=false){
  // The list and the opened post share what was already added.
  const quick=make('div','post-cut-quick'),owner=student?.id,done=postWordsKept(),kept=new Set(post.scrapped_slides||[]);
- const episode=[...new Map(post.slides.flatMap(s=>(s.words||[]).map(w=>[slideWordKey(w),{...w,sentence:s.text}])))];
+ const vocabulary=postVocabulary(post.slides),episode=[...vocabulary.values()];
  const allowed=()=>student?.id===owner&&canUseVocabulary();
- const words=postSlideWords(post,open,word=>{const item=episode.find(([key])=>key===slideWordKey(word));void run(()=>addAll([item]))});
+ const extras=open?make('div','picture-extras'):null;
+ const words=postSlideWords(post,open,word=>void run(()=>addAll([word])),vocabulary);
  let shown=null,busy=false;
- async function save(key,word){
-  const already=await keepPostWord(word,owner,post);done.add(key);return already;
- }
  async function run(task){
   if(!allowed()||busy)return;
-  busy=true;for(const b of [...quick.children,...words?.panel.querySelectorAll('button')||[]])b.disabled=true;
+  busy=true;for(const b of [...quick.children,...extras?.children||[],...words?.panel.querySelectorAll('.post-word-add,.post-cut-add')||[]])b.disabled=true;
   try{await task()}catch(e){if(allowed())studioProblem(e.message)}
   finally{busy=false;if(allowed())paint(shown)}
  }
- async function addAll(words){
-  let added=0;
-  for(const [key,word] of words)if(allowed()&&!done.has(key)&&!await save(key,word))added++;
-  if(allowed())wordsKeptNotice(added);
- }
+ const addAll=words=>savePostVocabulary(words,done,allowed,owner,post);
  function paint(slide){
   shown=slide;const actions=[];
-  const rest=(slide.words||[]).map(word=>[slideWordKey(word),{...word,sentence:slide.text}]).filter(([key])=>!done.has(key));
-  // The first and last pictures also keep every word of the post, unless this picture has them all.
-  const left=episode.filter(([key])=>!done.has(key));
+  const remaining=word=>!done.has(slideWordKey(word));
+  const rest=[...postVocabulary([slide]).values()].filter(remaining);
+  // Detail separates the entire post from this picture. Keep the feed compact.
+  const left=episode.filter(remaining);
   const ends=slide===post.slides[0]||slide===post.slides.at(-1)||home&&!slide.words?.length;
-  if(ends&&left.length>rest.length){
+  extras?.replaceChildren();
+  if(open?left.length:ends&&left.length>rest.length){
    const whole=button('','secondary post-cut-all',()=>void run(()=>addAll(left)));
-   whole.append(notebookGlyph('vocab'),make('span','','+ 모든단어'));whole.setAttribute('aria-label','모든단어 단어장에 추가');
-   actions.push(whole);
+   if(extras){
+    whole.append(make('span','',left.length+'개 +'));
+    whole.setAttribute('aria-label','게시글 단어 '+left.length+'개 추가');
+    whole.title='이 게시글에서 아직 저장하지 않은 단어 '+left.length+'개 추가';
+    extras.append(whole);
+   }else{
+    whole.append(notebookGlyph('vocab'),make('span','','+ 모든단어'));whole.setAttribute('aria-label','모든단어 단어장에 추가');
+    actions.push(whole);
+   }
   }
+  if(open)words?.heading.querySelector('.post-cut-add')?.remove();
   if(rest.length){
-   const every=button('단어추가','secondary',()=>void run(()=>addAll(rest)));
-   actions.push(every);
+   const every=button(open?'':'단어추가','secondary',()=>void run(()=>addAll(rest)));
+   if(open){
+    every.append(make('span','',rest.length+'개 +'));
+    every.classList.add('post-cut-add');
+    every.title='이 그림의 단어 '+rest.length+'개 추가';
+    every.setAttribute('aria-label',every.title);
+    every.disabled=busy;words.heading.append(every);
+   }else actions.push(every);
   }
-  if(!actions.length&&(slide.words?.length||ends&&episode.length)){
+  if(!rest.length&&!actions.length&&!extras?.childElementCount&&(slide.words?.length||ends&&episode.length)){
    const book=button('','secondary',()=>openSavedNotebook('vocab'));
-   book.append(notebookGlyph('vocab'),make('span','','단어장'));book.setAttribute('aria-label','단어장 보기');actions.push(book);
+   if(open){book.classList.add('is-kept');book.title='저장됨 · 단어장 보기'}
+   book.append(notebookGlyph('vocab'),make('span','','단어장'));book.setAttribute('aria-label','단어장 보기');
+   if(extras&&words)extras.append(book);else actions.push(book);
   }
   const same=r=>r.slide?.id===slide.id,has=kept.has(slide.id),
    // A kept picture without words, such as a cover, has nothing to practise: its button starts the whole post.
@@ -380,11 +419,56 @@ function postCutTools(post,open,home=false){
   scrap.append(notebookGlyph('scrap'),make('span','',name));if(whole)scrap.setAttribute('aria-label','글 전체 공부하기');actions.push(scrap);
   // A swipe during a save must not offer a second one.
   if(busy)for(const b of actions)b.disabled=true;
+  if(open&&has){scrap.classList.add('is-kept');scrap.title='저장됨 · '+name}
+  if(busy&&extras?.firstChild)extras.firstChild.disabled=true;
   quick.replaceChildren(...actions);words?.paint(slide,done,busy);
  }
- return {quick,paint,words};
+ return {quick,paint,words,extras};
 }
-// As on Instagram: comment and the study buttons under the picture, everything else in a small list behind ⋯.
+// In detail, learning actions follow the current vocabulary, even when there are no words.
+function placePictureActions(post,slides,actions,layout,menu){
+ const words=slides.words;
+ actions.classList.add('picture-actions');
+ actions.setAttribute('role','group');actions.setAttribute('aria-label','이 그림 학습');
+ if(words){
+  const row=make('div','picture-vocabulary');
+  const fold=words.querySelector('.post-words-fold');
+  fold.before(row);row.append(fold);
+  words.querySelector('.post-words-all').after(actions);
+  if(slides.tools)row.append(slides.tools.extras);
+ }else layout.after(actions);
+ const shadow=actions.querySelector('.study-shadow-toggle');
+ if(shadow)actions.append(shadow);
+ if(slides.tools)return;
+ if(!post.published)return;
+ const teacher=canManagePosts();
+ if(!teacher&&(student||admin||config.review||window.studioMockExam))return;
+ const sample=make('div','picture-sample');
+ const login=()=>{
+  if(sample.querySelector('.picture-login'))return;
+  const prompt=make('div','picture-login','로그인하면 내 노트에 저장할 수 있어요.');
+  const signIn=button('로그인','secondary',()=>{$('#dailyPostPopup').close();openStudentAuth(false)});
+  prompt.append(signIn);sample.append(prompt);signIn.focus();
+ };
+ const add=button('단어추가','secondary post-cut-add',login),keep=button('스크랩','secondary',login);
+ keep.prepend(notebookGlyph('scrap'));sample.append(add,keep);
+ const update=()=>{
+  const slide=post.slides[slides.slideAt?.()||0];
+  add.hidden=!slide.words?.length;
+  sample.querySelector('.picture-login')?.remove();
+ };
+ update();slides.addEventListener('picturechange',update);
+ if(teacher){
+  add.disabled=keep.disabled=true;sample.hidden=true;
+  const preview=button('수강생 버튼 미리보기','secondary',()=>{
+   sample.hidden=!sample.hidden;
+   preview.textContent=sample.hidden?'수강생 버튼 미리보기':'미리보기 닫기';
+  });
+  sample.append(make('small','','수강생 미리보기 · 저장되지 않아요'));menu.append(preview);
+ }
+ if(shadow)shadow.before(sample);else actions.append(sample);
+}
+// The list and detail use the same live controls in different positions.
 function postSlideActions(actions,tools){
  actions.classList.add('post-slides-actions');
  if(tools)actions.append(tools.quick);
@@ -397,7 +481,7 @@ function postSlideMenu(post,items){
   for(const item of list)item.classList.add('post-sheet-item');
   sheet.append(...list);
   // Credits the licences ask for, out of the way of the story.
-  const credit=(open.closest('.daily-post')||$('#dailyPostPopupBody'))?.querySelector('.post-music .music-credit');
+  const credit=(open.closest('.daily-post')||$('#dailyPostPopup'))?.querySelector('.post-music .music-credit');
   if(credit){const song=make('p','tiny post-sheet-note',credit.textContent.startsWith('Music:')?'':'음악 · ');song.append(...credit.cloneNode(true).childNodes);sheet.append(song)}
   const rights=studioCopyrightLine();rights.classList.add('post-sheet-note');sheet.append(rights);
   sheet.addEventListener('click',event=>{
@@ -474,16 +558,24 @@ function postSlides(post,start=0,open=false){
  // Visitors and the teacher read the words without the buttons.
  const reading=tools?null:postSlideWords(post,open);reading?.paint(post.slides[first]);
  wrap.tools=tools;wrap.words=(tools?.words||reading)?.panel;
- if(total<2)return wrap;
+ const study=tools&&!local&&wrap.words?postStudyButton(post,open?'post-slides-study':'post-slides-next post-slides-study'):null;
+ if(study&&open)wrap.words.append(study);
+ if(total<2){
+  if(study&&!open){const foot=make('div','post-slides-foot');foot.append(study);wrap.append(foot)}
+  return wrap;
+ }
  const count=make('span','post-slides-count'),bar=make('div','post-slides-bar'),following=dailyRows.find(p=>p.id===post.next_episode);
  // Only after the last picture, and only within the same series.
  const on=following?button('다음 화 ›','post-slides-next',()=>openNextEpisode(following.id)):null;
  if(on){on.setAttribute('aria-label','다음 화: '+following.title);on.title=following.title}
- // A post with words is studied from there too, for members. It takes the bar's place, so nothing below moves.
- const study=tools&&!local&&post.slides.some(slide=>slide.words?.length)?button('글 전체 공부하기','post-slides-next post-slides-study',()=>void studyWholePost(post.id,study)):null;
- if(study)study.setAttribute('aria-label',post.title+' 글 전체 공부하기');
- const ends=[study,on].filter(Boolean);
- bar.setAttribute('aria-hidden','true');bar.append(make('span'));
+ // Keep the progress bar visible in detail, including beside the next episode.
+ if(open){
+  count.hidden=true;
+  bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','그림 진행 상황');
+  bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(total));
+ }else bar.setAttribute('aria-hidden','true');
+ const ends=[open?null:study,on].filter(Boolean);
+ bar.append(make('span'));
  let at=first,width=0,seen=false;
  // Keep the next picture ready, not the next two plus the previous one.
  function load(){
@@ -494,9 +586,15 @@ function postSlides(post,start=0,open=false){
  const back=arrow('이전 이미지','‹',-1),next=arrow('다음 이미지','›',1);
  function paint(){
   tools?.paint(post.slides[at]);reading?.paint(post.slides[at]);
+  if(open)wrap.dispatchEvent(new Event('picturechange'));
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
   bar.firstChild.style.width=(at+1)/total*100+'%';
-  if(ends.length){bar.hidden=at===total-1;for(const b of ends)b.hidden=!bar.hidden}
+  if(open){
+   bar.setAttribute('aria-valuenow',String(at+1));
+   bar.title=total+'장 중 '+(at+1)+'번째';
+   bar.setAttribute('aria-valuetext',bar.title);
+  }else bar.hidden=!!ends.length&&at===total-1;
+  if(on)on.hidden=at!==total-1;
   if(seen)load();
  }
  track.addEventListener('scroll',()=>{
