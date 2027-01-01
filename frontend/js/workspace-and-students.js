@@ -447,15 +447,15 @@ function setGuestTrialMode(lookup){
  $('#guestTrialCodeField').classList.toggle('hidden',!verify);
  fields.code.required=verify;
  fields.code.disabled=!verify;
- $('#guestTrialHelp').textContent=verify?'휴대폰 인증번호는 5분 동안 유효합니다.':'기존 구매내역 조회는 본인 확인 또는 고객센터 문의가 필요합니다.';
+ $('#guestTrialHelp').textContent=verify?'휴대폰 인증번호는 5분 동안 유효합니다.':studioSupport.trialHelp;
  $('#guestSmsVerify').textContent=recover?'인증 후 확인하기'
   :verify?'인증 후 신청하기':'신청하기';
  $('#guestHistoryPrompt').textContent=recover?'새로운 체험 수업을 신청하시나요?':'이미 체험 수업을 구매하셨나요?';
  $('#guestTrialPage .guest-trial-history-option').toggleAttribute('data-web-purchase',recover);
  $('#guestHistoryOpen').textContent=recover?'체험 신청':'충전 내역';
  $('#guestSmsStatus').textContent=local?'':recover
-  ?(config.guestTrialSmsRecovery?'':'문자 인증 조회는 고객센터로 문의해 주세요.')
-  :(config.guestTrialEnabled?'':'체험 수업 신청은 고객센터로 문의해 주세요.');
+  ?(config.guestTrialSmsRecovery?'':studioSupport.contact('문자 인증 조회는'))
+  :(config.guestTrialEnabled?'':studioSupport.contact('체험 수업 신청은'));
 }
 function openGuestTrial(lookup=''){
  if(student||admin)return;
@@ -481,7 +481,7 @@ function guestFields(){
 $('#guestSmsSend').onclick=()=>{
  const status=$('#guestSmsStatus');
  if(!guestLookup&&!config.guestTrialPhoneVerificationRequired)return;
- if(local||!config.guestTrialSmsRecovery){status.textContent='문자 인증 조회는 고객센터로 문의해 주세요.';return}
+ if(local||!config.guestTrialSmsRecovery){status.textContent=studioSupport.contact('문자 인증 조회는');return}
  const x=guestFields();
  if(!x.phone||!x.consent){status.textContent='휴대폰 번호를 입력하고 약관에 동의해 주세요.';return}
  return sendSmsWithCountdown('guestSms',x,{focus:guestForm.elements.code});
@@ -492,7 +492,7 @@ guestForm.onsubmit=async e=>{
  const verify=!!lookup||config.guestTrialPhoneVerificationRequired===true;
  if(b.disabled||student||admin)return;
  if(local){status.textContent='미리보기에서는 실제 신청 및 결제를 진행하지 않습니다.';return}
- if(lookup?!config.guestTrialSmsRecovery:!config.guestTrialEnabled){status.textContent='고객센터로 문의해 주세요.';return}
+ if(lookup?!config.guestTrialSmsRecovery:!config.guestTrialEnabled){status.textContent=studioSupport.contact();return}
  b.disabled=true;
  $('#guestHistoryOpen').disabled=true;
  try{

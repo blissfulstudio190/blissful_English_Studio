@@ -47,7 +47,7 @@ function studioUndoableDelete(id,{text='삭제했어요',paint,commit,failed}){
 // Shared error presentation; existing inline messages and request handling remain authoritative.
 (function(){
  const selector='[role="alert"],[aria-invalid="true"][data-error],.message,.comment-error,[role="status"],#error,#readerStatus';
- const fail=/(?:고객센터(?:로|에) 문의|contact customer support|실패|오류|에러|못했|못하|못해|불가능|사용할 수 없|불러올 수 없|연결할 수 없|한도에 도달|다시 시도|다시 요청|인증이 필요|유효하지|확인해 주세요|동의해 주세요|입력해 주세요|선택해 주세요|수강권을 먼저|\b(?:error|failed|failure|unable|cannot|could not|unavailable|invalid|timed out|timeout|denied|quota|try again|HTTP [45]\d\d)\b)/i;
+ const fail=/(?:실패|오류|에러|못했|못하|못해|불가능|사용할 수 없|불러올 수 없|연결할 수 없|한도에 도달|다시 시도|다시 요청|인증이 필요|유효하지|확인해 주세요|동의해 주세요|입력해 주세요|선택해 주세요|수강권을 먼저|\b(?:error|failed|failure|unable|cannot|could not|unavailable|invalid|timed out|timeout|denied|quota|try again|HTTP [45]\d\d)\b)/i;
  const benign=/(?:오류 없음|no errors?|no failure|실패한 요청이 없습니다)/i;
  const notices=new Map(),seen=new WeakMap();
  let scheduled=false,activeScope=null,identity='';
@@ -73,9 +73,7 @@ function studioUndoableDelete(id,{text='삭제했어요',paint,commit,failed}){
   if(record.last===messages.join('\n'))return;
   record.last=messages.join('\n');record.body.replaceChildren();
   for(const message of messages)record.body.append(make('p','studio-error-text',message));
-  if(messages.some(msg=>/고객센터|customer support/i.test(msg))&&typeof openContact==='function'&&owner()!=='teacher'&&!config.review&&!record.el.closest('#learningToolsDialog[data-mode="contact"]')){
-   record.body.append(button('고객센터 문의하기','link',()=>openContact()));
-  }
+  if(typeof studioSupport!=='undefined')studioSupport.addNoticeAction(record.body,messages);
   record.el.hidden=!messages.length;
  }
  function check(){
@@ -102,7 +100,7 @@ function studioUndoableDelete(id,{text='삭제했어요',paint,commit,failed}){
   const state=el.dataset.noticeState;
   if(state==='error')return true;
   if(state==='info'||state==='success')return false;
-  return !benign.test(msg)&&(el.getAttribute('role')==='alert'||el.classList.contains('comment-error')||el.id==='error'||fail.test(msg));
+  return !benign.test(msg)&&(el.getAttribute('role')==='alert'||el.classList.contains('comment-error')||el.id==='error'||fail.test(msg)||(typeof studioSupport!=='undefined'&&studioSupport.refersToSupport(msg)));
  }
  function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(check)}
  const observer=new MutationObserver(records=>{if(records.some(r=>!(r.target.nodeType===1?r.target:r.target.parentElement)?.closest('.studio-visible-error')))schedule()});

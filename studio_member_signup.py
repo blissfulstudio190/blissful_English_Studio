@@ -1,3 +1,4 @@
+from studio_support import contact_support
 from studio_contact_fields import valid_email_syntax, member_contact
 import secrets
 import sqlite3
@@ -130,7 +131,7 @@ def register_routes(app):
             return error(str(e),409)
         except sqlite3.IntegrityError:
             session.clear();session.update(previous_session)
-            return error('회원가입을 완료하지 못했습니다. 이미 가입한 계정인지 확인하거나 고객센터로 문의해 주세요.',409)
+            return error(contact_support('회원가입을 완료하지 못했습니다. 이미 가입한 계정인지 확인하거나'),409)
         except sqlite3.Error:
             session.clear();session.update(previous_session)
             app.logger.warning('Registration transaction failed.')

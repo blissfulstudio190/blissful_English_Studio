@@ -2159,7 +2159,9 @@ class BrowserSignup(unittest.TestCase):
         from studio_page import ROOT, load_studio_page
         js=(ROOT/'frontend/js/booking-and-account.js').read_text()
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
-        component=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
+        from studio_page import compose_studio_page
+        component=compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/js/customer-support.js -->')
+        component+=js[js.index('function showCardInstructions('):js.index('function syncCardDelivery(')]
         component+=js[js.index('function invoiceLabel('):js.index('async function openBankIssueOrder(')]
         component+=js[js.index('function canCancelCardOrder('):js.index('function renderBankOrderReceived(')]
         receipt_js=(ROOT/'frontend/js/booking-receipts.js').read_text()

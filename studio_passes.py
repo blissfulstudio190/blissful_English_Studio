@@ -3,6 +3,7 @@
 Shared by student booking, teacher booking, refunds and rescheduling.
 No Flask request, session or global database dependencies.
 """
+from studio_support import CUSTOMER_SUPPORT
 import json
 import math
 import time
@@ -164,7 +165,7 @@ def refund_pass(c,r,fraction):
         amount=min(left,used)
         if not amount: break
         changed=c.execute("UPDATE pass_orders SET remaining=remaining+? WHERE id=? AND student_id=? AND duration>=? AND remaining+?<=quantity AND status IN ('paid','demo')",(amount,oid,r['student_id'],r['duration'],amount))
-        if changed.rowcount!=1: raise ValueError('Pass balance needs reconciliation. Contact Customer Support.')
+        if changed.rowcount!=1: raise ValueError(f'Pass balance needs reconciliation. Contact {CUSTOMER_SUPPORT}.')
         left-=amount
-    if left: raise ValueError('Pass balance needs reconciliation. Contact Customer Support.')
+    if left: raise ValueError(f'Pass balance needs reconciliation. Contact {CUSTOMER_SUPPORT}.')
     return returned

@@ -39,6 +39,8 @@ class RefundReceiptBrowserTest(unittest.TestCase):
                              '</section></main><article id="printReceipt" hidden></article>' + dialog)
             for name in ('ui-controls', 'studio-dates', 'studio-browser', 'booking-receipts'):
                 page.add_script_tag(path=js / (name + '.js'))
+            from studio_page import compose_studio_page
+            page.add_script_tag(content=compose_studio_page(ROOT, '<!-- STUDIO_INCLUDE:frontend/js/customer-support.js -->'))
             yield page, component
 
     def test_card_payment_updates_order_history_and_alert_once(self):
