@@ -5,6 +5,10 @@ import unittest
 from io import BytesIO
 
 from PIL import Image
+from flask import Flask
+from unittest.mock import patch
+from contextlib import nullcontext
+import studio_response_policy as response_policy
 
 import studio_attachment_files as files
 import studio_post_slides as slides
@@ -31,6 +35,35 @@ class PostSlides(unittest.TestCase):
 
     def store(self, count):
         return [files.store_file(self.c, f'{n + 1:02d}.jpg', picture()) for n in range(count)]
+
+    def test_published_slide_revalidation_and_withdrawal(self):
+        raw = picture()
+        ident = files.store_file(self.c, 'one.jpg', raw)
+        studio_save(self.c, 'daily_marketing', 'public_marketing',
+                    dict(published=True, slides=[dict(id=ident, name='one.jpg')]), 'post')
+        app = Flask('slide-cache')
+        slides.register_routes(app)
+        app.after_request(response_policy.headers)
+        url = '/api/post-slide/post/' + ident
+        with patch.object(slides.context, 'db', lambda: nullcontext(self.c)), \
+                patch.object(slides.context, 'auth', return_value=False), \
+                patch.object(response_policy.settings, 'STAGING', False), \
+                patch.object(response_policy, 'robots_policy', return_value=None):
+            client = app.test_client()
+            response = client.get(url)
+            self.assertEqual(response.data, raw)
+            self.assertIn('no-cache', response.headers['Cache-Control'])
+            self.assertIn('private', response.headers['Cache-Control'])
+            tag = response.headers['ETag']
+            cached = client.get(url, headers={'If-None-Match': tag})
+            self.assertEqual((cached.status_code, cached.data), (304, b''))
+            self.assertIn('no-cache', cached.headers['Cache-Control'])
+            display = client.get(url + '?view=display')
+            self.assertNotEqual(display.headers['ETag'], tag)
+            self.c.execute("UPDATE studio_items SET payload=json_set(payload,'$.published',json('false')) WHERE id='post'")
+            hidden = client.get(url, headers={'If-None-Match': tag})
+            self.assertEqual(hidden.status_code, 404)
+            self.assertEqual(hidden.headers['Cache-Control'], 'no-store')
 
     def test_twenty_in_order_and_no_more(self):
         ids = self.store(21)

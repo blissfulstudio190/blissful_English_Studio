@@ -215,6 +215,7 @@ function paintWeek(){
  const contact=weekView.contact,writing=contact?.panel.contains(document.activeElement)?document.activeElement:null,read=contact?.panel.firstChild.scrollTop;
  bar.replaceChildren();
  fillWeekPanel(bar,reason);
+ if(weekView.saving)for(const el of bar.querySelectorAll('button,select,input'))el.disabled=true;
  $('#weekBody').classList.toggle('with-panel',bar.childElementCount>0);
  $('#weekAdd').setAttribute('aria-expanded',String(!!weekView.adding));
  if(contact)queueMicrotask(()=>{if(weekView.contact!==contact||!contact.panel.isConnected)return;contact.panel.firstChild.scrollTop=read;writing?.focus({preventScroll:true})});
@@ -229,7 +230,12 @@ function fillWeekPanel(bar,reason){
  if(weekView.ended.size)return paintWeekAttendance(bar,[...weekView.ended.values()].sort(compareLessonStart));
  if(weekView.lesson)return paintWeekLesson(bar,weekView.lesson);
  const times=weekPicked();
- if(!times.length&&weekView.adding){bar.append(weekPanelHead('수업 추가','','닫기',closeWeekPanel),weekBookingForm());return}
+ if(!times.length&&weekView.adding){
+  const booking=weekBookingForm(),{date,start}=weekView.adding;
+  bar.append(weekPanelHead('수업 추가 · 시간 닫기','','닫기',closeWeekPanel),booking);
+  if(date&&start)bar.append(weekTimeForm([{date,start:mins(start),end:mins(start)+30}],true,reason,true,true));
+  return;
+ }
  if(!times.length){
   const note=weekView.note;if(!note)return;
   const head=weekPanelHead(note.text,'','닫기',closeWeekPanel),actions=make('div','week-actions');head.firstChild.setAttribute('role',note.error?'alert':'status');bar.append(head);
@@ -240,15 +246,36 @@ function fillWeekPanel(bar,reason){
   if(weekView.contact)bar.append(weekView.contact.panel);
   return;
  }
- const closing=weekView.closing,verb=closing?'닫기':'열기',days=new Set(times.map(x=>x.date)).size,cells=[...weekView.picked.values()];
- const booking=closing&&times.length===1?weekBookingForm(times[0]):null,form=make('div','week-time-form');
+ const closing=weekView.closing,cells=[...weekView.picked.values()];
+ const booking=closing&&times.length===1?weekBookingForm(times[0]):null;
  bar.append(weekPanelHead(weekRangeText(times),closing?'':[...new Set(cells.map(weekReason))].join(', '),'선택 취소',closeWeekPanel));
  if(booking)bar.append(booking);
- if(closing){const input=make('input');input.placeholder='닫는 사유 (선택)';input.maxLength=100;input.value=reason;input.setAttribute('aria-label','사유');form.append(input)}
- const save=scope=>saveWeek('admin/availability',{times:times.map(x=>({date:x.date,start:hm(x.start),end:hm(x.end)})),open:!closing,scope,reason:form.querySelector('input')?.value||''},weekRangeText(times)+(scope==='week'?' 매주':'')+(closing?' 닫았어요':' 열었어요'));
+ bar.append(weekTimeForm(times,closing,reason,!!booking));
+}
+// Both a marked range and the toolbar's date/start picker can close time without choosing a student.
+function weekTimeForm(times,closing,reason,booking,adding=false){
+ const form=make('div','week-time-form'),verb=closing?'닫기':'열기',days=new Set(times.map(x=>x.date)).size;
+ let end;
+ if(adding){
+  const range=times[0],label=make('label','week-close-end','닫는 시간 종료');
+  end=make('select');end.name='closeEnd';end.setAttribute('aria-label','닫는 시간 종료');
+  for(let t=range.end;t<=1410;t+=30)end.append(new Option(hm(t),String(t)));
+  end.value=String(weekView.adding.closeEnd||range.end);
+  if(!end.value)end.value=String(range.end);
+  end.onchange=()=>{weekView.adding.closeEnd=Number(end.value)};
+  label.append(end);form.append(label);
+ }
+ const input=closing?make('input'):null;
+ if(input){input.placeholder='닫는 사유 (선택)';input.maxLength=100;input.value=reason;input.setAttribute('aria-label','사유');form.append(input)}
+ const save=scope=>{
+  const ranges=adding?[{...times[0],end:Number(end.value)}]:times,why=input?.value||'';
+  // A typed interval can contain lessons; leave them intact just as the time-off form does.
+  if(adding&&scope==='date')return saveDates(ranges,false,why);
+  return saveWeek('admin/availability',{times:ranges.map(x=>({date:x.date,start:hm(x.start),end:hm(x.end)})),open:!closing,scope,reason:why},weekRangeText(ranges)+(scope==='week'?' 매주':'')+(closing?' 닫았어요':' 열었어요'));
+ };
  const actions=make('div','week-actions');
  actions.append(button((days>1?'선택한 날만 ':'이 날만 ')+verb,booking?'secondary':'primary',()=>save('date')),button('매주 '+verb,'secondary',()=>save('week')));
- form.append(actions);bar.append(form);
+ form.append(actions);return form;
 }
 // Adding a lesson uses the same roster, passes and booking action as the Students page.
 function loadWeekPeople(){
@@ -286,9 +313,9 @@ function openWeekAdd(){
 function weekAddTime(){
  const adding=weekView.adding,dates=[];
  for(let date=today();date<=weekDate(today(),90);date=weekDate(date,1))if(available(date,25,adminCalendarRows,0).length)dates.push(date);
- if(!dates.includes(adding.date))adding.date=dates.find(d=>d>adding.date)||dates[0]||'';
+ if(!dates.includes(adding.date)){adding.date=dates.find(d=>d>adding.date)||dates[0]||'';adding.closeEnd=null}
  const starts=adding.date?available(adding.date,25,adminCalendarRows,0):[];
- if(!starts.includes(adding.start))adding.start=starts[0]||'';
+ if(!starts.includes(adding.start)){adding.start=starts[0]||'';adding.closeEnd=null}
  const date=make('select'),start=make('select');
  date.name='date';date.setAttribute('aria-label','날짜');date.append(...dates.map(d=>new Option(weekLabel(d),d)));date.value=adding.date;
  start.name='start';start.setAttribute('aria-label','시작 시간');start.append(...starts.map(t=>new Option(t,t)));start.value=adding.start;
@@ -323,8 +350,8 @@ function weekBookingForm(time){
  if(text){const note=make('span','week-book-note',text);note.setAttribute('role','alert');form.append(note)}
  const repaint=name=>{paintWeek();$('#weekBar').querySelector('[name='+name+']')?.focus({preventScroll:true})};
  if(when){
-  when.date.onchange=()=>{Object.assign(weekView.adding,{date:when.date.value,start:''});booking.error='';repaint('date')};
-  when.start.onchange=()=>{weekView.adding.start=when.start.value;booking.error='';repaint('start')};
+  when.date.onchange=()=>{Object.assign(weekView.adding,{date:when.date.value,start:'',closeEnd:null});booking.error='';repaint('date')};
+  when.start.onchange=()=>{Object.assign(weekView.adding,{start:when.start.value,closeEnd:null});booking.error='';repaint('start')};
  }
  who.onchange=()=>{booking.owner=who.value;booking.duration=0;booking.error='';repaint('owner')};
  length.onchange=()=>{booking.duration=Number(length.value);booking.error=''};

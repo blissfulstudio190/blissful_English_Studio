@@ -306,6 +306,13 @@ class StudioStructure(unittest.TestCase):
         for path in (ROOT/'frontend/styles').iterdir():
             self.assertIsNone(re.search(r'(?:^|[{}\s>+~])\*?:has\(',path.read_text(encoding='utf-8')),path.name)
 
+    def test_booking_tabs_have_one_layout_owner(self):
+        owners = [path.name for path in (ROOT/'frontend/styles').iterdir()
+                  if re.search(r'\.booking-tab-menu[^{}]*\{[^{}]*(?:height:|grid-template-columns:|padding:)',
+                               path.read_text(encoding='utf-8'))]
+        self.assertEqual(owners, ['page-headings-and-notices.html'])
+        self.assertNotIn('class="profile-menu booking-tab-menu"', (ROOT/'frontend/pages/student-booking.html').read_text())
+
     def test_post_action_rows_have_one_owner(self):
         """Size, gaps and alignment of the buttons under a post are set in one block, by tokens."""
         owners=[path.name for path in (ROOT/'frontend/styles').iterdir()

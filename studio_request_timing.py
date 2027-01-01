@@ -36,6 +36,7 @@ class RequestTimer:
         self.lock = threading.Lock()
         self.samples = defaultdict(list)
         self.count = 0
+        self.transfer = defaultdict(lambda: [0, 0])
         self.since = time.monotonic()
 
     def start(self):
@@ -50,19 +51,28 @@ class RequestTimer:
         if seconds >= SLOW_SECONDS:
             log.info('Slow API request: %s %s %s %.0f ms', request.method, endpoint,
                      response.status_code, seconds * 1000)
-        self.record(endpoint, seconds)
+        length = 0 if request.method == 'HEAD' or response.status_code in (204, 304) else response.content_length
+        self.record(endpoint, seconds, length)
         return response
 
-    def record(self, endpoint, seconds):
+    def record(self, endpoint, seconds, length=None):
         with self.lock:
             if self.count < MAX_SAMPLES:
                 self.samples[endpoint].append(seconds)
                 self.count += 1
+            if length is not None:
+                self.transfer[endpoint][0] += max(0, length)
+                self.transfer[endpoint][1] += 1
             if time.monotonic() - self.since < SUMMARY_SECONDS:
                 return
             finished, self.samples = self.samples, defaultdict(list)
+            transfers, self.transfer = self.transfer, defaultdict(lambda: [0, 0])
             self.count, self.since = 0, time.monotonic()
         log.info(summary(finished))
+        if transfers:
+            biggest = sorted(transfers, key=lambda key: transfers[key][0], reverse=True)[:8]
+            log.info('API response bytes (known lengths, not billed egress): %s',
+                     ' | '.join(f'{key}: {transfers[key][0]} bytes / {transfers[key][1]} responses' for key in biggest))
 
 
 class AiCall(dict):
