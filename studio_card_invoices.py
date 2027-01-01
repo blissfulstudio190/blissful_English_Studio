@@ -1,7 +1,6 @@
 """Deliver, void and reconcile tagged card invoices through the existing worker."""
 import hmac
 import http.client
-import json
 import logging
 import os
 from pathlib import Path
@@ -14,11 +13,13 @@ from flask import jsonify, request
 
 import studio_checkout_policy as checkout_policy
 import studio_invoice_queue as queue
+from studio_invoice_identity import (reference as _reference, matches_binding as _matches_binding,
+                                     local_phone as _local_phone, contact as _contact,
+                                     cancel_notice_destination as _cancel_notice_destination)
 import studio_invoice_device_http as device_http
 import studio_invoice_voids as voids
 import studio_invoice_cancel_notices as cancel_notices
 import studio_invoice_payments as payments
-import studio_member_phone as member_phone
 import studio_order_policy as order_policy
 import studio_payssam_browser as payssam_browser
 import studio_payssam_attempt as payssam_attempt
@@ -62,18 +63,6 @@ def _device():
         _LOG.warning('Invalid MacroDroid invoice configuration. Check the webhook and device token.')
         return None
     return path[1], token
-
-
-def _reference(order_id, student, duration, quantity, amount, recipient_phone=None, invoice_code=None):
-    # Keep the existing profile integrity check as well as the delivery destination.
-    # Older jobs and the notification-only flow retain their original binding.
-    fields = [order_id, student['id'], student['name'], student['phone'], duration, quantity, amount]
-    if recipient_phone is not None:
-        fields.append(recipient_phone)
-    if invoice_code is not None:
-        fields.append(invoice_code)
-    message = b'macrodroid-card-v1\0' + json.dumps(fields).encode()
-    return hmac.digest(settings.SESSION_KEY.encode(), message, 'sha256').hex()[:32]
 
 
 def _notify(path, reference):
@@ -302,20 +291,6 @@ def _sent_details(c, order_id):
                     row['amount'])
 
 
-def _cancel_notice_destination(row):
-    if _matches_binding(row, row):
-        try:
-            return _local_phone(row['recipient_phone'])
-        except (ValueError, TypeError):
-            pass
-
-
-def _matches_binding(row, job):
-    expected = _reference(row['order_id'], row, row['duration'], row['quantity'], row['amount'],
-                          job['recipient_phone'], job['invoice_code'])
-    return hmac.compare_digest(expected, job['binding'])
-
-
 def _eligible(c, job, now, *, selected=None, manual=False):
     row = _order(c, job['order_id'])
     if not row:
@@ -359,10 +334,6 @@ def _form(reference, name, phone, duration, quantity, amount, *, test=False, cla
                    formattedAmount=f'{amount:,}',
                    item=_invoice_item(duration, quantity, amount, test=test, code=code, items=items), test=test,
                    **({'claim':claim} if claim else {}))
-
-
-def _local_phone(value):
-    return '0' + member_phone.trial_phone(value)[3:]
 
 
 def _rehearsal(reference, *, device_claim):
@@ -439,18 +410,6 @@ def _event(event, reference, *, provider='macrodroid'):
         _wake.set()
         return 'recorded', 200, {'Content-Type':'text/plain'}
     return jsonify(ok=True)
-
-
-def _contact(row, recipient_phone=None):
-    if not order_items.price_ok(row):
-        return
-    name = row['name'].strip()
-    try:
-        phone = _local_phone(row['phone'] if recipient_phone is None else recipient_phone)
-    except ValueError:
-        return
-    if name and name.isprintable():
-        return name, phone
 
 
 def _verified_form(reference, row, claim=None, recipient_phone=None):
