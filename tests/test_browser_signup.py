@@ -1439,6 +1439,7 @@ class BrowserSignup(unittest.TestCase):
                 self.assertEqual(page.locator('#cashReceiptSelection').inner_text(),'신청하지 않음')
                 page.evaluate("config.cardInvoiceAuto=true;student.phone='+821000000123';syncPaymentAvailability()")
                 self.assertNotIn('blissful_English',page.locator('#cardCheckoutGuide').inner_text())
+                self.assertIn('청구서 발송 후 7일 이내에 결제해 주세요.',page.locator('#cardCheckoutGuide').inner_text())
                 self.assertIn('010-****-0123',page.locator('#invoiceRecipient').inner_text())
                 self.assertEqual(page.locator('#checkoutPay').inner_text(),'주문하기')
                 self.assertEqual(page.locator('#invoiceInstructions').inner_text(),'청구서가 곧 도착할 거예요. 받으신 청구서에서 카드로 결제해 주세요.')
