@@ -43,7 +43,7 @@
   exams(data);
   if(typeof speakingProgress==='function'&&!local&&student?.id&&studioLearningInteractive()){
    const pending=assignments=make('div'),owner=student.id;
-   document.getElementById('myLessonTabs').after(pending);
+   document.getElementById('todayLearning').after(pending);
    const valid=()=>pending.isConnected&&student?.id===owner&&studioLearningInteractive();
    studioSpeakingKit().then(view=>{
     if(valid())return view.inbox(pending,speakingStudentPorts(view,owner,valid));
