@@ -152,6 +152,51 @@ class LayoutConsistency(unittest.TestCase):
                     self.assertTrue(all(-1 <= gap <= 2 for gap in result['heading']), result)
             page.close()
 
+    def test_continue_learning_returns_to_the_saved_page_and_a_private_draft(self):
+        """A member can resume without putting the document ID or draft in the address."""
+        from studio_diary_schema import ensure_diary_schema
+        from studio_reader_library import reader_library_store
+        owner, entry = 'resume', '2026-12-25~' + '3' * 32
+        with self.studio.db() as c:
+            ensure_diary_schema(c)
+            c.execute("INSERT INTO students(id,name,email,password_hash,created,verified) VALUES(?,?,?,'x',?,1)",
+                      (owner, 'Casey', 'resume@example.invalid', time.time()))
+            doc = reader_library_store(c, owner, 'A Winter Walk.txt', b'walk',
+                                       [dict(page=1, text='A quiet morning.'), dict(page=2, text='We stopped at the lake.')], time.time())
+            c.execute('UPDATE reader_library SET position_page=1, position_offset=3 WHERE id=?', (doc,))
+            c.execute('INSERT INTO private_diary(owner,day,original,updated) VALUES(?,?,?,?)',
+                      (owner, entry, 'I went for a winter walk.', '2026-12-25T15:00:00'))
+            c.commit()
+        browser = self.browse()
+        client = self.client(student_id=owner, student_version=0)
+        for width, height in ((1366, 850), (320, 740)):
+            with self.subTest(width=width):
+                page = self.open(browser, client, width, height, touch=width < 600)
+                panel = page.locator('#learningInsights')
+                read = panel.locator('[data-resume=document]')
+                write = panel.locator('[data-resume=journal]')
+                expect(read).to_contain_text('A Winter Walk')
+                expect(write).to_contain_text('2026-12-25')
+                self.assertNotIn('I went for a winter walk.', panel.inner_text())
+                for control in (read, write):
+                    box = control.bounding_box()
+                    self.assertGreaterEqual(box['height'], 43.5)
+                    self.assertTrue(0 <= box['x'] <= width - box['width'] + 1)
+                read.click()
+                expect(page.locator('#readerPageText')).to_have_text('2 / 2')
+                self.assertNotIn(doc, page.url)
+                page.reload()
+                expect(page.locator('#readerPageText')).to_have_text('2 / 2')
+                page.locator('#studentNav, #studioBottomMenu [data-place=learning]').filter(visible=True).first.click()
+                write.click()
+                expect(page.get_by_role('textbox', name='영어 일기', exact=True)).to_contain_text('I went for a winter walk.')
+                self.assertNotIn(entry, page.url)
+                page.close()
+        other = self.open(browser, self.client(student_id='no', student_version=0), 390, 844)
+        expect(other.locator('#todayLearning')).to_be_visible()
+        expect(other.locator('#learningInsights')).to_be_hidden()
+        other.close()
+
     def test_student_pages_share_type_and_edges(self):
         self.check_views(self.client(student_id='ha', student_version=0), STUDENT_VIEWS)
 
@@ -177,12 +222,17 @@ class LayoutConsistency(unittest.TestCase):
                     page.close()
         page = self.open(browser, self.client(**accounts['member']), 1366, 850)
         # The three services stand in the menu themselves, in the phone's order. Nothing is behind 커뮤니티.
-        places = [page.locator(s) for s in ('#dailyNav', '#favbreadNav', '#neighborsNav', '#studentNav', '#bookNav')]
-        for place, label in zip(places, ('Toofish', 'Favbread', 'Treedays', 'My Learning', '수업 예약')):
+        places = [page.locator(s) for s in ('#studentNav', '#dailyNav', '#favbreadNav', '#neighborsNav', '#bookNav')]
+        for place, label in zip(places, ('My Learning', 'Toofish', 'Favbread', 'Treedays', '수업 예약')):
             expect(place).to_be_visible()
             expect(place).to_have_text(label)
         lefts = [place.bounding_box()['x'] for place in places]
         self.assertEqual(lefts, sorted(lefts))
+        # Tabbing between these services follows their visible order.
+        places[0].focus()
+        for place in places[1:]:
+            page.keyboard.press('Tab')
+            expect(place).to_be_focused()
         page.locator('#favbreadNav').click()
         expect(page.locator('#sevenBeatitudes')).to_be_visible()
         expect(page.locator('#favbreadNav')).to_have_attribute('aria-current', 'page')

@@ -23,7 +23,8 @@ function studioSampleReader(state){
  ]);
  add('A Letter of Joy','A Letter of Joy.txt',['Paul was in chains when he wrote this letter. Yet the feeling that comes through is joy.\n\nIf you wrote a letter about today, what feeling would come through?']);
  state.readerOverview=info=>{
-  const last=latest()[0];
+  const docs=latest(),last=docs[0],started=docs.find(d=>d.position_page||d.position_offset);
+  if(started)(info.continue_learning||={}).document={id:started.id,name:started.name};
   info.latest_document=last?{name:last.name,position_page:last.position_page}:null;
   info.expiring_count=0;
   return info;

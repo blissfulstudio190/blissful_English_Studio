@@ -11,18 +11,20 @@
 #teacherReaderPage .reader-annotation-row [data-highlight-color=pink]{border-inline-start:5px solid #b95380}
 #teacherReaderPage .reader-annotation-row [data-highlight-color=blue]{border-inline-start:5px solid #427db0}
 /* Learning dashboard and document organization: semantic, high-contrast actions. */
-#learningInsights{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-block:8px;color:var(--studio-ui-ink);padding-block:8px}
-#learningInsights[hidden]{display:none}
+#studentProgress #learningInsights{margin-top:10px;padding:10px 0 0}
+#learningInsights>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));gap:var(--studio-control-gap)}
+#learningInsights [data-resume]{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin:0;min-width:0;min-height:var(--studio-ui-control);padding:6px 8px;background:var(--studio-lavender-surface);color:var(--studio-lavender-ink)}
+#learningInsights .tiny{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit}
+#learningInsights h3{margin:0 0 6px;font-size:1.125rem;line-height:1.35}
 .insight-next,.insight-detail,.insight-worksheet{border:1px solid var(--studio-ui-control-border);border-radius:12px;padding:12px;min-width:0}
 .insight-next{display:grid;align-content:start;gap:6px;overflow-wrap:anywhere}
 .insight-next>button{justify-self:start}
-#learningInsights h3,.insight-teacher h3,.insight-review-card h3{font-size:17px;margin:0 0 8px;line-height:1.4}
+.insight-teacher h3,.insight-review-card h3{font-size:17px;margin:0 0 8px;line-height:1.4}
 .insight-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:8px}
 .insight-metric{display:grid;gap:4px;min-width:0;background:#f2f5f0;color:#243d2b;padding:10px;border-radius:8px}
 .insight-metric strong{font-size:18px;font-variant-numeric:tabular-nums}
 .insight-metric progress{width:100%;accent-color:var(--studio-ui-play);height:8px}
 
-#learningInsights h3{margin:0 0 6px;font-size:15px}
 
 #studentProgress #myProgressDetails .insight-week-report>.insight-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:6px}
 #studentProgress #myProgressDetails .insight-week-report .insight-metric{padding:10px;gap:5px;align-content:start}
@@ -30,7 +32,6 @@
 #studentProgress #myProgressDetails .insight-week-report .insight-metric>strong{font-size:23px;font-weight:700;line-height:1.3;color:var(--studio-ui-ink);font-variant-numeric:tabular-nums}
 @media(max-width:600px){#studentProgress #myProgressDetails .insight-week-report>.insight-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#studentProgress #myProgressDetails .insight-week-report .insight-metric>strong{font-size:21px}}
 
-#learningInsights .insight-metric strong{font-size:16px;overflow-wrap:anywhere}
 #myProgressDetails .insight-week-report .insight-day{grid-template-columns:minmax(0,58px) minmax(0,1fr)}
 #myProgressDetails .insight-week-report .insight-day span:last-child{grid-column:2}
 

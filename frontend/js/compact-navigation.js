@@ -154,10 +154,10 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
- const primary={student:['dailyNav','studentNav','favbreadNav','bookNav'],teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','favbreadNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
+ const primary={teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','favbreadNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
-  student:{...shared,account:'dailyNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
+  student:{...shared,account:'dailyNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentNotePage:'studentNav',studentHomeworkPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',sevenBeatitudes:'favbreadNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
   guest:{...shared,sevenBeatitudes:'favbreadNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
@@ -167,11 +167,14 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const portrait=document.createElement('img');
  portrait.alt='';portrait.hidden=true;document.getElementById('profileNav')?.prepend(portrait);
  portrait.onerror=()=>{portrait.hidden=true};
- // Everyone sees Toofish, Favbread and Treedays themselves, in the bottom menu's order. Nothing is behind
- // a 커뮤니티 button, and the class reviews are in ☰ (owner request, December 30, 2026).
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
- const services={student:['dailyNav','favbreadNav','neighborsNav','studentNav','aboutNav','sharedNotesNav','reviewNav'],guest:['dailyNav','favbreadNav','neighborsNav','aboutNav','reviewNav'],teacher:['dailyNav','favbreadNav','neighborsNav','aboutNav','sharedNotesNav','reviewNav']};
+ const brands=['dailyNav','favbreadNav','neighborsNav'];
+ const other=['aboutNav','sharedNotesNav','reviewNav'];
+ const services={guest:[...brands,'aboutNav','reviewNav'],teacher:[...brands,...other]};
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
+ const memberServices=window.StudioBottomMenu?.serviceIds||['studentNav',...brands];
+ services.student=[...memberServices,...other];
+ primary.student=[...memberServices,'bookNav'];
  const lesson=document.getElementById('studentNav'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
  // STUDIO_MEMBER_ONLY_END
  function placeServices(){
@@ -181,7 +184,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  }
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const memberNav=()=>document.body.dataset.studioSessionRole==='student'&&!(typeof student==='object'&&student?.guest_trial);
- // Always the same name at the top as on the phone: My Learning, beside Treedays for the gardens (owner request, December 31, 2026). A trial student's button opens their bookings and keeps its own name.
+ // A trial student's button keeps its own name.
  function nameLesson(){
   if(!lesson)return;
   if(memberNav()){lesson.dataset.service='learning';lesson.title=lessonName;if(lessonLabel.textContent!=='My Learning')lessonLabel.textContent='My Learning'}
@@ -292,7 +295,10 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   // The bottom menu takes over on a member's phone. The header then keeps the bell and ☰.
   window.StudioBottomMenu?.sync(view);
-  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:[...primary[nextRole]||primary.guest,...(nextRole==='student'&&typeof student==='object'&&student?.guest_trial?['passNav']:nextRole==='student'?['neighborsNav']:[])],activeId=views[nextRole]?.[view];
+  const bottom=!!window.StudioBottomMenu?.active(),destinations=bottom?[]:[...primary[nextRole]||primary.guest],activeId=views[nextRole]?.[view];
+  // STUDIO_MEMBER_ONLY: trials keep their booking and pass controls.
+  if(!bottom&&nextRole==='student'&&!memberNav())destinations.splice(destinations.indexOf('neighborsNav'),1,'passNav');
+  // STUDIO_MEMBER_ONLY_END
   for(const link of links){
    link.toggleAttribute('data-compact-primary',destinations.includes(link.id));
    const selected=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');

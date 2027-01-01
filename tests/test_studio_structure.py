@@ -1102,7 +1102,10 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("navigationChoices={learning:'journey',profile:'history'}",page)
         self.assertIn("rememberNavigationChoice('profile',pane)",page)
         self.assertIn('<section class="hidden" id="profile">',page)
-        self.assertIn("view(viewForRoute(new URLSearchParams(location.search).get('page'))||'account',true)", page)
+        back = page.split("window.addEventListener('popstate',()=>{if(bundleBusy)", 1)[1].split('function loadToss()', 1)[0]
+        self.assertIn("const route=new URLSearchParams(location.search).get('page')", back)
+        self.assertIn("if(!route&&student)view(studentHomeView(),true,{learningTab:'journey'})", back)
+        self.assertIn("else view(viewForRoute(route)||'account',true)", back)
         self.assertIn("x.owner!==student.id", page)
         self.assertIn("$('#purchaseAccept').checked=false;$('#bankDepositor').value=student.name||''", page)
         self.assertIn("if(!restorePolicyCart())restoreStoredCart()", page)
@@ -1347,7 +1350,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("$('#studentNav').hidden=!learningNavShown()",page)
         self.assertIn("$('#studentNav .header-menu-label').textContent='나의 학습'",page)
         self.assertIn("$('#headerStudentSignIn').onclick=()=>view('loginPage')",page)
-        self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)view('myLessons');else if(",page)
+        self.assertIn("$('#studentNav').onclick=()=>{if(student&&!admin)openLearningOverview();else if(",page)
 
     def test_install_hover(self):
         page=load_studio_page()
