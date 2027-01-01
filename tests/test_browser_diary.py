@@ -8649,6 +8649,18 @@ class BrowserDiary(unittest.TestCase):
               '오늘 읽은 작은 문장 하나하나가 더 큰 꿈을 키우는 물이 되어 주니, 서두르지 말고 천천히 이어 가며 매일 아침 조금씩 자라는 나만의 정원을 지켜봐 주세요.']
         with self.garden_member(3,reduced_motion='reduce') as (page,_,_visit):
             popup=page.locator('.garden-water-popup')
+            # Reopening before the close event must not leave duplicate descriptions.
+            self.assertEqual(page.evaluate("""pairs=>{
+                const box=document.createElement('div');
+                box.innerHTML=StudioGardenArt.plant(3,51,2,'popup','test',0,undefined,true);
+                const ids=[];
+                for(const pair of pairs){
+                    studioFriends.presentWaterMessage(box.firstElementChild,pair);
+                    ids.push([...document.querySelectorAll('#gardenWaterEnglish')].map(e=>e.textContent));
+                    document.querySelector('.garden-water-popup[open]').close();
+                }
+                return ids;
+            }""",messages[:2]),[[m[0]] for m in messages[:2]])
             # width, height, root text size, smallest plant, smallest English and Korean text
             screens=((320,640,16,155,25,20),(390,844,16,200,25,20),(844,390,16,220,30,24),(667,375,16,170,28,22),
                      (1366,900,16,240,25,20),(320,640,32,120,40,32),(390,844,32,160,46,37),(844,390,32,140,44,35),

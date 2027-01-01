@@ -33,6 +33,9 @@ window.studioFriends=(()=>{
  // Use the same scene for an administrator's local preview, without consuming a watering.
  // `invite` adds one quiet link to 오늘의 10분.
  function presentWaterMessage(plant,[english,korean],invite,share,hello,previousWilt){
+  // WebKit can deliver the previous dialog's close event after the next
+  // preview opens. Retire its IDs before the new description goes live.
+  if(waterPopup){waterPopup.close();waterPopup.remove()}
   const en=make('div','garden-water-en',english),ko=make('div','garden-water-ko',korean);
   en.lang='en';ko.lang='ko';en.id='gardenWaterEnglish';ko.id='gardenWaterKorean';
   const popup=make('dialog','studio-compact-dialog garden-water-popup');
