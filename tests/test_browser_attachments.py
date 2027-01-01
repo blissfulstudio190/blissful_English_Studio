@@ -567,15 +567,16 @@ class AttachmentBrowser(unittest.TestCase):
             if width == 1280:
                 spacing = page.evaluate('''()=>{
                     const box=s=>document.querySelector('#dailyPostPopup '+s).getBoundingClientRect(),pane=document.querySelector('#dailyPostPopup .daily-popup-media-pane');
-                    const text=box('.daily-popup-text-pane'),talk=box('.daily-popup-comments'),track=box('.post-slides-track'),media=box('.daily-popup-media-pane'),shadow=box('.study-shadow-toggle');
+                    const text=box('.daily-popup-text-pane'),talk=box('.daily-popup-comments'),track=box('.post-slides-track'),media=box('.daily-popup-media-pane'),shadow=box('.study-shadow-toggle'),write=box('.picture-actions .flow-write');
                     return {empty:talk.top-text.bottom,talk:talk.height,text:text.height,beside:media.width-track.width,scroll:pane.scrollHeight-pane.clientHeight,
-                        edge:shadow.right-text.right,close:document.querySelector('#dailyPostPopupClose').textContent};}''')
+                        edge:write.right-text.right,gap:write.left-shadow.right,close:document.querySelector('#dailyPostPopupClose').textContent};}''')
                 # No empty band: the comments have the height the text leaves, and the window fits the picture.
                 self.assertLessEqual(spacing['empty'], 24)
                 self.assertGreater(spacing['talk'], spacing['text'])
                 self.assertLessEqual(spacing['beside'], 72)
                 self.assertLessEqual(spacing['scroll'], 1)
                 self.assertAlmostEqual(spacing['edge'], -4, delta=1.5)
+                self.assertAlmostEqual(spacing['gap'], 8, delta=1)
                 self.assertNotIn('✕', spacing['close'])
             # One whole picture fills the frame, and turning the phone keeps it.
             page.set_viewport_size(dict(width=height, height=width))
@@ -2336,6 +2337,9 @@ class AttachmentBrowser(unittest.TestCase):
                         with self.studio.db() as c:
                             c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind='vocab' AND json_extract(payload,'$.expression') IN ('word 00','word 01')")
                     if at == 2 and width == 390:
+                        card.locator('.post-cut-scrap').click()
+                        expect(card.locator('.post-cut-scrap')).to_have_text('저장됨')
+                        expect(card.locator('.picture-actions button:visible')).to_have_text(['저장됨', 'Shadowing', '공부하기', '글쓰기'])
                         rows.first.locator('button strong').click()
                         expect(rows.first.locator('button')).to_be_disabled()
                         expect(card.locator('.post-cut-add')).to_have_accessible_name('이 그림의 단어 1개 추가')
