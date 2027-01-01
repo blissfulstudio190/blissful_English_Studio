@@ -90,7 +90,9 @@ class ActionIcons(unittest.TestCase):
                     const list=document.getElementById(listing);
                     list.replaceChildren(...Array.from({length:80},(_,i)=>{
                       const b=document.createElement('button');b.className='teacher-list-row';
-                      b.textContent='Example '+(i+1);return b;
+                      const title=document.createElement('span'), detail=document.createElement('small');
+                      title.textContent='Example '+(i+1);detail.textContent='Lesson: 2027-01-02';
+                      b.append(title,detail);return b;
                     }));
                     scrollTo(0,0);
                 }""", [section, listing])
@@ -101,6 +103,8 @@ class ActionIcons(unittest.TestCase):
                     expect(pane).to_be_visible()
                     geometry=rows.evaluate("""e=>({height:e.clientHeight, scroll:e.scrollHeight,
                          outer:e.parentElement.clientHeight, outerScroll:e.parentElement.scrollHeight})""")
+                    self.assertTrue(rows.locator('.teacher-list-row').evaluate_all("""bs=>bs.every(b=>
+                        b.clientHeight>=43 && b.scrollHeight<=b.clientHeight+2)"""))
                     if width>=781 and height>=541:
                         self.assertGreater(geometry['scroll'], geometry['height'])
                         self.assertLessEqual(geometry['outerScroll'],geometry['outer']+2)
