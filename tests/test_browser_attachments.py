@@ -329,7 +329,8 @@ class AttachmentBrowser(unittest.TestCase):
                           panes=['.daily-popup-media-pane','.daily-popup-text-pane','.daily-popup-comments'],
                           buttons=[...d.querySelectorAll('.picture-actions button:not(.post-cut-all)')].filter(e=>e.getClientRects().length);
                         return {body:rect('#dailyPostPopupBody'),media:rect(panes[0]),text:rect(panes[1]),comments:rect(panes[2]),
-                          actions:rect('.picture-actions'),words:rect('.post-words'),
+                          actions:rect('.picture-actions'),words:rect('.post-words-list'),
+                          header:rect('.daily-popup-header'),song:rect('.post-music'),
                           image:rect('.post-slides-track'),tile:rect('.popup-slides-tile'),
                           flow:getComputedStyle(body.firstElementChild).display,
                           scrolls:panes.map(s=>getComputedStyle($(s)).overflowY),
@@ -361,6 +362,12 @@ class AttachmentBrowser(unittest.TestCase):
                         expect(comment).to_be_in_viewport()
                     else:
                         self.assertEqual(measure['flow'], 'grid')
+                        self.assertGreaterEqual(measure['image']['width'], min(width * .58, (height - 60) * .8) - 1)
+                        self.assertGreaterEqual(measure['header']['x'], measure['image']['right'])
+                        self.assertGreaterEqual(measure['song']['x'], measure['image']['right'])
+                        self.assertGreaterEqual(measure['song']['y'], measure['header']['bottom'])
+                        if width == 1236:
+                            self.assertGreaterEqual(measure['image']['width'], 620)
                         self.assertLessEqual(measure['image']['bottom'], measure['media']['bottom'] + 1)
                         self.assertLessEqual(measure['media']['right'], measure['text']['x'] + 1)
                         self.assertLessEqual(measure['text']['bottom'], measure['comments']['y'] + 1)
@@ -397,6 +404,7 @@ class AttachmentBrowser(unittest.TestCase):
                         track.press('ArrowRight')
                         expect(passage).to_have_count(0)
                         expect(popup.locator('.flow-write')).to_be_visible()
+                        self.assertAlmostEqual(popup.locator('.flow-write').bounding_box()['width'], measure['actions']['width'], delta=1)
                         track.press('ArrowLeft')
                         expect(popup.locator('.flow-write')).to_be_hidden()
                     popup.locator('#dailyPostPopupClose').click()
@@ -812,11 +820,15 @@ class AttachmentBrowser(unittest.TestCase):
             row = [popup.locator(s).bounding_box() for s in ('.post-slides-name', '.post-slides-more', '#dailyPostPopupClose')]
             self.assertEqual((popup.get_by_text('Blissful', exact=True).count(), popup.get_by_text('Toofish', exact=True).count()), (1, 0))
             self.assertEqual(popup.locator('#dailyPostPopupTitle').bounding_box()['width'], 1)
-            # That row has the color of the site header and reaches both edges.
+            # The header spans the reading column, or the full width in a stacked view.
             header, color = popup.locator('.daily-popup-header'), "e=>getComputedStyle(e).backgroundColor"
             self.assertEqual(header.evaluate(color), 'rgb(250, 245, 238)')
             self.assertEqual(header.evaluate(color), page.locator('body>header').evaluate(color))
-            self.assertAlmostEqual(header.bounding_box()['width'], popup.bounding_box()['width'], delta=2)
+            if width >= 1024 and height > 560:
+                self.assertGreaterEqual(header.bounding_box()['x'], shown['x'] + shown['width'])
+                self.assertLessEqual(header.bounding_box()['y'] + header.bounding_box()['height'], words['y'])
+            else:
+                self.assertAlmostEqual(header.bounding_box()['width'], popup.bounding_box()['width'], delta=2)
             middles = [b['y'] + b['height'] / 2 for b in row]
             self.assertLess(max(middles) - min(middles), 3)
             for a, b in zip(row, row[1:]):

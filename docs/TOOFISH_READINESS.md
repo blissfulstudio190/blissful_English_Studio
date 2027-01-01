@@ -183,3 +183,7 @@ Opening a Toofish slide keeps at least the board picture width across the 13 tes
 The opened post places shadowing and the current word and scrap controls together below the vocabulary. The song stays with the picture. The journal entry point follows the last slide and hides again on return. Guest prompts and the teacher's read-only button preview do not write student data. Verified the offline contracts, Chromium adaptive detail, slide sharing, word and scrap storage, and per-picture word display. Local previews used a synthetic member and public slides 6 and 19. Physical Safari and live voice services remain unverified.
 
 The detail toolbar follows 단어추가 → 스크랩 → 쉐도잉 in DOM and visual order. The episode-wide action follows the group. Chromium adaptive-detail and swipe/share tests and offline contracts passed. Check real touch devices before release.
+
+### Reading pane and larger picture
+
+The desktop date and music now sit in the right column. At 1236 × 838 the picture measures 622 × 778 CSS pixels. The episode vocabulary row groups disclosure and save-all, followed by the full-width journal entry point on the last slide. Offline contracts and seven Chromium tests passed across adaptive detail, post reading, swipe/share, music, individual and full vocabulary, and home controls. The home test emitted page-close warnings after passing. Physical mobile Safari remains to be checked.

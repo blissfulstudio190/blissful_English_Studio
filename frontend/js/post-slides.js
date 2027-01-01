@@ -337,7 +337,7 @@ function postCutTools(post,open,home=false){
  }
  async function run(task){
   if(!allowed()||busy)return;
-  busy=true;for(const b of [...quick.children,...extras?.children||[],...words?.panel.querySelectorAll('button')||[]])b.disabled=true;
+  busy=true;for(const b of [...quick.children,...extras?.children||[],...words?.panel.querySelectorAll('.post-word-add')||[]])b.disabled=true;
   try{await task()}catch(e){if(allowed())studioProblem(e.message)}
   finally{busy=false;if(allowed())paint(shown)}
  }
@@ -352,17 +352,18 @@ function postCutTools(post,open,home=false){
   // The first and last pictures also keep every word of the post, unless this picture has them all.
   const left=episode.filter(([key])=>!done.has(key));
   const ends=slide===post.slides[0]||slide===post.slides.at(-1)||home&&!slide.words?.length;
+  extras?.replaceChildren();
   if(ends&&left.length>rest.length){
    const whole=button('','secondary post-cut-all',()=>void run(()=>addAll(left)));
    whole.append(notebookGlyph('vocab'),make('span','','+ 모든단어'));whole.setAttribute('aria-label','모든단어 단어장에 추가');
-   actions.push(whole);
+   if(extras)extras.append(whole);else actions.push(whole);
   }
   if(rest.length){
    const every=button('단어추가','secondary',()=>void run(()=>addAll(rest)));
    if(open)every.classList.add('post-cut-add');
    actions.push(every);
   }
-  if(!actions.length&&(slide.words?.length||ends&&episode.length)){
+  if(!actions.length&&!extras?.childElementCount&&(slide.words?.length||ends&&episode.length)){
    const book=button('','secondary',()=>openSavedNotebook('vocab'));
    if(open){book.classList.add('is-kept');book.title='저장됨 · 단어장 보기'}
    book.append(notebookGlyph('vocab'),make('span','','단어장'));book.setAttribute('aria-label','단어장 보기');actions.push(book);
@@ -384,8 +385,7 @@ function postCutTools(post,open,home=false){
   // A swipe during a save must not offer a second one.
   if(busy)for(const b of actions)b.disabled=true;
   if(open&&has){scrap.classList.add('is-kept');scrap.title='저장됨 · '+name}
-  // Keep the three current-picture actions together before any episode-wide action.
-  if(extras)extras.replaceChildren(...(rest.length&&actions[0].classList.contains('post-cut-all')?[actions.shift()]:[]));
+  if(busy&&extras?.firstChild)extras.firstChild.disabled=true;
   quick.replaceChildren(...actions);words?.paint(slide,done,busy);
  }
  return {quick,paint,words,extras};
@@ -395,10 +395,15 @@ function placePictureActions(post,slides,actions,layout,menu){
  const words=slides.words;
  actions.classList.add('picture-actions');
  actions.setAttribute('role','group');actions.setAttribute('aria-label','이 그림 학습');
- (words||layout).after(actions);
+ if(words){
+  const row=make('div','picture-vocabulary');
+  const fold=words.querySelector('.post-words-fold');
+  fold.before(actions,row);row.append(fold);
+  if(slides.tools)row.append(slides.tools.extras);
+ }else layout.after(actions);
  const shadow=actions.querySelector('.study-shadow-toggle');
  if(shadow)actions.append(shadow);
- if(slides.tools){actions.append(slides.tools.extras);return}
+ if(slides.tools)return;
  if(!post.published)return;
  const teacher=canManagePosts();
  if(!teacher&&(student||admin||config.review||window.studioMockExam))return;
