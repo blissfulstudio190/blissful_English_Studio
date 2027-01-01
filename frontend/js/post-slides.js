@@ -313,7 +313,7 @@ function postSlideWords(post,open,save=null){
  if(!every.length)return null;
  panel.style.setProperty('--word-rows',Math.max(...post.slides.map(s=>s.words?.length||0)));
  const title=make('h4','post-words-title','Vocabulary'),list=make('ul','post-words-list'),all=make('ul','post-words-all');
- const subject='단어 전체보기 ('+every.length+'개)',fold=button('','post-words-fold',()=>show(all.hidden));
+ const subject=save?'단어 전체보기':'단어 전체보기 ('+every.length+'개)',fold=button('','post-words-fold',()=>show(all.hidden));
  const show=open=>{all.hidden=!open;studioFoldControl(fold,open,subject)};
  const heading=open?make('div','picture-word-heading'):title;
  if(open)heading.append(title);
@@ -323,7 +323,7 @@ function postSlideWords(post,open,save=null){
   // Another picture starts folded again; keeping a word does not fold the list.
   if(slide!==shown)show(false);shown=slide;
   const line=word=>postWordRow(word,save,done.has(slideWordKey(word)),busy,open);
-  if(open)title.textContent='Vocabulary ('+words.length+'개)';
+  if(open&&!save)title.textContent='Vocabulary ('+words.length+'개)';
   heading.hidden=list.hidden=ends&&!words.length;fold.hidden=!open;panel.hidden=!open&&list.hidden;
   list.replaceChildren(...words.map(line));
   if(!words.length)list.append(make('li','post-word-none','이 그림에는 새 단어가 없어요.'));
@@ -365,7 +365,7 @@ function postCutTools(post,open,home=false){
   if(open?left.length:ends&&left.length>rest.length){
    const whole=button('','secondary post-cut-all',()=>void run(()=>addAll(left)));
    if(extras){
-    whole.textContent='+';
+    whole.append(make('span','',left.length+'개 +'));
     whole.setAttribute('aria-label','게시글 단어 '+left.length+'개 추가');
     whole.title='이 게시글에서 아직 저장하지 않은 단어 '+left.length+'개 추가';
     extras.append(whole);
@@ -376,8 +376,9 @@ function postCutTools(post,open,home=false){
   }
   if(open)words?.heading.querySelector('.post-cut-add')?.remove();
   if(rest.length){
-   const every=button(open?'+':'단어추가','secondary',()=>void run(()=>addAll(rest)));
+   const every=button(open?'':'단어추가','secondary',()=>void run(()=>addAll(rest)));
    if(open){
+    every.append(make('span','',rest.length+'개 +'));
     every.classList.add('post-cut-add');
     every.title='이 그림의 단어 '+rest.length+'개 추가';
     every.setAttribute('aria-label',every.title);

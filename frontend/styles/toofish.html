@@ -462,10 +462,13 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 }
 #dailyPostPopupBody :is(.picture-vocabulary button.post-cut-all,.picture-word-heading button.post-cut-add):not([hidden]) {
  display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;min-height:44px;margin:0;border:0!important;box-shadow:none;color:#624785;
- width:44px;height:44px;padding:0;font:20px/1 Arial,sans-serif!important;
- background:radial-gradient(circle,#f3eff9 13px,#d9cfe8 14px,transparent 15px);border-radius:50%
+ width:auto;height:44px;padding:0 4px;font-size:14px!important;font-weight:600;white-space:nowrap;
+ background:none;border-radius:22px
 }
 #dailyPostPopupBody :is(.picture-vocabulary button.post-cut-all,.picture-word-heading button.post-cut-add)::before { content:none!important }
+#dailyPostPopupBody :is(.picture-vocabulary button.post-cut-all,.picture-word-heading button.post-cut-add) span {
+ padding:5px 11px;border-radius:20px;background:#f3eff9;border:1px solid #d9cfe8;line-height:20px
+}
 #dailyPostPopupBody .post-words>ul:has(.picture-word) { display:flex;flex-wrap:wrap;gap:8px;margin-block:4px }
 #dailyPostPopupBody .post-word:has(.picture-word) { min-width:0;max-width:100%;min-height:0 }
 #dailyPostPopupBody .post-word>button.picture-word {

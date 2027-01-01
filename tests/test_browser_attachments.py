@@ -436,7 +436,7 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertLessEqual(box['x']+box['width'], write['x'])
                         extra=popup.locator('.picture-extras .post-cut-all')
                         expect(extra).to_be_visible()
-                        expect(extra).to_have_text('+')
+                        expect(extra).to_have_text('3개 +')
                         expect(extra).to_have_accessible_name('게시글 단어 3개 추가')
                         fold_box=popup.locator('.post-words-fold').bounding_box()
                         self.assertAlmostEqual(extra.bounding_box()['x'], fold_box['x']+fold_box['width'], delta=4)
@@ -2074,7 +2074,7 @@ class AttachmentBrowser(unittest.TestCase):
             if width == 1280:
                 expect(words).to_be_hidden()
             else:
-                expect(fold).to_have_text('단어 전체보기 (8개)')
+                expect(fold).to_have_text('단어 전체보기')
                 expect(fold).to_have_attribute('aria-expanded', 'false')
                 fold.click()
                 expect(rows).to_have_count(8)
@@ -2277,7 +2277,7 @@ class AttachmentBrowser(unittest.TestCase):
                 else:
                     expect(fold).to_be_visible()
                     if at == 2 and width == 1440:
-                        card.locator('.picture-word-heading .post-cut-add').click()
+                        card.locator('.picture-word-heading .post-cut-add').get_by_text('2개 +', exact=True).click()
                         expect(card.locator('.post-words-list .picture-word.is-kept')).to_have_count(2)
                         expect(card.locator('.picture-word-heading .post-cut-add')).to_have_count(0)
                         expect(card.locator('.post-cut-all')).to_have_accessible_name('게시글 단어 4개 추가')
@@ -2288,7 +2288,7 @@ class AttachmentBrowser(unittest.TestCase):
                         expect(rows.first.locator('button')).to_be_disabled()
                         expect(card.locator('.post-cut-add')).to_have_accessible_name('이 그림의 단어 1개 추가')
                         expect(fold).to_have_attribute('aria-expanded', 'false')
-                        card.get_by_role('button', name='게시글 단어 5개 추가').click()
+                        card.get_by_role('button', name='게시글 단어 5개 추가').get_by_text('5개 +', exact=True).click()
                         expect(card.locator('.post-words-all .post-word-add[aria-label$="추가됨"]')).to_have_count(6)
                         with self.studio.db() as c:
                             saved = c.execute("""SELECT json_extract(payload,'$.expression') FROM studio_items
