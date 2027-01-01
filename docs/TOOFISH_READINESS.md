@@ -171,3 +171,5 @@ The compact header uses the page gutter and outer rail inset independently of se
 ### Music identification in posts and shared diaries
 
 A persistent note precedes the song title in both feeds. Verified with verify-learning-core.sh and BrowserDiary.test_beatitudes_filter_controls_align in Chromium. A separate populated post control check covered play and stop styling at 1200, 844, 362 and 320 CSS pixels, including 200% text at 320. Audio delivery and physical devices were outside this visual check. Confirm on mobile Safari before release.
+
+The note now follows the shared player across diary and post editors, feeds, opened posts and stories, including Apple disclosures. The editor keeps its separate play and title buttons. Offline learning checks and five Chromium cases passed (long diary titles at 100% and 200%, shared feed alignment, diary story, public Apple diary and Toofish background music). Device Safari remains unverified.
