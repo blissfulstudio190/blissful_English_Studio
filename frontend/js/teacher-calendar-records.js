@@ -471,7 +471,7 @@ function paintWeekLesson(bar,row){
  if(canMessageStudent(row)){
   actions.append(weekContactButton(row));
   // Asking the student and moving the lesson here are two different things, so the names say who acts.
-  if(adminCanChange(row))actions.append(weekContactButton(row,true));
+  if(adminCanChange(row)&&row.date>seoulDayKey())actions.append(weekContactButton(row,true));
  }
  if(adminCanChange(row))actions.append(button('직접 변경','secondary',()=>openAdminChange(row)));
  if(row.student_id&&isConfirmedLesson(row))actions.append(button('Lesson notes','secondary',()=>openCalendarNote(row)));

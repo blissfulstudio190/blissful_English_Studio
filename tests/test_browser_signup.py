@@ -532,14 +532,14 @@ class BrowserSignup(unittest.TestCase):
                         # A hidden modal still makes the entire destination inert.
                         expect(page.locator('dialog:modal')).to_have_count(0)
 
-    def test_same_day_change_keeps_only_the_lesson_date_open(self):
+    def test_same_day_cancellation_only(self):
         from urllib.parse import urlsplit
         from studio_page import load_studio_page
 
         def lesson(ident, date, start, end):
             return dict(id=ident, student_id='sample', date=date, start=start, end=end, duration=50, status='paid',
                         lesson_mode='online', lesson_location='online', pass_order='pass')
-        records = [lesson('soon', '2026-12-15', '15:00', '15:50'), lesson('late', '2026-12-15', '12:00', '12:50'),
+        records = [lesson('soon', '2026-12-15', '15:00', '15:50'), dict(lesson('late', '2026-12-15', '12:00', '12:25'), duration=25),
                    lesson('later', '2026-12-22', '15:00', '15:50')]
         reads = {
             '/api/config': dict(business=[]),
@@ -553,9 +553,13 @@ class BrowserSignup(unittest.TestCase):
             url = urlsplit(route.request.url)
             if url.hostname != 'studio.test':
                 return route.abort()
+            if url.path.startswith('/static/'):
+                asset = Path(__file__).resolve().parents[1] / url.path[1:]
+                if asset.is_file():
+                    return route.fulfill(path=asset)
             if url.path == '/api/student/change':
                 sent.append(route.request.post_data_json)
-                return route.fulfill(json=dict(ok=True, pass_returned=0))
+                return route.fulfill(json=dict(ok=True, pass_returned=0.5))
             if url.path == '/':
                 return route.fulfill(body=load_studio_page(), content_type='text/html; charset=utf-8')
             if url.path == '/api/slots':
@@ -566,35 +570,42 @@ class BrowserSignup(unittest.TestCase):
             return route.abort()
 
         with sync_playwright() as pw, pw.chromium.launch() as browser:
-            for width in (390, 1440):
+            for width in (320, 390, 844, 1440):
                 with self.subTest(width=width):
-                    page = browser.new_page(viewport=dict(width=width, height=900), service_workers='block')
+                    page = browser.new_page(viewport=dict(width=width, height=390 if width==844 else 900), service_workers='block')
                     page.clock.set_fixed_time('2026-12-15T00:00:00Z')  # 09:00 in Seoul
                     page.route('**/*', serve)
                     page.goto('https://studio.test/?page=booking')
                     page.wait_for_function('sessionReady&&!!window.studentJournal')
                     page.evaluate("(async()=>{view('student');await loadHistory();selectBookingPane('upcoming')})()")
+                    if width == 320:
+                        page.add_style_tag(content='html{font-size:125%!important}')
                     changes = page.locator('.reservation-actions').get_by_role('button', name='예약 변경', exact=True)
                     expect(changes).to_have_count(3)
-                    # 12:00 is three hours away. 15:00 today and next week can still move.
-                    self.assertEqual(changes.evaluate_all('x=>x.filter(b=>b.disabled).length'), 1)
-                    changes.nth(1).click()  # Soonest first: 12:00, then 15:00, then next week.
-                    expect(page.locator('#editNotice')).to_contain_text('수업 당일의 다른 빈 시간')
-                    expect(page.locator('#calendar .day:enabled')).to_have_count(1)
-                    expect(page.locator('#calendar .day:enabled')).to_have_text('15')
-                    expect(page.locator('#next')).to_be_disabled()
-                    page.locator('#slots [data-time="17:00"]').click()
+                    expect(changes.nth(0)).to_be_disabled()
+                    expect(changes.nth(1)).to_be_disabled()
+                    expect(changes.nth(2)).to_be_enabled()
+                    cancel = page.locator('.reservation-actions').get_by_role('button', name='예약 취소', exact=True)
+                    expect(cancel.nth(1)).to_be_enabled()
                     preview = os.environ.get('SAME_DAY_PREVIEW')
                     if preview:
-                        page.screenshot(path=f'{preview}/same-day-{width}.png', full_page=True)
-                    page.locator('#pay').click()
-                    expect(page.locator('#bookingSuccessTitle')).to_have_text('예약이 변경되었어요.')
-                    self.assertEqual({k: sent[-1][k] for k in ('id', 'action', 'date', 'start')},
-                                     dict(id='soon', action='reschedule', date='2026-12-15', start='17:00'))
-                    self.assertIn('reschedule=soon', asked[-1] + ''.join(asked))
-                    # Outside a change, the calendar opens again.
-                    page.evaluate('clearBookingSuccess();renderCal()')
-                    self.assertGreater(page.locator('#calendar .day:enabled').count(), 1)
+                        changes.nth(1).scroll_into_view_if_needed()
+                        page.locator('#upcomingCard').screenshot(path=f'{preview}/same-day-{width}.png')
+                    prompts = []
+                    def confirm(dialog):
+                        prompts.append(dialog.message)
+                        if len(prompts)==1:
+                            dialog.dismiss()
+                        else:
+                            dialog.accept()
+                    page.on('dialog', confirm)
+                    cancel.nth(0).click()
+                    self.assertIn('수강권은 반환되지 않습니다.',prompts[0])
+                    cancel.nth(1).click()
+                    page.wait_for_function("!!document.body.innerText.includes('취소되었습니다')")
+                    self.assertIn('0.5회',prompts[1])
+                    self.assertEqual(sent[-1],dict(id='soon',action='cancel'))
+                    self.assertFalse(any('reschedule=soon' in query for query in asked))
                     page.close()
 
     def test_month_grid_preserves_booking_and_teacher_actions(self):

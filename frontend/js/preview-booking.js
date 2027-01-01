@@ -50,7 +50,7 @@ function studioSampleBooking(state){
   if(!row||!canCancel(row))return unavailable();
   const old={...row};
   if(data.action==='cancel'){
-   const fraction=canChange(row)?1:row.duration===25?0:0.5;
+   const fraction=cancellationFraction(row);
    const returned=fraction?localRefund(orders,row,fraction):0;
    row.status='cancelled';log('cancelled',row,old);
    return {ok:true,pass_returned:returned};

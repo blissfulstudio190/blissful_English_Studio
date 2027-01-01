@@ -2427,9 +2427,10 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
  assert.equal(lesson.canChange({...paid,start:'09:59'}),false);
  const sameDay={...paid,date:row.date,start:'15:00'};
  assert.equal(lesson.canChange(sameDay),false);
- assert.equal(lesson.canChangeTo(sameDay,row.date),true);
- // A change the teacher asked for is open to any date until the lesson starts.
- assert.equal(lesson.canChangeTo({...sameDay,change_requested:true},'2026-12-29'),true);
+ assert.equal(lesson.canChangeTo(sameDay,row.date),false);
+ // A teacher request can be accepted only before the lesson date.
+ assert.equal(lesson.canChangeTo({...sameDay,change_requested:true},'2026-12-29'),false);
+ assert.equal(lesson.canChangeTo({...sameDay,date:'2026-12-22',change_requested:true},'2026-12-29'),true);
  assert.equal(lesson.canChangeTo({...sameDay,start:'09:59',change_requested:true},'2026-12-29'),false);
  assert.equal(lesson.canChangeTo(sameDay,'2026-12-22'),false);
  assert.equal(lesson.canChangeTo({...sameDay,start:'14:59'},row.date),false);
