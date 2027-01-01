@@ -325,7 +325,7 @@ class AttachmentBrowser(unittest.TestCase):
                           scrolls:panes.map(s=>getComputedStyle($(s)).overflowY),
                           bodyScroll:getComputedStyle(body).overflowY,sideways:body.scrollWidth-body.clientWidth,
                           fit:getComputedStyle(img).objectFit,buttons:buttons.map(b=>({x:b.getBoundingClientRect().x,
-                            right:b.getBoundingClientRect().right,top:b.getBoundingClientRect().top,
+                            right:b.getBoundingClientRect().right,center:b.getBoundingClientRect().top+b.getBoundingClientRect().height/2,
                             nowrap:getComputedStyle(b).whiteSpace==='nowrap'}))};
                     }''')
                     self.assertEqual(measure['fit'], 'contain')
@@ -357,7 +357,7 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertGreaterEqual(b['x'], measure['image']['x'] - 8)
                         self.assertLessEqual(b['right'], measure['image']['right'] + 8)
                     if measure['buttons']:
-                        self.assertLessEqual(max(b['top'] for b in measure['buttons'])-min(b['top'] for b in measure['buttons']), 4)
+                        self.assertLessEqual(max(b['center'] for b in measure['buttons'])-min(b['center'] for b in measure['buttons']), 3)
                     # The CI artifact contains the changed, populated UI rather than an empty mockup.
                     if os.environ.get('STUDY_SCREENSHOTS') and width in (844, 1280) and height > width/2:
                         path = Path(os.environ['STUDY_SCREENSHOTS'])
