@@ -787,12 +787,12 @@ window.studioFriends=(()=>{
   // Only for the audience in the menu of my own card in the feed.
   try{const d=await rpc('list');if(id===ownRun&&identity===qaIdentity()&&onFeed())feed.audience(d)}catch{}
  }
- function loadPage(){
+ function loadPage(browse=false){
   if(!onPage())return;
   if(feedOwner===null)feed.build(pageHost.querySelector('#neighborsBoard'));
   if(feedOwner!==qaIdentity()){feedOwner=qaIdentity();feed.clear()}
   placeGardenTabs();
-  if(member()){reportBox?.remove();showGardens(true)}
+  if(member()){reportBox?.remove();showGardens(!browse)}
   else {feed.clear();void openGardenFeed()}
  }
  async function loadPane(){

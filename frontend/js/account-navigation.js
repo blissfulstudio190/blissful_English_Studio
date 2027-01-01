@@ -411,7 +411,7 @@ function view(id,replaceRoute=false,options={}){
  displayStudioSection(auth?'authPage':id);
  if(id==='account')void window.studioHomeTools?.show();else if(!student)window.studioHomeTools?.clear();
  if(id==='account'){$('#guestCalendarMessage').classList.add('hidden');$('#guestPassMessage').classList.add('hidden');renderHomeCalendar()}syncNav();if(id==='reviews'){syncReviewForm();loadReviews().catch(e=>setStudioNotice($('#reviewStatus'),e.message,'error'))}if(id==='extras'){if(admin){resetStudentDirectory(!options.studentOwner);if(options.studentOwner){extraOwner=options.studentOwner;setStudentDirectoryMode();}}if(student||admin)loadExtras().catch(e=>setStudioNotice($('#extraStatus'),e.message,'error'))}if(id==='dailyBeatitudes')loadDaily();if(id==='sevenBeatitudes')openCommunityFeed();if(id==='dailyModerator'&&admin)loadDailyAdmin();
- if(id==='neighborsPage')void window.studioFriends?.openPage();
+ if(id==='neighborsPage')void window.studioFriends?.openPage(options.gardenBrowse===true);
  if(id==='favbreadPage')void window.studioFriends?.openPane();
  if(id==='sharedNotesPage')window.studioNoteBoards?.openPage();
  if(studentNoteViews.has(id))void loadStudentNote(options.lesson,id==='studentHomeworkPage');

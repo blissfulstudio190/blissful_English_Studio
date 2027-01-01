@@ -9965,6 +9965,7 @@ class BrowserDiary(unittest.TestCase):
             page.locator('#favbreadBoard .flow-week').click()
             dialog=page.get_by_role('dialog',name='이번 주 돌아보기');expect(dialog.locator('.flow-week-figures')).to_contain_text('4개');shot(page,'flow-week')
             dialog.get_by_role('button',name='스토리에 올리기').click()
+            expect(page.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True)).to_have_attribute('aria-current','page')
             composer=page.locator('.story-composer');expect(composer.locator('.flow-week-figures')).to_be_visible();expect(composer.get_by_label('누가 볼까요')).to_have_value('friends');shot(page,'flow-week-story')
             composer.get_by_role('button',name='스토리에 올리기').click();expect(composer).to_have_count(0)
             with studio.db() as c:payload=c.execute("SELECT payload FROM stories WHERE owner='writer' AND kind='week'").fetchone()[0]
@@ -10201,6 +10202,9 @@ class BrowserDiary(unittest.TestCase):
             me.get_by_role('button',name='날짜 검색',exact=True).click();expect(me.get_by_label('일기 날짜 검색')).to_be_visible()
             me.evaluate("view('neighborsPage')")
             me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
+            # Reopening the feed starts a fresh paginated list. Load all its
+            # members before checking a previously visited member card.
+            everything(me,17)
             expect(box).to_be_visible()
             # A follow request, message and comment arrive in the bell panel and lead to their place.
             with studio.db() as c:

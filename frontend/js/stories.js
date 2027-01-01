@@ -333,7 +333,7 @@ window.studioStories=(()=>{
   }catch(e){if(dialog?.open){const said=dialog.querySelector(':scope>[role=status]');setStudioNotice(said,e.message,'error');hold('ask',false);hold('busy',false)}}
  }
  // Stories stand above the shared journals, or above Greenhouses where those are open.
- const home=()=>view(config.gardenBrowsing||teacher()?'neighborsPage':'sevenBeatitudes');
+ const home=()=>view(config.gardenBrowsing||teacher()?'neighborsPage':'sevenBeatitudes',false,{gardenBrowse:true});
  // From the watering message: straight to a ready card.
  function share(kind){home();if(bar?.isConnected)void compose(kind)}
  function openLive(old){paint();const found=groups.find(g=>g===old||g.stories.some(s=>old.stories.includes(s)));if(found)open(found)}
