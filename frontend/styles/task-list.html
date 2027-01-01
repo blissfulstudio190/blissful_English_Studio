@@ -69,9 +69,9 @@
 #learningTasks .learning-task-more::before,#learningTasks .learning-task-label:has(>.learning-task-edit)>.learning-task-more{display:none!important}
 #learningTasks .learning-task-label>.learning-task-more:not([hidden]){grid-column:2;justify-self:start;width:auto;min-height:32px;margin:0;padding:0;font-size:16px}
 #learningTasks .learning-task-heading>:first-child{white-space:nowrap}
-@media(max-width:420px){.learning-task-count-word{display:none}}
+@media(max-width:360px){.learning-task-count-word{display:none}}
 .learning-task-label input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--studio-ui-accent)}
-.learning-task-label span{min-width:0;color:var(--studio-ui-ink);font-weight:400;font-size:18px;line-height:1.5}
+.learning-task-label span{min-width:0;word-break:keep-all;color:var(--studio-ui-ink);font-weight:400;font-size:18px;line-height:1.5}
 /* Fields that replace their button. See openInlineFields. */
 .studio-inline-fields{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--studio-control-gap,8px);margin:6px 0;min-width:0}
 .studio-inline-fields>label{flex:1 1 200px;min-width:0;margin:0;font-size:16px}

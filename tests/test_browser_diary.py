@@ -945,6 +945,11 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(result['fits'],(width,result))
                     self.assertTrue(result['grouped'],(width,result))
                     self.assertTrue(result['addCompact'],(width,result))
+                    self.assertTrue(page.locator('#learningTaskText').evaluate('''input=>{
+                        const style=getComputedStyle(input),ctx=document.createElement('canvas').getContext('2d');
+                        ctx.font=style.fontSize+' '+style.fontFamily;
+                        return ctx.measureText(input.placeholder).width<=input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+                    }'''),width)
                     self.assertGreaterEqual(result['checkbox'],16)
                     expect(page.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
                     expect(page.locator('#learningTaskForm').get_by_label('Urgent',exact=True)).to_be_visible()
