@@ -345,7 +345,7 @@ const paintSky=()=>{
  card.dataset.room=greenhouseRoom(gardenLook);card.dataset.sky=view.sky;card.dataset.weather=view.weather;card.dataset.painting=view.painting;
  // Use the same painting as the feed and its fallback colour from the room.
  if(view.sky==='soft')card.style.removeProperty('--sky');
- else card.style.setProperty('--sky',greenhouseSkyArt(view)+' var(--sky-x,50%) 0/cover no-repeat var(--sky-color,#dfe5ef)');
+ else card.style.setProperty('--sky',greenhouseSkyArt(view)+' var(--sky-color,#dfe5ef)');
  if(gardenLook.sky!=='weather'||!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
  skyChecked=Date.now();
@@ -583,23 +583,37 @@ function rememberPaintings(found){
  try{localStorage.setItem(greenhouseSeenKey,[...new Set(found.match(/\/static\/garden\/[\w-]+\.webp(?:\?v=\d+)?/g))].join(' '))}catch{}
 }
 async function revealGreenhouse(card,current=()=>true){
+ let found='';
  const painted=(async()=>{
   // The weather decides which sky is painted.
   if(card.id==='learningGarden'&&gardenLook.sky==='weather')await skyAnswer;
   // Read the styles when the frame works them out anyway; asking sooner makes a slow phone do it twice.
   await new Promise(requestAnimationFrame);
-  const found=greenhousePaintings(card);
+  found=greenhousePaintings(card);
   if(card.id==='learningGarden')rememberPaintings(found);
   await StudioGardenArt.ready(found);
  })();
  // One stuck image must not hide the Greenhouse for good.
  await Promise.race([painted,new Promise(done=>setTimeout(done,10000))]);
  if(!current())return;
+ StudioGardenArt.late(found);
  card.classList.remove('greenhouse-loading');
- if(card.id==='learningGarden')gardenMotion.play();
+ if(card.id==='learningGarden'){gardenSlow(false);gardenMotion.play()}
+}
+// A Greenhouse that takes longer than a second says so in its empty place (owner request, December 31, 2026).
+let gardenSlowTimer=0;
+function gardenSlow(wait){
+ const card=$('#learningGarden'),status=$('#gardenLoadStatus');
+ clearTimeout(gardenSlowTimer);
+ if(card.classList.contains('greenhouse-slow')){card.classList.remove('greenhouse-slow');status.hidden=true;status.textContent=''}
+ if(wait)gardenSlowTimer=setTimeout(()=>{
+  if(!card.classList.contains('greenhouse-loading'))return;
+  card.classList.add('greenhouse-slow');status.hidden=false;status.textContent='정원을 불러오는 중…';
+ },1000);
 }
 function gardenLoading(message,retry=false){
- if(message)$('#learningGarden').classList.toggle('greenhouse-loading',!retry);
+ if(message){$('#learningGarden').classList.toggle('greenhouse-loading',!retry);gardenSlow(!retry)}
+ else if($('#learningGarden').classList.contains('greenhouse-slow'))return;
  $('#learningGarden').classList.remove('hidden');
  $('#gardenLoadStatus').hidden=!message;
  $('#gardenLoadStatus').textContent=message;
@@ -610,7 +624,7 @@ async function refreshGarden(){
  if(!id.startsWith('student:')){resetGarden();return}
  if(gardenOwner!==id)resetGarden(id);
  if(gardenSeenMaster===null){
-  gardenLoading('Loading your Greenhouse…');
+  gardenLoading('정원을 불러오는 중…');
   // Nearly every Greenhouse needs these, so they need not wait for the member's own data.
   void StudioGardenArt.ready(StudioGardenArt.common);
  }

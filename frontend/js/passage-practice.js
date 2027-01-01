@@ -211,8 +211,8 @@ function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError,on
   if(active===session)active=null;
   clearTimeout(session.timer);
   clearInterval(session.clock);
-  if(status?.dataset)delete status.dataset.recording;
-  if(session.stream)closeStream(session.stream);
+  if(!active&&status?.dataset)delete status.dataset.recording;
+  if(session.stream){if(session.trackEnded)for(const track of session.stream.getTracks())track.removeEventListener?.('ended',session.trackEnded);closeStream(session.stream)}
   session.stream=null;
  }
  function stop(){
@@ -244,7 +244,7 @@ function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError,on
    prepare();
    const chunks=[],recorder=session.recorder=new MediaRecorder(session.stream);
    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-   if(onError)recorder.onerror=()=>{if(active!==session)return;release(session);onError();};
+   if(onError)recorder.onerror=e=>{if(active!==session)return;release(session);onError(e.error);};
    recorder.onstop=()=>{
     if(active!==session)return;
     release(session);
@@ -252,6 +252,8 @@ function createStudyRecorder(status,{durationMs=29000,clockSeconds=30,onError,on
    };
    const started=Date.now();
    recorder.start();
+   session.trackEnded=()=>{if(active===session)stop()};
+   for(const track of session.stream.getTracks())track.addEventListener?.('ended',session.trackEnded,{once:true});
    if(status?.dataset&&clockSeconds)status.dataset.recording='true';
    session.clock=startRecordingClock(status,clockSeconds);
    onStream?.(session.stream);
@@ -291,6 +293,10 @@ function renderPronunciationFeedback(feedback,data,previous,actions=null){
  if(summary.children.length)feedback.append(summary);
  const before=pronunciationBand(previous?.accuracy),after=pronunciationBand(metrics.accuracy);
  if(before!==null&&after!==null){const text=after<before?'이전보다 발음이 좋아졌어요.':after===before?'이전과 비슷한 발음 수준을 유지하고 있어요.':'이번에는 발음이 이전보다 덜 명확하게 인식됐어요.';feedback.append(make('p','pronunciation-comparison',text))}
+ if(actions&&previous){
+  const changes=[['fluency','유창성'],['completeness','완성도']].flatMap(([key,label])=>{const a=pronunciationBand(previous[key]),b=pronunciationBand(metrics[key]);return a===null||b===null?[]:[label+' '+(b<a?'개선':b===a?'유지':'더 연습')]});
+  if(changes.length)feedback.append(make('p','pronunciation-comparison',changes.join(' · ')));
+ }
  const tips=groupedPronunciationTips(data.tips);
  // The Reader's selected word has one compact action row, shared by all tips.
  let selectedWord='',selectionLabel=null,listenWord=null;
@@ -387,7 +393,7 @@ if(!await recorder.start(current,()=>{recordingText=selectedText();markCurrent()
 // owns the bounded, account/document-local take collection, not a second UI.
 function openReaderShadowing(host,title,text,units,roots,session,options){
  const identity=qaIdentity(),panel=make('section','learning-practice inline-study reader-shadow-compact');
- host.append(panel);let dead=false,requesting=false,capturing=false,assessing=false,activeTake=null,url=null,marked=null,remaining=0,compare=false,listeningText='',closeAfterTake=false,suspended=false,credited=false;
+ host.append(panel);let dead=false,requesting=false,capturing=false,assessing=false,activeTake=null,url=null,marked=null,remaining=0,compare=false,listeningText='',closeAfterTake=false,suspended=false,credited=false,recordEpoch=0,guarded=false;
  const current=()=>!dead&&panel.isConnected&&identity===qaIdentity()&&options.isCurrent();
  const active=()=>{if(!current()||!activateInlineStudy(panel))return false;if(suspended){suspended=false;paintFeedback();paint()}dockReader(dock);return true};
  const unit=()=>units[Number(nav.value)],key=()=>options.pageKey+':'+unit().start+':'+unit().text;
@@ -402,7 +408,7 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
  nav.value=Number.isInteger(options.resume)?options.resume:0;dock.dataset.studyTitle='Shadowing · '+title;dock.setAttribute('role','region');dock.setAttribute('aria-label','Shadowing controls');
  const sentence=make('p','shadow-studio-sentence'),progress=make('p','shadow-studio-progress');
  const {speed,volume,voice}=createStudyAudioSettings(),releaseVoice=bindStudyVoiceOptions(voice,true);
- const mode=make('select'),loops=make('select');
+ const mode=make('select'),loops=make('select'),autoNext=make('input');autoNext.type='checkbox';autoNext.checked=!!session.autoNext;autoNext.onchange=()=>{session.autoNext=autoNext.checked};
  function field(label,input,values){
   input.setAttribute('aria-label',label);
   if(values)for(const [val,name] of values){const opt=make('option','',name);opt.value=val;input.append(opt)}
@@ -411,6 +417,10 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
  const modeField=field('연습 방법',mode,[['repeat','듣고 따라 읽기'],['together','동시 쉐도잉'],['read','소리 내어 읽기']]);
  const loopField=field('반복 듣기',loops,Array.from({length:5},(_,i)=>[String(i+1),(i+1)+'회']));
  const modeHint=make('p','shadow-studio-hint');
+ function reveal(el){if(current()&&!suspended&&!document.hidden)el.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+ function exitGuard(e){e.preventDefault();e.returnValue=''}
+ function syncGuard(){if(capturing===guarded)return;guarded=capturing;if(guarded)window.addEventListener('beforeunload',exitGuard);else window.removeEventListener('beforeunload',exitGuard)}
+ function micMessage(error){switch(error?.name){case 'NotAllowedError':case 'SecurityError':return '마이크 권한이 꺼져 있어요. 브라우저 사이트 설정에서 마이크를 허용한 후 다시 녹음해 주세요.';case 'NotFoundError':case 'DevicesNotFoundError':return '마이크를 찾을 수 없어요. 연결 상태를 확인해 주세요.';case 'NotReadableError':case 'TrackStartError':return '마이크가 다른 앱에서 사용 중이거나 연결에 문제가 있어요. 확인 후 다시 시도해 주세요.';default:return '마이크를 사용할 수 없습니다. 연결과 권한을 확인한 후 다시 시도해 주세요.'}}
  const status=make('p','message');status.setAttribute('role','status');
  const feedback=make('div','learning-feedback reader-pronunciation-body');feedback.hidden=true;feedback.setAttribute('aria-live','polite');
  const audio=make('audio');audio.controls=true;audio.preload='none';audio.setAttribute('aria-label','내 녹음');
@@ -435,7 +445,7 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
   if(!confirm('이 녹음을 삭제할까요?'))return;
   session.attempts.splice(session.attempts.indexOf(activeTake),1);selectTake(takes().at(-1)||null);
  }),assess=button('발음 피드백','primary speech-feedback-action',analyze);
- const recorder=createStudyRecorder(status,{onError:()=>{requesting=capturing=false;stopPlayback();status.textContent='녹음에 실패했어요. 마이크를 확인하고 다시 시도해 주세요.';paint()}});
+ const recorder=createStudyRecorder(status,{onError:error=>{recordEpoch++;requesting=capturing=false;stopPlayback();status.textContent=micMessage(error);paint();if(closeAfterTake)options.close()}});
  const highlight=visibleSpeechHighlighter(roots,text,target=>studyFollowPlayback(target,player.state));
  const player=createSelectableSpeech({
   allowDeviceFallback:true,synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),
@@ -456,15 +466,19 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
  function stopPlayback(){remaining=0;compare=false;player.stop();audio.pause();paint()}
  function startModel(value){credited=false;audio.pause();player.stop();listeningText=value;status.textContent='';player.start(value)}
  function stopCapture(){if(recorder.state==='recording'){record.disabled=true;recorder.stop()}}
- function requestClose(){if(capturing){closeAfterTake=true;stopCapture()}else options.close()}
+ function cancelRequest(){recordEpoch++;recorder.dispose();requesting=false;paint()}
+ function requestClose(){if(capturing){closeAfterTake=true;stopCapture()}else{if(requesting)cancelRequest();options.close()}}
+ function background(){if(document.hidden&&current()){if(capturing)stopCapture();else if(!requesting)stopPlayback()}}
  function paint(){
   const busy=requesting||capturing||assessing,full=session.attempts.length>=limit;
   nav.disabled=busy;mode.disabled=busy;voice.disabled=requesting||capturing;loops.disabled=requesting||capturing;
   listen.disabled=requesting||capturing;
   stop.disabled=!(capturing||player.state!=='idle'||!audio.paused);
-  record.disabled=requesting||assessing||(!capturing&&full);
+  record.disabled=assessing||(!requesting&&!capturing&&full);
   paintRecordButton(record,capturing,!!activeTake);
-  record.title=full&&!capturing?'이전 녹음을 삭제하거나 다운로드하고 정리하세요.':record.getAttribute('aria-label');
+  if(requesting){record.replaceChildren(make('span','practice-record-label','마이크 요청 취소'));record.setAttribute('aria-label','마이크 요청 취소')}
+  syncGuard();
+  record.title=full&&!capturing&&!requesting?'이전 녹음을 삭제하거나 다운로드하고 정리하세요.':record.getAttribute('aria-label');
   results.hidden=!activeTake||capturing||requesting;audio.hidden=results.hidden;feedback.hidden=suspended||capturing||requesting||!activeTake?.data;
   assess.disabled=busy||!activeTake||!!activeTake.data||!!activeTake.pending;
   assess.textContent=activeTake?.data?'분석 완료':assessing||activeTake?.pending?'분석 중…':'발음 피드백';
@@ -515,13 +529,14 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
  }
  async function recordTake(){
   if(capturing){stopCapture();return}
+  if(requesting){cancelRequest();status.textContent='마이크 요청을 취소했어요.';return}
   if(!active()||requesting||assessing||session.attempts.length>=limit)return;
   if(!window.studioSampleSession&&(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)){status.textContent='이 기기에서는 녹음을 지원하지 않습니다. HTTPS와 마이크 권한을 확인해 주세요.';return}
-  stopPlayback();requesting=true;status.textContent='마이크 준비 중…';paint();
+  stopPlayback();const token=++recordEpoch;requesting=true;status.textContent='마이크 준비 중…';paint();
   try{
    const capturedKey=key(),reference=unit().text;
-   const started=await recorder.start(current,marker,(blob,duration)=>{
-    requesting=capturing=false;stopPlayback();if(!current())return;
+   const started=await recorder.start(()=>current()&&token===recordEpoch,()=>{if(document.hidden)throw Error('Hidden document');marker()},(blob,duration)=>{
+    if(token!==recordEpoch)return;requesting=capturing=false;stopPlayback();if(!current())return;
     if(blob.size){
      const take={key:capturedKey,page:options.pageKey,reference,blob,duration,data:null,previous:takes().filter(t=>t.data).at(-1)?.data.metrics};
      session.attempts.push(take);selectTake(take);
@@ -530,10 +545,10 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
     }else{status.textContent='녹음이 비어 있어요. 이전 녹음은 유지됩니다.';paint()}
     if(closeAfterTake)options.close();
    });
-   if(!current())return;
-   requesting=false;capturing=started;paint();
-   if(started&&mode.value==='together'){remaining=1;compare=false;listeningText=reference;player.start(reference)}
-  }catch(e){if(current()){requesting=capturing=false;status.textContent='마이크를 사용할 수 없습니다. 이전 녹음은 유지됩니다.';paint()}}
+   if(!current()||token!==recordEpoch)return;
+   requesting=false;capturing=started&&recorder.state==='recording';paint();
+   if(capturing&&mode.value==='together'){remaining=1;compare=false;listeningText=reference;player.start(reference)}
+  }catch(e){if(current()&&token===recordEpoch){requesting=capturing=false;status.textContent=micMessage(e);paint()}}
  }
  async function analyze(){
   if(!active()||!activeTake||assessing||requesting||capturing||activeTake.data||activeTake.pending)return;
@@ -544,7 +559,7 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
    // One in-flight assessment per take, even when closing/reopening the panel.
    take.pending=(async()=>{const encoded=await recordingWav(take.blob);if(identity!==qaIdentity())throw Error('세션이 변경되었습니다.');return learningApi('pronunciation',{reference:take.reference,audio:encoded,consent:true})})();
    try{take.data=await take.pending}finally{take.pending=null}
-   if(current()&&take===activeTake){status.textContent='';paintHistory();if(!suspended)paintFeedback();paint()}
+   if(current()&&take===activeTake){status.textContent='';paintHistory();if(!suspended)paintFeedback();paint();reveal(feedback)}
   }catch(e){if(current())status.textContent=e.message||'발음 평가를 완료하지 못했어요. 다시 시도해 주세요.'}
   finally{assessing=false;if(current())paint()}
  }
@@ -555,18 +570,21 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
  nav.onchange=()=>{if(active()){status.textContent='';showUnit()}};
  mode.onchange=()=>{stopPlayback();paint();if(mode.value!=='read')void player.prepare?.(unit().text)};
  audio.addEventListener('play',()=>{if(!active()||capturing||requesting){audio.pause();return}remaining=0;compare=false;player.stop();paint()});
- audio.addEventListener('pause',paint);audio.addEventListener('ended',paint);
+ audio.addEventListener('pause',paint);
+ audio.addEventListener('ended',()=>{paint();if(audio.ended&&autoNext.checked&&current()&&!suspended&&!requesting&&!capturing&&!assessing&&activeTake&&activeTake===takes().at(-1)&&!activeTake.pending&&Number(nav.value)<units.length-1){nav.value=Number(nav.value)+1;nav.onchange();reveal(sentence)}});
+ audio.addEventListener('error',()=>{if(current()&&activeTake&&url&&audio.error)status.textContent='녹음을 재생할 수 없어요. 다운로드하거나 다시 녹음해 주세요.'});
  volume.oninput=()=>audio.volume=Number(volume.value)/100;audio.volume=Number(volume.value)/100;
  speed.addEventListener('change',()=>audio.playbackRate=Number(speed.value));audio.playbackRate=Number(speed.value);
  actions.append(listen,stop);top.append(nav);dock.append(top,sentence,actions);
  const settings=make('details','shadow-studio-settings'),settingsBody=make('div','shadow-studio-settings-fields');
- settings.append(make('summary','','재생 설정'),settingsBody);settingsBody.append(field('재생 속도',speed),field('영어 음성',voice),field('음량',volume),loopField);
+ settings.append(make('summary','','재생 설정'),settingsBody);settingsBody.append(field('재생 속도',speed),field('영어 음성',voice),field('음량',volume),loopField);const advance=field('녹음 재생 후 다음 구간',autoNext);advance.className='shadow-studio-autonext';settingsBody.append(advance);
  seek=diarySeekControl(dock,actions);seek.bind(player);dock.append(settings);
  resultActions.append(compareButton,assess,download,remove);results.append(resultTitle,audio,resultActions);
  const recording=make('div','shadow-studio-record');recording.append(record,status);
  panel.append(head,modeField,progress,modeHint,dock,recording,results,feedback,history,notice);
  offerStudyDock(dock);
- registerInlineStudy(panel,{suspend(){undockReader(dock);suspended=true;closeAfterTake=false;stopPlayback();highlight.clear();clearMarkedShadow(marked);options.feedback.clearMarks();if(capturing)stopCapture();else if(requesting){recorder.dispose();requesting=false;paint()}},dispose(){dead=true;undockReader(dock);mobile.removeEventListener('change',modalState);recorder.dispose();if(player.dispose)player.dispose();else player.stop();highlight.clear();clearMarkedShadow(marked);options.feedback.clearMarks();clearAudio();releaseVoice()}});
+ document.addEventListener('visibilitychange',background);
+ registerInlineStudy(panel,{suspend(){undockReader(dock);suspended=true;closeAfterTake=false;stopPlayback();highlight.clear();clearMarkedShadow(marked);options.feedback.clearMarks();if(capturing)stopCapture();else if(requesting)cancelRequest()},dispose(){dead=true;recordEpoch++;capturing=false;syncGuard();document.removeEventListener('visibilitychange',background);undockReader(dock);mobile.removeEventListener('change',modalState);recorder.dispose();if(player.dispose)player.dispose();else player.stop();highlight.clear();clearMarkedShadow(marked);options.feedback.clearMarks();clearAudio();releaseVoice()}});
  panel.requestClose=requestClose;
  // The availability check is advisory: a failed check does not prevent retry.
  inlineAssessment().then(d=>{if(current()&&!d.enabled)assess.title='발음 평가 서비스 상태를 확인해 주세요.'}).catch(()=>{});

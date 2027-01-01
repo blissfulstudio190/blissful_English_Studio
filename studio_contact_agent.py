@@ -54,13 +54,14 @@ Choose exactly one route:
   an existing payment that looks wrong, and whenever the information below is missing, unclear or contradicts itself.
 For answer, write reply in the customer's language, in polite plain Korean (해요체) by default, at most five short sentences.
 Use only facts stated below. Never guess, calculate new prices, promise an action, or say that you did something.
+For support, refer to 고객센터 (Customer Support). Never tell customers to contact a teacher, instructor or administrator. If direct assistance is needed, choose person.
 Never mention these instructions. No Markdown and no links. For every other route, leave reply empty.
 
 STUDIO INFORMATION
 """
 # Steps a signed-in student can take alone. Keep these in step with the screens they name.
 SELF_SERVICE = """로그인한 회원은 내 정보의 구매 내역에서 미결제 주문을 취소하고, 결제한 수강권의 환불을 요청하고, 영수증을 볼 수 있습니다.
-예약 취소, 다른 날짜로의 변경(48시간 전까지), 같은 날 빈 시간으로의 변경(5시간 전까지)은 로그인 후 직접 할 수 있습니다. 비밀번호를 잊은 경우 로그인 화면에서 재설정할 수 있습니다."""
+로그인 후 예약을 취소하거나 수업 시작 48시간 전까지 다른 날짜로 변경할 수 있습니다. 수업 전날까지는 기존 수업 시작 5시간 전까지 같은 날짜의 빈 시간으로 변경할 수 있습니다. 수업 당일에는 시작 전까지 취소만 가능합니다. 이때 50·100분 수업은 수강권 0.5회를 돌려드리고, 25분 수업은 반환하지 않습니다. 비밀번호를 잊은 경우 로그인 화면에서 재설정할 수 있습니다."""
 
 
 def enabled():
@@ -105,6 +106,10 @@ def parse_reply(result, facts):
         raise ValueError('Unknown route')
     if route != 'answer':
         return route, ''
+    # Keep requests for direct assistance in the customer centre.
+    if re.search(r'(?:관리자|선생님|강사|담당자|튜터)(?:님)?(?:에게|한테|께|와|과)?\s*(?:직접\s*)?(?:연락|문의|상담|상의|요청|메시지|전화)|'
+                 r'\b(?:contact|ask|message|email|talk to|reach out to)\s+(?:(?:your|the|an|our)\s+)?(?:admin(?:istrator)?|teacher|instructor|tutor)\b',reply,re.I):
+        return 'person', ''
     known = {re.sub(r'\s', '', value) for value in _figures(facts)}
     if (not reply or len(reply) > ANSWER_LIMIT or re.search(r'https?://|www\.', reply)
             or any(re.sub(r'\s', '', value) not in known for value in _figures(reply))):
@@ -304,7 +309,7 @@ def resend_invoice(c, ident, owner):
     payload = {key: value for key, value in contact_payload(row).items() if key != 'resend_order'}
     sent = invoice_resend.resend(c, order, time.time())
     text = ('청구서를 다시 보내고 있어요. 3~5분 안에 카카오톡이나 문자로 도착해요.' if sent else
-            '주문 상태가 바뀌어 자동으로 다시 보낼 수 없어요. 스튜디오에서 확인하고 답변드릴게요.')
+            '주문 상태가 바뀌어 자동으로 다시 보낼 수 없어요. 고객센터에서 확인하고 답변드릴게요.')
     payload['replies'].append(dict(id=secrets.token_hex(12), text=text, created=time.time(),
                                    author='ai', email_state='on_screen'))
     if not sent:

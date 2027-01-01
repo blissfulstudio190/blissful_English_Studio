@@ -14,6 +14,7 @@ import studio_order_items as order_items
 import studio_card_invoices as invoices
 import studio_invoice_queue as queue
 import studio_invoice_voids as voids
+import studio_invoice_cancel_notices as cancel_notices
 import studio_order_requests as requests
 import studio_payssam_attempt as attempt
 import studio_payssam_browser as browser
@@ -27,7 +28,9 @@ class InvoiceVoids(unittest.TestCase):
         self.addCleanup(stack.close)
         folder = stack.enter_context(tempfile.TemporaryDirectory())
         stack.enter_context(patch.multiple(settings, DB=folder + '/local.sqlite', PUBLIC=True, STAGING=False,
-                                           REVIEW_MODE=False, REVIEW_ENABLED=False, SESSION_KEY='test-only'))
+                                           REVIEW_MODE=False, REVIEW_ENABLED=False, SESSION_KEY='test-only',
+                                           SOLAPI_READY=False))
+        self.message = stack.enter_context(patch.object(cancel_notices, '_send', return_value=True))
         stack.enter_context(patch.dict(os.environ, PAYSSAM_PLAYWRIGHT_ENABLED='1'))
         os.environ.pop('PAYSSAM_VOID_ENABLED', None)
         stack.enter_context(patch.object(browser, 'configured', return_value=True))
@@ -36,8 +39,8 @@ class InvoiceVoids(unittest.TestCase):
         stack.enter_context(patch.object(invoices, 'time', types.SimpleNamespace(time=self.clock)))
         self.c = stack.enter_context(context.db())
         self.c.executescript("""
-            CREATE TABLE students(id TEXT PRIMARY KEY, name, phone);
-            INSERT INTO students VALUES('owner','테스트','01000000000'),('other','Other','01000000001');
+            CREATE TABLE students(id TEXT PRIMARY KEY, name, phone, verified);
+            INSERT INTO students VALUES('owner','테스트','01000000000',1),('other','Other','01000000001',1);
             CREATE TABLE pass_orders(id TEXT PRIMARY KEY, display_number, status, student_id,
                 payment_method, remaining, paymentKey, bank_reference, amount, duration, quantity, created);
             CREATE TABLE accounting_payments(order_id TEXT PRIMARY KEY, live);
@@ -110,6 +113,10 @@ class InvoiceVoids(unittest.TestCase):
         invoices._tick()
         self.assertEqual(self.state(), ('card_cancelled', 0, 'sent', 'completed'))
         self.assertEqual(self.job()['state'], 'completed')
+        notice, = cancel_notices.rows(self.c, 'owner', set())
+        self.assertNotIn('자동 취소', notice['detail'])
+        self.assertEqual(cancel_notices.rows(self.c, 'other', set()), [])
+        self.message.assert_not_called()
         self.assertEqual(self.push.call_args.args[0], ['system_error:invoice:cancelled:original'])
         self.request(status=409)
         invoices._tick()

@@ -4,9 +4,9 @@
  /* Homework, lesson notes and saved expressions start smaller (owner decision); lesson materials keep 22px. */
  :is(main.wrap,dialog) :is(.lesson-note-main,.lesson-hw-text,.lesson-change-text,.notebook-entry-text,.lesson-homework-form textarea,.lesson-edit-form textarea){--studio-reading-size:18px}
  :is(#myLessons,#studentJournalPage,#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage,#teacherReaderPage){font-size:16px;line-height:1.55}
- :is(#notesPanel,#studentMaterialsPage,#lessonNotesPanel) :is(.lesson-note-main,.material-reading-text,.lesson-hw-text,.notebook-entry-copy){overflow-wrap:anywhere;line-height:1.7}
+ :is(#notesPanel,#studentMaterialsPage,#lessonNotesPanel) :is(.lesson-note-main,.material-reading-text,.lesson-hw-text){overflow-wrap:anywhere;line-height:1.7}
 
- :is(main.wrap,dialog) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text,.read-aloud-passage,.learning-selected-passage,.journal-shared-text,.notebook-entry-text){
+ :is(main.wrap,dialog) :is(.material-reading-text,.lesson-note-main,.lesson-hw-text,.read-aloud-passage,.learning-selected-passage,.journal-shared-text){
   font-size:var(--studio-reading-size);line-height:var(--studio-reading-leading);color:var(--studio-ui-ink);overflow-wrap:anywhere
  }
  :is(main.wrap,dialog) .studio-readable-source{

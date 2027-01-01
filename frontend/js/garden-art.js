@@ -151,6 +151,11 @@ function loadSheet(url){
 function paintingsReady(text){
  return Promise.all([...new Set(text.match(/\/static\/garden\/[\w-]+\.webp(?:\?v=\d+)?/g))].map(url=>loadSheet(url).settled));
 }
+// Paintings that never answered no longer hold back the rest; each shows when it comes.
+function paintingsLate(text){
+ for(const url of text.match(/\/static\/garden\/[\w-]+\.webp(?:\?v=\d+)?/g)||[]){const entry=settledSheets.get(url);if(entry)entry.done=true}
+ revealReady();
+}
 // Keep the complete drawing on small devices. Only animated compositing
 // layers are optional when memory is limited or Data Saver is enabled.
 const economy=typeof navigator!=='undefined'&&(navigator.connection?.saveData||navigator.deviceMemory<=2);
@@ -880,6 +885,6 @@ function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,current
   <g class="garden-crown"><g transform="translate(140 215) ${lean} scale(${scale}) translate(-140 -215)" style="filter:saturate(${1-.34*droop})">${shoot(plant,n,frame)}</g></g>${fallenPetals(plant,n)}
  </svg>`);
 }
-return Object.freeze({speciesCount:species.length, growth:gardenGrowth, gain:gardenGain, plant:gardenPlant, repot, recover, potSheet:`/static/garden/greenhouse-pot-designs.webp?v=${artVersion}`, variety:gardenVariety, meter:gardenMeter, wateringCan, ready:paintingsReady, common:['growth','leaves'].map(sheet=>`/static/garden/${sheet}.webp?v=${artVersion}`).join(' '),
+return Object.freeze({speciesCount:species.length, growth:gardenGrowth, gain:gardenGain, plant:gardenPlant, repot, recover, potSheet:`/static/garden/greenhouse-pot-designs.webp?v=${artVersion}`, variety:gardenVariety, meter:gardenMeter, wateringCan, late:paintingsLate, ready:paintingsReady, common:['growth','leaves'].map(sheet=>`/static/garden/${sheet}.webp?v=${artVersion}`).join(' '),
  seed:plant=>`<svg viewBox="0 0 30 30" aria-hidden="true">${tile('kernels',plant.index,0,0,30)}</svg>`});
 })();

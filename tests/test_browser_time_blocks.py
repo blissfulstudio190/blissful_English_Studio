@@ -868,7 +868,7 @@ class BrowserTimeBlocks(unittest.TestCase):
             sess['teacher'] = True
         with member.session_transaction() as sess:
             sess.update(student_id='casey', student_version=0)
-        errors, fixed, shots = [], datetime(2027, 1, 5, 12, 0, tzinfo=s.KST), os.environ.get('TIME_BLOCK_PREVIEW')
+        errors, fixed, shots = [], datetime(2027, 1, 4, 12, 0, tzinfo=s.KST), os.environ.get('TIME_BLOCK_PREVIEW')
         with patch('studio_request_context.now', return_value=fixed), \
                 sync_playwright() as pw, pw.chromium.launch() as browser:
             def show(who, address, width, height):
@@ -910,7 +910,7 @@ class BrowserTimeBlocks(unittest.TestCase):
             expect(choose).to_be_visible()
             if shots:
                 page.screenshot(path=f'{shots}/ask-student.png')
-            # Three hours before the lesson, only the teacher's request opens other dates.
+            # On the day before the lesson, only the teacher's request opens other dates.
             choose.click()
             expect(page.locator('#editNotice')).to_contain_text('새 날짜와 시간을 골라 주세요')
             page.locator('#calendar button:not([disabled])', has_text='7').first.click()
@@ -924,7 +924,7 @@ class BrowserTimeBlocks(unittest.TestCase):
             page.evaluate('openDirectMessage()')
             expect(page.locator('#profileDirectMessages .direct-lesson')).to_have_count(1)
             expect(choose).to_have_count(0)
-            # Cancelling a lesson the teacher asked to move returns the whole pass, even hours before it.
+            # Cancelling a lesson the teacher asked to move returns the whole pass, on the previous day.
             for asked, returned in ((True, 1), (False, 0.5)):
                 ident = f'cancel-{asked}'
                 with s.db() as c:
@@ -936,7 +936,7 @@ class BrowserTimeBlocks(unittest.TestCase):
                         action='send', owner='casey', text='급한 일이 생겼어요.', booking=ident, request=True)).status_code, 200)
                 shown = page.evaluate("""async id=>{
                     const r=(await api('student/history')).records.find(x=>x.id===id);
-                    return returnedPasses(r,canChangeAnyDay(r)?1:0.5);
+                    return returnedPasses(r,cancellationFraction(r));
                 }""", ident)
                 reply = member.post('/api/student/change', headers={'X-Booking-Request': '1'}, json=dict(id=ident, action='cancel'))
                 self.assertEqual((shown, reply.json['pass_returned']), (returned, returned))

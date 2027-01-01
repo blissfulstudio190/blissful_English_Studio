@@ -298,7 +298,7 @@ class StudioStructure(unittest.TestCase):
         """The styles only get smaller (owner request, December 31, 2026). Over a limit, remove what the new rule
         replaces instead of raising the number; after a cleanup, lower it."""
         css=''.join(path.read_text(encoding='utf-8') for path in (ROOT/'frontend/styles').iterdir())
-        self.assertLessEqual(len(css.encode('utf-8')),1_365_000)
+        self.assertLessEqual(len(css.encode('utf-8')),1_364_500)
         self.assertLessEqual(css.count('!important'),3_700)
 
     def test_no_style_asks_every_element_what_it_holds(self):
@@ -317,7 +317,7 @@ class StudioStructure(unittest.TestCase):
         """Size, gaps and alignment of the buttons under a post are set in one block, by tokens."""
         owners=[path.name for path in (ROOT/'frontend/styles').iterdir()
                 if re.search(r'--post-action:|\.post-cut-quick>button[^{}]*\{[^}]*(?:height|font-size|padding)',path.read_text(encoding='utf-8'))]
-        self.assertEqual(owners,['layers-07.html'])
+        self.assertEqual(owners,['toofish.html'])
 
     def test_media_budget_rejects_excess_work_and_releases_after_error(self):
         from studio_media_budget import WorkBudget
@@ -860,6 +860,20 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(page.count('function studentOrderById('), 1)
         self.assertNotRegex(page, r'\bpassOrders\.(?:find|filter|some)\(')
 
+    def test_customer_support_uses_one_catalog_and_desk(self):
+        import json
+        from studio_support import contact_support, CUSTOMER_SUPPORT
+        catalog=json.loads((ROOT/'frontend/shared/customer-support.json').read_text())
+        page=load_studio_page()
+        self.assertEqual(contact_support('안내'), '안내 '+catalog['contact'])
+        self.assertEqual(CUSTOMER_SUPPORT,catalog['english'])
+        self.assertEqual(page.count('function contactDesk('),1)
+        self.assertEqual(page.count('const studioSupport='),1)
+        self.assertEqual(set(re.findall('data-support-topic="([^"]+)"',page)),{'history','refund','lesson'})
+        self.assertTrue({'history','refund','lesson','payment','booking','invoice'} <= catalog['topics'].keys())
+        self.assertNotIn('관리자에게 문의',page)
+        self.assertNotIn('강사에게 연락',page)
+
     def test_bank_payment_confirmation_layout(self):
         page=load_studio_page()
         self.assertNotIn('id="cartBankGuide"',page)
@@ -896,7 +910,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn(contact,page,'Order confirmation must retain the payment contact instructions.')
         self.assertIn("contact+'로 주문하신 수강권을 알려 주세요.'",page)
         self.assertIn('청구서가 3~5분 이내에 도착하지 않으면',page)
-        self.assertIn('연락해 주세요.',page)
+        self.assertIn("link.dataset.supportTopic='invoice'",page)
         checkout=(ROOT/'frontend/pages/checkout.html').read_text(encoding='utf-8')
         self.assertIn('카카오톡 <b>blissful_English</b>',checkout)
         self.assertIn('문자 <b>010-7309-9010</b>',checkout)

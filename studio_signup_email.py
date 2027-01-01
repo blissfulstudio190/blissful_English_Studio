@@ -1,3 +1,4 @@
+from studio_support import CUSTOMER_SUPPORT, contact_support
 import hashlib
 from studio_contact_fields import valid_email_syntax
 import hmac
@@ -41,7 +42,7 @@ def register_routes(app):
             if not settings.MAIL_READY:
                 c.rollback()
                 app.logger.warning('Signup email not sent: missing authenticated mail configuration')
-                return error('Email verification is not available yet. Contact the studio.',503)
+                return error(f'Email verification is not available yet. Contact {CUSTOMER_SUPPORT}.',503)
             # A new verification request replaces any prior proof in this browser.
             # Registration must always match the newly verified email exactly.
             old_proof=session.get('signup_proof')
@@ -58,7 +59,7 @@ def register_routes(app):
         msg.set_content('안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n회원가입을 신청해 주셔서 감사합니다.\n\n이메일 인증번호: '+code+'\n\n회원가입 화면에 위 6자리 인증번호를 입력하거나 아래 링크를 클릭해 주세요.\n\n'+account_mail.account_email_link('signup',token)+'\n\n인증번호와 링크는 발송 후 30분 동안 유효하며 둘 중 하나만 사용하면 됩니다. 인증번호를 5회 잘못 입력한 경우 새 인증메일을 요청하거나 인증 링크를 이용해 주세요.\n본인이 요청하지 않은 경우 이 메일을 무시해 주세요. 인증번호와 링크를 다른 사람에게 공유하지 마세요.\n\n감사합니다.\nBlissful English Studio')
         if not account_mail.deliver_email(msg):
             with context.db() as c: c.execute('DELETE FROM signup_tokens WHERE digest=?',(digest,))
-            return error('Unable to send the verification email. Please try again or contact the studio.',503)
+            return error(f'Unable to send the verification email. Please try again or contact {CUSTOMER_SUPPORT}.',503)
         return jsonify(ok=True)
 
     @app.post('/api/student/signup-verify')
@@ -124,7 +125,7 @@ def register_routes(app):
         if context.throttled('account-mail'): return error('Too many attempts. Try again in five minutes.',429)
         x=body(); email=str(x.get('email','')).strip().lower(); purpose=x.get('purpose')
         if purpose not in ('verify','reset'): return error('Invalid request.')
-        if not settings.MAIL_READY: return error('현재 이메일 발송을 이용할 수 없습니다. 고객센터로 문의해 주세요.',503)
+        if not settings.MAIL_READY: return error(contact_support('현재 이메일 발송을 이용할 수 없습니다.'),503)
         with context.db() as c: r=c.execute('SELECT id,email,verified FROM students WHERE email=?',(email,)).fetchone()
         if r and ((purpose=='verify' and not r['verified']) or (purpose=='reset' and r['verified'])): account_mail.send_token(r['id'],r['email'],purpose)
         return jsonify(ok=True)

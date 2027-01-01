@@ -1,0 +1,16 @@
+{
+  "name": "고객센터",
+  "action": "고객센터 문의하기",
+  "contact": "고객센터로 문의해 주세요.",
+  "english": "Customer Support",
+  "paymentAction": "결제 문의하기",
+  "trialHelp": "기존 구매내역 조회는 본인 확인 또는 고객센터 문의가 필요합니다.",
+  "topics": {
+    "lesson": "수업 문의",
+    "booking": "예약 문의",
+    "history": "예약 및 수강권 반환 문의",
+    "invoice": "청구서 문의",
+    "payment": "결제 문의",
+    "refund": "변경·환불 문의"
+  }
+}

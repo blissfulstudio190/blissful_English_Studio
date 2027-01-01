@@ -53,6 +53,12 @@
  :is(#studentJournalPage,.post-music-editor) .journal-song-editor>.journal-song{justify-content:flex-end;width:var(--studio-ui-control,44px);max-width:none}
  :is(#studentJournalPage,.post-music-editor) .journal-song-editor>.journal-song{flex:none}
  :is(#studentJournalPage,.post-music-editor) .journal-song-editor>.journal-song-title{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
+ /* Keep the note visible independently of play, stop and disclosure state. */
+ :is(.journal-song.journal-music-player,.journal-music-player>.journal-song-title,.journal-music-player>.journal-apple-toggle)::before{
+  content:'';display:inline-block;flex:none;width:1em;height:1em;background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 5 21 2v14a4 3 0 1 1-2-2.6V8L9 10v9a4 3 0 1 1-2-2.6Z'/%3E%3C/svg%3E") center/contain no-repeat
+ }
+ .journal-music-player>.journal-song-title::before{vertical-align:-.12em;margin-inline-end:6px}
  :is(#sevenBeatitudesFeed,.post-music) .journal-song span:first-child{
   display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
  }
@@ -155,8 +161,6 @@
  /* Toofish: the song sits under the pictures, as on an Instagram post. */
  .post-music{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-width:0}
  .post-music:empty{display:none}
- :is(#dailyPosts,#dailyPostPopup) .post-music .journal-song{max-width:100%;--music-icon:14px;--music-triangle:6px;--music-play-width:9px;font-size:max(14px,.875rem)}
- :is(#dailyPosts,#dailyPostPopup) .post-music .journal-apple-attachment{align-items:flex-start}
  .post-music .music-credit{flex:1 1 auto;font-size:12px}
  .post-music-field{margin:0 0 12px}.post-music-label{display:block;margin-bottom:4px}
  .post-music-editor{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px}

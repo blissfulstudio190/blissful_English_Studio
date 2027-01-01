@@ -2,6 +2,7 @@
 
 A report ends with its target. Only the reported words reach the teacher, never the rest of a conversation.
 """
+from studio_support import contact_support
 import time
 
 import studio_request_context as context
@@ -39,7 +40,7 @@ def save_report(c, kind, target, me, reported, excerpt, reason):
         return context.error('내가 쓴 글은 신고할 수 없어요.')
     now = time.time()
     if c.execute('SELECT COUNT(*) FROM community_reports WHERE reporter=? AND created>?', (me, now - 86400)).fetchone()[0] >= DAILY_REPORTS:
-        return context.error('오늘은 더 신고할 수 없어요. 고객센터로 문의해 주세요.', 429)
+        return context.error(contact_support('오늘은 더 신고할 수 없어요.'), 429)
     c.execute("""INSERT INTO community_reports VALUES(?,?,?,?,?,?,?,NULL) ON CONFLICT(kind,target,reporter)
         DO UPDATE SET reason=excluded.reason,excerpt=excluded.excerpt,created=excluded.created,resolved=NULL""",
         (kind, target, me, reported, reason, excerpt[:1500], now))

@@ -3,6 +3,7 @@
 A notebook is private until its owner opens it. Sharing sends only the learning text: never the
 source document, its title, the date of study or the review record.
 """
+from studio_support import contact_support
 import json
 import re
 
@@ -94,7 +95,7 @@ def hide(c, me, teacher, data):
     if hidden:
         c.execute('INSERT OR IGNORE INTO shared_note_hidden VALUES(?,?)', (ident, int(teacher)))
     elif not c.execute('DELETE FROM shared_note_hidden WHERE item=? AND (? OR by_teacher=0)', (ident, bool(teacher))).rowcount:
-        return context.error('스튜디오에서 내린 항목이에요. 고객센터로 문의해 주세요.', 403)
+        return context.error(contact_support('스튜디오에서 내린 항목이에요.'), 403)
     return private_json(hidden=hidden)
 
 

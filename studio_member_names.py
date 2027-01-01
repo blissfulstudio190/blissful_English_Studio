@@ -1,3 +1,4 @@
+from studio_support import contact_support
 import sqlite3
 
 from flask import jsonify
@@ -30,7 +31,7 @@ def choose_student_middle_initial(c,first,last,value,owner=None,previous=None):
         raise ValueError('같은 댓글 표시 이름이 있습니다. 한글 이름의 영문 이니셜을 입력해 주세요. 예: HJ')
     middle=validate_middle_initial(value)
     if english_display_name(first,last,middle).casefold() in occupied:
-        raise ValueError('같은 이니셜까지 사용 중입니다. 한글 성을 포함한 이니셜을 입력해 보시거나 고객센터에 문의해 주세요.')
+        raise ValueError(contact_support('같은 이니셜까지 사용 중입니다. 한글 성을 포함한 이니셜을 입력해 보시거나'))
     return middle
 
 

@@ -569,3 +569,10 @@ Clicking a material in the list to first page image, same conditions: 1.6 MB sca
 - **Files.** `readability.html` (545 KB) and `layers-08.html` (134 KB) are now 39 files named after their screen or feature. The largest style file is about 60 KB.
 - **Unchanged.** Every rule and its order are the same, compared with a CSS parser on the composed page before and after. Seven style tags were added where one block was cut.
 - **Remaining.** About 3,500 `!important` uses, 1,250 color values and 160 font sizes. Merging those changes what people see or needs one screen rewritten at a time.
+
+## 2026-12-31: Toofish rules in one file
+
+- **File.** Toofish's own rules stood in 16 style files. 296 of them are now in `frontend/styles/toofish.html`, in their old order. About 40 stay where they were, because a rule of equal weight for another screen stands between.
+- **Removed.** 92 declarations that a later rule replaced in every state that was opened.
+- **Check.** On one live page, every computed value of every visible element was read with the old styles and then with the new ones: visitor, member and teacher, 20 screen sizes from 320 to 1460px, the list, its search, an opened post of each kind, comments, words and the editor.
+- **Remaining.** The values themselves (colors, sizes, `!important`) are unchanged.

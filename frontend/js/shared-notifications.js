@@ -73,6 +73,7 @@ function studioUndoableDelete(id,{text='삭제했어요',paint,commit,failed}){
   if(record.last===messages.join('\n'))return;
   record.last=messages.join('\n');record.body.replaceChildren();
   for(const message of messages)record.body.append(make('p','studio-error-text',message));
+  if(typeof studioSupport!=='undefined')studioSupport.addNoticeAction(record.body,messages);
   record.el.hidden=!messages.length;
  }
  function check(){
@@ -99,7 +100,7 @@ function studioUndoableDelete(id,{text='삭제했어요',paint,commit,failed}){
   const state=el.dataset.noticeState;
   if(state==='error')return true;
   if(state==='info'||state==='success')return false;
-  return !benign.test(msg)&&(el.getAttribute('role')==='alert'||el.classList.contains('comment-error')||el.id==='error'||fail.test(msg));
+  return !benign.test(msg)&&(el.getAttribute('role')==='alert'||el.classList.contains('comment-error')||el.id==='error'||fail.test(msg)||(typeof studioSupport!=='undefined'&&studioSupport.refersToSupport(msg)));
  }
  function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(check)}
  const observer=new MutationObserver(records=>{if(records.some(r=>!(r.target.nodeType===1?r.target:r.target.parentElement)?.closest('.studio-visible-error')))schedule()});

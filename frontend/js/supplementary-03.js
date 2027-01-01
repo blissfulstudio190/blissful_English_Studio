@@ -110,7 +110,10 @@ function renderDirectConversation(target,rows,self){
   const item=make('div','direct-message-row'+(mine?' mine':'')),bubble=make('div','direct-bubble'+(mine?' mine':''));if(m.id)item.dataset.message=m.id;
   const about=messageReferenceText(m);if(about)bubble.append(make('span','direct-lesson',about));
   bubble.append(make('p','',m.text));item.append(bubble);
-  if(self==='student'&&m.change_open)bubble.append(button('다른 시간 고르기','secondary',()=>openRequestedChange(m.lesson.id)));
+  if(self==='student'&&m.change_open&&m.lesson.date>today()){
+   const choose=button('다른 시간 고르기','secondary',()=>openRequestedChange(m.lesson.id));
+   choose.dataset.changeDay=m.lesson.date;bubble.append(choose);
+  }
   if(m.id)messageReaction(m,item,bubble,mine,reaction=>api('studio/direct-messages',{action:'react',id:m.id,reaction,...(self==='teacher'?{owner:m.owner}:{})}));
   const labels=[],next=rows[i+1];
   // In 내 정보 the time and receipt share the last bubble of each minute.

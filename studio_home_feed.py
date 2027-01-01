@@ -12,6 +12,7 @@ from io import BytesIO
 import json
 import re
 import sqlite3
+import zlib
 from urllib.parse import quote
 
 from flask import Response, jsonify, request
@@ -21,7 +22,7 @@ import studio_request_context as context
 import studio_settings as settings
 from studio_attachment_files import stored_file
 from studio_board import saved_post_ids
-from studio_pdf_study import page_picture, pdf_bytes
+from studio_pdf_study import page_picture, pdf_bytes, trimmed_page
 from studio_post_slides import next_episodes, saved_slide_ids
 from studio_home_labels import MORE, SECTIONS, SERVICES
 from studio_home_thumbnail_cache import persistent_thumbnail
@@ -40,8 +41,8 @@ _thumbnails = OrderedDict()
 def public_posts():
     """Only the few fields a tile needs, so stored pictures are not loaded for the page."""
     with context.db() as c:
-        return [dict(row) for row in c.execute("""
-            SELECT id, length(payload) AS version,
+        posts = [dict(row) for row in c.execute("""
+            SELECT id, length(payload) AS version, json_extract(payload,'$.slides') AS pictures,
                    json_extract(payload,'$.title') AS title, json_extract(payload,'$.expression') AS expression,
                    json_extract(payload,'$.category') AS category, substr(json_extract(payload,'$.content'),1,600) AS content, json_extract(payload,'$.url') AS url,
                    COALESCE(json_array_length(payload,'$.slides'),0) AS slides,
@@ -56,6 +57,11 @@ def public_posts():
             FROM studio_items WHERE kind='daily_marketing' AND owner='public_marketing'
               AND json_valid(payload) AND json_extract(payload,'$.published')=1
             ORDER BY created DESC, id LIMIT ?""", (POSTS + 1,))]
+    for post in posts:
+        # A new picture order keeps the length, so the order itself is part of the version.
+        order = ' '.join(slide['id'] for slide in json.loads(post.pop('pictures') or '[]'))
+        post['version'] = f"{post['version']}-{zlib.crc32(order.encode()):x}" if order else post['version']
+    return posts
 
 
 def series_order():
@@ -161,12 +167,17 @@ def study_page(c, saved, number):
 
 
 @persistent_thumbnail
-def thumbnail(raw, large=False, page=1):
-    """A cropped square for the grid, or the whole picture for a phone's full-width post."""
-    key, box = (hashlib.sha256(raw).digest(), large, page), (1080, 1350) if large else (960, 960)
+def thumbnail(raw, large=False, page=1, trim=False):
+    """A cropped square for the grid, the whole picture for a phone's full-width post, or a PDF page to read."""
+    key, box = (hashlib.sha256(raw).digest(), large, page, trim), (1080, 1350) if large else (960, 960)
     if key not in _thumbnails:
         if raw.startswith(b'%PDF-'):
-            picture = page_picture(raw, page, max(box)).convert('RGBA')
+            if trim:
+                # Drawn larger first, because only the middle of it stays.
+                box = (1200, 1800)
+                picture = trimmed_page(page_picture(raw, page, 2200)).convert('RGBA')
+            else:
+                picture = page_picture(raw, page, max(box)).convert('RGBA')
         else:
             with Image.open(BytesIO(raw)) as image:
                 if image.width * image.height > 16000000:
@@ -230,7 +241,8 @@ def register_routes(app):
             if not acquired:
                 return context.error('잠시 후 다시 시도해 주세요.', 503)
             try:
-                small = thumbnail(raw, request.args.get('large') == '1', page or 1)
+                small = thumbnail(raw, request.args.get('large') == '1', page or 1,
+                                  bool(page) and request.args.get('trim') == '1')
             except TimeoutError:
                 return context.error('잠시 후 다시 시도해 주세요.', 503)
             except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):

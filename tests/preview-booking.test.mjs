@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source=name=>readFileSync(new URL('../frontend/js/'+name+'.js',import.meta.url),'utf8');
 const checkout=source('booking-and-account'),workspace=source('workspace-and-students');
-const helpers=checkout.split('\n').filter(line=>/^(const (dateKey|expiryMillis|projectedPassExpiry|activePass)=|function (available|canCancel|canChange|canChangeSameDay|canChangeTo|canChangeAnyDay|localDebit|localRefund|leftoverShare|bookingUnits|returnedPasses|weeklyDate|itemPrice|regularPassWeeks)\()/.test(line)).join('\n')+
+const helpers=checkout.split('\n').filter(line=>/^(const (dateKey|expiryMillis|projectedPassExpiry|activePass)=|function (available|cancellationFraction|canCancel|canChange|canChangeSameDay|canChangeTo|canChangeAnyDay|localDebit|localRefund|leftoverShare|bookingUnits|returnedPasses|weeklyDate|itemPrice|regularPassWeeks)\()/.test(line)).join('\n')+
  '\n'+checkout.slice(checkout.indexOf('function lessonOrders('),checkout.indexOf('function lessonCredits('))+
  '\n'+checkout.slice(checkout.indexOf('function trialNeedsPhone('),checkout.indexOf('function defaultCheckoutPaymentMethod('))+
  '\n'+workspace.slice(workspace.indexOf('function isTrialPass('),workspace.indexOf('function blocksTrialPurchase('));
@@ -46,7 +46,10 @@ test('Booking and calendar share one schedule, with atomic repeat debits, change
  assert.ok(api('slots?duration=50&date='+date+'&reschedule='+id).slots.includes('14:00'));
  api('student/change',{id,action:'reschedule',date,start:'16:00',lesson_mode:'online'});
  assert.equal(balance(),0);assert.ok(slots().includes('14:00'));assert.ok(!slots().includes('16:00'));
- assert.equal(api('student/change',{id,action:'cancel'}).pass_returned,1);
+ const {quote}=api('student/change',{id,action:'quote'});
+ assert.equal(quote.pass_returned,1);
+ assert.equal(api('student/change',{id,action:'cancel',quote}).pass_returned,1);
+ assert.equal(api('student/history').events[0].pass_returned,1);
  assert.equal(balance(),1);assert.ok(slots().includes('16:00'));
  assert.throws(()=>api('student/change',{id,action:'cancel'}));
  assert.deepEqual(api('student/history').events.slice(0,2).map(e=>e.action),['cancelled','rescheduled']);

@@ -123,6 +123,13 @@ class ContactAgent(unittest.TestCase):
         self.assertEqual((response.status_code, response.json['item']['needs_person']), (200, True))
         self.assertEqual(len(client.get(PATH).json['items']), 5)
 
+    def test_direct_referrals_stay_with_customer_support(self):
+        client = self.client('alice')
+        for text in ('관리자에게 문의해 주세요.', '강사님께 직접 연락해 주세요.', 'Contact your teacher.'):
+            item, _ = self.ask(client, 'answer', text)
+            self.assertTrue(item['needs_person'])
+            self.assertEqual(item['replies'], [])
+
     def test_limits_stop_requests_but_keep_the_enquiry(self):
         client = self.client('alice')
         with patch.object(self.agent, 'PERSONAL_DAILY_LIMIT', 1):

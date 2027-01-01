@@ -1,8 +1,113 @@
 // Toofish picture slides: one image at a time, swiped sideways like an Instagram post.
-// The server side is studio_post_slides.py; the editor reuses the shared attachment list.
+// The server side is studio_post_slides.py; the editor reuses the shared attachment list and shows it as pictures.
 const POST_SLIDES_MAX=20;
 function postSlidesField(form){
- return attachmentField(form.elements.slides,/\.(png|jpe?g)$/i,{max:POST_SLIDES_MAX,unit:'장',sorted:true});
+ return attachmentField(form.elements.slides,/\.(png|jpe?g)$/i,{max:POST_SLIDES_MAX,unit:'장',sorted:true,
+  view:tools=>postPhotoEditor(form,tools),onOrder:(order,was)=>moveSlideNotes(form,order,was)});
+}
+// Editing a post's pictures as on Instagram: the picture on screen above, all of them in order below.
+// Nothing here is saved; the form's own save sends the whole list at once and cancel puts the saved one back.
+function postPhotoEditor(form,{list,input,remove,move}){
+ const stage=make('div','post-photo-stage'),count=make('span','post-photo-count'),adding=make('li','post-photo-adding');
+ const tiles=new Map(),urls=new Map();
+ let items=[],busy=false,chosen=null,shown=[],slides=null;
+ const blocked=()=>busy||!!postEditors.inlineDailyEditor?.saving;
+ const add=button('+','secondary post-photo-add',()=>{if(!blocked())input.click()});add.setAttribute('aria-label','사진 추가');adding.append(add);
+ list.classList.add('post-photos');list.setAttribute('aria-label','사진 순서');list.before(stage);input.closest('label').append(count);
+ function address(item){
+  if(!item.file)return postSlideUrl({id:form.elements.id.value},item);
+  if(!urls.has(item))urls.set(item,URL.createObjectURL(item.file));
+  return urls.get(item);
+ }
+ function mark(){for(const [item,tile] of tiles)tile.firstChild.setAttribute('aria-pressed',String(item===chosen))}
+ function tileOf(item){
+  const tile=make('li','post-photo'),pick=button('','post-photo-pick',()=>{chosen=item;slides.showSlide(items.indexOf(item));mark()});
+  const img=make('img');img.src=address(item);img.alt='';img.draggable=false;img.decoding='async';
+  const drop=button('×','post-photo-remove',()=>{
+   if(blocked())return;
+   const at=items.indexOf(item);remove(item);
+   (tiles.get(items[Math.min(at,items.length-1)])?.firstChild||add).focus({preventScroll:true});
+  });
+  pick.append(img,make('span','post-photo-number'));
+  pick.addEventListener('keydown',event=>{
+   const at=items.indexOf(item),to=at+({ArrowLeft:-1,ArrowRight:1}[event.key]||0);
+   if(to===at)return;
+   event.preventDefault();
+   if(items[to]&&!blocked()){chosen=item;move(at,to);pick.focus({preventScroll:true})}
+  });
+  tile.append(pick,drop);return tile;
+ }
+ sortPostPhotos(list,blocked,(from,to)=>{chosen=items[from];move(from,to)});
+ return (next,working)=>{
+  const at=items.indexOf(chosen);items=[...next];busy=working;
+  if(!items.includes(chosen))chosen=items[Math.min(Math.max(at,0),items.length-1)]||null;
+  for(const [item,url] of urls)if(!items.includes(item)){URL.revokeObjectURL(url);urls.delete(item)}
+  for(const item of tiles.keys())if(!items.includes(item))tiles.delete(item);
+  for(const [i,item] of items.entries()){
+   if(!tiles.has(item))tiles.set(item,tileOf(item));
+   const [pick,drop]=tiles.get(item).children;
+   pick.lastChild.textContent=i+1;pick.setAttribute('aria-label',(i+1)+'번째 사진');
+   drop.setAttribute('aria-label',(i+1)+'번째 사진 삭제');drop.disabled=busy;
+  }
+  add.disabled=busy;adding.hidden=items.length>=POST_SLIDES_MAX;count.textContent=items.length+'/'+POST_SLIDES_MAX;
+  list.hidden=false;list.replaceChildren(...items.map(item=>tiles.get(item)),adding);
+  if(items.length!==shown.length||items.some((item,i)=>item!==shown[i])){
+   shown=items;stage.hidden=!items.length;
+   slides=items.length?postSlides({title:'사진',slides:items.map(item=>({name:item.name,url:address(item)}))},items.indexOf(chosen)):null;
+   slides?.querySelector('.post-slides-track').addEventListener('scroll',()=>{chosen=items[slides.slideAt?.()||0];mark()},{passive:true});
+   stage.replaceChildren(...(slides?[slides]:[]));
+  }
+  mark();
+ };
+}
+// A mouse drags at once. A finger holds first, so a swipe over the pictures still scrolls the page.
+function sortPostPhotos(list,blocked,move){
+ const HOLD=350;
+ let start=null,held=null,timer=0;
+ const follow=on=>{for(const [type,act] of [['pointermove',onMove],['pointerup',onDrop],['pointercancel',reset]])window[on?'addEventListener':'removeEventListener'](type,act)};
+ function reset(){
+  clearTimeout(timer);follow(false);
+  if(held){list.classList.remove('post-photos-sorting');held.tiles[held.from].classList.remove('post-photo-held');for(const tile of held.tiles)tile.style.translate=''}
+  start=held=null;
+ }
+ function lift(){
+  const tiles=[...list.querySelectorAll('.post-photo')],from=tiles.indexOf(start.tile);
+  if(from<0||tiles.length<2||blocked())return reset();
+  const box=list.getBoundingClientRect();
+  held={tiles,from,to:from,left:box.left,top:box.top,places:tiles.map(tile=>({x:tile.offsetLeft,y:tile.offsetTop}))};
+  list.classList.add('post-photos-sorting');start.tile.classList.add('post-photo-held');
+ }
+ function onMove(event){
+  if(!start||event.pointerId!==start.id)return;
+  if(!held){
+   if(Math.hypot(event.clientX-start.x,event.clientY-start.y)<(start.touch?10:6))return;
+   if(start.touch)return reset();
+   lift();if(!held)return;
+  }
+  // The page may have scrolled under the pointer meanwhile.
+  const box=list.getBoundingClientRect(),{tiles,places,from}=held;
+  const x=event.clientX-start.x-(box.left-held.left),y=event.clientY-start.y-(box.top-held.top);
+  const far=place=>Math.hypot(place.x-places[from].x-x,place.y-places[from].y-y);
+  held.to=places.reduce((best,place,i)=>far(place)<far(places[best])?i:best,from);
+  const order=tiles.map((_,i)=>i);order.splice(held.to,0,...order.splice(from,1));
+  order.forEach((was,now)=>{if(was!==from)tiles[was].style.translate=(places[now].x-places[was].x)+'px '+(places[now].y-places[was].y)+'px'});
+  tiles[from].style.translate=x+'px '+y+'px';
+ }
+ function onDrop(event){
+  if(!start||event.pointerId!==start.id)return;
+  const {from,to}=held||{};reset();
+  if(from!==to&&!blocked())move(from,to);
+ }
+ list.addEventListener('pointerdown',event=>{
+  const tile=event.target.closest('.post-photo');
+  if(start||!tile||event.button||!event.isPrimary||event.target.closest('.post-photo-remove')||blocked())return;
+  start={tile,id:event.pointerId,x:event.clientX,y:event.clientY,touch:event.pointerType!=='mouse'};follow(true);
+  if(start.touch)timer=setTimeout(lift,HOLD);
+ });
+ list.addEventListener('touchmove',event=>{if(held)event.preventDefault()},{passive:false});
+ // A long press must lift the picture, not open the phone's own image menu.
+ list.addEventListener('contextmenu',event=>{if(start?.touch)event.preventDefault()});
+ list.addEventListener('dragstart',event=>event.preventDefault());
 }
 async function collectPostSlides(form,post){
  if(!form.elements.slides)return;
@@ -15,23 +120,48 @@ async function collectPostSlides(form,post){
 const slideNoteLine=s=>[s.text||'',s.meaning||'',(s.words||[]).map(w=>w.expression+'='+w.meaning).join('; ')].map(t=>t.replace(/\s*\n\s*/g,' / ')).join(' | ').replace(/ {2}/g,' ').replace(/^[ |]+$/,'');
 function showSlideNotes(form,slides=[]){
  const lines=slides.map(slideNoteLine);
- form.elements.slide_notes.value=form.elements.slide_notes.dataset.shown=lines.join('\n').trimEnd();paintSlideNotesReady(form);
+ const kept=slides.some(s=>s.page)?slides:null;
+ form.elements.slide_notes.value=form.elements.slide_notes.dataset.shown=lines.join('\n').trimEnd();
+ form.elements.lesson.value=form.elements.lesson.dataset.shown=kept?JSON.stringify(kept):'';paintSlideNotesReady(form);
+}
+// What the lesson builder made (lesson-builder.js), with the same passages as lines, and the teacher's own questions at their new places.
+function keepLesson(form,steps){
+ const notes=steps.map(({from,words,tip,activity,...s})=>({...s,words:words.map(({expression,meaning})=>({expression:expression.trim(),meaning:meaning.trim()})),...(tip.trim()?{tip:tip.trim()}:{}),...(activity==='read'?{activity}:{})}));
+ form.elements.lesson.value=notes.length?JSON.stringify(notes):'';form.elements.slide_notes.value=notes.map(slideNoteLine).join('\n').trimEnd();
+ const quiz=form.elements.quiz;
+ if(quiz.value)quiz.value=JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(quiz.value)).map(([level,list])=>[level,list.map(q=>({...q,cut:steps.findIndex(s=>s.from===q.cut)})).filter(q=>q.cut>=0)])));
+ form.elements.slide_notes.dispatchEvent(new Event('input',{bubbles:true}));
+}
+// A line belongs to its picture, so it moves or leaves with it. `order` holds each picture's earlier place.
+// The untouched copy moves too: a new order alone still leaves the notes out of the request.
+function moveSlideNotes(form,order,was){
+ const notes=form.elements.slide_notes;
+ const moved=text=>{const lines=text.split('\n');return [...order.map(i=>lines[i]||''),...lines.slice(was)].join('\n').trimEnd()};
+ notes.value=moved(notes.value);notes.dataset.shown=moved(notes.dataset.shown||'');
+ // The teacher's own questions name their picture by place too. A removed picture takes its questions along.
+ const quiz=form.elements.quiz;
+ if(quiz.value)quiz.value=JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(quiz.value)).map(([level,list])=>
+  [level,list.map(q=>({...q,cut:order.indexOf(q.cut)})).filter(q=>q.cut>=0)])));
 }
 // Members can practise only the pictures that have English or words, so the teacher sees which ones still lack them.
 function paintSlideNotesReady(form){
  const status=form.querySelector('.post-cut-ready'),total=postSlidesField(form).count();
  const lines=form.elements.slide_notes.value.trimEnd().split('\n'),missing=[];
  for(let i=0;i<total;i++){const [text='',,words='']=(lines[i]||'').split('|').map(t=>t.trim());if(!text&&!words)missing.push(i+1)}
+ form.querySelector('#dailyLessonOpen').hidden=!!total||local||!attachmentField(form.elements.attachment).names().some(name=>/\.pdf$/i.test(name));
  const passages=total?0:lines.filter(line=>line.trim()).length;
  status.hidden=!total&&!passages;form.querySelector('.post-cut-ai').hidden=!missing.length||local||!config.slideNotesAI;
  status.dataset.noticeState='info';
  status.textContent=!total?(passages?'PDF 공부 카드 '+passages+'개':''):lines.length>total?'컷 설명이 이미지보다 많아요. 한 줄에 한 컷씩 적어 주세요.':total+'컷 중 '+(total-missing.length)+'컷 공부 가능'+(missing.length?' · 설명 없는 컷 '+missing.join(', ')+'번':'');
 }
 function readSlideNotes(form){
- const lines=form.elements.slide_notes.value.trimEnd();
+ const lines=form.elements.slide_notes.value.trimEnd(),lesson=postSlidesField(form).count()?[]:JSON.parse(form.elements.lesson.value||'[]');
+ // Unchanged lines are the builder's passages themselves. A line changed by hand keeps its page, activity and explanation.
+ if(lesson.length&&lines===lesson.map(slideNoteLine).join('\n').trimEnd())return lesson;
  return lines?lines.split('\n').map((line,i)=>{
   const [text='',meaning='',words='']=line.split('|').map(t=>t.trim());
-  return {text:text.replace(/ \/ /g,'\n'),meaning:meaning.replace(/ \/ /g,'\n'),words:words.split(';').map(w=>w.trim()).filter(Boolean).map(w=>{
+  const {id,page,tip,activity}=lesson[i]||{};
+  return {...(page?{page,...(id?{id}:{}),...(tip?{tip}:{}),...(activity?{activity}:{})}:{}),text:text.replace(/ \/ /g,'\n'),meaning:meaning.replace(/ \/ /g,'\n'),words:words.split(';').map(w=>w.trim()).filter(Boolean).map(w=>{
    const at=w.indexOf('=');
    if(at<1||!w.slice(at+1).trim())throw Error((i+1)+'번째 줄의 단어를 단어=뜻 형식으로 적어 주세요.');
    return {expression:w.slice(0,at).trim(),meaning:w.slice(at+1).trim()};
@@ -41,7 +171,7 @@ function readSlideNotes(form){
 function collectSlideNotes(form,post){
  const lines=form.elements.slide_notes.value.trimEnd();
  // Untouched notes stay out of the request, so an open editor never erases what AI wrote meanwhile.
- if(form.elements.id.value&&!post.slides&&lines===(form.elements.slide_notes.dataset.shown||'')){delete post.slide_notes;return}
+ if(form.elements.id.value&&lines===(form.elements.slide_notes.dataset.shown||'')&&form.elements.lesson.value===(form.elements.lesson.dataset.shown||'')){delete post.slide_notes;return}
  post.slide_notes=readSlideNotes(form);
 }
 // The teacher's own 공부하기 questions. The form counts pictures by their place; the server keeps them by picture.
@@ -53,19 +183,21 @@ function showQuiz(form,post){
 async function draftSlideNotes(form,control){
  if(control.disabled||!canManagePosts())return;
  const notes=form.elements.slide_notes,status=form.querySelector('.post-cut-ready'),field=postSlidesField(form);
- const post=form.elements.id.value,same=()=>canManagePosts()&&form.elements.id.value===post&&field.count()===total;
- const total=field.count();let done=0,problem='';
+ const post=form.elements.id.value,same=()=>canManagePosts()&&form.elements.id.value===post;
+ let done=0,problem='';
  control.disabled=notes.readOnly=true;
  try{
-  const ids=await field.upload(),lines=notes.value.split('\n');
+  const ids=await field.upload();let lines=notes.value.split('\n');
   const empty=ids.map((id,i)=>({id,i})).filter(({i})=>{const [text='',,words='']=(lines[i]||'').split('|').map(t=>t.trim());return !text&&!words});
   for(let at=0;at<empty.length;at+=4){
    const batch=empty.slice(at,at+4);
    setStudioNotice(status,'AI가 그림을 읽는 중… '+at+' / '+empty.length+'컷');
    const {notes:drafts}=await api('admin/slide-notes',{slides:batch.map(s=>s.id)});
    if(!same()){done=0;return}
-   while(lines.length<total)lines.push('');
-   batch.forEach(({i},n)=>{const line=slideNoteLine(drafts[n]);if(line){lines[i]=line;done++}});
+   // The pictures may have been moved or removed meanwhile, and their lines with them.
+   const now=field.ids();lines=notes.value.split('\n');
+   while(lines.length<now.length)lines.push('');
+   batch.forEach(({id},n)=>{const line=slideNoteLine(drafts[n]),i=now.indexOf(id);if(line&&i>=0){lines[i]=line;done++}});
    notes.value=lines.join('\n').trimEnd();
   }
  }catch(e){problem=e.message}
@@ -132,8 +264,8 @@ function postWordRow(word,save,kept,busy){
  return row;
 }
 // Keeps one word of a post in the member's vocabulary. True when it was there already.
-async function keepPostWord(word,owner){
- const item={expression:word.expression,meaning:word.meaning,...(word.sentence?{source_sentence:word.sentence.replace(/\n/g,' ')}:{}),source_kind:'community'};
+async function keepPostWord(word,owner,post){
+ const item={expression:word.expression,meaning:word.meaning,...(word.sentence?{source_sentence:word.sentence.replace(/\n/g,' ')}:{}),...notebookOrigin('toofish',post.id)};
  const result=local?saveLocalExcerpt('vocab',item):await api('studio/action',{...item,action:'vocab_add',account:owner});
  return !!result?.already_saved;
 }
@@ -161,7 +293,7 @@ function postPdfWords(post,icon=false){
   if(!allowed()||busy)return;
   busy=true;paint();let added=0;
   try{
-   for(const word of chosen)if(allowed()&&!done.has(slideWordKey(word))){if(!await keepPostWord(word,owner))added++;done.add(slideWordKey(word))}
+   for(const word of chosen)if(allowed()&&!done.has(slideWordKey(word))){if(!await keepPostWord(word,owner,post))added++;done.add(slideWordKey(word))}
    if(allowed())wordsKeptNotice(added);
   }catch(e){if(allowed())studioProblem(e.message)}
   finally{busy=false;paint()}
@@ -200,7 +332,7 @@ function postCutTools(post,open,home=false){
  const words=postSlideWords(post,open,word=>{const item=episode.find(([key])=>key===slideWordKey(word));void run(()=>addAll([item]))});
  let shown=null,busy=false;
  async function save(key,word){
-  const already=await keepPostWord(word,owner);done.add(key);return already;
+  const already=await keepPostWord(word,owner,post);done.add(key);return already;
  }
  async function run(task){
   if(!allowed()||busy)return;
@@ -308,6 +440,7 @@ function dropSwipeLine(body){
  }
 }
 function postSlideUrl(post,slide,display=false){
+ if(slide.url)return slide.url;
  if(slide.data)return 'data:image/'+(/\.png$/i.test(slide.name)?'png':'jpeg')+';base64,'+slide.data;
  return '/api/post-slide/'+encodeURIComponent(post.id)+'/'+encodeURIComponent(slide.id)+(display?'?view=display':'');
 }
@@ -453,7 +586,11 @@ if(document.getElementById('dailyAdminForm')?.elements.slides){
  form.querySelector('.post-cut-ai').onclick=e=>void draftSlideNotes(form,e.currentTarget);
  form.addEventListener('input',()=>paintSlideNotesReady(form));
  // The fields are cleared after the event.
- form.addEventListener('reset',()=>setTimeout(()=>paintSlideNotesReady(form)));
+ form.addEventListener('reset',()=>{form.elements.lesson.value=form.elements.lesson.dataset.shown='';setTimeout(()=>paintSlideNotesReady(form))});
+ $('#dailyLessonOpen').onclick=e=>{
+  const control=e.currentTarget;control.disabled=true;
+  ensureStudioScripts({teacher:true},true).then(()=>{if(canManagePosts())return openLessonBuilder(form)}).catch(e=>setStudioNotice($('#dailyAdminStatus'),e.message,'error')).finally(()=>{control.disabled=false});
+ };
 }
 // The preview uses the lesson itself, which loads with the study code.
 $('#dailyQuizOpen')?.addEventListener('click',()=>{const form=$('#dailyAdminForm');ensureStudioScripts({teacher:true},true).then(()=>{if(canManagePosts())openQuizEditor(form)}).catch(e=>setStudioNotice($('#dailyAdminStatus'),e.message,'error'))});
