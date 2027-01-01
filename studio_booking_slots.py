@@ -60,13 +60,13 @@ def reschedule_requested(c,r):
 
 
 def request_open(c,r):
-    return bool(r and r['pass_order'] and r['status'] in ('paid','demo') and context.booking_start(r)>context.now() and reschedule_requested(c,r))
+    return bool(r and r['pass_order'] and r['status'] in ('paid','demo') and r['date']>context.now().date().isoformat() and reschedule_requested(c,r))
 
 
 def changeable_to(c,r,day):
-    # The usual limits are for changes the student wants, not for one the teacher asked for.
+    if r['date']<=context.now().date().isoformat(): return False
     if request_open(c,r): return True
-    # Within 48 hours a lesson may still move to another open time on its own date.
+    # Before the lesson date, within 48 hours a lesson may still move to another open time on its own date.
     if changeable(c,r): return True
     return bool(r['pass_order'] and r['status'] in ('paid','demo') and str(day)==r['date'] and context.booking_start(r)-context.now()>=timedelta(hours=5))
 

@@ -458,15 +458,15 @@ function setGuestTrialMode(lookup){
  $('#guestTrialCodeField').classList.toggle('hidden',!verify);
  fields.code.required=verify;
  fields.code.disabled=!verify;
- $('#guestTrialHelp').textContent=verify?'휴대폰 인증번호는 5분 동안 유효합니다.':'기존 구매내역 조회는 본인 확인 또는 고객센터 문의가 필요합니다.';
+ $('#guestTrialHelp').textContent=verify?'휴대폰 인증번호는 5분 동안 유효합니다.':studioSupport.trialHelp;
  $('#guestSmsVerify').textContent=recover?'인증 후 확인하기'
   :verify?'인증 후 신청하기':'신청하기';
  $('#guestHistoryPrompt').textContent=recover?'새로운 체험 수업을 신청하시나요?':'이미 체험 수업을 구매하셨나요?';
  $('#guestTrialPage .guest-trial-history-option').toggleAttribute('data-web-purchase',recover);
  $('#guestHistoryOpen').textContent=recover?'체험 신청':'충전 내역';
  $('#guestSmsStatus').textContent=local?'':recover
-  ?(config.guestTrialSmsRecovery?'':'문자 인증 조회는 고객센터로 문의해 주세요.')
-  :(config.guestTrialEnabled?'':'체험 수업 신청은 고객센터로 문의해 주세요.');
+  ?(config.guestTrialSmsRecovery?'':studioSupport.contact('문자 인증 조회는'))
+  :(config.guestTrialEnabled?'':studioSupport.contact('체험 수업 신청은'));
 }
 function openGuestTrial(lookup=''){
  if(student||admin)return;
@@ -492,7 +492,7 @@ function guestFields(){
 $('#guestSmsSend').onclick=()=>{
  const status=$('#guestSmsStatus');
  if(!guestLookup&&!config.guestTrialPhoneVerificationRequired)return;
- if(local||!config.guestTrialSmsRecovery){status.textContent='문자 인증 조회는 고객센터로 문의해 주세요.';return}
+ if(local||!config.guestTrialSmsRecovery){status.textContent=studioSupport.contact('문자 인증 조회는');return}
  const x=guestFields();
  if(!x.phone||!x.consent){status.textContent='휴대폰 번호를 입력하고 약관에 동의해 주세요.';return}
  return sendSmsWithCountdown('guestSms',x,{focus:guestForm.elements.code});
@@ -503,7 +503,7 @@ guestForm.onsubmit=async e=>{
  const verify=!!lookup||config.guestTrialPhoneVerificationRequired===true;
  if(b.disabled||student||admin)return;
  if(local){status.textContent='미리보기에서는 실제 신청 및 결제를 진행하지 않습니다.';return}
- if(lookup?!config.guestTrialSmsRecovery:!config.guestTrialEnabled){status.textContent='고객센터로 문의해 주세요.';return}
+ if(lookup?!config.guestTrialSmsRecovery:!config.guestTrialEnabled){status.textContent=studioSupport.contact();return}
  b.disabled=true;
  $('#guestHistoryOpen').disabled=true;
  try{
@@ -1157,7 +1157,7 @@ function adminCanChange(r){return !!r?.student_id&&isConfirmedLesson(r)&&seoulLe
 let adminChangeTarget=null, adminSlotRequest=0;
 async function adminChangeSlots(){const r=adminChangeTarget,f=$('#adminChangeForm'),seq=++adminSlotRequest;const d=f.elements.date.value,sel=f.elements.start,submit=$('#adminChangeSubmit');sel.replaceChildren();submit.disabled=true;$('#adminChangeStatus').textContent='';$('#adminNewLocation').textContent=r&&d?(r.lesson_mode==='online'?'온라인 · Google Meet':areaName(d,r.lesson_location)+' 대면 수업'):'';if(!r||!admin||!d)return;try{const list=local?available(d,Number(r.duration),load().filter(x=>x.id!==r.id),0):(await api('admin/booking-slots?id='+encodeURIComponent(r.id)+'&date='+encodeURIComponent(d))).slots;if(seq!==adminSlotRequest||!admin)return;for(const t of list){let o=make('option','',labelTime(t));o.value=t;sel.append(o)}if(d===r.date&&list.includes(r.start))sel.value=r.start;submit.disabled=!list.length;$('#adminChangeStatus').textContent=list.length?'':'No available times on this date.'}catch(e){if(seq===adminSlotRequest)$('#adminChangeStatus').textContent=e.message}}
 function openAdminChange(r){if(!admin||!adminCanChange(r))return;adminChangeTarget=r;const f=$('#adminChangeForm');f.reset();f.elements.date.min=today();const max=new Date(today()+'T00:00:00Z');max.setUTCDate(max.getUTCDate()+90);f.elements.date.max=max.toISOString().slice(0,10);f.elements.date.value=r.date;$('#adminChangeTitle').textContent=teacherBookingName(r)+' · '+adminBookingLine(r);$('#adminChangeDialog').showModal();adminChangeSlots()}
-async function applyAdminChange(r,action,d,s){if(!admin)throw Error('Admin login required.');if(local){const rows=load(),x=rows.find(b=>b.id===r.id);if(!adminCanChange(x))throw Error('확정된 예정 수업만 변경할 수 있습니다.');if(action==='cancel'){if(x.pass_order){const orders=allOrders();localRefund(orders,x,1);saveOrders(orders)}x.status='cancelled'}else{const max=new Date(today()+'T00:00:00Z');max.setUTCDate(max.getUTCDate()+90);if(!d||d<today()||d>max.toISOString().slice(0,10)||!available(d,Number(x.duration),rows.filter(b=>b.id!==x.id),0).includes(s))throw Error('선택한 시간은 더 이상 예약할 수 없습니다.');x.date=d;x.start=s;x.end=hm(mins(s)+Number(x.duration));x.lesson_location=x.lesson_mode==='online'?'online':locationForDate(d,x.lesson_location)}save(rows)}else await api('admin/booking-change',{id:r.id,action,date:d,start:s});}
+async function applyAdminChange(r,action,d,s,quote){if(!admin)throw Error('Admin login required.');if(local){const rows=load(),x=rows.find(b=>b.id===r.id);if(!adminCanChange(x))throw Error('확정된 예정 수업만 변경할 수 있습니다.');if(action==='cancel'){if(x.pass_order){const orders=allOrders();x.pass_returned=localRefund(orders,x,1);saveOrders(orders)}x.status='cancelled'}else{const max=new Date(today()+'T00:00:00Z');max.setUTCDate(max.getUTCDate()+90);if(!d||d<today()||d>max.toISOString().slice(0,10)||!available(d,Number(x.duration),rows.filter(b=>b.id!==x.id),0).includes(s))throw Error('선택한 시간은 더 이상 예약할 수 없습니다.');x.date=d;x.start=s;x.end=hm(mins(s)+Number(x.duration));x.lesson_location=x.lesson_mode==='online'?'online':locationForDate(d,x.lesson_location)}save(rows)}else await api('admin/booking-change',{id:r.id,action,date:d,start:s,quote});}
 async function refreshAdminChange(){await loadExtras();await refresh()}
 $('#adminChangeForm').elements.date.onchange=adminChangeSlots;
 $('#adminChangeClose').onclick=()=>$('#adminChangeDialog').close();

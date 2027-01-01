@@ -3,6 +3,7 @@
 A report names a post or one comment. It ends when its target is unshared or deleted,
 and the reporter is never sent to a browser.
 """
+from studio_support import contact_support
 from flask import request
 
 from studio_diary_comments import delete_comment
@@ -84,7 +85,7 @@ def register_diary_reports(app, db, diary_owner, teacher_allowed, teacher_displa
             today = now().date().isoformat()
             if c.execute('SELECT COUNT(*) FROM diary_reports WHERE reporter=? AND substr(created,1,10)=?',
                          (reporter, today)).fetchone()[0] >= DAILY_REPORTS:
-                return reply(429, error='오늘은 더 신고할 수 없습니다. 고객센터로 문의해 주세요.')
+                return reply(429, error=contact_support('오늘은 더 신고할 수 없습니다.'))
             save_report(c, post, comment, reporter, data['reason'], now().isoformat())
             c.commit()
         return reply(ok=True)

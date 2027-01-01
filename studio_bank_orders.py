@@ -1,3 +1,4 @@
+from studio_support import contact_support
 import os
 import time
 import unicodedata
@@ -106,7 +107,7 @@ def register_routes(app):
                 return error('이미 결제되었거나 처리된 주문입니다.',409)
             # This transaction and the device's one-shot send grant serialize on SQLite.
             if not invoice_queue.stop_before_cancel(c, ident, row['invoice_state']):
-                return error('지금은 주문을 취소할 수 없습니다. 변경은 스튜디오에 문의해 주세요.',409)
+                return error(contact_support('지금은 주문을 취소할 수 없습니다. 변경은'),409)
             c.execute("UPDATE pass_orders SET status='card_cancelled',remaining=0 WHERE id=?",(ident,))
             c.commit()
         from studio_notification_dispatch import attach_committed_teacher_notices
@@ -137,7 +138,7 @@ def register_routes(app):
                 c.commit()
                 return jsonify(ok=True,depositor=name)
             if pass_checkout.bank_name_conflict(c, account['id'], order['amount'], name, order['created'], ident):
-                return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
+                return error(contact_support('입금 확인이 겹칠 수 있는 다른 주문이 있습니다.'),409)
             if old:
                 c.execute('INSERT OR IGNORE INTO bankapi_prior_names VALUES(?,?)',(ident,bank_name_keys(old,token)[0]))
             c.execute('UPDATE pass_orders SET bank_depositor=? WHERE id=? AND status=?',(name,ident,'bank_pending'))

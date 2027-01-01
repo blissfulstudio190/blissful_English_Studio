@@ -819,6 +819,7 @@ class AttachmentBrowser(unittest.TestCase):
         track = teacher.evaluate("Object.entries(journalTracks).find(([,s])=>s.title==='Sneaky Snitch')[0]")
         teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'%s',start:5,length:30})" % track)
         expect(form.locator('.post-music-editor')).to_contain_text('Sneaky Snitch')
+        self.assertIn('image/svg+xml', form.locator('.journal-song-title').evaluate("el=>getComputedStyle(el,'::before').maskImage"))
         form.locator('.post-music-field').scroll_into_view_if_needed()
         self.shot(teacher, 'music-form')
         # The picker opens over the form without publishing it.
@@ -829,6 +830,7 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('button[type=submit]').first.click()
         card = teacher.locator('#dailyPosts .daily-post', has_text='Music episode')
         expect(card.locator('.post-music')).to_contain_text('Sneaky Snitch')
+        self.assertIn('image/svg+xml', card.locator('.post-music .journal-song').evaluate("el=>getComputedStyle(el,'::before').maskImage"))
         self.edit(card)
         expect(form.locator('.post-music-editor')).to_contain_text('Sneaky Snitch')
         self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))
@@ -1355,6 +1357,17 @@ class AttachmentBrowser(unittest.TestCase):
             expect(lesson.locator('.source-study-player')).not_to_be_empty()
             self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1, width)
             self.shot(page, f'lesson-shadow-{width}')
+            def find_lesson_word():
+                lesson.locator('.reader-dock-settings>summary').click()
+                lesson.get_by_role('button', name='Reader', exact=True).click()
+                lesson.locator('.reader-dock-settings>summary').press('Control+f')
+                search = lesson.locator('.reader-search-tools')
+                search.get_by_role('searchbox').fill('decent')
+                expect(search.locator('output')).to_have_text('1 / 1')
+                self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), 'decent')
+                search.get_by_role('searchbox').press('Escape')
+
+            find_lesson_word()
             forward = lesson.locator('.scrap-lesson-nav .primary')
             # The way on fills the lesson's column, unlike a form's button.
             self.assertLess(lesson.locator('.scrap-lesson-nav').evaluate(
@@ -1384,6 +1397,8 @@ class AttachmentBrowser(unittest.TestCase):
             expect(lesson.locator('.study-shadow-toggle')).to_be_visible()
             self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1, width)
             self.shot(page, f'lesson-filled-{width}')
+            lesson.locator('.study-shadow-toggle').click()
+            find_lesson_word()
             forward.click()
             expect(count).to_have_text('읽기 2 / 6')
             expect(lesson.locator('.source-study-player')).to_be_empty()

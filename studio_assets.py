@@ -15,7 +15,7 @@ CORE = '<!-- CORE_STUDIO_SCRIPTS -->'
 STUDY = '<!-- STUDY_SCRIPTS -->'
 # A page's own script blocks. Those worth a request of their own are cached like the bundles.
 INLINE_SCRIPT = re.compile(r'<script(?P<id> id="[\w-]+")?>(?P<code>[^<]*(?:<(?!/script>)[^<]*)*)</script>')
-INLINE_LIMIT = 3000
+INLINE_LIMIT = 1800  # Keep the teacher identity, preview and backup scripts out of the HTML.
 STYLE = re.compile(r'<style\b[^>]*>(.*?)</style>', re.S)
 # The page appears once, finished. Until its code has placed the menus and drawn the first view, only a
 # quiet ring shows, so no button moves or disappears while loading (owner request, December 31, 2026).

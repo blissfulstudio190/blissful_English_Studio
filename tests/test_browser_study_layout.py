@@ -1358,6 +1358,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(menu).to_be_visible()
                                 trigger.click()
                                 expect(menu).to_be_hidden()
+                                if mode == 'Reader' and width in (320, 844):
+                                    trigger.press('Control+f')
+                                    bar = dock.locator('.reader-search-tools')
+                                    field = bar.get_by_role('searchbox')
+                                    field.fill('morning')
+                                    expect(bar.locator('output')).to_have_text('1 / 16')
+                                    field.press('Shift+Enter')
+                                    expect(bar.locator('output')).to_have_text('16 / 16')
+                                    self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), 'morning')
+                                    self.assertTrue(bar.evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+                                    field.press('Escape')
+                                    expect(bar).to_be_hidden()
                                 if height < 500:
                                     expect(focus).to_have_attribute('aria-pressed','true')
                                     focus.click()
@@ -1622,10 +1634,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     return [new Set(shown.map(b => Math.round(b.getBoundingClientRect().y))).size, shown.length];
                                 }''')
                                 self.assertEqual(rows, -(-count // columns), (size, count))
-                                find = tools.locator('.reader-search-tools button').bounding_box()
+                                expect(page.locator('#readerFind')).to_be_visible()
+                                grid = tools.locator('.reader-view-actions').bounding_box()
                                 menu = more.bounding_box()
-                                self.assertAlmostEqual(menu['x'], find['x'], delta=1, msg=size)
-                                self.assertAlmostEqual(menu['y'], find['y'] + 46, delta=1, msg=size)
+                                self.assertAlmostEqual(menu['x'] + menu['width'], grid['x'] + grid['width'], delta=1, msg=size)
+                                self.assertAlmostEqual(menu['y'], grid['y'], delta=1, msg=size)
                                 more.click()
                                 options = page.locator('#readerReadingOptions').bounding_box()
                                 self.assertAlmostEqual(options['y'], group[2]['y'] + 46, delta=2)
@@ -3182,6 +3195,51 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#readerTitle')).to_have_text('Open.pdf')
                 self.assertEqual(uploads, [('Fits.pdf', limit * 4 // 3), ('Open.pdf', limit * 4 // 3)])
                 page.close()
+
+    def test_reader_search_shortcuts_options_and_cleanup(self):
+        item = dict(id='example', name='Accounts', filename='Accounts.txt', size=128, accessed=int(time.time()))
+
+        def api(path, request):
+            if path == '/api/reader/library' and request.method == 'POST' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=i, text='Business business businesses.', source='text') for i in (1, 2)])
+
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page = self.open_reader_page(browser, [item], api, viewport=dict(width=1200, height=810))
+            page.locator('.reader-library-document').click()
+            toggle = page.locator('#readerFind')
+            toggle.click()
+            bar = page.locator('#readerFindBar')
+            box = bar.get_by_role('searchbox')
+            expect(box).to_be_focused()
+            box.fill('business')
+            count = bar.locator('output')
+            expect(count).to_have_text('1 / 6')
+            expect(page.locator('#readerPaper .reader-hit-current')).to_have_count(1)
+            box.press('Shift+Enter')
+            expect(count).to_have_text('6 / 6')
+            box.press('Enter')
+            expect(count).to_have_text('1 / 6')
+            bar.get_by_role('button', name='단어 단위로 검색').click()
+            expect(count).to_have_text('1 / 4')
+            bar.get_by_role('button', name='대소문자 구분').click()
+            expect(count).to_have_text('1 / 2')
+            bar.get_by_text('목록', exact=True).click()
+            expect(bar.locator('.reader-find-results button')).to_have_count(2)
+            box.fill('absent')
+            expect(count).to_have_text('결과 없음')
+            expect(bar.get_by_text('여기부터 읽기')).to_be_disabled()
+            box.press('Escape')
+            expect(bar).to_be_hidden()
+            expect(toggle).to_be_focused()
+            page.keyboard.press('Control+f')
+            expect(box).to_be_focused()
+            expect(box).to_have_value('')
+            page.evaluate("document.documentElement.style.fontSize='125%'")
+            for width, height in ((390, 820), (844, 390), (320, 680)):
+                page.set_viewport_size(dict(width=width, height=height))
+                expect(bar).to_be_visible()
+                self.assertTrue(bar.evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+            page.close()
 
     def test_long_reader_uploads_show_one_section_and_search_the_entire_file(self):
         text = 'A walk home. ' * 9000 + 'Finaltoken'
@@ -7713,6 +7771,62 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     finally:
                         browser.close()
 
+    def test_reader_scrap_sources_and_material_notes(self):
+        """Search the actual visible text even if the saved scrap only has a heading."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        material = dict(id='mat', title='Winter', text='A snowy winter.', created=1790000000)
+        note = dict(id='mn', material_id='mat', expression='A season', meaning='Winter snow.', created=1790000000)
+        scraps = [dict(owner='learner', id='heading', kind='scrap', expression='First snow', title='Winter', created=1790000000),
+                  dict(owner='learner', id='body', kind='scrap', title='Autumn', text='Falling leaves.', created=1780000000)]
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=None if teacher else dict(id='learner', name='Test'), teacher=teacher))
+            if path.endswith('/materials'):
+                return route.fulfill(json=dict(items=[material], item=material, page=1, pages=1, student_notes=[note], lessons=[]))
+            if path == '/api/studio/workspace':
+                return route.fulfill(json=dict(items=scraps, students=[]))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], records=[], events=[], voices=[], slots=[], orders=[], students=[]))
+            return route.abort()
+
+        def find(root, word):
+            toggle = root.locator('.study-shadow-toggle')
+            toggle.click()
+            root.locator('.reader-dock-settings>summary').click()
+            root.get_by_role('button', name='Reader', exact=True).click()
+            root.locator('.reader-dock-settings>summary').press('Control+f')
+            search = root.locator('.reader-search-tools')
+            search.get_by_role('searchbox').fill(word)
+            expect(search.locator('output')).to_have_text('1 / 1')
+            self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), word)
+            toggle.click()
+            self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            for teacher in (False, True):
+                page = browser.new_page(service_workers='block')
+                page.set_default_timeout(8000)
+                page.route('**/*', serve)
+                page.goto('https://studio.test/')
+                page.wait_for_function('sessionReady')
+                if teacher:
+                    page.evaluate("openTeacherMaterials('learner','mat')")
+                    find(page.locator('#adminMaterialPreview > .source-study-tools'), 'snowy')
+                    find(page.locator('#adminMaterialPreview .material-student-note'), 'snow')
+                else:
+                    page.evaluate("openMaterials('','mat')")
+                    find(page.locator('#studentMaterialPreview .material-student-note'), 'snow')
+                    page.evaluate("view('myLessons',false,{learningTab:'vocab'});selectNotebookPane('scrap')")
+                    for word in ('snow', 'leaves'):
+                        find(page.locator('#scrapList .saved-post').filter(has_text=word), word)
+                page.close()
+
     def test_speaking_history_reuses_passage_controls(self):
         """Use the real speaking modules and the same Practice controls as a journal entry."""
         from urllib.parse import urlsplit
@@ -7791,6 +7905,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(guidance.get_by_text('네 번째 팁')).to_be_visible()
                 preview.locator('.studio-feedback-toggle').click()
                 expect(feedback.last.locator('.studio-feedback-scores')).to_have_text('정확도 88 · 유창성 78 · 완성도 90')
+            # Each saved exam has separate transcript, correction and model Readers.
+            for exam, card in zip(('OPIc', 'TOSS'), (cards.first, cards.nth(1))):
+                for index, query in enumerate(('visit', 'visited', 'walk')):
+                    with self.subTest(exam=exam, query=query):
+                        tools = card.locator('.speaking-passage').nth(index)
+                        toggle = tools.locator('.study-shadow-toggle')
+                        toggle.click()
+                        tools.locator('.reader-dock-settings>summary').click()
+                        tools.get_by_role('button', name='Reader', exact=True).click()
+                        tools.locator('.reader-dock-settings>summary').press('Control+f')
+                        search = tools.locator('.reader-search-tools')
+                        search.get_by_role('searchbox').fill(query)
+                        expect(search.locator('output')).to_have_text('1 / 1')
+                        self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), query)
+                        toggle.click()
+                        expect(tools.locator('.source-study-player')).to_be_empty()
+                        self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
             first = cards.first.locator('.source-study-tools').first
             second = cards.nth(1).locator('.source-study-tools').last
             opic = first.get_by_role('button',name='Shadowing',exact=True)
@@ -7908,7 +8039,26 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 pause = page.locator(selector + ' .learning-actions button').first
                 expect(pause).to_have_css('background-color', 'rgb(36, 59, 83)')
                 expect(pause.locator('svg')).to_have_css('color', 'rgb(255, 255, 255)')
-                page.evaluate("fake.onState('idle')")
+                dock = page.locator(selector)
+                dock.locator('.reader-dock-settings > summary').click()
+                dock.get_by_role('button', name='문서 내 검색').click()
+                bar = dock.locator('.reader-search-tools')
+                field = bar.get_by_role('searchbox')
+                expect(field).to_be_focused()
+                field.fill('snow')
+                expect(bar.locator('output')).to_have_text('1 / 1')
+                self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), 'snow')
+                self.assertTrue(bar.evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+                expect(pause).to_have_css('background-color', 'rgb(36, 59, 83)')
+                bar.get_by_role('button', name='여기부터 읽기').click()
+                self.assertEqual(page.evaluate('window.readOffset'), text.index('snow'))
+                field.press('Escape')
+                expect(bar).to_be_hidden()
+                self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
+                page.keyboard.press('Control+f')
+                expect(field).to_be_focused()
+                field.press('Escape')
+                page.evaluate("fake.onWord(4); fake.onState('idle')")
                 # Stopping keeps the last word as the reading position.
                 filler = "document.body.append(Object.assign(document.createElement('div'), {id: 'filler', style: 'height:3000px'}))"
                 page.evaluate(filler)
@@ -7923,7 +8073,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             page.evaluate("""() => { window.createSelectableSpeech = options => {
                 window.fake = options; let state = 'idle';
                 const set = next => { state = next; options.onState(next) };
-                return {get state() { return state }, start: () => set('playing'), pause: () => set('paused'), resume: () => set('playing'),
+                return {get state() { return state }, start: (text, _, opts) => { window.readOffset = opts.offset; set('playing') }, pause: () => set('paused'), resume: () => set('playing'),
                         stop: () => set('idle'), seek() {}, skip() {}, dispose() {}};
             } }""")
             page.locator('.lesson-note-link').click()
@@ -8750,8 +8900,13 @@ class VocabularyPracticeLayout(unittest.TestCase):
                 player.locator('.reader-dock-settings>summary').click()
                 player.get_by_role('button',name='Reader',exact=True).click()
                 expect(player.locator('.study-read-dock')).to_be_visible()
+                player.locator('.reader-dock-settings>summary').press('Control+f')
+                player.get_by_role('searchbox').fill('happy')
+                expect(player.locator('.reader-search-tools output')).to_have_text('1 / 1')
+                self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), 'happy')
                 player.locator('.reader-dock-settings>summary').click()
                 player.get_by_role('button',name='Shadowing',exact=True).click()
+                self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
                 expect(player.locator('.shadow-control-dock')).to_be_visible()
                 entry.get_by_role('button',name='다시 가리기').click()
                 expect(player).to_be_hidden()

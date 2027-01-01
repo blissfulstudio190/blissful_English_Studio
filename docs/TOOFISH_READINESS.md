@@ -185,3 +185,8 @@ The compact header uses the page gutter and outer rail inset independently of se
 
 - Local Chromium checks used synthetic teacher and student sessions. The logo boxes matched at 390, 768, 1280 and 1917 pixels. A teacher booked two weekly lessons and the student saw both bookings and two debits. Tests also covered insufficient credit, conflicts, role isolation, scoped materials, profile selection, homework recovery and the backup restore path. Learning contracts passed (24 Python and 161 Node cases).
 - Full cross-browser CI, external payment providers and production restore drills were outside this local run. Before release, run staging checks against an anonymized copy and confirm deployment configuration, including garden browsing, backup retention and restore alerts. No production data or deployment was involved.
+### Music identification in posts and shared diaries
+
+A persistent note precedes the song title in both feeds. Verified with verify-learning-core.sh and BrowserDiary.test_beatitudes_filter_controls_align in Chromium. A separate populated post control check covered play and stop styling at 1200, 844, 362 and 320 CSS pixels, including 200% text at 320. Audio delivery and physical devices were outside this visual check. Confirm on mobile Safari before release.
+
+The note now follows the shared player across diary and post editors, feeds, opened posts and stories, including Apple disclosures. The editor keeps its separate play and title buttons. Offline learning checks and five Chromium cases passed (long diary titles at 100% and 200%, shared feed alignment, diary story, public Apple diary and Toofish background music). Device Safari remains unverified.
