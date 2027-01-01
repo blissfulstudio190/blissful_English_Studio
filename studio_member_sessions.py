@@ -128,7 +128,7 @@ def add_studio_bootstrap(page, *, route=None):
         student=payload['me']['student']
         trial=bool(student and student.get('guest_trial'))
         role='member' if student else 'teacher' if payload['me'].get('teacher') or route=='admin' else 'guest'
-        view=first_view(route,role,gardens=settings.GARDEN_BROWSING,trial=trial,feed='id="homeFeed"' in page)
+        view=first_view(route,role,gardens=settings.GARDEN_BROWSING,trial=trial)
         if student:
             # The verified member's own header stands from the first paint; bottom-menu.js ends the starting state.
             page=page.replace('<body>','<body data-studio-session-role="student" data-studio-starting>',1)

@@ -34,9 +34,26 @@
   }else box.append(make('p','tiny','예정된 수업이 없습니다.'));
   return box;
  }
+ // Use the same owner-checked destinations as search. The dashboard never loads the documents.
+ function continueLearning({document:doc,journal}={}){
+  if(!studioLearningInteractive()||!doc&&!journal)return;
+  const owner=qaIdentity(),buttons=make('div');
+  const add=(kind,id,label,detail)=>{
+   const control=button('','secondary',()=>{
+    if(owner===qaIdentity()&&canUseVocabulary()&&studioLearningInteractive())openResult({kind,id});
+   });
+   control.dataset.resume=kind;control.title=detail;
+   control.append(make('span','',label),make('span','tiny',detail));buttons.append(control);
+  };
+  if(doc)add('document',doc.id,'이어서 읽기',doc.name);
+  if(journal)add('journal',journal,'일기 이어 쓰기',journal.slice(0,10));
+  host.setAttribute('aria-label','이어서 학습하기');
+  heading(host,'Continue Learning','book');host.append(buttons);
+  document.getElementById('todayLearning').after(host);host.hidden=false;
+ }
  function paint(data){
   clear();if(!data||!canUseVocabulary())return;
-  bindSearch();
+  bindSearch();continueLearning(data.continue_learning);
   const d=data.insights;if(!d)return;
   // The separate daily-goals editor is retired; tasks are the single planning surface.
   if(d.week)actions.append(weekPanel(d.week,true));
@@ -108,7 +125,7 @@
      const group=make('section','insight-search-group');
      group.append(make('h3','',title+' · '+matches.length));
      for(const r of matches){
-      const row=button('','secondary insight-search-row',()=>{if(active())openResult(r)});
+      const row=button('','secondary insight-search-row',()=>{if(active()){learningDialog.close();openResult(r)}});
       const detail=kind==='notebook'?notebookLabels[r.kind]+' · '+r.detail:r.detail;
       row.append(make('strong','',r.title),make('span','',detail));
       group.append(row);
@@ -121,9 +138,8 @@
   if(typeof asked==='string'&&asked.trim().length>1){input.value=asked.trim().slice(0,100);form.requestSubmit()}else input.focus();
  }
  function openResult(r){
-  learningDialog.close();
   switch(r.kind){
-   case 'document':view('teacherReaderPage');void window.teacherReader?.openSaved(r.id);break;
+   case 'document':view('teacherReaderPage',false,{resumeReader:r.id});break;
    case 'journal':view('studentJournalPage',false,{journalPane:'entry:'+r.id});break;
    case 'lesson_material':void openMaterials('',r.id);break;
    case 'note':void showLessonNote(r.booking,r.date||'',{noteId:r.id});break;

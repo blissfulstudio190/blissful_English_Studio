@@ -588,7 +588,7 @@ class HomeSectionTests(unittest.TestCase):
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.route('**/*', serve)
-            page.goto('https://studio.test/')
+            page.goto('https://studio.test/?page=home')
             item = page.locator('#homePosts li', has_text='Nine Judges')
             tools = item.locator('.home-post-tools')
             expect(tools.get_by_role('button')).to_have_text(['댓글', '+ 모든단어', '단어추가', '스크랩'])
@@ -675,17 +675,17 @@ class HomeSectionTests(unittest.TestCase):
             for word in ('truck', 'at once', 'disappeared'):
                 expect(page.locator('#vocabList')).to_contain_text(word)
             # A new visit knows what is kept.
-            page.goto('https://studio.test/')
+            page.goto('https://studio.test/?page=home')
             expect(pdf.last).to_have_text('공부하기')
             expect(plain).to_have_text(['스크랩 보기'])
             plain.click()
             expect(page.locator('#scrapList')).to_contain_text('A plain post')
-            page.goto('https://studio.test/')
+            page.goto('https://studio.test/?page=home')
             expect(pdf).to_have_count(2)
             # 댓글 opens the post at its comments.
             item.locator('.home-post-talk').click()
             expect(page.locator('#dailyPostPopup .daily-popup-comments')).to_be_in_viewport()
-            page.goto('https://studio.test/')
+            page.goto('https://studio.test/?page=home')
             page.set_viewport_size(dict(width=1366, height=900))
             expect(page.locator('#homePosts .home-post-tools').filter(visible=True)).to_have_count(0)
             self.assertEqual(errors, [])
@@ -733,6 +733,17 @@ class HomeSectionTests(unittest.TestCase):
             expect(more).to_be_hidden()
             browser.close()
 
+    def test_member_home_first_paint_does_not_depend_on_public_posts(self):
+        client = self.member()
+        for published in (False, True):
+            with self.subTest(published=published):
+                self.post('example', published=published)
+                page = client.get('/').get_data(as_text=True)
+                self.assertEqual('id="homeFeed"' in page, published)
+                self.assertIn('data-view="myLessons"', page)
+                self.assertIn('<section class="hidden" id="account">', page)
+                self.assertIn('data-place="learning" aria-current="page"', page)
+
     def test_a_member_page_opens_with_the_member_header(self):
         """The visitors' banner, menu rows and page title no longer flash before the scripts know the member."""
         from urllib.parse import urlsplit
@@ -773,6 +784,9 @@ class HomeSectionTests(unittest.TestCase):
             brand, bar = page.locator('#serviceHeaderBrand'), page.locator('#studioBottomMenu')
             expect(brand.locator('span')).to_have_text('Toofish')
             expect(bar.locator('[aria-current=page]')).to_have_attribute('data-place', 'toofish')
+            order = ['learning', 'toofish', 'favbread', 'treedays', 'profile']
+            read_order = lambda: bar.locator('[data-place]').evaluate_all('els=>els.map(e=>e.dataset.place)')
+            self.assertEqual(read_order(), order)
             frame = [brand.bounding_box(), bar.bounding_box()]
             while not held:
                 page.wait_for_timeout(50)
@@ -785,6 +799,7 @@ class HomeSectionTests(unittest.TestCase):
                 for key in box:
                     self.assertAlmostEqual(box[key], now[key], delta=1.5)
             expect(page.locator('#studioBottomMenu')).to_have_count(1)
+            self.assertEqual(read_order(), order)
             bar.locator('[data-place=learning]').click()
             page.wait_for_function("currentStudioView==='myLessons'")
             # Writing a journal and reloading showed Toofish first (owner report, December 31, 2026).
@@ -801,7 +816,7 @@ class HomeSectionTests(unittest.TestCase):
             for view in ('neighborsPage', 'sevenBeatitudes'):
                 page.evaluate(f"view('{view}')")
                 self.assertEqual(brand.evaluate('e=>[...e.children].map(c=>c.tagName)'), ['IMG', 'SPAN'])
-            self.assertEqual(bar.locator('.bottom-menu-hint').all_text_contents(), ['콘텐츠', '일기', '정원', '공부', '프로필'])
+            self.assertEqual(bar.locator('.bottom-menu-hint').all_text_contents(), ['공부', '콘텐츠', '일기', '정원', '프로필'])
             # The stories keep their row while the journals are on their way, so the menu under them stays put.
             waiting = []
             page.route('**/api/diary/community?*', lambda route: waiting.append(route))
@@ -851,7 +866,13 @@ class HomeSectionTests(unittest.TestCase):
                     expect(page.locator('#studioBottomMenu').filter(visible=True)).to_have_count(int(phone))
                     places = [bar.locator(f'[data-place={place}]') if phone else bar.locator('#'+name)
                               for place, name in (('toofish', 'dailyNav'), ('learning', 'studentNav'), ('booking', 'bookNav'))]
-                    # The first page is Toofish's own, so the menu says so before anything is pressed.
+                    # A populated public feed must not displace a member's Overview.
+                    expect(page.locator('#myLessons')).to_be_visible()
+                    expect(page.locator('#journeyTab')).to_have_attribute('aria-selected', 'true')
+                    expect(places[1]).to_have_attribute('aria-current', 'page')
+                    expect(page.locator('#homeFeed')).to_be_hidden()
+                    # A direct content-home link still opens Toofish.
+                    page.goto('https://studio.test/?page=home')
                     expect(places[0]).to_have_attribute('aria-current', 'page')
                     expect(page.locator('#homeFeed')).to_be_visible()
                     expect(page.locator('#homeCalendar')).to_be_hidden()

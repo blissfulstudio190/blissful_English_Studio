@@ -85,6 +85,7 @@
     const done=journals.some(e=>e.completed),prompt=topic();
     const info={day:today,month:today.slice(0,7),insights:{},
       topic:prompt.topic,journal_prompt:prompt,journal_status:done?'completed':journals.length?'in_progress':'not_started',journal_done:done,
+      continue_learning:{journal:entries.filter(e=>e.completed===false&&e.original?.trim()).sort((a,b)=>b.updated.localeCompare(a.updated))[0]?.entry_id},
       journal_draft_id:done?null:journals[0]?.entry_id||null,recent_journal:recent?{id:recent.entry_id}:null,
       homework:{text:note.hw_today,note_id:note.id,booking:completed.id,date:completed.date,accepted:homework.accepted,
         completed:homework.completed,status:homework.completed?'completed':homework.text.trim()?'in_progress':'not_started'},

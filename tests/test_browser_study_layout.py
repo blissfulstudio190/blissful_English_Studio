@@ -6836,6 +6836,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
             path = urlsplit(route.request.url).path
             if route.request.resource_type == 'document':
                 return route.fulfill(content_type='text/html; charset=utf-8', body=html)
+            # Measure the same lettering as the deployed header, independent of installed system fonts.
+            if path.startswith('/static/fonts/') and path.endswith(('.css', '.woff2')):
+                return route.fulfill(path=ROOT / 'static/fonts' / Path(path).name)
             if path in ('/static/top-banner.webp', '/static/home-banner-1900x140.webp'):
                 return route.fulfill(path=ROOT / path.lstrip('/'))
             if path.startswith('/static/') and path.endswith(('-logo.svg',)):
@@ -6858,6 +6861,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     nav = page.locator('#studioHeaderNav')
                     expect(page.locator('#studentNav')).to_be_visible()
                     expect(page.locator('#account')).to_be_visible()
+                    page.evaluate('document.fonts.ready')
 
                     def surface(control):
                         # Compact controls paint the button inside a full-height hit area.
@@ -6920,7 +6924,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         metrics = page.locator('body > header').evaluate("""header => {
                             const box = el => el.getBoundingClientRect();
                             const logo = header.querySelector('#homeNav');
-                            const controls = ['#dailyNav','#favbreadNav','#studentNav','#bookNav',
+                            const controls = ['#studentNav','#dailyNav','#favbreadNav','#bookNav',
                                 '#siteNoticeBell','#studioHeaderMenuToggle'];
                             return {
                                 bottom:box(header).bottom, width:box(header).width, logo:box(logo).toJSON(),
@@ -6958,7 +6962,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             places = bar.locator('button').evaluate_all('''els=>els.map(e=>{const b=e.getBoundingClientRect();
                                 return [e.innerText,b.width,b.height,b.bottom,[...e.children].every(c=>{const r=c.getBoundingClientRect();
                                     return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top&&r.bottom<=b.bottom})]})''')
-                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['Toofish 콘텐츠', 'Favbread 일기', 'Treedays 정원', 'My Learning 공부', '내 정보 프로필'])
+                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['My Learning 공부', 'Toofish 콘텐츠', 'Favbread 일기', 'Treedays 정원', '내 정보 프로필'])
                             self.assertLessEqual(bar.bounding_box()['height'], 60)
                             self.assertTrue(all(w >= 44 and h >= 44 and bottom <= height and fits for _, w, h, bottom, fits in places), places)
                             self.assertLessEqual(max(p[1] for p in places)-min(p[1] for p in places), 1)
@@ -7146,7 +7150,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         controller = UI_CONTROLS + (ROOT / 'frontend/js/compact-navigation.js').read_text()
         roles = (
             ('student', 'studio-member-nav',
-             ('dailyNav','favbreadNav','studentNav','bookNav'),
+             ('studentNav','dailyNav','favbreadNav','bookNav'),
              ('passNav','aboutNav','reviewNav','profileNav','studentLogout')),
             ('teacher', 'teacher-workspace',
              ('adminCalendarNav','extraNav','teacherReaderNav'),

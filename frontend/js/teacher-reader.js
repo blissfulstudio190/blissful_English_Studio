@@ -736,7 +736,14 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   }if((repeatEnabled||abRange?.end!=null)&&repeatSpan){if(sleepUntil&&Date.now()>=sleepUntil){sleepEnd();return}setPosition(activeSpeechPlan.sourceAt(repeatSpan.start),follow.following);void savePosition();void begin();return}if(typeof gardenCredit==='function'&&base===0&&activeSpeechPlan?.text?.trim())void gardenCredit('listen',activeSpeechPlan.text,qaIdentity());atPageStart=false;position=page()?.text.length||0;paintPosition();if($r('readerAuto').checked&&pageIndex+1<pages.length){go(pageIndex+1,true,false);base=0;position=0;paintPosition();void savePosition();if(page()?.text.trim())return begin(continuation);else report('스캔 페이지입니다. OCR로 문자를 인식한 후 재생해 주세요.')}else{void savePosition();report('재생이 완료되었습니다.');}}
  function createReaderPlayer(){return createSelectableSpeech({synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),configure:u=>{const all=window.speechSynthesis?.getVoices()||[];u.voice=all.find(v=>v.voiceURI===voice.value)||null;u.lang=u.voice?.lang||'en-US';u.rate=Number(speed.value);u.volume=Number(volume.value)/100;},onState:paintState,onWord:onReaderWord,onComplete:onReaderComplete,onBackwardBoundary:seekBeforeAudio,allowVoiceSelection:true,allowDeviceFallback:false,nativeReader:true,nativeDeadline:()=>sleepUntil,onSleep:sleepEnd,prefetchAzure:true,nextPageText,onUsage:refreshUsage,wordMode:()=>false,onNoBoundary:()=>{if(visible())report('이 기기 음성은 단어별 하이라이트를 지원하지 않습니다.');},onError:()=>{if(visible())report('음성을 재생하지 못했습니다. 다른 음성을 선택해 주세요.');}},voice,speed,volume,status)}
  function initializeReader(){initialized=true;fillStudyVoices(voice,false,true);player=createReaderPlayer();registerInlineStudy(controls,{suspend(){undockReader(controls);stop();void savePosition()},dispose(){undockReader(controls);stop()}});window.speechSynthesis?.addEventListener('voiceschanged',()=>{if(visible())fillStudyVoices(voice,false,true)});renderPage();}
- function open(){if(!allowed())return;syncIdentity();startReaderTimers();offerStudyDock(controls);loadPreferences();if(restoreStudyPlaybackRate(speed))speed.dispatchEvent(new Event('change'));if(!initialized)initializeReader();else{fillStudyVoices(voice,false,true);paintButtons();resumeOriginalRequests();void loadOutline();}refreshUsage();if(!pages.length)setLibraryOpen(true);if(library.open)void refreshLibrary();}
+ function open(resume){if(!allowed())return;syncIdentity();startReaderTimers();offerStudyDock(controls);loadPreferences();if(restoreStudyPlaybackRate(speed))speed.dispatchEvent(new Event('change'));if(!initialized)initializeReader();else{fillStudyVoices(voice,false,true);paintButtons();resumeOriginalRequests();void loadOutline();}refreshUsage();
+  // A reload of a saved document reopens that tab's document, not a later one from another device.
+  if(!resume&&!pages.length&&member()&&documentHistory()&&!window.studioStudentPreview){
+   try{resume=sessionStorage.getItem(sessionStorageKey('reader.'+owner))}catch{}
+  }
+  if(resume&&libraryAvailable()){void openSaved(resume);return}
+  if(!pages.length)setLibraryOpen(true);if(library.open)void refreshLibrary();
+ }
  function base64File(f){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('파일을 읽을 수 없습니다.'));r.readAsDataURL(f)})}
  function fileProblem(f){
   if(sample&&!/\.txt$/i.test(f.name))return '샘플에서는 TXT만 열 수 있어요. PDF 도구는 문서함의 A Walk in the Rain에서 사용해 주세요.';
@@ -1488,7 +1495,12 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  // The entry says only that a document is open, never which one.
  const documentHistory=()=>!!history.state?.readerDocument;
  function markDocumentHistory(){
-  if(local||window.studioStudentPreview||!visible()||documentHistory())return;
+  if(local||window.studioStudentPreview||!visible())return;
+  if(member())try{
+   const key=sessionStorageKey('reader.'+owner);
+   if(documentId)sessionStorage.setItem(key,documentId);else sessionStorage.removeItem(key);
+  }catch{}
+  if(documentHistory())return;
   history.pushState({...history.state,readerDocument:true},'',location.href);
  }
  window.addEventListener('popstate',()=>{
@@ -2640,8 +2652,6 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   };
  }
 
- async function currentLibraryItems(identity){const data=await api('reader/library');return identity===qaIdentity()&&visible()?data.items:null;}
- async function resumeLatest(){if(!visible()||!libraryAvailable())return;const identity=qaIdentity();try{const items=await currentLibraryItems(identity);if(!items)return;const latest=items.slice().sort((a,b)=>b.accessed-a.accessed)[0];if(latest)await libraryAction('open',latest);else{setLibraryOpen(true);void refreshLibrary();report('')}}catch(e){if(identity===qaIdentity()&&visible())report(e.message)}}
  let readerUsageTimer=null,readerSaveTimer=null;
  function startReaderTimers(){
   if(readerUsageTimer===null)readerUsageTimer=setInterval(()=>{if(visible())refreshUsage()},60000);
@@ -2653,6 +2663,25 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  window.addEventListener('focus',refreshUsage);
  async function loadPolicy(){const form=$r('readerPolicyForm'),status=$r('readerPolicyStatus'),id=qaIdentity();form.querySelector('button').disabled=true;status.textContent='';if(id!=='teacher'||local||window.studioStudentPreview)return;try{const policy=await api('admin/reader/policy');if(qaIdentity()!==id||currentStudioView!=='teacherProfile')return;for(const key of ['student_limit','teacher_limit'])form.elements[key].value=policy[key];form.querySelector('button').disabled=false}catch(e){if(qaIdentity()===id)status.textContent=e.message}}
  $r('readerPolicyForm').onsubmit=async e=>{e.preventDefault();if(qaIdentity()!=='teacher'||currentStudioView!=='teacherProfile'||local||window.studioStudentPreview)return;const form=e.currentTarget,submit=form.querySelector('button'),status=$r('readerPolicyStatus');submit.disabled=true;try{await api('admin/reader/policy',{student_limit:Number(form.elements.student_limit.value),teacher_limit:Number(form.elements.teacher_limit.value)});if(qaIdentity()==='teacher')status.textContent='저장했습니다.'}catch(err){if(qaIdentity()==='teacher')status.textContent=err.message}finally{if(qaIdentity()==='teacher')submit.disabled=false}};
- async function openSaved(id,targetPage){if(!visible()||!libraryAvailable())return;const identity=qaIdentity();try{const items=await currentLibraryItems(identity);if(!items)return;const doc=items.find(d=>d.id===id);if(doc){await libraryAction('open',doc);if(id===documentId&&Number.isInteger(targetPage)){const index=pages.findIndex(p=>p.page===targetPage);if(index>=0&&index!==pageIndex)jumpToPage(index)}}else report('문서를 찾을 수 없어요.')}catch(e){if(identity===qaIdentity()&&visible())report(e.message)}}
- window.teacherReader={open,resumeLatest,openSaved,importFile,loadPolicy,stop(){resetSelectionActions();entryDialog.close();titleDialog.close();folderDialog.close();closeReaderMenus();resetReaderFileDrop();closeNotePopover();void savePosition();closeShadow();stop();cancelOriginalRequests();stopReaderTimers()},clear,syncIdentity};
+ async function openSaved(id,targetPage){
+  if(!visible()||!libraryAvailable()||libraryBusy||busy)return;
+  const identity=qaIdentity(),current=()=>visible()&&identity===qaIdentity();
+  if(id===true){ // The app shortcut knows only that it wants the latest document.
+   try{
+    const {items}=await api('reader/library');
+    if(!current())return;
+    id=items.sort((a,b)=>b.accessed-a.accessed)[0]?.id;
+   }catch(e){if(current())report(e.message);return}
+  }
+  // The open route checks ownership and expiry. No list or thumbnails are needed for a known ID.
+  if(id&&await libraryAction('open',{id})){
+   if(!current()||id!==documentId||!Number.isInteger(targetPage))return;
+   const index=pages.findIndex(p=>p.page===targetPage);
+   if(index>=0&&index!==pageIndex)jumpToPage(index);
+  }else if(current()&&!pages.length&&!library.open){
+   setLibraryOpen(true);await refreshLibrary();
+   if(id&&current()&&library.open&&!libraryStatus.textContent)libraryStatus.textContent='문서를 열 수 없어요. 문서함에서 확인해 주세요.';
+  }
+ }
+ window.teacherReader={open,openSaved,importFile,loadPolicy,stop(){resetSelectionActions();entryDialog.close();titleDialog.close();folderDialog.close();closeReaderMenus();resetReaderFileDrop();closeNotePopover();void savePosition();closeShadow();stop();cancelOriginalRequests();stopReaderTimers()},clear,syncIdentity};
 })();

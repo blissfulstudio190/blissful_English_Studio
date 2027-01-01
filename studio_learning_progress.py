@@ -62,6 +62,22 @@ def journal_summary(c, owner, day, *, include_prompt=False):
     return topic, dates, dict(id=latest['day']) if latest else None
 
 
+def continue_learning(c, owner, stamp):
+    """Resume only started work. Leave document pages and diary text in their own routes."""
+    document = c.execute("""SELECT id,name FROM reader_library
+        WHERE owner=? AND (expires IS NULL OR expires>?)
+          AND (position_page>0 OR position_offset>0)
+        ORDER BY accessed DESC,id LIMIT 1""", (owner, stamp)).fetchone()
+    # The diary schema is upgraded lazily. An old row without completion
+    # information may already be published, so wait for that upgrade.
+    draft = None
+    if any(row[1] == 'completed_at' for row in c.execute('PRAGMA table_info(private_diary)')):
+        draft = c.execute("""SELECT day FROM private_diary
+            WHERE owner=? AND completed_at IS NULL AND TRIM(original,char(9,10,13,32))<>''
+            ORDER BY updated DESC,day DESC LIMIT 1""", (owner,)).fetchone()
+    return dict(document=dict(document) if document else None, journal=draft['day'] if draft else None)
+
+
 def rolling_month_start(today, months):
     """Inclusive start for the previous N calendar months through today."""
     year, month = divmod(today.year * 12 + today.month - 1 - months, 12)
