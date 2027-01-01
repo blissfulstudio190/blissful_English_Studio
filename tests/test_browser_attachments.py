@@ -1872,7 +1872,7 @@ class AttachmentBrowser(unittest.TestCase):
                             expect(brand).to_be_hidden()
                 elif name == 'student':
                     # On a computer the menu itself names the open service, so no title band repeats it.
-                    names = {'dailyBeatitudes': '#dailyNav', 'sevenBeatitudes': '#favbreadNav', 'neighborsPage': '#neighborsNav', 'myLessons': '#studentNav'}
+                    names = {'myLessons': '#studentNav', 'dailyBeatitudes': '#dailyNav', 'sevenBeatitudes': '#favbreadNav', 'neighborsPage': '#neighborsNav'}
                     for wide in (800, 900, 1280):
                         page.set_viewport_size(dict(width=wide, height=900))
                         for target, current in names.items():

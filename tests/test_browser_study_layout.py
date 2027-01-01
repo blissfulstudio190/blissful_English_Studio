@@ -3135,6 +3135,54 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_reader_file_limit_for_picker_and_mixed_drop(self):
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            for pro, mb, width in ((False, 3, 1100), (True, 6, 320)):
+                uploads = []
+
+                def api(path, req):
+                    if path == '/api/student/reader/usage':
+                        return dict(pro=pro, introductory_unlimited=True)
+                    if path == '/api/reader/library' and req.method == 'GET':
+                        return dict(items=[], limit=100 if pro else 50, expiring=[], pro=pro)
+                    if path == '/api/student/reader/document':
+                        x = req.post_data_json
+                        uploads.append((x['name'], len(x['data'])))
+                        return dict(id=x['name'], pages=[dict(page=1, text='A short passage.', source='text')])
+
+                page = self.open_reader_page(browser, [], api, viewport=dict(width=width, height=760))
+                expect(page.locator('#readerLibraryUsage')).to_contain_text('0/')
+                page.locator('#readerAddToggle').click()
+                button = page.locator('#readerUploadOpen')
+                expect(button).to_have_accessible_name('파일 열기')
+                expect(button).to_have_text('파일 열기')
+                expect(button).to_be_in_viewport(ratio=0.99)
+                limit = mb * 1024 * 1024
+                with page.expect_file_chooser() as chooser:
+                    button.click()
+                chooser.value.set_files(dict(name='Large.pdf', mimeType='application/pdf', buffer=bytes(limit + 1)))
+                status = page.locator('#readerLibraryStatus')
+                expect(status).to_contain_text(f'{mb}MB')
+                expect(status).to_be_visible()
+                self.assertEqual(uploads, [])
+
+                page.evaluate("""limit => {
+                    const data = new DataTransfer();
+                    data.items.add(new File([new Uint8Array(limit + 1)], 'Over.pdf'));
+                    data.items.add(new File([new Uint8Array(limit)], 'Fits.pdf'));
+                    document.querySelector('#teacherReaderPage').dispatchEvent(
+                        new DragEvent('drop', {bubbles:true, cancelable:true, dataTransfer:data}));
+                }""", limit)
+                toast = page.locator('#studioToast.show')
+                expect(toast).to_contain_text('Over.pdf')
+                expect(toast).to_contain_text(f'{mb}MB')
+                toast.get_by_role('button', name='닫기').click()
+                expect(page.locator('#readerLibrary')).to_be_visible()
+                page.locator('#readerUpload').set_input_files(dict(name='Open.pdf', mimeType='application/pdf', buffer=bytes(limit)))
+                expect(page.locator('#readerTitle')).to_have_text('Open.pdf')
+                self.assertEqual(uploads, [('Fits.pdf', limit * 4 // 3), ('Open.pdf', limit * 4 // 3)])
+                page.close()
+
     def test_reader_dropped_files_are_saved_together_without_opening(self):
         items, moves, library = self.library_fixture(2)
         uploads, opened = [], []

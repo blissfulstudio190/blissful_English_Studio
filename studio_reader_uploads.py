@@ -8,21 +8,22 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from flask import request, session
+from werkzeug.exceptions import RequestEntityTooLarge
 
-from studio_upload_limits import UPLOAD_MAX_ENCODED
+from studio_upload_limits import base64_size
 from studio_http import private_json
 import studio_request_context as context
 import studio_pro
 import studio_speech_service as speech_service
 from studio_ai_budget import INTRO_END, learning_intro_active
 from studio_documents import (
-    READER_FILE_MAX, reader_library_has_capacity, reader_library_prune, reader_library_store,
+    reader_library_has_capacity, reader_library_prune, reader_library_store,
     teacher_reader_document,
 )
 from studio_items import StudioActionError
 from studio_attachment_sources import stored_attachment
 from studio_reader_layouts import opening_layout
-from studio_reader_library import check_reader_upload_folder, reader_document_title
+from studio_reader_library import check_reader_upload_folder, reader_document_title, reader_file_limit
 from studio_reader_usage import monthly_speech_usage, reader_document_count, reader_usage
 from studio_request_context import auth, body, error, review_request
 
@@ -53,16 +54,24 @@ def with_stored_file(x, owner):
     return dict(x, name=attachment['name'], data=attachment['data'])
 
 
-def reader_upload_payload(x):
+def size_error(limit):
+    return f'이 계정은 파일당 최대 {limit // 1048576}MB까지 올릴 수 있어요.'
+
+
+def reader_upload_payload(x, limit):
     name, data, scan_page = x.get('name'), x.get('data'), x.get('scan_page')
-    if not isinstance(name,str) or len(name)>255 or not isinstance(data,str) or len(data)>UPLOAD_MAX_ENCODED:
+    if not isinstance(name,str) or len(name)>255 or not isinstance(data,str):
         raise ValueError('Invalid document.')
+    if len(data) > base64_size(limit):
+        raise ValueError(size_error(limit))
     extension=Path(name).suffix.lower()
     if scan_page is not None and (type(scan_page) is not int or extension!='.pdf'):
         raise ValueError('Invalid scan page.')
     raw=base64.b64decode(data,validate=True)
-    if not raw or len(raw)>READER_FILE_MAX or extension not in ('.pdf','.docx','.txt'):
-        raise ValueError('Choose a PDF, DOCX or TXT file of at most 3 MB.')
+    if len(raw) > limit:
+        raise ValueError(size_error(limit))
+    if not raw or extension not in ('.pdf','.docx','.txt'):
+        raise ValueError('PDF, DOCX 또는 TXT 파일을 선택해 주세요.')
     save = x.get('save') is True
     title = reader_document_title(x['title']) if save and extension == '.txt' and 'title' in x else None
     return name, raw, extension, scan_page, save, title, x.get('folder', '')
@@ -126,10 +135,15 @@ def persist_reader_upload(library_owner, digest, name, raw, scan_page, pages, ti
         return saved
 
 
-def reader_upload_owner(student_route):
+def reader_upload_access(student_route):
     if student_route:
-        return context.learning_member_id()
-    return 'teacher' if auth() and not review_request() and not session.get('review_scope') else None
+        with context.db() as c:
+            owner = context.learning_member_id(c)
+            if owner and owner != 'teacher':
+                return owner, reader_file_limit(owner, studio_pro.pro_status(c, owner))
+    elif auth():
+        return 'teacher', reader_file_limit('teacher', False)
+    return None, 0
 
 
 def register_routes(app):
@@ -160,14 +174,16 @@ def register_routes(app):
     @app.post('/api/student/reader/document')
     def teacher_reader_upload():
         student_route=request.path=='/api/student/reader/document'
-        owner=reader_upload_owner(student_route)
+        owner, limit = reader_upload_access(student_route)
         if not owner:
             return error('Sign in first.',403)
         if context.throttled('student-reader-document' if student_route else 'teacher-reader-document'):
             return error('짧은 시간에 문서를 많이 올렸어요. 5분 뒤 다시 시도해 주세요.',429)
+        # Allow room for the base64 file and JSON metadata on these two routes only.
+        request.max_content_length = base64_size(limit) + 16 * 1024
         try:
             x=body()
-            name, raw, extension, scan_page, save, title, folder = reader_upload_payload(with_stored_file(x,owner))
+            name, raw, extension, scan_page, save, title, folder = reader_upload_payload(with_stored_file(x,owner), limit)
             def opened(result):
                 if save and scan_page is None and 'layout_page' in x:
                     result['layout']=opening_layout(context.db,library_owner,result,x['layout_page'],time.time())
@@ -183,6 +199,8 @@ def register_routes(app):
             pages=teacher_reader_document(raw,extension,scan_page)
             saved=persist_reader_upload(library_owner,digest,name,raw,scan_page,pages,title,folder) if save else dict(id=None)
             return opened(dict(pages=pages,**saved))
+        except RequestEntityTooLarge:
+            return error(size_error(limit), 413)
         except StudioActionError as exc:
             return error(str(exc),exc.status)
         except LookupError as exc:

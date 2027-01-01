@@ -150,6 +150,59 @@ class ProAccounts(unittest.TestCase):
             self.add_pass(**values)
             self.assertEqual(self.pro(), expected, values)
 
+    def test_reader_file_sizes_follow_the_current_account(self):
+        import base64
+        from io import BytesIO
+        from pypdf import PdfWriter
+
+        # Pad the PDF before startxref so object offsets and the trailer remain valid.
+        output = BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=300, height=400)
+        writer.write(output)
+        pdf = output.getvalue()
+        def payload(size):
+            raw = pdf.replace(b'startxref', b' ' * (size - len(pdf)) + b'startxref')
+            return dict(name='수업 자료.pdf', data=base64.b64encode(raw).decode(), save=True)
+
+        mb = 1024 * 1024
+        student, teacher = '/api/student/reader/document', '/api/admin/reader/document'
+        library = '/api/reader/library'
+        free, pro, admin = self.member(), self.member('other'), self.client(teacher=True)
+        self.add_pass('other')
+        self.assertEqual(self.post(free, teacher, {}).status_code, 403)
+        for client, path, maximum in ((free, student, 3), (pro, student, 6), (admin, teacher, 6)):
+            with self.subTest(path=path, maximum=maximum):
+                limit = maximum * mb
+                # Reject before extraction, daily usage or storage, even for an unsaved import.
+                with patch('studio_reader_uploads.reserve_reader_document') as reserve:
+                    rejected = self.post(client, path, dict(payload(limit + 1), save=False, pro=True))
+                    self.assertEqual(rejected.status_code, 400)
+                    self.assertIn(f'{maximum}MB', rejected.json['error'])
+                    reserve.assert_not_called()
+                data = payload(limit)
+                saved = self.post(client, path, data)
+                self.assertEqual(saved.status_code, 200, saved.json)
+                ident = saved.json['id']
+                shelf = client.get(library).json
+                self.assertEqual(shelf['max_bytes'], shelf['limit'] * limit)
+                self.assertEqual([x['size'] for x in shelf['items']], [limit])
+                opened = self.post(client, library, dict(action='open', id=ident))
+                self.assertTrue(opened.json['data'] == data['data'])
+                if client is pro:
+                    pro_id = ident
+
+        # The same session loses the larger upload allowance but keeps its saved original.
+        with self.studio.db() as c:
+            c.execute("UPDATE pass_orders SET expires_at=? WHERE student_id='other'", (time.time()-1,))
+            c.commit()
+        rejected = self.post(pro, student, payload(6 * mb))
+        self.assertEqual(rejected.status_code, 413)
+        self.assertIn('3MB', rejected.json['error'])
+        self.assertEqual(self.post(free, library, dict(action='open', id=pro_id)).status_code, 404)
+        original = self.post(pro, library, dict(action='download', id=pro_id))
+        self.assertEqual(len(base64.b64decode(original.json['data'])), 6 * mb)
+
     def test_documents_do_not_expire_as_pro_and_free_documents_keep_90_days(self):
         from studio_documents import reader_library_expiring, reader_library_prune, reader_library_store
         pages, stamp = [dict(page=1, text='Hello', source='text')], time.time()
