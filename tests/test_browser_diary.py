@@ -9417,6 +9417,7 @@ class BrowserDiary(unittest.TestCase):
             for page in (me,rose):expect(page.locator('#todayLearning')).to_be_visible(timeout=15000)
             # Stories: Greenhouses opens with the row. The studio has no circle of its own.
             me.evaluate("view('neighborsPage')")
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             bar=me.locator('.story-bar')
             expect(bar.locator('.story-circle')).to_have_count(1)
             expect(bar).not_to_contain_text('스튜디오')
@@ -9469,6 +9470,7 @@ class BrowserDiary(unittest.TestCase):
             expect(composer).to_be_hidden()
             # The neighbor pauses the cards, votes, and sends one emoji.
             rose.evaluate("view('neighborsPage')")
+            rose.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기').click()
             seen=rose.locator('.story-viewer')
             seen.get_by_role('button',name='잠시 멈추기').click()
@@ -9509,6 +9511,7 @@ class BrowserDiary(unittest.TestCase):
                 c.execute("INSERT INTO stories VALUES('blankone','me','blank',?,'friends',?,?)",('{"text":"I’m looking forward to spring"}',time.time()-9,time.time()+600))
             rose.reload(wait_until='domcontentloaded');rose.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
             rose.evaluate("view('neighborsPage')")
+            rose.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기').click()
             seen.get_by_role('button',name='나도 채우기').click()
             expect(seen).to_have_count(0)
@@ -9522,6 +9525,7 @@ class BrowserDiary(unittest.TestCase):
             # Left alone, the cards move on by themselves and the last one closes the viewer.
             rose.reload(wait_until='domcontentloaded');rose.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
             rose.evaluate("view('neighborsPage')")
+            rose.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             finish="()=>document.querySelector('.story-dots b').getAnimations()[0].finish()"
             state="()=>document.querySelector('.story-dots b').getAnimations()[0].playState"
             rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기').click()
@@ -9544,6 +9548,7 @@ class BrowserDiary(unittest.TestCase):
             with studio.db() as c:c.execute("UPDATE stories SET expires=?",(time.time()+6,))
             rose.reload(wait_until='domcontentloaded');rose.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
             rose.evaluate("view('neighborsPage')")
+            rose.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             expect(rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기')).to_have_count(0,timeout=12000)
             expect(rose.locator('.story-circle')).to_have_count(1)
             # A name opens that member's page: the Greenhouse and what they share.
@@ -9939,7 +9944,9 @@ class BrowserDiary(unittest.TestCase):
             # On a computer the garden stands beside its care, in 내 프로필 and in Treedays alike.
             beside="b=>{const [g,t]=['.garden-mine','.garden-tools'].map(s=>b.querySelector(s).getBoundingClientRect());return t.left>=g.right&&t.top<g.bottom}"
             page.set_viewport_size(dict(width=1366,height=800));self.assertTrue(page.locator('#favbreadBoard').evaluate(beside))
-            page.evaluate('studioFriends.explore()');page.locator('#neighborsPage').get_by_role('button',name='내 정원',exact=True).click()
+            page.evaluate('studioFriends.explore()')
+            expect(page.locator('#neighborsPage').get_by_role('button',name='내 정원',exact=True)).to_have_attribute('aria-current','page')
+            expect(page.locator('#neighborsBoard')).to_be_hidden()
             own=page.locator('.treedays-own');expect(own.locator('.garden-tools')).to_be_visible();self.assertTrue(own.evaluate(beside))
             page.set_viewport_size(dict(width=390,height=844));page.evaluate('studioFriends.openProfile()');expect(tools).to_be_visible()
             page.locator('#favbreadBoard .garden-scene-pot[role=button]').first.click()
@@ -9956,6 +9963,7 @@ class BrowserDiary(unittest.TestCase):
         with self.linked_learning('2026-12-20') as (studio,open_,shot,back):
             owner=open_('writer');owner.evaluate("studioJsonRequest('friends',{action:'scope',audience:'members'})")
             page=open_('reader');page.evaluate("studioFriends.explore()")
+            page.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             page.locator('.garden-post').filter(has_text='Mina').locator('.garden-post-water').click()
             hello=page.locator('.flow-hello');expect(hello.locator('.flow-hello-choice')).to_have_count(3);expect(hello).to_contain_text('A stranger held')
             shot(page,'flow-hello');hello.locator('.flow-hello-choice').first.click();expect(hello).to_contain_text('댓글을 남겼어요');shot(page,'flow-hello-sent')
@@ -9970,6 +9978,7 @@ class BrowserDiary(unittest.TestCase):
             page.locator('#favbreadBoard .flow-week').click()
             dialog=page.get_by_role('dialog',name='이번 주 돌아보기');expect(dialog.locator('.flow-week-figures')).to_contain_text('4개');shot(page,'flow-week')
             dialog.get_by_role('button',name='스토리에 올리기').click()
+            expect(page.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True)).to_have_attribute('aria-current','page')
             composer=page.locator('.story-composer');expect(composer.locator('.flow-week-figures')).to_be_visible();expect(composer.get_by_label('누가 볼까요')).to_have_value('friends');shot(page,'flow-week-story')
             composer.get_by_role('button',name='스토리에 올리기').click();expect(composer).to_have_count(0)
             with studio.db() as c:payload=c.execute("SELECT payload FROM stories WHERE owner='writer' AND kind='week'").fetchone()[0]
@@ -10068,7 +10077,21 @@ class BrowserDiary(unittest.TestCase):
                     cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
                     page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
                 page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                feed_requests=[]
+                def watch_feed(request):
+                    if request.url.split('?')[0].endswith('/friends') and request.method=='POST':
+                        if (request.post_data_json or {}).get('action')=='feed':feed_requests.append(request.url)
+                page.on('request',watch_feed)
                 page.goto(origin+'/?page=neighbors',wait_until='domcontentloaded')
+                if key and not teacher:
+                    own=page.locator('.treedays-own')
+                    expect(own.locator('.garden-post')).to_be_visible(timeout=15000)
+                    expect(page.locator('#neighborsBoard')).to_be_hidden()
+                    expect(page.locator('#neighborsBoard .garden-post')).to_have_count(0)
+                    expect(page.locator('#neighborsPage').get_by_role('button',name='내 정원',exact=True)).to_have_attribute('aria-current','page')
+                    self.assertEqual(feed_requests,[])
+                    page.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
+                    expect(own).to_be_hidden()
                 expect(page.locator('.garden-post').first).to_be_visible(timeout=15000)
                 return page
             def everything(page,count,named=True):
@@ -10091,6 +10114,13 @@ class BrowserDiary(unittest.TestCase):
             self.assertIn('returnPage=neighbors',guest.url)
             # A member also sees gardens open to members, waters them and follows in place.
             me=visit('me')
+            # Re-entering through Treedays always resets to the member's own garden, even from an open feed.
+            me.locator('#neighborsNav').evaluate('e=>e.click()')
+            expect(me.locator('.treedays-own .garden-post')).to_be_visible()
+            expect(me.locator('#neighborsBoard')).to_be_hidden()
+            expect(me.locator('#neighborsBoard .garden-post')).to_have_count(0)
+            expect(me.locator('#neighborsPage').get_by_role('button',name='내 정원',exact=True)).to_have_attribute('aria-current','page')
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             # Who sees the garden is in the menu of the member's own card, not on a line of its own.
             scope=me.locator('.garden-post').first.get_by_role('button',name='내 정원 메뉴')
             scope.click();expect(me.get_by_role('button',name='팔로워만',exact=True)).to_have_attribute('aria-pressed','true')
@@ -10184,6 +10214,10 @@ class BrowserDiary(unittest.TestCase):
             me.get_by_role('button',name='전체 일기',exact=True).click()
             me.get_by_role('button',name='날짜 검색',exact=True).click();expect(me.get_by_label('일기 날짜 검색')).to_be_visible()
             me.evaluate("view('neighborsPage')")
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
+            # Reopening the feed starts a fresh paginated list. Load all its
+            # members before checking a previously visited member card.
+            everything(me,17)
             expect(box).to_be_visible()
             # A follow request, message and comment arrive in the bell panel and lead to their place.
             with studio.db() as c:
@@ -10229,6 +10263,7 @@ class BrowserDiary(unittest.TestCase):
             if preview:me.screenshot(path=preview+'/inbox.png')
             # @ offers names, and the picked one becomes a link.
             me.evaluate("view('neighborsPage')")
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             box.get_by_role('button',name='댓글 1개').click()
             field=talk.get_by_label('댓글 남기기')
             field.press_sequentially('Look, ')
@@ -10422,6 +10457,7 @@ class BrowserDiary(unittest.TestCase):
             expect(garden.get_by_role('button',name='둘러보기')).to_have_count(0)
             select=garden.get_by_label('내 Greenhouse 공개 범위').bounding_box();self.assertLessEqual(select['y']+select['height'],garden.bounding_box()['y']+3)
             me.evaluate("view('neighborsPage')")
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             expect(me.locator('.garden-post').first).to_be_visible()
             again=visit()
             # Fifteen again: Mina's garden joined as Tina's closed, and neither name reaches a visitor.
@@ -10462,6 +10498,7 @@ class BrowserDiary(unittest.TestCase):
             # A failed page keeps the gardens on screen and offers a retry.
             me.evaluate("rpc=>{window.realFetch=fetch;window.fetch=(...a)=>String(a[0]?.url||a[0]).includes('friends')?Promise.reject(new TypeError('offline')):realFetch(...a)}")
             me.locator('#neighborsNav').evaluate('e=>e.click()')
+            me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             retry=me.locator('.garden-feed-more')
             expect(retry).to_be_visible()
             me.evaluate('()=>{window.fetch=realFetch}')
@@ -12055,6 +12092,7 @@ class BrowserDiary(unittest.TestCase):
             page.goto(origin+'/?page=my-lessons',wait_until='domcontentloaded')
             page.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
             page.evaluate("view('neighborsPage')")
+            page.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             circle=page.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기')
             playing="()=>heard.filter(a=>!a.paused).map(a=>a.dataset.track)"
             seen=page.locator('.story-viewer');song=seen.locator('.story-music .journal-song')
