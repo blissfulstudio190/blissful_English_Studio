@@ -38,7 +38,7 @@ class BrowserSignup(unittest.TestCase):
         assets[f'/studio-assets/styles-{public_styles()[0]}.css'] = public_styles()[1]
         ledgers = {} if ledgers is None else ledgers
 
-        roster = [dict(id=key, name=name, email=key+'@example.invalid', created=1700000000)
+        roster = [dict(id=key, name=name, nickname='별_'+key, email=key+'@example.invalid', created=1700000000)
                   for key, name in [('a', '테스트 가'), ('b', '테스트 나')]]
         actions = []
         responses = {
@@ -87,7 +87,7 @@ class BrowserSignup(unittest.TestCase):
     def test_pass_adjustment_uses_displayed_student_from_both_entry_points(self):
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page, actions = self._student_directory(browser)
-            page.locator('#adminStudentList .directory-name-link').filter(has_text='테스트 가').click()
+            page.locator('#adminStudentList .directory-name-link').filter(has_text='별_a').click()
             page.locator('[data-student-tab="payments"]').click()
             page.locator('#adminStudentDetails').get_by_role('button', name='수강권 조정').click()
             dialog = page.locator('#adminPassAdjustDialog')
@@ -208,7 +208,7 @@ class BrowserSignup(unittest.TestCase):
             page.evaluate('openTeacherBookingPicker()')
             picker = page.locator('#teacherStudentPicker')
             picker.locator('input[type=search]').fill('테스트 나')
-            picker.get_by_role('button', name='테스트 나').click()
+            picker.get_by_role('button', name='별_b').click()
             expect(page.locator('#manualOwner')).to_contain_text('테스트 나')
             expect(page.locator('#manualDurations button')).to_have_count(1)
             form = page.locator('#manualForm')
@@ -241,7 +241,7 @@ class BrowserSignup(unittest.TestCase):
             dict(id='withdrawn', name='Withdrawn', enrollment_status='withdrawn'),
             dict(id='copy', name='Zoe', invited_at=1, invited_pending=1, invitation_delivery='private', duplicate=True),
         ]
-        roster = [dict(dict(email=p['id']+'@example.invalid', created=1700000000), **p) for p in people]
+        roster = [dict(dict(nickname='별_'+p['id'],email=p['id']+'@example.invalid', created=1700000000), **p) for p in people]
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page, _ = self._student_directory(browser)
             page.route('**/api/studio/workspace*', lambda route: route.fulfill(
@@ -250,7 +250,7 @@ class BrowserSignup(unittest.TestCase):
             names = page.locator('#adminStudentList .directory-name-link')
             expect(names).to_have_count(6)
             directory = names.all_text_contents()
-            self.assertEqual(set(directory), {'테스트 가', '테스트 나', 'Zoe', 'amy', 'Private', 'Joined'})
+            self.assertEqual(set(directory), {'별_a', '별_b', '별_z', '별_m', '별_private', '별_joined'})
 
             page.evaluate("view('teacherNotesPage')")
             notes = page.locator('#teacherNotesBody')
@@ -264,16 +264,16 @@ class BrowserSignup(unittest.TestCase):
             page.evaluate('openTeacherBookingPicker()')
             dialog = page.locator('#teacherStudentPicker')
             choices = dialog.locator('.teacher-picker-students button')
-            search = dialog.get_by_role('searchbox', name='학생 이름 검색')
+            search = dialog.get_by_role('searchbox', name='학생 닉네임 검색')
             expect(choices).to_have_text(directory)
             search.fill('테스트')
-            expect(choices).to_have_text(['테스트 가', '테스트 나'])
+            expect(choices).to_have_text(['별_a', '별_b'])
             changed = [p for p in roster if p['id'] != 'a'] + [
-                dict(id='new', name='테스트 다', email='new@example.invalid', created=1700000001)]
+                dict(id='new', name='테스트 다', nickname='별_new', email='new@example.invalid', created=1700000001)]
             page.route('**/api/admin/student-roster*', lambda route: route.fulfill(
                 json=dict(revision='two', students=changed)))
             page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-            expect(choices).to_have_text(['테스트 나', '테스트 다'])
+            expect(choices).to_have_text(['별_b', '별_new'])
             expect(search).to_have_value('테스트')
             for width in (1280, 390, 320):
                 page.set_viewport_size(dict(width=width, height=800))
@@ -300,8 +300,8 @@ class BrowserSignup(unittest.TestCase):
             page.evaluate("view('extras')")
             expect(names).to_have_count(6)
             page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-            expect(names.filter(has_text='테스트 다')).to_have_count(1)
-            expect(names.filter(has_text='테스트 가')).to_have_count(0)
+            expect(names.filter(has_text='별_new')).to_have_count(1)
+            expect(names.filter(has_text='별_a')).to_have_count(0)
             page.locator('#adminEnrollmentFilter').select_option('all')
             expect(page.locator('#adminStudentList')).to_contain_text('중복')
 
@@ -344,7 +344,7 @@ class BrowserSignup(unittest.TestCase):
         ledger = dict(entries=[], payments=[payment], excluded_payments=[])
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page, writes = self._student_directory(browser, [order], {'b': ledger})
-            page.locator('.student-directory-name').filter(has_text='테스트 나').click()
+            page.locator('.student-directory-name').filter(has_text='별_b').click()
             page.locator('[data-student-tab="payments"]').click()
             card = page.locator('.admin-purchases-card')
             expect(card.locator('.acct-transaction-record')).to_contain_text('₩190,000')
@@ -1912,11 +1912,11 @@ class BrowserSignup(unittest.TestCase):
                     page.set_content(styles+'''<main><div id="extraTeacher"><div class="card" id="adminStudentDirectory" style="width:100%;max-width:1100px;box-sizing:border-box">
                     <div class="withdraw-tabs"><button aria-pressed="true">Account</button><button>Withdrawals</button></div>
                     <div class="student-directory-heading"><h2>Students</h2><button>+ Add student</button><button>+ Invite student</button><button id="invitedStudentsView">Invited Students (0)</button><span id="adminStudentCount">1 student</span></div>
-                    <div class="student-directory-labels"><span>Student name</span><span>Level</span><span>Phone</span><span>Email</span><span>Date of Birth (Age)</span><span>Joined</span><span></span></div>
+                    <div class="student-directory-labels"><span>Nickname</span><span>Level</span><span>Joined</span><span></span></div>
                     <div id="adminStudentList" class="admin-student-list"><div class="student-directory-row">
                     <div class="directory-identity"><span class="directory-avatar">S</span><div class="directory-name-text"><button class="student-directory-name directory-name-link">Sample Student</button><span class="tiny directory-public-id">Teacher only</span></div></div>
                     <div class="inline-level-control"><select class="inline-level-select"><option>Not assessed</option><option>C2 · Proficiency</option></select></div>
-                    <span class="directory-contact directory-phone">+821012345678</span><span class="directory-contact directory-email">sample.student@example.com</span><span class="student-directory-birth">1990-01-01 (36세)</span><span class="student-joined">2026-12-15</span><span class="student-directory-arrow">›</span>
+                    <span class="student-joined">2026-12-15</span><span class="student-directory-arrow">›</span>
                     </div></div></div></div></main>''')
                     row=page.locator('.student-directory-row')
                     self.assertTrue(row.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
@@ -1929,7 +1929,7 @@ class BrowserSignup(unittest.TestCase):
                         self.assertGreaterEqual(select.bounding_box()['width'],150)
                     if width<=390:
                         self.assertFalse(page.locator('.student-directory-labels').is_visible())
-                        self.assertEqual(page.locator('.directory-email').evaluate("e=>getComputedStyle(e,'::before').content"),'"Email"')
+                        self.assertEqual(page.locator('.student-joined').evaluate("e=>getComputedStyle(e,'::before').content"),'"Date"')
                     page.close()
             finally:
                 browser.close()

@@ -172,7 +172,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const homes=[...nav.querySelectorAll('#studioHeaderNavLeft,#studioHeaderNavRight')].map(home=>[home,[...home.children]]);
  const brands=['dailyNav','favbreadNav','neighborsNav'];
  const other=['aboutNav','sharedNotesNav','reviewNav'];
- const services={guest:[...brands,'aboutNav','reviewNav'],teacher:[...brands,...other]};
+ const services={guest:[...brands,'aboutNav','reviewNav'],teacher:['adminCalendarNav',...brands,...other]};
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const memberServices=window.StudioBottomMenu?.serviceIds||['studentNav',...brands];
  services.student=[...memberServices,...other];

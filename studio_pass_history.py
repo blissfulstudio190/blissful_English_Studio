@@ -105,8 +105,12 @@ def manual_invoice_block_reason(order, unpaid, now):
     return None
 
 
-def admin_order_rows(c):
+def admin_order_rows(c, owner=None):
     """Teacher history with the request identifiers and delivery state for staff actions."""
+    where = 'WHERE p.student_id=?' if owner is not None else ''
+    args = (time.time()-_VOID_WATCH_SECONDS, time.time())
+    if owner is not None:
+        args += (owner,)
     rows = c.execute(f"""SELECT {_COLUMNS}, {_RECEIPT_COLUMNS},
         p.student_id, p.bank_reference, pr.id AS request_id,
         j.sent_at AS invoice_sent_at, j.attempts AS invoice_attempts, j.provider AS invoice_provider,
@@ -122,7 +126,7 @@ def admin_order_rows(c):
         {_ORDERS}
         JOIN students s ON s.id = p.student_id
         {_RECEIPT_JOIN}
-        ORDER BY p.created DESC, p.rowid DESC""", (time.time()-_VOID_WATCH_SECONDS, time.time()))
+        {where} ORDER BY p.created DESC, p.rowid DESC""", args)
     orders = []
     for row in rows:
         order = _with_receipt(row)
