@@ -558,7 +558,17 @@ class BrowserSignup(unittest.TestCase):
                 if asset.is_file():
                     return route.fulfill(path=asset)
             if url.path == '/api/student/change':
-                sent.append(route.request.post_data_json)
+                data=route.request.post_data_json
+                if data['action']=='quote':
+                    row=next(r for r in records if r['id']==data['id'])
+                    quote={k:row[k] for k in ('id','date','start','duration')}
+                    return route.fulfill(json=dict(ok=True,quote=dict(quote,pass_returned=0 if row['duration']==25 else 0.5)))
+                sent.append(data)
+                reads['/api/student/history']['events']=[
+                    dict(action='cancelled',actor='student',created=1797260402,new_date='2026-12-15',
+                         new_start='15:00',new_end='15:50',pass_returned=0.5),
+                    dict(action='cancelled',actor='student',created=1797260401,new_date='2026-12-15',
+                         new_start='12:00',new_end='12:25',pass_returned=0)]
                 return route.fulfill(json=dict(ok=True, pass_returned=0.5))
             if url.path == '/':
                 return route.fulfill(body=load_studio_page(), content_type='text/html; charset=utf-8')
@@ -573,7 +583,7 @@ class BrowserSignup(unittest.TestCase):
             for width in (320, 390, 844, 1440):
                 with self.subTest(width=width):
                     page = browser.new_page(viewport=dict(width=width, height=390 if width==844 else 900), service_workers='block')
-                    page.clock.set_fixed_time('2026-12-15T00:00:00Z')  # 09:00 in Seoul
+                    page.clock.install(time='2026-12-14T14:59:00Z')  # 23:59 in Seoul
                     page.route('**/*', serve)
                     page.goto('https://studio.test/?page=booking')
                     page.wait_for_function('sessionReady&&!!window.studentJournal')
@@ -582,6 +592,8 @@ class BrowserSignup(unittest.TestCase):
                         page.add_style_tag(content='html{font-size:125%!important}')
                     changes = page.locator('.reservation-actions').get_by_role('button', name='예약 변경', exact=True)
                     expect(changes).to_have_count(3)
+                    expect(changes.nth(1)).to_be_enabled()
+                    page.clock.fast_forward(61000)
                     expect(changes.nth(0)).to_be_disabled()
                     expect(changes.nth(1)).to_be_disabled()
                     expect(changes.nth(2)).to_be_enabled()
@@ -599,13 +611,21 @@ class BrowserSignup(unittest.TestCase):
                         else:
                             dialog.accept()
                     page.on('dialog', confirm)
-                    cancel.nth(0).click()
+                    with page.expect_event('dialog'):
+                        cancel.nth(0).click()
                     self.assertIn('수강권은 반환되지 않습니다.',prompts[0])
                     cancel.nth(1).click()
                     page.wait_for_function("!!document.body.innerText.includes('취소되었습니다')")
                     self.assertIn('0.5회',prompts[1])
-                    self.assertEqual(sent[-1],dict(id='soon',action='cancel'))
+                    self.assertEqual(sent[-1],dict(id='soon',action='cancel',quote=dict(
+                        id='soon',date='2026-12-15',start='15:00',duration=50,pass_returned=0.5)))
                     self.assertFalse(any('reschedule=soon' in query for query in asked))
+                    page.evaluate("view('profile');selectProfilePane('bookingHistory')")
+                    history=page.locator('#bookingHistorySection')
+                    expect(history).to_contain_text('수강권 0.5회 반환')
+                    expect(history).to_contain_text('수강권 0회 반환')
+                    if preview:
+                        history.screenshot(path=f'{preview}/booking-history-{width}.png')
                     page.close()
 
     def test_month_grid_preserves_booking_and_teacher_actions(self):

@@ -19,7 +19,7 @@ const previewStore=(()=>{try{const s=window.localStorage;s.setItem('__studio_pro
 const bookingPrettyDayFormatter=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric'});
 const dateKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`, today=()=>seoulDayKey(), mins=s=>{let [h,m]=s.split(':').map(Number);return h*60+m}, hm=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`, openRanges=d=>studioSchedule.days[d]?.ranges||studioSchedule.weekly[(new Date(d+'T12:00:00').getDay()+6)%7], pretty=d=>{const date=new Date(d+'T12:00:00');return Number.isNaN(date.getTime())?'Invalid Date':bookingPrettyDayFormatter.format(date)}, labelTime=t=>{let [h,m]=t.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`};
 function legacyBookingEventFields(r){return {action:r.status==='cancelled'?'legacy_cancelled':r.status==='no_show'?'legacy_no_show':'legacy_booked',actor:'legacy',created:Number(r.created)||0,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration}}
-function load(){try{return JSON.parse(previewStore.getItem('karen-bookings-v1')||'[]')}catch{return []}}function save(a){const old=load();let events=readLocalBookingEvents();for(const r of old){if(r.student_id&&['paid','demo','cancelled','no_show'].includes(r.status)&&!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,student_id:r.student_id,...legacyBookingEventFields(r)})}for(const r of a){if(!r.student_id||!['paid','demo','cancelled','no_show'].includes(r.status))continue;const before=old.find(x=>x.id===r.id);let action=!before?(['paid','demo'].includes(r.status)?'booked':r.status):before.status!==r.status&&['cancelled','no_show'].includes(r.status)?r.status:before.date!==r.date||before.start!==r.start?'rescheduled':null;if(action)events.push({id:String(Date.now())+Math.random(),booking_id:r.id,student_id:r.student_id,action,actor:admin?'admin':'student',created:Date.now()/1000,old_date:before?.date,old_start:before?.start,old_end:before?.end,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}previewStore.setItem('blissful-booking-events-v2',JSON.stringify(events));previewStore.setItem('karen-bookings-v1',JSON.stringify(a))}
+function load(){try{return JSON.parse(previewStore.getItem('karen-bookings-v1')||'[]')}catch{return []}}function save(a){const old=load();let events=readLocalBookingEvents();for(const r of old){if(r.student_id&&['paid','demo','cancelled','no_show'].includes(r.status)&&!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,student_id:r.student_id,...legacyBookingEventFields(r)})}for(const r of a){if(!r.student_id||!['paid','demo','cancelled','no_show'].includes(r.status))continue;const before=old.find(x=>x.id===r.id);let action=!before?(['paid','demo'].includes(r.status)?'booked':r.status):before.status!==r.status&&['cancelled','no_show'].includes(r.status)?r.status:before.date!==r.date||before.start!==r.start?'rescheduled':null;if(action)events.push({id:String(Date.now())+Math.random(),booking_id:r.id,student_id:r.student_id,action,actor:admin?'admin':'student',created:Date.now()/1000,old_date:before?.date,old_start:before?.start,old_end:before?.end,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration,pass_returned:r.pass_returned})}previewStore.setItem('blissful-booking-events-v2',JSON.stringify(events));previewStore.setItem('karen-bookings-v1',JSON.stringify(a))}
 function readLocalBookingEvents(){try{return JSON.parse(previewStore.getItem('blissful-booking-events-v2')||'[]')}catch{return []}}
 function localBookingEvents(owner){const events=readLocalBookingEvents().filter(e=>e.student_id===owner);for(const r of load().filter(r=>r.student_id===owner&&['paid','demo','cancelled','no_show'].includes(r.status))){if(!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,...legacyBookingEventFields(r)})}return events.sort((a,b)=>b.created-a.created)}
 function profileHistoryRow(date,info,label,tone=''){
@@ -42,7 +42,8 @@ function displayBookingEvents(el,nav,rows,page=1){
   const title=({booked:'예약 완료',rescheduled:'예약 변경',cancelled:'예약 취소',no_show:'노쇼',present:'출석',absent:'결석',legacy_booked:'기존 예약',legacy_cancelled:'기존 취소',legacy_no_show:'노쇼 · 기존 기록'})[e.action]||e.action;
   const detail=e.action==='rescheduled'?date(e.old_date,e.old_start,e.old_end)+' → '+date(e.new_date,e.new_start,e.new_end):date(e.new_date||e.old_date,e.new_start||e.old_start,e.new_end||e.old_end);
   const actor=e.actor==='admin'?'관리자':e.actor==='student'?'회원':'시스템';
-  const meta=e.actor==='legacy'?'기존 기록 · 상세 변경 시점 미확인':actor+(e.created?' · '+seoulTimestamp(e.created):'');
+  const refund=e.action==='cancelled'&&Number.isFinite(e.pass_returned)?' · 수강권 '+e.pass_returned+'회 반환':'';
+  const meta=e.actor==='legacy'?'기존 기록 · 상세 변경 시점 미확인':actor+(e.created?' · '+seoulTimestamp(e.created):'')+refund;
   if(profile){
    const tone=e.action==='rescheduled'?'changed':/(cancelled|no_show|absent)$/.test(e.action)?'cancelled':'';
    el.append(profileHistoryRow(detail,meta,title,tone));
@@ -563,11 +564,24 @@ function bookingUnits(r){return r.pass_units||(r.pass_allocations||[[r.pass_orde
 function localRefund(orders,x,fraction){let alloc=x.pass_allocations||[[x.pass_order,1]],returned=returnedPasses(x,fraction),left=returned;for(let [id,used] of alloc){let amount=Math.min(left,used);if(!amount)break;let o=orders.find(o=>o.id===id&&o.student_id===x.student_id&&Number(o.duration)>=Number(x.duration)&&['paid','demo'].includes(o.status));if(!o||Number(o.remaining)+amount>Number(o.quantity))throw Error('수강권 잔여 횟수를 확인해 주세요.');o.remaining=Number(o.remaining)+amount;left-=amount}if(left)throw Error('수강권 잔여 횟수를 확인해 주세요.');return returned}
 // Within 48 hours a lesson may still move to another open time on its own date.
 // It then keeps the late cancellation terms (late_change), even if its new start is further away.
+// Only offline and sample bookings calculate their own return.
 function cancellationFraction(r){return canChangeAnyDay(r)?1:Number(r.duration)===25?0:r.date===seoulDayKey(Date.now())?0.5/bookingUnits(r):0.5}
 function canChangeSameDay(r){return r.date>seoulDayKey(Date.now())&&!!r.pass_order&&isConfirmedLesson(r)&&seoulLessonMillis(r.date,r.start)-Date.now()>=5*3600000}
 function canChangeTo(r,date){return canChangeAnyDay(r)||(date===r.date&&canChangeSameDay(r))}
 // The usual limits do not apply when the teacher asked for the change.
 function canChangeAnyDay(r){return canChange(r)||!!r.change_requested&&r.date>seoulDayKey(Date.now())&&isConfirmedLesson(r)&&seoulLessonMillis(r.date,r.start)>Date.now()}
+async function cancellationQuote(r,teacher=false){
+ const {id,date,start,duration}=r;
+ const quote=local?{id,date,start,duration,pass_returned:r.pass_order?returnedPasses(r,teacher?1:cancellationFraction(r)):0}:
+  (await api(teacher?'admin/booking-change':'student/change',{id,action:'quote'})).quote;
+ if(!quote||quote.id!==id||quote.date!==date||quote.start!==start||Number(quote.duration)!==Number(duration)||!Number.isFinite(quote.pass_returned))
+  throw Error('예약 정보가 변경되었습니다. 다시 확인해 주세요.');
+ return quote;
+}
+function cancellationMessage(quote){
+ return quote.date+' '+quote.start+' · '+quote.duration+'분 수업 예약을 취소할까요?\n'+
+  (quote.pass_returned?'수강권 '+quote.pass_returned+'회가 반환됩니다.':'수강권은 반환되지 않습니다. (0회)');
+}
 function startLessonChange(r){
  editing=r;$('#bookingForm').elements.lesson_mode.value=r.lesson_mode==='online'?'online':r.lesson_location==='bangbae'?'bangbae':'in_person';
  duration=Number(r.duration);selected=r.date;start='';[year,month]=selected.split('-').map(Number);month--;

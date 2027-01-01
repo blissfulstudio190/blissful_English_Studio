@@ -148,12 +148,17 @@ def debit_pass(c,owner,n,status,until=None,chosen=None):
         if not left: break
     return alloc
 
-def refund_pass(c,r,fraction):
-    alloc=pass_booking_allocations(r)
+def refund_units(r,fraction):
     # Credit the first allocation(s) up to the refund amount. Half a pass is the smallest unit,
     # so a lesson booked with a half returns that half or nothing.
-    returned=fraction*sum(used for _,used in alloc)
-    if returned<0.5: return 0
+    returned=fraction*sum(used for _,used in pass_booking_allocations(r))
+    return returned if returned>=0.5 else 0
+
+
+def refund_pass(c,r,fraction):
+    alloc=pass_booking_allocations(r)
+    returned=refund_units(r,fraction)
+    if not returned: return 0
     left=returned
     for oid,used in alloc:
         amount=min(left,used)
