@@ -125,11 +125,23 @@ class BrowserDiary(unittest.TestCase):
             if(!row||!button.matches('button.study-shadow-toggle'))return null;
             const box=button.getBoundingClientRect(),bounds=row.getBoundingClientRect(),style=getComputedStyle(row);
             const right=bounds.left+row.clientLeft+row.clientWidth-parseFloat(style.paddingRight);
-            return {viewport:innerWidth,row:row.className,offset:right-box.right,
+            const following=button.closest('.source-study-material')?
+                [...row.children].slice(2).map(b=>({label:b.textContent,box:b.getBoundingClientRect().toJSON()})):[];
+            return {viewport:innerWidth,row:row.className,offset:right-box.right,following,top:box.top,
                 width:box.width,height:box.height,left:box.left,right:box.right,
                 overflow:row.scrollWidth-row.clientWidth};
         }""")
         self.assertIsNotNone(layout,str(toggle))
+        if layout['following']:
+            self.assertEqual([b['label'] for b in layout['following']], ['공부하기','글쓰기'])
+            right=layout['right']
+            for item in layout['following']:
+                box=item['box']
+                self.assertAlmostEqual(box['left']-right,8,delta=1)
+                self.assertAlmostEqual(box['top'],layout['top'],delta=1)
+                self.assertGreaterEqual(min(box['width'],box['height']),44)
+                beside+=8+box['width']
+                right=box['right']
         self.assertAlmostEqual(layout['offset'],beside,delta=2,msg=layout)
         self.assertGreaterEqual(min(layout['width'],layout['height']),44,layout)
         self.assertGreaterEqual(layout['left'],-1,layout)

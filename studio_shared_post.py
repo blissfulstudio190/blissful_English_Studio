@@ -21,7 +21,7 @@ STYLE = '''<style>#sharedPost{display:none}
 @media(max-width:600px){html[data-loading] body>#sharedPost{display:block;position:fixed;inset:0;opacity:1!important;background:#fff;color:#1f2937;font:15px/1.25 "Studio Georgia Latin","Gowun Dodum","Noto Sans KR",sans-serif}
 #sharedPost>div{display:flex;align-items:center;gap:8px;box-sizing:border-box;height:60px;padding:1px 12px 0;background:#faf5ee}
 #sharedPost>div>img{width:36px;height:36px;border-radius:50%}#sharedPost small{display:block;margin-top:3px;color:#404b57;font-size:12px;line-height:1.4}
-#sharedPost>img{display:block;box-sizing:border-box;width:calc(100% - 16px);margin:8px;aspect-ratio:4/5;object-fit:contain;border-radius:10px;background:#f4f1f7}
+#sharedPost>img{display:block;box-sizing:border-box;width:100%;margin:8px 0;aspect-ratio:4/5;object-fit:contain;background:#f4f1f7}
 html[data-loading] body:has(>#sharedPost)::before{inset:calc(125vw + 72px) 0 auto!important;z-index:1;width:28px!important;height:28px!important}}</style>'''
 
 
