@@ -166,15 +166,58 @@ class ProAccounts(unittest.TestCase):
         for bad in (dict(action='create'), dict(action='create', days=31), dict(action='create', days=30.0), dict(action='revoke', id='1'), {}):
             self.assertEqual(self.post(self.client(teacher=True), '/api/admin/pro-codes', bad).status_code, 400, bad)
 
-    def test_lesson_passes_include_pro_while_active(self):
-        for values, expected in ((dict(), True), (dict(amount=0), True), (dict(expires=None, remaining=4), True),
-                                 (dict(expires=-1), False), (dict(quantity=1, amount=24000), False), (dict(amount=1), False),
-                                 (dict(status='refunded'), False), (dict(status='card_pending'), False)):
+    def grant_code(self, owner):
+        result = self.post(self.member(owner), '/api/student/pro', dict(code=self.code()['code']))
+        self.assertEqual(result.status_code, 200)
+        self.assertTrue(result.json['pro'])
+
+    def test_existing_and_new_passes_do_not_grant_pro(self):
+        # A pre-existing paid pass, a pending payment and a later renewal.
+        self.add_pass(remaining=3)
+        self.add_pass('other', status='card_pending')
+        self.studio.init_schema(self.studio.settings.DB)
+        self.assertFalse(self.pro())
+        self.add_pass(expires=60*DAY)
+        with self.studio.db() as c:
+            c.execute("UPDATE pass_orders SET status='paid',remaining=4 WHERE student_id='other'")
+        self.studio.init_schema(self.studio.settings.DB)
+        for owner in ('free', 'other'):
+            account = self.member(owner)
+            self.assertFalse(self.pro(owner))
+            self.assertFalse(account.get('/api/student/reader/usage').json['pro'])
+            self.assertEqual(account.get('/api/reader/library').json['limit'], 50)
+        with self.studio.db() as c:
+            self.assertEqual(tuple(c.execute("SELECT COUNT(*),SUM(remaining) FROM pass_orders WHERE status='paid'").fetchone()), (3, 7))
+        self.grant_code('other')
+        self.assertTrue(self.pro('other'))
+        self.assertFalse(self.pro())
+
+    def test_no_lesson_pass_type_grants_pro(self):
+        for values in (dict(), dict(amount=0), dict(expires=None, remaining=4), dict(expires=-1),
+                       dict(quantity=1, amount=24000), dict(amount=1), dict(status='refunded'), dict(status='card_pending')):
             with self.studio.db() as c:
                 c.execute('DELETE FROM pass_orders')
-                c.commit()
             self.add_pass(**values)
-            self.assertEqual(self.pro(), expected, values)
+            self.assertFalse(self.pro(), values)
+
+    def test_former_pass_pro_documents_get_the_full_free_period(self):
+        from studio_documents import reader_library_store, reader_library_prune
+        import studio_pro
+        self.add_pass(remaining=4)
+        self.add_pass('other')
+        self.grant_code('other')
+        stamp = time.time()
+        with self.studio.db() as c:
+            for owner in ('free', 'other', 'teacher'):
+                reader_library_store(c, owner, 'a.txt', b'abc', [dict(page=1,text='abc')], stamp)
+            # Simulate documents held without expiry before the change.
+            c.execute('UPDATE reader_library SET expires=NULL, accessed=?', (stamp-120*DAY,))
+            reader_library_prune(c, stamp)
+            self.assertEqual(dict(c.execute('SELECT owner,expires FROM reader_library')),
+                             {'free':stamp+90*DAY, 'other':None, 'teacher':None})
+            self.assertEqual(set(studio_pro.pro_members(c)), {'other'})
+            reader_library_prune(c, stamp+DAY)
+            self.assertEqual(c.execute("SELECT expires FROM reader_library WHERE owner='free'").fetchone()[0],stamp+90*DAY)
 
     def test_reader_file_sizes_follow_the_current_account(self):
         from pypdf import PdfWriter
@@ -193,7 +236,7 @@ class ProAccounts(unittest.TestCase):
         student, teacher = '/api/student/reader/document', '/api/admin/reader/document'
         library = '/api/reader/library'
         free, pro, admin = self.member(), self.member('other'), self.client(teacher=True)
-        self.add_pass('other')
+        self.grant_code('other')
         self.assertEqual(self.post(free, teacher, {}).status_code, 403)
         for client, path, maximum in ((free, student, 3), (pro, student, 6), (admin, teacher, 6)):
             with self.subTest(path=path, maximum=maximum):
@@ -218,7 +261,7 @@ class ProAccounts(unittest.TestCase):
 
         # The same session loses the larger upload allowance but keeps its saved original.
         with self.studio.db() as c:
-            c.execute("UPDATE pass_orders SET expires_at=? WHERE student_id='other'", (time.time()-1,))
+            c.execute("UPDATE pro_codes SET until=? WHERE owner='other'", (time.time()-1,))
             c.commit()
         rejected = self.post(pro, student, payload(6 * mb))
         self.assertEqual(rejected.status_code, 413)
@@ -237,7 +280,7 @@ class ProAccounts(unittest.TestCase):
             archive.writestr('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
                              f'<w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>')
         free, pro, admin = self.member(), self.member('other'), self.client(teacher=True)
-        self.add_pass('other')
+        self.grant_code('other')
         student, teacher = '/api/student/reader/document', '/api/admin/reader/document'
         library = '/api/reader/library'
         for name, raw, expected in (('book.pdf', pdf, pages), ('book.docx', docx.getvalue(), [text]),
@@ -274,7 +317,7 @@ class ProAccounts(unittest.TestCase):
         source.get_text_range.side_effect = lambda start, count: embedded[start:start+count]
         self.assertEqual(pdf_page_text(page, False), (embedded, 'embedded'))
 
-        self.add_pass('other')
+        self.grant_code('other')
         pdf = b'%PDF-scan'
         digest = hashlib.sha256(pdf).hexdigest()
         before = [dict(page=1, text='a'*100000), dict(page=2, text='', source='scan')]
@@ -391,9 +434,10 @@ class ProAccounts(unittest.TestCase):
         self.assertEqual(teacher.get('/api/admin/pro-codes').json['codes'], [])
         self.add_pass()
         roster = {r['id']: r['pro'] for r in teacher.get('/api/admin/student-roster').json['students']}
-        self.assertEqual(roster, dict(free=dict(granted=True, until=None, lesson=True), other=None))
+        self.assertEqual(roster, dict(free=dict(granted=True, until=None, lesson=False), other=None))
         off = self.post(teacher, path, dict(student_id='free', pro=False))
-        self.assertEqual(off.json['pro'], dict(granted=False, until=None, lesson=True))
+        self.assertIsNone(off.json['pro'])
+        self.assertFalse(self.pro())
         self.assertEqual(self.post(self.member(), path, dict(student_id='free', pro=True)).status_code, 403)
         self.assertEqual(self.post(teacher, path, dict(student_id='missing', pro=True)).status_code, 404)
         self.assertEqual(self.post(teacher, path, dict(student_id='free', pro=1)).status_code, 400)

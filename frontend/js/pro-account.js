@@ -19,14 +19,13 @@ window.studioProAccount=(()=>{
  const allowed=()=>!!student&&!admin&&!student.guest_trial&&!local&&!config.review&&!window.studioStudentPreview;
  function describe(d){
   const until=d.until?' · '+proUntil(d.until):'';
-  if(d.pro)return d.source==='pass'?'수강권에 Pro 포함'+until:'Pro'+until;
+  if(d.pro)return 'Pro'+until;
   if(d.free_voice_remaining===null)return '무료 · 지금은 음성 무제한';
   return '무료 · '+(d.free_voice_remaining>0?'음성 '+voiceTimeLabel(d.free_voice_remaining)+' 남음':'새 음성은 기기 음성으로 재생');
  }
  function show(d){
   summary.textContent=describe(d);
-  // Lesson students already have Pro, and Pro without an end date needs no other code.
-  code.hidden=d.pro&&(d.source==='pass'||!d.until);
+  code.hidden=d.pro&&!d.until;
   panel.hidden=false;
  }
  async function request(data){
@@ -53,7 +52,7 @@ function studentProSwitch(owner){
  toggle.type='checkbox';toggle.setAttribute('role','switch');note.setAttribute('role','status');
  const paint=()=>{
   toggle.checked=!!owner.pro?.granted;
-  note.textContent=[owner.pro?.until&&proUntil(owner.pro.until),owner.pro?.lesson&&'수강권에 포함'].filter(Boolean).join(' · ');
+  note.textContent=owner.pro?.until?proUntil(owner.pro.until):'';
  };
  toggle.onchange=async()=>{
   const on=toggle.checked,current=()=>box.isConnected&&isManagedStudent(owner.id);
