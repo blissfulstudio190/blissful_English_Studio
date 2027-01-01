@@ -98,7 +98,12 @@ function refreshTaskDays(){
   row.classList.toggle('task-today',date===day);
   due.classList.toggle('overdue',date<day);
   due.textContent=date+(date<day?' · Overdue':'');
-  if(badge)due.append(make('b','task-day-badge',badge));
+  row.querySelector('.task-day-badge')?.remove();
+  if(badge){
+   const tag=make('b','task-day-badge',badge),moves=row.querySelector('.learning-task-moves');
+   if(moves)moves.prepend(tag);
+   else row.querySelector('.learning-task-actions').before(tag);
+  }
  }
  taskDayTimer=setTimeout(refreshTaskDays,Math.max(1,midnight-Date.now()));
 }
