@@ -60,6 +60,84 @@ class ActionIcons(unittest.TestCase):
                 self.assertEqual(page.locator('.studio-learning-point').evaluate("e=>getComputedStyle(e).backgroundColor"), 'rgb(240, 245, 251)')
             browser.close()
 
+    def test_feedback_actions_and_old_notes_shared_viewports(self):
+        """The common modal, split workspace and writer have one useful scroll owner."""
+        paths = re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', (ROOT / 'static/index.html').read_text())
+        styles = ''.join((ROOT / path).read_text() for path in paths)
+        pages = ''.join((ROOT / 'frontend/pages' / file).read_text() for file in
+                        ('teacher-materials.html', 'teacher-lesson-notes.html'))
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(viewport=dict(width=1366, height=1100))
+            page.set_content('<!doctype html>' + styles + '<main class="wrap">' + pages + """
+              <dialog id="bookingSuccessDialog" class="studio-booking-result" open>
+                <p style="min-height:500px">Long booking confirmation</p>
+              </dialog>
+              <form id="viewportWriter" hidden>
+                <label>Title<input value="Example"></label>
+                <div><div class="rich-writing-heading">Writing</div>
+                  <div class="rich-toolbar"><button type="button">Bold</button></div>
+                  <div class="rich-editor" contenteditable="true">A short example.</div>
+                </div>
+                <div class="board-actions"><button type="button">Save</button></div>
+              </form></main>
+              <dialog id="normalViewportDialog"><p style="min-height:800px">Long form</p>
+                <button type="button">Done</button></dialog>""")
+            for section, listing in (('adminMaterialsPage', 'adminMaterialsList'),
+                                     ('adminAllNotesPage', 'adminAllNotesList')):
+                page.evaluate("""([section, listing])=>{
+                    for(const id of ['adminMaterialsPage','adminAllNotesPage'])
+                      document.getElementById(id).classList.toggle('hidden', id!==section);
+                    const list=document.getElementById(listing);
+                    list.replaceChildren(...Array.from({length:80},(_,i)=>{
+                      const b=document.createElement('button');b.className='teacher-list-row';
+                      b.textContent='Example '+(i+1);return b;
+                    }));
+                    scrollTo(0,0);
+                }""", [section, listing])
+                for width, height in ((1366,1100),(1024,768),(390,844),(844,390)):
+                    page.set_viewport_size(dict(width=width,height=height))
+                    pane=page.locator('#'+section+' .teacher-list-pane')
+                    rows=page.locator('#'+listing)
+                    expect(pane).to_be_visible()
+                    geometry=rows.evaluate("""e=>({height:e.clientHeight, scroll:e.scrollHeight,
+                         outer:e.parentElement.clientHeight, outerScroll:e.parentElement.scrollHeight})""")
+                    if width>=781 and height>=541:
+                        self.assertGreater(geometry['scroll'], geometry['height'])
+                        self.assertLessEqual(geometry['outerScroll'],geometry['outer']+2)
+                        if height==1100:
+                            self.assertGreater(geometry['height'],700)
+                        rows.evaluate('e=>e.scrollTop=e.scrollHeight')
+                        self.assertTrue(rows.evaluate('e=>e.scrollTop+e.clientHeight>=e.scrollHeight-2'))
+                    else:
+                        self.assertLessEqual(geometry['scroll'],geometry['height']+2)
+            page.evaluate("""()=>{for(const id of ['adminMaterialsPage','adminAllNotesPage'])
+                document.getElementById(id).classList.add('hidden');scrollTo(0,0)}""")
+            page.set_viewport_size(dict(width=844,height=390))
+            inline=page.locator('#bookingSuccessDialog')
+            expect(inline).to_have_css('overflow-y','visible')
+            self.assertGreater(inline.bounding_box()['height'],390)
+            normal=page.locator('#normalViewportDialog')
+            normal.evaluate('e=>e.showModal()')
+            expect(normal).to_have_css('overflow-y','auto')
+            self.assertLessEqual(normal.bounding_box()['height'],390)
+            normal.get_by_role('button',name='Done').scroll_into_view_if_needed()
+            expect(normal.get_by_role('button',name='Done')).to_be_in_viewport()
+            normal.evaluate('e=>e.close()')
+            inline.evaluate('e=>e.close()')
+            writer=page.locator('#viewportWriter')
+            writer.evaluate("e=>{e.hidden=false;e.classList.add('studio-writing-fullscreen')}")
+            for width,height in ((1366,1100),(390,844),(844,390)):
+                page.set_viewport_size(dict(width=width,height=height))
+                self.assertAlmostEqual(writer.bounding_box()['height'],height,delta=2)
+                paper=writer.locator('.rich-editor')
+                if height>=844:
+                    self.assertGreater(paper.bounding_box()['height'],height*.65)
+                save=writer.get_by_role('button',name='Save')
+                save.scroll_into_view_if_needed()
+                expect(save).to_be_in_viewport()
+            writer.evaluate("e=>e.classList.remove('studio-writing-fullscreen')")
+            expect(writer).not_to_have_css('position','fixed')
+
     def test_every_plain_close_button_is_one_mark(self):
         """닫기 and Close show only ✕ and keep their name (owner decision, December 30, 2026)."""
         paths = re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', (ROOT / 'static/index.html').read_text())
