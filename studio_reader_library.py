@@ -4,7 +4,7 @@ import json
 import secrets
 from unicodedata import normalize
 from studio_pro import keep_documents, pro_status
-from studio_upload_limits import READER_FILE_MAX, UPLOAD_MAX_BYTES
+from studio_upload_limits import READER_FILE_MAX, UPLOAD_MAX_BYTES, STANDARD_READER_CHARS
 
 READER_STUDENT_LIMIT=50
 READER_PRO_LIMIT=100
@@ -48,8 +48,11 @@ def reader_library_policy(c):
     row=c.execute("SELECT student_limit,teacher_limit FROM reader_library_policy WHERE id=1").fetchone()
     return dict(student_limit=row[0],teacher_limit=row[1])
 
-def reader_file_limit(owner, pro):
-    return READER_FILE_MAX if owner == 'teacher' or pro else UPLOAD_MAX_BYTES
+def reader_upload_limits(owner, pro):
+    """File bytes and optional extracted character limit, from verified access only."""
+    if owner == 'teacher' or pro:
+        return READER_FILE_MAX, None
+    return UPLOAD_MAX_BYTES, STANDARD_READER_CHARS
 
 def reader_library_limits(owner, c):
     """Resolve the document count and per-file limit under the same membership."""
@@ -57,7 +60,7 @@ def reader_library_limits(owner, c):
     limit = reader_library_policy(c)['teacher_limit' if owner == 'teacher' else 'student_limit']
     if pro:
         limit = max(limit, READER_PRO_LIMIT)
-    return limit, reader_file_limit(owner, pro), pro
+    return limit, reader_upload_limits(owner, pro)[0], pro
 
 def reader_library_limit(owner,c=None):
     if c is None: return READER_TEACHER_LIMIT if owner=='teacher' else READER_STUDENT_LIMIT

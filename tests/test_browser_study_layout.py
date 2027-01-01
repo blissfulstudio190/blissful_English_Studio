@@ -3183,6 +3183,35 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(uploads, [('Fits.pdf', limit * 4 // 3), ('Open.pdf', limit * 4 // 3)])
                 page.close()
 
+    def test_long_reader_uploads_show_one_section_and_search_the_entire_file(self):
+        text = 'A walk home. ' * 9000 + 'Finaltoken'
+
+        def api(path, req):
+            if path == '/api/student/reader/usage':
+                return dict(pro=True)
+            if path == '/api/reader/library' and req.method == 'GET':
+                return dict(items=[], limit=100, pro=True)
+            if path == '/api/student/reader/document':
+                return dict(id=req.post_data_json['name'], pages=[dict(page=1, source='text', text=text)])
+
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page = self.open_reader_page(browser, [], api, viewport=dict(width=390, height=844))
+            for name in ('Book.docx', 'Book.txt'):
+                page.locator('#readerUpload').set_input_files(
+                    dict(name=name, mimeType='application/octet-stream', buffer=text.encode()))
+                expect(page.locator('#readerTitle')).to_have_text(name)
+                paper = page.locator('#readerPaper')
+                expect(paper).to_be_visible()
+                expect(paper).to_contain_text('A walk home.')
+                expect(paper).not_to_contain_text('Finaltoken')
+                page.locator('.reader-search-tools input').evaluate("""el => {
+                    el.value='Finaltoken';
+                    el.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter'}));
+                }""")
+                expect(paper.locator('.reader-selected')).to_have_text('Finaltoken')
+                expect(page.locator('#readerProgressText')).to_have_text('100%')
+                page.locator('#readerLibraryOpen').click()
+
     def test_reader_dropped_files_are_saved_together_without_opening(self):
         items, moves, library = self.library_fixture(2)
         uploads, opened = [], []
