@@ -28,7 +28,7 @@
  }
  #siteNoticeList>p.tiny{margin:0;padding:2px var(--studio-menu-item-x,5px)}
  #siteNoticeDialog :is(.notice-heading,.notice-tools,.journey-pager) button,
- #siteNoticeDialog #siteNoticeFilter{
+ #siteNoticeDialog :is(#siteNoticeFilter,#siteNoticePager select){
   min-height:var(--studio-ui-control);min-width:var(--studio-ui-control);padding:2px var(--studio-menu-item-x);margin:0
  }
  #siteNoticeDialog :is(.notice-heading,.notice-tools) button{flex:0 0 auto;width:auto;line-height:1.2;font-size:1rem;white-space:normal;max-width:100%}
@@ -42,7 +42,8 @@
  #siteNoticeDialog #siteNoticeFilter{width:auto;font-size:1rem;max-width:100%}
  #siteNoticeStatus:empty{display:none}
  #siteNoticeDialog #siteNoticePager:empty{display:none}
- #siteNoticePager button[aria-current=page]{border-color:var(--studio-ui-accent);background:var(--studio-lavender-surface);color:var(--studio-lavender-ink)}
+ #siteNoticeDialog #siteNoticePager{flex-wrap:nowrap}
+ #siteNoticeDialog #siteNoticePager select{width:auto;max-width:100%;font-variant-numeric:tabular-nums}
  #siteNoticeDialog button[data-action-icon]::before{margin-inline-end:var(--studio-menu-icon-gap,4px)}
  #siteNoticeList{display:grid;grid-template-columns:minmax(0,1fr);container-type:inline-size}
  #siteNoticeList .site-notice-item{

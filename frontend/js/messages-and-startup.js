@@ -342,7 +342,7 @@ function paintSiteNotices(){
   }
   row.append(b,actions);el.append(row);
  }
- studioPager($('#siteNoticePager'),batch,p=>{siteNoticePage=p;paintSiteNotices()});
+ studioPager($('#siteNoticePager'),batch,p=>{siteNoticePage=p;el.scrollTop=0;paintSiteNotices()},'select');
 }
 function applySiteNotices(d){
  // Use the existing notice revision to invalidate counts without another polling timer.

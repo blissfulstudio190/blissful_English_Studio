@@ -5164,7 +5164,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         student = {'id': 'demo', 'name': 'Sample', 'enrollment_status': 'active'}
         teacher = False
         notices = [dict(id=str(i), title='수업 시작 알림', detail='20:00–20:50, 50분\n예약 내역은 홈페이지에서 확인해 주세요.', read=True,
-                        created=1797731000) for i in range(13)]
+                        created=1797731000) for i in range(100)]
 
         dismissed = []
 
@@ -5292,7 +5292,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                         self.assertEqual(dismissed, ['0'])
                                         expect(row.locator('.site-notice-row')).to_be_focused()
                                     menu.get_by_role('button', name='다음 페이지').click()
-                                    expect(menu.locator('[aria-current="page"]')).to_have_text('2')
+                                    pager = menu.locator('#siteNoticePager')
+                                    selector = pager.get_by_role('combobox', name='페이지 선택')
+                                    expect(selector).to_have_value('2')
+                                    selector.select_option('17')
+                                    expect(selector).to_have_value('17')
+                                    expect(pager.get_by_role('button', name='다음 페이지')).to_be_disabled()
+                                    pager.get_by_role('button', name='이전 페이지').click()
+                                    expect(selector).to_have_value('16')
+                                    for scale in ('100%', '200%'):
+                                        page.evaluate("(scale)=>document.documentElement.style.fontSize=scale", scale)
+                                        self.assertTrue(pager.evaluate("""nav=>{
+                                            const r=nav.getBoundingClientRect(), controls=[...nav.children].map(e=>e.getBoundingClientRect());
+                                            return controls.length===3 && nav.scrollWidth<=nav.clientWidth+1 &&
+                                                controls.every(b=>b.left>=r.left && b.right<=r.right && b.height>=44 &&
+                                                    Math.abs((b.top+b.bottom)-(controls[0].top+controls[0].bottom))<2);
+                                        }"""))
+                                    page.evaluate("document.documentElement.style.removeProperty('font-size')")
                                 page.keyboard.press('Escape')
                                 expect(menu).to_be_hidden()
             finally:

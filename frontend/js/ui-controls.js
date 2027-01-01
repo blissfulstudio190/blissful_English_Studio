@@ -303,7 +303,7 @@ function studioPager(host,{page,total},onChange,mode='numbers'){
  host.replaceChildren();
  if(total<=1)return;
  const history=mode==='history';
- const [back,forward]=({compact:['‹','›'],arrows:['‹','›'],journal:['이전','다음'],english:['‹ Previous','Next ›']})[mode]||['‹ 이전','다음 ›'];
+ const [back,forward]=({compact:['‹','›'],select:['‹','›'],arrows:['‹','›'],journal:['이전','다음'],english:['‹ Previous','Next ›']})[mode]||['‹ 이전','다음 ›'];
  const prev=button(back,'secondary',()=>onChange(page-1));
  const next=button(forward,'secondary',()=>onChange(page+1));
  if(!history&&mode!=='journal'&&mode!=='english'){
@@ -326,6 +326,13 @@ function studioPager(host,{page,total},onChange,mode='numbers'){
    host.append(action);
    last=n;
   }
+ }else if(mode==='select'){
+  const select=make('select');
+  select.setAttribute('aria-label','페이지 선택');
+  for(let n=1;n<=total;n++)select.append(new Option(n+' / '+total,n));
+  select.value=String(page);
+  select.onchange=()=>onChange(Number(select.value));
+  host.append(select);
  }else host.append(make('span','tiny',page+' / '+total));
  host.append(next);
 }
