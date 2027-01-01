@@ -8984,6 +8984,12 @@ class VocabularyPracticeLayout(unittest.TestCase):
             # control beside the toggle with a desktop-style scrollbar gutter.
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')
             sound = page.locator('#sevenBeatitudes .journal-feed-tools .journal-sound')
+            # First visits now start muted; explicitly enable the sound before
+            # measuring the enabled desktop slider and the mobile exception.
+            expect(sound.locator('button')).to_have_attribute('aria-pressed','false')
+            expect(sound.locator('input[type=range]')).to_be_hidden()
+            sound.locator('button').click()
+            expect(sound.locator('button')).to_have_attribute('aria-pressed','true')
             # A phone has its own volume keys, so only a computer shows the slider.
             for width in (320, 541, 701):
                 page.set_viewport_size(dict(width=width, height=900))

@@ -1058,7 +1058,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
 }
 
 // Follow the visible post with one audio element. The Apple embed owns its own Play action.
-function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallback,set(){}}){
+function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallback,set(){}},{autoplay=true}={}){
  const audio=new Audio(),posts=new Map();
  audio.preload='none';audio.volume=0.4;const fade=journalAudioFade(audio);
  const volume=document.createElement('input');volume.type='range';volume.min=0;volume.max=100;volume.value=preferences.get('volume',40);volume.setAttribute('aria-label','게시판 음악 음량');volume.className='feed-sound-volume';volume.hidden=true;
@@ -1227,7 +1227,7 @@ function journalFeedMusic(feed,b,active,preferences={get:(_name,fallback)=>fallb
   restore(){
    if(!active())return;
    volume.value=preferences.get('volume',40);
-   enabled=preferences.get('enabled',true);
+   enabled=preferences.get('enabled',autoplay);
    follow();paintSound();schedule();
   },
   add(card,clip,controls=card){
