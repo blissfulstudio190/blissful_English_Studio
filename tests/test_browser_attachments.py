@@ -819,6 +819,7 @@ class AttachmentBrowser(unittest.TestCase):
         track = teacher.evaluate("Object.entries(journalTracks).find(([,s])=>s.title==='Sneaky Snitch')[0]")
         teacher.evaluate("setPostMusic($('#dailyAdminForm'),{track:'%s',start:5,length:30})" % track)
         expect(form.locator('.post-music-editor')).to_contain_text('Sneaky Snitch')
+        self.assertIn('image/svg+xml', form.locator('.journal-song-title').evaluate("el=>getComputedStyle(el,'::before').maskImage"))
         form.locator('.post-music-field').scroll_into_view_if_needed()
         self.shot(teacher, 'music-form')
         # The picker opens over the form without publishing it.
@@ -829,6 +830,7 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('button[type=submit]').first.click()
         card = teacher.locator('#dailyPosts .daily-post', has_text='Music episode')
         expect(card.locator('.post-music')).to_contain_text('Sneaky Snitch')
+        self.assertIn('image/svg+xml', card.locator('.post-music .journal-song').evaluate("el=>getComputedStyle(el,'::before').maskImage"))
         self.edit(card)
         expect(form.locator('.post-music-editor')).to_contain_text('Sneaky Snitch')
         self.assertFalse(teacher.evaluate("postEditorDirty('inlineDailyEditor')"))

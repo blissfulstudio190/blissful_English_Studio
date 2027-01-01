@@ -5165,6 +5165,11 @@ class BrowserDiary(unittest.TestCase):
                         communityRows[0].search_path='/public/journal/'+'a'.repeat(64);
                         await studioSevenBeatitudes.load();
                     }""")
+                    self.assertTrue(row.evaluate("""button=>{
+                        const note=getComputedStyle(button,'::before');
+                        return note.maskImage.includes('image/svg+xml') && parseFloat(note.width)>=14
+                            && parseFloat(note.height)>=14 && note.flexShrink==='0';
+                    }"""))
                     expect(row).to_have_accessible_name('Last Tram · 재생')
                     title=cards.get_by_role('heading',name='Morning',exact=True)
                     expect(title.get_by_role('link')).to_have_count(1)
@@ -10615,6 +10620,7 @@ class BrowserDiary(unittest.TestCase):
         if player.locator('.journal-apple-toggle').count():
             toggle=player.locator('.journal-apple-toggle')
             expect(toggle).to_be_visible()
+            self.assertIn('image/svg+xml', toggle.evaluate("el=>getComputedStyle(el,'::before').maskImage"))
             self.assertGreaterEqual(toggle.bounding_box()['height'],44)
             self.assertTrue(toggle.evaluate('el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1'))
             frame=player.locator('iframe')
@@ -10631,6 +10637,7 @@ class BrowserDiary(unittest.TestCase):
             expect(page.get_by_role('button',name='음악',exact=True)).to_have_count(0)
             play=player.locator('.journal-song').bounding_box()
             name=player.locator('.journal-song-title')
+            self.assertIn('image/svg+xml', name.evaluate("el=>getComputedStyle(el,'::before').maskImage"))
             self.assertTrue(name.evaluate("el=>getComputedStyle(el).textOverflow==='ellipsis' && getComputedStyle(el).whiteSpace==='nowrap' && el.scrollHeight<=el.clientHeight+1"))
             title=name.bounding_box()
             self.assertGreaterEqual(min(play['height'],play['width'],title['height']),44)
@@ -12198,6 +12205,7 @@ class BrowserDiary(unittest.TestCase):
             seen=page.locator('.story-viewer');song=seen.locator('.story-music .journal-song')
             circle.click()
             expect(song).to_have_attribute('aria-pressed','true')
+            self.assertIn('image/svg+xml', song.evaluate("el=>getComputedStyle(el,'::before').maskImage"))
             page.wait_for_function('('+playing+")().join()==='morning'")
             self.assertGreaterEqual(page.evaluate("heard.find(a=>!a.paused).currentTime"),2)
             expect(song).to_contain_text(page.evaluate("journalSong('morning').title"))
