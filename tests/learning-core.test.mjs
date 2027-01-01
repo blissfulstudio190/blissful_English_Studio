@@ -2666,6 +2666,7 @@ test('a study word is found in its sentence in whatever form the story uses',()=
 test('Reader Shadowing retains takes, coalesces assessment, supports retry, and cleans up on close',async()=>{
  const js=readFileSync(new URL('../frontend/js/passage-practice.js',import.meta.url),'utf8');
  const controller=js.slice(js.indexOf('function openReaderShadowing('));
+ const speech=readFileSync(new URL('../frontend/js/study-speech.js',import.meta.url),'utf8'),transportSource=speech.slice(speech.indexOf('function createStudyTransport('));
  class Element {
   constructor(tag,cls='',text=''){this.tag=tag;this.className=cls;this.textContent=text;this.children=[];this.attrs={};this.dataset={};this.events={};this.hidden=false;this.paused=true;this.isConnected=true;this.value='';this.ended=false;this.reveals=0;}
   append(...children){for(const c of children){this.children.push(c);if(this.tag==='select'&&!this.value)this.value=c.value}}
@@ -2703,7 +2704,7 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
   recordingWav:async()=> 'fixture',learningApi:async()=>{requestCount++;if(rejectAnalysis)throw Error('offline');return new Promise(resolve=>pendingResolvers.push(resolve))},
   renderPronunciationFeedback:(_,d)=>feedbackCalls.push(d),studyFollowPlayback(){},console
  };
- const open=vm.runInNewContext(controller+';openReaderShadowing',context),session={attempts:[],positions:new Map()},units=[{text:'Read this.',start:0},{text:'Read this.',start:11}];
+ const open=vm.runInNewContext(transportSource+controller+';openReaderShadowing',context),session={attempts:[],positions:new Map()},units=[{text:'Read this.',start:0},{text:'Read this.',start:11}];
  const opts={pageKey:'0',resume:0,remember:n=>lastProgress=n,close:()=>{closed++;control.dispose()},isCurrent:()=>true,feedback:{clearMarks(){markClears++},show(){},locate(){}}};
  const host=make('div'),panel=open(host,'Example','Read this. Read this.',units,[],session,opts);
  const by=(p,cls)=>{if(p.className?.split(' ').includes(cls))return p;for(const c of p.children){if(c instanceof Element){const result=by(c,cls);if(result)return result}}};
@@ -2772,4 +2773,28 @@ test('lesson local time follows the booking date, including daylight saving and 
  assert.match(hint('2027-02-01','09:00','09:50','America/New_York'),/19:00/);
  assert.match(hint('2027-07-01','09:00','09:50','America/New_York'),/20:00/);
  assert.match(hint('2027-02-01','09:00','09:50','UTC'),/00:00/);
+});
+
+test('common Reader and Shadowing transport preserves order, identity and feature-specific locks',()=>{
+ const source=readFileSync(new URL('../frontend/js/study-speech.js',import.meta.url),'utf8');
+ const called=[],mounts=[];
+ const makeTransport=vm.runInNewContext(source.slice(source.indexOf('function createStudyTransport('))+';createStudyTransport',{
+  speechControlIcon:(kind,label,action,showLabel)=>({kind,label,action,showLabel,disabled:false}),
+  paintSpeechPlaybackButton:(button,state,labels)=>{button.state=state;button.labels=labels}
+ });
+ const transport=makeTransport('모범 음성 듣기',()=>called.push('play'),()=>called.push('stop'),{showLabel:true});
+ assert.equal(transport.stop.disabled,true);
+ transport.mount({append:(...buttons)=>mounts.push(buttons)});
+ assert.deepEqual(mounts[0],[transport.play,transport.stop]);
+ transport.play.action();transport.stop.action();assert.deepEqual(called,['play','stop']);
+ for(const state of ['loading','playing','paused','idle']){
+  transport.paint(state);
+  assert.equal(transport.play.state,state);
+  assert.equal(transport.stop.disabled,state==='idle');
+  assert.equal(transport.play.labels.play,'모범 음성 듣기');
+ }
+ transport.paint('idle',{playDisabled:true,stopEnabled:true}); // active capture or own recording
+ assert.equal(transport.play.disabled,true);assert.equal(transport.stop.disabled,false);
+ transport.paint('idle',{playDisabled:false});
+ assert.equal(transport.play.disabled,false);assert.equal(transport.stop.disabled,true);
 });

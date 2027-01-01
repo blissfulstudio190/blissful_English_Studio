@@ -7965,7 +7965,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
             opic.click()
             expect_shadowing_state(opic, True)
             actions=first.locator('.shadow-control-dock .learning-actions button:visible')
-            self.assertEqual([b.inner_text().strip() for b in actions.all()],['모범 예시 듣기','녹음','발음 피드백'])
+            expect(actions).to_have_count(4)
+            expect(actions.nth(1)).to_have_accessible_name('정지')
+            expect(actions.nth(1)).to_be_disabled()
+            self.assertEqual([actions.nth(i).inner_text().strip() for i in (0,2,3)],['모범 예시 듣기','녹음','발음 피드백'])
             self.assertEqual(len({round(b.bounding_box()['height']) for b in actions.all()}),1)
             self.assertEqual(round(actions.first.bounding_box()['height']),44)
             first.locator('.reader-dock-settings>summary').click()
@@ -8180,10 +8183,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         const actions=make('div','learning-actions');
                         let state='idle';
                         const player={get state(){return state},pause(){paint('paused')},resume(){paint('playing')}};
-                        const play=speechControlIcon('play','재생',()=>toggleSpeechPlayback(player,()=>paint('playing')));
-                        const stop=speechControlIcon('stop','정지',()=>paint('idle'));
-                        function paint(next){state=next;paintSpeechPlaybackButton(play,next,{play:'재생'});stop.disabled=state==='idle'}
-                        paint('idle');window.initialPlay=play;actions.append(play,stop);
+                        const transport=createStudyTransport('재생',()=>toggleSpeechPlayback(player,()=>paint('playing')),()=>paint('idle'));
+                        function paint(next){state=next;transport.paint(next)}
+                        paint('idle');window.initialPlay=transport.play;transport.mount(actions);
                         const label=make('label','','음성'),voice=make('select');voice.setAttribute('aria-label','음성');
                         voice.append(new Option('Ava · Female · US · Multilingual','ava'));label.append(voice);
                         const dock=buildStudyDock('Reader',actions,label,[]);
@@ -8212,7 +8214,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     self.assertTrue(dock.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+2'),selector)
                                 buttons = dock.locator('.speech-skip')
                                 self.assertGreaterEqual(buttons.first.bounding_box()['height'],44)
-                                y = dock.get_by_role('button',name='재생').bounding_box()['y']
+                                play_box = dock.get_by_role('button',name='재생').bounding_box()
+                                stop_box = dock.get_by_role('button',name='정지',exact=True).bounding_box()
+                                self.assertLessEqual(abs(play_box['y']-stop_box['y']),2)
+                                self.assertLessEqual(abs(stop_box['x']-play_box['x']-play_box['width']),8)
+                                expect(dock.get_by_role('button',name='정지',exact=True)).to_be_disabled()
+                                y = play_box['y']
                                 self.assertLess(abs(buttons.first.bounding_box()['y']-y),5)
                                 self.assertGreaterEqual(dock.get_by_label('재생 위치').bounding_box()['width'],24)
                                 page.screenshot(path=str(artifacts/f'{engine}-{width}x{height}.png'))
