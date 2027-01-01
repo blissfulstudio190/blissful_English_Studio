@@ -269,3 +269,5 @@ Local synthetic Chromium checks covered student, visitor and teacher picture pos
 Consolidated repeated CSS selectors with native nesting. The unchanged style size and priority budgets pass. Passed all 85 local structure checks, 11 repository deduplication checks and 250 launch readiness tests. The structure test now checks the expanded shadowing condition and cleanup on slide change.
 
 Matched the mobile shared link placeholder to the full-width image. Both direct and query-string links passed the first-paint and slide loading regressions. The student source workspace passed with the two controls following Shadowing measured for 44px minimum size, alignment and spacing.
+
+On Chromium, swiping beyond the first picture could navigate back even with the track visible. Limit horizontal touch panning at either end while preserving pinch zoom and vertical scrolling. The mobile feed test now checks returning from the last picture and advancing again. The consecutive cover, PDF and phone tests passed locally.
