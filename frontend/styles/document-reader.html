@@ -215,7 +215,11 @@
 @media screen and (min-width:761px) and (min-height:541px){
  #teacherReaderPage.reader-wide-header{--reader-reserved-height:240px}
  #teacherReaderPage:not(.reader-focus-mode,.reader-empty) .reader-paper{height:clamp(260px,calc(100dvh - var(--reader-reserved-height,290px)),1000px)}
- #teacherReaderPage:not(.reader-focus-mode,.reader-empty) .reader-pdf-pane{max-height:clamp(260px,calc(100dvh - var(--reader-reserved-height,290px)),1000px)}
+ #teacherReaderPage:not(.reader-focus-mode,.reader-empty,.reader-shadow-open,.reader-annotations-open) .reader-sidebar{max-height:var(--reader-sidebar-height,65vh);overflow:auto}
+ #teacherReaderPage:not(.reader-focus-mode,.reader-empty,.reader-shadow-open,.reader-annotations-open) .reader-page-list{max-height:none}
+}
+@media screen{
+ #teacherReaderPage:not(.reader-focus-mode,.reader-empty,.reader-shadow-open,.reader-annotations-open) :is(#readerPaper,#readerPdfPane):not([hidden]){box-sizing:border-box;height:var(--reader-fit-height,65dvh);max-height:none;overflow:auto}
 }
 /* Empty-reader presentation remains mobile-specific. */
 @media screen and (max-width:760px), screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
