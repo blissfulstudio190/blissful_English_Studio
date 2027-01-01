@@ -19,7 +19,7 @@ const previewStore=(()=>{try{const s=window.localStorage;s.setItem('__studio_pro
 const bookingPrettyDayFormatter=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric'});
 const dateKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`, today=()=>seoulDayKey(), mins=s=>{let [h,m]=s.split(':').map(Number);return h*60+m}, hm=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`, openRanges=d=>studioSchedule.days[d]?.ranges||studioSchedule.weekly[(new Date(d+'T12:00:00').getDay()+6)%7], pretty=d=>{const date=new Date(d+'T12:00:00');return Number.isNaN(date.getTime())?'Invalid Date':bookingPrettyDayFormatter.format(date)}, labelTime=t=>{let [h,m]=t.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`};
 function legacyBookingEventFields(r){return {action:r.status==='cancelled'?'legacy_cancelled':r.status==='no_show'?'legacy_no_show':'legacy_booked',actor:'legacy',created:Number(r.created)||0,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration}}
-function load(){try{return JSON.parse(previewStore.getItem('karen-bookings-v1')||'[]')}catch{return []}}function save(a){const old=load();let events=readLocalBookingEvents();for(const r of old){if(r.student_id&&['paid','demo','cancelled','no_show'].includes(r.status)&&!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,student_id:r.student_id,...legacyBookingEventFields(r)})}for(const r of a){if(!r.student_id||!['paid','demo','cancelled','no_show'].includes(r.status))continue;const before=old.find(x=>x.id===r.id);let action=!before?(['paid','demo'].includes(r.status)?'booked':r.status):before.status!==r.status&&['cancelled','no_show'].includes(r.status)?r.status:before.date!==r.date||before.start!==r.start?'rescheduled':null;if(action)events.push({id:String(Date.now())+Math.random(),booking_id:r.id,student_id:r.student_id,action,actor:admin?'admin':'student',created:Date.now()/1000,old_date:before?.date,old_start:before?.start,old_end:before?.end,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration})}previewStore.setItem('blissful-booking-events-v2',JSON.stringify(events));previewStore.setItem('karen-bookings-v1',JSON.stringify(a))}
+function load(){try{return JSON.parse(previewStore.getItem('karen-bookings-v1')||'[]')}catch{return []}}function save(a){const old=load();let events=readLocalBookingEvents();for(const r of old){if(r.student_id&&['paid','demo','cancelled','no_show'].includes(r.status)&&!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,student_id:r.student_id,...legacyBookingEventFields(r)})}for(const r of a){if(!r.student_id||!['paid','demo','cancelled','no_show'].includes(r.status))continue;const before=old.find(x=>x.id===r.id);let action=!before?(['paid','demo'].includes(r.status)?'booked':r.status):before.status!==r.status&&['cancelled','no_show'].includes(r.status)?r.status:before.date!==r.date||before.start!==r.start?'rescheduled':null;if(action)events.push({id:String(Date.now())+Math.random(),booking_id:r.id,student_id:r.student_id,action,actor:admin?'admin':'student',created:Date.now()/1000,old_date:before?.date,old_start:before?.start,old_end:before?.end,new_date:r.date,new_start:r.start,new_end:r.end,duration:r.duration,pass_returned:r.pass_returned})}previewStore.setItem('blissful-booking-events-v2',JSON.stringify(events));previewStore.setItem('karen-bookings-v1',JSON.stringify(a))}
 function readLocalBookingEvents(){try{return JSON.parse(previewStore.getItem('blissful-booking-events-v2')||'[]')}catch{return []}}
 function localBookingEvents(owner){const events=readLocalBookingEvents().filter(e=>e.student_id===owner);for(const r of load().filter(r=>r.student_id===owner&&['paid','demo','cancelled','no_show'].includes(r.status))){if(!events.some(e=>e.booking_id===r.id))events.push({booking_id:r.id,...legacyBookingEventFields(r)})}return events.sort((a,b)=>b.created-a.created)}
 function profileHistoryRow(date,info,label,tone=''){
@@ -42,7 +42,8 @@ function displayBookingEvents(el,nav,rows,page=1){
   const title=({booked:'예약 완료',rescheduled:'예약 변경',cancelled:'예약 취소',no_show:'노쇼',present:'출석',absent:'결석',legacy_booked:'기존 예약',legacy_cancelled:'기존 취소',legacy_no_show:'노쇼 · 기존 기록'})[e.action]||e.action;
   const detail=e.action==='rescheduled'?date(e.old_date,e.old_start,e.old_end)+' → '+date(e.new_date,e.new_start,e.new_end):date(e.new_date||e.old_date,e.new_start||e.old_start,e.new_end||e.old_end);
   const actor=e.actor==='admin'?'관리자':e.actor==='student'?'회원':'시스템';
-  const meta=e.actor==='legacy'?'기존 기록 · 상세 변경 시점 미확인':actor+(e.created?' · '+seoulTimestamp(e.created):'');
+  const refund=e.action==='cancelled'&&Number.isFinite(e.pass_returned)?' · 수강권 '+e.pass_returned+'회 반환':'';
+  const meta=e.actor==='legacy'?'기존 기록 · 상세 변경 시점 미확인':actor+(e.created?' · '+seoulTimestamp(e.created):'')+refund;
   if(profile){
    const tone=e.action==='rescheduled'?'changed':/(cancelled|no_show|absent)$/.test(e.action)?'cancelled':'';
    el.append(profileHistoryRow(detail,meta,title,tone));
@@ -563,11 +564,24 @@ function bookingUnits(r){return r.pass_units||(r.pass_allocations||[[r.pass_orde
 function localRefund(orders,x,fraction){let alloc=x.pass_allocations||[[x.pass_order,1]],returned=returnedPasses(x,fraction),left=returned;for(let [id,used] of alloc){let amount=Math.min(left,used);if(!amount)break;let o=orders.find(o=>o.id===id&&o.student_id===x.student_id&&Number(o.duration)>=Number(x.duration)&&['paid','demo'].includes(o.status));if(!o||Number(o.remaining)+amount>Number(o.quantity))throw Error('수강권 잔여 횟수를 확인해 주세요.');o.remaining=Number(o.remaining)+amount;left-=amount}if(left)throw Error('수강권 잔여 횟수를 확인해 주세요.');return returned}
 // Within 48 hours a lesson may still move to another open time on its own date.
 // It then keeps the late cancellation terms (late_change), even if its new start is further away.
+// Only offline and sample bookings calculate their own return.
 function cancellationFraction(r){return canChangeAnyDay(r)?1:Number(r.duration)===25?0:r.date===seoulDayKey(Date.now())?0.5/bookingUnits(r):0.5}
 function canChangeSameDay(r){return r.date>seoulDayKey(Date.now())&&!!r.pass_order&&isConfirmedLesson(r)&&seoulLessonMillis(r.date,r.start)-Date.now()>=5*3600000}
 function canChangeTo(r,date){return canChangeAnyDay(r)||(date===r.date&&canChangeSameDay(r))}
 // The usual limits do not apply when the teacher asked for the change.
 function canChangeAnyDay(r){return canChange(r)||!!r.change_requested&&r.date>seoulDayKey(Date.now())&&isConfirmedLesson(r)&&seoulLessonMillis(r.date,r.start)>Date.now()}
+async function cancellationQuote(r,teacher=false){
+ const {id,date,start,duration}=r;
+ const quote=local?{id,date,start,duration,pass_returned:r.pass_order?returnedPasses(r,teacher?1:cancellationFraction(r)):0}:
+  (await api(teacher?'admin/booking-change':'student/change',{id,action:'quote'})).quote;
+ if(!quote||quote.id!==id||quote.date!==date||quote.start!==start||Number(quote.duration)!==Number(duration)||!Number.isFinite(quote.pass_returned))
+  throw Error('예약 정보가 변경되었습니다. 다시 확인해 주세요.');
+ return quote;
+}
+function cancellationMessage(quote){
+ return quote.date+' '+quote.start+' · '+quote.duration+'분 수업 예약을 취소할까요?\n'+
+  (quote.pass_returned?'수강권 '+quote.pass_returned+'회가 반환됩니다.':'수강권은 반환되지 않습니다. (0회)');
+}
 function startLessonChange(r){
  editing=r;$('#bookingForm').elements.lesson_mode.value=r.lesson_mode==='online'?'online':r.lesson_location==='bangbae'?'bangbae':'in_person';
  duration=Number(r.duration);selected=r.date;start='';[year,month]=selected.split('-').map(Number);month--;
@@ -1298,12 +1312,6 @@ function receivedBankReference(){
  try{const r=JSON.parse(sessionStorage.getItem(sessionStorageKey('bank-order-received'))||'null');if(r?.owner===student?.id&&typeof r.id==='string')return r}catch{}
  return null;
 }
-// One box survives redrawing, so a question being written is kept when the order's state changes.
-let receivedQuestion=null;
-function receivedPaymentQuestion(){
- if(!receivedQuestion){receivedQuestion=make('details','checkout-disclosure payment-question card');receivedQuestion.append(make('summary','','결제 문의하기'),make('div'));paymentQuestion(receivedQuestion)}
- return receivedQuestion;
-}
 function ensureBankOrderReceived(){
  let section=$('#orderReceived');if(section)return section;
  section=make('section','hidden');section.id='orderReceived';
@@ -1324,7 +1332,7 @@ let bankCancelBusy=false;
 async function deletePendingBankOrder(order){
  const owner=student?.id;
  if(!owner||admin||local||bundleBusy||bankCancelBusy||order.status!=='bank_pending')return;
- if(!confirm(globalThis.studioSampleSession?'샘플 계좌이체 주문을 취소할까요?':'계좌이체 주문을 취소할까요? 이미 입금했다면 고객센터에 문의해 주세요.'))return;
+ if(!confirm(globalThis.studioSampleSession?'샘플 계좌이체 주문을 취소할까요?':studioSupport.contact('계좌이체 주문을 취소할까요? 이미 입금했다면')))return;
  bankCancelBusy=true;
  try{
   await api('student/bank-order/delete',{id:order.id});
@@ -1346,7 +1354,7 @@ async function deletePendingBankOrder(order){
 async function requestBankOrderCancellation(order){
  const owner=student?.id;
  if(!owner||admin||local||bankCancelBusy||order.status!=='bank_pending'||order.bank_cancel_requested_at)return;
- if(!confirm('아직 입금하지 않은 주문만 취소할 수 있습니다. 입금하지 않으셨다면 주문 취소를 요청해 주세요. 이미 입금하셨다면 고객센터로 문의해 주세요.'))return;
+ if(!confirm(studioSupport.contact('아직 입금하지 않은 주문만 취소할 수 있습니다. 입금하지 않으셨다면 주문 취소를 요청해 주세요. 이미 입금하셨다면')))return;
  bankCancelBusy=true;
  try{await api('student/bank-order/cancel-request',{id:order.id,not_transferred:true});if(student?.id===owner&&!admin)await loadPasses();}
  catch(e){studioProblem(e.message||'취소 요청을 처리하지 못했습니다. 충전 내역을 확인해 주세요.');if(student?.id===owner&&!admin)try{await loadPasses()}catch(_){}}
@@ -1408,7 +1416,7 @@ function renderCardOrderReceived(section,card,order){
   showCardInstructions(instructions);
   guide.append(instructions);
   if(order.invoice_phone_last4)guide.append(make('p','invoice-destination','수신 번호 · 010-****-'+order.invoice_phone_last4));
-  if(order.invoice_auto)guide.append(make('p','','청구서가 3~5분 이내에 도착하지 않으면 '+contact+'로 연락해 주세요.'));
+  if(order.invoice_auto)guide.append(studioSupport.invoiceHelp());
   card.append(guide);
  }
  if(order.status==='paid')appendPaymentNavigation(card,order);
@@ -1427,7 +1435,7 @@ async function deleteCardOrder(order){
 }
 function renderBankOrderReceived(){
  const section=ensureBankOrderReceived();section.replaceChildren();
- queueMicrotask(()=>{if(section.childElementCount)section.append(receivedPaymentQuestion())});
+ queueMicrotask(()=>{if(section.childElementCount)section.append(studioSupport.receivedPaymentQuestion())});
  const order=receivedOrderById(receivedBankReference()?.id);
  const card=make('div','card bank-received-card');
  if(order?.payment_method==='card'){renderCardOrderReceived(section,card,order);return;}
@@ -1442,18 +1450,18 @@ function renderBankOrderReceived(){
  else if(paid){const check=make('div','bank-received-check','✓');check.setAttribute('aria-hidden','true');card.append(check);}
  if(order&&Number(order.amount)===1)card.append(make('p','tiny','실제 1원 입금 테스트 · 실제 수업 예약에는 사용할 수 없습니다.'));card.append(make('h1','',pending?(cancelRequested?'주문 취소 요청이 접수되었습니다.':Number(order.bank_auto)===1?'입금 안내':'입금 확인 요청이 접수되었습니다.'):paid?'수강권 지급이 완료되었습니다.':order?'주문 상태를 확인해 주세요.':'충전 내역에서 주문 상태를 확인해 주세요.'));
 
- if(cancelRequested){card.append(make('p','sub','취소 요청을 확인하고 있습니다. 추가 입금하지 마세요. 이미 입금하셨다면 고객센터로 문의해 주세요.'));}else if(late){card.append(make('p','sub','입금 가능 시간이 지났습니다. 추가 입금하지 마시고 고객센터로 문의해 주세요. 이미 입금하셨다면 확인 후 안내해 드립니다.'));}else if(pending&&Number(order.bank_auto)===1&&!bankAutoEnabled()){card.append(make('p','sub','현재 자동 입금 확인이 지연되고 있습니다. 추가 입금하지 마시고 잠시 후 확인해 주세요.'));}else if(pending&&Number(order.bank_auto)===1){card.append(make('p','sub','아래 계좌로 주문 금액을 입금해 주세요. 입금 확인은 일반적으로 5~10분 이내에 완료됩니다. 입금이 확인되면 수강권이 자동 지급됩니다. 입금이 지연되거나 확인되지 않으면 고객센터에 문의해 주세요.'));const details=make('div','bank-received-details');if(config.bankAccount){for(const [label,value] of [['은행',config.bankAccount.bank],['계좌번호',config.bankAccount.account],['예금주',config.bankAccount.holder],['입금 금액',fmt(order.amount)]]){const line=make('div','receipt-line bank-received-row'+(label==='입금 금액'?' bank-received-amount':''));line.append(make('span','',label),make('b','',value));details.append(line)}const copies=make('div','bank-received-copy'),copyStatus=make('span','tiny');
+ if(cancelRequested){card.append(make('p','sub',studioSupport.contact('취소 요청을 확인하고 있습니다. 추가 입금하지 마세요. 이미 입금하셨다면')));}else if(late){card.append(make('p','sub',studioSupport.contact('입금 가능 시간이 지났습니다. 추가 입금하지 마시고')+' 이미 입금하셨다면 확인 후 안내해 드립니다.'));}else if(pending&&Number(order.bank_auto)===1&&!bankAutoEnabled()){card.append(make('p','sub','현재 자동 입금 확인이 지연되고 있습니다. 추가 입금하지 마시고 잠시 후 확인해 주세요.'));}else if(pending&&Number(order.bank_auto)===1){card.append(make('p','sub',studioSupport.contact('아래 계좌로 주문 금액을 입금해 주세요. 입금 확인은 일반적으로 5~10분 이내에 완료됩니다. 입금이 확인되면 수강권이 자동 지급됩니다. 입금이 지연되거나 확인되지 않으면')));const details=make('div','bank-received-details');if(config.bankAccount){for(const [label,value] of [['은행',config.bankAccount.bank],['계좌번호',config.bankAccount.account],['예금주',config.bankAccount.holder],['입금 금액',fmt(order.amount)]]){const line=make('div','receipt-line bank-received-row'+(label==='입금 금액'?' bank-received-amount':''));line.append(make('span','',label),make('b','',value));details.append(line)}const copies=make('div','bank-received-copy'),copyStatus=make('span','tiny');
   copyStatus.setAttribute('role','status');
   const account=config.bankAccount.account;
   copies.append(button('계좌번호 복사','secondary',()=>copyBankValue(account,copyStatus)),
                 button('금액 복사','secondary',()=>copyBankValue(order.amount,copyStatus)));
   details.append(copies,copyStatus);
  }card.append(details);}
- else if(pending){card.append(make('p','sub','기존 주문입니다. 추가 입금하지 마시고 고객센터에 문의해 주세요.'),make('p','sub',student.guest_trial?'수강권 지급 여부는 충전 내역에서 확인해 주세요.':'이메일 알림을 설정하신 경우 수강권 지급 완료 시 이메일로 안내해 드립니다.'),make('p','tiny','중복 입금하지 마세요.'));}
+ else if(pending){card.append(make('p','sub',studioSupport.contact('기존 주문입니다. 추가 입금하지 마시고')),make('p','sub',student.guest_trial?'수강권 지급 여부는 충전 내역에서 확인해 주세요.':'이메일 알림을 설정하신 경우 수강권 지급 완료 시 이메일로 안내해 드립니다.'),make('p','tiny','중복 입금하지 마세요.'));}
 
  if(pending&&!cancelRequested&&Number(order.bank_auto)===1&&!late&&!local&&!student.guest_trial){const editRow=make('div','receipt-line bank-depositor-edit');editRow.append(make('span','','입금자명'),make('b','',order.bank_depositor||'—'),button('입금자명 수정','secondary bank-depositor-action',()=>editBankDepositor(order)));(card.querySelector('.bank-received-details')||card).append(editRow);}
  if(pending&&!cancelRequested&&Number(order.bank_auto)===1&&!late&&bankAutoEnabled()){card.append(make('p','tiny bank-received-note','주문 접수 후 24시간 이내에 지정된 입금자명과 금액으로 입금해 주세요. 중복 입금하지 마세요.'));}
- if(pending&&!cancelRequested&&studentPassOrders().some(prior=>prior.id!==order.id&&prior.status==='bank_rejected'&&Number(prior.amount)===Number(order.amount)&&Number(prior.created)<Number(order.created)&&Number(prior.created)+86400>Number(order.created)))card.append(make('p','tiny bank-received-note','같은 금액의 취소 주문이 있어 입금 자동 확인이 지연될 수 있습니다. 이미 입금하셨다면 다시 입금하지 마시고 고객센터에 문의해 주세요.'));
+ if(pending&&!cancelRequested&&studentPassOrders().some(prior=>prior.id!==order.id&&prior.status==='bank_rejected'&&Number(prior.amount)===Number(order.amount)&&Number(prior.created)<Number(order.created)&&Number(prior.created)+86400>Number(order.created)))card.append(make('p','tiny bank-received-note',studioSupport.contact('같은 금액의 취소 주문이 있어 입금 자동 확인이 지연될 수 있습니다. 이미 입금하셨다면 다시 입금하지 마시고')));
  if(pending&&Number(order.bank_auto)===1){card.append(make('p','tiny bank-received-auto-note','입금이 확인되면 이 화면이 자동으로 갱신됩니다. 새로고침하지 않으셔도 됩니다.'));}
  if(order){const summary=make('div','bank-received-summary');for(const [label,value] of [['주문 수강권',Number(order.amount)===1?'1원 테스트 수강권 ('+order.duration+'분 × '+order.quantity+'회)':orderPasses(order)],['결제 금액',fmt(order.amount)],['주문 상태',pending?(cancelRequested?'주문 취소 요청 중':'입금 확인 중'):paid?'결제 완료':order.status==='bank_rejected'?'입금 신청 취소':'충전 내역 확인']]){const line=make('div','receipt-line bank-received-row');line.append(make('span','',label),make('b','',value));summary.append(line);}card.append(summary);}
  appendPaymentNavigation(card,order);

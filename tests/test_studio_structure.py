@@ -853,6 +853,20 @@ class StudioStructure(unittest.TestCase):
         self.assertEqual(page.count('function studentOrderById('), 1)
         self.assertNotRegex(page, r'\bpassOrders\.(?:find|filter|some)\(')
 
+    def test_customer_support_uses_one_catalog_and_desk(self):
+        import json
+        from studio_support import contact_support, CUSTOMER_SUPPORT
+        catalog=json.loads((ROOT/'frontend/shared/customer-support.json').read_text())
+        page=load_studio_page()
+        self.assertEqual(contact_support('안내'), '안내 '+catalog['contact'])
+        self.assertEqual(CUSTOMER_SUPPORT,catalog['english'])
+        self.assertEqual(page.count('function contactDesk('),1)
+        self.assertEqual(page.count('const studioSupport='),1)
+        self.assertEqual(set(re.findall('data-support-topic="([^"]+)"',page)),{'history','refund','lesson'})
+        self.assertTrue({'history','refund','lesson','payment','booking','invoice'} <= catalog['topics'].keys())
+        self.assertNotIn('관리자에게 문의',page)
+        self.assertNotIn('강사에게 연락',page)
+
     def test_bank_payment_confirmation_layout(self):
         page=load_studio_page()
         self.assertNotIn('id="cartBankGuide"',page)
@@ -889,7 +903,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn(contact,page,'Order confirmation must retain the payment contact instructions.')
         self.assertIn("contact+'로 주문하신 수강권을 알려 주세요.'",page)
         self.assertIn('청구서가 3~5분 이내에 도착하지 않으면',page)
-        self.assertIn('연락해 주세요.',page)
+        self.assertIn("link.dataset.supportTopic='invoice'",page)
         checkout=(ROOT/'frontend/pages/checkout.html').read_text(encoding='utf-8')
         self.assertIn('카카오톡 <b>blissful_English</b>',checkout)
         self.assertIn('문자 <b>010-7309-9010</b>',checkout)

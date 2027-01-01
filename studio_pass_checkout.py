@@ -1,3 +1,4 @@
+from studio_support import contact_support
 import os
 import secrets
 import time
@@ -43,14 +44,14 @@ def trial_phone_eligibility(c, current):
     fresh_guest=bool(settings.GUEST_TRIAL_NO_SMS_ENABLED and current['guest_trial'] and not current['phone_verified'] and current['guest_contact_email'])
     if fresh_guest:
         if owner and owner['student_id'] != current['id']:
-            return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
+            return error(contact_support('체험 신청 가능 여부는'),409)
     elif not owner or owner['student_id'] != current['id']:
         return error('휴대폰 번호 연결을 확인해 주세요.',403)
     # Older members may have purchased before phone verification was introduced. Block duplicate purchases, not automatic record disclosure.
     for legacy in c.execute("SELECT DISTINCT s.phone FROM students s JOIN pass_orders p ON p.student_id=s.id WHERE s.id<>? AND p.status IN ('pending','bank_pending','card_pending','paid','demo','processing','review','refund_pending','refunded') AND p.amount>1",(current['id'],)):
         try: same=member_phone.trial_phone(legacy['phone'])==phone
         except ValueError: same=False
-        if same: return error('체험 신청 가능 여부는 고객센터에 문의해 주세요.',409)
+        if same: return error(contact_support('체험 신청 가능 여부는'),409)
 
 
 def pending_card_order(c, owner, duration, quantity, amount, requested_phone, items=()):
@@ -107,7 +108,7 @@ def pending_bank_order(c, current, n, q, amount, depositor, x, receipt_choice, i
             return jsonify(id=existing_bank['id'],amount=existing_bank['amount'],status='bank_pending',bankAccount=settings.BANK_ACCOUNT,bank_auto=existing_bank['bank_auto'],bank_depositor=existing_bank['bank_depositor'],created=existing_bank['created'])
         return error('입금 확인 대기 중인 주문이 있습니다. 기존 주문을 먼저 확인해 주세요.',409)
     if checkout_policy.bank_auto_enabled() and bank_name_conflict(c, current['id'], amount, depositor, time.time()):
-        return error('입금 확인이 겹칠 수 있는 다른 주문이 있습니다. 고객센터에 문의해 주세요.',409)
+        return error(contact_support('입금 확인이 겹칠 수 있는 다른 주문이 있습니다.'),409)
 
 
 def place_order(c, current, x, method, n, q, test_pass, depositor, single=False, items=()):

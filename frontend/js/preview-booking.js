@@ -49,10 +49,13 @@ function studioSampleBooking(state){
   const row=records.find(r=>r.id===data.id);
   if(!row||!canCancel(row))return unavailable();
   const old={...row};
-  if(data.action==='cancel'){
+  if(data.action==='quote'||data.action==='cancel'){
+   const quote={id:row.id,date:row.date,start:row.start,duration:row.duration,pass_returned:returnedPasses(row,cancellationFraction(row))};
+   if(data.action==='quote')return {ok:true,quote};
+   if(data.quote&&Object.keys(quote).some(key=>quote[key]!==data.quote[key]))return unavailable();
    const fraction=cancellationFraction(row);
    const returned=fraction?localRefund(orders,row,fraction):0;
-   row.status='cancelled';log('cancelled',row,old);
+   row.status='cancelled';log('cancelled',row,old);events[0].pass_returned=returned;
    return {ok:true,pass_returned:returned};
   }
   if(data.action!=='reschedule'||!canChangeTo(row,data.date))return unavailable();

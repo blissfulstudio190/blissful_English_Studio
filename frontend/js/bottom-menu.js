@@ -91,7 +91,7 @@ window.StudioBottomMenu=(()=>{
   ['OPIc / TOSS','오픽 토스 말하기 시험',()=>view('myLessons',false,{learningTab:'speaking'})],
   ['수업 예약','booking 레슨 예약',press('bookNav')],['수강권 충전','결제 구매 pass',press('passNav')],
   ['구매내역','결제 영수증',pane('history')],['수강내역','수강확인증',pane('certificates')],['내 예약','예약 변경 취소',pane('reservations')],['설정','알림 비공개 계정 setting',pane('settings')],
-  ['고객센터','문의 contact',press('contactCenterOpen')]
+  [studioSupport.name,'문의 contact',press('contactCenterOpen')]
  ];
  const plainText=text=>text.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,'');
  function finder(menu,leave){
@@ -138,7 +138,7 @@ window.StudioBottomMenu=(()=>{
     currentStudioView==='studentJournalPage'&&search?group('내 일기장',[entry('find','일기 검색 · 기간',glass,()=>{if(page.classList.toggle('journal-finding'))search.focus()})]):[];
    const groups=[...finding,...group('내 정보',mine),make('hr','menu-group')],first=book||pass;
    first?first.after(...groups):menu.prepend(...groups);
-   const help=[...seldom('contact','고객센터','M20.5 11.2a8.5 8.5 0 0 1-12.3 7.6l-4.7 1.7 1.5-4.5A8.5 8.5 0 1 1 20.5 11.2Z',document.getElementById('contactCenterOpen')),
+   const help=[...seldom('contact',studioSupport.name,'M20.5 11.2a8.5 8.5 0 0 1-12.3 7.6l-4.7 1.7 1.5-4.5A8.5 8.5 0 1 1 20.5 11.2Z',document.getElementById('contactCenterOpen')),
     ...seldom('install','홈 화면에 추가','M12 3v12M7.5 10.5 12 15l4.5-4.5M5 20h14',document.getElementById('installApp'))];
    out?out.before(...help):menu.append(...help)
   }

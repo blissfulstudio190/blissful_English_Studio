@@ -7965,6 +7965,11 @@ class LaunchReadiness(unittest.TestCase):
             def move(date,start): return self.post(client,'/api/student/change',dict(id='mine',action='reschedule',date=date,start=start,lesson_mode='online'))
             def stored():
                 with s.db() as c: return tuple(c.execute("SELECT date,start,end FROM bookings WHERE id='mine'").fetchone())
+            def quote(ident):
+                return self.post(client,'/api/student/change',dict(id=ident,action='quote'))
+            clock.return_value=datetime(2026,12,13,13,0,tzinfo=s.KST)
+            early=quote('mine').json['quote']
+            self.assertEqual(early['pass_returned'],1)
             clock.return_value=datetime(2026,12,14,23,59,tzinfo=s.KST)
             self.assertIn('15:00',times(day).json['slots'])
             self.assertFalse({'13:30','14:00','14:30'}&set(times(day).json['slots']))
@@ -7976,7 +7981,11 @@ class LaunchReadiness(unittest.TestCase):
             def cancel(ident):
                 return self.post(client,'/api/student/change',dict(id=ident,action='cancel'))
             clock.return_value=datetime(2026,12,15,12,59,59,tzinfo=s.KST)
-            self.assertEqual(cancel('mine').json['pass_returned'],0.5)
+            for stale in (early,dict(early,pass_returned=0.5,start='14:00')):
+                self.assertEqual(self.post(client,'/api/student/change',dict(id='mine',action='cancel',quote=stale)).status_code,409)
+            current=quote('mine').json['quote']
+            self.assertEqual(current['pass_returned'],0.5)
+            self.assertEqual(self.post(client,'/api/student/change',dict(id='mine',action='cancel',quote=current)).json['pass_returned'],0.5)
             self.assertEqual(cancel('mine').status_code,409)
             with s.db() as c:
                 self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass'").fetchone()[0],3.5)
@@ -7985,6 +7994,7 @@ class LaunchReadiness(unittest.TestCase):
                     c.execute("""INSERT INTO bookings(id,date,start,end,duration,status,student_id,pass_order,pass_allocations)
                                  VALUES(?,?,?,?,25,'paid','student_a','pass',?)""",(ident,day,start,end,json.dumps([['pass',units]])))
             for ident in ('half','short'):
+                self.assertEqual(quote(ident).json['quote']['pass_returned'],0)
                 self.assertEqual(cancel(ident).json['pass_returned'],0)
             with s.db() as c:
                 c.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created,expires_at)
@@ -7996,7 +8006,10 @@ class LaunchReadiness(unittest.TestCase):
             for ident in ('long-class','half-long'):
                 self.assertEqual(cancel(ident).json['pass_returned'],0.5)
             clock.return_value=datetime(2026,12,15,17,0,tzinfo=s.KST)
+            self.assertEqual(quote('started').status_code,409)
             self.assertEqual(cancel('started').status_code,409)
+            audited=[(e['booking_id'],e['pass_returned']) for e in client.get('/api/student/history').json['events'] if e['action']=='cancelled']
+            self.assertCountEqual(audited,[('mine',0.5),('half',0),('short',0),('long-class',0.5),('half-long',0.5)])
             with s.db() as c:
                 self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='long'").fetchone()[0],3.5)
                 self.assertEqual(c.execute("SELECT remaining FROM pass_orders WHERE id='pass'").fetchone()[0],1)
@@ -8052,6 +8065,15 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(teacher,'/api/admin/booking-change',dict(id='taught',action='reschedule',date=other,start='15:00')).status_code,200)
             self.assertFalse(late('taught'))
             self.assertEqual(cancel('taught'),1)
+
+            lesson('teacher-cancel','12:00','12:50')
+            path='/api/admin/booking-change'
+            proposed=self.post(teacher,path,dict(id='teacher-cancel',action='quote')).json['quote']
+            self.assertEqual(proposed['pass_returned'],1)
+            self.assertEqual(self.post(teacher,path,dict(id='teacher-cancel',action='cancel',quote=proposed)).json['returned_units'],1)
+            events=teacher.get('/api/admin/booking-history?student_id=student_a').json['events']
+            self.assertEqual([(e['actor'],e['pass_returned']) for e in events
+                              if e['booking_id']=='teacher-cancel' and e['action']=='cancelled'],[('admin',1)])
 
     def block_studio(self, name):
         """A disposable database at 2026-12-25 12:00, with the teacher signed in."""
