@@ -863,7 +863,7 @@ class LayoutConsistency(unittest.TestCase):
         middle = '(e=>{const r=e.getBoundingClientRect();return Math.round(r.top+r.height/2)})'
         rows = [
             (dict(student_id='ha', student_version=0), "view('myLessons',false,{learningTab:'vocab'});setTimeout(()=>selectNotebookPane('scrap'),600)",
-             '#scrapList .board-actions>:is(details,button)', 3),
+             '#scrapList .board-actions>:is(details,button)', 4),
             (dict(teacher=True), "view('extras')", '#adminStudentCount, .student-directory-heading button', 3),
             (dict(teacher=True), "view('dailyBeatitudes');$('#inlineDailyEditor').open=true",
              '#dailyAdminForm .rich-writing-heading>button, #dailyAdminForm .study-edit-disclosure>summary', 2),
