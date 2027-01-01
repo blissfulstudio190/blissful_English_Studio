@@ -118,6 +118,8 @@
  .notebook-origin-separator{flex:none;color:var(--studio-ui-muted)}
  #notesPanel :is(#vocabRecallControls,.vocab-entry-heading>b,.vocab-pronunciation,.extra-text,.study-shadow-toggle)[hidden]{display:none!important}
  #notesPanel .vocab-management{flex:0 1 auto;max-width:100%;min-width:0;margin:0}
+ /* Opening details must not grow the card before its menu enters the top layer. */
+ #notesPanel .vocab-management-actions:not(.studio-dropdown-panel){display:none}
  #notesPanel .vocab-expression-editor:not([hidden]){display:grid;grid-template-columns:1fr auto;gap:var(--studio-control-gap);margin-top:6px;justify-items:end}
  #notesPanel .vocab-expression-editor :is(input,textarea){grid-column:1/-1;width:100%;min-width:0;margin:0}
  #notesPanel .vocab-expression-editor button{width:auto;margin:0}
