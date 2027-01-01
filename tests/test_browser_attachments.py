@@ -848,8 +848,8 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('dailyBeatitudes')")
             name = f'{width}-{"member" if identity else "visitor"}'
             card = page.locator('#dailyPosts .daily-post', has_text='Music episode')
-            # Opening the page redraws the list once its posts arrive.
-            page.wait_for_load_state('networkidle')
+            # Background polling can continue after the requested card is ready.
+            expect(card.locator('.post-music .journal-song')).to_be_attached()
             card.locator('.post-slides').scroll_into_view_if_needed()
             listed = card.locator('.post-music .journal-song')
             expect(listed).to_have_attribute('aria-pressed', 'true')

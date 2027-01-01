@@ -293,7 +293,7 @@ jobs:
         with:
           python-version: '3.12'
       - if: ${{ steps.same.outputs.skip != 'true' }}
-        run: pip install Flask playwright 'Pillow>=13.0,<14' 'pypdfium2>=4.30,<6'
+        run: pip install -c requirements.txt Flask playwright Pillow pypdfium2 tesserocr tessdata.fast-eng
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m py_compile studio_diary.py app.py
       - if: ${{ steps.same.outputs.skip != 'true' }}
