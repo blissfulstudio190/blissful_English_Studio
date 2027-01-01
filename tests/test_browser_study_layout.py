@@ -7369,7 +7369,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertLessEqual(result['shown'],1,(role,width,result))
                             if role=='teacher':
                                 logo = page.locator('#homeNav').bounding_box()
-                                self.assertEqual(logo['height'], 50 if width > 960 else 48)
+                                self.assertEqual(logo['height'], 50 if width > 960 else 44)
+                                self.assertAlmostEqual(logo['x'],12,delta=1)
                                 if width > 960:
                                     self.assertGreaterEqual(logo['width'], 130)
                             if role=='student':
