@@ -1622,10 +1622,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     return [new Set(shown.map(b => Math.round(b.getBoundingClientRect().y))).size, shown.length];
                                 }''')
                                 self.assertEqual(rows, -(-count // columns), (size, count))
-                                find = tools.locator('.reader-search-tools button').bounding_box()
+                                expect(page.locator('#readerFind')).to_be_visible()
+                                grid = tools.locator('.reader-view-actions').bounding_box()
                                 menu = more.bounding_box()
-                                self.assertAlmostEqual(menu['x'], find['x'], delta=1, msg=size)
-                                self.assertAlmostEqual(menu['y'], find['y'] + 46, delta=1, msg=size)
+                                self.assertAlmostEqual(menu['x'] + menu['width'], grid['x'] + grid['width'], delta=1, msg=size)
+                                self.assertAlmostEqual(menu['y'], grid['y'], delta=1, msg=size)
                                 more.click()
                                 options = page.locator('#readerReadingOptions').bounding_box()
                                 self.assertAlmostEqual(options['y'], group[2]['y'] + 46, delta=2)
@@ -3182,6 +3183,51 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('#readerTitle')).to_have_text('Open.pdf')
                 self.assertEqual(uploads, [('Fits.pdf', limit * 4 // 3), ('Open.pdf', limit * 4 // 3)])
                 page.close()
+
+    def test_reader_search_shortcuts_options_and_cleanup(self):
+        item = dict(id='example', name='Accounts', filename='Accounts.txt', size=128, accessed=int(time.time()))
+
+        def api(path, request):
+            if path == '/api/reader/library' and request.method == 'POST' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=i, text='Business business businesses.', source='text') for i in (1, 2)])
+
+        with sync_playwright() as p, p.chromium.launch(headless=True) as browser:
+            page = self.open_reader_page(browser, [item], api, viewport=dict(width=1200, height=810))
+            page.locator('.reader-library-document').click()
+            toggle = page.locator('#readerFind')
+            toggle.click()
+            bar = page.locator('#readerFindBar')
+            box = bar.get_by_role('searchbox')
+            expect(box).to_be_focused()
+            box.fill('business')
+            count = bar.locator('output')
+            expect(count).to_have_text('1 / 6')
+            expect(page.locator('#readerPaper .reader-hit-current')).to_have_count(1)
+            box.press('Shift+Enter')
+            expect(count).to_have_text('6 / 6')
+            box.press('Enter')
+            expect(count).to_have_text('1 / 6')
+            bar.get_by_role('button', name='단어 단위로 검색').click()
+            expect(count).to_have_text('1 / 4')
+            bar.get_by_role('button', name='대소문자 구분').click()
+            expect(count).to_have_text('1 / 2')
+            bar.get_by_text('목록', exact=True).click()
+            expect(bar.locator('.reader-find-results button')).to_have_count(2)
+            box.fill('absent')
+            expect(count).to_have_text('결과 없음')
+            expect(bar.get_by_text('여기부터 읽기')).to_be_disabled()
+            box.press('Escape')
+            expect(bar).to_be_hidden()
+            expect(toggle).to_be_focused()
+            page.keyboard.press('Control+f')
+            expect(box).to_be_focused()
+            expect(box).to_have_value('')
+            page.evaluate("document.documentElement.style.fontSize='125%'")
+            for width, height in ((390, 820), (844, 390), (320, 680)):
+                page.set_viewport_size(dict(width=width, height=height))
+                expect(bar).to_be_visible()
+                self.assertTrue(bar.evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+            page.close()
 
     def test_long_reader_uploads_show_one_section_and_search_the_entire_file(self):
         text = 'A walk home. ' * 9000 + 'Finaltoken'

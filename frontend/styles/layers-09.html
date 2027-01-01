@@ -176,12 +176,9 @@
  #teacherReaderPage .reader-layout-tools :is(button,select,input){box-sizing:border-box;min-height:32px;height:32px;margin:0;font-size:12px;padding:4px 7px}
  #teacherReaderPage .reader-layout-tools input{width:clamp(112px,16vw,190px);min-width:0}
  #teacherReaderPage .reader-paper-tools{justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:6px 8px}
- #teacherReaderPage .reader-paper-tools :is(.reader-highlight-tools,.reader-search-tools){display:flex;align-items:center;gap:4px;flex:0 1 auto;max-width:100%;min-width:0}
+ #teacherReaderPage .reader-paper-tools .reader-highlight-tools{display:flex;align-items:center;gap:4px;flex:0 1 auto;max-width:100%;min-width:0}
  #teacherReaderPage .reader-paper-tools .reader-highlight-tools{flex-wrap:wrap}
  #teacherReaderPage .reader-paper-tools .reader-highlight-tools>button{min-height:40px}
- #teacherReaderPage .reader-paper-tools .reader-search-tools input{height:34px;min-height:34px}
- #teacherReaderPage .reader-search-tools input{flex:1 1 120px;min-width:0}
- #teacherReaderPage .reader-search-tools button{flex:none}
  #teacherReaderPage .reader-paper-tools #readerSourceLabel{flex:0 1 auto;min-width:0}
  #teacherReaderPage .reader-paper-tools > :is(.reader-layout-tools,.reader-view-actions):not([hidden]){display:contents}
  #teacherReaderPage .reader-paper-tools .reader-layout-settings{margin:0;flex:0 1 auto;max-width:100%}
@@ -488,8 +485,6 @@
  #teacherReaderPage .reader-mobile-tools summary{cursor:pointer;font-size:13px;line-height:1.5;padding:6px 8px;min-height:36px;box-sizing:border-box;border:1px solid var(--studio-ui-control-border,#ccc);border-radius:7px;background:white}
  #teacherReaderPage .reader-mobile-tools[open]{flex:1 1 100%;max-height:30dvh;overflow:auto}
  #teacherReaderPage .reader-mobile-tool-fields{padding:4px 0}
- #teacherReaderPage .reader-mobile-tool-fields .reader-search-tools{flex:1 1 100%}
- #teacherReaderPage .reader-mobile-tool-fields .reader-search-tools input{flex:1;min-width:0}
  .study-mini-dock.reader-dock-active,.study-mini-dock.reader-dock-active.document-mini-dock{width:min(286px,calc(100vw - 16px));padding:4px;gap:3px}
  .document-mini-dock .mini-transport{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,1.2fr));gap:3px}
  .study-mini-dock.reader-dock-active.document-mini-dock .mini-transport button{width:100%;min-width:0;min-height:36px;padding:2px 1px;font-size:12px}
