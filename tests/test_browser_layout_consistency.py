@@ -356,8 +356,12 @@ class LayoutConsistency(unittest.TestCase):
                 history=page.locator('#profile .profile-submenu[data-profile-submenu=reservations] >button').last
                 history.click()
                 expect(history).to_have_attribute('aria-pressed','true')
-                page.evaluate("view('studentJournalPage')")
+                page.evaluate("view('studentJournalPage',false,{journalPane:'new'})")
                 expect(page.locator('#studentJournalPage')).to_be_visible()
+                # The section appears before its async journal fetch replaces
+                # the loading content. Wait for the actual editor's pager to
+                # mount before appending our synthetic pagination fixture.
+                expect(page.locator('#journalFixPager')).to_be_attached()
                 # Use the shared production pager with a synthetic multi-page
                 # correction result; the full diary suite tests real correction navigation.
                 page.evaluate("""()=>{const nav=document.createElement('nav');nav.className='journal-fix-pager';

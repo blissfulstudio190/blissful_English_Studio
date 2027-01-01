@@ -10,6 +10,13 @@ MERCHANT = "블리스풀 영어 스튜디오 (Blissful Studio)"
 DASHBOARD = ORIGIN + "/dashboard"
 MERCHANTS = ORIGIN + "/myinfo/merchants"
 
+# The manager can display this modal without immediately redirecting to login.
+_SESSION_EXPIRED = "로그인 유효기간이 만료되었습니다. 다시 로그인 해주세요."
+
+
+def expired_dialog(page):
+    return page.get_by_text(_SESSION_EXPIRED, exact=True).filter(visible=True)
+
 
 # The dashboard shortens the selected merchant name; its title or tooltip
 # exposes the full, verified name. Never accept an abbreviated name alone.
@@ -78,19 +85,26 @@ def _select_verified_merchant(page, report):
         return False
     heading = page.get_by_text("관리 사업장", exact=True).filter(visible=True)
     full = page.get_by_text(MERCHANT, exact=True).filter(visible=True)
+    expired = expired_dialog(page)
     report("사업장 관리 화면 확인")
     try:
         # The page says no business is registered until its list arrives.
-        heading.first.wait_for(state="visible", timeout=10_000)
+        heading.or_(expired).first.wait_for(state="visible", timeout=10_000)
     except TimeoutError:
         report("사업장 목록을 새로고침한 뒤 확인")
         page.reload(wait_until="domcontentloaded", timeout=8000)
-        heading.first.wait_for(state="visible", timeout=6000)
+        heading.or_(expired).first.wait_for(state="visible", timeout=6000)
+    if expired.count():
+        report("로그인 만료 팝업 확인")
+        return False
     report(f"관리 사업장 제목 일치: {heading.count()}개")
     try:
-        full.first.wait_for(state="visible", timeout=6000)
+        full.or_(expired).first.wait_for(state="visible", timeout=6000)
     finally:
         report(f"전체 사업장명 일치: {full.count()}개")
+    if expired.count():
+        report("로그인 만료 팝업 확인")
+        return False
     card = _card_after_heading(heading, full)
     # Recheck before the click; never select from an unexpected route.
     if card is None or not _at(page.url, MERCHANTS):
@@ -107,7 +121,7 @@ def _select_verified_merchant(page, report):
         report(f"대시보드 전체명/축약명 일치: {full.count()}/{short.count()}개")
     # The abbreviated label only corroborates a just-completed exact selection.
     # The dashboard may repeat it; a different business label never counts.
-    return _at(page.url, DASHBOARD) and (full.count() + short.count() >= 1)
+    return not expired_dialog(page).count() and _at(page.url, DASHBOARD) and (full.count() + short.count() >= 1)
 
 
 def _live_url(page):
@@ -125,6 +139,10 @@ def verify_merchant(page, report=lambda _message: None):
     from playwright.sync_api import TimeoutError
 
     current_url = _live_url(page)
+    expired = expired_dialog(page)
+    if expired.count():
+        report("로그인 만료 팝업 확인")
+        return False
     if _at(current_url, MERCHANTS):
         return _select_verified_merchant(page, report)
     if not _at(current_url, DASHBOARD):
@@ -135,9 +153,12 @@ def verify_merchant(page, report=lambda _message: None):
     shortened = page.get_by_text(_SHORT_MERCHANT).filter(visible=True)
     report("대시보드 확인")
     try:
-        full.or_(shortened).first.wait_for(state="visible", timeout=2500)
+        full.or_(shortened).or_(expired).first.wait_for(state="visible", timeout=2500)
     except TimeoutError:
         pass
+    if expired.count():
+        report("로그인 만료 팝업 확인")
+        return False
     report(f"대시보드 전체명/축약명 일치: {full.count()}/{shortened.count()}개")
     # The page may have left for the business list while waiting. A name listed
     # there is not a selected business, so only a live dashboard counts.
