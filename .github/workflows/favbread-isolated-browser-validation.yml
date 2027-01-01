@@ -1,0 +1,23 @@
+name: Favbread isolated browser validation
+on:
+  push:
+    branches: [codex/favbread-browser-validation-20270101]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install Flask playwright 'Pillow>=13.0,<14' 'pypdfium2>=4.30,<6'
+      - run: python -m playwright install --with-deps chromium
+      - name: Favbread reading and related regression tests
+        env:
+          PYTHONPATH: .:tests
+        run: |
+          python -m unittest -v test_browser_favbread.FavbreadReadingFeed.test_reading_feed_gallery_and_original
+          python -m unittest -v test_browser_diary.BrowserDiary.test_beatitudes_filter_controls_align test_browser_diary.BrowserDiary.test_feed_moves_one_player_between_posts_and_remembers_mute test_browser_diary.BrowserDiary.test_journal_lists_shared_prompt_and_folded_apple_player test_browser_diary.BrowserDiary.test_shared_pictures_carry_stickers_in_both_sizes
