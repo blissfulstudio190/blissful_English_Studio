@@ -157,12 +157,15 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  const primary={teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','favbreadNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
+  // STUDIO_MEMBER_ONLY: signed-in routes stay in the full app.
   student:{...shared,account:'dailyNav',favbreadPage:'favbreadNav',sevenBeatitudes:'favbreadNav',student:'bookNav',myLessons:'studentNav',studentMaterialsPage:'studentNav',studentNotePage:'studentNav',studentHomeworkPage:'studentNav',studentJournalPage:'studentNav',teacherReaderPage:'studentNav',profile:'profileNav'},
   teacher:{...shared,teacher:'adminCalendarNav',extras:'extraNav',adminAllNotesPage:'extraNav',adminMaterialsPage:'extraNav',accountingPage:'accountingNav',teacherMessagesPage:'teacherMessagesNav',teacherReaderPage:'teacherReaderNav',sevenBeatitudes:'favbreadNav',studentJournalPage:'teacherJournalNav',teacherProfile:'teacherProfileNav'},
+  // STUDIO_MEMBER_ONLY_END
   guest:{...shared,sevenBeatitudes:'favbreadNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
  const floating=matchMedia('(max-width:960px),(max-width:1100px) and (max-height:540px)');
- floating.addEventListener('change',()=>sync(typeof currentStudioView==='string'?currentStudioView:'account'));
+ let lastView='account';
+ floating.addEventListener('change',()=>sync(lastView));
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link')];
  let role='';
@@ -294,6 +297,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   else if(portrait.getAttribute('src')!==photo){portrait.hidden=false;portrait.src=photo}
  }
  function sync(view){
+  lastView=view;
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   // The bottom menu takes over on a member's phone. The header then keeps the bell and ☰.
   window.StudioBottomMenu?.sync(view);
