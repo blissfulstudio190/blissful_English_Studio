@@ -2426,7 +2426,7 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
  const reserved=bookings.slice(bookings.indexOf('function hasReservedPassLesson('),bookings.indexOf('function openPassExpiry('));
  const lesson=vm.runInNewContext([studioDates,...policies,reserved,
   '({isUpcomingLesson,isCompletedLesson,compareLessonStart,latestLessonFirst,seoulLessonMillis,canCancel,canChange,canChangeTo,occupiesCalendarSlot,hasReservedPassLesson})'
- ].join('\n'),{Date:Clock});
+ ].join('\n'),{Date:Clock,studioSupport:{policy:JSON.parse(readFileSync(new URL('../frontend/shared/booking-policy.json',import.meta.url)))}});
  const order={id:'test',student_id:'alice'};
  const row={date:'2026-12-21',start:'09:10',end:'10:00',pass_order:order.id,student_id:order.student_id};
  assert.equal(lesson.seoulLessonMillis(row.date,row.end),now);

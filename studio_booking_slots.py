@@ -5,6 +5,7 @@ from flask import jsonify, request
 
 import studio_request_context as context
 import studio_settings as settings
+from studio_booking_policy import DATE_HOURS, TIME_HOURS
 from studio_passes import allocations_valid
 from studio_request_context import error, parse_date
 
@@ -41,14 +42,14 @@ def late_same_day_moves(events):
     # Moving a lesson later must not restore the full return or a change of date.
     def late(e):
         start=datetime.fromisoformat(e['old_date']+'T'+e['old_start']).replace(tzinfo=settings.KST).timestamp()
-        return start-e['created']<48*3600
+        return start-e['created']<DATE_HOURS*3600
     return {(e['booking_id'],e['new_date']) for e in events
             if e['action']=='rescheduled' and e['actor']=='student' and e['old_date']==e['new_date'] and late(e)}
 
 
 def changeable(c,r):
     if late_same_day_moves(c.execute('SELECT * FROM booking_events WHERE booking_id=?',(r['id'],))) & {(r['id'],r['date'])}: return False
-    return bool(r['pass_order'] and r['status'] in ('paid','demo') and context.booking_start(r)-context.now()>=timedelta(hours=48))
+    return bool(r['pass_order'] and r['status'] in ('paid','demo') and context.booking_start(r)-context.now()>=timedelta(hours=DATE_HOURS))
 
 
 def reschedule_requested(c,r):
@@ -68,7 +69,7 @@ def changeable_to(c,r,day):
     if request_open(c,r): return True
     # Before the lesson date, within 48 hours a lesson may still move to another open time on its own date.
     if changeable(c,r): return True
-    return bool(r['pass_order'] and r['status'] in ('paid','demo') and str(day)==r['date'] and context.booking_start(r)-context.now()>=timedelta(hours=5))
+    return bool(r['pass_order'] and r['status'] in ('paid','demo') and str(day)==r['date'] and context.booking_start(r)-context.now()>=timedelta(hours=TIME_HOURS))
 
 
 def cancellable(r):
