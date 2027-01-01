@@ -10359,6 +10359,8 @@ class BrowserDiary(unittest.TestCase):
             # @ offers names, and the picked one becomes a link.
             me.evaluate("view('neighborsPage')")
             me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
+            # Reopening after Messages shuffles the 17 gardens across two pages.
+            everything(me,17)
             box.get_by_role('button',name='댓글 1개').click()
             field=talk.get_by_label('댓글 남기기')
             field.press_sequentially('Look, ')
