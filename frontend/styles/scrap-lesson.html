@@ -16,6 +16,7 @@
 #scrapList .scrap-memo-editor>.message{min-height:0}
 #scrapList .scrap-memo-editor>button{width:auto;margin:0}
 #learningToolsDialog[data-mode=scrap-lesson]{width:min(1040px,calc(100% - 16px));max-width:none;box-sizing:border-box}
+#learningToolsDialog[data-mode=scrap-lesson]:has(.scrap-lesson.is-quiz){width:min(720px,calc(100% - 16px))}
 .scrap-lesson{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .scrap-lesson-picture{display:flex;justify-content:center;align-items:flex-start;min-width:0}
 .scrap-lesson-picture>.scrap-slide{width:auto;max-width:100%;max-height:42dvh;margin:0}
@@ -63,15 +64,12 @@
  .scrap-lesson{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px}
  .scrap-lesson-picture{position:sticky;top:0;align-self:start;overflow:hidden;border-radius:10px}
  .scrap-lesson-picture>.scrap-slide{max-height:calc(100dvh - 130px)}
- .scrap-lesson.is-asking .scrap-slide{filter:blur(16px)}
+ .scrap-lesson.is-quiz{grid-template-columns:minmax(0,1fr)}
 }
-.scrap-lesson .scrap-lesson-slot{width:auto;min-width:4.5em;min-height:44px;margin:0 2px;padding:2px 8px;border-width:0 0 3px;background:#f6f4f8;font-size:16px}
-.scrap-lesson .scrap-lesson-slot.is-active{border-color:var(--studio-ui-accent);background:var(--studio-lavender-surface)}
-.scrap-lesson .scrap-lesson-slot.is-solved{min-width:0;min-height:0;border-color:#1f6f5c;background:none;color:#124c3e;font:inherit;opacity:1}
-.scrap-lesson-bank>.scrap-lesson-write{flex:1 1 100%}
-.scrap-lesson .scrap-lesson-bank>button{width:auto;min-height:48px;margin:0;font:400 20px/1.4 Georgia,serif}
-.scrap-lesson .scrap-lesson-bank>.is-used{visibility:hidden}
-.scrap-lesson .scrap-lesson-bank>.is-wrong{border-color:var(--studio-ui-error);color:var(--studio-ui-error)}
+.scrap-lesson-picture[hidden],.scrap-lesson [hidden]{display:none!important}
+.scrap-lesson-guided,.scrap-lesson-reflect{display:grid;gap:10px;min-width:0}
+.scrap-lesson-reflect textarea{width:100%;box-sizing:border-box;font:400 1rem/1.5 Georgia,serif;margin:0}
+.scrap-lesson-guided>button,.scrap-lesson-reflect>button{justify-self:start;width:auto;margin:0}
 .scrap-lesson-levels,.quiz-editor-levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .scrap-lesson-levels[hidden]{display:none}
 :is(.scrap-lesson-levels,.quiz-editor-levels)>button.secondary{flex-direction:column;gap:0;width:100%;min-width:0;min-height:44px;margin:0;padding:4px 8px;line-height:1.3}

@@ -137,9 +137,9 @@ def lesson_place(data):
     if not isinstance(lesson, dict):
         raise ValueError('Invalid lesson progress.')
     step, total, done, missed = (lesson.get(key) for key in ('step', 'total', 'done', 'missed'))
-    if type(step) is not int or type(total) is not int or not 0 <= step <= total <= 100 or type(done) is not bool:
+    if type(step) is not int or type(total) is not int or not 0 <= step <= total <= 140 or type(done) is not bool:
         raise ValueError('Invalid lesson progress.')
-    if not isinstance(missed, list) or len(missed) > 5 or any(not isinstance(word, str) or len(word) > 200 for word in missed):
+    if not isinstance(missed, list) or len(missed) > 120 or any(not isinstance(word, str) or len(word) > 200 for word in missed):
         raise ValueError('Invalid lesson progress.')
     if 'level' in lesson and lesson['level'] not in LEVELS:
         raise ValueError('Invalid lesson progress.')
