@@ -527,11 +527,18 @@ function postSlides(post,start=0,open=false){
  // Only after the last picture, and only within the same series.
  const on=following?button('다음 화 ›','post-slides-next',()=>openNextEpisode(following.id)):null;
  if(on){on.setAttribute('aria-label','다음 화: '+following.title);on.title=following.title}
- // A post with words is studied from there too, for members. It takes the bar's place, so nothing below moves.
- const study=tools&&!local&&post.slides.some(slide=>slide.words?.length)?button('글 전체 공부하기','post-slides-next post-slides-study',()=>void studyWholePost(post.id,study)):null;
+ // Members can study the entire episode from its last picture.
+ const study=tools&&!local&&post.slides.some(slide=>slide.words?.length)?button('글 전체 공부하기',open?'post-slides-study':'post-slides-next post-slides-study',()=>void studyWholePost(post.id,study)):null;
  if(study)study.setAttribute('aria-label',post.title+' 글 전체 공부하기');
- const ends=[study,on].filter(Boolean);
- bar.setAttribute('aria-hidden','true');bar.append(make('span'));
+ // Keep the progress bar visible in detail, including beside the next episode.
+ if(open){
+  if(study)wrap.words.append(study);
+  count.hidden=true;
+  bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','그림 진행 상황');
+  bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(total));
+ }else bar.setAttribute('aria-hidden','true');
+ const ends=[open?null:study,on].filter(Boolean);
+ bar.append(make('span'));
  let at=first,width=0,seen=false;
  // Keep the next picture ready, not the next two plus the previous one.
  function load(){
@@ -545,7 +552,13 @@ function postSlides(post,start=0,open=false){
   if(open)wrap.dispatchEvent(new Event('picturechange'));
   count.textContent=(at+1)+' / '+total;back.hidden=!at;next.hidden=at===total-1;
   bar.firstChild.style.width=(at+1)/total*100+'%';
-  if(ends.length){bar.hidden=at===total-1;for(const b of ends)b.hidden=!bar.hidden}
+  if(open){
+   bar.setAttribute('aria-valuenow',String(at+1));
+   bar.title=total+'장 중 '+(at+1)+'번째';
+   bar.setAttribute('aria-valuetext',bar.title);
+  }else bar.hidden=!!ends.length&&at===total-1;
+  if(study)study.hidden=at!==total-1;
+  if(on)on.hidden=at!==total-1;
   if(seen)load();
  }
  track.addEventListener('scroll',()=>{

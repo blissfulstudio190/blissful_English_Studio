@@ -187,3 +187,7 @@ The detail toolbar follows 단어추가 → 스크랩 → 쉐도잉 in DOM and v
 ### Reading pane and larger picture
 
 The desktop date and music now sit in the right column. At 1236 × 838 the picture measures 622 × 778 CSS pixels. The episode vocabulary row groups disclosure and save-all, followed by the full-width journal entry point on the last slide. Offline contracts and seven Chromium tests passed across adaptive detail, post reading, swipe/share, music, individual and full vocabulary, and home controls. The home test emitted page-close warnings after passing. Physical mobile Safari remains to be checked.
+
+### Picture detail readability
+
+Local Chromium verification with synthetic student data covered six browser tests for adaptive detail, one-picture reading, music, episode navigation, whole-post study and swipe/share. The adaptive test initially caught stacked finish buttons and passed on rerun after correcting their width. At 1236 × 838 the image measures about 626 × 782 CSS pixels. Detail uses a progress bar, a single learning row, save-all inside the expanded vocabulary and paired final actions above music. Checked the reading pane at 360px as well. Learning core passed 24 Python and 160 JavaScript tests. No production deployment. Physical iOS Safari remains unverified.

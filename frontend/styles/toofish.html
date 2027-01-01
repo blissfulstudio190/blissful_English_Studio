@@ -147,19 +147,23 @@
 @media (width >= 1024px) and (height > 560px) and (orientation:landscape), (width >= 1024px) and (height > 560px) and (hover:hover) and (pointer:fine) {
   /* The picture uses the full left column. The header stays above the reading pane. */
   #dailyPostPopup[open]:has(.popup-slides-tile) {
-    --slide-width:min(58vw,calc((100dvh - 60px)*.8));
+    --slide-width:min(58vw,calc((100dvh - 56px)*.8));
     --post-header:54px;
-    width:min(100vw - 16px,var(--slide-width) + 492px)!important;
-    height:calc(100dvh - 8px)!important;max-height:calc(100dvh - 8px)!important;padding:8px 16px 8px 4px
+    width:min(100vw - 24px,var(--slide-width) + 504px)!important;
+    height:calc(var(--slide-width)*1.25 + 24px)!important;max-height:calc(100dvh - 32px)!important;padding:0 18px 0 0;border:0
   }
-  #dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile) { grid-template-columns:calc(var(--slide-width) + 12px) minmax(0,1fr)!important;column-gap:18px }
+  #dailyPostPopupBody>.daily-post.popup-has-media:has(.popup-slides-tile) { grid-template-columns:var(--slide-width) minmax(0,1fr)!important;column-gap:18px }
   #dailyPostPopup[open]:has(.popup-slides-tile) .daily-popup-header {
-    position:absolute;inset:0 0 auto calc(var(--slide-width) + 18px);height:var(--post-header);
+    position:absolute;inset:0 0 auto var(--slide-width);height:var(--post-header);background:white;border-bottom:1px solid #ebe8ef;
     box-sizing:border-box;margin:0!important;padding:4px 12px 4px 16px
   }
-  #dailyPostPopupBody>.daily-post.popup-has-media.has-slides>.daily-popup-media-pane { padding:0 6px;background:none }
-  #dailyPostPopupBody>.has-slides>.daily-popup-text-pane { padding:4px 4px 12px!important;margin:calc(var(--post-header) - 4px) -4px -4px }
-  #dailyPostPopupBody>.has-slides .source-study-tools { margin-top:16px }
+  #dailyPostPopupBody>.daily-post.popup-has-media.has-slides>.daily-popup-media-pane { padding:0;background:none;border-radius:0 }
+  #dailyPostPopupBody>.has-slides>.daily-popup-text-pane { padding:10px 4px 4px!important;margin:var(--post-header) -4px 0 }
+  #dailyPostPopupBody>.has-slides .source-study-tools:not(:has(.source-study-player:empty)) { margin-top:16px }
+  #dailyPostPopupBody>.has-slides.popup-has-media.popup-has-comments { grid-template-rows:minmax(0,max-content) minmax(31%,1fr) }
+  #dailyPostPopupBody .popup-slides-tile .post-slides-track { border-radius:0 }
+  #dailyPostPopupBody>.has-slides>.daily-popup-comments { border-radius:0 }
+  #dailyPostPopup[open]:has(.popup-slides-tile)::backdrop { background:rgba(23,26,30,.7) }
 }
 /* The action row under a Toofish post: the board and the content home share these rules, and only these set
    its size, gaps and alignment. A button is slim to the eye (--post-action) and 44px to the finger; its inset lets the icon
@@ -422,13 +426,13 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 .post-photos-sorting .post-photo-remove{visibility:hidden}
 @media(prefers-reduced-motion:reduce){.post-photos-sorting .post-photo{transition:none}}
 /* Group picture actions directly under the vocabulary in the reading pane. */
-#dailyPostPopupBody .has-slides .daily-popup-text-pane>.post-music { margin-bottom:6px }
-#dailyPostPopupBody .picture-actions { display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0 0 }
+#dailyPostPopupBody .has-slides .daily-popup-text-pane>.post-music { margin-top:10px }
+#dailyPostPopupBody .picture-actions { display:flex;align-items:center;flex-wrap:wrap;gap:0;margin:8px 0 0;background:#f6f4fa;border-radius:10px }
 #dailyPostPopupBody .picture-actions :is(.post-cut-quick,.picture-sample):not([hidden]) { display:contents }
 #dailyPostPopupBody .picture-actions button:not([hidden]) {
  display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 auto;
- min-width:0;width:auto;min-height:44px;margin:0;padding:0 9px;border:1px solid #e3dbee;
- border-radius:10px;background:#f7f4fb;color:#513a70;font-size:14px;line-height:1.3;box-shadow:none
+ min-width:0;width:auto;min-height:44px;margin:0;padding:0 9px;border:0;
+ border-radius:10px;background:transparent;color:#513a70;font-size:14px;line-height:1.3;box-shadow:none
 }
 @layer studioIconSizing {
  #dailyPostPopupBody .picture-actions>button.study-shadow-toggle:not([hidden]) { flex:1 0 auto!important }
@@ -449,8 +453,20 @@ main.wrap #dailyBeatitudes .daily-search-toggle { display:grid;place-items:cente
 #dailyPostPopupBody .picture-actions :is(.picture-login,small) { flex-basis:100%;font-size:14px }
 #dailyPostPopupBody .picture-actions .picture-login button { margin-left:6px }
 #dailyPostPopupBody .picture-actions [hidden],#dailyPostPopupBody .flow-write[hidden] { display:none!important }
-#dailyPostPopupBody .has-slides .flow-write:not([hidden]) { width:100%;justify-content:center;margin:4px 0 0;border-radius:10px }
+#dailyPostPopupBody .has-slides :is(.post-slides-study,.flow-write):not([hidden]) {
+ width:100%;min-height:44px;justify-content:center;margin:6px 0 0;border-radius:10px
+}
+#dailyPostPopupBody .picture-vocabulary:has(+.post-words-all[hidden]) .picture-extras { display:none }
+#dailyPostPopupBody .picture-finish { display:flex;flex-wrap:wrap;gap:8px }
+#dailyPostPopupBody .has-slides .picture-finish>button:not([hidden]) { flex:1 0 135px;width:auto;padding-inline:8px;font-size:14px }
+#dailyPostPopupBody .has-slides .post-text-column>h3 { font-weight:600;line-height:1.4;margin-bottom:6px }
+#dailyPostPopupBody>.has-slides .daily-text.daily-text:not(.studio-readable-source) { line-height:1.65!important;word-break:keep-all }
+#dailyPostPopupBody .has-slides .post-words { margin-top:14px;padding-top:12px }
+#dailyPostPopupBody .post-words .post-slides-study { background:#674995;color:white;border:0;font-size:15px }
 @media(max-width:380px){
  #dailyPostPopupBody .picture-actions button:not([hidden]) { padding-inline:5px }
 }
+#dailyPostPopupBody .post-slides-foot { padding:0 8px;gap:14px }
+#dailyPostPopupBody .post-slides-bar { max-width:min(70%,360px);height:4px }
+#dailyPostPopupBody .post-slides-foot button.post-slides-next { flex:none;padding-inline:12px }
 </style>

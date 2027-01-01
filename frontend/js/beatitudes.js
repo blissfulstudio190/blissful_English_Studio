@@ -136,7 +136,6 @@ function openDailyPostPopup(p,fromAdmin=false){
  // Who and when share one row with the close button.
  header.querySelector('.daily-meta')?.remove();header.classList.toggle('has-slides',!!slides);if(meta)$('#dailyPostPopupClose').before(meta);
  const song=slides?.querySelector('.post-music');
- if(song)textPane.append(song);
  textPane.append(textColumn);
  for(const child of [...card.children])if(child!==layout&&child!==comments&&!child.matches('.studio-card-gallery'))textPane.append(child);
  card.replaceChildren(textPane);const count=mediaPane.childElementCount;if(count){const columns=count===1?1:Math.ceil(Math.sqrt(count));mediaPane.style.setProperty('--media-columns',columns);mediaPane.style.setProperty('--media-rows',Math.ceil(count/columns));card.classList.add('popup-has-media');card.append(mediaPane)}
@@ -145,12 +144,17 @@ function openDailyPostPopup(p,fromAdmin=false){
  const readingEnd=make('span','daily-reading-end');readingEnd.setAttribute('aria-hidden','true');textPane.append(readingEnd);rewardPostReading(p,readingEnd);
  if(p.published&&!fromAdmin&&StudioFlow.writes()&&p.content?.trim()){
   const write=StudioFlow.writeButton(p.title,()=>textColumn.querySelector('.daily-text')?.innerText||p.content);
-  (slides?.words||textPane.querySelector('.daily-actions')||textPane.lastChild).after(write);
+  const study=slides?.words?.querySelector('.post-slides-study');
+  if(study){
+   const finish=make('div','picture-finish');
+   study.before(finish);finish.append(study,write);
+  }else (slides?.words||textPane.querySelector('.daily-actions')||textPane.lastChild).after(write);
   if(slides){
    const update=()=>{write.hidden=(slides.slideAt?.()||0)!==p.slides.length-1};
    slides.addEventListener('picturechange',update);update();
   }
  }
+ if(song)textPane.append(song);
  if(!dialog.open){dialog.showModal();dialog.scrollTop=0;$('#dailyPostPopupClose').focus({preventScroll:true})}
  if(newlyOpened&&!fromAdmin)recordDailyView(p);
  // The list falls silent before the opened post starts its own music.

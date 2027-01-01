@@ -365,7 +365,7 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertGreaterEqual(measure['image']['width'], min(width * .58, (height - 60) * .8) - 1)
                         self.assertGreaterEqual(measure['header']['x'], measure['image']['right'])
                         self.assertGreaterEqual(measure['song']['x'], measure['image']['right'])
-                        self.assertGreaterEqual(measure['song']['y'], measure['header']['bottom'])
+                        self.assertGreaterEqual(measure['song']['y'], measure['actions']['bottom'])
                         if width == 1236:
                             self.assertGreaterEqual(measure['image']['width'], 620)
                         self.assertLessEqual(measure['image']['bottom'], measure['media']['bottom'] + 1)
@@ -404,8 +404,19 @@ class AttachmentBrowser(unittest.TestCase):
                         track.press('ArrowRight')
                         expect(passage).to_have_count(0)
                         expect(popup.locator('.flow-write')).to_be_visible()
-                        self.assertAlmostEqual(popup.locator('.flow-write').bounding_box()['width'], measure['actions']['width'], delta=1)
+                        study=popup.locator('.daily-popup-text-pane .post-slides-study')
+                        expect(study).to_be_visible()
+                        box=study.bounding_box()
+                        self.assertGreaterEqual(box['x'], measure['image']['right'])
+                        write=popup.locator('.flow-write').bounding_box()
+                        self.assertAlmostEqual(box['y'], write['y'], delta=1)
+                        self.assertLessEqual(box['x']+box['width'], write['x'])
+                        extra=popup.locator('.picture-extras .post-cut-all')
+                        expect(extra).to_be_hidden()
+                        popup.locator('.post-words-fold').click()
+                        expect(extra).to_be_visible()
                         track.press('ArrowLeft')
+                        expect(study).to_be_hidden()
                         expect(popup.locator('.flow-write')).to_be_hidden()
                     popup.locator('#dailyPostPopupClose').click()
                     expect(popup).to_be_hidden()
@@ -820,14 +831,14 @@ class AttachmentBrowser(unittest.TestCase):
             row = [popup.locator(s).bounding_box() for s in ('.post-slides-name', '.post-slides-more', '#dailyPostPopupClose')]
             self.assertEqual((popup.get_by_text('Blissful', exact=True).count(), popup.get_by_text('Toofish', exact=True).count()), (1, 0))
             self.assertEqual(popup.locator('#dailyPostPopupTitle').bounding_box()['width'], 1)
-            # The header spans the reading column, or the full width in a stacked view.
+            # Desktop uses a white reading column. Mobile keeps the site header.
             header, color = popup.locator('.daily-popup-header'), "e=>getComputedStyle(e).backgroundColor"
-            self.assertEqual(header.evaluate(color), 'rgb(250, 245, 238)')
-            self.assertEqual(header.evaluate(color), page.locator('body>header').evaluate(color))
             if width >= 1024 and height > 560:
+                self.assertEqual(header.evaluate(color), 'rgb(255, 255, 255)')
                 self.assertGreaterEqual(header.bounding_box()['x'], shown['x'] + shown['width'])
                 self.assertLessEqual(header.bounding_box()['y'] + header.bounding_box()['height'], words['y'])
             else:
+                self.assertEqual(header.evaluate(color), page.locator('body>header').evaluate(color))
                 self.assertAlmostEqual(header.bounding_box()['width'], popup.bounding_box()['width'], delta=2)
             middles = [b['y'] + b['height'] / 2 for b in row]
             self.assertLess(max(middles) - min(middles), 3)
@@ -911,9 +922,12 @@ class AttachmentBrowser(unittest.TestCase):
             popup.locator('.post-slides-track').press('ArrowRight')
             expect(popup.locator('.post-slides-count')).to_have_text('2 / 3')
             expect(song).to_have_attribute('aria-pressed', 'true')
-            # The count sits under the picture, clear of a logo or subtitles.
+            # The progress bar stays below the picture, clear of the subtitles.
             picture = popup.locator('.post-slides-track').bounding_box()
-            self.assertGreaterEqual(popup.locator('.post-slides-count').bounding_box()['y'], picture['y'] + picture['height'] - 1)
+            expect(popup.locator('.post-slides-count')).to_be_hidden()
+            progress=popup.get_by_role('progressbar',name='그림 진행 상황')
+            expect(progress).to_have_attribute('aria-valuetext','3장 중 2번째')
+            self.assertGreaterEqual(progress.bounding_box()['y'], picture['y'] + picture['height'] - 1)
             # The licence is named in ⋯, not on the post.
             expect(popup.locator('.post-music .music-credit')).to_be_hidden()
             popup.locator('.post-slides-more').click()
@@ -2260,6 +2274,8 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(on.filter(visible=True)).to_have_count(0)
                 popup.locator('.post-slides-track').press('ArrowRight')
                 expect(popup.locator('.post-slides-count')).to_have_text('2 / 2')
+                expect(popup.locator('.post-slides-bar')).to_be_visible()
+                expect(popup.locator('.post-slides-bar>span')).to_have_css('width', popup.locator('.post-slides-bar').evaluate('e=>getComputedStyle(e).width'))
                 if not following:
                     expect(on).to_have_count(0)
                     expect(popup.locator('.post-slides-bar')).to_be_visible()
