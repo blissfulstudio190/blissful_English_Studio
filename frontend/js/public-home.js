@@ -46,6 +46,7 @@
  for(const [id,page,on] of [['favbreadNav','board',true],['neighborsNav','neighbors',!!config.gardenBrowsing]]){
   const item=$(id);item.hidden=!on;item.classList.toggle('hidden',!on);assign(id,()=>route(page));
  }
+ for(const id of ['supportNav','supportFloat'])assign(id,()=>route('home',{entry:'contactCenterOpen'}));
  assign('reviewNav',()=>route('reviews'));
  assign('guestRecover',()=>route('trial',{lookup:'booking'}));
  for(const id of ['guestTrialOpen','homePrices','homeFaq','contactCenterOpen'])

@@ -1,7 +1,7 @@
 [
-  ["learning", "My Learning", "공부", "studentNav"],
+  ["learning", "My Learning", "", "studentNav"],
   ["toofish", "Toofish", "콘텐츠", "dailyNav"],
   ["favbread", "Favbread", "일기", "favbreadNav"],
   ["treedays", "Treedays", "정원", "neighborsNav"],
-  ["profile", "내 정보", "프로필", "profileNav"]
+  ["profile", "My Profile", "", "profileNav"]
 ]

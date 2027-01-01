@@ -22,7 +22,7 @@ function session(){
  const upcoming={...completed,id:'next',date:dateAt(3)};
  const state={me:{student},owner,ts,dateAt,today:dateAt(0),order,upcoming,completed,unavailable(){throw Error('unavailable')}};
  // Use the same slot, credit and expiry helpers as the actual page, with no network or storage.
- const handler=vm.runInNewContext(code,{student,config:{},studioSchedule,bundleExpiryWeeks:{1:2,4:6,8:10},
+ const handler=vm.runInNewContext(code,{studioSupport:{policy:JSON.parse(readFileSync(new URL('../frontend/shared/booking-policy.json',import.meta.url)))},student,config:{},studioSchedule,bundleExpiryWeeks:{1:2,4:6,8:10},
   bundlePrices:{50:{4:190000},25:{4:100000}},trialPrice:24000,singlePrices:{25:{2:60000},50:{1:50000,5:238000}},onePassSales:[[50,50000]]})(state);
  function api(path,data){
   const [key,query]=path.split('?');

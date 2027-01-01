@@ -790,7 +790,7 @@ test('teacher material assignment has its own screen, preserves failed selection
     if(data?.action==='assign'){attempts++;payloads.push(data);return attempts===1?Promise.reject(Error('Retry available')):Promise.resolve({assigned:1})}
     return Promise.resolve(listing);
   }
-  const context={make,button,panel,location:{href:"https://studio.test/"},api,qaIdentity:()=> 'teacher',local:false,config:{review:false},document:{createTextNode:s=>s},Option:function(label,value){return {label,value}},URLSearchParams,workspace:async()=>({students:[{id:'student',name:'Sample student'}]}),matchesSearch:()=>true,teacherStudentName:s=>s.name,isDirectoryAccount:()=>true,enrollmentStatus:()=>'active',compareStudentNames:()=>0,studioPager(){},materialPageOwner:'other',clearTimeout,setTimeout};
+  const context={make,button,panel,location:{href:"https://studio.test/"},api,qaIdentity:()=> 'teacher',local:false,config:{review:false},document:{createTextNode:s=>s},Option:function(label,value){return {label,value}},URLSearchParams,workspace:async()=>({students:[{id:'student',nickname:'Sample student'}]}),matchesSearch:()=>true,classroomAlias:s=>s.nickname,byClassroomAlias:()=>0,isDirectoryAccount:()=>true,enrollmentStatus:()=>'active',compareStudentNames:()=>0,studioPager(){},materialPageOwner:'other',clearTimeout,setTimeout};
   await vm.runInNewContext('let activeLibrary;'+script+';mountTeacherLibrary(panel)',context);
   await new Promise(resolve=>setImmediate(resolve));
   const [toolbar,grid,actions,assignment,status]=panel.children[1].children;
@@ -2528,7 +2528,7 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
  const reserved=bookings.slice(bookings.indexOf('function hasReservedPassLesson('),bookings.indexOf('function openPassExpiry('));
  const lesson=vm.runInNewContext([studioDates,...policies,reserved,
   '({isUpcomingLesson,isCompletedLesson,compareLessonStart,latestLessonFirst,seoulLessonMillis,canCancel,canChange,canChangeTo,occupiesCalendarSlot,hasReservedPassLesson})'
- ].join('\n'),{Date:Clock});
+ ].join('\n'),{Date:Clock,studioSupport:{policy:JSON.parse(readFileSync(new URL('../frontend/shared/booking-policy.json',import.meta.url)))}});
  const order={id:'test',student_id:'alice'};
  const row={date:'2026-12-21',start:'09:10',end:'10:00',pass_order:order.id,student_id:order.student_id};
  assert.equal(lesson.seoulLessonMillis(row.date,row.end),now);
@@ -2778,4 +2778,13 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
  assert.equal(requestCount,3);
  owner='student:b';await find(panel2,'다시 녹음').onclick();assert.equal(session.attempts.length,4);
  panel2.requestClose();assert.equal(voiceReleases,2);assert.ok(markClears>0);assert.equal(docEvents.size,0);assert.equal(winEvents.size,0);
+});
+
+test('lesson local time follows the booking date, including daylight saving and date rollover',()=>{
+ const hint=vm.runInNewContext(studioDates+'\nlessonZoneHint');
+ assert.equal(hint('2027-02-01','09:00','09:50','Asia/Seoul'),'');
+ assert.equal(hint('2027-02-01','09:00','09:50','unknown/zone'),'');
+ assert.match(hint('2027-02-01','09:00','09:50','America/New_York'),/19:00/);
+ assert.match(hint('2027-07-01','09:00','09:50','America/New_York'),/20:00/);
+ assert.match(hint('2027-02-01','09:00','09:50','UTC'),/00:00/);
 });

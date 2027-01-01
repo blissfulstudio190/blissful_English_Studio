@@ -1118,7 +1118,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('id="profilePhotoEdit"',page)
         self.assertIn("String(person?.english_first_name||person?.nickname||'').trim()",page)
         self.assertIn("fallbackAvatar(el,studentAvatarName(student))",page)
-        self.assertIn("paintAvatar(avatar,s.avatar,studentAvatarName(s))",page)
+        self.assertIn("paintAvatar(avatar,s.avatar,label)",page)
         self.assertIn("selectProfilePane(explicit?tab:navigationPreferences().profile,false)",page)
         self.assertIn("navigationChoices={learning:'journey',profile:'history'}",page)
         self.assertIn("rememberNavigationChoice('profile',pane)",page)

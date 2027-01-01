@@ -1,0 +1,22 @@
+{
+ "change": {
+  "ko":["예약 변경","수업 예약 → 예약된 수업에서 바꿀 수업을 선택하세요.","‘예약 변경’을 누르고 새 날짜와 시간을 고른 뒤 ‘예약 변경하기’를 누르세요.","날짜 변경은 수업 시작 {dateHours}시간 전까지 가능해요. 같은 날짜에서 시간만 바꾸려면 전날까지, 기존 수업 시작 최소 {timeHours}시간 전에 신청해 주세요.","수업 당일에는 시작 전까지 취소만 가능해요."],
+  "en":["Change a booking","Sign in and open 수업 예약 → 예약된 수업. Select your lesson and tap 예약 변경.","Choose a new slot and confirm with 예약 변경하기.","Change the date at least {dateHours} hours in advance. For a time change on the same date, apply by the previous day and at least {timeHours} hours before the original start.","On the lesson day, you can only cancel before the start."]
+ },
+ "cancel": {
+  "ko":["수업 취소","수업 예약 → 예약된 수업에서 ‘예약 취소’를 눌러 주세요. 돌아오는 수강권 수량을 확인한 뒤 취소를 확정하세요.","당일에는 수업 시작 전까지만 취소할 수 있어요. {shortMinutes}분 수업은 수강권이 돌아오지 않고, 50분·100분 수업은 {lateReturn}회가 돌아와요."],
+  "en":["Cancel a lesson","Go to 수업 예약 → 예약된 수업 and tap 예약 취소. Check the pass credit before confirming.","On the lesson day, cancel before the start. A {shortMinutes}-minute lesson returns no credit. A 50- or 100-minute lesson returns {lateReturn} pass."]
+ },
+ "passes": {
+  "ko":["수업권","수업권은 사이트에서 ‘수강권’으로 표시돼요. ‘수강권 충전’에서 수업 시간과 횟수를 고르세요.","이미 구매하셨다면 내 정보 → 구매 내역에서 주문을 확인할 수 있어요."],
+  "en":["Class passes","Open 수강권 충전 to choose a lesson length and number of lessons. Find past orders under 내 정보 → 구매 내역."]
+ },
+ "refund": {
+  "ko":["결제 및 환불","내 정보 → 구매 내역에서 주문을 선택하세요. 미결제 주문은 취소할 수 있고, 결제한 수강권은 환불을 요청할 수 있어요."],
+  "en":["Payments & refunds","Open 내 정보 → 구매 내역 and select an order. Cancel an unpaid order or request a refund for a paid pass."]
+ },
+ "access": {
+  "ko":["수업 접속 문제","예약한 계정으로 로그인했는지, 수업 날짜와 시간이 맞는지 확인해 주세요. 접속 링크가 열리지 않으면 브라우저에서 다시 열어 보세요.","여전히 안 되면 수업 시간과 화면에 나온 오류를 적어 상담원에게 보내 주세요."],
+  "en":["Joining a lesson","Check your account, lesson date and time. Try reopening the link in your browser. If it still fails, send an agent the lesson time and error message."]
+ }
+}
