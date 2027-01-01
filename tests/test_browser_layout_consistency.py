@@ -374,7 +374,7 @@ class LayoutConsistency(unittest.TestCase):
         for width,height,touch in ((320,700,True),(390,844,True),(844,390,True),(1366,850,False)):
             with self.subTest(width=width):
                 page = self.open(browser, self.client(student_id='ha',student_version=0),
-                                 width,height,'?page=homework',touch=touch)
+                                 width,height,'?page=my-lessons&tab=journey',touch=touch)
                 page.evaluate('document.fonts.ready')
                 tabs=page.locator('#myLessonTabs button:visible')
                 expect(tabs.first).to_be_visible()
@@ -402,6 +402,7 @@ class LayoutConsistency(unittest.TestCase):
                         self.assertAlmostEqual(a[key],b[key],delta=1,msg=boxes)
                     self.assertTrue(all(m['h']>=44 and m['overflow']<=1 for m in boxes),boxes)
                     self.assertAlmostEqual(b['x']-a['right'],4,delta=1)
+                page.evaluate("view('myLessons',false,{learningTab:'lessons'})")
                 expect(page.locator('#lessonWorkspaceTabs')).to_be_visible()
                 equal_pair('#lessonWorkspaceTabs')
                 page.evaluate("view('profile');selectProfilePane('reservations')")

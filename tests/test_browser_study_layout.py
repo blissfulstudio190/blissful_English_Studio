@@ -6188,7 +6188,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.locator('#lessonNotesSubTab').click()
                 expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
                 expect(page.locator('#studentMaterialsPage')).to_be_hidden()
-                page.evaluate("activateMyLessonTab('journey')")
+                page.evaluate("selectMyLessonTab('journey')")
                 expect(page.locator('#lessonWorkspace')).to_be_hidden()
                 page.evaluate("config.review=true;selectMyLessonTab('lessons')")
                 expect(page.locator('#lessonNotesTabPanel')).to_be_visible()
