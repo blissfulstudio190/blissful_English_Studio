@@ -222,7 +222,8 @@ function placeLauncher(launcher){
  const update=()=>{if(!frame)frame=requestAnimationFrame(place)};
  window.addEventListener('scroll',update,{passive:true});
  window.addEventListener('resize',update);
- new MutationObserver(update).observe(document.documentElement,{attributeFilter:['data-loading','data-switching']});
+ // Settle the launcher in the same paint that reveals the page.
+ new MutationObserver(place).observe(document.documentElement,{attributeFilter:['data-loading','data-switching']});
  new ResizeObserver(update).observe(launcher);
  new ResizeObserver(update).observe(document.querySelector('main'));
 }
