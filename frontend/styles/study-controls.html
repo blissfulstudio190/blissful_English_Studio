@@ -217,7 +217,7 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
   min-height:var(--studio-ui-control)!important;flex:0 1 auto!important;width:auto!important;max-width:100%;white-space:normal
  }
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-list,.teacher-list-pane){
-  position:static;max-height:32dvh;overflow:auto;overscroll-behavior:contain
+  position:static
  }
  :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-list,.teacher-list-pane) input[type=search]{
   width:100%;min-height:var(--studio-ui-control)!important;font-size:16px!important
@@ -387,8 +387,6 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  body>header{position:static!important;max-height:none!important}
  main.wrap{box-sizing:border-box;width:100%;max-width:100%;padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));min-width:0}
  body>header>nav.header-nav button{min-height:var(--studio-ui-control)}
- /* The bell panel is offset from the top and already accounts for that offset. */
- dialog[open]:not(.note-fullscreen,:where(#siteNoticeDialog,.studio-compact-dialog,.notebook-save-dialog)){max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;overflow:auto;box-sizing:border-box}
  :is(main.wrap,dialog) :is(.teacher-page-heading,.payment-page-heading,.list-filters,.acct-toolbar,.board-actions,.daily-actions){gap:5px;min-width:0;flex-wrap:wrap}
  :is(main.wrap,dialog) :is(.card,.learning-passage,.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){min-width:0;overflow-wrap:anywhere}
  :is(main.wrap,dialog) :is(.material-reading-text,.lesson-note-main,.diary-rich-editor,.daily-text,.board-content,.diary-feed-body){font-size:16px;line-height:1.65}
@@ -401,6 +399,5 @@ body:has(:is(#teacherReaderPage,#studentMaterialsPage):not(.hidden) .pdf-annotat
  .study-compact-dock .reader-dock-settings[open]{max-height:40dvh;overflow:auto}
  .study-mini-dock.reader-dock-active{max-height:48dvh;overflow:auto}
  #studentJournalPage .diary-rich-editor{min-height:160px}
- :is(#studentMaterialsPage,#adminMaterialsPage,#adminAllNotesPage) :is(.student-material-list,.teacher-list-pane){max-height:45dvh;overflow:auto}
 }
 </style>
