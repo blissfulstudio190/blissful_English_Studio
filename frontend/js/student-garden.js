@@ -343,9 +343,9 @@ let writingSky='soft';
 const paintSky=()=>{
  const card=$('#learningGarden'),view=greenhouseBackground((gardenLook.sky||'writing')==='writing'?writingSky:gardenLook.sky);
  card.dataset.room=greenhouseRoom(gardenLook);card.dataset.sky=view.sky;card.dataset.weather=view.weather;card.dataset.painting=view.painting;
- // Use the same painting as the feed and its fallback colour from the room.
+ // A matching colour remains under the painting while it loads.
  if(view.sky==='soft')card.style.removeProperty('--sky');
- else card.style.setProperty('--sky',greenhouseSkyArt(view)+' var(--sky-color,#dfe5ef)');
+ else card.style.setProperty('--sky',greenhouseSkyArt(view)+' '+greenhouseSkyPaper(view));
  if(gardenLook.sky!=='weather'||!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
  skyChecked=Date.now();

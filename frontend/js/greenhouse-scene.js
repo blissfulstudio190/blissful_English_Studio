@@ -30,6 +30,17 @@ function greenhouseBackground(choice='soft',now=new Date()){
 const greenhouseArt=name=>'url(/static/garden/greenhouse-'+name+'.webp?v=3)';
 // A matt white pot in a stone room, until the member chooses.
 const greenhousePot='white',greenhouseRoom=look=>['oak','walnut'].includes(look?.room)?look.room:'stone';
+// Background colours under the paintings, in the same order as the skies.
+const skyPaper={
+ day:['#ebefe6','#b3b9b6','#9db3bd','#bcbfb9'],dawn:['#f1e6e2','#b9cdc9'],
+ sunset:['#c79a6c','#c0a67c','#b9a8a8','#a9a6b2','#a89a86','#c9a066'],
+ cloudy:['#cccecb','#a39a8b','#93939d'],night:['#1f3868','#2a3a72','#28386f']
+};
+function greenhouseSkyPaper({sky,painting,weather}){
+ if(sky==='night'&&weather!=='clear')return '#575e71';
+ if(sky==='rain'||sky==='rainbow')return sky==='rain'?'#adb5b7':'#b9b4b8';
+ return skyPaper[sky]?.[painting-1]||'#dfe5e6';
+}
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
 const greenhouseSkyArt=({sky,painting,weather='clear'})=>sky==='night'&&weather!=='clear'?greenhouseArt('sky-overcast'):sky==='soft'?'linear-gradient(#bcd9ed,#e6f1f4 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
 function glazedPlant(svg,glaze){

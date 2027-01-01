@@ -62,28 +62,13 @@
 @media(prefers-reduced-motion:reduce){:is(#learningGarden,.garden-scene){transition:none}}
 /* A narrow, tall card shows a part of the sky farther right, which keeps the sun and moon beside the name. */
 @media(min-width:561px) and (max-width:1039.98px){#learningGarden{--sky-x:65%}}
-/* Dashboard and feed use greenhouseSkyArt. Keep each fallback colour while it loads. */
-#learningGarden[data-sky="day"]{--sky-color:#ebefe6}
-#learningGarden[data-sky="dawn"]{--sky-color:#f1e6e2;--garden-shade:rgb(120 120 170/.07)}
-#learningGarden[data-sky="sunset"]{--sky-color:#c79a6c;--garden-shade:rgb(214 120 70/.06)}
-#learningGarden[data-sky="sunset"][data-painting="2"]{--sky-color:#c0a67c}
-#learningGarden[data-sky="sunset"][data-painting="3"]{--sky-color:#b9a8a8}
-#learningGarden[data-sky="sunset"][data-painting="4"]{--sky-color:#a9a6b2}
-#learningGarden[data-sky="sunset"][data-painting="5"]{--sky-color:#a89a86}
-#learningGarden[data-sky="sunset"][data-painting="6"]{--sky-color:#c9a066}
-#learningGarden[data-sky="night"]{--sky-color:#1f3868;--garden-shade:rgb(26 30 48/.42)}
-#learningGarden[data-sky="rain"]{--sky-color:#adb5b7;--garden-shade:rgb(80 96 110/.15)}
-#learningGarden[data-sky="cloudy"]{--sky-color:#cccecb;--garden-shade:rgb(110 120 130/.09)}
-#learningGarden[data-sky="dawn"][data-painting="2"]{--sky-color:#b9cdc9}
-#learningGarden[data-sky="day"][data-painting="3"]{--sky-color:#9db3bd}
-#learningGarden[data-sky="day"][data-painting="4"]{--sky-color:#bcbfb9}
-#learningGarden[data-sky="rainbow"]{--sky-color:#b9b4b8;--garden-shade:rgb(120 110 140/.05)}
-#learningGarden[data-sky="day"][data-painting="2"]{--sky-color:#b3b9b6}
-#learningGarden[data-sky="cloudy"][data-painting="2"]{--sky-color:#a39a8b}
-#learningGarden[data-sky="cloudy"][data-painting="3"]{--sky-color:#93939d}
-#learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"]{--sky-color:#2a3a72;--garden-shade:rgb(40 34 60/.16)}
-#learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"]{--sky-color:#28386f;--garden-shade:rgb(40 34 60/.16)}
-#learningGarden[data-sky="night"]:not([data-weather="clear"]){--sky-color:#575e71}
+#learningGarden[data-sky=dawn]{--garden-shade:rgb(120 120 170/.07)}
+#learningGarden[data-sky=sunset]{--garden-shade:rgb(214 120 70/.06)}
+#learningGarden[data-sky=night]{--garden-shade:rgb(26 30 48/.42)}
+#learningGarden[data-sky=rain]{--garden-shade:rgb(80 96 110/.15)}
+#learningGarden[data-sky=cloudy]{--garden-shade:rgb(110 120 130/.09)}
+#learningGarden[data-sky=rainbow]{--garden-shade:rgb(120 110 140/.05)}
+#learningGarden[data-sky=night][data-weather=clear]:is([data-painting="2"],[data-painting="3"]){--garden-shade:rgb(40 34 60/.16)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"] .greenhouse-shelves{filter:brightness(.92) sepia(.14)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px}
 /* The pot stands on the bench under every card height: only the bottom row of buttons comes below it. */
