@@ -10,7 +10,7 @@ class DirectoryShortcuts(unittest.TestCase):
 
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page, writes = BrowserSignup()._student_directory(browser)
-            roster = [dict(id='a', name='테스트 가', preview_eligible=1, created=1700000000),
+            roster = [dict(id='a', nickname='별_a', name='테스트 가', preview_eligible=1, created=1700000000),
                       dict(id='b', name='테스트 나', preview_eligible=0, created=1700000000)]
             page.route('**/api/studio/workspace', lambda r: r.fulfill(
                 json=dict(students=roster, items=[], adjustments=[])))
@@ -27,7 +27,7 @@ class DirectoryShortcuts(unittest.TestCase):
             page.keyboard.press('Escape')
             expect(preview).to_have_count(0)
 
-            page.locator('.directory-name-link').filter(has_text='테스트 가').click()
+            page.locator('.directory-name-link').filter(has_text='별_a').click()
             bar = page.get_by_role('group', name='수강생 바로가기')
             expect(bar.locator('button')).to_have_count(4, timeout=28000)
             expect(sample).to_be_hidden()
@@ -84,7 +84,7 @@ class DirectoryShortcuts(unittest.TestCase):
 
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page, _ = BrowserSignup()._student_directory(browser)
-            private = dict(id='a', name='테스트 가', email='', created=1700000000,
+            private = dict(id='a', nickname='별_a', name='테스트 가', email='', created=1700000000,
                            invited_pending=True, invitation_delivery='private')
             roster = [private, dict(id='b', name='테스트 나', email='b@example.com', created=1700000000)]
             sent, dialogs = [], []
@@ -99,7 +99,7 @@ class DirectoryShortcuts(unittest.TestCase):
                 route.fulfill(json=dict(ok=True, merged=True, student_id='b', name='테스트 나', email='b@example.com'))
             page.route('**/api/admin/private-student', link)
             page.reload()
-            page.locator('.directory-name-link').filter(has_text='테스트 가').click()
+            page.locator('.directory-name-link').filter(has_text='별_a').click()
             page.get_by_role('button', name='Link account').click()
             dialog = page.get_by_role('dialog', name='Link account')
             expect(dialog.locator('input[type=checkbox]')).to_have_count(0)

@@ -77,7 +77,7 @@ function gardenCounts({counts={}}){
 }
 function gardenView(d,owner,scope){
  const g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,owner,d.variety_order);
- const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope,d.wilt,d.variety_order,true,d.look?.pot||greenhousePot);
+ const art=StudioGardenArt.plant(g.stage,g.n,g.cycle,owner,scope,d.wilt,d.variety_order,true,d.look?.pot||greenhousePot,d.watered);
  // Keep an open meaning when refreshing the current plant in place.
  function show(host,meaningId,currentLabel){
   const label=g.bloomed?(currentLabel||gardenLabel(g.plant,meaningId)):null;
@@ -173,7 +173,17 @@ const gardenMotion=(()=>{
   keepRoom();
   host.classList.toggle('garden-growing',!!state);
   if(before.length)host.classList.add('garden-rise');
-  for(const layer of before)layer.animate({opacity:[1,0]},{duration:600,easing:'ease-in-out',fill:'forwards'}).onfinish=()=>{layer.remove();keepRoom()};
+  for(const layer of before){
+   // When a finished plant gives way to a fresh pot, lift it away
+   // before the new one appears. Ordinary gains keep the same soil line.
+   const next=state?host.querySelector('.garden-before'):host.firstElementChild;
+   const repotted=!!layer.querySelector('.garden-watering-pot')!==!!next?.querySelector('.garden-watering-pot');
+   if(repotted){
+    layer.animate({transform:['none','translateY(-6%) scale(.93)']},{duration:360,easing:'ease-in',fill:'forwards'});
+    next?.animate({opacity:[0,0,1],transform:['translateY(4%)','translateY(4%)','none']},{duration:580,easing:'ease-out'});
+   }
+   layer.animate({opacity:[1,0]},{duration:repotted?310:490,easing:'ease-in-out',fill:'forwards'}).onfinish=()=>{layer.remove();keepRoom()};
+  }
  }
  function stop(){
   run++;running=false;steps=[];visible=false;
@@ -333,9 +343,9 @@ let writingSky='soft';
 const paintSky=()=>{
  const card=$('#learningGarden'),view=greenhouseBackground((gardenLook.sky||'writing')==='writing'?writingSky:gardenLook.sky);
  card.dataset.room=greenhouseRoom(gardenLook);card.dataset.sky=view.sky;card.dataset.weather=view.weather;card.dataset.painting=view.painting;
- // The skies are in the stylesheet, some with their own light. A place needs only its painting.
- if(view.sky==='place')card.style.setProperty('--sky',greenhouseSkyArt(view)+' #dfe5e6');
- else card.style.removeProperty('--sky');
+ // A matching colour remains under the painting while it loads.
+ if(view.sky==='soft')card.style.removeProperty('--sky');
+ else card.style.setProperty('--sky',greenhouseSkyArt(view)+' '+greenhouseSkyPaper(view));
  if(gardenLook.sky!=='weather'||!gardenOwner||Date.now()-skyChecked<1800000)return;
  // The server answers for the studio's own area; the student's location is never asked for.
  skyChecked=Date.now();

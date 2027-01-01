@@ -64,11 +64,14 @@ function renderJourneyFuture(){
  if(!r){list.append(make('p','tiny','예정된 수업이 없습니다.'),button('수업 예약하기','secondary',()=>{resetEdit();view('student')}));return}
  const days=Math.round((Date.parse(r.date+'T00:00:00Z')-Date.parse(today()+'T00:00:00Z'))/86400000);
  const row=button('','journey-next-feature',openJourneyReservations);
- row.setAttribute('aria-label','예약 상세 보기 · '+studentDateLabel(r.date)+' '+studentTimeRange(r.start,r.end));
+ row.setAttribute('aria-label','예약 상세 보기 · '+studentDateLabel(r.date)+' '+studentTimeRange(r.start,r.end)+lessonZoneHint(r.date,r.start,r.end));
  const status=isConfirmedLesson(r)?'예약 확정':({pending:'결제 대기',processing:'처리 중',review:'결제 확인 중'})[r.status]||r.status;
  const loc=r.lesson_mode==='online'?'온라인 · Google Meet':r.lesson_location==='bangbae'?'방배역':'영등포구청역';
- const date=make('strong','journey-next-when',studentDateLabel(r.date)+' · '+studentTimeRange(r.start,r.end)),meta=make('span','journey-next-meta',loc+' · '+status),tag=make('span','journey-next-tag',days===0?'오늘':days>0?'D-'+days:'진행 중');
+ const date=make('strong','journey-next-when',studentDateLabel(r.date)+' · '+studentTimeRange(r.start,r.end)+lessonZoneHint(r.date,r.start,r.end)),meta=make('span','journey-next-meta',loc+' · '+status),tag=make('span','journey-next-tag',days===0?'오늘':days>0?'D-'+days:'진행 중');
  row.append(date,meta,tag);list.append(row);
+ if(isConfirmedLesson(r)&&r.lesson_mode==='online'&&r.meeting_url&&validMeetUrl(r.meeting_url)){
+  list.append(onlineMeetingStudent(r));
+ }
 }
 function renderStudentProgress(completed,future){$('#studentProgress').classList.toggle('hidden',!!student?.guest_trial);if(journeyOwner!==student?.id){journeyOwner=student?.id;journeyNextPage=1}journeyFuture=future;renderJourneyFuture()}
 // 오전/오후 is said once when both ends share it, so the range stays on one line.

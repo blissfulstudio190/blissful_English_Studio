@@ -3603,10 +3603,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
         """ + UI_CONTROLS + """
         function matchesSearch(q,...values){return values.join(' ').toLowerCase().includes(q.toLowerCase())}
         function teacherStudentName(s){return s.name}
+        const classroomAlias=s=>s.nickname,byClassroomAlias=(a,b)=>a.nickname.localeCompare(b.nickname);
         function isDirectoryAccount(){return true}
         function enrollmentStatus(){return 'active'}
         function compareStudentNames(a,b){return a.name.localeCompare(b.name)}
-        const data={students:[{id:'a',name:'Student A'},{id:'b',name:'Student B'},{id:'trialguest_1',name:'Guest'}],items:[
+        const data={students:[{id:'a',name:'Registered A',nickname:'Student A'},{id:'b',name:'Registered B',nickname:'Student B'},{id:'trialguest_1',name:'Guest'}],items:[
          {kind:'note',owner:'a',booking:'first',lesson_date:'2026-12-19',lesson_start:'10:00'},
          {kind:'note',owner:'b',booking:'historic',historical:true,lesson_date:'2026-12-18',lesson_start:'09:00'}]};
         const records=[
@@ -4466,7 +4467,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         html = load_studio_page()
         people = [dict(id='one', name='Example One', enrollment_status='active'), dict(id='two', name='Example Two', enrollment_status='active')]
         def lesson(ident, owner, day, start, end, **extra):
-            return dict(id=ident, student_id=owner, name=owner, date=day, start=start, end=end, duration=50, amount=1,
+            return dict(id=ident, student_id=owner, name='Registered '+owner, student_alias='nick_'+owner, date=day, start=start, end=end, duration=50, amount=1,
                         status='paid', focus='Daily conversation', **extra)
         lessons = [lesson('past', 'one', '2025-05-09', '14:00', '14:50'),
                    lesson('done', 'two', '2025-05-16', '09:00', '09:50', lesson_note_status='unwritten'),
@@ -4501,7 +4502,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.route('**/*', serve)
                 page.goto('https://studio.test/?page=teacher')
                 chips, opened = page.locator('.teacher-today-chip'), page.locator('#teacherTodayOpen')
-                expect(chips).to_have_text(['09:00two', '18:00one'])
+                expect(chips).to_have_text(['09:00nick_two', '18:00nick_one'])
                 # The finished lesson asks only for its note. Nothing loads until the teacher opens a lesson.
                 expect(opened).to_be_hidden()
                 chips.nth(0).click()
@@ -5079,7 +5080,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 trigger = page.locator('.teacher-workspace-nav-details > summary')
                 panel = page.locator('.teacher-workspace-nav-items')
                 expect(panel).to_be_visible()
-                expect(panel.locator('button > [data-action-icon]')).to_have_count(11)
+                expect(panel.locator('button > [data-action-icon]')).to_have_count(9)
                 expect(panel.locator('[data-nav-view=content]')).to_have_text('Content')
                 expect(panel.locator('[data-nav-view=search]')).to_have_text('Search')
                 expect(panel.locator('[data-nav-view=teacherNotesPage] .teacher-task-count')).to_have_text('99+')
@@ -5139,8 +5140,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             }).map(e => e.id || e.className);
             return {rail: box(rail), section: box(section), covered, width: root.clientWidth, scroll: root.scrollWidth,
                     edge: document.body.getBoundingClientRect().right,
-                    logo: box(document.querySelector('#homeNav')), menu: box(document.querySelector('#studioHeaderMenuToggle')),
-                    gutter: parseFloat(getComputedStyle(document.querySelector('#studioMain')).paddingLeft)};
+                    logo: box(document.querySelector('#homeNav')), menu: box(document.querySelector('#studioHeaderMenuToggle'))};
         }"""
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -5173,7 +5173,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertEqual(box['covered'], [])
                                 self.assertLessEqual(box['scroll'], box['width'])
                                 self.assertAlmostEqual(box['rail']['right'], box['edge'] - 16, delta=1)
-                                self.assertAlmostEqual(box['logo']['left'], box['gutter'], delta=1)
+                                self.assertAlmostEqual(box['logo']['left'], 12, delta=1)
                                 self.assertAlmostEqual(box['menu']['right'], box['rail']['right'], delta=1)
                                 # Equal margins on both sides of the space left of the rail.
                                 self.assertAlmostEqual(box['section']['left'],
@@ -5261,7 +5261,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             """ + UI_CONTROLS + """
 
                             const workspace=async()=>({students:[{id:'student',name:'Sample student'},{id:'other',name:'Another student'}]});
-                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),teacherStudentName=s=>s.name;
+                            const matchesSearch=(q,s)=>s.toLowerCase().includes(q.toLowerCase()),classroomAlias=s=>s.name;
                             const isDirectoryAccount=()=>true,enrollmentStatus=()=>'active',compareStudentNames=()=>0;
                             let attempts=0;
                             async function api(path,data){if(data?.action==='assign'){attempts++;if(attempts===1)throw Error('Request failed');return {assigned:1}}return {page:1,pages:1,items:[{id:'material',title:'Sample material with a long title',filename:'sample.pdf'}]}}
@@ -7030,7 +7030,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         }""")
 
                     def check_colors(current):
-                        # Each service has its own mark and 수업 예약 a readable tint. Only the current page is filled.
+                        # Each service has its own mark and 수업 예약 a readable tint. Underline the current page without filling the button.
                         page.mouse.move(2, page.viewport_size['height']-2)
                         selectors = ['#dailyNav','#favbreadNav','#studentNav','#bookNav']
                         fills = {}
@@ -7038,18 +7038,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             control = nav.locator(selector)
                             control.evaluate("e=>e.blur()")
                             fills[selector] = surface(control)['fill']
-                        filled = {'bookNav':'rgb(238, 232, 245)', 'studentNav':'rgb(233, 225, 243)'}.get(current)
-                        self.assertEqual(fills, {s: filled if s=='#'+str(current) else 'rgba(0, 0, 0, 0)'
-                                                 for s in selectors})
-                        if current == 'bookNav':
-                            expect(nav.locator('#bookNav .header-menu-label')).to_have_css('color','rgb(89, 69, 120)')
-                        elif current:
-                            expect(nav.locator('#'+current+' .header-menu-label')).to_have_css('color','rgb(86, 53, 121)')
+                        self.assertEqual(fills, {s: 'rgba(0, 0, 0, 0)' for s in selectors})
+                        if current:
+                            label = nav.locator('#'+current+' .header-menu-label')
+                            expect(label).to_have_css('text-decoration-line','underline')
+                            expect(label).to_have_css('color','rgb(63, 71, 65)')
                         marks = nav.evaluate('''(nav,selectors)=>selectors.map(s=>[...nav.querySelectorAll(s+'>:is(img,svg)')]
                             .filter(e=>getComputedStyle(e).display!=='none').map(e=>e.getAttribute('src')||'svg'))''', selectors)
                         own = [['/static/toofish-logo.svg'],['/static/favbread-logo.svg'],['svg'],['svg']]
-                        named = nav.locator('#dailyNav>.header-menu-label').evaluate("e=>getComputedStyle(e).clipPath!=='inset(50%)'")
-                        self.assertEqual(marks, [mark if not named or s not in ('#studentNav','#bookNav') or s=='#'+str(current) else [] for s,mark in zip(selectors,own)])
+                        self.assertEqual(marks, own)
+                        self.assertEqual(nav.locator('#studentNav .header-menu-label').evaluate(
+                            "e=>getComputedStyle(e,'::after').content"), 'none')
                         contrast = nav.evaluate('''nav=>{
                             const light=c=>{const v=c.match(/\\d+/g).slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
                                 return .2126*v[0]+.7152*v[1]+.0722*v[2]};
@@ -7119,7 +7118,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             places = bar.locator('button').evaluate_all('''els=>els.map(e=>{const b=e.getBoundingClientRect();
                                 return [e.innerText,b.width,b.height,b.bottom,[...e.children].every(c=>{const r=c.getBoundingClientRect();
                                     return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top&&r.bottom<=b.bottom})]})''')
-                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['My Learning 공부', 'Toofish 콘텐츠', 'Favbread 일기', 'Treedays 정원', '내 정보 프로필'])
+                            self.assertEqual([re.sub(r'\s+', ' ', p[0]) for p in places], ['My Learning', 'Toofish 콘텐츠', 'Favbread 일기', 'Treedays 정원', 'My Profile'])
                             self.assertLessEqual(bar.bounding_box()['height'], 60)
                             self.assertTrue(all(w >= 44 and h >= 44 and bottom <= height and fits for _, w, h, bottom, fits in places), places)
                             self.assertLessEqual(max(p[1] for p in places)-min(p[1] for p in places), 1)
@@ -7177,7 +7176,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         else:
                             self.assertEqual({b['text'] for b in labels}, {f'{16*scale}px'}, row)
                             # Plain names; only the open place carries its mark.
-                            self.assertEqual([b['icon'] for b in labels], [0 if b['selector'] in ('#studentNav','#bookNav') and not b['current'] else 26*scale for b in labels], row)
+                            self.assertEqual([b['icon'] for b in labels], [26*scale for b in labels], row)
                             self.assertTrue(all(44 <= b['w'] < 140 for b in labels),row)
                             for selector in ('#studentNav','#favbreadNav','#bookNav'):
                                 control = nav.locator(selector)
@@ -7369,7 +7368,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertLessEqual(result['shown'],1,(role,width,result))
                             if role=='teacher':
                                 logo = page.locator('#homeNav').bounding_box()
-                                self.assertEqual(logo['height'], 50 if width > 960 else 48)
+                                self.assertEqual(logo['height'], 50 if width > 960 else 44)
+                                self.assertAlmostEqual(logo['x'],12,delta=1)
                                 if width > 960:
                                     self.assertGreaterEqual(logo['width'], 130)
                             if role=='student':

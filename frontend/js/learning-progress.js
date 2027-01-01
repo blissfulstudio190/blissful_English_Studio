@@ -1,5 +1,5 @@
 let learningOverviewSequence=0;
-function clearLearningOverview(){dismissTaskUndo();parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){clearTimeout(taskDayTimer);dismissTaskUndo();parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
@@ -36,8 +36,9 @@ function paintLearningTasks(items=[]){
   const type=item.goal||item.category;if(type&&homeworkGoalNames[type])label.append(make('small','learning-task-deadline',homeworkGoalNames[type]));
   row.dataset.taskTone=item.expired?'expired':item.done?'complete':item.urgent?'urgent':item.important?'important':'normal';
   if(item.deadline){
-   const overdue=!archived(item)&&item.deadline<today(),due=make('small','learning-task-deadline',item.deadline+(item.expired?' · Expired':item.done?' · Completed':overdue?' · Overdue':''));
-   due.classList.toggle('overdue',overdue);label.append(due);
+   const due=make('small','learning-task-deadline',item.deadline+(item.expired?' · Expired':item.done?' · Completed':''));
+   if(!archived(item))due.dataset.taskDeadline=item.deadline;
+   label.append(due);
   }else if(archived(item))label.append(make('small','learning-task-deadline',item.expired?'Expired':'Completed'));
   check.onchange=async()=>{const done=check.checked;check.disabled=true;if(!await changeLearningTask({action:'check',id:item.id,done})){check.checked=!done;check.disabled=false;if(document.activeElement===document.body)check.focus({preventScroll:true})}};
   const actions=make('div','learning-task-actions');
@@ -79,9 +80,30 @@ function paintLearningTasks(items=[]){
  group('completed','Completed ('+completed.length+')',completed);
  group('expired','Expired ('+expired.length+')',expired);
  list.replaceChildren(content);
+ refreshTaskDays();
  $('#learningTasks').hidden=false;fitLearningTaskText();
  resume?.();
 }
+// Update only the date lines so midnight never interrupts an inline edit.
+let taskDayTimer;
+function refreshTaskDays(){
+ clearTimeout(taskDayTimer);
+ const dates=document.querySelectorAll('#learningTaskList [data-task-deadline]');
+ if(!dates.length)return;
+ const day=today(),tomorrow=new Date(Date.parse(day)+86400000).toISOString().slice(0,10);
+ const midnight=Date.parse(tomorrow+'T00:00:00+09:00');
+ for(const due of dates){
+  const date=due.dataset.taskDeadline,row=due.closest('.learning-task-row');
+  const badge=date===day?'Today':date===tomorrow?'Tomorrow':'';
+  row.classList.toggle('task-today',date===day);
+  due.classList.toggle('overdue',date<day);
+  due.textContent=date+(date<day?' · Overdue':'');
+  if(badge)due.replaceChildren(make('time','',date),make('b','task-day-badge',badge));
+ }
+ taskDayTimer=setTimeout(refreshTaskDays,Math.max(1,midnight-Date.now()));
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTaskDays()});
+window.addEventListener('pageshow',refreshTaskDays);
 // Long tasks show two lines. The button appears only where words are cut.
 function fitLearningTaskText(){
  for(const more of document.querySelectorAll('#learningTaskList .learning-task-more')){

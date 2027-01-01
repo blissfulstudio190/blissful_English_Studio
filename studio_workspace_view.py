@@ -1,4 +1,5 @@
 import json
+from urllib.parse import unquote
 
 from flask import jsonify, request
 
@@ -12,11 +13,31 @@ from studio_lesson_note_store import PRIVATE_LESSON, attach_note_metadata, show_
 from studio_vocab_review import mastered_vocab_ids
 from studio_request_context import auth, error
 from studio_student_homework import attach_homework_status
-from studio_student_roster import register_routes as register_roster, student_rows
+from studio_student_roster import register_routes as register_roster, ledger_rows, classroom_rows
 
 
 def studio_workspace():
+    scope = request.headers.get('X-Studio-Scope', '')
+    if scope and (not auth() or scope not in ('directory', 'profile', 'classroom', 'ledger')):
+        return error('Teacher access required.', 403)
     with context.db() as c:
+        if scope == 'ledger':
+            return private_json(students=ledger_rows(c))
+        if scope == 'directory':
+            levels = [dict(owner=r['owner'], kind='teacher_level_history', level=r['level'], created=r['created'])
+                      for r in c.execute('''SELECT owner,created,json_extract(payload,'$.level') AS level
+                          FROM studio_items WHERE rowid IN (
+                              SELECT rowid FROM (
+                                  SELECT rowid, ROW_NUMBER() OVER (
+                                      PARTITION BY owner ORDER BY created DESC,rowid DESC) AS rank
+                                  FROM studio_items WHERE kind='teacher_level_history' AND json_valid(payload)
+                              ) WHERE rank=1)''')]
+            return private_json(students=classroom_rows(c), items=levels, adjustments=[], code=None)
+        profile = None
+        if scope == 'profile':
+            profile = unquote(request.headers.get('X-Studio-Owner', ''))
+            if not profile or not c.execute('SELECT 1 FROM students WHERE id=?', (profile,)).fetchone():
+                return error('Choose a student.', 404)
         a=context.student(c); teacher=auth()
         if not a and not teacher: return error('Sign in first.',401)
         excluded=('message','wait','daily_marketing','note_question','review_gift','lesson_material','customer_enquiry','direct_message','pdf_study','teacher_material_template')
@@ -25,7 +46,7 @@ def studio_workspace():
         # Current pages load a note's file only when it is opened. Pages loaded before
         # this header existed still receive the complete attachment.
         deferred=request.headers.get('X-Studio-Attachments')=='deferred'
-        items=studio_read(c,owner=None if teacher else a['id'],exclude_kinds=excluded,attachments=not deferred)
+        items=studio_read(c,owner=profile if teacher else a['id'],exclude_kinds=excluded,attachments=not deferred)
         show_private_lessons(items)
         if deferred:
             for row in items:
@@ -40,7 +61,17 @@ def studio_workspace():
         if a and not teacher:
             attach_homework_status(c, a['id'], [row for row in items if row['kind'] == 'note'])
         attach_daily_sources(c, [row for row in items if row['kind'] == 'scrap'])
-        return jsonify(items=items,students=student_rows(c) if teacher else [],adjustments=[dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')] if teacher else [],code=referrals.referral_code(c,a['id']) if a else None)
+        students, adjustments = [], []
+        if teacher:
+            # No implicit bulk identity export, including for older clients.
+            students = classroom_rows(c, profile)
+            if profile:
+                adjustments = [dict(r) for r in c.execute(
+                    'SELECT * FROM pass_adjustments WHERE student_id=? ORDER BY created DESC', (profile,))]
+            elif not scope:
+                adjustments = [dict(r) for r in c.execute('SELECT * FROM pass_adjustments ORDER BY created DESC')]
+        return private_json(items=items, students=students, adjustments=adjustments,
+                            code=referrals.referral_code(c,a['id']) if a else None)
 
 
 def note_attachment():

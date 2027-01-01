@@ -12,6 +12,7 @@ import studio_conversation_routes
 import studio_pass_orders
 import studio_request_context as context
 import studio_workspace_view
+import studio_workspace_actions
 from studio_diary_schema import ensure_diary_schema
 from studio_items import studio_save
 from studio_schema import init_schema
@@ -33,11 +34,79 @@ class WorkspaceAttention(unittest.TestCase):
         app.secret_key = secrets.token_bytes(32)
         app.testing = True
         studio_workspace_view.register_routes(app)
+        studio_workspace_actions.register_routes(app)
         studio_conversation_routes.register_routes(app)
         studio_pass_orders.register_routes(app)
         self.client = app.test_client()
         with self.client.session_transaction() as session:
             session['teacher'] = True
+
+    def test_directory_profile_and_pass_projections(self):
+        for key in ('a','b'):
+            self.db.execute("""INSERT INTO students(id,name,nickname,email,phone,password_hash,created)
+                           VALUES(?,?,?,?,'1234','x',1)""", (key,'Private '+key,'nick_'+key,key+'@example.invalid'))
+            self.db.execute("""INSERT INTO bookings(id,student_id,name,date,start,end,status)
+                         VALUES(?,?,?,'2026-12-23','10:00','10:25','paid')""", (key,key,'Private '+key))
+            self.db.execute("""INSERT INTO pass_orders(id,student_id,duration,quantity,remaining,amount,status,created)
+                         VALUES(?,?,50,4,4,0,'paid',1)""",(key,key))
+            studio_save(self.db,'teacher_level_history',key,dict(level='A1',text='Private '+key))
+            studio_save(self.db,'teacher_profile_note',key,dict(text='Private '+key))
+        path='/api/studio/workspace'
+        headers={'X-Studio-Scope':'directory'}
+        self.assertNotIn('Private', str(self.client.get(path).json['students']))
+        for result in (self.client.get(path,headers=headers),self.client.get('/api/admin/student-roster')):
+            self.assertEqual(result.status_code,200)
+            self.assertIn('no-store',result.headers['Cache-Control'])
+            self.assertNotIn('Private',str(result.json))
+            self.assertNotIn('@example',str(result.json))
+            self.assertEqual([r['student_alias'] for r in result.json['students']],['nick_a','nick_b'])
+        ledger = self.client.get(path, headers={'X-Studio-Scope':'ledger'}).json
+        self.assertEqual([r['name'] for r in ledger['students']], ['Private a','Private b'])
+        self.assertNotIn('email', str(ledger))
+        self.assertNotIn('items', ledger)
+        balances=self.client.get('/api/admin/passes',headers={'X-Studio-Scope':'classroom'}).json['orders']
+        self.assertEqual(len(balances),2)
+        self.assertFalse(any({'email','name','bank_reference'} & row.keys() for row in balances))
+        headers={'X-Studio-Scope':'profile','X-Studio-Owner':'a'}
+        result=self.client.get(path,headers=headers).json
+        self.assertEqual(result['students'][0]['name'],'Private a')
+        self.assertNotIn('Private b',str(result))
+        for url,field in (('records','records'),('passes','orders')):
+            rows=self.client.get('/api/admin/'+url,headers=headers).json[field]
+            self.assertEqual([r['student_id'] for r in rows],['a'])
+        self.assertEqual(self.client.get(path,headers={'X-Studio-Scope':'profile'}).status_code,404)
+        for role in ({},{'student_id':'a'},{'teacher':True,'student_id':'a'},{'teacher':True,'review_scope':True}):
+            with self.client.session_transaction() as session:
+                session.clear()
+                session.update(role)
+            for scope in ('directory','ledger','classroom'):
+                self.assertEqual(self.client.get(path,headers={'X-Studio-Scope':scope}).status_code,403)
+            for url in (path,'/api/admin/student-roster','/api/admin/records','/api/admin/passes'):
+                self.assertIn(self.client.get(url,headers=headers).status_code,(401,403))
+
+    def test_teacher_weekly_booking_is_atomic(self):
+        self.db.execute("""INSERT INTO students(id,name,email,phone,password_hash,created)
+                           VALUES('a','Private','a@example.invalid','1234','x',1)""")
+        def post(**data):
+            return self.client.post('/api/studio/action',json=dict(owner='a',**data))
+        self.assertEqual(post(action='adjust',duration=50,delta=2).status_code,200)
+        def book(n):
+            return post(action='manual',date='2026-12-23',start='14:00',duration=50,
+                        lesson_mode='online',repeat_count=n)
+        def state():
+            return ([r[0] for r in self.db.execute("SELECT date FROM bookings WHERE student_id='a' ORDER BY date")],
+                    self.db.execute('SELECT SUM(remaining) FROM pass_orders').fetchone()[0])
+        with patch.object(context,'slots',return_value=['14:00']):
+            for count in (0,True,14,3,'2'):
+                self.assertEqual(book(count).status_code,400)
+                self.assertEqual(state(),([],2))
+        with patch.object(context,'slots',side_effect=[['14:00'],[]]):
+            self.assertEqual(book(2).status_code,400)
+            self.assertEqual(state(),([],2))
+        with patch.object(context,'slots',return_value=['14:00']):
+            result=book(2)
+            self.assertEqual(result.status_code,200,result.json)
+            self.assertEqual(state(),(['2026-12-23','2026-12-30'],0))
 
     def test_only_unmixed_teacher_sessions_may_see_counts(self):
         for role in ({}, {'student_id':'a'}, {'teacher':True, 'student_id':'a'},
@@ -63,6 +132,17 @@ class WorkspaceAttention(unittest.TestCase):
         self.assertEqual(response.json, dict(notes=2,messages=0,direct=0,questions=0,topics=0,next_pending=None))
         studio_save(self.db,'note','a',{'booking':'current'})
         self.assertEqual(self.client.get(self.endpoint).json['notes'], 1)
+
+    def test_calendar_excludes_registered_identity(self):
+        self.db.execute("INSERT INTO students(id,name,nickname,email,phone,password_hash,created) VALUES('a','Private Name','mango','a@example.invalid','1234','x',1)")
+        self.db.execute("INSERT INTO bookings(id,student_id,date,start,end,status,name,email,phone) VALUES('l','a','2026-12-22','10:00','10:50','paid','Private Name','a@example.invalid','1234')")
+        row = self.client.get('/api/admin/records?lesson_notes=1').json['records'][0]
+        self.assertEqual((row['student_alias'],row['name'],row['phone'],row['email']),('mango','mango','',''))
+        self.assertNotIn('Private Name',str(row))
+        self.db.execute("UPDATE students SET nickname=NULL WHERE id='a'")
+        row = self.client.get('/api/admin/records?lesson_notes=1').json['records'][0]
+        self.assertEqual(row['student_alias'],context.board_public_id('a'))
+        self.assertEqual(self.client.get('/api/admin/records').json['records'][0]['name'],'Private Name')
 
     def test_calendar_uses_badge_rules_without_retrieving_note_text(self):
         self.db.executemany("""INSERT INTO bookings(id,student_id,date,start,end,status)

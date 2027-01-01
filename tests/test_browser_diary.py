@@ -988,6 +988,94 @@ class BrowserDiary(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_watering_reaches_soil_and_revives_only_the_confirmed_wilt(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page=browser.new_page(reduced_motion='no-preference')
+            page.route('https://garden.test/static/garden/*',lambda r:r.fulfill(
+                path=ROOT/'static/garden'/r.request.url.split('/')[-1].split('?')[0],content_type='image/webp'))
+            page.set_content('<base href="https://garden.test/">'+styles+'<div class="garden-water-scene"></div>')
+            page.add_script_tag(content=art+"""
+                async function pour([n,previous,current]){
+                    const scene=document.querySelector('.garden-water-scene'),art=StudioGardenArt;
+                    const draw=()=>art.plant(art.growth('',n).stage,n,0,'garden-catalog','',current,undefined,true,'pink',true)
+                        +(n<90?art.wateringCan():'');
+                    await art.ready(draw());
+                    scene.innerHTML=draw();
+                    const plant=scene.firstElementChild,body=plant.querySelector('.garden-crown>g');
+                    const end=body?.getScreenCTM();
+                    art.recover(plant,previous);
+                    const initial=body?.getScreenCTM();
+                    const wet=plant.querySelector('.garden-damp'),toSoil=wet.parentNode.getScreenCTM().inverse();
+                    const landings=[...scene.querySelectorAll('.water-drop')].map(drop=>{
+                        const length=name=>parseFloat(drop.style.getPropertyValue(name));
+                        const pt=new DOMPoint(length('--reach'),length('--drop-fall'))
+                            .matrixTransform(drop.parentNode.getScreenCTM()).matrixTransform(toSoil);
+                        return Math.hypot(pt.x/wet.rx.baseVal.value,pt.y/wet.ry.baseVal.value);
+                    });
+                    const animations=body?.getAnimations()||[];
+                    animations.forEach(a=>a.finish());
+                    const can=scene.querySelector('image[href*="watering-pot"]');
+                    return {drops:landings.length,edge:Math.max(...landings),tilted:!!body&&initial.b>end.b,
+                        returned:!body||Math.abs(end.b-body.getScreenCTM().b)<.001,
+                        single:scene.querySelectorAll('.garden-pot').length===1&&getComputedStyle(can).clipPath!=='none'
+                            &&can.parentNode.getAttribute('overflow')==='hidden'};
+                }""")
+            for n in (0,1,4,5,14,15,34,35,43,51,59,60,89,90,99):
+                result=page.evaluate('pour',[n,2,1])
+                self.assertEqual(result['drops'],22)
+                self.assertLessEqual(result['edge'],1,n)
+                self.assertTrue(result['single'] and result['returned'],n)
+                self.assertEqual(result['tilted'],5<=n<90,n)
+            self.assertFalse(page.evaluate('pour',[51,1,1])['tilted'])
+            page.emulate_media(reduced_motion='reduce')
+            self.assertFalse(page.evaluate('pour',[51,1,0])['tilted'])
+
+    def test_garden_breeze_turns_each_leaf_on_its_stalk_even_in_a_cropped_view(self):
+        import re
+        from studio_page import load_studio_page
+        styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
+        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page=browser.new_page(reduced_motion='no-preference')
+            page.route('https://garden.test/static/garden/*',lambda r:r.fulfill(
+                path=ROOT/'static/garden'/r.request.url.split('/')[-1].split('?')[0],content_type='image/webp'))
+            page.set_content('<base href="https://garden.test/">'+styles+'<div id="plants" class="garden-illustration"></div>')
+            page.add_script_tag(content=art)
+            for n in (4,10,21,51,85):
+                with self.subTest(points=n):
+                    # Pause at the two extremes. The joint stays still while the blade turns.
+                    result=page.evaluate("""async n=>{
+                        const art=StudioGardenArt,host=document.getElementById('plants');
+                        host.classList.remove('garden-sway');
+                        host.innerHTML=[0,2].map(w=>art.plant(art.growth('',n).stage,n,0,'garden-catalog','',w)).join('');
+                        await art.ready(host.innerHTML);
+                        const parts=[...host.querySelectorAll('.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds')];
+                        const start=parts.map(p=>p.getScreenCTM());
+                        host.classList.add('garden-sway');
+                        const wind=host.getAnimations({subtree:true}).filter(a=>a.animationName==='garden-breeze');
+                        let drift=0,turned=0;
+                        for(const fraction of [.31,.62]){
+                            for(const a of wind){
+                                a.pause();
+                                const {delay,duration}=a.effect.getTiming();
+                                a.currentTime=delay+duration*fraction;
+                            }
+                            parts.forEach((p,i)=>{
+                                const before=start[i],after=p.getScreenCTM();
+                                drift=Math.max(drift,Math.hypot(before.e-after.e,before.f-after.f));
+                                if(Math.hypot(before.a-after.a,before.b-after.b)>.001)turned++;
+                            });
+                        }
+                        return {drift,turned,parts:parts.length};
+                    }""",n)
+                    self.assertGreater(result['parts'],0)
+                    self.assertEqual(result['turned'],2*result['parts'])
+                    self.assertLess(result['drift'],.05)
+
     def test_garden_plant_waits_for_its_images_instead_of_showing_a_bare_stem(self):
         import re
         from studio_page import load_studio_page
@@ -1208,6 +1296,19 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.garden-mark,.garden-favicon,[href*="blissful-bookmark"]')).to_have_count(0)
                 pot=page.locator('#gardenArt .garden-pot')
                 crown=page.locator('#gardenArt .garden-crown')
+                # Night light belongs to the whole plant. Nested SVG cutouts must
+                # not darken the petals and leaves a second time.
+                self.assertTrue(page.locator('#learningGarden').evaluate("""card=>{
+                    const sky=card.dataset.sky;
+                    card.dataset.sky='night';
+                    const plant=card.querySelector('#gardenArt svg.garden-watercolor');
+                    const tiles=plant.querySelectorAll('.garden-blossom svg,.garden-blade svg');
+                    const lit=getComputedStyle(plant).filter.includes('sepia') && tiles.length>0 &&
+                        [...tiles].every(tile=>getComputedStyle(tile).filter==='none');
+                    if(sky===undefined)delete card.dataset.sky;
+                    else card.dataset.sky=sky;
+                    return lit;
+                }"""))
                 bounds=pot.bounding_box()
                 moving=page.locator('#gardenArt :is(.garden-blade,.garden-blossom)')
                 button.hover()
@@ -1678,6 +1779,14 @@ class BrowserDiary(unittest.TestCase):
                     row=lambda text: page.locator('.learning-task-row').filter(has_text=text)
                     up=lambda text: row(text).get_by_role('button',name='위로 이동',exact=True)
                     down=lambda text: row(text).get_by_role('button',name='아래로 이동',exact=True)
+                    visible=page.locator('#learningTaskList > .learning-task-row')
+                    boxes=[item.bounding_box() for item in visible.all()]
+                    for previous,current in zip(boxes,boxes[1:]):
+                        self.assertAlmostEqual(current['y']-previous['y']-previous['height'],8,delta=.5)
+                    if width==1366:
+                        self.assertAlmostEqual(boxes[0]['height'],48,delta=1)
+                    expect(visible.last).to_have_css('border-bottom-width','2px')
+                    expect(page.locator('.learning-task-overflow .learning-task-row').last).to_have_css('border-bottom-width','2px')
                     expect(up('Urgent')).to_be_disabled()
                     expect(row('Done').locator('[data-task-move]')).to_have_count(0)
                     down('Urgent').click()
@@ -1718,8 +1827,10 @@ class BrowserDiary(unittest.TestCase):
                 page.set_content(styles+'<main id="studioMain" class="wrap">'+tasks+'</main>')
                 navigation=UI_CONTROLS+(ROOT/'frontend/js/compact-navigation.js').read_text()
                 page.add_script_tag(content=navigation.split('// STUDIO_WORKSPACE_TABS')[1].split('// End shared disclosure helper')[0])
+                page.clock.install(time='2026-12-18T03:00:00Z')
+                page.add_script_tag(content=STUDIO_DATES)
                 page.add_script_tag(content="""
-                    const $=s=>document.querySelector(s),today=()=> '2026-12-18';
+                    const $=s=>document.querySelector(s),today=()=>seoulDayKey();
                     function make(t,c='',text=''){const e=document.createElement(t);e.className=c;e.textContent=text;return e}
                     function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
                     let items=[{id:'1',text:'Urgent task',urgent:true,deadline:'2026-12-17'},
@@ -1780,6 +1891,56 @@ class BrowserDiary(unittest.TestCase):
                 page.get_by_role('button',name='마감일 없음').click()
                 expect(row.locator('.learning-task-deadline')).to_have_count(0)
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+
+                page.locator('main').evaluate("main=>main.id='studentProgress'")
+                page.clock.pause_at('2026-12-31T14:59:59Z')
+                page.evaluate('''()=>paintLearningTasks([
+                    {id:'a',text:'Morning swim',deadline:'2026-12-31',urgent:true},
+                    {id:'b',text:'Read one chapter',deadline:'2027-01-01'},
+                    {id:'c',text:'Review notes',deadline:'2027-01-02'},
+                    {id:'d',text:'Finished',deadline:'2026-12-31',done:true},
+                    {id:'e',text:'Expired',deadline:'2027-01-01',expired:true}
+                ])''')
+                badges=page.locator('.task-day-badge')
+                expect(badges).to_have_text(['Today','Tomorrow'])
+                expect(page.locator('.task-today')).to_have_css('background-color','rgb(232, 245, 233)')
+                for width,height in [(320,740),(390,844),(667,375),(1366,820)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    self.assertTrue(badges.evaluate_all('els=>els.every(e=>e.getBoundingClientRect().right<=innerWidth && e.scrollWidth<=e.clientWidth+1)'))
+                    boxes=[]
+                    for tag in badges.all():
+                        box=tag.bounding_box()
+                        date=tag.locator('..').locator('time').bounding_box()
+                        boxes.append(box)
+                        self.assertAlmostEqual(box['x']-date['x']-date['width'],6,delta=1)
+                        self.assertAlmostEqual(box['y']+box['height']/2,date['y']+date['height']/2,delta=1)
+                        if width<=850:
+                            row=tag.locator('xpath=ancestor::div[@data-task-id]')
+                            controls=row.locator('.learning-task-moves>button,.learning-task-actions>button')
+                            expect(controls).to_have_count(7)
+                            rects=[button.bounding_box() for button in controls.all()]
+                            self.assertGreaterEqual(rects[0]['y'],box['y']+box['height']-1)
+                            for j,rect in enumerate(rects):
+                                self.assertAlmostEqual(rect['y'],rects[0]['y'],delta=1)
+                                self.assertAlmostEqual(rect['width'],rects[0]['width'],delta=1)
+                                self.assertGreaterEqual(rect['height'],44)
+                                self.assertGreaterEqual(rect['width'],36 if width==320 else 44)
+                                if j:self.assertGreaterEqual(rect['x'],rects[j-1]['x']+rects[j-1]['width']-1)
+                    for key in ('x','width'):
+                        self.assertAlmostEqual(boxes[0][key],boxes[1][key],delta=1)
+                    if SCREENSHOTS:
+                        page.locator('#learningTasks').screenshot(path=f'{SCREENSHOTS}/tasks-{width}.png',animations='disabled')
+                page.set_viewport_size(dict(width=320,height=740))
+                page.add_style_tag(content="#learningTasks .learning-task-deadline{font-size:24px!important}")
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+                page.clock.fast_forward(1500)
+                expect(page.locator('[data-task-id=a] .overdue')).to_contain_text('Overdue')
+                expect(page.locator('[data-task-id=b] .task-day-badge')).to_have_text('Today')
+                expect(page.locator('[data-task-id=c] .task-day-badge')).to_have_text('Tomorrow')
+                page.evaluate('''()=>paintLearningTasks([{id:'solo',text:'Read',deadline:'2027-01-01'}])''')
+                expect(badges).to_have_text('Today')
+                expect(page.locator('[data-task-move]')).to_have_count(0)
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
             finally:
                 browser.close()
 
@@ -6783,7 +6944,8 @@ class BrowserDiary(unittest.TestCase):
             expect(dialog).to_have_count(0)
 
             # A selected account gets the read-only projection, never the sample editor or drafts.
-            page.locator('.directory-name-link').filter(has_text='Sample Reader').click()
+            from studio_request_context import board_public_id
+            page.locator('.directory-name-link').filter(has_text=board_public_id('reader')).click()
             page.get_by_role('button',name='학생 화면 보기',exact=True).click()
             expect(preview.locator('.student-preview-banner')).to_contain_text('읽기 전용',timeout=25000)
             expect(daily.locator('[data-learning-tone=journal]')).to_be_visible(timeout=15000)
@@ -8421,6 +8583,28 @@ class BrowserDiary(unittest.TestCase):
             visit()
             yield page,earn,visit
 
+    def test_learning_garden_reuses_only_the_current_members_workspace(self):
+        with self.garden_member(43, reduced_motion='reduce') as (page,_,_visit):
+            page.wait_for_function("()=>studioReadsRunning===0")
+            result=page.evaluate("""async()=>{
+                const original=workspace,owner=student.id;
+                let reads=0;
+                workspace=async()=>({items:[{owner,kind:'vocab',id:'our-word',expression:'Bloom '+(++reads)},
+                                            {owner:'someone-else',kind:'vocab',id:'other',expression:'Private'}]});
+                try{
+                    const pending=loadHistory();
+                    const started=reads;
+                    const records=await pending;
+                    await loadVocabulary(records);
+                    const initial=vocabItems.map(item=>item.expression);
+                    await loadVocabulary({...records,owner:'someone-else'});
+                    const other=vocabItems.map(item=>item.expression);
+                    await loadVocabulary();
+                    return [started,records.items.length,initial,other,vocabItems.map(item=>item.expression),reads];
+                }finally{workspace=original}
+            }""")
+            self.assertEqual(result,[1,1,['Bloom 1'],['Bloom 2'],['Bloom 3'],3])
+
     def test_garden_gain_plays_once_from_the_previous_amount(self):
         with self.garden_member(3,viewport={'width':390,'height':844}) as (page,earn,visit):
             errors=[]
@@ -8552,6 +8736,18 @@ class BrowserDiary(unittest.TestCase):
               '오늘 읽은 작은 문장 하나하나가 더 큰 꿈을 키우는 물이 되어 주니, 서두르지 말고 천천히 이어 가며 매일 아침 조금씩 자라는 나만의 정원을 지켜봐 주세요.']
         with self.garden_member(3,reduced_motion='reduce') as (page,_,_visit):
             popup=page.locator('.garden-water-popup')
+            # Reopening before the close event must not leave duplicate descriptions.
+            self.assertEqual(page.evaluate("""pairs=>{
+                const box=document.createElement('div');
+                box.innerHTML=StudioGardenArt.plant(3,51,2,'popup','test',0,undefined,true);
+                const ids=[];
+                for(const pair of pairs){
+                    studioFriends.presentWaterMessage(box.firstElementChild,pair);
+                    ids.push([...document.querySelectorAll('#gardenWaterEnglish')].map(e=>e.textContent));
+                    document.querySelector('.garden-water-popup[open]').close();
+                }
+                return ids;
+            }""",messages[:2]),[[m[0]] for m in messages[:2]])
             # width, height, root text size, smallest plant, smallest English and Korean text
             screens=((320,640,16,155,25,20),(390,844,16,200,25,20),(844,390,16,220,30,24),(667,375,16,170,28,22),
                      (1366,900,16,240,25,20),(320,640,32,120,40,32),(390,844,32,160,46,37),(844,390,32,140,44,35),
@@ -9011,16 +9207,19 @@ class BrowserDiary(unittest.TestCase):
                 if preview:page.locator('.public-id-box').scroll_into_view_if_needed();page.screenshot(path=f'{preview}/profile-{width}.png')
             page.reload(wait_until='domcontentloaded')
             expect(field).to_have_value('햇살_미나')
-            # The teacher finds the student by nickname and sees both names together.
+            # The teacher finds the student by nickname and only sees the registered name on the private page.
             teacher=signed('/',teacher=True,student_id=None)
             teacher.wait_for_function('typeof openTeacherStudents==="function"||typeof view==="function"')
             teacher.evaluate("view('extras')")
             teacher.locator('#adminStudentSearch').fill('햇살')
             row=teacher.locator('.student-directory-row')
-            expect(row).to_have_count(1);expect(row).to_contain_text('한미나');expect(row.locator('.directory-nickname')).to_have_text('@햇살_미나')
-            if preview:teacher.screenshot(path=preview+'/teacher.png')
+            expect(row).to_have_count(1);expect(row).not_to_contain_text('한미나');expect(row.locator('.directory-name-link')).to_have_text('햇살_미나')
+            if preview:
+                teacher.wait_for_timeout(750)
+                teacher.screenshot(path=preview+'/teacher.png')
             row.locator('.directory-name-link').click()
             line=teacher.locator('.student-nickname-line');remove=line.get_by_role('button',name='Remove nickname 햇살_미나')
+            expect(teacher.locator('#studentManagementName')).to_contain_text('한미나')
             expect(line).to_contain_text('Nickname: 햇살_미나')
             self.assertGreaterEqual(remove.bounding_box()['height'],43.5)
             if preview:line.scroll_into_view_if_needed();teacher.screenshot(path=preview+'/remove.png')
@@ -10297,7 +10496,22 @@ class BrowserDiary(unittest.TestCase):
                 me.set_viewport_size(dict(width=width,height=height))
                 # The bubble rests just above the flower, not under the ceiling.
                 expect(line).not_to_have_class(re.compile('unplaced'));me.wait_for_timeout(100)
-                gaps=line.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect(),blooms=[...e.parentNode.querySelectorAll(".growing .garden-crown svg")].map(x=>x.getBoundingClientRect()),highest=blooms.sort((p,q)=>p.top-q.top)[0];return {inside:a.left>=b.left&&a.right<=b.right&&a.top>=b.top,sky:(a.top-b.top)/b.height,over:(highest.top+highest.height/2-a.bottom)/b.height}}')
+                # Chromium reports the entire image sheet for a nested SVG's bounding
+                # box, even outside its clip. Project the four corners of the actual
+                # one-cell viewport, including the leaf/flower's rotation and tilt.
+                gaps=line.evaluate("""e=>{
+                    const a=e.getBoundingClientRect(),b=e.parentNode.getBoundingClientRect();
+                    const cells=[...e.parentNode.querySelectorAll('.growing .garden-crown svg')].map(svg=>{
+                        const m=svg.getScreenCTM();
+                        const top=m.f+Math.min(0,m.b)+Math.min(0,m.d);
+                        return {top,height:Math.abs(m.b)+Math.abs(m.d)};
+                    });
+                    const highest=cells.sort((p,q)=>p.top-q.top)[0];
+                    return {inside:a.left>=b.left&&a.right<=b.right&&a.top>=b.top,
+                        sky:(a.top-b.top)/b.height,over:(highest.top+highest.height/2-a.bottom)/b.height,
+                        clear:highest.top>a.bottom};
+                }""")
+                self.assertTrue(gaps['clear'],gaps)
                 self.assertTrue(gaps['inside'],width);self.assertGreater(gaps['sky'],.07,width);self.assertTrue(-.06<gaps['over']<.2,gaps)
                 self.assertIn(line.locator('span').evaluate('e=>Math.round(e.getBoundingClientRect().height/parseFloat(getComputedStyle(e).lineHeight))'),(2,3),width)
                 if preview:me.wait_for_timeout(300);box.screenshot(path=f'{preview}/line-{width}.png')

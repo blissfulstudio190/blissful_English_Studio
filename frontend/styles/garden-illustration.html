@@ -89,18 +89,41 @@ svg.garden-waiting{opacity:0}
 @media(prefers-reduced-motion:reduce){svg:is(.garden-watercolor,[data-garden-marker],[data-garden-target]){transition:none}}
 @keyframes garden-breeze{
  0%,100%{transform:rotate(0deg)}
- 27%{transform:rotate(calc(-1*var(--reach-angle,4deg)))}
- 57%{transform:rotate(calc(.62*var(--reach-angle,4deg)))}
- 81%{transform:rotate(calc(-.25*var(--reach-angle,4deg)))}
+ 31%{transform:rotate(calc(-1*var(--reach-angle,4deg)))}
+ 62%{transform:rotate(calc(.48*var(--reach-angle,4deg)))}
+ 83%{transform:rotate(calc(-.17*var(--reach-angle,4deg)))}
 }
 /* Stems and pot stay still; each leaf, flower and fruit turns on the point where it is attached.
-   The view box may start below zero, so the joint is measured back from its top. */
-:is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){transform-box:view-box;transform-origin:0 calc(-1*var(--garden-top,0px))}
+   Each parent already translates the joint to local (0, 0), even in a cropped seedling view. */
+:is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){transform-box:view-box;transform-origin:0 0}
 @media (prefers-reduced-motion:no-preference){
- :is(.garden-illustration,.greenhouse-plant):is(.garden-sway,:focus-visible) :is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){animation:garden-breeze 1.5s var(--beat,0s) ease-in-out}
+ :is(.garden-illustration,.greenhouse-plant):is(.garden-sway,:focus-visible) :is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){animation:garden-breeze var(--sway-time,1.5s) var(--beat,0s) ease-in-out}
 }
 @media (prefers-reduced-motion:no-preference) and (hover:hover){
- :is(.garden-illustration,.greenhouse-plant):hover :is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){animation:garden-breeze 1.5s var(--beat,0s) ease-in-out}
+ :is(.garden-illustration,.greenhouse-plant):hover :is(.garden-blade,.garden-blossom,.garden-fruit,.garden-seeds){animation:garden-breeze var(--sway-time,1.5s) var(--beat,0s) ease-in-out}
+}
+/* Pigment and the angle at the petiole change with water stress. */
+.garden-lamina{transform-origin:0 0;transform-box:view-box;transform:rotate(calc(var(--droop,0)*(3deg + var(--bend,0deg))))}
+.garden-watercolor[data-wilt="1"] .garden-foliage{--dry-wash:sepia(.14) saturate(.91)}
+.garden-watercolor[data-wilt="2"] .garden-foliage{--dry-wash:sepia(.38) saturate(.82)}
+.garden-watercolor .garden-foliage{filter:var(--dry-wash,none)}
+/* Keep just the flowers moving when layer memory is scarce. */
+svg.garden-watercolor[data-economy] :is(.garden-blade,.garden-lamina,.garden-stem>path){animation:none!important}
+svg.garden-watercolor[data-economy] :is(.garden-foliage,.garden-sprays){filter:var(--dry-wash,none)!important}
+.garden-watercolor[data-watered=true] .garden-damp{opacity:.56}
+:is(#learningGarden,.garden-scene)[data-sky=rain] .garden-dew{display:inline}
+:is(#learningGarden,.garden-scene)[data-sky=rain] .garden-damp{opacity:.48}
+@keyframes garden-absorb{from{transform:scale(.16,.5);opacity:.12}to{transform:none;opacity:.56}}
+@keyframes garden-ripple{0%{transform:scale(.24);opacity:.82}to{transform:scale(1.6);opacity:0}}
+@keyframes garden-lift{from{transform:rotate(calc(var(--droop-from)*(3deg + var(--bend,0deg))))}to{transform:rotate(calc(var(--droop)*(3deg + var(--bend,0deg))))}}
+@keyframes garden-shed{from{transform:translateY(-19px);opacity:0}to{transform:none}}
+@keyframes garden-glint{0%,100%{opacity:.54}38%{opacity:.94}}
+@media(prefers-reduced-motion:no-preference){
+ .garden-water-scene .garden-damp{animation:garden-absorb 1.65s .25s ease-out backwards}
+ .garden-water-scene .garden-ripple{animation:garden-ripple .76s .34s ease-out 3}
+ .garden-recovering .garden-lamina{animation:garden-lift 1.25s .6s ease-out backwards}
+ .garden-rise .garden-illustration .garden-fallen{animation:garden-shed .65s ease-in}
+ :is(.garden-illustration,.greenhouse-plant):is(:hover,.garden-sway,:focus-visible) .garden-stem>path:nth-child(3){animation:garden-glint .95s ease-out}
 }
 /* Soft white watercolor paper behind every plant. Raise v with artVersion in garden-art.js. */
 :is(.garden-card,.teacher-garden-card,#gardenCollection,.garden-specimen,.garden-water-popup.garden-water-popup,.neighbor-surface .garden-visit,#gardenAdmin .garden-admin-tile,#gardenAdmin .garden-admin-stage){
