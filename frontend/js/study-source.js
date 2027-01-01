@@ -428,7 +428,7 @@ function visibleSpeechPositions(roots){
   if(!visibleSpeechRootState(root))continue;
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
   while(walker.nextNode()){
-   const n=walker.currentNode;if(n.parentElement?.closest('[hidden],script,style,button,audio,video'))continue;
+   const n=walker.currentNode;if(n.parentElement?.closest('[hidden],script,style,button:not([data-passage-word]),audio,video'))continue;
    for(const m of n.data.matchAll(/[^\s]+/gu)){
     const end=offset+m[0].length;
     positions.push({node:n,local:m.index,start:offset,end});chunks.push(m[0]);offset=end;

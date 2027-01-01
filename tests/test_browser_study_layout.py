@@ -7771,6 +7771,62 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     finally:
                         browser.close()
 
+    def test_reader_scrap_sources_and_material_notes(self):
+        """Search the actual visible text even if the saved scrap only has a heading."""
+        from urllib.parse import urlsplit
+        from studio_page import load_studio_page
+
+        material = dict(id='mat', title='Winter', text='A snowy winter.', created=1790000000)
+        note = dict(id='mn', material_id='mat', expression='A season', meaning='Winter snow.', created=1790000000)
+        scraps = [dict(owner='learner', id='heading', kind='scrap', expression='First snow', title='Winter', created=1790000000),
+                  dict(owner='learner', id='body', kind='scrap', title='Autumn', text='Falling leaves.', created=1780000000)]
+
+        def serve(route):
+            path = urlsplit(route.request.url).path
+            if route.request.resource_type == 'document':
+                return route.fulfill(content_type='text/html; charset=utf-8', body=load_studio_page())
+            if path == '/api/student/me':
+                return route.fulfill(json=dict(student=None if teacher else dict(id='learner', name='Test'), teacher=teacher))
+            if path.endswith('/materials'):
+                return route.fulfill(json=dict(items=[material], item=material, page=1, pages=1, student_notes=[note], lessons=[]))
+            if path == '/api/studio/workspace':
+                return route.fulfill(json=dict(items=scraps, students=[]))
+            if path.startswith('/api/'):
+                return route.fulfill(json=dict(items=[], records=[], events=[], voices=[], slots=[], orders=[], students=[]))
+            return route.abort()
+
+        def find(root, word):
+            toggle = root.locator('.study-shadow-toggle')
+            toggle.click()
+            root.locator('.reader-dock-settings>summary').click()
+            root.get_by_role('button', name='Reader', exact=True).click()
+            root.locator('.reader-dock-settings>summary').press('Control+f')
+            search = root.locator('.reader-search-tools')
+            search.get_by_role('searchbox').fill(word)
+            expect(search.locator('output')).to_have_text('1 / 1')
+            self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), word)
+            toggle.click()
+            self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
+
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            for teacher in (False, True):
+                page = browser.new_page(service_workers='block')
+                page.set_default_timeout(8000)
+                page.route('**/*', serve)
+                page.goto('https://studio.test/')
+                page.wait_for_function('sessionReady')
+                if teacher:
+                    page.evaluate("openTeacherMaterials('learner','mat')")
+                    find(page.locator('#adminMaterialPreview > .source-study-tools'), 'snowy')
+                    find(page.locator('#adminMaterialPreview .material-student-note'), 'snow')
+                else:
+                    page.evaluate("openMaterials('','mat')")
+                    find(page.locator('#studentMaterialPreview .material-student-note'), 'snow')
+                    page.evaluate("view('myLessons',false,{learningTab:'vocab'});selectNotebookPane('scrap')")
+                    for word in ('snow', 'leaves'):
+                        find(page.locator('#scrapList .saved-post').filter(has_text=word), word)
+                page.close()
+
     def test_speaking_history_reuses_passage_controls(self):
         """Use the real speaking modules and the same Practice controls as a journal entry."""
         from urllib.parse import urlsplit
@@ -7849,6 +7905,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(guidance.get_by_text('네 번째 팁')).to_be_visible()
                 preview.locator('.studio-feedback-toggle').click()
                 expect(feedback.last.locator('.studio-feedback-scores')).to_have_text('정확도 88 · 유창성 78 · 완성도 90')
+            # Each saved exam has separate transcript, correction and model Readers.
+            for exam, card in zip(('OPIc', 'TOSS'), (cards.first, cards.nth(1))):
+                for index, query in enumerate(('visit', 'visited', 'walk')):
+                    with self.subTest(exam=exam, query=query):
+                        tools = card.locator('.speaking-passage').nth(index)
+                        toggle = tools.locator('.study-shadow-toggle')
+                        toggle.click()
+                        tools.locator('.reader-dock-settings>summary').click()
+                        tools.get_by_role('button', name='Reader', exact=True).click()
+                        tools.locator('.reader-dock-settings>summary').press('Control+f')
+                        search = tools.locator('.reader-search-tools')
+                        search.get_by_role('searchbox').fill(query)
+                        expect(search.locator('output')).to_have_text('1 / 1')
+                        self.assertEqual(page.evaluate("String([...CSS.highlights.get('studio-reader-match')][0])"), query)
+                        toggle.click()
+                        expect(tools.locator('.source-study-player')).to_be_empty()
+                        self.assertFalse(page.evaluate("CSS.highlights.has('studio-reader-match')"))
             first = cards.first.locator('.source-study-tools').first
             second = cards.nth(1).locator('.source-study-tools').last
             opic = first.get_by_role('button',name='Shadowing',exact=True)
