@@ -233,7 +233,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
         self.assertIn("if(!r){p.replaceChildren();return}",tools)
         tabs=page[page.index('id="myLessonTabs"'):page.index('id="learningGarden"')]
-        self.assertIn('id="todayLearningList"></div></details><div id="myLessonTabs"',page)
+        self.assertIn('id="myLessonTabs"',page[page.index('id="todayLearning"'):page.index('</details>',page.index('id="todayLearning"'))])
+        self.assertNotIn('id="todayLearningList"',page)
         self.assertNotIn('id="learningInsights"',page)
         for control in ('journeyTab','speakingSimulationTab'):
             self.assertIn(f'id="{control}" hidden',tabs)
