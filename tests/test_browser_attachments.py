@@ -1535,6 +1535,65 @@ class AttachmentBrowser(unittest.TestCase):
         self.assertEqual((saved['quiz']['normal'][0]['slide'], saved['quiz']['normal'][0]['hint']), (second['id'], '넘어졌다'))
         self.assertEqual(self.errors, [])
 
+    def test_lesson_ai_suggests_without_overwriting_teacher_content(self):
+        teacher = self.open(390, teacher=True)
+        teacher.evaluate("view('dailyBeatitudes')")
+        teacher.evaluate("$('#inlineDailyEditor').open=true;config.slideNotesAI=true")
+        form, start = teacher.locator('#dailyAdminForm'), teacher.locator('#dailyLessonOpen')
+        form.locator('[name=title]').fill('AI recommendation example')
+        form.locator('.rich-editor').fill('Read with me.')
+        form.locator('[name=attachment]').set_input_files(dict(name='Story.pdf', mimeType='application/pdf', buffer=text_pdf(*STORY)))
+        start.click()
+        dialog = teacher.locator('#lessonBuilderDialog')
+        dialog.get_by_role('button', name='다음 쪽').click()
+        dialog.locator('.lesson-builder-sentences button', has_text='He fell down').click()
+        text = dialog.get_by_label('영어 문단')
+        dialog.locator('.lesson-builder-words').get_by_role('button', name='fell', exact=True).click()
+        dialog.locator('.lesson-builder-words').get_by_role('button', name='down', exact=True).click()
+        dialog.get_by_label('fell down 뜻').fill('선생님 뜻')
+        dialog.get_by_label('한국어 해석').fill('선생님 해석')
+        dialog.get_by_label('설명 (선택)').fill('선생님 설명')
+        sent = []
+
+        def answer(route):
+            sent.append(route.request.post_data_json)
+            if len(sent) == 1:
+                return route.fulfill(status=502, json=dict(error='AI 일시 오류'))
+            return route.fulfill(json=dict(suggestions=dict(meaning='AI 해석', tip='AI 설명', words=[
+                dict(expression='fell down', meaning='AI 뜻'), dict(expression='at once', meaning='즉시'),
+                dict(expression='down', meaning='겹침')])))
+
+        teacher.route('**/api/admin/lesson-suggestions', answer)
+        self.assertEqual(sent, [])
+        dialog.get_by_role('button', name='AI 추천 받기', exact=True).click()
+        expect(dialog.get_by_text('AI 일시 오류')).to_be_visible()
+        dialog.get_by_role('button', name='AI 추천 받기', exact=True).click()
+        expect(dialog.get_by_role('button', name='at once 빈칸 추가')).to_be_visible()
+        self.assertEqual(sent[-1], dict(text='He fell down on the floor at once.', words=['fell down']))
+        expect(dialog.get_by_label('fell down 뜻')).to_have_value('선생님 뜻')
+        expect(dialog.get_by_label('한국어 해석')).to_have_value('선생님 해석')
+        expect(dialog.get_by_label('설명 (선택)')).to_have_value('선생님 설명')
+        expect(dialog.get_by_role('button', name='down 추가할 수 없음')).to_be_disabled()
+        for width, height in ((390,844), (320,640), (1280,900), (844,390)):
+            teacher.set_viewport_size(dict(width=width, height=height))
+            self.assertLessEqual(dialog.evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
+            self.shot(teacher, f'builder-ai-{width}')
+        dialog.get_by_role('button', name='at once 빈칸 추가').click()
+        expect(dialog.get_by_label('at once 뜻')).to_have_value('즉시')
+        dialog.get_by_role('button', name='설명 교체').click()
+        expect(dialog.get_by_label('설명 (선택)')).to_have_value('AI 설명')
+        expect(dialog.get_by_label('한국어 해석')).to_have_value('선생님 해석')
+        text.fill('He fell down at once.')
+        expect(dialog.get_by_role('button', name='설명 교체')).to_have_count(0)
+        expect(dialog.get_by_text('문단이 바뀌었어요.', exact=False)).to_be_visible()
+        dialog.get_by_role('button', name='완료').click()
+        rendered = json.loads(form.locator('[name=lesson]').input_value())
+        self.assertEqual(rendered[0]['meaning'], '선생님 해석')
+        self.assertEqual(rendered[0]['tip'], 'AI 설명')
+        self.assertEqual(rendered[0]['words'], [dict(expression='fell down', meaning='선생님 뜻'),
+                                                dict(expression='at once', meaning='즉시')])
+        self.assertEqual(self.errors, [])
+
     def test_the_teacher_presses_the_sentences_of_a_scan(self):
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")

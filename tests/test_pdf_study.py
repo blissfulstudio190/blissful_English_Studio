@@ -95,6 +95,40 @@ class PdfStudy(unittest.TestCase):
         self.save(id=saved['id'], slide_notes=[])
         self.assertEqual(self.shown()['pdf_cuts'], [])
 
+    def test_lesson_recommendations_are_teacher_only_and_never_save(self):
+        note = dict(page=2, text='He fell down at once.', meaning='선생님 해석',
+                    words=[dict(expression='fell down', meaning='선생님 뜻')], tip='선생님 설명')
+        self.save(text_pdf(*STORY), slide_notes=[note])
+        before = self.shown()['pdf_cuts']
+        answer = dict(meaning='AI 해석', tip='AI 설명', words=[
+            dict(expression='fell down', meaning='쓰러졌다'), dict(expression='at once', meaning='즉시'),
+            dict(expression='invented', meaning='없는 표현'), dict(expression='FELL DOWN', meaning='중복')])
+        path = '/api/admin/lesson-suggestions'
+        request = dict(text=note['text'], words=['fell down'], post='do not send', tip='private')
+        ask = lambda client, data=request: client.post(path, json=data, headers={'X-Booking-Request': '1'})
+        teacher = self.client(teacher=True)
+        with patch.object(self.captions, 'urlopen', return_value=provider([answer])) as call:
+            for client in (self.client(), self.client(student_id='reader')):
+                self.assertIn(ask(client).status_code, (401, 403))
+            for bad in (dict(text=''), dict(text='x'*601), dict(text='x', words=['a']*7),
+                        dict(text='x', words=[{}])):
+                self.assertEqual(ask(teacher, bad).status_code, 400)
+            with patch.object(self.captions.paid, 'allowed', return_value=False):
+                self.assertEqual(ask(teacher).status_code, 429)
+            call.assert_not_called()
+            response = ask(teacher)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json['suggestions'], dict(answer, words=answer['words'][:2]))
+            payload = json.loads(call.call_args.args[0].data)
+            self.assertEqual(json.loads(payload['messages'][0]['content'][0]['text']),
+                             dict(passage=note['text'], chosen_expressions=['fell down']))
+            self.assertEqual(payload['max_tokens'], 4000)
+            call.assert_called_once()
+        self.assertEqual(self.shown()['pdf_cuts'], before)
+        with patch.object(self.captions, 'urlopen', return_value=provider([answer], stop='max_tokens')):
+            self.assertEqual(ask(teacher).status_code, 502)
+        self.assertEqual(self.shown()['pdf_cuts'], before)
+
     def test_only_the_teacher_turns_the_pages(self):
         teacher, path = self.client(teacher=True), '/api/admin/lesson-page'
         ask = lambda client, **data: client.post(path, json=data, headers={'X-Booking-Request': '1'})

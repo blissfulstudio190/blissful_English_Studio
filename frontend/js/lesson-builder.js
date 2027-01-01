@@ -1,5 +1,5 @@
 // The teacher builds a PDF post's 공부하기: turn the pages, press sentences to make a passage, press its words to make blanks,
-// and set the order, the activity and an explanation (owner request, December 31, 2026). Nothing here is written by AI.
+// and set the order, the activity and an explanation (owner request, December 31, 2026). AI recommendations are optional and never applied automatically.
 // The passages stay in the post form (`lesson`) and are saved with the post by studio_pdf_study.py.
 const LESSON_PASSAGES=20,LESSON_WORDS=6;
 const lessonActivities=[['blanks','읽고 빈칸 채우기'],['read','읽기만']];
@@ -18,7 +18,7 @@ async function openLessonBuilder(form){
  if(!canManagePosts()||form.elements.id.value!==post)return;
  // `from` is where a passage stood before, so the teacher's own questions follow it.
  const steps=notes.map((n,from)=>({page:1,activity:'blanks',tip:'',text:'',meaning:'',...n,words:(n.words||[]).map(w=>({...w})),from}));
- const pages=new Map();let at=0,page=steps[0]?.page||1,shown=null,asked=0,level='normal',edited=false,joining=null;
+ const pages=new Map(),recommendations=new WeakMap();let refreshSuggestions=()=>{},at=0,page=steps[0]?.page||1,shown=null,asked=0,level='normal',edited=false,joining=null;
  const dialog=studioFormDialog('lessonBuilderDialog','lessonBuilderTitle');dialog.replaceChildren();
  const head=make('div','month'),title=make('h2','','공부 직접 만들기');title.id='lessonBuilderTitle';
  const list=make('div','quiz-editor-numbers lesson-builder-steps'),reader=make('div','lesson-builder-page'),fields=make('div','quiz-editor-fields'),problem=make('p','message'),foot=make('div','board-actions');
@@ -85,7 +85,7 @@ async function openLessonBuilder(form){
  }
  function input(label,value,apply,{tag='input',max=600,lang=''}={}){
   const box=make('label','',label),control=make(tag);control.value=value;control.maxLength=max;if(tag==='textarea')control.rows=3;if(lang)control.lang=lang;
-  control.addEventListener('input',()=>{edited=true;problem.textContent='';apply(control.value);preview()});box.append(control);return box;
+  control.addEventListener('input',()=>{edited=true;problem.textContent='';apply(control.value);preview();refreshSuggestions()});box.append(control);return box;
  }
  let preview=()=>{};
  // Each word of the passage as a button. Pressing the next word before writing a meaning joins it to the last one.
@@ -108,8 +108,61 @@ async function openLessonBuilder(form){
   }
   return box;
  }
+ // Suggestions are tied to this passage and its exact text; only explicit application edits the lesson.
+ function suggestionPanel(s){
+  const panel=make('div','quiz-editor-fields'),status=make('p','message');
+  status.setAttribute('role','status');
+  const ask=button('AI 추천 받기','secondary',async()=>{
+   const state={text:s.text,pending:true};recommendations.set(s,state);render();
+   try{
+    const result=await api('admin/lesson-suggestions',{text:state.text,words:s.words.map(w=>w.expression)});
+    state.result=result.suggestions;
+   }catch(e){state.error=e.message||'AI 추천을 가져오지 못했어요.'}
+   finally{
+    state.pending=false;
+    if(dialog.open&&step()===s)refreshSuggestions();
+   }
+  });
+  function render(){
+   const state=recommendations.get(s),current=state?.text===s.text;
+   ask.disabled=!s.text.trim()||!!state?.pending;
+   ask.textContent=state?.pending?'AI 추천 중…':current&&state?.result?'다시 추천 받기':'AI 추천 받기';
+   status.textContent=state?.pending?'현재 문단의 영어와 선택한 표현만 AI에 보내요.':current&&state?.error?state.error:
+    state&&!current?'문단이 바뀌었어요. 다시 추천을 받을 수 있어요.':'';
+   status.hidden=!status.textContent;panel.replaceChildren(ask,status);
+   if(!current||!state?.result||state.pending)return;
+   const result=state.result;
+   const apply=(change)=>{
+    if(!dialog.open||step()!==s||s.text!==state.text)return;
+    edited=true;joining=null;change();paintFields();
+    fields.querySelector('[data-lesson-ai]')?.focus({preventScroll:true});
+   };
+   const row=(label,value,action,change,disabled=false)=>{
+    if(!value)return;
+    const entry=make('div','quiz-editor-numbers'),copy=make('p'),control=button(action,'secondary',()=>apply(change));control.disabled=disabled;
+    control.setAttribute('aria-label',label+' '+action);
+    copy.append(make('b','',label+' · '),document.createTextNode(value));entry.append(copy,control);panel.append(entry);
+   };
+   panel.append(make('b','','AI 추천'),make('p','tiny','원하는 항목만 적용하세요. 기존 내용은 교체 버튼을 눌러야 바뀌어요.'));
+   for(const word of result.words||[]){
+    const selected=s.words.find(w=>w.expression.toLowerCase()===word.expression.toLowerCase()),spot=scrapWordSpot(s.text,word.expression);
+    const overlaps=spot&&s.words.some(w=>{const other=scrapWordSpot(s.text,w.expression);return other&&other.start<spot.end&&other.end>spot.start});
+    const action=selected?(selected.meaning===word.meaning?'적용됨':selected.meaning.trim()?'뜻 교체':'뜻 적용'):
+     !spot||overlaps?'추가할 수 없음':s.words.length>=LESSON_WORDS?'6개 선택됨':'빈칸 추가';
+    row(word.expression,word.meaning,action,()=>{
+     if(selected)selected.meaning=word.meaning;
+     else s.words.push({expression:word.expression,meaning:word.meaning,picked:true});
+    },!['뜻 교체','뜻 적용','빈칸 추가'].includes(action));
+   }
+   for(const [key,label] of [['meaning','한국어 해석'],['tip','설명']]){
+    const value=result[key],action=s[key]===value?'적용됨':s[key].trim()?'교체':'적용';
+    row(label,value,action,()=>{s[key]=value},action==='적용됨');
+   }
+  }
+  ask.dataset.lessonAi='';ask.title='현재 문단의 영어와 선택한 표현만 AI에 보냅니다.';refreshSuggestions=render;render();return panel;
+ }
  function paintFields(){
-  fields.replaceChildren();preview=()=>{};
+  fields.replaceChildren();preview=()=>{};refreshSuggestions=()=>{};
   const s=step();
   if(!s){fields.append(make('p','tiny','아직 문단이 없어요. 왼쪽 PDF에서 첫 문장을 눌러 주세요.'));return}
   const picker=make('div'),repaint=()=>picker.replaceChildren(wordPicker(s));
@@ -121,6 +174,7 @@ async function openLessonBuilder(form){
    control.placeholder='뜻';control.setAttribute('aria-label',word.expression+' 뜻');remove.setAttribute('aria-label',word.expression+' 삭제');row.append(meaning,remove);fields.append(row);
   }
   fields.append(input('한국어 해석',s.meaning,v=>{s.meaning=v},{tag:'textarea'}),input('설명 (선택)',s.tip,v=>{s.tip=v},{tag:'textarea'}));
+  if(config.slideNotesAI)fields.append(suggestionPanel(s));
   const activity=make('label','','활동'),choose=make('select');choose.append(...lessonActivities.map(([key,name])=>new Option(name,key)));choose.value=s.activity;
   choose.onchange=()=>{edited=true;s.activity=choose.value;preview()};activity.append(choose);fields.append(activity);
   const order=make('div','quiz-editor-numbers'),move=(name,to)=>{const b=button(name,'secondary',()=>{edited=true;steps.splice(to,0,...steps.splice(at,1));at=to;joining=null;paint()});b.disabled=to<0||to>=steps.length;return b};
