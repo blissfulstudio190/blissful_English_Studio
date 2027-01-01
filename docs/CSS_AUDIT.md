@@ -49,3 +49,5 @@ the missing executable (download also failed). The full real-browser GitHub
 workflows are necessary to verify the final change; physical handsets and
 manual screenshots remain unverified. See the PR for final CI and deployment
 evidence. No new production deployment has been initiated by this audit yet.
+
+Integration follow-up: after merging main containing Reader Shadowing (#787) and notification pagination (#789), the audit identified one identical `min-width:0` on the Reader Shadowing panel. The earlier declaration is removed; the later identical declaration remains in reader-actions.html. This is outside the changed hunks of other open PRs. The duplicate guard remains unchanged.

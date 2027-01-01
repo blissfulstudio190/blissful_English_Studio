@@ -2536,3 +2536,80 @@ test('a study word is found in its sentence in whatever form the story uses',()=
  assert.deepEqual([first.before,first.word.expression,first.after,first.word.base],['Kevin ','follows the rule','.','follow the rule']);
  assert.deepEqual([last.word.expression,last.sentence],['sneeze','']);
 });
+
+// Exercise the Reader's real controller without a physical microphone or a
+// Playwright download. The populated browser regression checks the CSS/DOM.
+test('Reader Shadowing retains takes, coalesces assessment, supports retry, and cleans up on close',async()=>{
+ const js=readFileSync(new URL('../frontend/js/passage-practice.js',import.meta.url),'utf8');
+ const controller=js.slice(js.indexOf('function openReaderShadowing('));
+ class Element {
+  constructor(tag,cls='',text=''){this.tag=tag;this.className=cls;this.textContent=text;this.children=[];this.attrs={};this.dataset={};this.events={};this.hidden=false;this.paused=true;this.isConnected=true;this.value='';}
+  append(...children){for(const c of children){this.children.push(c);if(this.tag==='select'&&!this.value)this.value=c.value}}
+  prepend(...children){this.children.unshift(...children)}
+  replaceChildren(...children){this.children=[];this.append(...children)}
+  setAttribute(k,v){this.attrs[k]=v}
+  getAttribute(k){return this.attrs[k]}
+  removeAttribute(k){delete this.attrs[k];if(k==='src')this.src=''}
+  addEventListener(k,fn){(this.events[k]??=[]).push(fn)}
+  emit(k){for(const fn of this.events[k]||[])fn({target:this})}
+  querySelectorAll(tag){return this.children.flatMap(c=>c instanceof Element?[...(c.tag===tag?[c]:[]),...c.querySelectorAll(tag)]:[])}
+  pause(){if(!this.paused){this.paused=true;this.emit('pause')}}
+  async play(){this.paused=false;this.emit('play')}
+  load(){}
+ }
+ const make=(tag,cls,text)=>new Element(tag,cls,text),button=(text,cls,fn)=>Object.assign(make('button',cls,text),{onclick:fn});
+ let owner='student:a',control,recorder,player,voiceReleases=0,markClears=0,requestCount=0,rejectAnalysis=true,permission=true,lastProgress,closed=0;
+ const heard=[],feedbackCalls=[],credits=[],pendingResolvers=[],offeredDocks=[],docked=[],undocked=[];
+ const context={
+  qaIdentity:()=>owner,make,button,Blob,URL,matchMedia:()=>({matches:false,addEventListener(){},removeEventListener(){}}),
+  window:{studioSampleSession:true},navigator:{},confirm:()=>true,
+  activateInlineStudy:()=>true,registerInlineStudy:(_,c)=>{control=c},
+  offerStudyDock:d=>offeredDocks.push(d),dockReader:d=>docked.push(d),undockReader:d=>undocked.push(d),
+  shadowSegmentNavigation:()=>Object.assign(make('div','shadow-segment-navigation'),{value:'0',disabled:false}),
+  createStudyAudioSettings:()=>({speed:Object.assign(make('select'),{value:'1'}),volume:Object.assign(make('input'),{value:'80'}),voice:make('select')}),
+  bindStudyVoiceOptions:()=>()=>voiceReleases++,speechControlIcon:(_,label,fn)=>button(label,'speech-control-icon',fn),
+  paintSpeechPlaybackButton(){},toggleSpeechPlayback(){},paintRecordButton:(b,recording,again)=>{b.textContent=recording?'녹음 종료':again?'다시 녹음':'녹음';b.setAttribute('aria-label',b.textContent)},
+  createStudyRecorder:(_,options)=>recorder={state:'inactive',async start(valid,prepare,finish){if(!valid())return false;prepare();this.state='recording';this.finish=finish;return true},stop(){this.state='inactive';this.finish(new Blob(['synthetic'.repeat(30)],{type:'audio/webm'}),2300)},dispose(){this.state='inactive'},options},
+  createSelectableSpeech:opts=>player={state:'idle',start(text){heard.push(text);this.state='playing';opts.onState(this.state)},stop(){this.state='idle';opts.onState(this.state)},prepare(){},dispose(){this.stop()},complete(){this.stop();opts.onComplete()}},
+  diarySeekControl:()=>({bind(){},update(){}}),visibleSpeechHighlighter:()=>({show(){},clear(){}}),markShadowSource:()=>({}),clearMarkedShadow(){},
+  gardenCredit:(...args)=>credits.push(args),inlineAssessment:async()=>({enabled:true}),confirmPronunciationTransfer:async()=>permission,
+  recordingWav:async()=> 'fixture',learningApi:async()=>{requestCount++;if(rejectAnalysis)throw Error('offline');return new Promise(resolve=>pendingResolvers.push(resolve))},
+  renderPronunciationFeedback:(_,d)=>feedbackCalls.push(d),studyFollowPlayback(){},console
+ };
+ const open=vm.runInNewContext(controller+';openReaderShadowing',context),session={attempts:[],positions:new Map()},units=[{text:'Read this.',start:0},{text:'Read this.',start:11}];
+ const opts={pageKey:'0',resume:0,remember:n=>lastProgress=n,close:()=>{closed++;control.dispose()},isCurrent:()=>true,feedback:{clearMarks(){markClears++},show(){},locate(){}}};
+ const host=make('div'),panel=open(host,'Example','Read this. Read this.',units,[],session,opts);
+ const by=(p,cls)=>{if(p.className?.split(' ').includes(cls))return p;for(const c of p.children){if(c instanceof Element){const result=by(c,cls);if(result)return result}}};
+ const find=(p,label)=>p.querySelectorAll('button').find(x=>x.textContent===label);
+ const nav=by(panel,'shadow-segment-navigation'),record=()=>find(panel,'녹음')||find(panel,'다시 녹음'),assessment=()=>by(panel,'speech-feedback-action');
+ assert.equal(offeredDocks[0],by(panel,'reader-shadow-dock'));
+ nav.value='1';nav.onchange();assert.equal(lastProgress,1);assert.equal(docked.at(-1),offeredDocks[0]);
+ await record().onclick();assert.equal(recorder.state,'recording');recorder.stop();assert.equal(session.attempts.length,1);
+ assert.equal(session.attempts[0].key,'0:11:Read this.');
+ permission=false;await assessment().onclick();assert.equal(requestCount,0);
+ permission=true;await assessment().onclick();assert.equal(requestCount,1);assert.equal(assessment().disabled,false);assert.equal(session.attempts.length,1);
+ rejectAnalysis=false;const pending=assessment().onclick();await new Promise(r=>setImmediate(r));assert.equal(requestCount,2);
+ await assessment().onclick();assert.equal(requestCount,2);
+ // Closing while the request is outstanding must release the player/mic and
+ // keep the same pending take available to the reopened panel.
+ panel.requestClose();assert.equal(undocked.at(-1),offeredDocks[0]);assert.equal(closed,1);assert.equal(voiceReleases,1);assert.equal(recorder.state,'inactive');
+ const panel2=open(make('div'),'Example','Read this. Read this.',units,[],session,{...opts,resume:1});
+ assert.equal(by(panel2,'speech-feedback-action').disabled,true);
+ pendingResolvers[0]({metrics:{accuracy:90},tips:['this — 연습']});await pending;await new Promise(r=>setImmediate(r));
+ assert.equal(by(panel2,'speech-feedback-action').textContent,'분석 완료');assert.equal(feedbackCalls.length,1);assert.equal(requestCount,2);
+ const nav2=by(panel2,'shadow-segment-navigation');nav2.value='0';nav2.onchange();assert.equal(by(panel2,'reader-shadow-recording-results').hidden,true);
+ nav2.value='1';nav2.onchange();assert.equal(by(panel2,'reader-shadow-recording-results').hidden,false);
+ assert.equal(by(panel2,'speech-feedback-action').disabled,true);
+ await find(panel2,'다시 녹음').onclick();recorder.stop();assert.equal(session.attempts.length,2);
+ assert.equal(by(panel2,'shadow-studio-history-list').children.length,2);
+ assert.equal(credits.filter(x=>x[0]==='shadow').length,2);
+ // Model repeats use one learning credit and can be stopped; compare uses
+ // the model followed by the one selected take, with no assessment request.
+ const loop=panel2.querySelectorAll('select').find(x=>x.getAttribute('aria-label')==='반복 듣기');loop.value='3';
+ find(panel2,'모범 음성 듣기').onclick();player.complete();player.complete();player.complete();
+ assert.equal(heard.length,3);assert.equal(credits.filter(x=>x[0]==='listen').length,1);
+ find(panel2,'모범 음성 → 내 녹음').onclick();player.complete();await new Promise(r=>setImmediate(r));
+ assert.equal(panel2.querySelectorAll('audio')[0].paused,false);assert.equal(requestCount,2);
+ owner='student:b';await find(panel2,'다시 녹음').onclick();assert.equal(session.attempts.length,2);
+ panel2.requestClose();assert.equal(voiceReleases,2);assert.ok(markClears>0);
+});

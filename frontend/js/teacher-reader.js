@@ -14,25 +14,10 @@
  let highlightMode='',markingGesture=false,pendingUserSelection=false,readingAreas={},areaMode='',areaBusy=false,areaPreview=false,editUndo=[],editRedo=[],pendingEdit=null,editGeneration=0,quickToolbar=null,mobileControlsExpanded=false,returningToLibrary=false;
  const libraryThumbCache=new Map();let libraryThumbObserver=null,libraryThumbQueue=[],libraryThumbLoading=false;
  const shadowHost=$r('readerShadowPanel'),shadowToggle=$r('readerShadowToggle');let shadowViewBefore=null;
- // Keep results outside the shadowing controls so the source never moves below them.
- const pronunciationDrawer=make('details','reader-pronunciation-drawer'),pronunciationSummary=make('summary','reader-pronunciation-summary','발음 피드백'),pronunciationCount=make('span','tiny'),pronunciationBody=make('div','reader-pronunciation-body');
- pronunciationDrawer.id='readerPronunciationDrawer';pronunciationDrawer.hidden=true;pronunciationSummary.append(pronunciationCount);pronunciationDrawer.append(pronunciationSummary,pronunciationBody);
- const pronunciationGuidance=make('div','reader-pronunciation-body reader-pronunciation-guidance');pronunciationGuidance.hidden=true;paper.after(pronunciationDrawer,pronunciationGuidance);
- let guidanceOrigin=null,guidanceNodes=[];
- function syncPronunciationGuidance(){
-  if(pronunciationDrawer.hidden||!guidanceOrigin){pronunciationGuidance.hidden=true;return}
-  if(pronunciationDrawer.open){for(const {node,anchor} of guidanceNodes)anchor.after(node);pronunciationGuidance.hidden=true}
-  else{for(const {node} of guidanceNodes)pronunciationGuidance.append(node);pronunciationGuidance.hidden=!guidanceNodes.length}
- }
- pronunciationDrawer.addEventListener('toggle',syncPronunciationGuidance);
- const pronunciationWide=matchMedia('(min-width:1101px)');let pronunciationBeforeFocus=null;
+ // Practice recordings remain private and bounded to the open document.
+ let shadowSession={attempts:[],positions:new Map()};
  const pronunciationMarks=['studio-pronunciation-omitted','studio-pronunciation-practice','studio-pronunciation-current'];
  function clearPronunciationMarks(){for(const key of pronunciationMarks)window.CSS?.highlights?.delete(key)}
- function setPronunciationOpen(open){
-  const anchor=captureReaderViewport();pronunciationDrawer.open=open;syncPronunciationGuidance();restoreReaderViewport(anchor);
- }
- pronunciationSummary.addEventListener('click',event=>{event.preventDefault();setPronunciationOpen(!pronunciationDrawer.open)});
- pronunciationWide.addEventListener('change',()=>{if(!pronunciationDrawer.hidden)setPronunciationOpen(pronunciationWide.matches&&!root.classList.contains('reader-focus-mode'))});
  function normalizedPronunciationWord(text){return String(text||'').normalize('NFKC').toLowerCase().replace(/’/g,"'").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'')}
  function pronunciationRanges(word,unit){
   if(!unit||typeof unit.start!=='number'||!word)return [];
@@ -57,18 +42,6 @@
   if(window.CSS?.highlights&&typeof Highlight!=='undefined')CSS.highlights.set(pronunciationMarks[2],new Highlight(...ranges));
   scrollStudyRange(ranges[0]);
  }
- function resetPronunciationDrawer(){clearPronunciationMarks();pronunciationDrawer.hidden=true;pronunciationDrawer.open=false;pronunciationCount.textContent='';pronunciationGuidance.replaceChildren();pronunciationGuidance.hidden=true;guidanceNodes=[];guidanceOrigin=null}
- function revealPronunciationDrawer(){
-  if(pronunciationDrawer.hidden)return;setPronunciationOpen(true);
-  if(!pronunciationWide.matches||root.classList.contains('reader-focus-mode'))pronunciationDrawer.scrollIntoView({block:'nearest',behavior:'auto'});
- }
- function showPronunciationDrawer(data,unit){
-  pronunciationGuidance.replaceChildren();guidanceOrigin=pronunciationBody.querySelector('.pronunciation-results');
-  guidanceNodes=[...guidanceOrigin?.querySelectorAll(':scope > .pronunciation-word-tools,:scope > .studio-learning-point')||[]].map(node=>{const anchor=document.createComment('learning guidance');node.before(anchor);return {node,anchor}});
-  pronunciationCount.textContent=data.tips?.length?' · 개선 팁 '+data.tips.length+'개':'';
-  pronunciationDrawer.hidden=false;setPronunciationOpen(pronunciationWide.matches&&!root.classList.contains('reader-focus-mode'));paintPronunciationMarks(data,unit);
- }
-
  const library=$r('readerLibrary'),libraryList=$r('readerLibraryList'),libraryStatus=$r('readerLibraryStatus');
  let libraryReturnId='',restoreLibrarySelection=false,lessonSource=null;
  function syncIdentity(){const identity=qaIdentity();if(owner!==identity){owner=identity;libraryReturnId='';restoreLibrarySelection=false;usageEpoch++;libraryEpoch++;quota=null;documentId=null;lastPosition='';positionRequested='';libraryRows=[];libraryThumbCache.clear();libraryThumbObserver?.disconnect();libraryThumbQueue=[];libraryActionEpoch++;libraryBusy=false;libraryList.querySelectorAll('dialog').forEach(parkInlineForm);libraryList.replaceChildren();libraryStatus.textContent='';$r('readerLibraryUsage').textContent='';$r('readerLibrarySearch').value='';$r('readerLibraryFavorites').checked=false;$r('readerLibrarySort').value='recent';libraryFileType.value='';resetLibraryFolders();setLibraryOpen(false);$r('readerLibraryExpiry').hidden=true;$r('readerLibraryExpiry').textContent='';clear();voice.replaceChildren();$r('studentReaderQuota').textContent='';voiceQuota.textContent='';voiceQuota.hidden=true;}const studentMode=member();$r('studentReaderOpen').hidden=!studentMode;$r('studentReaderOpen').classList.toggle('hidden',!studentMode);$r('studentReaderBack').hidden=!studentMode;$r('studentReaderQuota').hidden=true;voiceQuota.hidden=true;}
@@ -255,15 +228,11 @@
   const anchor=captureReaderViewport();
   if(on){
    sidebarBeforeFocus=body.classList.contains('reader-pages-hidden');
-   pronunciationBeforeFocus=pronunciationDrawer.hidden?null:pronunciationDrawer.open;
-   pronunciationDrawer.open=false;
    setSidebarHidden(true);
   }else{
    setSidebarHidden(sidebarBeforeFocus);
-   if(!pronunciationDrawer.hidden)pronunciationDrawer.open=pronunciationBeforeFocus??pronunciationWide.matches;
-   pronunciationBeforeFocus=null;
   }
-  root.classList.toggle('reader-focus-mode',on);syncPronunciationGuidance();
+  root.classList.toggle('reader-focus-mode',on);
   paintStudyFocusButton(focus,on);
   syncCompactReader();
   syncCompactStudyDock(controls);
@@ -283,6 +252,7 @@
     e.preventDefault();selectionActions.querySelector('button:enabled:not([hidden])')?.focus({preventScroll:true});return;
    }
   }
+  if(e.key==='Escape'&&!shadowHost.hidden&&shadowHost.contains(e.target)){e.preventDefault();shadowHost.firstElementChild?.requestClose();return}
   if(e.key==='Escape'&&root.classList.contains('reader-focus-mode')){setFocus(false);focus.focus()}
  });
  const setting=(title,values,initial,change)=>{const label=make('label','',title),select=make('select');for(const [value,name] of values){const o=make('option','',name);o.value=value;select.append(o)}select.value=initial;select.addEventListener('change',()=>change(select.value));label.append(select);layoutTools.append(label);return select};
@@ -569,7 +539,7 @@
  function stop(keepFollow=false){activeSpeechPlan=null;pageBridge=null;if(!keepFollow)follow.resume();else follow.cancelPendingCheck();epoch++;const wasPending=pending;pending=false;if(wasPending||playingState!=='idle'||player?.state!=='idle')player?.stop();clearActive();playingState='idle';paintFollow();paintButtons();}
  function setShadowOpen(open){
   const label=open?'쉐도잉 닫기':'쉐도잉';
-  shadowHost.hidden=!open;
+  shadowHost.hidden=!open;root.classList.toggle('reader-shadow-open',open);
   shadowToggle.textContent=label;
   studyIcon(shadowToggle,'shadowing',label);
   paintStudyPracticeToggle(shadowToggle,open);
@@ -577,24 +547,34 @@
  function closeShadow(restoreDock=false,repaint=true){
   if(shadowHost.hidden)return;
   disposeInlineStudy(shadowHost);shadowHost.replaceChildren();setShadowOpen(false);
-  resetPronunciationDrawer();pronunciationBody.replaceChildren();
+  clearPronunciationMarks();
   const before=shadowViewBefore;shadowViewBefore=null;
-  if(before){const changed=pdfVisible!==before.original;pdfVisible=before.original;if(repaint&&changed){paintPdf();resumeOriginalRequests();if(before.viewport&&before.documentId===documentId&&before.page===page())restoreReaderViewport(before.viewport)}}
+  if(before){const changed=pdfVisible!==before.original;pdfVisible=before.original;if(repaint){if(changed){paintPdf();resumeOriginalRequests()}if(before.viewport&&before.documentId===documentId&&before.page===page())restoreReaderViewport(before.viewport)}}
   if(restoreDock&&visible())dockReader(controls);
  }
  function openShadow(range=null){
   if(!visible()||busy||!page()?.text.trim())return;
   const text=displayText(page()),scope=range||{start:0,end:text.length},parts=documentShadowRanges(text,scope.start,scope.end);
   if(!parts.length){report('영어 연습 구간이 없습니다.');return}
-  closeShadow();stop();shadowViewBefore={original:pdfVisible,documentId,page:page(),viewport:pdfPane.hidden?null:captureReaderViewport()};if(!pdfPane.hidden){pdfVisible=false;paintPdf()}
+  closeShadow();stop();shadowViewBefore={original:pdfVisible,documentId,page:page(),viewport:captureReaderViewport()};if(!pdfPane.hidden){pdfVisible=false;paintPdf()}
   window.getSelection()?.removeAllRanges();selectedHighlightRanges=[];pendingUserSelection=false;resetSelectionActions();report('');
   setShadowOpen(true);documentTools.open=false;playerDisclosure.open=false;
   const currentPage=page(),identity=qaIdentity();
-  const panel=openPractice(fileTitle+' · '+currentPage.label,text,[],false,true,shadowHost,null,true,null,{liveSource:[currentPaper],sourceRanges:parts,seek:true,feedbackView:{host:pronunciationBody,drawer:pronunciationDrawer,reveal:revealPronunciationDrawer,reset:resetPronunciationDrawer,show:showPronunciationDrawer,locate:locatePronunciationWord,clearMarks:clearPronunciationMarks,save:member()?word=>openVocabularySaveDialog(word,null,readerNotebookOrigin()):null},isCurrent:()=>visible()&&page()===currentPage&&identity===qaIdentity()});
-  const dock=panel?.querySelector('.shadow-control-dock');if(dock&&activateInlineStudy(panel))dockReader(dock);
+  const scopeKey=pageIndex+':'+scope.start+':'+scope.end;
+  const progressKey=documentId&&!range?'blissful-shadow-position:'+identity+':'+documentId+':'+scopeKey:null;
+  let resume=shadowSession.positions.get(scopeKey);
+  if(resume===undefined&&progressKey){try{resume=Number(localStorage.getItem(progressKey))||0}catch{}}
+  const panel=openReaderShadowing(shadowHost,fileTitle+' · '+currentPage.label,text,parts,[currentPaper],shadowSession,{
+   pageKey:String(pageIndex),resume,
+   remember(index){shadowSession.positions.set(scopeKey,index);if(progressKey){try{localStorage.setItem(progressKey,String(index))}catch{}}},
+   close(){closeShadow(true);if(shadowToggle.getClientRects().length)shadowToggle.focus({preventScroll:true});else paper.focus({preventScroll:true})},
+   feedback:{show:paintPronunciationMarks,locate:locatePronunciationWord,clearMarks:clearPronunciationMarks,save:member()?word=>openVocabularySaveDialog(word,null,readerNotebookOrigin()):null,savePractice:member()?(reference,reason,anchor)=>openScrapSaveDialog(reference,null,readerNotebookOrigin(),{reason,anchor}):null},
+   isCurrent:()=>visible()&&page()===currentPage&&identity===qaIdentity()
+  });
+  activateInlineStudy(panel);panel.querySelector('.shadow-studio-heading button').focus({preventScroll:true});
  }
  setShadowOpen(false);
- shadowToggle.onclick=()=>shadowHost.hidden?openShadow():closeShadow(true);
+ shadowToggle.onclick=()=>shadowHost.hidden?openShadow():shadowHost.firstElementChild?.requestClose();
  function appendReaderText(host,p,index){const rendered=displayText(p),frag=document.createDocumentFragment();let at=0;for(const m of rendered.matchAll(/[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu)){frag.append(document.createTextNode(rendered.slice(at,m.index)));const span=make('span','',m[0]);span.dataset.offset=String(m.index);span.dataset.section=String(index);frag.append(span);if(index===pageIndex)words.push({start:m.index,end:m.index+m[0].length,span});at=m.index+m[0].length}frag.append(document.createTextNode(rendered.slice(at)));host.append(frag)}
  function paintPageList(){
   const list=$r('readerPages');
@@ -616,8 +596,8 @@
  }
  function renderPage(preserveScroll=false){pendingVisualSeek=null;clearPdfSelection();closeNotePopover();const scrolled=paper.childElementCount>0,oldScroll=scrolled?paper.scrollTop:0;closeShadow(false,false);selectedHighlightRanges=[];pendingUserSelection=false;resetSelectionActions();clearActive();selected=null;words=[];position=0;atPageStart=true;if(scrolled)paper.scrollTop=0;paper.replaceChildren();const p=page();root.classList.toggle('reader-empty',!pages.length);paintReaderTitle();pageNav.hidden=pages.length<2;pageText.textContent=pages.length?(pageIndex+1)+' / '+pages.length:'문서 없음';$r('readerSourceLabel').textContent=p?(p.label+(p.source==='embedded'?' · PDF 텍스트':p.source==='text'?' · 텍스트':p.text?' · 인식한 텍스트':' · 스캔 이미지')):'';$r('readerOcr').hidden=!(p&&file&&/\.pdf$/i.test(file.name)&&!p.text.trim());paintPageList();if(!p||!p.text.trim()){paper.textContent=p?(p.source==='scan'?'선택할 수 있는 텍스트가 없습니다. 페이지 문자 인식(OCR)을 이용해 주세요.':'이 페이지에 읽을 수 있는 텍스트가 없습니다.'):'＋ 추가에서 파일을 열거나 새 글을 작성하세요.';currentPaper=paper;}else if(file&&/\.pdf$/i.test(file.name)){currentPaper=paper;appendReaderText(paper,p,pageIndex);}else{for(const [i,section] of pages.entries()){const block=make('section','reader-text-section');block.dataset.section=String(i);appendReaderText(block,section,i);paper.append(block);if(i===pageIndex)currentPaper=block}paper.scrollTop=preserveScroll?oldScroll:currentPaper.offsetTop;}paintPosition();paintButtons();paintAnnotations();paintReaderNavigation();paintPdf(preserveScroll);readerTextAnchors=paper.querySelectorAll('[data-offset]');readerViewport=captureReaderViewport();}
  function go(i,continuous=false,persist=true){if(!visible()||i<0||i>=pages.length)return;stop(continuous);setRepeat(false);clearAB();pageIndex=i;report('');renderPage(continuous);if(persist)void savePosition();}
- function load(input,title,sourceFile=null,saved=null,source=null){lessonSource=source;if(visible())startReaderTimers();void savePosition();stop();resetReaderNavigation();resetOriginalDocument();restoreOriginalScroll=false;documentId=saved?.id||null;lastPosition='';positionRequested='';annotations=[];file=sourceFile;fileTitle=title;pages=splitPages(input);rebuildProgress();pageIndex=0;setAnnotationsOpen(false);resetPdfZoom();clearEntry();if(pages.length)setLibraryOpen(false);syncCompactReader();if(documentId&&pages.length)restorePosition(saved);else renderPage();if(pages.length)markDocumentHistory();report(pages.length?'':'텍스트를 찾을 수 없습니다.');}
- function clear(){lessonSource=null;closeBodyEdit();titleDialog.close();folderDialog.close();closeReaderMenus();if(!pages.length&&!busy&&!entryText.value&&!entryTitle.value&&!entryDialog.open&&playingState==='idle'&&!pending)return;importEpoch++;stop();resetReaderNavigation();restoreOriginalScroll=false;documentId=null;lastPosition='';positionRequested='';annotations=[];busy=false;pages=[];rebuildProgress();setAnnotationsOpen(false);resetPdfZoom();file=null;fileTitle='';pageIndex=0;position=0;clearEntry();$r('readerUpload').value='';syncCompactReader();renderPage();report('');}
+ function load(input,title,sourceFile=null,saved=null,source=null){closeShadow(false,false);shadowSession={attempts:[],positions:new Map()};lessonSource=source;if(visible())startReaderTimers();void savePosition();stop();resetReaderNavigation();resetOriginalDocument();restoreOriginalScroll=false;documentId=saved?.id||null;lastPosition='';positionRequested='';annotations=[];file=sourceFile;fileTitle=title;pages=splitPages(input);rebuildProgress();pageIndex=0;setAnnotationsOpen(false);resetPdfZoom();clearEntry();if(pages.length)setLibraryOpen(false);syncCompactReader();if(documentId&&pages.length)restorePosition(saved);else renderPage();if(pages.length)markDocumentHistory();report(pages.length?'':'텍스트를 찾을 수 없습니다.');}
+ function clear(){closeShadow(false,false);shadowSession={attempts:[],positions:new Map()};lessonSource=null;closeBodyEdit();titleDialog.close();folderDialog.close();closeReaderMenus();if(!pages.length&&!busy&&!entryText.value&&!entryTitle.value&&!entryDialog.open&&playingState==='idle'&&!pending)return;importEpoch++;stop();resetReaderNavigation();restoreOriginalScroll=false;documentId=null;lastPosition='';positionRequested='';annotations=[];busy=false;pages=[];rebuildProgress();setAnnotationsOpen(false);resetPdfZoom();file=null;fileTitle='';pageIndex=0;position=0;clearEntry();$r('readerUpload').value='';syncCompactReader();renderPage();report('');}
  // A saved source offset remains stable even when the visual PDF stream is reordered.
  function speechPlan(p){
   const mapped=pdfSpeechPlans.get(p);if(mapped)return mapped;
