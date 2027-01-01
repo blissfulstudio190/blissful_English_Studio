@@ -36,13 +36,13 @@ def notice_rows(c, me, reads):
     for row in waters:
         givers = [names.get(owner, 'Member') for owner, _, _ in waterers(c, me, row['day']) if owner not in (me, '~question')]
         if givers:
-            add(f"garden_water:{row['day']}:{len(givers)}", '내 Greenhouse에 물을 줬어요',
+            add(f"garden_water:{row['day']}:{len(givers)}", '내 정원에 물을 줬어요',
                 ', '.join(givers[:3]) + (f' 외 {len(givers) - 3}명' if len(givers) > 3 else ''), row['created'], 'waterers')
     for row in comments:
         target = c.execute('SELECT * FROM friend_profiles WHERE owner=?', (row['garden'],)).fetchone()
         mine = row['garden'] == me
         if not target or not mine and not permitted(target['audience'], me, row['garden'], standing(c, me, row['garden'])[1]):
             continue
-        add('garden_comment:' + row['id'], '댓글에서 나를 태그했어요' if row['tagged'] else '내 Greenhouse에 새 댓글' if mine else 'Greenhouse 댓글에 답글',
+        add('garden_comment:' + row['id'], '댓글에서 나를 태그했어요' if row['tagged'] else '내 정원에 새 댓글' if mine else '정원 댓글에 답글',
             names.get(row['author'], 'Member') + ' · ' + row['text'][:80], row['created'], 'greenhouse', target['code'])
     return rows

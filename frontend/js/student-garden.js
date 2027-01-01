@@ -628,7 +628,7 @@ async function refreshGarden(){
   void revealGreenhouse($('#learningGarden'),()=>gardenOwner===id);
   return d;
  }catch(err){
-  if(current())gardenLoading('Could not load your Greenhouse.',true);
+  if(current())gardenLoading('Could not load your garden.',true);
  }
 }
 $('#gardenRetry').onclick=refreshGarden;
