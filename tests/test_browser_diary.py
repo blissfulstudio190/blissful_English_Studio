@@ -9644,7 +9644,10 @@ class BrowserDiary(unittest.TestCase):
             rose.reload(wait_until='domcontentloaded');rose.wait_for_function('()=>!!window.studioStories&&qaIdentity()==="student:rose"')
             rose.evaluate("view('neighborsPage')")
             rose.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
-            expect(rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기')).to_have_count(0,timeout=12000)
+            # An empty bar during initial loading is not evidence of expiration.
+            active_story=rose.locator('.story-bar').get_by_role('button',name='Mina 스토리 보기')
+            expect(active_story).to_be_visible()
+            expect(active_story).to_have_count(0,timeout=12000)
             expect(rose.locator('.story-circle')).to_have_count(1)
             # A name opens that member's page: the Greenhouse and what they share.
             me.get_by_role('article',name='Rose의').get_by_role('button',name='Rose',exact=True).click()
@@ -12395,6 +12398,7 @@ class BrowserDiary(unittest.TestCase):
             chooser.value.set_files(dict(name='a.jpg',mimeType='image/jpeg',buffer=data.getvalue()))
             page.locator('.journal-crop').get_by_role('button',name='완료').click()
             image=page.locator('#studentJournalPage .diary-rich-editor [data-journal-photo]');expect(image).to_have_count(1)
+            image.evaluate('i=>i.decode()')
             self.assertEqual(image.evaluate('i=>[i.naturalWidth,i.naturalHeight]'),[1440,1080])
             expect(page.get_by_text('자동 저장됨',exact=True)).to_be_visible()
             with studio.db() as c:
