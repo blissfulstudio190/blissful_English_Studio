@@ -1,5 +1,5 @@
 // Saving an excerpt is always explicit and owner-scoped.
-const notebookSourceLabels={reader:'Reader',journal:studioJournalLabels.diary,material:'수업 자료',lesson_note:'수업 일지',community:'게시판',speaking:'모의고사',my_note:'내 노트',manual:'개인 메모'};
+const notebookSourceLabels={reader:'Reader',journal:studioJournalLabels.diary,material:'수업 자료',lesson_note:'수업 일지',community:'게시판',toofish:'Toofish',speaking:'모의고사',my_note:'내 노트',manual:'개인 메모'};
 function notebookSourceKind(r){return r.source_kind||(r.kind==='scrap'?(r.post_id?'community':'manual'):r.material_id?'material':'manual')}
 function notebookOrigin(kind,id='',page=null){return {source_kind:kind,...(id?{source_id:id}:{}),...(Number.isInteger(page)&&page>0?{source_page:page}:{})}}
 function notebookSourceLabel(r){

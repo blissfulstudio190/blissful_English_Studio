@@ -9,6 +9,7 @@ import studio_request_context as context
 import studio_slide_captions as slide_captions
 import studio_social_media as social_media
 import studio_teacher_profile as teacher_profile
+import studio_toofish_stats as toofish_stats
 from studio_board import attach_discussion, saved_post_ids
 from studio_attachment_files import chosen_attachment
 from studio_journal_tracks import valid_music
@@ -70,6 +71,20 @@ def register_routes(app):
             attach_discussion(c, posts, account, teacher_profile.teacher_identity(c) if member and posts else None, prefix='daily:', real_names=auth())
             return jsonify(posts=posts, author=daily_author(c, bool(member)))
 
+    @app.post('/api/daily-beatitudes/view')
+    def daily_view():
+        try: ident=studio_text(body(),'post_id',100)
+        except ValueError as e: return error(str(e))
+        # Keep administration, review and opted-out browsers out of the aggregates.
+        if auth() or context.in_review_scope() or request.cookies.get('blissful_analytics_excluded') == '1':
+            return jsonify(ok=True)
+        if context.throttled('toofish-post-view', limit=120):
+            return error('Too many views.',429)
+        with context.db() as c:
+            if not toofish_stats.record_view(c, ident):
+                return error('Post not found.',404)
+        return jsonify(ok=True)
+
     @app.get('/api/admin/daily-beatitudes')
     @teacher_required('Admin access required.')
     def daily_admin():
@@ -79,6 +94,7 @@ def register_routes(app):
             following = next_episodes([post for post in posts if post['published'] is True])
             for post in posts: post['next_episode'] = following[post['id']]['id'] if post['id'] in following else None
             attach_discussion(c, posts, None, teacher_profile.teacher_identity(c) if posts else None, prefix='daily:', real_names=True)
+            toofish_stats.attach(c, posts)
             return jsonify(posts=posts, author=daily_author(c, True))
 
     @app.post('/api/admin/daily-beatitudes/save')

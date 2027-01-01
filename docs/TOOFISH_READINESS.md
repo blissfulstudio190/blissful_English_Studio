@@ -23,6 +23,14 @@ For each extraction: existing endpoint and UI behavior preserved, tests covering
 Verification status: new tests and workflow are proposed in this change. Record actual CI results in the PR; do not infer a pass from test creation.
 
 
+### Administrator-only Toofish engagement
+- The existing administrator daily-post response supplies only aggregate numbers; anonymous, member, instructor and public/SEO responses do not receive engagement fields. The normal Toofish cards, opened post and moderator list display a compact count line only for the authorized administrator.
+- Detail opens (including shared links) increment a first-party count; list rendering, admin previews, refreshes, review sessions and explicitly excluded browsers do not. The browser suppresses repeat opens of the same post in the same tab for 30 minutes. The endpoint validates publication and rate-limits requests. These are estimated detail views, not unique people, feed impressions or historical GA page views.
+- Scrappers are distinct current members who keep the whole post or at least one of its pictures; removing the final saved copy removes that member from the count. Existing whole-post scraps are counted; old picture scraps are attributed only when the picture uniquely matches a current post. New picture scraps carry the exact source.
+- Vocabulary additions are cumulative successful new saves with validated Toofish source: picture/PDF words, text selection/dictionary and saved-copy lessons. Duplicate saves do not increment. Older vocabulary has no reliable post identifier and cannot be backfilled. Deleting vocabulary does not undo the historical addition count.
+- One additive aggregate table has no visitor identifiers or vocabulary text. Deleting a post clears its counters; withdrawing preserves them. A prior release can ignore the table. No polling/new provider. Tests use synthetic posts and accounts; no production data accessed. Local permission, duplicate, source, deletion and core/structure checks; full browser CI required where browser binaries are unavailable.
+
+
 ## Correction adapter increment
 - `studio_correction.py` builds the existing OpenAI request and parses the completed response without network, Flask, identity or database dependencies; `studio_learning_rules.validate_correction_result` validates the provider-neutral text pair. The diary route uses these functions directly, retaining its existing API, consent, model configuration, retry logic, usage accounting and persistence.
 - Offline tests cover request privacy, unchanged output schema, Unicode, paragraph preservation, length limits, and malformed/incomplete responses. No live provider calls are necessary.

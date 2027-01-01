@@ -132,8 +132,8 @@ function postWordRow(word,save,kept,busy){
  return row;
 }
 // Keeps one word of a post in the member's vocabulary. True when it was there already.
-async function keepPostWord(word,owner){
- const item={expression:word.expression,meaning:word.meaning,...(word.sentence?{source_sentence:word.sentence.replace(/\n/g,' ')}:{}),source_kind:'community'};
+async function keepPostWord(word,owner,post){
+ const item={expression:word.expression,meaning:word.meaning,...(word.sentence?{source_sentence:word.sentence.replace(/\n/g,' ')}:{}),...notebookOrigin('toofish',post.id)};
  const result=local?saveLocalExcerpt('vocab',item):await api('studio/action',{...item,action:'vocab_add',account:owner});
  return !!result?.already_saved;
 }
@@ -161,7 +161,7 @@ function postPdfWords(post,icon=false){
   if(!allowed()||busy)return;
   busy=true;paint();let added=0;
   try{
-   for(const word of chosen)if(allowed()&&!done.has(slideWordKey(word))){if(!await keepPostWord(word,owner))added++;done.add(slideWordKey(word))}
+   for(const word of chosen)if(allowed()&&!done.has(slideWordKey(word))){if(!await keepPostWord(word,owner,post))added++;done.add(slideWordKey(word))}
    if(allowed())wordsKeptNotice(added);
   }catch(e){if(allowed())studioProblem(e.message)}
   finally{busy=false;paint()}
@@ -200,7 +200,7 @@ function postCutTools(post,open,home=false){
  const words=postSlideWords(post,open,word=>{const item=episode.find(([key])=>key===slideWordKey(word));void run(()=>addAll([item]))});
  let shown=null,busy=false;
  async function save(key,word){
-  const already=await keepPostWord(word,owner);done.add(key);return already;
+  const already=await keepPostWord(word,owner,post);done.add(key);return already;
  }
  async function run(task){
   if(!allowed()||busy)return;

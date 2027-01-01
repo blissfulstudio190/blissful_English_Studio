@@ -3,6 +3,7 @@ import json
 import time
 
 from studio_board import scrap_snapshot
+import studio_toofish_stats as toofish_stats
 from studio_items import StudioActionError, decode_item, studio_save, studio_text
 from studio_post_slides import LEVELS, add_slide_scrap
 from studio_question_rules import attempt_id
@@ -52,9 +53,21 @@ def notebook_origin(db, owner, data, restricted):
         raise StudioActionError('Member sign-in required.', 403)
     if kind == 'speaking':
         return speaking_origin(data)
-    if kind not in ('reader', 'journal', 'material', 'lesson_note', 'community', 'manual', 'my_note'):
+    if kind not in ('reader', 'journal', 'material', 'lesson_note', 'community', 'manual', 'my_note', 'toofish', 'toofish_scrap'):
         raise ValueError('Invalid notebook source.')
     ident = studio_text(data, 'source_id', 160, required=False)
+    if kind in ('toofish', 'toofish_scrap'):
+        if not ident or data.get('source_page') is not None:
+            raise ValueError('Invalid notebook source.')
+        if kind == 'toofish_scrap':
+            post = toofish_stats.scrap_origin(db, owner, ident)
+            if post is None:
+                raise StudioActionError('Source not found.', 404)
+            # An old or deleted saved copy remains usable even without an attributable post.
+            return dict(source_kind='toofish', source_id=post) if post else dict(source_kind='community')
+        if not toofish_stats.published_post(db, ident):
+            raise StudioActionError('Source not found.', 404)
+        return dict(source_kind='toofish', source_id=ident)
     if ident:
         if kind == 'reader':
             valid = db.execute("SELECT 1 FROM reader_library WHERE id=? AND owner=? AND (expires IS NULL OR expires>?)",
@@ -160,6 +173,8 @@ def add_expression(db, owner, data, restricted):
             raise StudioActionError('Material not found.', 404)
         payload['material_id'] = material
     studio_save(db, 'vocab', owner, payload)
+    if payload.get('source_kind') == 'toofish' and payload.get('source_id'):
+        toofish_stats.record_vocabulary_add(db, payload['source_id'])
     return False
 
 
@@ -181,7 +196,7 @@ def add_scrap(db, owner, post_id, daily):
 def update_notebook(db, owner, action, data, *, restricted, review_scope):
     check_notebook_account(owner, data)
     if action == 'vocab_add':
-        return add_expression(db, owner, data, restricted)
+        return add_expression(db, owner, data, restricted or bool(review_scope and data.get('source_kind') in ('toofish', 'toofish_scrap')))
     if action == 'vocab_update':
         edits = {'meaning': studio_text(data, 'meaning', 1000, required=False)}
         if 'expression' in data:

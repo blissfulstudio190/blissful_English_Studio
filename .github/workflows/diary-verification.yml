@@ -244,7 +244,8 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Allow the full workspace and WebKit suites to finish even on a cold runner.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - id: same
@@ -264,7 +265,7 @@ jobs:
             python -m unittest discover -s tests -p "test_${suite}.py" -v
           done
       - if: ${{ steps.same.outputs.skip != 'true' }}
-        run: python -m playwright install --with-deps webkit
+        uses: ./.github/actions/webkit
       - if: ${{ steps.same.outputs.skip != 'true' }}
         # Safari's engine: reading, studying and the first appearance of every page.
         run: |
