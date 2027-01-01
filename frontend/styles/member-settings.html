@@ -82,7 +82,7 @@
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"][data-weather="clear"][data-painting="2"]{--sky:url(/static/garden/greenhouse-sky-night-2.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #2a3a72;--shade:rgb(40 34 60/.16)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"]{--sky:url(/static/garden/greenhouse-sky-night-3.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #28386f;--shade:rgb(40 34 60/.16)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"]:not([data-weather="clear"]){--sky:url(/static/garden/greenhouse-sky-overcast.webp?v=3) var(--sky-x,50%) 0/cover no-repeat #575e71}
-#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"] :is(.greenhouse-shelves,.greenhouse-plant svg,#gardenArt svg){filter:brightness(.92) sepia(.14)}
+#studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden[data-sky="night"] .greenhouse-shelves{filter:brightness(.92) sepia(.14)}
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden>.garden-main:not(:has(#gardenArt:empty)){display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px}
 /* The pot stands on the bench under every card height: only the bottom row of buttons comes below it. */
 #studentProgress .learning-dashboard-side .journey-top-grid>#learningGarden #gardenArt{margin-top:auto}
@@ -150,7 +150,7 @@
  background:url(/static/garden/greenhouse-lamp.webp?v=1) 98% -44px/auto 186px no-repeat}
 .greenhouse-lamp::before{content:"";position:absolute;left:94%;top:134px;width:760px;height:560px;transform:translate(-50%,-48%);
  background:radial-gradient(closest-side,rgb(255 228 156/.78),rgb(255 206 124/.40) 26%,rgb(240 176 104/.16) 60%,transparent);-webkit-mask:url(/static/garden/greenhouse-glow.webp?v=1) center/100% 100% no-repeat;mask:url(/static/garden/greenhouse-glow.webp?v=1) center/100% 100% no-repeat}
-#learningGarden[data-sky="night"] #gardenArt svg{filter:brightness(.98) sepia(.16)}
+#learningGarden[data-sky="night"] :is(#gardenArt,.greenhouse-plant) svg.garden-watercolor{filter:brightness(1.03) sepia(.08)}
 .greenhouse-lamp::after{content:"";display:none;position:absolute;inset:0;background:url(/static/garden/greenhouse-stars-1c.webp?v=1) var(--sky-x,50%) 0/cover no-repeat}
 #learningGarden[data-sky="night"][data-weather="clear"] .greenhouse-lamp::after{display:block}
 /* Stars stay in the sky, above the bench. */

@@ -1183,6 +1183,19 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('.garden-mark,.garden-favicon,[href*="blissful-bookmark"]')).to_have_count(0)
                 pot=page.locator('#gardenArt .garden-pot')
                 crown=page.locator('#gardenArt .garden-crown')
+                # Night light belongs to the whole plant. Nested SVG cutouts must
+                # not darken the petals and leaves a second time.
+                self.assertTrue(page.locator('#learningGarden').evaluate("""card=>{
+                    const sky=card.dataset.sky;
+                    card.dataset.sky='night';
+                    const plant=card.querySelector('#gardenArt svg.garden-watercolor');
+                    const tiles=plant.querySelectorAll('.garden-blossom svg,.garden-blade svg');
+                    const lit=getComputedStyle(plant).filter.includes('sepia') && tiles.length>0 &&
+                        [...tiles].every(tile=>getComputedStyle(tile).filter==='none');
+                    if(sky===undefined)delete card.dataset.sky;
+                    else card.dataset.sky=sky;
+                    return lit;
+                }"""))
                 bounds=pot.bounding_box()
                 moving=page.locator('#gardenArt :is(.garden-blade,.garden-blossom)')
                 button.hover()

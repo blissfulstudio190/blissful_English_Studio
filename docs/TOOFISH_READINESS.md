@@ -155,3 +155,9 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 - API timing logs now include endpoint-only aggregate known response lengths (not exact billed egress, no account identities or URLs). No private payload, credentials or live provider requests in tests.
 - Local focused image, backup and timing tests, learning contracts, populated mobile and desktop feed/shared-post/learning/messaging/Reader regressions passed; full production CI and deployment remain separate.
 - Follow-up: measure actual response bytes and image quality after release, then consider account-private diary gallery derivatives and binary Reader transport if measured savings justify their broader export/compatibility changes. Preserve high-resolution journal photos and private access. Batch production changes and assess external object storage separately before any external cost or configuration change.
+
+### Treedays garden illustrations
+- A stalk shows a single bud or flower. The first flower opens at 43 points, then the other flowers follow over six points. Leaves reserve space for the open flowers from the bud stage. Branches, seed heads and hanging flowers use the revised attachment points. Night light applies once per plant.
+- The score thresholds, variety order, stored progress, access rules and WebP files are unchanged. Current plants show watering at 90–99 points. The collection keeps its flowering and ripe views.
+- Local verification covered all 30 varieties at 0–99 points in Chromium, with both wilt levels at 5–89 and the collection view at 90–99. At 280 CSS pixels wide, no visible crown cutout crossed the viewport and no measured gap at a flower, fruit or seed head exceeded 0.8 pixels in the resting pose. The learning contracts check each stalk through flowering.
+- Follow up on physical phones during the breeze animation. Full CI and production remain unverified.
