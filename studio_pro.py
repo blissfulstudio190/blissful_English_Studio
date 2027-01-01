@@ -1,4 +1,4 @@
-"""Pro accounts via teacher grants, codes, and previously eligible lesson passes.
+"""Pro accounts via direct teacher grants or redeemed codes only.
 
 The studio's monthly Azure cost limit still covers Pro voices.
 """
@@ -35,29 +35,11 @@ def init(c):
 def _ready(c):
     """Isolated Reader and speech databases may have neither table."""
     return c.execute("""SELECT COUNT(*) FROM sqlite_master WHERE type='table'
-                        AND name IN ('pro_codes','pro_voice_usage','pass_orders','students','pro_legacy_passes')""").fetchone()[0] == 5
+                        AND name IN ('pro_codes','pro_voice_usage','students')""").fetchone()[0] == 3
 
 
-# Regular passes count until they expire, also after the last lesson is booked.
-# Trial passes and the 1-won test pass do not. Refunded passes are no longer 'paid'.
+# Existing and new lesson passes do not grant or renew Pro.
 _CODE = "owner IS NOT NULL AND revoked IS NULL AND (days IS NULL OR until>:now)"
-_ACTIVE_PASS = """status='paid' AND amount<>1 AND NOT (quantity=1 AND amount>0)
-                  AND (expires_at>:now OR (expires_at IS NULL AND remaining>0))"""
-_PASS = f"""{_ACTIVE_PASS} AND EXISTS (
-            SELECT 1 FROM pro_legacy_passes old
-            WHERE old.order_id=pass_orders.id AND old.owner=pass_orders.student_id)"""
-
-
-def preserve_existing_passes(c, stamp):
-    """Snapshot eligible orders once. An empty snapshot also survives restarts.
-
-    A pending order paid later never qualifies. Access still depends on the
-    original owner and the live status and expiry of the original pass.
-    """
-    c.execute(f"""CREATE TABLE IF NOT EXISTS pro_legacy_passes AS
-                  SELECT id AS order_id, student_id AS owner FROM pass_orders
-                  WHERE {_ACTIVE_PASS}""", dict(now=stamp))
-    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS pro_legacy_order ON pro_legacy_passes(order_id)')
 
 
 def pro_status(c, owner, now=None):
@@ -67,11 +49,7 @@ def pro_status(c, owner, now=None):
     values = dict(owner=owner, now=time.time() if now is None else now)
     code = c.execute(f"""SELECT COUNT(*),MAX(days IS NULL),MAX(until) FROM pro_codes
                          WHERE owner=:owner AND {_CODE}""", values).fetchone()
-    if code[0]:
-        return dict(source='code', until=None if code[1] else code[2])
-    row = c.execute(f"""SELECT COUNT(*),MAX(expires_at) FROM pass_orders
-                        WHERE student_id=:owner AND {_PASS}""", values).fetchone()
-    return dict(source='pass', until=row[1]) if row[0] else None
+    return dict(source='code', until=None if code[1] else code[2]) if code[0] else None
 
 
 def pro_members(c):
@@ -82,8 +60,6 @@ def pro_members(c):
     for owner, endless, until in c.execute(
             f'SELECT owner,MAX(days IS NULL),MAX(until) FROM pro_codes WHERE {_CODE} GROUP BY owner', values):
         members[owner] = dict(granted=True, until=None if endless else until, lesson=False)
-    for (owner,) in c.execute(f'SELECT DISTINCT student_id FROM pass_orders WHERE {_PASS}', values):
-        members.setdefault(owner, dict(granted=False, until=None))['lesson'] = True
     return members
 
 
@@ -107,7 +83,7 @@ def keep_documents(c, stamp, retention):
     if not _ready(c):
         return
     values = dict(now=stamp, expires=stamp+retention)
-    owners = f'SELECT owner FROM pro_codes WHERE {_CODE} UNION SELECT student_id FROM pass_orders WHERE {_PASS}'
+    owners = f'SELECT owner FROM pro_codes WHERE {_CODE}'
     c.execute(f'UPDATE reader_library SET expires=NULL WHERE expires IS NOT NULL AND owner IN ({owners})', values)
     c.execute(f"""UPDATE reader_library SET expires=:expires WHERE expires IS NULL
                   AND owner IN (SELECT id FROM students) AND owner NOT IN ({owners})""", values)

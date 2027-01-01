@@ -58,7 +58,7 @@ class ProAccounts(unittest.TestCase):
         with self.studio.db() as c:
             ensure_speech_usage(c)
             reader_document_count(c, 'free', '2027-02-10')
-            for table in ('pro_legacy_passes', 'pro_codes', 'pro_voice_usage', 'tts_usage', 'reader_document_usage', 'reader_library', 'pass_orders', 'students'):
+            for table in ('pro_codes', 'pro_voice_usage', 'tts_usage', 'reader_document_usage', 'reader_library', 'pass_orders', 'students'):
                 c.execute(f'DELETE FROM {table}')
             for owner in ('free', 'other'):
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
@@ -171,63 +171,53 @@ class ProAccounts(unittest.TestCase):
         self.assertEqual(result.status_code, 200)
         self.assertTrue(result.json['pro'])
 
-    def before_pause(self):
-        # Only the disposable test database is reset to its pre-upgrade state.
-        with self.studio.db() as c:
-            c.execute('DROP TABLE pro_legacy_passes')
-        self.studio.init_schema(self.studio.settings.DB)
-
-    def test_lesson_passes_only_keep_existing_benefits(self):
-        for values, expected in ((dict(), True), (dict(amount=0), True), (dict(expires=None, remaining=4), True),
-                                 (dict(expires=-1), False), (dict(quantity=1, amount=24000), False), (dict(amount=1), False),
-                                 (dict(status='refunded'), False), (dict(status='card_pending'), False)):
-            with self.studio.db() as c:
-                c.execute('DELETE FROM pass_orders')
-                c.commit()
-            self.add_pass(**values)
-            self.assertFalse(self.pro(), values)
-            self.before_pause()
-            self.assertEqual(self.pro(), expected, values)
-
-    def test_new_pass_or_late_payment_never_adds_pro_after_restart(self):
+    def test_existing_and_new_passes_do_not_grant_pro(self):
+        # A pre-existing paid pass, a pending payment and a later renewal.
+        self.add_pass(remaining=3)
         self.add_pass('other', status='card_pending')
-        self.before_pause()
-        self.add_pass()
+        self.studio.init_schema(self.studio.settings.DB)
+        self.assertFalse(self.pro())
+        self.add_pass(expires=60*DAY)
         with self.studio.db() as c:
             c.execute("UPDATE pass_orders SET status='paid',remaining=4 WHERE student_id='other'")
         self.studio.init_schema(self.studio.settings.DB)
-        for owner in ('free','other'):
+        for owner in ('free', 'other'):
             account = self.member(owner)
             self.assertFalse(self.pro(owner))
             self.assertFalse(account.get('/api/student/reader/usage').json['pro'])
             self.assertEqual(account.get('/api/reader/library').json['limit'], 50)
         with self.studio.db() as c:
-            self.assertEqual(c.execute("SELECT COUNT(*) FROM pass_orders WHERE status='paid'").fetchone()[0], 2)
-            self.assertEqual(c.execute("SELECT COUNT(*) FROM pro_legacy_passes").fetchone()[0], 0)
+            self.assertEqual(tuple(c.execute("SELECT COUNT(*),SUM(remaining) FROM pass_orders WHERE status='paid'").fetchone()), (3, 7))
         self.grant_code('other')
         self.assertTrue(self.pro('other'))
+        self.assertFalse(self.pro())
 
-    def test_legacy_pro_does_not_extend_with_a_new_pass_or_survive_refund(self):
+    def test_no_lesson_pass_type_grants_pro(self):
+        for values in (dict(), dict(amount=0), dict(expires=None, remaining=4), dict(expires=-1),
+                       dict(quantity=1, amount=24000), dict(amount=1), dict(status='refunded'), dict(status='card_pending')):
+            with self.studio.db() as c:
+                c.execute('DELETE FROM pass_orders')
+            self.add_pass(**values)
+            self.assertFalse(self.pro(), values)
+
+    def test_former_pass_pro_documents_get_the_full_free_period(self):
         from studio_documents import reader_library_store, reader_library_prune
         import studio_pro
-        self.add_pass(expires=DAY)
+        self.add_pass(remaining=4)
         self.add_pass('other')
-        self.before_pause()
-        original = self.member().get('/api/student/pro').json
-        self.assertEqual(original['source'], 'pass')
-        self.add_pass(expires=60*DAY)
-        self.studio.init_schema(self.studio.settings.DB)
-        self.assertEqual(self.member().get('/api/student/pro').json['until'], original['until'])
+        self.grant_code('other')
+        stamp = time.time()
         with self.studio.db() as c:
-            self.assertTrue(studio_pro.pro_members(c)['free']['lesson'])
-            ident = reader_library_store(c, 'free', 'a.txt', b'abc', [dict(page=1,text='abc')], time.time())
-            c.execute("UPDATE pass_orders SET status='refunded' WHERE student_id='other'")
-            self.assertNotIn('other', studio_pro.pro_members(c))
-            self.assertIsNone(studio_pro.pro_status(c, 'free', original['until']+1))
-            reader_library_prune(c, original['until']+1)
-            expiry = c.execute("SELECT expires FROM reader_library WHERE id=?", (ident,)).fetchone()[0]
-            self.assertEqual(expiry, original['until']+1+90*DAY)
-        self.assertFalse(self.pro('other'))
+            for owner in ('free', 'other', 'teacher'):
+                reader_library_store(c, owner, 'a.txt', b'abc', [dict(page=1,text='abc')], stamp)
+            # Simulate documents held without expiry before the change.
+            c.execute('UPDATE reader_library SET expires=NULL, accessed=?', (stamp-120*DAY,))
+            reader_library_prune(c, stamp)
+            self.assertEqual(dict(c.execute('SELECT owner,expires FROM reader_library')),
+                             {'free':stamp+90*DAY, 'other':None, 'teacher':None})
+            self.assertEqual(set(studio_pro.pro_members(c)), {'other'})
+            reader_library_prune(c, stamp+DAY)
+            self.assertEqual(c.execute("SELECT expires FROM reader_library WHERE owner='free'").fetchone()[0],stamp+90*DAY)
 
     def test_reader_file_sizes_follow_the_current_account(self):
         from pypdf import PdfWriter
