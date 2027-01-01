@@ -6774,7 +6774,8 @@ class BrowserDiary(unittest.TestCase):
             expect(dialog).to_have_count(0)
 
             # A selected account gets the read-only projection, never the sample editor or drafts.
-            page.locator('.directory-name-link').filter(has_text='Sample Reader').click()
+            from studio_request_context import board_public_id
+            page.locator('.directory-name-link').filter(has_text=board_public_id('reader')).click()
             page.get_by_role('button',name='학생 화면 보기',exact=True).click()
             expect(preview.locator('.student-preview-banner')).to_contain_text('읽기 전용',timeout=25000)
             expect(daily.locator('[data-learning-tone=journal]')).to_be_visible(timeout=15000)
@@ -9002,16 +9003,19 @@ class BrowserDiary(unittest.TestCase):
                 if preview:page.locator('.public-id-box').scroll_into_view_if_needed();page.screenshot(path=f'{preview}/profile-{width}.png')
             page.reload(wait_until='domcontentloaded')
             expect(field).to_have_value('햇살_미나')
-            # The teacher finds the student by nickname and sees both names together.
+            # The teacher finds the student by nickname and only sees the registered name on the private page.
             teacher=signed('/',teacher=True,student_id=None)
             teacher.wait_for_function('typeof openTeacherStudents==="function"||typeof view==="function"')
             teacher.evaluate("view('extras')")
             teacher.locator('#adminStudentSearch').fill('햇살')
             row=teacher.locator('.student-directory-row')
-            expect(row).to_have_count(1);expect(row).to_contain_text('한미나');expect(row.locator('.directory-nickname')).to_have_text('@햇살_미나')
-            if preview:teacher.screenshot(path=preview+'/teacher.png')
+            expect(row).to_have_count(1);expect(row).not_to_contain_text('한미나');expect(row.locator('.directory-name-link')).to_have_text('햇살_미나')
+            if preview:
+                teacher.wait_for_timeout(750)
+                teacher.screenshot(path=preview+'/teacher.png')
             row.locator('.directory-name-link').click()
             line=teacher.locator('.student-nickname-line');remove=line.get_by_role('button',name='Remove nickname 햇살_미나')
+            expect(teacher.locator('#studentManagementName')).to_contain_text('한미나')
             expect(line).to_contain_text('Nickname: 햇살_미나')
             self.assertGreaterEqual(remove.bounding_box()['height'],43.5)
             if preview:line.scroll_into_view_if_needed();teacher.screenshot(path=preview+'/remove.png')

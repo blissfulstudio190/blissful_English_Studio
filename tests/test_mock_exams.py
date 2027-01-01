@@ -85,7 +85,8 @@ class MockExams(unittest.TestCase):
             self.assertIn('window.studioMockExam=', page.text)
             self.assertIn('no-store', page.headers['Cache-Control'])
             self.assertIn('noindex', page.headers['X-Robots-Tag'])
-        roster = self.signed(teacher=True).get('/api/studio/workspace').json['students']
+        roster = self.signed(teacher=True).get('/api/studio/workspace', headers={
+            'X-Studio-Scope':'profile', 'X-Studio-Owner':self.owner()}).json['students']
         guest = next(s for s in roster if s['id'] == self.owner())
         self.assertEqual((guest['name'], guest['email']), ('홍 길동', ''))
         self.assertEqual(sum(s['id'].startswith('mockguest_') for s in roster), 1)

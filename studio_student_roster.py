@@ -21,7 +21,9 @@ IDENTITY = f"""id,name,phone,enrollment_status,{CONTACT} AS email,
     (SELECT delivery_state FROM student_invitations i WHERE i.student_id=students.id) AS invitation_delivery,
     EXISTS(SELECT 1 FROM student_invitations i
            WHERE i.student_id=students.id AND i.activated_at IS NULL) AS invited_pending"""
-PROFILE = f"""({PREVIEW_ELIGIBLE}) AS preview_eligible,created,birth_date,username,nickname,
+# Do not use public_id here. It may contain an English first and last name.
+ALIAS = "COALESCE(NULLIF(TRIM(nickname),''),board_public_id(id)) AS student_alias"
+PROFILE = f"""{ALIAS},({PREVIEW_ELIGIBLE}) AS preview_eligible,created,birth_date,username,nickname,
     english_first_name,english_last_name,english_middle_initial,guest_focus,
     COALESCE(english_display_name(english_first_name,english_last_name,english_middle_initial),
              username,board_public_id(id)) AS public_id,avatar,
@@ -58,10 +60,36 @@ def mark_duplicates(rows):
     return rows
 
 
-def student_rows(c):
+def ledger_rows(c):
+    """Named choices for the financial ledger do not need contacts or avatars."""
+    fields = ('id','name','birth_date','invited_pending','invitation_delivery','duplicate','enrollment_status')
+    rows = mark_duplicates([dict(r) for r in c.execute(
+        f'SELECT {IDENTITY},birth_date FROM students ORDER BY name')])
+    return [{k: row[k] for k in fields} for row in rows]
+
+
+# Identity fields stay on the server for duplicate detection. New profile
+# columns are private unless explicitly approved for use in classroom lists.
+DIRECTORY_FIELDS = ('id', 'nickname', 'student_alias', 'enrollment_status', 'created',
+                    'invited_pending', 'invitation_delivery', 'invited_at', 'duplicate', 'pro', 'preview_eligible')
+
+
+def classroom_rows(c, profile=None):
+    # Avoid loading everyone's profile photos and English names on every poll.
     pro = pro_members(c)
-    return mark_duplicates([dict(r, pro=pro.get(r['id'])) for r in c.execute(
-        f'SELECT {IDENTITY},{PROFILE} FROM students ORDER BY name')])
+    rows = mark_duplicates([dict(r, pro=pro.get(r['id'])) for r in c.execute(f"""
+        SELECT {IDENTITY},{ALIAS},nickname,created,({PREVIEW_ELIGIBLE}) AS preview_eligible,
+               (SELECT created FROM student_invitations WHERE student_id=students.id) AS invited_at
+        FROM students""")])
+    result = []
+    for row in rows:
+        if row['id'] == profile:
+            details = c.execute(f'SELECT {PROFILE} FROM students WHERE id=?', (profile,)).fetchone()
+            if details:
+                result.append(dict(row, **dict(details)))
+                continue
+        result.append({k: row[k] for k in DIRECTORY_FIELDS})
+    return sorted(result, key=lambda row: (row['student_alias'].casefold(), row['id']))
 
 
 def listed_ids(c, statuses=('active',)):
@@ -75,7 +103,7 @@ def listed_ids(c, statuses=('active',)):
 def student_roster():
     """Let an open list follow changes without downloading an unchanged roster."""
     with context.db() as c:
-        rows = student_rows(c)
+        rows = classroom_rows(c)
     revision = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()[:24]
     if request.args.get('revision') == revision:
         return private_json(revision=revision)

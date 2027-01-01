@@ -167,3 +167,21 @@ Added inline photos and allowlisted sticker atoms to the existing two-fragment j
 
 ### Teacher header alignment
 The compact header uses the page gutter and outer rail inset independently of section widths. Removed the unused per-view header width map. Local Chromium checks passed for nine teacher views with the rail open and folded, compact role navigation and notification targets. Offline learning checks passed (24 Python, 158 Node). Next check WebKit and enlarged text before release.
+
+## Role navigation and teacher calendar
+
+- The shared compact wordmark starts 12 CSS pixels from the left. Teachers open Calendar, students open My Learning and visitors retain About. The wide public artwork remains a separate layout.
+- The teacher calendar links each lesson to notes, materials and student details. The editor verifies the selected booking before opening. Sending still requires an explicit action. Calendar and directory rows use nicknames or a stable member alias. Linked calendar records omit contact values. Existing booking, billing and credit rules are unchanged.
+- Keep Korean dates and times as the source of truth for reservations. The confirmation, student overview and calendar detail show the device time as well when outside Seoul. The overview links directly to a confirmed online lesson when a valid Meet URL exists.
+- Student and teacher weekly bookings share one date policy. Up to 13 dates within 90 days are checked against studio availability and passes. The teacher action commits only after every occurrence succeeds. Each occurrence is an independent booking after creation. Existing cancellations, pass returns, note drafts, materials, homework, backup and billing flows remain in place. Do not charge again at attendance.
+
+### Data boundaries and compatibility
+
+- Teacher directory, profile, classroom and ledger reads use the existing session guard. A scope selects the response fields and grants no privileges. The directory returns aliases and the latest level, without profile photos, contacts or teacher text. Profile requests select the encoded owner in the workspace, bookings and pass history. The ledger still provides names and birth dates for disambiguation. The default teacher workspace and roster no longer return bulk contact or name fields in student rows. Update cached clients together with the server. Teacher-only accounting and record exports remain separate.
+- The existing students, bookings, schedule, studio_items, pass_orders and pass_adjustments structures remain authoritative. No table was dropped, renamed or duplicated. Workspace initialization adds indexes for level lookups and credit history. A synthetic database retained all 5,000 history records after a second initialization and passed SQLite integrity_check.
+- A local Flask test with 500 synthetic students and 5,000 level entries returned 147,114 bytes for directory reads versus 1,880,404 bytes for the full workspace. Median of three warm requests was 14.3 ms versus 39.2 ms. This compares two projections on the same build and is not a production latency estimate.
+
+### Verification and follow-up
+
+- Local Chromium checks used synthetic teacher and student sessions. The logo boxes matched at 390, 768, 1280 and 1917 pixels. A teacher booked two weekly lessons and the student saw both bookings and two debits. Tests also covered insufficient credit, conflicts, role isolation, scoped materials, profile selection, homework recovery and the backup restore path. Learning contracts passed (24 Python and 161 Node cases).
+- Full cross-browser CI, external payment providers and production restore drills were outside this local run. Before release, run staging checks against an anonymized copy and confirm deployment configuration, including garden browsing, backup retention and restore alerts. No production data or deployment was involved.

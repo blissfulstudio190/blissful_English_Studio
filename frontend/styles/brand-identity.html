@@ -22,7 +22,7 @@
  main.wrap #dailyFeed#dailyFeed:has(.has-slides):has(>.daily-search-closed){padding-top:0!important;border-top:0!important}
 }
 @media screen{
- #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;box-sizing:border-box;height:44px;padding:0 9px 0 4px;border-radius:8px;background:var(--brand-tint);--name-size:19px}
+ #serviceHeaderBrand:not([hidden]){position:absolute;z-index:2;top:8px;left:104px;display:flex;align-items:center;box-sizing:border-box;height:44px;padding:0 9px 0 4px;border-radius:8px;background:transparent;--name-size:19px}
  /* A little smaller than the studio's own logo beside it (owner request, December 30, 2026). */
  #serviceHeaderBrand>img{width:32px;height:32px;margin-right:5px}
  #serviceHeaderBrand>img[hidden]{display:none}
@@ -37,12 +37,14 @@
 }
 @media screen and (min-width:410px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:108px}}
 @media screen and (min-width:440px) and (max-width:600px){#serviceHeaderBrand:not([hidden]){left:136px}}
+body:not([data-studio-session-role=teacher],[data-studio-session-role=student]) #footerAbout{display:none}
+body[data-studio-session-role=teacher]>header #studioHeaderNav #adminCalendarNav.link{order:-2!important}
 /* On a wide computer the menu says what each place is for, right of its name. The empty alternative keeps it out of the button's name. */
 @media screen{
  @container student-actions (width >= 980px) and (not style(--studio-icon-row:1)){
-  body[data-studio-session-role=student] #studioHeaderNav :is(.nav-left,.nav-right)>:is(#dailyNav,#favbreadNav,#neighborsNav,#studentNav[data-service])[data-compact-primary].link>.header-menu-label::after{content:var(--place-hint) / "";margin-left:5px;font:400 13px "Gowun Dodum",sans-serif;color:#5d5868}
+  body[data-studio-session-role=student] #studioHeaderNav :is(.nav-left,.nav-right)>:is(#dailyNav,#favbreadNav,#neighborsNav)[data-compact-primary].link>.header-menu-label::after{content:var(--place-hint) / "";margin-left:5px;font:400 13px "Gowun Dodum",sans-serif;color:#5d5868}
  }
- #dailyNav{--place-hint:"콘텐츠"}#favbreadNav{--place-hint:"일기"}#neighborsNav{--place-hint:"정원"}#studentNav{--place-hint:"공부"}
+ #dailyNav{--place-hint:"콘텐츠"}#favbreadNav{--place-hint:"일기"}#neighborsNav{--place-hint:"정원"}
 }
 #studentNav[data-service]{--menu-tint:var(--brand-tint)!important;--menu-tint-ink:var(--brand-ink)!important}
 /* Treedays has the gardens only (owner decision, December 31, 2026). */
@@ -58,18 +60,18 @@
  /* Every service has its own mark and the open one its own color; the other places are plain text (owner request, December 30, 2026). */
  #studioHeaderNav img.header-menu-icon[hidden]{display:none!important}
  body[data-studio-session-role="teacher"]>header>nav#studioHeaderNav.header-nav:has(#studioHeaderMenuToggle) :is(.nav-left,.nav-right)>:is(button#dailyNav,button#neighborsNav,button#favbreadNav).link[aria-current=page]{
-  --header-fill:var(--brand-tint)!important;--header-border:transparent!important;
+  --header-fill:transparent!important;--header-border:transparent!important;
   &:not(:focus-visible){outline:0}
-  &>.header-menu-label{color:var(--brand-ink)}
+  &>.header-menu-label{color:var(--studio-nav-ink)}
  }
  #studioHeaderNav .menu-portrait{border-radius:50%;object-fit:cover}
  body:not([data-studio-session-role="teacher"])>header>nav#studioHeaderNav.header-nav[data-adaptive-nav]:has(#studioHeaderMenuToggle) {
   /* The bottom menu's order. A visitor's ☰ stands at the end of the row, after 로그인. */
   & :is(#dailyNav,#studentNav[data-service],#favbreadNav,#neighborsNav)[data-compact-primary].link:not(.hidden):not([hidden]){order:0}
-  /* One calm row: only the open place has a color. Where names do not fit, the marks stand in for them. */
+  /* Keep color on icons and underline the current destination. */
   & :is(.nav-left,.nav-right)>button.link[aria-current=page]:not(:focus-visible){outline:0!important;--header-border:transparent!important}
   @container student-actions (width >= max(690px,43.5rem)) and (not style(--studio-icon-row:1)){
-   & :is(.nav-left,.nav-right)>button.link:not([aria-current=page],#dailyNav,#favbreadNav,#neighborsNav)>.header-menu-icon{display:none!important}
+   & :is(.nav-left,.nav-right)>button.link:not([aria-current=page],#dailyNav,#favbreadNav,#neighborsNav,#bookNav,#studentNav[data-service])>.header-menu-icon{display:none!important}
   }
   @media(min-width:761px) and (min-height:501px),(min-width:961px){
    body[data-studio-session-role=guest] & :is(.nav-left,.nav-right,.header-student-session)>button.link:not([aria-current=page],#dailyNav,#favbreadNav,#neighborsNav)>.header-menu-icon{display:none!important}
@@ -84,8 +86,8 @@
   & #studioHeaderMenuToggle:not([data-adaptive-unused]){order:102!important}
   &:not(:has(#headerStudentSignIn:not([hidden],.hidden,[data-adaptive-overflow]),#siteNoticeBar:not([hidden]))) #studioHeaderMenuToggle:not([data-adaptive-unused]){margin-left:auto!important}
   & :is(#dailyNav,#favbreadNav,#neighborsNav,#studentNav[data-service]).link[aria-current=page][data-compact-primary]{
-   --header-fill:var(--brand-tint)!important;--header-border:transparent!important;
-   &>.header-menu-label{color:var(--brand-ink)}
+   --header-fill:transparent!important;--header-border:transparent!important;
+   &>.header-menu-label{color:var(--studio-nav-ink)}
   }
  }
 }

@@ -21,7 +21,7 @@ class WorkspaceNavigation(unittest.TestCase):
             '/api/config': dict(demo=True, business=[]),
             '/api/admin/workspace-attention': attention, '/api/admin/diary/topics': week,
             '/api/admin/diary/topics/month': dict(month='2026-12', today=days[1]['day'], items=[]),
-            '/api/studio/workspace': dict(students=[dict(id='test', name='Casey', public_id='ClassMate',
+            '/api/studio/workspace': dict(students=[dict(id='test', name='Casey', nickname='Sunny', public_id='ClassMate',
                                                          created=1700000000)], adjustments=[], items=[
                 dict(kind='note', id='old', owner='test', booking='old', historical=True, title='Old lesson',
                      text='Winter diary', lesson_date='2026-12-08', lesson_start='12:00'),
@@ -72,10 +72,10 @@ class WorkspaceNavigation(unittest.TestCase):
             expect(details).to_have_js_property('open', True)
             self.assertEqual(rail.locator('button').first.get_attribute('data-nav-view'), 'search')
             for label, actions in {
-                'Lessons': ['teacher', 'extras', 'teacherNotesPage', 'teacherLibraryPage'],
+                'Lessons': ['extras', 'teacherNotesPage', 'teacherLibraryPage'],
                 'Learning': ['content', 'teacherReaderPage'],
                 'Connect': ['teacherMessagesPage', 'sevenBeatitudes'],
-                'Admin': ['accountingPage', 'teacherProfile'],
+                'Admin': ['accountingPage'],
             }.items():
                 group = rail.get_by_role('group', name=label, exact=True)
                 expect(group.get_by_text(label, exact=True)).to_be_visible()
@@ -83,7 +83,8 @@ class WorkspaceNavigation(unittest.TestCase):
                     'buttons=>buttons.map(b=>b.dataset.navView)'), actions)
             expect(nav('extras')).to_have_css('background-color', 'rgb(238, 232, 245)')
             expect(nav('extras')).to_have_css('color', 'rgb(89, 69, 120)')
-            expect(nav('teacher')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+            expect(nav('teacher')).to_have_count(0)
+            expect(nav('teacherProfile')).to_have_count(0)
             expect(nav('content').locator('.teacher-task-count')).to_have_text('1')
             expect(nav('teacherNotesPage').locator('.teacher-task-count')).to_have_text('2')
             expect(nav('teacherMessagesPage').locator('.teacher-task-count')).to_have_text('5')
@@ -91,11 +92,14 @@ class WorkspaceNavigation(unittest.TestCase):
             expect(page.locator('#teacherProfile a[href="/admin/question-bank"]')).to_have_count(0)
             # The rail owns these destinations, so the header does not repeat them beside it.
             header = page.locator('#studioHeaderNav')
-            duplicates = ['extraNav', 'adminCalendarNav', 'accountingNav', 'teacherMessagesNav',
-                          'teacherReaderNav', 'teacherProfileNav']
+            duplicates = ['extraNav', 'accountingNav', 'teacherMessagesNav', 'teacherReaderNav']
             for key in duplicates:
                 expect(header.locator('#'+key)).to_be_hidden()
-            expect(header.locator('#aboutNav')).to_have_text('About')
+            expect(header.locator('#aboutNav')).to_be_hidden()
+            expect(page.locator('#footerAbout')).to_be_visible()
+            expect(header.locator('#adminCalendarNav')).to_be_visible()
+            expect(header.locator('#teacherProfileNav')).to_have_accessible_name('My Profile')
+            self.assertLess(header.locator('#adminCalendarNav').bounding_box()['x'],header.locator('#dailyNav').bounding_box()['x'])
             # The studio's menu names the services too, each with its own mark.
             for tab, name in (('#dailyNav', 'Toofish'), ('#neighborsNav', 'Treedays')):
                 expect(header.locator(tab)).to_have_accessible_name(name)
@@ -110,15 +114,16 @@ class WorkspaceNavigation(unittest.TestCase):
             for tab, key in (('#adminCalendarNav', 'teacher'), ('#extraNav', 'extras'), ('#accountingNav', 'accountingPage'),
                              ('#teacherMessagesNav', 'teacherMessagesPage'), ('#teacherReaderNav', 'teacherReaderPage'),
                              ('#teacherProfileNav', 'teacherProfile')):
-                self.assertEqual(header.locator(tab).evaluate(tint), nav(key).evaluate(tint), key)
+                if key not in ('teacher','teacherProfile'):
+                    self.assertEqual(header.locator(tab).evaluate(tint), nav(key).evaluate(tint), key)
                 self.assertNotEqual(header.locator(tab).evaluate(tint), 'rgba(0, 0, 0, 0)', key)
             # Related destinations have related colors, never the same one.
-            shades = [nav(key).evaluate(tint) for key in ('search', 'teacher', 'extras', 'teacherNotesPage', 'teacherLibraryPage',
-                      'content', 'teacherReaderPage', 'teacherMessagesPage', 'sevenBeatitudes', 'accountingPage', 'teacherProfile')]
+            shades = [header.locator('#adminCalendarNav').evaluate(tint),header.locator('#teacherProfileNav').evaluate(tint)] + [nav(key).evaluate(tint) for key in ('search', 'extras', 'teacherNotesPage', 'teacherLibraryPage',
+                      'content', 'teacherReaderPage', 'teacherMessagesPage', 'sevenBeatitudes', 'accountingPage')]
             self.assertEqual(len(set(shades)), len(shades), shades)
             expect(header.locator('#teacherReaderNav')).to_have_css('background-color', 'rgb(238, 232, 245)')
             expect(header.locator('#extraNav')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
-            # Opening Students from the menu always starts at Name (A–Z).
+            # Opening Students from the menu always starts at Nickname (A–Z).
             page.evaluate("document.querySelector('#adminStudentSort').value='new'")
             page.evaluate("view('extras')")
             expect(page.locator('#adminStudentSort')).to_have_value('name')
@@ -185,9 +190,9 @@ class WorkspaceNavigation(unittest.TestCase):
             expect(panel.locator('[data-workspace-action=sevenBeatitudes]')).to_be_visible()
             q.fill('Casey')
             expect(panel.get_by_text('Casey Reader')).to_be_visible()
-            expect(panel.locator('button').filter(has_text='Student').get_by_text('Casey', exact=True)).to_be_visible()
+            expect(panel.locator('button').filter(has_text='Student').get_by_text('Sunny', exact=True)).to_be_visible()
             q.fill('classmate')
-            expect(panel.get_by_text('Casey', exact=True)).to_be_visible()
+            expect(panel.get_by_text('Sunny', exact=True)).to_be_visible()
             q.fill('Winter diary')
             panel.get_by_text('Old lesson',exact=True).click()
             expect(page.locator('#adminNotePreview h3').first).to_have_text('Old lesson')
@@ -207,10 +212,10 @@ class WorkspaceNavigation(unittest.TestCase):
             page.evaluate("notifyTeacherAttentionChanged()")
             missing = nav('teacherNotesPage').locator('.teacher-task-count')
             expect(missing).to_have_count(0)
-            nav('teacher').click()
+            header.locator('#adminCalendarNav').click()
             summary = page.locator('#teacherUnwrittenTitle')
             expect(summary).to_be_hidden()
-            lesson = dict(id='ended', student_id='test', name='Casey', status='paid',
+            lesson = dict(id='ended', student_id='test', name='Casey', student_alias='Sunny', status='paid',
                           start='12:00', end='12:50', date='2026-12-10', duration=50,
                           lesson_note_status='unwritten')
             data['/api/admin/records'] = dict(records=[lesson])
@@ -222,15 +227,15 @@ class WorkspaceNavigation(unittest.TestCase):
             expect(missing).to_be_hidden()
             nav('extras').click()
             expect(missing).to_be_visible()
-            nav('teacher').click()
+            header.locator('#adminCalendarNav').click()
             expect(missing).to_be_hidden()
             expect(summary).to_contain_text('1건')
             expect(page.locator('#teacherUnwrittenNotes')).to_be_hidden()
             summary.click()
             expect(summary).to_have_attribute('aria-expanded', 'true')
             search = page.locator('#teacherUnwrittenSearch')
-            search.fill('Casey')
-            expect(page.locator('#teacherUnwrittenList')).to_contain_text('Casey')
+            search.fill('Sunny')
+            expect(page.locator('#teacherUnwrittenList')).to_contain_text('Sunny')
             lesson.update(lesson_note_status='written')
             attention.update(notes=0)
             page.evaluate("notifyTeacherAttentionChanged()")
@@ -239,7 +244,7 @@ class WorkspaceNavigation(unittest.TestCase):
             expect(summary).to_contain_text('0건')
             expect(summary).to_be_visible()
             expect(search).to_be_visible()
-            expect(search).to_have_value('Casey')
+            expect(search).to_have_value('Sunny')
             page.set_viewport_size(dict(width=320,height=640))
             expect(rail).to_be_hidden()
             page.locator('#studioHeaderMenuToggle').click()

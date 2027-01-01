@@ -11,6 +11,7 @@ import studio_checkout_policy as checkout_policy
 import studio_request_context as context
 import studio_settings as settings
 from studio_items import studio_text
+from studio_lesson_series import weekly_dates
 from studio_passes import debit_pass, issued_pass_validity, leftover_orders, lesson_end, lesson_orders, usable_orders
 from studio_request_context import error, parse_date, teacher_required
 from studio_schedule import hm, lesson_location, mins
@@ -39,7 +40,21 @@ def without_passes(c, owner, status, lesson):
 
 
 def teacher_manual_booking(c, owner, target, data):
-    day = parse_date(data.get('date',''))
+    # The caller holds BEGIN IMMEDIATE through all allocations and inserts.
+    dates = weekly_dates(parse_date(data.get('date','')), data.get('repeat_count', 1))
+    if len(dates) > 1 and (owner.startswith('trialguest_') or c.execute(
+            'SELECT 1 FROM student_invitations WHERE student_id=? AND activated_at IS NULL', (owner,)).fetchone()):
+        raise ValueError('체험 또는 가입 대기 학생은 한 번에 한 수업만 예약할 수 있어요.')
+    for day in dates:
+        try:
+            _insert_lesson(c, owner, target, data, day)
+        except ValueError as exc:
+            if len(dates) == 1:
+                raise
+            raise ValueError(f'{day} · {exc} 전체 예약이 취소되었습니다.') from exc
+
+
+def _insert_lesson(c, owner, target, data, day):
     duration = int(data.get('duration',0))
     start = data.get('start','')
     minute = mins(start)

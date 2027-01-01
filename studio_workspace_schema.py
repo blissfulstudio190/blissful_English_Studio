@@ -17,6 +17,7 @@ def init_workspace(database):
     c.execute('CREATE TABLE IF NOT EXISTS studio_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner ON studio_items(kind,owner)')
     c.execute('CREATE INDEX IF NOT EXISTS studio_items_owner_created ON studio_items(owner,created DESC)')
+    c.execute("CREATE INDEX IF NOT EXISTS studio_directory_levels ON studio_items(owner,created DESC) WHERE kind='teacher_level_history'")
     toofish_stats.init(c)
     shared_notes_schema(c)
     daily_question_schema(c)
@@ -43,6 +44,7 @@ def init_workspace(database):
     c.execute('CREATE TABLE IF NOT EXISTS student_shared_recordings(item_id TEXT PRIMARY KEY, reference TEXT NOT NULL, audio BLOB NOT NULL, duration REAL NOT NULL, created REAL NOT NULL)')
     c.execute('''CREATE TRIGGER IF NOT EXISTS shared_recording_item_deleted AFTER DELETE ON studio_items BEGIN DELETE FROM student_shared_recordings WHERE item_id=OLD.id; END''')
     c.execute('CREATE TABLE IF NOT EXISTS pass_adjustments(id TEXT PRIMARY KEY, student_id TEXT NOT NULL, duration INTEGER NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, created REAL NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS pass_adjustment_history ON pass_adjustments(student_id,created DESC)')
 
 
 def install_teacher_notice_triggers(database):

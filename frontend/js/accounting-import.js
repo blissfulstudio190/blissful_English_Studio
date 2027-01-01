@@ -48,7 +48,7 @@ async function openAcctUpload(file){
    reader.onerror=()=>reject(reader.error);
    reader.readAsDataURL(file);
   });
-  const [result,roster]=await Promise.all([api('admin/accounting/import/preview',{file:encoded}),api('studio/workspace')]);
+  const [result,roster]=await Promise.all([api('admin/accounting/import/preview',{file:encoded}),api('studio/workspace',undefined,'GET',{headers:{'X-Studio-Scope':'ledger'}})]);
   if(request!==acctImportRequest||!admin||student)return;
   acctImport={id:acctImportId(),
    saved:[],count:0,name:file.name,rates:result.card_rates||[],students:roster.students||[],saving:false,open:false,
