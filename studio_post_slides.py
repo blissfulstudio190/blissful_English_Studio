@@ -5,6 +5,7 @@ beside every other attachment, so they are never resized or counted in the post'
 It may also carry what the picture says, because the site cannot read lettering in an image:
 `text`, `meaning` and `words`, which members save to their vocabulary or keep with one cut.
 """
+from hashlib import sha256
 from io import BytesIO
 import json
 import re
@@ -13,6 +14,7 @@ from flask import Response, request
 from PIL import Image
 
 import studio_request_context as context
+from studio_slide_delivery import VERSION, display_picture
 from studio_attachment_files import stored_file
 from studio_items import StudioActionError, studio_save, studio_text
 
@@ -208,10 +210,27 @@ def add_slide_scrap(db, owner, data):
     return False
 
 
-def picture_response(raw):
-    response = Response(raw, mimetype=slide_type(raw))
-    # Slide files never change, but a post can be made private again.
-    response.headers['Cache-Control'] = 'private, max-age=3600'
+def picture_response(raw, *, published=False):
+    mime = slide_type(raw)
+    display = request.args.get('view') == 'display'
+    if published:
+        digest = sha256(raw).hexdigest()
+        tag = digest + ('-' + VERSION if display else '-original')
+        # Authorization and publication checks have already run. Revalidate on
+        # every use so a withdrawn post never receives a conditional 304.
+        if request.if_none_match.contains_weak(tag):
+            response = Response(status=304)
+        else:
+            body, kind = display_picture(raw, mime, digest) if display else (raw, mime)
+            response = Response(body, mimetype=kind)
+        response.set_etag(tag, weak=True)
+        response.headers['Cache-Control'] = 'private, no-cache, max-age=0, must-revalidate'
+        response.vary.add('Cookie')
+        response.vary.add('Authorization')
+    else:
+        body, kind = display_picture(raw, mime) if display else (raw, mime)
+        response = Response(body, mimetype=kind)
+        response.headers['Cache-Control'] = 'private, no-store'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
 
@@ -243,4 +262,4 @@ def register_routes(app):
             if not (public or context.auth()) or all(s['id'] != ident for s in saved.get('slides') or []):
                 return context.error('이미지를 찾을 수 없습니다.', 404)
             raw = stored_file(c, ident)['data']
-        return picture_response(raw)
+        return picture_response(raw, published=public)

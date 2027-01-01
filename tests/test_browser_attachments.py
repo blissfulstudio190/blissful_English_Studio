@@ -258,8 +258,8 @@ class AttachmentBrowser(unittest.TestCase):
         track, count = card.locator('.post-slides-track'), card.locator('.post-slides-count')
         loaded = lambda post: post.locator('.post-slides img[src]').count()
         track.evaluate("t=>t.scrollIntoView({block:'center'})")
-        # The picture on screen and the next two. A post further down has only its first, which the browser fetches when near.
-        page.wait_for_function("document.querySelectorAll('#dailyPosts .daily-post .post-slides')[0].querySelectorAll('img[src]').length===3")
+        # The picture on screen and the next one. A post further down has only its first, which the browser fetches when near.
+        page.wait_for_function("document.querySelectorAll('#dailyPosts .daily-post .post-slides')[0].querySelectorAll('img[src]').length===2")
         self.assertEqual(loaded(last), 1)
         address = page.url
         swipe(page, track.bounding_box(), dx=200)
@@ -267,7 +267,7 @@ class AttachmentBrowser(unittest.TestCase):
         swipe(page, track.bounding_box(), dx=-220)
         expect(count).to_have_text('2 / 20')
         self.assertEqual(card.locator('.post-slides-bar>span').evaluate('b=>b.style.width'), '10%')
-        self.assertEqual(loaded(card), 4)
+        self.assertEqual(loaded(card), 3)
         before = page.evaluate('scrollY')
         swipe(page, track.bounding_box(), dx=-20, dy=-200)
         self.assertGreater(page.evaluate('scrollY'), before + 100)
