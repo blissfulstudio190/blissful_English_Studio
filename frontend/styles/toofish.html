@@ -160,6 +160,7 @@
    its size, gaps and alignment. A button is slim to the eye (--post-action) and 44px to the finger; its inset lets the icon
    line up with the text above. A screen changes the tokens, not the buttons. */
 .post-slides,.post-slides-side { --post-action:34px;--post-action-row:44px;--post-action-inset:6px }
+#dailyPostPopup .post-slides-actions button { white-space:nowrap!important }
 :is(.post-slides,.post-slides-side) .post-slides-actions { display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0;min-height:var(--post-action-row) }
 :is(.post-slides,.post-slides-side) .post-slides-actions:not(:has(>:not([hidden]))),.post-slides-side:not(:has(.post-slides-actions>:not([hidden]),.post-music:not(:empty))) { display:none!important }
 .post-cut-quick { display:flex;flex:1;align-items:center }
@@ -173,7 +174,7 @@
 @media (max-width:380px) {
   .post-slides,.post-slides-side { --post-action-inset:4px }
 }
-@media (max-width:350px) {
+@media (max-width:370px) {
   .post-cut-quick>button>svg { display:none }
 }
 /* A finger leaves no colored pill behind the button it pressed. */

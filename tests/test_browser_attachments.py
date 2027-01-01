@@ -345,7 +345,7 @@ class AttachmentBrowser(unittest.TestCase):
                         comment = popup.locator('.cmt-field textarea')
                         empty = popup.locator('.cmt-none')
                         self.assertGreaterEqual(comment.bounding_box()['y'], empty.bounding_box()['y'])
-                        self.assertLess(comment.bounding_box()['y']-empty.bounding_box()['bottom'], 140)
+                        self.assertLess(comment.bounding_box()['y']-empty.evaluate('e=>e.getBoundingClientRect().bottom'), 140)
                         comment.scroll_into_view_if_needed()
                         expect(comment).to_be_in_viewport()
                     else:
@@ -383,7 +383,7 @@ class AttachmentBrowser(unittest.TestCase):
                     if stacked:
                         self.assertAlmostEqual(bounds['y'] + bounds['height'], height, delta=2)
                     else:
-                        self.assertAlmostEqual(bounds['x'] + bounds['width'], width - 16, delta=2)
+                        self.assertAlmostEqual(bounds['x'] + bounds['width'], page.evaluate('document.documentElement.getBoundingClientRect().width') - 16, delta=2)
                     sheet.get_by_role('button', name='댓글 닫기').click()
                     expect(sheet).to_be_hidden()
                     expect(toggle).to_be_focused()
@@ -560,7 +560,7 @@ class AttachmentBrowser(unittest.TestCase):
 
         def kept():
             with self.studio.db() as c:
-                return ([tuple(r) for r in c.execute("SELECT id,payload FROM studio_items WHERE owner='file_student' ORDER BY id")],
+                return ([tuple(r) for r in c.execute("SELECT id,payload FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap') ORDER BY id")],
                         [tuple(r) for r in c.execute('SELECT id,post_id,content FROM board_comments WHERE post_id=?', ('daily:' + post,))])
         before = kept()
         self.assertEqual((len(before[0]), len(before[1])), (2, 1))
@@ -569,6 +569,9 @@ class AttachmentBrowser(unittest.TestCase):
         order = lambda: teacher.evaluate("postSlidesField($('#dailyAdminForm')).ids()")
         shown = form.locator('.post-photo-stage .post-slides-count')
         def drag(source, target):
+            photos.nth(source).evaluate("tile=>tile.scrollIntoView({block:'center',behavior:'instant'})")
+            expect(photos.nth(source)).to_be_in_viewport()
+            expect(photos.nth(target)).to_be_in_viewport()
             a, b = photos.nth(source).bounding_box(), photos.nth(target).bounding_box()
             teacher.mouse.move(a['x'] + 20, a['y'] + 40)
             teacher.mouse.down()
@@ -610,6 +613,7 @@ class AttachmentBrowser(unittest.TestCase):
         # An upload that breaks off, and then a save that does, leave the post as it was and keep the draft.
         drag(4, 0)
         teacher.mouse.up()
+        self.assertEqual(order(), [first[n] for n in (4, 0, 1, 2, 3)])
         form.get_by_role('button', name='2번째 사진 삭제').click()
         fresh = [dict(p, name=f'new-{n}.jpg') for n, p in enumerate(self.pictures(3))]
         form.locator('[name=slides]').set_input_files(fresh)

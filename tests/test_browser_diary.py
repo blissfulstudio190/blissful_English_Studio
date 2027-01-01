@@ -2464,6 +2464,7 @@ class BrowserDiary(unittest.TestCase):
                     restore=page.locator('#readerPreviousPosition')
                     expect(restore).to_be_disabled()
                     count=page.evaluate('heard.length')
+                    page.locator('#readerPaper span[data-offset="11"]').evaluate("word=>word.scrollIntoView({block:'center',behavior:'instant'})")
                     page.locator('#readerPaper span[data-offset="11"]').click()
                     expect(restore).to_be_enabled()
                     self.assertEqual(page.evaluate('heard.length'),count)
