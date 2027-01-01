@@ -19,6 +19,9 @@
 .scrap-lesson{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .scrap-lesson-picture{display:flex;justify-content:center;align-items:flex-start;min-width:0}
 .scrap-lesson-picture>.scrap-slide{width:auto;max-width:100%;max-height:42dvh;margin:0}
+/* A PDF page fills its column, or fits beside its passage on a tall screen. */
+@media(min-width:801px) and (min-height:501px){.scrap-lesson-picture>.scrap-slide.is-page{width:auto;max-height:calc(100dvh - 130px)}}
+@media(max-width:800px),(max-height:500px){.scrap-lesson-picture>.scrap-slide.is-page{width:100%;max-height:none}.scrap-lesson>.scrap-lesson-picture{position:static}}
 .scrap-lesson-panel{display:flex;flex-direction:column;gap:14px;min-width:0}
 .scrap-lesson-progress{display:flex;align-items:center;gap:12px}
 .scrap-lesson-bar{flex:1;height:6px;border-radius:3px;background:var(--studio-lavender-surface);overflow:hidden}
@@ -41,7 +44,7 @@
 .scrap-lesson-word{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--studio-surface-border,#ddd);border-radius:12px;background:#fff}
 .scrap-lesson-word>div{display:grid;min-width:0;overflow-wrap:anywhere;color:var(--studio-ui-ink)}
 .scrap-lesson-word b{font:400 21px/1.4 Georgia,serif}.scrap-lesson-word span{font-size:17px;line-height:1.5}
-.scrap-lesson .scrap-lesson-word>button{flex:none;width:auto;margin:0}
+.scrap-lesson :is(.scrap-lesson-word,.scrap-lesson-resume,.scrap-lesson-write)>button{flex:none;width:auto;margin:0}
 .scrap-lesson-blank{display:inline-block;min-width:5em;padding:0 8px;border-bottom:3px solid var(--studio-ui-accent);font:400 15px/1.8 var(--studio-ui-font);color:var(--studio-ui-muted);text-align:center}
 .scrap-lesson-blank.is-solved{min-width:0;font:inherit;color:var(--studio-ui-accent)}
 .scrap-lesson-options{display:grid;gap:8px}
@@ -52,41 +55,53 @@
 .scrap-lesson .scrap-lesson-status{min-height:26px;font-size:17px;color:var(--studio-ui-ink)}
 .scrap-lesson-missed{display:grid;gap:10px}
 .scrap-lesson-resume{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:16px;color:var(--studio-ui-muted)}
-.scrap-lesson .scrap-lesson-resume>button{flex:none;width:auto;margin:0}
 .scrap-lesson .scrap-lesson-hint{font-size:16px;line-height:1.5;color:var(--studio-ui-muted)}
 .scrap-lesson-nav{display:flex;gap:8px;margin-top:auto;position:sticky;bottom:-20px;margin-bottom:-20px;padding-block:8px 20px;background:#fff}
-.scrap-lesson .scrap-lesson-nav>button{width:auto;min-height:48px;margin:0}.scrap-lesson .scrap-lesson-nav>.primary{flex:1}
+.scrap-lesson .scrap-lesson-nav>button{width:auto;min-height:48px;margin:0}.scrap-lesson .scrap-lesson-nav>:is(.primary,:last-child){flex:1}
 @media(max-width:800px) and (orientation:portrait),(max-width:639px){.scrap-lesson.is-quiz>.scrap-lesson-picture{display:none}}
 @media(min-width:801px),(orientation:landscape) and (min-width:640px){
  .scrap-lesson{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px}
- .scrap-lesson-picture{position:sticky;top:0;align-self:start}
+ .scrap-lesson-picture{position:sticky;top:0;align-self:start;overflow:hidden;border-radius:10px}
  .scrap-lesson-picture>.scrap-slide{max-height:calc(100dvh - 130px)}
- .scrap-lesson-picture{overflow:hidden;border-radius:10px}
  .scrap-lesson.is-asking .scrap-slide{filter:blur(16px)}
 }
+.scrap-lesson .scrap-lesson-slot{width:auto;min-width:4.5em;min-height:44px;margin:0 2px;padding:2px 8px;border-width:0 0 3px;background:#f6f4f8;font-size:16px}
+.scrap-lesson .scrap-lesson-slot.is-active{border-color:var(--studio-ui-accent);background:var(--studio-lavender-surface)}
+.scrap-lesson .scrap-lesson-slot.is-solved{min-width:0;min-height:0;border-color:#1f6f5c;background:none;color:#124c3e;font:inherit;opacity:1}
+.scrap-lesson-bank>.scrap-lesson-write{flex:1 1 100%}
+.scrap-lesson .scrap-lesson-bank>button{width:auto;min-height:48px;margin:0;font:400 20px/1.4 Georgia,serif}
+.scrap-lesson .scrap-lesson-bank>.is-used{visibility:hidden}
+.scrap-lesson .scrap-lesson-bank>.is-wrong{border-color:var(--studio-ui-error);color:var(--studio-ui-error)}
 .scrap-lesson-levels,.quiz-editor-levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .scrap-lesson-levels[hidden]{display:none}
-:is(.scrap-lesson-levels,.quiz-editor-levels)>button.secondary{width:100%;min-width:0;min-height:44px;margin:0;padding:4px 8px}
+:is(.scrap-lesson-levels,.quiz-editor-levels)>button.secondary{flex-direction:column;gap:0;width:100%;min-width:0;min-height:44px;margin:0;padding:4px 8px;line-height:1.3}
 :is(.scrap-lesson-levels,.quiz-editor-levels,.quiz-editor-numbers)>button[aria-pressed=true]{background:var(--studio-nav-selected)!important;border-color:var(--studio-nav-selected-edge)!important;color:var(--studio-nav-selected-ink)!important}
 .scrap-lesson-write{display:flex;gap:8px}
-.scrap-lesson .scrap-lesson-write>input{flex:1;min-width:0;min-height:52px;margin:0;font:400 20px/1.4 Georgia,serif}
-.scrap-lesson .scrap-lesson-write>button{flex:none;width:auto;min-height:52px;margin:0}
+.scrap-lesson .scrap-lesson-write>*{min-height:52px}
+.scrap-lesson .scrap-lesson-write>input{flex:1;min-width:0;margin:0;font:400 20px/1.4 Georgia,serif}
 /* The teacher's preview: one question as a member sees it, and its fields. */
-#quizEditorDialog{width:min(980px,calc(100% - 16px));max-width:none;box-sizing:border-box}
-#quizEditorDialog>*+*{margin-top:12px}
-.quiz-editor-numbers{display:flex;flex-wrap:wrap;gap:6px}
+:is(#quizEditorDialog,#lessonBuilderDialog){width:min(1080px,calc(100% - 16px));max-width:none;box-sizing:border-box}
+:is(#quizEditorDialog,#lessonBuilderDialog)>*+*{margin-top:12px}
+.quiz-editor-numbers{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .quiz-editor-numbers>button{width:auto;min-width:44px;min-height:44px;margin:0}
-#quizEditorDialog .quiz-editor-preview{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--studio-surface-border,#ddd);border-radius:12px;background:#fdfcfe}
-#quizEditorDialog .quiz-editor-preview>*{margin:0}
+:is(#quizEditorDialog,#lessonBuilderDialog) .quiz-editor-preview{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--studio-surface-border,#ddd);border-radius:12px;background:#fdfcfe}
+:is(#quizEditorDialog,#lessonBuilderDialog) .quiz-editor-preview>*{margin:0}
+/* The lesson builder. */
+.lesson-builder-page{display:grid;gap:12px;min-width:0}
+.lesson-builder-page>img{width:100%}
+:is(.quiz-editor-fields,.lesson-builder-word)>label{flex:1;min-width:0;margin:0}
+#lessonBuilderDialog .quiz-editor-numbers>input{width:72px;margin:0}
+.lesson-builder-sentences{max-height:44dvh;overflow:auto}
+#lessonBuilderDialog .lesson-builder-pick{font:400 17px/1.5 Georgia,serif;text-align:left}
 .quiz-editor-fields{display:grid;gap:10px}
-.quiz-editor-fields>label{min-width:0;margin:0}
 .quiz-editor-fields :is(input,textarea,select){width:100%;box-sizing:border-box}
 .quiz-editor-fields>button{justify-self:start;width:auto;margin:0}
 @media(min-width:761px){
- #quizEditorDialog[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 20px;align-items:start}
- #quizEditorDialog>*{grid-column:1/-1;margin-top:0!important}
- #quizEditorDialog>.quiz-editor-preview{grid-column:1}
- #quizEditorDialog>.quiz-editor-fields{grid-column:2;grid-row:4}
- #quizEditorDialog>.quiz-editor-preview{grid-row:4}
+ :is(#quizEditorDialog,#lessonBuilderDialog)[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 20px;align-items:start}
+ :is(#quizEditorDialog,#lessonBuilderDialog)>*{grid-column:1/-1;margin-top:0!important}
+ #quizEditorDialog>.quiz-editor-fields{grid-area:4/2}
+ #quizEditorDialog>.quiz-editor-preview{grid-area:4/1}
+ .lesson-builder-page{grid-column:1!important}
+ .lesson-builder-page+.quiz-editor-fields{grid-column:2!important}
 }
 </style>

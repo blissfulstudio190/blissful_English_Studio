@@ -5126,7 +5126,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 return r.width && r.height && e.offsetParent && r.right > railBox.left + 1 && r.bottom > railBox.top;
             }).map(e => e.id || e.className);
             return {rail: box(rail), section: box(section), covered, width: root.clientWidth, scroll: root.scrollWidth,
-                    edge: document.body.getBoundingClientRect().right};
+                    edge: document.body.getBoundingClientRect().right,
+                    logo: box(document.querySelector('#homeNav')), menu: box(document.querySelector('#studioHeaderMenuToggle')),
+                    gutter: parseFloat(getComputedStyle(document.querySelector('#studioMain')).paddingLeft)};
         }"""
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -5159,6 +5161,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 self.assertEqual(box['covered'], [])
                                 self.assertLessEqual(box['scroll'], box['width'])
                                 self.assertAlmostEqual(box['rail']['right'], box['edge'] - 16, delta=1)
+                                self.assertAlmostEqual(box['logo']['left'], box['gutter'], delta=1)
+                                self.assertAlmostEqual(box['menu']['right'], box['rail']['right'], delta=1)
                                 # Equal margins on both sides of the space left of the rail.
                                 self.assertAlmostEqual(box['section']['left'],
                                                        box['rail']['left'] - box['section']['right'], delta=1)
@@ -8279,14 +8283,24 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(row).to_have_attribute('data-task-tone','urgent')
                 done=page.locator('.learning-task-label input')
                 done.click()
-                expect(page.locator('.learning-task-recent .learning-task-row')).to_have_count(1)
+                completed=page.locator('details.learning-task-completed')
+                expect(completed.locator('summary')).to_have_text('Completed (1)')
+                expect(completed.locator('.learning-task-row')).to_have_count(1)
+                expect(done).to_be_hidden()
+                completed.locator('summary').click()
                 expect(done).to_be_visible()
-                expect(page.locator('.learning-task-completed')).to_have_count(0)
                 expect(row).to_have_attribute('data-task-tone','complete')
                 expect(row.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
                 expect(page.locator('.learning-task-label span')).to_have_css('text-decoration-line','line-through')
                 done.uncheck()
+                expect(completed).to_have_count(0)
+                expect(done).to_be_visible()
                 expect(row).to_have_attribute('data-task-tone','urgent')
+                urgent.click()
+                expect(row).to_have_css('background-color','rgb(255, 247, 227)')
+                important.click()
+                expect(row).to_have_attribute('data-task-tone','normal')
+                expect(row.locator('[data-task-priority][aria-pressed=true]')).to_have_count(0)
                 for name in ('Urgent','Important'):
                     checkbox=page.locator('#learningTask'+name)
                     checkbox.check()
@@ -8294,6 +8308,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     checkbox.uncheck()
                 for width, height in ((320, 740), (390, 844), (844, 360), (1280, 800)):
                     page.set_viewport_size({'width': width, 'height': height})
+                    expect(row).to_have_css('background-color','rgb(242, 236, 250)')
+                    expect(row).to_have_css('box-shadow',re.compile(r'rgb\(139, 107, 174\).*3px'))
                     self.assertTrue(page.locator('#learningTasks').evaluate(
                         'el=>el.scrollWidth<=el.clientWidth+2'))
                     if width != 1280:
@@ -9177,6 +9193,12 @@ class VocabularyPracticeLayout(unittest.TestCase):
             # control beside the toggle with a desktop-style scrollbar gutter.
             page.add_style_tag(content='html{scrollbar-gutter:stable} .feed-sound-toggle{letter-spacing:1px!important}')
             sound = page.locator('#sevenBeatitudes .journal-feed-tools .journal-sound')
+            # First visits now start muted; explicitly enable the sound before
+            # measuring the enabled desktop slider and the mobile exception.
+            expect(sound.locator('button')).to_have_attribute('aria-pressed','false')
+            expect(sound.locator('input[type=range]')).to_be_hidden()
+            sound.locator('button').click()
+            expect(sound.locator('button')).to_have_attribute('aria-pressed','true')
             # A phone has its own volume keys, so only a computer shows the slider.
             for width in (320, 541, 701):
                 page.set_viewport_size(dict(width=width, height=900))

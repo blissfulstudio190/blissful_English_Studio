@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from pdf_fixture import STORY, text_pdf
+from pdf_fixture import STORY, scanned_pdf, text_pdf
 
 PASSAGES = [dict(page=2, text='He fell down on the floor at once.', meaning='그는 바로 바닥에 쓰러졌어요.',
                  words=[dict(expression='fell down', meaning='쓰러졌다'), dict(expression='at once', meaning='바로')]),
@@ -75,6 +75,117 @@ class PdfStudy(unittest.TestCase):
     def shown(self):
         return self.client().get('/api/daily-beatitudes').json['posts'][0]
 
+    def test_the_teacher_writes_the_passages(self):
+        note = dict(page=2, text='He fell down.', words=[dict(expression='fell down', meaning='쓰러졌다')], tip='과거형', activity='read')
+        saved, _ = self.save(text_pdf(*STORY), slide_notes=[note, dict(page=3, text='Nobody saw him.')])
+        first, second = self.shown()['pdf_cuts']
+        self.assertEqual({k: v for k, v in first.items() if k != 'id'}, note)
+        # What the teacher wrote is never sent to the provider.
+        results, call = self.fill()
+        self.assertEqual((any(results), call.call_count), (False, 0))
+        # A known passage keeps its id wherever it goes; an unknown or repeated id is replaced.
+        self.save(id=saved['id'], slide_notes=[second, first, dict(first), dict(note, id='f' * 32)])
+        ids = [cut['id'] for cut in self.shown()['pdf_cuts']]
+        self.assertEqual(ids[:2], [second['id'], first['id']])
+        self.assertEqual(len(set(ids)), 4)
+        self.assertNotIn('f' * 32, ids)
+        for wrong in (dict(page=0, text='x'), dict(page='2', text='x'), dict(page=1), dict(page=1, text='x', activity='sing'), dict(page=1, text='x', tip='t' * 601)):
+            self.save(id=saved['id'], slide_notes=[wrong], status=400)
+        self.save(id=saved['id'], slide_notes=[note] * 21, status=400)
+        self.save(id=saved['id'], slide_notes=[])
+        self.assertEqual(self.shown()['pdf_cuts'], [])
+
+    def test_lesson_recommendations_are_teacher_only_and_never_save(self):
+        note = dict(page=2, text='He fell down at once.', meaning='선생님 해석',
+                    words=[dict(expression='fell down', meaning='선생님 뜻')], tip='선생님 설명')
+        self.save(text_pdf(*STORY), slide_notes=[note])
+        before = self.shown()['pdf_cuts']
+        answer = dict(meaning='AI 해석', tip='AI 설명', words=[
+            dict(expression='fell down', meaning='쓰러졌다'), dict(expression='at once', meaning='즉시'),
+            dict(expression='invented', meaning='없는 표현'), dict(expression='FELL DOWN', meaning='중복')])
+        path = '/api/admin/lesson-suggestions'
+        request = dict(text=note['text'], words=['fell down'], post='do not send', tip='private')
+        ask = lambda client, data=request: client.post(path, json=data, headers={'X-Booking-Request': '1'})
+        teacher = self.client(teacher=True)
+        with patch.object(self.captions, 'urlopen', return_value=provider([answer])) as call:
+            for client in (self.client(), self.client(student_id='reader')):
+                self.assertIn(ask(client).status_code, (401, 403))
+            for bad in (dict(text=''), dict(text='x'*601), dict(text='x', words=['a']*7),
+                        dict(text='x', words=[{}])):
+                self.assertEqual(ask(teacher, bad).status_code, 400)
+            with patch.object(self.captions.paid, 'allowed', return_value=False):
+                self.assertEqual(ask(teacher).status_code, 429)
+            call.assert_not_called()
+            response = ask(teacher)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json['suggestions'], dict(answer, words=answer['words'][:2]))
+            payload = json.loads(call.call_args.args[0].data)
+            self.assertEqual(json.loads(payload['messages'][0]['content'][0]['text']),
+                             dict(passage=note['text'], chosen_expressions=['fell down']))
+            self.assertEqual(payload['max_tokens'], 4000)
+            call.assert_called_once()
+        self.assertEqual(self.shown()['pdf_cuts'], before)
+        with patch.object(self.captions, 'urlopen', return_value=provider([answer], stop='max_tokens')):
+            self.assertEqual(ask(teacher).status_code, 502)
+        self.assertEqual(self.shown()['pdf_cuts'], before)
+
+    def test_only_the_teacher_turns_the_pages(self):
+        teacher, path = self.client(teacher=True), '/api/admin/lesson-page'
+        ask = lambda client, **data: client.post(path, json=data, headers={'X-Booking-Request': '1'})
+        raw = base64.b64encode(text_pdf(*STORY)).decode()
+        stored = teacher.post('/api/admin/attachment-file', json=dict(name='Story.pdf', data=raw), headers={'X-Booking-Request': '1'}).json['id']
+        saved, _ = self.save(text_pdf(*STORY), published=False)
+        for place in (dict(file=stored), dict(file='current', post=saved['id'])):
+            page = ask(teacher, page=2, **place)
+            self.assertEqual((page.status_code, page.json['pages']), (200, 3))
+            self.assertIn('He fell down on the floor at once.', page.json['text'])
+            self.assertTrue(page.json['image'].startswith('data:image/jpeg;base64,'))
+            for number in (0, 4, '1', None):
+                self.assertEqual(ask(teacher, page=number, **place).status_code, 400)
+        for wrong in (dict(file='f' * 32), dict(file='current', post='missing'), dict(file='current'), dict()):
+            self.assertEqual(ask(teacher, page=1, **wrong).status_code, 400, wrong)
+        for client in (self.client(), self.client(student_id='reader')):
+            self.assertIn(ask(client, page=1, file=stored).status_code, (401, 403))
+
+    def test_a_scanned_page_is_read_on_the_server(self):
+        from studio_pdf_study import scanned_text
+        saved, _ = self.save(scanned_pdf(*STORY), published=False)
+        ask = lambda number: self.client(teacher=True).post('/api/admin/lesson-page', headers={'X-Booking-Request': '1'},
+                                                            json=dict(file='current', post=saved['id'], page=number)).json
+        page = ask(2)
+        self.assertEqual(page['source'], 'ocr')
+        for line in STORY[1]:
+            self.assertIn(line, page['text'].split('\n'))
+        with patch('pdf_local_ocr.recognize_words', return_value=([], 'ocr_unavailable')):
+            page = ask(2)
+        self.assertEqual((page['source'], page['text'], page['pages']), ('ocr_unavailable', '', 3))
+        # Lines stay lines, and a wider gap starts a new paragraph.
+        word = lambda text, x, y: dict(text=text, x=x, y=y, w=.1, h=.02)
+        self.assertEqual(scanned_text([word('A', .1, .1), word('title', .3, .101), word('One', .1, .2), word('two.', .1, .23), word('Three.', .1, .26)]),
+                         'A title\n\nOne\ntwo.\nThree.')
+        self.assertEqual(scanned_text([]), '')
+
+    def test_a_page_loses_its_margins_and_nothing_else(self):
+        from studio_pdf_study import trimmed_page
+
+        def page(*boxes, back='white'):
+            image = Image.new('RGB', (1000, 1400), back)
+            for box in boxes:
+                image.paste('black', box)
+            return trimmed_page(image)
+        text, number = (260, 200, 740, 900), (490, 1200, 510, 1220)
+        # 15 pixels of air stay on every side.
+        self.assertEqual(page(text).size, (510, 730))
+        self.assertEqual(page(text, number).size, (510, 730))
+        self.assertEqual(page((490, 60, 510, 80), text, number).size, (510, 730))
+        # A short last line, a wide footer and a number close to the text are text.
+        self.assertEqual(page(text, (260, 1200, 500, 1220)).height, 1050)
+        self.assertEqual(page(text, (260, 920, 300, 940)).height, 770)
+        # A number alone is all a page has, so it is not enlarged to the full width.
+        self.assertEqual(page(number).width, 430)
+        self.assertEqual(page().size, (1000, 1400))
+        self.assertEqual(page(back='navy').size, (1000, 1400))
+
     def test_the_first_page_is_the_picture_while_the_post_is_public(self):
         saved, _ = self.save(text_pdf(*STORY))
         client, path = self.client(), '/api/post-thumbnail/' + saved['id']
@@ -85,6 +196,10 @@ class PdfStudy(unittest.TestCase):
                 self.assertEqual(image.format, 'WEBP')
                 self.assertLessEqual(max(a - b for a, b in zip(image.size, size)), 1, image.size)
                 self.assertGreater(len(image.convert('RGB').getcolors(1 << 20)), 1)
+        # A page to read has no margins, and no other page or picture is drawn this way.
+        with Image.open(BytesIO(client.get(path + '?large=1&page=1&trim=1').data)) as image:
+            self.assertGreater(image.width, image.height * 3)
+        self.assertEqual(client.get(path + '?page=2&trim=1').status_code, 404)
         # Only the first page and the pages of the passages are drawn.
         self.assertEqual(client.get(path + '?page=2').status_code, 404)
         self.fill(provider(PASSAGES))
