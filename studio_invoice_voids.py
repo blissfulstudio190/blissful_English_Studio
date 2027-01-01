@@ -6,6 +6,7 @@ browser I/O. A lost result after authorization always requires reconciliation.
 import secrets
 
 import studio_invoice_queue as queue
+import studio_invoice_cancel_notices as cancel_notices
 import studio_payssam_attempt as attempts
 import studio_payssam_browser as browser
 from studio_payssam_void import PAID_BEFORE_VOID
@@ -155,6 +156,7 @@ def dispatch(database, clock, details, alerts):
             if success and job['state'] == 'voiding' and details(c, number) == args:
                 queue.close_cancelled_order(c, job['order_id'], number, now)
                 _state(c, job, 'completed')
+                cancel_notices.enqueue(c, job, now)
                 alerts.append(invoice_notice_key('cancelled', job['order_id']))
             else:
                 _failed(c, job, now, alerts, retry=retry, reason=reason)

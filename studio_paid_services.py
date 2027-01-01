@@ -11,7 +11,7 @@ SERVICES = {
     'claude': dict(label='Claude', currency='USD', default=10000, maximum=100000),
     'azure_voice': dict(label='Azure 음성 생성', currency='USD', default=3600, maximum=100000),
     'azure_pronunciation': dict(label='Azure 발음 확인', currency='USD', default=None, maximum=100000),
-    'sms': dict(label='인증 문자', currency='KRW', default=None, maximum=1000000),
+    'sms': dict(label='문자·알림톡', currency='KRW', default=None, maximum=1000000),
 }
 MINOR = {'USD': 100, 'KRW': 1}
 VOICE_CHARACTER = 15000  # USD 15 per million characters.
