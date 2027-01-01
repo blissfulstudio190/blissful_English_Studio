@@ -6,7 +6,7 @@ from datetime import date, datetime
 from flask import Flask, jsonify, request
 from studio_diary_schema import ensure_diary_schema
 from studio_learning_insights import init_learning_insights, register_learning_insights, teacher_insights, student_insights
-from studio_learning_progress import journal_daily_state, journal_summary, monthly_progress, progress_periods, rolling_month_start
+from studio_learning_progress import continue_learning, journal_daily_state, journal_summary, monthly_progress, progress_periods, rolling_month_start
 from studio_study_time import STUDY_AREAS
 from studio_reader_library import reader_library_init, reader_library_store, reader_library_list, organize_reader_document
 
@@ -225,6 +225,28 @@ class LearningInsightsTests(unittest.TestCase):
         self.assertEqual(journal_daily_state(self.c,'b','2026-12-17')[0],'in_progress')
         self.assertIsNone(self.c.execute("SELECT completed_at FROM private_diary WHERE day='2026-12-17~two'").fetchone()[0])
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM private_diary').fetchone()[0],3)
+
+    def test_continue_learning_uses_only_own_unfinished_work(self):
+        now=self.now.timestamp()
+        resume=lambda:continue_learning(self.c,'a',now)
+        self.assertIsNone(resume()['document'])  # Uploaded, not started.
+        self.c.execute("UPDATE reader_library SET position_offset=2 WHERE id=?", (self.doc,))
+        for owner, name in [('b','foreign'),('a','new'),('a','expired')]:
+            ident=reader_library_store(self.c,owner,name+'.txt',name.encode(),[dict(page=1,text=name)],now+1)
+            if name!='new':
+                self.c.execute("UPDATE reader_library SET position_offset=1 WHERE id=?",(ident,))
+            if name=='expired':
+                self.c.execute("UPDATE reader_library SET expires=? WHERE id=?",(now,ident))
+        self.c.execute("UPDATE private_diary SET completed_at=updated WHERE owner='a'")
+        self.assertEqual(resume(),dict(document=dict(id=self.doc,name='hello.txt'),journal=None))
+        self.c.executemany("INSERT INTO private_diary(owner,day,original,updated) VALUES('a',?,?,?)",[
+            ('2026-12-15~older','old draft','2026-12-15'),
+            ('2026-12-14~revised','unfinished text','2026-12-16'),
+            ('2026-12-17~blank','\n\t','2026-12-17')])
+        self.assertEqual(resume()['journal'],'2026-12-14~revised')
+        self.c.execute("DELETE FROM reader_library WHERE id=?", (self.doc,))
+        self.c.execute("DROP TABLE private_diary")
+        self.assertEqual(resume(),dict(document=None,journal=None))
 
     def test_monthly_progress_excludes_other_students_and_unfinished_lessons(self):
         topic, journals, recent = journal_summary(self.c, 'a', '2026-12-17')

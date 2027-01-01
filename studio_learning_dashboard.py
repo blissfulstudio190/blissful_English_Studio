@@ -18,7 +18,7 @@ from studio_speaking_results import has_results
 from studio_study_time import register_routes as register_study_time_routes
 from studio_ten_minutes import register_routes as register_ten_minute_routes, reviewed_on, ten_minute_day
 from studio_weather import register_routes as register_weather_routes
-from studio_learning_progress import journal_daily_state, journal_summary, progress_periods
+from studio_learning_progress import continue_learning, journal_daily_state, journal_summary, progress_periods
 from studio_notebook import notebook_items
 from studio_request_context import error, teacher_required
 from studio_lesson_prep import register_routes as register_lesson_prep_routes
@@ -71,7 +71,7 @@ def register_routes(app):
                 journal_prompt=prompt,journal_draft_id=journal_entry if journal_status=='in_progress' else None,
                 homework={'text':homework['homework'],'date':homework['date'],'note_id':homework['id'],'booking':homework['booking'],'completed':bool((homework_saved or {}).get('completed_at')),'status':homework_status(homework_saved),'accepted':bool(accepted_homework(c,owner,homework['id']))} if homework else None,
                 latest_document={'name':latest['name'],'page':latest['position_page']+1} if latest else None,
-                recent_journal=recent_journal,
+                recent_journal=recent_journal,continue_learning=continue_learning(c,owner,current.timestamp()),
                 last_material_read=latest_reading_position(c,owner,'material'),last_journal_read=latest_reading_position(c,owner,'journal'),
                 recent_note={'booking':recent_note.get('booking'),'title':recent_note.get('title','Lesson Note'),'date':recent_note['date']} if recent_note else None,
                 recent_material={'id':recent_material['id'],'title':recent_material.get('title','Lesson Material')} if recent_material else None,

@@ -3046,6 +3046,10 @@ class StudentLanding(unittest.TestCase):
                         c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
                                      VALUES(?,?,?,?,?,?,1,?)""",('landing','Demo','landing@example.invalid','',
                                      studio.password_hash(password),1,settings.POLICY_VERSION))
+                        # With published content, a fresh login used to take members to Toofish.
+                        c.execute("""INSERT INTO studio_items(id,kind,owner,payload,created)
+                                     VALUES('welcome','daily_marketing','public_marketing',
+                                            '{"published":true,"title":"Welcome","content":"Hello"}',1)""")
                     def login(page,path):
                         page.goto(origin+path)
                         page.fill('#studentEmail','landing@example.invalid')
@@ -3155,6 +3159,8 @@ class StudentLanding(unittest.TestCase):
                             for path in ('/','/?page=login'):
                                 page.goto(origin+path)
                                 expect(page.locator('#myLessons')).to_be_visible()
+                            page.goto(origin+'/?page=home')
+                            expect(page.locator('#homeFeed')).to_be_visible()
                             page.goto(origin+'/?page=booking')
                             expect(page.locator('#student')).to_be_visible()
                             self.assertEqual(page.evaluate("""()=>{const old=student;
