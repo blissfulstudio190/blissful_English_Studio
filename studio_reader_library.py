@@ -4,9 +4,8 @@ import json
 import secrets
 from unicodedata import normalize
 from studio_pro import keep_documents, pro_status
-from studio_upload_limits import UPLOAD_MAX_BYTES
+from studio_upload_limits import READER_FILE_MAX, UPLOAD_MAX_BYTES
 
-READER_FILE_MAX=UPLOAD_MAX_BYTES
 READER_STUDENT_LIMIT=50
 READER_PRO_LIMIT=100
 READER_TEACHER_LIMIT=200
@@ -49,10 +48,20 @@ def reader_library_policy(c):
     row=c.execute("SELECT student_limit,teacher_limit FROM reader_library_policy WHERE id=1").fetchone()
     return dict(student_limit=row[0],teacher_limit=row[1])
 
+def reader_file_limit(owner, pro):
+    return READER_FILE_MAX if owner == 'teacher' or pro else UPLOAD_MAX_BYTES
+
+def reader_library_limits(owner, c):
+    """Resolve the document count and per-file limit under the same membership."""
+    pro = bool(pro_status(c, owner))
+    limit = reader_library_policy(c)['teacher_limit' if owner == 'teacher' else 'student_limit']
+    if pro:
+        limit = max(limit, READER_PRO_LIMIT)
+    return limit, reader_file_limit(owner, pro), pro
+
 def reader_library_limit(owner,c=None):
     if c is None: return READER_TEACHER_LIMIT if owner=='teacher' else READER_STUDENT_LIMIT
-    limit=reader_library_policy(c)['teacher_limit' if owner=='teacher' else 'student_limit']
-    return max(limit,READER_PRO_LIMIT) if pro_status(c,owner) else limit
+    return reader_library_limits(owner, c)[0]
 
 def reader_library_expiring(c,owner,stamp):
     if pro_status(c,owner,stamp): return []
@@ -90,8 +99,8 @@ def reader_library_list(c,owner):
 
 def reader_library_has_capacity(c,owner,incoming_bytes):
     count,size=c.execute("SELECT COUNT(*),COALESCE(SUM(length(raw)),0) FROM reader_library WHERE owner=?",(owner,)).fetchone()
-    limit=reader_library_limit(owner,c)
-    return 0<incoming_bytes<=READER_FILE_MAX and count<limit and size+incoming_bytes<=limit*READER_FILE_MAX
+    limit, file_limit, _ = reader_library_limits(owner, c)
+    return 0<incoming_bytes<=file_limit and count<limit and size+incoming_bytes<=limit*file_limit
 
 def reader_document_title(value):
     """Display titles may contain punctuation or slashes and are never file paths."""
