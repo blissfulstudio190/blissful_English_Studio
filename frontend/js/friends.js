@@ -423,7 +423,7 @@ window.studioFriends=(()=>{
   };
   return select
  }
- // Greenhouses is for browsing others. Favbread is the member's own page, like a social profile: their Greenhouse,
+ // Treedays opens the member's own Greenhouse. Favbread is the member's social profile: their Greenhouse,
  // Followers, Following with name search, and messages. How many followers someone has shows only there, to that member.
  const tabNames={garden:'내 정원',followers:'Followers',following:'Following',messages:'Messages'};
  const tabIcons={garden:'M12 21V11M12 14C5 14 3 10 3 5c6 0 9 3 9 9Zm0-3c0-5 3-8 9-8 0 5-3 8-9 8Z',followers:'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.2a6.5 6.5 0 0 1 3 4.8v1',
@@ -435,6 +435,7 @@ window.studioFriends=(()=>{
  const member=()=>qaIdentity().startsWith('student:')&&!student?.guest_trial&&!local&&!config.review;
  const browsable=()=>!local&&!config.review;
  const onPage=()=>!!pageHost&&currentStudioView==='neighborsPage'&&browsable();
+ const onFeed=()=>onPage()&&!pageHost.querySelector('#neighborsBoard').hidden;
  const onPane=()=>!!paneHost&&currentStudioView==='favbreadPage'&&member();
  let feedOwner=null,paneEpoch=0,paneOwner=null,people=[],paneReady=false,navOwner=null,panels,tabs,lists,myCard,findQuery;
  const pane={status:make('p','tiny'),token:()=>paneEpoch,valid:id=>id===paneEpoch&&paneOwner===qaIdentity()&&onPane(),back:null,done:()=>loadPane()};
@@ -622,13 +623,15 @@ window.studioFriends=(()=>{
   myCard=home;const parts=ownGarden(d,home,onPane,()=>paintPane());
   lists.garden?.replaceChildren(...parts)
  }
- // Treedays: every garden, my own, and who watered mine. Journals and messages are Favbread's.
+ // Treedays opens my own garden; other gardens and stories load only when I choose 둘러보기.
  let gardenTabs,ownBoard,ownRun=0;
  function showGardens(mine){
   if(!gardenTabs)return;
   ownRun++;ownBoard.hidden=!mine;pageHost.querySelector('#neighborsBoard').hidden=mine;
   for(const tab of gardenTabs.children)if(tab.dataset.gardens)(tab.dataset.gardens==='mine')===mine?tab.setAttribute('aria-current','page'):tab.removeAttribute('aria-current');
-  if(!mine){releaseLooks();ownBoard.replaceChildren();return}
+  releaseLooks();ownBoard.replaceChildren();
+  if(!mine){void openGardenFeed();return}
+  feed.clear();
   const id=ownRun,identity=qaIdentity(),alive=()=>id===ownRun&&identity===qaIdentity()&&onPage();
   const said=make('p','tiny','불러오는 중…');said.setAttribute('role','status');ownBoard.replaceChildren(said);
   void (async()=>{
@@ -637,13 +640,13 @@ window.studioFriends=(()=>{
   })()
  }
  function placeGardenTabs(){
-  if(!member()){gardenTabs?.remove();ownBoard?.remove();gardenTabs=ownBoard=null;ownRun++;pageHost.querySelector('#neighborsBoard').hidden=false;return}
+  if(!member()){if(ownBoard)releaseLooks();gardenTabs?.remove();ownBoard?.remove();gardenTabs=ownBoard=null;ownRun++;pageHost.querySelector('#neighborsBoard').hidden=false;return}
   if(gardenTabs)return;
   gardenTabs=make('nav','treedays-tabs');gardenTabs.setAttribute('aria-label','Treedays 메뉴');
   ownBoard=make('div','card neighbor-surface treedays-own');ownBoard.hidden=true;
   const tab=(label,key,run)=>{const b=button(label,'',run);if(key)b.dataset.gardens=key;gardenTabs.append(b)};
-  tab('둘러보기','all',()=>showGardens(false));tab('내 정원','mine',()=>showGardens(true));tab('받은 물','',()=>void waterers());
-  pageHost.querySelector('.hero').after(gardenTabs,ownBoard);showGardens(false)
+  tab('내 정원','mine',()=>showGardens(true));tab('둘러보기','all',()=>showGardens(false));tab('받은 물','',()=>void waterers());
+  pageHost.querySelector('.hero').after(gardenTabs,ownBoard)
  }
  // Never leave one member's lists for the next person on this browser.
  function clearPane(){
@@ -670,7 +673,7 @@ window.studioFriends=(()=>{
    watcher?.disconnect();delete more.dataset.failed;more.hidden=true;own.replaceChildren();grid.replaceChildren();setStudioNotice(notice)
   }
   function fill(){
-   if(!host||!onPage())return;
+   if(!host||!onFeed())return;
    if(!member()&&!own.childElementCount&&!qaIdentity()&&!student){
     own.append(make('span','','로그인하면 물을 주고 팔로우할 수 있어요.'),button('로그인','primary',()=>{pendingStudentView='neighborsPage';view('loginPage')}))
    }
@@ -681,7 +684,7 @@ window.studioFriends=(()=>{
   function audience(d){scope=d;placeScope()}
   function placeScope(){
    if(!scope||!mineHead?.isConnected)return;
-   const identity=qaIdentity();scopeMenu(mineHead,scope,notice,()=>identity===qaIdentity()&&onPage())
+   const identity=qaIdentity();scopeMenu(mineHead,scope,notice,()=>identity===qaIdentity()&&onFeed())
   }
   function scopeMenu(head,d,notice,here){
    if(head.querySelector('.garden-menu'))return;
@@ -701,8 +704,8 @@ window.studioFriends=(()=>{
    const close=bindStudioDropdown(menu,items);head.append(menu)
   }
   async function load(){
-   if(busy||ended||!onPage())return;
-   const id=run,fresh=()=>id===run&&onPage();busy=true;more.disabled=true;delete more.dataset.failed;
+   if(busy||ended||!onFeed())return;
+   const id=run,fresh=()=>id===run&&onFeed();busy=true;more.disabled=true;delete more.dataset.failed;
    if(!shown.size)setStudioNotice(notice,'불러오는 중…');
    try{
     const d=await rpc('feed',{seed,after});if(!fresh())return;
@@ -716,12 +719,12 @@ window.studioFriends=(()=>{
     if(id===run){
      busy=false;more.disabled=false;
      // Observing again reports a button that is still on screen.
-     watcher?.disconnect();if(!ended&&!more.dataset.failed)watcher?.observe(more)
+     watcher?.disconnect();if(onFeed()&&!ended&&!more.dataset.failed)watcher?.observe(more)
     }
    }
   }
   const scene=item=>greenhouseScene(item,revealGreenhouse);
-  function card(item,shownHere=onPage,changed=()=>{}){
+  function card(item,shownHere=onFeed,changed=()=>{}){
    const box=make('article','garden-post'),head=make('div','garden-post-head'),name=item.name?button(item.name,'garden-post-name',()=>void visit(item.code)):'',
     actions=make('div','garden-post-actions'),said=make('p','tiny');
    let picture=scene(item);
@@ -751,7 +754,7 @@ window.studioFriends=(()=>{
     water.replaceChildren(teacherActionIcon('water-drop'));water.disabled=item.watered;
     if(item.mine){
      actions.replaceChildren(water,count,talk?.toggle||'',writing?'':journalLink(item));
-     if(shownHere===onPage){mineHead=head;if(box.isConnected)placeScope()}
+     if(shownHere===onFeed){mineHead=head;if(box.isConnected)placeScope()}
      box.ondblclick=e=>{if(e.target.closest('.garden-scene')&&!water.disabled)water.click()};return
     }
     const write=control('',()=>chat(item),'garden-post-send');
@@ -775,19 +778,22 @@ window.studioFriends=(()=>{
   }
   return {build,clear,fill,audience,scopeMenu,scene,card}
  })();
- async function loadPage(){
-  if(!onPage())return;
-  if(feedOwner===null)feed.build(pageHost.querySelector('#neighborsBoard'));
-  if(feedOwner!==null&&feedOwner!==qaIdentity())showGardens(false);
-  placeGardenTabs();
-  if(feedOwner!==qaIdentity()){feedOwner=qaIdentity();feed.clear()}
+ async function openGardenFeed(){
+  if(!onFeed())return;
   void feed.fill();
   void window.studioStories?.mount(pageHost.querySelector('#neighborsBoard'));
   if(!member()){void loadReports();return}
-  reportBox?.remove();
-  const identity=qaIdentity();
-  // Only for the audience in the menu of my own card.
-  try{const d=await rpc('list');if(identity===qaIdentity()&&onPage())feed.audience(d)}catch{}
+  const identity=qaIdentity(),id=ownRun;
+  // Only for the audience in the menu of my own card in the feed.
+  try{const d=await rpc('list');if(id===ownRun&&identity===qaIdentity()&&onFeed())feed.audience(d)}catch{}
+ }
+ function loadPage(){
+  if(!onPage())return;
+  if(feedOwner===null)feed.build(pageHost.querySelector('#neighborsBoard'));
+  if(feedOwner!==qaIdentity()){feedOwner=qaIdentity();feed.clear()}
+  placeGardenTabs();
+  if(member()){reportBox?.remove();showGardens(true)}
+  else {feed.clear();void openGardenFeed()}
  }
  async function loadPane(){
   if(!onPane())return;
@@ -819,7 +825,7 @@ window.studioFriends=(()=>{
   if(feedOwner!==null&&feedOwner!==qaIdentity()&&onPage())void loadPage();
   if(identity)void refreshCount()
  }
- const explore=()=>{if(feedOwner!==null){feed.clear();showGardens(false)}if(browsing())view('neighborsPage');else allJournals()};
+ const explore=()=>{if(browsing())view('neighborsPage');else allJournals()};
  // The menu always opens the whole list, also after one entry or one day was open.
  const allJournals=()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes');
  if(navButton)navButton.onclick=explore;
