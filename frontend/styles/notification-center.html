@@ -41,7 +41,12 @@
  #siteNoticeFilter[hidden]{display:none!important}
  #siteNoticeDialog #siteNoticeFilter{width:auto;font-size:1rem;max-width:100%}
  #siteNoticeStatus:empty{display:none}
- #siteNoticeDialog #siteNoticePager:empty{display:none}
+ #siteNoticeDialog #siteNoticePager{flex-wrap:nowrap}
+ #siteNoticePager>*{flex:none}
+ @media(max-width:360px){
+  #siteNoticeDialog #siteNoticePager button{padding-inline:0;white-space:nowrap}
+  #siteNoticePager .tiny{font-size:10px}
+ }
  #siteNoticePager button[aria-current=page]{border-color:var(--studio-ui-accent);background:var(--studio-lavender-surface);color:var(--studio-lavender-ink)}
  #siteNoticeDialog button[data-action-icon]::before{margin-inline-end:var(--studio-menu-icon-gap,4px)}
  #siteNoticeList{display:grid;grid-template-columns:minmax(0,1fr);container-type:inline-size}

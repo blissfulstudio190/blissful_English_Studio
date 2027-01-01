@@ -86,9 +86,13 @@ def optional_post_object():
     return data if isinstance(data, dict) else None
 
 
+class InvalidRequestBody(ValueError):
+    """The client did not send a JSON object."""
+
+
 def body():
     x=request.get_json(silent=True)
-    if not isinstance(x,dict): raise ValueError('Invalid request.')
+    if not isinstance(x,dict): raise InvalidRequestBody('Invalid request.')
     return x
 
 

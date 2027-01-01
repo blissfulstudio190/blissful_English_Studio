@@ -24,6 +24,7 @@ from studio_board import saved_post_ids
 from studio_pdf_study import page_picture, pdf_bytes, trimmed_page
 from studio_post_slides import next_episodes, saved_slide_ids
 from studio_home_labels import MORE, SECTIONS, SERVICES
+from studio_home_thumbnail_cache import persistent_thumbnail
 from studio_markup import IMAGE_DATA
 from studio_media_budget import WorkBudget
 
@@ -159,6 +160,7 @@ def study_page(c, saved, number):
     return pdf_bytes(c, saved) if number == 1 or any(cut['page'] == number for cut in cuts) else None
 
 
+@persistent_thumbnail
 def thumbnail(raw, large=False, page=1, trim=False):
     """A cropped square for the grid, the whole picture for a phone's full-width post, or a PDF page to read."""
     key, box = (hashlib.sha256(raw).digest(), large, page, trim), (1080, 1350) if large else (960, 960)

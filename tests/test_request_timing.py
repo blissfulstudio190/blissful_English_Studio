@@ -41,6 +41,15 @@ class RequestTimingTests(unittest.TestCase):
         self.assertNotIn('private', ''.join(logs.output))
         self.assertEqual(self.timer.count, 0)
 
+    def test_response_byte_summary_excludes_head_and_query(self):
+        client = self.app.test_client()
+        with patch.object(timing, 'SUMMARY_SECONDS', 0), self.assertLogs('studio.timing', 'INFO') as logs:
+            result = client.get('/api/fast?name=private')
+            client.head('/api/fast')
+        self.assertIn(f'fast: {len(result.data)} bytes / 1 responses', '\n'.join(logs.output))
+        self.assertIn('fast: 0 bytes / 1 responses', '\n'.join(logs.output))
+        self.assertNotIn('private', '\n'.join(logs.output))
+
     def test_ai_call_has_its_own_line_without_content(self):
         with self.assertLogs('studio.timing', 'INFO') as logs:
             self.app.test_client().get('/api/ai')

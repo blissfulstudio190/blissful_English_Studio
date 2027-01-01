@@ -13,8 +13,7 @@
 /* The inline notice color for role=status is too dark on this surface. */
 #studioToast[role][data-notice-state]{color:#fff}
 #studioToast>button{pointer-events:auto;margin:-6px -8px -6px 12px;padding:6px 10px;min-height:44px;width:auto;border:0;border-radius:999px;background:transparent;color:#e6dcf7;font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.teacher-records{border-top:1px solid var(--line);margin:8px 0 0}
-.teacher-records{padding:0!important;border-bottom:0!important}
+.teacher-records{border-top:1px solid var(--line);margin:8px 0 0;padding:0!important;border-bottom:0!important}
 .student-level-inline>details{margin:0!important;padding:0!important;border-bottom:0!important}
 .teacher-records>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-size:15px;line-height:24px}
 .teacher-records form{display:grid;gap:8px;margin:0 0 10px}
@@ -47,8 +46,7 @@
  /* Today's homework stays in the first view and grows with its text. */
  #inlineNoteForm textarea[name=hw_today]{display:block;min-height:72px!important;height:auto;field-sizing:content;max-height:40dvh}
  #inlineNoteForm .note-library-picker{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
- #inlineNoteForm .note-library-picker>button{margin:0}
- #inlineNoteForm .note-material-upload{margin:0}
+ #inlineNoteForm .note-library-picker>button,#inlineNoteForm .note-material-upload{margin:0}
  #inlineNoteForm .note-material-upload>p:empty{display:none}
 
  #inlineNoteForm .note-writing-section>summary>span{white-space:nowrap}
@@ -72,8 +70,7 @@
  #adminStudentDetails .teacher-records form{margin:0 0 8px;padding:0}
  #adminStudentDetails .student-goal-inline{margin:0}
  #extras #adminStudentDetails .student-inline-overview>h3{margin:14px 0 6px!important}
- #extras #adminStudentDetails .inline-overview-heading h3{margin:0}
- #adminStudentDetails .lesson-overview-table>.tiny{margin:0}
+ #extras #adminStudentDetails .inline-overview-heading h3,#adminStudentDetails .lesson-overview-table>.tiny{margin:0}
  #adminStudentDetails .lesson-overview-row{padding:12px;gap:12px 16px}
  #adminStudentDetails .lesson-overview-row .lesson-hw-block{margin:0}
  #adminStudentDetails .lesson-overview-row .lesson-hw-block .lesson-hw-block{margin-top:8px}

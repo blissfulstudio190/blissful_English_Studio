@@ -243,5 +243,73 @@ class ContactAgent(unittest.TestCase):
             self.assertEqual(self.post(client, action='resend', id=item['id']).status_code, 404)
 
 
+    def kakao_post(self, utterance='AI 문의: 수강료가 얼마예요?', callback='https://skill.kakao.com/callback/one',
+                   bot='blissful-bot', key='x' * 40, **extra):
+        return self.client().post('/api/studio/contact/kakao', json={
+            'bot': {'id': bot}, 'userRequest': {'utterance': utterance, 'callbackUrl': callback,
+                'user': {'id': 'private-kakao-id'}, **extra}},
+            headers={'X-Booking-Request': '1', 'X-Blissful-Kakao-Key': key})
+
+    def kakao_config(self):
+        return patch.dict(os.environ, {'KAKAO_CONTACT_ENABLED': '1', 'KAKAO_CONTACT_SECRET': 'x' * 40,
+            'KAKAO_CONTACT_BOT_ID': 'blissful-bot', 'KAKAO_CONTACT_CALLBACK_HOST': 'skill.kakao.com'})
+
+    def test_kakao_uses_existing_agent_and_shared_guest_limit(self):
+        import studio_kakao_contact as kakao
+        with self.kakao_config(), patch.object(kakao, 'start_worker', side_effect=kakao.worker), \
+                patch.object(kakao, 'send_callback', return_value=True) as callback, \
+                patch.object(self.agent, 'urlopen', return_value=provider('answer', '50분 4회권은 190,000원이에요.')) as call:
+            result = self.kakao_post()
+            self.assertEqual(result.status_code, 200)
+            self.assertTrue(result.json['useCallback'])
+            self.assertIn('190,000원', str(callback.call_args[0][1]))
+            self.assertNotIn('private-kakao-id', call.call_args[0][0].data.decode())
+            self.assertEqual(self.client('alice').get(PATH).json['items'], [])
+            saved = self.client(teacher=True).get(PATH).json['items'][0]
+            self.assertEqual((saved['source'], saved['kakao_delivery']), ('kakao', 'sent'))
+            self.assertTrue(saved['owner'].startswith('guest:'))
+            self.assertEqual(self.kakao_post().status_code, 200)
+            call.assert_called_once()
+            with self.studio.db() as c:
+                self.assertEqual(c.execute("SELECT uses FROM contact_ai_daily WHERE owner='guest'").fetchone()[0], 1)
+
+    def test_kakao_rejects_untrusted_or_unconsented_requests(self):
+        import studio_kakao_contact as kakao
+        with patch.object(kakao, 'start_worker') as work:
+            self.assertEqual(self.kakao_post().status_code, 503)
+            with self.kakao_config():
+                self.assertEqual(self.kakao_post(key='wrong').status_code, 403)
+                self.assertEqual(self.kakao_post(bot='other').status_code, 403)
+                for data in (dict(utterance='수강료'), dict(utterance='AI 문의: test@example.com'),
+                             dict(callback='https://skill.kakao.com.evil.test/callback'),
+                             dict(callback='https://skill.kakao.com@evil.test/callback'),
+                             dict(callback='http://skill.kakao.com/callback')):
+                    with self.subTest(data=data):
+                        result = self.kakao_post(**data)
+                        self.assertFalse(result.json.get('useCallback'))
+            work.assert_not_called()
+            self.assertEqual(self.client(teacher=True).get(PATH).json['items'], [])
+
+    def test_kakao_account_questions_never_read_student_data(self):
+        import studio_kakao_contact as kakao
+        with self.kakao_config(), patch.object(kakao, 'start_worker', side_effect=kakao.worker), \
+                patch.object(kakao, 'send_callback', return_value=True) as callback, \
+                patch.object(self.agent, 'urlopen', return_value=provider('passes')), \
+                patch.dict(self.agent.ACCOUNT_REPLIES, {'passes': lambda *_: self.fail('guest read account data')}):
+            self.assertTrue(self.kakao_post(utterance='AI 문의: 내 남은 수강권').json['useCallback'])
+            self.assertIn('공식 홈페이지', str(callback.call_args[0][1]))
+            self.assertTrue(self.client(teacher=True).get(PATH).json['items'][0]['needs_person'])
+
+    def test_kakao_failed_callback_is_not_marked_delivered(self):
+        import studio_kakao_contact as kakao
+        with self.kakao_config(), patch.object(kakao, 'start_worker', side_effect=kakao.worker), \
+                patch.object(kakao, 'send_callback', return_value=False), \
+                patch.object(self.agent, 'urlopen', return_value=provider('answer', '안녕하세요.')):
+            self.assertTrue(self.kakao_post().json['useCallback'])
+            saved = self.client(teacher=True).get(PATH).json['items'][0]
+            self.assertEqual(saved['kakao_delivery'], 'failed_or_uncertain')
+            self.assertTrue(saved['needs_person'])
+
+
 if __name__ == '__main__':
     unittest.main()

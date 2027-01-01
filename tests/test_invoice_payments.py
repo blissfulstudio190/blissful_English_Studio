@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from datetime import datetime
 import os
+import re
 import sys
 import tempfile
 import time
@@ -18,6 +19,8 @@ import studio_invoice_payments as monitor
 import studio_invoice_queue as queue
 import studio_notification_state as notices
 import studio_order_requests as requests
+import studio_order_items as order_items
+from studio_payssam_void import PAID_BEFORE_VOID
 import studio_pass_adjustments as adjustments
 import studio_pass_checkout as checkout
 import studio_pass_history as history
@@ -80,12 +83,12 @@ class InvoicePayments(unittest.TestCase):
         self.paid = dict(paid_at=int(self.now)-2, proof='a'*64)
         self.read.return_value = self.paid
 
-    def create(self):
+    def create(self, duration=50, quantity=4, *, single=False, items=()):
         owner = self.c.execute("SELECT * FROM students").fetchone()
         with self.app.test_request_context('/'):
             self.c.execute('BEGIN IMMEDIATE')
             return checkout.place_order(self.c, owner, dict(invoice_phone='01000001234'),
-                                        'card', 50, 4, False, '').json['id']
+                                        'card', duration, quantity, False, '', single=single, items=items).json['id']
 
     def state(self):
         return tuple(self.c.execute("""SELECT p.status,p.remaining,m.state FROM pass_orders p
@@ -123,6 +126,133 @@ class InvoicePayments(unittest.TestCase):
         self.assertEqual([r[0] for r in self.c.execute('SELECT kind FROM content_notification_events')],
                          ['payment_notice','refund_notice'])
         self.assertTrue(history.order_rows(self.c,'owner',include_receipts=True)[0]['has_refund_receipt'])
+
+    def expiration(self):
+        sent = self.c.execute('SELECT sent_at FROM card_invoice_jobs WHERE order_id=?',
+                              (self.ident,)).fetchone()[0]
+        return sent + monitor.UNPAID_EXPIRY_SECONDS
+
+    def expiry_request(self):
+        return self.c.execute("""SELECT v.*,r.state request_state FROM card_invoice_voids v
+            JOIN pass_order_requests r ON r.id=v.request_id WHERE v.order_id=?""",
+            (self.ident,)).fetchone()
+
+    def test_7_days_from_send_and_verified_void_closes_site_history(self):
+        self.read.return_value = None
+        deadline = self.expiration()
+        self.now = deadline - 1
+        invoices._tick()
+        self.assertIsNone(self.expiry_request())
+        self.assertEqual(self.c.execute('SELECT deadline FROM card_invoice_payments').fetchone()[0], deadline)
+        self.void.assert_not_called()
+        self.now = deadline
+        invoices._tick()
+        self.assertEqual(self.state(), ('card_pending', 0, 'watching'))
+        self.assertEqual(self.expiry_request()['automatic'], 1)
+        self.assertEqual(self.expiry_request()['state'], 'queued')
+        self.assertTrue(history.order_rows(self.c, 'owner')[0]['watch_payment'])
+        def verified(*args, authorize):
+            self.assertEqual(args, self.send.call_args.args)
+            self.assertTrue(authorize())
+            self.assertFalse(authorize())
+            self.assertEqual(self.state()[0], 'card_pending')
+            return True
+        self.void.side_effect = verified
+        invoices._tick()
+        self.assertEqual(self.state(), ('card_cancelled', 0, 'stopped'))
+        self.assertEqual(self.expiry_request()['request_state'], 'completed')
+        self.assertEqual(self.expiry_request()['state'], 'completed')
+        row, = history.order_rows(self.c, 'owner', include_receipts=True)
+        self.assertEqual(row['status'], 'card_cancelled')
+        self.assertEqual(row['remaining'], 0)
+        self.assertFalse(row['has_payment_receipt'])
+        self.assertFalse(row['has_refund_receipt'])
+        self.assertEqual(history.admin_order_rows(self.c)[0]['status'], 'card_cancelled')
+        self.assertFalse(self.c.execute('SELECT 1 FROM accounting_payments').fetchone())
+        invoices._tick()
+        self.void.assert_called_once()
+        self.send.assert_called_once()
+
+    def test_paid_at_deadline_is_settled_instead_of_cancelled(self):
+        self.now = self.expiration()
+        invoices._tick()
+        self.assertEqual(self.state(), ('paid', 4, 'matched'))
+        self.assertIsNone(self.expiry_request())
+        self.void.assert_not_called()
+
+    def test_payment_racing_expiry_recovers_without_void_or_double_credit(self):
+        self.now = self.expiration()
+        self.read.return_value = None
+        invoices._tick()
+        self.void.side_effect = browser.DeliveryBlocked(PAID_BEFORE_VOID)
+        self.read.return_value = self.paid
+        invoices._tick()
+        self.assertEqual(self.expiry_request()['state'], 'stopped')
+        self.assertEqual(self.expiry_request()['request_state'], 'declined')
+        self.assertEqual(self.state(), ('card_pending', 0, 'watching'))
+        invoices._tick()
+        self.assertEqual(self.state(), ('paid', 4, 'matched'))
+        self.void.assert_called_once()
+        self.assertEqual(self.c.execute('SELECT count(*) FROM accounting_payments').fetchone()[0], 1)
+
+    def test_uncertain_lookup_or_void_never_cancels_site_order(self):
+        self.now = self.expiration()
+        self.read.side_effect = browser.DeliveryBlocked('payment status unknown')
+        invoices._tick()
+        self.assertIsNone(self.expiry_request())
+        self.assertEqual(self.state(), ('card_pending', 0, 'review'))
+        self.void.assert_not_called()
+        self.c.execute("UPDATE card_invoice_payments SET state='watching',deadline=?", (self.now,))
+        self.read.side_effect = None
+        self.read.return_value = None
+        invoices._tick()
+        def lost(*args, authorize):
+            self.assertTrue(authorize())
+            raise browser.DeliveryRetryable('lost result')
+        self.void.side_effect = lost
+        invoices._tick()
+        self.assertEqual(self.expiry_request()['state'], 'uncertain')
+        self.assertEqual(self.state()[:2], ('card_pending', 0))
+        self.now += 3600
+        invoices._tick()
+        self.void.assert_called_once()
+
+    def test_void_opt_out_no_automatic_request(self):
+        self.now = self.expiration()
+        self.read.return_value = None
+        with patch.dict(os.environ, PAYSSAM_VOID_ENABLED='0'):
+            invoices._tick()
+            self.assertIsNone(self.expiry_request())
+            self.void.assert_not_called()
+            self.assertEqual(self.state(), ('card_pending', 0, 'watching'))
+
+    def test_single_and_combined_orders_keep_exact_invoice_and_total_at_expiry(self):
+        # Dispose of the initial synthetic waiting order without provider I/O.
+        self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id=?", (self.ident,))
+        mixed = order_items.requested([
+            {'duration': 25, 'quantity': 2}, {'duration': 50, 'quantity': 1}])
+        self.read.return_value = None
+        self.void.side_effect = lambda *args, authorize: authorize()
+        for duration, quantity, items, expected, amount in [
+                (50, 1, [], '50분 × 1회', 50000),
+                (25, 2, mixed, '25분 × 2회 + 50분 × 1회', 110000)]:
+            self.now += 60
+            self.ident = self.create(duration, quantity, single=True, items=items)
+            self.now += 1
+            invoices._tick()
+            sent = self.send.call_args.args
+            self.assertRegex(sent[2], '^영어 수강권 '+re.escape(expected)+r' \[BES-[A-F0-9]{12}\]$')
+            self.assertEqual(sent[3], amount)
+            self.now = self.expiration()
+            invoices._tick()
+            invoices._tick()
+            self.assertEqual(self.void.call_args.args, sent)
+            self.assertEqual(self.state(), ('card_cancelled', 0, 'stopped'))
+            row = next(r for r in history.order_rows(self.c, 'owner') if r['id'] == self.ident)
+            self.assertEqual(row['amount'], amount)
+            self.assertEqual(row['status'], 'card_cancelled')
+            self.assertEqual(sum(i['amount'] for i in row.get('items', [])), sum(i['amount'] for i in items))
+        self.assertFalse(self.c.execute('SELECT 1 FROM accounting_payments').fetchone())
 
     def test_recovery_and_unpaid_backoff(self):
         self.read.side_effect = [None, browser.DeliveryRetryable('offline'), self.paid]

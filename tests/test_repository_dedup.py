@@ -18,6 +18,45 @@ from studio_request_context import teacher_or_member
 
 
 class RepositorySharedContracts(TestCase):
+    def test_css_audit_respects_cascade_and_protected_files(self):
+        from runpy import run_path
+        audit = run_path(str(ROOT/'scripts/audit-css-cascade.py'))
+        parsed, repeat, clean, adjacent = (audit[n] for n in
+            ('stylesheet_rules', 'redundant', 'cleaned', 'adjacent'))
+        a = '<style>@media screen{.one,.two{color:red;padding:4px}}.fallback{height:100vh;height:100dvh}</style>'
+        b = '<style>.one{color:red}.two{color:red}@media print{.one{padding:4px}}</style>'
+        rules = [*parsed('a', a), *parsed('b', b)]
+        found = repeat(rules)
+        self.assertEqual([(d.property,d.value) for _,d,_,_ in found], [('color','red')])
+        self.assertEqual(clean({'a':a,'b':b},found)['a'],
+                         a.replace('color:red;',''))
+        self.assertEqual(repeat(rules, ['b']), [])
+        self.assertEqual(repeat(rules, ['a']), [])
+        # A later selector list with an extra, potentially unsupported member
+        # cannot prove that a previously valid standalone rule is redundant.
+        other = '<style>.one,:future-pseudo{color:red}</style>'
+        self.assertEqual(repeat([*parsed('a','<style>.one{color:red}</style>'),
+                                 *parsed('b',other)]), [])
+        nested = '<style>.a{color:red;&:hover{color:red}}.a{color:red}</style>'
+        self.assertEqual(repeat(list(parsed('a',nested))), [])
+        src = '<style>.a{color:red}.a{padding:2px}.b{margin:0}.c{margin:0}.d:hover{margin:0}</style>'
+        merged,n = adjacent({'a':src},list(parsed('a',src)))
+        self.assertEqual(n,2)
+        self.assertEqual(merged['a'],'<style>.a{color:red;padding:2px}.b,.c{margin:0}.d:hover{margin:0}</style>')
+
+    def test_studio_styles_have_no_proven_repeated_declarations(self):
+        # The ordered, unlayered rules are checked rather than guessing that
+        # different selectors, breakpoints or browser fallbacks are redundant.
+        from runpy import run_path
+        audit = run_path(str(ROOT/'scripts/audit-css-cascade.py'))
+        sources,rules = audit['inventory']()
+        self.assertGreater(len(sources), 60)
+        self.assertGreater(len(rules), 8000)
+        repeats = audit['redundant'](rules)
+        for name, source in audit['independent_inventory']().items():
+            repeats.extend(audit['redundant'](audit['independent_rules'](name, source)))
+        self.assertEqual([(r.file,r.selector,d.property,d.value) for r,d,_,_ in repeats], [])
+
     def test_contact_fields(self):
         self.assertEqual(member_contact({'name':' Karen ', 'email':' A@Example.COM ', 'phone':' 123 '}), ('Karen','a@example.com','123'))
         self.assertTrue(valid_email_syntax('a@example.com'))

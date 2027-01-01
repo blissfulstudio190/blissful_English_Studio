@@ -231,6 +231,8 @@ function syncStudyDockToggle(dock){
  if(toggle.getAttribute('aria-pressed')!==String(on))toggle.setAttribute('aria-pressed',String(on));
 }
 function syncCompactStudyDock(dock){
+ // Shadowing Studio owns its inline settings layout; only sync the shared mini toggle.
+ if(dock.querySelector('.shadow-studio-settings')){syncStudyDockToggle(dock);return}
  const settings=studyDockSettings(dock);
  let state=compactStudyFields.get(dock);
  if(!state){
@@ -492,12 +494,12 @@ function prepareSourcePlayback(dock,settings){
 function offerStudyDock(dock){
  if(!dock)return;
  if(!studyDockToggles.has(dock)){
-  const settings=studyDockSettings(dock),toggle=button('','secondary study-dock-toggle',()=>{
+  const inlineSettings=dock.querySelector('.shadow-studio-settings'),settings=inlineSettings||studyDockSettings(dock),toggle=button('','secondary study-dock-toggle',()=>{
    if(isFloatingStudyDock(dock))closeStudyDock(dock);else dockReader(dock,true);
   });
   studyDockToggles.set(dock,toggle);
   if(dock.closest('.journal-lesson,.pdf-study-reading'))prepareSourcePlayback(dock,settings);
-  settings.before(toggle);
+  if(inlineSettings)inlineSettings.querySelector('.shadow-studio-settings-fields').append(toggle);else settings.before(toggle);
   const row=settings.parentElement,size=row.querySelector(':scope > .study-reading-size');
   if(size&&row.matches('.reader-dock-row')&&!dock.matches('.journal-playback')){
    const group=make('div','study-dock-end');

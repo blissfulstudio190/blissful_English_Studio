@@ -62,7 +62,14 @@ def headers(resp):
     if settings.PUBLIC or settings.STAGING: resp.headers['Strict-Transport-Security']='max-age=31536000'
     resp.headers['X-Content-Type-Options']='nosniff';resp.headers['Referrer-Policy']='no-referrer';resp.headers['X-Frame-Options']='SAMEORIGIN' if request.endpoint in ('analytics_frame','teacher_student_preview') else 'DENY'
     resp.headers['Permissions-Policy']='camera=(), geolocation=(), microphone=(self)'
-    resp.headers['Cache-Control'] = public_cache_policy(resp.status_code)
+    # Only published picture slides explicitly opt in to private revalidation.
+    # Drafts, scraps, errors, staging and all other authenticated APIs remain no-store.
+    slide_revalidation = (not settings.STAGING and request.method in ('GET', 'HEAD')
+                          and request.endpoint == 'post_slide' and resp.status_code in (200, 304)
+                          and resp.cache_control.private and resp.cache_control.no_cache
+                          and not resp.cache_control.no_store)
+    if not slide_revalidation:
+        resp.headers['Cache-Control'] = public_cache_policy(resp.status_code)
     if request.endpoint in ('analytics_frame',): resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
     if request.endpoint == 'static' and request.path.endswith('.woff2'):
         # The sandboxed student preview has an opaque origin; fonts always need CORS there.
