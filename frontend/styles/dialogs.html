@@ -1,5 +1,12 @@
 <style id="studio-dialogs">
 @media screen {
+ /* Only ordinary modal dialogs get the shallow-screen safety cap. Inline
+    forms, anchored sheets and dedicated fullscreen workspaces own their flow. */
+ @media (orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  dialog:modal:not(.note-fullscreen,:where(#siteNoticeDialog,#dailyPostPopup,.studio-compact-dialog,.notebook-save-dialog,.diary-compact-dialog,.comment-window,.story-viewer,.story-composer)){
+   max-height:calc(100dvh - 12px)!important;max-width:calc(100vw - 12px)!important;box-sizing:border-box
+  }
+ }
  /* Cap short forms and confirmations without changing document, message,
     print or fullscreen surfaces. Smaller forms retain their individual caps. */
  #learningTaskDeadlineDialog { --studio-dialog-limit:340px }
