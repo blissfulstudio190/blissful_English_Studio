@@ -583,3 +583,15 @@ function paintSpeechPlaybackButton(control,state,{play='읽어주기',resume='�
  const path=control.querySelector('path');if(path)path.setAttribute('d',action==='pause'?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4.5 20 12 7 19.5z');
  const caption=control.querySelector('.speech-control-label');if(caption)caption.textContent=state==='loading'?'음성 준비 중':label;
 }
+
+// One stable, ordered transport for both Reader and Shadowing. Surfaces keep
+// their own player/recording/seek actions; the shared pair owns its visual state.
+function createStudyTransport(label,onPlay,onStop,{showLabel=false,resume,pause}={}){
+ const play=speechControlIcon('play',label,onPlay,showLabel),stop=speechControlIcon('stop','정지',onStop);
+ stop.disabled=true;
+ return {play,stop,mount(host){host.append(play,stop)},paint(state,{playDisabled,stopEnabled=state!=='idle'}={}){
+  paintSpeechPlaybackButton(play,state,{play:label,resume,pause});
+  if(playDisabled!==undefined)play.disabled=playDisabled;
+  stop.disabled=!stopEnabled;
+ }};
+}
