@@ -235,7 +235,7 @@ function postWordsKept(){
 // A kept picture or post opens its practice, or its place in the notebook when it has no words.
 const keptScrapAction=(cuts,match)=>studioLearningInteractive()&&cuts.some(cut=>cut.text||cut.words?.length)
  ?['공부하기',()=>openKeptScrap(match)]:['스크랩 보기',()=>openSavedNotebook('scrap')];
-const keptPostAction=post=>keptScrapAction(post.slides?.length?post.slides:post.pdf_cuts||[],r=>r.post_id==='daily:'+post.id);
+const keptPostAction=post=>keptScrapAction(scrapLessonCuts(post),r=>r.post_id==='daily:'+post.id);
 // The bookmark icon of a whole post.
 function keptPostBookmark(post,control){
  if(!post.scrapped)return control;

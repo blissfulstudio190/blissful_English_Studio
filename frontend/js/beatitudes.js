@@ -80,6 +80,7 @@ function dailyPostCard(p,open=false,slide=0){const card=make('article','daily-po
  if(!open)pictures.after(make('div','post-slides-side'));if(pictures.words)layout.after(pictures.words);
  // On a computer the opened post shows the picture larger. A phone already has it edge to edge.
  if(!open)pictures.querySelector('.post-slides-track').addEventListener('click',()=>{if(matchMedia('(min-width:901px)').matches)toggle()})}if(p.studio_video&&!local){const video=regularPostPlayer(p,'daily');video.addEventListener('play',()=>document.dispatchEvent(new Event('studio:study-playback')));card.append(video)}addPostMusic(card,p,open);const actions=make('div','daily-actions');if(p.published&&(!open||!canCommentOnPosts()))actions.append(boardTalk(p,false,true).toggle);const slides=card.querySelector(':scope > .post-slides');if(!slides&&canUseVocabulary()&&p.published)meta.append(keptPostBookmark(p,scrapBookmark(control=>saveDailyScrap(p,control),!!p.scrapped)));
+if(open&&!slides&&p.published&&!local&&canUseVocabulary()&&studioLearningInteractive()&&scrapLessonCuts(p).length)card.append(scrapWholeButton(p.id,p.title,'secondary'));
 if(open&&p.content?.trim()&&(canUseVocabulary()||qaIdentity()==='teacher')){
  if(canUseVocabulary()&&p.published)card.append(notebookSelectionTools([body],notebookOrigin('toofish',p.id),{vocabularyOnly:true}));
  card.append(passagePractice(p.title,[body]));const study=card.lastChild;tools.splice(tools[0]===files?0:tools.length?1:0,0,study.querySelector('.study-shadow-toggle'));study.querySelector('.source-study-actions').remove();

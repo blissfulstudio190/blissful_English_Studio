@@ -186,7 +186,7 @@ async function openLessonBuilder(form){
    if(scrapBlanks(cut).length){
     const tabs=make('div','quiz-editor-levels');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','난이도');
     tabs.append(...scrapLevels.map(([key,name])=>{const b=button(name,'secondary',()=>{level=key;preview()});b.setAttribute('aria-pressed',String(key===level));return b}));
-    nodes.push(tabs,...scrapBlanksView(cut,scrapLessonWords(steps),level,()=>{}));
+    nodes.push(tabs,...scrapBlanksView(cut,level,()=>{}));
    }else{const text=make('p','scrap-lesson-english',cut.text||'…');text.lang='en';nodes.push(text)}
    if(s.tip.trim())nodes.push(scrapTipView(s.tip));
    view.append(...nodes);sample.replaceChildren(view);

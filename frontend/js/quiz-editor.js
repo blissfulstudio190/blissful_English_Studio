@@ -5,7 +5,7 @@ function openQuizEditor(form){
  try{notes=readSlideNotes(form)}catch(e){setStudioNotice(status,e.message,'error');return}
  const cuts=notes.map((note,id)=>({...note,id})),field=form.elements.quiz;
  let edited=!!field.value,level='normal',at=0;
- const automatic=key=>scrapQuestions(cuts,[],key).map(q=>({cut:q.cut.id,kind:q.kind,sentence:q.sentence,answer:q.word.expression,hint:q.word.meaning,wrong:q.wrong}));
+ const automatic=key=>scrapQuestions(cuts,[],key).slice(0,SCRAP_LESSON_QUESTIONS).map(q=>({cut:q.cut.id,kind:q.kind,sentence:q.sentence,answer:q.word.expression,hint:q.word.meaning,wrong:q.wrong}));
  const saved=edited?JSON.parse(field.value):null,levels=Object.fromEntries(scrapLevels.map(([key])=>[key,saved?saved[key]||[]:automatic(key)]));
  const dialog=studioFormDialog('quizEditorDialog','quizEditorTitle');dialog.replaceChildren();
  const head=make('div','month'),title=make('h2','','공부하기 문제');title.id='quizEditorTitle';
