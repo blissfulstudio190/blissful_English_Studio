@@ -175,6 +175,8 @@ if settings.STAGING and settings.REVIEW_MODE and os.environ.get('PREPARE_PRODUCT
 calendar_outbox.init_calendar_outbox()
 # First, so that the measured time covers every other hook.
 request_timing.register(app)
+# Some routes handle ValueError themselves; unhandled malformed JSON is still a client error.
+app.register_error_handler(context.InvalidRequestBody, lambda exc: context.error(str(exc)))
 if os.environ.get('RENDER')=='true': request_timing.widen_server()
 guest_trials.register_routes(app)
 email_verification.register_routes(app)

@@ -53,6 +53,18 @@ class LaunchReadiness(unittest.TestCase):
     def post(self, client, path, data):
         return client.post(path, json=data, headers={'X-Booking-Request':'1'})
 
+    def test_malformed_object_requests_are_client_errors(self):
+        client = self.studio.app.test_client()
+        for path in ('/api/admin/login', '/api/student/login', '/api/student/register',
+                     '/api/student/signup-email', '/api/student/signup-verify',
+                     '/api/student/request-link', '/api/student/consume-link'):
+            for body in ('[', '[]', 'null', '42'):
+                with self.subTest(path=path, body=body):
+                    response = client.post(path, data=body, content_type='application/json',
+                                           headers={'X-Booking-Request':'1'})
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(response.json['error'], 'Invalid request.')
+
     def test_missing_page_is_korean_for_people_and_plain_for_programs(self):
         client = self.studio.app.test_client()
         browser = {'Accept': 'text/html,application/xhtml+xml'}

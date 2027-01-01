@@ -6719,7 +6719,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
         booking=(ROOT/'frontend/pages/student-booking.html').read_text()
         source=learning_tools_source()
         controller=source[source.index('function selectNotebookPane('):source.index('function openReadAloud(')]
-        fixture="const $=s=>document.querySelector(s);let activeInlineStudy=null;function suspendInlineStudy(){};function activateMyLessonTab(){};"
+        workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
+        navigation=workspace[workspace.index('const inNotebook='):workspace.index('function paintLearningTabs(')]
+        fixture=("const $=s=>document.querySelector(s);let activeInlineStudy=null;function suspendInlineStudy(){};"
+                 "function activateMyLessonTab(){activeLearningTab='vocab'};function canViewMyNotes(){return true};"
+                 +navigation+";activeLearningTab='vocab';")
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True)
             try:
