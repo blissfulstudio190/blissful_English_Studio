@@ -542,12 +542,12 @@ class BrowserSignup(unittest.TestCase):
         records = [lesson('soon', '2026-12-15', '15:00', '15:50'), dict(lesson('late', '2026-12-15', '12:00', '12:25'), duration=25),
                    lesson('later', '2026-12-22', '15:00', '15:50')]
         reads = {
-            '/api/config': dict(business=[]),
+            '/api/config': dict(business=[],contactAI=True),
             '/api/student/me': dict(student=dict(id='sample', name='Sample', guest_trial=False), teacher=False),
             '/api/student/history': dict(records=records, events=[]),
             '/api/slots': dict(slots=['17:00']),
         }
-        sent, asked = [], []
+        sent, asked, enquiries = [], [], []
 
         def serve(route):
             url = urlsplit(route.request.url)
@@ -557,6 +557,11 @@ class BrowserSignup(unittest.TestCase):
                 asset = Path(__file__).resolve().parents[1] / url.path[1:]
                 if asset.is_file():
                     return route.fulfill(path=asset)
+            if url.path == '/api/studio/contact' and route.request.method=='POST':
+                data=route.request.post_data_json
+                enquiries.append(data)
+                return route.fulfill(json=dict(ok=True,item=dict(id='question',title=data['title'],text=data['text'],
+                    replies=[dict(author='ai',text='수업 당일에는 시작 전까지 취소만 가능합니다.',created=1797260402)])))
             if url.path == '/api/student/change':
                 data=route.request.post_data_json
                 if data['action']=='quote':
@@ -603,6 +608,18 @@ class BrowserSignup(unittest.TestCase):
                     if preview:
                         changes.nth(1).scroll_into_view_if_needed()
                         page.locator('#upcomingCard').screenshot(path=f'{preview}/same-day-{width}.png')
+                    support=page.locator('#learningToolsDialog')
+                    before=len(enquiries)
+                    page.locator('.reservation-actions').nth(1).get_by_role('button',name='고객센터').click()
+                    expect(support).to_be_visible()
+                    expect(support.locator('textarea')).to_have_value('50분 수업의 예약 변경과 취소 기준을 알고 싶어요.')
+                    self.assertEqual(len(enquiries),before)
+                    if preview:
+                        support.screenshot(path=f'{preview}/booking-support-{width}.png')
+                    support.get_by_role('button',name='AI 답변',exact=True).click()
+                    expect(support).to_contain_text('수업 당일에는 시작 전까지 취소만 가능합니다.')
+                    self.assertEqual(enquiries[-1],dict(action='new',ai=True,title='예약 문의',text='50분 수업의 예약 변경과 취소 기준을 알고 싶어요.'))
+                    page.locator('#learningToolsClose').click()
                     prompts = []
                     def confirm(dialog):
                         prompts.append(dialog.message)
@@ -626,6 +643,10 @@ class BrowserSignup(unittest.TestCase):
                     expect(history).to_contain_text('수강권 0회 반환')
                     if preview:
                         history.screenshot(path=f'{preview}/booking-history-{width}.png')
+                    page.evaluate('config.contactAI=false')
+                    history.get_by_text('고객센터 문의하기').click()
+                    expect(support.get_by_role('button',name='문의 보내기')).to_be_visible()
+                    expect(support.get_by_role('button',name='AI 답변')).to_have_count(0)
                     page.close()
 
     def test_month_grid_preserves_booking_and_teacher_actions(self):
@@ -2243,9 +2264,9 @@ class BrowserSignup(unittest.TestCase):
                             self.assertEqual(section.get_by_text('주문 취소',exact=True).count(),int(eligible))
                             self.assertEqual(section.get_by_text('취소 요청',exact=True).count(),
                                              int(selector=='#purchaseHistory' and not eligible))
-                            support='청구서가 3~5분 이내에 도착하지 않으면 카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)로 연락해 주세요.'
+                            support='청구서가 3~5분 이내에 도착하지 않으면 고객센터에 문의해 주세요.'
                             self.assertEqual(section.text_content().count(support),int(selector=='#orderReceived'))
-                            self.assertEqual(section.text_content().count('연락해 주세요.'),int(selector=='#orderReceived'))
+                            self.assertEqual(section.text_content().count('고객센터에 문의해 주세요.'),int(selector=='#orderReceived'))
                             self.assertIn('010-****-9876',section.text_content())
                         self.assertEqual(page.locator('#orderReceived h1').text_content(),'주문이 접수됐어요')
                         self.assertTrue(page.locator('.bank-received-card').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))

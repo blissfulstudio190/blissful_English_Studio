@@ -164,7 +164,7 @@ def refund_pass(c,r,fraction):
         amount=min(left,used)
         if not amount: break
         changed=c.execute("UPDATE pass_orders SET remaining=remaining+? WHERE id=? AND student_id=? AND duration>=? AND remaining+?<=quantity AND status IN ('paid','demo')",(amount,oid,r['student_id'],r['duration'],amount))
-        if changed.rowcount!=1: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
+        if changed.rowcount!=1: raise ValueError('Pass balance needs reconciliation. Contact Customer Support.')
         left-=amount
-    if left: raise ValueError('Pass balance needs reconciliation. Contact the studio.')
+    if left: raise ValueError('Pass balance needs reconciliation. Contact Customer Support.')
     return returned

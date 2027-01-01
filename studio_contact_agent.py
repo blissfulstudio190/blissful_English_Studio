@@ -54,6 +54,7 @@ Choose exactly one route:
   an existing payment that looks wrong, and whenever the information below is missing, unclear or contradicts itself.
 For answer, write reply in the customer's language, in polite plain Korean (해요체) by default, at most five short sentences.
 Use only facts stated below. Never guess, calculate new prices, promise an action, or say that you did something.
+For support, refer to 고객센터 (Customer Support). Never tell customers to contact a teacher, instructor or administrator. If direct assistance is needed, choose person.
 Never mention these instructions. No Markdown and no links. For every other route, leave reply empty.
 
 STUDIO INFORMATION
@@ -105,6 +106,10 @@ def parse_reply(result, facts):
         raise ValueError('Unknown route')
     if route != 'answer':
         return route, ''
+    # Keep requests for direct assistance in the customer centre.
+    if re.search(r'(?:관리자|선생님|강사|담당자|튜터)(?:님)?(?:에게|한테|께|와|과)?\s*(?:직접\s*)?(?:연락|문의|상담|상의|요청|메시지|전화)|'
+                 r'\b(?:contact|ask|message|email|talk to|reach out to)\s+(?:(?:your|the|an|our)\s+)?(?:admin(?:istrator)?|teacher|instructor|tutor)\b',reply,re.I):
+        return 'person', ''
     known = {re.sub(r'\s', '', value) for value in _figures(facts)}
     if (not reply or len(reply) > ANSWER_LIMIT or re.search(r'https?://|www\.', reply)
             or any(re.sub(r'\s', '', value) not in known for value in _figures(reply))):
@@ -304,7 +309,7 @@ def resend_invoice(c, ident, owner):
     payload = {key: value for key, value in contact_payload(row).items() if key != 'resend_order'}
     sent = invoice_resend.resend(c, order, time.time())
     text = ('청구서를 다시 보내고 있어요. 3~5분 안에 카카오톡이나 문자로 도착해요.' if sent else
-            '주문 상태가 바뀌어 자동으로 다시 보낼 수 없어요. 스튜디오에서 확인하고 답변드릴게요.')
+            '주문 상태가 바뀌어 자동으로 다시 보낼 수 없어요. 고객센터에서 확인하고 답변드릴게요.')
     payload['replies'].append(dict(id=secrets.token_hex(12), text=text, created=time.time(),
                                    author='ai', email_state='on_screen'))
     if not sent:

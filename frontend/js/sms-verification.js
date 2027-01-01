@@ -128,7 +128,10 @@ function reservationActions(r){
  }
  actions.addEventListener('bookingtimechange',update);
  update();actions.append(changeBtn,cancelBtn);
- if(!isConfirmedLesson(r)||!r.pass_order)actions.append(make('p','tiny',!isConfirmedLesson(r)?'결제가 확인된 뒤 변경할 수 있어요.':'예약 변경은 고객센터로 문의해 주세요.'));
+ if(!isConfirmedLesson(r))actions.append(make('p','tiny','결제가 확인된 뒤 변경할 수 있어요.'));
+ if(!config.review)actions.append(button('고객센터','link',()=>openContact({
+  topic:'예약 문의',question:r.duration+'분 수업의 예약 변경과 취소 기준을 알고 싶어요.'
+ })));
  return actions;
 }
 

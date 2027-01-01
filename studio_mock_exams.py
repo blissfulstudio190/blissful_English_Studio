@@ -114,7 +114,7 @@ def register_routes(app):
         with context.db() as c:
             owner = create_guest(c, exam, name)
         if not owner:
-            return context.error('참여 인원이 모두 찼어요. 스튜디오에 알려 주세요.', 429)
+            return context.error('참여 인원이 모두 찼어요. 고객센터로 문의해 주세요.', 429)
         response = jsonify(ok=True)
         response.set_cookie(guests.COOKIE, guests.serializer().dumps(owner), max_age=30 * 86400,
                             httponly=True, samesite='Lax', secure=bool(settings.PUBLIC or settings.STAGING))

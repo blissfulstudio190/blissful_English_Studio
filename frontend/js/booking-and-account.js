@@ -1422,7 +1422,11 @@ function renderCardOrderReceived(section,card,order){
   showCardInstructions(instructions);
   guide.append(instructions);
   if(order.invoice_phone_last4)guide.append(make('p','invoice-destination','수신 번호 · 010-****-'+order.invoice_phone_last4));
-  if(order.invoice_auto)guide.append(make('p','','청구서가 3~5분 이내에 도착하지 않으면 '+contact+'로 연락해 주세요.'));
+  if(order.invoice_auto){
+   const help=make('p','','청구서가 3~5분 이내에 도착하지 않으면 '),link=make('a','link','고객센터');
+   link.href='/?page=home&entry=contactCenterOpen';link.dataset.supportTopic='청구서 문의';
+   help.append(link,'에 문의해 주세요.');guide.append(help);
+  }
   card.append(guide);
  }
  if(order.status==='paid')appendPaymentNavigation(card,order);

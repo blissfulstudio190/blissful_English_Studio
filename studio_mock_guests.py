@@ -55,4 +55,4 @@ def storage_error(c, owner, attempt):
     used = sum(c.execute(f"SELECT COALESCE(SUM(LENGTH(recording)),0) FROM {table} WHERE substr(owner,1,?)=?",
                          (len(PREFIX), PREFIX)).fetchone()[0]
                for table in ('speaking_answers', 'speaking_first_takes'))
-    return '저장 공간이 가득 찼어요. 스튜디오에 알려 주세요.' if used >= limits.MAX_MEDIA_BYTES else None
+    return '저장 공간이 가득 찼어요. 고객센터로 문의해 주세요.' if used >= limits.MAX_MEDIA_BYTES else None

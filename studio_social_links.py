@@ -82,7 +82,7 @@ def complete(c, flow, email, sign_in):
     matches = c.execute("""SELECT id,email,verified,session_version FROM students
                            WHERE email=? COLLATE NOCASE LIMIT 2""", (email,)).fetchall()
     if len(matches) > 1:
-        raise ValueError('계정 확인을 위해 스튜디오에 문의해 주세요.')
+        raise ValueError('계정 확인을 위해 고객센터로 문의해 주세요.')
     # Recheck the mailbox inside the same write transaction as the link and
     # session creation. Leave passes, bookings and learning rows untouched.
     if matches:
