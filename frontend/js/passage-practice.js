@@ -509,7 +509,7 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
   session.attempts.splice(session.attempts.indexOf(activeTake),1);selectTake(takes().at(-1)||null);
  }),assess=button('발음 피드백','primary speech-feedback-action',analyze);
  const recorder=createStudyRecorder(status,{onError:error=>{recordEpoch++;requesting=capturing=false;stopPlayback();status.textContent=micMessage(error);paint();if(closeAfterTake)options.close()}});
- const highlight=visibleSpeechHighlighter(roots,text,target=>studyFollowPlayback(target,player.state));
+ const highlight=visibleSpeechHighlighter(roots,text,target=>{if(!options.standalone)studyFollowPlayback(target,player.state)});
  const player=createSelectableSpeech({
   allowDeviceFallback:true,synth:window.speechSynthesis||{cancel(){}},createUtterance:t=>new SpeechSynthesisUtterance(t),
   configure:u=>configureStudyUtterance(u,voice,speed,volume),
@@ -525,7 +525,7 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
   onError:()=>{compare=false;remaining=0;if(current())status.textContent='음성 재생에 실패했어요. 다시 시도해 주세요.'}
  },voice,speed,volume,status);
  let seek=null;
- function marker(){clearMarkedShadow(marked);highlight.clear();marked=markShadowSource(roots,unit().text,text,unit().start)}
+ function marker(){clearMarkedShadow(marked);highlight.clear();marked=markShadowSource(roots,unit().text,text,unit().start,!options.standalone)}
  function stopPlayback(){remaining=0;compare=false;player.stop();audio.pause();paint()}
  function startModel(value){credited=false;audio.pause();player.stop();listeningText=value;status.textContent='';player.start(value)}
  function stopCapture(){if(recorder.state==='recording'){record.disabled=true;recorder.stop()}}

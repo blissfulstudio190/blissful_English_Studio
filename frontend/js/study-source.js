@@ -451,7 +451,7 @@ function visiblePartOffset(source,part,partStart=null){
  return Number.isInteger(partStart)&&partStart>=0&&source.slice(partStart,partStart+part.length)===part?compact(source.slice(0,partStart)).length:-1;
 }
 function scrollStudyRange(range){studyScrollTarget(range)}
-function markShadowSource(roots,part,sourceText=null,partStart=null){
+function markShadowSource(roots,part,sourceText=null,partStart=null,follow=true){
  if(!window.CSS?.highlights||typeof Highlight==='undefined'||!part)return;
  const {actual,positions}=visibleSpeechPositions(roots);
  const value=String(part).replace(/\s/gu,'');
@@ -460,7 +460,7 @@ function markShadowSource(roots,part,sourceText=null,partStart=null){
  const range=visibleSpeechRange(positions,start,start+value.length);
  if(!range)return;
  const highlight=new Highlight(range);CSS.highlights.set('studio-reading-active',highlight);
- scrollStudyRange(range);return highlight;
+ if(follow)scrollStudyRange(range);return highlight;
 }
 
 function clearMarkedShadow(highlight){
