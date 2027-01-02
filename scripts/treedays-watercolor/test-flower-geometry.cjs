@@ -7,7 +7,8 @@ function load(file) {
   const raw = fs.readFileSync(file, 'utf8');
   const source = raw.replace('return Object.freeze({speciesCount:', 'return Object.freeze({testBlossom:blossom,testHeads:heads,speciesCount:');
   assert.notEqual(raw, source, 'art entry point changed; update test');
-  return vm.runInNewContext(source + '\nStudioGardenArt');
+  const growth = fs.readFileSync(path.resolve(__dirname, '../../frontend/js/garden-growth.js'), 'utf8');
+  return vm.runInNewContext(growth + '\n' + source + '\nStudioGardenArt');
 }
 const art = load(path.resolve(__dirname, '../../frontend/js/garden-art.js'));
 const baseline = process.argv[2] ? load(process.argv[2]) : null;
