@@ -14,6 +14,9 @@ import studio_accounting as accounting
 import studio_accounting_fees as card_fees
 import studio_accounting_import as accounting_import
 import studio_accounting_reconcile_routes as reconciliation
+import studio_accounting_gl_routes as journal
+import studio_accounting_gl_store as gl_store
+import studio_accounting_gl as gl
 
 
 def record_payment_adjustment(c, data, action, current):
@@ -21,6 +24,8 @@ def record_payment_adjustment(c, data, action, current):
     payment = accounting.adjustable_payment(c, ident, current)
     if payment is None:
         return False
+    gl_store.assert_open(c,payment['day'])
+    gl_store.assert_open(c,payment.get('original_day',payment['day']))
     reason = accounting.field(data, 'reason', 500, False) or 'Manual accounting adjustment'
     if action == 'adjust_payment':
         day = accounting.field(data, 'day', 10, True)
@@ -32,6 +37,7 @@ def record_payment_adjustment(c, data, action, current):
             raise ValueError('Invalid payment method.')
     else:
         day, amount, method = payment['day'], abs(payment['amount']), payment['method']
+    gl_store.assert_open(c,day)
     c.execute("""INSERT INTO accounting_payment_adjustments
                  (payment_id,action,day,amount,method,reason,created) VALUES(?,?,?,?,?,?,?)""",
               (ident, {'adjust_payment':'edit','exclude_payment':'exclude'}[action],
@@ -97,6 +103,7 @@ def replace_manual_entry(c, data, action, current):
     prior = c.execute("SELECT * FROM accounting_entries WHERE id=? AND voided IS NULL", (ident,)).fetchone()
     if not prior or (action == 'edit_refund' and prior['kind'] != 'refund'):
         raise LedgerActionError('Entry not found.', 404)
+    gl_store.assert_open(c,prior['day'])
     entry = validated_entry(c, dict(data,kind=prior['kind'],
                                    student_id=data.get('student_id',prior['student_id'])),current)
     apply_receipts(c, data, entry, prior)
@@ -125,6 +132,7 @@ def repeat_manual_expense(c, data, current):
 def register_accounting_routes(app, *, connect, auth, error, body, now):
     """Register the same URLs and endpoint names; inject the live app dependencies."""
     reconciliation.register(app, connect=connect, auth=auth, error=error, body=body, now=now)
+    journal.register(app, connect=connect, auth=auth, error=error, body=body, now=now)
     @app.get('/api/admin/accounting')
     def admin_accounting():
         if not auth(): return error('Admin login required.',403)
@@ -137,6 +145,7 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
                 report['exceptions']=accounting.control_exceptions(c,current)
                 report['monthly_closes'] = accounting.monthly_closes(c, start[:7]) if monthly else []
                 report.setdefault('comparison', None)
+                gl_store.mark_period_locks(c,report)
             return private_json(report)
         except (ValueError,TypeError): return error('Invalid accounting period.',400)
 
@@ -147,9 +156,9 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
             x=body(); month=accounting.field(x,'month',7,True)
             with connect() as c:
                 c.execute('BEGIN IMMEDIATE')
-                version=accounting.save_month_close(c,month,now(),x.get('checks'))
+                gl.close(c,dict(x,month=month),now())
                 c.commit()
-            return jsonify(ok=True,version=version)
+            return jsonify(ok=True,month=month)
         except (ValueError,TypeError) as exc: return error(str(exc),400)
 
     @app.get('/api/admin/accounting/student')
@@ -159,7 +168,7 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
         with connect() as c:
             if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Member not found.',404)
             c.execute('BEGIN')
-            return jsonify(accounting.student_transactions(c,owner,now()))
+            return jsonify(gl_store.mark_period_locks(c,accounting.student_transactions(c,owner,now())))
 
     @app.post('/api/admin/accounting/entry')
     def admin_accounting_entry():
@@ -171,6 +180,8 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
                 c.execute('BEGIN IMMEDIATE')
                 if action=='void':
                     ident=accounting.field(x,'id',100,True)
+                    prior=c.execute('SELECT day FROM accounting_entries WHERE id=? AND voided IS NULL',(ident,)).fetchone()
+                    if prior: gl_store.assert_open(c,prior['day'])
                     if c.execute('UPDATE accounting_entries SET voided=?,void_reason=\'deleted\' WHERE id=? AND voided IS NULL',(current.timestamp(),ident)).rowcount!=1: return error('Entry not found.',404)
                 elif action in ('restore_entry','restore_payment'):
                     return error('Deleted transactions cannot be restored.',409)

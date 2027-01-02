@@ -187,7 +187,7 @@ class ReconciliationPage(unittest.TestCase):
                       flow={},performance={},attention={},exceptions={},monthly_closes=[],excluded_order_ids=[],
                       card_rates=[dict(start='2026-12-01',rate=230,debit=150)])
         evidence = dict(id='test',source='payssam',day='2027-01-02',kind='purchase',amount=190000,
-                        buyer='Casey',reference_hint='testref',allocated=0,links=[],
+                        buyer='Casey',method='Card',reference_hint='testref',allocated=0,links=[],
                         candidates=[dict(id='entry:sale',name='Casey',day='2027-01-02',amount=190000,available=190000)])
         grant = dict(id='grant_test',name='Casey',day='2027-01-02',duration=50,quantity=4,remaining=3,
                      status='paid',state='unreviewed',funded=0,units=4,links=[],
@@ -197,6 +197,17 @@ class ReconciliationPage(unittest.TestCase):
                 '/api/studio/workspace':dict(students=[],adjustments=[],items=[]),'/api/admin/accounting':report,
                 '/api/admin/accounting/reconcile':recon,
                 '/api/admin/accounting/reconcile/preview':dict(rows=[dict(evidence,recorded=False)])}
+        from studio_accounting_gl_store import ACCOUNTS
+        from studio_accounting_gl import statements
+        accounts=[dict(account=code,name=name,type=kind,opening=0,debit=0,credit=0,closing=0)
+                  for code,(name,kind) in ACCOUNTS.items()]
+        accounts[1].update(debit=190000,closing=190000)
+        next(row for row in accounts if row['account']=='2000').update(credit=190000,closing=-190000)
+        data['/api/admin/accounting/journal']=dict(month='2026-12',status='open',last_sync=1798848000,
+            closed_through='',next_close='2026-12',can_close=True,revision=1,review_token='fixture',accounts=accounts,
+            totals=statements(accounts),warnings={},entries=[dict(id=1,source='purchase:fixture',day='2026-12-01',
+            origin_day='2026-12-01',memo='Pass receipt',lines=[dict(account='1010',debit=190000,credit=0),
+            dict(account='2000',debit=0,credit=190000)],reverse_of=None,reversed=False)])
         shell=startup_shell(date(2027,1,2),(),'teacher')
         assets={f'/studio-assets/{key}-{h}.js':body for key,(h,body,_) in public_scripts().items()}
         assets[f'/studio-assets/styles-{public_styles()[0]}.css']=public_styles()[1]
@@ -237,6 +248,19 @@ class ReconciliationPage(unittest.TestCase):
             page.locator('#reconReview').get_by_role('button',name='Save verified evidence').click()
             expect(page.locator('#reconReview')).to_be_hidden()
             self.assertEqual(writes[-1][0].rsplit('/',1)[-1],'import')
+            # Native workbook upload follows the same read-only preview and explicit save.
+            from base64 import b64decode
+            from test_accounting_import import native_book,native_row
+            encoded=native_book(native_row())
+            page.locator('#reconFile').set_input_files(dict(name='payssam-example.xlsx',
+                mimeType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer=b64decode(encoded)))
+            expect(page.locator('#reconStatus')).to_contain_text('Excel ready')
+            page.locator('#reconPreview').click()
+            expect(page.locator('#reconReview')).to_contain_text('Casey')
+            self.assertEqual(writes[-1][1],{'payssam_file':encoded})
+            page.locator('#reconReview').get_by_role('button',name='Save verified evidence').click()
+            expect(page.locator('#reconReview')).to_be_hidden()
+            self.assertEqual(writes[-1][1],{'payssam_file':encoded,'verified':True})
             form=page.locator('#reconEvidence form').first
             form.locator('select').select_option('entry:sale')
             expect(form.locator('[name=amount]')).to_have_value('190000')
@@ -245,4 +269,15 @@ class ReconciliationPage(unittest.TestCase):
             page.wait_for_function("document.querySelector('#reconStatus').textContent.trim()===''")
             self.assertEqual(writes[-1][1]['target'],'entry:sale')
             self.assertTrue(writes[-1][1]['verified'])
+            page.locator('#accountingMonth').fill('2026-12')
+            page.get_by_role('button',name='Journal & closing').click()
+            expect(page.locator('#glAccounts')).to_contain_text('Deferred tuition')
+            page.locator('[data-acct-panel=journal] details summary').first.click()
+            expect(page.locator('#glEntries')).to_contain_text('Pass receipt')
+            page.locator('#glManual summary').click()
+            for width in (320,390,844,1440):
+                page.set_viewport_size({'width':width,'height':844})
+                page.wait_for_function('document.documentElement.scrollWidth<=innerWidth')
+                expect(page.locator('#glManualLines input')).to_have_count(4)
+                expect(page.locator('#glClose')).to_be_visible()
             self.assertEqual(errors,[])

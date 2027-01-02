@@ -19,6 +19,8 @@ def init(c):
         id TEXT PRIMARY KEY, source TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL,
         amount INTEGER NOT NULL, method TEXT NOT NULL, buyer TEXT NOT NULL,
         reference_hint TEXT NOT NULL, created REAL NOT NULL)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS accounting_payssam_native_refs(
+        approval_id TEXT PRIMARY KEY, evidence_id TEXT NOT NULL UNIQUE)""")
     c.execute("""CREATE TABLE IF NOT EXISTS accounting_reconcile_events(
         id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, subject TEXT NOT NULL,
         target TEXT NOT NULL, action TEXT NOT NULL, amount INTEGER NOT NULL,
