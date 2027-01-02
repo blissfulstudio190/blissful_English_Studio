@@ -9494,7 +9494,7 @@ class BrowserDiary(unittest.TestCase):
                 """,plant))
                 expect(popup.locator('image[href*="watering-pot.webp"]')).to_have_count(1)
                 self.assertTrue(popup.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
-                popup.click()
+                popup.get_by_role('button',name='닫기',exact=True).click()
                 expect(popup).to_have_count(0)
                 return message
             code=b.evaluate("async()=> (await studioJsonRequest('friends',{action:'list'})).code")
