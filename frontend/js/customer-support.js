@@ -1,7 +1,7 @@
 // All support entry points use the same desk and the same explicit AI opt-in.
 const studioSupport=(()=>{
 const copy=JSON.parse(`<!-- STUDIO_INCLUDE:frontend/shared/customer-support.json -->`);
-const entry='/?page=home&entry=contactCenterOpen';
+const entry='/contact';
 function contact(reason=''){return reason?reason+' '+copy.contact:copy.contact}
 function bookingButton(duration){
  return button('도움이 필요하세요?','link',()=>open('booking',duration+'분 수업의 예약 변경과 취소 기준을 알고 싶어요.'));
@@ -107,9 +107,12 @@ async function contactDesk(host,live,topic='',question='',target=''){
   else paint([...entries,...(d.items||[]).filter(old=>!entries.some(r=>r.id===old.id))],entries[0]?.id);
  }
  if(!teacher){
+  if(!window.studioSampleSession)window.blissfulAnalytics?.send('support_open');
   const chat=make('div','support-chat'),heading=make('div','support-heading'),chips=make('div','support-chips'),answer=make('div','support-guide');
   const text=make('textarea'),email=make('input'),status=make('p','message'),actions=make('div','learning-actions'),privacy=make('details','support-privacy');
   const send=button('','secondary',()=>submit(false)),bot=button('','primary',()=>submit(true));
+  const channelLink=config.kakaoChannel&&!config.review&&!window.studioSampleSession?manualContactLink():null;
+  const directHelp=channelLink?make('p','tiny'):null;
   const language=button('','link',()=>{english=!english;remember('support.language',tr('ko','en'));labels();paint(entries,list.querySelector('details[open]')?.dataset.id)});
   const questions=make('details','support-faq'),title=make('summary'),rows=make('div');
   questions.append(title,rows);
@@ -155,6 +158,7 @@ async function contactDesk(host,live,topic='',question='',target=''){
    text.setAttribute('aria-label',tr('문의 내용','Message'));text.placeholder=tr('메시지를 입력해 주세요.','Type a message');
    email.placeholder=tr('답변받을 이메일','Email for replies');email.setAttribute('aria-label',email.placeholder);
    send.textContent=tr('상담원에게 문의','Message an agent');
+   if(channelLink){configureManualContactLink(channelLink,english);directHelp.replaceChildren(tr('개별 문의는 ','For individual enquiries, use '),channelLink,tr('에 남겨 주세요. 답변이 늦어질 수 있어요.','; replies may take time.'))}
    const agreed=readSetting(consentKey)==='yes';
    bot.textContent=agreed?tr('AI 상담','Ask AI'):tr('동의하고 AI 상담 시작','Agree & ask AI');
    privacy.replaceChildren(make('summary','',tr('AI 상담 시 문의 내용이 미국 Anthropic에 전송돼요. 개인정보는 적지 마세요. 자세히 보기','AI sends your message to Anthropic in the US. Omit personal details. Learn more')),
@@ -172,6 +176,7 @@ async function contactDesk(host,live,topic='',question='',target=''){
    try{
     const {item}=await learningApi('contact',data);
     if(!live())return;
+    if(!window.studioSampleSession)window.blissfulAnalytics?.send('support_started',{method:instant?'ai':'agent'});
     text.value='';selected='';privacy.open=false;labels();
     setStudioNotice(status,window.studioSampleSession?'샘플 문의를 저장했어요. 이메일은 발송되지 않아요.':item?.replies.length?'':tr('접수했어요. 상담원 답변은 이메일로도 보내드려요.','Received. We’ll also email the agent’s reply.'),'success');
     if(item)show(item);else if(window.studioSampleSession)await refresh();
@@ -183,7 +188,7 @@ async function contactDesk(host,live,topic='',question='',target=''){
   if(!member)chat.append(email);
   actions.append(send);
   if(ai){chat.append(privacy);actions.append(bot)}
-  chat.append(actions,status);host.append(chat);
+  chat.append(actions,status);if(directHelp)chat.append(directHelp);host.append(chat);
  }
  host.append(list);
  if(!topic)try{await refresh()}catch(err){if(!changed)list.textContent=err.message}

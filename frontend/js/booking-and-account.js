@@ -95,7 +95,7 @@ function setStudentBookingEvents(owner,rows){const month=$('#bookingHistoryMonth
 $('#bookingHistoryMonth').onchange=$('#bookingHistoryStatus').onchange=renderStudentBookingEvents;
 function available(d,len,rows,lead=5){const out=[];for(const [a,b] of openRanges(d))for(let t=a;t+len<=b;t+=30){if(seoulLessonMillis(d,hm(t))<Date.now()+lead*3600000)continue;if(!rows.some(r=>r.date===d&&occupiesCalendarSlot(r)&&mins(r.start)<t+len&&mins(r.end)>t))out.push(hm(t))}return out}
 function openBusinessAdminLogin(){if(admin||config.review||publicPage?.review)return;if(globalThis.studioStudentPreview)return;if(!local){location.assign('/admin-login');return;}adminLoginIntent=true;$('#login').classList.remove('hidden');$('#dashboard').classList.add('hidden');$('#loginError').textContent='';view('teacher')}
-function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=button('Blissful Studio','business-name-admin',openBusinessAdminLogin);trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
+function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=button('Blissful Studio','business-name-admin',openBusinessAdminLogin);trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else if(item.label==='카카오톡 채널'&&item.value==='/kakao'){value.append(newTabLink('/kakao','채팅하기','link'))}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
 function acctRow(title,subtitle,amount){const row=make('div','acct-row'),left=make('div');left.append(make('p','acct-row-title',title));if(subtitle)left.append(make('p','tiny',subtitle));row.append(left,make('span','acct-row-amount',amount));return row}
 // An in-page signup or a bootstrap retry can establish a role after the guest HTML arrived.
 const loadStudioScript = (() => {
@@ -642,6 +642,7 @@ function syncPaymentAvailability(){
  $('#cashReceiptFields').classList.toggle('hidden',!config.cashReceiptEnabled||!bank);
  $('#bankCheckout').classList.toggle('hidden',!bankEnabled()&&!cardRequestEnabled());
  $('#cardCheckoutGuide').hidden=!card;
+ configureManualContactLink($('#manualCardContact'));
  const missingRecipient=syncCardDelivery(card);
  $('#bankCheckoutFields').classList.toggle('hidden',!bank);
  for(const el of document.querySelectorAll('#bankCheckoutFields .bank-account-display,#bankCheckoutFields .bank-amount-row'))el.classList.toggle('hidden',bankAutoEnabled());
@@ -661,6 +662,14 @@ function syncPaymentAvailability(){
  $('#checkoutUnavailable').classList.toggle('hidden',enabled);$('#checkoutBack').disabled=bundleBusy;$('#paymentUnavailable').classList.toggle('hidden',enabled);
  $('#homeTrial').disabled=!hasBookableTrial();$('#homeTrial').title='';renderCheckoutExistingBankOrder();
 }
+// Checkout must work before the deferred customer desk script has loaded.
+function configureManualContactLink(link,english=false){
+ const channel=!!config.kakaoChannel&&!config.review&&!window.studioSampleSession;
+ link.href=channel?'/kakao':'/contact';
+ link.textContent=channel?(english?'KakaoTalk channel':'카카오톡 채널'):(english?'Customer centre':'고객센터');
+ return link;
+}
+function manualContactLink(english=false){return configureManualContactLink(newTabLink(null,'','link'),english)}
 $('#paymentChoice').onchange=syncPaymentAvailability;
 function showCardInstructions(element){
  element.replaceChildren(make('span','','카카오톡이나 문자로 받으신 '),make('strong','','결제선생 청구서'),make('span','','에서 카드로 결제해 주세요.'));
@@ -1417,9 +1426,8 @@ function renderCardOrderReceived(section,card,order){
  }else if(pending&&!cancelRequested){
   const guide=make('aside','bank-card-payment-guide');
   const instructions=make('p','card-instructions');
-  const contact='카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)';
   if(!order.invoice_auto){
-   guide.append(make('p','',contact+'로 주문하신 수강권을 알려 주세요.'));
+   const help=make('p');help.append(manualContactLink(),' 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요.');guide.append(help);
   }else{
    guide.append(make('p','','청구서가 곧 도착할 거예요.'));
   }
