@@ -1,8 +1,27 @@
+import importlib.util
 import sqlite3
+import sys
+import types
 import unittest
+from pathlib import Path
 from unittest.mock import patch
-from studio_garden_comments import (comment_schema, encouragement_schema, encouragement_count,
-                                    encouragement_page, save_encouragement, new_comments)
+
+# The fast offline workflow deliberately installs no Flask. Load the actual SQL
+# module in isolation; only the HTTP error adapter is replaced. Full browser CI
+# exercises the real request context and authorization.
+spec = importlib.util.spec_from_file_location('_garden_encouragement_sql',
+    Path(__file__).resolve().parents[1] / 'studio_garden_comments.py')
+sql = importlib.util.module_from_spec(spec)
+context = types.ModuleType('studio_request_context')
+context.error = lambda msg, status=400: (msg, status)
+with patch.dict(sys.modules, {'studio_request_context': context}):
+    spec.loader.exec_module(sql)
+comment_schema = sql.comment_schema
+encouragement_schema = sql.encouragement_schema
+encouragement_count = sql.encouragement_count
+encouragement_page = sql.encouragement_page
+save_encouragement = sql.save_encouragement
+new_comments = sql.new_comments
 
 class GardenEncouragementTests(unittest.TestCase):
     def setUp(self):
@@ -23,8 +42,7 @@ class GardenEncouragementTests(unittest.TestCase):
         self.names={'owner':'Mina','visitor':'Daniel'}
 
     def send(self,text='Keep growing!',me='visitor',day='2027-01-02'):
-        with patch('studio_garden_comments.context.error',side_effect=lambda msg,status=400:(msg,status)):
-            return save_encouragement(self.c,'owner',me,day,{'text':text})
+        return save_encouragement(self.c,'owner',me,day,{'text':text})
 
     def water(self,day='2027-01-02',me='visitor'):
         self.c.execute('INSERT INTO garden_water VALUES(?,?,?)',('owner',day,me))
