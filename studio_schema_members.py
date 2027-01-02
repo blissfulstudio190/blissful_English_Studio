@@ -99,6 +99,7 @@ def member_tokens(c):
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS students_username_unique ON students(username COLLATE NOCASE) WHERE username IS NOT NULL')
     c.execute('CREATE TABLE IF NOT EXISTS account_tokens(digest TEXT PRIMARY KEY, student_id TEXT NOT NULL, email TEXT NOT NULL, purpose TEXT NOT NULL, expires REAL NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS student_remember_sessions(digest TEXT PRIMARY KEY, student_id TEXT NOT NULL, version INTEGER NOT NULL, expires REAL NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS admin_sessions(digest TEXT PRIMARY KEY, expires REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS remember_session_owner ON student_remember_sessions(student_id)')
     c.execute('CREATE INDEX IF NOT EXISTS token_owner ON account_tokens(student_id,purpose)')
     c.execute('CREATE TABLE IF NOT EXISTS referral_codes(student_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE)')

@@ -4,7 +4,7 @@ Pillow>=13.0,<14
 
 azure-cognitiveservices-speech
 pypdfium2>=4.30,<6
-pypdf>=6.0,<7
+pypdf>=7.2,<8
 imageio-ffmpeg>=0.5,<1
 
 # Native Linux wheels bundle the OCR engine; no apt/root installation needed.

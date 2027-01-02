@@ -4,6 +4,7 @@ from flask import request, session, render_template, make_response
 from studio_http import private_response
 from studio_attachment_files import load_file, more_files
 import studio_instructors as accounts
+import studio_settings as settings
 from studio_speaking_results import list_results
 from studio_passes import usable_orders, lesson_end
 
@@ -137,7 +138,10 @@ def register_instructors(app, context, reply, pass_mode=production_passes):
         with context.db() as db:
             accounts.install(db)
             try:
-                if accounts.sign_in(db, context.body()):
+                data = context.body()
+                if context.throttled('instructor', settings.ACCOUNT_ATTEMPT_LIMIT, account=accounts.login_name(data)):
+                    return context.error('5분 후 다시 시도해 주세요.',429)
+                if accounts.sign_in(db, data):
                     return reply({'ok': True})
             except ValueError:
                 pass

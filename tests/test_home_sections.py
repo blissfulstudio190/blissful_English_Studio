@@ -631,7 +631,7 @@ class HomeSectionTests(unittest.TestCase):
                 kept = [json.loads(row[0])['expression'] for row in c.execute("SELECT payload FROM studio_items WHERE kind='vocab'")]
             self.assertEqual(kept, ['truck'])
             tools.get_by_role('button', name='공부하기').click()
-            expect(page.locator('#learningToolsDialog .scrap-lesson-count')).to_have_text(re.compile('읽기 1 / '))
+            expect(page.locator('#learningToolsDialog .scrap-lesson-count')).to_have_text(re.compile('Read & Understand 1 / '))
             page.locator('#learningToolsClose').click()
             # A post without slides offers the whole post, and then its place in the notebook.
             plain = page.locator('#homePosts li', has_text='A plain post').locator('.post-cut-quick button')
@@ -665,7 +665,7 @@ class HomeSectionTests(unittest.TestCase):
             pdf.last.click()
             expect(pdf).to_have_text(['단어장', '공부하기'])
             pdf.last.click()
-            expect(page.locator('#learningToolsDialog .scrap-lesson-count')).to_have_text(re.compile('읽기 1 / '))
+            expect(page.locator('#learningToolsDialog .scrap-lesson-count')).to_have_text(re.compile('Read & Understand 1 / '))
             page.locator('#learningToolsClose').click()
             if os.environ.get('HOME_SHOTS'):
                 pdf.first.scroll_into_view_if_needed()
@@ -816,7 +816,10 @@ class HomeSectionTests(unittest.TestCase):
             for view in ('neighborsPage', 'sevenBeatitudes'):
                 page.evaluate(f"view('{view}')")
                 self.assertEqual(brand.evaluate('e=>[...e.children].map(c=>c.tagName)'), ['IMG', 'SPAN'])
-            self.assertEqual(bar.locator('.bottom-menu-hint').all_text_contents(), ['공부', '콘텐츠', '일기', '정원', '프로필'])
+            shared = json.loads((ROOT / 'frontend/shared/member-navigation.json').read_text(encoding='utf-8'))
+            self.assertEqual([row[0] for row in shared], order)
+            self.assertEqual(bar.locator('.bottom-menu-hint').all_text_contents(), [row[2] for row in shared])
+            self.assertEqual(bar.locator('.bottom-menu-name').all_text_contents(), [row[1] for row in shared])
             # The stories keep their row while the journals are on their way, so the menu under them stays put.
             waiting = []
             page.route('**/api/diary/community?*', lambda route: waiting.append(route))
@@ -877,7 +880,7 @@ class HomeSectionTests(unittest.TestCase):
                     expect(page.locator('#homeFeed')).to_be_visible()
                     expect(page.locator('#homeCalendar')).to_be_hidden()
                     edges = []
-                    for at, section in enumerate(('#account' if phone else '#dailyBeatitudes', '#myLessons', '#student')):
+                    for at, section in enumerate(('#dailyBeatitudes', '#myLessons', '#student')):
                         # A phone keeps booking in ☰.
                         in_menu = phone and section == '#student'
                         if in_menu:
@@ -910,13 +913,12 @@ class HomeSectionTests(unittest.TestCase):
                     expect(page.locator('#myLessons')).to_be_visible()
                     expect(places[1]).to_have_attribute('aria-current', re.compile('true|page'))
                     (places[0] if phone else page.locator('#footerHomeNav')).click()
+                    expect(page.locator('#dailyBeatitudes')).to_be_visible()
+                    page.goto('https://studio.test/?page=home')
                     expect(page.locator('#homePosts')).to_be_visible()
                     page.locator('#homeFeedKind').select_option('treedays', force=True)
                     expect(page.locator('#homePosts')).to_be_hidden()
-                    if phone:
-                        page.locator('#homeFeedKind').select_option('toofish', force=True)
-                    else:
-                        page.locator('#footerHomeNav').click()
+                    page.locator('#homeFeedKind').select_option('toofish', force=True)
                     expect(page.locator('#homePosts')).to_be_visible()
                     self.assertEqual(page.locator('#homeFeedKind').input_value(), 'toofish')
                     # Reading to the end gives fresh soil; nothing has to be pressed.
