@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import restore_db
 
-from backup import create_backup, publish_backup
+from backup import create_backup, publish_backup, link_weekly_snapshot, retained_backup_bytes
 from studio_page import compose_studio_page, public_page_shell
 from studio_notification_state import (
     NOTIFICATION_CHANNEL_KEYS, MAX_PUSH_DEVICES, member_scope_keys,
@@ -75,6 +75,20 @@ class BackupTests(unittest.TestCase):
             publish_backup(self.source, target)
         self.assertEqual(target.read_bytes(), b'first publication')
         self.assertEqual(list(self.dest.glob('.backup-*')), [])
+
+    def test_weekly_alias_uses_one_snapshot_and_preserves_other_name(self):
+        daily = self.dest / 'blissful-daily-2027-01-02.sqlite3'
+        weekly = self.dest / 'blissful-weekly-2026-W53.sqlite3'
+        publish_backup(self.source, daily)
+        link_weekly_snapshot(daily, weekly)
+        self.assertTrue(daily.samefile(weekly))
+        self.assertEqual(retained_backup_bytes([daily, weekly]), daily.stat().st_size)
+        with self.assertRaises(FileExistsError):
+            link_weekly_snapshot(daily, weekly)
+        daily.unlink()
+        with closing(sqlite3.connect(weekly)) as c:
+            self.assertEqual(c.execute('SELECT value FROM sample').fetchall(), [('fictional',)])
+        self.assertTrue(self.source.is_file())
 
     def test_rejects_missing_source_and_invalid_retention(self):
         with self.assertRaisesRegex(ValueError, 'not found'):

@@ -21,6 +21,7 @@ from studio_operations import health_diagnostics, operational_integrity, record_
 from studio_request_context import auth, body, error, review_request, teacher_required
 from studio_speech_cache import SpeechCache, SpeechCacheBusy
 from studio_web import app
+from backup import retained_backup_bytes
 
 
 # Operations dashboard: no request bodies, query strings, student identifiers or secrets.
@@ -43,7 +44,7 @@ def record_system_incident(response):
     return response
 
 
-def collect_health_checks(c, current, latest, bank_sync, disk_warning):
+def collect_health_checks(c, current, latest, bank_sync, disk_warning, backup_free_bytes):
     return health_diagnostics(c,current,latest_backup=latest,backup_configured=database_backups.backup_enabled(),
         bank_sync=bank_sync,bank_auto_enabled=checkout_policy.bank_auto_enabled(),calendar_enabled=calendar_sync.google_calendar_enabled(),
         configured={'email':settings.MAIL_READY,'paysync':checkout_policy.cash_receipts_enabled(),
@@ -51,17 +52,17 @@ def collect_health_checks(c, current, latest, bank_sync, disk_warning):
                     'azure':bool(speech_service.SPEECH_READY and speech_service.tts_public_allowed()),
                     'toss':bool(settings.CLIENT.startswith('live_') and settings.SECRET.startswith('live_'))},
         tts_ceiling=speech_service.tts_monthly_total(c),openai_monthly_limit=(paid.limit_of(c,'openai') or 0)/100,
-        disk_warning=disk_warning)
+        disk_warning=disk_warning,backup_free_bytes=backup_free_bytes)
 
 
 def backup_disk_snapshot(*, rounded=False):
     files=database_backups.backup_files(database_backups.backup_directory())
     latest=max((p.stat().st_mtime for p in files if p.name.startswith('blissful-daily-')),default=None)
     usage=shutil.disk_usage(Path(settings.DB).resolve().parent)
-    percent=100*usage.used/usage.total if usage.total else None
+    # Reserved filesystem blocks are unavailable to the application.
+    percent=100*(usage.total-usage.free)/usage.total if usage.total else None
+    warning='unknown' if percent is None else 'critical' if percent>=90 else 'high' if percent>=80 else 'watch' if percent>=70 else 'normal'
     if rounded and percent is not None: percent=round(percent,1)
-    value=percent if percent is not None else 0
-    warning='critical' if value>=95 else 'high' if value>=85 else 'watch' if value>=70 else 'normal'
     return latest,usage,percent,warning,files
 
 
@@ -69,10 +70,10 @@ def refresh_operational_alerts(current):
     # Reuse authenticated scheduled jobs, never block payment or booking writes.
     if not settings.PUBLIC or settings.STAGING or settings.REVIEW_MODE: return
     try:
-        latest,_,_,warning,_=backup_disk_snapshot()
+        latest,usage,_,warning,_=backup_disk_snapshot()
         with context.db(settings.DB,timeout=1) as c:
             bank=c.execute('SELECT checked,mode FROM bankapi_sync_state WHERE id=1').fetchone()
-            checks=collect_health_checks(c,current,latest,dict(bank) if bank else None,warning)
+            checks=collect_health_checks(c,current,latest,dict(bank) if bank else None,warning,usage.free)
             record_health_alerts(c,checks,current)
     except (sqlite3.Error,OSError,ValueError):
         app.logger.warning('Operational alert refresh unavailable')
@@ -91,12 +92,19 @@ def register_routes(app):
                 cache=SpeechCache(settings.DB,settings.SESSION_KEY or app.secret_key)
                 with cache.lock(): cache.prune()
             except (OSError,SpeechCacheBusy): pass
-            result=database_backups.run_daily_backup(context.now())
-            if result['state']!='busy': calendar_sync.safe_calendar_sync(seconds=10)
-            refresh_operational_alerts(context.now())
+            current=context.now()
+            result=database_backups.run_daily_backup(current)
+            if result['state']!='busy':
+                database_backups.record_backup_attempt(current,'passed')
+                calendar_sync.safe_calendar_sync(seconds=10)
+            refresh_operational_alerts(current)
             return jsonify(result),503 if result['state']=='busy' else 200
         except (OSError,sqlite3.Error,ValueError):
             app.logger.exception('Automatic database backup failed')
+            if request.method=='POST':
+                current=context.now()
+                database_backups.record_backup_attempt(current,'failed')
+                refresh_operational_alerts(current)
             return error('Backup failed.',503)
 
     @app.get('/api/admin/storage')
@@ -109,7 +117,7 @@ def register_routes(app):
             data=sum(p.stat().st_size for p in (database,Path(str(database)+'-wal')) if p.is_file())
             service=os.environ.get('RENDER_SERVICE_ID','')
             return private_json(total_bytes=usage.total,free_bytes=usage.free,used_percent=percent,warning=warning,
-                database_bytes=data,backup_bytes=sum(p.stat().st_size for p in files),
+                database_bytes=data,backup_bytes=retained_backup_bytes(files),
                 manage_url='https://dashboard.render.com/web/'+service if re.fullmatch(r'srv-[a-z0-9]{10,40}',service) else None)
         except (OSError,ValueError):
             return error('저장 공간을 확인하지 못했어요.',503)
@@ -149,11 +157,11 @@ def register_routes(app):
                 failed=c.execute("SELECT COUNT(*) FROM notification_log WHERE state='failed_or_uncertain' AND claimed>=?",(time.time()-86400,)).fetchone()[0] if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='notification_log'").fetchone() else None
             latest,usage,used_percent,warning,files=backup_disk_snapshot(rounded=True)
             db_bytes=Path(settings.DB).stat().st_size
-            backup_bytes=sum(p.stat().st_size for p in files)
+            backup_bytes=retained_backup_bytes(files)
             with context.db(settings.DB) as c:
-                checks=collect_health_checks(c,context.now(),latest,dict(bank_sync) if bank_sync else None,warning)
+                checks=collect_health_checks(c,context.now(),latest,dict(bank_sync) if bank_sync else None,warning,usage.free)
                 journal_mode=c.execute('PRAGMA journal_mode').fetchone()[0]
-            return private_json(database_journal_mode=journal_mode,checks=checks,checked_at=time.time(),bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=checkout_policy.bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.used,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,incident_count=incident_count,integrity=integrity,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=database_backups.backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
+            return private_json(database_journal_mode=journal_mode,checks=checks,checked_at=time.time(),bankapi_sync=dict(bank_sync) if bank_sync else None,bankapi_auto_enabled=checkout_policy.bank_auto_enabled(),disk={'total_bytes':usage.total,'used_bytes':usage.total-usage.free,'free_bytes':usage.free,'used_percent':used_percent,'warning':warning,'database_bytes':db_bytes,'backup_bytes':backup_bytes},incidents=incidents,incident_count=incident_count,integrity=integrity,unresolved_payments=unresolved,failed_notifications=failed,latest_backup=latest,backup_configured=database_backups.backup_enabled(),backup_stale=not latest or time.time()-latest>36*3600)
         except (sqlite3.Error,OSError,ValueError):
             return error('System status unavailable.',503)
 

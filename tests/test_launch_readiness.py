@@ -6931,6 +6931,14 @@ class LaunchReadiness(unittest.TestCase):
                     self.assertEqual(client.get(route,headers=headers).json['state'],'ready')
                     create.assert_not_called()
                 self.assertEqual(before,(daily.stat().st_mtime_ns,weekly.stat().st_mtime_ns))
+                # A failed POST (even with today's files present) must trigger a retry.
+                # The additional synthetic requests are not a test of rate limiting.
+                with patch('studio_request_context.throttled',return_value=False):
+                    with patch('studio_database_backups.run_daily_backup',side_effect=OSError('Insufficient space')):
+                        self.assertEqual(client.post(route,headers=headers,json={}).status_code,503)
+                    self.assertEqual(client.get(route,headers=headers).json['state'],'pending')
+                    self.assertEqual(client.post(route,headers=headers,json={}).status_code,200)
+                    self.assertEqual(client.get(route,headers=headers).json['state'],'ready')
                 # With outside storage set up, the day is finished only when that copy arrived too.
                 with patch('studio_offsite_backup.enabled',return_value=True), \
                         patch('studio_offsite_backup.upload',side_effect=[OSError('offline'),None]) as upload:
@@ -6945,7 +6953,7 @@ class LaunchReadiness(unittest.TestCase):
                 self.assertEqual(client.get(route,headers=headers).json['state'],'pending')
             finally:
                 with s.db() as c:
-                    c.execute("DELETE FROM backup_restore_evidence WHERE name=? OR name LIKE 'offsite-%'",(weekly.name,))
+                    c.execute("DELETE FROM backup_restore_evidence WHERE name=? OR name LIKE 'offsite-%' OR name LIKE 'attempt-%'",(weekly.name,))
                 daily.unlink(missing_ok=True)
                 weekly.unlink(missing_ok=True)
 
@@ -7573,11 +7581,14 @@ class LaunchReadiness(unittest.TestCase):
     def test_disk_warning_admin_only(self):
         from collections import namedtuple
         usage=namedtuple('Usage','total used free')
-        with patch.object(self.studio.shutil,'disk_usage',return_value=usage(100,86,14)):
-            self.assertEqual(self.member().get('/api/admin/system-status').status_code,403)
-            result=self.teacher().get('/api/admin/system-status')
-            self.assertEqual(result.status_code,200)
-            self.assertEqual(result.json['disk']['warning'],'high')
+        # Count unavailable reserved blocks and apply the raw 80/90% thresholds.
+        for free,expected in [(21,'watch'),(20,'high'),(11,'high'),(10,'critical')]:
+            with self.subTest(free=free), patch.object(self.studio.shutil,'disk_usage',return_value=usage(100,69,free)):
+                self.assertEqual(self.member().get('/api/admin/system-status').status_code,403)
+                result=self.teacher().get('/api/admin/system-status')
+                self.assertEqual(result.status_code,200)
+                self.assertEqual(result.json['disk']['warning'],expected)
+                self.assertEqual(result.json['disk']['used_percent'],100-free)
 
     def test_retired_routes_not_registered(self):
         routes={r.rule for r in self.studio.app.url_map.iter_rules()}
