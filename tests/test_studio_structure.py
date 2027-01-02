@@ -299,7 +299,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('<span data-ko="한눈에 보기">Overview</span>',tabs)
         # Lesson notes and materials sit in My Notebook with the other four.
         notebook=page[page.index('id="notebookNavigation"'):page.index('id="notesPanel"')]
-        self.assertEqual(re.findall(r'>([^<>]+)</button>',notebook),['노트','단어장','스크랩','오답노트','레슨노트'])
+        self.assertEqual(re.findall(r'>([^<>]+)</button>',notebook),['노트','단어장','스크랩','오답노트','연습장','레슨노트'])
         self.assertIn('id="lessonNotesOpen"',notebook)
         self.assertNotIn('id="learningInboxOpen"',tabs)
         self.assertEqual(len(re.findall(r'<button id="[^"]+"',tabs[:tabs.index('id="speakingSimulationTab"')+40])),4)

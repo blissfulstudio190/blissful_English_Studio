@@ -113,6 +113,8 @@ from studio_media_budget import reader_payload
 
 
 def register_reader_library_routes(app, *, db, auth, review_request, body, error, reader_library_owner):
+    from studio_shadow_practice import register_shadow_practice
+    register_shadow_practice(app, db=db, body=body, error=error, reader_library_owner=reader_library_owner)
     @app.route('/api/admin/reader/policy',methods=['GET','POST'])
     def admin_reader_library_policy():
         if not auth() or review_request() or session.get('review_scope'): return error('Admin access required.',403)

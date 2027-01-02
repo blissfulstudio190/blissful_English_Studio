@@ -13,7 +13,7 @@ function studioSampleLearning(state){
  const material={id:'sample-material',owner,kind:'lesson_material',title:'A little kindness',lesson_id:completed.id,
    lesson_date:completed.date,lesson_start:completed.start,created:note.created,
    text:'On the bus, a stranger made room for me. Now I look forward to my morning ride. What small kindness do you remember?'};
- const tasks=[],taskGroups=[],positions=[],practice=new Map(),recordings=new Map(),credits=new Set();
+ const tasks=[],taskGroups=[],positions=[],shadowPractice=[],practice=new Map(),recordings=new Map(),credits=new Set();
  const counts={read:1,listen:1,shadow:0,homework:0};
  const mistakes=[{id:'sample-mistake',kind:'mistake',source_kind:'vocab',source_vocab_id:sample.id,source_day:completed.date,
    before:'I look forward to see you.',after:'I look forward to seeing you.',explanation:'look forward to 뒤에는 명사나 동명사를 써요.',
@@ -345,6 +345,24 @@ function studioSampleLearning(state){
    switch(key){
     case 'studio/workspace':if(!write)return {items:notes,students:[],adjustments:[],code:'SAMPLE'};break;
     case 'studio/action':if(write)return notebook(data);break;
+    case 'studio/shadow-practice':{
+      if(!write)return {items:copy(shadowPractice)};
+      if(data.account!=='student:'+owner)return unavailable();
+      if(data.action==='add'){
+        const excerpt=text(data.text),title=text(data.title),source=text(data.source);
+        if(!excerpt||excerpt.length>6000||!/[A-Za-z]/.test(excerpt))return unavailable();
+        const prior=shadowPractice.find(r=>r.text===excerpt&&r.title===title&&r.source===source);
+        if(prior)return {id:prior.id,saved:true};
+        if(shadowPractice.length>=300)return unavailable();
+        const row={id:nextId(),owner,text:excerpt,title,source,created:now()};shadowPractice.unshift(row);
+        return {id:row.id,saved:false};
+      }
+      if(data.action==='delete'){
+        const i=shadowPractice.findIndex(r=>r.id===data.id);if(i<0)return unavailable();
+        shadowPractice.splice(i,1);return {ok:true};
+      }
+      return unavailable();
+    }
     case 'studio/garden':{
       if(write&&data.look){state.gardenPreferences.look={...state.gardenPreferences.look,...data.look};return {...state.garden(),...state.gardenPreferences,awarded:false}}
       if(write&&(!['read','listen','shadow'].includes(data.activity)||!data.item_hash))return unavailable();

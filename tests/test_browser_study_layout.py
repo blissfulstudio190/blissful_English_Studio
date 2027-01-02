@@ -1763,7 +1763,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             self.assertTrue(toggle.evaluate("el => el.previousElementSibling.id === 'readerPageSidebar'"))
             self.assertEqual(page.locator('#readerTransport > button').evaluate_all('els => els.map(e => e.title)')[2::3], ['이전 문장', '다음 문장'])
             self.assertEqual(page.locator('.reader-file-actions button').evaluate_all('els => els.map(e => e.dataset.studyIcon)'),
-                             ['shadowing', 'bookmark', 'download', 'save'])
+                             ['bookmark', 'download', 'save'])
             self.assertFalse(errors)
 
     def test_reader_toolbar_is_even_and_keeps_the_return_target_beside_settings(self):
@@ -1881,6 +1881,66 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_reader_selected_sentence_moves_to_private_practice_notebook(self):
+        text = 'We came across a quiet garden. Another sentence.'
+        item = dict(id='saved-example', name='A walk', filename='Story.txt', size=len(text), accessed=int(time.time()))
+        for width, height in ((390, 844), (1366, 850)):
+            saved = []
+            def on_api(path, request):
+                if path == '/api/reader/library' and request.method == 'POST' and request.post_data_json['action'] == 'open':
+                    return dict(item, pages=[dict(page=1, text=text, source='text')])
+                if path == '/api/studio/shadow-practice':
+                    if request.method == 'GET':
+                        return dict(items=saved)
+                    data = request.post_data_json
+                    assert data['account'] == 'student:student-example'
+                    if data['action'] == 'add':
+                        existing = next((r for r in saved if r['text'] == data['text']), None)
+                        if existing:
+                            return dict(id=existing['id'], saved=True)
+                        saved.append(dict(data, id=str(len(saved)+1)))
+                        return dict(id=saved[-1]['id'], saved=False)
+                    if data['action'] == 'delete':
+                        saved[:] = [r for r in saved if r['id'] != data['id']]
+                        return dict(ok=True)
+            with sync_playwright() as p, p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None) as browser:
+                page = self.open_reader_page(browser,[item],on_api,viewport=dict(width=width,height=height))
+                errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                page.locator('.reader-library-document').click()
+                expect(page.locator('#readerShadowPanel,#readerShadowToggle,#readerSelectionMistake')).to_have_count(0)
+                words=page.locator('#readerPaper [data-offset]')
+                def select_sentence():
+                    words.nth(0).evaluate("""el=>{const words=el.closest('#readerPaper').querySelectorAll('[data-offset]');
+                      const range=document.createRange();range.setStartBefore(words[0]);range.setEndAfter(words[5]);
+                      getSelection().removeAllRanges();getSelection().addRange(range)}""")
+                    self.open_reader_selection_menu(page)
+                    page.locator('#readerSelectionPractice').click()
+                    expect(page.locator('#practiceAddDialog')).to_be_visible()
+                words.first.click()
+                self.open_reader_selection_menu(page)
+                expect(page.locator('#readerSelectionPractice')).to_be_hidden()
+                page.keyboard.press('Escape')
+                select_sentence()
+                expect(page.locator('#practiceAddText')).to_contain_text('We came across a quiet garden')
+                page.locator('#practiceAddOnly').click()
+                expect(page.locator('#practiceAddDialog')).not_to_be_visible()
+                expect(page.locator('#teacherReaderPage')).to_be_visible()
+                self.assertEqual(len(saved),1)
+                select_sentence()
+                page.locator('#practiceAddAndOpen').click()
+                expect(page.locator('#shadowPracticePage')).to_be_visible()
+                expect(page.locator('#teacherReaderPage')).not_to_be_visible()
+                expect(page.locator('#practiceShadowPanel .practice-record')).to_be_visible()
+                self.assertEqual(len(saved),1)
+                for selector in ('#practiceShadowPanel','.reader-shadow-dock','.shadow-studio-record'):
+                    self.assertTrue(page.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+2'),selector)
+                page.get_by_role('button',name='쉐도잉 닫기').click()
+                expect(page.locator('#practiceItems article')).to_have_count(1)
+                page.reload()
+                expect(page.locator('#practiceItems article')).to_have_count(1)
+                self.assertEqual(errors,[])
+                page.close()
+
     def test_reader_selection_saves_only_after_explicit_document_menu(self):
         """A saved text or original PDF should use the same actions, even on a collapsed phone."""
         text = 'We came across a quiet garden.'
@@ -1915,7 +1975,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 word.click()
                 self.open_reader_selection_menu(page)
                 actions=tools.locator('button:visible')
-                for index,name in enumerate(('단어장에 추가','오답노트에 추가','사전','스크랩에 추가','이 문장으로 일기 쓰기','선택 구간 쉐도잉')):
+                for index,name in enumerate(('단어장에 추가','사전','스크랩에 추가','이 문장으로 일기 쓰기')):
                     expect(actions.nth(index)).to_have_accessible_name(name)
                 page.locator('.reader-mobile-tools > summary').click()
                 expect(tools).to_be_hidden()
@@ -1927,18 +1987,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate('zoom=>document.body.style.zoom=zoom',scale)
                     word.tap() if width<=390 else word.click()
                     self.open_reader_selection_menu(page)
-                    expect(tools.locator('button:visible:enabled')).to_have_count(6)
-                    self.assert_notebook_icons(tools, ['vocab', 'mistake', 'dictionary', 'scrap'], captions=True)
+                    expect(tools.locator('button:visible:enabled')).to_have_count(4)
+                    self.assert_notebook_icons(tools, ['vocab', 'dictionary', 'scrap'], captions=True)
                     self.assert_reader_selection_place(tools)
-                    self.assertTrue(tools.evaluate("""el=>[...el.querySelectorAll('button')].every(b=>{
+                    self.assertTrue(tools.evaluate("""el=>[...el.querySelectorAll('button:not([hidden])')].every(b=>{
                         const r=b.getBoundingClientRect();
                         const named=b.querySelector('.notebook-caption').getBoundingClientRect(),inside=named.left>=r.left&&named.right<=r.right&&named.bottom<=r.bottom;
                         return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&
                             inside&&b.offsetWidth>=44&&b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1&&
                             b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
                     })"""),width)
-                    self.assertTrue(tools.locator('#readerSelectionShadow').evaluate(
-                        "el=>getComputedStyle(el,'::before').display!=='none'"))
+                    expect(tools.locator('#readerSelectionPractice')).to_be_hidden()
+                    expect(tools.locator('#readerSelectionMistake')).to_have_count(0)
                     page.keyboard.press('Escape')
                     self.assert_reader_selection_idle(tools)
 
@@ -1970,8 +2030,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     range.setStartBefore(words[1]);range.setEndAfter(words[2]);
                     getSelection().removeAllRanges();getSelection().addRange(range);
                 }""")
-                save('#readerSelectionMistake','before','came across','reader','saved-example')
-                self.assertEqual(writes[-1]['after'],'')
+                save('#readerSelectionScrap','text','came across','reader','saved-example')
                 page.locator('#readerFocusToggle').click()
                 page.evaluate("""()=>teacherReader.importFile(new File(['example'],'Lesson.pdf'),null,{materialId:'lesson'})""")
                 pdf_words=page.locator('#readerPdfImages .reader-pdf-word')
@@ -1994,7 +2053,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 }"""))
                 popup.get_by_role('button',name='사전 닫기').click()
                 pdf_words.nth(1).hover();page.mouse.down();pdf_words.nth(2).hover();page.mouse.up()
-                save('#readerSelectionMistake','before','came across','material','lesson')
+                save('#readerSelectionScrap','text','came across','material','lesson')
                 self.assertEqual(writes[-1]['source_page'],1)
                 page.evaluate("""()=>teacherReader.importFile(new File(['example'],'Body.txt'),null,
                     {origin:notebookOrigin('lesson_note','note'),fromBody:true})""")
@@ -2270,10 +2329,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     words.first.click()
                     # One tap selects; only the explicit menu exposes the action.
                     self.open_reader_selection_menu(page)
-                    page.locator('#readerSelectionMistake').click()
+                    page.locator('#readerSelectionVocab').click()
                     form = page.locator('.notebook-save-dialog')
-                    expect(form.locator('[name=before]')).to_have_value('came')
-                    expect(form.locator('[name=after]')).to_be_focused()
+                    expect(form.locator('[name=expression]')).to_have_value('came')
                     page.wait_for_timeout(100)
                     self.assertFalse(form.evaluate("d=>d.matches(':modal')"))
                     place, word, player = form.bounding_box(), words.first.bounding_box(), page.locator('.document-reader-dock').bounding_box()
@@ -2284,13 +2342,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     save = form.get_by_role('button', name='저장', exact=True)
                     self.assertTrue(save.evaluate("b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"))
                     # Written words are never replaced by another form.
-                    form.locator('[name=after]').fill('came upon')
-                    page.evaluate("openVocabularySaveDialog('garden')")
+                    form.locator('[name=meaning]').fill('came upon')
+                    page.evaluate("openMistakeSaveDialog('garden')")
                     expect(form).to_have_count(1)
-                    expect(form.locator('[name=after]')).to_have_value('came upon')
+                    expect(form.locator('[name=meaning]')).to_have_value('came upon')
                     save.click()
                     expect(form).to_have_count(0)
-                    self.assertEqual((writes[-1]['before'], writes[-1]['after']), ('came', 'came upon'))
+                    self.assertEqual((writes[-1]['expression'], writes[-1]['meaning']), ('came', 'came upon'))
                     # An untouched form gives way, and Escape closes only the form.
                     page.evaluate("openMistakeSaveDialog('quiet')")
                     page.evaluate("openVocabularySaveDialog('garden')")

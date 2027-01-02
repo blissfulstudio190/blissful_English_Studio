@@ -1995,7 +1995,17 @@ class BrowserDiary(unittest.TestCase):
         """ + UI_CONTROLS + """
         let owner='teacher',student=null,admin=true,local=true,config={},currentStudioView='teacherReaderPage';
         const qaIdentity=()=>owner, canUseVocabulary=()=>owner.startsWith('student:');
-        function view(id){currentStudioView=id}
+        const publicPage=false;let practiceRows=[];
+        function showStudioViewDialog(d){d.showModal()}
+        function view(id,replace,options={}){
+          if(currentStudioView==='shadowPracticePage'&&id!==currentStudioView)window.studioPracticeNotebook?.leave();
+          if(currentStudioView==='teacherReaderPage'&&id!==currentStudioView)window.teacherReader?.stop();
+          currentStudioView=id;
+          document.getElementById('teacherReaderPage').classList.toggle('hidden',id!=='teacherReaderPage');
+          document.getElementById('shadowPracticePage').classList.toggle('hidden',id!=='shadowPracticePage');
+          if(id==='shadowPracticePage')void window.studioPracticeNotebook.enter(options);
+          if(id==='teacherReaderPage')window.teacherReader.open();
+        }
         function defaultReadingVoice(){return 'device:google'}
         function fillStudyVoices(select){select.replaceChildren(new Option('Google US English','device:google'))}
         const calls=[],heard=[];let tracks=0;
@@ -2084,7 +2094,12 @@ class BrowserDiary(unittest.TestCase):
           }
           throw Error('Unexpected real API: '+path)
         }
-        async function learningApi(path,data){calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90,fluency:72,completeness:50},words:[{word:'Read',issue:'Omission'},{word:'extra',issue:'Insertion'},{word:'this',issue:'Mispronunciation'}],tips:['Read — 빠진 단어로 감지됐습니다.','extra — 원문에 없는 단어로 감지됐습니다.','this — 발음 연습이 필요합니다.']}:{enabled:true}}
+        async function learningApi(path,data){if(path==='shadow-practice'){
+          if(!data)return {items:practiceRows.filter(r=>r.account===owner)};
+          let row=practiceRows.find(r=>r.text===data.text&&r.account===owner);
+          if(!row){row={...data,id:'practice-'+practiceRows.length};practiceRows.push(row)}
+          return {id:row.id,saved:true};
+        }calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90,fluency:72,completeness:50},words:[{word:'Read',issue:'Omission'},{word:'extra',issue:'Insertion'},{word:'this',issue:'Mispronunciation'}],tips:['Read — 빠진 단어로 감지됐습니다.','extra — 원문에 없는 단어로 감지됐습니다.','this — 발음 연습이 필요합니다.']}:{enabled:true}}
         const confirmPronunciationTransfer=async()=>true,recordingWav=async()=> 'fake-wav';
         const gardenCredit=()=>{};
         function createSelectableSpeech(opts){if(opts.nativeReader)readerOptions=opts;let state='idle';return {
@@ -2099,7 +2114,7 @@ class BrowserDiary(unittest.TestCase):
         }}});
         window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';queueMicrotask(()=>{this.ondataavailable?.({data:new Blob(['synthetic-voice'])});this.onstop?.()})}};
         """
-        extra='<button id="studentReaderOpen"></button><form id="readerPolicyForm"><button></button></form><span id="readerPolicyStatus"></span><dialog id="learningToolsDialog"><div id="learningToolsBody"></div></dialog>'
+        extra='<button id="notebookPracticeOpen"></button><button id="studentReaderOpen"></button><form id="readerPolicyForm"><button></button></form><span id="readerPolicyStatus"></span><dialog id="learningToolsDialog"><div id="learningToolsBody"></div></dialog>'
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -2113,11 +2128,10 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(path=ROOT/'frontend/js/studio-dates.js')
                     page.add_script_tag(path=ROOT/'frontend/js/studio-autosave.js')
                     page.add_script_tag(path=str(ROOT/'frontend/js/reader-file-activity.js'))
-                    page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
+                    page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/practice-notebook.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
                     self.assertEqual(errors,[])
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
-                    toggle=page.locator('#readerShadowToggle')
-                    expect(toggle).to_be_disabled()
+                    expect(page.locator('#readerShadowToggle,#readerSelectionMistake')).to_have_count(0)
                     expect(page.locator('#teacherReaderPage')).to_have_class(re.compile('reader-empty'))
                     expect(page.locator('#readerLibrary')).to_be_visible()
                     expect(page.locator('.document-reader-dock')).to_be_hidden()
@@ -2166,7 +2180,7 @@ class BrowserDiary(unittest.TestCase):
                         expand=page.locator('#readerMobileExpand')
                         expect(expand).to_be_visible()
                         expect(expand).to_have_attribute('aria-expanded','false')
-                        expect(page.locator('.reader-hero > #readerShadowToggle')).to_be_visible()
+                        expect(page.locator('.reader-hero > #readerShadowToggle')).to_have_count(0)
                         expect(page.locator('.reader-paper-tools')).to_be_hidden()
                         expect(page.locator('#readerProgress')).to_be_visible()
                         expect(page.locator('#readerLibraryOpen')).to_be_visible()
@@ -2215,7 +2229,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertTrue(outline.evaluate("el=>el.nextElementSibling.id==='readerBookmarks'&&el.nextElementSibling.nextElementSibling.id==='readerPageNavigation'"))
                     expect(bookmark).to_be_visible()
                     self.assertTrue(bookmark.evaluate("e=>decodeURIComponent(getComputedStyle(e,'::before').backgroundImage).includes('#f3df91')"))
-                    self.assertEqual(page.locator('.reader-file-actions button').evaluate_all('els=>els.map(e=>e.dataset.studyIcon)'),['shadowing','bookmark','download','save'])
+                    self.assertEqual(page.locator('.reader-file-actions button').evaluate_all('els=>els.map(e=>e.dataset.studyIcon)'),['bookmark','download','save'])
                     for w,h in [(1440,900),(761,900),(390,820),(320,820),(667,350),(844,360),(width,820)]:
                         page.set_viewport_size(dict(width=w,height=h))
                         page.evaluate("()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))")
@@ -2266,7 +2280,7 @@ class BrowserDiary(unittest.TestCase):
                     passage='Read this. Read this. Another sentence.'
                     page.locator('#readerText').fill(passage)
                     page.locator('#readerLoadText').click()
-                    expect(toggle).to_be_enabled()
+                    expect(page.locator('#readerShadowToggle')).to_have_count(0)
                     expect(page.locator('#readerLibrary')).to_be_hidden()
                     expect(add_toggle).to_be_hidden()
                     expect(page.locator('.reader-page-stepper')).to_be_hidden()
@@ -2472,7 +2486,7 @@ class BrowserDiary(unittest.TestCase):
                         expect(document_tools).not_to_have_attribute('open','')
                         expect(page.locator('#readerVoice')).to_be_hidden()
                         expect(page.locator('#readerSpeed')).to_be_hidden()
-                        expect(page.locator('#readerShadowToggle')).to_be_visible()
+                        expect(page.locator('#readerShadowToggle')).to_have_count(0)
                         self.assertLess(page.locator('.reader-inline-controls').bounding_box()['height'],180)
                         document_tools.locator(':scope > summary').click()
                     if width<=760:
@@ -2524,7 +2538,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('body > header')).to_be_hidden()
                     expect(page.locator('#teacherReaderPage .reader-focus-brand')).to_have_count(0)
                     document_tools.locator('summary').first.click()
-                    expect(toggle).to_be_visible()
+                    expect(page.locator('#readerShadowToggle')).to_have_count(0)
                     page.get_by_role('button',name='집중 모드 종료',exact=True).click()
                     # Opening tools before focus must restore them even on an already compact phone.
                     document_tools.locator(':scope > summary').click()
@@ -2544,8 +2558,9 @@ class BrowserDiary(unittest.TestCase):
                     if width<=760:
                         document_tools.locator('summary').first.click()
                     before=page.locator('#readerPaper').inner_html()
-                    toggle.click()
-                    panel=page.locator('#readerShadowPanel')
+                    page.evaluate("local=false;studioPracticeNotebook.capture(document.querySelector('#readerPaper').textContent,'Practice','Reader')")
+                    page.locator('#practiceAddAndOpen').click()
+                    panel=page.locator('#practiceShadowPanel')
                     expect(panel).to_be_visible()
                     shadow_settings=panel.locator('.shadow-studio-settings')
                     expect(panel.get_by_label('영어 음성')).to_be_hidden()
@@ -2598,8 +2613,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertTrue(results.evaluate("e=>[...e.querySelectorAll('button')].every(b=>b.offsetHeight>=44)"))
                         self.assertGreaterEqual(feedback.bounding_box()['y'],results.bounding_box()['y']+results.bounding_box()['height']-2)
                         self.assertGreaterEqual(feedback.locator('.pronunciation-tip-advice p').first.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"),16)
-                        if screen_width>=1101:
-                            self.assertGreaterEqual(panel.bounding_box()['x'],page.locator('#readerPaper').bounding_box()['x']+page.locator('#readerPaper').bounding_box()['width']-2)
+                        expect(page.locator('#teacherReaderPage')).to_be_hidden()
                     page.set_viewport_size(original_viewport)
                     self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-pronunciation-omitted'))[0].startContainer.dataset.offset"),'11')
                     feedback.get_by_role('button',name='Read',exact=True).click()
@@ -2638,13 +2652,13 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel).to_be_hidden()
                     self.assertFalse(page.evaluate("CSS.highlights.has('studio-pronunciation-omitted')"))
                     self.assertEqual(page.evaluate('tracks'),0)
-                    if width<=760:
-                        document_tools.locator('summary').first.click()
-                    toggle.click()
+                    page.locator('#practiceItems article').first.get_by_role('button',name='연습하기').click()
                     expect(panel.locator('.shadow-segment-navigation')).to_contain_text('2 /')
                     expect(panel.locator('audio')).to_be_visible()
                     panel.get_by_role('button',name='쉐도잉 닫기').click()
                     expect(panel).to_be_hidden()
+                    page.locator('#practiceBack').click()
+                    page.evaluate('local=true')
                     if width<=760:
                         page_toggle=page.locator('.reader-page-toggle')
                         self.assertLessEqual(page_toggle.bounding_box()['x']+page_toggle.bounding_box()['width'],width+2)
@@ -2724,25 +2738,16 @@ class BrowserDiary(unittest.TestCase):
                     reopen.click()
                     expect(page.locator('.study-mini-dock')).to_be_visible()
                     settings.locator(':scope > summary').click()
-                    # Explicit selection uses the same panel with the correct offset.
-                    page.evaluate("""()=>{const words=document.querySelectorAll('#readerPaper span[data-offset]'),r=document.createRange();r.setStart(words[2].firstChild,0);r.setEnd(words[3].firstChild,4);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new Event('selectionchange'))}""")
-                    expect(page.locator('#readerSelectionActions')).to_be_hidden()
-                    page.locator('.reader-mobile-tools > summary').click()
-                    page.locator('#readerSelectionShadow').click()
+                    # Leaving a separate practice route during capture releases the microphone.
+                    page.evaluate("local=false;studioPracticeNotebook.capture('Read this.','Selected passage','Reader')")
+                    page.locator('#practiceAddAndOpen').click()
                     expect(panel).to_be_visible()
-                    self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-reading-active'))[0].startContainer.parentElement.dataset.offset"),'11')
                     panel.get_by_role('button',name='녹음',exact=True).click()
                     page.wait_for_function('tracks===1')
-                    page.locator('.study-mini-dock .reader-switch-mode').select_option('0')
-                    page.wait_for_function('tracks===0')
-                    expect(panel.locator('audio')).to_be_visible()
-                    panel.get_by_role('button',name='다시 녹음',exact=True).click()
-                    page.wait_for_function('tracks===1')
-                    page.evaluate("window.teacherReader.stop();currentStudioView='account'")
+                    page.evaluate("view('teacherReaderPage');local=true")
                     page.wait_for_function('tracks===0')
                     expect(panel).to_be_hidden()
                     self.assertEqual(panel.locator('audio').count(),0)
-                    page.evaluate("currentStudioView='teacherReaderPage';window.teacherReader.open()")
                     page.once('dialog',lambda d:d.accept())
                     page.locator('#readerLibraryOpen').click()
                     add_toggle.click()
@@ -2847,7 +2852,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#readerSelectionNote')).to_have_count(0)
                     self.assertEqual(page.locator('#readerPdfToggle').get_attribute('data-study-icon'),'document')
                     self.assertEqual(page.locator('#readerSavedAnnotations').get_attribute('data-study-icon'),'notes-highlights')
-                    self.assertEqual(page.locator('#readerShadowToggle').get_attribute('data-study-icon'),'shadowing')
+                    expect(page.locator('#readerShadowToggle')).to_have_count(0)
                     count=page.evaluate('heard.length')
                     original.click()
                     self.assertEqual(page.evaluate('heard.length'),count)
@@ -2985,41 +2990,12 @@ class BrowserDiary(unittest.TestCase):
                     assert_original_mode(True)
                     def shadow_round_trip(was_original):
                         set_tools(True)
-                        toggle.click()
-                        expect(panel).to_be_visible()
-                        expect(toggle).to_have_attribute('aria-pressed','true')
-                        expect(toggle).to_have_attribute('aria-expanded','true')
-                        expect(toggle).to_have_accessible_name('쉐도잉 닫기')
-                        expect(toggle).to_have_css('box-shadow',re.compile('inset'))
-                        expect(toggle).to_have_css('background-color','rgb(238, 232, 245)')
-                        expect(toggle).to_have_css('border-top-color','rgb(101, 80, 135)')
-                        self.assertEqual(toggle.evaluate("b=>getComputedStyle(b,'::before').backgroundColor"),'rgb(89, 69, 120)')
-                        expect(panel.locator('input[type=checkbox]:visible')).to_have_count(0)
-                        expect(original_pane).to_be_hidden()
-                        assert_original_mode(False)
-                        # The responsive Shadowing surface is modal at these widths:
-                        # its own close action restores the underlying original/text view.
-                        if width<=1100:
-                            expect(panel.locator('.reader-shadow-compact')).to_have_attribute('aria-modal','true')
-                            close_shadow=panel.get_by_role('button',name='쉐도잉 닫기')
-                            expect(close_shadow).to_be_focused()
-                            close_shadow.click()
-                        else:
-                            set_tools(True)
-                            toggle.click()
-                        expect(panel).to_be_hidden()
-                        expect(toggle).to_have_attribute('aria-pressed','false')
-                        expect(toggle).to_have_attribute('aria-expanded','false')
-                        expect(toggle).to_have_accessible_name('쉐도잉')
-                        expect(toggle).not_to_have_css('box-shadow',re.compile('inset'))
-                        self.assertEqual(toggle.evaluate("b=>getComputedStyle(b,'::before').backgroundColor"),'rgb(64, 64, 64)')
+                        page.evaluate("local=false;studioPracticeNotebook.capture('Beta Gamma.','PDF practice','Reader')")
+                        page.locator('#practiceAddOnly').click()
+                        expect(page.locator('#practiceAddDialog')).not_to_be_visible()
                         assert_original_mode(was_original)
-                        if was_original:
-                            expect(original_pane).to_be_visible()
-                            expect(beta).to_be_visible()
-                        else:
-                            expect(original_pane).to_be_hidden()
-                            expect(page.locator('#readerPaper')).to_be_visible()
+                        expect(page.locator('#practiceShadowPanel')).to_be_hidden()
+                        page.evaluate('local=true')
                         set_tools(False)
                     shadow_round_trip(True)
                     set_tools(True)
@@ -3055,7 +3031,7 @@ class BrowserDiary(unittest.TestCase):
                         self.assertCountEqual(boxes,expected)
                         self.assertAlmostEqual(grid_box['width'],4*44+3*2,delta=1)
                         expect(document_tools.locator('#readerShadowToggle')).to_have_count(0)
-                        expect(page.locator('.reader-file-actions > #readerShadowToggle + #readerBookmark')).to_be_visible()
+                        expect(page.locator('.reader-file-actions > #readerBookmark')).to_be_visible()
                         self.assertLess(y+46*(row_count-1),settings.bounding_box()['y'])
                     if width<=760:
                         assert_compact_tools(2)

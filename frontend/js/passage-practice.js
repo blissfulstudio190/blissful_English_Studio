@@ -462,9 +462,9 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
  const unit=()=>units[Number(nav.value)],key=()=>options.pageKey+':'+unit().start+':'+unit().text;
  const takes=()=>session.attempts.filter(t=>t.key===key()),limit=20;
  const mobile=matchMedia('(max-width:1100px)');
- function modalState(){panel.setAttribute('role',mobile.matches?'dialog':'region');panel.setAttribute('aria-label','Shadowing Studio');if(mobile.matches)panel.setAttribute('aria-modal','true');else panel.removeAttribute('aria-modal')}
+ function modalState(){panel.setAttribute('role',!options.standalone&&mobile.matches?'dialog':'region');panel.setAttribute('aria-label','Shadowing Studio');if(!options.standalone&&mobile.matches)panel.setAttribute('aria-modal','true');else panel.removeAttribute('aria-modal')}
  modalState();mobile.addEventListener('change',modalState);
- panel.addEventListener('keydown',e=>{if(e.key!=='Tab'||!mobile.matches)return;const controls=[...panel.querySelectorAll('button,select,input,summary,a[href],audio[controls]')].filter(el=>!el.disabled&&el.getClientRects().length&&!el.closest('[hidden]'));if(!controls.length)return;const first=controls[0],last=controls.at(-1);if(e.shiftKey&&e.target===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&e.target===last){e.preventDefault();first.focus()}});
+ panel.addEventListener('keydown',e=>{if(e.key!=='Tab'||options.standalone||!mobile.matches)return;const controls=[...panel.querySelectorAll('button,select,input,summary,a[href],audio[controls]')].filter(el=>!el.disabled&&el.getClientRects().length&&!el.closest('[hidden]'));if(!controls.length)return;const first=controls[0],last=controls.at(-1);if(e.shiftKey&&e.target===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&e.target===last){e.preventDefault();first.focus()}});
  const head=make('div','shadow-studio-heading'),heading=make('h3','','Shadowing Studio'),close=button('닫기 ×','secondary',()=>requestClose());
  close.setAttribute('aria-label','쉐도잉 닫기');head.append(heading,close);
  const dock=make('div','reader-control-dock shadow-control-dock reader-shadow-dock'),top=make('div','reader-dock-row'),nav=shadowSegmentNavigation('연습 구간',units.length,{compact:true});
@@ -491,7 +491,7 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
  results.hidden=true;
  const history=make('details','shadow-studio-history'),historyTitle=make('summary','','이전 녹음'),historyList=make('div','shadow-studio-history-list');
  history.append(historyTitle,historyList);history.hidden=true;
- const notice=make('p','shadow-studio-hint','녹음은 이 문서를 열어 둔 동안만 보관됩니다. 필요한 녹음은 다운로드하세요.');
+ const notice=make('p','shadow-studio-hint','녹음은 이 연습장을 열어 둔 동안만 보관됩니다. 필요한 녹음은 다운로드하세요.');
  const actions=make('div','learning-actions'),transport=createStudyTransport('모범 음성 듣기',()=>{
   if(!active()||requesting||capturing)return;
   if(player.state==='idle'){remaining=Number(loops.value);compare=false;startModel(unit().text)}
@@ -548,7 +548,7 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
   history.hidden=takes().length<2;historyTitle.textContent='이전 녹음 ('+takes().length+')';
   historyList.querySelectorAll('button').forEach(b=>b.disabled=busy);
   progress.textContent=new Set(session.attempts.filter(t=>t.page===options.pageKey).map(t=>t.key)).size+'개 구간 연습 완료';
-  modeHint.textContent=full?'이 문서의 임시 녹음 20개가 찼어요. 필요 없는 녹음을 삭제해 주세요.':mode.value==='together'?'헤드폰을 착용하세요. 녹음을 시작하면 모범 음성도 재생됩니다.':mode.value==='read'?'모범 음성 없이 먼저 읽고, 녹음 후 비교해 보세요.':'모범 음성을 듣고 녹음해 보세요.';
+  modeHint.textContent=full?'임시 녹음 20개가 찼어요. 필요 없는 녹음을 삭제해 주세요.':mode.value==='together'?'헤드폰을 착용하세요. 녹음을 시작하면 모범 음성도 재생됩니다.':mode.value==='read'?'모범 음성 없이 먼저 읽고, 녹음 후 비교해 보세요.':'모범 음성을 듣고 녹음해 보세요.';
  }
  function clearAudio(){audio.pause();audio.removeAttribute('src');audio.load();if(url)URL.revokeObjectURL(url);url=null}
  function paintFeedback(){
@@ -643,7 +643,7 @@ function openReaderShadowing(host,title,text,units,roots,session,options){
  seek=diarySeekControl(dock,actions);seek.bind(player);dock.append(settings);
  resultActions.append(compareButton,assess,download,remove);results.append(resultTitle,audio,resultActions);
  const recording=make('div','shadow-studio-record');recording.append(record,status);
- panel.append(head,modeField,progress,modeHint,dock,recording,results,feedback,history,notice);
+ panel.append(head,modeField,recording,progress,modeHint,dock,results,feedback,history,notice);
  offerStudyDock(dock);
  document.addEventListener('visibilitychange',background);
  registerInlineStudy(panel,{suspend(){undockReader(dock);suspended=true;closeAfterTake=false;stopPlayback();highlight.clear();clearMarkedShadow(marked);options.feedback.clearMarks();if(capturing)stopCapture();else if(requesting)cancelRequest()},dispose(){dead=true;recordEpoch++;capturing=false;syncGuard();document.removeEventListener('visibilitychange',background);undockReader(dock);mobile.removeEventListener('change',modalState);recorder.dispose();if(player.dispose)player.dispose();else player.stop();highlight.clear();clearMarkedShadow(marked);options.feedback.clearMarks();clearAudio();releaseVoice()}});
