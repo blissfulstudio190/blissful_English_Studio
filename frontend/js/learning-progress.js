@@ -1,5 +1,6 @@
 let learningOverviewSequence=0;
-function clearLearningOverview(){clearTimeout(taskDayTimer);dismissTaskUndo();parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
+let taskRequestDraft=null, taskReadVersion=0, taskRefreshAt=0;
+function clearLearningOverview(){clearTimeout(taskDayTimer);dismissTaskUndo();parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskList').taskItems=[];taskRequestDraft=null;taskRefreshAt=0;restoreTaskSort();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');setTaskRepeat('',{});$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
@@ -7,11 +8,15 @@ function paintLearningTasks(items=[]){
  const list=$('#learningTaskList'),open=list.querySelector('.learning-task-edit'),limit=5;
  // Preserve an unfinished edit and only the groups opened on this visit.
  const draft=open&&!open.readOnly?{id:open.closest('.learning-task-row').dataset.taskId,text:open.value}:null;let resume=null;
+ list.taskItems=items;
+ const auto=$('#learningTaskSort')?.getAttribute('aria-pressed')==='true';
  const archived=x=>x.done||x.expired;
  const pending=[],completed=[],expired=[];
  for(const item of items)(item.expired?expired:item.done?completed:pending).push(item);
  const place=x=>x.position??-1;
- pending.sort((a,b)=>place(a)-place(b)||Number(!!b.urgent)-Number(!!a.urgent)||Number(!!b.important)-Number(!!a.important)||(a.deadline||'9999-12-31').localeCompare(b.deadline||'9999-12-31'));
+ const day=auto?today():'',priority=x=>x.deadline===day?0:x.urgent?1:x.important?2:3;
+ const compare=(a,b)=>Number(!!b.urgent)-Number(!!a.urgent)||Number(!!b.important)-Number(!!a.important)||(a.deadline||'9999-12-31').localeCompare(b.deadline||'9999-12-31');
+ pending.sort((a,b)=>auto?(priority(a)-priority(b)||compare(a,b)||place(a)-place(b)):(place(a)-place(b)||compare(a,b)));
  const pendingIds=pending.map(x=>x.id);
  const time=x=>Date.parse(x.completed_at)||0;
  completed.sort((a,b)=>time(b)-time(a));
@@ -34,6 +39,7 @@ function paintLearningTasks(items=[]){
    more.hidden=true;more.setAttribute('aria-expanded','false');label.append(more);
   }
   const type=item.goal||item.category;if(type&&homeworkGoalNames[type])label.append(make('small','learning-task-deadline',homeworkGoalNames[type]));
+  if(item.repeat_daily||item.repeat_days?.length){const days=['월','화','수','목','금','토','일'];label.append(make('small','learning-task-deadline',item.repeat_daily?'매일 반복':'매주 '+item.repeat_days.map(d=>days[d]).join(' · ')))}
   row.dataset.taskTone=item.expired?'expired':item.done?'complete':item.urgent?'urgent':item.important?'important':'normal';
   if(item.deadline){
    const due=make('small','learning-task-deadline',item.deadline+(item.expired?' · Expired':item.done?' · Completed':''));
@@ -50,14 +56,15 @@ function paintLearningTasks(items=[]){
    actions.append(control);return control;
   };
   row.append(label);
-  if(!archived(item)&&pendingIds.length>1){
+  if(!auto&&!archived(item)&&pendingIds.length>1){
    const moves=make('div','learning-task-moves');moves.setAttribute('role','group');moves.setAttribute('aria-label','순서 변경');
    const index=pendingIds.indexOf(item.id);
    for(const [direction,step,name] of [['up',-1,'위로 이동'],['down',1,'아래로 이동']]){
     const move=action(name,'chevron-'+direction,()=>void moveLearningTask(pendingIds,index,step,limit));
     move.dataset.taskMove=direction;move.disabled=!pendingIds[index+step];moves.append(move);
    }
-   row.append(moves);
+   connectTaskDrag(moves,row,pendingIds,item.id);
+    row.append(moves);
   }
   for(const [key,name,icon] of [['urgent','Urgent','urgent'],['important','Important','star']]){
    const toggle=action(name,icon,async()=>{toggle.disabled=true;if(!await changeLearningTask({action:'priority',id:item.id,[key]:!item[key]}))toggle.disabled=false});
@@ -66,11 +73,11 @@ function paintLearningTasks(items=[]){
   const edit=action('수정','edit',()=>editLearningTask(item,row,edit));edit.dataset.taskEdit='';
   if(draft?.id===String(item.id))resume=()=>editLearningTask(item,row,edit,draft.text);
   const deadline=action(item.deadline?'마감일 변경':'마감일 설정','calendar',()=>openLearningTaskDeadline(item,deadline.closest('.learning-task-row')));
-  deadline.title='학습 유형 · 반복 · 마감일 설정';
-  deadline.classList.toggle('has-date',!!item.deadline);
+  deadline.title='반복 · 마감일 설정';
+  deadline.classList.toggle('has-date',!!(item.deadline||item.repeat_daily||item.repeat_days?.length));
   if(item.expired)action('Reopen','refresh',()=>void changeLearningTask({action:'reopen',id:item.id}));
   if(item.note_id)action('Open homework','note',()=>void showLessonNote('','',{noteId:item.note_id,homework:true}));
-  action('삭제','trash',()=>void changeLearningTask({action:'delete',id:item.id}));
+  action('삭제','trash',()=>void changeLearningTask({action:'delete',id:item.id,undoable:true}));
   row.dataset.taskId=item.id;row.append(actions);
   return row;
  }
@@ -89,7 +96,7 @@ let taskDayTimer;
 function refreshTaskDays(){
  clearTimeout(taskDayTimer);
  const dates=document.querySelectorAll('#learningTaskList [data-task-deadline]');
- if(!dates.length)return;
+ if(!dates.length&&!$('#learningTaskList').taskItems?.some(t=>t.repeat_daily||t.repeat_days?.length))return;
  const day=today(),tomorrow=new Date(Date.parse(day)+86400000).toISOString().slice(0,10);
  const midnight=Date.parse(tomorrow+'T00:00:00+09:00');
  for(const due of dates){
@@ -100,7 +107,7 @@ function refreshTaskDays(){
   due.textContent=date+(date<day?' · Overdue':'');
   if(badge)due.replaceChildren(make('time','',date),make('b','task-day-badge',badge));
  }
- taskDayTimer=setTimeout(refreshTaskDays,Math.max(1,midnight-Date.now()));
+ taskDayTimer=setTimeout(()=>{refreshTaskDays();if(typeof refreshTaskSnapshot==='function')void refreshTaskSnapshot(true)},Math.max(1,midnight-Date.now()));
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTaskDays()});
 window.addEventListener('pageshow',refreshTaskDays);
@@ -167,13 +174,40 @@ async function moveLearningTask(order,index,step,limit){
  const moves=[...row?.querySelectorAll('[data-task-move]:not(:disabled)')||[]];
  (moves.find(el=>el.dataset.taskMove===(step<0?'up':'down'))||moves[0])?.focus();
 }
+function connectTaskDrag(moves,row,order,id){
+ moves.title='드래그 또는 화살표로 순서 변경';
+ moves.draggable=true;
+ const list=row.ownerDocument.querySelector('#learningTaskList');
+ const targetAt=(x,y)=>document.elementFromPoint(x,y)?.closest('.learning-task-row');
+ const clear=()=>list.querySelectorAll('.task-drop-target').forEach(el=>el.classList.remove('task-drop-target'));
+ const highlight=target=>{clear();if(target&&target!==row&&order.includes(target.dataset.taskId))target.classList.add('task-drop-target')};
+ const drop=target=>{
+  clear();const index=order.indexOf(id),to=order.indexOf(target?.dataset.taskId);
+  if(index>=0&&to>=0&&index!==to)void moveLearningTask(order,index,to-index,5);
+ };
+ moves.addEventListener('dragstart',e=>{list.taskDragId=id;e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move'});
+ moves.addEventListener('dragend',()=>{list.taskDragId=null;clear()});
+ row.addEventListener('dragover',e=>{if(order.includes(list.taskDragId)){e.preventDefault();e.dataTransfer.dropEffect='move';highlight(row)}});
+ row.addEventListener('drop',e=>{if(!order.includes(list.taskDragId))return;e.preventDefault();const from=order.indexOf(list.taskDragId),to=order.indexOf(id);list.taskDragId=null;clear();if(from!==to)void moveLearningTask(order,from,to-from,5)});
+ let start=null,dragged=false;
+ moves.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;start={id:e.pointerId,x:e.clientX,y:e.clientY};dragged=false});
+ moves.addEventListener('pointermove',e=>{
+  if(start?.id!==e.pointerId)return;
+  if(!dragged&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<10)return;
+  if(!dragged){dragged=true;moves.setPointerCapture(e.pointerId)}
+  highlight(targetAt(e.clientX,e.clientY));
+ });
+ moves.addEventListener('pointerup',e=>{if(start?.id!==e.pointerId)return;start=null;if(dragged){drop(targetAt(e.clientX,e.clientY));setTimeout(()=>dragged=false,0)}});
+ moves.addEventListener('pointercancel',()=>{start=null;dragged=false;clear()});
+ moves.addEventListener('click',e=>{if(dragged){e.preventDefault();e.stopImmediatePropagation();dragged=false}},true);
+}
 function setTaskDate(suffix,value){
  $('#learningTaskDeadline'+suffix).value=value;paintTaskDate(suffix);
 }
 function paintTaskDate(suffix){
  const chosen=!!$('#learningTaskDeadline'+suffix).value;
  $('#learningTaskDeadlineClear'+suffix).hidden=!chosen;
- if(!suffix)$('#learningTaskDeadlineControl').classList.toggle('has-date',chosen);
+ if(!suffix)$('#learningTaskDeadlineControl').classList.toggle('has-date',chosen||!!$('#learningTaskRepeat').value);
 }
 // A click on an empty date starts from today and opens the calendar. A date already chosen or half typed stays.
 function pickTaskDate(suffix){
@@ -182,19 +216,33 @@ function pickTaskDate(suffix){
  if(!date.value)setTaskDate(suffix,today());
  try{date.showPicker?.()}catch{} // The browser may only allow its own calendar button.
 }
+function selectedTaskDays(suffix){
+ return Array.from({length:7},(_,i)=>i).filter(i=>$('#learningTaskDay'+suffix+i).checked);
+}
+function setTaskRepeat(suffix,item){
+ const repeat=$('#learningTaskRepeat'+suffix);repeat.value=item.repeat_daily?'daily':item.repeat_days?.length?'weekly':'';
+ for(let i=0;i<7;i++)$('#learningTaskDay'+suffix+i).checked=!!item.repeat_days?.includes(i);
+ syncTaskOptions(suffix);
+}
 function syncTaskOptions(suffix){
- const repeat=$('#learningTaskRepeat'+suffix),date=$('#learningTaskDeadline'+suffix);
- date.disabled=repeat.checked;if(repeat.checked)setTaskDate(suffix,'');
+ const repeat=$('#learningTaskRepeat'+suffix),date=$('#learningTaskDeadline'+suffix),weekly=repeat.value==='weekly';
+ $('#learningTaskDays'+suffix).hidden=!weekly;
+ for(let i=0;i<7;i++)$('#learningTaskDay'+suffix+i).disabled=!weekly||repeat.disabled;
+ date.disabled=!!repeat.value;
+ for(const key of ['Today','Tomorrow','None']){const control=$('#learningTask'+key+suffix);if(control)control.disabled=date.disabled}
+ if(date.disabled)setTaskDate(suffix,'');else paintTaskDate(suffix);
 }
 function taskOptions(suffix){
- return {category:$('#learningTaskCategory'+suffix).value,repeat_daily:$('#learningTaskRepeat'+suffix).checked};
+ const repeat=$('#learningTaskRepeat'+suffix).value,days=repeat==='weekly'?selectedTaskDays(suffix):[];
+ if(repeat==='weekly'&&!days.length){$('#learningTaskStatus').textContent='반복 요일을 하나 이상 선택해 주세요.';return null}
+ return {repeat_daily:repeat==='daily',repeat_days:days};
 }
 function openLearningTaskDeadline(item,row){
  const dialog=$('#learningTaskDeadlineDialog'),form=$('#learningTaskDeadlineEditForm'),field=$('#learningTaskDeadlineEdit');
- setTaskDate('Edit',item.deadline||'');$('#learningTaskCategoryEdit').value=item.category||'';$('#learningTaskRepeatEdit').disabled=!!item.note_id;$('#learningTaskRepeatEdit').checked=!!item.repeat_daily&&!item.note_id;syncTaskOptions('Edit');
- const save=async deadline=>{dialog.close();await changeLearningTask({action:'settings',id:item.id,deadline:deadline||null,...taskOptions('Edit')})};
+ $('#learningTaskRepeatEdit').disabled=!!item.note_id;setTaskDate('Edit',item.deadline||'');setTaskRepeat('Edit',item.note_id?{}:item);
+ const save=async deadline=>{const options=taskOptions('Edit');if(!options)return;await changeLearningTask({action:'settings',id:item.id,deadline:deadline||null,...options})};
  form.onsubmit=e=>{e.preventDefault();void save(field.value)};
- $('#learningTaskDeadlineRemove').onclick=()=>{field.value='';void save('')};
+ $('#learningTaskDeadlineRemove').onclick=()=>{setTaskDate('Edit','');void save('')};
  $('#learningTaskDeadlineCancel').onclick=()=>dialog.close();
  parkInlineForm(dialog);openInlineForm(dialog,row);
 }
@@ -205,41 +253,56 @@ function dismissTaskUndo(){
  if(undo===document.activeElement)$('#learningTaskList .learning-task-completed>summary')?.focus({preventScroll:true});
  undo.parentElement.classList.remove('show');undo.remove();
 }
-function offerTaskUndo(id){
+function offerTaskUndo(id,deleted=false){
  const undo=button('실행 취소','',async()=>{
   if(learningTaskBusy||!undo.isConnected||!$('#learningTasks').getClientRects().length)return;
   undo.disabled=true;
-  if(!await changeLearningTask({action:'reopen',id})){undo.disabled=false;return}
+  if(!await changeLearningTask({action:deleted?'restore':'reopen',id})){undo.disabled=false;return}
   const row=learningTaskEditButton(id)?.closest('.learning-task-row');
   const more=row?.closest('details.learning-task-overflow');
   if(more)more.open=true;
   row?.querySelector('input')?.focus({preventScroll:true});
  });
- undo.id='learningTaskUndo';undo.dataset.taskId=id;
- studioToast('완료했어요.',undo,true);
+ undo.id='learningTaskUndo';undo.dataset.taskId=id;undo.dataset.taskDeleted=String(deleted);
+ studioToast(deleted?'삭제했어요.':'완료했어요.',undo,true);
  if(document.activeElement===document.body)undo.focus({preventScroll:true});
  undo.timer=setTimeout(()=>{if(undo.isConnected)dismissTaskUndo()},5000);
 }
 async function changeLearningTask(data){
  if(learningTaskBusy||!canUseVocabulary()||local||!studioLearningInteractive())return false;
- const identity=qaIdentity(),seq=learningOverviewSequence,status=$('#learningTaskStatus');learningTaskBusy=true;
+ const identity=qaIdentity(),seq=learningOverviewSequence,status=$('#learningTaskStatus');learningTaskBusy=true;taskReadVersion++;
  const current=()=>identity===qaIdentity()&&seq===learningOverviewSequence&&currentStudioView==='myLessons';
  try{
   const {items}=await api('learning/tasks',data);if(!current())return false;
   paintLearningTasks(items);status.textContent='';
-  const done=data.action==='check'&&data.done,undo=$('#learningTaskUndo');
-  if(done||undo&&!items.some(t=>t.done&&t.id===undo.dataset.taskId))dismissTaskUndo();
-  if(done&&items.some(t=>t.id===data.id&&t.done)&&$('#learningTasks').getClientRects().length)offerTaskUndo(data.id);
+  const done=data.action==='check'&&data.done,deleted=data.action==='delete'&&data.undoable,undo=$('#learningTaskUndo');
+  if(done||deleted||data.action==='restore'||(undo&&undo.dataset.taskDeleted!=='true'&&!items.some(t=>t.done&&t.id===undo.dataset.taskId)))dismissTaskUndo();
+  if((deleted||done&&items.some(t=>t.id===data.id&&t.done))&&$('#learningTasks').getClientRects().length)offerTaskUndo(data.id,deleted);
   return true;
- }catch(e){if(current())status.textContent=e.message;return false}finally{learningTaskBusy=false}
+ }catch(e){if(current())status.textContent=e.message;return false}finally{learningTaskBusy=false;taskReadVersion++}
 }
-for(const suffix of ['', 'Edit'])$('#learningTaskRepeat'+suffix).addEventListener('change',()=>syncTaskOptions(suffix));
-for(const suffix of ['', 'Edit'])syncTaskOptions(suffix);
+function taskSortKey(){return 'blissful-task-sort:'+qaIdentity()}
+function restoreTaskSort(){let auto=false;try{auto=localStorage.getItem(taskSortKey())==='auto'}catch{}$('#learningTaskSort').setAttribute('aria-pressed',String(auto))}
+$('#learningTaskSort').onclick=()=>{
+ const sort=$('#learningTaskSort'),auto=sort.getAttribute('aria-pressed')!=='true';sort.setAttribute('aria-pressed',String(auto));
+ try{localStorage.setItem(taskSortKey(),auto?'auto':'manual')}catch{}
+ paintLearningTasks($('#learningTaskList').taskItems||[]);
+};
 for(const suffix of ['', 'Edit']){
+ $('#learningTaskRepeat'+suffix).addEventListener('change',()=>{
+  if($('#learningTaskRepeat'+suffix).value==='weekly'&&!selectedTaskDays(suffix).length){
+   const weekday=(new Date(today()+'T12:00:00Z').getUTCDay()+6)%7;$('#learningTaskDay'+suffix+weekday).checked=true;
+  }
+  syncTaskOptions(suffix);
+ });
+ syncTaskOptions(suffix);
  const date=$('#learningTaskDeadline'+suffix);
  date.addEventListener('click',()=>pickTaskDate(suffix));
  date.addEventListener('change',()=>paintTaskDate(suffix));
  $('#learningTaskDeadlineClear'+suffix).addEventListener('click',()=>{setTaskDate(suffix,'');date.focus({preventScroll:true})});
+ for(const [key,offset] of [['Today',0],['Tomorrow',1],['None',null]])$('#learningTask'+key+suffix)?.addEventListener('click',()=>{
+  setTaskDate(suffix,offset===null?'':new Date(Date.parse(today())+offset*86400000).toISOString().slice(0,10));
+ });
 }
 // Some phone keyboards move Enter to the next field, so add the task here.
 $('#learningTaskText').addEventListener('keydown',event=>{
@@ -248,11 +311,27 @@ $('#learningTaskText').addEventListener('keydown',event=>{
 });
 $('#learningTaskForm').onsubmit=async e=>{
  e.preventDefault();
- const field=$('#learningTaskText'),urgent=$('#learningTaskUrgent'),important=$('#learningTaskImportant'),deadline=$('#learningTaskDeadline'),text=field.value.trim(),date=deadline.value;
- if(text&&await changeLearningTask({action:'add',text,urgent:urgent.checked,important:important.checked,deadline:date||null,...taskOptions('')})&&field.value.trim()===text){
-  field.value='';urgent.checked=important.checked=false;setTaskDate('','');$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;
+ if(learningTaskBusy)return;
+ const field=$('#learningTaskText'),urgent=$('#learningTaskUrgent'),important=$('#learningTaskImportant'),deadline=$('#learningTaskDeadline'),text=field.value.trim(),date=deadline.value,options=taskOptions('');
+ if(!text||!options)return;
+ const data={action:'add',text,urgent:urgent.checked,important:important.checked,deadline:date||null,...options},signature=JSON.stringify(data);
+ if(taskRequestDraft?.signature!==signature)taskRequestDraft={signature,id:globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2)};
+ if(await changeLearningTask({...data,request_id:taskRequestDraft.id})){
+  taskRequestDraft=null;
+  if(field.value.trim()===text){field.value='';urgent.checked=important.checked=false;setTaskDate('','');setTaskRepeat('',{});$('#learningTaskDeadlineControl').open=false;}
  }
 };
+async function refreshTaskSnapshot(force=false){
+ if(learningTaskBusy||!canUseVocabulary()||local||currentStudioView!=='myLessons'||!$('#learningTasks').getClientRects().length||
+    $('#learningTaskDeadlineDialog').open||$('#learningTaskDeadlineControl').open)return;
+ if(!force&&Date.now()-taskRefreshAt<15000)return;
+ taskRefreshAt=Date.now();
+ const owner=qaIdentity(),seq=learningOverviewSequence,version=taskReadVersion;
+ try{const d=await api('learning/tasks');if(owner===qaIdentity()&&seq===learningOverviewSequence&&version===taskReadVersion&&!learningTaskBusy&&currentStudioView==='myLessons'&&!$('#learningTaskDeadlineDialog').open&&!$('#learningTaskDeadlineControl').open)paintLearningTasks(d.items||[])}catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshTaskSnapshot()});
+window.addEventListener('pageshow',()=>void refreshTaskSnapshot());
+window.addEventListener('focus',()=>void refreshTaskSnapshot());
 const progressPeriods=Object.freeze({today:'Daily Statistics',this_week:'Weekly Overview',month:'Monthly Overview',all:'All Records'});
 let progressOwner='',progressPeriod='today',progressSnapshot=null,paintReviewPath=()=>{};
 function practiceMetrics(counts,missing=null){
@@ -433,10 +512,11 @@ async function refreshLearningProgress(){
  dismissTaskUndo();
  for(const group of document.querySelectorAll('#learningTaskList>details'))group.open=false;
  if(!progressSnapshot||!canUseVocabulary()||local)return;
- const seq=learningOverviewSequence,identity=qaIdentity();
+ const seq=learningOverviewSequence,identity=qaIdentity(),taskVersion=taskReadVersion;
  const current=()=>seq===learningOverviewSequence&&identity===qaIdentity()&&currentStudioView==='myLessons'&&!!progressSnapshot;
  try{await window.StudioStudyTime?.flush();if(!current())return;const d=await api('learning/overview');if(!current())return;
   progressSnapshot={periods:d.progress_periods||{month:d.progress},day:d.day,starts:d.progress_starts,encouragements:d.encouragements};paintProgress();
+  if(taskVersion===taskReadVersion&&!learningTaskBusy&&!$('#learningTaskDeadlineDialog').open&&!$('#learningTaskDeadlineControl').open)paintLearningTasks(d.tasks||[]);
   window.StudioLearningInsights?.exams(d);
  }catch{}
 }
