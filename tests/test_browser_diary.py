@@ -10199,7 +10199,8 @@ class BrowserDiary(unittest.TestCase):
             choose('날짜 검색');expect(page.get_by_label('일기 날짜 검색')).to_be_hidden()
             # 내 정보's six are in ☰, and its title says which one is open.
             page.locator('#studioBottomMenu [data-place=profile]').click();expect(page.locator('#profileMainMenu')).to_be_hidden()
-            toggle.click();expect(menu.locator('[data-shortcut]')).to_have_text(['OPIc / TOSS','프로필','구매내역','수강내역','예약','메시지','설정','고객센터','홈 화면에 추가'])
+            toggle.click();expect(menu.locator('[data-shortcut]')).to_have_text(['OPIc / TOSS','프로필','구매내역','수강내역','예약','메시지','설정','홈 화면에 추가'])
+            expect(menu.get_by_role('button',name='고객센터',exact=True)).to_be_visible()
             menu.locator('[data-shortcut=certificates]').click()
             expect(page.locator('#profile .profile-page-title')).to_have_attribute('data-pane-name','수강내역')
             expect(page.locator('footer #contactCenterOpen')).to_be_hidden()
