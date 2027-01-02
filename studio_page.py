@@ -5,11 +5,13 @@ from html import escape
 from pathlib import Path
 import re
 
+from studio_modules import module_manifest
 from studio_pass_catalog import render_pass_values
 from studio_schedule import SCHEDULE
 
 ROOT = Path(__file__).resolve().parent
 INCLUDE = re.compile(r'<!-- STUDIO_INCLUDE:([a-z0-9/_.-]+) -->')
+MODULE_LIST = '<!-- STUDIO_MODULES -->'
 ALLOWED_SUFFIXES = frozenset({'.html', '.js', '.json'})
 
 
@@ -37,6 +39,8 @@ def compose_studio_page(root: Path, template=None) -> str:
         return INCLUDE.sub(fragment, source)
 
     page = expand(template)
+    if MODULE_LIST in page:
+        page = page.replace(MODULE_LIST, module_manifest(), 1)
     if 'STUDIO_INCLUDE:' in page:
         raise ValueError('Unresolved studio fragment')
     return page

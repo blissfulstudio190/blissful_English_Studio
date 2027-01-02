@@ -12,7 +12,8 @@
 - `frontend/js/*.js`: feature-grouped sources; the main ordered fragments share the original script scope. Do not reorder without browser regression tests.
 - `studio_page.py`: deterministic page composition and per-process cache. All ordinary, public SEO and review pages use it.
 - Use the Flask server for local preview; opening the template directly with file:// is no longer supported. Restart the local server after source changes.
-- This is source modularization, not a migration to independent browser modules or smaller network payloads.
+- `frontend/modules/<feature>/*.mjs`: independent browser modules, fetched when their feature opens. They read no page global and get what they need through imports and the `studio` ports. Rules and progress: `docs/FEATURE_BOUNDARIES.md`, Phase 4.
+- Everything in `frontend/js` is still one shared script scope. Prefer a module for new features.
 
 - Loading (owner request, December 31, 2026): a page appears once, finished. `LOADING` in `studio_assets.py` covers the served page, with a quiet ring after 0.4 seconds, until `showStudioPage` finds the first view's reads finished, the fonts loaded and the height steady (at most 2.5 seconds more; if the code fails, 8 seconds after the page has arrived). `coverStudioPage` does the same for another page inside the app, under the menus, for at most 0.7 seconds. Without JavaScript nothing is covered.
 - Shared posts (owner report, December 31, 2026): `/public/...` pages use the same shell and cached files as `/`. On a phone up to 600px, `studio_shared_post.py` sends the opened post's first picture before the styles and scripts, in the place the opened post gives it, and `sharedPictureReady` lets that post take over once it has drawn the same picture. The styles then stand in `#studioLateHead`, so a script adds its own with `addStudioStyle`.

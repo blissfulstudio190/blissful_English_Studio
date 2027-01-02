@@ -2935,13 +2935,13 @@ class BrowserSignup(unittest.TestCase):
                             await Promise.all([ensureStudioScripts(identity),ensureStudioScripts(identity)]);
                         }""")
                         self.assertTrue(page.evaluate("!!window.teacherReader && !!window.studentJournal"))
-                        self.assertEqual(page.locator('script[src^="/studio-assets/speaking-"]').count(),0)
+                        self.assertEqual(page.evaluate("performance.getEntriesByType('resource').filter(r=>r.name.includes('/studio-modules/')).length"),0)
                         attempts=[]
                         def speaking_asset(route):
                             attempts.append(route.request.url)
                             if len(attempts)==1: route.abort()
                             else: route.continue_()
-                        page.route('**/studio-assets/speaking-*.js',speaking_asset)
+                        page.route('**/studio-modules/*/speaking/index.mjs*',speaking_asset)
                         # This simulated login sets a JS identity without a Flask session.
                         # Provide that same member's saved survey after the asset retry.
                         page.route('**/api/studio/opic-survey',lambda route:route.fulfill(json={
@@ -2967,7 +2967,7 @@ class BrowserSignup(unittest.TestCase):
                         self.assertGreater(page.locator('#speakingTossGoal input').count(),1)
                         page.evaluate("selectMyLessonTab('journey');selectMyLessonTab('speaking');ensureSpeakingScripts()")
                         self.assertEqual(len(attempts),2)
-                        self.assertEqual(page.locator('script[src^="/studio-assets/speaking-"]').count(),1)
+                        self.assertNotEqual(attempts[0],attempts[1])
                         page.evaluate("student=null;currentStudioView='authPage';window.studioSpeakingSimulation.sync()")
 
                         self.assertEqual(page.evaluate("typeof loadAccounting"), 'undefined')

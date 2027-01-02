@@ -7791,17 +7791,18 @@ class LaunchReadiness(unittest.TestCase):
         # Speaking data and event handlers are private-screen work, never startup work.
         for client in (guest, member, teacher):
             html=client.get('/?page=home').get_data(as_text=True)
-            speaking=re.search(r'data-speaking="(/studio-assets/speaking-([a-f0-9]{64})\.js)"',html)
-            self.assertIsNotNone(speaking)
-            self.assertNotIn('const StudioSpeakingExam',self.delivered_core(client,html))
-            self.assertNotIn('window.studioSpeakingSimulation=Object.freeze',self.delivered_core(client,html))
-            asset=client.get(speaking[1],headers={'Accept-Encoding':'gzip'})
-            self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest(),speaking[2])
-            self.assertIn(b'const StudioSpeakingExam',gzip.decompress(asset.data))
-            self.assertIn(b'window.studioSpeakingSimulation=Object.freeze',gzip.decompress(asset.data))
-            self.assertIn('immutable',asset.headers['Cache-Control'])
-            self.assertNotIn('Set-Cookie',asset.headers)
-            self.assertNotIn('href="'+speaking[1]+'"',html)
+            modules=json.loads(re.search(r'<script type="application/json" id="studioModules">(.*?)</script>',html)[1])['speaking']
+            self.assertEqual(len(modules),5)
+            core=self.delivered_core(client,html)
+            self.assertNotIn('function createSpeakingExam',core)
+            self.assertNotIn('function mountSpeakingSimulation',core)
+            for url in modules:
+                asset=client.get(url,headers={'Accept-Encoding':'gzip'})
+                self.assertEqual(hashlib.sha256(gzip.decompress(asset.data)).hexdigest()[:16],url.split('/')[2])
+                self.assertIn('immutable',asset.headers['Cache-Control'])
+                self.assertEqual(asset.headers['Access-Control-Allow-Origin'],'*')
+                self.assertNotIn('Set-Cookie',asset.headers)
+                self.assertNotIn('href="'+url+'"',html)
         self.assertEqual(guest.get('/studio-assets/core-invalid.js').status_code, 404)
         self.assertIn('no-store', teacher.get('/api/student/me').headers['Cache-Control'])
 

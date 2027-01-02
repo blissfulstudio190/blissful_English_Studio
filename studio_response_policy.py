@@ -9,7 +9,7 @@ import studio_teacher_address as teacher_address
 def public_cache_policy(status):
     if settings.STAGING or request.method not in ('GET', 'HEAD') or status not in (200, 304):
         return 'no-store'
-    if request.endpoint == 'studio_asset':
+    if request.endpoint in ('studio_asset', 'studio_module'):
         return 'public, max-age=31536000, immutable'
     if request.endpoint in ('studio_shortcut_icon','studio_apple_touch_icon','studio_favicon','studio_push_badge','studio_footer_wordmark','studio_footer_wordmark_mobile'):
         return 'public, max-age=86400'

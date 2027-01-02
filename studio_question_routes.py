@@ -3,8 +3,9 @@ from studio_ai_response import response_text
 import json
 import os
 
-from flask import request, render_template, make_response, send_from_directory
+from flask import request, render_template, make_response
 from studio_http import private_response
+from studio_modules import module_url
 import studio_question_bank as library
 from studio_question_rules import bounded
 
@@ -34,7 +35,7 @@ def draft_prompt(data, provider, record):
 
 def register_bank(app,context,reply,enabled,provider,reserve,record):
     # The instructor portal signs in separately. Only a full administrative
-    # session can manage the bank, including the scripts for the editor.
+    # session can manage the bank.
     def allowed():
         return context.auth() and not context.review_request()
 
@@ -42,14 +43,8 @@ def register_bank(app,context,reply,enabled,provider,reserve,record):
     def question_bank_page():
         if not allowed():
             return context.error('관리자 로그인이 필요합니다.',403)
-        response=make_response(render_template('question_bank.html'))
+        response=make_response(render_template('question_bank.html', editor=module_url('question-editor')))
         return private_response(response)
-
-    @app.get('/admin/question-bank/<name>')
-    def library_script(name):
-        if not allowed() or name not in ('speaking-question-bank.js','speaking-exam-data.js'):
-            return context.error('Not found',404)
-        return send_from_directory('frontend/js',name,max_age=0)
 
     @app.post('/api/studio/speaking-report')
     def report_question():

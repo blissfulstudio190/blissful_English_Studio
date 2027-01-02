@@ -69,7 +69,7 @@ def report_module_scores(baseline, current):
 
 def report_frontend_inventory():
     """Report source sizes, not compressed network transfer or runtime CSS usage."""
-    js = [(path.name, path.stat().st_size) for path in (ROOT / 'frontend/js').glob('*.js')]
+    js = [(path.name, path.stat().st_size) for path in (*(ROOT / 'frontend/js').glob('*.js'), *(ROOT / 'frontend/modules').rglob('*.mjs'))]
     css = [(path.name, len(data), data.count(b'!important'))
            for path in sorted((ROOT / 'frontend/styles').glob('*.html'))
            for data in [path.read_bytes()]]

@@ -3,7 +3,7 @@ import os
 import re
 import unittest
 from pathlib import Path
-from studio_sources import learning_tools_source
+from studio_sources import learning_tools_source, module_tag, speaking_exam_script
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -18,12 +18,16 @@ def speaking_page():
     panel = page[page.index('<div id="speakingSimulationPanel"'):page.index('<section id="studentNotePage"')]
     return ('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" '
             'content="width=device-width, initial-scale=1">' + styles +
-            '<main class="wrap"><section id="myLessons">' + panel.replace('class="hidden"', '', 1) + '</main>')
+            '<main class="wrap"><section id="myLessons">' + panel.replace('class="hidden"', '', 1) + '</main>' + module_tag('speaking'))
 
 
 def scripts():
-    return '\n;'.join((ROOT / 'frontend/js' / name).read_text() for name in
-                      ('ui-controls.js', 'speaking-question-bank.js', 'speaking-exam-data.js', 'speaking-report-data.js', 'speaking-simulation.js'))
+    return (ROOT / 'frontend/js/ui-controls.js').read_text() + '\n;' + speaking_exam_script()
+
+
+def start_exam(page, script):
+    page.add_script_tag(content=script)
+    page.evaluate('async()=>{await loadSpeakingExam()}')
 
 
 FIXTURE = """
@@ -83,7 +87,7 @@ const activateMyLessonTab=()=>{};
                 errors, prompts = [], []
                 page.on('pageerror', lambda err: errors.append(str(err)))
                 page.set_content(speaking_page())
-                page.add_script_tag(content=fixture+recorder+scripts())
+                start_exam(page, fixture+recorder+scripts())
                 def ui(name):
                     return page.locator('#speaking'+name)
                 page.locator('[data-speaking-exam=toss]').click()
@@ -170,7 +174,7 @@ const activateMyLessonTab=()=>{};
                 page.on('pageerror', lambda err: errors.append(str(err)))
                 page.on('dialog', lambda dialog: dialog.accept())
                 page.set_content(speaking_page())
-                page.add_script_tag(content=FIXTURE+scripts())
+                start_exam(page, FIXTURE+scripts())
                 page.evaluate('Math.random=()=>0')
                 def ui(name):
                     return page.locator('#speaking'+name)

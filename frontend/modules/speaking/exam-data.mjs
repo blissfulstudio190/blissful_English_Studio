@@ -1,6 +1,9 @@
 /* Original practice questions, not official or reproduced exam items. */
-const StudioSpeakingExam = (() => {
- const {topicSets,unexpected,related,comparisonPool,opinionPool,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures}=StudioSpeakingQuestionBank;
+import {createQuestionBank} from './question-bank.mjs';
+
+// Each instance owns its edits, blocked items and released questions.
+export function createSpeakingExam(bank=createQuestionBank()){
+ const {topicSets,unexpected,related,comparisonPool,opinionPool,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures}=bank;
  // A stable slot identifies the individual prompt within a linked exam group.
  let edits=new Map(),blocked=new Set(),difficulty=new Map(),aliases=new Map();
  const extraLists={'opic:related':related,'toss:read':readPassages,'toss:opinion':opinions};
@@ -62,7 +65,7 @@ const StudioSpeakingExam = (() => {
  function configure(settings={}){
   for(const [list,size] of baseLengths)list.length=size;
   baseLengths.clear();
-  StudioSpeakingQuestionBank.releaseThrough(settings.edition);
+  bank.releaseThrough(settings.edition);
   edits=new Map();blocked=new Set();difficulty=new Map();aliases=new Map();
 
   for(const entry of settings.changes||[]){
@@ -414,4 +417,4 @@ const StudioSpeakingExam = (() => {
   return chosen.length?chosen:weighted[0];
  }
  return Object.freeze({configure,catalog,recall,similar,available,quickPractice,practicePool,build,buildToss,validateMock,weakTaskTrends,recentKeys,readAloud,pronunciationRequest,categoryLabels,summarizeFeedback,clock,information,survey,validSurvey,assessment,levelLabels,surveyLabels,goals,goalChoices,goalLabel,goalOption,goalGuide,surveyTopics,opicPlan,opicFirst,opicSecond,pictureDetails,taskContext,voiceProfiles,tossDirections});
-})();
+}

@@ -39,4 +39,5 @@ jobs:
           node-version: '22'
       - run: |
           for f in frontend/js/*.js; do node --check "$f"; done
+          find frontend/modules -name '*.mjs' -print0 | xargs -0 -n1 node --check
           node --check < integrations/bankapi/FiveMinuteSync.gs

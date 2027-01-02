@@ -69,7 +69,7 @@ class StudentRememberSessionInterface(SecureCookieSessionInterface):
         # A remembered login expires at a fixed deadline. Reissuing its unchanged
         # cookie on a late response can overwrite a newer teacher login in the browser.
         # Public script responses may be reused by a shared cache.
-        if has_request_context() and request.endpoint == 'studio_asset':
+        if has_request_context() and request.endpoint in ('studio_asset', 'studio_module'):
             return False
         if not session.modified and self.remembered(session):
             return False

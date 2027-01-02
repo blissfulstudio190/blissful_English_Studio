@@ -821,6 +821,9 @@ class StudioStructure(unittest.TestCase):
             if not INCLUDE.search(expected): break
             expected=INCLUDE.sub(lambda m: (ROOT / m.group(1)).read_text(encoding='utf-8'), expected)
         self.assertNotIn('STUDIO_INCLUDE:',expected)
+        from studio_modules import module_manifest
+        self.assertEqual(expected.count('<!-- STUDIO_MODULES -->'), 1)
+        expected=expected.replace('<!-- STUDIO_MODULES -->', module_manifest())
         self.assertEqual(page, render_pass_values(expected))
         self.assertNotIn('{{pass:',page)
 
