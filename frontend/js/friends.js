@@ -48,7 +48,17 @@ window.studioFriends=(()=>{
   ['Take it at your own pace.','자신만의 속도로 나아가요'],['Every effort counts.','모든 노력이 소중해요'],
   ['Keep up the good work!','지금처럼 계속 힘내세요'],['You made progress today.','오늘도 한 걸음 성장했어요']
  ];
- let previousEncouragementExamples=[];
+ const wateringQuotes=[
+  'A little kindness goes a long way.','Small things make a difference.',
+  'Kindness helps us grow.','Good things take time.',
+  'A little care goes a long way.','Every day is a fresh start.',
+  'Grow at your own pace.','A small act can brighten a day.'
+ ];
+ let previousWateringQuote='',previousEncouragementExamples=[];
+ function nextWateringQuote(){
+  const available=wateringQuotes.filter(quote=>quote!==previousWateringQuote);
+  previousWateringQuote=available[Math.floor(Math.random()*available.length)];return previousWateringQuote
+ }
  function chooseEncouragementExamples(){
   // The four examples (including the placeholder) never repeat on consecutive opens.
   const available=encouragementExamples.filter(pair=>!previousEncouragementExamples.includes(pair));
@@ -76,7 +86,7 @@ window.studioFriends=(()=>{
     if(form.isConnected&&identity===qaIdentity()){delete form.dataset.busy;input.disabled=false;for(const b of choices.children)b.disabled=false;send.disabled=false;setStudioNotice(said,error.message,'error')}
    }
   };
-  presentWaterMessage(plant,['A little kindness goes a long way.',''],null,null,form,undefined,true)
+  presentWaterMessage(plant,[nextWateringQuote(),''],null,null,form,undefined,true)
  }
  // The usual sizes come from CSS. When a long message or enlarged text would need scrolling,
  // share the reduction between the picture and the words, and only as much as it takes.
