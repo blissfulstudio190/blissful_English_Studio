@@ -48,10 +48,71 @@ def comment_schema(c):
     c.execute("""CREATE TRIGGER IF NOT EXISTS remove_garden_comments AFTER DELETE ON students BEGIN
         DELETE FROM garden_comments WHERE garden=OLD.id OR author=OLD.id;
     END""")
+    encouragement_schema(c)
+
+
+def encouragement_schema(c):
+    # A receipt stays after its message is deleted: a watering can never be reused.
+    c.execute('''CREATE TABLE IF NOT EXISTS garden_water_encouragements(
+        garden TEXT NOT NULL, day TEXT NOT NULL, author TEXT NOT NULL,
+        comment TEXT NOT NULL UNIQUE, PRIMARY KEY(garden,day,author))''')
+    c.execute('''CREATE TRIGGER IF NOT EXISTS remove_garden_encouragements AFTER DELETE ON students BEGIN
+        DELETE FROM garden_water_encouragements WHERE garden=OLD.id OR author=OLD.id;
+    END''')
+
+
+def encouragement_count(c, garden, me):
+    return c.execute('''SELECT COUNT(*) FROM garden_comments gc
+        JOIN garden_water_encouragements e ON e.comment=gc.id
+        WHERE gc.garden=:garden AND ''' + _NOT_BLOCKED,
+        dict(garden=garden, me=me or '')).fetchone()[0]
+
+
+def encouragement_page(c, garden, me, names, teacher=False, offset=0):
+    rows = c.execute('''SELECT gc.*,p.code,
+        s.avatar IS NOT NULL AS has_photo FROM garden_comments gc
+        JOIN garden_water_encouragements e ON e.comment=gc.id
+        JOIN students s ON s.id=gc.author
+        LEFT JOIN friend_profiles p ON p.owner=gc.author
+        WHERE gc.garden=:garden AND ''' + _NOT_BLOCKED +
+        ' ORDER BY gc.created DESC,gc.id DESC LIMIT 6 OFFSET :offset',
+        dict(garden=garden, me=me or '', offset=offset)).fetchall()
+    garden_code = c.execute('SELECT code FROM friend_profiles WHERE owner=?', (garden,)).fetchone()
+    return dict(items=[dict(id=r['id'], name=names.get(r['author'], 'Member'),
+        code=r['code'], text=r['text'], created=r['created'], mine=r['author']==me,
+        can_delete=bool(teacher or me in (r['author'], garden)),
+        photo=(f"/api/friends/comment-photo?garden={garden_code[0]}&comment={r['id']}"
+               if garden_code and r['has_photo'] else None)) for r in rows[:5]],
+        more=len(rows)>5, count=encouragement_count(c, garden, me))
+
+
+def save_encouragement(c, garden, me, today, data):
+    text = data.get('text')
+    if not me or me == garden:
+        return context.error('다른 회원에게만 응원을 보낼 수 있어요.', 403)
+    if not isinstance(text, str) or not 1 <= len(text.strip()) <= TEXT_LIMIT:
+        return context.error(f'응원은 1~{TEXT_LIMIT}자로 입력해 주세요.')
+    if not c.execute('SELECT 1 FROM garden_water WHERE owner=? AND day=? AND visitor=?',
+                     (garden,today,me)).fetchone():
+        return context.error('먼저 오늘의 물을 줘 주세요.', 409)
+    previous = c.execute('''SELECT gc.text FROM garden_water_encouragements e
+        LEFT JOIN garden_comments gc ON gc.id=e.comment
+        WHERE e.garden=? AND e.day=? AND e.author=?''', (garden,today,me)).fetchone()
+    if previous:
+        # Safe retry after a lost response; different text or a deleted message cannot reuse the receipt.
+        return None if previous[0] == text.strip() else context.error('오늘의 응원은 이미 보냈어요.', 409)
+    now = time.time()
+    if c.execute('SELECT COUNT(*) FROM garden_comments WHERE author=? AND created>?',
+                 (me, now-86400)).fetchone()[0] >= DAILY_LIMIT:
+        return context.error('오늘은 응원을 더 보낼 수 없어요.', 429)
+    ident = uuid.uuid4().hex
+    c.execute('INSERT INTO garden_comments VALUES(?,?,?,?,?)', (ident,garden,me,text.strip(),now))
+    c.execute('INSERT INTO garden_water_encouragements VALUES(?,?,?,?)', (garden,today,me,ident))
+    return None
 
 
 def comment_count(c, garden, me):
-    return c.execute('SELECT COUNT(*) FROM garden_comments gc WHERE gc.garden=:garden AND ' + _NOT_BLOCKED,
+    return c.execute('SELECT COUNT(*) FROM garden_comments gc WHERE gc.garden=:garden AND NOT EXISTS(SELECT 1 FROM garden_water_encouragements e WHERE e.comment=gc.id) AND ' + _NOT_BLOCKED,
                      dict(garden=garden, me=me or '')).fetchone()[0]
 
 
@@ -61,7 +122,7 @@ def comment_list(c, garden, me, names, teacher=False):
         EXISTS(SELECT 1 FROM garden_comment_pins p WHERE p.comment=gc.id) AS pinned,
         (SELECT r.parent FROM garden_comment_replies r WHERE r.comment=gc.id) AS parent,
         EXISTS(SELECT 1 FROM students s WHERE s.id=gc.author AND s.avatar IS NOT NULL) AS has_photo
-        FROM garden_comments gc WHERE gc.garden=:garden AND """ + _NOT_BLOCKED
+        FROM garden_comments gc WHERE gc.garden=:garden AND NOT EXISTS(SELECT 1 FROM garden_water_encouragements e WHERE e.comment=gc.id) AND """ + _NOT_BLOCKED
                      + ' ORDER BY pinned DESC,gc.created,gc.rowid', dict(garden=garden, me=me or '')).fetchall()
     tags = {}
     for tag in c.execute("""SELECT t.comment,t.label,p.code FROM garden_comment_tags t
@@ -102,7 +163,7 @@ def change_comment(c, garden, me, data, teacher=False, tagged=()):
     parent = data.get('parent')
     if parent is not None and (not isinstance(parent, str) or not c.execute(
             'SELECT 1 FROM garden_comments gc WHERE gc.id=:id AND gc.garden=:garden AND ' + _NOT_BLOCKED
-            + ' AND NOT EXISTS(SELECT 1 FROM garden_comment_replies r WHERE r.comment=gc.id)',
+            + ' AND NOT EXISTS(SELECT 1 FROM garden_water_encouragements e WHERE e.comment=gc.id) AND NOT EXISTS(SELECT 1 FROM garden_comment_replies r WHERE r.comment=gc.id)',
             dict(id=parent, garden=garden, me=me)).fetchone()):
         return context.error('이미 삭제된 댓글이에요.', 404)
     ident = uuid.uuid4().hex
@@ -125,7 +186,7 @@ def mark_comment(c, garden, me, data):
     """Like a comment, or keep one at the top of one's own Greenhouse."""
     ident, on = data.get('id'), data.get('on')
     if type(on) is not bool or not isinstance(ident, str) or not c.execute(
-            'SELECT 1 FROM garden_comments gc WHERE gc.id=:id AND gc.garden=:garden AND ' + _NOT_BLOCKED,
+            'SELECT 1 FROM garden_comments gc WHERE gc.id=:id AND gc.garden=:garden AND NOT EXISTS(SELECT 1 FROM garden_water_encouragements e WHERE e.comment=gc.id) AND ' + _NOT_BLOCKED,
             dict(id=ident, garden=garden, me=me)).fetchone():
         return context.error('이미 삭제된 댓글이에요.', 404)
     if data['action'] == 'pin':
@@ -145,7 +206,9 @@ def new_comments(c, me):
     """Comments on my Greenhouse, ones that tag me or answer mine, and the owner's answers where I commented before."""
     tagged = 'EXISTS(SELECT 1 FROM garden_comment_tags t WHERE t.comment=gc.id AND t.member=:me)'
     return c.execute(f'SELECT gc.*,{tagged} AS tagged FROM garden_comments gc WHERE gc.author<>:me AND ' + _NOT_BLOCKED + f"""
+        AND NOT EXISTS(SELECT 1 FROM garden_water_encouragements e WHERE e.comment=gc.id)
         AND ({tagged} OR gc.garden=:me OR EXISTS(SELECT 1 FROM garden_comment_replies r JOIN garden_comments p ON p.id=r.parent
              WHERE r.comment=gc.id AND p.author=:me) OR gc.author=gc.garden AND EXISTS(SELECT 1 FROM garden_comments mine
-             WHERE mine.garden=gc.garden AND mine.author=:me AND mine.created<gc.created))
+             WHERE mine.garden=gc.garden AND mine.author=:me AND mine.created<gc.created
+             AND NOT EXISTS(SELECT 1 FROM garden_water_encouragements e WHERE e.comment=mine.id)))
         ORDER BY gc.created DESC LIMIT 50""", dict(me=me)).fetchall()

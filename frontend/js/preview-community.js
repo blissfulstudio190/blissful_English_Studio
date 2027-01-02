@@ -168,11 +168,11 @@ function studioSampleCommunity(state){
   {name:'June',code:'0303030303030303',state:'none',follower:'requested'},
   {name:'Alex',code:'0404040404040404',state:'none',follower:'none'}
  ];
- const talks=new Map();
+ const talks=new Map(),encouraged=new Map();
  const remarks=code=>talks.get(code)||[];
  const garden=(item,code)=>({name:item===mine?name():item.name,seed:code,phase:5,wilt:0,mine:item===mine,
   journal:item!==mine&&favbread.find(row=>!row.can_delete)&&code===people[0].code?{post:favbread.find(row=>!row.can_delete).post_key,day:today}:null,
-  comments:remarks(code).length,can_water:true,watered:!!item.watered,drops:item.drops||0,
+  comments:remarks(code).length,encouragements:(encouraged.get(code)||[]).length,can_water:true,watered:!!item.watered,drops:item.drops||0,
   growing_place:0,pots:[{place:1,slot:12,glaze:1},{place:2,slot:7,glaze:3}]});
  threads.set(people[0].code,[{id:sequence++,text:'How was your day?',mine:false,created:ts-600}]);
  const person=p=>({code:p.code,name:p.name,state:p.state,follower:p.follower,visit:p.state!=='blocked',message:p.state!=='blocked',unread:p.unread||0,
@@ -207,8 +207,19 @@ function studioSampleCommunity(state){
   if(action==='visit'||action==='water'){
    const item=code===own?mine:p;
    if(!item||item.state==='blocked')return unavailable();
-   if(action==='water'&&!item.watered){item.watered=true;item.drops=(item.drops||0)+1}
-   return garden(item,code);
+   const added=action==='water'&&!item.watered;
+   if(added){item.watered=true;item.drops=(item.drops||0)+1}
+   return {...garden(item,code),...(added?{water_added:true,water_message:['Water brings life.','물은 생명을 불어넣어요.']}: {})};
+  }
+  if(['encourage','encouragements'].includes(action)){
+   if(code!==own&&(!p||p.state==='blocked'))return unavailable();
+   let items=encouraged.get(code)||[];
+   if(action==='encourage'){
+    if(!p?.watered||!d.text?.trim()||d.text.length>500||items.some(item=>item.mine))return unavailable();
+    items=[{id:'encourage-'+sequence++,name:name(),text:d.text.trim(),created:stamp(),mine:true,can_delete:true},...items];
+    encouraged.set(code,items)
+   }
+   const at=d.offset||0;return {items:items.slice(at,at+5),more:items.length>at+5,count:items.length}
   }
   if(['comments','comment','uncomment'].includes(action)){
    if(code!==own&&(!p||p.state==='blocked'))return unavailable();
@@ -217,7 +228,7 @@ function studioSampleCommunity(state){
     talks.set(code,[...remarks(code),{id:String(sequence++),name:name(),text:d.text.trim(),created:stamp(),parent:d.parent||null,mine:true,owner:code===own,can_delete:true,
      tags:people.filter(q=>d.tags?.includes(q.code)).map(q=>({name:q.name,code:q.code}))}])
    }
-   if(action==='uncomment')talks.set(code,remarks(code).filter(item=>item.id!==d.id));
+   if(action==='uncomment'){talks.set(code,remarks(code).filter(item=>item.id!==d.id));encouraged.set(code,(encouraged.get(code)||[]).filter(item=>item.id!==d.id))}
    return {comments:remarks(code),can_comment:true};
   }
   if(!p)return unavailable();

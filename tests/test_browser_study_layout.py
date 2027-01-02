@@ -10,6 +10,8 @@ from studio_sources import journal_style_blocks, learning_tools_source, student_
 
 from playwright.sync_api import sync_playwright, expect
 from test_browser_diary import journal_dropdown_script, study_layout_helpers
+# Include route contracts in the Flask-enabled suite, alongside task UI coverage.
+from test_learning_task_groups import TaskGroups
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))

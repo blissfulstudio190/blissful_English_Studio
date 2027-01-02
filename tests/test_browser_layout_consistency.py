@@ -992,10 +992,12 @@ class LayoutConsistency(unittest.TestCase):
             short, phone = height < 540, width <= 700
             with self.subTest(width=width):
                 page = self.open(browser, client, width, height)
-                for name, menu, places in (('sevenBeatitudes', '.journal-feed-rail', 5), ('neighborsPage', '.treedays-tabs', 3)):
+                for name, menu, places in (('sevenBeatitudes', '.journal-feed-rail', 5), ('neighborsPage', '.treedays-tabs', 2)):
                     page.evaluate('v=>view(v)', name)
                     rail = page.locator(f'#{name} {menu}')
                     expect(rail).to_be_visible()
+                    if menu == '.treedays-tabs':
+                        expect(rail.locator('button:visible')).to_have_text(['내 정원','둘러보기'])
                     boxes = rail.locator('button:visible').evaluate_all(
                         'els=>els.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.top),Math.round(r.height)]})')
                     self.assertEqual(len(boxes), places)
