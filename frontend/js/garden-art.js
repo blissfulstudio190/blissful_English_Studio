@@ -699,19 +699,19 @@ function blossom(plant,n,i,delay){
  if(age<0){
   const swelling=fraction(n,35,bloomAt+delay);
   const size=near(plant.diameter*(.31+.31*swelling));
-  const bud=i?tile('species-'+plant.index,loneBud,-size/2,-size*.89,size):tile('buds',plant.index,-size/2,-size*.89,size);
-  return `<g transform="scale(${near(.7+.3*swelling)} 1)" style="filter:saturate(${near(.56+.52*swelling)})">${bud}</g>`;
+  // Use the painted bud at its native ratio. Growth changes its size, not its shape.
+  const bud=tile('buds',plant.index,-size/2,-size*.89,size);
+  return `<g style="filter:saturate(${near(.56+.52*swelling)})">${bud}</g>`;
  }
  const open=fraction(age,0,8),late=fraction(n,56,60);
- const view=!i?0:i%5===0?5:6+(i-1+plant.index)%4;
- const size=near(plant.diameter*(.67+.33*open)*(view>=8?1.08:1)*(1-.46*late));
- // Anchor the open faces inside the petals and the profiles at the calyx.
- const profile=view!==0&&view!==6;
+ // Slot 5 is the original painted profile; other packed views use non-uniform
+ // width/height transforms. A natural face or profile should never be squashed.
+ const profile=i>0&&i%3===0;
+ const size=near(plant.diameter*(.67+.33*open)*(1-.46*late));
  const base=profile?.865:nodding(plant)?.35:plant.key==='olive'?.71:.76;
- const art=view?tile('species-'+plant.index,view,-size/2,-base*size,size):tile('flowers',plant.index,-size/2,-base*size,size);
- const spread=near(100*(.68+.32*Math.sin(open*Math.PI/2)))/100;
+ const art=profile?tile('species-'+plant.index,5,-size/2,-base*size,size):tile('flowers',plant.index,-size/2,-base*size,size);
  const tilt=near((chance(i,plant.index+1)-.5)*(1-open)*16);
- return `<g transform="rotate(${tilt}) scale(${spread} 1)">${art}</g>`;
+ return `<g transform="rotate(${tilt})">${art}</g>`;
 }
 
 // Geometry and pigment change together. Only the attached head ripens.
