@@ -55,7 +55,7 @@ class VocabPracticeTests(unittest.TestCase):
         self.client=app.test_client()
         env=patch.dict(os.environ,{'DIARY_AI_APPROVED':'0','VOCAB_AI_APPROVED':'0','OPENAI_API_KEY':'mock'})
         env.start();self.addCleanup(env.stop)
-        limits=patch('studio_diary.learning_intro_active',return_value=False)
+        limits=patch('studio_writing_correction.learning_intro_active',return_value=False)
         limits.start();self.addCleanup(limits.stop)
 
     def get(self, ident='a-vocab', owner='alice', **fields):
@@ -73,7 +73,7 @@ class VocabPracticeTests(unittest.TestCase):
         clock.return_value = datetime(2026, 12, 19, 6)
         source = dict(source_kind='speaking', source_exam='opic', source_mode='practice',
                       source_id='session-123', source_question=3, source_prompt='What happened?')
-        with patch('studio_diary.urlopen') as provider:
+        with patch('studio_writing_correction.urlopen') as provider:
             response = self.mistakes('add', before=ORIGINAL, owner='bob', audio='discard', **source)
             self.assertEqual(response.status_code, 200, response.json)
             self.assertIn('no-store', response.headers['Cache-Control'])
@@ -170,7 +170,7 @@ class VocabPracticeTests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM vocab_writing_practice').fetchone()[0],0)
 
     def test_explicit_correction_and_link_only_selected_errors(self):
-        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}), patch('studio_diary.urlopen',return_value=provider_response()) as send:
+        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}), patch('studio_writing_correction.urlopen',return_value=provider_response()) as send:
             self.assertTrue(self.get().json['ai_enabled'])
             self.assertEqual(self.post('correct',original=ORIGINAL,consent=False).status_code,403)
             send.assert_not_called()
@@ -209,7 +209,7 @@ class VocabPracticeTests(unittest.TestCase):
         self.assertEqual(self.get('a-mistake','bob',kind='mistake').status_code,404)
         self.assertEqual(self.get('a-mistake',kind='other').status_code,400)
         self.assertEqual(self.post('save',owner='bob',original=ORIGINAL,**target).status_code,404)
-        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}),patch('studio_diary.urlopen',return_value=provider_response()) as send:
+        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}),patch('studio_writing_correction.urlopen',return_value=provider_response()) as send:
             self.assertEqual(self.post('correct',original=ORIGINAL,consent=False,**target).status_code,403)
             send.assert_not_called()
             corrected=self.post('correct',original=ORIGINAL,consent=True,**target)
@@ -234,7 +234,7 @@ class VocabPracticeTests(unittest.TestCase):
             self.assertEqual(c.execute("SELECT COUNT(*) FROM vocab_writing_practice WHERE item_id='a-mistake'").fetchone()[0],0)
 
     def test_failure_releases_budget_and_draft_survives(self):
-        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}), patch('studio_diary.urlopen',side_effect=OSError('mock offline')):
+        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}), patch('studio_writing_correction.urlopen',side_effect=OSError('mock offline')):
             self.assertEqual(self.post('correct',original=ORIGINAL,consent=True).status_code,502)
             self.assertEqual(self.get().json['practice']['original'],ORIGINAL)
         with self.db() as c:
@@ -242,7 +242,7 @@ class VocabPracticeTests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0],0)
             self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],1)
             c.execute("UPDATE diary_ai_usage SET uses=10 WHERE owner='alice'")
-        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}), patch('studio_diary.urlopen') as send:
+        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}), patch('studio_writing_correction.urlopen') as send:
             self.assertEqual(self.post('correct',1,original=ORIGINAL,consent=True).status_code,429)
             send.assert_not_called()
 
@@ -253,7 +253,7 @@ class VocabPracticeTests(unittest.TestCase):
                     json=dict(id='a-vocab',action='save',revision=1,original='I study daily.'))
                 self.assertEqual(resp.status_code,200)
             return provider_response()
-        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}),patch('studio_diary.urlopen',side_effect=edit):
+        with patch.dict(os.environ,{'VOCAB_AI_APPROVED':'1'}),patch('studio_writing_correction.urlopen',side_effect=edit):
             self.assertEqual(self.post('correct',original=ORIGINAL,consent=True).status_code,409)
         self.assertEqual(self.get().json['practice']['original'],'I study daily.')
         self.assertEqual(self.get().json['practice']['corrected'],'')

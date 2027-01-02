@@ -664,7 +664,20 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(codes(a)[0],code['student_a'])
         self.assertEqual(set(codes(a)),{code['student_a'],code['student_b'],code['student_c']})
         call(a,'scope',audience='private');self.assertNotIn(code['student_a'],codes(a));call(a,'scope',audience='friends')
-        self.assertEqual(codes(self.teacher()),[code['student_b']])
+        teacher=self.teacher()
+        self.assertEqual(codes(teacher),[code['student_b']])
+        guest_item=call(guest,'feed',seed=1)['items'][0]
+        teacher_item=call(teacher,'feed',seed=1)['items'][0]
+        member_item=next(g for g in call(a,'feed',seed=1)['items'] if g['code']==code['student_b'])
+        self.assertIsNone(guest_item['name'])
+        self.assertTrue(teacher_item['name'])
+        self.assertEqual(teacher_item['name'],member_item['name'])
+        self.assertFalse(teacher_item['can_water'])
+        self.assertTrue(member_item['can_water'])
+        self.assertEqual(call(teacher,'visit',code=code['student_b'])['name'],teacher_item['name'])
+        self.assertIsNone(call(guest,'visit',code=code['student_b'])['name'])
+        call(teacher,'visit',status=403,code=code['student_c'])
+        call(guest,'visit',status=403,code=code['student_c'])
         # 팔로워만 needs an accepted request.
         call(clients['student_d'],'account',private=True)
         call(a,'request',code=code['student_d'])
