@@ -60,8 +60,7 @@ test('the level bar marks the predicted steps only',()=>{
 
 // Session-independent report calculation: use synthetic recordings only.
 test('speaking report data takes explicit state and excludes stale evaluations and read-aloud words',async()=>{
- const vm=await import('node:vm');
- const report=vm.runInNewContext(readFileSync(new URL('../frontend/js/speaking-report-data.js',import.meta.url),'utf8')+';StudioSpeakingReportData');
+ const report=await import('../frontend/modules/speaking/report-data.mjs');
  const plain=value=>JSON.parse(JSON.stringify(value));
  const questions=[{itemId:'a',type:'Description',prompt:'Describe'},{itemId:'b',type:'Read aloud',prompt:'Read'},{itemId:'c',type:'Opinion',prompt:'Explain'}];
  const results=[
@@ -84,13 +83,4 @@ test('speaking report data takes explicit state and excludes stale evaluations a
  assert.ok(snapshots.every(row=>!('audio' in row)&&!('blob' in row)));
  assert.equal(report.reportData({...state,exam:'toss'}).tasks[0].level,0);
  assert.equal(report.reportData({...state,results:[]}).words,0);
-});
-
-test('speaking report module is loaded exactly once before the simulation',()=>{
- const html=readFileSync(new URL('../static/index.html',import.meta.url),'utf8');
- const composer=readFileSync(new URL('../studio_assets.py',import.meta.url),'utf8');
- for(const text of [html,composer]){
-  assert.equal(text.split('speaking-report-data.js').length,2);
-  assert.ok(text.indexOf('speaking-report-data.js')<text.indexOf('speaking-simulation.js'));
- }
 });

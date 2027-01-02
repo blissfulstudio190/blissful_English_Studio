@@ -13,7 +13,7 @@ The existing Flask server remains one deployable application, one authorized dat
 | Lesson notes and materials | student-lesson-workspace, student-lesson-annotations, teacher-lesson-note-editor, lesson-note-autosave, student-materials, teacher-workspace | studio_lesson_notes, studio_lesson_note_drafts, studio_materials, studio_teacher_material_library |
 | Toofish and community | boards-and-checkout (board only after this extraction), beatitudes, post-slides, post-media-actions | studio_board_routes, studio_daily_posts, studio_post_slides, studio_pdf_study |
 | Reader and language practice | teacher-reader, study-source, study-runtime, study-speech, scrap-lesson, vocabulary-notebook | studio_reader_routes, studio_reader_uploads, studio_reader_library, studio_speech_service, studio_pronunciation_routes |
-| Learning overview and exams | learning-navigation, learning-progress, speaking-workspace, speaking-simulation | studio_learning_dashboard, studio_learning_tasks, studio_learning_insights, studio_mock_exams |
+| Learning overview and exams | learning-navigation, learning-progress, speaking-workspace, speaking-exam (ports), modules/speaking/* | studio_learning_dashboard, studio_learning_tasks, studio_learning_insights, studio_mock_exams |
 | Favbread | journal-editor, journal-styles, journal-shared-feed, student-diary | studio_diary, studio_diary_community |
 | Treedays | student-garden, garden-art, greenhouse-scene, garden-admin | studio_garden_routes |
 | Lesson questions, messages and notifications | lesson-questions, teacher-messages, site-notifications, shared-notifications | studio_conversation_routes, studio_notification_routes, studio_notification_dispatch |
@@ -55,3 +55,42 @@ The existing diary, vocabulary, note and topic tests use disposable fixtures and
 ### Phase 3 — Reader file activity lifecycle
 
 `createReaderFileActivity` owns only the upload/open notice's private version token and accepts paint, hide and displayed-sheet preparation ports. The Reader remains responsible for owner checks, file transfer, library mutations, PDF rendering and its existing notice DOM. Stale completion, account change, independent instances and failure/retry are covered by eight offline synthetic tests. The factory stays in the existing lazy study bundle (no additional network request); this does not yet separate Reader's full document, annotation or playback state. No persistence, permission or API changes. The focused Node tests passed locally; the full checkout could not be cloned (DNS), so draft learning-core and full browser CI remain required. Do not mark the overall refactor complete.
+
+### Phase 4 — real browser modules, first feature: the speaking exam
+
+Until this phase every script was a classic one sharing a single global scope, whether or not it was bundled. `frontend/modules/` holds native ES modules. Nothing in them is global, and a module states what it needs in its `import` lines and in the `studio` ports it is given.
+
+How it works, without a build step or a framework:
+
+- `studio_modules.py` gives each module an address from its own content **and** everything it imports, so a changed file never runs beside a stale one. Unknown, circular or dynamic relative imports stop the server at start, not a student's browser.
+- `/studio-modules/<digest>/<name>.mjs` serves public code only, without cookies, cached for a year. The sandboxed sample page (`/explore`) has an opaque origin, so these files carry `Access-Control-Allow-Origin: *`.
+- `studioModules.load(feature)` in `frontend/js/studio-modules.js` is the door from a classic script. It fetches the files of that feature together on first use. After a network failure it asks again at fresh addresses, because a browser remembers a failed import.
+
+To move a feature: put its code in `frontend/modules/<feature>/`, export one factory from `index.mjs`, add the feature to `FEATURES`, and keep a small classic adapter that passes the ports. Values that change, such as the signed-in student, are passed as getters. The factory owns its state, returns its public operations and a `dispose` that removes window and document listeners. Calculations go in a module that imports no DOM. Tests import the module directly.
+
+The speaking exam is the first: question bank, exam data, report calculations, the exam itself and the teacher's question-bank page. Its question bank is no longer copied into an admin route of its own.
+
+Measured against `bae4b1ef` (raw / gzip bytes):
+
+| | Before | After |
+| --- | ---: | ---: |
+| Core script, every member page | 1,640,090 / 515,942 | 1,642,951 / 516,961 |
+| Speaking, on opening the exam | 195,545 / 64,121 in 1 file | about 196,600 / 66,500 in 5 files |
+| Classic files sharing the global scope | 116 | 114 |
+| Classic files in one dependency cycle | 81 | 82 (the new adapter) |
+
+This phase isolates one feature and supplies the mechanism. It does **not** make the first page smaller and does not reduce the coupling of the rest of the site.
+
+### Open checklist for the sitewide goal
+
+- [x] Module runtime, content addresses, retry, sandbox support, Chromium and WebKit tests
+- [x] Speaking exam and the teacher's question bank
+- [ ] Teacher-only tools that every member still downloads in the core script (lesson builder, question editor, calendar records)
+- [ ] Toofish: picture-post practice, stories, boards, slides
+- [ ] Treedays: garden art and scene, friends
+- [ ] Vocabulary, dictionary, shared notes, customer support
+- [ ] Reader, annotations and shadowing (after #860)
+- [ ] Favbread and journals (after #858 and #859)
+- [ ] My Learning and tasks (after #861)
+- [ ] Booking, accounts, checkout and accounting (after #853 and #855)
+- [ ] One session module with owner-only writes, so that the remaining cycle of 82 classic files can be broken

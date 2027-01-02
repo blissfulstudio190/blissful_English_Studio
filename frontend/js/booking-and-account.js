@@ -162,25 +162,6 @@ function loadStudyAfterFirstView(){
  const start=()=>{const run=()=>load().catch(()=>{});window.requestIdleCallback?requestIdleCallback(run,{timeout:1000}):setTimeout(run,200)};
  if(document.readyState==='complete')start();else window.addEventListener('load',start,{once:true});
 }
-// Only an authorized student's selected mock-test screen needs the speaking bundle.
-let speakingLoadPending=null;
-function ensureSpeakingScripts(){
- const core=document.getElementById('studioCore');
- if(!core?.dataset.speaking||window.studioSpeakingSimulation||speakingLoadPending)return;
- const panel=document.getElementById('speakingSimulationPanel'),setup=document.getElementById('speakingSetup'),status=document.getElementById('speakingStatus');
- const active=()=>!!student?.id&&!student.guest_trial&&!admin&&!config.review&&!publicPage&&currentStudioView==='myLessons'&&!panel.classList.contains('hidden');
- if(!active())return;
- setup.hidden=true;panel.setAttribute('aria-busy','true');status.textContent='모의고사 준비 중…';
- speakingLoadPending=loadStudioScript(core.dataset.speaking).then(()=>{
-  if(!window.studioSpeakingSimulation){status.textContent='모의고사를 시작하지 못했습니다. 페이지를 새로고침해 주세요.';return;}
-  setup.hidden=false;status.textContent='';window.studioSpeakingSimulation.sync();
- }).catch(error=>{
-  // The transport removes a failed script, so retry is safe after a network failure.
-  status.textContent=error.message+' ';
-  const retry=button('다시 시도','secondary compact-action');
-  retry.onclick=()=>{if(active())ensureSpeakingScripts();};status.append(retry);
- }).finally(()=>{speakingLoadPending=null;panel.removeAttribute('aria-busy');});
-}
 // The guest shell loads the shared journal code only when the feed is requested.
 async function openCommunityFeed(){
  try{

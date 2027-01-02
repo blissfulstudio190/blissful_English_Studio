@@ -1,5 +1,5 @@
 /* Original practice content only. Keep related prompts, information tables and images together. */
-const StudioSpeakingQuestionBank = (() => {
+export function createQuestionBank(){
 const topics = {
   home: ['Describe the place where you live. Which part do you like most?', 'What do you usually do at home after a busy day?', 'Tell me about a memorable change you made to your home.'],
   travel: ['Describe a place you enjoy visiting. What makes it special?', 'How do you usually prepare for a trip?', 'Tell me about a trip that did not go as planned.'],
@@ -525,4 +525,4 @@ Animal care|Feeding routines|Dog training|Grooming basics`.split('\n').map(row=>
  }
  Object.freeze(pictures);
  return Object.freeze({releaseThrough,topicSets,unexpected,related,comparisonPool,opinionPool,topics,alternateTopics,scenarios,information,readPassages,responseClusters,infoSets,opinions,pictures,comparisons,opinionTopics});
-})();
+}

@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'frontend/js/**'
+      - 'frontend/modules/**'
+      - 'studio_modules.py'
+      - 'tests/test_studio_modules.py'
+      - 'tests/studio-modules.test.mjs'
+      - 'tests/speaking-rotation.test.mjs'
       - 'frontend/pages/student-profile.html'
       - 'frontend/pages/teacher-profile.html'
       - 'frontend/pages/teacher-reader.html'
@@ -46,6 +51,11 @@ on:
     branches: [main]
     paths:
       - 'frontend/js/**'
+      - 'frontend/modules/**'
+      - 'studio_modules.py'
+      - 'tests/test_studio_modules.py'
+      - 'tests/studio-modules.test.mjs'
+      - 'tests/speaking-rotation.test.mjs'
       - 'frontend/pages/student-profile.html'
       - 'frontend/pages/teacher-profile.html'
       - 'frontend/pages/teacher-reader.html'

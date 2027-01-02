@@ -23,7 +23,7 @@ OPIC_TARGETS = {
 }
 OPIC_GOALS = frozenset(OPIC_TARGETS)
 TOSS_GOALS = frozenset(str(n) for n in range(0, 201, 10))
-# Match the Korean goal labels in speaking-exam-data.js. ETS publishes broad
+# Match the Korean goal labels in frontend/modules/speaking/exam-data.mjs. ETS publishes broad
 # proficiency ranges, not separate rubrics for every Korean reporting label or
 # ten-point score. These are original teaching steps, not calibrated criteria.
 TOSS_TARGETS = (

@@ -6,7 +6,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
-from studio_sources import journal_style_blocks, learning_tools_source, student_diary_source
+from studio_sources import journal_style_blocks, learning_tools_source, module_tag, serve_modules, speaking_exam_script, student_diary_source
 
 from playwright.sync_api import sync_playwright, expect
 from test_browser_diary import journal_dropdown_script, study_layout_helpers
@@ -6250,8 +6250,6 @@ class ResponsiveStudyLayout(unittest.TestCase):
         recorder = learning[learning.index('function startRecordingClock('):
                             learning.index('function paintRecordButton(')]
         pronunciation_renderer = learning[learning.index('function pronunciationBand('):learning.index('function confirmPronunciationTransfer(')]
-        data = '\n'.join((ROOT / 'frontend/js'/name).read_text() for name in ('speaking-question-bank.js','speaking-exam-data.js','speaking-report-data.js'))
-        simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
         practice_tools=learning[learning.index('let passagePlayerId='):learning.index('function notebookPractice(')]
         selection_tools=learning[learning.index('// Floating notebook selection'):learning.index('function showStudentMaterial(')]
         workspace=(ROOT / 'frontend/js/speaking-workspace.js').read_text()
@@ -6336,7 +6334,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     route.fulfill(path=str(ROOT / 'static/speaking-interviewer' / route.request.url.rsplit('/', 1)[-1])))
                 page.route('https://preview.invalid/static/toss-pictures/*.webp', lambda route:
                     route.fulfill(path=str(ROOT / 'static/toss-pictures' / route.request.url.rsplit('/', 1)[-1])))
-                page.set_content('<base href="https://preview.invalid/">' + styles + '<main class="wrap">' + pages.read_text() + '</main>')
+                page.set_content('<base href="https://preview.invalid/">' + styles + '<main class="wrap">' + pages.read_text() + '</main>' + module_tag('speaking'))
                 page.evaluate("""() => {
                   for(const id of ['myLessons','myLessonTabs','speakingSimulationTab','speakingSimulationPanel'])
                     document.getElementById(id).classList.remove('hidden');
@@ -6347,7 +6345,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 size_helper=runtime[runtime.index('function bindStudySelection('):runtime.index('// Portrait width,')]
                 size_helper+=runtime[runtime.index('function studyIcon('):runtime.index('function paintStudyFocusButton(')]
                 icons=(ROOT/'frontend/js/workspace-ui.js').read_text()
-                page.add_script_tag(content=fixture+"const qaIdentity=()=> 'student:fixture';"+size_helper+recorder+pronunciation_renderer+data+practice_tools+selection_tools+note_tools+simulation)
+                page.add_script_tag(content=fixture+"const qaIdentity=()=> 'student:fixture';"+size_helper+recorder+pronunciation_renderer+practice_tools+selection_tools+note_tools+speaking_exam_script())
+                page.evaluate('async()=>{await loadSpeakingExam()}')
                 page.add_script_tag(content=icons[icons.index('// Shared text + icon action vocabulary.'):])
                 def check_action_sizes():
                     actions = page.locator('#speakingSimulationPanel button:visible:not([data-speaking-exam],[data-speaking-mode])')
@@ -9424,6 +9423,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
             # hide the volume slider before the geometry check on slower runs.
             page.add_init_script("HTMLMediaElement.prototype.play = async function() {}")
             page.route('**/*', serve)
+            serve_modules(page)
             page.goto('https://studio.test/?page=passes')
             page.wait_for_function('sessionReady&&(!(student||admin)||!!window.studentJournal)')
 

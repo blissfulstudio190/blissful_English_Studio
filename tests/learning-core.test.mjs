@@ -1551,8 +1551,7 @@ test('static teacher editors mount once, only for an authenticated teacher', () 
   assert.match(booking,/if\(role==='teacher'\)\{window\.blissfulAnalytics\?\.excludeTeacher\(\);initializeTeacherEditors\(\);\}/);
 });
 
-const examSource = ['speaking-question-bank.js','speaking-exam-data.js'].map(file=>readFileSync(new URL('../frontend/js/'+file,import.meta.url),'utf8')).join('\n');
-const speakingExam = vm.runInNewContext(examSource + '\n;StudioSpeakingExam');
+const speakingExam = (await import('../frontend/modules/speaking/exam-data.mjs')).createSpeakingExam();
 test('TOEIC Speaking original mock has all 11 tasks and the standard task timers', () => {
   const questions = speakingExam.build('toss',undefined,undefined,()=>0);
   assert.equal(questions.length, 11);

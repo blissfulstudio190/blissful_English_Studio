@@ -8,7 +8,7 @@ The planner store in studio_speaking_plan.py owns dates, stars and assignment in
 
 Only explicitly saved attempts retain original audio. The first and latest takes share a 48 MiB audio budget. Deleting an attempt or trimming the 60-attempt window removes associated audio and stars. A linked retry of an already archived recording reads the original from its existing protected URL. The comparison requires a shared prompt ID and unchanged prompt. Never include clips or answer text in summaries or planning data.
 
-Run node tests/speaking_plan.mjs, node tests/speaking_rotation.cjs and the Python speaking and instructor suites. Check the module in a browser with synthetic signed-in accounts before release.
+Run node tests/speaking_plan.mjs, node --test tests/speaking-rotation.test.mjs and the Python speaking and instructor suites. Check the module in a browser with synthetic signed-in accounts before release.
 
 ## Public mock exam links
 

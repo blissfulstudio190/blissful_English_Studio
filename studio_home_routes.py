@@ -1,4 +1,5 @@
 import gzip
+import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from flask import Response, abort, redirect, request, session
@@ -13,6 +14,7 @@ import studio_settings as settings
 import studio_site_content as site_content
 import studio_contact_channels as contact_channels
 from studio_assets import brotli_body, public_scripts, public_styles, startup_shell
+from studio_modules import module_asset
 from studio_public_home import garden_script, guest_home, home_assets
 from studio_request_context import auth
 
@@ -58,7 +60,7 @@ a{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-r
 
 def not_found(exc):
     # Only a person opening a page gets the page; API calls and files keep the plain reply.
-    if (request.method not in ('GET', 'HEAD') or request.path.startswith(('/api/', '/static/', '/studio-assets/'))
+    if (request.method not in ('GET', 'HEAD') or request.path.startswith(('/api/', '/static/', '/studio-assets/', '/studio-modules/'))
             or 'text/html' not in request.headers.get('Accept', '')):
         return exc
     return Response(NOT_FOUND_PAGE, status=404, mimetype='text/html')
@@ -100,6 +102,17 @@ def public_short_destination(path, args, member=False):
     return urlunsplit(('', '', parts.path, urlencode(query), parts.fragment))
 
 
+def public_code(asset, mimetype):
+    """One versioned file, in the smallest form that the browser accepts."""
+    smallest = brotli_body(asset) if request.accept_encodings['br'] > 0 else None
+    encoding = 'br' if smallest else 'gzip' if request.accept_encodings['gzip'] > 0 else ''
+    response = Response(smallest or asset[2 if encoding else 1], mimetype=mimetype)
+    if encoding:
+        response.headers['Content-Encoding'] = encoding
+    response.vary.add('Accept-Encoding')
+    return response
+
+
 def register_routes(app):
     app.register_error_handler(404, not_found)
 
@@ -116,12 +129,17 @@ def register_routes(app):
             asset = public_scripts().get(group) if extension == 'js' else None
         if not asset or asset[0] != digest:
             abort(404)
-        smallest = brotli_body(asset) if request.accept_encodings['br'] > 0 else None
-        encoding = 'br' if smallest else 'gzip' if request.accept_encodings['gzip'] > 0 else ''
-        response = Response(smallest or asset[2 if encoding else 1], mimetype='text/css' if extension == 'css' else 'text/javascript')
-        if encoding:
-            response.headers['Content-Encoding'] = encoding
-        response.vary.add('Accept-Encoding')
+        return public_code(asset, 'text/css' if extension == 'css' else 'text/javascript')
+
+    @app.get('/studio-modules/<digest>/<path:name>.mjs')
+    def studio_module(digest, name):
+        attempt = request.args.get('retry', '')
+        asset = module_asset(name, digest, attempt if re.fullmatch(r'[1-9]\d?', attempt) else '')
+        if not asset:
+            abort(404)
+        response = public_code(asset, 'text/javascript')
+        # The sandboxed sample page has no origin of its own. This is the same public code for everyone.
+        response.headers['Access-Control-Allow-Origin'] = '*'
         return response
 
     def public_short_link():

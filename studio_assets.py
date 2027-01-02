@@ -1,10 +1,9 @@
 """Public, content-addressed script groups from the static studio template."""
 from functools import lru_cache
-import gzip
-import hashlib
 import re
 import threading
 
+from studio_modules import fingerprint
 from studio_page import ROOT, compose_studio_page, public_page_shell
 
 
@@ -29,12 +28,6 @@ CSS_BRACE = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]',
 
 # Notes for the reader of the source are a sixth of what a phone downloads. Quoted text stays as it is.
 CSS_NOTE = re.compile(r'("(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')|/\*.*?\*/', re.S)
-
-
-def fingerprint(body: str):
-    """Build one deterministic version for raw and gzip representations."""
-    raw = body.encode('utf-8')
-    return hashlib.sha256(raw).hexdigest(), raw, gzip.compress(raw, compresslevel=5, mtime=0)
 
 
 def external_styles(page: str):
@@ -113,14 +106,12 @@ def startup_assets():
     main = next(script for script in scripts if 'frontend/js/speech-engine.js' in script)
     accounting = ('<!-- STUDIO_INCLUDE:frontend/js/accounting.js -->'
                   '<!-- STUDIO_INCLUDE:frontend/js/accounting-import.js -->')
-    speaking = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
-                for name in ('speaking-question-bank.js', 'speaking-exam-data.js', 'speaking-report-data.js', 'speaking-simulation.js')]
     # Collect journal dependencies with the lazy study bundle, even when the
     # standalone template loads them before the Reader scripts.
     study = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
              for name in ('reader-file-activity.js', 'teacher-reader.js', 'journal-tools.js', 'journal-audio.js', 'journal-music.js', 'journal-card.js', 'diary-topics.js',
                           'journal-editor.js', 'journal-styles.js', 'journal-shared-feed.js', 'student-diary.js', 'student-notes.js')]
-    if any(main.count(code) != 1 for code in [accounting, *speaking]):
+    if main.count(accounting) != 1:
         raise ValueError('Unexpected studio script layout')
     template = template.replace('<script>' + main + '</script>', CORE, 1)
     for code in study:
@@ -129,10 +120,8 @@ def startup_assets():
             raise ValueError('Unexpected study script layout')
         template = template.replace(tag, STUDY if code == study[0] else '', 1)
     core = main.replace(accounting, '')
-    for code in speaking:
-        core = core.replace(code, '')
     groups = {'core': core, 'accounting': accounting,
-              'study': '\n;\n'.join(study), 'speaking': '\n;\n'.join(speaking)}
+              'study': '\n;\n'.join(study)}
     assets = {group: fingerprint(compose_studio_page(ROOT, source))
               for group, source in groups.items()}
     page, styles = external_styles(compose_studio_page(ROOT, template))
@@ -156,7 +145,7 @@ def public_styles():
 def script_tags(role):
     urls = {group: f'/studio-assets/{group}-{digest}.js'
             for group, (digest, _, _) in public_scripts().items() if not group.startswith('page')}
-    core = f'<script id="studioCore" src="{urls["core"]}" data-study="{urls["study"]}" data-accounting="{urls["accounting"]}" data-speaking="{urls["speaking"]}"></script>'
+    core = f'<script id="studioCore" src="{urls["core"]}" data-study="{urls["study"]}" data-accounting="{urls["accounting"]}"></script>'
     if role == 'teacher':
         core += f'<script src="{urls["accounting"]}"></script>'
     preload = ''.join(f'<link rel="preload" as="script" href="{url}">'

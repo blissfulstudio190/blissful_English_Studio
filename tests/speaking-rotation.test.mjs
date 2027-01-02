@@ -1,15 +1,18 @@
-const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const vm=require('node:vm');
-const source=['question-bank','exam-data'].map(name=>fs.readFileSync('frontend/js/speaking-'+name+'.js','utf8')).join('\n');
-const [bank,exam]=vm.runInNewContext(source+'\n;[StudioSpeakingQuestionBank,StudioSpeakingExam]');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import {createSpeakingExam} from '../frontend/modules/speaking/exam-data.mjs';
+import {createQuestionBank} from '../frontend/modules/speaking/question-bank.mjs';
+
+test('question bank keeps its size, rotation and monthly editions',()=>{
+const bank=createQuestionBank(),exam=createSpeakingExam(bank);
 const unique=items=>new Set(items).size;
 const oral=Object.values(bank.topicSets).flat(2).concat(bank.related,bank.comparisonPool,bank.opinionPool);
 assert.equal(unique(oral)+2*bank.scenarios.length+1,900);
 const toss=[...bank.readPassages,...bank.responseClusters.flat(),...bank.infoSets.flatMap(s=>s.prompts),...bank.opinions,...Object.values(bank.pictures).map(p=>p.src)];
 assert.equal(unique(toss),550);
 for(const [key,p] of Object.entries(bank.pictures)){
- if(key.startsWith('set'))assert.ok(fs.statSync('.'+p.src).size>1000);
+ if(key.startsWith('set'))assert.ok(fs.statSync(new URL('..'+p.src,import.meta.url)).size>1000);
 }
 for(let run=0;run<5;run++){
  const history=[],pictures=[],seen=new Set();
@@ -43,7 +46,6 @@ for(let level=1;level<=6;level++){
   }
  }
 }
-console.log('Original bank and rotation checks passed.');
 // Six survey choices plus surprise topics cover 90 distinct clusters across 30 full mocks.
 const answers=[[0],[0],[0],[0,1,2],[],[],[]],taken=[];
 for(let i=0;i<30;i++){
@@ -71,7 +73,6 @@ for(let month=0;month<=6;month++){
  assert.equal(unique(written)+100,550+month*33);
  assert.ok([...spoken,...written].every(x=>typeof x==='string'&&!/undefined|null|\[object/.test(x)));
 }
-console.log('Six monthly editions, complete task groups and text integrity passed.');
 exam.configure({edition:6});
 const all=exam.catalog();
 // Original catalog plus 32 new triplets and the third slot in 38 scenarios.
@@ -95,3 +96,4 @@ assert.equal(exam.recall(['toss:read:500#0'])[0].prompt.startsWith('This theater
 assert.equal(exam.available('toss:opinion:1'),false);
 exam.configure({edition:6});
 assert.equal(exam.catalog().length,expectedSize);
+});
