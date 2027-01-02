@@ -1183,7 +1183,7 @@ class BrowserSignup(unittest.TestCase):
                     self.assertEqual(background('body'),'rgb(252, 251, 249)')
                     self.assertEqual(background('.speaking-simulation'),background('body'))
                     self.assertEqual(background('.speaking-clock'),'rgb(242, 244, 239)')
-                    for selector in ('.speaking-task','#profileDirectForm textarea','#learningTasks .learning-task-deadline-picker',
+                    for selector in ('.speaking-task','#profileDirectForm textarea','#learningTasks .task-deadline-picker',
                                      '#learningTaskDeadlineDialog','#reviewPerksDialog','#noteQuestionDialog','#readerPaper'):
                         self.assertEqual(background(selector),'rgb(255, 255, 255)',(width,selector))
                     # The last shared stylesheet must not restore nested white cards.

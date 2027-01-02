@@ -20,7 +20,7 @@ test('To-do settings, retries and legacy homework remain compatible',async()=>{
  let success=true;
  const ctx=vm.createContext({
   $:selector=>ids.get(selector)||null,changeLearningTask:async data=>{calls.push(JSON.parse(JSON.stringify(data)));return success},
-  parkInlineForm(){},openInlineForm(){},today:()=> '2027-01-02',learningTaskBusy:false,taskRequestDraft:null,
+  parkInlineForm(){},openInlineForm(){},fillTaskGroups(select,groups,value){select.value=value},today:()=> '2027-01-02',learningTaskBusy:false,taskRequestDraft:null,
   document:{addEventListener(){}},window:{addEventListener(){}},localStorage:{getItem(){},setItem(){}},
  });
  vm.runInContext(js.slice(js.indexOf('function setTaskDate('),js.indexOf('function dismissTaskUndo('))+
@@ -43,4 +43,38 @@ test('To-do settings, retries and legacy homework remain compatible',async()=>{
  get('DeadlineEditForm').onsubmit(submit);assert.deepEqual(calls[4],{action:'settings',id:'old',deadline:null,repeat_daily:false,repeat_days:[2]});
  vm.runInContext("openLearningTaskDeadline({id:'hw',note_id:'n1',category:'read',deadline:'2027-01-04'}, {})",ctx);
  assert.equal(get('RepeatEdit').disabled,true);assert.equal(get('RepeatEdit').value,'');assert.equal(get('DeadlineEdit').value,'2027-01-04');
+});
+
+test('Independent Today, Important and Urgent stripes survive a custom task color',()=>{
+ const ctx=vm.createContext({});
+ vm.runInContext(js.slice(js.indexOf('function paintTaskRowColor('),js.indexOf('// Update only the date lines')),ctx);
+ const row={dataset:{taskTone:'urgent',important:'true',urgent:'true'},classList:{contains:key=>key==='task-today'},style:{}};
+ ctx.paintTaskRowColor(row);
+ assert.equal(row.style.boxShadow,'inset 3px 0 #ad4450, inset 6px 0 #b18432, inset 9px 0 #66a36b');
+ row.dataset.customColor='#998877';ctx.paintTaskRowColor(row);
+ assert.match(row.style.backgroundColor,/#998877/);
+ assert.match(row.style.boxShadow,/inset 3px 0 #ad4450, inset 6px 0 #998877, inset 9px 0 #b18432, inset 12px 0 #66a36b/);
+ row.dataset.customColor='#0000ff';ctx.paintTaskRowColor(row);
+ assert.equal(row.style.boxShadow,'inset 3px 0 #ad4450, inset 6px 0 #b18432, inset 9px 0 #66a36b, inset 12px 0 #0000ff');
+ delete row.dataset.customColor;row.dataset.taskTone='complete';ctx.paintTaskRowColor(row);
+ assert.equal(row.style.backgroundColor,'');assert.equal(row.style.boxShadow,'');
+});
+
+
+test('Expired rows hide custom color without discarding it; reopening restores it',()=>{
+ const ctx=vm.createContext({});
+ vm.runInContext(js.slice(js.indexOf('function paintTaskRowColor('),js.indexOf('// Update only the date lines')),ctx);
+ const row={dataset:{taskTone:'expired',customColor:'#d35f94'},classList:{contains:()=>false},style:{}};
+ ctx.paintTaskRowColor(row);
+ assert.equal(row.style.backgroundColor,'');assert.equal(row.style.boxShadow,'');
+ assert.equal(row.dataset.customColor,'#d35f94');
+ row.dataset.taskTone='normal';ctx.paintTaskRowColor(row);
+ assert.match(row.style.backgroundColor,/#d35f94/);assert.match(row.style.boxShadow,/#d35f94/);
+});
+
+test('Add toolbar keeps priority controls inside the single options disclosure',()=>{
+ const form=html.slice(html.indexOf('<form id="learningTaskForm"'),html.indexOf('</form>',html.indexOf('<form id="learningTaskForm"')));
+ const disclosure=form.slice(form.indexOf('<details id="learningTaskDeadlineControl"'),form.indexOf('</details>'));
+ for(const id of ['learningTaskUrgent','learningTaskImportant','learningTaskRepeat','learningTaskDeadline'])assert.match(disclosure,new RegExp('id="'+id+'"'));
+ assert.doesNotMatch(form.slice(0,form.indexOf('<details')), /learningTaskUrgent|learningTaskImportant/);
 });

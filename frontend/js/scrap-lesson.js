@@ -628,10 +628,34 @@ function openScrapLesson(r,{page=null}={}){
   if(stage<2){group.append(move);next.textContent='이 장 영작 건너뛰기'}
   if(stage===2&&ownQuestion){
    group.append(questionSaves(ownQuestion,korean,cut,'내 질문'));
+   personalSpeaking(group,field,ownQuestion);
    const checkpoint=checkpoints().get(at);
    if(checkpoint)contentCheckpoint({...checkpoint,distractors:[]},cut.text);
   }
   content.prepend(group);
+ }
+ function personalSpeaking(group,field,question){
+  const area=make('div','scrap-lesson-reflect content-personal-speaking');
+  let study=null;
+  const launch=button('내 질문과 답변 말하기','secondary',()=>{
+   if(!current()||!field.value.trim())return;
+   if(study){reset();return}
+   const questionLine=make('p','scrap-lesson-ask',question),answerLine=make('p','scrap-lesson-ask',field.value.trim());
+   questionLine.lang=answerLine.lang='en';
+   const target=question+'\n'+field.value.trim();
+   study=passagePractice('내 질문과 답변',[questionLine,answerLine],{text:()=>target,isCurrent:()=>current()&&content.contains(group)});
+   area.append(questionLine,answerLine,study);
+   launch.textContent='말하기 연습 닫기';launch.setAttribute('aria-expanded','true');
+  });
+  function reset(){
+   if(study){study.closePractice?.();disposeInlineStudy(area);study=null}
+   area.replaceChildren(launch);launch.textContent='내 질문과 답변 말하기';launch.setAttribute('aria-expanded','false');
+   launch.disabled=!field.value.trim();
+  }
+  const previous=field.oninput;
+  field.oninput=()=>{previous?.();reset()};
+  launch.setAttribute('aria-expanded','false');launch.disabled=!field.value.trim();
+  area.append(launch);group.append(area);
  }
  function questionSaves(expression,meaning,cut,label='질문'){
   const row=make('div','board-actions content-question-save');

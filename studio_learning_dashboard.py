@@ -10,6 +10,8 @@ from studio_learning_insights import (
 )
 from studio_garden_progress import garden_progress
 from studio_learning_tasks import learning_tasks
+from studio_learning_task_groups import task_groups
+from studio_learning_task_store import task_snapshot
 from studio_homework_tasks import accepted_homework
 from studio_learning_position import latest_reading_position
 from studio_student_homework import homework_record, homework_status
@@ -67,7 +69,12 @@ def register_routes(app):
             vocab=c.execute("SELECT COUNT(*) FROM studio_items WHERE owner=? AND kind='vocab'",(owner,)).fetchone()[0]
             latest=c.execute("SELECT name,position_page FROM reader_library WHERE owner=? AND (expires IS NULL OR expires>?) ORDER BY accessed DESC LIMIT 1",(owner,current.timestamp())).fetchone()
             periods=progress_periods(c,owner,current)
-            return private_json(dict(day=day,month=month,insights=student_insights(c,owner,current),tasks=learning_tasks(c,owner,day),topic=topic,journal_done=journal_status=='completed',journal_status=journal_status,
+            try:
+                task_data = task_snapshot(learning_tasks(c, owner, day), task_groups(c, owner),
+                                          request.args.get('compact') == '1', request.args.get('history_limits'))
+            except (ValueError, TypeError) as exc:
+                return error(str(exc), 400)
+            return private_json(dict(day=day,month=month,insights=student_insights(c,owner,current),tasks=task_data['items'],task_groups=task_data['groups'],task_history=task_data.get('history'),topic=topic,journal_done=journal_status=='completed',journal_status=journal_status,
                 journal_prompt=prompt,journal_draft_id=journal_entry if journal_status=='in_progress' else None,
                 homework={'text':homework['homework'],'date':homework['date'],'note_id':homework['id'],'booking':homework['booking'],'completed':bool((homework_saved or {}).get('completed_at')),'status':homework_status(homework_saved),'accepted':bool(accepted_homework(c,owner,homework['id']))} if homework else None,
                 latest_document={'name':latest['name'],'page':latest['position_page']+1} if latest else None,

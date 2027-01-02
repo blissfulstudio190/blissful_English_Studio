@@ -159,7 +159,15 @@ def handle(c, me, data, today):
             return open_writing(c, me, other, today, action, data)
         if action not in ('visit','water'):
             return comment_action(c, me, target, action, data, teacher)
-        return garden_visit(c, me, target, today, water=action == 'water')
+        encouragement = None
+        if action == 'water' and 'encouragement' in data:
+            if me == other:
+                return context.error('다른 회원에게만 응원을 보낼 수 있어요.', 403)
+            text = data['encouragement']
+            if not isinstance(text, str) or len(text.strip()) > 500:
+                return context.error('응원은 500자까지 입력해 주세요.')
+            encouragement = text.strip()
+        return garden_visit(c, me, target, today, water=action == 'water', encouragement=encouragement)
     if me == other:
         return context.error('내 정원이에요.')
     if action == 'author':

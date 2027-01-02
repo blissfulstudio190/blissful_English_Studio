@@ -846,29 +846,16 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  fileActivity.setAttribute('role','status');fileActivity.setAttribute('aria-atomic','true');
  fileActivity.dataset.noticeState='info';
  fileActivity.append(make('span'),make('bdi'));root.append(fileActivity);
- let activityVersion=0;
- function resetFileActivity(){
-  activityVersion++;fileActivity.hidden=true;
-  fileActivity.firstElementChild.textContent=fileActivity.lastElementChild.textContent='';
- }
- function showFileActivity(message,name){
-  fileActivity.hidden=false;
-  fileActivity.firstElementChild.textContent=message;
-  fileActivity.lastElementChild.textContent=name||'';
-  return ++activityVersion;
- }
- async function finishFileActivity(version,opened=false){
-  // Wait only for the displayed sheet, never for prefetched pages.
-  if(version!==activityVersion)return;
-  if(opened&&!pdfPane.hidden&&pdfActive){
+ const {reset:resetFileActivity,show:showFileActivity,finish:finishFileActivity}=createReaderFileActivity({
+  paint(message,name){fileActivity.hidden=false;fileActivity.firstElementChild.textContent=message;fileActivity.lastElementChild.textContent=name},
+  hide(){fileActivity.hidden=true;fileActivity.firstElementChild.textContent=fileActivity.lastElementChild.textContent=''},
+  async prepareDisplayedSheet(){
+   if(pdfPane.hidden||!pdfActive)return;
    fileActivity.firstElementChild.textContent='원본 페이지를 준비하는 중…';
-   const sheet=pdfActive;
-   await originalTasks.get(sheet);
-   const image=sheet.querySelector('img');
-   if(image?.decode)await image.decode().catch(()=>{});
+   const sheet=pdfActive;await originalTasks.get(sheet);
+   const image=sheet.querySelector('img');if(image?.decode)await image.decode().catch(()=>{});
   }
-  if(version===activityVersion)resetFileActivity();
- }
+ });
  function reportUpload(text){
   if(library.open)libraryStatus.textContent=text;
   else report(text);

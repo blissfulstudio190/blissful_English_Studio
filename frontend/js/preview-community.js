@@ -170,7 +170,7 @@ function studioSampleCommunity(state){
  ];
  const talks=new Map(),encouraged=new Map();
  const remarks=code=>talks.get(code)||[];
- const garden=(item,code)=>({name:item===mine?name():item.name,seed:code,phase:5,wilt:0,mine:item===mine,
+ const garden=(item,code)=>({name:item===mine?name():item.name,watering_nickname:item===mine?null:item.name,seed:code,phase:5,wilt:0,mine:item===mine,
   journal:item!==mine&&favbread.find(row=>!row.can_delete)&&code===people[0].code?{post:favbread.find(row=>!row.can_delete).post_key,day:today}:null,
   comments:remarks(code).length,encouragements:(encouraged.get(code)||[]).length,can_water:true,watered:!!item.watered,drops:item.drops||0,
   growing_place:0,pots:[{place:1,slot:12,glaze:1},{place:2,slot:7,glaze:3}]});
@@ -207,9 +207,16 @@ function studioSampleCommunity(state){
   if(action==='visit'||action==='water'){
    const item=code===own?mine:p;
    if(!item||item.state==='blocked')return unavailable();
-   const added=action==='water'&&!item.watered;
+   const added=action==='water'&&!item.watered,confirmed=action==='water'&&'encouragement' in d;
+   let items=encouraged.get(code)||[];
+   if(confirmed){
+    if(item===mine||typeof d.encouragement!=='string'||d.encouragement.trim().length>500)return unavailable();
+    const text=d.encouragement.trim(),previous=items.find(x=>x.mine);
+    if(text&&previous&&previous.text!==text)return unavailable();
+    if(text&&!previous){items=[{id:'encourage-'+sequence++,name:name(),text,created:stamp(),mine:true,can_delete:true},...items];encouraged.set(code,items)}
+   }
    if(added){item.watered=true;item.drops=(item.drops||0)+1}
-   return {...garden(item,code),...(added?{water_added:true,water_message:['Water brings life.','물은 생명을 불어넣어요.']}: {})};
+   return {...garden(item,code),...(added?{water_added:true,water_message:['Water brings life.','물은 생명을 불어넣어요.']}: {}),...(confirmed?{encouragement_page:{items:items.slice(0,5),more:items.length>5,count:items.length}}:{})};
   }
   if(['encourage','encouragements'].includes(action)){
    if(code!==own&&(!p||p.state==='blocked'))return unavailable();
