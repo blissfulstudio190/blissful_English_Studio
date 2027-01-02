@@ -460,6 +460,7 @@ class LayoutConsistency(unittest.TestCase):
         for width,height,member in [(390,844,False),(1366,850,False),(320,700,True),(844,390,True),(1366,850,True)]:
             with self.subTest(width=width,member=member):
                 client=self.client(student_id='ha',student_version=0) if member else self.client()
+                client.environ_base['REMOTE_ADDR']=f'192.0.2.{20+[(390,False),(1366,False),(320,True),(844,True),(1366,True)].index((width,member))}'
                 page=self.open(browser,client,width,height,'?page=booking' if member else '?page=login')
                 if not member:
                     page.goto('https://studio.test/')
@@ -486,14 +487,23 @@ class LayoutConsistency(unittest.TestCase):
                         support.click()
                         expect(panel).to_be_hidden()
                     else:
-                        expect(launcher).to_be_visible()
-                        box=launcher.bounding_box()
-                        self.assertLessEqual(box['x'],20)
-                        self.assertLessEqual(height-box['y']-box['height'],30)
+                        page.evaluate('window.scrollTo(0,0)')
+                        geometry='el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}'
+                        x,y,w,h=launcher.evaluate(geometry)
+                        self.assertGreaterEqual(w,44)
+                        self.assertGreaterEqual(h,44)
+                        self.assertLessEqual(x,20)
+                        self.assertLessEqual(height-y-h,30)
                         self.assertEqual(launcher.evaluate("el=>getComputedStyle(el).backgroundColor"),'rgb(230, 220, 242)')
                         page.evaluate('window.scrollTo(0,document.body.scrollHeight)')
-                        self.assertEqual(launcher.bounding_box(),box)
-                        launcher.click()
+                        self.assertEqual(launcher.evaluate(geometry),[x,y,w,h])
+                        page.evaluate('window.scrollTo(0,0)')
+                        if launcher.is_visible():
+                            launcher.click()
+                        else:
+                            expect(launcher).to_have_attribute('data-support-obstructed','')
+                            page.locator('#studioHeaderMenuToggle').click()
+                            page.locator('#studioHeaderOptions').get_by_role('button',name='고객센터',exact=True).click()
                 desk=page.locator('#learningToolsDialog')
                 open_support()
                 expect(desk).to_be_visible()
@@ -544,7 +554,8 @@ class LayoutConsistency(unittest.TestCase):
                     desk.get_by_role('button',name='상담원에게 문의').click()
                     expect(desk.locator('.support-state').first).to_contain_text('상담원 확인 중')
                     page.reload()
-                    page.locator('#supportFloat').click()
+                    page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady")
+                    open_support()
                     expect(desk.locator('.support-log')).to_contain_text('예약 확인 요청')
                 page.close()
 
@@ -554,6 +565,7 @@ class LayoutConsistency(unittest.TestCase):
             for teacher in (False,True):
                 with self.subTest(width=width,teacher=teacher):
                     client=self.client(teacher=True) if teacher else self.client(student_id='ha',student_version=0)
+                    client.environ_base['REMOTE_ADDR']=f'192.0.2.{30+[390,1366,844].index(width)*2+int(teacher)}'
                     page=self.open(browser,client,width,height)
                     for view_name in (('teacher','dailyBeatitudes','sevenBeatitudes') if teacher else ('student','dailyBeatitudes','sevenBeatitudes')):
                         page.evaluate('(name)=>view(name)',view_name)

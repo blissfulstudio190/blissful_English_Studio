@@ -3388,11 +3388,12 @@ class GuestBooking(unittest.TestCase):
                             page.set_viewport_size(dict(width=width,height=height))
                             expect(page.locator('#contactCenterOpen')).to_be_hidden()
                             launcher=page.locator('#supportFloat')
-                            expect(launcher).to_be_visible()
-                            self.assertLessEqual(launcher.bounding_box()['x'],20)
+                            self.assertLessEqual(launcher.evaluate('el=>el.getBoundingClientRect().left'),20)
+                            self.assertEqual(launcher.evaluate('el=>getComputedStyle(el).position'),'fixed')
                             target=slots.first if width==360 else slots.last
                             target.scroll_into_view_if_needed()
                             box=target.bounding_box()
+                            page.wait_for_function('(p)=>!!document.elementFromPoint(p[0],p[1])?.closest("#homeSlots button")',arg=[box['x']+box['width']/2,box['y']+box['height']/2])
                             page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
                             # A tap leads straight to the trial; the visitor returns to pick again.
                             page.locator('#guestTrialEmailField').wait_for()
