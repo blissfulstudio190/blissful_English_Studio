@@ -70,7 +70,7 @@
   return row;
  }
  const b=(text,fn,cls='secondary')=>button(text,cls,fn);
- function stop(){rememberCursor();rememberCursor=()=>{};window.CSS?.highlights?.delete('journal-correction');for(const name of ['word','gap'])window.CSS?.highlights?.delete('journal-current-'+name);practiceHeaderObserver?.disconnect();practiceHeaderObserver=null;dialog.onkeydown=null;dialog.classList.remove('writing-focus','practice-focus');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const player of dialog.querySelectorAll('.journal-apple-attachment'))player.dispatchEvent(new Event('journal-stop'));for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
+ function stop(){rememberCursor();rememberCursor=()=>{};for(const name of ['journal-correction','journal-suggestion'])window.CSS?.highlights?.delete(name);for(const name of ['word','gap','word-optional','gap-optional'])window.CSS?.highlights?.delete('journal-current-'+name);practiceHeaderObserver?.disconnect();practiceHeaderObserver=null;dialog.onkeydown=null;dialog.classList.remove('writing-focus','practice-focus');cancelAutosave();cancelAutosave=()=>{};leaveEditor=null;if(typeof disposeInlineStudy==='function')disposeInlineStudy(dialog);window.speechSynthesis?.cancel();for(const player of dialog.querySelectorAll('.journal-apple-attachment'))player.dispatchEvent(new Event('journal-stop'));for(const audio of dialog.querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load()}}
  function clear(){epoch++;stop();dialog.replaceChildren();items=[];aiAvailable=false;dirty=false}
  function activePage(){return currentStudioView==='studentJournalPage'&&!dialog.classList.contains('hidden')}
  function current(e){return e===epoch&&activePage()&&eligible()&&identity===qaIdentity()}
@@ -407,11 +407,11 @@
    updateVisibility();paint();if(scope!=='private')void loadDisplayName();
   };
   const audience=node('details','','journal-audience'),previewContent=node('div','','journal-audience-content'),privacy=node('p','','tiny');
-  audience.append(node('summary','공개 미리보기'),previewContent);audience.addEventListener('toggle',()=>{if(audience.open)paintPreview()});
+  audience.append(node('summary','공개 미리보기'),settings,previewContent);audience.addEventListener('toggle',()=>{if(audience.open)paintPreview()});
   const publishError=node('p','','message');
   publishError.setAttribute('role','alert');
   settings.append(visibilityNote,privacy);
-  visLabel.append(settings);
+
 
   function sharedDesign(){
    if(scope==='private')return;
@@ -537,7 +537,7 @@
   }
   function showFix(fix){
    currentFix=fix;
-   if(cssHighlights)for(const name of ['word','gap'])cssHighlights.delete('journal-current-'+name);
+   if(cssHighlights)for(const name of ['word','gap','word-optional','gap-optional'])cssHighlights.delete('journal-current-'+name);
    for(const item of fixRows)item.root.classList.toggle('journal-fix-current',item===fix);
    if(!fix||version!=='compare'||editingBefore)return;
    const line=beforePane.line,map=journalTextMap([line]),state=fixState(map.text)[fixRows.indexOf(fix)],{start,end}=state.start>=0?state:state.edit;
@@ -545,10 +545,11 @@
    // A missing word has no text of its own. Underline the word before it, or the first word.
    const before=map.text.slice(0,start).match(/\S+\s*$/),next=map.text.slice(start).match(/^\s*\S+/);
    const gap=before?{start:start-before[0].length,end:start-before[0].length+before[0].trimEnd().length}:next&&{start,end:start+next[0].length};
-   if(missing)showSpot(line,map,gap,'gap');
-   else showSpot(line,map,{start,end},'word');
+   const suffix=fix.note?.priority===false?'-optional':'';
+   if(missing)showSpot(line,map,gap,'gap'+suffix);
+   else showSpot(line,map,{start,end},'word'+suffix);
    const {afterStart,afterEnd}=fix.item;
-   if(afterStart>=0)showSpot(afterPane.line,journalTextMap([afterPane.line]),{start:afterStart,end:afterEnd},'word');
+   if(afterStart>=0)showSpot(afterPane.line,journalTextMap([afterPane.line]),{start:afterStart,end:afterEnd},'word'+suffix);
   }
   // A marked word in Before or After brings its correction level with it, ready to accept.
   let followTouch=true,still=null;
@@ -582,6 +583,8 @@
    line.querySelectorAll('del,ins').forEach((mark,i)=>{
     const fix=find(parts[i]);if(!fix)return;
     mark.classList.add('journal-mark');
+    if(fix.note?.priority===false){mark.classList.add('journal-suggestion');mark.title='표현 제안 (선택)'}
+    else if(fix.note?.priority===true)mark.title='필수 교정';
     // A shortcut for pointer and touch. The same buttons are in the list for the keyboard.
     mark.onclick=event=>{if(!busy&&getSelection().isCollapsed)openMark(fix,mark,event)};
     mark.onpointermove=event=>hoverFix(fix,event);
@@ -625,6 +628,8 @@
     const root=node('div','','journal-fix'),change=node('div','','journal-fix-change'),buttons=node('div','','journal-fix-actions');
     const note=review.noteFor(item),result=node('span','','journal-fix-result');
     const fix={item,root,note,change,result};
+    if(note?.priority===false)root.classList.add('journal-suggestion');
+
     const act=(label,run)=>{
      const button=b(label,()=>{if(busy)return;run();(button.hidden?[fix.undo,fix.keep].find(x=>!x.hidden):button)?.focus({preventScroll:true})},'secondary');
      return button;
@@ -635,6 +640,7 @@
     const copy=node('div','','journal-fix-copy');copy.append(change);root.append(copy);
     // One explanation can cover neighbouring corrections. Show it once, with the first.
     if(note&&note!==lastNote){
+     if(note.priority===false)copy.append(node('span','표현 제안 (선택)','journal-suggestion-label'));
      if(note.notes)copy.append(studioFeedbackNote(note.notes,'journal-fix-reason',{learning:true}));
      fix.saveHost=buttons;
     }else if(note)root.classList.add('journal-fix-continued');
@@ -647,9 +653,11 @@
    // Advice that matches no single change still belongs in the same list.
    const advice=review.explained.filter(issue=>!fixRows.some(fix=>fix.note===issue)).map(issue=>{
     const root=node('div','','journal-fix'),change=node('div','','journal-fix-change');
+    if(!issue.priority)root.classList.add('journal-suggestion');
     change.append(markedText(issue.before,issue.changes.removed,'del'),node('span','→'),markedText(issue.after,issue.changes.added,'ins'));
     issue.saveHost=node('div','','journal-fix-actions');
     const copy=node('div','','journal-fix-copy');copy.append(change);root.append(copy);
+    if(!issue.priority)copy.append(node('span','표현 제안 (선택)','journal-suggestion-label'));
     if(issue.notes)copy.append(studioFeedbackNote(issue.notes,'journal-fix-reason',{learning:true}));
     root.append(issue.saveHost);return root;
    });
@@ -773,18 +781,25 @@
   // A stored comparison keeps the corrected text, so a correction can be noted after it is accepted.
   const canSaveMistake=()=>!!compared||row?.original===review.original&&!!row?.corrected;
   function refreshReview(){
-   const highlights=[],currentText=review?.issues.length?picture.text:'';
+   const highlights=[],suggestions=[],currentText=review?.issues.length?picture.text:'';
    for(const item of review?.explained||[])if(item.save)item.save.disabled=!!item.saved||!canSaveMistake();
    for(const item of review?.issues||[]){
-    if(item.priority&&journalPhraseOffsets(currentText,item.before).length)highlights.push(...rangesFor(item).filter(r=>!r.collapsed));
+    if(journalPhraseOffsets(currentText,item.before).length)(item.priority?highlights:suggestions).push(...rangesFor(item).filter(r=>!r.collapsed));
    }
-   // While Before is being edited, the same red marks follow the typing.
+   // While Before is being edited, required and optional marks follow the typing.
    if(editingBefore&&cssHighlights){
     const map=picture.textMap();
     const kept=fixState(map.text).filter((state,i)=>!state.accepted&&compared.kept.has(fixRows[i].item.key));
-    highlights.push(...journalDiff(map.text,correctionText()).removed.filter(part=>!kept.some(x=>part.start>=x.start&&part.end<=x.end)).map(part=>journalMapRange(map,part)).filter(Boolean));
+    const states=fixState(map.text);
+    for(const part of journalDiff(map.text,correctionText()).removed.filter(part=>!kept.some(x=>part.start>=x.start&&part.end<=x.end))){
+     const range=journalMapRange(map,part);if(!range)continue;
+     const fix=fixRows.find((_,i)=>part.start<states[i].end&&part.end>states[i].start);
+     (fix?.note?.priority===false?suggestions:highlights).push(range);
+    }
    }
-   if(cssHighlights){if(highlights.length)cssHighlights.set('journal-correction',new Highlight(...highlights));else cssHighlights.delete('journal-correction')}
+   if(cssHighlights)for(const [name,ranges] of [['journal-correction',highlights],['journal-suggestion',suggestions]]){
+    if(ranges.length)cssHighlights.set(name,new Highlight(...ranges));else cssHighlights.delete(name);
+   }
   }
   function showCorrection(){
    renderIllustrated(correctedText,correctionText(),row?.image_url,row?.image_position,'일기 사진');
