@@ -48,19 +48,20 @@ const journalStickerPacks={
  daily:[['book','책'],['pencil','연필'],['camera','카메라'],['headphones','음악 시간'],['gift','선물'],['letter','편지']],
  nature:[['leaf','잎사귀'],['tulip','튤립'],['daisy','데이지'],['sun','햇살'],['cloud','구름'],['umbrella','우산']],
  food:[['coffee','아이스커피'],['cake','딸기 케이크'],['toast','식빵'],['strawberry','딸기'],['icecream','아이스크림'],['cookie','쿠키']],
- sport:[['dumbbell','덤벨'],['sneaker','운동화'],['yogamat','요가 매트'],['sportbottle','물병'],['stopwatch','스톱워치'],['medal','메달']],
+ running:[['sport-runner','러닝'],['sport-stretch','스트레칭'],['sport-shoes','러닝화'],['sport-cyclist','자전거']],
+ sport:[['sport-yoga','요가'],['sport-lift','웨이트'],['sport-hiker','등산'],['sport-tennis','테니스'],['dumbbell','덤벨'],['sneaker','운동화'],['yogamat','요가 매트'],['sportbottle','물병'],['stopwatch','스톱워치'],['medal','메달']],
  ball:[['soccer','축구공'],['basketball','농구공'],['tennis','테니스'],['baseball','야구공'],['shuttlecock','셔틀콕'],['bowling','볼링']],
- swim:[['goggles','물안경'],['swimcap','수영모'],['swimring','튜브'],['kickboard','킥보드'],['swimmer','수영하는 사람'],['towel','수건']],
+ swim:[['sport-freestyle','자유형'],['sport-backstroke','배영'],['sport-breaststroke','평영'],['sport-swim-face','수영 중'],['sport-goggles','수경'],['sport-pullbuoy','풀부이'],['sport-kickboard','킥판'],['sport-fins','오리발'],['goggles','물안경'],['swimcap','수영모'],['swimring','튜브'],['kickboard','킥보드'],['swimmer','수영하는 사람'],['towel','수건']],
  beach:[['shell','조개'],['starfish','불가사리'],['fish','물고기'],['whale','고래'],['palm','야자수'],['surf','파도']],
  travel:[['suitcase','여행 가방'],['plane','비행기'],['mappin','지도 핀'],['bicycle','자전거'],['tent','텐트'],['train','기차']],
  party:[['balloon','풍선'],['partyhat','고깔모자'],['trophy','트로피'],['crown','왕관'],['firework','불꽃놀이'],['candle','촛불']],
  static:[['bear','곰'],['rabbit','토끼'],['cat','고양이'],['flower','꽃'],['tea','티타임'],['heart','하트']],
  motion:[['bounce','폴짝 토끼'],['wave','손 흔드는 곰'],['love','두근두근'],['sparkle','반짝 꽃'],['dance','춤추는 고양이'],['sleep','따뜻한 차']]
 };
-const journalStickerCategories=[['watercolor','수채화'],['vintage','빈티지'],['tape','테이프'],['memo','메모지'],['words','글자'],['stamp','스탬프'],['goods','소품'],['daily','일상'],['nature','자연'],['food','카페'],['sport','운동'],['ball','구기'],['swim','수영장'],['beach','바다'],['travel','여행'],['party','축하'],['static','캐릭터'],['motion','움직임']];
+const journalStickerCategories=[['watercolor','수채화'],['vintage','빈티지'],['tape','테이프'],['memo','메모지'],['words','글자'],['stamp','스탬프'],['goods','소품'],['daily','일상'],['nature','자연'],['food','카페'],['swim','수영장'],['running','러닝'],['sport','운동'],['ball','구기'],['beach','바다'],['travel','여행'],['party','축하'],['static','캐릭터'],['motion','움직임']];
 // Painted and paper artwork made by scripts/paint-journal-*.py. Fetched only when shown.
 const journalArtUrl=name=>'/static/journal/art/'+name+'.webp?v=1';
-const journalPaintedStickers=['wc-poppy','wc-lavender','wc-eucalyptus','wc-fern','wc-moon','wc-wash','ticket','receipt','newsprint','doily','tag','postage',
+const journalPaintedStickers=['sport-freestyle','sport-backstroke','sport-breaststroke','sport-swim-face','sport-goggles','sport-pullbuoy','sport-kickboard','sport-fins','sport-runner','sport-stretch','sport-shoes','sport-cyclist','sport-yoga','sport-lift','sport-hiker','sport-tennis','wc-poppy','wc-lavender','wc-eucalyptus','wc-fern','wc-moon','wc-wash','ticket','receipt','newsprint','doily','tag','postage',
  'tape-floral','tape-kraft','tape-grid','tape-sage','tape-lavender','tape-peach','memo-yellow','memo-grid','memo-check','tracing','torn','label','dymo','wax','clip','binder','corner','pin'];
 // Original line art, 104 units square. Ids stay in step with JOURNAL_STICKERS on the server.
 const journalStickerArt={
@@ -167,6 +168,76 @@ function journalWrap(mark,value){
  if(size)mark.style.setProperty('--journal-wrap','clamp('+journalStickerMin+'px, '+size/10+'cqw, '+journalStickerMax+'px)');
  else mark.style.removeProperty('--journal-wrap');
 }
+// An automatic-space sticker is an atomic element anchored to the writing, not extra text.
+function journalFlowGeometry(value){
+ const m=/^(left|center|right),(\d{2,3}),(\d{1,3}),(\d{1,4})$/.exec(value||'');
+ if(!m)return null;
+ const [side,size,angle,x]=[m[1],Number(m[2]),Number(m[3]),Number(m[4])];
+ return size>=50&&size<=900&&angle<360&&x<=1000?{side,size,angle,x}:null;
+}
+function clearJournalFlow(mark){
+ delete mark.dataset.journalFlow;
+ for(const key of ['--journal-flow-size','--journal-flow-angle','--journal-flow-x','--journal-flow-bound'])mark.style.removeProperty(key);
+}
+function journalFlowSticker(mark,value){
+ const g=journalFlowGeometry(value);if(!g)return false;
+ clearJournalPlacement(mark);delete mark.dataset.journalMode;delete mark.dataset.journalWrap;
+ mark.style.removeProperty('--journal-wrap');mark.dataset.journalFlow=value;
+ const rad=g.angle*Math.PI/180,extent=Math.abs(Math.cos(rad))+Math.abs(Math.sin(rad));
+ const size='clamp(44px,'+g.size/10+'cqw,320px)';
+ mark.style.setProperty('--journal-flow-size',size);
+ mark.style.setProperty('--journal-flow-bound','min(96cqw,calc('+size+' * '+extent.toFixed(5)+'))');
+ mark.style.setProperty('--journal-flow-angle',g.angle+'deg');
+ mark.style.setProperty('--journal-flow-x',g.x/1000);
+ return true;
+}
+function journalHeaderRoom(ed){
+ const paper=ed.closest('[data-journal-layout]');
+ if(!paper)return 0;
+ const head=Math.min(120,parseFloat(getComputedStyle(paper).borderTopWidth)||0);
+ return ed.getBoundingClientRect().top-paper.getBoundingClientRect().top<=head+65?head:0;
+}
+function journalDragMode(mark){
+ // Old absolute placements and decoration sets retain their previous behavior until
+ // the writer explicitly chooses automatic spacing. New wrapped stickers default to auto.
+ return mark.dataset.journalMode==='overlay'||(mark.dataset.journalPlacement&&!mark.dataset.journalHeader&&!mark.dataset.journalMode)?'overlay':'auto';
+}
+function journalDropSticker(mark,ed,x,y,g,mode){
+ const height=ed.clientHeight,width=ed.clientWidth,head=journalHeaderRoom(ed);
+ if(head>=40&&y<0){
+  clearJournalFlow(mark);mark.removeAttribute('data-journal-wrap');mark.style.removeProperty('--journal-wrap');
+  mark.dataset.journalHeader='';mark.dataset.journalMode=mode;
+  return journalPlacement(mark,[Math.max(0,Math.min(1000,Math.round(x/width*1000))),Math.max(0,Math.min(1000,Math.round((y+head)/head*1000))),g.size,(g.angle+360)%360,g.ratio,g.layer].join(','));
+ }
+ delete mark.dataset.journalHeader;
+ if(journalIsTape(mark)||mode==='overlay'&&y<height){clearJournalFlow(mark);mark.removeAttribute('data-journal-wrap');mark.style.removeProperty('--journal-wrap');mark.dataset.journalMode='overlay';return placeJournalDecoration(mark,ed,x,y,g)}
+ // Find the closest real text line. This preserves the original formatting and
+ // caret text, including a line broken by a narrow phone viewport.
+ const area=ed.getBoundingClientRect(),pointY=area.top+y,pointX=area.left+x;
+ const range=document.createRange(),walker=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT);
+ let best=null,bottom=-Infinity;
+ for(let n;n=walker.nextNode();){
+  if(!n.data.trim()||n.parentElement.closest(journalDecorSelector))continue;
+  const words=/\S+/g;let match;
+  while((match=words.exec(n.data))){
+   range.setStart(n,match.index);range.setEnd(n,match.index+match[0].length);
+   for(const rect of range.getClientRects()){
+    bottom=Math.max(bottom,rect.bottom);
+    const dy=pointY<rect.top?rect.top-pointY:pointY>rect.bottom?pointY-rect.bottom:0;
+    const dx=Math.abs(pointX-rect.left),score=dy*10000+dx;
+    if(!best||score<best.score)best={n,offset:match.index,score};
+   }
+  }
+ }
+ const relative=Math.max(0,Math.min(1000,Math.round(x/Math.max(1,width)*1000)));
+ const atEnd=!best||pointY>bottom+8;
+ let side=relative<360?'left':relative>640?'right':'center';
+ // At the bottom, a block reserves a new line even when it is near either margin.
+ if(atEnd)side='center';
+ if(atEnd)ed.append(mark);
+ else{range.setStart(best.n,best.offset);range.collapse(true);range.insertNode(mark)}
+ return journalFlowSticker(mark,[side,g.size,(g.angle+360)%360,relative].join(','));
+}
 const journalTapeRatio=25000,journalTapeHeight=28;
 const journalIsTape=mark=>/^tape-/.test(mark.dataset.journalSticker||'');
 // The most text each memo holds without running over its edge.
@@ -187,9 +258,13 @@ function journalSticker(id,placement,source){
  mark.contentEditable='false';
  mark.setAttribute('role','img');
  mark.setAttribute('aria-label',journalStickerLabels.get(id));
- for(const marker of ['data-journal-big','data-journal-set'])if(source?.hasAttribute(marker))mark.setAttribute(marker,'');
- journalPlacement(mark,placement);
- if(source&&journalWraps(source))journalWrap(mark,source.dataset.journalWrap);
+ for(const marker of ['data-journal-big','data-journal-set','data-journal-header'])if(source?.hasAttribute(marker))mark.setAttribute(marker,'');
+ if(source?.dataset.journalMode==='auto'||source?.dataset.journalMode==='overlay')mark.dataset.journalMode=source.dataset.journalMode;
+ if(!journalPlacement(mark,placement)){
+  delete mark.dataset.journalHeader;delete mark.dataset.journalMode;
+  if(source?.dataset.journalFlow)journalFlowSticker(mark,source.dataset.journalFlow);
+ }
+ if(source&&journalWraps(source)&&!mark.dataset.journalFlow)journalWrap(mark,source.dataset.journalWrap);
  if(source?.hasAttribute('data-journal-note'))journalMemoText(mark,source.dataset.journalNote);
  return mark;
 }
@@ -203,6 +278,8 @@ function journalRelativeSize(pixels,ed){
 }
 // Inline stickers are one character tall, like an emoji, so only wrapped and floating ones resize.
 function resizeJournalSticker(mark,ed,pixels){
+ const flow=journalFlowGeometry(mark.dataset.journalFlow);
+ if(flow){journalFlowSticker(mark,[flow.side,journalRelativeSize(Math.max(44,Math.min(320,pixels)),ed),flow.angle,flow.x].join(','));return}
  if(journalWraps(mark)){
   journalWrap(mark,String(journalRelativeSize(Math.max(journalStickerMin,Math.min(journalStickerMax,pixels)),ed)));
   return;
@@ -269,16 +346,18 @@ function journalLengthLimits(el){
 function journalPlacement(el,value){
  const g=journalGeometry(value);const photo=el.hasAttribute('data-journal-photo'),tape=!photo&&journalIsTape(el);
  if(!g||(photo?g.legacy||g.ratio>5000:tape?g.ratio<1000:g.ratio!==1000))return false;
+ clearJournalFlow(el);
  const stretch=tape&&g.ratio!==1000;el.toggleAttribute('data-journal-stretch',stretch);
  el.dataset.journalPlacement=value;
  const aspect=g.ratio/1000,w=Math.min(1,aspect),h=Math.min(1,1/aspect);
  const rad=g.angle*Math.PI/180,c=Math.abs(Math.cos(rad)),s=Math.abs(Math.sin(rad));
  const [least,limit]=journalLengthLimits(el);
- const length=g.legacy?g.size+'px':'clamp('+least+'px, '+g.size/10+'cqw, '+limit+'px)';
+ const header=el.hasAttribute('data-journal-header');
+ const length=header?'min(72px, '+g.size/10+'cqw)':g.legacy?g.size+'px':'clamp('+least+'px, '+g.size/10+'cqw, '+limit+'px)';
  const product=n=>'calc('+length+' * '+Number(n.toFixed(6))+')';
  const axis=(n,edge)=>'clamp('+edge+', '+n/10+'%, calc(100% - '+edge+'))';
  Object.assign(el.style,{width:product(w),height:product(h),left:axis(g.x,product((w*c+h*s)/2)),
-  top:axis(g.y,product((w*s+h*c)/2)),transform:'translate(-50%, -50%) rotate('+g.angle+'deg)',zIndex:String(g.layer)});
+  top:header?'calc(-1 * var(--journal-header-room, 0px) + clamp('+product((w*s+h*c)/2)+', '+g.y/1000+' * var(--journal-header-room, 0px), var(--journal-header-room, 0px) - '+product((w*s+h*c)/2)+'))':axis(g.y,product((w*s+h*c)/2)),transform:'translate(-50%, -50%) rotate('+g.angle+'deg)',zIndex:String(g.layer)});
  if(stretch)el.style.height='clamp(18px, '+product(h)+', 44px)';
  el.style.setProperty('--journal-size',length);
  return true;
@@ -286,7 +365,7 @@ function journalPlacement(el,value){
 // Stickers keep the place they have in the editor. On a narrower page the writing can grow into the room they
 // stand in: the page then gets longer below, and one placed on the writing itself goes behind the words.
 function journalKeepClear(part){
- const marks=[...part.querySelectorAll('[data-journal-sticker][data-journal-placement]')];
+ const marks=[...part.querySelectorAll('[data-journal-sticker][data-journal-placement]:not([data-journal-header]):not([data-journal-mode=overlay])')];
  if(!marks.length)return;
  part.style.removeProperty('min-height');for(const mark of marks)mark.classList.remove('journal-behind');
  const words=[],walk=document.createTreeWalker(part,NodeFilter.SHOW_TEXT),range=document.createRange();
@@ -305,13 +384,14 @@ function journalKeepClear(part){
  for(const mark of marks)mark.classList.toggle('journal-behind',over(mark).length>0);
 }
 function clearJournalPlacement(el){
- delete el.dataset.journalPlacement;
+ delete el.dataset.journalPlacement;delete el.dataset.journalHeader;
  el.removeAttribute('data-journal-stretch');el.removeAttribute('data-journal-set');el.removeAttribute('data-journal-big');
  for(const key of ['--journal-size','width','height','left','top','transform','z-index'])el.style.removeProperty(key);
  if(!el.getAttribute('style'))el.removeAttribute('style');
 }
 function journalDecorationGeometry(mark,ed){
- const existing=journalGeometry(mark.dataset.journalPlacement);
+ const existing=journalGeometry(mark.dataset.journalPlacement),flow=journalFlowGeometry(mark.dataset.journalFlow);
+ if(flow)return {size:flow.size,angle:flow.angle,ratio:1000,layer:1};
  if(existing&&!existing.legacy)return existing;
  const photo=mark.hasAttribute('data-journal-photo');
  const ratio=photo?Math.round(1000*(mark.naturalWidth||1)/(mark.naturalHeight||1)):1000;
@@ -421,7 +501,7 @@ function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=
   const rect=mark.getBoundingClientRect();
   drag={id:e.pointerId,mark,x:e.clientX,y:e.clientY,dx:rect.left+rect.width/2-e.clientX,
    dy:rect.top+rect.height/2-e.clientY,original:mark.dataset.journalPlacement,wrap:mark.dataset.journalWrap,g:journalDecorationGeometry(mark,ed),
-   startWidth:mark.offsetWidth,corner,slack:touch?8:4,ready:!wait};
+   minHeight:ed.style.minHeight,startWidth:journalFlowGeometry(mark.dataset.journalFlow)?Math.min(320,Math.max(44,journalFlowGeometry(mark.dataset.journalFlow).size/1000*journalPaperWidth(ed))):mark.offsetWidth,flow:mark.dataset.journalFlow,header:mark.hasAttribute('data-journal-header'),mode:journalDragMode(mark),corner,slack:touch?8:4,ready:!wait};
   if(wait)drag.timer=setTimeout(lift,journalLongPress);
   mark.setPointerCapture(e.pointerId);
  });
@@ -440,19 +520,34 @@ function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=
    return;
   }
   const area=ed.getBoundingClientRect();
-  placeJournalDecoration(drag.mark,ed,e.clientX+drag.dx-area.left-ed.clientLeft,
-   e.clientY+drag.dy-area.top-ed.clientTop,drag.g);move();
+  drag.target=[e.clientX+drag.dx-area.left-ed.clientLeft,e.clientY+drag.dy-area.top-ed.clientTop];
+  if(drag.mark.dataset.journalSticker&&(!journalIsTape(drag.mark)||drag.header||drag.target[1]<0)&&(drag.mode==='auto'||drag.header||drag.mark.dataset.journalMode==='overlay'||drag.target[1]<0||drag.target[1]>ed.clientHeight)){
+   // Keep the real text and its existing line breaks untouched until the drop.
+   const [x,y]=drag.target;
+   const [cx,cy]=journalDecorationCenter(drag.mark,ed);
+   drag.mark.style.translate=((Number(drag.mark.dataset.journalDragX)||0)+x-cx)+'px '+((Number(drag.mark.dataset.journalDragY)||0)+y-cy)+'px';
+   const [tx,ty]=drag.mark.style.translate.split(' ').map(parseFloat);
+   drag.mark.dataset.journalDragX=tx;drag.mark.dataset.journalDragY=ty;
+  }else placeJournalDecoration(drag.mark,ed,...drag.target,drag.g);
+  if(drag.mark.dataset.journalSticker&&drag.target[1]+drag.mark.offsetHeight/2>ed.clientHeight){
+   ed.style.minHeight=Math.ceil(drag.target[1]+drag.mark.offsetHeight/2+12)+'px';
+  }
+  move();
  });
  ed.addEventListener('touchmove',e=>{if(drag?.ready)e.preventDefault()},{passive:false});
  ed.addEventListener('contextmenu',e=>{if(drag&&e.target.closest(journalDecorSelector))e.preventDefault()});
  function finish(e){
   if(drag?.id!==e.pointerId)return;
-  const {mark,moved,original,wrap}=drag;clearTimeout(drag.timer);mark.removeAttribute('data-journal-dragging');drag=null;
+  const {mark,moved,original,wrap,flow,header,mode,corner,target,g,minHeight}=drag;clearTimeout(drag.timer);mark.removeAttribute('data-journal-dragging');drag=null;
+  mark.style.removeProperty('translate');ed.style.minHeight=minHeight;delete mark.dataset.journalDragX;delete mark.dataset.journalDragY;
   if(e.type==='pointerup'&&enabled()){
+   if(moved&&corner===undefined&&target&&mark.dataset.journalSticker&&(!journalIsTape(mark)||header||target[1]<0)&&(mode==='auto'||header||mark.dataset.journalMode==='overlay'||target[1]<0||target[1]>ed.clientHeight))
+    journalDropSticker(mark,ed,...target,g,mode);
    select(mark);
-   if(moved&&(mark.dataset.journalPlacement!==original||mark.dataset.journalWrap!==wrap))change();
+   if(moved&&(target||mark.dataset.journalPlacement!==original||mark.dataset.journalWrap!==wrap||mark.dataset.journalFlow!==flow))change();
   }else if(moved){
-   if(original)journalPlacement(mark,original);
+   if(flow)journalFlowSticker(mark,flow);
+   else if(original){if(header)mark.dataset.journalHeader='';journalPlacement(mark,original);}
    else{clearJournalPlacement(mark);if(wrap!==undefined)journalWrap(mark,wrap)}
   }
  }
@@ -462,6 +557,9 @@ function bindJournalDecorationDrag(ed,{enabled,select,change,before=()=>{},move=
   if(!mark||mark.hasAttribute('data-journal-photos')||!delta||!enabled())return;
   e.preventDefault();
   const [x,y]=journalDecorationCenter(mark,ed);before();
-  placeJournalDecoration(mark,ed,x+delta[0],y+delta[1],journalDecorationGeometry(mark,ed));select(mark);change();
+  const g=journalDecorationGeometry(mark,ed);
+  if(mark.dataset.journalSticker&&!journalIsTape(mark)&&(journalDragMode(mark)==='auto'||mark.hasAttribute('data-journal-header')))journalDropSticker(mark,ed,x+delta[0],y+delta[1],g,journalDragMode(mark));
+  else placeJournalDecoration(mark,ed,x+delta[0],y+delta[1],g);
+  select(mark);change();
  });
 }

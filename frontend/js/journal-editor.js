@@ -24,7 +24,7 @@ const StudioJournalEditor=(function(){
   // Compact excess blank lines only after the original photo position is resolved.
   const compact=value=>value.replace(/\n{3,}/g,'\n\n');
   if(!item.journal_rich)for(const part of reading.querySelectorAll('p'))part.textContent=compact(part.textContent).replace(/\n\s*$/,part===reading.lastElementChild?'':'$&');
-  if(reading.querySelector('[data-journal-placement]')){
+  if(reading.querySelector('[data-journal-placement],[data-journal-flow]')){
    const toggle=b('장식 숨기기',()=>{const hide=reading.classList.toggle('journal-reading-mode');toggle.textContent=hide?'장식 보기':'장식 숨기기';toggle.setAttribute('aria-pressed',String(hide))});
    toggle.setAttribute('aria-pressed','false');toggle.classList.add('journal-decoration-toggle');parent.append(toggle);
   }
@@ -229,6 +229,9 @@ const StudioJournalEditor=(function(){
    return button;
   }
   function placeAtCenter(mark,ed,g){
+   const flow=journalFlowGeometry(mark.dataset.journalFlow);
+   if(flow){journalFlowSticker(mark,[flow.side,g.size,(g.angle+360)%360,flow.x].join(','));return}
+   if(mark.hasAttribute('data-journal-header')){const old=journalGeometry(mark.dataset.journalPlacement);journalPlacement(mark,[old.x,old.y,g.size,(g.angle+360)%360,g.ratio,g.layer].join(','));return}
    placeJournalDecoration(mark,ed,...journalDecorationCenter(mark,ed),g);
   }
   for(const [label,turn] of [['왼쪽으로 회전',-15],['오른쪽으로 회전',15]]){
@@ -247,8 +250,15 @@ const StudioJournalEditor=(function(){
    });
   };
   const layout=node('div','','journal-media-group');
-  const inline=menuAction(layout,'본문 배치',mark=>{clearJournalPlacement(mark);mark.removeAttribute('data-journal-wrap');mark.style.removeProperty('--journal-wrap')});
+  const inline=menuAction(layout,'본문 배치',mark=>{clearJournalPlacement(mark);clearJournalFlow(mark);delete mark.dataset.journalMode;mark.removeAttribute('data-journal-wrap');mark.style.removeProperty('--journal-wrap')});
   const float=menuAction(layout,'자유 배치',(mark,ed)=>placeAtCenter(mark,ed,journalDecorationGeometry(mark,ed)));
+  const auto=menuAction(layout,'자동 여백',(mark,ed)=>journalDropSticker(mark,ed,...journalDecorationCenter(mark,ed),journalDecorationGeometry(mark,ed),'auto'));
+  const overlay=menuAction(layout,'글 위에 배치',(mark,ed)=>{
+   const center=journalDecorationCenter(mark,ed),g=journalDecorationGeometry(mark,ed);
+   if(mark.hasAttribute('data-journal-header')){mark.dataset.journalMode='overlay';return}
+   clearJournalFlow(mark);clearJournalPlacement(mark);mark.removeAttribute('data-journal-wrap');mark.dataset.journalMode='overlay';
+   placeJournalDecoration(mark,ed,...center,g);
+  });
   // Photos that turn in one place: take out the one on show, or lay them one after another.
   const setActions=node('div','','journal-media-group');
   function layOut(set,photos){
@@ -271,7 +281,7 @@ const StudioJournalEditor=(function(){
    const item=selectedMedia,ed=item?.closest('.diary-rich-editor');
    if(!ed||!item.offsetWidth)return;
    // Text stickers follow the letter size. A wrapped or floating one has a resize corner.
-   const sticker=!!item.dataset.journalSticker,resizable=!sticker||!!item.dataset.journalPlacement||journalWraps(item);
+   const sticker=!!item.dataset.journalSticker,resizable=!sticker||!!item.dataset.journalPlacement||journalWraps(item)||!!item.dataset.journalFlow;
    if(sticker&&resizable){
     if(handle.parentNode!==item)item.append(handle);
     positionStickerHandle(item,ed,handle);
@@ -320,7 +330,12 @@ const StudioJournalEditor=(function(){
    if(started)document.addEventListener('pointerdown',pressOutside,true);
    const sticker=!!item.dataset.journalSticker,set=item.hasAttribute('data-journal-photos'),ed=item.closest('.diary-rich-editor');
    setActions.hidden=!set;layout.hidden=rotation.hidden=set;
-   inline.hidden=!item.dataset.journalPlacement&&!journalWraps(item);float.hidden=!!item.dataset.journalPlacement;
+   inline.hidden=!item.dataset.journalPlacement&&!journalWraps(item)&&!item.dataset.journalFlow;
+   const flexible=sticker&&!journalIsTape(item);
+   float.hidden=flexible||!!item.dataset.journalPlacement;
+   auto.hidden=overlay.hidden=!flexible;
+   auto.setAttribute('aria-pressed',String(flexible&&journalDragMode(item)==='auto'));
+   overlay.setAttribute('aria-pressed',String(flexible&&journalDragMode(item)==='overlay'));
    moves.hidden=sticker||!!item.dataset.journalPlacement;
    if(!moves.hidden)for(const [button,up,all] of moveButtons)button.disabled=journalPhotoTarget(item,ed,up,all)===undefined;
    positions.hidden=frames.hidden=photoHandle.hidden=sticker||set;duplicate.hidden=!sticker;
@@ -390,7 +405,7 @@ const StudioJournalEditor=(function(){
    ed.addEventListener('keydown',e=>{
     if(!selectedMedia||e.target!==selectedMedia)return;
     if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();removeInline.click()}
-    else if(/^[+=-]$/.test(e.key)&&selectedMedia.dataset.journalSticker&&(selectedMedia.dataset.journalPlacement||journalWraps(selectedMedia))&&!e.ctrlKey&&!e.metaKey){e.preventDefault();editMedia((mark,box)=>resizeJournalSticker(mark,box,mark.offsetWidth+(e.key==='-'?-12:12)))()}
+    else if(/^[+=-]$/.test(e.key)&&selectedMedia.dataset.journalSticker&&(selectedMedia.dataset.journalPlacement||journalWraps(selectedMedia)||selectedMedia.dataset.journalFlow)&&!e.ctrlKey&&!e.metaKey){e.preventDefault();editMedia((mark,box)=>resizeJournalSticker(mark,box,(journalFlowGeometry(mark.dataset.journalFlow)?Math.min(320,Math.max(44,journalFlowGeometry(mark.dataset.journalFlow).size/1000*journalPaperWidth(box))):mark.offsetWidth)+(e.key==='-'?-12:12)))()}
     else if(e.key==='Escape'){e.stopPropagation();selectedMedia.blur();selectMedia(null)}
    });
   }

@@ -440,7 +440,7 @@ function journalCardPage(page){
  page.classList.add('journal-card-page');
  const length=page.textContent.trim().length;
  const layout=page.dataset.journalLayout;
- page.classList.toggle('journal-as-written',!!layout&&layout!=='plain'||!!page.querySelector('[data-journal-placement]'));
+ page.classList.toggle('journal-as-written',!!layout&&layout!=='plain'||!!page.querySelector('[data-journal-placement],[data-journal-flow]'));
  page.classList.toggle('journal-page-long',length>420);
  page.classList.toggle('journal-page-brief',length<=130);
 }

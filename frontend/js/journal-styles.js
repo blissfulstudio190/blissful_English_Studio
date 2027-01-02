@@ -472,7 +472,7 @@ const studioJournalStyles=`
  .journal-media-menu>button,.journal-media-group>button:only-child{grid-column:1/-1;width:100%}
  #studentJournalPage .journal-media-menu button:disabled{opacity:.4;cursor:default}
  #studentJournalPage .journal-media-menu button[aria-pressed=true]{background:#e9e2f4;color:#403451}
- .journal-sticker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+ .journal-sticker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;max-height:min(280px,38dvh);overflow-y:auto;overscroll-behavior:contain}
  #studentJournalPage .journal-picker .journal-sticker-categories button{padding-inline:1px;font-size:14px}
  #studentJournalPage .journal-picker .journal-sticker-categories button[aria-pressed=true]{box-shadow:inset 0 -3px #795e97}
  #studentJournalPage .journal-picker .journal-sticker-panel button{justify-content:center;text-align:center;font-weight:400!important}
@@ -496,6 +496,23 @@ const studioJournalStyles=`
  #studentJournalPage .diary-rich-editor:has([data-journal-placement]),.journal-rich-fragment:has([data-journal-placement]){min-height:180px;overflow:clip;overflow-clip-margin:6px}
  #studentJournalPage .diary-rich-editor:has([data-journal-photo][data-journal-placement]),.journal-rich-fragment:has([data-journal-photo][data-journal-placement]){min-height:320px}
  :is(.diary-rich-editor,.journal-rich-fragment) :is(img[data-journal-photo],[data-journal-sticker])[data-journal-placement]{position:absolute;float:none;margin:0;max-width:none;max-height:none;object-fit:contain}
+ /* New anchored stickers allocate layout space without a character in the diary.
+    A center drop reserves its own row; edge drops use the browser's native text wrapping. */
+ :is(.diary-rich-editor,.journal-rich-fragment) [data-journal-sticker][data-journal-flow]{
+  display:block;box-sizing:border-box;width:var(--journal-flow-bound);height:auto;
+  aspect-ratio:1;min-width:0;min-height:0;max-width:100%;margin:4px 0 8px;position:relative
+ }
+ :is(.diary-rich-editor,.journal-rich-fragment) [data-journal-flow]::before{width:min(100%,var(--journal-flow-size));height:min(100%,var(--journal-flow-size));position:absolute;inset:0;margin:auto;transform:rotate(var(--journal-flow-angle));transform-origin:center}
+ :is(.diary-rich-editor,.journal-rich-fragment) [data-journal-flow^="left,"]{float:left;margin:4px 10px 8px 0}
+ :is(.diary-rich-editor,.journal-rich-fragment) [data-journal-flow^="right,"]{float:right;margin:4px 0 8px 10px}
+ :is(.diary-rich-editor,.journal-rich-fragment) [data-journal-flow^="center,"]{float:none;clear:both;margin-left:clamp(0px,calc(100% * var(--journal-flow-x) - var(--journal-flow-bound) / 2),calc(100% - var(--journal-flow-bound)))}
+ :is(.diary-rich-wrap,.journal-shared-text,.journal-original)[data-journal-layout]:is([data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=pool],[data-journal-layout=sea],[data-journal-layout=aurora],[data-journal-layout=snow],[data-journal-layout=cherry],[data-journal-layout=track]){--journal-header-room:80px}
+ :is(.diary-rich-wrap,.journal-shared-text,.journal-original)[data-journal-layout=airmail]{--journal-header-room:64px}
+ :is(.diary-rich-wrap,.journal-shared-text,.journal-original):not(:is([data-journal-layout=wildflower],[data-journal-layout=eucalyptus],[data-journal-layout=sunset],[data-journal-layout=night],[data-journal-layout=pool],[data-journal-layout=sea],[data-journal-layout=aurora],[data-journal-layout=snow],[data-journal-layout=cherry],[data-journal-layout=track],[data-journal-layout=airmail])) :is(.diary-rich-editor,.journal-rich-fragment):has([data-journal-header]){--journal-header-room:80px;margin-top:80px}
+ #studentJournalPage .diary-rich-editor:has([data-journal-header]),.journal-rich-fragment:has([data-journal-header]){overflow:visible}
+ #studentJournalPage .diary-rich-editor:has([data-journal-dragging]){overflow:visible}
+ .journal-reading-mode [data-journal-flow]{display:none!important}
+ .journal-reading-mode :is(.diary-rich-editor,.journal-rich-fragment):has([data-journal-header]){margin-top:0}
  .diary-rich-editor :is([data-journal-photo]:not([data-journal-photos] *),[data-journal-sticker]){touch-action:manipulation;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
  /* A sticker, or the selected photo, follows the finger at once. Other photos leave the swipe to the page. */
  .diary-rich-editor :is([data-journal-sticker],[data-journal-photo][data-journal-selected]){touch-action:none}
