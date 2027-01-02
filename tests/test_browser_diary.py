@@ -1272,9 +1272,9 @@ class BrowserDiary(unittest.TestCase):
                 meter=page.locator('#gardenProgress .garden-leaves')
                 expect(meter).to_have_attribute('aria-label','Full bloom · 4 of 5 buds filled')
                 expect(meter.locator('.garden-leaf-wash')).to_have_count(1)
-                expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
+                expect(page.locator('#gardenStage')).to_have_text('Until it blossoms')
                 page.evaluate("Object.assign(sample,{growth_points:35});refreshGarden()")
-                expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
+                expect(page.locator('#gardenStage')).to_have_text('Until it blossoms')
                 expect(meter.locator('[data-garden-marker=bloom]')).to_have_count(5)
                 page.evaluate("Object.assign(sample,{growth_points:90});refreshGarden()")
                 expect(page.locator('#gardenStage')).to_have_text('Until a seed is buried')
@@ -1283,7 +1283,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenArt .garden-crown')).to_have_count(0)
                 expect(meter.locator('[data-garden-target=buried] image').first).to_have_attribute('href',re.compile(r'^/static/garden/watering-pot\.webp\?v=\d+$'))
                 page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
-                expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
+                expect(page.locator('#gardenStage')).to_have_text('Until it blossoms')
                 page.evaluate("""()=>{
                     const cycle=Array.from({length:14},(_,i)=>16+i).find(i=>StudioGardenArt.variety(owner,i).fruit);
                     Object.assign(sample,{growth_points:65,master_count:cycle});refreshGarden()
@@ -1302,7 +1302,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(meter.locator('[data-garden-marker=pod]')).to_have_count(5)
                 self.assertEqual(meter.evaluate("e=>[...new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href').split('?')[0]))].sort()"),['/static/garden/kernels.webp','/static/garden/seeds.webp'])
                 page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
-                expect(page.locator('#gardenStage')).to_have_text('Until it blooms')
+                expect(page.locator('#gardenStage')).to_have_text('Until it blossoms')
                 expect(page.locator('#gardenCurrentMeaning')).to_be_hidden()
                 button=page.locator('#gardenArt button')
                 expect(page.locator('.garden-mark,.garden-favicon,[href*="blissful-bookmark"]')).to_have_count(0)
@@ -9504,10 +9504,13 @@ class BrowserDiary(unittest.TestCase):
             # My own garden comes first: the way to the flower, the plant, what cares for it and what decorates it.
             tab(a,'내 정원')
             expect(a.locator('#favbreadBoard .garden-post')).to_have_count(1)
-            expect(a.get_by_role('progressbar',name='꽃 필 때까지')).to_be_visible()
-            expect(a.locator('#favbreadBoard .garden-tools>.garden-tool')).to_have_text(['햇빛받기Journal영어로 한 줄만 써도 햇빛을 받아요','물주기Review','흙갈아주기Reading','꾸미기'])
+            expect(a.locator('#favbreadBoard .garden-growth .garden-growth-head strong')).to_contain_text('Until')
+            expect(a.locator('#favbreadBoard .garden-growth [data-garden-marker]')).to_have_count(5)
+            expect(a.locator('#favbreadBoard .garden-growth [data-garden-target]')).to_have_count(1)
+            expect(a.locator('#favbreadBoard [data-garden-care]')).to_have_count(0)
+            expect(a.locator('#favbreadBoard .garden-post-actions [data-garden-dress]')).to_be_visible()
             expect(a.locator('[data-garden-look=room]')).to_be_hidden();a.locator('[data-garden-dress]').click()
-            expect(a.locator('#favbreadBoard .garden-looks .garden-tool')).to_have_text(['화분','공간','배경'])
+            expect(a.locator('#favbreadBoard .garden-looks .garden-tool')).to_have_text(['화분','공간','배경','바닥','선반','전등'])
             a.locator('[data-garden-look=room]').click()
             rooms=a.locator('#favbreadBoard #gardenDecorate .garden-choice:visible');expect(rooms).to_have_count(3)
             rooms.nth(2).click();expect(a.locator('#favbreadBoard .garden-scene')).to_have_attribute('data-room','walnut')
@@ -10201,11 +10204,21 @@ class BrowserDiary(unittest.TestCase):
             self.assertGreaterEqual(box['x'],0);self.assertLessEqual(box['y']+box['height'],568)
             out=menu.get_by_role('button',name='로그아웃',exact=True);out.scroll_into_view_if_needed();expect(out).to_be_in_viewport(ratio=1)
             page.keyboard.press('Escape');page.set_viewport_size(dict(width=390,height=844))
-            # What cares for the plant leads to where it is done.
-            care=lambda key:(page.evaluate("studioFriends.openProfile()"),page.locator('#favbreadBoard [data-garden-care='+key+']').click())
-            care('food');expect(page.locator('#teacherReaderPage')).to_be_visible()
-            care('water');expect(page.locator('#reviewPathOverview')).to_be_in_viewport(timeout=9000)
-            care('sun');expect(page.locator('#studentJournalPage [contenteditable=true]').first).to_be_visible()
+            # The garden no longer duplicates the learning destinations. They remain reachable from normal navigation.
+            page.evaluate("studioFriends.openProfile()")
+            expect(page.locator('#favbreadBoard [data-garden-dress]')).to_be_visible()
+            expect(page.locator('#favbreadBoard [data-garden-care]')).to_have_count(0)
+            def search_destination(query,name):
+                toggle.click();ask.fill(query)
+                menu.locator('.menu-found').get_by_role('button',name=name,exact=True).click()
+                expect(menu).to_be_hidden()
+            search_destination('Reader','Reader')
+            expect(page.locator('#teacherReaderPage')).to_be_visible()
+            page.locator('#studioBottomMenu [data-place=learning]').click()
+            review_path=page.locator('#reviewPathOverview');expect(review_path).to_be_visible(timeout=9000)
+            review_path.scroll_into_view_if_needed();expect(review_path).to_be_in_viewport()
+            search_destination('새 일기','새 일기')
+            expect(page.locator('#studentJournalPage [contenteditable=true]').first).to_be_visible()
             self.assertEqual(errors,[])
 
     @contextmanager
@@ -10278,20 +10291,51 @@ class BrowserDiary(unittest.TestCase):
             paper.click();page.keyboard.press('Control+End');page.keyboard.type(' I saw one too.');expect(page.locator('.diary-publish-button')).to_be_enabled()
             shot(page,'flow-begun');self.assertEqual(page.errors,[])
 
-    def test_garden_suggests_one_thing_and_keeps_the_entries_of_a_grown_plant(self):
+    def test_garden_customization_and_entries_of_a_grown_plant(self):
         with self.linked_learning('2026-12-20') as (studio,open_,shot,back):
             page=open_('writer');page.evaluate('studioFriends.openProfile()')
-            tools=page.locator('#favbreadBoard .garden-tools');expect(tools.locator('[data-next]')).to_have_count(1)
-            expect(tools.locator('[data-next]')).to_have_attribute('data-garden-care','sun')
-            expect(tools.locator('[data-garden-care]')).to_have_count(3)
+            tools=page.locator('#favbreadBoard [data-garden-dress]');expect(tools).to_be_visible()
+            expect(page.locator('#favbreadBoard [data-garden-care]')).to_have_count(0)
+            expect(page.locator('#favbreadBoard .garden-growth [data-garden-marker]')).to_have_count(5)
+            expect(page.locator('#favbreadBoard .garden-growth .garden-growth-head span')).to_contain_text(re.compile('[가-힣]'))
+            expect(page.locator('#favbreadBoard .garden-looks')).to_be_hidden()
             tools.scroll_into_view_if_needed();shot(page,'flow-garden')
-            # On a computer the garden stands beside its care, in 내 프로필 and in Treedays alike.
-            beside="b=>{const [g,t]=['.garden-mine','.garden-tools'].map(s=>b.querySelector(s).getBoundingClientRect());return t.left>=g.right&&t.top<g.bottom}"
-            page.set_viewport_size(dict(width=1366,height=800));self.assertTrue(page.locator('#favbreadBoard').evaluate(beside))
+            page.set_viewport_size(dict(width=1366,height=800))
             page.evaluate('studioFriends.explore()')
             expect(page.locator('#neighborsPage').get_by_role('button',name='내 정원',exact=True)).to_have_attribute('aria-current','page')
             expect(page.locator('#neighborsBoard')).to_be_hidden()
-            own=page.locator('.treedays-own');expect(own.locator('.garden-tools')).to_be_visible();self.assertTrue(own.evaluate(beside))
+            own=page.locator('.treedays-own');dress=own.locator('[data-garden-dress]');expect(dress).to_be_visible()
+            expect(own.locator('.garden-looks')).to_be_hidden()
+            expect(own.locator('.garden-scene-shelf')).to_have_count(0)
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                page.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(own.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
+                self.assertGreaterEqual(dress.bounding_box()['height'],43.5)
+            dress.click()
+            expect(own.locator('.garden-looks')).to_be_visible()
+            own.locator('[data-garden-look=bench]').click()
+            expect(own.locator('#gardenDecorate .garden-choice:visible')).to_have_count(39)
+            with page.expect_response(lambda r:r.url.endswith('/api/studio/garden') and r.request.method=='POST' and r.request.post_data_json.get('look')=={'bench':'walnut-herringbone'}) as saved:
+                own.locator('#gardenDecorate [data-key=walnut-herringbone]').click()
+            self.assertEqual(saved.value.status,200)
+            self.assertIn('bench-walnut-herringbone-wide',own.locator('.garden-scene').evaluate('e=>getComputedStyle(e).backgroundImage'))
+            own.locator('[data-garden-look=shelf]').click()
+            expect(own.locator('#gardenDecorate .garden-choice:visible')).to_have_count(10)
+            with page.expect_response(lambda r:r.url.endswith('/api/studio/garden') and r.request.method=='POST' and r.request.post_data_json.get('look')=={'shelf':'sage'}) as saved:
+                own.locator('#gardenDecorate [data-part=shelf][data-key=sage]').click()
+            self.assertEqual(saved.value.status,200)
+            expect(own.locator('.garden-scene-shelf').first).to_be_visible()
+            with page.expect_response(lambda r:r.url.endswith('/api/studio/garden') and r.request.method=='POST' and r.request.post_data_json.get('look')=={'shelf':'none'}) as saved:
+                own.locator('#gardenDecorate [data-part=shelf][data-key=none]').click()
+            self.assertEqual(saved.value.status,200)
+            expect(own.locator('.garden-scene-shelf')).to_have_count(0)
+            own.locator('[data-garden-look=lamp]').click()
+            expect(own.locator('#gardenDecorate .garden-choice:visible')).to_have_count(19)
+            with page.expect_response(lambda r:r.url.endswith('/api/studio/garden') and r.request.method=='POST' and r.request.post_data_json.get('look')=={'lamp':'globe'}) as saved:
+                own.locator('#gardenDecorate [data-key=globe]').click()
+            self.assertEqual(saved.value.status,200)
+            expect(own.locator('.garden-scene-lamp')).to_be_visible()
+            dress.click();expect(own.locator('.garden-looks')).to_be_hidden()
             page.set_viewport_size(dict(width=390,height=844));page.evaluate('studioFriends.openProfile()');expect(tools).to_be_visible()
             page.locator('#favbreadBoard .garden-scene-pot[role=button]').first.click()
             dialog=page.get_by_role('dialog',name='이 꽃을 키우며 쓴 일기');expect(dialog.locator('.flow-entry')).to_have_count(2)
@@ -10330,7 +10374,7 @@ class BrowserDiary(unittest.TestCase):
             page.evaluate('studioStories.openMine()');expect(page.locator('.story-card[data-kind=week] .flow-week-figures')).to_be_visible();shot(page,'flow-week-seen')
             self.assertEqual(page.errors,[])
             import datetime
-            page=open_('writer',moment=datetime.datetime(2026,12,22,3,tzinfo=datetime.timezone.utc));page.evaluate('studioFriends.openProfile()');expect(page.locator('#favbreadBoard .garden-tools')).to_be_visible()
+            page=open_('writer',moment=datetime.datetime(2026,12,22,3,tzinfo=datetime.timezone.utc));page.evaluate('studioFriends.openProfile()');expect(page.locator('#favbreadBoard [data-garden-dress]')).to_be_visible()
             expect(page.locator('#favbreadBoard .flow-week')).to_have_count(0)
 
     def test_member_connects_the_app_from_the_profile(self):

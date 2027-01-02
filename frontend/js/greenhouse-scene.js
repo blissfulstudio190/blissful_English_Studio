@@ -43,12 +43,21 @@ function greenhouseSkyPaper({sky,painting,weather}){
 }
 // Files keep their first names: the first dawn, the rain and the rainbow have no number.
 const greenhouseSkyArt=({sky,painting,weather='clear'})=>sky==='night'&&weather!=='clear'?greenhouseArt('sky-overcast'):sky==='soft'?'linear-gradient(#bcd9ed,#e6f1f4 68%)':greenhouseArt('sky-'+(['rain','rainbow'].includes(sky)||sky==='dawn'&&painting===1?sky:sky+'-'+painting));
+// Existing rooms remain the baseline; the custom floor is an independent, frame-free layer.
+function greenhouseMaterials(card,look={},wide=true){
+ const {bench,shelf,lamp}=look||{};
+ const set=(key,value)=>value?card.style.setProperty(key,value):card.style.removeProperty(key);
+ set('--scene',bench&&bench!=='room'?greenhouseArt('bench-'+bench+(wide?'-wide':'')):'');
+ set('--garden-shelf',shelf&&shelf!=='none'?greenhouseArt(shelf==='oak'?'shelf':'shelf-'+shelf):'');
+ set('--garden-lamp',lamp&&lamp!=='green'&&lamp!=='none'&&lamp!=='auto'?greenhouseArt('lamp-'+lamp):'');
+ card.dataset.shelf=shelf||'none';card.dataset.lamp=lamp||'auto';
+}
 function glazedPlant(svg,glaze){
  return svg.replace(/(<g class="garden-pot">.*?<image )[^>]*\/>/s,'$1x="'+-glaze+'" y="0" width="5" height="1" href="/static/garden/greenhouse-pots.webp?v=5"/>');
 }
 function greenhousePaintings(card){
  let found=card.innerHTML;
- for(const part of [card,...card.querySelectorAll('.greenhouse-shelves,.greenhouse-shelves i,.greenhouse-lamp,#gardenArt,.garden-scene-lamp')]){
+ for(const part of [card,...card.querySelectorAll('.greenhouse-shelves,.greenhouse-shelves i,.greenhouse-lamp,#gardenArt,.garden-scene-lamp,.garden-scene-shelf')]){
   if(getComputedStyle(part).display==='none')continue;
   for(const layer of [null,'::before','::after']){
    const style=getComputedStyle(part,layer);
@@ -61,7 +70,9 @@ function greenhousePaintings(card){
 function greenhouseScene(item,reveal,defer=false){
  const box=make('div','garden-scene greenhouse-loading'),view=greenhouseBackground(item.look?.sky);
  box.dataset.room=greenhouseRoom(item.look);box.dataset.sky=view.sky;box.style.setProperty('--sky',greenhouseSkyArt(view));
- if(view.sky==='night')box.append(make('div','garden-scene-lamp'));
+ greenhouseMaterials(box,item.look);
+ if(item.look?.shelf&&item.look.shelf!=='none')box.append(make('div','garden-scene-shelf'),make('div','garden-scene-shelf right'));
+ if(item.look?.lamp!=='none'&&((item.look?.lamp&&item.look.lamp!=='auto')||view.sky==='night'))box.append(make('div','garden-scene-lamp'));
  const g=StudioGardenArt.growth('',item.phase,item.variety_offset||(item.new_seed?30:0),null,item.seed);
  box.setAttribute('role',item.pot_cycles?.length?'group':'img');
  box.setAttribute('aria-label',g.phase+(item.wilt?', 시들었어요':'')+(item.pots.length?', 다 키운 화분 '+item.pots.length+'개':''));
@@ -96,3 +107,4 @@ function greenhouseScene(item,reveal,defer=false){
  }else paint();
  return box;
 }
+

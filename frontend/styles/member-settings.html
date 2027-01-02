@@ -95,6 +95,7 @@
 .greenhouse-shelves i{position:absolute;bottom:48.5%;left:1%;width:31%;height:27px;background:linear-gradient(#e6e3dc,#cfccc4) 0 4px/100% 8px no-repeat}
 [data-room="walnut"] .greenhouse-shelves i{background:linear-gradient(#77604c,#5d4736) 0 4px/100% 8px no-repeat}
 [data-room="oak"] .greenhouse-shelves i{background:linear-gradient(#e8d6bd,#d2bb9a) 0 4px/100% 8px no-repeat}
+#learningGarden[data-shelf]:not([data-shelf=none]) .greenhouse-shelves i{background:var(--garden-shelf) center/100% no-repeat}
 .greenhouse-shelves i+i{left:auto;right:1%}
 /* An empty shelf looks like a bar in the air. Each side shows only with a pot on it, or while a finished pot is being moved. */
 #learningGarden:not(:has(.greenhouse-plant:is([data-place="5"],[data-place="7"],.greenhouse-moving))) .greenhouse-shelves i:first-child,
@@ -145,7 +146,7 @@
  #learningGarden[data-weather="rain"] .greenhouse-shelves::after{animation:greenhouse-rain-far 1.05s linear infinite}
 }
 .greenhouse-lamp{display:none;position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none;
- background:url(/static/garden/greenhouse-lamp.webp?v=1) 98% -44px/auto 186px no-repeat}
+ background:var(--garden-lamp,url(/static/garden/greenhouse-lamp.webp?v=1)) 98% -44px/auto 186px no-repeat}
 .greenhouse-lamp::before{content:"";position:absolute;left:94%;top:134px;width:760px;height:560px;transform:translate(-50%,-48%);
  background:radial-gradient(closest-side,rgb(255 228 156/.78),rgb(255 206 124/.40) 26%,rgb(240 176 104/.16) 60%,transparent);-webkit-mask:url(/static/garden/greenhouse-glow.webp?v=1) center/100% 100% no-repeat;mask:url(/static/garden/greenhouse-glow.webp?v=1) center/100% 100% no-repeat}
 .greenhouse-lamp::after{content:"";display:none;position:absolute;inset:0;background:url(/static/garden/greenhouse-stars-1c.webp?v=1) var(--sky-x,50%) 0/cover no-repeat}
@@ -158,7 +159,9 @@
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-shelves::before{background-image:url(/static/garden/greenhouse-stars-3a.webp?v=1)}
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-shelves::after{background-image:url(/static/garden/greenhouse-stars-3b.webp?v=1)}
 #learningGarden[data-sky="night"][data-weather="clear"][data-painting="3"] .greenhouse-lamp::after{background-image:url(/static/garden/greenhouse-stars-3c.webp?v=1)}
-#learningGarden[data-sky="night"] .greenhouse-lamp{display:block}
+#learningGarden[data-sky="night"] .greenhouse-lamp,#learningGarden[data-lamp]:not([data-lamp=auto]):not([data-lamp=none]) .greenhouse-lamp{display:block}
+#learningGarden[data-lamp=none] .greenhouse-lamp{background-image:none}
+#learningGarden:not([data-sky=night]) .greenhouse-lamp::before,#learningGarden[data-lamp=none] .greenhouse-lamp::before{display:none}
 #learningGarden[data-sky="night"] #gardenArt::before{opacity:.55}
 /* A painted shadow under each pot: deep where clay meets wood, softer and longer away from the light. */
 :is(.greenhouse-plant,.garden-scene-pot,#learningGarden #gardenArt .garden-illustration)::before{content:"";position:absolute;z-index:-1;left:0;width:100%;aspect-ratio:560/180;bottom:-17.5%;transform-origin:50.5% 50%;pointer-events:none;background:url(/static/garden/greenhouse-pot-shadow.webp?v=1) center/100% 100% no-repeat}
@@ -266,3 +269,4 @@
 #studentProgress #learningGarden .garden-heading .garden-settings{color:#26352f!important}
 @media(min-width:650px){#studentProgress #learningGarden .garden-heading>.garden-menu{right:-16px;top:-63px}}
 </style>
+
