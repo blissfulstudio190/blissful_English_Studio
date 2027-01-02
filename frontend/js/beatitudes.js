@@ -80,8 +80,8 @@ function dailyPostCard(p,open=false,slide=0){const card=make('article','daily-po
  if(!open)pictures.after(make('div','post-slides-side'));if(pictures.words)layout.after(pictures.words);
  // On a computer the opened post shows the picture larger. A phone already has it edge to edge.
  if(!open)pictures.querySelector('.post-slides-track').addEventListener('click',()=>{if(matchMedia('(min-width:901px)').matches)toggle()})}if(p.studio_video&&!local){const video=regularPostPlayer(p,'daily');video.addEventListener('play',()=>document.dispatchEvent(new Event('studio:study-playback')));card.append(video)}addPostMusic(card,p,open);const actions=make('div','daily-actions');if(p.published&&(!open||!canCommentOnPosts()))actions.append(boardTalk(p,false,true).toggle);const slides=card.querySelector(':scope > .post-slides');if(!slides&&canUseVocabulary()&&p.published)meta.append(keptPostBookmark(p,scrapBookmark(control=>saveDailyScrap(p,control),!!p.scrapped)));
-if(open&&!slides&&p.published&&!local&&canUseVocabulary()&&studioLearningInteractive()&&scrapLessonCuts(p).length)card.append(scrapWholeButton(p.id,p.title,'secondary'));
-if(open&&(p.content?.trim()||p.slides?.some(s=>s.text||s.words?.length))&&(canUseVocabulary()||qaIdentity()==='teacher')){
+if(open&&!slides&&p.published&&!local&&canUseVocabulary()&&studioLearningInteractive()&&scrapLessonCuts(p).length)card.append(cover?postStudyButton(p,'secondary pdf-study-action'):scrapWholeButton(p.id,p.title,'secondary'));
+if(open&&(p.content?.trim()||p.slides?.some(s=>s.text||s.words?.length)||cover&&p.pdf_cuts?.some(c=>c.text?.trim()))&&(canUseVocabulary()||qaIdentity()==='teacher')){
  if(canUseVocabulary()&&p.published)card.append(notebookSelectionTools([body],notebookOrigin('toofish',p.id),{vocabularyOnly:true}));
  const practice=slides?{
   selectionRoots:()=>[body,...slides.words?.querySelectorAll('.post-word-text strong')||[]],
@@ -89,7 +89,7 @@ if(open&&(p.content?.trim()||p.slides?.some(s=>s.text||s.words?.length))&&(canUs
    const picture=p.slides[slides.slideAt?.()||0];
    return [picture.text,...(picture.words||[]).map(w=>w.expression),body.innerText].filter(Boolean).join('\n\n');
   }
- }:{};
+ }:cover&&p.pdf_cuts?.some(c=>c.text?.trim())?{text:()=>p.pdf_cuts.map(c=>c.text).filter(Boolean).join('\n\n')}:{};
  const study=passagePractice(p.title,[body],practice);card.append(study);
  slides?.addEventListener('picturechange',()=>study.closePractice());
  tools.splice(tools[0]===files?0:tools.length?1:0,0,study.querySelector('.study-shadow-toggle'));study.querySelector('.source-study-actions').remove();
@@ -147,7 +147,13 @@ function openDailyPostPopup(p,fromAdmin=false){
  const song=slides?.querySelector('.post-music');
  textPane.append(textColumn);
  for(const child of [...card.children])if(child!==layout&&child!==comments&&!child.matches('.studio-card-gallery'))textPane.append(child);
- const pdfWords=textPane.querySelector(':scope > .post-pdf-words'),pdfActions=textPane.querySelector(':scope > .daily-actions');if(pdfWords&&pdfActions)pdfWords.before(pdfActions);
+ const pdfWords=textPane.querySelector(':scope > .post-pdf-words'),pdfActions=textPane.querySelector(':scope > .daily-actions'),pdfStudy=textPane.querySelector(':scope > .pdf-study-action');
+ if(pdfWords&&pdfActions){pdfWords.before(pdfActions);if(pdfStudy)pdfWords.before(pdfStudy)}
+ if(mediaPane.querySelector('.post-pdf-cover')&&p.published&&!student&&!admin&&studioLearningInteractive()){
+  const signIn=()=>{dialog.close();view('loginPage')},preview=make('div','reading-actions');
+  preview.append(button('Shadowing','secondary',signIn));if(p.pdf_cuts?.some(c=>c.text?.trim()))preview.append(button('공부하기','secondary',signIn));
+  pdfActions?.after(preview);
+ }
  card.replaceChildren(textPane);const count=mediaPane.childElementCount;if(count){const columns=count===1?1:Math.ceil(Math.sqrt(count));mediaPane.style.setProperty('--media-columns',columns);mediaPane.style.setProperty('--media-rows',Math.ceil(count/columns));card.classList.add('popup-has-media');card.append(mediaPane)}
  if(comments){comments.dispatchEvent(new Event('studio:comments-open'));comments.classList.add('daily-popup-comments');if(!comments.querySelector('.daily-popup-comments-title'))comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}
  body.replaceChildren(card);
@@ -161,7 +167,7 @@ function openDailyPostPopup(p,fromAdmin=false){
    const write=StudioFlow.writeButton(p.title,()=>textColumn.querySelector('.daily-text')?.innerText||p.content);
    const tools=textPane.querySelector('.daily-actions'),bar=make('div');
    const lesson=p.pdf_cuts?.some(c=>c.words?.length);
-   const study=lesson&&!local?postStudyButton(p):readingStudyButton(p.title,p.content,notebookOrigin('toofish',p.id));
+   const study=pdfStudy?null:lesson&&!local?postStudyButton(p):readingStudyButton(p.title,p.content,notebookOrigin('toofish',p.id));
    if(!p.attachment){
     const bookmark=meta.querySelector('.notebook-bookmark'),shadow=tools.querySelector('.study-shadow-toggle');
     if(bookmark){bookmark.classList.add('reading-bookmark');bar.append(bookmark)}
