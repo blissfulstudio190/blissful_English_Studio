@@ -6726,7 +6726,7 @@ class BrowserDiary(unittest.TestCase):
             undo = page.locator('#learningTaskUndo')
             completed = page.locator('details.task-completed>summary')
             # A rejected write must leave the checkbox usable and never offer Undo.
-            page.route('**/api/learning/tasks', lambda r: r.fulfill(
+            page.route('**/api/learning/tasks*', lambda r: r.fulfill(
                 status=400, json={'error': '저장할 수 없습니다.'}), times=1)
             check.click()
             expect(page.locator('#learningTaskStatus')).to_have_text('저장할 수 없습니다.')
@@ -6762,6 +6762,59 @@ class BrowserDiary(unittest.TestCase):
             expect(completed).to_have_text('Completed (1)', timeout=30000)
             expect(check).to_be_hidden()
             expect(undo).to_be_hidden()
+
+    def test_task_history_paginates_and_groups_fold_independently(self):
+        import time
+        from studio_items import studio_save
+        with self.studio_server() as (studio, origin), sync_playwright() as pw, pw.chromium.launch() as browser:
+            owner = 'history-student'
+            with studio.db() as c:
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          (owner, 'Student', 'task-history@example.org', '', 'unused', time.time(), 1, studio.POLICY_VERSION))
+                studio_save(c, 'learning_task_group', owner, dict(name='Study', color='#a8bba3', position=0), 'history-study')
+                studio_save(c, 'learning_task_group', owner, dict(name='Personal', color='#b9a6d8', position=1), 'history-personal')
+                for i in range(12):
+                    studio_save(c, 'learning_task', owner, dict(text=f'Finished {i}', group_id='history-study', done=True,
+                                completed_at=f'2026-12-01T12:{i:02d}:00+09:00'), f'history-finished-{i}')
+                studio_save(c, 'learning_task', owner, dict(text='Study now', group_id='history-study', done=False), 'history-pending')
+                studio_save(c, 'learning_task', owner, dict(text='Swim', group_id='history-personal', done=False), 'history-swim')
+                c.commit()
+            client=studio.app.test_client()
+            with client.session_transaction() as session:
+                session.update(student_id=owner, student_version=0, review_scope=False)
+            cookie=client.get_cookie(studio.app.config['SESSION_COOKIE_NAME'])
+            for width in (390, 1366):
+                page=browser.new_page(viewport={'width':width,'height':844},service_workers='block')
+                page.context.add_cookies([dict(name=cookie.key,value=cookie.value,url=origin)])
+                page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+                page.goto(origin+'/?page=my-lessons&tab=journey', wait_until='domcontentloaded', timeout=60000)
+                group=page.locator('[data-group-id="history-study"]')
+                completed=group.locator('.task-completed')
+                expect(completed.locator('summary')).to_have_text('Completed (12)',timeout=30000)
+                expect(group.locator('.task-group-count')).to_have_text('12 / 13')
+                expect(completed.locator('.task-row')).to_have_count(5)
+                expect(completed.locator('.task-row:visible')).to_have_count(0)
+                group.locator('.task-group-summary').click()
+                expect(group.locator('[data-task-id="history-pending"]')).to_be_hidden()
+                expect(page.locator('[data-task-id="history-swim"]')).to_be_visible()
+                group.locator('.task-group-summary').click()
+                completed.locator('summary').click()
+                expect(completed.locator('.task-row:visible')).to_have_count(5)
+                with page.expect_response(lambda r:'/api/learning/tasks?history_group=' in r.url) as response:
+                    completed.locator('[data-task-history-more]').click()
+                self.assertEqual(len(response.value.json()['items']),5)
+                expect(completed.locator('.task-row:visible')).to_have_count(10)
+                completed.locator('[data-task-history-more]').click()
+                expect(completed.locator('.task-row:visible')).to_have_count(12)
+                expect(completed.locator('[data-task-history-more]')).to_have_count(0)
+                if width==390:
+                    group.locator('[data-task-id="history-pending"] input[type=checkbox]').check()
+                    expect(group.locator('.task-group-count')).to_have_text('13 / 13')
+                    expect(completed.locator('.task-row:visible')).to_have_count(0)
+                    page.locator('#learningTaskUndo').click()
+                    expect(group.locator('.task-group-count')).to_have_text('12 / 13')
+                    expect(group.locator('[data-task-id="history-pending"]')).to_be_visible()
+                page.close()
 
     def test_clicking_an_empty_deadline_fills_today_in_the_real_dashboard(self):
         import time

@@ -50,10 +50,12 @@ test('Independent Today, Important and Urgent stripes survive a custom task colo
  vm.runInContext(js.slice(js.indexOf('function paintTaskRowColor('),js.indexOf('// Update only the date lines')),ctx);
  const row={dataset:{taskTone:'urgent',important:'true',urgent:'true'},classList:{contains:key=>key==='task-today'},style:{}};
  ctx.paintTaskRowColor(row);
- assert.equal(row.style.boxShadow,'inset 3px 0 #66a36b, inset 6px 0 #b18432, inset 9px 0 #ad4450');
+ assert.equal(row.style.boxShadow,'inset 3px 0 #ad4450, inset 6px 0 #b18432, inset 9px 0 #66a36b');
  row.dataset.customColor='#998877';ctx.paintTaskRowColor(row);
  assert.match(row.style.backgroundColor,/#998877/);
- assert.match(row.style.boxShadow,/inset 3px 0 #998877, inset 6px 0 #66a36b, inset 9px 0 #b18432, inset 12px 0 #ad4450/);
+ assert.match(row.style.boxShadow,/inset 3px 0 #ad4450, inset 6px 0 #998877, inset 9px 0 #b18432, inset 12px 0 #66a36b/);
+ row.dataset.customColor='#0000ff';ctx.paintTaskRowColor(row);
+ assert.equal(row.style.boxShadow,'inset 3px 0 #ad4450, inset 6px 0 #b18432, inset 9px 0 #66a36b, inset 12px 0 #0000ff');
  delete row.dataset.customColor;row.dataset.taskTone='complete';ctx.paintTaskRowColor(row);
  assert.equal(row.style.backgroundColor,'');assert.equal(row.style.boxShadow,'');
 });

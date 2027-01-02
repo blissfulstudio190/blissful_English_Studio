@@ -80,7 +80,7 @@
     title:vocab.meaning,expression:vocab.expression,content:'I look forward to our next lesson.',created:ts,published:true,shareable:false,comments:[],url:''}]};
   const handlers=[studioSampleAccount,studioSampleBooking,studioSampleLearning,studioSampleReader,
     studioSampleSpeaking,studioSampleCommunity].map(init=>init(state));
-  function overview(){
+  function overview(q){
     const recent=entries.find(e=>e.original?.trim()),journals=entries.filter(e=>e.day===today&&e.original?.trim());
     const done=journals.some(e=>e.completed),prompt=topic();
     const info={day:today,month:today.slice(0,7),insights:{},
@@ -90,11 +90,11 @@
       homework:{text:note.hw_today,note_id:note.id,booking:completed.id,date:completed.date,accepted:homework.accepted,
         completed:homework.completed,status:homework.completed?'completed':homework.text.trim()?'in_progress':'not_started'},
       recent_note:{booking:completed.id,date:completed.date,title:note.title}};
-    state.overview(info);state.readerOverview(info);
+    state.overview(info,q);state.readerOverview(info);
     return info;
   }
   return (key,q,data,write)=>{
-   if(!write&&key==='learning/overview')return overview();
+   if(!write&&key==='learning/overview')return overview(q);
    for(const handle of handlers){
     const response=handle(key,q,data,write);
     if(response!==undefined)return response;

@@ -63,3 +63,46 @@ class TaskGroups(unittest.TestCase):
         self.assertEqual(items[legacy]['category'], 'read')
         self.assertIsNone(items[legacy]['group_id'])
         self.assertEqual(len(studio_read(self.c, 'learning_task', 'a')), 2)
+
+    def test_completed_history_is_bounded_and_private(self):
+        group = self.call(action='group_add', name='Study', color='#ffffff').json['groups'][0]['id']
+        for i in range(12):
+            studio_save(self.c, 'learning_task', 'a', dict(text=f'Finished {i}', group_id=group, done=True,
+                        completed_at=f'2026-12-01T12:{i:02d}:00+09:00'), f'finished-{i}')
+        studio_save(self.c, 'learning_task', 'a', dict(text='Pending', group_id=group, done=False))
+        studio_save(self.c, 'learning_task', 'b', dict(text='Private', done=True))
+        self.c.commit()
+        def get(query='', owner='a'):
+            return self.client.get('/api/learning/tasks'+query, headers={'Member': owner})
+        snapshot = get('?compact=1').json
+        self.assertEqual(len(snapshot['items']), 6)
+        self.assertEqual(snapshot['history'][group]['count'], 12)
+        self.assertEqual(len(get().json['items']), 13)  # legacy callers unchanged
+        version = snapshot['history'][group]['version']
+        page = get(f'?history_group={group}&after=finished-7&version={version}').json
+        self.assertEqual([r['id'] for r in page['items']], [f'finished-{i}' for i in range(6,1,-1)])
+        self.assertFalse(page['reset'])
+        tail = get(f'?history_group={group}&after=finished-2&version={version}').json
+        self.assertEqual([r['id'] for r in tail['items']], ['finished-1','finished-0'])
+        self.assertEqual(get(f'?history_group={group}', 'b').status_code, 404)
+        self.assertEqual(get(f'?history_group={group}', '').status_code, 403)
+        self.assertEqual(get('?compact=1&history_limits=bad').status_code, 400)
+        # A stale cursor is restarted, never used to skip rows after a concurrent edit.
+        self.call(action='reopen', id='finished-7')
+        reset = get(f'?history_group={group}&after=finished-7&version={version}').json
+        self.assertTrue(reset['reset'])
+        self.assertEqual(reset['history']['count'], 11)
+        self.assertEqual(len(reset['items']), 5)
+
+    def test_reordering_pending_tasks_retains_completed_slots(self):
+        tasks = []
+        for i in range(3):
+            ident = studio_save(self.c, 'learning_task', 'a', dict(text=f'Task {i}', position=i, done=i==1))
+            tasks.append(ident)
+        self.c.commit()
+        result = self.call(action='reorder', ids=[tasks[2], tasks[0]])
+        self.assertEqual(result.status_code, 200)
+        result = self.call(action='reopen', id=tasks[1])
+        rows = sorted(result.json['items'], key=lambda r:r['position'])
+        self.assertEqual([r['id'] for r in rows], [tasks[2], tasks[1], tasks[0]])
+        self.assertFalse(rows[1]['done'])
