@@ -544,16 +544,16 @@ function postSlideLearningItems(root){
  if(!root)return [];
  const selectors=['.post-cut-quick button','.picture-word-heading .post-cut-add','.picture-extras button','.post-slides-study'];
  const sources=[...root.querySelectorAll(selectors.join(','))].filter(source=>!source.hidden);
- // A kept picture without words starts the whole post, as the post's own study button does: offer it once.
- const whole=sources.some(source=>source.classList.contains('post-slides-study'));
- return sources.filter(source=>!(whole&&source.dataset.wholePost)).map(source=>{
+ // A kept picture without words already offers 글 전체 공부하기: the post's own study button would repeat it.
+ const whole=sources.some(source=>source.dataset.wholePost);
+ return sources.filter(source=>!(whole&&source.classList.contains('post-slides-study'))).map(source=>{
   const all=source.classList.contains('post-cut-all')||source.getAttribute('aria-label')==='모든단어 단어장에 추가',add=source.classList.contains('post-cut-add');
   const scrap=source.classList.contains('post-cut-scrap'),study=source.classList.contains('post-slides-study');
   const text=source.textContent.trim(),label=source.getAttribute('aria-label');
   const name=all?'단어추가 · '+(label||text):add?'단어추가 · '+(label||text):
    study?'공부하기':scrap&&text!=='스크랩'?(label||'스크랩한 그림 '+text):text;
   const item=button(name,'secondary',()=>{if(source.isConnected&&!source.disabled)source.click()});
-  item.disabled=source.disabled;item.dataset.postMenuAction=study?'study':scrap?'scrap':all?'all-words':add||text==='단어추가'?'words':'vocabulary';
+  item.disabled=source.disabled;if(study||source.dataset.wholePost)item.dataset.wholeLesson='1';item.dataset.postMenuAction=study?'study':scrap?'scrap':all?'all-words':add||text==='단어추가'?'words':'vocabulary';
   return item;
  }).sort((a,b)=>Number(a.dataset.postMenuAction==='study')-Number(b.dataset.postMenuAction==='study')||Number(a.dataset.postMenuAction==='scrap')-Number(b.dataset.postMenuAction==='scrap'));
 }
@@ -571,7 +571,7 @@ function postSlideMenu(post,items){
    for(const item of [...learning,...list])item.classList.add('post-sheet-item');
    sheet.prepend(...learning);
    // A kept post's own 공부하기 opens the same whole-post lesson as the live one above it.
-   for(const item of list)if(item.dataset?.postKept&&learning.some(live=>live.textContent===item.textContent))item.remove();
+   for(const item of list)if(item.dataset?.postKept&&learning.some(live=>live.dataset.wholeLesson))item.remove();
    place();if(focused)learning[0]?.focus({preventScroll:true});
   };
   sheet.append(...list);paintLearning();

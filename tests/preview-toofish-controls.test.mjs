@@ -67,10 +67,10 @@ test('A kept picture without words does not offer the whole-post lesson twice',(
  const study=button('공부하기','post-slides-study',()=>calls.push('study'));
  root.children=[scrap,study];
  const items=postSlideLearningItems(root);
- assert.deepEqual(Array.from(items,b=>b.textContent),['공부하기']);
+ assert.deepEqual(Array.from(items,b=>b.textContent),['저장됨 · 글 전체 공부하기']);
  items[0].click();
- assert.deepEqual(calls,['study']);
- // Without the post's own study button, the kept picture's button remains the way in.
- root.children=[scrap];
- assert.equal(postSlideLearningItems(root).length,1);
+ assert.deepEqual(calls,['scrap']);
+ // A picture with words keeps its own lesson beside the whole post's.
+ delete scrap.dataset.wholePost;scrap.setAttribute('aria-label','저장됨 · 이 그림 공부하기');
+ assert.deepEqual(Array.from(postSlideLearningItems(root),b=>b.textContent),['저장됨 · 이 그림 공부하기','공부하기']);
 });
