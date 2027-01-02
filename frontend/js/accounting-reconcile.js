@@ -1,4 +1,28 @@
 // Accounting reconciliation: read-only import preview and explicit reviewed allocations.
+// Static, trusted markup belongs in the cached accounting bundle, not every startup shell.
+function mountReconciliationPanel(){
+ const before=document.querySelector('[data-acct-tab="expenses"]');
+ before.insertAdjacentHTML('beforebegin', `<button type="button" data-acct-tab="reconcile">Reconciliation</button>`);
+ const tab=before.previousElementSibling;
+ tab.setAttribute('aria-selected',String(acctTab==='reconcile'));
+ tab.onclick=()=>acctSwitch('reconcile');
+ document.querySelector('[data-acct-panel="expenses"]').insertAdjacentHTML('beforebegin', `<div class="card acct-panel hidden" data-acct-panel="reconcile">
+<div class="acct-inline"><div><h3>Payment reconciliation · 결제 대사</h3><p class="tiny">Compare verified receipts with existing accounting records and manually issued passes. Links never charge, refund or issue another pass.</p></div></div>
+<div class="acct-kpis" id="reconTotals"></div>
+<div class="studio-action-group"><button type="button" class="secondary" id="reconExport">Export reconciliation CSV</button></div><p id="reconStatus" class="tiny" role="status"></p>
+<details id="reconImport" class="acct-note"><summary>Import external transactions</summary>
+<p class="tiny">Use the normalized CSV template for 결제선생, bank transfers or cash evidence. Only include actual payments or refunds; never include card numbers, account numbers, or credentials.</p>
+<div class="studio-action-group"><a class="secondary" href="/static/reconciliation-template.csv" download>CSV template</a><label class="secondary">Choose CSV file<input id="reconFile" type="file" accept=".csv,text/csv"></label></div>
+<label>Or paste CSV<textarea id="reconInput" rows="4" placeholder="source,reference,day,kind,amount,method,buyer"></textarea></label>
+<div class="studio-action-group"><button class="secondary" id="reconPreview" type="button">Preview import</button></div>
+<section id="reconReview" hidden></section>
+</details>
+<section class="recon-section"><h3>External receipts & refunds</h3><div id="reconEvidence" class="acct-list"></div></section>
+<section class="recon-section"><h3>Manually issued passes</h3><p class="tiny">Link recorded sales or classify free, pending and administrative grants. Unreviewed historical passes are not counted as new sales.</p><div id="reconGrants" class="acct-list"></div></section>
+</div>
+`);
+}
+mountReconciliationPanel();
 let reconSequence=0,reconPreviewRows=null,reconReport=null;
 const reconLabels={payssam:'결제선생',bank:'Bank transfer',cash:'Cash'};
 const reconStates={unreviewed:'Needs review',pending:'Payment pending',complimentary:'Free / compensation',adjustment:'Administrative adjustment'};
