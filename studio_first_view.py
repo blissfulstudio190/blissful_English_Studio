@@ -70,7 +70,7 @@ def member_frame(page, view, route):
     brand, items = '', []
     for key, name, hint, _ in SERVICES:
         marked = key not in LINES
-        mark = f'<img src="/static/{key}-mark.svg" alt="">' if marked else (
+        mark = f'<img src="/static/{key}-logo.svg" alt="">' if marked else (
             '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" '
             f'stroke-linecap="round" stroke-linejoin="round">{LINES[key]}</svg>')
         current = ' aria-current="page"' if key == here else ''

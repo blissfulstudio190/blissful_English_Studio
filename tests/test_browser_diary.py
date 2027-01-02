@@ -18,6 +18,10 @@ INLINE_FORMS = UI_CONTROLS[UI_CONTROLS.index('const inlineFormHomes='):UI_CONTRO
 STUDIO_DATES = (ROOT/'frontend/js/studio-dates.js').read_text()
 
 
+def garden_art_source():
+    return '\n'.join((ROOT/'frontend/js'/name).read_text(encoding='utf-8') for name in ('garden-growth.js','garden-art.js'))
+
+
 def study_source_from(marker):
     source=(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')
     start=source.index(marker)
@@ -1004,7 +1008,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
-        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        art=garden_art_source()
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page=browser.new_page(reduced_motion='no-preference')
             page.route('https://garden.test/static/garden/*',lambda r:r.fulfill(
@@ -1050,7 +1054,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
-        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        art=garden_art_source()
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page=browser.new_page(reduced_motion='no-preference')
             page.route('https://garden.test/static/garden/*',lambda r:r.fulfill(
@@ -1092,7 +1096,7 @@ class BrowserDiary(unittest.TestCase):
         import re
         from studio_page import load_studio_page
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',load_studio_page()))
-        art=(ROOT/'frontend/js/garden-art.js').read_text()
+        art=garden_art_source()
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
             try:
@@ -1145,7 +1149,7 @@ class BrowserDiary(unittest.TestCase):
         look=(ROOT/'frontend/shared/greenhouse-look.json').read_text()
         body=body.replace('<!-- STUDIO_INCLUDE:frontend/shared/greenhouse-look.json -->',look)
         tools=learning_tools_source()
-        art=(ROOT/'frontend/js/garden-art.js').read_text()+(ROOT/'frontend/js/greenhouse-scene.js').read_text()
+        art=garden_art_source()+(ROOT/'frontend/js/greenhouse-scene.js').read_text()
         controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
         def serve(route):
             route.fulfill(path=ROOT/'static/garden'/route.request.url.split('/')[-1].split('?')[0],content_type='image/webp')
@@ -1244,7 +1248,7 @@ class BrowserDiary(unittest.TestCase):
         body=(ROOT/'frontend/pages/student-learning.html').read_text()
         body=body[body.index('<div id="journeyPanel"'):body.index('<div id="notesPanel"')]
         tools=learning_tools_source()
-        art=(ROOT/'frontend/js/garden-art.js').read_text()+(ROOT/'frontend/js/greenhouse-scene.js').read_text()
+        art=garden_art_source()+(ROOT/'frontend/js/greenhouse-scene.js').read_text()
         controls=tools[tools.index('let gardenOwner='):tools.index('async function gardenCredit(')]+tools[tools.index('function practiceMetrics('):tools.index('function progressMetric(')]
         teacher=(ROOT/'frontend/js/teacher-workspace.js').read_text()
         teacher=teacher[teacher.index('async function renderTeacherGarden('):teacher.index('async function openStudentLearning(')]
@@ -1277,9 +1281,9 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#gardenStage')).to_have_text('Until it blossoms')
                 expect(meter.locator('[data-garden-marker=bloom]')).to_have_count(5)
                 page.evaluate("Object.assign(sample,{growth_points:90});refreshGarden()")
-                expect(page.locator('#gardenStage')).to_have_text('Until a seed is buried')
+                expect(page.locator('#gardenStage')).to_have_text('Until a new seed is planted')
                 expect(page.locator('#gardenArt .garden-watering-pot')).to_have_count(1)
-                expect(page.locator('#gardenArt button')).to_have_attribute('title','Dandelion · Until a seed is buried · 꽃말')
+                expect(page.locator('#gardenArt button')).to_have_attribute('title','Dandelion · Until a new seed is planted · 꽃말')
                 expect(page.locator('#gardenArt .garden-crown')).to_have_count(0)
                 expect(meter.locator('[data-garden-target=buried] image').first).to_have_attribute('href',re.compile(r'^/static/garden/watering-pot\.webp\?v=\d+$'))
                 page.evaluate("Object.assign(sample,{growth_points:55});refreshGarden()")
@@ -1288,16 +1292,16 @@ class BrowserDiary(unittest.TestCase):
                     const cycle=Array.from({length:14},(_,i)=>16+i).find(i=>StudioGardenArt.variety(owner,i).fruit);
                     Object.assign(sample,{growth_points:65,master_count:cycle});refreshGarden()
                 }""")
-                expect(page.locator('#gardenStage')).to_have_text('Until it fruits')
+                expect(page.locator('#gardenStage')).to_have_text('Until it bears fruit')
                 expect(meter.locator('[data-garden-marker=fruit-forming]')).to_have_count(5)
                 expect(meter.locator('[data-garden-step="1"] image').first).to_have_attribute('href',re.compile(r'^/static/garden/flowers\.webp\?v=\d+$'))
                 expect(meter.locator('[data-garden-step="5"] image').first).to_have_attribute('href',re.compile(r'^/static/garden/fruit\.webp\?v=\d+$'))
                 page.evaluate("Object.assign(sample,{growth_points:85});refreshGarden()")
-                expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                expect(page.locator('#gardenStage')).to_have_text('Until its fruit ripens')
                 expect(meter.locator('[data-garden-marker=fruit-ripening]')).to_have_count(5)
                 expect(meter).to_have_attribute('aria-label','Ripening fruit · 2 of 5 fruit ripening stages filled')
                 page.evaluate("Object.assign(sample,{growth_points:75,master_count:15});refreshGarden()")
-                expect(page.locator('#gardenStage')).to_have_text('Until it seeds')
+                expect(page.locator('#gardenStage')).to_have_text('Until its seeds mature')
                 expect(page.locator('#gardenBloom .garden-name')).to_have_text('Dandelion')
                 expect(meter.locator('[data-garden-marker=pod]')).to_have_count(5)
                 self.assertEqual(meter.evaluate("e=>[...new Set([...e.querySelectorAll('image')].map(i=>i.getAttribute('href').split('?')[0]))].sort()"),['/static/garden/kernels.webp','/static/garden/seeds.webp'])
@@ -1396,7 +1400,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(meter.locator('.garden-leaf-wash')).to_have_count(5-step*5//4)
                 self.assertEqual(len(frames),5)
                 page.evaluate('sample.growth_points=5;refreshGarden()')
-                expect(page.locator('#gardenStage')).to_have_text('Until it grows')
+                expect(page.locator('#gardenStage')).to_have_text('Until its leaves unfold')
                 expect(meter.locator('[data-garden-marker=leaf]')).to_have_count(5)
                 page.evaluate("window.pending=undefined;learningApi=()=>new Promise(r=>window.pending=r);void refreshGarden()")
                 page.evaluate("owner='student:other';learningApi=async()=>{throw Error()};refreshGarden()")
@@ -8680,9 +8684,9 @@ class BrowserDiary(unittest.TestCase):
                     document.querySelectorAll('.garden-step-filled').length]);
                 requestAnimationFrame(look);
             })();cover.close()}""")
-            settled('Until it grows','Sprout · 1 of 5 leaves filled')
+            settled('Until its leaves unfold','Sprout · 1 of 5 leaves filled')
             seen=page.evaluate('seen')
-            for text,start in (('Until it sprouts',112.5),('Until it grows',0)):
+            for text,start in (('Until it sprouts',112.5),('Until its leaves unfold',0)):
                 amounts=[row[1] for row in seen if row[0]==text]
                 self.assertEqual(amounts,sorted(amounts))
                 self.assertAlmostEqual(amounts[0],start,delta=25)
@@ -8698,20 +8702,20 @@ class BrowserDiary(unittest.TestCase):
             page.wait_for_timeout(400)
             self.assertEqual(live(),played)
             visit()
-            settled('Until it grows','Sprout · 1 of 5 leaves filled')
+            settled('Until its leaves unfold','Sprout · 1 of 5 leaves filled')
             page.wait_for_timeout(400)
             self.assertEqual(live(),0)
 
             # A gain earned while the page was closed plays once on the next visit.
             earn(7,9)
             visit()
-            settled('Until it grows','Sprout · 2 of 5 leaves filled')
+            settled('Until its leaves unfold','Sprout · 2 of 5 leaves filled')
             self.assertGreater(live(),0)
 
             # More progress during the motion follows it instead of restarting it.
             page.evaluate("""async()=>{const d=await learningApi('garden');
                 paintGarden({...d,growth_points:11});setTimeout(()=>paintGarden({...d,growth_points:13}),250)}""")
-            settled('Until it grows','Sprout · 4 of 5 leaves filled')
+            settled('Until its leaves unfold','Sprout · 4 of 5 leaves filled')
 
             # A new plant follows the finished one without covering the garden heading.
             page.evaluate(cover)
@@ -8989,7 +8993,7 @@ class BrowserDiary(unittest.TestCase):
             self.assertIn('rotate(12)',panel.locator('#gardenStageArt .garden-crown>g').get_attribute('transform'))
             panel.locator('[data-point="90"]').click()
             expect(panel.locator('#gardenWilt')).to_be_disabled()
-            expect(panel.locator('#gardenStageGoal')).to_have_text('Until a seed is buried')
+            expect(panel.locator('#gardenStageGoal')).to_have_text('Until a new seed is planted')
             panel.locator('#gardenPreviewWater').click()
             popup=p.locator('.garden-water-popup')
             expect(popup.locator('.garden-watering-pot')).to_have_count(1)
@@ -9175,13 +9179,21 @@ class BrowserDiary(unittest.TestCase):
             arrows=page.locator('#learningTaskDisclosure>summary').evaluate('''e=>[e,...e.querySelectorAll('*')].flatMap(x=>['::before','::after'].map(p=>getComputedStyle(x,p)))
                 .filter(c=>c.content!=='none'&&c.display!=='none'&&c.transform!=='none').length+e.querySelectorAll('.learning-task-chevron').length''')
             self.assertLessEqual(arrows,1)
-            # Card titles have plain icons without color or highlight, and icons and words stay in line.
+            # The new semantic title tiles retain the original alignment and leave the words unhighlighted.
             titles=page.locator('#studentProgress .card-title-icon')
             expect(titles).to_have_text(['다음 수업','오늘의 10분','My Progress','To-do List','Review Path'])
             looks=titles.evaluate_all('''es=>es.map(e=>{const r=document.createRange();r.selectNodeContents(e);
-                return [e.getBoundingClientRect().left,r.getBoundingClientRect().left,getComputedStyle(e).backgroundColor,getComputedStyle(e,'::after').backgroundColor]})''')
+                const tile=getComputedStyle(e,'::after'),glyph=getComputedStyle(e,'::before');
+                return [e.getBoundingClientRect().left,r.getBoundingClientRect().left,getComputedStyle(e).backgroundColor,
+                    tile.backgroundColor,glyph.backgroundColor,tile.width,tile.height,tile.borderRadius,glyph.width,glyph.height]})''')
             for part in (0,1):self.assertLessEqual(max(x[part] for x in looks)-min(x[part] for x in looks),1,looks)
-            self.assertEqual({(x[2],x[3]) for x in looks},{('rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)')})
+            self.assertTrue(all(x[2]=='rgba(0, 0, 0, 0)' and x[5:]==['26px','26px','7px','26px','26px'] for x in looks),looks)
+            self.assertEqual([x[3:5] for x in looks],[
+                ['rgb(234, 243, 253)','rgb(71, 109, 151)'],
+                ['rgb(253, 241, 229)','rgb(143, 97, 64)'],
+                ['rgb(238, 242, 254)','rgb(82, 106, 156)'],
+                ['rgb(239, 246, 228)','rgb(88, 117, 74)'],
+                ['rgb(238, 242, 254)','rgb(82, 106, 156)']])
             # The watering message leads here.
             page.set_viewport_size(dict(width=390,height=844))
             page.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()
@@ -10310,6 +10322,9 @@ class BrowserDiary(unittest.TestCase):
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 page.set_viewport_size(dict(width=width,height=height))
                 self.assertTrue(own.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
+                caption=own.locator('.garden-growth-head')
+                expect(caption).to_be_visible()
+                self.assertTrue(caption.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
                 self.assertGreaterEqual(dress.bounding_box()['height'],43.5)
             dress.click()
             expect(own.locator('.garden-looks')).to_be_visible()
@@ -10449,6 +10464,8 @@ class BrowserDiary(unittest.TestCase):
                 for key,look in (('grower0',dict(sky='sunset-5')),('grower1',dict(sky='rainbow-1')),('grower2',dict(sky='day-4')),('grower6',dict(sky='dawn-2'))):
                     c.execute('INSERT INTO garden_looks VALUES(?,?)',(key,json.dumps(look)))
                 c.execute("UPDATE friend_profiles SET audience='members' WHERE owner='grower15'")
+                # Existing chosen nicknames may retain their spelling. Quinn is members-only.
+                c.executemany("UPDATE students SET nickname=?,nickname_key=? WHERE id=?", [('Rose','rose','grower0'),('Quinn','quinn','grower15')])
                 from studio_diary_schema import ensure_diary_schema;ensure_diary_schema(c)
                 day=studio.now().date().isoformat();writer='grower'+str(names.index('Minty'))
                 for when,text,shared in ((day,'I watered my plants and read a poem by the window this morning. It made me smile all day.','public'),('2026-01-01','An older day.','public'),('2026-01-02','Only mine.',None)):
@@ -10503,13 +10520,18 @@ class BrowserDiary(unittest.TestCase):
                     page.mouse.wheel(0,3000);page.wait_for_timeout(150)
                 expect(page.locator('#neighborsBoard .garden-post')).to_have_count(count)
                 expect(page.locator('#neighborsBoard .garden-feed-more')).to_be_hidden()
-                self.assertEqual(len(set(page.locator('#neighborsBoard .garden-post-name').all_inner_texts())),count if named else 0)
-            # A visitor explicitly chooses browse to see public gardens, without names or journal text.
+                self.assertEqual(len(set(page.locator('#neighborsBoard .garden-post-name').all_inner_texts())),count if named is True else named)
+            # A visitor sees chosen nicknames on public gardens but no fallback names or journal text.
             guest=visit()
             expect(guest.locator('#neighborsPage')).to_be_visible()
             if preview:guest.wait_for_timeout(800);guest.screenshot(path=preview+'/guest-1366.png')
-            everything(guest,15,named=False)
-            for name in ('Mina',*names):
+            everything(guest,15,named=1)
+            expect(guest.locator('.garden-post-name')).to_have_text('Rose')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                guest.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(guest.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                self.assertTrue(guest.locator('.garden-post-name').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+            for name in ('Mina',*names[1:]):
                 expect(guest.locator('#neighborsBoard')).not_to_contain_text(name)
             expect(guest.locator('.garden-post button')).to_have_count(0)
             expect(guest.locator('.garden-feed')).not_to_contain_text('받은 물')
@@ -10886,9 +10908,10 @@ class BrowserDiary(unittest.TestCase):
             me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             expect(me.locator('.garden-post').first).to_be_visible()
             again=visit()
-            # Fifteen again: Mina's garden joined as Tina's closed, and neither name reaches a visitor.
-            everything(again,15,named=False)
-            # The teacher browses the same public feed, without member actions.
+            # Fifteen again: Mina's garden joined as Tina's closed; only Rose has a public nickname.
+            everything(again,15,named=1)
+            expect(again.locator('.garden-post-name')).to_have_text('Rose')
+            # The teacher browses the same public feed with public social display names, without member actions.
             teacher=visit(teacher=True)
             expect(teacher.locator('.garden-feed-own')).to_be_empty()
             expect(teacher.locator('.garden-post button:not(.garden-post-comment,.garden-line):visible')).to_have_count(0)
@@ -10897,7 +10920,14 @@ class BrowserDiary(unittest.TestCase):
             if preview:teacher.wait_for_timeout(300);teacher.screenshot(path=preview+'/reports.png')
             reported.get_by_role('button',name='유지').click()
             expect(reported).to_be_hidden()
-            everything(teacher,15,named=False)
+            everything(teacher,15,named=True)
+            expect(teacher.locator('#neighborsBoard')).not_to_contain_text('Quinn')
+            expect(teacher.locator('.garden-post-name').first).to_be_visible()
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                teacher.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(teacher.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                for header in teacher.locator('.garden-post-head').all():
+                    self.assertTrue(header.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
             # Reading comments and removing one is all the teacher can do here.
             minty=teacher.get_by_role('article').filter(has=teacher.get_by_role('button',name='댓글 2개'))
             minty.get_by_role('button',name='댓글 2개').click()

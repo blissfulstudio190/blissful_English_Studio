@@ -2,6 +2,7 @@ import json
 
 import studio_request_context as context
 import studio_settings as settings
+import studio_contact_channels as contact_channels
 import studio_speech_service as speech_service
 from studio_page import public_page_shell
 from studio_request_context import review_request
@@ -9,7 +10,10 @@ from studio_request_context import review_request
 
 def public_business_details():
     labels=(('BUSINESS_NAME','상호명'),('BUSINESS_REG_NO','사업자등록번호'),('BUSINESS_PHONE','전화번호'),('BUSINESS_ADDRESS','사업장 주소'),('BUSINESS_OWNER','대표자명'),('BUSINESS_EMAIL','이메일'))
-    return [{'label':label,'value':settings.BUSINESS[key]} for key,label in labels if settings.BUSINESS[key]]
+    fields = [{'label':label,'value':settings.BUSINESS[key]} for key,label in labels if settings.BUSINESS[key]]
+    if contact_channels.kakao_chat_url():
+        fields.append({'label':'카카오톡 채널','value':contact_channels.KAKAO_PATH})
+    return fields
 
 
 def studio_page_with_business():
@@ -22,7 +26,7 @@ KOREAN_POLICY_DRAFTS = {'privacy': '1. 개인정보 처리 목적 및 항목\n�
 REFUND_REVIEW_TEXT = KOREAN_POLICY_DRAFTS['refund']
 
 
-ANALYTICS_PRIVACY_DISCLOSURE = '\n\n[선택 방문 통계 — Google Analytics 4]\n이용자가 방문 통계를 허용하는 경우에만 Google Analytics를 사용합니다. 방문·유입 경로, 기기 및 브라우저 정보, 쿠키 식별자, 페이지·학습 화면 유형, 활성 상태에 기반한 참여 시간, 공개 게시판 검색 주제, 자료 유형별 다운로드 및 가입·예약·구매 단계 통계를 분석합니다. 이름, 연락처, 개인 학습 내용, 원본 검색어·파일명, 결제 인증정보는 통계 이벤트에 포함하지 않습니다. Google 서비스 이용 시 통계 데이터가 국외에서 처리될 수 있습니다. 통계를 거부해도 회원가입·예약·수업 이용에 제한이 없으며, 홈페이지 하단 방문 통계 설정에서 허용을 철회할 수 있습니다. Google의 데이터 처리 안내: https://policies.google.com/privacy'
+ANALYTICS_PRIVACY_DISCLOSURE = '\n\n[선택 방문 통계 — Google Analytics 4]\n이용자가 방문 통계를 허용하는 경우에만 Google Analytics를 사용합니다. 방문·유입 경로, 기기 및 브라우저 정보, 쿠키 식별자, 페이지·학습 화면 유형, 활성 상태에 기반한 참여 시간, 공개 게시판 검색 주제, 자료 유형별 다운로드 및 가입·예약·구매 및 상담 시작·채널 연결 단계 통계를 분석합니다. 이름, 연락처, 상담 내용, 개인 학습 내용, 원본 검색어·파일명, 결제 인증정보는 통계 이벤트에 포함하지 않습니다. Google 서비스 이용 시 통계 데이터가 국외에서 처리될 수 있습니다. 통계를 거부해도 회원가입·예약·수업 이용에 제한이 없으며, 홈페이지 하단 방문 통계 설정에서 허용을 철회할 수 있습니다. Google의 데이터 처리 안내: https://policies.google.com/privacy'
 
 
 def policy_text(name):

@@ -751,13 +751,18 @@ class StudioStructure(unittest.TestCase):
             self.assertIn(f'src="/static/{name}-logo.svg"', button)
             self.assertNotIn('<svg', button)
             self.assertNotIn(f'{name}-wordmark', page)
-        # The bottom menu's marks are the same drawings without the coloured tile.
+        # The legacy bare marks are still valid assets; navigation now uses the complete logo tiles.
         for name in ('toofish', 'treedays', 'favbread'):
             logo, mark = ((ROOT / f'static/{name}-{kind}.svg').read_text() for kind in ('logo', 'mark'))
             tile = re.search(r'<rect [^>]*fill="(#\w+)"', logo).group(1)
             self.assertNotIn(tile, mark)
             drawing = [part for part in re.findall(r'<(?:path|circle|rect)[^>]*>', logo) if f'fill="{tile}"' not in part]
             self.assertEqual(re.findall(r'<(?:path|circle|rect)[^>]*>', mark), drawing)
+        from studio_first_view import member_frame
+        frame = member_frame('<header></header>', 'dailyBeatitudes', 'content')
+        for name in ('toofish', 'treedays', 'favbread'):
+            self.assertIn(f'/static/{name}-logo.svg', frame)
+        self.assertNotIn('-mark.svg', frame)
         # All five loaves are orange, in a brown basket (owner request, December 30, 2026).
         basket = (ROOT / 'static/favbread-logo.svg').read_text()
         self.assertEqual((basket.count('stroke="#e08b5f"'), basket.count('stroke="#7a4a26"')), (5, 1))
@@ -966,13 +971,12 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("card_pending:'카드결제 대기'",page)
         self.assertNotIn('카드결제 청구서 대기',page)
         self.assertIn('bank-card-payment-guide',page)
-        contact='카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)'
-        self.assertIn(contact,page,'Order confirmation must retain the payment contact instructions.')
-        self.assertIn("contact+'로 주문하신 수강권을 알려 주세요.'",page)
+        self.assertNotIn('blissful_English',page,'Public checkout must not expose a personal Kakao ID.')
+        self.assertIn("manualContactLink(),' 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요.'",page)
         self.assertIn('청구서가 3~5분 이내에 도착하지 않으면',page)
         self.assertIn("link.dataset.supportTopic='invoice'",page)
         checkout=(ROOT/'frontend/pages/checkout.html').read_text(encoding='utf-8')
-        self.assertIn('카카오톡 <b>blissful_English</b>',checkout)
+        self.assertIn('id="manualCardContact" href="/contact"',checkout)
         self.assertIn('문자 <b>010-7309-9010</b>',checkout)
         self.assertIn('카카오톡이나 문자로 받은 결제선생 청구서에서 결제해 주세요.',checkout)
         self.assertNotIn('계좌이체는 필요하지 않습니다.',checkout)

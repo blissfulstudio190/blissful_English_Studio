@@ -534,6 +534,26 @@ class LayoutConsistency(unittest.TestCase):
                     expect(desk.locator('.support-log')).to_contain_text('예약 확인 요청')
                 page.close()
 
+    def test_short_contact_link_directly_opens_existing_support_for_guest_and_member(self):
+        browser = self.browse()
+        for member in (False, True):
+            with self.subTest(member=member):
+                client = self.client(student_id='ha', student_version=0) if member else self.client()
+                # route.fulfill cannot follow a synthetic host's HTTP redirect.
+                # Assert the real Flask redirect first, then load its exact target in the browser fixture.
+                redirected = client.get('/contact?from=kakao')
+                self.assertEqual(redirected.status_code, 302)
+                page = self.open(browser, client, 390, 844, redirected.headers['Location'].lstrip('/'))
+                desk = page.locator('#learningToolsDialog')
+                expect(desk).to_be_visible()
+                expect(desk.locator('textarea')).to_be_visible()
+                expect(desk.locator('[name=email]')).to_have_count(0 if member else 1)
+                page.locator('#learningToolsClose').click()
+                expect(desk).to_be_hidden()
+                if not member:
+                    expect(page.locator('#account')).to_be_visible()
+                page.close()
+
     def test_support_consent_history_and_agent_handoff(self):
         import studio_contact_agent as agent
         from test_contact_agent import provider
