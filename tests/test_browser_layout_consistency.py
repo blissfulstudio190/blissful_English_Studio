@@ -495,15 +495,19 @@ class LayoutConsistency(unittest.TestCase):
                         self.assertLessEqual(x,20)
                         self.assertLessEqual(height-y-h,30)
                         self.assertEqual(launcher.evaluate("el=>getComputedStyle(el).backgroundColor"),'rgb(230, 220, 242)')
+                        # It stays in one place and in sight, even above other controls.
+                        for top in ('document.body.scrollHeight','document.body.scrollHeight/2','0'):
+                            page.evaluate(f'window.scrollTo(0,{top})')
+                            page.wait_for_timeout(100)
+                            expect(launcher).to_be_visible()
+                            self.assertEqual(launcher.evaluate(geometry),[x,y,w,h])
+                        # At the end of the page every footer link is clear of it.
                         page.evaluate('window.scrollTo(0,document.body.scrollHeight)')
-                        self.assertEqual(launcher.evaluate(geometry),[x,y,w,h])
+                        for link in page.locator('footer :is(a,button):visible').all():
+                            self.assertTrue(link.evaluate('''el=>{const a=el.getBoundingClientRect(),b=document.querySelector('#supportFloat').getBoundingClientRect();
+                             return a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom}'''),link.inner_text())
                         page.evaluate('window.scrollTo(0,0)')
-                        if launcher.is_visible():
-                            launcher.click()
-                        else:
-                            expect(launcher).to_have_attribute('data-support-obstructed','')
-                            page.locator('#studioHeaderMenuToggle').click()
-                            page.locator('#studioHeaderOptions').get_by_role('button',name='고객센터',exact=True).click()
+                        launcher.click()
                 desk=page.locator('#learningToolsDialog')
                 open_support()
                 expect(desk).to_be_visible()

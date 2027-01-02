@@ -3400,7 +3400,9 @@ class GuestBooking(unittest.TestCase):
                             self.assertLessEqual(launcher.evaluate('el=>el.getBoundingClientRect().left'),20)
                             self.assertEqual(launcher.evaluate('el=>getComputedStyle(el).position'),'fixed')
                             target=slots.first if width==360 else slots.last
-                            target.scroll_into_view_if_needed()
+                            # The support button never moves or hides, so a visitor scrolls a time clear of it.
+                            target.evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
+                            expect(launcher).to_be_visible()
                             box=target.bounding_box()
                             page.wait_for_function('(p)=>!!document.elementFromPoint(p[0],p[1])?.closest("#homeSlots button")',arg=[box['x']+box['width']/2,box['y']+box['height']/2])
                             page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
