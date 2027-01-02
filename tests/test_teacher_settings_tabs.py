@@ -236,7 +236,11 @@ class TeacherSettings(unittest.TestCase):
             expect(storage.get_by_role('link', name='Render에서 늘리기')).to_have_attribute('rel', 'noopener noreferrer')
             page.evaluate("""window.storage={total_bytes:1073741824,free_bytes:118111600,used_percent:89,warning:'high',
                 database_bytes:83886080,backup_bytes:838860800,manage_url:null};selectTeacherSettingsTab('system')""")
-            expect(storage).to_contain_text('곧 늘려야 해요')
+            expect(storage).to_contain_text('80% 경고: 저장 공간 점검')
+            expect(storage.locator('progress')).to_have_attribute('data-level', 'full')
+            page.evaluate("""Object.assign(window.storage,{free_bytes:53687091,used_percent:95,warning:'critical'});
+                selectTeacherSettingsTab('system')""")
+            expect(storage).to_contain_text('90% 긴급: 즉시 저장 공간 점검')
             expect(storage.locator('progress')).to_have_attribute('data-level', 'full')
             expect(storage.get_by_role('link')).to_have_count(0)
             page.evaluate("document.getElementById('teacherLogout').click()")
