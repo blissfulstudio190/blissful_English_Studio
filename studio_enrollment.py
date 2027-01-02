@@ -16,7 +16,7 @@ from studio_paid_services import limit_changes
 import studio_account_mail as account_mail
 import studio_member_merge as member_merge
 import studio_member_phone as member_phone
-import studio_pass_orders as pass_orders
+import studio_member_names as member_names
 import studio_request_context as context
 import studio_settings as settings
 from studio_items import studio_read, studio_save, studio_text
@@ -148,7 +148,7 @@ def register_routes(app):
     def admin_activity_log():
         if not auth() or review_request() or session.get('review_scope'): return error('Admin access required.',403)
         with context.db() as c:
-            names=pass_orders.admin_student_display_names(c)
+            names=member_names.admin_student_display_names(c)
             rows=[dict(created=r['created'],student=names.get(r['student_id'],'Former student'),action='Booking · '+r['action'],detail=(r['new_date'] or r['old_date'] or '')+' '+(r['new_start'] or r['old_start'] or '')) for r in c.execute("SELECT * FROM booking_events WHERE actor='admin' ORDER BY created DESC LIMIT 100")]
             rows += [dict(created=r['created'],student=names.get(r['owner'],'Former student'),action='Enrollment status',detail=r['previous']+' → '+r['current']) for r in studio_read(c,'teacher_enrollment_history',limit=100)]
             rows += [dict(created=r['updated'],student=names.get(r['owner'],'Former student'),action='Lesson note draft',detail='Saved revision') for r in c.execute("SELECT owner,updated FROM lesson_note_drafts ORDER BY updated DESC LIMIT 100")]

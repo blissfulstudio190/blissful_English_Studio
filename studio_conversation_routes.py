@@ -5,7 +5,7 @@ from flask import jsonify, request
 
 import studio_booking_slots as booking_slots
 import studio_notice_visibility as notice_visibility
-import studio_pass_orders as pass_orders
+import studio_member_names as member_names
 import studio_request_context as context
 from studio_conversations import (
     conversation_version, direct_message_page, direct_message_students, direct_threads,
@@ -54,7 +54,7 @@ def register_routes(app):
                     return jsonify(ok=True)
                 owner=studio_text(x,'owner',100,False) if teacher else a['id']
                 if teacher and not owner and request.method=='GET':
-                    names=pass_orders.admin_student_display_names(c)
+                    names=member_names.admin_student_display_names(c)
                     return jsonify(students=direct_message_students(c, names))
                 target=c.execute("SELECT id FROM students WHERE id=? AND verified=1 AND id NOT LIKE 'trial%'",(owner,)).fetchone()
                 if not target: return error('Student not found.',404)
@@ -100,7 +100,7 @@ def register_routes(app):
     @teacher_required('Admin sign-in required.')
     def note_inbox():
         with context.db() as c:
-            names=pass_orders.admin_student_display_names(c)
+            names=member_names.admin_student_display_names(c)
             threads,direct=question_threads(c, names),direct_threads(c, names)
             return jsonify(threads=threads,unread=sum(g['unread'] for g in threads),
                            direct=direct,direct_unread=sum(g['unread'] for g in direct))
@@ -133,6 +133,6 @@ def register_routes(app):
                     c.commit()
                     return jsonify(ok=True)
                 messages.sort(key=lambda m:(m['created'],m['id']))
-                return jsonify(note=n,student_name=pass_orders.admin_student_display_names(c).get(owner,target['name']) if teacher else target['name'],messages=[{**{k:m[k] for k in ('id','text','sender','created','teacher_read')},'student_read':bool(m.get('student_read'))} for m in messages])
+                return jsonify(note=n,student_name=member_names.admin_student_display_names(c).get(owner,target['name']) if teacher else target['name'],messages=[{**{k:m[k] for k in ('id','text','sender','created','teacher_read')},'student_read':bool(m.get('student_read'))} for m in messages])
         except StudioActionError as e: return error(str(e),e.status)
         except (ValueError,TypeError,KeyError) as e: return error(str(e))

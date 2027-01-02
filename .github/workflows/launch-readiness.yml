@@ -52,13 +52,31 @@ on:
       - 'tests/test_home_thumbnail_cache.py'
       - 'tests/test_contact_agent.py'
       - 'tests/test_teacher_address.py'
+      - 'tests/test_admin_sessions.py'
       - 'tests/test_offsite_backup.py'
+      - 'tests/test_calendar_sync_config.py'
+      - 'tests/test_galaxy_off.py'
+      - 'tests/test_instructor_scope.py'
+      - 'tests/test_journal_stories.py'
+      - 'tests/test_leftover_passes.py'
+      - 'tests/test_lesson_prep.py'
+      - 'tests/test_manual_invoice_block_reason.py'
+      - 'tests/test_private_student_merge.py'
+      - 'tests/test_question_bank.py'
+      - 'tests/test_retired_diary_scope.py'
+      - 'tests/test_slide_captions.py'
+      - 'tests/test_speaking_history.py'
+      - 'tests/test_speaking_plan.py'
+      - 'tests/test_student_calendar_subscription.py'
+      - 'tests/test_browser_teacher_inbox.py'
+      - 'tests/test_home_sections.py'
+      - 'tests/test_visitor_navigation.py'
       - 'scripts/run-tests-parallel.py'
       - '.github/actions/**'
       - '.github/workflows/launch-readiness.yml'
   push:
     branches: [main]
-    paths: ['app.py', 'backup.py', 'restore_db.py', 'static/index.html', 'frontend/**', 'studio_*.py', 'tests/test_studio_structure.py', 'tests/test_repository_dedup.py', 'tests/analytics-internal.test.mjs', 'tests/test_studio_operations.py', 'tests/test_studio_accounting.py', 'tests/test_accounting_import.py', 'tests/test_accounting_fees.py', 'tests/test_browser_accounting_import.py', 'requirements.txt', 'pdf_local_ocr.py', 'tests/test_pdf_local_ocr.py', 'tests/test_launch_readiness.py', 'tests/test_stories_and_questions.py', 'tests/test_app_devices.py', 'tests/test_payssam_browser.py', 'tests/test_payssam_connect.py', 'tests/payssam_sign_in_rehearsal.py', 'tests/test_invoice_provider_queue.py', 'tests/test_invoice_voids.py', 'tests/test_invoice_payments.py', 'tests/test_payment_receipts.py', 'tests/test_payssam_void_browser.py', 'tests/test_payssam_payment_browser.py', 'tests/test_refund_receipt_browser.py', 'requirements-payssam.txt', 'scripts/payssam_browser_login.py', 'tests/test_studio_captions.py', 'tests/test_studio_speech_cache.py', 'tests/test_browser_signup.py', 'tests/test_browser_time_blocks.py', 'tests/test_browser_layout_consistency.py', 'tests/test_browser_first_load.py', 'tests/test_browser_live_correction.py', 'tests/test_request_timing.py', 'tests/test_offsite_backup.py', 'scripts/run-tests-parallel.py', '.github/actions/**', '.github/workflows/launch-readiness.yml']
+    paths: ['app.py', 'backup.py', 'restore_db.py', 'static/index.html', 'frontend/**', 'studio_*.py', 'tests/test_studio_structure.py', 'tests/test_repository_dedup.py', 'tests/analytics-internal.test.mjs', 'tests/test_studio_operations.py', 'tests/test_studio_accounting.py', 'tests/test_accounting_import.py', 'tests/test_accounting_fees.py', 'tests/test_browser_accounting_import.py', 'requirements.txt', 'pdf_local_ocr.py', 'tests/test_pdf_local_ocr.py', 'tests/test_launch_readiness.py', 'tests/test_stories_and_questions.py', 'tests/test_app_devices.py', 'tests/test_admin_sessions.py', 'tests/test_payssam_browser.py', 'tests/test_payssam_connect.py', 'tests/payssam_sign_in_rehearsal.py', 'tests/test_invoice_provider_queue.py', 'tests/test_invoice_voids.py', 'tests/test_invoice_payments.py', 'tests/test_payment_receipts.py', 'tests/test_payssam_void_browser.py', 'tests/test_payssam_payment_browser.py', 'tests/test_refund_receipt_browser.py', 'requirements-payssam.txt', 'scripts/payssam_browser_login.py', 'tests/test_studio_captions.py', 'tests/test_studio_speech_cache.py', 'tests/test_browser_signup.py', 'tests/test_browser_time_blocks.py', 'tests/test_browser_layout_consistency.py', 'tests/test_browser_first_load.py', 'tests/test_browser_live_correction.py', 'tests/test_request_timing.py', 'tests/test_offsite_backup.py', 'tests/test_calendar_sync_config.py', 'tests/test_galaxy_off.py', 'tests/test_instructor_scope.py', 'tests/test_journal_stories.py', 'tests/test_leftover_passes.py', 'tests/test_lesson_prep.py', 'tests/test_manual_invoice_block_reason.py', 'tests/test_private_student_merge.py', 'tests/test_question_bank.py', 'tests/test_retired_diary_scope.py', 'tests/test_slide_captions.py', 'tests/test_speaking_history.py', 'tests/test_speaking_plan.py', 'tests/test_student_calendar_subscription.py', 'tests/test_browser_teacher_inbox.py', 'tests/test_home_sections.py', 'tests/test_visitor_navigation.py', 'scripts/run-tests-parallel.py', '.github/actions/**', '.github/workflows/launch-readiness.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -106,8 +124,28 @@ jobs:
         run: python -m unittest discover -s tests -p test_contact_agent.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_teacher_address.py -v
+      - name: Verify administrator session revocation and sign-in limits
+        run: python -m unittest discover -s tests -p test_admin_sessions.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_offsite_backup.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
+        name: Access, pass, calendar and learning contracts
+        run: >-
+          python scripts/run-tests-parallel.py --workers 2 --batch 20
+          test_calendar_sync_config.py
+          test_galaxy_off.py
+          test_instructor_scope.py
+          test_journal_stories.py
+          test_leftover_passes.py
+          test_lesson_prep.py
+          test_manual_invoice_block_reason.py
+          test_private_student_merge.py
+          test_question_bank.py
+          test_retired_diary_scope.py
+          test_slide_captions.py
+          test_speaking_history.py
+          test_speaking_plan.py
+          test_student_calendar_subscription.py
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_studio_accounting.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
@@ -163,7 +201,7 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - id: same
@@ -195,3 +233,6 @@ jobs:
           test_payssam_void_browser.py
           test_payssam_payment_browser.py
           test_refund_receipt_browser.py
+          test_browser_teacher_inbox.py
+          test_home_sections.py
+          test_visitor_navigation.py
