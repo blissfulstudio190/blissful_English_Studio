@@ -8543,6 +8543,175 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 finally:
                     browser.close()
 
+    def test_task_move_group_from_inline_edit_and_native_drag(self):
+        learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
+        section = re.search(r'<section class="learning-overview-section" id="learningTasks" hidden>.*?</section>',
+                            learning, re.S).group(0)
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        tools = learning_tools_source()
+        painter = tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
+        with sync_playwright() as p:
+            for engine in (p.chromium,p.webkit):
+                browser = engine.launch(headless=True)
+                try:
+                    for width,height in ((320,740),(390,844),(844,390),(1280,800)):
+                        page = browser.new_page(viewport={'width':width,'height':height})
+                        page.set_content(styles+'<main class="wrap"><div id="studentProgress">'+section+'</div></main>')
+                        page.add_script_tag(content="""
+                            const $=s=>document.querySelector(s),today=()=> '2027-01-03';
+                            """+UI_CONTROLS+"""
+                            let calls=[],fail=false,groups=[{id:'web',name:'Website',color:'#b1c7d8'},
+                              {id:'study',name:'Study',color:'#b9a6d8'}];
+                            let items=[{id:'a',text:'카카오연동',deadline:'2027-01-04',important:true,color:'#ddcdee'},
+                              {id:'b',text:'Other task',group_id:'study'}];
+                            async function changeLearningTask(data){
+                               calls.push(data);if(fail)return false;
+                               const item=items.find(t=>t.id===data.id);
+                               if('group_id' in data)item.group_id=data.group_id;
+                               if('text' in data)item.text=data.text;
+                               if(data.placement){
+                                 const rows=items.filter(t=>t!==item&&(t.group_id||null)===(item.group_id||null)).sort((a,b)=>(a.position??-1)-(b.position??-1));
+                                 const anchor=rows.findIndex(t=>t.id===data.anchor_id);
+                                 rows.splice(data.placement==='end'?rows.length:anchor+(data.placement==='after'?1:0),0,item);
+                                 rows.forEach((t,i)=>t.position=i);
+                               }
+                               paintLearningTasks(items,groups);return true;
+                            }
+                            """+painter+"paintLearningTasks(items,groups);")
+                        row=page.locator('[data-task-id="a"]')
+                        group=lambda id:page.locator(f'[data-group-id="{id}"]')
+                        # Moving into an empty, folded group works without dragging.
+                        group('web').locator('.task-group-summary').click()
+                        row.get_by_role('button',name='수정',exact=True).click()
+                        picker=row.get_by_role('combobox',name='Move to group')
+                        move=row.get_by_role('button',name='이동',exact=True)
+                        expect(picker).to_have_value('')
+                        expect(move).to_be_disabled()
+                        picker.select_option('web')
+                        if os.environ.get('STUDY_SCREENSHOTS') and width in (390,1280):
+                            path = Path(os.environ['STUDY_SCREENSHOTS'])
+                            path.mkdir(parents=True,exist_ok=True)
+                            row.screenshot(path=str(path/f'todo-move-{engine.name}-{width}-choose.png'),animations='disabled')
+                        self.assertTrue(row.locator('.task-edit-group').evaluate(
+                            'e=>e.scrollWidth<=e.clientWidth+2'))
+                        self.assertTrue(row.locator('.task-edit-group').evaluate(
+                            'e=>e.getBoundingClientRect().top>=e.closest(".task-row").querySelector(".task-actions").getBoundingClientRect().bottom-1'))
+                        self.assertTrue(move.evaluate('e=>e.getBoundingClientRect().height>=44'))
+                        page.evaluate('fail=true')
+                        move.click()
+                        expect(picker).to_have_value('web')
+                        expect(move).to_be_enabled()
+                        expect(row.locator('.task-move-notice')).to_be_visible()
+                        expect(group('').locator('[data-task-id="a"]')).to_be_visible()
+                        # Repaint without a submission retains the pending choice and text.
+                        page.evaluate('fail=false;paintLearningTasks(items,groups)')
+                        expect(picker).to_have_value('web')
+                        move.click()
+                        expect(group('web').locator('[data-task-id="a"]')).to_be_visible()
+                        expect(group('web').locator('.task-group-count')).to_have_text('0 / 1')
+                        expect(group('').locator('.task-group-count')).to_have_text('0 / 0')
+                        expect(row.locator('.task-deadline')).to_contain_text('2027-01-04')
+                        expect(row).to_have_attribute('data-custom-color','#ddcdee')
+                        expect(row).to_have_attribute('data-important','true')
+                        expect(picker).to_have_count(0)
+                        # Edit text and group in the same save, then move back to Ungrouped.
+                        row.get_by_role('button',name='수정',exact=True).click()
+                        row.get_by_role('textbox',name='할 일 내용').fill('카카오 연동')
+                        picker.select_option('study')
+                        move.click()
+                        expect(group('study').locator('[data-task-id="a"]')).to_contain_text('카카오 연동')
+                        row.get_by_role('button',name='수정',exact=True).click()
+                        picker.select_option('')
+                        move.click()
+                        expect(group('').locator('[data-task-id="a"]')).to_be_visible()
+                        # Keyboard edit works when auto-sort is enabled, without manual reorder controls.
+                        page.evaluate("$('#learningTaskSort').setAttribute('aria-pressed','true');paintLearningTasks(items,groups)")
+                        expect(row.locator('.task-moves')).to_have_count(0)
+                        row.get_by_role('button',name='수정',exact=True).click()
+                        picker.select_option('web')
+                        row.get_by_role('textbox',name='할 일 내용').press('Enter')
+                        expect(group('web').locator('[data-task-id="a"]')).to_be_visible()
+                        page.evaluate("$('#learningTaskSort').setAttribute('aria-pressed','false');paintLearningTasks(items,groups)")
+                        # Native drag targets a real group header even if there are no target rows.
+                        page.evaluate("""() => {
+                            const source=document.querySelector('[data-task-id="a"] .task-moves');
+                            const target=document.querySelector('[data-group-id=""] .task-group-summary');
+                            const dataTransfer=new DataTransfer();
+                            source.dispatchEvent(new DragEvent('dragstart',{dataTransfer,bubbles:true}));
+                            target.dispatchEvent(new DragEvent('dragover',{dataTransfer,bubbles:true,cancelable:true}));
+                            if(!target.closest('.task-group').classList.contains('task-drop-target'))throw Error('missing drop highlight');
+                            target.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
+                        }""")
+                        expect(group('').locator('[data-task-id="a"]')).to_be_visible()
+                        expect(page.locator('.task-drop-target')).to_have_count(0)
+                        self.assertEqual(page.evaluate('calls.at(-1)'),dict(action='move_group',id='a',group_id=None,placement='end',expected_group_id='web'))
+                        page.evaluate("""() => {
+                            const source=document.querySelector('[data-task-id="a"] .task-moves'),target=document.querySelector('[data-task-id="b"]');
+                            const dt=new DataTransfer(),r=target.getBoundingClientRect(),opts={dataTransfer:dt,bubbles:true,cancelable:true,clientY:r.top+1,clientX:r.left+1};
+                            source.dispatchEvent(new DragEvent('dragstart',opts));target.dispatchEvent(new DragEvent('dragover',opts));
+                            if(!target.classList.contains('task-drop-before'))throw Error('missing insertion marker');
+                            target.dispatchEvent(new DragEvent('drop',opts));
+                        }""")
+                        expect(group('study').locator('.task-row').first).to_have_attribute('data-task-id','a')
+                        self.assertEqual(page.evaluate('calls.at(-1).anchor_id'),'b')
+                        # In auto-sort the existing pencil acts as a group-only drag handle.
+                        page.evaluate("$('#learningTaskSort').setAttribute('aria-pressed','true');paintLearningTasks(items,groups)")
+                        expect(row.locator('[data-task-edit]')).to_have_attribute('draggable','true')
+                        page.evaluate("""() => {
+                            const source=document.querySelector('[data-task-id="a"] [data-task-edit]'),target=document.querySelector('[data-group-id="web"] .task-group-summary');
+                            const dt=new DataTransfer(),opts={dataTransfer:dt,bubbles:true,cancelable:true};
+                            source.dispatchEvent(new DragEvent('dragstart',opts));target.dispatchEvent(new DragEvent('drop',opts));
+                        }""")
+                        expect(group('web').locator('[data-task-id="a"]')).to_be_visible()
+                        self.assertIsNone(page.evaluate('calls.at(-1).placement'))
+                        # Synthetic touch sequence: a swipe before the hold threshold does not move.
+                        page.evaluate("$('#learningTaskSort').setAttribute('aria-pressed','false');paintLearningTasks(items,groups)")
+                        page.evaluate("""() => {
+                            const handle=document.querySelector('[data-task-id="a"] .task-moves');
+                            window.taskTestTouch=(name,x,y)=>{
+                                const e=new Event(name,{bubbles:true,cancelable:true});
+                                const point={identifier:1,clientX:x,clientY:y};
+                                Object.defineProperties(e,{touches:{value:name==='touchend'?[]:[point]},changedTouches:{value:[point]}});
+                                handle.dispatchEvent(e);
+                            };
+                            taskTestTouch('touchstart',10,10);taskTestTouch('touchmove',10,35);taskTestTouch('touchend',10,35);
+                        }""")
+                        page.wait_for_timeout(400)
+                        expect(page.locator('#learningTaskList')).not_to_have_attribute('data-task-dragging','true')
+                        expect(group('web').locator('[data-task-id="a"]')).to_be_visible()
+                        # A deliberate hold activates the same drag session. Cancel leaves records unchanged.
+                        page.evaluate("taskTestTouch('touchstart',10,10)")
+                        expect(page.locator('#learningTaskList')).to_have_attribute('data-task-dragging','true')
+                        page.evaluate("taskTestTouch('touchcancel',10,10)")
+                        expect(page.locator('#learningTaskList')).not_to_have_attribute('data-task-dragging','true')
+                        expect(group('web').locator('[data-task-id="a"]')).to_be_visible()
+                        # The empty group can be hovered open and receives a touch drop.
+                        group('').locator('.task-group-summary').click()
+                        expect(group('').locator('.task-group-body')).not_to_have_attribute('open','')
+                        page.evaluate("""() => {
+                            const handle=document.querySelector('[data-task-id="a"] .task-moves');
+                            const target=document.querySelector('[data-group-id=""] .task-group-summary');
+                            target.scrollIntoView({block:'center'});
+                            const dt=new DataTransfer(),r=target.getBoundingClientRect(),opts={dataTransfer:dt,bubbles:true,cancelable:true,clientX:r.left+12,clientY:r.top+r.height/2};
+                            handle.dispatchEvent(new DragEvent('dragstart',opts));target.dispatchEvent(new DragEvent('dragover',opts));
+                        }""")
+                        expect(group('').locator('.task-group-body')).to_have_attribute('open','')
+                        page.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))")
+                        expect(group('').locator('.task-group-body')).not_to_have_attribute('open','')
+                        group('').locator('.task-group-summary').scroll_into_view_if_needed()
+                        box=group('').locator('.task-group-summary').bounding_box()
+                        x,y=box['x']+12,box['y']+box['height']/2
+                        page.evaluate("taskTestTouch('touchstart',10,10)")
+                        expect(page.locator('#learningTaskList')).to_have_attribute('data-task-dragging','true')
+                        page.evaluate("([x,y])=>{taskTestTouch('touchmove',x,y);taskTestTouch('touchend',x,y)}",[x,y])
+                        expect(group('').locator('[data-task-id="a"]')).to_be_visible()
+                        expect(page.locator('#learningTaskList')).not_to_have_attribute('data-task-dragging','true')
+                        page.close()
+                finally:
+                    browser.close()
+
     def test_task_settings_weekly_sort_and_drag(self):
         learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
         section = re.search(r'<section class="learning-overview-section" id="learningTasks" hidden>.*?</section>',
@@ -8569,6 +8738,11 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         async function changeLearningTask(data){
                             calls.push(data);
                             if(data.action==='reorder')data.ids.forEach((id,position)=>tasks.find(t=>t.id===id).position=position);
+                            if(data.action==='move_group'&&data.anchor_id){
+                              const item=tasks.find(t=>t.id===data.id),rows=tasks.filter(t=>t!==item).sort((a,b)=>a.position-b.position);
+                              rows.splice(rows.findIndex(t=>t.id===data.anchor_id)+(data.placement==='after'?1:0),0,item);
+                              rows.forEach((t,i)=>t.position=i);
+                            }
                             paintLearningTasks(tasks);return true;
                         }
                         """+UI_CONTROLS+renderer+setup+journal_dropdown_script()+"""
@@ -8599,7 +8773,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         const target=document.querySelector('[data-task-id="urgent"]');
                         const dataTransfer=new DataTransfer();
                         source.dispatchEvent(new DragEvent('dragstart',{dataTransfer,bubbles:true}));
-                        target.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
+                        target.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true,clientY:target.getBoundingClientRect().bottom-1}));
                     }""")
                     expect(page.locator('.task-row').last).to_have_attribute('data-task-id','first')
                 finally:

@@ -78,3 +78,41 @@ test('Add toolbar keeps priority controls inside the single options disclosure',
  for(const id of ['learningTaskUrgent','learningTaskImportant','learningTaskRepeat','learningTaskDeadline'])assert.match(disclosure,new RegExp('id="'+id+'"'));
  assert.doesNotMatch(form.slice(0,form.indexOf('<details')), /learningTaskUrgent|learningTaskImportant/);
 });
+
+test('group drop targets distinguish before, after, header, archived and auto-sort',()=>{
+ const ctx=vm.createContext({});
+ vm.runInContext(js.slice(js.indexOf('function taskDragTarget('),js.indexOf('function endTaskDrag(')),ctx);
+ const section={dataset:{groupId:'web'}},source={dataset:{groupId:''}};
+ const row=(taskId,taskTone='normal')=>({dataset:{taskId,taskTone},getBoundingClientRect:()=>({top:100,height:80})});
+ const element=(group,item=null)=>({closest:s=>s==='.task-group'?group:item});
+ const list={contains:s=>s===section||s===source},session={id:'a',group:'',auto:false};
+ const target=row('b');
+ assert.equal(ctx.taskDragTarget(list,session,element(section,target),101).placement,'before');
+ assert.equal(ctx.taskDragTarget(list,session,element(section,target),178).placement,'after');
+ assert.equal(ctx.taskDragTarget(list,session,element(section,target),178).anchor_id,'b');
+ assert.equal(ctx.taskDragTarget(list,session,element(section),100).placement,'end');
+ assert.equal(ctx.taskDragTarget(list,session,element(source,row('a')),100),null);
+ assert.equal(ctx.taskDragTarget(list,session,element(section,row('done','complete')),100),null);
+ session.auto=true;
+ assert.equal(ctx.taskDragTarget(list,session,element(section,target),178).group,'web');
+ assert.equal(ctx.taskDragTarget(list,session,element(section,target),178).placement,undefined);
+ assert.equal(ctx.taskDragTarget(list,session,element(source,target),178),null);
+});
+
+test('real task mutation uses server-provided move undo and suppresses a new undo on reversal',async()=>{
+ const items=[{id:'a',group_id:'web',position:2,done:false}];
+ const moveUndo={action:'move_group',id:'a',group_id:null,expected_group_id:'web',placement:'start',expected_position:2};
+ const calls=[],offered=[],status={textContent:''},root={getClientRects:()=>[{}]};
+ const ctx=vm.createContext({
+  $:s=>s==='#learningTaskStatus'?status:s==='#learningTasks'?root:null,
+  learningTaskBusy:false,local:false,learningOverviewSequence:1,taskReadVersion:0,
+  currentStudioView:'myLessons',qaIdentity:()=> 'fixture',canUseVocabulary:()=>true,studioLearningInteractive:()=>true,
+  taskSnapshotPath:p=>p,api:async(path,data)=>{calls.push(data);return {items,groups:[],move_undo:moveUndo}},
+  paintLearningTasks(){},dismissTaskUndo(){},offerTaskUndo:(...params)=>offered.push(params)
+ });
+ vm.runInContext(js.slice(js.indexOf('async function changeLearningTask('),js.indexOf("$('#learningTaskNewGroup').onclick")),ctx);
+ assert.equal(await ctx.changeLearningTask({action:'move_group',id:'a',group_id:'web'}),true);
+ assert.deepEqual(offered,[['a',false,moveUndo]]);
+ assert.equal(await ctx.changeLearningTask(moveUndo,{offerMoveUndo:false}),true);
+ assert.equal(offered.length,1);assert.equal(calls.length,2);
+});

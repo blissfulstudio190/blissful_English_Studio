@@ -1,13 +1,14 @@
 let learningOverviewSequence=0;
 let taskRequestDraft=null, taskReadVersion=0, taskRefreshAt=0;
-function clearLearningOverview(){clearTimeout(taskDayTimer);dismissTaskUndo();parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskList').taskItems=[];$('#learningTaskList').taskGroups=[];$('#learningTaskList').taskHistory=null;$('#learningTaskGroupEditor').replaceChildren();$('#learningTaskFilter').value='all';fillTaskGroups($('#learningTaskGroup'),[],'');taskRequestDraft=null;taskRefreshAt=0;restoreTaskSort();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');setTaskRepeat('',{});$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){endTaskDrag($('#learningTaskList'));clearTimeout(taskDayTimer);dismissTaskUndo();parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskList').taskItems=[];$('#learningTaskList').taskGroups=[];$('#learningTaskList').taskHistory=null;$('#learningTaskGroupEditor').replaceChildren();$('#learningTaskFilter').value='all';fillTaskGroups($('#learningTaskGroup'),[],'');taskRequestDraft=null;taskRefreshAt=0;restoreTaskSort();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');setTaskRepeat('',{});$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
 let learningTaskBusy=false;
 function paintLearningTasks(items=[],groups=$('#learningTaskList').taskGroups||[],history=$('#learningTaskList').taskHistory||null){
  parkInlineForm($('#learningTaskDeadlineDialog'));
  const list=$('#learningTaskList'),open=list.querySelector('.task-edit'),limit=5;
+ endTaskDrag(list);
  // Preserve an unfinished edit and only the groups opened on this visit.
- const draft=open&&!open.readOnly?{id:open.closest('.task-row').dataset.taskId,text:open.value}:null;let resume=null;
+ const draft=open&&!open.readOnly?{id:open.closest('.task-row').dataset.taskId,text:open.value,group:open.groupPicker?.value}:null;let resume=null;
  list.taskItems=items;list.taskGroups=groups;list.taskHistory=history;
  fillTaskGroups($('#learningTaskGroup'),groups,$('#learningTaskGroup').value);
  const filter=$('#learningTaskFilter').value,filterDay=filter==='today'||filter==='upcoming'?today():'';
@@ -73,7 +74,7 @@ function paintLearningTasks(items=[],groups=$('#learningTaskList').taskGroups||[
     const move=action(name,'chevron-'+direction,()=>void moveLearningTask(pendingIds,index,step,limit));
     move.dataset.taskMove=direction;move.disabled=!pendingIds[index+step];moves.append(move);
    }
-   connectTaskDrag(moves,row,pendingIds,item.id);
+   connectTaskDrag(moves,row,item.id,false);
     row.append(moves);
   }
   for(const [key,name,icon] of [['urgent','Urgent','urgent'],['important','Important','star']]){
@@ -81,7 +82,8 @@ function paintLearningTasks(items=[],groups=$('#learningTaskList').taskGroups||[
    toggle.classList.add('task-priority-option');toggle.dataset.taskPriority=key;toggle.setAttribute('aria-pressed',String(!!item[key]));
   }
   const edit=action('수정','edit',()=>editLearningTask(item,row,edit));edit.dataset.taskEdit='';
-  if(draft?.id===String(item.id))resume=()=>editLearningTask(item,row,edit,draft.text);
+  if(auto&&!archived(item)&&groups.length)connectTaskDrag(edit,row,item.id,true);
+  if(draft?.id===String(item.id))resume=()=>editLearningTask(item,row,edit,draft.text,draft.group);
   const deadline=action(item.deadline?'마감일 변경':'마감일 설정','calendar',()=>openLearningTaskDeadline(item,deadline.closest('.task-row')));
   deadline.title='반복 · 마감일 설정';
   deadline.classList.toggle('has-date',!!(item.deadline||item.repeat_daily||item.repeat_days?.length));
@@ -117,8 +119,7 @@ function paintLearningTasks(items=[],groups=$('#learningTaskList').taskGroups||[
   if(filter==='all'||filter==='done')group(body,previous,'completed','Completed ('+doneCount+')',done,pendingIds,g.id,doneCount);
   group(body,previous,'expired','Expired ('+missed.length+')',missed,pendingIds);
   disclosure.append(body);section.append(header,disclosure);content.append(section);
-  section.addEventListener('dragover',e=>{if(list.taskDragId&&items.some(t=>t.id===list.taskDragId&&key(t)!==g.id)){e.preventDefault();e.dataTransfer.dropEffect='move'}});
-  section.addEventListener('drop',e=>{const id=list.taskDragId;if(id&&items.some(t=>t.id===id&&key(t)!==g.id)){e.preventDefault();list.taskDragId=null;void changeLearningTask({action:'move_group',id,group_id:g.id||null})}});
+
  }
  list.replaceChildren(content);
  refreshTaskDays();
@@ -189,7 +190,7 @@ function refreshTaskDays(){
  }
  taskDayTimer=setTimeout(()=>{refreshTaskDays();if(typeof refreshTaskSnapshot==='function')void refreshTaskSnapshot(true)},Math.max(1,midnight-Date.now()));
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTaskDays()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)endTaskDrag($('#learningTaskList'));else refreshTaskDays()});
 window.addEventListener('pageshow',refreshTaskDays);
 // Long tasks show two lines. The button appears only where words are cut.
 function fitLearningTaskText(){
@@ -203,7 +204,7 @@ function learningTaskEditButton(id){
  return [...document.querySelectorAll('#learningTaskList .task-row')].find(el=>el.dataset.taskId===String(id))?.querySelector('[data-task-edit]');
 }
 // The text becomes a white field in the same place. Enter, the same button or a tap elsewhere saves; Escape cancels.
-async function editLearningTask(item,row,control,draft=null){
+async function editLearningTask(item,row,control,draft=null,draftGroup=null){
  const open=document.querySelector('#learningTaskList .task-edit');
  if(open){
   const same=row.contains(open);
@@ -213,6 +214,16 @@ async function editLearningTask(item,row,control,draft=null){
  const text=row.querySelector('.task-label>span'),field=make('textarea','task-edit'),icon=control.querySelector('[data-action-icon]');
  const name=(label,symbol)=>{control.setAttribute('aria-label',label);control.title=label;icon.dataset.actionIcon=symbol};
  const resize=()=>{field.style.height='0px';field.style.height=field.scrollHeight+'px'};
+ const groups=$('#learningTaskList').taskGroups||[],currentGroup=groups.some(g=>g.id===item.group_id)?item.group_id:'';
+ const groupField=make('div','task-edit-group task-group-toolbar'),picker=make('select'),moveButton=button('이동','secondary',()=>void field.commit(true)),notice=make('small','task-move-notice');
+ if(groups.length){
+  const caption=make('label','','Move to group');picker.id='learningTaskMoveGroup';caption.htmlFor=picker.id;
+  notice.setAttribute('role','status');notice.hidden=true;groupField.append(caption,picker,moveButton,notice);
+  fillTaskGroups(picker,groups,draftGroup===''||groups.some(g=>g.id===draftGroup)?draftGroup:currentGroup);field.groupPicker=picker;
+  picker.onchange=()=>{moveButton.disabled=picker.value===currentGroup;notice.hidden=true};
+  picker.onchange();
+ }
+
  const outside=e=>{
   if(!field.isConnected){document.removeEventListener('pointerdown',outside,true);return}
   // Other to-do controls keep the text open, so their own tap is never lost to a save.
@@ -220,17 +231,20 @@ async function editLearningTask(item,row,control,draft=null){
   void field.commit();
  };
  const close=focus=>{
-  document.removeEventListener('pointerdown',outside,true);field.replaceWith(text);name('수정','edit');
+  document.removeEventListener('pointerdown',outside,true);field.replaceWith(text);groupField.remove();name('수정','edit');
   if(focus)control.focus({preventScroll:true});
  };
  field.commit=async focus=>{
   const next=field.value.replace(/\s*\n\s*/g,' ').trim();
   if(field.readOnly)return false;
-  if(!next||next===item.text){close(focus);return true}
-  field.readOnly=true;
-  if(!await changeLearningTask({action:'edit',id:item.id,text:next})){field.readOnly=false;return false}
+  const group=field.groupPicker?.value??currentGroup,moving=group!==currentGroup,changed=!!next&&next!==item.text;
+  if(!changed&&!moving){close(focus);return true}
+  field.readOnly=true;picker.disabled=true;moveButton.disabled=true;notice.hidden=true;
+  const data=changed?{action:'edit',id:item.id,text:next,...(moving?{group_id:group||null,expected_group_id:currentGroup||null}:{})}:{action:'move_group',id:item.id,group_id:group||null,expected_group_id:currentGroup||null};
+  if(!await changeLearningTask(data)){field.readOnly=false;picker.disabled=false;moveButton.disabled=picker.value===currentGroup;if(moving){notice.textContent=$('#learningTaskStatus').textContent||'이동하지 못했어요. 다시 시도해 주세요.';notice.hidden=false}return false}
   document.removeEventListener('pointerdown',outside,true);
-  if(focus)learningTaskEditButton(item.id)?.focus({preventScroll:true});
+  if(moving)revealMovedTask(item.id,group);
+  else if(focus)learningTaskEditButton(item.id)?.focus({preventScroll:true});
   return true;
  };
  field.rows=1;field.maxLength=300;field.enterKeyHint='done';field.value=draft??item.text;field.setAttribute('aria-label','할 일 내용');
@@ -241,7 +255,7 @@ async function editLearningTask(item,row,control,draft=null){
   if(e.key==='Escape')close(true);else if(!e.repeat)void field.commit(true);
  };
  field.style.setProperty('font-weight',getComputedStyle(text).fontWeight,'important');
- text.replaceWith(field);name('저장','check');resize();
+ text.replaceWith(field);if(groups.length)row.append(groupField);name('저장','check');resize();
  document.addEventListener('pointerdown',outside,true);
  if(draft===null){field.focus({preventScroll:true});field.setSelectionRange(field.value.length,field.value.length)}
 }
@@ -254,34 +268,138 @@ async function moveLearningTask(order,index,step,limit){
  const moves=[...row?.querySelectorAll('[data-task-move]:not(:disabled)')||[]];
  (moves.find(el=>el.dataset.taskMove===(step<0?'up':'down'))||moves[0])?.focus();
 }
-function connectTaskDrag(moves,row,order,id){
- moves.title='드래그 또는 화살표로 순서 변경';
- moves.draggable=true;
- const list=row.ownerDocument.querySelector('#learningTaskList');
- const targetAt=(x,y)=>document.elementFromPoint(x,y)?.closest('.task-row,.task-group');
- const clear=()=>list.querySelectorAll('.task-drop-target').forEach(el=>el.classList.remove('task-drop-target'));
- const highlight=target=>{clear();if(target&&target!==row&&order.includes(target.dataset.taskId))target.classList.add('task-drop-target')};
- const drop=target=>{
-  clear();const index=order.indexOf(id),to=order.indexOf(target?.dataset.taskId);
-  const group=target?.closest('.task-group'),source=row.closest('.task-group');
-  if(group&&source&&group!==source){void changeLearningTask({action:'move_group',id,group_id:group.dataset.groupId||null});return}
-  if(index>=0&&to>=0&&index!==to)void moveLearningTask(order,index,to-index,5);
+function revealMovedTask(id,group,announce=true){
+ const list=$('#learningTaskList'),section=[...list.querySelectorAll('.task-group')].find(s=>s.dataset.groupId===group);
+ if(!section)return;
+ section.querySelector('.task-group-body').open=true;
+ const row=[...section.querySelectorAll('.task-row')].find(el=>el.dataset.taskId===String(id));
+ // Completed history stays folded unless the learner has already opened it.
+ const archive=row?.closest('.task-completed,.task-expired');
+ const overflow=row?.closest('.task-overflow');if(overflow)overflow.open=true;
+ const target=archive&&!archive.open?archive.querySelector('summary'):row?.querySelector('[data-task-edit]');
+ (target||section.querySelector('.task-group-summary'))?.focus({preventScroll:true});
+ if(announce&&!$('#learningTaskUndo')&&typeof studioToast==='function')studioToast(section.querySelector('.task-group-name').textContent+' 그룹으로 이동했어요.');
+}
+async function moveTaskToGroup(id,group,position={},source=null){
+ const data={action:'move_group',id,group_id:group||null,...position};
+ if(source!==null)data.expected_group_id=source||null;
+ if(await changeLearningTask(data))revealMovedTask(id,group);
+ else if(typeof studioProblem==='function'&&!$('#learningTaskUndo'))studioProblem($('#learningTaskStatus').textContent||'이동하지 못했어요. 다시 시도해 주세요.');
+}
+// One shared drag session for both native mouse drag and a deliberate touch hold.
+// A regular swipe or arrow tap never enters the session.
+function highlightTaskDrop(list,target=null){
+ list.querySelectorAll('.task-drop-target,.task-drop-before,.task-drop-after').forEach(el=>el.classList.remove('task-drop-target','task-drop-before','task-drop-after'));
+ if(!target)return;
+ target.section.classList.add('task-drop-target');
+ if(target.row)target.row.classList.add('task-drop-'+target.placement);
+}
+function taskDragTarget(list,session,element,y){
+ const section=element?.closest?.('.task-group');
+ if(!section||!list.contains(section))return null;
+ const group=section.dataset.groupId,cross=group!==session.group;
+ if(session.auto)return cross?{section,group}:null;
+ const row=element.closest('.task-row');
+ if(row&&row.dataset.taskId!==session.id&&!['complete','expired'].includes(row.dataset.taskTone)){
+  const rect=row.getBoundingClientRect();
+  return {section,group,row,placement:y<rect.top+rect.height/2?'before':'after',anchor_id:row.dataset.taskId};
+ }
+ return cross&&!row?{section,group,placement:'end'}:null;
+}
+function endTaskDrag(list,keepGroup=null){
+ const session=list?.taskDragSession;if(!session)return;
+ list.taskDragSession=null;
+ session.controller.abort();clearTimeout(session.expandTimer);cancelAnimationFrame(session.frame);
+ session.row.classList.remove('task-dragging');delete list.dataset.taskDragging;
+ highlightTaskDrop(list);
+ for(const details of session.opened)if(details.closest('.task-group')?.dataset.groupId!==keepGroup)details.open=false;
+}
+function startTaskDrag(list,row,id,auto){
+ if(!row.isConnected||list.querySelector('.task-edit')||(typeof learningTaskBusy!=='undefined'&&learningTaskBusy))return null;
+ endTaskDrag(list);
+ const session={id,auto,row,group:row.closest('.task-group').dataset.groupId,controller:new AbortController(),opened:new Set(),target:null,point:null};
+ list.taskDragSession=session;list.dataset.taskDragging='true';row.classList.add('task-dragging');
+ const current=()=>list.taskDragSession===session;
+ const update=(element,x,y)=>{
+  if(!current())return null;
+  const target=taskDragTarget(list,session,element,y);session.point={x,y};
+  highlightTaskDrop(list,target);session.target=target;
+  const details=target?.section.querySelector('.task-group-body');
+  if(details!==session.hover){
+   clearTimeout(session.expandTimer);session.hover=details;
+   if(details&&!details.open)session.expandTimer=setTimeout(()=>{
+    if(!current()||session.hover!==details)return;
+    details.open=true;session.opened.add(details);
+   },600);
+  }
+  return target;
  };
- moves.addEventListener('dragstart',e=>{list.taskDragId=id;e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move'});
- moves.addEventListener('dragend',()=>{list.taskDragId=null;clear()});
- row.addEventListener('dragover',e=>{if(order.includes(list.taskDragId)){e.preventDefault();e.dataTransfer.dropEffect='move';highlight(row)}});
- row.addEventListener('drop',e=>{if(!order.includes(list.taskDragId))return;e.preventDefault();const from=order.indexOf(list.taskDragId),to=order.indexOf(id);list.taskDragId=null;clear();if(from!==to)void moveLearningTask(order,from,to-from,5)});
- let start=null,dragged=false;
- moves.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;start={id:e.pointerId,x:e.clientX,y:e.clientY};dragged=false});
- moves.addEventListener('pointermove',e=>{
-  if(start?.id!==e.pointerId)return;
-  if(!dragged&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<10)return;
-  if(!dragged){dragged=true;moves.setPointerCapture(e.pointerId)}
-  highlight(targetAt(e.clientX,e.clientY));
+ const drop=(element,x,y)=>{
+  const target=update(element,x,y);endTaskDrag(list,target?.group??null);
+  if(!target)return;
+  const position=target.placement?{placement:target.placement,...(target.anchor_id?{anchor_id:target.anchor_id}:{})}:{};
+  void moveTaskToGroup(id,target.group,position,session.group);
+ };
+ session.update=update;session.drop=drop;
+ // Scroll only during a deliberate drag. Respect the visible viewport and any
+ // scrolling ancestor of the hovered list rather than blocking ordinary swipes.
+ const frame=()=>{
+  if(!current()||!row.isConnected){if(current())endTaskDrag(list);return}
+  if(session.point){
+   const {x,y}=session.point,edge=64,header=document.querySelector('header'),nav=document.querySelector('#studioBottomMenu');
+   const top=header&&header.getClientRects().length&&['sticky','fixed'].includes(getComputedStyle(header).position)?Math.max(0,header.getBoundingClientRect().bottom):0;
+   const bottom=nav&&nav.getClientRects().length&&getComputedStyle(nav).position==='fixed'?Math.min(innerHeight,nav.getBoundingClientRect().top):innerHeight;
+   let delta=y<top+edge?-Math.min(16,(top+edge-y)/4):y>bottom-edge?Math.min(16,(y-bottom+edge)/4):0;
+   if(delta&&x>=0&&x<=innerWidth&&y>=0&&y<=innerHeight){
+    let scroller=list.parentElement;
+    while(scroller&&scroller!==document.body&&!(scroller.scrollHeight>scroller.clientHeight&&/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
+    const target=scroller&&scroller!==document.body?scroller:document.scrollingElement;
+    const before=target.scrollTop;target.scrollTop+=delta;
+    if(before!==target.scrollTop)update(document.elementFromPoint(x,y),x,y);
+   }
+  }
+  session.frame=requestAnimationFrame(frame);
+ };
+ session.frame=requestAnimationFrame(frame);
+ const options={signal:session.controller.signal,capture:true};
+ document.addEventListener('dragover',e=>{
+  if(update(e.target,e.clientX,e.clientY)){e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move'}
+ },options);
+ document.addEventListener('drop',e=>{if(!current())return;e.preventDefault();drop(e.target,e.clientX,e.clientY)},options);
+ document.addEventListener('dragend',()=>endTaskDrag(list),options);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();endTaskDrag(list)}},options);
+ return session;
+}
+function connectTaskDrag(handle,row,id,auto){
+ handle.title=auto?'수정 · 드래그하여 그룹 이동':'길게 누르거나 드래그하여 그룹 또는 순서 변경';
+ handle.classList.add('task-drag-handle');handle.draggable=true;
+ const list=row.ownerDocument.querySelector('#learningTaskList');
+ handle.addEventListener('dragstart',e=>{
+  if(!startTaskDrag(list,row,id,auto)){e.preventDefault();return}
+  e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move';
  });
- moves.addEventListener('pointerup',e=>{if(start?.id!==e.pointerId)return;start=null;if(dragged){drop(targetAt(e.clientX,e.clientY));setTimeout(()=>dragged=false,0)}});
- moves.addEventListener('pointercancel',()=>{start=null;dragged=false;clear()});
- moves.addEventListener('click',e=>{if(dragged){e.preventDefault();e.stopImmediatePropagation();dragged=false}},true);
+ let touch=null,timer=0,suppressUntil=0;
+ const clearHold=()=>{clearTimeout(timer);touch=null};
+ const touchPoint=(e,changed=false)=>Array.from(changed?e.changedTouches:e.touches).find(t=>t.identifier===touch?.id);
+ handle.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1)return;
+  const t=e.touches[0];touch={id:t.identifier,x:t.clientX,y:t.clientY,active:false};
+  timer=setTimeout(()=>{if(touch&&(touch.active=!!startTaskDrag(list,row,id,auto))){suppressUntil=Date.now()+700}},350);
+ },{passive:true});
+ handle.addEventListener('touchmove',e=>{
+  const t=touchPoint(e);if(!t)return;
+  if(!touch.active){if(Math.hypot(t.clientX-touch.x,t.clientY-touch.y)>10)clearHold();return}
+  if(!list.taskDragSession||!e.cancelable){clearHold();endTaskDrag(list);return}
+  e.preventDefault();list.taskDragSession.update(document.elementFromPoint(t.clientX,t.clientY),t.clientX,t.clientY);
+ },{passive:false});
+ handle.addEventListener('touchend',e=>{
+  const t=touchPoint(e,true);if(!t)return;
+  if(touch.active){e.preventDefault();suppressUntil=Date.now()+500;list.taskDragSession?.drop(document.elementFromPoint(t.clientX,t.clientY),t.clientX,t.clientY)}
+  clearHold();
+ },{passive:false});
+ handle.addEventListener('touchcancel',()=>{clearHold();endTaskDrag(list)});
+ handle.addEventListener('contextmenu',e=>{if(touch?.active)e.preventDefault()});
+ handle.addEventListener('click',e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
 }
 function setTaskDate(suffix,value){
  $('#learningTaskDeadline'+suffix).value=value;paintTaskDate(suffix);
@@ -326,7 +444,7 @@ function openLearningTaskDeadline(item,row){
  const color=$('#learningTaskColorEdit'),reset=$('#learningTaskColorReset');let custom=item.color||null;
  color.value=custom||'#b9a6d8';reset.disabled=!custom;
  color.oninput=()=>{custom=color.value;reset.disabled=false};reset.onclick=()=>{custom=null;color.value='#b9a6d8';reset.disabled=true};
- const save=async deadline=>{const options=taskOptions('Edit');if(!options)return;const selected=$('#learningTaskGroupEdit').value||null;await changeLearningTask({action:'settings',id:item.id,deadline:deadline||null,...options,...(selected!==(item.group_id||null)?{group_id:selected}:{}),...(custom!==(item.color||null)?{color:custom}:{})})};
+ const save=async deadline=>{const options=taskOptions('Edit');if(!options)return;const selected=$('#learningTaskGroupEdit').value||null;await changeLearningTask({action:'settings',id:item.id,deadline:deadline||null,...options,...(selected!==(item.group_id||null)?{group_id:selected,expected_group_id:item.group_id||null}:{}),...(custom!==(item.color||null)?{color:custom}:{})})};
  form.onsubmit=e=>{e.preventDefault();void save(field.value)};
  $('#learningTaskDeadlineRemove').onclick=()=>{setTaskDate('Edit','');void save('')};
  $('#learningTaskDeadlineCancel').onclick=()=>dialog.close();
@@ -339,19 +457,22 @@ function dismissTaskUndo(){
  if(undo===document.activeElement)$('#learningTaskList .task-completed>summary')?.focus({preventScroll:true});
  undo.parentElement.classList.remove('show');undo.remove();
 }
-function offerTaskUndo(id,deleted=false){
+function offerTaskUndo(id,deleted=false,move=null){
  const undo=button('실행 취소','',async()=>{
   if(learningTaskBusy||!undo.isConnected||!$('#learningTasks').getClientRects().length)return;
   undo.disabled=true;
-  if(!await changeLearningTask({action:deleted?'restore':'reopen',id})){undo.disabled=false;return}
+  if(!await changeLearningTask(move||{action:deleted?'restore':'reopen',id},{offerMoveUndo:false})){
+   undo.disabled=false;if(move&&undo.isConnected)studioToast($('#learningTaskStatus').textContent||'실행 취소하지 못했어요.',undo,true);return
+  }
+  if(move){dismissTaskUndo();revealMovedTask(id,move.group_id||'',false);studioToast('이동을 취소했어요.');return}
   const row=learningTaskEditButton(id)?.closest('.task-row');
   const parent=row?.closest('.task-group-body');if(parent)parent.open=true;
   const more=row?.closest('details.task-overflow');
   if(more)more.open=true;
   row?.querySelector('input')?.focus({preventScroll:true});
  });
- undo.id='learningTaskUndo';undo.dataset.taskId=id;undo.dataset.taskDeleted=String(deleted);
- studioToast(deleted?'삭제했어요.':'완료했어요.',undo,true);
+ undo.id='learningTaskUndo';undo.dataset.taskId=id;undo.dataset.taskDeleted=String(deleted);undo.dataset.taskMoved=String(!!move);
+ studioToast(move?'이동했어요.':deleted?'삭제했어요.':'완료했어요.',undo,true);
  if(document.activeElement===document.body)undo.focus({preventScroll:true});
  undo.timer=setTimeout(()=>{if(undo.isConnected)dismissTaskUndo()},5000);
 }
@@ -370,7 +491,7 @@ function taskSnapshotPath(path){
 async function loadTaskHistory(groupId,after,control){
  const list=$('#learningTaskList'),seq=learningOverviewSequence,owner=qaIdentity(),version=taskReadVersion,meta=list.taskHistory?.[groupId];
  if(!meta||learningTaskBusy||!studioLearningInteractive())return false;
- const current=()=>owner===qaIdentity()&&seq===learningOverviewSequence&&version===taskReadVersion&&!learningTaskBusy&&currentStudioView==='myLessons';
+ const current=()=>owner===qaIdentity()&&seq===learningOverviewSequence&&version===taskReadVersion&&!learningTaskBusy&&!$('#learningTaskList').taskDragSession&&currentStudioView==='myLessons';
  try{
   const page=await api('learning/tasks?history_group='+encodeURIComponent(groupId)+'&after='+encodeURIComponent(after||'')+'&version='+encodeURIComponent(meta.version));
   if(!current()||!control.isConnected||list.taskHistory?.[groupId]?.version!==meta.version)return false;
@@ -387,18 +508,22 @@ async function loadTaskHistory(groupId,after,control){
   $('#learningTaskStatus').textContent='';return true;
  }catch(e){if(current())$('#learningTaskStatus').textContent=e.message;return false}
 }
-async function changeLearningTask(data){
+async function changeLearningTask(data,{offerMoveUndo=true}={}){
  if(learningTaskBusy||!canUseVocabulary()||local||!studioLearningInteractive())return false;
  const identity=qaIdentity(),seq=learningOverviewSequence,status=$('#learningTaskStatus');learningTaskBusy=true;taskReadVersion++;
  const current=()=>identity===qaIdentity()&&seq===learningOverviewSequence&&currentStudioView==='myLessons';
  try{
-  const {items,groups,history}=await api(taskSnapshotPath('learning/tasks'),data);if(!current())return false;
+  const {items,groups,history,move_undo}=await api(taskSnapshotPath('learning/tasks'),data);if(!current())return false;
+  const moveUndo=offerMoveUndo?move_undo:null;
   if(data.action==='check'&&data.done){const row=learningTaskEditButton(data.id)?.closest('.task-group');const completed=row?.querySelector('.task-completed');if(completed)completed.open=false}
   if(data.action==='reopen'||data.action==='check'&&!data.done){if($('#learningTaskFilter').value==='done')$('#learningTaskFilter').value='all'}
   paintLearningTasks(items,groups||[],history||null);status.textContent='';
   const done=data.action==='check'&&data.done,deleted=data.action==='delete'&&data.undoable,undo=$('#learningTaskUndo');
-  if(done||deleted||data.action==='restore'||(undo&&undo.dataset.taskDeleted!=='true'&&!items.some(t=>t.done&&t.id===undo.dataset.taskId)))dismissTaskUndo();
-  if((deleted||done&&items.some(t=>t.id===data.id&&t.done))&&$('#learningTasks').getClientRects().length)offerTaskUndo(data.id,deleted);
+  if(done||deleted||moveUndo||data.action==='restore'||(undo&&undo.dataset.taskDeleted!=='true'&&undo.dataset.taskMoved!=='true'&&!items.some(t=>t.done&&t.id===undo.dataset.taskId)))dismissTaskUndo();
+  if($('#learningTasks').getClientRects().length){
+   if(moveUndo)offerTaskUndo(data.id,false,moveUndo)
+   else if(deleted||done&&items.some(t=>t.id===data.id&&t.done))offerTaskUndo(data.id,deleted);
+  }
   return true;
  }catch(e){if(current())status.textContent=e.message;return false}finally{learningTaskBusy=false;taskReadVersion++}
 }
@@ -446,12 +571,12 @@ $('#learningTaskForm').onsubmit=async e=>{
  }
 };
 async function refreshTaskSnapshot(force=false){
- if(learningTaskBusy||!canUseVocabulary()||local||currentStudioView!=='myLessons'||!$('#learningTasks').getClientRects().length||
+ if(learningTaskBusy||$('#learningTaskList').taskDragSession||!canUseVocabulary()||local||currentStudioView!=='myLessons'||!$('#learningTasks').getClientRects().length||
     $('#learningTaskDeadlineDialog').open||$('#learningTaskDeadlineControl').open)return;
  if(!force&&Date.now()-taskRefreshAt<15000)return;
  taskRefreshAt=Date.now();
  const owner=qaIdentity(),seq=learningOverviewSequence,version=taskReadVersion;
- try{const d=await api(taskSnapshotPath('learning/tasks'));if(owner===qaIdentity()&&seq===learningOverviewSequence&&version===taskReadVersion&&!learningTaskBusy&&currentStudioView==='myLessons'&&!$('#learningTaskDeadlineDialog').open&&!$('#learningTaskDeadlineControl').open)paintLearningTasks(d.items||[],d.groups||[],d.history||null)}catch{}
+ try{const d=await api(taskSnapshotPath('learning/tasks'));if(owner===qaIdentity()&&seq===learningOverviewSequence&&version===taskReadVersion&&!learningTaskBusy&&!$('#learningTaskList').taskDragSession&&currentStudioView==='myLessons'&&!$('#learningTaskDeadlineDialog').open&&!$('#learningTaskDeadlineControl').open)paintLearningTasks(d.items||[],d.groups||[],d.history||null)}catch{}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshTaskSnapshot()});
 window.addEventListener('pageshow',()=>void refreshTaskSnapshot());
@@ -641,7 +766,7 @@ async function refreshLearningProgress(){
  const current=()=>seq===learningOverviewSequence&&identity===qaIdentity()&&currentStudioView==='myLessons'&&!!progressSnapshot;
  try{await window.StudioStudyTime?.flush();if(!current())return;const d=await api(taskSnapshotPath('learning/overview'));if(!current())return;
   progressSnapshot={periods:d.progress_periods||{month:d.progress},day:d.day,starts:d.progress_starts,encouragements:d.encouragements};paintProgress();
-  if(taskVersion===taskReadVersion&&!learningTaskBusy&&!$('#learningTaskDeadlineDialog').open&&!$('#learningTaskDeadlineControl').open)paintLearningTasks(d.tasks||[],d.task_groups||[],d.task_history||null);
+  if(taskVersion===taskReadVersion&&!learningTaskBusy&&!$('#learningTaskList').taskDragSession&&!$('#learningTaskDeadlineDialog').open&&!$('#learningTaskDeadlineControl').open)paintLearningTasks(d.tasks||[],d.task_groups||[],d.task_history||null);
   window.StudioLearningInsights?.exams(d);
  }catch{}
 }

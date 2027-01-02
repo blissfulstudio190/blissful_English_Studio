@@ -12,7 +12,7 @@ from studio_learning_task_settings import update_task_settings, is_recurring, re
 from studio_learning_insights import next_lesson
 from studio_learning_task_groups import task_groups, validate_task_group, change_task_group, task_color
 
-from studio_learning_task_store import TASK_KIND, TASK_LIMIT, reorder_tasks, task_snapshot, task_history_page
+from studio_learning_task_store import TASK_KIND, TASK_LIMIT, reorder_tasks, task_snapshot, task_history_page, place_task_in_group, task_move_undo
 
 DELETE_UNDO_SECONDS = 15
 
@@ -124,6 +124,13 @@ def update_task_completion(item, payload, day):
         item.pop('auto_completion_hold', None)
 
 
+def update_task_group(c, owner, item, group_id):
+    new_group = validate_task_group(c, owner, group_id)
+    if new_group != item.get('group_id'):
+        item['group_id'] = new_group
+        item.pop('position', None)
+
+
 def apply_task_change(c, owner, payload, day=None):
     day = day or now().date().isoformat()
     action = payload.get('action')
@@ -184,6 +191,14 @@ def apply_task_change(c, owner, payload, day=None):
         else:
             c.execute('DELETE FROM studio_items WHERE kind=? AND owner=? AND id=?', (TASK_KIND, owner, ident))
         return
+    undo = None
+    if action in ('edit', 'settings', 'move_group') and ('group_id' in payload or action == 'move_group'):
+        source = item.get('group_id') or None
+        destination = validate_task_group(c, owner, payload.get('group_id'))
+        if 'expected_group_id' in payload and source != validate_task_group(c, owner, payload['expected_group_id']):
+            raise LookupError('할 일의 그룹이 변경되었어요. 다시 시도해 주세요.')
+        if source != destination or action == 'move_group' and 'placement' in payload:
+            undo = task_move_undo(c, owner, ident, source, destination)
     if action in ('check', 'reopen'):
         update_task_completion(item, payload, day)
     elif action == 'edit':
@@ -191,17 +206,21 @@ def apply_task_change(c, owner, payload, day=None):
         update_task_priority(item, payload)
         update_task_deadline(item, payload)
         update_task_settings(item, payload)
+        if 'group_id' in payload:
+            update_task_group(c, owner, item, payload['group_id'])
     elif action == 'move_group':
-        item['group_id'] = validate_task_group(c, owner, payload.get('group_id'))
-        item.pop('position', None)
+        if 'expected_position' in payload:
+            expected = payload['expected_position']
+            if expected is not None and type(expected) is not int:
+                raise ValueError('이동 위치를 확인해 주세요.')
+            if item.get('position') != expected:
+                raise LookupError('할 일의 순서가 변경되었어요. 다시 시도해 주세요.')
+        update_task_group(c, owner, item, payload.get('group_id'))
     elif action == 'settings':
         if 'color' in payload:
             item['color'] = task_color(payload['color'])
         if 'group_id' in payload:
-            new_group = validate_task_group(c, owner, payload['group_id'])
-            if new_group != item.get('group_id'):
-                item['group_id'] = new_group
-                item.pop('position', None)
+            update_task_group(c, owner, item, payload['group_id'])
         update_task_deadline(item, payload)
         update_task_settings(item, payload)
     elif action == 'deadline':
@@ -216,6 +235,14 @@ def apply_task_change(c, owner, payload, day=None):
     if item.get('urgent') or item.get('important'):
         item['expired'] = False
     studio_save(c, TASK_KIND, owner, item, ident)
+    if action == 'move_group' and ('placement' in payload or 'anchor_id' in payload):
+        place_task_in_group(c, owner, ident, item.get('group_id') or None,
+                            payload.get('placement'), payload.get('anchor_id'))
+    if undo:
+        undo['expected_position'] = c.execute(
+            "SELECT json_extract(payload,'$.position') FROM studio_items WHERE kind=? AND owner=? AND id=?",
+            (TASK_KIND, owner, ident)).fetchone()[0]
+        return undo
 
 
 def register_learning_task_routes(app, *, db, member_id, body, error):
@@ -227,16 +254,18 @@ def register_learning_task_routes(app, *, db, member_id, body, error):
         try:
             with db() as c:
                 day = now().date().isoformat()
+                undo = None
                 if request.method == 'POST':
                     c.execute('BEGIN IMMEDIATE')
-                    apply_task_change(c, owner, body(), day)
+                    undo = apply_task_change(c, owner, body(), day)
                 items, groups = learning_tasks(c, owner, day), task_groups(c, owner)
                 if request.method == 'GET' and 'history_group' in request.args:
                     response = private_json(**task_history_page(items, groups, request.args['history_group'],
                                                                 request.args.get('after'), request.args.get('version')))
                 else:
                     response = private_json(**task_snapshot(items, groups, request.args.get('compact') == '1',
-                                                            request.args.get('history_limits')), limit=TASK_LIMIT)
+                                                            request.args.get('history_limits')),
+                                            **({'move_undo': undo} if undo else {}), limit=TASK_LIMIT)
                 c.commit()
                 return response
         except LookupError as exc:
