@@ -103,10 +103,10 @@ class OperationalIntegrityTests(unittest.TestCase):
         """)
         c.execute("INSERT INTO notification_log VALUES ('failed_or_uncertain',?)",(stamp-60,))
         before=c.total_changes
-        def run(bank,latest):
+        def run(bank,latest,free=None):
             return health_diagnostics(c,current,latest_backup=latest,backup_configured=True,
                 bank_sync=bank,bank_auto_enabled=True,calendar_enabled=True,
-                configured={'email':True},tts_ceiling=100,openai_monthly_limit='10',disk_warning='normal')
+                configured={'email':True},tts_ceiling=100,openai_monthly_limit='10',disk_warning='normal',backup_free_bytes=free)
         statements = []
         c.set_trace_callback(statements.append)
         try:
@@ -130,6 +130,16 @@ class OperationalIntegrityTests(unittest.TestCase):
         self.assertEqual(result['orphan_payment']['state'],'critical')
         self.assertEqual(result['backup']['state'],'critical')
         self.assertEqual(result['restore_drill']['state'],'warning')
+        low={x['key']:x for x in run(None,stamp-60,1024)}
+        self.assertEqual(low['backup']['state'],'critical')
+        self.assertIn('backup requires',low['backup']['detail'])
+        self.assertEqual(low['disk']['state'],'ok')
+        c.execute('INSERT INTO backup_restore_evidence VALUES (?,?,?)',('attempt-2026-12-16','failed',stamp-5))
+        failed={x['key']:x for x in run(None,stamp-60)}
+        self.assertEqual(failed['backup']['state'],'critical')
+        self.assertEqual(failed['restore_drill']['state'],'warning')
+        c.execute("UPDATE backup_restore_evidence SET state='passed' WHERE name LIKE 'attempt-%'")
+        self.assertEqual({x['key']:x['state'] for x in run(None,stamp-60)}['backup'],'ok')
         c.execute('INSERT INTO backup_restore_evidence VALUES (?,?,?)',('weekly','failed',stamp-60))
         self.assertEqual({x['key']:x['state'] for x in run(None,stamp-60)}['restore_drill'],'critical')
         with patch('studio_operations.offsite_enabled',return_value=True):
@@ -159,6 +169,10 @@ class OperationalIntegrityTests(unittest.TestCase):
         self.assertFalse(c.execute("SELECT 1 FROM teacher_notice_events WHERE id LIKE '%budget%'").fetchone())
         record_health_alerts(c,checks,current+timedelta(days=1))
         self.assertEqual(c.execute('SELECT COUNT(*) FROM teacher_notice_events').fetchone()[0],2*count)
+        # Both thresholds alert even when crossed on the same day, without repeat spam.
+        for severity in ('warning','critical','critical'):
+            record_health_alerts(c,[dict(key='disk',label='Disk',state=severity,detail=severity)],current)
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM teacher_notice_events WHERE id LIKE '%health:disk:%'").fetchone()[0],2)
 
 if __name__=='__main__':
     unittest.main()
