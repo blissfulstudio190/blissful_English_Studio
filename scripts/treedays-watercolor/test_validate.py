@@ -43,6 +43,30 @@ class GateTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "interior translucency"):
             compare_frame(self.master, self.reference)
 
+    def test_native_opaque_narrow_stem_has_no_resampling_false_positive(self):
+        # Width/placement chosen to reproduce LANCZOS ringing below 250
+        # at the 512px review scale on an entirely opaque source stem.
+        for size, path in ((512, self.reference), (2048, self.master)):
+            pic = Image.new("RGBA", (size, size))
+            mul = size // 512
+            ImageDraw.Draw(pic).rectangle((253*mul, 100*mul, 258*mul-1, 400*mul-1),
+                                         fill=(90, 120, 88, 255))
+            pic.save(path)
+        self.assertEqual(compare_frame(self.master, self.reference)["translucency"], 0)
+
+    def test_native_subpixel_holes_rejected(self):
+        self.draw(self.master, 2048)
+        with Image.open(self.master) as pic:
+            copy = pic.copy()
+        # One low-alpha native pixel in every 4x4 block: less visible
+        # after downsampling but still 6.25% genuinely nonopaque.
+        for y in range(800, 1200, 4):
+            for x in range(800, 1200, 4):
+                copy.putpixel((x,y), (90,120,88,220))
+        copy.save(self.master)
+        with self.assertRaisesRegex(ValueError, "interior translucency"):
+            compare_frame(self.master, self.reference)
+
     def test_background_rejected(self):
         self.draw(self.master, 2048, opaque_back=True)
         with self.assertRaisesRegex(ValueError, "canvas edge"):

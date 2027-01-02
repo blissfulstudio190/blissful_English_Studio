@@ -25,7 +25,7 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def read_alpha(path, *, master):
+def read_alpha(path, *, master, native=False):
     with Image.open(path) as im:
         if im.format != "PNG" or im.mode != "RGBA":
             raise ValueError("expected an RGBA PNG, not a baked background")
@@ -41,7 +41,7 @@ def read_alpha(path, *, master):
         if any(alpha.crop(box).getbbox() for box in
                ((0, 0, w, 1), (0, h-1, w, h), (0, 0, 1, h), (w-1, 0, w, h))):
             raise ValueError("drawing or nontransparent background touches a canvas edge")
-        return alpha.resize((MASK_SIZE, MASK_SIZE), Image.Resampling.LANCZOS)
+        return alpha if native else alpha.resize((MASK_SIZE, MASK_SIZE), Image.Resampling.LANCZOS)
 
 
 def pixels(mask):
@@ -49,7 +49,8 @@ def pixels(mask):
 
 
 def compare_frame(master, reference):
-    a = read_alpha(master, master=True)
+    native_alpha = read_alpha(master, master=True, native=True)
+    a = native_alpha.resize((MASK_SIZE, MASK_SIZE), Image.Resampling.LANCZOS)
     r = read_alpha(reference, master=False)
     am = a.point(lambda n: 255 if n >= 128 else 0)
     rm = r.point(lambda n: 255 if n >= 128 else 0)
@@ -66,7 +67,13 @@ def compare_frame(master, reference):
     # Erode away antialiased edges. Tiny stems can have zero eroded area;
     # their coverage is already checked by the silhouette comparison.
     interior = am.filter(ImageFilter.MinFilter(5))
-    translucent = a.point(lambda n: 255 if n < 250 else 0)
+    # LANCZOS has negative lobes: a completely opaque narrow stem can
+    # have a 247–249 alpha value after resizing, even though every source
+    # pixel is 255. Measure native pixels within the exact same eroded
+    # review-scale mask instead. This also catches subpixel transparent
+    # holes that averaging at 512px would hide.
+    interior = interior.resize(native_alpha.size, Image.Resampling.NEAREST)
+    translucent = native_alpha.point(lambda n: 255 if n < 250 else 0)
     holes = pixels(ImageChops.multiply(interior, translucent))
     ratio = holes / max(1, pixels(interior))
     if ratio > .005:
