@@ -2563,14 +2563,16 @@ class AttachmentBrowser(unittest.TestCase):
             page.wait_for_function('view=>currentStudioView===view', arg=view)
             expect(item).to_have_attribute('aria-current', 'page')
             expect(bar.locator('[aria-current]')).to_have_count(1)
-            # One shade behind the open place, none behind the others, and no tile inside a mark.
+            # The active destination has its own surface; each non-brand glyph has a persistent tinted tile.
             shades = bar.locator('button').evaluate_all('''els=>els.map(e=>[e.hasAttribute('aria-current'),
                 getComputedStyle(e).backgroundColor!=='rgba(0, 0, 0, 0)',
                 getComputedStyle(e.firstChild).backgroundColor!=='rgba(0, 0, 0, 0)'])''')
-            self.assertTrue(all(shaded == current and not tile for current, shaded, tile in shades), shades)
+            self.assertTrue(all(shaded == current for current, shaded, tile in shades), shades)
+            self.assertTrue(shades[0][2] and shades[-1][2], shades)
             self.assertEqual(bar.locator('img').evaluate_all("els=>els.map(e=>[e.getAttribute('src'),e.naturalWidth>0])"),
-                             [[f'/static/{name}-mark.svg', True] for name in ('toofish', 'favbread', 'treedays')])
+                             [[f'/static/{name}-logo.svg', True] for name in ('toofish', 'favbread', 'treedays')])
             self.fits(page)
+            self.shot(page, f'feature-icons-member-{place}')
         # Every service keeps its own color in the new order.
         inks = bar.locator('[data-place]:not([data-place=profile])').evaluate_all("els=>els.map(e=>getComputedStyle(e).getPropertyValue('--brand-ink'))")
         self.assertEqual(inks, ['#563579', '#35518a', '#7a4a26', '#35694a'])
@@ -2578,8 +2580,14 @@ class AttachmentBrowser(unittest.TestCase):
         page.locator('#studioHeaderMenuToggle').click()
         menu = page.locator('#studioHeaderNav>.studio-adaptive-menu')
         self.assertEqual(menu.locator('[data-overflow-source]').evaluate_all('els=>els.slice(0,2).map(e=>e.dataset.overflowSource)'), ['passNav', 'bookNav'])
+        booking_icon = menu.locator('[data-overflow-source=bookNav] svg')
+        palette = lambda icon: icon.evaluate("e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).color]")
+        colors = palette(booking_icon)
+        self.assertEqual(colors, ['rgb(234, 243, 253)', 'rgb(71, 109, 151)'])
+        self.assertGreaterEqual(booking_icon.bounding_box()['width'], 24)
         menu.locator('[data-overflow-source=bookNav]').click()
         page.wait_for_function("currentStudioView==='student'")
+        self.assertEqual(palette(page.locator('.booking-page-title-icon')), colors)
         expect(bar.locator('[aria-current]')).to_have_count(0)
         # With other gardens off, Treedays leads to the member's own Greenhouse.
         page.evaluate('config.gardenBrowsing=false')
@@ -2613,6 +2621,20 @@ class AttachmentBrowser(unittest.TestCase):
 
     def test_teacher_menu_has_favbread_and_the_pages_no_second_row(self):
         page = self.open(390, teacher=True)
+        # The teacher Calendar is the original tile reference. The heading and
+        # both viewport sizes keep the same semantic tint as the header.
+        for width in (390, 1440):
+            page.set_viewport_size(dict(width=width, height=900))
+            page.evaluate("view('teacher')")
+            icon = page.locator('#adminCalendarNav svg')
+            expect(icon).to_have_css('background-color', 'rgb(234, 243, 253)')
+            expect(icon).to_have_css('color', 'rgb(71, 109, 151)')
+            heading = page.locator('#weekHeading')
+            expect(heading).to_be_visible()
+            self.assertEqual(heading.evaluate("e=>getComputedStyle(e,'::after').backgroundColor"), 'rgb(234, 243, 253)')
+            self.fits(page)
+            self.shot(page, f'feature-icons-teacher-{width}')
+        page.set_viewport_size(dict(width=390, height=900))
         # The open place stands in the header itself, so start from one that is only in ☰.
         page.evaluate("view('reviews')")
         page.locator('#studioHeaderMenuToggle').click()
