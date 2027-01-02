@@ -1,16 +1,19 @@
 """Private member checklist, stored using the existing owner-scoped item store."""
 import json
+import re
+import time
 from datetime import date
 from flask import request
 from studio_http import private_json
 from studio_items import studio_read, studio_save, studio_text
 from studio_request_context import now
 from studio_homework_tasks import accept_homework
-from studio_learning_task_settings import update_task_settings
+from studio_learning_task_settings import update_task_settings, is_recurring, repeat_days, recurrence_start
 from studio_learning_insights import next_lesson
 
 TASK_KIND = 'learning_task'
 TASK_LIMIT = 100
+DELETE_UNDO_SECONDS = 15
 
 
 
@@ -41,7 +44,9 @@ def update_task_deadline(item, payload):
 
 
 def effective_task_done(item, day):
-    return bool(item.get('done')) and (not item.get('repeat_daily') or item.get('completion_day') == day)
+    start = recurrence_start(item, day)
+    completed = item.get('completion_day') or ''
+    return bool(item.get('done')) and (start is None or start <= completed <= day)
 
 
 def reorder_tasks(c, owner, ids):
@@ -51,7 +56,7 @@ def reorder_tasks(c, owner, ids):
         raise ValueError('할 일 순서를 확인해 주세요.')
     for position, ident in enumerate(ids):
         changed = c.execute("""UPDATE studio_items SET payload=json_set(payload,'$.position',?)
-            WHERE kind=? AND owner=? AND id=?""", (position, TASK_KIND, owner, ident)).rowcount
+            WHERE kind=? AND owner=? AND id=? AND json_extract(payload,'$.delete_until') IS NULL""", (position, TASK_KIND, owner, ident)).rowcount
         if not changed:
             raise LookupError('할 일을 찾을 수 없어요.')
 
@@ -75,6 +80,8 @@ def archive_expired_tasks(c, owner, day):
     normalize_legacy_expiry(c, owner)
     criteria = """
         kind=? AND owner=? AND COALESCE(json_extract(payload,'$.repeat_daily'),0)=0
+        AND COALESCE(json_array_length(json_extract(payload,'$.repeat_days')),0)=0
+        AND json_extract(payload,'$.delete_until') IS NULL
         AND COALESCE(json_extract(payload,'$.done'),0)=0
         AND COALESCE(json_extract(payload,'$.expired'),0)=0
         AND COALESCE(json_extract(payload,'$.urgent'),0)=0
@@ -88,29 +95,37 @@ def archive_expired_tasks(c, owner, day):
         c.execute("UPDATE studio_items SET payload=json_set(payload,'$.expired',json('true')) WHERE " + criteria, args)
 
 
+def purge_deleted_tasks(c, owner):
+    criteria = "kind=? AND owner=? AND json_extract(payload,'$.delete_until') <= ?"
+    args = (TASK_KIND, owner, time.time())
+    if c.execute('SELECT 1 FROM studio_items WHERE ' + criteria + ' LIMIT 1', args).fetchone():
+        c.execute('DELETE FROM studio_items WHERE ' + criteria, args)
+
+
 def learning_tasks(c, owner, day=None):
     day = day or now().date().isoformat()
+    purge_deleted_tasks(c, owner)
     archive_expired_tasks(c, owner, day)
     rows = studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)
     return [dict(id=r['id'], text=r['text'], done=effective_task_done(r, day), deadline=r.get('deadline'),
                  expired=r.get('expired') is True, note_id=r.get('note_id'), goal=r.get('goal'), category=r.get('category', ''),
-                 repeat_daily=r.get('repeat_daily') is True, position=r.get('position'),
-                 completed_at=(r.get('completed_at') if not r.get('repeat_daily') or r.get('completion_day') == day else None),
-                 **task_priority(r)) for r in rows]
+                 repeat_daily=r.get('repeat_daily') is True, repeat_days=repeat_days(r), position=r.get('position'),
+                 completed_at=(r.get('completed_at') if effective_task_done(r, day) else None),
+                 **task_priority(r)) for r in rows if not r.get('delete_until')]
 
 
 def update_task_completion(item, payload, day):
     action = payload.get('action')
     if action == 'check' and type(payload.get('done')) is not bool:
         raise ValueError('Invalid completion state.')
-    was_done = bool(item.get('done')) and (not item.get('repeat_daily') or item.get('completion_day') == day)
+    was_done = effective_task_done(item, day)
     item['done'] = action == 'check' and payload['done']
     if item['done'] and (not was_done or not item.get('completed_at')):
         item['completed_at'] = now().isoformat()
     elif not item['done']:
         item.pop('completed_at', None)
     item['expired'] = False
-    if item.get('repeat_daily'):
+    if is_recurring(item):
         item['completion_day'] = day
     item.pop('auto_completed', None)
     # A deliberate reopen must remain reversible.
@@ -123,12 +138,20 @@ def update_task_completion(item, payload, day):
 def apply_task_change(c, owner, payload, day=None):
     day = day or now().date().isoformat()
     action = payload.get('action')
+    purge_deleted_tasks(c, owner)
     if action == 'accept_homework':
         lesson = next_lesson(c, owner, now())
         return accept_homework(c, owner, payload, TASK_LIMIT, update_task_deadline,
                                lesson['date'] if lesson else None)
     if action == 'add':
         text = studio_text(payload, 'text', 300)
+        request_id = payload.get('request_id')
+        if request_id is not None:
+            if not isinstance(request_id, str) or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}', request_id):
+                raise ValueError('저장 요청을 확인해 주세요.')
+            if c.execute("""SELECT 1 FROM studio_items WHERE kind=? AND owner=?
+                    AND json_extract(payload,'$.request_id')=?""", (TASK_KIND, owner, request_id)).fetchone():
+                return
         count = c.execute('SELECT COUNT(*) FROM studio_items WHERE kind=? AND owner=?',
                           (TASK_KIND, owner)).fetchone()[0]
         if count >= TASK_LIMIT:
@@ -137,6 +160,8 @@ def apply_task_change(c, owner, payload, day=None):
         update_task_priority(item, payload)
         update_task_deadline(item, payload)
         update_task_settings(item, payload)
+        if request_id is not None:
+            item['request_id'] = request_id
         studio_save(c, TASK_KIND, owner, item)
         return
     if action == 'reorder':
@@ -148,10 +173,22 @@ def apply_task_change(c, owner, payload, day=None):
                     (TASK_KIND, owner, ident)).fetchone()
     if not row:
         raise LookupError('할 일을 찾을 수 없어요.')
-    if action == 'delete':
-        c.execute('DELETE FROM studio_items WHERE kind=? AND owner=? AND id=?', (TASK_KIND, owner, ident))
-        return
     item = json.loads(row['payload'])
+    if action == 'restore':
+        if not item.get('delete_until') or item['delete_until'] <= time.time():
+            raise LookupError('삭제 취소 시간이 지났어요.')
+        item.pop('delete_until', None)
+        studio_save(c, TASK_KIND, owner, item, ident)
+        return
+    if item.get('delete_until'):
+        raise LookupError('할 일을 찾을 수 없어요.')
+    if action == 'delete':
+        if payload.get('undoable') is True:
+            item['delete_until'] = time.time() + DELETE_UNDO_SECONDS
+            studio_save(c, TASK_KIND, owner, item, ident)
+        else:
+            c.execute('DELETE FROM studio_items WHERE kind=? AND owner=? AND id=?', (TASK_KIND, owner, ident))
+        return
     if action in ('check', 'reopen'):
         update_task_completion(item, payload, day)
     elif action == 'edit':

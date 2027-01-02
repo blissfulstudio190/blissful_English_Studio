@@ -124,7 +124,8 @@ class RepositorySharedContracts(TestCase):
         self.assertNotIn('STUDIO_INCLUDE:',page)
         self.assertGreaterEqual(page.count('class="password-eye-slash"'),4)
         self.assertGreaterEqual(page.count('class="daily-cat-quotes"'),2)
-        self.assertGreaterEqual(page.count('<option value="read">Reading</option>'),2)
+        self.assertEqual(page.count('<option value="weekly">매주</option>'),2)
+        self.assertNotIn('id="learningTaskCategory',page)
 
     def test_learning_resource_checks_review_and_guest_before_calling_view(self):
         from contextlib import nullcontext
