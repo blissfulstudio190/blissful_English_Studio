@@ -81,6 +81,36 @@ class BrowserFirstLoad(unittest.TestCase):
         page.goto('https://studio.test' + path, wait_until='commit')
         return page
 
+    def test_opening_a_page_reads_notifications_and_messages_once(self):
+        with self.studio.db() as c:
+            c.execute("""INSERT OR IGNORE INTO students(id,name,email,phone,password_hash,created,verified,policy_version)
+                         VALUES('once','Once','once@example.invalid','','x',1,1,?)""", (self.studio.POLICY_VERSION,))
+        reads = ('/api/studio/notification-center', '/api/studio/note-inbox')
+        with sync_playwright() as p, p.chromium.launch() as browser:
+            for role, student, expected in (('member', 'once', [1, 0]), ('teacher', None, [1, 1])):
+                with self.subTest(role=role):
+                    held, seen = [], []
+                    page = self.open(browser, '/', held, student=student)
+                    page.on('request', lambda request: seen.append(urlsplit(request.url).path))
+                    # The study code arrives after the first view and syncs the menu again.
+                    for _ in range(100):
+                        if held and '/api/studio/notification-center' in seen:
+                            break
+                        page.wait_for_timeout(50)
+                    self.assertTrue(held)
+                    for route, answer in held:
+                        route.fulfill(**answer)
+                    page.wait_for_function('()=>!!window.studentJournal')
+                    page.wait_for_timeout(400)
+                    self.assertEqual([seen.count(path) for path in reads], expected)
+                    # A later visit to another page still reads the current state.
+                    page.wait_for_timeout(3000)
+                    page.evaluate("view('about')")
+                    page.wait_for_timeout(400)
+                    self.assertEqual([seen.count(path) for path in reads], [2 * count for count in expected])
+                    self.assertEqual(self.errors, [])
+                    page.close()
+
     def test_a_server_that_is_down_shows_a_maintenance_page_and_returns(self):
         state = dict(page=None, health=None)
 
