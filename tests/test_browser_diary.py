@@ -10177,11 +10177,21 @@ class BrowserDiary(unittest.TestCase):
             self.assertGreaterEqual(box['x'],0);self.assertLessEqual(box['y']+box['height'],568)
             out=menu.get_by_role('button',name='로그아웃',exact=True);out.scroll_into_view_if_needed();expect(out).to_be_in_viewport(ratio=1)
             page.keyboard.press('Escape');page.set_viewport_size(dict(width=390,height=844))
-            # What cares for the plant leads to where it is done.
-            care=lambda key:(page.evaluate("studioFriends.openProfile()"),page.locator('#favbreadBoard [data-garden-care='+key+']').click())
-            care('food');expect(page.locator('#teacherReaderPage')).to_be_visible()
-            care('water');expect(page.locator('#reviewPathOverview')).to_be_in_viewport(timeout=9000)
-            care('sun');expect(page.locator('#studentJournalPage [contenteditable=true]').first).to_be_visible()
+            # The garden no longer duplicates the learning destinations. They remain reachable from normal navigation.
+            page.evaluate("studioFriends.openProfile()")
+            expect(page.locator('#favbreadBoard [data-garden-dress]')).to_be_visible()
+            expect(page.locator('#favbreadBoard [data-garden-care]')).to_have_count(0)
+            def search_destination(query,name):
+                toggle.click();ask.fill(query)
+                menu.locator('.menu-found').get_by_role('button',name=name,exact=True).click()
+                expect(menu).to_be_hidden()
+            search_destination('Reader','Reader')
+            expect(page.locator('#teacherReaderPage')).to_be_visible()
+            page.locator('#studioBottomMenu [data-place=learning]').click()
+            review_path=page.locator('#reviewPathOverview');expect(review_path).to_be_visible(timeout=9000)
+            review_path.scroll_into_view_if_needed();expect(review_path).to_be_in_viewport()
+            search_destination('새 일기','새 일기')
+            expect(page.locator('#studentJournalPage [contenteditable=true]').first).to_be_visible()
             self.assertEqual(errors,[])
 
     @contextmanager
