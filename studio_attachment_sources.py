@@ -4,7 +4,7 @@ import json
 from flask import request
 
 import studio_request_context as context
-from studio_attachment_files import load_file, more_files
+from studio_attachment_files import load_file, more_files, post_attachment
 from studio_http import private_json
 
 # Reference field on a deferred attachment -> stored item kind.
@@ -34,7 +34,12 @@ def stored_attachment(c, reference, *, teacher, member_id=''):
     if len(reference) != 1 or not isinstance(extra, str):
         raise ValueError('Invalid attachment.')
     field, ident = next(iter(reference.items()))
-    if field not in KINDS or not isinstance(ident, str) or not 1 <= len(ident) <= 100:
+    if not isinstance(ident, str) or not 1 <= len(ident) <= 100:
+        raise ValueError('Invalid attachment.')
+    # Apply the community post's existing publication/member rules for Reader references, too.
+    if field in ('daily_id', 'board_id'):
+        return post_attachment(c, {field: ident, 'file': extra})
+    if field not in KINDS:
         raise ValueError('Invalid attachment.')
     if field == 'library_id' and not teacher:
         raise LookupError('첨부 파일을 찾을 수 없습니다.')
