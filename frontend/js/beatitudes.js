@@ -185,16 +185,33 @@ function openDailyPostPopup(p,fromAdmin=false){
  // The list falls silent before the opened post starts its own music.
  document.dispatchEvent(new Event('studio:journal-preview'));playPostMusic(true);
 }
-function refreshDailyPostPopup(rows,fromAdmin=false){const dialog=$('#dailyPostPopup');if(!dialog?.open||dailyPopupFromAdmin!==fromAdmin)return;const post=rows.find(p=>p.id===dailyPopupId);if(!post){dialog.close();return}const top=dialog.scrollTop;openDailyPostPopup(post,fromAdmin);dialog.scrollTop=top}
+function refreshDailyPostPopup(rows,fromAdmin=false){
+ const dialog=$('#dailyPostPopup');if(!dialog?.open||dailyPopupFromAdmin!==fromAdmin)return;
+ const post=rows.find(p=>p.id===dailyPopupId);if(!post){dialog.close();return}
+ const panes=['#dailyPostPopupBody','.daily-popup-media-pane','.daily-popup-text-pane','.daily-popup-comments'];
+ const top=dialog.scrollTop,offsets=panes.map(key=>dialog.querySelector(key)?.scrollTop||0);
+ openDailyPostPopup(post,fromAdmin);
+ dialog.scrollTop=top;
+ panes.forEach((key,i)=>{const pane=dialog.querySelector(key);if(pane)pane.scrollTop=offsets[i]});
+}
 
-function renderDaily(){if(dailyOwner!==communityOwner())return;preservePostEditor('inlineDailyEditor');const rows=dailyRows.filter(r=>(!student||ownBoardActivity(r,$('#dailySearchActivity').value))&&($('#dailyCategory').value==='all'||r.category===$('#dailyCategory').value)&&($('#dailyMonth').value==='all'||boardMonthKey(r.created)===$('#dailyMonth').value)&&matchesSearch($('#dailySearch').value,r.title,r.expression,r.content,r.category,dailyCategoryLabel(r.category),r.source)).sort((a,b)=>b.created-a.created);const batch=studioListPage(rows,dailyPage,5);dailyPage=batch.page;const el=$('#dailyPosts');clearPostMusic(false);el.replaceChildren();$('#dailyCount').textContent='총 '+rows.length+'개'+(local?' · 데모 예시':'');if(!rows.length)el.append(make('p','sub','검색 조건에 맞는 게시글이 없습니다.'));for(const p of batch.items)el.append(dailyPostCard(p));playPostMusic(false);studioPager($('#dailyPager'),batch,p=>{dailyPage=p;renderDaily()})}
+function renderDaily(keepPlace=false){if(dailyOwner!==communityOwner())return;preservePostEditor('inlineDailyEditor');const rows=dailyRows.filter(r=>(!student||ownBoardActivity(r,$('#dailySearchActivity').value))&&($('#dailyCategory').value==='all'||r.category===$('#dailyCategory').value)&&($('#dailyMonth').value==='all'||boardMonthKey(r.created)===$('#dailyMonth').value)&&matchesSearch($('#dailySearch').value,r.title,r.expression,r.content,r.category,dailyCategoryLabel(r.category),r.source)).sort((a,b)=>b.created-a.created);const batch=studioListPage(rows,dailyPage,5);dailyPage=batch.page;const el=$('#dailyPosts'),previous=keepPlace?[...el.children]:[];
+ const positions=new Map(previous.map(card=>[card.dataset.postId,card.querySelector(':scope > .post-slides')?.slideAt?.()||0]));
+ const anchor=previous.find(card=>{const r=card.getBoundingClientRect();return card.dataset.postId&&r.bottom>0&&r.top<innerHeight});
+ const anchorTop=anchor?.getBoundingClientRect().top;
+ clearPostMusic(false);el.replaceChildren();$('#dailyCount').textContent='총 '+rows.length+'개'+(local?' · 데모 예시':'');if(!rows.length)el.append(make('p','sub','검색 조건에 맞는 게시글이 없습니다.'));for(const p of batch.items)el.append(dailyPostCard(p,false,positions.get(p.id)||0));playPostMusic(false);studioPager($('#dailyPager'),batch,p=>{dailyPage=p;renderDaily()});
+ // Refreshing a save or comment is not navigation. Keep the visible post at its original screen offset.
+ if(anchor){const current=[...el.children].find(card=>card.dataset.postId===anchor.dataset.postId);
+  if(current){const delta=current.getBoundingClientRect().top-anchorTop;if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'})}
+ }
+}
 async function loadDaily(){preservePostEditor('inlineDailyEditor');const role=canManagePosts(),owner=communityOwner(),request=++dailyRequest,current=()=>request===dailyRequest&&owner===communityOwner()&&role===canManagePosts();let author;if(dailyOwner!==owner){dailyOwner=owner;dailyRows=[];dailyPage=1;$('#dailyPosts').replaceChildren();$('#dailyCount').textContent='';}try{const rows=local?dailyLocal().filter(r=>canManagePosts()||r.published).map(p=>({...p,comments:canCommentOnPosts()?localComments().filter(c=>c.post_id==='daily:'+p.id).map(localCommentFields):[],scrapped:!!student&&extraRows().some(r=>r.kind==='scrap'&&r.owner===student.id&&r.post_id==='daily:'+p.id)})):await api(role?'admin/daily-beatitudes':'daily-beatitudes').then(r=>{author=r.author;return r.posts});if(!current())return;dailyAuthor=author||dailyAuthor;dailyRows=rows;dailyMonthOptions();$('#dailySeries')?.replaceChildren(...[...new Set(rows.map(p=>p.series).filter(Boolean))].map(name=>new Option(name,name)));if(sharedTarget.page==='daily-beatitudes'&&sharedTarget.post){const sorted=dailyRows.slice().sort((a,b)=>b.created-a.created),i=sorted.findIndex(p=>p.id===sharedTarget.post);if(i>=0){dailyPage=1+Math.floor(i/5);const target=sorted[i];sharedTarget.post='';renderDaily();
  // The content home hands over the picture it was showing.
  const slide=Number(new URLSearchParams(location.search).get('slide'));if(slide>1&&slide<=(target.slides?.length||0))dailyListSlides(target.id)?.showSlide?.(slide-1);
  openDailyPostPopup(target);
  // 댓글 on the content home opens the post at its comments.
  if(sharedTarget.comments){sharedTarget.comments=false;$('#dailyPostPopupBody .daily-popup-comments')?.scrollIntoView({block:'start'})}
- return;}}renderDaily();refreshDailyPostPopup(dailyRows)}catch(e){if(current()){$('#dailyPosts').textContent=e.message;$('#dailyCount').textContent=''}}}
+ return;}}renderDaily(true);refreshDailyPostPopup(dailyRows)}catch(e){if(current()){$('#dailyPosts').textContent=e.message;$('#dailyCount').textContent=''}}}
 // Search and filters stay behind one icon beside the title (owner request, December 30, 2026). Closing shows every post again.
 const dailySearchToggle=button('','daily-search-toggle',()=>{
  const filters=$('#dailyFeed .daily-filters'),open=filters.classList.toggle('daily-search-closed')===false;

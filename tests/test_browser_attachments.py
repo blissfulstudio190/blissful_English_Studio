@@ -81,6 +81,15 @@ class AttachmentBrowser(unittest.TestCase):
         card.get_by_role('button', name='게시글 더보기').click()
         card.page.locator('.post-slides-sheet').get_by_role('button', name='Edit', exact=True).click()
 
+    def learning_menu(self, post, action):
+        # The popup header is outside its article; the feed header is inside it.
+        trigger = (post.page.locator('#dailyPostPopup .post-slides-more')
+                   if post.evaluate("e=>!!e.closest('#dailyPostPopup')") else post.locator('.post-slides-more'))
+        trigger.click()
+        choice = post.page.locator(f'.post-slides-sheet [data-post-menu-action="{action}"]')
+        expect(choice).to_be_visible()
+        return choice
+
     def shot(self, page, name):
         if SHOTS:
             page.screenshot(path=f'{SHOTS}/{name}.png')
@@ -275,7 +284,9 @@ class AttachmentBrowser(unittest.TestCase):
         page = self.open(390, touch=True, student_id='file_student')
         # Let the initial student route finish before opening the feed.
         page.wait_for_function("!document.body.hasAttribute('data-studio-starting') && !document.documentElement.hasAttribute('data-loading')")
-        page.evaluate("view('dailyBeatitudes')")
+        page.locator('#studioBottomMenu [data-place=toofish]').click()
+        expect(page.locator('#dailyBeatitudes')).to_be_visible()
+        expect(page.locator('#homeFeedKind')).to_be_hidden()
         card, last = (page.locator('#dailyPosts .daily-post', has_text=f'Feed {n}') for n in (3, 0))
         track, count = card.locator('.post-slides-track'), card.locator('.post-slides-count')
         loaded = lambda post: post.locator('.post-slides img[src]').count()
@@ -289,12 +300,21 @@ class AttachmentBrowser(unittest.TestCase):
         expect(count).to_have_text('1 / 20')
         swipe(page, track.bounding_box(), dx=-220)
         expect(count).to_have_text('2 / 20')
-        self.assertEqual(card.locator('.post-slides-bar>span').evaluate('b=>b.style.width'), '10%')
+        expect(card.locator('.post-slides-bar .is-current')).to_have_attribute('data-page', '2')
+        dots=card.locator('.post-slides-bar .post-page-dot')
+        expect(dots).to_have_count(7)
+        self.assertTrue(all(w==h for w,h in dots.evaluate_all('es=>es.map(e=>[e.offsetWidth,e.offsetHeight])')))
+        expect(card.locator('.post-slides-bar')).to_have_attribute('aria-valuetext','2 / 20')
+        expect(card.locator('.post-slides-study')).to_have_count(0)
         self.assertEqual(loaded(card), 3)
         before = page.evaluate('scrollY')
         swipe(page, track.bounding_box(), dx=-20, dy=-200)
         self.assertGreater(page.evaluate('scrollY'), before + 100)
         expect(count).to_have_text('2 / 20')
+        offset = card.evaluate('e=>e.getBoundingClientRect().top')
+        page.evaluate('loadDaily()')
+        expect(count).to_have_text('2 / 20')
+        self.assertAlmostEqual(card.evaluate('e=>e.getBoundingClientRect().top'), offset, delta=1)
         track.evaluate("t=>{t.scrollTo({left:99999,behavior:'instant'});t.scrollIntoView({block:'center'})}")
         expect(count).to_have_text('20 / 20')
         swipe(page, track.bounding_box(), dx=-220)
@@ -307,6 +327,7 @@ class AttachmentBrowser(unittest.TestCase):
         expect(page.locator('#dailyPostPopup')).to_be_hidden()
         card.locator('.daily-title-toggle').click()
         expect(page.locator('#dailyPostPopup .post-slides-count')).to_have_text('20 / 20')
+        expect(page.locator('#dailyPostPopup .post-slides-bar .is-current')).to_have_attribute('data-page','20')
         self.assertEqual(self.errors, [])
 
     def test_toofish_adaptive_detail(self):
@@ -387,6 +408,12 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertLess(comment.bounding_box()['y']-empty.evaluate('e=>e.getBoundingClientRect().bottom'), 140)
                         comment.scroll_into_view_if_needed()
                         expect(comment).to_be_in_viewport()
+                        if width == 360:
+                            body = popup.locator('#dailyPostPopupBody')
+                            offset = body.evaluate('e=>e.scrollTop')
+                            self.assertGreater(offset, 0)
+                            page.evaluate('refreshDailyPostPopup(dailyRows)')
+                            self.assertAlmostEqual(body.evaluate('e=>e.scrollTop'), offset, delta=1)
                     else:
                         self.assertEqual(measure['flow'], 'grid')
                         self.assertGreaterEqual(measure['image']['width'], min(width * .58, (height - 60) * .8) - 1)
@@ -407,17 +434,25 @@ class AttachmentBrowser(unittest.TestCase):
                         self.assertGreaterEqual(gap, -1)
                         self.assertLessEqual(gap, 12)
                     expect(popup.locator('.picture-actions .study-shadow-toggle')).to_be_visible()
-                    expect(popup.locator('.picture-actions .post-cut-scrap')).to_be_visible()
-                    expect(popup.locator('.picture-word-heading .post-cut-add')).to_have_accessible_name('이 그림의 단어 2개 추가')
+                    expect(popup.locator('.picture-actions .post-cut-scrap')).to_be_hidden()
+                    expect(popup.locator('.picture-word-heading .post-cut-add')).to_be_hidden()
                     expect(popup.locator('.picture-actions .post-cut-add')).to_have_count(0)
                     expect(popup.locator('.flow-write')).to_be_visible()
                     for b in measure['buttons']:
                         self.assertTrue(b['nowrap'])
                         self.assertGreaterEqual(b['x'], measure['text']['x'] - 1)
                         self.assertLessEqual(b['right'], measure['text']['right'] + 1)
-                    self.assertEqual(len(measure['buttons']), 4)
+                    self.assertEqual(len(measure['buttons']), 2)
                     group = popup.locator('.picture-actions button:not(.post-cut-all):visible')
-                    expect(group).to_have_text(['스크랩', 'Shadowing', '공부하기', '글쓰기'])
+                    expect(group).to_have_text(['Shadowing', '글쓰기'])
+                    exposed = self.learning_menu(popup, 'words')
+                    expect(exposed).to_have_accessible_name('단어추가 · 이 그림의 단어 2개 추가')
+                    sheet = page.locator('.post-slides-sheet')
+                    expect(sheet.locator('[data-post-menu-action=study]')).to_be_visible()
+                    expect(sheet.locator('[data-post-menu-action=scrap]')).to_be_visible()
+                    self.assertLessEqual(sheet.bounding_box()['x'] + sheet.bounding_box()['width'], width)
+                    page.keyboard.press('Escape')
+                    expect(sheet).to_have_count(0)
                     for left, right in zip(measure['buttons'], measure['buttons'][1:]):
                         self.assertAlmostEqual(right['x'] - left['right'], 8, delta=1)
                     self.assertLessEqual(max(b['center'] for b in measure['buttons'])-min(b['center'] for b in measure['buttons']), 3)
@@ -445,7 +480,9 @@ class AttachmentBrowser(unittest.TestCase):
                     else:
                         track.press('ArrowRight')
                     expect(popup.locator('.post-slides-count')).to_have_text('2 / 3')
-                    expect(popup.locator('.picture-word-heading .post-cut-add')).to_have_accessible_name('이 그림의 단어 1개 추가')
+                    expect(popup.locator('.picture-word-heading .post-cut-add')).to_be_hidden()
+                    expect(self.learning_menu(popup,'words')).to_have_accessible_name('단어추가 · 이 그림의 단어 1개 추가')
+                    page.keyboard.press('Escape')
                     if width == 1236:
                         popup.locator('.study-shadow-toggle').click()
                         passage=popup.locator('.source-study-player .learning-passage')
@@ -455,22 +492,16 @@ class AttachmentBrowser(unittest.TestCase):
                         expect(passage).to_have_count(0)
                         expect(popup.locator('.flow-write')).to_be_visible()
                         study=popup.locator('.daily-popup-text-pane .post-slides-study')
-                        expect(study).to_be_visible()
-                        box=study.bounding_box()
-                        self.assertGreaterEqual(box['x'], measure['image']['right'])
-                        write=popup.locator('.flow-write').bounding_box()
-                        self.assertAlmostEqual(box['y'], write['y'], delta=1)
-                        self.assertLessEqual(box['x']+box['width'], write['x'])
+                        expect(study).to_be_hidden()
                         extra=popup.locator('.picture-extras .post-cut-all')
-                        expect(extra).to_be_visible()
                         expect(extra).to_have_text('3개 +')
-                        expect(extra).to_have_accessible_name('게시글 단어 3개 추가')
-                        fold_box=popup.locator('.post-words-fold').bounding_box()
-                        self.assertAlmostEqual(extra.bounding_box()['x'], fold_box['x']+fold_box['width'], delta=4)
+                        expect(extra).to_be_hidden()
                         popup.locator('.post-words-fold').click()
-                        expect(extra).to_be_visible()
+                        all_words=self.learning_menu(popup,'all-words')
+                        expect(all_words).to_have_accessible_name('단어추가 · 게시글 단어 3개 추가')
+                        page.keyboard.press('Escape')
                         track.press('ArrowLeft')
-                        expect(study).to_be_visible()
+                        expect(study).to_be_hidden()
                         expect(popup.locator('.flow-write')).to_be_visible()
                     popup.locator('#dailyPostPopupClose').click()
                     expect(popup).to_be_hidden()
@@ -869,13 +900,13 @@ class AttachmentBrowser(unittest.TestCase):
                 self.assertLessEqual(a['width'], 601)
                 self.assertLessEqual(picture['height'], max(400, height * .75) + 1)
             expect(first.locator('.post-slides-info')).to_contain_text('년')
-            # One thin bar follows the page instead of a dot for every picture.
+            # The same compact dots follow the active picture in every entry point.
             bar = first.locator('.post-slides-bar')
-            share = "b=>b.firstChild.getBoundingClientRect().width/b.getBoundingClientRect().width"
-            self.assertAlmostEqual(bar.evaluate(share), .25, delta=.02)
+            expect(bar.locator('.post-page-dot')).to_have_count(4)
+            expect(bar.locator('.is-current')).to_have_attribute('data-page', '1')
             first.locator('.post-slides-track').press('ArrowRight')
             expect(first.locator('.post-slides-count')).to_have_text('2 / 4')
-            self.assertAlmostEqual(bar.evaluate(share), .5, delta=.02)
+            expect(bar.locator('.is-current')).to_have_attribute('data-page', '2')
             self.fits(page)
             first.scroll_into_view_if_needed()
             self.shot(page, f'slides-column-{width}')
@@ -1000,9 +1031,9 @@ class AttachmentBrowser(unittest.TestCase):
             expect(song).to_have_attribute('aria-pressed', 'true')
             # The progress bar stays below the picture, clear of the subtitles.
             picture = popup.locator('.post-slides-track').bounding_box()
-            expect(popup.locator('.post-slides-count')).to_be_hidden()
+            expect(popup.locator('.post-slides-count')).to_be_visible()
             progress=popup.get_by_role('progressbar',name='그림 진행 상황')
-            expect(progress).to_have_attribute('aria-valuetext','3장 중 2번째')
+            expect(progress).to_have_attribute('aria-valuetext','2 / 3')
             self.assertGreaterEqual(progress.bounding_box()['y'], picture['y'] + picture['height'] - 1)
             # The licence is named in ⋯, not on the post.
             expect(popup.locator('.post-music .music-credit')).to_be_hidden()
@@ -1131,23 +1162,24 @@ class AttachmentBrowser(unittest.TestCase):
             page.evaluate("view('dailyBeatitudes')")
             page.wait_for_load_state('networkidle')
             slides = page.locator('#dailyPosts .daily-post', has_text='Cut words')
-            words = slides.get_by_role('button', name='단어추가', exact=True)
-            every = slides.get_by_role('button', name='모든단어 단어장에 추가')
+            words = slides.locator('.post-cut-quick button', has_text=re.compile('^단어추가$'))
+            every = slides.locator('.post-cut-quick button[aria-label="모든단어 단어장에 추가"]')
             expect(words).to_have_count(0)
             expect(every).to_have_text('+ 모든단어')
-            every.scroll_into_view_if_needed()
+            slides.locator('.post-slides-more').scroll_into_view_if_needed()
             self.shot(page, f'cuts-cover-{width}')
             track = slides.locator('.post-slides-track')
             track.press('ArrowRight')
             expect(words).to_have_count(1)
             expect(every).to_have_count(0)
-            slides.locator('.post-cut-quick').scroll_into_view_if_needed()
+            slides.locator('.post-slides-more').scroll_into_view_if_needed()
             self.fits(page)
             self.shot(page, f'cuts-card-{width}')
-            self.assertLessEqual(words.first.bounding_box()['height'], 44)
-            words.click()
+            choice=self.learning_menu(slides,'words')
+            self.assertGreaterEqual(choice.bounding_box()['height'], 44)
+            choice.click()
             expect(words).to_have_count(0)
-            slides.get_by_role('button', name='스크랩', exact=True).click()
+            self.learning_menu(slides,'scrap').click()
             expect(slides.locator('.post-cut-scrap')).to_have_text('공부하기')
             with self.studio.db() as c:
                 saved = [dict(kind=r['kind'], **json.loads(r['payload'])) for r in
@@ -1175,16 +1207,18 @@ class AttachmentBrowser(unittest.TestCase):
             boxes = [b.bounding_box() for b in row.all()]
             middles = [b['y'] + b['height'] / 2 for b in boxes]
             self.assertLess(max(middles) - min(middles), 3, width)
-            cuts = [b.bounding_box() for b in slides.locator('.post-cut-quick button').all()]
-            self.assertEqual(len(cuts), 3)
-            for a, b in zip(cuts, cuts[1:]):
-                self.assertLessEqual(a['x'] + a['width'], b['x'] + 1, width)
+            expect(slides.locator('.post-cut-quick')).to_be_hidden()
+            self.learning_menu(slides,'all-words')
+            choices=page.locator('.post-slides-sheet [data-post-menu-action]')
+            self.assertGreaterEqual(choices.count(), 3)
+            self.assertTrue(all(b.bounding_box()['height']>=44 for b in choices.all()))
+            page.keyboard.press('Escape')
             self.assertLessEqual(max(b['height'] for b in boxes), 44)
             frame = slides.bounding_box()
             self.assertLessEqual(boxes[-1]['x'] + boxes[-1]['width'], frame['x'] + frame['width'] + 1)
             self.fits(page)
             self.shot(page, f'cuts-last-{width}')
-            every.click()
+            self.learning_menu(slides,'all-words').click()
             expect(page.locator('#studioToast.show')).to_have_text('단어장에 추가되었습니다단어장 보기')
             expect(every).to_have_count(0)
             expect(words).to_have_count(0)
@@ -1233,7 +1267,7 @@ class AttachmentBrowser(unittest.TestCase):
                 toast, lesson = page.locator('#studioToast'), page.locator('#learningToolsDialog .scrap-lesson')
                 count, levels = lesson.locator('.scrap-lesson-count'), lesson.locator('.scrap-lesson-levels')
                 whole = lambda place: place.get_by_role('button', name='글 전체 공부하기')
-                card.get_by_role('button', name='스크랩', exact=True).click()
+                self.learning_menu(card,'scrap').click()
                 expect(toast).to_contain_text('이 그림 1장을 스크랩했어요')
                 expect(whole(toast)).to_be_visible()
                 self.fits(page)
@@ -1241,7 +1275,7 @@ class AttachmentBrowser(unittest.TestCase):
                 # The button of the kept cover starts the whole post too, not a lesson of one page.
                 kept_button = card.locator('.post-cut-scrap')
                 expect(kept_button).to_have_text('공부하기')
-                kept_button.click()
+                self.learning_menu(card,'scrap').click()
                 expect(count).to_have_text('Read & Understand 1 / 5')
                 page.locator('#learningToolsClose').click()
                 # The kept cover never opens a lesson of one page.
@@ -1322,7 +1356,7 @@ class AttachmentBrowser(unittest.TestCase):
                 page.evaluate("view('dailyBeatitudes')")
                 card = lambda title: page.locator('#dailyPosts .daily-post', has_text=title)
                 first, lesson = card('Rules one'), page.locator('#learningToolsDialog .scrap-lesson-count')
-                study = lambda place: place.locator('.post-slides-study:visible')
+                study = lambda place: place.locator('.post-slides-study')
                 expect(first.locator('.post-slides-count')).to_have_text('1 / 2')
                 expect(study(first)).to_have_count(1 if reader else 0)
                 foot = first.locator('.post-slides-foot')
@@ -1336,14 +1370,14 @@ class AttachmentBrowser(unittest.TestCase):
                 if not reader:
                     expect(page.locator('.post-slides-study')).to_have_count(0)
                     continue
-                expect(study(card('Rules two'))).to_be_visible()
+                expect(study(card('Rules two'))).to_be_hidden()
                 # The row keeps its height and nothing in it overlaps.
                 self.assertEqual(foot.evaluate('e=>e.offsetHeight'), before)
-                spans = foot.evaluate("e=>[...e.children].filter(c=>c.offsetWidth).map(c=>c.getBoundingClientRect()).map(r=>[r.left,r.right])")
+                spans = foot.evaluate("e=>[...e.children].filter(c=>c.offsetWidth).map(c=>c.getBoundingClientRect()).map(r=>[r.left,r.right]).sort((a,b)=>a[0]-b[0])")
                 self.assertEqual(len(spans), 3)
                 self.assertGreaterEqual(spans[0][0], 0)
                 # The words keep their room inside each button.
-                room = foot.evaluate('''e=>[...e.querySelectorAll('button')].map(b=>{const r=document.createRange();r.selectNodeContents(b);
+                room = foot.evaluate('''e=>[...e.querySelectorAll('button')].filter(b=>b.offsetWidth).map(b=>{const r=document.createRange();r.selectNodeContents(b);
                     const t=r.getBoundingClientRect(),o=b.getBoundingClientRect();return Math.min(t.left-o.left,o.right-t.right)})''')
                 self.assertGreaterEqual(min(room), 8, room)
                 for (_, end), (start, _) in zip(spans, spans[1:]):
@@ -1352,7 +1386,7 @@ class AttachmentBrowser(unittest.TestCase):
                 foot.scroll_into_view_if_needed()
                 expect(study(first)).to_be_enabled()
                 self.shot(page, f'study-post-{width}')
-                study(first).click()
+                self.learning_menu(first,'study').click()
                 expect(lesson).to_contain_text('Read & Understand 1 / ')
                 page.locator('#learningToolsClose').click()
                 # The opened post has it too, and does not keep the post twice.
@@ -1363,7 +1397,7 @@ class AttachmentBrowser(unittest.TestCase):
                 self.shot(page, f'study-popup-{width}')
                 popup.locator('.post-slides-track').press('ArrowLeft')
                 expect(popup.locator('.post-slides-count')).to_have_text('1 / 2')
-                study(popup).click()
+                self.learning_menu(popup,'study').click()
                 expect(lesson).to_contain_text('Read & Understand 1 / ')
                 with self.studio.db() as c:
                     self.assertEqual(c.execute("SELECT COUNT(*) FROM studio_items WHERE owner='file_student' AND kind='scrap'").fetchone()[0], 1)
@@ -1423,7 +1457,7 @@ class AttachmentBrowser(unittest.TestCase):
             card = page.locator('#dailyPosts .daily-post', has_text='Seven dollars')
             card.locator('.post-slides-track').press('ArrowRight')
             expect(card.locator('.post-slides-count')).to_have_text('2 / 3')
-            card.get_by_role('button', name='스크랩', exact=True).click()
+            self.learning_menu(card,'scrap').click()
             expect(card.locator('.post-cut-scrap')).to_have_text('공부하기')
             # The notice that confirms a scrap opens its practice. Clear this one picture's notice,
             # so the next one can only be the whole post's, however long that takes to save.
@@ -1897,7 +1931,7 @@ class AttachmentBrowser(unittest.TestCase):
             # A reader of the post never receives the answers the teacher wrote.
             self.assertFalse(page.evaluate("'quiz' in dailyRows.find(p=>p.title==='Three levels')"))
             post = page.locator('#dailyPosts .daily-post', has_text='Three levels')
-            post.get_by_role('button', name='스크랩', exact=True).click()
+            self.learning_menu(post,'scrap').click()
             page.locator('#studioToast').get_by_role('button', name='공부하기').click()
             lesson = page.locator('#learningToolsDialog .scrap-lesson')
             count, choose = lesson.locator('.scrap-lesson-count'), lesson.locator('.scrap-lesson-levels button')
@@ -2581,21 +2615,23 @@ class AttachmentBrowser(unittest.TestCase):
                 else:
                     expect(fold).to_be_visible()
                     if at == 2 and width == 1440:
-                        card.locator('.picture-word-heading .post-cut-add').get_by_text('2개 +', exact=True).click()
+                        self.learning_menu(card,'words').click()
                         expect(card.locator('.post-words-list .picture-word.is-kept')).to_have_count(2)
                         expect(card.locator('.picture-word-heading .post-cut-add')).to_have_count(0)
-                        expect(card.locator('.post-cut-all')).to_have_accessible_name('게시글 단어 4개 추가')
+                        expect(self.learning_menu(card,'all-words')).to_have_accessible_name('단어추가 · 게시글 단어 4개 추가')
+                        page.keyboard.press('Escape')
                         with self.studio.db() as c:
                             c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind='vocab' AND json_extract(payload,'$.expression') IN ('word 00','word 01')")
                     if at == 2 and width == 390:
-                        card.locator('.post-cut-scrap').click()
+                        self.learning_menu(card,'scrap').click()
                         expect(card.locator('.post-cut-scrap')).to_have_text('저장됨')
-                        expect(card.locator('.picture-actions button:visible')).to_have_text(['저장됨', 'Shadowing', '공부하기', '글쓰기'])
+                        expect(card.locator('.picture-actions button:visible')).to_have_text(['Shadowing', '글쓰기'])
                         rows.first.locator('button strong').click()
                         expect(rows.first.locator('button')).to_be_disabled()
-                        expect(card.locator('.post-cut-add')).to_have_accessible_name('이 그림의 단어 1개 추가')
+                        expect(self.learning_menu(card,'words')).to_have_accessible_name('단어추가 · 이 그림의 단어 1개 추가')
+                        page.keyboard.press('Escape')
                         expect(fold).to_have_attribute('aria-expanded', 'false')
-                        card.get_by_role('button', name='게시글 단어 5개 추가').get_by_text('5개 +', exact=True).click()
+                        self.learning_menu(card,'all-words').click()
                         expect(card.locator('.post-words-all .post-word-add[aria-label$="추가됨"]')).to_have_count(6)
                         with self.studio.db() as c:
                             saved = c.execute("""SELECT json_extract(payload,'$.expression') FROM studio_items
@@ -2654,7 +2690,7 @@ class AttachmentBrowser(unittest.TestCase):
                 popup.locator('.post-slides-track').press('ArrowRight')
                 expect(popup.locator('.post-slides-count')).to_have_text('2 / 2')
                 expect(popup.locator('.post-slides-bar')).to_be_visible()
-                expect(popup.locator('.post-slides-bar>span')).to_have_css('width', popup.locator('.post-slides-bar').evaluate('e=>getComputedStyle(e).width'))
+                expect(popup.locator('.post-slides-bar .is-current')).to_have_attribute('data-page', '2')
                 if not following:
                     expect(on).to_have_count(0)
                     expect(popup.locator('.post-slides-bar')).to_be_visible()
@@ -2673,8 +2709,8 @@ class AttachmentBrowser(unittest.TestCase):
         page.set_viewport_size(dict(width=390, height=844))
         bar = page.locator('#studioBottomMenu')
         expect(bar).to_be_visible()
-        # Toofish opens the content home once there is a public post, and its own page before that.
-        content = 'account' if page.locator('#homeFeed').count() else 'dailyBeatitudes'
+        # Toofish has one full feed regardless of whether the legacy home has posts.
+        content = 'dailyBeatitudes'
         for place, view in (('toofish', content), ('treedays', 'neighborsPage'), ('learning', 'myLessons'),
                             ('profile', 'profile'), ('favbread', 'sevenBeatitudes')):
             item = bar.locator(f'[data-place={place}]')
