@@ -68,6 +68,10 @@ SELF_SERVICE = f"""로그인한 회원은 내 정보의 구매 내역에서 미�
 FAQ = json.loads((Path(__file__).parent / 'frontend/shared/support-faq.json').read_text(encoding='utf-8'))
 
 
+def is_english(text):
+    return bool(re.search('[a-zA-Z]', text) and not re.search('[가-힣]', text))
+
+
 def quick_answer(text, english=False):
     # Only exact informational requests. Never intercept requests to modify an account.
     def normalize(value):
@@ -298,8 +302,7 @@ def answer(ident, logger):
     day = context.now().date().isoformat()
     with context.db() as c:
         row = get_contact(c, ident)
-        english = bool(row and (row.get('language') == 'en' or (
-            re.search('[a-zA-Z]', row['text']) and not re.search('[가-힣]', row['text']))))
+        english = bool(row and (row.get('language') == 'en' or is_english(row['text'])))
         if row and enabled():
             key, answer_text = quick_answer(row['text'], english)
             if key:
