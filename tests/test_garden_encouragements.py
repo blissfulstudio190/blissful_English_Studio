@@ -3,6 +3,8 @@ import sqlite3
 import sys
 import types
 import unittest
+from studio_garden_care import water_schema
+from studio_garden_water_history import WaterCycle, record_water, water_count
 from pathlib import Path
 from unittest.mock import patch
 
@@ -36,6 +38,7 @@ class GardenEncouragementTests(unittest.TestCase):
             INSERT INTO students VALUES('owner',NULL),('visitor',NULL),('other',NULL);
             INSERT INTO friend_profiles VALUES('owner','0000000000000001'),('visitor','0000000000000002');
         """)
+        water_schema(self.c)
         comment_schema(self.c)
         encouragement_schema(self.c)
         self.c.execute("INSERT INTO garden_comments VALUES('legacy','owner','visitor','old comment',1)")
@@ -74,6 +77,30 @@ class GardenEncouragementTests(unittest.TestCase):
         self.c.execute("DELETE FROM garden_comments WHERE id<>'legacy'")
         self.assertEqual(self.send()[1],409)
         self.assertEqual(encouragement_count(self.c,'owner','owner'),0)
+
+    def test_cycle_attribution_preserves_legacy_and_new_exact_receipts(self):
+        before=WaterCycle(0,'','2027-01-02')
+        after=WaterCycle(1,'2027-01-02','9999-12-31')
+        self.water('2027-01-01')
+        self.assertIsNone(self.send('Old seed',day='2027-01-01'))
+        progress=types.ModuleType('studio_garden_progress')
+        rules=types.ModuleType('studio_learning_rules')
+        progress.growth_steps=lambda c,owner:100
+        rules.GARDEN_PLANT_STEPS=100
+        with patch.dict(sys.modules,{'studio_garden_progress':progress,'studio_learning_rules':rules}):
+            self.assertTrue(record_water(self.c,'owner','2027-01-02','visitor'))
+            self.assertFalse(record_water(self.c,'owner','2027-01-02','visitor'))
+            self.assertIsNone(self.send('New seed'))
+            self.c.execute('SAVEPOINT attempt')
+            self.assertTrue(record_water(self.c,'owner','2027-01-02','other'))
+            self.c.execute('ROLLBACK TO attempt')
+            self.c.execute('RELEASE attempt')
+        self.assertEqual(water_count(self.c,'owner',before),1)
+        self.assertEqual(water_count(self.c,'owner',after),1)
+        self.assertEqual([x['text'] for x in encouragement_page(self.c,'owner','owner',self.names,scope=before)['items']],['Old seed'])
+        self.assertEqual([x['text'] for x in encouragement_page(self.c,'owner','owner',self.names,scope=after)['items']],['New seed'])
+        self.c.execute("DELETE FROM garden_water WHERE owner='owner' AND day='2027-01-02' AND visitor='visitor'")
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM garden_water_cycles").fetchone()[0],0)
 
     def test_pagination_and_student_cleanup(self):
         for n in range(1,8):
