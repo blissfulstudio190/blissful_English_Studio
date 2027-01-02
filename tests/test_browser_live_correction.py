@@ -61,7 +61,7 @@ class BrowserLiveCorrection(unittest.TestCase):
             dict(student_id='live', student_version=0, review_scope=False))
         providers = [Provider(broken=True), Provider()]
         answers = iter(providers)
-        with patch('studio_diary.urlopen', side_effect=lambda req, timeout: next(answers)), \
+        with patch('studio_writing_correction.urlopen', side_effect=lambda req, timeout: next(answers)), \
                 sync_playwright() as pw, pw.chromium.launch() as browser:
             page = browser.new_page(viewport=dict(width=390, height=844), service_workers='block')
             page.context.add_cookies([dict(name=self.studio.app.config['SESSION_COOKIE_NAME'], value=cookie, url=origin)])
