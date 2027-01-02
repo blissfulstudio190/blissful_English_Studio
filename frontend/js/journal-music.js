@@ -341,11 +341,15 @@ function journalSong(id){
  if(isAppleSong(id))return appleSongs.get(id)||{title:'Apple Music',artist:'Apple Music'};
  return Object.hasOwn(journalTracks,id)?journalTracks[id]:null;
 }
+// Retirement is a discovery rule, not a deletion or change to a saved ID.
+// Legacy entries and licenses stay valid; these songs cannot be selected anew.
+const retiredJournalSong=id=>/kevin\s+ma?cleod/i.test(journalSong(id)?.artist||'');
+function availableJournalTracks(ids){return ids.filter(id=>!retiredJournalSong(id))}
 async function journalCatalog(params){
  const data=await studioJsonRequest('diary/music?'+new URLSearchParams(params),undefined,undefined,{noStore:true});
  const songs=(data.items||[]).filter(item=>isAppleSong(item.track)&&item.title);
  for(const song of songs)appleSongs.set(song.track,song);
- return {songs,dates:data.dates,ranked:data.ranked===true};
+ return {songs:songs.filter(song=>!retiredJournalSong(song.track)),dates:data.dates,ranked:data.ranked===true};
 }
 async function resolveJournalSongs(ids){
  const missing=[...new Set(ids)].filter(id=>isAppleSong(id)&&!appleSongs.has(id));
@@ -357,6 +361,14 @@ function appleFrameTitle(id){
  const song=journalSong(id);
  return [...new Set(['Apple Music',song.title,song.artist].filter(Boolean))].join(' · ');
 }
+function warmAppleMusic(){
+ // Initiate the connection only when a user opens music or has an Apple
+ // attachment. Do not load a player for every search result.
+ if(globalThis.studioSampleSession||document.head.querySelector('link[data-journal-apple-warm]'))return;
+ const connection=document.createElement('link');
+ connection.rel='preconnect';connection.href='https://embed.music.apple.com';
+ connection.dataset.journalAppleWarm='';document.head.append(connection);
+}
 function appleFrame(id){
  if(!isAppleSong(id))throw Error('음악 번호를 확인해 주세요.');
  if(globalThis.studioSampleSession){
@@ -364,8 +376,9 @@ function appleFrame(id){
   player.controls=true;player.preload='metadata';player.title='샘플 음악';player.style.maxWidth='100%';
   player.src=studioSampleSong();return player;
  }
+ warmAppleMusic();
  const frame=document.createElement('iframe');
- frame.title=appleFrameTitle(id);
+ frame.loading='eager';frame.title=appleFrameTitle(id);
  frame.src='https://embed.music.apple.com/us/song/'+id.slice(6);
  frame.allow='encrypted-media';frame.referrerPolicy='no-referrer';frame.height='175';
  return frame;
@@ -382,10 +395,15 @@ function showApple(box,id){
   // Restore parent focus before detaching a focused player so the next
   // embedded Play action can interrupt other audio after scrolling back.
   if(box.firstElementChild===document.activeElement)box.firstElementChild?.blur();
-  box.replaceChildren();delete box.dataset.track;return;
+  box.replaceChildren();box.removeAttribute('aria-busy');delete box.dataset.track;return;
  }
  if(box.dataset.track!==id){
-  box.replaceChildren(appleFrame(id));box.dataset.track=id;
+  const player=appleFrame(id);
+  if(player.tagName==='IFRAME'){
+   box.setAttribute('aria-busy','true');
+   player.addEventListener('load',()=>{if(box.firstElementChild===player)box.removeAttribute('aria-busy')},{once:true});
+  }
+  box.replaceChildren(player);box.dataset.track=id;
  }else box.firstElementChild.title=appleFrameTitle(id);
 }
 
@@ -495,6 +513,40 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  const toggle=b('음악',open),credit=node('div','','journal-song-credit'),notice=node('p','','tiny');
  const heading=node('div','','music-heading'),title=node('h3','음악 선택');
  const cancel=b('취소',()=>sheet.close(),'music-cancel'), done=b('완료',()=>commit(draft),'music-confirm');
+ const handle=b('',()=>setExpandedSheet(!sheet.classList.contains('music-expanded')),'music-sheet-handle');
+ handle.type='button';
+ function setExpandedSheet(expanded){
+  sheet.classList.toggle('music-expanded',expanded);
+  handle.setAttribute('aria-expanded',String(expanded));
+  handle.setAttribute('aria-label',expanded?'음악 선택창 축소':'음악 선택창 확대');
+ }
+ let sheetDrag=null,ignoreHandleClick=false;
+ setExpandedSheet(false);
+ handle.addEventListener('pointerdown',event=>{
+  if(event.button!==0||sheetDrag)return;
+  ignoreHandleClick=false;
+  sheetDrag={id:event.pointerId,y:event.clientY,height:sheet.getBoundingClientRect().height};
+  handle.setPointerCapture(event.pointerId);
+ });
+ handle.addEventListener('pointermove',event=>{
+  if(sheetDrag?.id!==event.pointerId)return;
+  const delta=sheetDrag.y-event.clientY;
+  if(Math.abs(delta)>6)ignoreHandleClick=true;
+  if(ignoreHandleClick)sheet.style.setProperty('--music-drag-height',Math.max(0,sheetDrag.height+delta)+'px');
+ });
+ function finishSheetDrag(event){
+  if(sheetDrag?.id!==event.pointerId)return;
+  const delta=sheetDrag.y-event.clientY;
+  sheetDrag=null;sheet.style.removeProperty('--music-drag-height');
+  if(event.type==='pointerup'&&Math.abs(delta)>24)setExpandedSheet(delta>0);
+ }
+ handle.addEventListener('pointerup',finishSheetDrag);
+ handle.addEventListener('pointercancel',finishSheetDrag);
+ handle.addEventListener('lostpointercapture',finishSheetDrag);
+ handle.addEventListener('click',event=>{
+  if(!ignoreHandleClick||event.detail===0)return;
+  ignoreHandleClick=false;event.stopImmediatePropagation();
+ },true);
  const search=node('input'),list=node('div','','music-list'),empty=node('p','검색 결과가 없어요.','tiny');
  const contents=node('div','','music-results'),library=node('div','','music-library'),back=b('‹ 곡 목록',browse,'music-back');
  const current=node('div','','music-current'),clipPlay=b('',()=>play(draft),'music-play');
@@ -535,46 +587,28 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  const tools=node('div','','music-discovery');
  const artists=['아이유','정국','Taylor Swift','aespa','BTS','Bruno Mars','IVE','Ariana Grande','Billie Eilish',
   'Ed Sheeran','ROSÉ','Mariah Carey','아일릿','베스티','Wham!','코드 쿤스트','리센느','NMIXX','이루마'];
- // Keep a native picker for touch and keyboard users. The active choice
- // stays visible even when its shortcut would otherwise be collapsed.
- function makeFacet(label,choices){
-  const box=node('div','','music-facet'),quick=node('div','','music-quick');
-  const select=node('select'),menu=node('label','더보기','music-options');
+ // The three navigation tabs select a collection. Source, genre and artist are native
+ // filters, not another row of navigation or shortcut buttons.
+ function makeFacet(label,choices,first='모든 '+label){
+  const select=node('select','','music-facet');
   select.setAttribute('aria-label','음악 '+label);
-  select.add(new Option('모든 '+label,''));
+  if(first)select.add(new Option(first,''));
   for(const [key,name] of choices)select.add(new Option(name,key));
-  menu.append(select);box.append(node('span',label),quick,menu);
-  select.onchange=()=>changeFacet(select);
-  function paint(keys){
-   const selected=select.value;
-   const order=[...new Set([selected,...keys].filter(Boolean))].slice(0,4);
-   if(quick.dataset.keys===order.join('|'))return;
-   quick.dataset.keys=order.join('|');
-   quick.replaceChildren(...order.map(key=>{
-    const name=choices.find(([value])=>value===key)[1];
-    const button=b(name,()=>{
-     select.value=key===select.value?'':key;changeFacet(select);
-     (quick.querySelector('[aria-pressed=true]')||quick.firstElementChild)?.focus({preventScroll:true});
-    },'music-shortcut');
-    button.dataset.key=key;
-    return button;
-   }));
-  }
-  function update(keys){
-   paint(keys);
-   for(const button of quick.children)button.setAttribute('aria-pressed',String(select.value===button.dataset.key));
-  }
-  return {box,select,update};
+  return select;
  }
- const genreFacet=makeFacet('장르',genres.map(([key,item])=>[key,item.label]));
- const artistFacet=makeFacet('가수',artists.map(name=>[name,name]));
- artistFacet.box.classList.add('music-artists');
- const genre=genreFacet.select,artist=artistFacet.select;
- function changeFacet(select){
-  pause();(select===genre?artist:genre).value='';
+ const genre=makeFacet('장르',genres.map(([key,item])=>[key,item.label]),'장르 전체');
+ const artist=makeFacet('가수',artists.map(name=>[name,name]),'가수 전체');
+ const source=makeFacet('음원',[['all','음원 전체'],['apple','Apple Music'],['studio','Studio']],'');
+ const personalCollection=makeFacet('내 음악',[['favorites','즐겨찾기'],['recent','최근 재생']],'');
+ const facets=node('div','','music-facets');
+ facets.append(source,genre,artist,personalCollection);
+ genre.onchange=artist.onchange=event=>{
+  pause();(event.target===genre?artist:genre).value='';
   if(filter!=='studio')search.value='';
   refreshLibrary();
- }
+ };
+ source.onchange=()=>selectFilter(source.value);
+ personalCollection.onchange=()=>selectFilter(personalCollection.value);
  const more=b('',loadMore,'music-more studio-fold');
  more.title='곡 더 보기';more.setAttribute('aria-label',more.title);
  more.hidden=true;
@@ -606,11 +640,9 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  volume.oninput=()=>{fade.cancel();audio.volume=Number(volume.value)/100;level.textContent=volume.value+'%'};
  volume.onchange=()=>preferences.set('volume',Number(volume.value));
  volumeRow.append(volume,level);volume.oninput();audio.preload='none';
- for(const [id,{label,source}] of Object.entries(categories)){
-  if(!['all','trending','apple','studio','personal'].includes(source))continue;
-  const chip=b(label,()=>selectFilter(id),'music-length');
-  chip.dataset.filter=id;chip.setAttribute('aria-label',label);chip.title=label;
-  if(source==='personal')chip.replaceChildren(node('span',label));
+ for(const [id,label] of [['all','All'],['trending','Trending'],['personal','My Music']]){
+  const chip=b(label,()=>selectFilter(id==='personal'?'favorites':id),'music-length');
+  chip.dataset.filter=id;chip.setAttribute('aria-label',label);
   filters.append(chip);
  }
  sheet.setAttribute('aria-label','음악 선택');
@@ -751,6 +783,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  const batchSize=30;
  let remaining=[];
  function renderCatalog(ids){
+  ids=availableJournalTracks(ids);
   remaining=ids.slice(batchSize);
   renderRows(ids.slice(0,batchSize));
   more.hidden=!remaining.length;
@@ -759,7 +792,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   if(!append){rows.length=0;list.replaceChildren()}
   const seen=new Set(rows.map(row=>row.id));
   for(const id of ids){
-   if(seen.has(id))continue;
+   if(seen.has(id)||retiredJournalSong(id))continue;
    seen.add(id);
    const track=journalSong(id),apple=isAppleSong(id);
    const row=node('div','','music-row journal-track');
@@ -848,13 +881,15 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   const personal=categories[filter].source==='personal',studio=filter==='studio',apple=filter==='apple',chartOnly=filter==='trending';
   const selected=categories[genre.value];
   const featured=!personal&&!studio&&!term&&!selected&&!artist.value;
-  for(const chip of filters.children)chip.setAttribute('aria-pressed',String(filter===chip.dataset.filter));
+  const tab=personal?'personal':chartOnly?'trending':'all';
+  for(const chip of filters.children)chip.setAttribute('aria-pressed',String(tab===chip.dataset.filter));
+  source.hidden=personal||chartOnly;genre.hidden=personal||chartOnly;
+  artist.hidden=personal||studio||chartOnly;personalCollection.hidden=!personal;
+  facets.hidden=chartOnly;
+  if(personal)personalCollection.value=filter;else if(!chartOnly)source.value=filter;
   for(const option of genre.options){
    if(option.value)option.hidden=option.disabled=studio&&categories[option.value].source==='chart';
   }
-  genreFacet.box.hidden=personal||chartOnly;artistFacet.box.hidden=personal||studio||chartOnly;
-  genreFacet.update(studio?['happy','soundtrack','piano','jazz']:['kr','us','piano','jazz']);
-  artistFacet.update(artists.slice(0,4));
   sound.hidden=apple||chartOnly;showVolume(false);
   search.placeholder=apple?'Apple Music 곡명·가수 검색':'곡명·가수 검색';
   progress.textContent='';contents.scrollTop=0;
@@ -866,7 +901,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   const local=personal?[...(filter==='favorites'?favorites:recent)]:
    apple||artist.value?[]:Object.keys(tracks).filter(id=>{
     const song=tracks[id],category=categories[song.genre];
-    return !song.replacement&&(!genre.value||genre.value===song.genre)&&
+    return !song.replacement&&!retiredJournalSong(id)&&(!genre.value||genre.value===song.genre)&&
      [song.title,song.artist,song.mood,category.label,category.ko,journalMoods[song.genre]].some(text=>normalize(text||'').includes(normalize(term)));
    }).sort((a,b)=>{
     const popular=(tracks[b].streams||0)-(tracks[a].streams||0);
@@ -874,7 +909,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
    });
   // Avoid showing one order briefly and swapping the song under a user's tap.
   const discoverGenre=selected&&!studio;
-  renderCatalog(discoverGenre?[]:local);
+  renderCatalog(discoverGenre?[]:personal?local.filter(id=>!isAppleSong(id)||appleSongs.has(id)):local);
   if(featured){showTrending();return}
   const params=selected?.source==='chart'?{chart:genre.value}:{q:artist.value||selected?.label||term};
   if(studio||personal&&!local.some(id=>isAppleSong(id)&&!appleSongs.has(id)))return;
@@ -915,15 +950,22 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   if(filter==='studio'){pause();refreshLibrary();return}
   selectFilter(filter==='apple'?'apple':'all',false);
  };
- let attached={};
+ let attached={},committedClose=false,reopenApple=false;
+ const removeAttached=b('×',()=>commit({}),'journal-music-remove');
+ removeAttached.type='button';removeAttached.title='음악 제거';removeAttached.setAttribute('aria-label','음악 제거');
  function paintAttached(){
   const id=selection.track;
-  // The existing toolbar action manages Apple selections; Studio titles open the picker.
+  // The toolbar action manages Apple selections; Studio titles open the picker.
   toggle.hidden=!!id&&!isAppleSong(id);
   if(attached.track!==id){
-   attached.player?.remove();
+   attached.stop?.();attached.player?.remove();
    credit.replaceChildren();
    attached=id?{track:id,...mountJournalMusic(panel,credit,id,b,()=>play(selection),open)}:{};
+   if(id){
+    attached.player.insertBefore(removeAttached,attached.title.nextSibling);
+    if(isAppleSong(id))attached.setExpanded(true);
+   }
+   else removeAttached.remove();
   }
   attached.refresh?.();
   if(attached.button){
@@ -938,10 +980,23 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
    preferences.set('recent',recent);
    if(tracks[choice.track]?.genre)preferences.set('preferredGenre',tracks[choice.track].genre);
   }
-  sheet.close();paintAttached();changed();
+  clearPicker();
+  if(sheet.open){committedClose=true;sheet.close()}
+  paintAttached();changed();
   (attached.title||toggle).focus({preventScroll:true});
+  if(choice.track){
+   if(isAppleSong(choice.track)){
+    // Apple owns its playback controls. Reveal the official player; only the
+    // local sample has a directly controllable audio element.
+    attached.setExpanded(true);
+    const sample=attached.slot.querySelector('audio');
+    if(sample)sample.play().catch(()=>{});
+   }else play(selection);
+  }
  }
  function open(){
+  committedClose=false;setExpandedSheet(false);warmAppleMusic();
+  reopenApple=attached.title?.getAttribute('aria-expanded')==='true';
   attached.stop?.();
   suggested=recommend();selectFilter('all');error.textContent=notice.textContent='';
   selectedActions.hidden=!selection.track;
@@ -954,10 +1009,16 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  const remove=b('',()=>commit({}),'music-remove');
  remove.dataset.studyIcon='trash';remove.title='음악 제거';remove.setAttribute('aria-label','음악 제거');
  selectedActions.append(currentChoice,remove);
+ function clearPicker(){
+  clearTimeout(searchTimer);searchVersion++;chartRequest++;external.replaceChildren();showVolume(false);
+  sheetDrag=null;sheet.style.removeProperty('--music-drag-height');ignoreHandleClick=false;
+  pause();editing=false;draft={};
+ }
  sheet.onclose=()=>{
   if(sheet.open)return;
-  clearTimeout(searchTimer);searchVersion++;chartRequest++;external.replaceChildren();showVolume(false);
-  pause();editing=false;draft={};paintAttached();
+  if(committedClose){committedClose=false;return}
+  clearPicker();paintAttached();
+  if(reopenApple&&isAppleSong(selection.track))attached.setExpanded(true);
  };
  sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close()};
  const bounds=node('div','','music-bounds');
@@ -1038,15 +1099,15 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  cancel.autofocus=true;
  heading.append(cancel,title,done);wave.append(bars,windowBox,cursor,slider);
  tools.append(search);
- contents.append(selectedActions,genreFacet.box,artistFacet.box,progress,trends,recommendations,studioTitle,list,empty,more);
- library.append(tools,filters,contents);
+ contents.append(selectedActions,progress,trends,recommendations,studioTitle,list,empty,more);
+ library.append(tools,filters,facets,contents);
  clipControls.append(current,lengths,wave,timeline,bounds,hint);
  editor.append(back,clipControls,external);
  heading.append(sound);
  if(globalThis.studioSampleSession){
   for(const area of [contents,editor])area.prepend(node('p','샘플 목록이며 모든 곡에 같은 연습용 멜로디가 재생돼요.','tiny'));
  }
- sheet.append(heading,library,editor,volumeRow,error);
+ sheet.append(handle,heading,library,editor,volumeRow,error);
  panel.append(credit,audio,notice,sheet);
 
  paintAttached();

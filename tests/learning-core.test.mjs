@@ -2886,3 +2886,42 @@ test('each frontend source has exactly one ordered entry point',()=>{
   }
  }
 });
+
+
+test('retired Kevin MacLeod songs are excluded from discovery without invalidating saved references',()=>{
+ const source=readFileSync(new URL('../frontend/js/journal-music.js',import.meta.url),'utf8');
+ const {journalTracks,journalSong,availableJournalTracks,journalCatalog}=vm.runInNewContext(source+'\n;({journalTracks,journalSong,availableJournalTracks,journalCatalog})',{
+  URLSearchParams,studioJsonRequest:async()=>({items:[
+   {track:'apple:8000',title:'Retired',artist:'Kevin MacLeod'},
+   {track:'apple:8001',title:'Current',artist:'Current artist'}]})
+ });
+ const active=Object.keys(journalTracks).filter(id=>!journalTracks[id].replacement);
+ assert.equal(active.length,301);
+ const available=availableJournalTracks(active);
+ assert.equal(available.length,25);
+ assert.equal(available.includes('usuan1100772'),false);
+ assert.equal(journalSong('usuan1100772').title,'Sneaky Snitch');
+ return journalCatalog({q:'test'}).then(result=>{
+  assert.equal(result.songs.length,1);
+  assert.equal(result.songs[0].track,'apple:8001');
+  assert.equal(journalSong('apple:8000').title,'Retired');
+ });
+});
+
+test('Instagram export preserves the left-to-right footer sticker composition at both aspect ratios',()=>{
+ const source=readFileSync(new URL('../frontend/js/journal-card.js',import.meta.url),'utf8');
+ const {journalFooterStickerLayout,placeJournalFooterStickers}=vm.runInNewContext(source+'\n;({journalFooterStickerLayout,placeJournalFooterStickers})');
+ const marks=[{label:'shell',x:.12,afterText:70,size:110,angle:0,layer:1},
+  {label:'whale',x:.50,afterText:72,size:130,angle:0,layer:2},
+  {label:'wave',x:.86,afterText:74,size:120,angle:0,layer:3}];
+ const group=journalFooterStickerLayout(marks);
+ for(const h of [1350,1920]){
+  const page={stickers:[],taken:[]},bodyEnd=h-450;
+  assert.equal(placeJournalFooterStickers(group,page,[48,200,1032,h-160],bodyEnd),true);
+  assert.equal(page.stickers.map(x=>x.label).join(','),'shell,whale,wave');
+  assert.equal(page.stickers.every(x=>x.at.scale===group.scale),true);
+  assert.ok(page.stickers[0].at.x<page.stickers[1].at.x&&page.stickers[1].at.x<page.stickers[2].at.x);
+  assert.ok(Math.max(...page.stickers.map(x=>x.at.y))-Math.min(...page.stickers.map(x=>x.at.y))<=4);
+  assert.ok(page.taken.every(x=>x[1]>bodyEnd&&x[3]<=h-160));
+ }
+});
