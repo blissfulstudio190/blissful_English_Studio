@@ -8,33 +8,31 @@ window.studioFriends=(()=>{
  const rpc=(action,data={})=>studioJsonRequest('friends',{action,...data},undefined,{noStore:true});
  let waterPopup,waterOwner;
  // The server keeps each visitor's turn, so a reload or another device never restarts the round.
- function showWaterMessage(d,plant,previousWilt,invite,share,code,onSent){
-  const form=d.water_added&&!d.mine&&code&&qaIdentity().startsWith('student:')?encouragementForm(code,onSent):null;
-  if(d.water_message&&plant)presentWaterMessage(plant,d.water_message,invite,share,form,previousWilt);
+ function showWaterMessage(d,plant,previousWilt,invite,share,confirmed=false,text=''){
+  const message=d.water_message||(confirmed?['Watering complete.','물주기를 완료했어요.']:null);
+  if(message&&plant)presentWaterMessage(plant,message,invite,share,null,previousWilt,false,confirmed&&text?'물과 응원을 보냈어요.':'');
  }
- function encouragementForm(code,onSent){
-  const form=make('form','garden-encourage-form'),label=make('label','','직접 응원 쓰기'),
-   input=make('textarea'),said=make('p','tiny'),choices=make('div','garden-encourage-choices'),send=submitButton('응원 보내기','primary');
-  const identity=qaIdentity();input.rows=2;input.maxLength=500;input.placeholder='Keep growing!';label.append(input);
-  said.setAttribute('role','status');send.disabled=true;
-  const change=()=>{send.disabled=!input.value.trim()};
-  input.addEventListener('input',change);
+ function confirmWater(d,plant,commit){
+  const form=make('form','garden-encourage-form'),input=make('textarea'),said=make('p','tiny'),
+   choices=make('div','garden-encourage-choices'),label=d.watering_nickname?d.watering_nickname+'에게 물주기':'물주기',send=submitButton(label,'primary');
+  const identity=qaIdentity();input.rows=2;input.maxLength=500;input.placeholder='Keep growing!';input.setAttribute('aria-label','응원 쓰기');send.title=label;
+  said.setAttribute('role','status');
   for(const [en,ko] of [['Have a good day!','좋은 하루 보내세요'],['Keep going!','계속 힘내세요'],['You’re doing great!','잘하고 있어요']]){
-   const pick=button('','secondary',()=>{input.value=en;change();input.focus({preventScroll:true})});
+   const pick=button('','secondary',()=>{input.value=en;input.focus({preventScroll:true})});
    const english=make('span','',en),korean=make('small','',ko);english.lang='en';korean.lang='ko';pick.append(english,korean);choices.append(pick)
   }
-  form.append(choices,label,send,said);
+  form.append(choices,input,send,said);
   form.onsubmit=async e=>{
    e.preventDefault();if(send.disabled||identity!==qaIdentity()||!form.isConnected)return;
-   send.disabled=true;input.disabled=true;for(const b of choices.children)b.disabled=true;setStudioNotice(said);
+   form.dataset.busy='1';send.disabled=true;input.disabled=true;for(const b of choices.children)b.disabled=true;setStudioNotice(said);
    try{
-    const result=await rpc('encourage',{code,text:input.value.trim()});
-    if(!form.isConnected||identity!==qaIdentity())return;
-    onSent?.(result);form.replaceChildren(said);setStudioNotice(said,'응원을 보냈어요.','success')
+    await commit(input.value.trim());
+    if(form.isConnected)form.closest('dialog')?.close()
    }catch(error){
-    if(form.isConnected&&identity===qaIdentity()){input.disabled=false;for(const b of choices.children)b.disabled=false;change();setStudioNotice(said,error.message,'error')}
+    if(form.isConnected&&identity===qaIdentity()){delete form.dataset.busy;input.disabled=false;for(const b of choices.children)b.disabled=false;send.disabled=false;setStudioNotice(said,error.message,'error')}
    }
-  };return form
+  };
+  presentWaterMessage(plant,['A little kindness goes a long way.','응원도 함께 전할 수 있어요.'],null,null,form,undefined,true)
  }
  // The usual sizes come from CSS. When a long message or enlarged text would need scrolling,
  // share the reduction between the picture and the words, and only as much as it takes.
@@ -56,7 +54,7 @@ window.studioFriends=(()=>{
  }
  // Use the same scene for an administrator's local preview, without consuming a watering.
  // `invite` adds one quiet link to 오늘의 10분.
- function presentWaterMessage(plant,[english,korean],invite,share,hello,previousWilt){
+ function presentWaterMessage(plant,[english,korean],invite,share,hello,previousWilt,pending=false,confirmation=''){
   // WebKit can deliver the previous dialog's close event after the next
   // preview opens. Retire its IDs before the new description goes live.
   if(waterPopup){waterPopup.close();waterPopup.remove()}
@@ -64,33 +62,36 @@ window.studioFriends=(()=>{
   en.lang='en';ko.lang='ko';en.id='gardenWaterEnglish';ko.id='gardenWaterKorean';
   const popup=make('dialog','studio-compact-dialog garden-water-popup');
   popup.dataset.ownerView=currentStudioView;
-  popup.setAttribute('aria-label','물주기 완료');
+  popup.setAttribute('aria-label',pending?'물주기':'물주기 완료');
   popup.setAttribute('aria-describedby',en.id+' '+ko.id);
   // Use the watered garden's freshly rendered plant, including its variety, phase and wilt.
   const scene=make('div','garden-water-scene');
-  scene.append(plant.cloneNode(true));
-  if(!plant.querySelector('.garden-watering-pot')){
+  if(plant)scene.append(plant.cloneNode(true));
+  if(plant&&!plant.querySelector('.garden-watering-pot')){
    scene.insertAdjacentHTML('beforeend',StudioGardenArt.wateringCan())
   }
   const words=make('div','garden-water-text');
   words.append(en,ko);
+  if(confirmation){const status=make('p','tiny',confirmation);status.setAttribute('role','status');words.append(status)}
   if(invite)words.append(button('물주러 가기','link garden-water-invite',e=>{e?.stopPropagation?.();popup.close();invite()}));
   if(share)words.append(button('스토리에 올리기','link garden-water-invite',e=>{e?.stopPropagation?.();popup.close();share()}));
   if(hello){hello.onclick=e=>e.stopPropagation();words.append(hello);popup.classList.add('garden-water-encouragement')}
   // Always an obvious way out. It stays last, so the message itself is what opens in focus.
-  const close=button('','garden-water-close',e=>{e?.stopPropagation?.();popup.close()});
+  const dismiss=()=>{if(!hello?.dataset.busy)popup.close()};
+  const close=button('','garden-water-close',e=>{e?.stopPropagation?.();dismiss()});
   close.setAttribute('aria-label','닫기');close.append(teacherActionIcon('close'));popup.autofocus=true;
   popup.append(scene,words,close);
-  popup.onclick=e=>{if(!hello||e.target===popup)popup.close()};
-  popup.onkeydown=e=>{if(e.target.closest('button,textarea,input,form'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();popup.close()}};
+  popup.onclick=e=>{if(!hello||e.target===popup)dismiss()};
+  popup.oncancel=e=>{if(hello?.dataset.busy)e.preventDefault()};
+  popup.onkeydown=e=>{if(e.target.closest('button,textarea,input,form'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();dismiss()}};
   showTemporaryDialog(popup);
   popup.focus({preventScroll:true});
-  StudioGardenArt.recover(scene.firstElementChild,previousWilt);
+  if(!pending&&scene.firstElementChild)StudioGardenArt.recover(scene.firstElementChild,previousWilt);
   const fit=()=>fitWaterMessage(popup,ko);
   if(!hello){fit();document.fonts?.ready.then(fit);addEventListener('resize',fit)}
   waterPopup=popup;waterOwner=qaIdentity();
   // A message with a link waits for the reader. Tapping anywhere still closes it.
-  const timeout=invite||share||hello?0:setTimeout(()=>popup.close(),4500);
+  const timeout=invite||share||hello||confirmation?0:setTimeout(()=>popup.close(),4500);
   popup.onclose=()=>{
    clearTimeout(timeout);removeEventListener('resize',fit);
    if(waterPopup===popup){waterPopup=null;waterOwner=''}
@@ -381,18 +382,25 @@ window.studioFriends=(()=>{
   if(typeof d.encouragements==='number'&&!talk){const id=epoch;talk=encouragements(d,key,()=>valid(id),true)}
   if(d.can_water){
    const water=asyncButton(d.watered?'오늘 물주기 완료':'물주기',async()=>{
-    const id=epoch,r=await rpc('water',{code:key});
-    if(!valid(id))return;
-    garden(r,key,back,talk,shared);
-    if(r.mine)refreshGarden();
-    showWaterMessage(r,body.querySelector('.garden-visit>svg'),d.wilt,null,null,key,result=>talk?.apply(result))
+    const id=epoch,commit=async(text,confirmed=false)=>{
+     if(!valid(id))return;
+     const r=await rpc('water',{code:key,...(confirmed?{encouragement:text}:{})});
+     if(!valid(id))return;
+     garden(r,key,back,talk,shared);
+     if(r.mine)refreshGarden();
+     if(r.encouragement_page)talk?.apply(r.encouragement_page);
+     showWaterMessage(r,body.querySelector('.garden-visit>svg'),d.wilt,null,null,confirmed,text)
+    };
+    if(!d.mine&&qaIdentity().startsWith('student:'))confirmWater(d,box.querySelector('svg'),text=>commit(text,true));
+    else await commit()
    },'primary');water.disabled=d.watered;water.classList.add('garden-water-button');box.append(water)
   }else box.append(make('small','','로그인한 회원만 물을 줄 수 있어요.'));
   box.append(togetherLine(d));
-  shared??=shelf(d);body.append(shared,waters?.section||'');
+  shared??=shelf(d);body.append(waters?.section||'');
   if(typeof d.encouragements==='number'){
    body.append(talk.panel)
   }
+  body.append(shared);
   if(d.mine)body.append(make('small','garden-care-note','3일 쉬면 조금 시들고 7일째 더 시들어요. 물을 주면 오늘 한 단계, 공부하면 바로 회복돼요.'))
  }
  // One button says where I stand and changes it, the same everywhere.
@@ -594,8 +602,9 @@ window.studioFriends=(()=>{
   open.dataset.gardenDress='';open.setAttribute('aria-expanded','false');open.setAttribute('aria-controls',dress.id);
   card.querySelector('.garden-post-actions').append(open);
   growth=make('div','garden-growth');growth.hidden=true;const mine=growth;
+  card.querySelector('.garden-post-actions').after(growth);
   void refreshGarden().then(()=>{if(live()&&mine===growth&&mounted&&strip?.dataset.owner===identity)paintGrowth()});
-  return [card,growth,said,dress,choices,...(StudioFlow.weekOpen()?[StudioFlow.weekButton()]:[]),shelf(home)]
+  return [card,said,dress,choices,...(StudioFlow.weekOpen()?[StudioFlow.weekButton()]:[]),shelf(home)]
  }
  // A single current milestone, using the same actual five painted markers as My Learning.
  function paintGrowth(){
@@ -766,13 +775,19 @@ window.studioFriends=(()=>{
     if(!item.can_water)return;
     // Watering is the one main action, like a heart. It sits first and fills in once done.
     const water=control('물주기',async()=>{
-     const id=run,r=await rpc('water',{code:item.code});if(!surface.valid(id))return;
-     const previousWilt=item.wilt;
-     const {water_message,water_added,...garden}=r;Object.assign(item,garden);
-     const fresh=scene(item);fresh.classList.remove('greenhouse-loading');picture.replaceWith(fresh);picture=fresh;perch();paint();
-     if(item.mine)refreshGarden();changed();
-     actions.querySelector('button:enabled')?.focus({preventScroll:true});
-     showWaterMessage(r,picture.querySelector('.growing>svg'),previousWilt,null,null,item.code,result=>talk?.apply(result))
+     const id=run,commit=async(text,confirmed=false)=>{
+      if(!surface.valid(id))return;
+      const r=await rpc('water',{code:item.code,...(confirmed?{encouragement:text}:{})});if(!surface.valid(id))return;
+      const previousWilt=item.wilt;
+      const {water_message,water_added,encouragement_page,...garden}=r;Object.assign(item,garden);
+      const fresh=scene(item);fresh.classList.remove('greenhouse-loading');picture.replaceWith(fresh);picture=fresh;perch();paint();
+      if(item.mine)refreshGarden();changed();
+      if(encouragement_page)talk?.apply(encouragement_page);
+      actions.querySelector('button:enabled')?.focus({preventScroll:true});
+      showWaterMessage(r,picture.querySelector('.growing>svg'),previousWilt,null,null,confirmed,text)
+     };
+     if(!item.mine&&qaIdentity().startsWith('student:'))confirmWater(item,picture.querySelector('.growing>svg'),text=>commit(text,true));
+     else await commit()
     },'garden-post-water');
     water.setAttribute('aria-label',item.watered?'물주기 완료':'물주기');water.title=water.getAttribute('aria-label');
     water.replaceChildren(teacherActionIcon('water-drop'));water.disabled=item.watered;
@@ -798,7 +813,7 @@ window.studioFriends=(()=>{
    async function block(){
     const id=run;await rpc('block',{code:item.code});if(surface.valid(id))box.remove()
    }
-   paint();box.append(head,frame,actions,writing?.panel||'',waters?.section||'',talk?.panel||'',said);return box
+   paint();box.append(head,frame,actions,...(item.mine?[waters?.section||'',talk?.panel||'',writing?.panel||'']:[writing?.panel||'',talk?.panel||'']),said);return box
   }
   return {build,clear,fill,audience,scopeMenu,scene,card}
  })();
