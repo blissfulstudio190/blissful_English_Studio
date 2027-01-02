@@ -200,6 +200,50 @@ class HomeSectionTests(unittest.TestCase):
             self.assertEqual(errors, [])
             browser.close()
 
+    def test_a_rotated_phone_gets_the_plain_card_and_then_its_picture_back(self):
+        from playwright.sync_api import expect, sync_playwright
+        from werkzeug.serving import make_server
+        for number, ident in enumerate(('one', 'two')):
+            self.post(ident, created=number + 1, title='Holmes ' + ident, series='Sherlock Holmes', episode=number + 1,
+                      slides=[self.slide(f'{number}{n}' * 16, picture(color)) for n, color in enumerate(('red', 'green', 'blue'))])
+        server = make_server('127.0.0.1', 0, self.app, threaded=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        origin = f'http://127.0.0.1:{server.server_port}'
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=['--no-sandbox'])
+            page = browser.new_page(viewport=dict(width=844, height=390), service_workers='block', reduced_motion='reduce')
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
+            page.goto(origin + '/')
+            item = page.locator('#homePosts li', has_text='Holmes one')
+            plain = item.locator('.home-post-face').inner_html()
+            link = item.locator('a').first
+            target = link.get_attribute('href')
+            height = item.bounding_box()['height']
+            for _ in range(2):
+                page.set_viewport_size(dict(width=390, height=844))
+                item.scroll_into_view_if_needed()
+                track, count = item.locator('.home-post-track'), item.locator('.home-post-count')
+                expect(track).to_have_count(1)
+                track.evaluate("t=>t.scrollTo({left:t.clientWidth,behavior:'instant'})")
+                expect(count).to_have_text('2 / 3')
+                page.set_viewport_size(dict(width=844, height=390))
+                expect(track).to_have_count(0)
+                expect(item.locator('.home-post-foot, .home-post-next')).to_have_count(0)
+                expect(item.locator('.home-post-face>small')).to_have_text('1/3')
+                self.assertEqual(link.get_attribute('href'), target)
+                self.assertAlmostEqual(item.bounding_box()['height'], height, delta=1)
+            # Upright again, it goes on from the picture that was showing.
+            page.set_viewport_size(dict(width=390, height=844))
+            expect(item.locator('.home-post-count')).to_have_text('2 / 3')
+            self.assertEqual(item.locator('.home-post-track').evaluate('t=>Math.round(t.scrollLeft/t.clientWidth)'), 1)
+            self.assertIn('Holmes', item.inner_text())
+            self.assertIn('<picture', plain)
+            self.assertEqual(errors, [])
+            browser.close()
+
     def test_a_finger_turns_pictures_or_scrolls_the_content_home(self):
         from playwright.sync_api import expect, sync_playwright
         from werkzeug.serving import make_server

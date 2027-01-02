@@ -2,7 +2,7 @@
 // The server gives each picture post its picture count and, for a series, the episode that comes next.
 (function(){
  'use strict';
- const phone=matchMedia('(max-width:600px)');
+ const phone=matchMedia('(max-width:600px)'),undo=[];
  function mount(link){
   const face=link.firstElementChild,first=face.querySelector('picture'),count=face.querySelector('small'),total=Number(link.dataset.slides);
   if(!first||!count||link.dataset.swipe)return;
@@ -13,8 +13,9 @@
   // Below the picture, so it never covers the artwork.
   const foot=document.createElement('span'),bar=document.createElement('span');
   foot.className='home-post-foot';bar.className='home-post-bar';count.className='home-post-count';
-  const paintDots=studioPageDots(bar,total);paintDots(0);foot.append(bar,count);face.after(foot);
-  let at=0,next=null;
+  // A phone turned back upright goes on from the same picture.
+  let at=Math.min(Number(link.dataset.at)||0,total-1),next=null;
+  const paintDots=studioPageDots(bar,total),label=count.textContent;paintDots(at);foot.append(bar,count);face.after(foot);
   if(link.dataset.next){
    next=document.createElement('a');next.className='home-post-next';next.hidden=true;
    next.href='/?page=daily-beatitudes&post='+encodeURIComponent(link.dataset.next);next.textContent='다음 화 · '+link.dataset.nextTitle;
@@ -29,14 +30,22 @@
    if(next)next.hidden=at<total-1;
    link.dataset.at=at;link.dispatchEvent(new Event('homeslide',{bubbles:true}));
   }
+  if(at)track.scrollTo({left:at*track.clientWidth,behavior:'instant'});
+  let gone=false;
   track.addEventListener('scroll',()=>{
+   if(gone)return;
    const now=Math.round(track.scrollLeft/(track.clientWidth||1));
    if(now!==at&&now>=0&&now<total){at=now;paint()}
   },{passive:true});
   // The first swipe needs its picture, but a post nobody reaches loads nothing more.
-  new IntersectionObserver((seen,watch)=>{if(seen.some(e=>e.isIntersecting)){watch.disconnect();paint()}}).observe(track);
+  const watch=new IntersectionObserver(seen=>{if(seen.some(e=>e.isIntersecting)){watch.disconnect();paint()}});watch.observe(track);
+  // The swipe is styled for a phone only. A phone turned on its side, or a widened window, gets the server's card back.
+  undo.push(()=>{
+   gone=true;watch.disconnect();track.replaceWith(first);face.append(count);count.className='';count.textContent=label;foot.remove();next?.remove();
+   const url=new URL(link.href);url.searchParams.delete('slide');link.href=url.pathname+url.search;delete link.dataset.swipe;
+  });
  }
- const start=()=>{if(phone.matches)for(const link of document.querySelectorAll('#homePosts a[data-slides]'))mount(link)};
+ const start=()=>{if(phone.matches)for(const link of document.querySelectorAll('#homePosts a[data-slides]'))mount(link);else for(const back of undo.splice(0))back()};
  phone.addEventListener('change',start);start();
  // A visitor sees what a member can do with a post, and signs in to do it (owner request, December 31, 2026).
  const drawing={
