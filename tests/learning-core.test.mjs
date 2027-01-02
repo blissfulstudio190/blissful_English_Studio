@@ -884,9 +884,9 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
     [0,1,"student:fixture",0,"0492d90ac00ccf5968f883cae4319821a885be756c8dddd14c72082123a9f999"],
     [7,0,"student:fixture",1,"5d255badac0b38c6e09cf1d2cb0ddb1f9e2dfd860cefe0fc86dacdaabed236fc"],
     [20,0,"student:fixture",2,"cd29182e88e0cdcaf8f7ebf2b9205e8eb1a46ff455bd211b1d68595c1533de45"],
-    [35,0,"student:fixture",3,"3783c734793d59ad53bf42df237d7d992affee414017479baa6be2172f05f697"],
-    [50,0,"student:fixture",3,"f1809a80917d9c1a4ec0f5d5fec383502717f32b1734d31deca34a78cd0fbdc1"],
-    [59,0,"student:fixture",3,"9411760ad274180faa12471995a7d75374fd005addb12d5825db263c837123e9"],
+    [35,0,"student:fixture",3,"38cd260e9972f50c6891ffdaf5b0f45d5f3a62e0f69a309e459cd958fedb1c20"],
+    [50,0,"student:fixture",3,"7140dbadb135509f8d22b90022b8e5daf7db4775ba111ecee53654af31203d45"],
+    [59,0,"student:fixture",3,"28a22af5175e25e5d07b4b6b292020ecbf569e27dd5e5a0ee877397592311b95"],
     [65,0,"student:fixture",4,"5be28e4895fb7f151da51fd98054d72bd4844dc68cb0783b4975344485a2b8ff"],
     [85,0,"teacher",4,"cd6ebb1955dca9da294129422bfd530013208fb998a2a796255d0868160fc82f"],
     [99,0,"한글",4,"ab627251ec9cae77c8f8cf79f4bcd2338fd1a97c413fd08c25f86fbadcca2e3c"],
@@ -917,7 +917,7 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
     seen.add(fruit);
     const intervals=[
       [0,5,'sprout','Until it sprouts'],[5,15,'leaves','Until it grows'],
-      [15,35,'bud','Until it buds'],[35,60,'blossom','Until it blooms'],
+      [15,35,'bud','Until it buds'],[35,60,'blossom','Until it blossoms'],
       ...(fruit?[[60,80,'fruit','Until it fruits'],[80,90,'seed','Until it seeds']]:[[60,90,'seed','Until it seeds']]),
       [90,100,'buried','Until a seed is buried']
     ];
@@ -1006,7 +1006,17 @@ test('Leaves and flowers on one plant differ in view, tint and shape', () => {
     assert.deepEqual([...new Set((fruiting+blooming).match(/species-\d+/g))],['species-'+index]);
     const views=svg=>new Set([...svg.matchAll(/<image x="-?(\d+)"[^>]+species-/g)].map(m=>Number(m[1])));
     if([...views(fruiting)].some(view=>view>0&&view<5))folded++;
-    assert.ok([...views(blooming)].filter(view=>view>5).length>=2,'companion flowers are seen differently');
+    // A flower is rendered from the original painted face or profile, never a
+    // pre-warped companion view. Every fourth-or-later third head uses the
+    // independently painted profile; the three-head plants keep natural faces.
+    const headCount=(blooming.match(/class="garden-blossom"/g)||[]).length;
+    const nativeProfiles=(blooming.match(/<image x="-5" y="0"[^>]+species-/g)||[]).length;
+    const nativeFaces=(blooming.match(/<image[^>]+\/static\/garden\/flowers\.webp/g)||[]).length;
+    assert.ok(headCount>=3,'companion flowers remain present');
+    assert.equal(nativeProfiles,Math.floor((headCount-1)/3),'use native painted profile on companion heads');
+    assert.equal(nativeFaces+nativeProfiles,headCount,'each open flower uses exactly one natural painted view');
+    assert.ok(nativeFaces>0,'keep natural face flowers');
+    assert.ok(![...views(blooming)].some(view=>view>5&&view<10),'never use distorted baked flower views');
     // Petals gather until it buds, then single buds until it blooms.
     for(const [n,icon,goal] of [[20,11,'species-'],[45,10,'flowers']]){
       const [steps,target]=art.meter(art.growth('',n,cycle,null,owner)).split('data-garden-target');
@@ -1222,7 +1232,7 @@ test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed
     assert.equal(state(0).master,cycle>0);
     assert.equal(state(0).progress,0);
     for(const n of [35,42,43,51,59]){
-      assert.equal(state(n).goal,'Until it blooms');
+      assert.equal(state(n).goal,'Until it blossoms');
       assert.equal(state(n).marker,'bloom');
     }
     assert.equal(state(60).goal,plant.fruit?'Until it fruits':'Until it seeds');
