@@ -526,7 +526,13 @@
   }
  }
  if(typeof ResizeObserver==='function'){
-  const layoutObserver=new ResizeObserver(()=>{syncReaderHeader();fitReaderViewport()});
+  let readerLayoutFrame=0;
+  const layoutObserver=new ResizeObserver(()=>{
+   // Header placement and viewport fitting change the observed boxes. Defer writes to the next frame
+   // rather than triggering another ResizeObserver delivery in the same WebKit layout pass.
+   if(readerLayoutFrame)return;
+   readerLayoutFrame=requestAnimationFrame(()=>{readerLayoutFrame=0;if(!root.getClientRects().length)return;syncReaderHeader();fitReaderViewport()});
+  });
   for(const element of [root,hero,docBar,controls])layoutObserver.observe(element);
  }
  window.addEventListener('resize',fitReaderViewport);

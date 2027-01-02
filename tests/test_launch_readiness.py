@@ -7817,6 +7817,27 @@ class LaunchReadiness(unittest.TestCase):
                 c.execute('DELETE FROM studio_items WHERE id IN (?,?,?)', tuple(refs.values()))
                 c.execute("DELETE FROM reader_library WHERE filename='handout.txt'")
 
+    def test_public_post_references_use_the_same_reader_visibility_rules(self):
+        s = self.studio
+        attachment = {'name': 'public-post-reference.txt', 'data': base64.b64encode(b'Synthetic public post.').decode()}
+        ids = ('reader-public-post', 'reader-private-post')
+        with s.db() as c:
+            for ident, published in zip(ids, (True, False)):
+                s.studio_save(c, 'daily_marketing', 'public_marketing',
+                              {'title': 'Synthetic', 'published': published, 'attachment': attachment}, ident)
+        try:
+            member, teacher, guest = self.member(), self.teacher(), s.app.test_client()
+            for client, role, ident, allowed in ((member, 'student', ids[0], True), (member, 'student', ids[1], False),
+                                                  (teacher, 'admin', ids[1], True)):
+                with self.subTest(role=role, ident=ident):
+                    opened = self.post(client, f'/api/{role}/reader/document', dict(source={'daily_id': ident}, save=True))
+                    self.assertEqual(opened.status_code, 200 if allowed else 404, opened.json)
+            self.assertEqual(self.post(guest, '/api/student/reader/document', dict(source={'daily_id': ids[0]})).status_code, 403)
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM studio_items WHERE id IN (?,?)', ids)
+                c.execute("DELETE FROM reader_library WHERE filename='public-post-reference.txt'")
+
     def test_a_document_opens_with_its_first_page_but_never_waits_for_recognition(self):
         import studio_reader_layouts as layouts
         s = self.studio
