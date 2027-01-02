@@ -967,7 +967,7 @@ class StudioStructure(unittest.TestCase):
         self.assertNotIn('카드결제 청구서 대기',page)
         self.assertIn('bank-card-payment-guide',page)
         self.assertNotIn('blissful_English',page,'Public checkout must not expose a personal Kakao ID.')
-        self.assertIn("studioSupport.manualLink(),' 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요.'",page)
+        self.assertIn("manualContactLink(),' 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요.'",page)
         self.assertIn('청구서가 3~5분 이내에 도착하지 않으면',page)
         self.assertIn("link.dataset.supportTopic='invoice'",page)
         checkout=(ROOT/'frontend/pages/checkout.html').read_text(encoding='utf-8')
