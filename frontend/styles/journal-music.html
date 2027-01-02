@@ -350,7 +350,7 @@
   #studentJournalPage:not(.writing-focus) .journal-practice-heading .journal-apple-attachment>.journal-music-remove{margin-inline-end:auto}
  }
  .journal-music .journal-music-remove:focus-visible{outline:2px solid #624886;outline-offset:-2px}
- /* A real bottom sheet: the handle alone captures vertical gestures. The
+ /* A real bottom sheet: the handle and title row capture vertical gestures. The
     viewport, not the list's contents, determines both snap heights. */
  @media(max-width:600px),(max-height:480px){
   .journal-music .music-sheet{--music-snap-height:72dvh;box-sizing:border-box;inset:auto 0 0;
@@ -365,7 +365,7 @@
    margin:0;padding:0;background:transparent;border:0;box-shadow:none;touch-action:none;cursor:ns-resize}
   .music-sheet-handle::before{content:'';width:44px;height:4px;border-radius:4px;background:#a59bad}
   .journal-music{
-   & .music-heading{flex:none;margin-bottom:4px}
+   & .music-heading{flex:none;margin-bottom:4px;touch-action:none;-webkit-user-select:none;user-select:none}
    & .music-library{height:auto;flex:1;min-height:0}
    & .music-sheet .music-volume{top:82px}
    & .music-clip{flex:none}

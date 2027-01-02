@@ -27,8 +27,7 @@
   & .journal-fix-actions:empty{display:none}
  }
  #studentJournalPage :is(.journal-fix-change,.journal-diff){--studio-font:Georgia,"Gowun Dodum",serif}
- #studentJournalPage :is(.journal-fix-change,.journal-diff) del{background:#ffe5e5;color:#893638;text-decoration:none}
- #studentJournalPage :is(.journal-fix-change,.journal-diff) ins{background:#dbe8fb;color:#1b4584;text-decoration:none}
+ #studentJournalPage :is(.journal-fix-change,.journal-diff) :is(del,ins){background:#ffe5e5;color:#893638;text-decoration:none}
  #studentJournalPage :is(.journal-fix-change,.journal-diff) :is(del,ins).journal-suggestion,
  #studentJournalPage .journal-suggestion .journal-fix-change :is(del,ins){background:#e0f1e5;color:#276546}
  #studentJournalPage{

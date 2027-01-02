@@ -8424,7 +8424,7 @@ class BrowserDiary(unittest.TestCase):
                         expect(red.first).to_have_css('background-color','rgb(224, 241, 229)')
                         expect(red.last).to_have_css('background-color','rgb(255, 229, 229)')
                         expect(red.first).to_have_attribute('title','표현 제안 (선택)')
-                        expect(green.first).to_have_css('background-color','rgb(219, 232, 251)')
+                        expect(green.first).to_have_css('background-color','rgb(255, 229, 229)')
                         self.assertEqual(stored()['original'],original)
                         self.assertTrue(page.evaluate('''()=>{
                             const box=s=>document.querySelector(s).getBoundingClientRect();
@@ -12072,7 +12072,9 @@ class BrowserDiary(unittest.TestCase):
                 page.wait_for_function("()=>!!window.studentJournal && qaIdentity()==='student:writer'")
                 items=[dict(day='2026-12-18',entry_id='short',original='Sunset.',topic_title='Short',visibility='private',corrected='',
                             rich=['Sunset.'+sticker('memo-yellow','500,500,500,0,1000,1','data-journal-note="Buy flowers"')+sticker('tape-floral','500,100,600,0,9000,2')+sticker('star')]),
-                       dict(day='2026-12-17',entry_id='full',original=words*26,topic_title='Full',visibility='private',corrected='',design=dict(layout='lined'),rich=[words*26+many])]
+                       dict(day='2026-12-17',entry_id='full',original=words*26,topic_title='Full',visibility='private',corrected='',design=dict(layout='lined'),rich=[words*26+many]),
+                       dict(day='2026-12-16',entry_id='between',original='One calm morning.\n\nOne warm evening.',topic_title='Between',visibility='private',corrected='',
+                            rich=['<p>One calm morning.</p>'+'<p><br></p>'*4+'<p>One warm evening.</p>'+sticker('shell','150,500,160,350,1000,1')+sticker('whale','480,500,180,0,1000,2')+sticker('surf','820,500,170,12,1000,3')])]
                 page.route('**/api/student/diary',lambda r:r.fulfill(json=dict(today='2026-12-18',ai_enabled=False,items=items)) if r.request.method=='GET' else r.continue_())
                 page.evaluate("""()=>{
                     window.shared=[];window.counted=[];window.plans=[];
@@ -12082,7 +12084,7 @@ class BrowserDiary(unittest.TestCase):
                     view('studentJournalPage',false,{journalPane:'archive'});
                 }""")
                 rows=page.locator('#studentJournalPage .journal-row')
-                expect(rows).to_have_count(2)
+                expect(rows).to_have_count(3)
                 preview=page.locator('dialog.journal-share')
                 send=preview.get_by_role('button',name='Instagram에 공유')
                 post,story=(preview.get_by_role('button',name=name,exact=True) for name in ('게시물','스토리'))
@@ -12111,6 +12113,20 @@ class BrowserDiary(unittest.TestCase):
                         page.wait_for_function('shared.length===1')
                     else:
                         page.keyboard.press('Escape')
+                # Stickers arranged between two paragraphs stay there, in one row and at their own size and angle.
+                page.evaluate('plans.length=0')
+                rows.filter(has_text='Between').get_by_role('button',name='Instagram에 공유').click()
+                expect(send).to_be_focused()
+                story.click()
+                expect(preview.locator('img').first).to_have_attribute('height','1920')
+                for page_plan in page.evaluate("()=>plans.map(([p])=>({lines:p.lines.map(l=>[l.line,l.y]),stickers:p.stickers.map(s=>[s.label,s.at.x,s.at.y,s.at.scale,Math.round(s.angle*180/Math.PI)])}))"):
+                    at={line:y for line,y in page_plan['lines'] if line}
+                    marks=page_plan['stickers']
+                    self.assertEqual([(m[0],m[3],m[4]) for m in marks],[('조개',1,350),('고래',1,0),('파도',1,12)])
+                    self.assertEqual(sorted(m[1] for m in marks),[m[1] for m in marks])
+                    self.assertLess(max(m[2] for m in marks)-min(m[2] for m in marks),12)
+                    self.assertTrue(all(at['One calm morning.']<m[2]<at['One warm evening.'] for m in marks),page_plan)
+                page.keyboard.press('Escape')
                 self.assertEqual(page.evaluate('shared[0].files[0].name'),'Favbread-story-01.jpg')
                 self.assertEqual(page.evaluate('counted.filter(x=>x[0]==="share")'),[['share',dict(method='instagram',content_type='journal_story')]])
                 # An installed app that takes only posts is not offered a story.
@@ -13405,6 +13421,7 @@ class BrowserDiary(unittest.TestCase):
                 # The sheet snaps up and down using the actual pointer gesture,
                 # but a scroll in its populated results does not change the snap.
                 handle=sheet.locator('.music-sheet-handle')
+                page.wait_for_function("!document.querySelector('.music-sheet').getAnimations().length")
                 start=sheet.bounding_box()
                 grab=handle.bounding_box()
                 page.mouse.move(grab['x']+grab['width']/2,grab['y']+grab['height']/2)
@@ -13419,6 +13436,16 @@ class BrowserDiary(unittest.TestCase):
                 handle.press('Enter')
                 expect(handle).to_have_attribute('aria-expanded','false')
                 page.wait_for_function("document.querySelector('.music-sheet').getBoundingClientRect().height<innerHeight*.8")
+                # The title row drags too, in both directions.
+                for travel,state in ((-140,'true'),(140,'false')):
+                    page.wait_for_function("!document.querySelector('.music-sheet').getAnimations().length")
+                    grab=sheet.locator('.music-heading h3').bounding_box()
+                    page.mouse.move(grab['x']+grab['width']/2,grab['y']+grab['height']/2)
+                    page.mouse.down()
+                    page.mouse.move(grab['x']+grab['width']/2,grab['y']+grab['height']/2+travel,steps=8)
+                    page.mouse.up()
+                    expect(handle).to_have_attribute('aria-expanded',state)
+                page.wait_for_function("!document.querySelector('.music-sheet').getAnimations().length")
                 # Integrated path: discover a song through the new genre filter,
                 # then publish the selected card and song from the same editor.
                 with page.expect_response(lambda r:'/api/diary/music?' in r.url and 'q=Jazz' in r.url and r.ok):

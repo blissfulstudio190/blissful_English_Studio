@@ -345,8 +345,29 @@ function journalSong(id){
 // Legacy entries and licenses stay valid; these songs cannot be selected anew.
 const retiredJournalSong=id=>/kevin\s+ma?cleod/i.test(journalSong(id)?.artist||'');
 function availableJournalTracks(ids){return ids.filter(id=>!retiredJournalSong(id))}
-async function journalCatalog(params){
- const data=await studioJsonRequest('diary/music?'+new URLSearchParams(params),undefined,undefined,{noStore:true});
+// Public song metadata, kept for as long as the server keeps its own copy. Equal requests
+// share one read; failed, cancelled and empty ones are asked again.
+const journalCatalogReads=new Map(),journalCatalogLife=15*60*1000;
+const journalCatalogKey=params=>String(new URLSearchParams(params));
+function journalCatalogKept(params){
+ const kept=journalCatalogReads.get(journalCatalogKey(params));
+ return kept&&Date.now()-kept.at<journalCatalogLife?kept:null;
+}
+function journalCatalog(params,signal){
+ const kept=journalCatalogKept(params);if(kept)return kept.read;
+ const key=journalCatalogKey(params),entry={at:Date.now()};
+ const forget=()=>{if(journalCatalogReads.get(key)===entry)journalCatalogReads.delete(key)};
+ signal?.addEventListener('abort',forget,{once:true});
+ entry.read=readJournalCatalog(key,signal).then(result=>{
+  if(result.songs.length<(params.chart==='trending'?4:1))forget();
+  return result;
+ },error=>{forget();throw error}).finally(()=>signal?.removeEventListener('abort',forget));
+ journalCatalogReads.delete(key);journalCatalogReads.set(key,entry);
+ if(journalCatalogReads.size>40)journalCatalogReads.delete(journalCatalogReads.keys().next().value);
+ return entry.read;
+}
+async function readJournalCatalog(key,signal){
+ const data=await studioJsonRequest('diary/music?'+key,undefined,undefined,{noStore:true,signal});
  const songs=(data.items||[]).filter(item=>isAppleSong(item.track)&&item.title);
  for(const song of songs)appleSongs.set(song.track,song);
  return {songs:songs.filter(song=>!retiredJournalSong(song.track)),dates:data.dates,ranked:data.ranked===true};
@@ -522,27 +543,28 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  }
  let sheetDrag=null,ignoreHandleClick=false;
  setExpandedSheet(false);
- handle.addEventListener('pointerdown',event=>{
-  if(event.button!==0||sheetDrag)return;
-  ignoreHandleClick=false;
-  sheetDrag={id:event.pointerId,y:event.clientY,height:sheet.getBoundingClientRect().height};
-  handle.setPointerCapture(event.pointerId);
- });
- handle.addEventListener('pointermove',event=>{
-  if(sheetDrag?.id!==event.pointerId)return;
-  const delta=sheetDrag.y-event.clientY;
-  if(Math.abs(delta)>6)ignoreHandleClick=true;
-  if(ignoreHandleClick)sheet.style.setProperty('--music-drag-height',Math.max(0,sheetDrag.height+delta)+'px');
- });
+ // The title row drags like the handle. A centred desktop dialog has no handle and does not move.
+ for(const grip of [handle,heading]){
+  grip.addEventListener('pointerdown',event=>{
+   if(event.button!==0||sheetDrag||grip===heading&&event.target.closest('button')||getComputedStyle(handle).display==='none')return;
+   ignoreHandleClick=false;
+   sheetDrag={id:event.pointerId,y:event.clientY,height:sheet.getBoundingClientRect().height};
+   grip.setPointerCapture(event.pointerId);
+  });
+  grip.addEventListener('pointermove',event=>{
+   if(sheetDrag?.id!==event.pointerId)return;
+   const delta=sheetDrag.y-event.clientY;
+   if(Math.abs(delta)>6)ignoreHandleClick=true;
+   if(ignoreHandleClick)sheet.style.setProperty('--music-drag-height',Math.max(0,sheetDrag.height+delta)+'px');
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(type,finishSheetDrag);
+ }
  function finishSheetDrag(event){
   if(sheetDrag?.id!==event.pointerId)return;
   const delta=sheetDrag.y-event.clientY;
   sheetDrag=null;sheet.style.removeProperty('--music-drag-height');
   if(event.type==='pointerup'&&Math.abs(delta)>24)setExpandedSheet(delta>0);
  }
- handle.addEventListener('pointerup',finishSheetDrag);
- handle.addEventListener('pointercancel',finishSheetDrag);
- handle.addEventListener('lostpointercapture',finishSheetDrag);
  handle.addEventListener('click',event=>{
   if(!ignoreHandleClick||event.detail===0)return;
   ignoreHandleClick=false;event.stopImmediatePropagation();
@@ -557,7 +579,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  timeline.append(node('span','0:00'),interval,totalTime);
  const rows=[],clipControls=node('div'),external=node('div');
  const progress=node('p','','tiny');progress.setAttribute('role','status');
- let searchTimer,searchVersion=0;
+ let searchTimer,searchVersion=0,searchRead=null;
  const fade=journalAudioFade(audio);
  const ids=name=>{
   const stored=preferences.get(name,[]);
@@ -875,7 +897,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  }
  let chartRequest=0;
  function refreshLibrary(){
-  remaining=[];clearTimeout(searchTimer);error.textContent='';
+  remaining=[];clearTimeout(searchTimer);searchRead?.abort();searchRead=null;error.textContent='';
   const token=++searchVersion,term=search.value.trim();
   const valid=()=>token===searchVersion&&active()&&sheet.open;
   const personal=categories[filter].source==='personal',studio=filter==='studio',apple=filter==='apple',chartOnly=filter==='trending';
@@ -915,10 +937,11 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   if(studio||personal&&!local.some(id=>isAppleSong(id)&&!appleSongs.has(id)))return;
   if(discoverGenre)params.genre=genre.value;
   empty.hidden=true;progress.textContent='Apple Music 검색 중…';
+  const reading=searchRead=new AbortController();
   searchTimer=setTimeout(async()=>{
    if(!valid())return;
    try{
-    const remote=personal?await resolveJournalSongs(local):await journalCatalog(params);
+    const remote=personal?await resolveJournalSongs(local):await journalCatalog(params,reading.signal);
     if(!valid())return;
     progress.textContent='';
     if(personal){renderCatalog(local);return}
@@ -940,7 +963,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
      empty.hidden=true;progress.textContent=err.message||'Apple Music을 불러올 수 없어요.';
     }
    }
-  },term?480:0);
+  },term&&!journalCatalogKept(params)?350:0);
  }
  function selectFilter(id,clearSearch=true){
   pause();filter=id;genre.value=artist.value='';if(clearSearch)search.value='';
@@ -1009,7 +1032,7 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
  remove.dataset.studyIcon='trash';remove.title='음악 제거';remove.setAttribute('aria-label','음악 제거');
  selectedActions.append(currentChoice,remove);
  function clearPicker(){
-  clearTimeout(searchTimer);searchVersion++;chartRequest++;external.replaceChildren();showVolume(false);
+  clearTimeout(searchTimer);searchRead?.abort();searchRead=null;searchVersion++;chartRequest++;external.replaceChildren();showVolume(false);
   sheetDrag=null;sheet.style.removeProperty('--music-drag-height');ignoreHandleClick=false;
   pause();editing=false;draft={};
  }

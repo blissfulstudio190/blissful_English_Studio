@@ -480,21 +480,31 @@ async function journalStickerMarks(page){
  const length=page.textContent.length||1;
  // Measure the actual rendered fragment, rather than interpreting a bottom-of-paper
  // percentage as a percentage of the differently shaped Instagram image.
- const textBounds=new Map();
- function sourceGeometry(el){
-  const root=el.closest('.journal-rich-fragment,.diary-rich-editor')||page;
-  if(!textBounds.has(root)){
-   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-   const range=document.createRange(),rects=[];
-   for(let text;text=walker.nextNode();)if(text.data.trim()&&!text.parentElement.closest('[data-journal-sticker]')){
-    range.selectNodeContents(text);rects.push(...range.getClientRects());
-   }
-   textBounds.set(root,rects.length?Math.max(...rects.map(rect=>rect.bottom)):null);
+ const fragments='.journal-rich-fragment,.diary-rich-editor',roots=page.matches(fragments)?[page]:[...page.querySelectorAll(fragments)];
+ const writing=new Map();let total=0;
+ for(const root of roots.length?roots:[page]){
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),range=document.createRange(),words=[],before=total;
+  for(let text;text=walker.nextNode();)if(!text.parentElement.closest('[data-journal-sticker]'))for(const word of text.data.matchAll(/\S+/g)){
+   range.setStart(text,word.index);range.setEnd(text,word.index+word[0].length);
+   for(const box of range.getClientRects())words.push({box,from:total,to:total+word[0].length});
+   total+=word[0].length;
   }
-  const box=el.getBoundingClientRect(),paper=root.getBoundingClientRect(),bottom=textBounds.get(root);
-  if(!paper.width||!box.width||bottom===null)return null;
-  return {x:(box.left+box.width/2-paper.left)/paper.width,
-   afterText:box.top>=bottom-3?Math.max(0,(box.top+box.height/2-bottom)*920/paper.width):null};
+  writing.set(root,{words,before,photos:[...root.querySelectorAll('img')].map(photo=>photo.getBoundingClientRect())});
+ }
+ // Where a sticker stands in the writing: below all of it (`afterText`), on its own between two
+ // lines (`gap`), or level with some words (`level`). Shares count letters, not spaces.
+ function sourceGeometry(el){
+  const root=el.closest(fragments)||page,source=writing.get(root);
+  const box=el.getBoundingClientRect(),paper=root.getBoundingClientRect();
+  if(!paper.width||!box.width||!source?.words.length)return null;
+  const unit=920/paper.width,middle=box.top+box.height/2,graze=Math.min(12,box.height/5);
+  const x=(box.left+box.width/2-paper.left)/paper.width,above=source.words.filter(word=>word.box.bottom<=box.top+graze);
+  if(above.length===source.words.length)return {x,afterText:Math.max(0,(middle-Math.max(...above.map(word=>word.box.bottom)))*unit)};
+  const level=source.words.filter(word=>!above.includes(word)&&word.box.top<box.bottom-graze);
+  if(level.length)return {x,level:(Math.min(...level.map(word=>word.from))+Math.max(...level.map(word=>word.to)))/2/total};
+  if(source.photos.some(photo=>photo.left<box.right&&photo.right>box.left&&photo.top<box.bottom&&photo.bottom>box.top))return {x};
+  const from=above.length?Math.max(...above.map(word=>word.box.bottom)):paper.top;
+  return {x,gap:{share:Math.max(source.before,...above.map(word=>word.to))/total,y:(middle-from)*unit}};
  }
 
  const marks=await Promise.all([...page.querySelectorAll('[data-journal-sticker]')].map(async el=>{
@@ -506,8 +516,8 @@ async function journalStickerMarks(page){
   const image=new Image();image.src=journalStickerUrl(id);
   try{await image.decode()}catch{return null}
   const measured=g?sourceGeometry(el):null;
-  const mark={image,size:size*journalPhoneScale,x:measured?.x??(g?g.x/1000:1),y:g?g.y/1000:before.toString().length/length,
-   afterText:measured?.afterText,angle:(g?.angle||0)*Math.PI/180,layer:g?.layer||0,inText:!g,label:journalStickerLabels.get(id)};
+  const mark={image,size:size*journalPhoneScale,x:measured?.x??(g?g.x/1000:1),y:measured?.level??(g?g.y/1000:before.toString().length/length),
+   afterText:measured?.afterText,gap:measured?.gap,angle:(g?.angle||0)*Math.PI/180,layer:g?.layer||0,inText:!g||measured?.level!==undefined,label:journalStickerLabels.get(id)};
   if(el.hasAttribute('data-journal-stretch'))mark.thick=Math.max(18,Math.min(44,size*1000/g.ratio))*journalPhoneScale;
   if(words){
    // The place of the writing on each memo is written once, in the memo's own styles.
@@ -548,7 +558,7 @@ function drawJournalSticker(ctx,{image,thick,angle,note,at:{x,y,scale},size}){
 // Keep stickers deliberately arranged below the text as one composition. The
 // group moves vertically with the writing, never individually above it.
 // Only a uniform group scale is allowed when the new image is narrower/shorter.
-function journalFooterStickerLayout(marks){
+function journalFooterStickerLayout(marks,tallest=320){
  const footer=marks.filter(mark=>Number.isFinite(mark.afterText));
  if(!footer.length)return null;
  const pieces=footer.map(mark=>{
@@ -558,7 +568,7 @@ function journalFooterStickerLayout(marks){
  const top=Math.min(...pieces.map(p=>p.mark.afterText-p.h));
  const width=Math.max(...pieces.map(p=>p.mark.x*920+p.w))-Math.min(...pieces.map(p=>p.mark.x*920-p.w));
  const height=Math.max(...pieces.map(p=>p.mark.afterText+p.h))-top;
- const scale=Math.min(1,920/Math.max(1,width),320/Math.max(1,height));
+ const scale=Math.min(1,920/Math.max(1,width),tallest/Math.max(1,height));
  return {pieces,top,scale,height:height*scale};
 }
 function placeJournalFooterStickers(group,page,area,bodyEnd){
@@ -574,6 +584,25 @@ function placeJournalFooterStickers(group,page,area,bodyEnd){
   page.taken.push(box);page.stickers.push({...mark,at:{x:cx,y:cy,scale}});
  }
  return true;
+}
+// Stickers standing on their own between two lines keep that place: empty lines are opened for each
+// group where the same words end, however the writing is wrapped in the picture. `room` tells how many
+// lines are left on a page, so that no group is divided over two pictures.
+function journalOpenStickerRows(lines,marks,{title='',step,tallest,room=()=>Infinity}){
+ const letters=text=>text.replace(/\s/g,'').length,skip=letters(title),total=lines.reduce((n,line)=>n+letters(line),0)-skip;
+ const groups=new Map(),out=[],bands=[];let at=0,count=0;
+ for(const mark of marks)groups.set(mark.gap.share,[...groups.get(mark.gap.share)||[],{...mark,afterText:mark.gap.y}]);
+ for(const [share,members] of [...groups].sort((a,b)=>a[0]-b[0])){
+  const target=skip+Math.round(share*total),group=journalFooterStickerLayout(members,tallest),rows=Math.ceil((group.height+24)/step);
+  while(at<lines.length&&count<target){count+=letters(lines[at]);out.push(lines[at++])}
+  const last=bands.at(-1),floor=last?last.at+last.rows:0;
+  while(out.length>floor&&!out.at(-1).trim())out.pop();
+  while(at<lines.length&&!lines[at].trim())at++;
+  const left=room(out.length);
+  if(rows>left)out.push(...Array(left).fill(''));
+  bands.push({at:out.length,rows,group});out.push(...Array(rows).fill(''));
+ }
+ return {lines:[...out,...lines.slice(at)],bands};
 }
 // Each sticker keeps its own place. Where the picture has writing there, it moves to the nearest free
 // place, so no word is ever covered. Returns the stickers that found no room.
@@ -627,13 +656,20 @@ function journalCardPages(ctx,{text,title,day,image,style,photos=[],family,image
   }
  }
  function show(page,image,x,y,w,h,clip){page.images.push({image,x,y,w,h,clip});page.photos.push(clip||[x,y,x+w,y+h])}
+ const between=stickers.filter(mark=>mark.gap);
+ // `y` is the baseline of line `from`, the first of this page.
+ function placeBands(page,bands,from,y,step){
+  for(const {at,rows,group} of bands)if(at>=from&&at<from+page.shown.length)
+   placeJournalFooterStickers(group,page,[area[0],0,area[2],Infinity],y+(at-from-.72)*step+(rows*step-group.height)/2-16);
+ }
  function layout(end){
   // An alignment or crop saved with an earlier entry keeps its layout.
   const brief=text.length<=130,size=brief?64:54,step=brief?94:80,aligned=style.align&&style.align!=='center'||style.photo==='fill';
-  let words,heading=[],photoHeight=0,pages=[];
+  let words,heading=[],photoHeight=0,pages=[],bands=[];
   let centered=!aligned&&text.length<=420;
   if(centered){
    ctx.font=size+'px '+font;words=journalLines(ctx,text.trim(),width);
+   ({lines:words,bands}=journalOpenStickerRows(words,between,{step,tallest:420}));
    ctx.font='42px '+font;heading=title?journalLines(ctx,title,width):[];
    const room=end-start-words.length*step-(heading.length?heading.length*58+36:0);
    if(image)photoHeight=Math.min(room-44,width*image.naturalHeight/image.naturalWidth);
@@ -646,14 +682,16 @@ function journalCardPages(ctx,{text,title,day,image,style,photos=[],family,image
    if(heading.length){write(page,heading,y+44,58,540,'42px '+font,'center',false);y+=heading.length*58+36}
    const picture=()=>{const w=photoHeight*image.naturalWidth/image.naturalHeight;show(page,image,540-w/2,y,w,photoHeight);y+=photoHeight+44};
    if(image&&imageFirst)picture();
-   write(page,words,y+size,step,540,size+'px '+font,'center');y+=words.length*step;
+   write(page,words,y+size,step,540,size+'px '+font,'center');placeBands(page,bands,0,y+size,step);y+=words.length*step;
    if(image&&!imageFirst){y+=44;picture()}
   }else{
    const leading=66;
    ctx.font='46px '+font;
-   const lines=journalLines(ctx,title?title+'\n\n'+text:text,width);
+   let lines=journalLines(ctx,title?title+'\n\n'+text:text,width);
    photoHeight=image?Math.round(height*.4):0;
-   const capacity=Math.floor((end-start-5)/leading),first=Math.floor((end-start-5-photoHeight)/leading);
+   const capacity=Math.floor((end-start-5)/leading),first=Math.max(0,Math.floor((end-start-5-photoHeight)/leading));
+   ({lines,bands}=journalOpenStickerRows(lines,between,{title,step:leading,tallest:Math.min(420,capacity*leading-24),
+    room:used=>used<first?first-used:capacity-(used-first)%capacity}));
    const written=1+Math.ceil(Math.max(0,lines.length-first)/capacity),align=style.align||'left';
    for(let index=0;index<written;index++){
     const page=blank(),from=index?first+(index-1)*capacity:0;pages.push(page);
@@ -666,15 +704,15 @@ function journalCardPages(ctx,{text,title,day,image,style,photos=[],family,image
      y+=photoHeight;
     }
     if(align==='center')y+=(end-y-(page.shown.length-1)*leading)/2;
-    write(page,page.shown,y,leading,align==='center'?540:align==='right'?1000:80,'46px '+font,align);
+    write(page,page.shown,y,leading,align==='center'?540:align==='right'?1000:80,'46px '+font,align);placeBands(page,bands,from,y,leading);
    }
   }
   // The date and the name keep their corners.
   for(const page of pages)page.words.push([66,55+top,520,110+top],[66,height-(story?270:90),620,height-(story?215:40)]);
   return pages;
  }
- const footer=journalFooterStickerLayout(stickers);
- const other=footer?stickers.filter(mark=>!Number.isFinite(mark.afterText)):stickers;
+ const footer=journalFooterStickerLayout(stickers,image?320:420);
+ const other=stickers.filter(mark=>!Number.isFinite(mark.afterText)&&!mark.gap);
  function withStickers(limit){
   const made=layout(limit-(footer?footer.height+32:0));
   if(footer){
