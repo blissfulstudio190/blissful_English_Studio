@@ -264,5 +264,8 @@ def save(c, data, current):
 
 
 def undo(c, data, current):
+    from studio_accounting_gl_store import assert_open
+    for row in c.execute("SELECT day FROM accounting_entries WHERE import_id=? AND voided IS NULL",(import_ident(data),)):
+        assert_open(c,row[0])
     return c.execute("""UPDATE accounting_entries SET voided=?,void_reason='deleted'
         WHERE import_id=? AND voided IS NULL""", (current.timestamp(), import_ident(data))).rowcount

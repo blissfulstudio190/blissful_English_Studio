@@ -332,3 +332,167 @@ class ReconciliationTest(unittest.TestCase):
         self.assertEqual(len(store.active_events(c,'evidence')),2)
         self.assertEqual(c.execute('SELECT COUNT(*) FROM accounting_entries').fetchone()[0],0)
         self.assertEqual(a.snapshot(c,'2026-12-01','2026-12-31',self.now)['totals']['net_receipts'],290000)
+
+
+class GeneralLedgerTest(unittest.TestCase):
+    """Use the same isolated fixtures; no external payment or actual student data."""
+    setUp=AccountingTest.setUp
+    tearDown=AccountingTest.tearDown
+
+    def purchase(self, day='2026-11-01',amount=190000):
+        stamp=datetime.fromisoformat(day+'T08:00:00').replace(tzinfo=self.now.tzinfo).timestamp()
+        self.c.execute("INSERT INTO pass_orders VALUES ('p','s',50,4,3,?,'paid',?,?,'payment','card','')",
+                       (amount,stamp,self.now.timestamp()+86400))
+        self.c.execute("INSERT INTO accounting_payments VALUES ('p',?,'Card',1)",(stamp,))
+        self.c.execute("INSERT INTO bookings VALUES ('b','s','2026-11-05','10:00',50,'paid','p',NULL)")
+
+    def test_gl_balanced_receipt_lesson_settlement_refund(self):
+        import studio_accounting_gl as gl
+        from studio_accounting_gl_store import revision
+        self.purchase()
+        for key,data in [('settle',dict(kind='settlement',amount=185000,fees=5000,reference='payout')),
+                         ('rent',dict(kind='expense',amount=11000,vat=1000,category='Rent'))]:
+            a.insert(self.c,key,a.entry(dict(day='2026-11-09',description=key,method='Bank transfer',**data),self.now.date()),self.now.timestamp())
+        stamp=datetime(2026,11,10,tzinfo=self.now.tzinfo).timestamp()
+        self.c.execute("INSERT INTO pass_refund_events VALUES ('p','complete',60000,?,NULL,1)",(stamp,))
+        self.assertEqual(gl.sync(self.c,self.now)['posted'],5)
+        r=gl.month_report(self.c,'2026-11',self.now)
+        amounts={x['account']:x['closing'] for x in r['accounts']}
+        self.assertEqual(amounts['2000'],-82500)
+        self.assertEqual(amounts['4000'],-47500)
+        self.assertEqual(amounts['5100'],5000)
+        self.assertEqual(amounts['1300'],1000)
+        self.assertEqual(r['totals']['profit'],32500)
+        self.assertEqual(r['totals']['trial_difference'],0)
+        self.assertEqual(r['totals']['assets'],r['totals']['liabilities']+r['totals']['equity'])
+        before=revision(self.c)
+        self.assertEqual(gl.sync(self.c,self.now)['posted'],0)
+        self.assertEqual(revision(self.c),before)
+
+    def test_gl_manual_grant_does_not_create_second_receipt(self):
+        import studio_accounting_gl as gl
+        import studio_accounting_reconcile as recon
+        stamp=self.now.timestamp()-86400*10
+        self.c.execute("INSERT INTO pass_orders VALUES ('grant_a','s',50,4,3,0,'paid',?,?,'','','')",
+                       (stamp,self.now.timestamp()+86400))
+        a.insert(self.c,'sale',a.entry(dict(kind='sale',day='2026-12-04',description='Tuition',amount=110000,vat=10000,
+                                          method='Bank transfer',student_id='s'),self.now.date()),stamp)
+        self.c.execute("INSERT INTO bookings VALUES ('b','s','2026-12-06','10:00',50,'paid','grant_a',NULL)")
+        recon.link_grant(self.c,dict(subject='grant_a',target='sale',amount=110000,units=4,reason='Verified'),self.now)
+        self.assertEqual(gl.sync(self.c,self.now)['posted'],2)
+        r=gl.month_report(self.c,'2026-12',self.now)
+        balances={x['account']:x['closing'] for x in r['accounts']}
+        self.assertEqual(balances['1010'],110000)
+        self.assertEqual(balances['2200'],-10000)
+        self.assertEqual(balances['2000'],-75000)
+        self.assertEqual(balances['4000'],-25000)
+
+    def test_gl_strict_close_and_late_source_adjustment(self):
+        import studio_accounting_gl as gl
+        import studio_accounting_gl_store as store
+        from studio_accounting_closing import CLOSE_CHECKS
+        self.purchase()
+        gl.sync(self.c,self.now)
+        def request(month):
+            return dict(month=month,revision=store.revision(self.c),checks=dict.fromkeys(CLOSE_CHECKS,True),
+                        confirmed=True,reason='Verified historical evidence',review_token=gl.sync_status(self.c)['review_token'])
+        with self.assertRaises(ValueError): gl.close(self.c,request('2026-12'),self.now)
+        gl.close(self.c,request('2026-11'),self.now)
+        closed=gl.month_report(self.c,'2026-11',self.now)
+        with self.assertRaises(ValueError): gl.close(self.c,request('2026-11'),self.now)
+        with self.assertRaises(ValueError):
+            a.insert(self.c,'late',a.entry(dict(kind='sale',day='2026-11-20',amount=100,method='Cash',
+                                               description='Late'),self.now.date()),self.now.timestamp())
+        with self.assertRaises(sqlite3.IntegrityError): self.c.execute("UPDATE accounting_gl_journal SET memo='tampered'")
+        with self.assertRaises(sqlite3.IntegrityError): self.c.execute("DELETE FROM accounting_gl_closes")
+        # Operational booking correction never rewrites the locked month.
+        self.c.execute("UPDATE bookings SET status='cancelled' WHERE id='b'")
+        self.assertEqual(gl.sync(self.c,self.now)['posted'],1)
+        after=gl.month_report(self.c,'2026-11',self.now)
+        self.assertEqual(closed['totals'],after['totals'])
+        current=gl.month_report(self.c,'2026-12',self.now)
+        self.assertEqual(current['totals']['profit'],-47500)
+        self.assertEqual(current['entries'][0]['origin_day'],'2026-11-05')
+        self.assertEqual(current['entries'][0]['day'],'2026-12-14')
+
+    def test_gl_manual_idempotency_and_reversal(self):
+        import studio_accounting_gl as gl
+        import studio_accounting_gl_store as store
+        x=dict(key='capital',day='2026-12-01',memo='Opening bank',confirmed=True,
+               lines=store.pair('1010','3000',100000))
+        ident=gl.manual(self.c,x,self.now)
+        self.assertEqual(gl.manual(self.c,x,self.now),ident)
+        with self.assertRaises(ValueError): gl.manual(self.c,dict(x,memo='Changed'),self.now)
+        with self.assertRaises(ValueError): gl.manual(self.c,dict(x,key='bad',lines=store.pair('1010','3000',1000)[:1]),self.now)
+        with self.assertRaises(sqlite3.IntegrityError):
+            store.post(self.c,'invalid','2026-12-01','2026-12-01','Bad',
+                       [store.line('1010',debit=1000),store.line('3000',credit=999)],self.now)
+        gl.reverse_manual(self.c,dict(id=ident,day='2026-12-02',reason='Correction'),self.now)
+        with self.assertRaises(ValueError): gl.reverse_manual(self.c,dict(id=ident,day='2026-12-02',reason='Again'),self.now)
+        self.assertEqual(gl.month_report(self.c,'2026-12',self.now)['totals']['assets'],0)
+
+    def test_gl_stale_review_and_admin_permissions(self):
+        import studio_accounting_gl as gl
+        import studio_accounting_reconcile as recon
+        from studio_accounting_closing import CLOSE_CHECKS
+        from studio_accounting_gl_routes import register
+        from contextlib import nullcontext
+        from flask import Flask,jsonify,request
+        self.purchase()
+        gl.sync(self.c,self.now)
+        reviewed=gl.month_report(self.c,'2026-11',self.now)
+        request_data=dict(month='2026-11',revision=reviewed['revision'],review_token=reviewed['review_token'],
+                          checks=dict.fromkeys(CLOSE_CHECKS,True),confirmed=True,reason='Reviewed')
+        recon.import_rows(self.c,[dict(source='bank',reference='new',day='2026-11-12',kind='purchase',
+                                        amount=2000,method='Bank transfer',buyer='Student')],self.now,save=True)
+        with self.assertRaisesRegex(ValueError,'changed'):
+            gl.close(self.c,request_data,self.now)
+        self.c.commit()
+        app=Flask(__name__)
+        register(app,connect=lambda:nullcontext(self.c),auth=lambda:request.headers.get('X-Test-Admin')=='yes',
+                 error=lambda message,status:(jsonify(error=message),status),body=lambda:request.get_json(),now=lambda:self.now)
+        client=app.test_client()
+        for path in ('sync','close','manual','reverse'):
+            self.assertEqual(client.post('/api/admin/accounting/journal/'+path,json={}).status_code,403)
+        self.assertEqual(client.get('/api/admin/accounting/journal').status_code,403)
+        response=client.get('/api/admin/accounting/journal?month=2026-11',headers={'X-Test-Admin':'yes'})
+        self.assertEqual(response.status_code,200)
+        self.assertIn('no-store',response.headers['Cache-Control'])
+
+    def test_gl_late_reconciled_evidence_posts_open_period(self):
+        import studio_accounting_gl as gl
+        import studio_accounting_reconcile as recon
+        import studio_accounting_reconcile_report as reports
+        from studio_accounting_closing import CLOSE_CHECKS
+        self.purchase()
+        gl.sync(self.c,self.now)
+        reviewed=gl.month_report(self.c,'2026-11',self.now)
+        gl.close(self.c,dict(month='2026-11',revision=reviewed['revision'],review_token=reviewed['review_token'],
+                            confirmed=True,reason='Reviewed',checks=dict.fromkeys(CLOSE_CHECKS,True)),self.now)
+        raw=dict(source='bank',reference='late-fixture',day='2026-11-13',kind='purchase',
+                 amount=23000,method='Bank transfer',buyer='Student')
+        evidence=recon.import_rows(self.c,[raw],self.now,save=True)[0]
+        reports.record_missing(self.c,dict(subject=evidence['id'],student_id='s',reason='Late verified receipt'),self.now)
+        gl.sync(self.c,self.now)
+        late=gl.month_report(self.c,'2026-12',self.now)['entries'][0]
+        self.assertEqual(late['day'],'2026-12-14')
+        self.assertEqual(late['origin_day'],'2026-11-13')
+        self.assertEqual(reports.report(self.c,'2026-11-01','2026-11-30',self.now)['evidence'][0]['allocated'],23000)
+        self.assertEqual(gl.sync_status(self.c)['unresolved_days'],[])
+
+    def test_gl_close_blocks_unreconciled_evidence_and_clearing(self):
+        import studio_accounting_gl as gl
+        import studio_accounting_gl_store as store
+        import studio_accounting_reconcile as recon
+        from studio_accounting_closing import CLOSE_CHECKS
+        self.purchase()
+        recon.import_rows(self.c,[dict(source='bank',reference='unmatched',day='2026-11-08',kind='purchase',
+            amount=100,method='Bank transfer',buyer='Student')],self.now,save=True)
+        gl.manual(self.c,dict(key='clearing',day='2026-11-01',memo='Unclassified',confirmed=True,
+                              lines=store.pair('1190','3000',1000)),self.now)
+        gl.sync(self.c,self.now)
+        report=gl.month_report(self.c,'2026-11',self.now)
+        self.assertEqual(len(report['blockers']),2)
+        with self.assertRaisesRegex(ValueError,'reconciled to zero'):
+            gl.close(self.c,dict(month='2026-11',revision=report['revision'],review_token=report['review_token'],
+                checks=dict.fromkeys(CLOSE_CHECKS,True),confirmed=True,reason='Reviewed'),self.now)

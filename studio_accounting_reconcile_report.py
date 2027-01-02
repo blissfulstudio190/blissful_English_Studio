@@ -2,6 +2,7 @@
 from datetime import date, datetime
 
 import studio_accounting as accounting
+from studio_accounting_gl_store import closed_through
 import studio_accounting_reconcile as store
 from studio_accounting_validation import field, money
 
@@ -29,6 +30,9 @@ def ledger_targets(report):
 def compatible(evidence, target):
     if not target or evidence['kind'] != target['kind'] or evidence['method'] != target['method']:
         return False
+    # A deterministically identified, verified late-entry receipt is posted in the open period.
+    if target.get('id')=='entry:external_'+str(evidence['id']):
+        return evidence['amount']==target['amount']
     # Nearby days are suggestions only, not authority to write or credit a payment.
     return abs((date.fromisoformat(evidence['day']) - date.fromisoformat(target['day'])).days) <= 3
 
@@ -53,6 +57,8 @@ def link_evidence(c, data, current):
         store.event(c, 'evidence', ident, target, 'unlink', 0, reason, current)
         return
     item = ledger_for(c, evidence['day'], current).get(target)
+    if not item and target=='entry:external_'+ident:
+        item=recorded_external_target(c,ident)
     if not compatible(evidence, item):
         raise ValueError('Transaction type, method or date does not match.')
     amount = money(data.get('amount'), 'allocation', 1)
@@ -61,6 +67,14 @@ def link_evidence(c, data, current):
             or sum(x['amount'] for x in other if x['target']==target)+amount > item['amount']):
         raise ValueError('Allocation exceeds the remaining transaction amount.')
     store.event(c, 'evidence', ident, target, 'link', amount, reason, current)
+
+
+def recorded_external_target(c,ident):
+    row=c.execute("SELECT id,day,kind,method,amount,student_id,description,reference FROM accounting_entries WHERE id=? AND voided IS NULL",('external_'+ident,)).fetchone()
+    if not row or row['reference']!='recon:'+ident:
+        return None
+    return dict(id='entry:'+row['id'],day=row['day'],kind='purchase' if row['kind']=='sale' else 'refund',
+                method=row['method'],amount=row['amount'],student_id=row['student_id'],name=row['description'])
 
 
 def evidence_view(c, targets, start, end):
@@ -75,6 +89,8 @@ def evidence_view(c, targets, start, end):
             if link['subject'] != entry['id']:
                 continue
             target = targets.get(link['target'])
+            if not target and link['target']=='entry:external_'+entry['id']:
+                target=recorded_external_target(c,entry['id'])
             valid = compatible(entry, target) and used[link['target']] <= target['amount']
             matched.append(dict(link, valid=bool(valid), label=target['name'] if target else 'Archived or missing entry'))
         allocated = sum(x['amount'] for x in matched if x['valid'])
@@ -142,8 +158,9 @@ def record_missing(c, data, current):
     key='external_'+ident
     if c.execute('SELECT 1 FROM accounting_entries WHERE id=?',(key,)).fetchone():
         raise ValueError('This evidence was recorded earlier. Review the original audit record.')
+    day=current.date().isoformat() if evidence['day'][:7]<=closed_through(c) else evidence['day']
     entry=accounting.entry(dict(kind='sale' if evidence['kind']=='purchase' else 'refund',
-        day=evidence['day'],amount=evidence['amount'],student_id=owner,method=evidence['method'],
+        day=day,amount=evidence['amount'],student_id=owner,method=evidence['method'],
         description='Verified external tuition '+evidence['kind'],
         reference='recon:'+ident),current.date())
     accounting.record_entry(c,key,entry,current)

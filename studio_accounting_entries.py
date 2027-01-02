@@ -2,6 +2,7 @@
 from datetime import datetime
 
 import studio_accounting_fees as card_fees
+import studio_accounting_gl_store as gl_store
 import studio_accounting_reconcile as reconcile
 
 ARCHIVABLE_ORDER_STATUSES=('bank_rejected','card_cancelled','cancelled','canceled')
@@ -36,9 +37,11 @@ def init(c):
       snapshot TEXT NOT NULL,PRIMARY KEY(month,version))""")
     card_fees.init(c)
     reconcile.init(c)
+    gl_store.init(c)
 
 
 def insert(c,ident,data,stamp,template_id=''):
+    gl_store.assert_open(c,data['day'])
     c.execute("""INSERT INTO accounting_entries(id,kind,day,category,description,amount,vat,method,reference,fees,recurring,template_id,receipt_name,receipt_type,receipt,created,student_id,receipt_more)
       VALUES(:id,:kind,:day,:category,:description,:amount,:vat,:method,:reference,:fees,:recurring,:template_id,:receipt_name,:receipt_type,:receipt,:created,:student_id,:receipt_more)""",
       dict({'student_id':'','receipt_more':'',**data},id=ident,created=stamp,template_id=template_id))
