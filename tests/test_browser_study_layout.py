@@ -6505,6 +6505,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         workspace=(ROOT / 'frontend/js/speaking-workspace.js').read_text()
         note_tools=workspace[workspace.index('function speakingNotebook('):workspace.index('async function openSpeakingNotebookSource(')]
         fixture = """
+        // The practice notebook has its own tests. This page is built from the speaking scripts only.
+        window.studioPractice={permitted:()=>false,fits:()=>false,close(){}};
         const canUseVocabulary=()=>true;
         function openVocabularySaveDialog(word,done,origin){window.vocab={word,...origin}}
         function openMistakeSaveDialog(before,done,origin,feedback){window.mistake={before,...origin,...feedback}}
