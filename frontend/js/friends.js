@@ -14,7 +14,7 @@ window.studioFriends=(()=>{
  }
  function confirmWater(d,plant,commit){
   const form=make('form','garden-encourage-form'),input=make('textarea'),said=make('p','tiny'),
-   choices=make('div','garden-encourage-choices'),label=d.watering_nickname?d.watering_nickname+'에게 물주기':'물주기',send=submitButton(label,'primary');
+   choices=make('div','garden-encourage-choices'),label=d.watering_nickname?d.watering_nickname+'의 정원에 물주기':'물주기',send=submitButton(label,'primary');
   const identity=qaIdentity();input.rows=2;input.maxLength=500;input.placeholder='Keep growing!';input.setAttribute('aria-label','응원 쓰기');send.title=label;
   said.setAttribute('role','status');
   for(const [en,ko] of [['Have a good day!','좋은 하루 보내세요'],['Keep going!','계속 힘내세요'],['You’re doing great!','잘하고 있어요']]){
@@ -130,14 +130,15 @@ window.studioFriends=(()=>{
  }
  const open=()=>{if(dialog.open)dialog.close();view('neighborsPage')};
  // The total, like hearts. On my own Greenhouse it opens the names.
- function received(d,cls,back=null,drop=true,open=null){
-  if(!d.drops)return '';
+ function received(d,cls,back=null,drop=true,history=null){
+  if(!d.drops&&!history)return '';
   // A filled drop and the number, as a heart carries its count. Beside a watering button the button is the drop.
-  const text=d.drops.toLocaleString();
-  const total=d.mine?button(text,cls,()=>open?open():void waterers(back)):make('span',cls,text);
+  const text=(d.drops||0).toLocaleString();
+  const total=d.mine?button(text,cls,()=>history?history.toggle():void waterers(back)):make('span',cls,text);
   if(drop){const icon=teacherActionIcon('water-drop');icon.classList.add('water-drop-filled');total.prepend(icon)}
   if(!d.mine)total.setAttribute('role','img');
-  total.setAttribute('aria-label','받은 물 '+d.drops+(d.mine?', 누가 줬는지 보기':''));
+  total.setAttribute('aria-label','받은 물 '+(d.drops||0)+(d.mine?', 누가 줬는지 보기':''));
+  history?.connect(total);
   return total
  }
  const waterers=back=>load('받은 물','waterers',{},d=>{
@@ -234,9 +235,13 @@ window.studioFriends=(()=>{
   if(expanded)queueMicrotask(()=>{if(current()&&!loaded)void load()});
   return {panel,load,update,apply:result=>{if(current()){if(panel.open)apply(result);else{update(result.count);loaded=false}}}}
  }
+ let waterHistorySerial=0;
  function inlineWaterers(active){
-  const section=make('details','garden-waterers-inline'),head=make('summary','','받은 물'),list=make('div'),said=make('p','tiny');
-  said.setAttribute('role','status');section.append(head,list,said);
+  const section=make('div','garden-waterers-inline'),list=make('div'),said=make('p','tiny');
+  section.id='gardenWaterHistory'+(++waterHistorySerial);section.hidden=true;
+  section.setAttribute('role','region');section.setAttribute('aria-label','받은 물 내역');
+  said.setAttribute('role','status');section.append(list,said);
+  let trigger;
   let busy=false;const identity=qaIdentity();
   async function load(){
    if(busy||!active()||!section.isConnected)return;
@@ -247,8 +252,10 @@ window.studioFriends=(()=>{
     if(!d.people.length)list.append(make('small','','아직 받은 물이 없어요.'))
    }catch(e){if(active()&&section.isConnected)setStudioNotice(said,e.message,'error')}finally{busy=false}
   }
-  section.addEventListener('toggle',()=>{if(section.open)void load()});
-  return {section,open:()=>{section.open=true;section.scrollIntoView({block:'nearest'})}}
+  const sync=()=>trigger?.setAttribute('aria-expanded',String(!section.hidden));
+  return {section,connect:button=>{trigger=button;button.setAttribute('aria-controls',section.id);sync()},toggle:()=>{
+   section.hidden=!section.hidden;sync();if(!section.hidden)void load()
+  }}
  }
  // The way from someone's Greenhouse to what they last shared. Nothing shared, nothing shown.
  function journalLink(d){
@@ -377,7 +384,7 @@ window.studioFriends=(()=>{
   const g=StudioGardenArt.growth('',d.phase,d.variety_offset||(d.new_seed?30:0),null,d.seed);
   box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,d.seed,'visit',d.wilt,undefined,true,d.look?.pot||greenhousePot,d.watered);
   const waters=d.mine?inlineWaterers(()=>dialog.open&&qaIdentity()===owner):null;
-  box.append(make('strong','',g.phase+' · '+['생기 가득','조금 시들었어요','시들었어요'][d.wilt]),received(d,'garden-received',()=>visit(key,back),true,waters?.open));
+  box.append(make('strong','',g.phase+' · '+['생기 가득','조금 시들었어요','시들었어요'][d.wilt]),received(d,'garden-received',()=>visit(key,back),true,waters));
   body.replaceChildren(box);
   if(typeof d.encouragements==='number'&&!talk){const id=epoch;talk=encouragements(d,key,()=>valid(id),true)}
   if(d.can_water){
@@ -602,7 +609,7 @@ window.studioFriends=(()=>{
   open.dataset.gardenDress='';open.setAttribute('aria-expanded','false');open.setAttribute('aria-controls',dress.id);
   card.querySelector('.garden-post-actions').append(open);
   growth=make('div','garden-growth');growth.hidden=true;const mine=growth;
-  card.querySelector('.garden-post-actions').after(growth);
+  card.querySelector('.garden-post-actions').before(growth);
   void refreshGarden().then(()=>{if(live()&&mine===growth&&mounted&&strip?.dataset.owner===identity)paintGrowth()});
   return [card,said,dress,choices,...(StudioFlow.weekOpen()?[StudioFlow.weekButton()]:[]),shelf(home)]
  }
@@ -768,7 +775,7 @@ window.studioFriends=(()=>{
    box.refreshGardenLook=()=>{const fresh=scene(item);picture.replaceWith(fresh);picture=fresh;perch()};
    function paint(){
     const decorate=actions.querySelector('[data-garden-dress]');
-    const count=received(item,'garden-post-count',null,!item.can_water,waters?.open);
+    const count=received(item,'garden-post-count',null,!item.can_water,waters);
     actions.replaceChildren(count,writing?'':journalLink(item),decorate||'');
     box.ondblclick=null;
     head.replaceChildren(name);
