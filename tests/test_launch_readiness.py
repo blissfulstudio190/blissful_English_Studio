@@ -622,6 +622,16 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(seen['look'],{'sky':'sunset-5'})
         # A pot is one more part of the same choice; it never replaces the background.
         self.assertEqual(self.post(client,path,{'look':{'pot':'leaves'}}).json['look'],{'sky':'sunset-5','pot':'leaves'})
+        # Material updates preserve the existing sky, pot and earlier choices.
+        expected={'sky':'sunset-5','pot':'leaves'}
+        for part,choice in [('bench','oak-plank'),('shelf','oak'),('lamp','green')]:
+            expected[part]=choice
+            self.assertEqual(self.post(client,path,{'look':{part:choice}}).json['look'],expected)
+        for bad in ({'bench':'gold'},{'bench':['stone']},{'lamp':'../x'},{'shelf':'invalid'},{'frame':'none'}):
+            self.assertEqual(self.post(client,path,{'look':bad}).status_code,400,bad)
+        seen=self.post(self.studio.app.test_client(),'/api/friends',dict(action='visit',code=code)).json
+        self.assertEqual(seen['look'],expected)
+        self.assertEqual(self.member('student_b').get(path).json['look'],{})
         self.post(client,'/api/friends',dict(action='scope',audience='friends'))
 
     def test_garden_feed_follows_each_audience_choice(self):
