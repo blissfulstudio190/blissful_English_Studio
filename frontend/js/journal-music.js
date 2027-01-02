@@ -974,13 +974,12 @@ function journalMusic(node,b,initial,changed,active,recommend,preferences){
   }
  }
  function commit(choice){
-  pause();selection={...choice};
+  clearPicker();selection={...choice};
   if(choice.track){
    recent=[choice.track,...recent.filter(id=>id!==choice.track)].slice(0,6);
    preferences.set('recent',recent);
    if(tracks[choice.track]?.genre)preferences.set('preferredGenre',tracks[choice.track].genre);
   }
-  clearPicker();
   if(sheet.open){committedClose=true;sheet.close()}
   paintAttached();changed();
   (attached.title||toggle).focus({preventScroll:true});
