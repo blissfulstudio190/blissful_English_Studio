@@ -2307,7 +2307,7 @@ test('device backward boundary can delegate before the first utterance while pau
 });
 
 test('member directory uses the Seoul date at a birthday boundary',()=>{
-  const directory=readFileSync(new URL('../frontend/js/workspace-and-students.js',import.meta.url),'utf8');
+  const directory=readFileSync(new URL('../frontend/js/student-directory.js',import.meta.url),'utf8');
   const joined=directory.split('\n').find(line=>line.startsWith('function studentJoinedDate('));
   const age=directory.slice(directory.indexOf('function studentBirthAge(')).split('\nfunction ')[0];
   class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-31T15:01:00Z']))} }
@@ -2371,7 +2371,7 @@ test('Studio month filters keep the selected calendar key in Korean and English'
 });
 
 test('notifications share the pass and receipt clock but retain their own year and accessibility labels',()=>{
-  const messages=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
+  const messages=readFileSync(new URL('../frontend/js/site-notifications.js',import.meta.url),'utf8');
   const notice=messages.slice(messages.indexOf('function siteNoticeTime('),messages.indexOf('function paintSiteNotices('));
   const {siteNoticeTime,seoulDateTimeLabel}=vm.runInNewContext(studioDates+notice+'\n({siteNoticeTime,seoulDateTimeLabel})',
     {make:()=>({}),today:()=>'2027-01-01'});
@@ -2581,7 +2581,7 @@ test('a stopped scrap lesson follows its picture into a new order',()=>{
 });
 
 test('board and daily editors recheck publishing rights after reading media',async()=>{
- const script=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
+ const script=readFileSync(new URL('../frontend/js/post-media-actions.js',import.meta.url),'utf8');
  const source=script.slice(script.indexOf('async function collectPostMedia('),script.indexOf('async function collectRegularVideo('));
  let access=true;
  const collect=vm.runInNewContext(source+'\ncollectPostMedia',{
@@ -2835,4 +2835,50 @@ test('common Reader and Shadowing transport preserves order, identity and featur
  assert.equal(transport.play.disabled,true);assert.equal(transport.stop.disabled,false);
  transport.paint('idle',{playDisabled:false});
  assert.equal(transport.play.disabled,false);assert.equal(transport.stop.disabled,true);
+});
+
+test('each frontend source has exactly one ordered entry point',()=>{
+ const template=readFileSync(new URL('../static/index.html',import.meta.url),'utf8');
+ const includes=Array.from(template.matchAll(/<!-- STUDIO_INCLUDE:frontend\/js\/([a-z0-9.-]+) -->/g),m=>m[1]);
+ // These entry scripts have separate public-home or isolated preview delivery.
+ const separate=new Set(['preview-account.js','preview-booking.js','preview-community.js','preview-learning.js','preview-reader.js','preview-shell.js','preview-speaking.js','public-home.js','student-preview-runtime.js']);
+ const files=readdirSync(new URL('../frontend/js/',import.meta.url)).filter(name=>name.endsWith('.js')&&!separate.has(name));
+ assert.equal(includes.length,new Set(includes).size,'Duplicate script registration');
+ assert.deepEqual([...includes].sort(),files.sort(),'Unregistered or missing scripts');
+ const read=name=>readFileSync(new URL('../frontend/js/'+name,import.meta.url),'utf8');
+ const roles={
+  'boards-and-checkout.js':['renderBoardPage'],
+  'checkout-policy-navigation.js':['restorePolicyCart'],
+  'booking-home-actions.js':['renderHomeCalendar'],
+  'account-recovery-actions.js':['handleAccountLink'],
+  'lesson-questions.js':['qaRequest'],
+  'student-lesson-annotations.js':['mountLessonAnnotation'],
+  'site-notifications.js':['refreshSiteNotices'],
+  'post-media-actions.js':['collectPostMedia'],
+  'messages-and-startup.js':['initializeTeacherEditors','startStudioWithEntry'],
+  'workspace-and-students.js':['workspace','loadExtras'],
+  'student-lesson-workspace.js':['loadStudentNote'],
+  'trial-booking.js':['openTrial'],
+  'profile-avatar.js':['saveAvatar'],
+  'lesson-review-actions.js':['loadReviews'],
+  'teacher-booking-actions.js':['markStudentAttendance'],
+  'teacher-lesson-note-editor.js':['editInlineNote'],
+  'student-directory.js':['renderAdminStudentList'],
+  'teacher-calendar-workspace.js':['drawAdminCalendar'],
+  'learning-navigation.js':['selectMyLessonTab'],
+  'lesson-note-autosave.js':['queueNoteDraft'],
+  'student-account-linking.js':['openPrivateStudentDialog'],
+  'speaking-workspace.js':['speakingStudentPorts'],
+  'account-preview-certificates.js':['loadCertificates'],
+  'account-navigation.js':['view'],
+  'student-authentication.js':['refreshSignupStatus']
+ };
+ const sources=Object.fromEntries(files.map(name=>[name,read(name)]));
+ for(const [file,functions] of Object.entries(roles)){
+  assert.ok(Buffer.byteLength(sources[file])<80000,file+' has grown beyond the feature-file limit');
+  for(const fn of functions){
+   const pattern=new RegExp('(?:^|\\n)(?:async )?function '+fn+'\\(');
+   assert.deepEqual(files.filter(name=>pattern.test(sources[name])),[file],fn+' has exactly one owner');
+  }
+ }
 });
