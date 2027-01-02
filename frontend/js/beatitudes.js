@@ -147,6 +147,7 @@ function openDailyPostPopup(p,fromAdmin=false){
  const song=slides?.querySelector('.post-music');
  textPane.append(textColumn);
  for(const child of [...card.children])if(child!==layout&&child!==comments&&!child.matches('.studio-card-gallery'))textPane.append(child);
+ const pdfWords=textPane.querySelector(':scope > .post-pdf-words'),pdfActions=textPane.querySelector(':scope > .daily-actions');if(pdfWords&&pdfActions)pdfWords.before(pdfActions);
  card.replaceChildren(textPane);const count=mediaPane.childElementCount;if(count){const columns=count===1?1:Math.ceil(Math.sqrt(count));mediaPane.style.setProperty('--media-columns',columns);mediaPane.style.setProperty('--media-rows',Math.ceil(count/columns));card.classList.add('popup-has-media');card.append(mediaPane)}
  if(comments){comments.dispatchEvent(new Event('studio:comments-open'));comments.classList.add('daily-popup-comments');if(!comments.querySelector('.daily-popup-comments-title'))comments.prepend(make('h3','daily-popup-comments-title','댓글'));card.classList.add('popup-has-comments');card.append(comments)}
  body.replaceChildren(card);
