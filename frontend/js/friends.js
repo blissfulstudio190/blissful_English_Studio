@@ -1121,5 +1121,3 @@ window.studioFriends=(()=>{
  }
  return {open,explore,openPage:loadPage,openPane:loadPane,openTab,openProfile,openChat,openAccount,suggest,likers,visit,waterers,author,reportForm,scene:item=>feed.scene(item),showNews:()=>queueMicrotask(()=>setCount(news)),mount,link,sync,presentWaterMessage}
 })();
-
-

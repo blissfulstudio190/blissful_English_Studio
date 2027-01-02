@@ -161,4 +161,3 @@ def register_routes(app):
             progress.update(audience=mine['audience'],code=mine['code'],comments=comment_count(c,owner,owner),encouragements=encouragement_count(c,owner,owner),party=party(c,owner,day))
             c.commit()
             return private_json(awarded=awarded,gain=garden_gain(c,owner,before,food=awarded),**progress)
-

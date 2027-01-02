@@ -202,4 +202,3 @@ def register_routes(app):
             if not isinstance(result,tuple):
                 c.commit()
             return result
-

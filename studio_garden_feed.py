@@ -147,4 +147,3 @@ def garden_visit(c, me, target, today, water):
     # A visit is also the member's page: what they share, together in one place. A watering keeps what is on screen.
     shared = dict(journals=recent_shared(c, other, me, today), notes=shared_by(c, me, other)) if me and not water else {}
     return private_json(**result, **shared, **garden_view(c, me, target, today))
-

@@ -5,4 +5,3 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 python -m unittest discover -s tests -p test_learning_core.py -v
 python -m unittest discover -s tests -p test_garden_encouragements.py -v
 node --test tests/learning-core.test.mjs tests/exam-report.test.mjs tests/studio-transport.test.mjs tests/preview-*.test.mjs
-

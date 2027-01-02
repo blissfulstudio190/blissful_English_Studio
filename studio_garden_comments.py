@@ -212,4 +212,3 @@ def new_comments(c, me):
              WHERE mine.garden=gc.garden AND mine.author=:me AND mine.created<gc.created
              AND NOT EXISTS(SELECT 1 FROM garden_water_encouragements e WHERE e.comment=mine.id)))
         ORDER BY gc.created DESC LIMIT 50""", dict(me=me)).fetchall()
-

@@ -157,4 +157,3 @@ window.StudioFlow=(()=>{
  }
  return Object.freeze({stage,wayTo,moment,begin,writeFrom,writeButton,writes,starting,takeStart,words,plant,weekOpen,weekButton,weekDates,weekPreview,weekFigures,placeWeek})
 })();
-

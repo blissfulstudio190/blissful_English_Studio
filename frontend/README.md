@@ -312,4 +312,3 @@ Use learningActions in ui-controls.js with the existing source buttons. A post w
 
 
 Treedays materials (2027-01-02): the frame-free floor sheets from archived #612 are reused; space defaults are retained and choosing a space resets a custom floor. Shelves are optional on wide social gardens, lamps can be removed (an unset lamp keeps the historical night default), and only validated per-owner keys in garden_looks are saved. No schema or growth change. The existing #828 plant geometry and its original paintings are retained, with a lighter wash presentation rather than a replacement atlas.
-

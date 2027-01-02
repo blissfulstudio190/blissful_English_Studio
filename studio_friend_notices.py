@@ -52,4 +52,3 @@ def notice_rows(c, me, reads):
         add('garden_comment:' + row['id'], '댓글에서 나를 태그했어요' if row['tagged'] else '내 정원에 새 댓글' if mine else '정원 댓글에 답글',
             names.get(row['author'], 'Member') + ' · ' + row['text'][:80], row['created'], 'greenhouse', target['code'])
     return rows
-
