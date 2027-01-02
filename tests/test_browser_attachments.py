@@ -1949,7 +1949,7 @@ class AttachmentBrowser(unittest.TestCase):
         expect(guest_popup.get_by_role('button', name='공부하기', exact=True)).to_be_visible()
         guest_popup.get_by_role('button', name='공부하기', exact=True).click()
         expect(guest.locator('#dailyPostPopup')).not_to_be_visible()
-        expect(guest.locator('#loginPage')).to_be_visible()
+        expect(guest.locator('#authPage')).to_be_visible()
         # The teacher corrects a passage and its questions in the same editor as a picture post.
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")
