@@ -6346,8 +6346,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     # Every destination, Reader included, is visible without opening a menu.
                     expect(tabs.locator('button:visible')).to_have_count(3)
                     self.assertEqual(rows_of(tabs),[3])
-                    # The five notebooks stay in one row.
-                    self.assertEqual(rows_of(page.locator('#notebookNavigation')),[5],width)
+                    # The five notebooks and the practice page stay in one row.
+                    self.assertEqual(rows_of(page.locator('#notebookNavigation')),[6],width)
                     self.assertEqual(rows_of(page.locator('#profileMainMenu')),[3,3] if phone else [6])
                     for nav in ('#profileMainMenu',):
                         selected = page.locator(nav + ' :is([aria-pressed=true],[aria-selected=true])')
