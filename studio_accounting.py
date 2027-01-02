@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import studio_accounting_fees as card_fees
+from studio_accounting_reconcile import grant_funding, issued_units
 
 from studio_accounting_closing import CLOSE_CHECKS, monthly_closes, save_month_close as persist_month_close
 from studio_accounting_entries import (
@@ -126,7 +127,7 @@ def snapshot(c, start, end, current, *, student_owner=None, compare_month=None):
         return dict(payments=payments, excluded_payments=excluded_payments, entries=entries, categories=CATEGORIES)
     entries = ledger_entries(c, min(start, comparison['start']) if comparison else start, end)
     card_fees.mark_entries(entries, table)
-    pending = prepare_passes(orders)
+    pending = prepare_passes(orders, grant_funding(c), issued_units(c))
     earned, noshow, minutes, students = lesson_totals(c, by_id, current, start, end, comparison)
     if comparison:
         card_fees.mark_payments(comparison['payments'], table, settled)

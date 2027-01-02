@@ -4,15 +4,18 @@ from decimal import Decimal
 from studio_accounting_validation import won
 from studio_passes import pass_booking_allocations
 
-def prepare_passes(orders):
+def prepare_passes(orders, manual_funding=None, manual_units=None):
     pending = 0
     for order in orders:
-        if order['source'] not in ('live','legacy'):
+        amount = (manual_funding or {}).get(order['id'], 0)
+        if order['source'] not in ('live','legacy') and not amount:
             continue
+        if amount and order['source'] == 'excluded':
+            order.update(funded_amount=amount, source='manual', funded_units=(manual_units or {}).get(order['id'],order['quantity']))
         if order['status'] == 'refund_pending':
             pending += 1
         if order['quantity'] > 0:
-            order.update(unit=Decimal(order['amount']) / Decimal(order['quantity']),
+            order.update(unit=Decimal(order.get('funded_amount',order['amount'])) / Decimal(str(order.get('funded_units',order['quantity']))),
                          reserved=Decimal(0), earned=Decimal(0), noshow=Decimal(0))
     return pending
 
@@ -71,6 +74,6 @@ def pass_balances(orders, current):
                     expiring_value+=remaining
         if r['unit']>0: outstanding_minutes+=r['reserved']/r['unit']*r['duration']
         reserved+=r['reserved']
-        gap=Decimal(r['amount']-r['refunded'])-remaining-r['reserved']-r['earned']
-        pass_rows.append(dict(id=r['id'],name=r['student_name'] or 'Former student',duration=r['duration'],quantity=r['quantity'],remaining=r['remaining'],status=r['status'],source=r['source'],unbooked=won(remaining),reserved=won(r['reserved']),ended=won(r['earned']),expired=is_expired,expires_at=r['expires_at'],gap=won(gap)))
+        gap=Decimal(r.get('funded_amount',r['amount'])-r['refunded'])-remaining-r['reserved']-r['earned']
+        pass_rows.append(dict(id=r['id'],name=r['student_name'] or 'Former student',duration=r['duration'],quantity=r.get('funded_units',r['quantity']),remaining=r['remaining'],status=r['status'],source=r['source'],unbooked=won(remaining),reserved=won(r['reserved']),ended=won(r['earned']),expired=is_expired,expires_at=r['expires_at'],gap=won(gap)))
     return pass_rows, unused, reserved, expired, outstanding_minutes, expiring_minutes, expiring_value

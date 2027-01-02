@@ -13,6 +13,7 @@ from studio_notification_state import MANUAL_PAYMENT_PREFIX, record_teacher_noti
 import studio_accounting as accounting
 import studio_accounting_fees as card_fees
 import studio_accounting_import as accounting_import
+import studio_accounting_reconcile_routes as reconciliation
 
 
 def record_payment_adjustment(c, data, action, current):
@@ -123,6 +124,7 @@ def repeat_manual_expense(c, data, current):
 
 def register_accounting_routes(app, *, connect, auth, error, body, now):
     """Register the same URLs and endpoint names; inject the live app dependencies."""
+    reconciliation.register(app, connect=connect, auth=auth, error=error, body=body, now=now)
     @app.get('/api/admin/accounting')
     def admin_accounting():
         if not auth(): return error('Admin login required.',403)

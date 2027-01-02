@@ -174,3 +174,75 @@ class AccountingImportPage(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ReconciliationPage(unittest.TestCase):
+    def test_reconciliation_preview_and_manual_pass_links(self):
+        zero = dict.fromkeys(('gross','estimated_fees','refund','legacy_gross','legacy_refund','manual_sales',
+                              'expenses','fees','net_receipts','cash_surplus','settlements','pending_refunds',
+                              'unused','reserved','expired','ended','noshow','teaching_minutes','students',
+                              'output_vat_recorded','input_vat_recorded','unknown_vat','real_test_receipts','real_test_refunds'),0)
+        report = dict(start='2027-01-01',end='2027-01-31',payments=[],excluded_payments=[],entries=[],passes=[],
+                      templates=[],categories=CATEGORIES,totals=zero,bundles={},expense_categories={},monthly={},
+                      flow={},performance={},attention={},exceptions={},monthly_closes=[],excluded_order_ids=[],
+                      card_rates=[dict(start='2026-12-01',rate=230,debit=150)])
+        evidence = dict(id='test',source='payssam',day='2027-01-02',kind='purchase',amount=190000,
+                        buyer='Casey',reference_hint='testref',allocated=0,links=[],
+                        candidates=[dict(id='entry:sale',name='Casey',day='2027-01-02',amount=190000,available=190000)])
+        grant = dict(id='grant_test',name='Casey',day='2027-01-02',duration=50,quantity=4,remaining=3,
+                     status='paid',state='unreviewed',funded=0,units=4,links=[],
+                     candidates=[dict(id='sale',description='Tuition',day='2027-01-02',amount=190000,available=190000)])
+        recon = dict(evidence=[evidence],grants=[grant],students=[dict(id='s',name='Casey')])
+        data = {'/api/student/me':dict(teacher=True,student=None),'/api/config':dict(demo=True,business=[]),
+                '/api/studio/workspace':dict(students=[],adjustments=[],items=[]),'/api/admin/accounting':report,
+                '/api/admin/accounting/reconcile':recon,
+                '/api/admin/accounting/reconcile/preview':dict(rows=[dict(evidence,recorded=False)])}
+        shell=startup_shell(date(2027,1,2),(),'teacher')
+        assets={f'/studio-assets/{key}-{h}.js':body for key,(h,body,_) in public_scripts().items()}
+        assets[f'/studio-assets/styles-{public_styles()[0]}.css']=public_styles()[1]
+        writes,errors=[],[]
+
+        def serve(route):
+            url=urlsplit(route.request.url)
+            if url.hostname!='studio.test': return route.abort()
+            if url.path=='/': return route.fulfill(content_type='text/html; charset=utf-8',body=shell)
+            if url.path in assets:
+                return route.fulfill(content_type='text/css' if url.path.endswith('.css') else 'application/javascript',body=assets[url.path])
+            if route.request.method=='POST' and 'reconcile' in url.path:
+                writes.append((url.path,route.request.post_data_json))
+            if url.path.startswith('/api/'):
+                return route.fulfill(json=data.get(url.path,dict(ok=True,items=[],rows=[],students=[],orders=[],messages=[],
+                                                                 slots=[],notifications=[],records=[],bookings=[],threads=[])))
+            return route.fulfill(status=204)
+
+        with sync_playwright() as pw,pw.chromium.launch() as browser:
+            page=browser.new_page(viewport={'width':1440,'height':900},service_workers='block',timezone_id='Asia/Seoul')
+            page.clock.set_fixed_time('2027-01-02T03:00:00Z')
+            page.route('**/*',serve)
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.goto('https://studio.test/?page=accounting',wait_until='domcontentloaded')
+            page.get_by_role('button',name='Reconciliation',exact=True).click()
+            expect(page.locator('#reconEvidence')).to_contain_text('Casey')
+            page.locator('#reconGrants details summary').click()
+            for width in (320,390,844,1440):
+                page.set_viewport_size({'width':width,'height':844})
+                page.wait_for_function('document.documentElement.scrollWidth<=innerWidth')
+                expect(page.locator('#reconGrants').get_by_role('button',name='Confirm link')).to_be_visible()
+            page.locator('#reconImport summary').click()
+            page.locator('#reconInput').fill('source,reference,day,kind,amount,method,buyer\npayssam,example,2027-01-02,purchase,190000,Card,Casey')
+            page.locator('#reconPreview').click()
+            expect(page.locator('#reconReview')).to_contain_text('Casey')
+            self.assertEqual(writes[-1][0].rsplit('/',1)[-1],'preview')
+            page.on('dialog',lambda dialog:dialog.accept())
+            page.locator('#reconReview').get_by_role('button',name='Save verified evidence').click()
+            expect(page.locator('#reconReview')).to_be_hidden()
+            self.assertEqual(writes[-1][0].rsplit('/',1)[-1],'import')
+            form=page.locator('#reconEvidence form').first
+            form.locator('select').select_option('entry:sale')
+            expect(form.locator('[name=amount]')).to_have_value('190000')
+            form.locator('[name=reason]').fill('Verified payment')
+            form.get_by_role('button',name='Confirm link').click()
+            page.wait_for_function("document.querySelector('#reconStatus').textContent.trim()===''")
+            self.assertEqual(writes[-1][1]['target'],'entry:sale')
+            self.assertTrue(writes[-1][1]['verified'])
+            self.assertEqual(errors,[])

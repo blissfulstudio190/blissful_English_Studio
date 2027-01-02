@@ -88,8 +88,13 @@ function openPassAdjustment(){
   setStudioNotice($('#extraStatus'),'앞서 요청한 수강권 조정 결과를 확인하고 있습니다.');
   return;
  }
+ // Mount the optional classification only in the adjustment flow.
+ if(!form.elements.financial_state)form.elements.delta.closest('label').insertAdjacentHTML('afterend', `<label class="full" id="adjustFinancialState">Payment status (optional)<select name="financial_state"><option value="unreviewed">Review in Accounting</option><option value="pending">Payment pending</option><option value="complimentary">Free / compensation</option><option value="adjustment">Administrative adjustment</option></select></label>`);
  // Derive both the label and the submitted ID from this single roster entry.
  form.reset();
+ const state=form.elements.financial_state,delta=form.elements.delta;
+ const syncState=()=>{state.disabled=Number(delta.value)<=0;const label=state.closest('label');label.hidden=state.disabled;label.style.display=state.disabled?'none':''};
+ delta.oninput=syncState;syncState();
  form.dataset.owner=target.id;
  $('#adminPassAdjustOwner').textContent='Student: '+teacherStudentName(target,extraData.students);
  form.elements.message.closest('label').hidden=!!target.invited_pending||target.id.startsWith('trial');
