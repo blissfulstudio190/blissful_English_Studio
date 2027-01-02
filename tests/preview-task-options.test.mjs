@@ -59,3 +59,22 @@ test('Independent Today, Important and Urgent stripes survive a custom task colo
  delete row.dataset.customColor;row.dataset.taskTone='complete';ctx.paintTaskRowColor(row);
  assert.equal(row.style.backgroundColor,'');assert.equal(row.style.boxShadow,'');
 });
+
+
+test('Expired rows hide custom color without discarding it; reopening restores it',()=>{
+ const ctx=vm.createContext({});
+ vm.runInContext(js.slice(js.indexOf('function paintTaskRowColor('),js.indexOf('// Update only the date lines')),ctx);
+ const row={dataset:{taskTone:'expired',customColor:'#d35f94'},classList:{contains:()=>false},style:{}};
+ ctx.paintTaskRowColor(row);
+ assert.equal(row.style.backgroundColor,'');assert.equal(row.style.boxShadow,'');
+ assert.equal(row.dataset.customColor,'#d35f94');
+ row.dataset.taskTone='normal';ctx.paintTaskRowColor(row);
+ assert.match(row.style.backgroundColor,/#d35f94/);assert.match(row.style.boxShadow,/#d35f94/);
+});
+
+test('Add toolbar keeps priority controls inside the single options disclosure',()=>{
+ const form=html.slice(html.indexOf('<form id="learningTaskForm"'),html.indexOf('</form>',html.indexOf('<form id="learningTaskForm"')));
+ const disclosure=form.slice(form.indexOf('<details id="learningTaskDeadlineControl"'),form.indexOf('</details>'));
+ for(const id of ['learningTaskUrgent','learningTaskImportant','learningTaskRepeat','learningTaskDeadline'])assert.match(disclosure,new RegExp('id="'+id+'"'));
+ assert.doesNotMatch(form.slice(0,form.indexOf('<details')), /learningTaskUrgent|learningTaskImportant/);
+});
