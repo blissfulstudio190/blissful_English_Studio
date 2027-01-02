@@ -221,7 +221,7 @@ class StudentNotes(unittest.TestCase):
         answer = dict(meaning='~에 달려 있다', part_of_speech='동사', explanation='상황에 따라 달라요.', example='It depends.', example_ko='때에 따라 달라.')
         body = json.dumps(dict(status='completed', output=[dict(type='message', content=[dict(type='output_text', text=json.dumps(answer))])])).encode()
         with patch.dict(os.environ, {'NOTE_AI_APPROVED': '1', 'OPENAI_API_KEY': 'k'}), \
-                patch('studio_diary.urlopen') as call:
+                patch('studio_writing_correction.urlopen') as call:
             call.return_value.__enter__.return_value.read.return_value = body
             self.assertEqual(self.post(**ask).status_code, 403)
             self.assertEqual(call.call_count, 0)
@@ -231,7 +231,7 @@ class StudentNotes(unittest.TestCase):
             self.post(consent=True, **ask)
             self.assertEqual(call.call_count, 1)
             # The studio-wide monthly OpenAI limit stops new lookups before any request.
-            with patch('studio_diary.openai_allowed', return_value=False):
+            with patch('studio_writing_correction.openai_allowed', return_value=False):
                 blocked = self.post(consent=True, **{**ask, 'text': 'on'})
             self.assertEqual((blocked.status_code, blocked.json['code'], call.call_count), (429, 'openai_monthly_limit', 1))
             call.side_effect = OSError()

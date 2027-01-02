@@ -917,7 +917,7 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
     seen.add(fruit);
     const intervals=[
       [0,5,'sprout','Until it sprouts'],[5,15,'leaves','Until it grows'],
-      [15,35,'bud','Until it buds'],[35,60,'blossom','Until it blooms'],
+      [15,35,'bud','Until it buds'],[35,60,'blossom','Until it blossoms'],
       ...(fruit?[[60,80,'fruit','Until it fruits'],[80,90,'seed','Until it seeds']]:[[60,90,'seed','Until it seeds']]),
       [90,100,'buried','Until a seed is buried']
     ];
@@ -1232,7 +1232,7 @@ test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed
     assert.equal(state(0).master,cycle>0);
     assert.equal(state(0).progress,0);
     for(const n of [35,42,43,51,59]){
-      assert.equal(state(n).goal,'Until it blooms');
+      assert.equal(state(n).goal,'Until it blossoms');
       assert.equal(state(n).marker,'bloom');
     }
     assert.equal(state(60).goal,plant.fruit?'Until it fruits':'Until it seeds');
