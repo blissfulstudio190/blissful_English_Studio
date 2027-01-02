@@ -7211,6 +7211,19 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("view('myLessons',false,{learningTab:'journey'})")
                 progress=page.locator('#mistakeProgress')
                 stages=progress.locator('.review-stage-button')
+                # All surfaces use the same five stage tokens, including selected controls.
+                def assert_palette(buttons):
+                    expected=[["rgb(255, 255, 255)","rgb(245, 222, 218)","rgb(245, 222, 218)","rgb(145, 72, 69)","rgb(145, 72, 69)","rgb(188, 116, 111)","rgb(188, 116, 111)"],["rgb(255, 255, 255)","rgb(246, 235, 203)","rgb(246, 235, 203)","rgb(119, 93, 34)","rgb(119, 93, 34)","rgb(168, 135, 60)","rgb(168, 135, 60)"],["rgb(255, 255, 255)","rgb(219, 232, 246)","rgb(219, 232, 246)","rgb(66, 104, 141)","rgb(66, 104, 141)","rgb(99, 137, 179)","rgb(99, 137, 179)"],["rgb(255, 255, 255)","rgb(232, 223, 242)","rgb(232, 223, 242)","rgb(112, 83, 139)","rgb(112, 83, 139)","rgb(155, 128, 180)","rgb(155, 128, 180)"],["rgb(255, 255, 255)","rgb(220, 233, 214)","rgb(220, 233, 214)","rgb(66, 100, 61)","rgb(66, 100, 61)","rgb(115, 150, 104)","rgb(115, 150, 104)"]]
+                    expect(buttons).to_have_count(5)
+                    actual=buttons.evaluate_all("""items=>items.map(e=>{
+                        const n=getComputedStyle(e.querySelector('.review-stage-number')),
+                              c=getComputedStyle(e.querySelector('.review-stage-count')),
+                              l=getComputedStyle(e.querySelector('.review-stage-label')),
+                              d=getComputedStyle(e.querySelector('.review-stage-description'));
+                        return [getComputedStyle(e).backgroundColor,n.backgroundColor,c.backgroundColor,n.color,c.color,l.textDecorationColor,d.textDecorationColor];
+                    })""")
+                    self.assertEqual(actual,expected)
+                assert_palette(stages)
                 # Every sample word was reviewed today, so the current period and all records match.
                 expect(stages.locator('.review-stage-count')).to_have_text(['1','1','1','2','1'])
                 month=progress.get_by_label('저장한 달 선택')
@@ -7227,6 +7240,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(dialog.locator('.vocab-review-item h3')).to_have_text('Expression 3')
                 dialog.get_by_label('학습 기간').select_option('2026-12')
                 expect(dialog.locator('.review-stage-count')).to_have_text(['0','0','1','1','1'])
+                assert_palette(dialog.locator('.review-stage-button'))
                 expect(dialog.locator('.vocab-review-item h3')).to_have_text('Expression 4')
                 page.locator('#learningToolsClose').click()
                 clear.click()
@@ -7234,6 +7248,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(month).to_be_focused()
                 progress.get_by_role('button',name='오답노트',exact=True).click()
                 expect(stages.locator('.review-stage-count')).to_have_text(['12','8','5','3','24'])
+                assert_palette(stages)
                 # Five equal boxes with two-digit counts no longer fit one row on a phone held sideways.
                 for width,height,columns in [(320,740,None),(390,844,2),(844,390,3),(1366,900,5)]:
                     page.set_viewport_size(dict(width=width,height=height))
@@ -7281,6 +7296,7 @@ class BrowserDiary(unittest.TestCase):
                 page.evaluate("document.documentElement.style.removeProperty('font-size')")
                 stages.nth(3).click()
                 expect(page.locator('.mistake-stage-tracker .review-stage-button').nth(3)).to_have_attribute('aria-pressed','true')
+                assert_palette(page.locator('.mistake-stage-tracker .review-stage-button'))
                 expect(page.locator('.notebook-mistake-row')).to_have_count(3)
                 expect(page.get_by_role('button',name='기억했어요',exact=True)).to_have_count(0)
                 page.locator('#learningToolsClose').click()
@@ -7722,7 +7738,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertLess(max(x['w'] for x in geometry_info)-min(x['w'] for x in geometry_info),1)
                 # The box is white; the number and the count carry the stage's color.
                 self.assertEqual(metrics.nth(4).evaluate("e=>[e,e.querySelector('.review-stage-number'),e.querySelector('.review-stage-count')].map(x=>getComputedStyle(x).backgroundColor)"),
-                                 ['rgb(255, 255, 255)']+['rgb(223, 234, 248)']*2)
+                                 ['rgb(255, 255, 255)']+['rgb(220, 233, 214)']*2)
                 for period in ('today','this_week','all','month'):
                     page.locator('#myProgressMenu>summary').click()
                     page.locator(f'[data-progress-period={period}]').click()
