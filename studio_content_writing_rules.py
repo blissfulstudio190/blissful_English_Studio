@@ -13,6 +13,7 @@ def clean_writing_fields(value, text, level):
         raise ValueError('Korean writing cues required')
     if not fields['personal_question'].endswith('?') or not re.search(r'[A-Za-z]', fields['personal_question']):
         raise ValueError('Invalid model question')
+    fields.update(clean_alternate_questions(value, fields))
     hints=value.get('writing_hints')
     if not isinstance(hints,list) or not 1<=len(hints)<=6:
         raise ValueError('Invalid writing hints')
@@ -33,3 +34,27 @@ def clean_writing_fields(value, text, level):
         spans.append(hint)
     fields['writing_hints']=spans
     return fields
+
+
+def clean_alternate_questions(value, primary):
+    """Validate aligned Korean/English alternatives; no duplicate primary or alternatives."""
+    result={}
+    for key,base,limit in (('alternate_prompts','personal_prompt',500),('alternate_questions','personal_question',200)):
+        options=value.get(key)
+        if not isinstance(options,list) or len(options)!=2:
+            raise ValueError('Two alternative personal questions required')
+        cleaned=[]
+        for item in options:
+            if not isinstance(item,str) or not item.strip() or len(item)>limit:
+                raise ValueError('Invalid alternative personal question')
+            item=item.strip()
+            if key=='alternate_prompts' and not re.search(r'[가-힣]',item):
+                raise ValueError('Korean question required')
+            if key=='alternate_questions' and (not re.search(r'[A-Za-z]',item) or not item.endswith('?')):
+                raise ValueError('English question required')
+            cleaned.append(item)
+        normalize=lambda text:re.sub(r'[^\w]+','',text.casefold())
+        if len({normalize(item) for item in [primary[base],*cleaned]})!=3:
+            raise ValueError('Duplicate personal question')
+        result[key]=cleaned
+    return result

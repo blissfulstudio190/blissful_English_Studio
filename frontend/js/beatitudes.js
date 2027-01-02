@@ -244,7 +244,7 @@ async function openContentQuestionEditor(post){
   fields.append(make('p','scrap-lesson-english',item.source));
   const q=item.levels?.[level];
   if(!q){fields.append(make('p','','문제가 아직 준비되지 않았거나 삭제되었습니다.'));sync();return}
-  for(const [key,label] of Object.entries({translation:'원문 한국어 영작',writing_hints:'영작 힌트 (원문에 있는 단어·구, 한 줄씩)',personal_prompt:'나에 관한 한국어 질문',personal_question:'영어 예시 질문',question:'독해 질문',answer:'예시 답변',evidence:'원문 근거',distractors:'독해 오답 선택지 (한 줄씩)',discussion:'Discussion',blank:'빈칸 정답',hint:'뜻 힌트',blank_distractors:'빈칸 오답 선택지 (한 줄씩)',speaking:'말하기·응용 질문'})){
+  for(const [key,label] of Object.entries({translation:'원문 한국어 영작',writing_hints:'영작 힌트 (원문에 있는 단어·구, 한 줄씩)',personal_prompt:'나에 관한 한국어 질문',personal_question:'영어 예시 질문',alternate_prompts:'다른 한국어 질문 2개 (한 줄씩)',alternate_questions:'다른 영어 예시 질문 2개 (같은 순서, 한 줄씩)',question:'독해 질문',answer:'예시 답변',evidence:'원문 근거',distractors:'독해 오답 선택지 (한 줄씩)',discussion:'Discussion',blank:'빈칸 정답',hint:'뜻 힌트',blank_distractors:'빈칸 오답 선택지 (한 줄씩)',speaking:'말하기·응용 질문'})){
    if(level!=='easy'&&key.endsWith('distractors'))continue;
    const wrap=make('label'),input=make('textarea');input.rows=key==='evidence'?3:2;input.value=Array.isArray(q[key])?q[key].join('\n'):q[key];input.setAttribute('aria-label',label);
    input.oninput=()=>{dirty=true};controls[key]=input;wrap.append(make('span','',label),input);fields.append(wrap);
@@ -264,7 +264,7 @@ async function openContentQuestionEditor(post){
   finally{busy=false;if(current())sync()}
  };
  const change=(action,value)=>{const item=items[index];if(item)void load({action,cut_id:item.id,source:item.source,revision:item.revision,level,value})};
- const save=button('저장','primary',()=>{const value={distractors:[],blank_distractors:[]};for(const [key,input] of Object.entries(controls))value[key]=(key.endsWith('distractors')||key==='writing_hints')?input.value.split(/\n/).map(s=>s.trim()).filter(Boolean):input.value;change('edit',value)});
+ const save=button('저장','primary',()=>{const value={distractors:[],blank_distractors:[]};for(const [key,input] of Object.entries(controls))value[key]=(key.endsWith('distractors')||key==='writing_hints'||key.startsWith('alternate_'))?input.value.split(/\n/).map(s=>s.trim()).filter(Boolean):input.value;change('edit',value)});
  const remove=button('이 난이도 삭제','danger',()=>{if(confirm('이 난이도의 생성 문제를 삭제할까요?'))change('delete')});
  const regen=button('문단 문제 재생성','secondary',()=>{if(confirm('이 문단의 모든 난이도 문제를 Claude로 재생성할까요? 기존 편집 내용은 새 결과로 교체됩니다.'))change('regenerate')});
  const regenAll=button('게시물 전체 학습 문제 재생성','secondary',()=>{if(confirm('이 게시물의 '+items.length+'개 문단, 모든 난이도 문제를 Claude로 재생성할까요? 기존 편집 내용은 새 결과로 교체됩니다.'))void load({action:'regenerate_post',passages:items.map(({id,revision,source})=>({id,revision,source}))})});

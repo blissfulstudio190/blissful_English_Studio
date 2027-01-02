@@ -1660,7 +1660,7 @@ class AttachmentBrowser(unittest.TestCase):
                 evidence='I read a book.',discussion='How do you like to start a quiet morning?',
                 blank='book',hint='책',speaking='Describe a quiet morning in your own words.',
                 translation='조용한 아침은 차로 시작했다. 나는 책을 읽었다.', personal_prompt='마지막으로 책을 읽은 때는 언제인가요?',
-                personal_question='When did you last read a book?', writing_hints=['read a book'] if level=='normal' else ['book'],
+                personal_question='When did you last read a book?', alternate_prompts=['어떤 종류의 책을 읽나요?','책은 보통 어디서 읽나요?'],alternate_questions=['What kind of books do you read?','Where do you usually read?'], writing_hints=['read a book'] if level=='normal' else ['book'],
                 distractors=['The narrator read a letter.','The narrator read a newspaper.'] if level=='easy' else [],
                 blank_distractors=['letter','newspaper'] if level=='easy' else []) for level in ('easy','normal','hard')}
             c.execute("""INSERT OR REPLACE INTO studio_content_questions
@@ -1747,6 +1747,15 @@ class AttachmentBrowser(unittest.TestCase):
                 lesson.get_by_label('나에 관한 영어 질문').fill('When did you last read a book?')
                 lesson.get_by_role('button',name='다음 · 나의 답변').click()
                 lesson.get_by_label('나의 경험 영어 답변').fill('I read a book yesterday.')
+                lesson.get_by_role('button',name='다른 질문 만들어 보기').click()
+                expect(lesson.get_by_text('어떤 종류의 책을 읽나요?',exact=True)).to_be_visible()
+                lesson.get_by_label('나에 관한 영어 질문').fill('What kind of books do you read?')
+                lesson.get_by_role('button',name='다른 질문 만들어 보기').click()
+                expect(lesson.get_by_text('책은 보통 어디서 읽나요?',exact=True)).to_be_visible()
+                lesson.get_by_role('button',name='다른 질문 만들어 보기').click()
+                expect(lesson.get_by_label('나에 관한 영어 질문')).to_have_value('When did you last read a book?')
+                lesson.get_by_role('button',name='다음 · 나의 답변').click()
+                expect(lesson.get_by_label('나의 경험 영어 답변')).to_have_value('I read a book yesterday.')
                 expect(lesson.get_by_role('button',name='내 질문 단어장 추가')).to_be_visible()
                 expect(lesson.get_by_role('button',name='내 질문 스크랩')).to_be_visible()
                 save_question=lesson.get_by_role('button',name='내 질문 단어장 추가')

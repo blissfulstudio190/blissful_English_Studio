@@ -137,7 +137,7 @@ test('AI feedback is opt-in, keeps original and rejects stale responses',async()
 
 test('version two starts with independent writing, optional level hints, then own question and personal response',async()=>{
  for(const level of ['easy','normal','hard']){
-  const v2={...question,translation:'판사 아홉 명이 큰 탁자에 둘러앉아요.',personal_prompt:'언제 회의에 참석했나요?',personal_question:'When did you attend a meeting?',writing_hints:level==='normal'?['sit around']:['judges']};
+  const v2={...question,translation:'판사 아홉 명이 큰 탁자에 둘러앉아요.',personal_prompt:'언제 회의에 참석했나요?',personal_question:'When did you attend a meeting?',alternate_prompts:['회의에서 어떤 질문을 했나요?','회의를 어떻게 준비했나요?'],alternate_questions:['What did you ask at the meeting?','How did you prepare for the meeting?'],writing_hints:level==='normal'?['sit around']:['judges']};
   const row=rowFor(fixture);row.levels[level]={...row.levels[level],...v2};
   const h=harness(level,{api:async()=>({items:[row]}),notebookOrigin:()=>({source_kind:'toofish_scrap',source_id:'s'})});await h.ready();h.next();h.next();
   const field=()=>walk(h.body).find(n=>n.attrs['aria-label']==='원문 영작');
@@ -151,5 +151,11 @@ test('version two starts with independent writing, optional level hints, then ow
   byText(h.body,'다음 · 나의 답변').click();
   assert.ok(walk(h.body).find(n=>n.attrs['aria-label']==='나의 경험 영어 답변'));
   assert.ok(byText(h.body,'내 질문 단어장 추가'));assert.ok(byText(h.body,'내 질문 스크랩'));
+  const answer=walk(h.body).find(n=>n.attrs['aria-label']==='나의 경험 영어 답변');answer.value='Yesterday.';answer.oninput();
+  byText(h.body,'다른 질문 만들어 보기').click();assert.match(h.body.textContent,/회의에서 어떤 질문/);
+  const other=walk(h.body).find(n=>n.attrs['aria-label']==='나에 관한 영어 질문');other.value='What did you ask?';other.oninput();
+  byText(h.body,'다른 질문 만들어 보기').click();assert.match(h.body.textContent,/회의를 어떻게 준비/);
+  byText(h.body,'다른 질문 만들어 보기').click();assert.equal(walk(h.body).find(n=>n.attrs['aria-label']==='나에 관한 영어 질문').value,'When did you attend a meeting?');
+  byText(h.body,'다음 · 나의 답변').click();assert.equal(walk(h.body).find(n=>n.attrs['aria-label']==='나의 경험 영어 답변').value,'Yesterday.');
  }
 });

@@ -348,7 +348,7 @@ function openScrapLesson(r,{page=null}={}){
  if(!hasQuiz&&r.whole_post){next.className='secondary';nav.append(scrapWholeButton(r.whole_post,r.title))}
  panel.append(progress,levels,content,nav);root.append(picture,panel);learningBody.append(root);
  let at=0,shownCut=null,phase='read';
- const writingStages=new Map(),drafts=new Map(),answerFeedback=new Map(),pendingFeedback=new Set(),feedbackViews=new Map();
+ const writingStages=new Map(),writingQuestionIndex=new Map(),drafts=new Map(),answerFeedback=new Map(),pendingFeedback=new Set(),feedbackViews=new Map();
  const bank=new Map(),postId=String(r.post_id||'').startsWith('daily:')?String(r.post_id).slice(6):'';
  let bankState=postId&&!local?'loading':'unavailable';
  const checkpoints=()=>scrapContentCheckpoints(cuts,bank,level);
@@ -590,13 +590,18 @@ function openScrapLesson(r,{page=null}={}){
  }
  function independentWriting(cut,q){
   const stageKey=cut.id+':'+level,stage=writingStages.get(stageKey)||0;
-  const group=make('div','scrap-lesson-reflect'),field=make('textarea'),questionKey='personal-question:'+stageKey;
+  const prompts=[q.personal_prompt,...(q.alternate_prompts||[])],models=[q.personal_question,...(q.alternate_questions||[])];
+  const questionIndex=writingQuestionIndex.get(stageKey)||0,questionId=stageKey+':'+questionIndex;
+  const korean=prompts[questionIndex],model=models[questionIndex];
+  const group=make('div','scrap-lesson-reflect'),field=make('textarea'),questionKey='personal-question:'+questionId;
   const ownQuestion=(drafts.get(questionKey)||'').trim();
   const task=stage===0?'translation':stage===1?'question':'personal';
-  const key=stage===0?'original-writing:'+cut.id:stage===1?questionKey:'personal-answer:'+stageKey;
-  const prompt=stage===0?q.translation:stage===1?q.personal_prompt:ownQuestion;
+  const key=stage===0?'original-writing:'+cut.id:stage===1?questionKey:'personal-answer:'+questionId;
+  const prompt=stage===0?q.translation:stage===1?korean:ownQuestion;
   const feedbackKey=key+':'+level;
-  group.append(make('h3','',['Original Writing','Make a Question','Personal Response'][stage]),make('p','scrap-lesson-ask',prompt));
+  group.append(make('h3','',['Original Writing','Make a Question','Personal Response'][stage]));
+  if(stage>0&&prompts.length>1)group.append(make('p','scrap-lesson-hint','질문 '+(questionIndex+1)+' / '+prompts.length));
+  group.append(make('p','scrap-lesson-ask',prompt));
   field.rows=4;field.maxLength=1500;field.lang='en';field.value=drafts.get(key)||'';
   field.placeholder='Write in English…';field.setAttribute('aria-label',['원문 영작','나에 관한 영어 질문','나의 경험 영어 답변'][stage]);
   const actions=make('div','board-actions'),hint=make('p','scrap-lesson-hint'),reference=make('p','scrap-lesson-english');
@@ -606,8 +611,8 @@ function openScrapLesson(r,{page=null}={}){
    help.setAttribute('aria-expanded','false');actions.append(help);
   }
   const compare=button(stage===0?'원문과 비교':'예시 질문 보기','secondary',()=>{
-   reference.textContent=stage===0?cut.text:q.personal_question;reference.hidden=false;
-   if(stage===1&&!group.querySelector?.('.content-question-save'))group.append(questionSaves(q.personal_question,q.personal_prompt,cut,'예시 질문'));
+   reference.textContent=stage===0?cut.text:model;reference.hidden=false;
+   if(stage===1&&!group.querySelector?.('.content-question-save'))group.append(questionSaves(model,korean,cut,'예시 질문'));
   });
   compare.disabled=!field.value.trim();
   if(stage!==2)actions.append(compare);
@@ -615,13 +620,14 @@ function openScrapLesson(r,{page=null}={}){
    if(!field.value.trim())return;writingStages.set(stageKey,stage+1);show(at,'recall');
   });
   move.disabled=!field.value.trim();
-  field.oninput=()=>{if(stage===1&&drafts.get(key)!==field.value)answerFeedback.delete('personal-answer:'+stageKey+':'+level);drafts.set(key,field.value);compare.disabled=move.disabled=!field.value.trim();reference.hidden=true;group.querySelector?.('.content-question-save')?.remove()};
+  field.oninput=()=>{if(stage===1&&drafts.get(key)!==field.value)answerFeedback.delete('personal-answer:'+questionId+':'+level);drafts.set(key,field.value);compare.disabled=move.disabled=!field.value.trim();reference.hidden=true;group.querySelector?.('.content-question-save')?.remove()};
   group.append(field,actions,hint,reference);
   attachContentFeedback(group,field,feedbackKey,prompt,cut.text,q.evidence,stage===2,task);
+  if(stage>0&&prompts.length>1)group.append(button('다른 질문 만들어 보기','secondary',()=>{writingQuestionIndex.set(stageKey,(questionIndex+1)%prompts.length);writingStages.set(stageKey,1);show(at,'recall')}));
   if(stage>0)group.append(button('이전 영작 단계','secondary',()=>{writingStages.set(stageKey,stage-1);show(at,'recall')}));
   if(stage<2){group.append(move);next.textContent='이 장 영작 건너뛰기'}
   if(stage===2&&ownQuestion){
-   group.append(questionSaves(ownQuestion,q.personal_prompt,cut,'내 질문'));
+   group.append(questionSaves(ownQuestion,korean,cut,'내 질문'));
    const checkpoint=checkpoints().get(at);
    if(checkpoint)contentCheckpoint({...checkpoint,distractors:[]},cut.text);
   }

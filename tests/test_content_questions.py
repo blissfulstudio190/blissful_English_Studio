@@ -13,7 +13,7 @@ QUESTION=dict(question='How many judges sit together?',answer='Nine judges sit t
               evidence=SOURCE,discussion='Would you like to be a judge?',blank='judges',hint='판사',
               distractors=[],blank_distractors=[],speaking='Explain the meeting.')
 def fixture():
-    return {level:dict(QUESTION, translation='판사 아홉 명이 큰 탁자에 앉아요.', personal_prompt='언제 회의에 참석했나요?', personal_question='When did you attend a meeting?', writing_hints=['sit around'] if level=='normal' else ['judges'], distractors=['Three judges sit.','Five judges sit.'] if level=='easy' else [],
+    return {level:dict(QUESTION, translation='판사 아홉 명이 큰 탁자에 앉아요.', personal_prompt='언제 회의에 참석했나요?', personal_question='When did you attend a meeting?', alternate_prompts=['회의에서 어떤 질문을 했나요?','회의를 어떻게 준비했나요?'],alternate_questions=['What did you ask at the meeting?','How did you prepare for the meeting?'], writing_hints=['sit around'] if level=='normal' else ['judges'], distractors=['Three judges sit.','Five judges sit.'] if level=='easy' else [],
                         blank_distractors=['teachers','students'] if level=='easy' else [])
             for level in ('easy','normal','hard')}
 
@@ -38,6 +38,11 @@ class ContentQuestionTests(unittest.TestCase):
         for key,val in [('evidence','Other text'),('blank','fire'),('hint','judges'),('distractors',['same','same'])]:
             data=fixture();data['easy'][key]=val
             with self.subTest(key=key),self.assertRaises(ValueError):clean_bank(data,SOURCE)
+    def test_alternate_questions_must_be_distinct_and_aligned(self):
+        for key, bad in [('alternate_prompts',['회의에 참석했나요?']),('alternate_questions',['When did you attend a meeting?','How did you prepare?']),('alternate_questions',['Not a question','How did you prepare?'])]:
+            data=fixture();data['normal'][key]=bad
+            with self.subTest(key=key),self.assertRaises(ValueError):clean_bank(data,SOURCE)
+
     def test_versioned_cache_and_concurrent_lease(self):
         first,_=claim_next(self.c,1)
         second,_=claim_next(self.c,1)
