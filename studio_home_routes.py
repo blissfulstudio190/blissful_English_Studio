@@ -1,4 +1,5 @@
 import gzip
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from flask import Response, abort, redirect, request, session
 
@@ -10,6 +11,7 @@ import studio_review_pages as review_pages
 import studio_search_pages as search_pages
 import studio_settings as settings
 import studio_site_content as site_content
+import studio_contact_channels as contact_channels
 from studio_assets import brotli_body, public_scripts, public_styles, startup_shell
 from studio_public_home import garden_script, guest_home, home_assets
 from studio_request_context import auth
@@ -62,6 +64,42 @@ def not_found(exc):
     return Response(NOT_FOUND_PAGE, status=404, mimetype='text/html')
 
 
+# Public links are fixed navigation aliases, not arbitrary redirects. Keep the
+# established destination routes as the single owner of access and UI behavior.
+PUBLIC_SHORT_LINKS = {
+    '/contact': '/?page=home&entry=contactCenterOpen',
+    '/kakao': '/?page=home&entry=contactCenterOpen',
+    '/booking': '/#booking',
+    '/pricing': '/?page=home&entry=homePrices',
+    '/trial': '/?page=trial',
+    '/signup': '/?page=signup',
+    '/login': '/?page=login',
+    '/about': '/?page=about',
+}
+MEMBER_SHORT_LINKS = {'/booking': '/?page=booking', '/pricing': '/?page=passes'}
+SHARE_CHANNELS = frozenset(('google', 'google_maps', 'naver', 'daangn', 'instagram', 'facebook',
+                            'youtube', 'kakao', 'tiktok', 'bing', 'threads', 'x'))
+SHARE_MEDIA = frozenset(('organic', 'social', 'referral', 'cpc', 'qr', 'email'))
+SHARE_SHORT_SOURCES = {'kakao': 'social', 'instagram': 'social', 'google_maps': 'referral'}
+
+
+def public_short_destination(path, args, member=False):
+    destination = MEMBER_SHORT_LINKS.get(path) if member else None
+    parts = urlsplit(destination or PUBLIC_SHORT_LINKS[path])
+    query = dict(parse_qsl(parts.query))
+    source = args.get('utm_source', '').lower()
+    source = {'karrot': 'daangn', 'daum': 'kakao', 'twitter': 'x'}.get(source, source)
+    medium = args.get('utm_medium', '').lower()
+    short = args.get('from', '').lower()
+    if source not in SHARE_CHANNELS and short in SHARE_SHORT_SOURCES:
+        source, medium = short, SHARE_SHORT_SOURCES[short]
+    if source in SHARE_CHANNELS:
+        query.update(utm_source=source, utm_medium=medium if medium in SHARE_MEDIA else 'referral')
+    if args.get('analytics') == 'off':
+        query['analytics'] = 'off'
+    return urlunsplit(('', '', parts.path, urlencode(query), parts.fragment))
+
+
 def register_routes(app):
     app.register_error_handler(404, not_found)
 
@@ -85,6 +123,24 @@ def register_routes(app):
             response.headers['Content-Encoding'] = encoding
         response.vary.add('Accept-Encoding')
         return response
+
+    def public_short_link():
+        if settings.REVIEW_MODE:
+            abort(404)
+        path = request.path.rstrip('/')
+        member = bool(session.get('student_id')) and not auth()
+        channel = contact_channels.kakao_chat_url() if path == contact_channels.KAKAO_PATH else ''
+        response = redirect(channel or public_short_destination(path, request.args, member), code=302)
+        if channel:
+            response.headers['Referrer-Policy'] = 'no-referrer'
+        response.headers['Cache-Control'] = 'no-store'
+        response.vary.add('Cookie')
+        return response
+
+    for path in PUBLIC_SHORT_LINKS:
+        app.add_url_rule(path, endpoint='public_short_' + path[1:], view_func=public_short_link,
+                         methods=['GET'], strict_slashes=False)
+
 
     @app.route('/')
     @app.route('/home-screen')
