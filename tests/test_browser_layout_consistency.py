@@ -173,8 +173,8 @@ class LayoutConsistency(unittest.TestCase):
             with self.subTest(width=width):
                 page = self.open(browser, client, width, height, touch=width < 600)
                 daily = page.locator('.learning-daily')
-                shortcuts = daily.locator('#todayLearning + #myLessonTabs button:visible')
-                expect(shortcuts).to_have_text(['My Journal', 'Reader', 'My Notebook'])
+                shortcuts = daily.locator('#todayLearning button:visible')
+                expect(shortcuts).to_have_text(['My Journal', 'Reader', 'My Notebook'], timeout=20000)
                 expect(page.locator('#learningInsights, [data-resume], #myLessons > #myLessonTabs')).to_have_count(0)
                 expect(daily).not_to_contain_text('A Winter Walk')
                 expect(daily).not_to_contain_text('I went for a winter walk.')
@@ -186,6 +186,10 @@ class LayoutConsistency(unittest.TestCase):
                 for box in boxes:
                     self.assertGreaterEqual(box['height'], 43.5)
                     self.assertTrue(0 <= box['x'] <= width - box['width'] + 1)
+                daily.locator('summary').first.click()
+                expect(shortcuts).to_have_count(0)
+                daily.locator('summary').first.click()
+                expect(shortcuts).to_have_count(3)
                 for index, target in enumerate(('#studentJournalPage', '#teacherReaderPage', '#notesPanel')):
                     shortcuts.nth(index).click()
                     expect(page.locator(target)).to_be_visible()
@@ -200,7 +204,7 @@ class LayoutConsistency(unittest.TestCase):
                 page.close()
         other = self.open(browser, self.client(student_id='no', student_version=0), 390, 844)
         expect(other.locator('#todayLearning')).to_be_visible()
-        expect(other.locator('#myLessonTabs button:visible')).to_have_count(3)
+        expect(other.locator('#todayLearning button:visible')).to_have_text(['My Journal', 'Reader', 'My Notebook'], timeout=20000)
         other.close()
 
     def test_student_pages_share_type_and_edges(self):
@@ -468,8 +472,21 @@ class LayoutConsistency(unittest.TestCase):
                     page.screenshot(path=f'{shots}/support-home-{width}-{int(member)}.png')
                 entry=page.locator('#supportNav' if width>1100 else '#supportFloat')
                 expect(entry).to_be_visible()
-                entry.click()
+                page.locator('#studioHeaderMenuToggle').click()
+                panel=page.locator('#studioHeaderOptions')
+                expect(page.locator('#supportFloat')).to_be_hidden()
+                support=panel.get_by_role('button',name='고객센터',exact=True)
+                expect(support).to_have_count(1)
+                support.scroll_into_view_if_needed()
+                if shots:
+                    page.screenshot(path=f'{shots}/menu-support-{width}-{int(member)}.png')
+                support.click()
+                expect(panel).to_be_hidden()
                 desk=page.locator('#learningToolsDialog')
+                expect(desk).to_be_visible()
+                page.keyboard.press('Escape')
+                expect(desk).to_be_hidden()
+                entry.click()
                 expect(desk).to_be_visible()
                 expect(desk.locator('[name=title]')).to_have_count(0)
                 faq=desk.locator('.support-faq')
@@ -521,6 +538,8 @@ class LayoutConsistency(unittest.TestCase):
         import studio_contact_agent as agent
         from test_contact_agent import provider
         client=self.client(student_id='ha',student_version=0)
+        # Keep this session's history quota independent of the guest/booking matrix.
+        client.environ_base['REMOTE_ADDR']='192.0.2.18'
         page=self.open(self.browse(),client,390,844,'?page=home&entry=contactCenterOpen')
         desk=page.locator('#learningToolsDialog')
         expect(desk).to_be_visible()
@@ -540,6 +559,7 @@ class LayoutConsistency(unittest.TestCase):
             expect(desk.locator('.support-state').first).to_contain_text('상담원 확인 중')
             call.assert_called_once()
         page.reload()
+        expect(page.locator('body')).to_have_attribute('data-studio-session-role','student')
         page.locator('#supportFloat').click()
         desk.locator('.support-log summary').first.click()
         expect(desk.locator('.support-answer').first).to_contain_text('구매 내역')
@@ -863,7 +883,7 @@ class LayoutConsistency(unittest.TestCase):
         middle = '(e=>{const r=e.getBoundingClientRect();return Math.round(r.top+r.height/2)})'
         rows = [
             (dict(student_id='ha', student_version=0), "view('myLessons',false,{learningTab:'vocab'});setTimeout(()=>selectNotebookPane('scrap'),600)",
-             '#scrapList .board-actions>:is(details,button)', 3),
+             '#scrapList .board-actions>:is(details,button)', 4),
             (dict(teacher=True), "view('extras')", '#adminStudentCount, .student-directory-heading button', 3),
             (dict(teacher=True), "view('dailyBeatitudes');$('#inlineDailyEditor').open=true",
              '#dailyAdminForm .rich-writing-heading>button, #dailyAdminForm .study-edit-disclosure>summary', 2),

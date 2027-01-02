@@ -386,3 +386,26 @@ function studioFeedbackList(text,{kind='',separator=/\n\s*\n/}={}){
  }else if(points.length)host.append(studioFeedbackNote(points.join('\n')));
  return host;
 }
+
+// The caller supplies the working source-specific controls. Keep their events and playback state.
+function learningActions(bar,{study,dialog}={}){
+ bar.classList.add('reading-actions');
+ if(study)bar.append(study);
+ if(StudioFlow.writes()){
+  const owner=qaIdentity();
+  const write=button('글쓰기','secondary flow-write',()=>{
+   if(owner!==qaIdentity()||!StudioFlow.writes())return;
+   if(dialog?.open)dialog.close();
+   view('myLessons',false,{learningTab:'vocab'});
+   if(currentStudioView==='myLessons')selectNotebookPane('notes');
+  });
+  write.prepend(teacherActionIcon('edit'));bar.append(write);
+ }
+}
+function readingStudyButton(title,text,origin){
+ if(!studioLearningInteractive()||!text?.trim())return null;
+ const study=studyTextReaderButton(title,text,origin);
+ study.textContent='공부하기';
+ study.title='본문 리더에서 열기';
+ return study;
+}

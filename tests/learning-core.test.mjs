@@ -598,41 +598,26 @@ test('mistake review names keep one shared five-R sequence for the progress filt
 const homeworkLabels=(source=>source.slice(source.indexOf('const homeworkActionLabels='),source.indexOf('function homeworkAvailable(')))(
   readFileSync(new URL('../frontend/js/student-homework.js',import.meta.url),'utf8'));
 
-test('오늘의 10분 is three owner-scoped buttons in a fixed order, with references separate', () => {
+test('오늘의 10분 keeps shortcuts separate from owner-scoped references', () => {
   const source=learningToolsSource();
   const script=source.slice(source.indexOf('function paintTodayLearning('),source.indexOf('async function refreshLearningOverview()'));
   const make=(tag,cls='',textContent='')=>({tag,cls,textContent,dataset:{},attrs:{},children:[],append(...items){this.children.push(...items)},setAttribute(k,v){this.attrs[k]=v},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}});
-  const ids=Object.fromEntries(['todayLearningList','learningReferenceList','learningReferences','todayLearning'].map(id=>['#'+id,make('div')]));
-  const calls=[];let owner='student:one',interactive=true;
+  const ids=Object.fromEntries(['learningReferenceList','learningReferences','todayLearning'].map(id=>['#'+id,make('div')]));
+  const calls=[];let owner='student:one';
   const paint=vm.runInNewContext(script+';paintTodayLearning',{
-    $:key=>ids[key],make,studioLearningInteractive:()=>interactive,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
-    window:{StudioLearningInsights:{review:()=>calls.push('review')}},
-    openLearningTaskForm:date=>calls.push(['task',date]),
-    view:(page,_flag,options)=>calls.push([page,JSON.stringify(options?.journalPane)]),
-    showLessonNote:(booking,date,options)=>calls.push([booking,date,options?.noteId,options?.homework])
+    $:key=>ids[key],make,qaIdentity:()=>owner,button:(text,cls,fn)=>Object.assign(make('button',cls,text),{click:fn}),
+    showLessonNote:(booking,date)=>calls.push([booking,date])
   });
-  const buttons=()=>ids['#todayLearningList'].children,words=()=>buttons().map(b=>b.children[0].textContent),names=()=>buttons().map(b=>b.attrs['aria-label']);
-  paint({journal_done:true,insights:{vocab_due:2},homework:{text:'Write a sentence',booking:'booking',date:'2026-12-21',note_id:'note',status:'in_progress'},recent_note:{booking:'class',date:'2026-12-20',title:'Prior lesson'}});
-  assert.deepEqual(words(),['일기','복습','Homework']);
-  assert.deepEqual(names(),['일기 · 완료','복습 · 복습할 표현 2개','Homework · 작성 중']);
-  buttons().forEach(b=>b.click());ids['#learningReferenceList'].children[0].children[1].click();
-  assert.deepEqual(calls,[['studentJournalPage','"new"'],'review',['booking','2026-12-21','note',true],['class','2026-12-20',undefined,undefined]]);
-  owner='student:two';buttons()[1].click();assert.equal(calls.length,4);
-  paint({insights:{vocab_due:0},homework:{text:'Write a sentence',booking:'booking',note_id:'note'}});
-  assert.deepEqual(names(),[undefined,undefined,'Homework · 시작 전']);
+  paint({journal_done:true,insights:{vocab_due:2},homework:{text:'Write a sentence'},recent_note:{booking:'class',date:'2026-12-20',title:'Prior lesson'}});
+  assert.equal(ids['#todayLearning'].children.length,0);
+  const open=ids['#learningReferenceList'].children[0].children[1];
+  open.click();
+  assert.deepEqual(calls,[['class','2026-12-20']]);
+  owner='student:two';open.click();assert.equal(calls.length,1);
   paint({journal_status:'in_progress',journal_draft_id:'today~draft',insights:{vocab_due:0}});
-  buttons()[0].click();assert.deepEqual(calls.at(-1),['studentJournalPage','"entry:today~draft"']);
-  // A topic assigned for today opens in the editor; one for another day does not.
-  paint({day:'2026-12-21',journal_prompt:{day:'2026-12-21',topic:'Joy'},insights:{vocab_due:0}});
-  buttons()[0].click();assert.deepEqual(calls.at(-1),['studentJournalPage','{"mode":"topic","day":"2026-12-21"}']);
-  paint({day:'2026-12-21',journal_prompt:{day:'2026-12-20',topic:'Joy'},insights:{vocab_due:0}});
-  buttons()[0].click();assert.deepEqual(calls.at(-1),['studentJournalPage','"new"']);
-  assert.equal(ids['#learningReferences'].hidden,true);assert.equal(ids['#todayLearning'].hidden,false);
-  paint({insights:{vocab_due:0,next_lesson:{date:'2026-12-25'}},homework:{text:'  '}});
-  buttons()[2].click();assert.deepEqual(calls.at(-1),['task','2026-12-25']);
-  // The read-only preview shows the buttons without actions.
-  interactive=false;paint({insights:{vocab_due:1}});
-  assert.deepEqual(words(),['일기','Homework']);assert.ok(buttons().every(b=>b.disabled));
+  assert.equal(ids['#learningReferences'].hidden,true);
+  assert.equal(ids['#todayLearning'].hidden,false);
+  assert.equal(ids['#learningReferenceList'].children.length,0);
 });
 
 test('a topic fills an empty new title only when the writer chose the topic',()=>{
@@ -2575,7 +2560,7 @@ test('bookings, profile and lesson notes agree at a Seoul end-time boundary',()=
 test('a stopped scrap lesson follows its picture into a new order',()=>{
  const script=readFileSync(new URL('../frontend/js/scrap-lesson.js',import.meta.url),'utf8');
  const place=vm.runInNewContext(script+'\nscrapLessonPlace',{});
- const cut=(id,word)=>({id,text:id,words:[{expression:word,meaning:word}]}),a=cut('a','one'),b=cut('b','two'),c=cut('c','three');
+ const cut=(id,word)=>({id,text:word,words:[{expression:word,meaning:'뜻'}]}),a=cut('a','one'),b=cut('b','two'),c=cut('c','three');
  const at=(slides,lesson)=>place({slides,lesson:{total:6,done:false,missed:[],...lesson}}).step;
  assert.equal(at([a,b,c],{step:1,at:'b'}),1);
  assert.equal(at([c,a,b],{step:1,at:'b'}),2);
@@ -2681,6 +2666,7 @@ test('a study word is found in its sentence in whatever form the story uses',()=
 test('Reader Shadowing retains takes, coalesces assessment, supports retry, and cleans up on close',async()=>{
  const js=readFileSync(new URL('../frontend/js/passage-practice.js',import.meta.url),'utf8');
  const controller=js.slice(js.indexOf('function openReaderShadowing('));
+ const speech=readFileSync(new URL('../frontend/js/study-speech.js',import.meta.url),'utf8'),transportSource=speech.slice(speech.indexOf('function createStudyTransport('));
  class Element {
   constructor(tag,cls='',text=''){this.tag=tag;this.className=cls;this.textContent=text;this.children=[];this.attrs={};this.dataset={};this.events={};this.hidden=false;this.paused=true;this.isConnected=true;this.value='';this.ended=false;this.reveals=0;}
   append(...children){for(const c of children){this.children.push(c);if(this.tag==='select'&&!this.value)this.value=c.value}}
@@ -2718,7 +2704,7 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
   recordingWav:async()=> 'fixture',learningApi:async()=>{requestCount++;if(rejectAnalysis)throw Error('offline');return new Promise(resolve=>pendingResolvers.push(resolve))},
   renderPronunciationFeedback:(_,d)=>feedbackCalls.push(d),studyFollowPlayback(){},console
  };
- const open=vm.runInNewContext(controller+';openReaderShadowing',context),session={attempts:[],positions:new Map()},units=[{text:'Read this.',start:0},{text:'Read this.',start:11}];
+ const open=vm.runInNewContext(transportSource+controller+';openReaderShadowing',context),session={attempts:[],positions:new Map()},units=[{text:'Read this.',start:0},{text:'Read this.',start:11}];
  const opts={pageKey:'0',resume:0,remember:n=>lastProgress=n,close:()=>{closed++;control.dispose()},isCurrent:()=>true,feedback:{clearMarks(){markClears++},show(){},locate(){}}};
  const host=make('div'),panel=open(host,'Example','Read this. Read this.',units,[],session,opts);
  const by=(p,cls)=>{if(p.className?.split(' ').includes(cls))return p;for(const c of p.children){if(c instanceof Element){const result=by(c,cls);if(result)return result}}};
@@ -2787,4 +2773,56 @@ test('lesson local time follows the booking date, including daylight saving and 
  assert.match(hint('2027-02-01','09:00','09:50','America/New_York'),/19:00/);
  assert.match(hint('2027-07-01','09:00','09:50','America/New_York'),/20:00/);
  assert.match(hint('2027-02-01','09:00','09:50','UTC'),/00:00/);
+});
+
+
+test('content practice masks every answer, uses source-based recall and covers all vocabulary',()=>{
+ const source=readFileSync(new URL('../frontend/js/scrap-lesson.js',import.meta.url),'utf8');
+ const {scrapQuestions,scrapWrittenQuestion,scrapAnswerMatches,scrapLessonCuts}=vm.runInNewContext(source+'\n;({scrapQuestions,scrapWrittenQuestion,scrapAnswerMatches,scrapLessonCuts})',{});
+ const cut={id:'a',text:'An ordinary city on an ordinary day.',meaning:'평범한 도시',words:[{expression:'ordinary',meaning:'평범한'},{expression:'city',meaning:'도시'}]};
+ const q=scrapQuestions([cut],[],'normal')[0];
+ assert.equal(q.spans.length,2);
+ assert.equal(q.kind,'type');
+ assert.equal(q.options.length,0);
+ assert.equal(q.before,'An ');
+ assert.equal(q.after,' day.');
+ assert.equal(q.korean,'');
+ const author=scrapWrittenQuestion({kind:'choice',sentence:cut.text,answer:'ordinary',hint:'ordinary = 평범한',wrong:['ordinary','unusual','unusual']},cut,'normal');
+ assert.equal(author.word.meaning,'');
+ assert.equal(author.options.length,2);
+ const missing=scrapWrittenQuestion({kind:'type',sentence:'A city.',answer:'ordinary',hint:'평범한'},cut,'hard');
+ assert.equal(missing.sentence,'');
+ assert.equal(missing.spans.length,0);
+ assert.equal(scrapAnswerMatches(' Can’t  afford. ',"can't afford"),true);
+ assert.equal(scrapAnswerMatches('follow the rule','follows the rule'),false);
+ const many=Array.from({length:20},(_,i)=>({id:String(i),text:'',words:Array.from({length:6},(_,j)=>({expression:'word'+i+'x'+j,meaning:'뜻'+j}))}));
+ assert.equal(scrapQuestions(many,[],'normal').length,120);
+ const only=scrapLessonCuts({content:'A short story. Something happened.\n한국어 설명'});
+ assert.equal(only.length,1);assert.equal(only[0].text,'A short story. Something happened.');
+ assert.equal(only[0].textOnly,true);
+ assert.equal(scrapQuestions(only,[]).length,0);
+});
+
+test('common Reader and Shadowing transport preserves order, identity and feature-specific locks',()=>{
+ const source=readFileSync(new URL('../frontend/js/study-speech.js',import.meta.url),'utf8');
+ const called=[],mounts=[];
+ const makeTransport=vm.runInNewContext(source.slice(source.indexOf('function createStudyTransport('))+';createStudyTransport',{
+  speechControlIcon:(kind,label,action,showLabel)=>({kind,label,action,showLabel,disabled:false}),
+  paintSpeechPlaybackButton:(button,state,labels)=>{button.state=state;button.labels=labels}
+ });
+ const transport=makeTransport('모범 음성 듣기',()=>called.push('play'),()=>called.push('stop'),{showLabel:true});
+ assert.equal(transport.stop.disabled,true);
+ transport.mount({append:(...buttons)=>mounts.push(buttons)});
+ assert.deepEqual(mounts[0],[transport.play,transport.stop]);
+ transport.play.action();transport.stop.action();assert.deepEqual(called,['play','stop']);
+ for(const state of ['loading','playing','paused','idle']){
+  transport.paint(state);
+  assert.equal(transport.play.state,state);
+  assert.equal(transport.stop.disabled,state==='idle');
+  assert.equal(transport.play.labels.play,'모범 음성 듣기');
+ }
+ transport.paint('idle',{playDisabled:true,stopEnabled:true}); // active capture or own recording
+ assert.equal(transport.play.disabled,true);assert.equal(transport.stop.disabled,false);
+ transport.paint('idle',{playDisabled:false});
+ assert.equal(transport.play.disabled,false);assert.equal(transport.stop.disabled,true);
 });

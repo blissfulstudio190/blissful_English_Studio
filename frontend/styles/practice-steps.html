@@ -1,14 +1,15 @@
 <style id="practice-steps">
-/* Shared inline practice: listen, record, then feedback. The journal and the document
-   Reader keep their own one-row players. */
+/* Shared inline transport; Reader and journal keep their own players. */
 @layer studioIconSizing{
- :is(.source-study-actions,.post-slides-actions)>button.study-shadow-toggle:not([hidden]){
+ :is(.source-study-actions,.post-slides-actions)>button.study-shadow-toggle{
+  &:not([hidden]){
   display:inline-flex!important;align-items:center;justify-content:center;gap:5px!important;flex:none!important;
   width:auto!important;inline-size:auto!important;max-width:none!important;max-inline-size:none!important;
   padding:6px 9px!important;white-space:nowrap
  }
- :is(.source-study-actions,.post-slides-actions)>button.study-shadow-toggle::before{flex:none;width:26px!important;height:26px!important;margin:0!important}
- :is(.source-study-actions,.post-slides-actions)>button.study-shadow-toggle::after{content:'쉐도잉';font:400 16px/1.35 var(--studio-ui-font);color:currentColor}
+  &::before{flex:none;width:26px!important;height:26px!important;margin:0!important}
+  &::after{content:'쉐도잉';font:400 16px/1.35 var(--studio-ui-font);color:currentColor}
+ }
  /* The icon stands beside its word, so a step is one line high in every column. */
  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button.practice-record.diary-record-icon{
   container-type:normal!important;display:flex!important;flex:1 1 auto!important;width:auto!important;inline-size:auto!important;min-width:0!important;min-inline-size:0!important;
@@ -49,16 +50,15 @@
    --step-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v12H11l-5 4v-4H4ZM8.5 10l2.3 2.3 4.7-4.6'/%3E%3C/svg%3E");
    -webkit-mask:var(--step-icon) center/contain no-repeat;mask:var(--step-icon) center/contain no-repeat
   }
-  /* 이전, the count, 다음, stop and settings share the next line. */
+  /* Segment navigation and settings. */
   .shadow-segment-navigation:not([hidden]){flex-wrap:nowrap;gap:6px;min-width:0;margin:0}
   .shadow-segment-navigation>button{min-width:44px;min-height:44px;margin:0}
   .shadow-segment-navigation>.tiny{white-space:nowrap}
   .reader-dock-row>.message{order:1;flex:1 0 100%;min-width:0;margin:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
   .reader-dock-row>.message:empty{display:none}
-  .practice-step-stop{flex:none;width:44px;min-width:44px!important;min-height:44px!important;margin:0 0 0 auto}
-  .practice-step-stop[hidden]{display:none!important}
+  .learning-actions>button.practice-step-stop:not([hidden]){flex:0 0 44px!important;width:44px!important;min-width:44px!important;max-width:44px!important;padding:0!important}
+  .learning-actions>button.practice-step-stop>.speech-control-label{display:none!important}
   .reader-dock-settings:not([open]),.reader-dock-settings.study-settings-dropdown{flex:none;margin-inline-start:auto}
-  .practice-step-stop:not([hidden])~.reader-dock-settings{margin-inline-start:0}
   .practice-take-label{margin:6px 0 2px;font-size:16px;line-height:1.35;color:var(--studio-ui-ink)}
   .practice-take-label:has(+audio[hidden]){display:none}
   .practice-take-label+audio{width:100%;margin:0}
@@ -71,7 +71,7 @@
   .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:not([hidden]){padding-inline:4px!important}
  }
  @container (max-width:339.98px){
-  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button>svg{display:none}
+  .reader-control-dock.practice-steps:not(.study-mini-dock) .learning-actions>button:not(.practice-step-stop)>svg{display:none}
   .reader-control-dock.practice-steps:not(.study-mini-dock) .speech-feedback-action::before{display:none}
  }
  @container (min-width:640px){
@@ -85,6 +85,31 @@
    linear-gradient(#ecd9db,#ecd9db) 0 100%/100% 6px no-repeat
  }
 }
+
+/* Shared reading controls adapt to the actual column width. */
+:is(#dailyPostPopupBody .picture-actions,.reading-actions) { display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:5px 0 0;container:reading-actions / inline-size }
+:is(#dailyPostPopupBody .picture-actions,.reading-actions) button:not([hidden]) {
+ display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 0;
+ min-width:0;width:auto;min-height:44px;margin:0;padding:0 3px;white-space:nowrap;border:1px solid #d9cfe8;
+ border-radius:10px;background:white;color:#443557;font-size:14px;line-height:1.3
+}
+@layer studioIconSizing {
+ :is(#dailyPostPopupBody .picture-actions,.reading-actions)>button.study-shadow-toggle:not([hidden]) { flex:1 0 0!important }
+}
+@container reading-actions (max-width: 410px) {
+ :is(#dailyPostPopupBody .picture-actions,.reading-actions) button :is(svg,[data-action-icon]) { display:none!important }
+ @layer studioIconSizing {
+  :is(#dailyPostPopupBody .picture-actions,.reading-actions){
+   &>button.study-shadow-toggle::before{ display:none!important }
+   &>button.study-shadow-toggle:not([hidden]){ padding-inline:2px!important }
+  }
+ }
+}
+:is(#dailyPostPopupBody .picture-actions,.reading-actions) button:is(:enabled:hover,[aria-pressed=true]) { background:#ece5f6;border-color:#b9a3d6 }
+
+ .source-study-actions.reading-actions>button.notebook-bookmark:not([hidden]) { flex:1 0 0!important;width:auto!important;min-width:0!important;max-width:none!important }
+.reading-actions .reading-bookmark::after { content:'스크랩';font:400 14px/1.3 var(--studio-display-font) }
+.reading-actions .reading-bookmark.notebook-saved::after { content:'저장됨' }
 </style>
 <style id="notebook-compact">
 @media screen{
@@ -131,4 +156,5 @@
 @media screen and (max-width:760px),screen and (orientation:landscape) and (max-height:540px) and (max-width:1100px){
  main.wrap #dailyFeed .daily-filters{display:flex!important;flex-wrap:wrap}
 }
+
 </style>

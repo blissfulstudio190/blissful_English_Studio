@@ -265,7 +265,8 @@ class StudioStructure(unittest.TestCase):
         self.assertIn("box.dataset.noticeState=kind==='error'?'error':'info'",tools)
         self.assertIn("if(!r){p.replaceChildren();return}",tools)
         tabs=page[page.index('id="myLessonTabs"'):page.index('id="learningGarden"')]
-        self.assertIn('id="todayLearningList"></div></details><div id="myLessonTabs"',page)
+        self.assertIn('id="myLessonTabs"',page[page.index('id="todayLearning"'):page.index('</details>',page.index('id="todayLearning"'))])
+        self.assertNotIn('id="todayLearningList"',page)
         self.assertNotIn('id="learningInsights"',page)
         for control in ('journeyTab','speakingSimulationTab'):
             self.assertIn(f'id="{control}" hidden',tabs)
@@ -761,8 +762,9 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('syncStudioJournalLabels();',page)
         daily=page.split('function dailyPostCard(',1)[1].split('function openDailyPostPopup(',1)[0]
         self.assertNotIn('readAloudButton(',page)
-        self.assertIn("if(open&&p.content?.trim()&&(canUseVocabulary()||qaIdentity()==='teacher'))",daily)
-        self.assertIn('card.append(passagePractice(p.title,[body]))',daily)
+        self.assertIn("if(open&&(p.content?.trim()||p.slides?.some(s=>s.text||s.words?.length))&&(canUseVocabulary()||qaIdentity()==='teacher'))",daily)
+        self.assertIn('const study=passagePractice(p.title,[body],practice);card.append(study)',daily)
+        self.assertIn("slides?.addEventListener('picturechange',()=>study.closePractice())",daily)
         board=page.split('function renderBoardPage(',1)[1].split("$('#boardNav').onclick",1)[0]
         self.assertIn('passagePractice(p.title,[content]',board)
         self.assertIn('reader?.closePractice()',board)

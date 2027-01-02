@@ -2202,8 +2202,9 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual(self.post(member,path,dict(action='scrap_update',id=scrap['id'],memo='my memo')).status_code,200)
             place=dict(step=2,total=6,done=False,missed=['decent'])
             self.assertEqual(self.post(other,path,dict(action='scrap_progress',id=scrap['id'],lesson=place)).status_code,404)
-            for wrong in (None,dict(place,step=7),dict(place,step=True),dict(place,done=1),dict(place,missed=['a']*6),dict(place,missed=[1]),dict(place,level='expert'),dict(place,level=None),dict(place,at=1),dict(place,at='a'*201)):
+            for wrong in (None,dict(place,step=7),dict(place,step=True),dict(place,done=1),dict(place,missed=['a']*121),dict(place,total=141),dict(place,missed=[1]),dict(place,level='expert'),dict(place,level=None),dict(place,at=1),dict(place,at='a'*201)):
                 self.assertEqual(self.post(member,path,dict(action='scrap_progress',id=scrap['id'],lesson=wrong)).status_code,400)
+            self.assertEqual(self.post(member,path,dict(action='scrap_progress',id=scrap['id'],lesson=dict(place,step=139,total=140,missed=['word'+str(i) for i in range(120)]))).status_code,200)
             self.assertEqual(self.post(member,path,dict(action='scrap_progress',id=scrap['id'],lesson=dict(place,extra='x'))).status_code,200)
             with studio.db() as db:
                 kept=next(r for r in studio.studio_read(db,'scrap','student_a') if r['id']==scrap['id'])

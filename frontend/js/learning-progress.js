@@ -1,5 +1,5 @@
 let learningOverviewSequence=0;
-function clearLearningOverview(){clearTimeout(taskDayTimer);dismissTaskUndo();parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#todayLearningList').replaceChildren();$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){clearTimeout(taskDayTimer);dismissTaskUndo();parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
@@ -166,15 +166,6 @@ async function moveLearningTask(order,index,step,limit){
  const row=[...list.querySelectorAll('.learning-task-row')].find(el=>el.dataset.taskId===String(id));
  const moves=[...row?.querySelectorAll('[data-task-move]:not(:disabled)')||[]];
  (moves.find(el=>el.dataset.taskMove===(step<0?'up':'down'))||moves[0])?.focus();
-}
-// A new homework task starts with the next booked lesson as its due date.
-function openLearningTaskForm(deadline=''){
- $('#learningTaskDisclosure').open=true;
- if(deadline&&!$('#learningTaskRepeat').checked){
-  setTaskDate('',deadline);
-  $('#learningTaskStatus').textContent='마감일을 다음 수업('+deadline+')로 설정했어요.';
- }
- $('#learningTaskText').scrollIntoView({block:'center'});$('#learningTaskText').focus({preventScroll:true});
 }
 function setTaskDate(suffix,value){
  $('#learningTaskDeadline'+suffix).value=value;paintTaskDate(suffix);
@@ -408,38 +399,16 @@ function paintMistakeProgress(snapshot,cohorts){
  words.dataset.actionIcon='path';title.append(words);header.append(title,controls);
  box.append(header,tracker);progress.append(box);paint();
 }
-// 오늘의 10분 is three equal buttons in one row: 일기, 복습 and Homework. Their state is in the accessible
-// name. References are not daily assignments.
+// Keep recent references separate from the three dashboard shortcuts.
 function paintTodayLearning(d){
- const list=$('#todayLearningList'),references=$('#learningReferenceList'),identity=qaIdentity();
- list.replaceChildren();references.replaceChildren();
- const action=(tone,label,icon,state,fn)=>{
-  const open=button('','secondary today-learning-action',()=>{if(identity===qaIdentity())fn()}),word=make('span','',label);
-  word.dataset.actionIcon=icon;open.append(word);open.dataset.learningTone=tone;open.disabled=!fn;
-  if(state){open.setAttribute('aria-label',label+' · '+state);open.title=state}
-  list.append(open);
- };
+ const references=$('#learningReferenceList'),identity=qaIdentity();
+ references.replaceChildren();
  const task=(parent,{title,detail,fn,icon})=>{
   const row=make('div','admin-row today-learning-row'),info=make('div','today-learning-info'),label=make('span','today-learning-label',title);
   row.dataset.learningTone='reference';label.dataset.actionIcon=icon;info.append(label);
   const snippet=make('p','tiny today-learning-detail',detail);snippet.title=detail;
   row.append(info,button('열기','secondary compact-action',()=>{if(identity===qaIdentity())fn()}),snippet);parent.append(row);
  };
- const states={not_started:'시작 전',in_progress:'작성 중',completed:'완료'},interactive=studioLearningInteractive();
- const journalState=d.journal_status??(d.journal_done?'completed':'');
- const journalDraft=journalState==='in_progress'&&d.journal_draft_id;
- // A topic assigned for today opens in the editor. Free writing stays in My Journal.
- const assigned=d.day&&d.journal_prompt?.day===d.day&&d.journal_prompt.topic?.trim();
- action('journal','일기','note',states[journalState],interactive?()=>view('studentJournalPage',false,
-  {journalPane:assigned?{mode:'topic',day:d.day}:journalDraft?'entry:'+journalDraft:'new'}):null);
- if(Number.isInteger(d.insights?.vocab_due)&&interactive){
-  const due=d.insights.vocab_due;
-  action('review','복습','repeat',due?'복습할 표현 '+due+'개':'',()=>void window.StudioLearningInsights?.review());
- }
- const homework=d.homework?.text?.trim()?d.homework:null;
- action('homework','Homework','todo',homework?states[homework.completed?'completed':homework.status]||states.not_started:'',
-  homework?()=>showLessonNote(homework.booking,homework.date,{noteId:homework.note_id,homework:true}):
-   interactive?()=>openLearningTaskForm(d.insights?.next_lesson?.date):null);
  if(d.recent_note?.booking)task(references,{title:'최근 수업 노트',detail:d.recent_note.title,fn:()=>showLessonNote(d.recent_note.booking,d.recent_note.date),icon:'note'});
  if(d.expiring_count)task(references,{title:'Reader 문서 만료 예정',detail:'7일 이내 '+d.expiring_count+'개',fn:()=>{view('teacherReaderPage');const lib=$('#readerLibrary');if(!lib.open)$('#readerLibraryOpen').click()},icon:'folder'});
  $('#learningReferences').hidden=!references.childElementCount;

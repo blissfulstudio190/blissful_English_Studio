@@ -1496,6 +1496,48 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 (Math.abs(r.top - pane.top) <= 4 || Math.abs(r.bottom - pane.top) <= 4);
         }"""), bar.bounding_box())
 
+    def test_reader_pdf_fills_available_viewport(self):
+        """Long originals fill the remaining viewport, independent of toolbar height."""
+        item = dict(id='viewport-pdf', name='Viewport.pdf', filename='Viewport.pdf',
+                    size=200, accessed=int(time.time()))
+        text = 'Read this example. ' * 100
+        layout = dict(words=[], width=600, height=800)
+
+        def on_api(path, request):
+            if path == '/api/reader/library/viewport-pdf/layout':
+                return layout
+            if request.method == 'POST' and path == '/api/reader/library' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=n, source='embedded', text=text) for n in range(1, 88)])
+
+        with sync_playwright() as p, p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None) as browser:
+            for width, height in ((1366, 850), (820, 1180), (390, 844), (844, 390)):
+                with self.subTest(width=width, height=height):
+                    page = self.open_reader_page(browser, [item], on_api, viewport=dict(width=width, height=height))
+                    layout['image'] = page.evaluate("""() => {
+                        const c = document.createElement('canvas'); c.width=600; c.height=800;
+                        return c.toDataURL('image/jpeg').split(',')[1];
+                    }""")
+                    page.locator('.reader-library-document').click()
+                    pane = page.locator('#readerPdfPane')
+                    expect(pane).to_be_visible()
+                    page.evaluate('scrollTo(0, 0)')
+                    fits = """() => {
+                        const e = document.querySelector('#readerPdfPane'), r = e.getBoundingClientRect();
+                        return r.height >= Math.min(190, innerHeight-r.top) &&
+                               innerHeight-r.bottom <= 24 && r.bottom <= Math.max(innerHeight+2,r.top+205);
+                    }"""
+                    page.wait_for_function(fits)
+                    expect(pane).to_have_css('overflow-y', 'auto')
+                    page.set_viewport_size(dict(width=width, height=height+100))
+                    page.wait_for_function(fits)
+                    page.locator('#readerFocusToggle').click()
+                    page.wait_for_function("document.querySelector('#teacherReaderPage').classList.contains('reader-focus-mode')")
+                    page.wait_for_function("innerHeight - document.querySelector('#readerPdfPane').getBoundingClientRect().bottom <= 24")
+                    page.locator('#readerFocusToggle').click()
+                    page.evaluate('scrollTo(0, 0)')
+                    page.wait_for_function(fits)
+                    page.close()
+
     def test_reader_contextual_vocabulary(self):
         """Restoring a marker does not activate the toolbar until a real selection."""
         item = dict(id='sample', name='Sample.pdf', filename='Sample.pdf', size=200, accessed=int(time.time()))
@@ -6165,7 +6207,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     async function openMaterials(){materialOpens++;currentStudioView='studentMaterialsPage';selectMyLessonTab('materials')}
                     function view(id,replace,options){currentStudioView=id;selectMyLessonTab(options.learningTab,options.focusTab)}
                 """+core+"\n$('#lessonNotesOpen').onclick=()=>activateMyLessonTab('lessons');$('#learningInboxOpen').onclick=()=>activateMyLessonTab('materials');")
-                page.evaluate("$('#myLessons').classList.remove('hidden');selectMyLessonTab('journey')")
+                page.evaluate("$('#myLessons').classList.remove('hidden');$('#todayLearning').hidden=false;selectMyLessonTab('journey')")
                 expect(page.locator('#lessonWorkspace')).to_be_hidden()
                 expect(page.locator('#notebookNavigation')).to_be_hidden()
                 page.locator('#vocabTab').click()
@@ -7202,7 +7244,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                 expect(menu.locator(f'[data-overflow-source="{dest}"]')).to_be_visible()
                             expect(menu).to_have_css('background-color','rgb(255, 255, 255)')
                             self.assertEqual(surface(toggle)['fill'], 'rgba(238, 232, 245, 0.92)')
-                            expect(menu.locator('[data-shortcut]')).to_have_count(9 if width <= 600 else 5)
+                            expect(menu.locator('[data-shortcut]')).to_have_count(9 if width <= 600 else 6)
                             if width<=760:
                                 expect(menu.locator('[data-shortcut="messages"]')).to_be_visible()
                             expect(menu.locator('summary')).to_have_count(0)
@@ -7923,7 +7965,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
             opic.click()
             expect_shadowing_state(opic, True)
             actions=first.locator('.shadow-control-dock .learning-actions button:visible')
-            self.assertEqual([b.inner_text().strip() for b in actions.all()],['모범 예시 듣기','녹음','발음 피드백'])
+            expect(actions).to_have_count(4)
+            expect(actions.nth(1)).to_have_accessible_name('정지')
+            expect(actions.nth(1)).to_be_disabled()
+            self.assertEqual([actions.nth(i).inner_text().strip() for i in (0,2,3)],['모범 예시 듣기','녹음','발음 피드백'])
             self.assertEqual(len({round(b.bounding_box()['height']) for b in actions.all()}),1)
             self.assertEqual(round(actions.first.bounding_box()['height']),44)
             first.locator('.reader-dock-settings>summary').click()
@@ -8138,10 +8183,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         const actions=make('div','learning-actions');
                         let state='idle';
                         const player={get state(){return state},pause(){paint('paused')},resume(){paint('playing')}};
-                        const play=speechControlIcon('play','재생',()=>toggleSpeechPlayback(player,()=>paint('playing')));
-                        const stop=speechControlIcon('stop','정지',()=>paint('idle'));
-                        function paint(next){state=next;paintSpeechPlaybackButton(play,next,{play:'재생'});stop.disabled=state==='idle'}
-                        paint('idle');window.initialPlay=play;actions.append(play,stop);
+                        const transport=createStudyTransport('재생',()=>toggleSpeechPlayback(player,()=>paint('playing')),()=>paint('idle'));
+                        function paint(next){state=next;transport.paint(next)}
+                        paint('idle');window.initialPlay=transport.play;transport.mount(actions);
                         const label=make('label','','음성'),voice=make('select');voice.setAttribute('aria-label','음성');
                         voice.append(new Option('Ava · Female · US · Multilingual','ava'));label.append(voice);
                         const dock=buildStudyDock('Reader',actions,label,[]);
@@ -8170,7 +8214,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                                     self.assertTrue(dock.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+2'),selector)
                                 buttons = dock.locator('.speech-skip')
                                 self.assertGreaterEqual(buttons.first.bounding_box()['height'],44)
-                                y = dock.get_by_role('button',name='재생').bounding_box()['y']
+                                play_box = dock.get_by_role('button',name='재생').bounding_box()
+                                stop_box = dock.get_by_role('button',name='정지',exact=True).bounding_box()
+                                self.assertLessEqual(abs(play_box['y']-stop_box['y']),2)
+                                self.assertLessEqual(abs(stop_box['x']-play_box['x']-play_box['width']),8)
+                                expect(dock.get_by_role('button',name='정지',exact=True)).to_be_disabled()
+                                y = play_box['y']
                                 self.assertLess(abs(buttons.first.bounding_box()['y']-y),5)
                                 self.assertGreaterEqual(dock.get_by_label('재생 위치').bounding_box()['width'],24)
                                 page.screenshot(path=str(artifacts/f'{engine}-{width}x{height}.png'))

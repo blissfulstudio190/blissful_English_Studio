@@ -8,7 +8,7 @@ const studioComments=(()=>{
  // One row of quick emoji, as in a phone messenger. The device's own keyboard has the rest.
  function emojiRow(input,tag=false){
   const row=make('div','emoji-row');row.setAttribute('role','group');row.setAttribute('aria-label','이모지');
-  for(const [face,name] of [...(tag?[['@','회원 태그']]:[]),...emoji]){
+  for(const [face,name] of [...emoji,...(tag?[['@','회원 태그']]:[])]){
    const key=button(face,'',()=>{
     if(input.value.length+face.length>input.maxLength)return;
     input.setRangeText(face,input.selectionStart,input.selectionEnd,'end');
@@ -17,6 +17,33 @@ const studioComments=(()=>{
    key.setAttribute('aria-label',name);key.onpointerdown=e=>e.preventDefault();row.append(key)
   }
   return row
+ }
+ function emojiPicker(panel,line,row){
+  const toggle=button('','picture-emoji-more',e=>{
+   const open=toggle.getAttribute('aria-expanded')!=='true';
+   expand(open);
+   if(open){
+    row.scrollIntoView({block:'nearest'});
+    if(e.detail===0)row.querySelector('button')?.focus();
+   }
+  });
+  function expand(open){
+   row.hidden=!open;
+   toggle.setAttribute('aria-expanded',String(open));
+   toggle.setAttribute('aria-label',open?'이모지 닫기':'이모지 열기');
+  }
+  const smile=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  smile.setAttribute('viewBox','0 0 24 24');smile.setAttribute('aria-hidden','true');
+  smile.innerHTML='<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="9" cy="10" r="1.2"/><circle cx="15" cy="10" r="1.2"/><path d="M8 14q4 5 8 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>';
+  toggle.append(smile);
+  line.prepend(toggle);expand(false);
+  panel.addEventListener('studio:comments-open',()=>expand(false));
+  row.addEventListener('click',e=>{if(e.target.closest('button'))expand(false)});
+  panel.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true'&&toggle.offsetWidth){
+    e.preventDefault();expand(false);toggle.focus();
+   }
+  });
  }
  // Journals keep an ISO time, the others seconds.
  const millis=created=>typeof created==='string'&&/^\d{4}-/.test(created)?Date.parse(created):studioTimestampMillis(created);
@@ -65,6 +92,7 @@ const studioComments=(()=>{
  function open(talk){
   if(!sheet)build();
   if(sheet.open)sheet.close();
+  talk.panel.dispatchEvent(new Event('studio:comments-open'));
   shown=talk;sheet.dataset.owner=qaIdentity();slot.replaceChildren(talk.panel);sheet.showModal();fit();talk.paint();
   if(!talk.loaded())void talk.load()
  }
@@ -157,7 +185,8 @@ const studioComments=(()=>{
    const stop=button('','cmt-answering-stop',()=>{answer(null);input.focus()});stop.setAttribute('aria-label','답글 취소');stop.append(teacherActionIcon('close'));answering.append(stop);
    tagging=o.tagging?.(input,active);
    const teacher=identity==='teacher',mine=face(teacher?'Blissful':studentAvatarName(student),{avatar:teacher?null:student?.avatar});
-   field.append(input,submit);line.append(mine,field);dock.append(emojiRow(input,!!tagging),answering,...(tagging?[tagging.list]:[]),line);panel.append(dock)
+   const row=emojiRow(input,!!tagging);
+   field.append(input,submit);line.append(mine,field);emojiPicker(panel,line,row);dock.append(row,answering,...(tagging?[tagging.list]:[]),line);panel.append(dock)
   }
   panel.append(said);
   const talk={toggle,panel,paint,open:()=>open(talk),loaded:()=>loaded,load:()=>send(o.load),
