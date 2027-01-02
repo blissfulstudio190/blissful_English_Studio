@@ -2881,6 +2881,112 @@ class AttachmentBrowser(unittest.TestCase):
         self.fits(page)
         self.assertEqual(self.errors, [])
 
+    def test_garden_names_by_account_and_after_switching(self):
+        """Who sees which garden name in each engine, and nothing of one account after the next signs in."""
+        from studio_security import password_hash
+        self.enterContext(patch.object(self.studio.settings, 'GARDEN_BROWSING', True))
+        password, owners = 'synthetic-Passw0rd-only', ('named', 'unnamed', 'pro')
+        with self.studio.db() as c:
+            for key, first, nickname, code in (('named', 'Zelda', 'sunny_day', 'a'), ('unnamed', 'Hazel', None, 'b'), ('pro', 'Opal', 'pro_leaf', 'c')):
+                c.execute("""INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,
+                    english_first_name,english_last_name,nickname,nickname_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                          (key, '비공개' + key, key + '@example.invalid', '', password_hash(password), time.time(), 1,
+                           self.studio.POLICY_VERSION, first, 'Kimberley', nickname, nickname))
+                # The Pro member's garden is for members, so a visitor never learns that name.
+                c.execute('INSERT INTO friend_profiles(owner,code,audience) VALUES(?,?,?)', (key, code * 16, 'members' if key == 'pro' else 'public'))
+            c.execute("INSERT INTO pro_codes(code,days,created,owner,redeemed) VALUES('direct:garden-names',NULL,?,'pro',?)", (time.time(), time.time()))
+            c.commit()
+
+        def forget():
+            with self.studio.db() as c:
+                c.execute("DELETE FROM pro_codes WHERE code='direct:garden-names'")
+                for key in owners:
+                    c.execute('DELETE FROM friend_profiles WHERE owner=?', (key,))
+                    c.execute('DELETE FROM students WHERE id=?', (key,))
+                c.commit()
+        self.addCleanup(forget)
+        private = ('비공개', 'Kimberley', '@example.invalid')
+
+        def browse(page):
+            """Open 둘러보기 and return the names on the cards, with the reply they came from."""
+            expect(page.locator('#neighborsPage .treedays-tabs')).to_be_visible(timeout=15000)
+            with page.expect_response(lambda r: r.url.endswith('/friends') and '"feed"' in (r.request.post_data or '')) as reply:
+                page.locator('#neighborsPage .treedays-tabs').get_by_role('button', name='둘러보기', exact=True).click()
+            sent = reply.value.text()
+            expect(page.locator('#neighborsBoard .garden-post').first).to_be_visible(timeout=15000)
+            for word in private:
+                self.assertNotIn(word, sent)
+                expect(page.locator('#neighborsPage')).not_to_contain_text(word)
+            return set(page.locator('#neighborsBoard .garden-post-name').all_inner_texts())
+
+        accounts = (
+            ('visitor', {}, {'sunny_day'}),
+            # A teaching login outside the studio's own account is a visitor here.
+            ('instructor', dict(instructor='guide', instructor_version=1), {'sunny_day'}),
+            ('member', dict(student_id='unnamed', student_version=0), {'sunny_day', 'Hazel', 'pro_leaf'}),
+            ('pro', dict(student_id='pro', student_version=0), {'sunny_day', 'Hazel', 'pro_leaf'}),
+            # The teacher browses public gardens only, by the names members see.
+            ('teacher', dict(teacher=True), {'sunny_day', 'Hazel'}),
+        )
+        shared = self.browser
+        for engine in os.environ.get('STUDY_ENGINES', ENGINE).split(','):
+            browser = shared if engine == ENGINE else getattr(self.pw, engine).launch(headless=True)
+            try:
+                self.browser = browser
+                for label, identity, names in accounts:
+                    for width in (390, 1366):
+                        with self.subTest(engine=engine, account=label, width=width):
+                            page = self.open(width, '?page=neighbors', **({} if label == 'instructor' else identity))
+                            if label == 'instructor':
+                                client = self.studio.app.test_client()
+                                with client.session_transaction() as session:
+                                    session.update(identity)
+                                cookie = client.get_cookie('session') or next(iter(client._cookies.values()))
+                                page.context.add_cookies([dict(name=cookie.key, value=cookie.value, url=self.url)])
+                                page.reload(wait_until='domcontentloaded')
+                            self.assertEqual(browse(page), names)
+                            self.fits(page)
+                            head = page.locator('#neighborsBoard .garden-post-head', has_text='sunny_day')
+                            self.assertTrue(head.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                            self.assertEqual(self.errors, [])
+                            self.shot(page, f'garden-names-{engine}-{label}-{width}')
+                            page.context.close()
+                with self.subTest(engine=engine, account='switching'):
+                    self.switch_garden_accounts(browse, password)
+            finally:
+                self.browser = shared
+                if browser is not shared:
+                    browser.close()
+
+    def switch_garden_accounts(self, browse, password):
+        """The real sign-out button and sign-in form, in one tab."""
+        page = self.open(390, '?page=neighbors', student_id='pro', student_version=0)
+        self.assertEqual(browse(page), {'sunny_day', 'Hazel', 'pro_leaf'})
+        page.evaluate("document.getElementById('studentLogout').click()")
+        page.wait_for_url(self.url, timeout=15000)
+        page.goto(self.url + '?page=neighbors', wait_until='domcontentloaded')
+        # A visitor in the same tab: no members-only garden, no fallback name, no member action.
+        self.assertEqual(browse(page), {'sunny_day'})
+        for name in ('pro_leaf', 'Opal', 'Hazel'):
+            self.assertNotIn(name, page.content())
+        expect(page.locator('#neighborsBoard .garden-post button')).to_have_count(0)
+        # Back must not bring the signed-out member's screen to life again.
+        page.go_back(wait_until='domcontentloaded')
+        self.assertNotIn('pro_leaf', page.content())
+        page.goto(self.url + '?page=login&returnPage=neighbors', wait_until='domcontentloaded')
+        page.locator('#studentEmail').fill('unnamed@example.invalid')
+        page.locator('#studentForm input[name=password]').fill(password)
+        page.locator('#studentForm').evaluate('e=>e.requestSubmit()')
+        page.wait_for_url(re.compile('page=neighbors'), timeout=15000)
+        page.wait_for_function("typeof student!=='undefined'&&student?.id==='unnamed'")
+        # The next member starts in their own garden.
+        expect(page.locator('#neighborsPage .treedays-own .garden-post-name')).to_have_text('Hazel', timeout=15000)
+        self.assertNotIn('pro_leaf', page.locator('#neighborsPage .treedays-own').inner_html())
+        self.assertEqual(browse(page), {'sunny_day', 'Hazel', 'pro_leaf'})
+        self.assertEqual(page.locator('#neighborsBoard .garden-post').first.locator('.garden-post-name').inner_text(), 'Hazel')
+        self.assertEqual(self.errors, [])
+        page.context.close()
+
     def test_toofish_post_engagement_only_in_admin_and_no_repeat_on_reopen(self):
         from studio_items import studio_save
         with self.studio.db() as c:
