@@ -9022,6 +9022,8 @@ class VocabularyPracticeLayout(unittest.TestCase):
                         draft = page.locator('.vocab-writing-panel textarea')
                         draft.fill('Learning takes time.')
                         trigger.click()
+                        if width == 320:
+                            expect(page.locator('#supportFloat')).to_be_hidden()
                         menu.get_by_text('표현 편집', exact=True).click()
                         expect(menu).to_be_hidden()
                         expression = page.get_by_label('영어 표현 편집')
