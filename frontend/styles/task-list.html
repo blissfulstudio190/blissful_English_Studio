@@ -1,12 +1,11 @@
 <style id="task-list">
-#learningTasks{padding-block:4px;--task-control-size:44px}
+#learningTasks{padding-block:4px;--task-control-size:44px;--studio-compact-action-min-height:44px}
 #learningTasks .learning-task-heading,#learningTaskForm,.learning-task-row,.learning-task-priorities{display:flex;align-items:center;gap:4px;min-width:0}
 #learningTasks{
 & summary{list-style:none}
 & summary::-webkit-details-marker{display:none}
 .learning-task-heading{padding:2px 0;margin:0;font-size:18px;line-height:1.35;font-weight:600;cursor:pointer}
-#learningTaskCount{margin-inline-start:auto;font-size:16px;white-space:normal;text-align:end;line-height:1.3;font-variant-numeric:tabular-nums;font-weight:400}
-:is(.learning-task-overflow,.learning-task-completed,.learning-task-expired){margin:4px 0 0;padding:0;border:0;background:transparent}
+:is(.learning-task-overflow,.learning-task-completed,.learning-task-expired){margin:4px 0 0;padding:0;border:0;background:none}
 .learning-task-overflow-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:16px;line-height:1.4;font-weight:600;color:var(--studio-ui-accent);padding:4px 0;cursor:pointer}
 :is(.learning-task-completed,.learning-task-expired)>.learning-task-overflow-heading{color:var(--studio-ui-muted)}
 .learning-task-overflow-heading:focus-visible{outline:2px solid var(--studio-ui-accent);outline-offset:2px}
@@ -17,7 +16,7 @@
 #learningTaskForm>button,#learningTasks .learning-task-icon,#learningTasks .learning-task-flag{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:none;width:var(--task-control-size);min-width:var(--task-control-size);height:var(--task-control-size);min-height:var(--task-control-size);padding:0;margin:0;border-radius:6px;font-size:16px;line-height:1;cursor:pointer}
 #learningTasks{
 :is(.learning-task-icon,.learning-task-flag,#learningTaskForm>button) [data-action-icon]::before{margin:0;width:17px;height:17px;vertical-align:middle}
-.learning-task-icon,& .learning-task-flag{color:var(--studio-ui-muted);background:transparent;border:1px solid transparent}
+.learning-task-icon,& .learning-task-flag{color:var(--studio-ui-muted);background:none;border:1px solid transparent}
 :is(.learning-task-icon,.learning-task-flag):hover{border-color:var(--studio-ui-control-border)}
 }
 .learning-task-priorities{flex:none;gap:3px}
@@ -26,16 +25,16 @@
 [data-task-priority=important]{--priority-ink:#805000;--task-line:#dcb552}
 .learning-task-flag{position:relative}
 .learning-task-flag>[data-action-icon]{pointer-events:none}
-.learning-task-deadline-control{flex:none;margin:0;padding:0;border:0;background:transparent}
+.learning-task-deadline-control{flex:none;margin:0;padding:0;border:0;background:none}
 }
 #learningTaskForm .learning-task-flag{border-color:var(--task-line)}
 #learningTaskForm .learning-task-deadline-control>summary{border-color:#8fbb8b}
-#learningTasks .learning-task-deadline-control.has-date>summary{background:transparent;color:#3f7a45}
+#learningTasks .learning-task-deadline-control.has-date>summary{background:none;color:#3f7a45}
 #learningTaskForm>button[type=submit]{background:#fff!important;border:1.5px solid #b79ede!important;color:var(--studio-ui-ink)!important}
 #learningTasks .learning-task-deadline-control[open]>summary{background:#f0e9fa;border-color:var(--studio-ui-accent);color:var(--studio-ui-accent)}
 #learningTasks .learning-task-deadline-picker{
 &:not(.studio-dropdown-panel){position:absolute;z-index:6;inset-inline-end:0;top:calc(100% + 4px)}
-&{display:grid;gap:0;width:236px;max-width:100%;min-width:0;padding:var(--studio-menu-inset) var(--studio-menu-item-x);box-sizing:border-box;border-width:1px;border-style:solid;border-radius:7px}
+&{display:grid;gap:0;width:236px;max-width:100%;min-width:0;padding:var(--studio-menu-inset) var(--studio-menu-item-x);box-sizing:border-box;border:1px solid;border-radius:7px}
 & label{margin:0;font-size:16px;color:var(--studio-ui-ink)}
 :is(input:not([type=checkbox]),select){min-width:0;min-height:var(--studio-ui-control);width:100%;margin:0}
 }
@@ -53,7 +52,7 @@
 #learningTaskForm .learning-task-flag input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;accent-color:var(--priority-ink,var(--studio-ui-accent))}
 #learningTasks .learning-task-flag:focus-within{outline:2px solid var(--studio-ui-accent);outline-offset:2px}
 #learningTasks .learning-task-flag:has(input:checked),#learningTasks .learning-task-priority-option[aria-pressed=true]:not(:disabled){
-background:transparent!important;color:var(--priority-ink);
+background:none!important;color:var(--priority-ink);
 }
 .learning-task-row{flex-wrap:wrap;padding:1px 5px;border-bottom:2px solid #d2cdda;min-height:48px;border-radius:4px;box-sizing:border-box}
 .learning-task-row+.learning-task-row{margin-top:8px}
@@ -63,7 +62,7 @@ background:transparent!important;color:var(--priority-ink);
 .learning-task-row[data-task-tone=important]{background:#fff7e3;box-shadow:inset 3px 0 #b18432}
 .learning-task-row[data-task-tone=complete]{background:#edf4ff;box-shadow:inset 3px 0 #668bb8}
 .learning-task-row[data-task-tone=expired]{background:#f0f1f3;box-shadow:inset 3px 0 #92979e}
-.learning-task-deadline{color:var(--studio-ui-muted);font-size:16px;line-height:1.3;font-weight:400;overflow-wrap:anywhere}
+.learning-task-deadline{color:var(--studio-ui-muted);font-size:16px;line-height:1.3;overflow-wrap:anywhere}
 .learning-task-deadline.overdue{color:#a12635;font-weight:600}
 #learningTasks{
 .learning-task-row.task-today{background:#e8f5e9;box-shadow:inset 4px 0 #66a36b}
@@ -93,16 +92,15 @@ display:flex;justify-content:flex-end;gap:0;
 .learning-task-label>.learning-task-more:not([hidden]){grid-column:2;justify-self:start;width:auto;min-height:32px;margin:0;padding:0;font-size:16px}
 .learning-task-heading>:first-child{white-space:nowrap}
 }
-@media(max-width:360px){.learning-task-count-word{display:none}}
 .learning-task-label input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--studio-ui-accent)}
-.learning-task-label span{min-width:0;word-break:keep-all;color:var(--studio-ui-ink);font-weight:400;font-size:18px;line-height:1.5}
+.learning-task-label span{min-width:0;word-break:keep-all;color:var(--studio-ui-ink);font-size:18px;line-height:1.5}
 .studio-inline-fields{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--studio-control-gap,8px);margin:6px 0;min-width:0}
 .studio-inline-fields>label{flex:1 1 200px;min-width:0;margin:0;font-size:16px}
 .studio-inline-fields input{display:block;width:100%;min-width:0;box-sizing:border-box;margin:4px 0 0;min-height:var(--studio-ui-control,44px)}
 .studio-inline-fields>button{flex:none;width:auto;min-height:var(--studio-ui-control,44px);margin:0}
 #learningTasks{
 .learning-task-label>textarea.learning-task-edit{display:block;width:100%;min-width:0;min-height:0!important;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:2px;background:#fff!important;color:var(--studio-ui-ink);font:inherit;font-synthesis:weight style!important;font-size:18px;line-height:1.5;resize:none;overflow:hidden;overflow-wrap:anywhere;box-shadow:0 0 0 3px #fff;outline:2px solid var(--studio-ui-accent)!important;outline-offset:2px!important}
-.learning-task-actions{display:flex;align-items:center;justify-content:flex-end;flex:0 0 auto;flex-wrap:wrap;gap:2px;max-width:100%;margin-inline-start:auto}
+.learning-task-actions{display:flex;align-items:center;justify-content:flex-end;flex:none;flex-wrap:wrap;gap:2px;max-width:100%;margin-inline-start:auto}
 }
 .learning-task-row.done .learning-task-label span{text-decoration:line-through;color:var(--studio-ui-muted)}
 #learningTasks{
@@ -121,17 +119,17 @@ width:20px;height:20px;mask:none!important;-webkit-mask:none!important;backgroun
 #learningTaskStatus{margin:4px 0 0}
 #learningTaskStatus:empty,#learningOverviewStatus:empty{display:none}
 @media screen and (max-width:900px), screen and (pointer:coarse){
-#learningTasks{--task-control-size:44px;--studio-compact-action-min-height:44px}
 #learningTasks{
 .learning-task-heading,& .learning-task-overflow-heading{min-height:var(--studio-ui-control)}
 .learning-task-label{min-height:var(--task-control-size);min-width:var(--task-control-size)}
 .learning-task-actions{gap:0}
-.learning-task-row{padding-inline:5px;gap:4px}
 }
 }
 @media(max-width:600px){#teacherReaderPage #readerSavedPosition{white-space:normal}}
 #learningTasks{
-.task-sort-row{display:flex;justify-content:flex-end}
+.task-sort-row,.task-group-toolbar,.task-group-editor,.task-group-palette{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:4px 0}.task-sort-row{justify-content:space-between}
+.task-group-toolbar>select,.task-group-editor>input{flex:1;min-width:0}:is(.task-group-toolbar,.task-group-editor,.task-sort-row) :is(button,select,input){width:auto;min-height:44px;margin:0}.task-group-swatch,.task-group-palette input{min-width:44px;width:44px;height:44px;border:1px solid var(--studio-surface-border);border-radius:6px;padding:3px}
+.learning-task-group{position:relative;border:1px solid var(--studio-surface-border);border-radius:8px;margin:8px 0}.learning-task-group-body{margin:0;padding:0;border:0}.learning-task-group-summary{display:flex;align-items:center;gap:5px;min-height:48px;padding:4px 96px 4px 8px;background:color-mix(in srgb,var(--task-group-color) 22%,white);border-radius:7px;cursor:pointer}.learning-task-group[data-group-id=""] .learning-task-group-summary{padding-inline-end:49px}.task-group-icon{background:var(--task-group-color);border-radius:5px;display:grid;place-items:center;width:28px;height:28px;flex:none;color:#202020}.task-group-name{flex:1;min-width:0;overflow-wrap:anywhere}.task-group-count{white-space:nowrap;font-size:16px}.learning-task-group-header{position:absolute;inset:2px 3px auto auto;z-index:1}.task-group-actions{display:flex}.learning-task-group-rows:not(:empty){padding:4px}
 :is(.task-date-shortcuts,.task-repeat-days){display:flex;flex-wrap:wrap;gap:4px;margin:2px 0;padding:0;border:0}
 .task-repeat-days[hidden]{display:none}
 :is(.task-date-shortcuts button,.task-repeat-days label,#learningTaskSort){min-height:44px;margin:0}

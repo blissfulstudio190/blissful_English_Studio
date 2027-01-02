@@ -13,7 +13,7 @@ function studioSampleLearning(state){
  const material={id:'sample-material',owner,kind:'lesson_material',title:'A little kindness',lesson_id:completed.id,
    lesson_date:completed.date,lesson_start:completed.start,created:note.created,
    text:'On the bus, a stranger made room for me. Now I look forward to my morning ride. What small kindness do you remember?'};
- const tasks=[],positions=[],practice=new Map(),recordings=new Map(),credits=new Set();
+ const tasks=[],taskGroups=[],positions=[],practice=new Map(),recordings=new Map(),credits=new Set();
  const counts={read:1,listen:1,shadow:0,homework:0};
  const mistakes=[{id:'sample-mistake',kind:'mistake',source_kind:'vocab',source_vocab_id:sample.id,source_day:completed.date,
    before:'I look forward to see you.',after:'I look forward to seeing you.',explanation:'look forward to 뒤에는 명사나 동명사를 써요.',
@@ -37,6 +37,15 @@ function studioSampleLearning(state){
  }
  function changeTask(data){
    const {action,id}=data;
+   if(action==='group_add'){taskGroups.push({id:nextId(),name:required(text(data.name)),color:data.color,position:taskGroups.length});return}
+   if(action.startsWith('group_')){
+     const group=required(taskGroups.find(g=>g.id===id)),index=taskGroups.indexOf(group);
+     if(action==='group_delete'){taskGroups.splice(index,1);for(const t of tasks)if(t.group_id===id)t.group_id=null}
+     else if(action==='group_edit'){group.name=required(text(data.name));group.color=data.color}
+     else if(action==='group_move'&&taskGroups[index+data.step]){[taskGroups[index],taskGroups[index+data.step]]=[taskGroups[index+data.step],taskGroups[index]]}
+     taskGroups.forEach((g,i)=>g.position=i);return;
+   }
+   if(action==='move_group'){const t=required(tasks.find(t=>t.id===id));t.group_id=data.group_id;t.position=null;return}
    if(action==='accept_homework'){
      if(data.note_id!==note.id)return unavailable();
      if(!homework.accepted)tasks.unshift({id:nextId(),text:note.hw_today,note_id:note.id,done:homework.completed,deadline:state.upcoming?.date||null});
@@ -54,7 +63,7 @@ function studioSampleLearning(state){
      t.done=action==='check'&&!!data.done;t.completed_at=t.done?new Date().toISOString():null;t.reopened=!t.done;return;
    }
    if(!['add','edit','priority','deadline','settings'].includes(action))return unavailable();
-   const next={...t,...fields(data,['category','deadline','repeat_daily','urgent','important'])};
+   const next={...t,...fields(data,['category','deadline','repeat_daily','repeat_days','urgent','important','group_id','color'])};
    if(action==='add'||action==='edit')next.text=required(text(data.text));
    if(next.repeat_daily&&(next.note_id||next.deadline))return unavailable();
    if(next.deadline!==t.deadline)next.reopened=false;
@@ -287,7 +296,7 @@ function studioSampleLearning(state){
        write:journals().filter(r=>r.day===date).length};
    });
    info.insights={...info.insights,vocab_due:vocab.filter(r=>r.due).length,week:{days,total:{...week,active_days:week.days}}};
-   return Object.assign(info,{tasks:taskList(),vocabulary:vocab.length,mistake_progress:mistake,mistakes_due:mistake.due,
+   return Object.assign(info,{tasks:taskList(),task_groups:copy(taskGroups),vocabulary:vocab.length,mistake_progress:mistake,mistakes_due:mistake.due,
      has_speaking_results:true,
      reviewed_today:[...vocab,...mistakes].some(r=>r.last_review===today)||!!homework.completed,
      review_cohorts:{vocab:cohorts(vocab),mistake:cohorts(mistakes)},progress:month,
@@ -334,7 +343,7 @@ function studioSampleLearning(state){
         [material.title,material.text,material.lesson_date].join(' ').toLowerCase().includes(text(input.q).toLowerCase());
       return {items:matches?[material]:[],page:1,pages:1,total:Number(matches)};
     }
-    case 'learning/tasks':if(write)changeTask(data);return {items:taskList()};
+    case 'learning/tasks':if(write)changeTask(data);return {items:taskList(),groups:copy(taskGroups)};
     case 'learning/homework':return homeworkRequest(input,write);
     case 'learning/search':if(!write)return search(input.q);break;
     case 'learning/dictionary':return write?lookup(data):{enabled:true,mode:dictionaryMode,folders:folders()};

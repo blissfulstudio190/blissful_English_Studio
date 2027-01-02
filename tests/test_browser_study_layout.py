@@ -8475,9 +8475,57 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(page.locator('.learning-task-label span')).to_have_text('Updated task')
                 page.get_by_role('button',name='삭제',exact=True).click()
                 expect(page.locator('.learning-task-row')).to_have_count(0)
-                expect(page.locator('#learningTaskCount')).to_have_text('0 / 0 Completed')
+                expect(page.locator('.task-group-count')).to_have_text('0 / 0')
             finally:
                 browser.close()
+
+    def test_task_custom_groups_and_independent_colors(self):
+        learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
+        section = re.search(r'<section class="learning-overview-section" id="learningTasks" hidden>.*?</section>', learning, re.S).group(0)
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        tools = learning_tools_source()
+        painter = tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
+        with sync_playwright() as p:
+            for engine in (p.chromium, p.webkit):
+                browser = engine.launch(headless=True)
+                try:
+                    for width, height in ((320, 740), (390, 844), (844, 360), (1280, 800)):
+                        page = browser.new_page(viewport={'width': width, 'height': height})
+                        page.set_content(styles + '<main class="wrap"><div id="studentProgress">'+section+'</div></main>')
+                        page.add_script_tag(content="""
+                            const $=s=>document.querySelector(s),today=()=> '2027-01-02';
+                            """+UI_CONTROLS+"""
+                            let groups=[{id:'eng',name:'English Study',color:'#a8bba3'},{id:'personal',name:'Personal',color:'#b9a6d8'}];
+                            let items=[{id:'a',text:'Review notes',group_id:'eng',done:true},
+                              {id:'b',text:'Practice speaking',group_id:'eng',color:'#ddcdee',deadline:today(),urgent:true,important:true},
+                              {id:'c',text:'Go swimming',group_id:'personal'}, {id:'d',text:'Old task'}];
+                            async function changeLearningTask(data){
+                              if(data.action==='group_edit')Object.assign(groups.find(g=>g.id===data.id),data);
+                              if(data.action==='check')Object.assign(items.find(t=>t.id===data.id),{done:data.done});
+                              paintLearningTasks(items,groups);return true;
+                            }
+                            """+painter+"paintLearningTasks(items,groups);")
+                        eng = page.locator('[data-group-id="eng"]')
+                        expect(eng.locator('.task-group-count')).to_have_text('1 / 2')
+                        expect(page.locator('#learningTaskDisclosure>summary')).to_have_text('To-do List')
+                        expect(page.locator('#learningTaskCount')).to_have_count(0)
+                        row = page.locator('[data-task-id="b"]')
+                        expect(row).to_be_visible()
+                        self.assertEqual(row.evaluate("e=>e.style.boxShadow.split('inset').length-1"),4)
+                        self.assertTrue(row.evaluate("e=>getComputedStyle(e).backgroundColor!==''"))
+                        for el in (eng,row,page.locator('#learningTasks')):
+                            self.assertTrue(el.evaluate('e=>e.scrollWidth<=e.clientWidth+2'),width)
+                        eng.locator('summary.learning-task-group-summary').click()
+                        expect(row).to_be_hidden()
+                        expect(eng.locator('.task-group-count')).to_be_visible()
+                        eng.locator('summary.learning-task-group-summary').click()
+                        row.locator('input[type=checkbox]').check()
+                        expect(eng.locator('.task-group-count')).to_have_text('2 / 2')
+                        expect(page.locator('[data-group-id="personal"] .task-group-count')).to_have_text('0 / 1')
+                        page.close()
+                finally:
+                    browser.close()
 
     def test_task_settings_weekly_sort_and_drag(self):
         learning = (ROOT / 'frontend/pages/student-learning.html').read_text()

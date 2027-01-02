@@ -970,12 +970,12 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
                     expect(page.locator('#learningTaskForm').get_by_label('Urgent',exact=True)).to_be_visible()
                     expect(page.locator('#learningTaskForm').get_by_label('Important',exact=True)).to_be_visible()
-                    # Native disclosure keeps the completion count visible when collapsed.
+                    # Overall disclosure hides all groups; completion is scoped only to each subgroup.
                     heading=page.locator('#learningTaskDisclosure>summary')
                     height=page.locator('#learningTasks').bounding_box()['height']
                     heading.click()
                     expect(page.locator('#learningTaskForm')).not_to_be_visible()
-                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 2 Completed')
+                    expect(page.locator('.task-group-count')).to_have_text('1 / 2')
                     self.assertLess(page.locator('#learningTasks').bounding_box()['height'],height)
                     heading.click()
                     expect(page.locator('#learningTaskForm')).to_be_visible()
@@ -989,7 +989,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.learning-task-row.done')).to_be_visible()
                     toggle.press('Space')
                     expect(page.locator('.learning-task-row.done')).to_be_hidden()
-                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 2 Completed')
+                    expect(page.locator('.task-group-count')).to_have_text('1 / 2')
                     expect(page.locator('#learningTaskForm')).to_be_visible()
                     toggle.click()
                     expect(page.locator('.learning-task-row:visible')).to_have_count(2)
@@ -1630,7 +1630,7 @@ class BrowserDiary(unittest.TestCase):
                     self.assertGreaterEqual(task_box['y'],daily_box['y']+daily_box['height']-1)
                     self.assertAlmostEqual(daily_box['width'],page.locator('.journey-top-grid .progress-next').bounding_box()['width'],delta=2)
                     page.locator('#learningTaskDisclosure>summary').click()
-                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
+                    expect(page.locator('.task-group-count')).to_have_text('1 / 3')
                     expect(page.locator('#learningTaskForm')).to_be_hidden()
                     self.assertAlmostEqual(page.locator('#learningTasks').bounding_box()['width'],task_box['width'],delta=2)
                     expect(page.locator('.insight-goals')).to_have_count(0)
@@ -1707,11 +1707,11 @@ class BrowserDiary(unittest.TestCase):
                             {id:'5',text:'Other task 4'},{id:'6',text:'Important task',important:true},{id:'7',text:'Urgent task',urgent:true},{id:'8',text:'Other task 5'}];
                         async function changeLearningTask(data){const item=items.find(t=>t.id===data.id);Object.assign(item,data);if(data.action==='reopen'){item.done=false;item.expired=false}paintLearningTasks(items);return true}
                     """+painter+"paintLearningTasks(items);")
-                    expect(page.locator('#learningTaskList>.learning-task-row')).to_have_count(5)
+                    expect(page.locator('.learning-task-group-rows>.learning-task-row')).to_have_count(5)
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
                     expect(page.locator('.learning-task-row:visible').first).to_contain_text('Urgent task')
                     expect(page.locator('.learning-task-row:visible').nth(1)).to_contain_text('Important task')
-                    expect(page.locator('#learningTaskCount')).to_have_text('1 / 8 Completed')
+                    expect(page.locator('.task-group-count')).to_have_text('1 / 8')
                     more=page.locator('.learning-task-overflow>summary')
                     expect(more).to_have_text('나머지 2개')
                     more.click()
@@ -1721,7 +1721,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(completed.locator('.learning-task-row')).to_be_hidden()
                     page.locator('.learning-task-overflow .learning-task-label input').first.click()
                     expect(page.locator('.learning-task-overflow')).to_have_attribute('open','')
-                    expect(page.locator('#learningTaskCount')).to_have_text('2 / 8 Completed')
+                    expect(page.locator('.task-group-count')).to_have_text('2 / 8')
                     expect(completed.locator('summary')).to_have_text('Completed (2)')
                     expect(completed.locator('.learning-task-row')).to_have_count(2)
                     expect(page.locator('.learning-task-row:visible')).to_have_count(6)
@@ -1734,7 +1734,7 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("paintLearningTasks([1,4,2,5,3].map(i=>({id:String(i),text:'Completed '+i,done:true,completed_at:'2026-12-19T09:0'+i+':00+09:00'})))")
                     expect(completed.locator('summary')).to_have_text('Completed (5)')
                     expect(page.locator('.learning-task-row:visible')).to_have_count(0)
-                    expect(page.locator('#learningTasks')).to_contain_text("You're all caught up! 🌿")
+                    expect(page.locator('#learningTasks')).not_to_contain_text("You're all caught up!")
                     completed.locator('summary').click()
                     expect(page.locator('.learning-task-row:visible')).to_have_count(5)
                     expect(completed.locator('.learning-task-label span')).to_have_text(
@@ -1792,7 +1792,7 @@ class BrowserDiary(unittest.TestCase):
                     row=lambda text: page.locator('.learning-task-row').filter(has_text=text)
                     up=lambda text: row(text).get_by_role('button',name='위로 이동',exact=True)
                     down=lambda text: row(text).get_by_role('button',name='아래로 이동',exact=True)
-                    visible=page.locator('#learningTaskList > .learning-task-row')
+                    visible=page.locator('.learning-task-group-rows > .learning-task-row')
                     boxes=[item.bounding_box() for item in visible.all()]
                     for previous,current in zip(boxes,boxes[1:]):
                         self.assertAlmostEqual(current['y']-previous['y']-previous['height'],8,delta=.5)
@@ -1854,7 +1854,7 @@ class BrowserDiary(unittest.TestCase):
                     async function changeLearningTask(data){const item=items.find(t=>t.id===data.id);Object.assign(item,data);if(data.action==='reopen'){item.done=false;item.expired=false}paintLearningTasks(items);return true}
                 """+painter+"paintLearningTasks(items);")
                 expect(page.locator('.learning-task-row:visible')).to_have_count(2)
-                expect(page.locator('#learningTaskCount')).to_have_text('1 / 3 Completed')
+                expect(page.locator('.task-group-count')).to_have_text('1 / 3')
                 complete=page.locator('details.learning-task-completed')
                 expired=page.locator('details.learning-task-expired')
                 expect(complete.locator('summary')).to_have_text('Completed (1)')
@@ -1878,7 +1878,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('[data-task-tone="expired"]')).to_have_count(0)
                 expect(expired).to_have_count(0)
                 expect(complete.locator('.learning-task-row')).to_be_visible()
-                expect(page.locator('#learningTaskCount')).to_have_text('1 / 4 Completed')
+                expect(page.locator('.task-group-count')).to_have_text('1 / 4')
 
                 trigger=page.locator('#learningTaskDeadlineControl>summary')
                 picker=page.locator('.learning-task-deadline-picker')
@@ -6743,7 +6743,7 @@ class BrowserDiary(unittest.TestCase):
             expect(check).to_be_visible()
             expect(check).not_to_be_checked()
             expect(page.locator('#learningTaskList')).to_contain_text(due)
-            expect(page.locator('#learningTaskCount')).to_have_text('0 / 1 Completed')
+            expect(page.locator('.task-group-count')).to_have_text('0 / 1')
             check.click()
             expect(undo).to_be_visible()
             reads = []
