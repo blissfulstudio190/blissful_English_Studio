@@ -5,8 +5,9 @@ import os
 import sqlite3
 import tempfile
 import unittest
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
+from secrets import token_hex
 from unittest.mock import patch
 
 from flask import Flask, request
@@ -83,6 +84,22 @@ class StudentNotes(unittest.TestCase):
         self.get(owner='bob')
         self.assertEqual(self.save('bob', id=B, folder=mine).status_code, 404)
         self.assertEqual(self.post('bob', action='folder_delete', folder=mine).status_code, 404)
+
+    def test_starter_folders_and_their_marker_are_saved_together(self):
+        """Opening the notebook twice at once must never show it without its folders, and a failure must not lose them."""
+        seen = []
+
+        def other_visit(size):
+            with self.db() as c:
+                seen.append(c.execute('SELECT COUNT(*) FROM student_note_setup').fetchone()[0])
+            return token_hex(size)
+        with patch('studio_notes.secrets.token_hex', side_effect=other_visit):
+            self.assertEqual(len(self.get().json['folders']), 3)
+        self.assertEqual(seen, [0, 0])
+        with patch('studio_notes.secrets.token_hex', side_effect=sqlite3.OperationalError('disk I/O error')):
+            with suppress(sqlite3.OperationalError):
+                self.get(owner='bob')
+        self.assertEqual([f['name'] for f in self.get(owner='bob').json['folders']], ['수업 필기', '영어 표현', '문법'])
 
     def test_folders_favorites_and_search(self):
         names = [f['name'] for f in self.get().json['folders']]
