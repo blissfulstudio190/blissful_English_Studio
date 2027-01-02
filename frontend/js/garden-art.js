@@ -2,8 +2,8 @@
 const StudioGardenArt = (() => {
 const bloomAt=43, formAt=60, fruitAt=80, ripeAt=90;
 const meterSteps=5;
-// Browsers keep these images for a day. Raise this whenever a sheet is repainted.
-const artVersion=6;
+// Browsers keep these images for 30 days. Raise this whenever a sheet is repainted.
+const artVersion=7;
 // Keep the stored growth thresholds and species paths intact. Each next milestone
 // has its own label, illustration and five progress illustrations.
 function gardenGoal(n,dry){
@@ -301,9 +301,9 @@ function gardenVariety(identity='',cycle=0,order){
 
 // All cutouts have transparent gutters. Flowers and leaves are bottom aligned,
 // fruit clusters are registered at their top stalk, and the pot never moves.
-const sheets={growth:[3,3],'greenhouse-pot-designs':[12,1],flowers:[6,6],leaves:[6,6],buds:[6,5],kernels:[6,6],fruit:[4,3],seeds:[6,3]};
+const sheets={growth:[3,3],'greenhouse-pot-designs':[12,1],flowers:[6,5],leaves:[6,6],buds:[6,5],kernels:[6,6],fruit:[4,3],seeds:[6,3]};
 // species-N.webp holds one plant's own twelve drawings, so a page never loads the other species:
-// leaf second tint, folded, tip rolled, side, weathered; flower second tint, other petals,
+// leaf second tint, folded, tip rolled, side, weathered; open cup, turned face,
 // three-quarter, profile, half open; one bud, one petal.
 const speciesStrip=[12,1],loneBud=10,lonePetal=11;
 function tile(sheet,index,x,y,size){
@@ -328,26 +328,39 @@ function pointOn(points,t){
 const near=v=>Math.round(v*10)/10;
 // Thick below, thin above, with a slight collar where it leaves the soil or a larger stem.
 const stemWidth=(from,to,t)=>(to+(from-to)*(1-t)**1.35)*(1+.22*Math.exp(-16*t));
-// Three nested washes follow the same taper, including the thinnest twig.
+// Keep every joint on the original curve. The brush varies in pressure along it,
+// leaving broken warm highlights and a cooler reflected colour in the shadows.
 function limb(points,from,to,plant,length=1){
  if(length<=0)return '';
- const count=points.length>5?30:18,rows=Array.from({length:count+1},(_,i)=>{
+ const count=points.length>5?32:16,seed=points[0][0]+points.at(-1)[1];
+ const rows=Array.from({length:count+1},(_,i)=>{
   const t=i/count,[x,y,angle]=pointOn(points,t*length),a=angle*Math.PI/180;
-  return {x,y,nx:Math.cos(a),ny:Math.sin(a),w:stemWidth(from,to,t)/2};
+  const pressure=.93+.17*chance(seed,i+4);
+  const w=stemWidth(from,to,t)*pressure/2;
+  const nx=Math.cos(a)*w,ny=Math.sin(a)*w;
+  return {x,y,nx,ny};
  });
- const edge=(scale,shift)=>{
-  const side=k=>rows.map(p=>near(p.x+p.nx*p.w*(k*scale+shift))+' '+near(p.y+p.ny*p.w*(k*scale+shift)));
-  return 'M'+side(-1).join('L')+'L'+side(1).reverse().join('L')+'Z';
+ // Sample both edges of each dab on the same curve, even around a bend.
+ const edge=(i,u)=>{
+  const a=rows[Math.floor(i)],b=rows[Math.ceil(i)],t=i%1;
+  return near(a.x+a.nx*u+t*(b.x-a.x+(b.nx-a.nx)*u))+' '+near(a.y+a.ny*u+t*(b.y-a.y+(b.ny-a.ny)*u));
  };
- const [shade,body,light]=plant?.woody?['#795943','#976e51','#c19a72']:['#52754b','#78964f','#b0c77a'];
- // Broken, tapered grain follows the wood. A young green stem stays smooth.
- const grain=plant?.woody&&from>3?rows.slice(3,-2).map((p,i)=>{
-  if(i%5!==0)return '';
-  const q=rows[i+5],side=i%2?-.48:.4;
-  return `M${near(p.x+side*p.w)} ${near(p.y)} L${near(q.x+side*q.w)} ${near(q.y)}`;
- }).join(''):'';
- const bark=grain?`<path d="${grain}" fill="none" stroke="#633b29" stroke-width=".65" stroke-linecap="round" opacity=".38"/>`:'';
- return `<g class="garden-stem"><path d="${edge(1,0)}" fill="${shade}"/><path d="${edge(.81,-.17)}" fill="${body}"/><path d="${edge(.32,-.5)}" fill="${light}" opacity=".54"/>${bark}</g>`;
+ const outline=side=>rows.map((_,i)=>edge(i,side(i)));
+ const wash=(left,right)=>'M'+outline(left).join('L')+'L'+outline(right).reverse().join('L')+'Z';
+ const strokes=(side,key)=>{
+  let d='';
+  for(let i=key;i<count;i++){
+   const r=chance(seed+key,i),start=i+.26*r;
+   const reach=Math.min(count-start,.44+1.6*chance(seed,i+key));
+   const offset=side*(.08+.68*chance(i,seed+key)),width=.17+.35*r;
+   const at=(across,along)=>edge(start+reach*along,offset+width*across);
+   d+='M'+at(0,0)+'Q'+at(-1,.2)+' '+at(r-.4,1)+'L'+at(.65,.37)+'Z';
+  }
+  return d;
+ };
+ const [shade,body,light,reflex]=plant?.woody?['#635064','#9e7257','#f1c681','#a69abb']:['#435e61','#738848','#e1da76','#8cb4a2'];
+ const under=wash(()=>-1,()=>1),colour=wash(i=>-.96+.16*chance(i,seed),i=>.06+.73*chance(seed,i));
+ return `<g class="garden-stem"><path d="${under}" fill="${shade}"/><path d="${colour}" fill="${body}"/><path d="${strokes(-1,0)}" fill="${light}" opacity=".54"/><path d="${strokes(1,1)}" fill="${reflex}" opacity=".53"/>${from>3.5?`<path d="${strokes(-.6,2)}" fill="${shade}" opacity=".48"/>`:''}</g>`;
 }
 const fraction=(n,start,end)=>Math.min(1,Math.max(0,(n-start)/(end-start)));
 
@@ -361,15 +374,8 @@ function breeze(x,y,reach,weight){
  const angle=reach*(.84+.32*chance(x,y+7))/(.78+.48*weight);
  return `--beat:${near(delay)}s;--reach-angle:${near(angle)}deg;--sway-time:${near(1.12+.58*weight+.18*chance(x,y))}s`;
 }
-// A fine midrib with tapering side veins on the face of a simple blade.
-// Compound, folded and dissected leaves retain their own painted ribs.
+// Dew collects on the broad, undivided blades. The painted leaves include their own ribs.
 const divided=new Set([0,6,11,14,19,25,28]);
-function veins(shape,pose,lift,size){
- if(size<25||pose||shape>=30||divided.has(shape))return '';
- const slim=[4,9,17,26,29].includes(shape);
- const ribs=slim?'':'M0 -28Q8 -30 14 -40M0 -36Q-9 -40 -15 -52M0 -49Q8 -54 13 -65M0 -61Q-6 -65 -10 -73';
- return `<path transform="translate(${lift} ${-lift}) rotate(45) scale(${size/100})" d="M0 -4Q1 -43 0 -91${ribs}" fill="none" stroke="#fff7bf" stroke-width="1.05" stroke-linecap="round" opacity=".36"/>`;
-}
 // `stalk` is the length of the leaf's own stalk, drawn from the stem to the foot of the leaf.
 function blade(shape,x,y,side,angle,size,stalk=0,open=false){
  // Folded, tip rolled over, seen from the side or weathered; most face the viewer.
@@ -377,15 +383,13 @@ function blade(shape,x,y,side,angle,size,stalk=0,open=false){
  const a=chance(x+3,y),b=chance(y,x+5),turned=!pose&&a>.86,width=near((turned?.59:.76)+.2*b);
  const lift=near(stalk*.71),px=near(lift-size*.08),py=near(-lift-size*.95);
  // Carry the midrib just inside the cutout's transparent gutter, even at a shoot tip.
- const end=near(lift+size*.065);
- // The edge-on view leaves the petiole at a shallower angle.
- const rise=pose===3?near(lift+size*.032):end;
- const stem=`<path d="M0 0Q${near(end*.65)} ${near(-rise*.36)} ${end} ${-rise}" fill="none" stroke="${toneOf(leafTones,{index:Math.min(shape,29)},1)}" stroke-width="${near(Math.max(.9,size*.029))}" stroke-linecap="round"/>`;
+ const end=near(lift+size*.042);
+ const stem=`<path d="M0 0Q${near(end*.65)} ${near(-end*.36)} ${end} ${-end}" fill="none" stroke="${toneOf(leafTones,{index:Math.min(shape,29)},1)}" stroke-width="${near(Math.max(.9,size*.029))}" stroke-linecap="round"/>`;
  const hand=`rotate(${near(angle+(a-.5)*13)}) rotate(45) skewX(${near((b-.5)*10)}) scale(${width} ${near(.94+.12*a)}) rotate(-45)`;
  const wet=size>=26&&shape<30&&!pose&&!divided.has(shape)&&b>.41;
  const drop=wet?`<g class="garden-dew" display="none" transform="translate(${near(lift+.36*size)} ${near(-lift-.39*size)})"><ellipse rx="2.3" ry="2.9" fill="#ceeefd99" stroke="#467669" stroke-width=".45"/><circle cx="-.7" cy="-1" r=".85" fill="#fff"/></g>`:'';
  const curl=!economy&&(pose===3||pose===1)?' style="filter:brightness(.92) saturate(.89)"':'';
- return `<g transform="translate(${x} ${y}) scale(${side} 1)"><g class="garden-blade" style="${breeze(x,y,6,size/80)}"><g class="garden-lamina"><g transform="${hand}"${curl}>${stem}${pose?tile('species-'+shape,pose,px,py,size):shape>29?tile('leaves',shape,px,py,size):tintedLeaf(shape,px,py,size,open?1:leafTint(x,y))}${veins(shape,pose,lift,size)}${drop}</g></g></g></g>`;
+ return `<g transform="translate(${x} ${y}) scale(${side} 1)"><g class="garden-blade" style="${breeze(x,y,6,size/80)}"><g class="garden-lamina"><g transform="${hand}"${curl}>${stem}${pose?tile('species-'+shape,pose,px,py,size):shape>29?tile('leaves',shape,px,py,size):tintedLeaf(shape,px,py,size,open?1:leafTint(x,y))}${drop}</g></g></g></g>`;
 }
 // Leaf at an angle from upright: negative leans left, positive leans right.
 function leafAt(shape,x,y,angle,size,stalk=0,open=false){
@@ -535,7 +539,7 @@ function development(plant,n){
  const clearance=plant.bare?0:opening*(1-fading);
  return {scale,foliage,clearance,flex:model.flex};
 }
-const leafSize={peony:66,sunflower:68,hydrangea:62,magnolia:58,akebia:54,rose:58,'garden-rose':60,olive:46,pomegranate:46,cherry:48,plum:46,cornel:48,azalea:42,'royal-azalea':46,forsythia:48,pansy:58,balsam:66,zinnia:62,lilac:58,hibiscus:54};
+const leafSize={peony:66,sunflower:68,hydrangea:58,magnolia:58,akebia:54,rose:58,'garden-rose':60,olive:46,pomegranate:46,cherry:48,plum:46,cornel:48,azalea:42,'royal-azalea':46,forsythia:48,pansy:58,balsam:66,zinnia:62,lilac:58,hibiscus:54};
 // How leaves really sit on the stem: in facing pairs, gathered at the shoot tips, or, for
 // every other plant, one at a time on alternating sides.
 const paired=new Set(['lilac','hydrangea','forsythia','cornel','pomegranate','olive','zinnia']);
@@ -689,42 +693,25 @@ function heads(plant){
  return list;
 }
 
-// The corolla opens from the centre. On individual, front-facing flowers,
-// inner petal folds recede as the pollen-bearing filaments spread out.
-const petals={cherry:5,plum:5,pomegranate:6,yuzu:5,rose:5,pear:5,lemon:5,
- poppy:4,flax:5,azalea:5,hibiscus:5,'royal-azalea':5};
-function flowerHeart(plant,size,base,open){
- const count=petals[plant.key];
- if(!count)return '';
- const r=5+open*8,fold=14*(1-open),ink=plant.key==='poppy'?'#4d283b':'#d69b44';
- const parts=Array.from({length:count},(_,i)=>{
-  const turn=near(360*i/count-16+(chance(plant.index,i)-.5)*11*(1-open)),tip=near(-r*(.82+.31*chance(i,plant.index)));
-  const edge=fold?`<path d="M0 -3Q${near(-fold)} -12 -2 -31Q${near(fold)} -14 0 -3" fill="#fff4d942"/>`:'';
-  return `<g transform="rotate(${turn})">${edge}<path d="M0 0Q-3 -4 0 ${tip}" fill="none" stroke="#fff0bdb0" stroke-width="1.2"/><ellipse cy="${tip}" rx="1.25" ry="1.8" fill="${ink}"/></g>`;
- }).join('');
- return `<g transform="translate(0 ${near((.52-base)*size)}) scale(${size/100})">${parts}</g>`;
-}
-
 // One opaque drawing per stalk. A bud opens in place, never behind an open flower.
 function blossom(plant,n,i,delay){
  const age=n-bloomAt-delay;
  if(age<0){
   const swelling=fraction(n,35,bloomAt+delay);
   const size=near(plant.diameter*(.31+.31*swelling));
-  const bud=i?tile('species-'+plant.index,loneBud,-size/2,-size*.95,size):tile('buds',plant.index,-size/2,-size*.95,size);
+  const bud=i?tile('species-'+plant.index,loneBud,-size/2,-size*.89,size):tile('buds',plant.index,-size/2,-size*.89,size);
   return `<g transform="scale(${near(.7+.3*swelling)} 1)" style="filter:saturate(${near(.56+.52*swelling)})">${bud}</g>`;
  }
  const open=fraction(age,0,8),late=fraction(n,56,60);
- const view=i?[1,2,3,4][(i-1+plant.index)%4]:0;
- const size=near(plant.diameter*(.67+.33*open)*(view>2?1.08:1)*(1-.46*late));
- // Bell-shaped blooms attach at their upper fork. The olive's spray has
- // a gap between the two lower petals, so seat the stalk further inside.
- const base=nodding(plant)?.35:plant.key==='olive'?.71:view>2?.87:view===2?.72:.78;
- const art=view?tile('species-'+plant.index,5+view,-size/2,-base*size,size):tile('flowers',plant.index,-size/2,-base*size,size);
+ const view=!i?0:i%5===0?5:6+(i-1+plant.index)%4;
+ const size=near(plant.diameter*(.67+.33*open)*(view>=8?1.08:1)*(1-.46*late));
+ // Anchor the open faces inside the petals and the profiles at the calyx.
+ const profile=view!==0&&view!==6;
+ const base=profile?.865:nodding(plant)?.35:plant.key==='olive'?.71:.76;
+ const art=view?tile('species-'+plant.index,view,-size/2,-base*size,size):tile('flowers',plant.index,-size/2,-base*size,size);
  const spread=near(100*(.68+.32*Math.sin(open*Math.PI/2)))/100;
  const tilt=near((chance(i,plant.index+1)-.5)*(1-open)*16);
- const detail=view?'':flowerHeart(plant,size,base,open);
- return `<g transform="rotate(${tilt}) scale(${spread} 1)">${art}${detail}</g>`;
+ return `<g transform="rotate(${tilt}) scale(${spread} 1)">${art}</g>`;
 }
 
 // Geometry and pigment change together. Only the attached head ripens.
@@ -739,10 +726,6 @@ function podPigment(progress){
 function harvestCell({index,fruit}){
  return fruit?(index===19?11:index):index-(index<19?11:12);
 }
-const seedJoints={
- 1:[.5,.88],6:[.4,.94],7:[.22,.94],8:[.36,.94],9:[.5,.84],11:[.22,.94],
- 13:[.5,.84],14:[.2,.94],15:[.42,.94],16:[.21,.94],17:[.31,.94]
-};
 function harvest(plant,n,scale=1,side=1){
  const progress=fraction(n,formAt,ripeAt);
  const {fruit}=plant;
@@ -750,9 +733,8 @@ function harvest(plant,n,scale=1,side=1){
  const size=(young+(1-young)*progress)*plant.harvest*scale;
  const pigment=fruit?harvestPigment(progress):podPigment(progress);
  const cell=harvestCell(plant);
- // Some dry heads split at the bottom or have an off-centre stalk.
- const [anchor,base]=seedJoints[cell]||[.5,.94];
- const art=fruit?tile('fruit',cell,-size/2,-3,size):tile('seeds',cell,-size*anchor,-size*base,size);
+ // All dry heads have their stem at bottom centre.
+ const art=fruit?tile('fruit',cell,-size/2,-3,size):tile('seeds',cell,-size/2,-size*.9,size);
  // A fruiting spur bends as the bunch gains weight. Its base stays on
  // the original flower joint and its far end carries the whole cluster.
  const load=size/54,dx=near(side*(4+5*load)),dy=near(1+10*load*load);
