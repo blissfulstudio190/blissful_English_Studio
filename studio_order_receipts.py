@@ -10,12 +10,13 @@ from flask import jsonify, request, session
 from studio_http import private_json
 import studio_request_context as context
 import studio_site_content as site_content
+import studio_contact_channels as contact_channels
 from studio_request_context import body, error, review_request, teacher_required
 
 
 def receipt_issuer_json():
     """Snapshot the same public issuer for each newly issued receipt."""
-    return json.dumps([r for r in site_content.public_business_details() if r['label'] in ('상호명','사업자등록번호','전화번호','사업장 주소','이메일')]+[{'label':'카카오톡','value':'blissful_English'},{'label':'인스타그램','value':'@blissful_studio_190'}],ensure_ascii=False)
+    return json.dumps([r for r in site_content.public_business_details() if r['label'] in ('상호명','사업자등록번호','전화번호','사업장 주소','이메일')]+[contact_channels.receipt_contact(),{'label':'인스타그램','value':'@blissful_studio_190'}],ensure_ascii=False)
 
 
 _PAYMENT_FIELDS = 'id,buyer,paid_on,item,amount,method,issued_at,issuer,voided_at,order_id,order_number'

@@ -9,9 +9,10 @@ function receiptPaymentMethod(r){if(r.payment_method==='bank')return '계좌이�
 // Listed lesson prices are VAT-inclusive. Round the supply value to whole won
 // and derive tax as the remainder so the two lines always sum to payment.
 function appendReceiptIssuer(el,issuer){
- const contacts=[{label:'카카오톡',value:'blissful_English'},{label:'인스타그램',value:'@blissful_studio_190'}];
- const entries=[...issuer,...contacts.filter(c=>!issuer.some(v=>v.label===c.label&&v.value))];
- for(const group of [['상호명','사업자등록번호'],['사업장 주소'],['전화번호','이메일'],['카카오톡','인스타그램']]){
+ const currentContact=config.supportContact||{label:'고객센터',value:'/contact'};
+ const entries=[...issuer.filter(v=>!['카카오톡','카카오톡 채널','고객센터'].includes(v.label)),currentContact];
+ if(!entries.some(v=>v.label==='인스타그램'&&v.value))entries.push({label:'인스타그램',value:'@blissful_studio_190'});
+ for(const group of [['상호명','사업자등록번호'],['사업장 주소'],['전화번호','이메일'],['카카오톡 채널','고객센터','인스타그램']]){
   const line=group.map(label=>entries.find(v=>v.label===label&&v.value)).filter(Boolean).map(v=>v.label+' '+v.value).join(' · ');
   if(line)el.append(make('p','receipt-issuer',line));
  }
