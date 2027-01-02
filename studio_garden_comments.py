@@ -61,29 +61,31 @@ def encouragement_schema(c):
     END''')
 
 
-def encouragement_count(c, garden, me):
+def encouragement_count(c, garden, me, scope=None):
+    extra = ' AND '+scope.clause('e.garden','e.day','e.author') if scope is not None else ''
     return c.execute('''SELECT COUNT(*) FROM garden_comments gc
         JOIN garden_water_encouragements e ON e.comment=gc.id
-        WHERE gc.garden=:garden AND ''' + _NOT_BLOCKED,
-        dict(garden=garden, me=me or '')).fetchone()[0]
+        WHERE gc.garden=:garden AND ''' + _NOT_BLOCKED + extra,
+        dict(garden=garden, me=me or '', **(scope.params() if scope is not None else {}))).fetchone()[0]
 
 
-def encouragement_page(c, garden, me, names, teacher=False, offset=0):
+def encouragement_page(c, garden, me, names, teacher=False, offset=0, scope=None):
+    extra = ' AND '+scope.clause('e.garden','e.day','e.author') if scope is not None else ''
     rows = c.execute('''SELECT gc.*,p.code,
         s.avatar IS NOT NULL AS has_photo FROM garden_comments gc
         JOIN garden_water_encouragements e ON e.comment=gc.id
         JOIN students s ON s.id=gc.author
         LEFT JOIN friend_profiles p ON p.owner=gc.author
-        WHERE gc.garden=:garden AND ''' + _NOT_BLOCKED +
+        WHERE gc.garden=:garden AND ''' + _NOT_BLOCKED + extra +
         ' ORDER BY gc.created DESC,gc.id DESC LIMIT 6 OFFSET :offset',
-        dict(garden=garden, me=me or '', offset=offset)).fetchall()
+        dict(garden=garden, me=me or '', offset=offset, **(scope.params() if scope is not None else {}))).fetchall()
     garden_code = c.execute('SELECT code FROM friend_profiles WHERE owner=?', (garden,)).fetchone()
     return dict(items=[dict(id=r['id'], name=names.get(r['author'], 'Member'),
         code=r['code'], text=r['text'], created=r['created'], mine=r['author']==me,
         can_delete=bool(teacher or me in (r['author'], garden)),
         photo=(f"/api/friends/comment-photo?garden={garden_code[0]}&comment={r['id']}"
                if garden_code and r['has_photo'] else None)) for r in rows[:5]],
-        more=len(rows)>5, count=encouragement_count(c, garden, me))
+        more=len(rows)>5, count=encouragement_count(c, garden, me, scope))
 
 
 def save_encouragement(c, garden, me, today, data):
