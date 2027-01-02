@@ -295,34 +295,93 @@ async function keepPostWord(word,owner,post){
  return !!result?.already_saved;
 }
 const pdfPageUrl=(post,page)=>'/api/post-thumbnail/'+encodeURIComponent(post)+'?large=1&page='+page;
+function postPdfFile(post){
+ return attachmentList(post.attachment,{daily_id:post.id}).map(file=>({...file,daily_id:post.id})).find(file=>/\.pdf$/i.test(file.name||''));
+}
+function postPracticeSignIn(){
+ const dialog=$('#dailyPostPopup');if(dialog?.open)dialog.close();view('loginPage');
+}
+// The authenticated Reader already knows how to open authorized referenced documents.
+// A visitor reading a published file uses the browser's native PDF preview, not a private Reader session.
+async function openPostPdf(post,trigger,page=null){
+ const file=postPdfFile(post);if(!file||!post.published)return;
+ if(qaIdentity()&&studioLearningInteractive()){
+  const {data,...source}=file;await openLessonAttachment(source,trigger,{origin:notebookOrigin('toofish',post.id),...(Number.isInteger(page)?{targetPage:page}:{})});return;
+ }
+ const tab=window.open('about:blank','_blank');
+ if(!tab){centerNotice('PDF를 보려면 팝업을 허용해 주세요.');return}
+ tab.opener=null;
+ try{
+  if(!file.data)file.data=(await studioJsonRequest('post-attachment?'+new URLSearchParams(attachmentReference(file)))).attachment.data;
+  const bytes=await attachmentBytes(file);
+  if(tab.closed)return;
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  tab.location.replace(url+(Number.isInteger(page)?'#page='+page:''));
+  setTimeout(()=>URL.revokeObjectURL(url),300000);
+ }catch(e){tab.close();centerNotice(e.message)}
+}
+function postPdfOpenButton(post,label='PDF'){
+ const control=button(label,'secondary lesson-document-open',e=>void openPostPdf(post,e.currentTarget));
+ control.setAttribute('aria-label',(postPdfFile(post)?.name||post.title)+' · PDF 보기');control.title='PDF 보기';return control;
+}
+function postPdfCardActions(post){
+ const row=make('div','reading-actions post-pdf-card-actions');row.append(postPdfOpenButton(post,'PDF 보기'));
+ if(scrapLessonCuts(post).length&&studioLearningInteractive()){
+  if(canUseVocabulary())row.append(postStudyButton(post,'secondary'));
+  else if(!student&&!admin)row.append(button('공부하기','secondary',postPracticeSignIn));
+ }
+ return row;
+}
+function postPdfGroups(post){
+ const pages=new Map();
+ for(const cut of post.pdf_cuts||[]){
+  if(!Number.isInteger(cut.page)||cut.page<1)continue;
+  if(!pages.has(cut.page))pages.set(cut.page,[]);
+  pages.get(cut.page).push(cut);
+ }
+ return [...pages].map(([page,cuts])=>({page,cuts,words:[...postVocabulary(cuts).values()]}));
+}
 // The first page of a post's PDF, so the post shows what it holds (owner request, December 30, 2026).
 function pdfCover(post){
- if(local||!post.published||post.slides?.length||![post.attachment,...post.attachment?.more||[]].some(file=>/\.pdf$/i.test(file?.name||'')))return null;
+ if(local||!post.published||post.slides?.length||!postPdfFile(post))return null;
  const img=make('img','post-pdf-cover');img.alt=post.title+' PDF 첫 쪽';img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();
- img.src=pdfPageUrl(post.id,1);return img;
+ img.src=pdfPageUrl(post.id,1);img.setAttribute('role','button');img.tabIndex=0;img.setAttribute('aria-label',post.title+' PDF 보기');
+ const open=e=>{e.preventDefault();e.stopPropagation();void openPostPdf(post,img)};
+ img.addEventListener('click',open);img.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')open(e)});return img;
 }
 // Every word chosen from a post's PDF, under the opened post. Members keep one, or all of them.
 function postPdfWords(post,icon=false){
- const words=post.slides?.length?[]:[...postVocabulary(post.pdf_cuts||[]).values()];
- if(!words.length)return null;
+ const groups=post.slides?.length?[]:postPdfGroups(post),words=[...postVocabulary(groups.flatMap(g=>g.cuts)).values()];
+ if(!groups.length)return null;
  const owner=student?.id,done=postWordsKept(),allowed=()=>student?.id===owner&&canUseVocabulary()&&post.published;
  const panel=make('section','post-words post-pdf-words'),list=make('ul','post-words-list'),all=button('','secondary',()=>words.every(word=>done.has(slideWordKey(word)))?openSavedNotebook('vocab'):void keep(words));
- panel.append(make('h4','post-words-title','Vocabulary'),list);let busy=false;
+ const heading=make('h4','post-words-title','Vocabulary'),select=make('select'),row=make('div','reading-actions'),pageAll=button('이 페이지 단어 저장','secondary',()=>void keep(current().words));
+ select.setAttribute('aria-label','학습 페이지');
+ for(const group of groups)select.append(new Option('페이지 '+group.page,group.page));
+ select.append(new Option('전체 단어','all'));
+ const current=()=>groups.find(g=>String(g.page)===select.value)||{page:null,cuts:groups.flatMap(g=>g.cuts),words};
+ const pageStudy=button('이 페이지 공부하기','secondary',()=>{const page=current().page;if(!page)return;if(allowed())void studyWholePost(post.id,pageStudy,page);else if(!student&&!admin)postPracticeSignIn()});
+ const read=button('이 페이지 PDF 보기','secondary',e=>void openPostPdf(post,e.currentTarget,current().page));
+ panel.append(heading,select,row,list);row.append(read,pageStudy,pageAll);let busy=false;
+ select.hidden=groups.length===1;
+ select.addEventListener('change',()=>{paint();panel.dispatchEvent(new Event('pdfpagechange'))});
  function paint(){
-  list.replaceChildren(...words.map(word=>postWordRow(word,allowed()?word=>void keep([word]):null,done.has(slideWordKey(word)),busy,!icon)));
+  const group=current();
+  list.replaceChildren(...group.words.map(word=>postWordRow(word,allowed()?word=>void keep([word]):null,done.has(slideWordKey(word)),busy,!icon)));
   const every=words.every(word=>done.has(slideWordKey(word)));
   all.replaceChildren(...icon?[notebookGlyph('vocab'),make('span','',every?'단어장':'+ 모든단어')]:[every?'단어장':'모든단어']);all.setAttribute('aria-label',every?'단어장 보기':'모든단어 단어장에 추가');
-  all.hidden=!allowed();all.disabled=busy;
+  all.hidden=!words.length||!allowed();all.disabled=busy;
+  pageAll.hidden=!group.page||!group.words.length||!allowed()||group.words.every(word=>done.has(slideWordKey(word)));pageAll.disabled=busy;
+  read.hidden=!group.page;pageStudy.hidden=!group.page||(!allowed()&&(student||admin))||!studioLearningInteractive();
  }
  async function keep(chosen){
   if(!allowed()||busy)return;
   busy=true;paint();
-  try{
-   await savePostVocabulary(chosen,done,allowed,owner,post);
-  }catch(e){if(allowed())studioProblem(e.message)}
+  try{await savePostVocabulary(chosen,done,allowed,owner,post)}
+  catch(e){if(allowed())studioProblem(e.message)}
   finally{busy=false;paint()}
  }
- panel.addAll=all;paint();return panel;
+ panel.currentCuts=()=>current().cuts;panel.addAll=all;paint();return panel;
 }
 // The words of the picture on screen, with their meanings, beside the caption: always open. In the opened post every picture
 // offers the folded vocabulary for the entire post.
