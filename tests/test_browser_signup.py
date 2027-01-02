@@ -3386,9 +3386,10 @@ class GuestBooking(unittest.TestCase):
                         slots.last.wait_for()
                         for width,height in [(320,680),(360,640),(390,844),(844,390)]:
                             page.set_viewport_size(dict(width=width,height=height))
-                            self.assertEqual(page.locator('#contactCenterOpen').evaluate('el=>getComputedStyle(el).position'),'static')
-                            self.assertTrue(page.locator('#contactCenterOpen').evaluate(
-                                "el=>el.getBoundingClientRect().top>=document.querySelector('#account').getBoundingClientRect().bottom"))
+                            expect(page.locator('#contactCenterOpen')).to_be_hidden()
+                            launcher=page.locator('#supportFloat')
+                            expect(launcher).to_be_visible()
+                            self.assertLessEqual(launcher.bounding_box()['x'],20)
                             target=slots.first if width==360 else slots.last
                             target.scroll_into_view_if_needed()
                             box=target.bounding_box()
@@ -3443,7 +3444,8 @@ class GuestBooking(unittest.TestCase):
                         page.locator('#student[data-booking-pane=upcoming] #upcomingRecords [data-booking-id=example]').wait_for()
                         self.assertFalse(page.locator('#checkout').is_visible())
                         self.assertNotIn('lookup=',page.url)
-                        self.assertEqual(page.locator('#contactCenterOpen').evaluate('el=>getComputedStyle(el).position'),'static')
+                        expect(page.locator('#contactCenterOpen')).to_be_hidden()
+                        expect(page.locator('#supportFloat')).to_be_hidden()
                         self.assertEqual(errors,[])
                         # A new guest session recovers the existing purchase rather than
                         # starting another checkout. This uses the same card as members.

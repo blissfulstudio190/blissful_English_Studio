@@ -138,8 +138,7 @@ window.StudioBottomMenu=(()=>{
     currentStudioView==='studentJournalPage'&&search?group('내 일기장',[entry('find','일기 검색 · 기간',glass,()=>{if(page.classList.toggle('journal-finding'))search.focus()})]):[];
    const groups=[...finding,...group('내 정보',mine),make('hr','menu-group')],first=book||pass;
    first?first.after(...groups):menu.prepend(...groups);
-   const help=[...seldom('contact',studioSupport.name,'M20.5 11.2a8.5 8.5 0 0 1-12.3 7.6l-4.7 1.7 1.5-4.5A8.5 8.5 0 1 1 20.5 11.2Z',document.getElementById('contactCenterOpen')),
-    ...seldom('install','홈 화면에 추가','M12 3v12M7.5 10.5 12 15l4.5-4.5M5 20h14',document.getElementById('installApp'))];
+   const help=[...seldom('install','홈 화면에 추가','M12 3v12M7.5 10.5 12 15l4.5-4.5M5 20h14',document.getElementById('installApp'))];
    out?out.before(...help):menu.append(...help)
   }
   menu.prepend(finder(menu,leave))
