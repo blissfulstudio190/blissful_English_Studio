@@ -1,0 +1,28 @@
+name: Treedays art quality
+on:
+  pull_request:
+    paths:
+      - frontend/js/garden-art.js
+      - frontend/js/garden-watercolor-frame.mjs
+      - scripts/treedays-watercolor/**
+      - .github/workflows/treedays-art-quality.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  art-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'Pillow>=13,<14'
+      - run: node scripts/treedays-watercolor/test-flower-geometry.cjs
+      - run: node scripts/treedays-watercolor/test-frame-view.mjs
+      - run: node --check scripts/treedays-watercolor/publish.mjs
+      - run: python scripts/treedays-watercolor/test_validate.py
